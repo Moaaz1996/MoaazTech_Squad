@@ -1,0 +1,62 @@
+# Enforces the phase-gate rules on every pull request (see CLAUDE.md §2):
+#  - a phase PR (branch phase/NN-*) is blocked until all earlier gates exist on the base branch;
+#  - a PR may only add/modify the gate file of its own phase;
+#  - change-request PRs (cr/*) may only bump existing gate files, never create new ones;
+#  - no other PR may touch gates/.
+# Make this check "required" in branch protection so blocked PRs cannot be merged.
+name: Gate check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Check gates
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          git fetch --quiet origin "$BASE_REF"
+          base="origin/$BASE_REF"
+          changed_gates="$(git diff --name-only --diff-filter=AMR "$base"...HEAD -- gates/ | grep -v '\.gitkeep$' || true)"
+          deleted_gates="$(git diff --name-only --diff-filter=D "$base"...HEAD -- gates/ || true)"
+          echo "Branch: $HEAD_REF"
+          echo "Gate files changed: ${changed_gates:-none}"
+
+          if [[ -n "$deleted_gates" ]]; then
+            echo "::error::Gate files must never be deleted in a PR: $deleted_gates"; exit 1
+          fi
+
+          if [[ "$HEAD_REF" =~ ^phase/([0-9]{2})-([a-z0-9-]+)$ ]]; then
+            num="${BASH_REMATCH[1]}"
+            bash scripts/gate-check.sh "$num" "$base"
+            for f in $changed_gates; do
+              if [[ "$f" != gates/${num}-*.approved ]]; then
+                echo "::error::Phase $num PR may only add its own gate file, not $f"; exit 1
+              fi
+            done
+            if [[ -z "$changed_gates" ]]; then
+              echo "::notice::No gate file in this PR. Merging it will NOT approve phase $num (fine for intermediate phase-05 slices)."
+            fi
+          elif [[ "$HEAD_REF" =~ ^cr/ ]]; then
+            for f in $changed_gates; do
+              if ! git cat-file -e "$base:$f" 2>/dev/null; then
+                echo "::error::Change requests may only bump existing gates, not create $f"; exit 1
+              fi
+            done
+          else
+            if [[ -n "$changed_gates" ]]; then
+              echo "::error::Only phase/NN-* or cr/* branches may change gates/. Found: $changed_gates"; exit 1
+            fi
+          fi
+          echo "Gate check passed."

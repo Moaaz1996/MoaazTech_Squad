@@ -1,0 +1,10 @@
+# Gate file — copy to gates/<NN-phase>.approved inside the phase PR.
+# This file only counts as an approval once the PR is merged into main by the product owner.
+phase: NN-phase-name
+status: approved-on-merge
+revision: 1                  # bump on every merged change request (CR) touching this phase
+deliverables:
+  - docs/NN-phase-name/...
+prepared_by: <agent name>
+pull_request: <PR URL>
+conditions: none             # or: conditions the owner attached to the approval
