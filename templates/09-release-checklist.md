@@ -5,8 +5,7 @@
 - [ ] No open Critical/High DEF or SEC items (or accepted in writing)
 - [ ] Release notes written (`release-notes-vX.Y.Z.md`)
 - [ ] Version bumped and changelog updated
-- [ ] `production` environment: owner set as required reviewer; deploys limited to `main`/tags
-- [ ] Production secrets configured in GitHub Environment (names verified, values never in repo)
+- [ ] Deploy secrets/variables configured in GitHub → Settings → Secrets and variables (names verified, values never in repo)
 - [ ] Domain, DNS and TLS certificate ready
 - [ ] Security headers, CORS, rate limits, WAF/firewall configured
 - [ ] Database backup taken and restore tested
@@ -17,8 +16,8 @@
 - [ ] Support / communication plan ready (users informed if downtime)
 
 ## Release
-- [ ] Tag `vX.Y.Z` created from `main`
-- [ ] Deploy workflow approved by owner in GitHub → Actions → Review deployments
+- [ ] Tag `vX.Y.Z` created on `main`
+- [ ] Owner ran Actions → Deploy → Run workflow → `production` (version typed twice)
 - [ ] Migrations applied successfully
 - [ ] Smoke tests on production passed (health, login, main journey)
 

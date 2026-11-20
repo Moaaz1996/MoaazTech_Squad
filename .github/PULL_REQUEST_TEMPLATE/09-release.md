@@ -25,8 +25,8 @@
 - [ ] Deploy workflow changes
 
 ### Quality checklist
-- [ ] Production environment requires owner approval
-- [ ] Secrets configured in GitHub Environment (not in repo)
+- [ ] Production deploy is manual and owner-only (deploy.yml checks)
+- [ ] Secrets configured in GitHub Settings (not in repo)
 - [ ] Backup + tested rollback
 - [ ] Monitoring / alerts / error tracking ready
 - [ ] Smoke test plan for production
