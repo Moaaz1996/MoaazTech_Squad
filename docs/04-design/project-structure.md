@@ -3,6 +3,7 @@
 | Version | Date | Author | Status |
 |---|---|---|---|
 | 0.2 | 2026-11-21 | solution-architect | Accepted options (owner, 2026-11-21): applies from phase 05 |
+| 0.3 | 2026-11-21 | solution-architect | CR-004: npm instead of pnpm; PGlite for schema/RLS tests (matches slice 0) |
 
 > **Plain language:** where each kind of file goes, the coding rules the developer agent must follow, how branches and
 > tests work, and which settings (by name only) the app needs. No real secret values appear in this repository.
@@ -12,7 +13,8 @@
 ```text
 /                              repo root (Node project → CI "node" job runs)
 ├── package.json               scripts: dev, build, lint, typecheck, test, test:e2e, format, db:*
-├── pnpm-lock.yaml             committed lockfile (pnpm via corepack)
+├── package-lock.json          committed lockfile (npm; generated with npm 11 and `--before=<date>`, CR-004)
+├── .npmrc                     save-exact=true, engine-strict=true
 ├── .nvmrc                     Node LTS (22)
 ├── tsconfig.json              strict: true, noUncheckedIndexedAccess: true
 ├── eslint.config.mjs          flat config (see §3)
@@ -44,7 +46,8 @@
 │   ├── components/            UI components (accessible, RTL-aware), chat/, recorder/, forms/
 │   └── styles/
 ├── tests/
-│   ├── integration/           API + DB tests against local Supabase (Testcontainers or supabase start)
+│   ├── integration/           DB schema/RLS tests on PGlite (in-process Postgres 17) + test-only Supabase shim (support/);
+│   │                          API + DB tests; Supabase CLI job for pg_cron, Realtime, Auth added later (CR-004)
 │   ├── contract/              routes ↔ openapi.yaml, schemas ↔ Zod
 │   ├── fixtures/              recorded provider responses (no real keys), sample docs/audio (synthetic)
 │   └── e2e/                   Playwright (phase 05 smoke; phase 08 full UAT suite)
@@ -80,7 +83,7 @@ Rules:
 
 - **ESLint** (flat config): `typescript-eslint` strict, `eslint-plugin-react`, `react-hooks`, `jsx-a11y`, `eslint-plugin-boundaries`
   (module boundaries), `no-restricted-syntax` rules for physical CSS classes and `console.*`, and `@next/eslint-plugin-next`.
-- **Prettier** for formatting (`printWidth 110`), run via `pnpm format` and checked in CI (`format:check` inside `lint`).
+- **Prettier** for formatting (`printWidth 110`), run via `npm run format` and checked in CI (`format:check` inside `lint`).
 - **SQL**: `sqlfluff` (Postgres dialect) on `supabase/migrations` (optional, phase 05 decides).
 - **OpenAPI**: `redocly lint docs/04-design/openapi.yaml` in the `lint` script.
 - **i18n**: script that fails when a message key is missing in either locale.
@@ -100,7 +103,9 @@ Rules:
 | Level | Tool | Scope | Target |
 |---|---|---|---|
 | Unit | Vitest | Domain logic: mention parsing (Arabic/English normalisation), routing, rounds, context budget, DST/zone math, retry policies, duplicate detection, disclaimers, channel rendering and length limits | **≥ 85 % line coverage on `src/modules/**`** |
-| Integration | Vitest + local Supabase (CLI) + MinIO | Route handlers with real Postgres: RLS, constraints (RULE-006, 021, 025, 026, 042), idempotency, job claim/retry, delete-everything | All API-### happy path + main error codes |
+| Integration (database) | Vitest + **PGlite** (Postgres 17 in WASM, in-process) with the `pg_trgm`, `pgcrypto` and `unaccent` extensions and a small **test-only Supabase shim** (`tests/integration/support/supabase-shim.sql`: Supabase roles, `auth.users`, `auth.uid()`) | All migrations apply cleanly; schema, constraints and triggers (RULE-006, 021, 025, 026, 042 …), RLS policies and account isolation | Every migration and every rule-enforcing constraint/policy |
+| Integration (API + DB) | Vitest + PGlite (as above), MinIO or an S3 fake for storage | Route handlers with Postgres: idempotency, job claim/retry, delete-everything | All API-### happy path + main error codes |
+| Integration (Supabase services) | Supabase CLI local stack in a CI job (**added in a later slice: slice 1 for Auth, or slice 5 for `pg_cron`/Realtime**) | Features PGlite cannot run: `pg_cron`/`pg_net` tick, Realtime authorisation, Supabase Auth (TOTP) | Each Supabase-specific feature at least once |
 | Contract | Vitest | Every route in `src/app/api/v1` exists in `openapi.yaml` with the same method; Zod schemas accept the OpenAPI examples | 100 % of operations |
 | Provider fakes | Vitest | ModelGateway against recorded fixtures (401, 402, 429, timeout, partial stream) and a fake provider | RULE-052 paths |
 | E2E | Playwright (Chromium, WebKit, mobile 360 px) | Sign-in with TOTP, chat with mentions, upload, reminder, daily report decision, Arabic RTL screens | Smoke in 05; full in 08 (`tests/e2e/`) |
@@ -111,20 +116,26 @@ Rules:
 Test names carry IDs: `test("US-014 TC-041 only mentioned agents reply", …)`. **Overall coverage target: ≥ 80 % lines
 (project), ≥ 85 % for domain modules**, enforced in CI from the first slice.
 
+**Why PGlite (CR-004):** the Supabase local stack needs Docker images that could not be pulled in the build environment.
+PGlite runs in CI without Docker and tests the real migration SQL. It is not Supabase: `pg_cron`, `pg_net`, Realtime and
+Auth are not available there, so the Supabase CLI job above covers them once those features land. The initial migration was
+also checked once on a real `postgres:17` container (docs/05-development/progress.md).
+
 ## 6. How CI detects the stack
 
 The existing `.github/workflows/ci.yml` is stack-agnostic:
 - `detect` sets `node=true` because `package.json` exists at the repo root (Python/.NET jobs stay skipped).
-- `node` job: `actions/setup-node` reads `.nvmrc` (Node 22); `pnpm-lock.yaml` → `corepack enable && pnpm install --frozen-lockfile`;
-  then runs the `lint`, `typecheck`, `test` and `build` scripts if present. Phase 05 must define these four scripts
-  (`test` runs unit + contract tests; integration tests need the Supabase CLI and run in a separate `test:integration`
-  script, which phase 05 can add to CI as an extra step if a Docker-based Supabase is practical in Actions).
+- `node` job: `actions/setup-node` reads `.nvmrc` (Node 22); `package-lock.json` → **`npm ci`** (with npm caching);
+  then runs the `lint`, `typecheck`, `test` and `build` scripts. `npm test` runs unit, contract and PGlite database tests
+  with coverage thresholds. A separate Supabase CLI job (Docker) is added in a later slice for `pg_cron`, Realtime and Auth (§5).
+- **Lockfile rule (CR-004):** the lockfile is generated with **npm 11** and `npm install --before=<date>` (only package versions
+  at least two weeks old). npm 10 can fail to build a fresh tree for the current dependency set, but `npm ci` with npm 10
+  (as in CI) installs from the lockfile without problems. Exact versions only (`.npmrc` `save-exact=true`).
 - `repo-hygiene` keeps failing on committed `.env` files; only `.env.example` is allowed.
-- Note: the `node` job's cache line only enables npm caching for `package-lock.json`; with pnpm, installs are uncached (fine at this size).
 
 **Security workflow (`.github/workflows/security.yml`) note for phase 05:** add `javascript-typescript` to the CodeQL
-`matrix.language` list once TypeScript code exists (CodeQL fails if a listed language has no code). `pnpm audit` and
-gitleaks already run. **No workflow is changed in phase 04.**
+`matrix.language` list once TypeScript code exists (CodeQL fails if a listed language has no code). `npm audit` and
+gitleaks already run. **No workflow is changed in phase 04.** (Slice 0 added `javascript-typescript` to the CodeQL list.)
 
 ## 7. Environment variables (names only)
 
