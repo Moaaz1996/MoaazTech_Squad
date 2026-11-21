@@ -25,12 +25,12 @@ they become sellable "virtual team members" that run on each buyer's own AI acco
 - Expert answers from role-specialised agents, cross-checked on request (BR-001..BR-004).
 - Owner-controlled Knowledge Base kept separate from daily chat (BR-007, BR-008).
 - Proactive help: daily report, scheduled tracking, reminders, meeting minutes (BR-008..BR-011).
-- Reach the owner on web, email, WhatsApp (Coordinator), Telegram and Teams (BR-012, BR-013).
+- Reach the owner on the web app, by email and on Telegram (BR-012, BR-013).
 - Bilingual Arabic/English, private by design, near-zero running cost (BR-016, BR-018, BR-019).
 
 **Non-goals (v1):** selling/payments/customer accounts (v2); SMS; native apps; fine-tuning models; agents acting on
-external systems for the owner (sending email as the owner, signing, paying); chat-subscription logins; expert Q&A on
-WhatsApp.
+external systems for the owner (sending email as the owner, signing, paying); chat-subscription logins; WhatsApp and
+Microsoft Teams channels (moved to v2 by owner decision on 2026-11-21, see FR-044, FR-046, BR-040).
 
 ## 3. Users & roles
 | Role | Description | Key permissions |
@@ -98,7 +98,7 @@ WhatsApp.
 | FR-029 | The system shall run each scheduled task at its time, perform web lookups on the topic, report only new items with citations, and deliver the report on the task's channels. | F-08 | Must | BR-009, RULE-014, RULE-029 | No repeated items |
 | FR-030 | The system shall keep all schedules (daily report, tasks, reminders) in the owner's local time and handle time zone changes and daylight-saving transitions per RULE-027. | F-08 | Must | BR-009, RULE-027 | Same local time after zone change |
 | FR-031 | The system shall retry failed scheduled runs 3 times 10 minutes apart (P), alert the owner if all fail, and not catch up runs missed by more than 24 hours. | F-08 | Must | BR-009, RULE-028 | Alert after 3 failures |
-| FR-032 | The system shall let the owner create, edit, search and delete notes by typing, by voice, or through the Coordinator on any linked channel. | F-09 | Must | BR-010 | Note from WhatsApp appears in web app |
+| FR-032 | The system shall let the owner create, edit, search and delete notes by typing, by voice, or through the Coordinator on the web app or Telegram. | F-09 | Must | BR-010 | Note from Telegram appears in web app |
 | FR-033 | The system shall let the owner create reminders by form or natural language, confirm ambiguous times, reject past times, add advance notices, deliver reminders on chosen channels, and mark done or snooze them. | F-09 | Must | BR-010, RULE-030, RULE-031, RULE-032 | Reminder fires at due time |
 | FR-034 | The system shall let the owner manage a task and time list (title, due date/time, priority, status), show today's agenda (tasks and reminders by time), and mark overdue tasks. | F-09 | Must | BR-010, RULE-032, RULE-037 | Overdue tasks in daily report |
 | FR-035 | The system shall let the owner record a meeting in the browser after confirming participant consent, pause/resume, stop, and keep everything captured if interrupted or when the 3-hour limit (P) is reached. | F-09 | Must | BR-011, RULE-033, RULE-034 | Record disabled without consent |
@@ -109,12 +109,10 @@ WhatsApp.
 | FR-040 | The system shall let the owner choose channels per notification type (reminder, daily report, scheduled report, system alert); in-app is always on. | F-10 | Must | BR-012, RULE-038 | In-app cannot be turned off |
 | FR-041 | The system shall provide an in-app notification centre listing all notifications with read/unread state and delivery failures. | F-10 | Must | BR-012, RULE-038, RULE-044 | Failure visible in centre |
 | FR-042 | The system shall send email notifications to the owner's verified email address and alert the owner in-app when an email bounces. | F-10 | Must | BR-012, RULE-046 | Bounce → in-app alert |
-| FR-043 | The system shall let the owner link and unlink WhatsApp, Telegram and Teams accounts using one-time codes (10 minutes, single use (P)), and refuse all processing for unlinked accounts. | F-10 | Must | BR-013, RULE-042 | Stranger gets generic reply only |
-| FR-044 | The system shall provide the Coordinator on WhatsApp only (reminders, daily report, notes, tasks, quick commands), redirect expert questions, require opt-in, respect the 24-hour window and template rules, and cap template messages at 10/day (P). | F-10 | Must | BR-013, RULE-039, RULE-040, RULE-041 | Expert question redirected |
+| FR-043 | The system shall let the owner link and unlink a Telegram account using one-time codes (10 minutes, single use (P)), and refuse all processing for unlinked accounts. (v2 adds WhatsApp and Teams linking with the same rule.) | F-10 | Must | BR-013, RULE-042 | Stranger gets generic reply only |
 | FR-045 | The system shall provide a Telegram channel where the owner can use the Coordinator and, if allowed by the phase 04 terms check, @mention expert agents and receive on-demand and scheduled reports. | F-10 | Must | BR-013, RULE-002, RULE-043 | Mentions work on Telegram when enabled |
-| FR-046 | The system shall provide a Microsoft Teams channel (owner's Microsoft 365, if custom apps are allowed) with the same behaviour as Telegram, subject to the phase 04 terms check. | F-10 | Must | BR-013, RULE-043 | Coordinator works in Teams |
-| FR-047 | The system shall retry failed channel deliveries and fall back to in-app and email per RULE-044, and send a summary plus link when an answer exceeds the channel's length limit (RULE-045). | F-10 | Must | BR-012, RULE-044, RULE-045 | Long answer → summary + link |
-| FR-048 | The system shall support Coordinator quick commands on linked channels in Arabic and English: create a reminder, add a note, add a task, list today's tasks/reminders, send today's report, and accept/reject proposals by number. | F-10 | Must | BR-010, BR-013, RULE-025, RULE-032 | "remind me tomorrow 9am call bank" creates reminder |
+| FR-047 | The system shall retry failed Telegram and email deliveries and fall back to in-app and email per RULE-044, and send a summary plus link when an answer exceeds Telegram's length limit (RULE-045). | F-10 | Must | BR-012, RULE-044, RULE-045 | Long answer → summary + link |
+| FR-048 | The system shall support Coordinator quick commands on Telegram in Arabic and English: create a reminder, add a note, add a task, list today's tasks/reminders, send today's report, and accept/reject proposals by number. (v2: also on WhatsApp and Teams.) | F-10 | Must | BR-010, BR-013, RULE-025, RULE-032 | "remind me tomorrow 9am call bank" creates reminder |
 | FR-049 | The system shall let the owner upload knowledge documents per agent or shared, which become KB items after duplicate/conflict checks. | F-11 | Must | BR-014, RULE-016, RULE-017, RULE-020 | Uploaded knowledge used in answers |
 | FR-050 | The system shall let the owner edit each agent's instructions and style (≤ 8,000 characters (P)), keep every version, show differences and restore any earlier version, while keeping the protected safety baseline. | F-11 | Must | BR-014, RULE-047 | Restore earlier version works |
 | FR-051 | The system shall let the owner rate answers Good / Needs correction and submit corrections that become proposals (KB item or instruction change) applied only after owner confirmation. | F-11 | Must | BR-014, RULE-048 | Confirmed correction changes later answers |
@@ -154,12 +152,14 @@ WhatsApp.
 | FR-092 | **Release: v2.** The system shall isolate each customer's data from all other customers' data. | F-17 | Must (v2) | BR-038 | — |
 | FR-093 | **Release: v2.** The system shall support selling compliance: PDPL processor/controller obligations, GDPR for EU users, PCI DSS through the payment provider, and KSA e-invoicing. | F-17 | Must (v2) | BR-038 | — |
 | FR-094 | **Release: v2.** The system shall let each customer export and delete their data. | F-17 | Must (v2) | BR-039 | — |
+| FR-044 | **Release: v2** (owner decision 2026-11-21). The system shall provide the Coordinator on WhatsApp only (reminders, daily report, notes, tasks, quick commands), redirect expert questions, require opt-in, respect the 24-hour window and template rules, and cap template messages per day (RULE-041). | F-17 | Must (v2) | BR-040, BR-035, RULE-039, RULE-040, RULE-041 | — |
+| FR-046 | **Release: v2** (owner decision 2026-11-21). The system shall provide a Microsoft Teams channel with the Coordinator and, where Microsoft's terms allow, expert agents, for the owner's work account and for company customers via admin install (see FR-089). | F-17 | Must (v2) | BR-040, BR-035, RULE-043 | — |
 
 ## 6. Non-functional requirements
 | ID | Category | Requirement (measurable) |
 |---|---|---|
 | NFR-001 | Performance | Web app screens load in ≤ 3 s at p95 on a 4G mobile connection. Platform processing added to an agent reply (excluding AI provider and web lookup time) ≤ 1 s at p95. The first visible part of a reply appears ≤ 2 s after the provider starts sending. |
-| NFR-002 | Performance (timeliness) | Reminders reach in-app and email ≤ 60 s after the due time at p95; WhatsApp/Telegram/Teams ≤ 2 minutes at p95 (channel outages excluded). Daily report and scheduled tasks start ≤ 5 minutes after their scheduled time. |
+| NFR-002 | Performance (timeliness) | Reminders reach in-app and email ≤ 60 s after the due time at p95; Telegram ≤ 2 minutes at p95 (channel outages excluded). Daily report and scheduled tasks start ≤ 5 minutes after their scheduled time. |
 | NFR-003 | Availability | Web app ≥ 99.0 % monthly availability (P), excluding announced maintenance; ≥ 99 % of scheduled runs (reminders, reports, tasks) complete or are retried per RULE-028. |
 | NFR-004 | Security | Web app meets OWASP ASVS level 2; owner sign-in with a second factor (RULE-065); all traffic encrypted in transit; all owner content and secrets encrypted at rest. |
 | NFR-005 | Security (secrets) | API keys and channel credentials are stored separately from other data, encrypted, never logged, never returned in full by any screen or export (RULE-050). |
@@ -168,7 +168,7 @@ WhatsApp.
 | NFR-008 | Privacy (no training) | Owner data is never used to train third-party models where the provider offers a choice (RULE-061). Logs and analytics contain no message, document or KB content. |
 | NFR-009 | Accessibility | WCAG 2.1 AA in both Arabic and English, including keyboard use, screen-reader labels and contrast. |
 | NFR-010 | Localisation | 100 % of UI text available in Arabic and English; layout mirrors for RTL; bidirectional text displays per RULE-056; Arabic voice input supports Gulf/Saudi Arabic. |
-| NFR-011 | Cost | Platform running cost (excluding the owner's AI usage) targets **≤ US$10/month including WhatsApp (P)**, using free tiers wherever possible; the final cap is set in the phase 04 cost estimate. |
+| NFR-011 | Cost | Platform running cost (excluding the owner's AI usage) targets **≤ US$10/month (P)**, using free tiers wherever possible; the final cap is set in the phase 04 cost estimate. (No WhatsApp messaging cost in v1: WhatsApp moved to v2.) |
 | NFR-012 | Cost (tokens) | Average input size of a single-agent reply ≤ 8,000 tokens (P) including KB retrieval and history (RULE-070); simple jobs use the light model (RULE-053); daily report on a no-activity day uses 0 AI calls (RULE-023). |
 | NFR-013 | Capacity | v1 supports 1 owner, 20 enabled agents, 20 active scheduled tasks, 10,000 KB items and 5 GB of stored documents/audio (P) without degrading NFR-001. |
 | NFR-014 | Backup / recovery | Owner data backed up at least daily: RPO ≤ 24 h, RTO ≤ 24 h (P). Backups are encrypted and follow the deletion rule (RULE-062). |
@@ -176,7 +176,7 @@ WhatsApp.
 | NFR-016 | Extensibility | Adding an agent needs only configuration (FR-002). Adding another AI provider or messaging channel must not require changing any agent's definition. |
 | NFR-017 | Usability | First-time setup (sign in, connect AI, choose language, link one channel) can be completed by the owner in ≤ 15 minutes with in-app guidance; rating an answer takes 1 tap/click. |
 | NFR-018 | Voice quality | On 10 owner-provided sample recordings (5 Arabic, 5 English, quiet room), transcripts reach ≥ 90 % word accuracy (P), measured in phase 08. |
-| NFR-019 | Platform terms | Use of WhatsApp, Telegram, Microsoft Teams, AI providers and OpenRouter must follow their current terms; verified and documented in phase 04 before build of those channels. |
+| NFR-019 | Platform terms | Use of Telegram, AI providers and OpenRouter must follow their current terms; verified and documented in phase 04 before the Telegram channel is built. (WhatsApp and Microsoft Teams terms are checked when v2 is designed.) |
 | NFR-020 | Observability | Errors, failed deliveries and failed scheduled runs are logged with time, type and channel (no content) and visible to the owner in the notification centre or activity log. |
 
 ## 7. User experience
@@ -194,7 +194,7 @@ Key screens (wireframes optional, not produced in this phase):
 9. **Notifications** centre; **Settings**: notification channels per type, channels linking, AI connection, budget, language, time zone, retention, export, delete everything, activity log.
 10. **Dashboard** (usage, quality, cost).
 
-Notifications: in-app (always), email, WhatsApp (Coordinator), Telegram, Teams. No SMS, no native push in v1.
+Notifications: in-app (always), email and Telegram. No WhatsApp, Microsoft Teams, SMS or native push in v1.
 
 ## 8. Data & reporting
 Key business entities (logical, not a database design): Owner, Agent (+ instruction versions), Thread, Message,
@@ -214,9 +214,9 @@ run success/failure, notification delivered/failed per channel, AI usage estimat
 | Web search / web pages | Lookups and tracking | Outbound | RULE-013, RULE-069 |
 | Speech-to-text | Voice input and meeting transcription | Outbound | Arabic dialect quality (NFR-018) |
 | Email delivery | Notifications | Outbound | Verified owner email only |
-| WhatsApp Business Platform | Coordinator channel | Both | Opt-in, templates, 24-h window, AI policy |
+| WhatsApp Business Platform (v2) | Coordinator channel | Both | v2 only. Opt-in, templates, 24-h window, AI policy |
 | Telegram Bot platform | Coordinator + experts if allowed | Both | Terms check in phase 04 |
-| Microsoft Teams | Coordinator + experts if allowed | Both | Custom-app permission on owner's Microsoft 365 |
+| Microsoft Teams (v2) | Coordinator + experts if allowed | Both | v2 only. Company IT admin install |
 | Payment provider (v2) | Subscriptions | Outbound | v2 only, web app only |
 
 ## 10. Release plan
@@ -224,11 +224,11 @@ run success/failure, notification delivered/failed per channel, AI usage estimat
 |---|---|---|
 | v1 — MVP (personal use) | F-01 to F-16 (all Must; Should items FR-004, FR-024, FR-039, FR-052, FR-056, FR-067 if time allows) | Set by owner after phase 04 estimate |
 | v1.x | Could items from research: Hijri dates, read-only calendar import, spoken replies, installable web app with push | After v1 go-live, if owner wants |
-| v2 — Commercial | F-17 (FR-080..FR-094), after the owner's go decision and a v2 analysis | After 1–3 months of v1 use |
+| v2 — Commercial | F-17 (FR-080..FR-094, plus FR-044 WhatsApp and FR-046 Teams), after the owner's go decision and a v2 analysis | After 1–3 months of v1 use |
 
 Suggested v1 build order (for phase 04/05 planning): (1) account, AI connection, agents, chat and routing; (2) KB,
 uploads, web lookups; (3) Coordinator and in-app/email notifications; (4) daily report and scheduled tasks;
-(5) WhatsApp, Telegram, Teams; (6) training, dashboard, export/delete.
+(5) Telegram; (6) training, dashboard, export/delete.
 
 ## 11. Success metrics
 | Metric | Source | Target |
@@ -241,9 +241,10 @@ uploads, web lookups; (3) Coordinator and in-app/email notifications; (4) daily 
 | Scheduled runs on time | NFR-002/003 | ≥ 99 % |
 
 ## 12. Risks & mitigations
-See [impact-analysis.md](impact-analysis.md) §2 for the full risk register. Top risks: WhatsApp AI policy (Coordinator
-only), Telegram/Teams terms unverified (expert access off by default), confidential data leaving KSA (notice +
+See [impact-analysis.md](impact-analysis.md) §2 for the full risk register. Top v1 risks: Telegram terms unverified (expert
+access off by default), confidential data leaving KSA (notice +
 minimisation), wrong regulated advice (disclaimers, citations, cross-check), token cost growth (limits, light model).
+WhatsApp AI-policy and Teams adoption risks now apply to v2 only.
 
 ## 13. Open questions
 | # | Question | Status |
@@ -251,5 +252,5 @@ minimisation), wrong regulated advice (disclaimers, citations, cross-check), tok
 | PQ-1 | Confirm all (P) values (PR "Decisions needed") | ✅ All accepted (2026-11-21) |
 | PQ-2 | Should a backup AI connection be supported in v1 (RULE-052)? Proposed: yes, optional | ✅ Yes |
 | PQ-3 | Should the owner be able to create scheduled tasks by asking an agent in chat (FR-028)? Proposed: yes, with confirmation card | ✅ Yes |
-| PQ-4 | Is the NFR-011 cost target (≤ $10/month incl. WhatsApp) acceptable until phase 04 sets the cap? | ✅ Accepted |
-| PQ-5 | Is the owner's Microsoft 365 account allowed to install custom Teams apps? If not, Teams moves to v2 | Open (owner to check) |
+| PQ-4 | Is the NFR-011 cost target (≤ $10/month) acceptable until phase 04 sets the cap? | ✅ Accepted |
+| PQ-5 | Is the owner's Microsoft 365 account allowed to install custom Teams apps? If not, Teams moves to v2 | ✅ Teams moves to v2: the owner's personal Teams account can't install custom bots and the work account needs admin approval (owner decision 2026-11-21) |

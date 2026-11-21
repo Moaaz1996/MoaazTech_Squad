@@ -4,6 +4,9 @@ Updated by every phase. Phase 03 filled BR, FR/NFR, RULE/EC, UC, US and TC. API,
 and CR columns are filled by later phases. Generated from the phase 03 documents, so the links match
 [PRD](03-analysis/PRD.md), [user stories](03-analysis/user-stories.md) and [test cases](03-analysis/test-cases.md).
 
+Owner decision 2026-11-21: v1 channels are the web app and Telegram (plus in-app and email notifications). WhatsApp and
+Microsoft Teams items are marked **(v2)**; their tests are deferred and not part of v1 coverage.
+
 ## 1. Requirements (one row per functional / non-functional requirement)
 
 | BR | FR / NFR | RULE / EC | UC | US | API | ADR | Code (module) | TC | TC status | DEF / SEC | CR |
@@ -50,12 +53,12 @@ and CR columns are filled by later phases. Generated from the phase 03 documents
 | BR-012 | FR-040 | RULE-038, EC-060 | UC-020 | US-039 | | | | TC-125, TC-126, TC-127 | Not run | | |
 | BR-012 | FR-041 | RULE-038, RULE-044, EC-060 | UC-020 | US-039 | | | | TC-125, TC-126, TC-127 | Not run | | |
 | BR-012 | FR-042 | RULE-046, EC-055 | UC-020 | US-040 | | | | TC-128, TC-129 | Not run | | |
-| BR-013 | FR-043 | RULE-040, RULE-042, EC-009, EC-057 | UC-016 | US-041 | | | | TC-130, TC-131, TC-132, TC-133 | Not run | | |
-| BR-013 | FR-044 | RULE-039, RULE-040, RULE-041, EC-010, EC-011, EC-012 | UC-017 | US-042 | | | | TC-134, TC-135, TC-136, TC-137, TC-138, TC-139 | Not run | | |
-| BR-013 | FR-045 | RULE-002, RULE-043, EC-054 | UC-018 | US-043 | | | | TC-140, TC-141, TC-142 | Not run | | |
-| BR-013 | FR-046 | RULE-043, EC-054 | UC-018 | US-044 | | | | TC-143, TC-144 | Not run | | |
+| BR-013 | FR-043 | RULE-042, EC-009, EC-057 | UC-016 | US-041 | | | | TC-130, TC-131, TC-132, TC-133 | Not run | | |
+| BR-035, BR-040 | FR-044 (v2) | RULE-039, RULE-040, RULE-041 | UC-017 | US-042 | | | | TC-134, TC-135, TC-136, TC-137, TC-138, TC-139 (deferred) | Deferred (v2) | | |
+| BR-013 | FR-045 | RULE-002, RULE-043, EC-054 | UC-018 | US-043 | | | | TC-140, TC-141, TC-142, TC-182, TC-183 | Not run | | |
+| BR-035, BR-040 | FR-046 (v2) | RULE-043 | UC-018 | US-044 | | | | TC-143, TC-144 (deferred) | Deferred (v2) | | |
 | BR-012 | FR-047 | RULE-044, RULE-045, EC-013, EC-044 | UC-018 | US-045 | | | | TC-145, TC-146 | Not run | | |
-| BR-010, BR-013 | FR-048 | RULE-002, RULE-016, RULE-024, RULE-025, RULE-032, RULE-039, RULE-040, RULE-041, RULE-043, EC-010, EC-011, EC-012, EC-034, EC-045, EC-054 | UC-010, UC-017, UC-018 | US-027, US-042, US-043 | | | | TC-086, TC-087, TC-088, TC-089, TC-090, TC-134, TC-135, TC-136, TC-137, TC-138, TC-139, TC-140, TC-141, TC-142 | Not run | | |
+| BR-010, BR-013 | FR-048 | RULE-002, RULE-016, RULE-024, RULE-025, RULE-032, RULE-043, EC-034, EC-045, EC-054 | UC-010, UC-018 | US-027, US-043 | | | | TC-086, TC-087, TC-088, TC-089, TC-090, TC-140, TC-141, TC-142, TC-182, TC-183 | Not run | | |
 | BR-014 | FR-049 | RULE-016, RULE-017, RULE-020 | UC-009, UC-019 | US-046 | | | | TC-147, TC-148 | Not run | | |
 | BR-014 | FR-050 | RULE-047, RULE-058, EC-043 | UC-019 | US-047 | | | | TC-149, TC-150, TC-151 | Not run | | |
 | BR-014 | FR-051 | RULE-048 | UC-019 | US-048 | | | | TC-152, TC-153, TC-154 | Not run | | |
@@ -147,18 +150,18 @@ and CR columns are filled by later phases. Generated from the phase 03 documents
 | RULE-029 | Scheduled tasks, cost | FR-029 | TC-095, TC-096 | Not run |
 | RULE-030 | Reminders | FR-033 | TC-105, TC-107, TC-109 | Not run |
 | RULE-031 | Reminders | FR-033 | TC-108 | Not run |
-| RULE-032 | Reminders, tasks | FR-033, FR-034, FR-048 | TC-092, TC-106 | Not run |
+| RULE-032 | Reminders, tasks | FR-033, FR-034, FR-048 | TC-092, TC-106, TC-182 | Not run |
 | RULE-033 | Meetings | FR-035, FR-039 | TC-114, TC-115, TC-123 | Not run |
 | RULE-034 | Meetings | FR-035 | TC-116, TC-117, TC-124 | Not run |
 | RULE-035 | Meetings | FR-037 | TC-121, TC-122 | Not run |
 | RULE-036 | Meetings, privacy | FR-038 | TC-118 | Not run |
 | RULE-037 | Tasks | FR-034 | TC-111, TC-112 | Not run |
 | RULE-038 | Notifications | FR-040, FR-041 | TC-110, TC-125, TC-126 | Not run |
-| RULE-039 | WhatsApp | FR-044 | TC-135 | Not run |
-| RULE-040 | WhatsApp | FR-044 | TC-136, TC-137, TC-138 | Not run |
-| RULE-041 | WhatsApp, cost | FR-044 | TC-139 | Not run |
+| RULE-039 (v2) | WhatsApp (v2) | FR-044 | TC-135 (deferred) | Deferred (v2) |
+| RULE-040 (v2) | WhatsApp (v2) | FR-044 | TC-136, TC-137, TC-138 (deferred) | Deferred (v2) |
+| RULE-041 (v2) | WhatsApp (v2), cost | FR-044 | TC-139 (deferred) | Deferred (v2) |
 | RULE-042 | Channels, security | FR-043 | TC-130, TC-131, TC-132 | Not run |
-| RULE-043 | Telegram, Teams | FR-045, FR-046 | TC-140, TC-141, TC-144 | Not run |
+| RULE-043 | Telegram | FR-045, FR-046 | TC-140, TC-141, TC-183 | Not run |
 | RULE-044 | Channels | FR-041, FR-047 | TC-145 | Not run |
 | RULE-045 | Channels | FR-047 | TC-146 | Not run |
 | RULE-046 | Email | FR-042 | TC-128, TC-129 | Not run |
@@ -194,11 +197,11 @@ and CR columns are filled by later phases. Generated from the phase 03 documents
 | EC-006 | More than 4 agents mentioned, or `@team` used | FR-011 | TC-049, TC-050 | Not run |
 | EC-007 | Owner sends a new message while agents are still replying | FR-007, FR-008, FR-068 | TC-040 | Not run |
 | EC-008 | Agents disagree during cross-check | FR-012 | TC-052 | Not run |
-| EC-009 | Message arrives from an unlinked WhatsApp/Telegram/Teams account | FR-043 | TC-132 | Not run |
-| EC-010 | Owner asks an expert question on WhatsApp | FR-044, FR-048 | TC-135 | Not run |
-| EC-011 | A notification must go to WhatsApp more than 24 h after the owner's last WhatsApp message | FR-044, FR-048 | TC-137 | Not run |
-| EC-012 | Owner opts out of WhatsApp ("STOP") | FR-044, FR-048 | TC-138 | Not run |
-| EC-013 | A channel (Telegram/Teams/WhatsApp/email) is down | FR-047 | TC-145 | Not run |
+| EC-009 | Message arrives from an unlinked Telegram account (v2: also WhatsApp/Teams) | FR-043 | TC-132 | Not run |
+| EC-010 (v2) | Owner asks an expert question on WhatsApp | FR-044 | TC-135 (deferred) | Deferred (v2) |
+| EC-011 (v2) | A notification must go to WhatsApp more than 24 h after the owner's last WhatsApp message | FR-044 | TC-137 (deferred) | Deferred (v2) |
+| EC-012 (v2) | Owner opts out of WhatsApp ("STOP") | FR-044 | TC-138 (deferred) | Deferred (v2) |
+| EC-013 | A channel (Telegram or email) is down | FR-047 | TC-145 | Not run |
 | EC-014 | AI key is invalid or revoked | FR-055 | TC-012 | Not run |
 | EC-015 | AI provider account is out of credit | FR-055 | TC-013 | Not run |
 | EC-016 | AI provider rate-limits requests | FR-055 | TC-014 | Not run |
@@ -239,7 +242,7 @@ and CR columns are filled by later phases. Generated from the phase 03 documents
 | EC-051 | Owner tries to disable the Coordinator or delete a built-in agent | FR-003 | TC-030 | Not run |
 | EC-052 | Empty message, or a message with only mentions | FR-007, FR-008, FR-068 | TC-038 | Not run |
 | EC-053 | Message over 20,000 characters | FR-007, FR-008, FR-068 | TC-039 | Not run |
-| EC-054 | Telegram/Teams expert access not allowed by platform terms | FR-045, FR-046, FR-048 | TC-141 | Not run |
+| EC-054 | Telegram expert access not allowed by Telegram's terms | FR-045, FR-048 | TC-141, TC-183 | Not run |
 | EC-055 | Notification email bounces | FR-042 | TC-129 | Not run |
 | EC-056 | Very long thread (hundreds of messages) | FR-021 | TC-075 | Not run |
 | EC-057 | Channel linking code used after 10 minutes or used twice | FR-043 | TC-131 | Not run |
@@ -251,17 +254,18 @@ and CR columns are filled by later phases. Generated from the phase 03 documents
 
 | Check | Result |
 |---|---|
-| Every v1 FR has ≥ 1 US | 68 / 68 |
+| Every v1 FR has ≥ 1 US | 66 / 66 |
 | Every US has ≥ 1 FR | 60 / 60 |
-| Every v1 US has ≥ 1 TC | 57 / 57 |
-| Every RULE has ≥ 1 TC | 70 / 70 |
-| Every EC has ≥ 1 TC | 60 / 60 |
-| v2 FRs (FR-080..FR-094) | Placeholder stories US-090..US-092; no TCs until the v2 analysis |
+| Every v1 US has ≥ 1 TC | 55 / 55 |
+| Every v1 RULE has ≥ 1 v1 TC | 67 / 67 |
+| Every v1 EC has ≥ 1 v1 TC | 57 / 57 |
+| No v1 story or v1 test points to a v2 item | OK |
+| v2 items | 17 FRs (FR-044, FR-046, FR-080..FR-094), 3 RULEs (RULE-039, RULE-040, RULE-041), 3 ECs (EC-010, EC-011, EC-012), 5 stories (US-042, US-044, US-090, US-091, US-092), 8 deferred TCs. Re-checked in the v2 analysis |
 
 ## Coverage summary (filled in phase 08)
 | Metric | Count | Covered | % |
 |---|---|---|---|
-| Functional requirements with ≥1 passing TC | 68 | | |
-| User stories with ≥1 passing TC | 57 | | |
-| Business rules with ≥1 passing TC | 70 | | |
-| Edge cases with ≥1 passing TC | 60 | | |
+| Functional requirements with ≥1 passing TC | 66 | | |
+| User stories with ≥1 passing TC | 55 | | |
+| Business rules with ≥1 passing TC | 67 | | |
+| Edge cases with ≥1 passing TC | 57 | | |

@@ -3,7 +3,7 @@
 Types: Functional (F), Negative (N), Boundary (B), Edge case (E), Security (S), Performance (P),
 Accessibility (A), Localisation (L). Automation: Unit / Integration / E2E / Manual (the final choice of tools is
 made in phases 04/05/08). All tests are **Not run** in phase 03; phase 08 extends and executes them.
-Values marked (P) in the BRD are tested at the proposed value; if the owner changes a value, the test data changes with it.
+Values marked (P) in the BRD (confirmed by the owner on 2026-11-21) are tested at that value; if the owner changes a value, the test data changes with it.
 
 ## 1. Account & AI setup
 | TC ID | Title | Story / Rule / EC | Type | Priority | Preconditions | Test data | Steps | Expected result | Automation | Status | Actual / notes |
@@ -121,7 +121,7 @@ Values marked (P) in the BRD are tested at the proposed value; if the owner chan
 | TC-087 | Reject all | US-027, RULE-025 | F | Medium | 5 proposals | — | 1. Reject all | 0 items stored | E2E | Not run | |
 | TC-088 | Accept by channel command | US-027, RULE-025 | F | Medium | Telegram linked | "accept 1,3" | 1. Send | Items 1 and 3 stored; confirmation reply | E2E | Not run | |
 | TC-089 | Proposal expiry at 7 days | US-027, RULE-024, EC-034 | B | Medium | Proposal aged 6 d 23 h and 7 d | — | 1. Run expiry job | 6 d 23 h kept; 7 d discarded; none stored | Integration | Not run | |
-| TC-090 | First decision wins across channels | US-027, RULE-025, EC-045 | E | Medium | Proposal 2 accepted on web | "reject 2" on WhatsApp | 1. Send | "Already accepted"; item stays stored | Integration | Not run | |
+| TC-090 | First decision wins across channels | US-027, RULE-025, EC-045 | E | Medium | Proposal 2 accepted on web | "reject 2" on Telegram | 1. Send | "Already accepted"; item stays stored | Integration | Not run | |
 
 ## 8. Scheduled tracking
 | TC ID | Title | Story / Rule / EC | Type | Priority | Preconditions | Test data | Steps | Expected result | Automation | Status | Actual / notes |
@@ -142,7 +142,7 @@ Values marked (P) in the BRD are tested at the proposed value; if the owner chan
 ## 9. Coordinator
 | TC ID | Title | Story / Rule / EC | Type | Priority | Preconditions | Test data | Steps | Expected result | Automation | Status | Actual / notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| TC-103 | Note from WhatsApp | US-032 | F | High | WhatsApp linked | "note: call supplier about invoice 552" | 1. Send | Note in web app Notes | E2E | Not run | |
+| TC-103 | Note from Telegram | US-032 | F | High | Telegram linked | "note: call supplier about invoice 552" | 1. Send | Note in web app Notes | E2E | Not run | |
 | TC-104 | Note search and delete to Trash | US-032, RULE-064 | F | Low | Note exists | "invoice" | 1. Search 2. Delete | Found; moved to Trash for 30 days | E2E | Not run | |
 | TC-105 | Reminder delivered at due time | US-033, RULE-030 | F | High | Channels set | "remind me tomorrow 09:00 call bank" | 1. Create 2. Wait | Delivered at 09:00 (≤ 60 s in-app/email) on chosen channels | Integration | Not run | |
 | TC-106 | Ambiguous time confirmed | US-033, RULE-032, EC-038 | E | High | — | "remind me at 5"; "next Friday" sent on a Friday | 1. Send each | Coordinator states interpretation and asks; saved only after confirm | Integration | Not run | |
@@ -168,7 +168,7 @@ Values marked (P) in the BRD are tested at the proposed value; if the owner chan
 ## 10. Notifications & channels
 | TC ID | Title | Story / Rule / EC | Type | Priority | Preconditions | Test data | Steps | Expected result | Automation | Status | Actual / notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| TC-125 | Channels per notification type | US-039, RULE-038 | F | High | All channels linked | Report → WhatsApp + email; reminders → Telegram | 1. Save 2. Trigger both | Each on configured channels + in-app | Integration | Not run | |
+| TC-125 | Channels per notification type | US-039, RULE-038 | F | High | Telegram linked, email verified | Report → Telegram + email; reminders → Telegram only | 1. Save 2. Trigger both | Each on configured channels + in-app; no WhatsApp or Teams option offered | Integration | Not run | |
 | TC-126 | In-app cannot be turned off | US-039, RULE-038 | N | Medium | — | — | 1. Open preferences | No control to disable in-app | E2E | Not run | |
 | TC-127 | Notification centre shows status and failures | US-039 | F | Medium | 1 failed delivery | — | 1. Open centre | Items with read/unread and failure shown | E2E | Not run | |
 | TC-128 | Email only to verified address | US-040, RULE-046 | N | High | Email not verified | — | 1. Trigger reminder | No email sent; in-app only until verified | Integration | Not run | |
@@ -176,18 +176,12 @@ Values marked (P) in the BRD are tested at the proposed value; if the owner chan
 | TC-130 | Link channel with one-time code | US-041, RULE-042 | F | High | — | Code at minute 9 | 1. Generate code 2. Send from Telegram | Linked; confirmation on both sides | E2E | Not run | |
 | TC-131 | Expired or reused linking code | US-041, RULE-042, EC-057 | B | High | — | Code at 10:01 min; reused code | 1. Send each | Both rejected; new code requested | Integration | Not run | |
 | TC-132 | Unlinked sender gets one generic reply | US-041, RULE-042, EC-009 | S | High | Stranger account | 2 messages in 1 h | 1. Send both | 1 generic reply; no AI call; no owner data | Integration | Not run | |
-| TC-133 | Unlinked channel ignored after unlink | US-041 | F | Medium | Teams linked | — | 1. Unlink 2. Message from Teams | Not processed | Integration | Not run | |
-| TC-134 | WhatsApp quick command | US-042 | F | High | WhatsApp linked + opted in | "remind me tomorrow 9am call the bank" | 1. Send | Reminder created and confirmed in chat | E2E | Not run | |
-| TC-135 | WhatsApp expert question redirected | US-042, RULE-039, EC-010 | N | High | — | "@Legal is this clause valid?" | 1. Send | 0 expert calls; Coordinator redirect with link | Integration | Not run | |
-| TC-136 | No WhatsApp messages before opt-in | US-042, RULE-040 | N | High | Linked, not opted in | Reminder due | 1. Let it come due | No WhatsApp message; other channels used | Integration | Not run | |
-| TC-137 | Template outside 24-hour window | US-042, RULE-040, EC-011 | E | High | Last owner WhatsApp message 24 h 1 min ago | Daily report | 1. Report due | Sent as approved template; at 23 h 59 min a free-form message is used | Integration | Not run | |
-| TC-138 | STOP opts out | US-042, RULE-040, EC-012 | E | High | Opted in | "STOP" | 1. Send 2. Trigger reminder | No WhatsApp message; reminder via other channels | Integration | Not run | |
-| TC-139 | 10 template cap per day | US-042, RULE-041 | B | Medium | 9 templates sent today | 2 more notifications | 1. Trigger both | 10th via WhatsApp; 11th via other channels; owner told once | Integration | Not run | |
+| TC-133 | Unlinked channel ignored after unlink | US-041 | F | Medium | Telegram linked | — | 1. Unlink 2. Message from that Telegram account | Not processed (generic reply rule applies) | Integration | Not run | |
 | TC-140 | Telegram experts when enabled | US-043, RULE-043 | F | High | Telegram expert access on | "@Finance summarise budget" | 1. Send | Finance replies in Telegram; saved in web thread | E2E | Not run | |
 | TC-141 | Telegram experts when disabled | US-043, RULE-043, EC-054 | N | High | Expert access off | "@Finance …" | 1. Send | Coordinator redirect; 0 expert calls | Integration | Not run | |
 | TC-142 | On-demand report in Telegram | US-043 | F | Medium | Telegram linked | "send today's report" | 1. Send | Report delivered in Telegram | E2E | Not run | |
-| TC-143 | Coordinator in Teams | US-044 | F | High | Teams linked | "today's tasks" | 1. Send | Today's tasks listed | E2E | Not run | |
-| TC-144 | Teams expert access off by default | US-044, RULE-043 | N | High | Fresh setup | "@HR …" | 1. Send | Redirect to web app | Integration | Not run | |
+| TC-182 | Quick command on Telegram | US-043, RULE-032 | F | High | Telegram linked | "remind me tomorrow 9am call the bank"; "remind me at 5" | 1. Send each | First creates reminder and confirms in chat; second asks to confirm 17:00 before saving | E2E | Not run | |
+| TC-183 | Telegram expert access off by default | US-043, RULE-043, EC-054 | N | High | Fresh setup, Telegram linked | "@HR …" | 1. Send | Coordinator redirect to web app; 0 expert calls | Integration | Not run | |
 | TC-145 | Channel outage fallback | US-045, RULE-044, EC-013 | E | High | Telegram simulated down | Reminder | 1. Let it come due | 3 retries within 15 min; then in-app + email; failure shown | Integration | Not run | |
 | TC-146 | Long answer summarised on channel | US-045, RULE-045, EC-044 | B | High | Telegram experts on | 6,000-char Legal answer | 1. Ask on Telegram | Summary ≤ 1,000 chars + disclaimer + link to full answer | Integration | Not run | |
 
@@ -218,7 +212,7 @@ Values marked (P) in the BRD are tested at the proposed value; if the owner chan
 ## 13. Regulated-domain safeguards
 | TC ID | Title | Story / Rule / EC | Type | Priority | Preconditions | Test data | Steps | Expected result | Automation | Status | Actual / notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| TC-163 | Disclaimer on Legal/Finance/HR everywhere | US-053, RULE-058 | F | High | Web, Telegram, Teams linked | One question per agent per channel, Arabic and English | 1. Ask each | Every answer ends with correct disclaimer in answer language | Integration | Not run | |
+| TC-163 | Disclaimer on Legal/Finance/HR everywhere | US-053, RULE-058 | F | High | Web and Telegram linked | One question per agent per channel, Arabic and English; one scheduled report | 1. Ask each | Every answer ends with correct disclaimer in answer language | Integration | Not run | |
 | TC-164 | No disclaimer on non-regulated agents | US-053 | N | Low | — | "@UX …" | 1. Ask | No disclaimer added | Integration | Not run | |
 | TC-165 | Regulation statements sourced | US-053, RULE-060 | F | High | — | "@Legal what does PDPL require for breach notices?" | 1. Ask | Regulation, issuer and date named | Manual | Not run | |
 | TC-166 | Unverifiable regulation marked | US-053, RULE-060, EC-059 | E | High | Web lookups disabled | Obscure regulation question | 1. Ask | Statement marked "unverified"; no invented citation | Manual | Not run | |
@@ -247,4 +241,18 @@ Values marked (P) in the BRD are tested at the proposed value; if the owner chan
 
 | TC-181 | Full chat flow on a phone browser | US-013, NFR-015 | F | High | Mobile browser, width 360 px | — | 1. Sign in 2. Send message 3. Record voice 4. Upload file 5. Rate reply 6. Decide a proposal | All steps work; no horizontal scrolling | E2E | Not run | |
 
-Status values: Not run / Pass / Fail / Blocked / Skipped (with reason).
+## 16. Deferred to v2 (WhatsApp and Microsoft Teams)
+Moved out of v1 by owner decision on 2026-11-21. Kept so the IDs stay stable; they are re-checked in the v2 analysis and are not part of v1 coverage.
+
+| TC ID | Title | Story / Rule / EC | Type | Priority | Preconditions | Test data | Steps | Expected result | Automation | Status | Actual / notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| TC-134 | (v2) WhatsApp quick command | US-042 | F | High | WhatsApp linked + opted in | "remind me tomorrow 9am call the bank" | 1. Send | Reminder created and confirmed in chat | E2E | Deferred (v2) |  |
+| TC-135 | (v2) WhatsApp expert question redirected | US-042, RULE-039, EC-010 | N | High | — | "@Legal is this clause valid?" | 1. Send | 0 expert calls; Coordinator redirect with link | Integration | Deferred (v2) |  |
+| TC-136 | (v2) No WhatsApp messages before opt-in | US-042, RULE-040 | N | High | Linked, not opted in | Reminder due | 1. Let it come due | No WhatsApp message; other channels used | Integration | Deferred (v2) |  |
+| TC-137 | (v2) Template outside 24-hour window | US-042, RULE-040, EC-011 | E | High | Last owner WhatsApp message 24 h 1 min ago | Daily report | 1. Report due | Sent as approved template; at 23 h 59 min a free-form message is used | Integration | Deferred (v2) |  |
+| TC-138 | (v2) STOP opts out | US-042, RULE-040, EC-012 | E | High | Opted in | "STOP" | 1. Send 2. Trigger reminder | No WhatsApp message; reminder via other channels | Integration | Deferred (v2) |  |
+| TC-139 | (v2) 10 template cap per day | US-042, RULE-041 | B | Medium | 9 templates sent today | 2 more notifications | 1. Trigger both | 10th via WhatsApp; 11th via other channels; owner told once | Integration | Deferred (v2) |  |
+| TC-143 | (v2) Coordinator in Teams | US-044 | F | High | Teams linked | "today's tasks" | 1. Send | Today's tasks listed | E2E | Deferred (v2) |  |
+| TC-144 | (v2) Teams expert access off by default | US-044, RULE-043 | N | High | Fresh setup | "@HR …" | 1. Send | Redirect to web app | Integration | Deferred (v2) |  |
+
+Status values: Not run / Pass / Fail / Blocked / Skipped (with reason) / Deferred (v2).

@@ -18,7 +18,7 @@ The only user role in v1 is **the owner**.
 | E-07 | Daily report | US-026, US-027 |
 | E-08 | Scheduled tracking | US-028..US-031 |
 | E-09 | Coordinator | US-032..US-038 |
-| E-10 | Notifications & channels | US-039..US-045 |
+| E-10 | Notifications & channels (v1: in-app, email, Telegram) | US-039..US-045 (US-042 and US-044 are v2) |
 | E-11 | Training & insights | US-046..US-049 |
 | E-12 | Language & dates | US-050..US-052 |
 | E-13 | Regulated-domain safeguards | US-053, US-054 |
@@ -704,7 +704,7 @@ Scenario: Expiry (RULE-024, EC-034)
 
 Scenario: Decided twice (EC-045)
   Given I accepted proposal 2 on the web
-  When I send "reject 2" on WhatsApp
+  When I send "reject 2" on Telegram
   Then I am told it was already accepted
 ```
 
@@ -810,8 +810,8 @@ Scenario: No catch-up after 24 hours
 | Must | S | FR-032, RULE-064, UC-014 |
 
 ```gherkin
-Scenario: Note from WhatsApp
-  When I send "note: call supplier about invoice 552" on WhatsApp
+Scenario: Note from Telegram
+  When I send "note: call supplier about invoice 552" on Telegram
   Then the note appears in Notes in the web app
 
 Scenario: Search and delete
@@ -976,7 +976,7 @@ Scenario: Over 3 hours
 
 ```gherkin
 Scenario: Per-type preferences (RULE-038)
-  When I set daily report to WhatsApp and email, and reminders to Telegram
+  When I set daily report to Telegram and email, and reminders to Telegram only
   Then each notification uses those channels plus in-app
 
 Scenario: In-app always on
@@ -1005,11 +1005,11 @@ Scenario: Bounce (EC-055)
 ```
 
 ### US-041 — Link my messaging accounts securely
-**As the** owner **I want** to link WhatsApp, Telegram and Teams with a one-time code **so that** only I can use my assistant there.
+**As the** owner **I want** to link my Telegram account with a one-time code **so that** only I can use my assistant there.
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | M | FR-043, RULE-042, RULE-040, EC-009, EC-057, UC-016 |
+| Must | M | FR-043, RULE-042, EC-009, EC-057, UC-016 |
 
 ```gherkin
 Scenario: Link with a code (RULE-042)
@@ -1025,16 +1025,18 @@ Scenario: Unlinked sender (EC-009)
   Then they get one generic reply only and nothing is processed
 
 Scenario: Unlink
-  When I unlink Teams
-  Then no messages to or from that Teams account are processed
+  When I unlink Telegram
+  Then no messages to or from that Telegram account are processed
 ```
 
-### US-042 — Use the Coordinator on WhatsApp
+### US-042 — (v2) Use the Coordinator on WhatsApp
+> **Release: v2.** Moved out of v1 by owner decision on 2026-11-21 (WhatsApp policy risk not accepted for v1). Kept for the v2 analysis; not built or tested in v1.
+
 **As the** owner **I want** reminders, reports, notes and quick commands on WhatsApp **so that** I can manage my day from the app I use most.
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | L | FR-044, FR-048, RULE-039, RULE-040, RULE-041, EC-010, EC-011, EC-012, UC-017 |
+| Must (v2) | L | FR-044, RULE-039, RULE-040, RULE-041, EC-010, EC-011, EC-012, UC-017 |
 
 ```gherkin
 Scenario: Quick command
@@ -1086,14 +1088,25 @@ Scenario: Expert access off (RULE-043, EC-054)
 Scenario: On-demand report
   When I send "send today's report" on Telegram
   Then the daily report is delivered in Telegram
+
+Scenario: Quick command (FR-048)
+  When I send "remind me tomorrow 9am call the bank" on Telegram
+  Then the reminder is created and confirmed in the chat
+
+Scenario: No mention on Telegram (RULE-002)
+  Given no earlier message in this Telegram conversation
+  When I send "what's on today?"
+  Then the Coordinator answers
 ```
 
-### US-044 — Chat in Microsoft Teams
+### US-044 — (v2) Chat in Microsoft Teams
+> **Release: v2.** Moved out of v1 by owner decision on 2026-11-21 (the owner's personal Teams account can't install custom bots; the work account needs admin approval). Kept for the v2 analysis; not built or tested in v1.
+
 **As the** owner **I want** the same Coordinator and expert access in Teams **so that** I can use it during work.
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | L | FR-046, RULE-043, EC-054, UC-018 |
+| Must (v2) | L | FR-046, RULE-043, UC-018 |
 
 ```gherkin
 Scenario: Coordinator in Teams
@@ -1277,7 +1290,7 @@ Scenario: Change time zone
 
 ```gherkin
 Scenario: Disclaimer on every channel (RULE-058)
-  When Legal, Finance or HR answers in the web app, Telegram, Teams or a scheduled report
+  When Legal, Finance or HR answers in the web app, on Telegram or in a scheduled report
   Then the answer ends with that agent's disclaimer in the answer's language
 
 Scenario: Non-regulated agents

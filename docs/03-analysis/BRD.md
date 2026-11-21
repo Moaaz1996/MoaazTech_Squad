@@ -26,7 +26,7 @@ reminders (Idea Brief §1, §4).
 | OBJ-01 | v1 proves useful to the owner | Owner's go / no-go decision after hands-on use | "Go" within 1–3 months of v1 going live |
 | OBJ-02 | The owner relies on the platform day to day | Days per week the platform is used | Tracked, no fixed target (Idea Brief §7) |
 | OBJ-03 | Knowledge quality improves through curation and training | KB items promoted; answers rated "good" vs "corrected" | Tracked, no fixed target (Idea Brief §7) |
-| OBJ-04 | Running cost stays near zero | Monthly platform running cost excluding the owner's own AI usage | Free tiers wherever possible; WhatsApp ≈ $1–3/month accepted; exact cap set in phase 04 |
+| OBJ-04 | Running cost stays near zero | Monthly platform running cost excluding the owner's own AI usage | Free tiers wherever possible; ≤ US$10/month target (NFR-011); exact cap set in phase 04 |
 | OBJ-05 | v1 is ready to become a sellable product (v2) | New agents, packs and channels can be added by configuration, not by rebuilding | Demonstrated by adding one new agent by configuration in v1 |
 
 ## 3. Stakeholders
@@ -37,30 +37,36 @@ reminders (Idea Brief §1, §4).
 | Meeting participants | Third parties whose voices are recorded | Being informed and consenting; their personal data protected (PDPL) | I (consent) |
 | People named in uploaded documents (employer, clients, colleagues) | Data subjects | Confidentiality; lawful processing and transfer (PDPL) | I |
 | AI providers and OpenRouter | Process prompts with the owner's own key | Terms of use (no subscription logins; data-use policies) | C |
-| Messaging platforms (Meta/WhatsApp, Telegram, Microsoft Teams) and email provider | Deliver messages | Their platform terms and limits | C |
+| Messaging platforms (Telegram in v1; Meta/WhatsApp and Microsoft Teams in v2) and email provider | Deliver messages | Their platform terms and limits | C |
 | Web content sources (news sites, SAMA, CMA, SDAIA, ZATCA, MISA pages) | Information sources | Fair use; cited correctly | I |
 | Regulators (SDAIA for PDPL, CMA, SAMA) | Set the rules the product must respect | Compliance (no unlicensed advice, data protection) | I |
 | Future customers (v2): individuals, SMEs, enterprises | Buyers | Value, price, data protection, easy AI setup | I (v1), C (v2) |
 
 ## 4. Scope
+> **Owner decision 2026-11-21 (channels):** v1 uses the web app and Telegram, plus in-app and email notifications.
+> WhatsApp (policy risk not accepted) and Microsoft Teams (personal account can't install custom bots; work account
+> needs admin approval) move to **Release: v2** (BR-040). Their rules and edge cases stay in this document, marked v2.
+
 **In scope (v1):** single owner/admin account; 8 built-in agents plus new agents by configuration; chat threads;
 @mention routing to one or many agents (only mentioned agents reply); multi-agent discussion and cross-checking; text
 and voice input; document upload; web lookups with cited sources; Knowledge Base (KB) memory vs daily memory; daily
 report at an owner-set time with proposed KB items the owner accepts or rejects; scheduled tracking/news tasks per
 agent; Coordinator (notes, reminders, meeting recording/transcription, summaries, Minutes of Meeting (MoM), tasks and
-time management); notifications in-app, by email, WhatsApp (Coordinator only), Telegram and Microsoft Teams
-(Coordinator plus expert agents where platform terms allow, subject to the phase 04 terms check); training (knowledge
+time management); notifications in-app, by email and on Telegram;
+Telegram chat with the Coordinator plus expert agents where Telegram's terms allow (subject to the phase 04 terms
+check); training (knowledge
 upload, instructions/style editing, rating and correcting answers); bring-your-own AI through an API key or OpenRouter;
 Arabic and English UI and answers with RTL/LTR; disclaimers on Legal, Finance and HR; strict privacy; responsive web
 app.
 
 **In scope (v2, business level only):** customer accounts, plans and pricing structure, billing, packaging of
-agents, customer channels, customer bring-your-own AI with onboarding (BR-030 to BR-039).
+agents, customer channels, customer bring-your-own AI with onboarding (BR-030 to BR-039); WhatsApp (Coordinator
+only) and Microsoft Teams channels for the owner and customers (BR-040).
 
 **Out of scope (v1):** selling, payments, subscriptions, customer and organization accounts (→ v2); SMS; native mobile
 apps; fine-tuning AI models; agents acting on external systems on the owner's behalf (sending email as the owner,
-signing, paying); logging in with Claude/Gemini chat subscriptions (never, in any release); open expert Q&A on WhatsApp
-(never, Meta policy).
+signing, paying); **WhatsApp and Microsoft Teams channels (→ v2, owner decision 2026-11-21)**; logging in with
+Claude/Gemini chat subscriptions (never, in any release); open expert Q&A on WhatsApp (never, Meta policy).
 
 ## 5. Business requirements
 Priority uses MoSCoW for v1. v2 items carry **Release: v2**.
@@ -78,8 +84,8 @@ Priority uses MoSCoW for v1. v2 items carry **Release: v2**.
 | BR-009 | The owner must be able to ask any agent to track a topic on a schedule and deliver reports without being asked each time | Proactive tracking of KSA/SAMA, market and competitor news | Must | Brief §4.5, §8 |
 | BR-010 | The Coordinator must manage notes, reminders, tasks and time (task and time list) | Organise daily duties | Must | Brief §4.1 (#8), §8 |
 | BR-011 | The Coordinator must record meetings (with consent), transcribe them and produce summaries and Minutes of Meeting | Meetings recorded and summarised | Must | Brief §4.1 (#8), §8 |
-| BR-012 | The platform must notify the owner in-app, by email, WhatsApp, Telegram and Microsoft Teams, according to the owner's preferences | Reach the owner where they are | Must | Brief §4.6, §8 |
-| BR-013 | Messaging channels must respect their scope: WhatsApp = Coordinator only; Telegram and Teams = Coordinator plus expert agents where the platform's terms allow (subject to the phase 04 terms check); web app = all agents | Meta's AI-assistant ban; platform terms (D1) | Must | Brief §4.7, CR-001, D1 |
+| BR-012 | The platform must notify the owner in-app, by email and on Telegram, according to the owner's preferences. (WhatsApp and Microsoft Teams notifications move to v2, see BR-040) | Reach the owner where they are | Must | Brief §4.6, §8; owner decision 2026-11-21 |
+| BR-013 | In v1, messaging channels must respect their scope: web app = all agents; Telegram = Coordinator plus expert agents where Telegram's terms allow (subject to the phase 04 terms check) | Platform terms (D1); owner decision 2026-11-21 | Must | Brief §4.7, CR-001, D1 |
 | BR-014 | The owner must be able to train agents by (a) uploading knowledge, (b) editing instructions and style, (c) rating and correcting answers, with corrections feeding the agent's knowledge/instructions after owner confirmation | Agents improve; basis for sellable packs | Must | Brief §4.8, Q5 |
 | BR-015 | Agents must work with the owner's own AI access through a direct provider API key or OpenRouter; chat-subscription logins must never be used | Model-agnostic, provider terms (D2) | Must | Brief §4.9, D2 |
 | BR-016 | The UI and the answers must be available in Arabic and English with correct RTL/LTR display | Local relevance | Must | Brief §2, §8 |
@@ -99,6 +105,7 @@ Priority uses MoSCoW for v1. v2 items carry **Release: v2**.
 | BR-037 | Organizations must get a shared Knowledge Base, admin controls and usage reports. **Release: v2** | Organization plan | Should (v2) | Brief §6 |
 | BR-038 | Each customer's data must be isolated from every other customer's, and selling must comply with PDPL (as processor/controller), GDPR when EU users arrive, PCI DSS and KSA e-invoicing. **Release: v2** | Compliance | Must (v2) | Brief §9 |
 | BR-039 | Customers must be able to export and delete their data. **Release: v2** | PDPL rights | Must (v2) | Brief §9 |
+| BR-040 | The owner and customers must be able to use the Coordinator on WhatsApp (Coordinator only, Meta policy) and agents in Microsoft Teams (installed by a company's IT admin; expert agents where Microsoft's terms allow). **Release: v2** (owner decision 2026-11-21: WhatsApp policy risk not accepted for v1; the owner's personal Teams account can't install custom bots) | Channel plan; risks R5, R7 | Must (v2) | Brief §4.7; owner decision 2026-11-21 |
 
 ## 6. Business rules
 Rules are precise and testable. **(P)** = proposed default, **confirmed by the owner on 2026-11-21**. "Agent" means an AI team member;
@@ -108,7 +115,7 @@ Rules are precise and testable. **(P)** = proposed default, **confirmed by the o
 | ID | Rule | Applies to | Example | Exception |
 |---|---|---|---|---|
 | RULE-001 | When a message contains ≥ 1 valid @mention, only the mentioned, enabled agents must reply. No other agent may reply or be called. | Routing | "@Legal @Finance is this contract OK?" → only Legal and Finance reply | Coordinator system notices (e.g. errors) are not agent replies |
-| RULE-002 | When a message has no @mention, it goes to the agent(s) addressed by the previous owner message in the same thread. If there is no previous message (new thread), the web app must show an agent picker and must not call the AI. On WhatsApp, Telegram and Teams, a message with no mention and no previous addressee goes to the Coordinator. **(P)** | Routing | New web thread "hello" → agent picker, 0 AI calls | — |
+| RULE-002 | When a message has no @mention, it goes to the agent(s) addressed by the previous owner message in the same thread. If there is no previous message (new thread), the web app must show an agent picker and must not call the AI. On Telegram (and, in v2, WhatsApp and Teams), a message with no mention and no previous addressee goes to the Coordinator. **(P)** | Routing | New web thread "hello" → agent picker, 0 AI calls | — |
 | RULE-003 | One message may address at most **4** agents **(P)**. If more are addressed (including the `@team` shortcut, which means all enabled agents), the system must ask the owner to confirm before any AI call; on confirmation all addressed agents reply; on cancel nothing is sent. | Routing, cost | 5 mentions → "5 agents will reply (higher AI use). Continue?" | — |
 | RULE-004 | When ≥ 2 agents are addressed, each replies once, in the order mentioned, and each sees the earlier replies of that round. In **Discuss / cross-check** mode, agents add up to **2** further rounds **(P)** commenting on each other, then the first-mentioned agent posts one consolidated answer listing points of agreement and **every** disagreement. Total rounds per owner message must not exceed **3** **(P)**. | Multi-agent discussion | @BA @PM + Discuss → 2 answers, ≤ 2 review rounds, 1 consolidated answer | Owner can stop a discussion at any time |
 | RULE-005 | A mention that matches no agent, or matches a disabled agent, must not cause an AI call for that mention. The system must tell the owner "Agent not found" or "Agent disabled" and suggest up to 3 closest agent names. Valid mentions in the same message are still processed. | Routing | "@Lawyer" (no such alias) → "Did you mean @Legal?" | — |
@@ -172,14 +179,14 @@ Rules are precise and testable. **(P)** = proposed default, **confirmed by the o
 ### 6.8 Notifications and channels
 | ID | Rule | Applies to | Example | Exception |
 |---|---|---|---|---|
-| RULE-038 | The owner chooses, per notification type (reminder, daily report, scheduled report, system alert), which channels are used. In-app notification is always on and cannot be turned off. | Notifications | Daily report → WhatsApp + email; in-app always | — |
-| RULE-039 | On WhatsApp only Coordinator functions are available: reminders, daily report, notes, tasks and quick commands. If the owner asks an expert question on WhatsApp, no expert agent is called; the Coordinator replies that expert questions are answered in the web app, Telegram or Teams and gives a link. | WhatsApp | "@Legal is this clause valid?" on WhatsApp → redirect message | — |
-| RULE-040 | No WhatsApp message may be sent before the owner opts in on the web app. Free-form WhatsApp replies may be sent only within **24 hours** of the owner's last WhatsApp message; outside that window only pre-approved message templates may be sent. If the owner opts out (e.g. sends "STOP" or turns WhatsApp off), WhatsApp sending stops immediately and those notifications go to the other chosen channels. | WhatsApp | Daily report 30 h after last owner message → template | — |
-| RULE-041 | At most **10** WhatsApp template messages may be sent per day **(P)**. Further notifications that day go to the owner's other chosen channels (in-app at minimum), and the owner is told once that the cap was reached. | WhatsApp, cost | 11th reminder → email + in-app | — |
-| RULE-042 | A WhatsApp, Telegram or Teams account can talk to the platform only after linking with a one-time code from the web app, valid for **10 minutes** **(P)** and usable once. Messages from unlinked accounts get no AI processing and no owner data; they receive one generic reply ("This is a private assistant") at most once per 24 hours per account. | Channels, security | Stranger messages the Telegram bot → generic reply, nothing else | — |
-| RULE-043 | Expert agents are available on Telegram and on Teams only if the phase 04 terms check allows it; this is a per-channel on/off setting (default **off** until the check is done). When off, the channel behaves like WhatsApp (Coordinator only, RULE-039). | Telegram, Teams | Teams expert access off → "@HR …" redirected to web | — |
-| RULE-044 | If sending a notification on a channel fails, it is retried up to **3** times within **15 minutes** **(P)**. If it still fails, the notification is delivered in-app and by email (if email is not the failing channel) and the failure is shown in the notification centre. | Channels | Telegram down → reminder arrives by email + in-app | — |
-| RULE-045 | If an answer is longer than the channel's message limit, the channel receives a summary of at most **1,000** characters **(P)** plus a link to the full answer in the web app. Disclaimers (RULE-058) and citations (RULE-014) must still be included or linked. | Channels | 6,000-char Legal answer on Telegram → summary + disclaimer + link | — |
+| RULE-038 | The owner chooses, per notification type (reminder, daily report, scheduled report, system alert), which channels are used (v1: in-app, email, Telegram). In-app notification is always on and cannot be turned off. | Notifications | Daily report → Telegram + email; in-app always | — |
+| RULE-039 | **Release: v2** (owner decision 2026-11-21: WhatsApp is out of v1). On WhatsApp only Coordinator functions are available: reminders, daily report, notes, tasks and quick commands. If the owner asks an expert question on WhatsApp, no expert agent is called; the Coordinator replies that expert questions are answered in the web app, Telegram or Teams and gives a link. | WhatsApp (v2) | "@Legal is this clause valid?" on WhatsApp → redirect message | — |
+| RULE-040 | **Release: v2** (owner decision 2026-11-21: WhatsApp is out of v1). No WhatsApp message may be sent before the owner opts in on the web app. Free-form WhatsApp replies may be sent only within **24 hours** of the owner's last WhatsApp message; outside that window only pre-approved message templates may be sent. If the owner opts out (e.g. sends "STOP" or turns WhatsApp off), WhatsApp sending stops immediately and those notifications go to the other chosen channels. | WhatsApp (v2) | Daily report 30 h after last owner message → template | — |
+| RULE-041 | **Release: v2** (owner decision 2026-11-21: WhatsApp is out of v1). At most **10** WhatsApp template messages may be sent per day (proposed for v2; to be confirmed in the v2 analysis). Further notifications that day go to the owner's other chosen channels (in-app at minimum), and the owner is told once that the cap was reached. | WhatsApp (v2), cost | 11th reminder → email + in-app | — |
+| RULE-042 | A Telegram account (v1; in v2 also WhatsApp and Teams accounts) can talk to the platform only after linking with a one-time code from the web app, valid for **10 minutes** **(P)** and usable once. Messages from unlinked accounts get no AI processing and no owner data; they receive one generic reply ("This is a private assistant") at most once per 24 hours per account. | Channels, security | Stranger messages the Telegram bot → generic reply, nothing else | — |
+| RULE-043 | Expert agents are available on Telegram only if the phase 04 terms check allows it; this is an on/off setting (default **off** until the check is done). When off, Telegram is Coordinator-only: an expert question or expert mention calls no expert agent, and the Coordinator replies that expert questions are answered in the web app, with a link. (v2: the same setting applies to Teams.) | Telegram | Telegram expert access off → "@HR …" redirected to web | — |
+| RULE-044 | If sending a notification on a channel (v1: Telegram or email) fails, it is retried up to **3** times within **15 minutes** **(P)**. If it still fails, the notification is delivered in-app and by email (if email is not the failing channel) and the failure is shown in the notification centre. | Channels | Telegram down → reminder arrives by email + in-app | — |
+| RULE-045 | If an answer is longer than the channel's message limit (v1: Telegram), the channel receives a summary of at most **1,000** characters **(P)** plus a link to the full answer in the web app. Disclaimers (RULE-058) and citations (RULE-014) must still be included or linked. | Channels | 6,000-char Legal answer on Telegram → summary + disclaimer + link | — |
 | RULE-046 | Email notifications are sent only to the owner's verified email address. If an email bounces, the owner sees an in-app alert. | Email | Bounce → alert "Email not delivered" | — |
 
 ### 6.9 Training
@@ -237,11 +244,11 @@ abuse/fraud, offline/slow network, large data volumes.
 | EC-006 | More than 4 agents mentioned, or `@team` used | Confirmation before any AI call; cancel sends nothing | RULE-003 |
 | EC-007 | Owner sends a new message while agents are still replying | New message is queued and processed after the current replies finish; owner can stop the current replies | RULE-001 |
 | EC-008 | Agents disagree during cross-check | Consolidated answer lists each disagreement with the agents' positions; none is hidden | RULE-004 |
-| EC-009 | Message arrives from an unlinked WhatsApp/Telegram/Teams account | No AI processing, no owner data; one generic reply per 24 h | RULE-042 |
-| EC-010 | Owner asks an expert question on WhatsApp | No expert call; Coordinator redirect with link | RULE-039 |
-| EC-011 | A notification must go to WhatsApp more than 24 h after the owner's last WhatsApp message | Sent as an approved template, not free-form | RULE-040 |
-| EC-012 | Owner opts out of WhatsApp ("STOP") | WhatsApp sending stops at once; notifications use other chosen channels | RULE-040 |
-| EC-013 | A channel (Telegram/Teams/WhatsApp/email) is down | 3 retries in 15 min, then in-app + email fallback, failure shown | RULE-044 |
+| EC-009 | Message arrives from an unlinked Telegram account (v2: also WhatsApp/Teams) | No AI processing, no owner data; one generic reply per 24 h | RULE-042 |
+| EC-010 | **Release: v2.** Owner asks an expert question on WhatsApp | No expert call; Coordinator redirect with link | RULE-039 |
+| EC-011 | **Release: v2.** A notification must go to WhatsApp more than 24 h after the owner's last WhatsApp message | Sent as an approved template, not free-form | RULE-040 |
+| EC-012 | **Release: v2.** Owner opts out of WhatsApp ("STOP") | WhatsApp sending stops at once; notifications use other chosen channels | RULE-040 |
+| EC-013 | A channel (Telegram or email) is down | 3 retries in 15 min, then in-app + email fallback, failure shown | RULE-044 |
 | EC-014 | AI key is invalid or revoked | Calls stop; owner alerted to update key | RULE-052 |
 | EC-015 | AI provider account is out of credit | Owner alerted; no retry | RULE-052 |
 | EC-016 | AI provider rate-limits requests | Up to 3 retries within 60 s, then "agent busy" | RULE-052 |
@@ -282,7 +289,7 @@ abuse/fraud, offline/slow network, large data volumes.
 | EC-051 | Owner tries to disable the Coordinator or delete a built-in agent | Refused with explanation | RULE-067 |
 | EC-052 | Empty message, or a message with only mentions | Not sent; "Please add a message" | RULE-009 |
 | EC-053 | Message over 20,000 characters | Not sent; limit shown; suggestion to upload as a document | RULE-009 |
-| EC-054 | Telegram/Teams expert access not allowed by platform terms | Channel behaves as Coordinator-only | RULE-043 |
+| EC-054 | Telegram expert access not allowed by Telegram's terms | Telegram behaves as Coordinator-only; expert questions redirected to the web app | RULE-043 |
 | EC-055 | Notification email bounces | In-app alert to fix the email address | RULE-046, RULE-044 |
 | EC-056 | Very long thread (hundreds of messages) | Only summary + last 20 messages sent to the AI | RULE-070 |
 | EC-057 | Channel linking code used after 10 minutes or used twice | Rejected; owner asked to generate a new code | RULE-042 |
@@ -295,7 +302,7 @@ abuse/fraud, offline/slow network, large data volumes.
 |---|---|
 | AS-1 | The owner has, or will create, an AI provider API key and/or an OpenRouter account and pays for AI usage directly (Brief §4.9). |
 | AS-2 | The owner is responsible for having the right to upload employer/client documents and to record meetings (PDPL; Research §10). |
-| AS-3 | WhatsApp (Coordinator-only use), Telegram and Microsoft Teams bot terms allow the planned v1 use; this is verified in phase 04 (D1). If Teams custom apps are not allowed on the owner's Microsoft 365 account, Teams is dropped from v1 (Brief §4.7 table). |
+| AS-3 | Telegram bot terms allow the planned v1 use (Coordinator, and expert agents if allowed); this is verified in phase 04 (D1). WhatsApp and Microsoft Teams are not used in v1 (owner decision 2026-11-21). |
 | AS-4 | Public KSA regulatory sources (SAMA, CMA, SDAIA, ZATCA, MISA) are reachable for web lookups and tracking (Brief A4). |
 | AS-5 | A single owner generates low volumes (estimate in Research §9.1: about 20–30 messages a day), so free tiers are likely enough (to be confirmed in phase 04 cost estimate). |
 | AS-6 | Speech-to-text of acceptable quality exists for Gulf/Saudi Arabic and English (Research §2 item 28); quality measured with the owner in phase 08. |
@@ -303,9 +310,9 @@ abuse/fraud, offline/slow network, large data volumes.
 ## 9. Constraints
 | Type | Constraint |
 |---|---|
-| Budget | Near-zero running cost; free tiers where possible; WhatsApp ≈ $1–3/month accepted (Brief §9) |
+| Budget | Near-zero running cost; free tiers where possible; target ≤ US$10/month (NFR-011). No WhatsApp cost in v1 (WhatsApp moved to v2) |
 | AI cost | Paid by the owner's own AI account; low token use required (Brief §9) |
-| Legal / regulatory | PDPL (incl. cross-border transfer), CMA rule on investment advice, WhatsApp Business policy (no general-purpose AI assistant), Telegram and Teams terms; GDPR, PCI DSS and e-invoicing in v2 (Brief §9) |
+| Legal / regulatory | PDPL (incl. cross-border transfer), CMA rule on investment advice, Telegram terms; in v2 also WhatsApp Business policy (no general-purpose AI assistant), Microsoft Teams terms, GDPR, PCI DSS and e-invoicing (Brief §9) |
 | Platform | Responsive web only in v1 (Brief §8) |
 | Organisational | One person (owner) with full control; built by the agent factory; every phase approved by merge |
 | Technical | None chosen in phase 03; technology, hosting and vendors are decided in phase 04 |
@@ -317,9 +324,9 @@ abuse/fraud, offline/slow network, large data volumes.
 | Web search / web content | Web lookups and tracking | Source availability (AS-4) |
 | Speech-to-text capability | Voice input, meeting transcription | Arabic dialect quality (AS-6) |
 | Email delivery service | Email notifications | Free tier expected |
-| WhatsApp Business Platform (Meta) | Coordinator on WhatsApp | Dedicated number, Meta Business account, opt-in, templates (Brief R4) |
+| WhatsApp Business Platform (Meta) — **v2 only** | Coordinator on WhatsApp | Dedicated number, Meta Business account, opt-in, templates (Brief R4) |
 | Telegram Bot platform | Coordinator + experts (if allowed) | Terms and limits checked in phase 04 (R6) |
-| Microsoft Teams (owner's Microsoft 365) | Coordinator + experts (if allowed) | Custom-app permission needed (R7) |
+| Microsoft Teams — **v2 only** | Coordinator + experts (if allowed) for company customers | Company IT admin install (R7) |
 | Phase 04 design | Technology choices, cost estimate, terms checks | Several (P) values may be adjusted by phase 04 limits via a change request |
 
 ## 11. Glossary
@@ -327,7 +334,7 @@ abuse/fraud, offline/slow network, large data volumes.
 |---|---|
 | Agent | A configured AI team member with a role, names, aliases, instructions and a model |
 | Expert agent | Any agent except the Coordinator |
-| Coordinator | The agent for notes, reminders, tasks, meetings, MoM and time management; the only agent on WhatsApp |
+| Coordinator | The agent for notes, reminders, tasks, meetings, MoM and time management; the only agent on WhatsApp (v2) |
 | @mention | Addressing an agent in a message by name or alias, e.g. `@Legal` |
 | Thread | A saved conversation the owner can return to |
 | Knowledge Base (KB) | Curated knowledge the owner approved; shared or per agent |
@@ -337,8 +344,8 @@ abuse/fraud, offline/slow network, large data volumes.
 | Scheduled (tracking) task | A recurring job where an agent looks up a topic and reports |
 | MoM | Minutes of Meeting |
 | Light model | A cheaper AI model chosen by the owner for simple internal jobs |
-| Channel | Web app, email, WhatsApp, Telegram or Microsoft Teams |
-| 24-hour window | WhatsApp rule: free-form replies only within 24 h of the user's last message |
+| Channel | v1: web app, email, Telegram. v2 adds WhatsApp and Microsoft Teams |
+| 24-hour window | WhatsApp rule (v2): free-form replies only within 24 h of the user's last message |
 | PDPL | Saudi Personal Data Protection Law |
 | CMA | Saudi Capital Market Authority |
 | (P) | Proposed default, owner to confirm |
@@ -349,7 +356,7 @@ abuse/fraud, offline/slow network, large data volumes.
 | OQ-1 | Confirm all **(P)** values in §6 (list in the PR "Decisions needed") | Owner | Before merging phase 03 | ✅ All accepted (2026-11-21) |
 | OQ-2 | Arabic wording of the three disclaimers (RULE-058) | Owner | Before phase 05 | ✅ Owner asked for a proposal; wording added to RULE-058 |
 | OQ-3 | Should the owner be able to pin threads so they never expire (RULE-018 exception)? Proposed yes | Owner | Before merging phase 03 | ✅ Yes (accepted with defaults) |
-| OQ-4 | Which notification types should go to WhatsApp by default (daily report, reminders, both)? Proposed: both | Owner | Before phase 05 | |
+| OQ-4 | Which notification types should go to WhatsApp by default (daily report, reminders, both)? Proposed: both | Owner | Before phase 05 | ✅ Not applicable to v1: WhatsApp is out of v1 (owner decision 2026-11-21), so there are no WhatsApp notifications in v1. Revisit in the v2 analysis |
 | OQ-5 | Should Hijri dates be shown alongside Gregorian (Research item 29, "Could")? Proposed: not in v1 | Owner | Before merging phase 03 | ✅ Not in v1 |
 | OQ-6 | Read-only calendar import for the Coordinator (Research item 30, "Could")? Proposed: not in v1 | Owner | Before merging phase 03 | ✅ Not in v1 |
 | OQ-7 | v2 price points and pack contents (Research §7.3 recommendations only) | Owner | Before v2 analysis | |

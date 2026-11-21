@@ -11,7 +11,7 @@ Mermaid flowcharts. Each `subgraph` is a swimlane (actor or system). Decision ed
 | P-03 | Track news and regulation | ✅ | ✅ |
 | P-04 | Reminders | ✅ | ✅ |
 | P-05 | Meeting recording and Minutes of Meeting | ✅ | ✅ |
-| P-06 | Inbound message on WhatsApp / Telegram / Teams | — (new capability) | ✅ |
+| P-06 | Inbound message on Telegram (WhatsApp/Teams: v2) | — (new capability) | ✅ |
 | P-07 | AI call with provider error handling | — (new capability) | ✅ |
 | P-08 | Training by rating and correction | — (new capability) | ✅ |
 | P-09 | Delete everything | — (new capability) | ✅ |
@@ -212,7 +212,7 @@ flowchart TD
 ```mermaid
 flowchart TD
   subgraph Owner
-    S(["Ask Coordinator: web, voice, WhatsApp, Telegram, Teams"]) --> P
+    S(["Ask Coordinator: web, voice, Telegram"]) --> P
     CF{Interpretation correct?}
     ACK{Done or snooze?}
   end
@@ -285,38 +285,35 @@ flowchart TD
 
 ---
 
-## P-06 Inbound message on WhatsApp / Telegram / Teams — To-be
+## P-06 Inbound message on Telegram — To-be
+> v1 channel: Telegram only. WhatsApp (Coordinator only, RULE-039..RULE-041) and Microsoft Teams follow the same
+> pattern in **Release: v2** (owner decision 2026-11-21).
+
 ```mermaid
 flowchart TD
-  subgraph Channel_User["Sender"]
-    S([Message to bot or number])
+  subgraph Sender
+    S([Message to the Telegram bot])
   end
   subgraph Platform
     S --> LNK{"Sender linked to owner? RULE-042"}
     LNK -- No --> G{Generic reply sent in last 24 h?}
     G -- No --> GR([One generic reply; no processing])
     G -- Yes --> IGN([Ignored])
-    LNK -- Yes --> CHN{Which channel?}
-    CHN -- WhatsApp --> CO
-    CHN -- "Telegram or Teams" --> EXP{"Expert access on for channel? RULE-043"}
-    EXP -- No --> CO
+    LNK -- Yes --> CMDQ{Quick command?}
+    CMDQ -- Yes --> CMD["Coordinator handles command: reminder, note, task, report, accept/reject RULE-025, RULE-032"]
+    CMDQ -- No --> EXP{"Expert access on for Telegram? RULE-043"}
+    EXP -- No --> CO{Expert question or expert mention?}
+    CO -- Yes --> REDIR([Coordinator: please ask in the web app + link])
+    CO -- No --> CMD
     EXP -- Yes --> RT["Route as in P-01 RULE-001, RULE-002"]
-    CO{"Expert question or expert mention? RULE-039"}
-    CO -- Yes --> REDIR([Coordinator: please ask in web app, Telegram or Teams + link])
-    CO -- No --> CMD[Coordinator handles command: reminder, note, task, report, accept/reject]
   end
   subgraph Delivery
-    CMD --> W{"WhatsApp and more than 24 h since owner's last message? RULE-040"}
-    RT --> LEN
-    W -- Yes --> TPL{"Template cap of 10 per day reached? (P) RULE-041"}
-    TPL -- No --> TP[Send approved template]
-    TPL -- Yes --> OTH([Send via other channels; tell owner once])
-    W -- No --> LEN{"Longer than channel limit? RULE-045"}
+    CMD --> LEN
+    RT --> LEN{"Longer than Telegram limit? RULE-045"}
     LEN -- Yes --> SUMM["Summary max 1,000 chars (P) + link, disclaimer kept"]
     LEN -- No --> FULL[Send full reply]
     SUMM --> OKD{"Delivered? RULE-044"}
     FULL --> OKD
-    TP --> OKD
     OKD -- "No after retries" --> FB([In-app + email fallback])
     OKD -- Yes --> FIN([Delivered; copy saved in web thread])
   end

@@ -8,11 +8,11 @@
 |---|---|---|
 | Owner | Primary | The single owner/admin and only user in v1 |
 | Agent | System | An AI team member (8 built-in + configured ones) answering on the owner's behalf |
-| Coordinator | System (special agent) | Agent for notes, reminders, tasks, meetings, MoM; only agent on WhatsApp |
+| Coordinator | System (special agent) | Agent for notes, reminders, tasks, meetings, MoM; only agent on WhatsApp (v2) |
 | Scheduler | System | Time-based trigger for daily report, scheduled tasks, reminders, retention purges |
 | AI provider / OpenRouter | Secondary (external) | Produces AI responses using the owner's key |
 | Web sources | Secondary (external) | Search and web pages used for lookups |
-| Messaging channels (WhatsApp, Telegram, Teams) and Email | Secondary (external) | Deliver and receive messages |
+| Messaging channels (v1: Telegram; v2: WhatsApp, Teams) and Email | Secondary (external) | Deliver and receive messages |
 | Meeting participant | Secondary (external) | Person recorded in a meeting; must have consented |
 | Unlinked channel user | Secondary (external) | Anyone messaging the bots who is not the linked owner |
 
@@ -23,7 +23,8 @@ flowchart LR
   sched([Scheduler])
   ai([AI provider / OpenRouter])
   web([Web sources])
-  chan([WhatsApp / Telegram / Teams / Email])
+  chan([Telegram / Email])
+  v2chan([v2: WhatsApp / Teams])
   part([Meeting participant])
   subgraph MoaazTech_Squad["MoaazTech Squad"]
     UC001((UC-001 Sign in))
@@ -42,8 +43,8 @@ flowchart LR
     UC014((UC-014 Manage notes and tasks))
     UC015((UC-015 Record meeting and MoM))
     UC016((UC-016 Link messaging channel))
-    UC017((UC-017 Coordinator on WhatsApp))
-    UC018((UC-018 Chat on Telegram or Teams))
+    UC017(("UC-017 Coordinator on WhatsApp (v2)"))
+    UC018((UC-018 Chat on Telegram))
     UC019((UC-019 Train an agent))
     UC020((UC-020 Set preferences))
     UC021((UC-021 Export or delete everything))
@@ -58,7 +59,7 @@ flowchart LR
   UC004 --- ai
   UC012 --- web
   UC008 --- web
-  UC017 --- chan
+  UC017 -.- v2chan
   UC018 --- chan
   UC015 --- part
 ```
@@ -549,15 +550,15 @@ flowchart LR
 |---|---|
 | Primary actor | Owner |
 | Preconditions | Signed in on the web app |
-| Trigger | Settings → Channels → Link WhatsApp / Telegram / Teams |
-| Postconditions (success) | Channel account linked to the owner; WhatsApp opt-in recorded |
+| Trigger | Settings → Channels → Link Telegram (v2: also WhatsApp and Teams) |
+| Postconditions (success) | Telegram account linked to the owner |
 | Postconditions (failure) | Not linked; reason shown |
-| Related | FR-043, FR-044, RULE-040, RULE-042, EC-009, EC-057, US-041 |
+| Related | FR-043, RULE-042, EC-009, EC-057, US-041 |
 | Priority / frequency | Must / once per channel |
 
 **Main success flow**
 1. Owner chooses the channel; system shows a one-time code (valid 10 minutes (P), single use) and instructions.
-2. Owner sends the code from the channel account (for WhatsApp, also opts in to receive messages).
+2. Owner sends the code from the Telegram account.
 3. System links the account and confirms on both sides.
 
 **Alternative flows**
@@ -568,9 +569,11 @@ flowchart LR
 - E2. Message from an unlinked account → generic reply at most once per 24 h; no processing (EC-009).
 
 **Business rules applied**
-- RULE-042: one-time code 10 min (P); unlinked accounts get no processing. RULE-040: WhatsApp opt-in.
+- RULE-042: one-time code 10 min (P); unlinked accounts get no processing.
 
-### UC-017 — Use the Coordinator on WhatsApp
+### UC-017 — Use the Coordinator on WhatsApp (Release: v2)
+> **Release: v2.** Moved out of v1 by owner decision on 2026-11-21 (WhatsApp policy risk not accepted for v1). Kept unchanged for the v2 analysis.
+
 | Field | Value |
 |---|---|
 | Primary actor | Owner |
@@ -578,7 +581,7 @@ flowchart LR
 | Trigger | Owner sends a WhatsApp message, or a notification is due |
 | Postconditions (success) | Command done (reminder/note/task/report/decision) or notification delivered |
 | Postconditions (failure) | Owner told; notification falls back to other channels |
-| Related | FR-044, FR-047, FR-048, RULE-002, RULE-025, RULE-039..RULE-041, RULE-044, RULE-045, EC-010..EC-013, EC-044, US-042 |
+| Related | FR-044 (v2), RULE-039..RULE-041 (v2), EC-010..EC-012 (v2), US-042 (v2); reuses RULE-002, RULE-025, RULE-044, RULE-045 |
 | Priority / frequency | Must / daily |
 
 **Main success flow**
@@ -600,15 +603,17 @@ flowchart LR
 - RULE-039: Coordinator only. RULE-040: opt-in, 24-h window, templates, opt-out. RULE-041: 10 templates/day (P).
 - RULE-002: no mention → Coordinator. RULE-025: proposal decisions. RULE-044 / RULE-045: fallback, long messages.
 
-### UC-018 — Chat on Telegram or Microsoft Teams
+### UC-018 — Chat on Telegram
+> Microsoft Teams (FR-046, US-044) follows the same flow in **Release: v2** (owner decision 2026-11-21).
+
 | Field | Value |
 |---|---|
 | Primary actor | Owner |
-| Preconditions | Channel linked; expert access setting per RULE-043 |
+| Preconditions | Telegram linked; expert access setting per RULE-043 |
 | Trigger | Owner messages the bot/app |
 | Postconditions (success) | Coordinator or mentioned expert agents reply in the channel; conversation also visible in the web app |
 | Postconditions (failure) | Owner told; redirected or fallback |
-| Related | FR-045, FR-046, FR-047, FR-048, RULE-001, RULE-002, RULE-043..RULE-045, RULE-058, EC-013, EC-044, EC-054, US-043, US-044, US-045 |
+| Related | FR-045, FR-047, FR-048, RULE-001, RULE-002, RULE-025, RULE-032, RULE-043..RULE-045, RULE-058, EC-009, EC-013, EC-044, EC-054, US-043, US-045 |
 | Priority / frequency | Must / daily |
 
 **Main success flow**
@@ -618,15 +623,19 @@ flowchart LR
 3. Replies are sent in the channel (with disclaimers and citations) and saved to a thread in the web app.
 
 **Alternative flows**
+- 1a. Quick command ("remind me…", "note…", task, "today's tasks", "send today's report", "accept 1,3") →
+  Coordinator performs it, confirming ambiguous times (FR-048).
+- 1b. Message from an unlinked Telegram account → one generic reply per 24 h; no processing (EC-009).
 - 3a. Reply longer than the channel limit → summary ≤ 1,000 chars (P) + link (EC-044).
 
 **Exception flows**
-- E1. Expert access off → expert mention redirected like WhatsApp (EC-054).
+- E1. Expert access off → expert question or mention redirected to the web app; no expert call (EC-054).
 - E2. Channel down → retries, then in-app + email (EC-013).
 
 **Business rules applied**
 - RULE-043: expert access per channel, default off until phase 04 terms check. RULE-001/RULE-002: routing.
 - RULE-044/RULE-045: fallback and long messages. RULE-058: disclaimers on every channel.
+- RULE-025: proposal decisions (first wins). RULE-032: confirm ambiguous times. RULE-042: unlinked accounts.
 
 ### UC-019 — Train an agent
 | Field | Value |
