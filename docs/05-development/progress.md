@@ -104,6 +104,8 @@ and the runner come first (slice 5), as in the PRD §10 build order.
 | TD-007 | Problem `type` base URI is `https://msq.example/problems/` (contract example) | Low | Confirm the domain in phase 09 |
 | TD-008 | Owner time zone in next-intl is the seed default (Asia/Riyadh) until settings load per request | Low | Slice 1 (US-052) |
 
+> **Owner decision (2026-11-21):** technical debt TD-001 to TD-008 is accepted for now. Each item must be fixed in the slice named in its plan, or before phase 08 at the latest.
+
 ## 6. Dependency policy
 
 - Exact versions only (`.npmrc` `save-exact=true`); lockfile committed.
