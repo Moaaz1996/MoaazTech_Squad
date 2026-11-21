@@ -1,0 +1,46 @@
+# ADR-016 — Tenancy-ready data model: account_id on every row, enforced by RLS and the domain layer
+
+| Field | Value |
+|---|---|
+| Status | **Proposed — owner to confirm** |
+| Date | 2026-11-21 |
+| Deciders | The owner, solution-architect |
+| Related | BR-030..BR-039, FR-080..FR-094 (v2), FR-092, NFR-016, ADR-003, ADR-004 |
+
+## Context
+v1 has one owner, but v2 needs customer and organisation accounts, seats, subscriptions, isolation (FR-092), per-customer
+export/delete (FR-094) and packaging of agents (FR-085), without a rewrite.
+
+## Options considered
+| Criterion (weight) | account_id everywhere + RLS now | Single-tenant now, migrate later | Database per tenant |
+|---|---|---|---|
+| Fit to NFRs (×3) | 5 | 3 | 4 |
+| Cost at launch / at scale (×2) | 5 | 5 | 2 |
+| Time to market (×2) | 4 | 5 | 2 |
+| Team skills / hiring (×2) | 4 | 4 | 3 |
+| Security & compliance (×3) | 5 | 3 | 5 |
+| Lock-in / portability (×1) | 4 | 2 | 3 |
+| Ecosystem & maturity (×1) | 4 | 4 | 3 |
+| **Weighted score** (max 70) | **64** | **52** | **47** |
+
+Scores 1 (poor) – 5 (excellent).
+
+See also [tech-options.md](../tech-options.md) for the plain-language comparison and sources.
+
+## Decision
+Every business table has `account_id uuid not null` (FK `account`). In v1 there is exactly one account. Access rules:
+(1) the domain layer always filters by the caller's account (repository functions require it); (2) Postgres **RLS** policies
+restrict rows to `account_id = current_account()` for the `authenticated` role as defence in depth (the service role used by
+jobs passes the account explicitly). `app_user` has `role` (`owner` in v1; `admin`, `member` reserved). Unique constraints
+are per account (e.g. aliases). Channel links are unique per external user **globally**, so one Telegram bot can serve many
+accounts in v2 (FR-088). Reserved for v2 (not built): `organization`, `membership`, `plan`, `subscription`, `agent_pack`,
+`agent_pack_version`. Agent definitions are already versioned (instructions) and separable from private data (KB scope),
+so packaging (FR-085) can copy instructions + selected KB items without threads.
+
+## Consequences
+- Positive:
+- v2 adds tables, not rewrites; per-account export/delete already exists (FR-064/065).
+- Negative / trade-offs:
+- Slight extra work in v1 (one more column, policies, tests).
+- Follow-ups:
+- Phase 07: RLS tests with two seeded accounts to prove isolation.
