@@ -7,11 +7,14 @@ import type { ReactNode } from 'react';
 import { directionOf } from '@/lib/i18n/config';
 import { routing } from '@/lib/i18n/routing';
 
+// Self-hosted IBM Plex Sans Arabic (SIL OFL 1.1): Arabic and Latin, no third-party font requests (TD-003).
+import '@fontsource/ibm-plex-sans-arabic/400.css';
+import '@fontsource/ibm-plex-sans-arabic/600.css';
+import '@fontsource/ibm-plex-sans-arabic/700.css';
 import '@/styles/globals.css';
 
-export function generateStaticParams() {
-  return routing.locales.map((locale) => ({ locale }));
-}
+// Private, per-owner pages: always rendered per request (session cookie, owner time zone).
+export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({
   params,

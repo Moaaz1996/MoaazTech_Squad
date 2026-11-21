@@ -1,0 +1,66 @@
+import { redirect } from 'next/navigation';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
+import type { ReactNode } from 'react';
+
+import { currentUser } from '@/app/_server/session';
+import { LanguageSwitch } from '@/components/language-switch';
+import { SignOutButton } from '@/components/sign-out-button';
+import { Link } from '@/lib/i18n/navigation';
+
+/** Signed-in shell (US-001): every page in this group needs a live session (RULE-065). */
+export default async function AppLayout({
+  children,
+  params,
+}: {
+  children: ReactNode;
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+  const user = await currentUser();
+  if (!user) redirect(`/${locale}/sign-in`);
+  const t = await getTranslations();
+
+  return (
+    <>
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-4 focus:rounded-md focus:bg-white focus:px-4 focus:py-2"
+      >
+        {t('shell.skipToContent')}
+      </a>
+      <header className="border-b border-slate-200 bg-white" aria-label={t('shell.headerLabel')}>
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-3">
+          <p className="text-lg font-bold text-brand-700">{t('app.name')}</p>
+          <nav aria-label={t('nav.label')}>
+            <ul className="flex flex-wrap items-center gap-4 text-sm font-medium">
+              <li>
+                <Link href="/" className="hover:underline">
+                  {t('nav.home')}
+                </Link>
+              </li>
+              <li>
+                <Link href="/settings" className="hover:underline">
+                  {t('nav.settings')}
+                </Link>
+              </li>
+              <li>
+                <Link href="/settings/ai" className="hover:underline">
+                  {t('nav.ai')}
+                </Link>
+              </li>
+            </ul>
+          </nav>
+          <div className="flex items-center gap-3">
+            <LanguageSwitch />
+            <SignOutButton />
+          </div>
+        </div>
+      </header>
+      <main id="main" className="mx-auto max-w-5xl px-4 py-8">
+        {children}
+      </main>
+      <footer className="mx-auto max-w-5xl px-4 pb-8 text-sm text-slate-600">{t('shell.footer')}</footer>
+    </>
+  );
+}
