@@ -205,11 +205,11 @@ proven in phase 02.
 | # | Risk | Note |
 |---|---|---|
 | R1 | Claude and Gemini chat subscriptions can't be used by third-party apps (providers enforce this). ChatGPT plans work only in participating apps, with weekly caps. So buyers need an **API key** or **OpenRouter**, which is separately billed and less familiar to non-technical buyers | Support API keys + OpenRouter one-click connect; step-by-step v2 onboarding; consider a "managed AI" add-on later |
-| R2 | **WhatsApp costs.** Since 1 Oct 2026 (per phase 02 sources), replies inside the 24-hour window are free only for the first 1,000 messages per number per month, and template messages the platform starts (daily report, reminders) are always charged, at roughly $0.011–0.016 per utility message in KSA | Confirm on Meta's official page in phase 04 |
+| R2 | **(v2) WhatsApp costs.** Since 1 Oct 2026 (per phase 02 sources), replies inside the 24-hour window are free only for the first 1,000 messages per number per month, and template messages the platform starts (daily report, reminders) are always charged, at roughly $0.011–0.016 per utility message in KSA | Confirm on Meta's official page in phase 04 |
 | R6 | **Telegram limits.** Bots have message-rate limits, and Telegram is less popular in KSA than WhatsApp. In-bot payments for digital goods must use Telegram Stars | Plan sending rates in phase 04; take payments on the web app only |
-| R7 | **Teams adoption.** Each company's admin must approve the app, some companies block outside apps, personal/free Teams accounts have limited bot support, and Teams store listing needs Microsoft's review | Target work (Microsoft 365) accounts; prepare admin install guide and security documentation for v2 |
-| R5 | **WhatsApp AI policy.** Since 15 Jan 2026 Meta's business terms ban general-purpose AI assistants; Meta decides what counts, and the number could be blocked | WhatsApp limited to Coordinator use (D1); Telegram, Teams and web carry expert chat |
-| R4 | WhatsApp setup needs a dedicated phone number and a Meta Business account; reminders need the owner's opt-in | Set up in phase 09 |
+| R7 | **(v2) Teams adoption.** Each company's admin must approve the app, some companies block outside apps, personal/free Teams accounts have limited bot support, and Teams store listing needs Microsoft's review | Target work (Microsoft 365) accounts; prepare admin install guide and security documentation for v2 |
+| R5 | **(v2) WhatsApp AI policy.** Since 15 Jan 2026 Meta's business terms ban general-purpose AI assistants; Meta decides what counts, and the number could be blocked | WhatsApp limited to Coordinator use (D1); Telegram, Teams and web carry expert chat |
+| R4 | (v2) WhatsApp setup needs a dedicated phone number and a Meta Business account; reminders need the owner's opt-in | Set up in phase 09 |
 | R3 | Agents may give wrong legal, financial or HR advice | Disclaimers, cited sources, cross-checking between agents, owner corrections |
 
 ## 11. Open questions
