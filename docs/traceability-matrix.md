@@ -1,7 +1,7 @@
 # Traceability Matrix — MoaazTech Squad
 
-Updated by every phase. Phase 03 filled BR, FR/NFR, RULE/EC, UC, US and TC. API, ADR, Code, TC status, DEF/SEC
-and CR columns are filled by later phases. Generated from the phase 03 documents, so the links match
+Updated by every phase. Phase 03 filled BR, FR/NFR, RULE/EC, UC, US and TC. **Phase 04 filled the API and ADR columns**
+(ADRs are "Proposed: owner to confirm" until the phase 04 PR is merged). Code, TC status, DEF/SEC and CR columns are filled by later phases. Generated from the phase 03 documents, so the links match
 [PRD](03-analysis/PRD.md), [user stories](03-analysis/user-stories.md) and [test cases](03-analysis/test-cases.md).
 
 Owner decision 2026-11-21: v1 channels are the web app and Telegram (plus in-app and email notifications). WhatsApp and
@@ -11,109 +11,109 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 
 | BR | FR / NFR | RULE / EC | UC | US | API | ADR | Code (module) | TC | TC status | DEF / SEC | CR |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| BR-001 | FR-001 | RULE-007 | UC-003 | US-007 | | | | TC-023, TC-024 | Not run | | |
-| BR-002 | FR-002 | RULE-067, EC-050 | UC-003 | US-008 | | | | TC-025, TC-026, TC-027 | Not run | | |
-| BR-002 | FR-003 | RULE-067, RULE-068, EC-051, EC-058 | UC-003 | US-009 | | | | TC-028, TC-029, TC-030 | Not run | | |
-| BR-015, BR-019 | FR-004 | RULE-053 | UC-002 | US-010 | | | | TC-031, TC-032 | Not run | | |
-| BR-003 | FR-005 | RULE-008 | UC-004 | US-011 | | | | TC-033, TC-034 | Not run | | |
-| BR-003, BR-018 | FR-006 | RULE-008, RULE-064, EC-035 | UC-021 | US-012 | | | | TC-035, TC-036 | Not run | | |
-| BR-005 | FR-007 | RULE-007, RULE-009, EC-007, EC-052, EC-053 | UC-004 | US-013 | | | | TC-037, TC-038, TC-039, TC-040, TC-181 | Not run | | |
-| BR-003 | FR-008 | RULE-007, RULE-009, EC-007, EC-052, EC-053 | UC-004 | US-013 | | | | TC-037, TC-038, TC-039, TC-040, TC-181 | Not run | | |
-| BR-004 | FR-009 | RULE-001, RULE-005, RULE-006, EC-002, EC-003, EC-005 | UC-004 | US-014 | | | | TC-041, TC-042, TC-043, TC-044, TC-045 | Not run | | |
-| BR-004 | FR-010 | RULE-002, EC-004 | UC-004 | US-015 | | | | TC-046, TC-047, TC-048 | Not run | | |
-| BR-004, BR-019 | FR-011 | RULE-003, EC-006 | UC-004 | US-016 | | | | TC-049, TC-050 | Not run | | |
-| BR-004 | FR-012 | RULE-004, EC-008 | UC-005 | US-017 | | | | TC-051, TC-052, TC-053 | Not run | | |
-| BR-005 | FR-013 | RULE-010, EC-024, EC-025, EC-026 | UC-006 | US-018 | | | | TC-054, TC-055, TC-056, TC-057 | Not run | | |
-| BR-005 | FR-014 | RULE-011, RULE-016, EC-020, EC-021, EC-022, EC-023 | UC-007 | US-019 | | | | TC-058, TC-059, TC-060, TC-061, TC-062, TC-063 | Not run | | |
-| BR-005, BR-007 | FR-015 | RULE-011, RULE-016, RULE-017, EC-020, EC-021, EC-022, EC-023 | UC-007 | US-019 | | | | TC-058, TC-059, TC-060, TC-061, TC-062, TC-063 | Not run | | |
-| BR-018 | FR-016 | RULE-012, RULE-061 | UC-002, UC-007 | US-005 | | | | TC-017, TC-018, TC-019 | Not run | | |
-| BR-006 | FR-017 | RULE-013, RULE-014, RULE-015, EC-018 | UC-008 | US-020 | | | | TC-064, TC-065, TC-066, TC-067 | Not run | | |
-| BR-018 | FR-018 | RULE-013, RULE-014, RULE-015, EC-018 | UC-008 | US-020 | | | | TC-064, TC-065, TC-066, TC-067 | Not run | | |
-| BR-018 | FR-019 | RULE-069, EC-019 | UC-008 | US-021 | | | | TC-068, TC-069 | Not run | | |
-| BR-007 | FR-020 | RULE-016, RULE-017, RULE-019, RULE-064, EC-033 | UC-009 | US-022 | | | | TC-070, TC-071, TC-072, TC-073 | Not run | | |
-| BR-007, BR-019 | FR-021 | RULE-017, RULE-070, EC-056 | UC-004 | US-023 | | | | TC-074, TC-075 | Not run | | |
-| BR-007, BR-018 | FR-022 | RULE-018 | UC-009 | US-024 | | | | TC-076, TC-077 | Not run | | |
-| BR-007 | FR-023 | RULE-020, EC-031, EC-032 | UC-009 | US-025 | | | | TC-078, TC-079 | Not run | | |
-| BR-007 | FR-024 | RULE-016, RULE-017, RULE-019, RULE-064, EC-033 | UC-009 | US-022 | | | | TC-070, TC-071, TC-072, TC-073 | Not run | | |
-| BR-008 | FR-025 | RULE-021, RULE-022, RULE-023, RULE-053, EC-029, EC-030 | UC-010 | US-026 | | | | TC-080, TC-081, TC-082, TC-083, TC-084, TC-085 | Not run | | |
-| BR-008 | FR-026 | RULE-016, RULE-024, RULE-025, EC-034, EC-045 | UC-010 | US-027 | | | | TC-086, TC-087, TC-088, TC-089, TC-090 | Not run | | |
-| BR-008 | FR-027 | RULE-021, RULE-022, RULE-023, RULE-053, RULE-055, EC-029, EC-030 | UC-010 | US-026 | | | | TC-080, TC-081, TC-082, TC-083, TC-084, TC-085 | Not run | | |
-| BR-009 | FR-028 | RULE-026, RULE-032 | UC-011 | US-028 | | | | TC-091, TC-092, TC-093, TC-094 | Not run | | |
-| BR-009 | FR-029 | RULE-014, RULE-029, RULE-058, EC-048 | UC-012 | US-029 | | | | TC-095, TC-096, TC-097 | Not run | | |
-| BR-009 | FR-030 | RULE-027, EC-027, EC-028 | UC-012 | US-030 | | | | TC-098, TC-099, TC-100 | Not run | | |
-| BR-009 | FR-031 | RULE-028, EC-047 | UC-012 | US-031 | | | | TC-101, TC-102 | Not run | | |
-| BR-010 | FR-032 | RULE-064 | UC-014 | US-032 | | | | TC-103, TC-104 | Not run | | |
-| BR-010 | FR-033 | RULE-030, RULE-031, RULE-032, RULE-038, EC-037, EC-038, EC-060 | UC-013 | US-033 | | | | TC-105, TC-106, TC-107, TC-108, TC-109, TC-110 | Not run | | |
-| BR-010 | FR-034 | RULE-032, RULE-037 | UC-014 | US-034 | | | | TC-111, TC-112, TC-113 | Not run | | |
-| BR-011 | FR-035 | RULE-033, RULE-034, RULE-036, EC-039, EC-040 | UC-015 | US-035 | | | | TC-114, TC-115, TC-116, TC-117, TC-118 | Not run | | |
-| BR-011 | FR-036 | RULE-055, EC-041 | UC-015 | US-036 | | | | TC-119, TC-120 | Not run | | |
-| BR-011 | FR-037 | RULE-035, RULE-037, EC-041 | UC-015 | US-037 | | | | TC-120, TC-121, TC-122 | Not run | | |
-| BR-011, BR-018 | FR-038 | RULE-033, RULE-034, RULE-036, EC-039, EC-040 | UC-015 | US-035 | | | | TC-114, TC-115, TC-116, TC-117, TC-118 | Not run | | |
-| BR-011 | FR-039 | RULE-033, RULE-034 | UC-015 | US-038 | | | | TC-123, TC-124 | Not run | | |
-| BR-012 | FR-040 | RULE-038, EC-060 | UC-020 | US-039 | | | | TC-125, TC-126, TC-127 | Not run | | |
-| BR-012 | FR-041 | RULE-038, RULE-044, EC-060 | UC-020 | US-039 | | | | TC-125, TC-126, TC-127 | Not run | | |
-| BR-012 | FR-042 | RULE-046, EC-055 | UC-020 | US-040 | | | | TC-128, TC-129 | Not run | | |
-| BR-013 | FR-043 | RULE-042, EC-009, EC-057 | UC-016 | US-041 | | | | TC-130, TC-131, TC-132, TC-133 | Not run | | |
-| BR-035, BR-040 | FR-044 (v2) | RULE-039, RULE-040, RULE-041 | UC-017 | US-042 | | | | TC-134, TC-135, TC-136, TC-137, TC-138, TC-139 (deferred) | Deferred (v2) | | |
-| BR-013 | FR-045 | RULE-002, RULE-043, EC-054 | UC-018 | US-043 | | | | TC-140, TC-141, TC-142, TC-182, TC-183 | Not run | | |
-| BR-035, BR-040 | FR-046 (v2) | RULE-043 | UC-018 | US-044 | | | | TC-143, TC-144 (deferred) | Deferred (v2) | | |
-| BR-012 | FR-047 | RULE-044, RULE-045, EC-013, EC-044 | UC-018 | US-045 | | | | TC-145, TC-146 | Not run | | |
-| BR-010, BR-013 | FR-048 | RULE-002, RULE-016, RULE-024, RULE-025, RULE-032, RULE-043, EC-034, EC-045, EC-054 | UC-010, UC-018 | US-027, US-043 | | | | TC-086, TC-087, TC-088, TC-089, TC-090, TC-140, TC-141, TC-142, TC-182, TC-183 | Not run | | |
-| BR-014 | FR-049 | RULE-016, RULE-017, RULE-020 | UC-009, UC-019 | US-046 | | | | TC-147, TC-148 | Not run | | |
-| BR-014 | FR-050 | RULE-047, RULE-058, EC-043 | UC-019 | US-047 | | | | TC-149, TC-150, TC-151 | Not run | | |
-| BR-014 | FR-051 | RULE-048 | UC-019 | US-048 | | | | TC-152, TC-153, TC-154 | Not run | | |
-| BR-022 | FR-052 |  | UC-022 | US-049 | | | | TC-155 | Not run | | |
-| BR-015 | FR-053 | RULE-049, RULE-050, RULE-051 | UC-002 | US-002, US-003 | | | | TC-006, TC-007, TC-008, TC-009, TC-010, TC-011 | Not run | | |
-| BR-015, BR-018 | FR-054 | RULE-049, RULE-050, RULE-051 | UC-002 | US-002 | | | | TC-006, TC-007, TC-008, TC-009 | Not run | | |
-| BR-015 | FR-055 | RULE-052, EC-014, EC-015, EC-016, EC-017 | UC-002 | US-004 | | | | TC-012, TC-013, TC-014, TC-015, TC-016 | Not run | | |
-| BR-019, BR-022 | FR-056 | RULE-054, EC-049 | UC-022 | US-006 | | | | TC-020, TC-021, TC-022 | Not run | | |
-| BR-016 | FR-057 | RULE-056, EC-001 | UC-020 | US-050 | | | | TC-156, TC-157 | Not run | | |
-| BR-016 | FR-058 | RULE-055, EC-001 | UC-004 | US-051 | | | | TC-158, TC-159, TC-160 | Not run | | |
-| BR-016 | FR-059 | RULE-027, RULE-057 | UC-020 | US-052 | | | | TC-161, TC-162 | Not run | | |
-| BR-017 | FR-060 | RULE-058, RULE-060, EC-059 | UC-004 | US-053 | | | | TC-163, TC-164, TC-165, TC-166 | Not run | | |
-| BR-017 | FR-061 | RULE-059, EC-042 | UC-004 | US-054 | | | | TC-167, TC-168 | Not run | | |
-| BR-017 | FR-062 | RULE-058, RULE-060, EC-059 | UC-004 | US-053 | | | | TC-163, TC-164, TC-165, TC-166 | Not run | | |
-| BR-020 | FR-063 | RULE-065, RULE-066, EC-046 | UC-001 | US-001 | | | | TC-001, TC-002, TC-003, TC-004, TC-005 | Not run | | |
-| BR-018 | FR-064 | RULE-063 | UC-021 | US-055 | | | | TC-169, TC-170 | Not run | | |
-| BR-018 | FR-065 | RULE-062, EC-036 | UC-021 | US-056 | | | | TC-171, TC-172, TC-173 | Not run | | |
-| BR-018 | FR-066 | RULE-012, RULE-061 | UC-002, UC-007 | US-005 | | | | TC-017, TC-018, TC-019 | Not run | | |
-| BR-018, BR-020 | FR-067 |  | UC-001 | US-057 | | | | TC-174 | Not run | | |
-| BR-021 | FR-068 | RULE-007, RULE-009, EC-007, EC-052, EC-053 | UC-004 | US-013 | | | | TC-037, TC-038, TC-039, TC-040, TC-181 | Not run | | |
-| BR-030 | FR-080 (v2) | — | — | US-090 | | | | — | — | | |
-| BR-030, BR-031 | FR-081 (v2) | — | — | US-091 | | | | — | — | | |
-| BR-031 | FR-082 (v2) | — | — | US-090 | | | | — | — | | |
-| BR-032 | FR-083 (v2) | — | — | US-090 | | | | — | — | | |
-| BR-033 | FR-084 (v2) | — | — | US-090 | | | | — | — | | |
-| BR-034 | FR-085 (v2) | — | — |  | | | | — | — | | |
-| BR-031, BR-034 | FR-086 (v2) | — | — | US-090 | | | | — | — | | |
-| BR-036 | FR-087 (v2) | — | — | US-092 | | | | — | — | | |
-| BR-035 | FR-088 (v2) | — | — |  | | | | — | — | | |
-| BR-035 | FR-089 (v2) | — | — |  | | | | — | — | | |
-| BR-035 | FR-090 (v2) | — | — |  | | | | — | — | | |
-| BR-037 | FR-091 (v2) | — | — | US-091 | | | | — | — | | |
-| BR-038 | FR-092 (v2) | — | — | US-091 | | | | — | — | | |
-| BR-038 | FR-093 (v2) | — | — |  | | | | — | — | | |
-| BR-039 | FR-094 (v2) | — | — |  | | | | — | — | | |
-| BR-001..BR-022 (all v1) | NFR-001 | | | | | | | TC-175 | Not run | | |
-| BR-001..BR-022 (all v1) | NFR-002 | | | | | | | TC-176 | Not run | | |
-| BR-001..BR-022 (all v1) | NFR-003 | | | | | | | (phase 07/08) |  | | |
-| BR-018, BR-020 | NFR-004 | | | | | | | (phase 07/08) |  | | |
-| BR-018 | NFR-005 | | | | | | | (phase 07/08) |  | | |
-| BR-018 | NFR-006 | | | | | | | TC-178 | Not run | | |
-| BR-018 | NFR-007 | | | | | | | (phase 07/08) |  | | |
-| BR-018 | NFR-008 | | | | | | | (phase 07/08) |  | | |
-| BR-016, BR-021 | NFR-009 | | | | | | | TC-177 | Not run | | |
-| BR-016 | NFR-010 | | | | | | | (phase 07/08) |  | | |
-| BR-019 | NFR-011 | | | | | | | (phase 07/08) |  | | |
-| BR-019 | NFR-012 | | | | | | | TC-179 | Not run | | |
-| BR-001..BR-022 (all v1) | NFR-013 | | | | | | | (phase 07/08) |  | | |
-| BR-001..BR-022 (all v1) | NFR-014 | | | | | | | (phase 07/08) |  | | |
-| BR-021 | NFR-015 | | | | | | | TC-181 | Not run | | |
-| BR-002 | NFR-016 | | | | | | | (phase 07/08) |  | | |
-| BR-001..BR-022 (all v1) | NFR-017 | | | | | | | (phase 07/08) |  | | |
-| BR-005 | NFR-018 | | | | | | | TC-180 | Not run | | |
-| BR-013 | NFR-019 | | | | | | | (phase 07/08) |  | | |
-| BR-001..BR-022 (all v1) | NFR-020 | | | | | | | (phase 07/08) |  | | |
+| BR-001 | FR-001 | RULE-007 | UC-003 | US-007 | API-026 | ADR-002 | | TC-023, TC-024 | Not run | | |
+| BR-002 | FR-002 | RULE-067, EC-050 | UC-003 | US-008 | API-027 | ADR-002 | | TC-025, TC-026, TC-027 | Not run | | |
+| BR-002 | FR-003 | RULE-067, RULE-068, EC-051, EC-058 | UC-003 | US-009 | API-026, API-028, API-029, API-030 | ADR-002 | | TC-028, TC-029, TC-030 | Not run | | |
+| BR-015, BR-019 | FR-004 | RULE-053 | UC-002 | US-010 | API-010, API-021, API-029 | ADR-010 | | TC-031, TC-032 | Not run | | |
+| BR-003 | FR-005 | RULE-008 | UC-004 | US-011 | API-034, API-035, API-036, API-037 | ADR-002 | | TC-033, TC-034 | Not run | | |
+| BR-003, BR-018 | FR-006 | RULE-008, RULE-064, EC-035 | UC-021 | US-012 | API-034, API-038, API-039, API-106, API-107 | ADR-002 | | TC-035, TC-036 | Not run | | |
+| BR-005 | FR-007 | RULE-007, RULE-009, EC-007, EC-052, EC-053 | UC-004 | US-013 | API-041 | ADR-002 | | TC-037, TC-038, TC-039, TC-040, TC-181 | Not run | | |
+| BR-003 | FR-008 | RULE-007, RULE-009, EC-007, EC-052, EC-053 | UC-004 | US-013 | API-040, API-041, API-042, API-044 | ADR-017 | | TC-037, TC-038, TC-039, TC-040, TC-181 | Not run | | |
+| BR-004 | FR-009 | RULE-001, RULE-005, RULE-006, EC-002, EC-003, EC-005 | UC-004 | US-014 | API-026, API-041 | ADR-002 | | TC-041, TC-042, TC-043, TC-044, TC-045 | Not run | | |
+| BR-004 | FR-010 | RULE-002, EC-004 | UC-004 | US-015 | API-041 | ADR-002 | | TC-046, TC-047, TC-048 | Not run | | |
+| BR-004, BR-019 | FR-011 | RULE-003, EC-006 | UC-004 | US-016 | API-041 | ADR-002 | | TC-049, TC-050 | Not run | | |
+| BR-004 | FR-012 | RULE-004, EC-008 | UC-005 | US-017 | API-041, API-042 | ADR-007, ADR-010, ADR-017 | | TC-051, TC-052, TC-053 | Not run | | |
+| BR-005 | FR-013 | RULE-010, EC-024, EC-025, EC-026 | UC-006 | US-018 | API-093 | ADR-008 | | TC-054, TC-055, TC-056, TC-057 | Not run | | |
+| BR-005 | FR-014 | RULE-011, RULE-016, EC-020, EC-021, EC-022, EC-023 | UC-007 | US-019 | API-046, API-047, API-048, API-049, API-050 | ADR-006 | | TC-058, TC-059, TC-060, TC-061, TC-062, TC-063 | Not run | | |
+| BR-005, BR-007 | FR-015 | RULE-011, RULE-016, RULE-017, EC-020, EC-021, EC-022, EC-023 | UC-007 | US-019 | API-041, API-048, API-056 | ADR-002 | | TC-058, TC-059, TC-060, TC-061, TC-062, TC-063 | Not run | | |
+| BR-018 | FR-016 | RULE-012, RULE-061 | UC-002, UC-007 | US-005 | API-013, API-015, API-022, API-023, API-046 | ADR-002 | | TC-017, TC-018, TC-019 | Not run | | |
+| BR-006 | FR-017 | RULE-013, RULE-014, RULE-015, EC-018 | UC-008 | US-020 | API-041 | ADR-009 | | TC-064, TC-065, TC-066, TC-067 | Not run | | |
+| BR-018 | FR-018 | RULE-013, RULE-014, RULE-015, EC-018 | UC-008 | US-020 | API-041, API-109 | ADR-009 | | TC-064, TC-065, TC-066, TC-067 | Not run | | |
+| BR-018 | FR-019 | RULE-069, EC-019 | UC-008 | US-021 | API-041, API-109 | ADR-009 | | TC-068, TC-069 | Not run | | |
+| BR-007 | FR-020 | RULE-016, RULE-017, RULE-019, RULE-064, EC-033 | UC-009 | US-022 | API-051, API-052, API-053, API-054, API-055, API-107 | ADR-002 | | TC-070, TC-071, TC-072, TC-073 | Not run | | |
+| BR-007, BR-019 | FR-021 | RULE-017, RULE-070, EC-056 | UC-004 | US-023 | API-040, API-041 | ADR-003, ADR-010 | | TC-074, TC-075 | Not run | | |
+| BR-007, BR-018 | FR-022 | RULE-018 | UC-009 | US-024 | API-009, API-010, API-037 | ADR-002 | | TC-076, TC-077 | Not run | | |
+| BR-007 | FR-023 | RULE-020, EC-031, EC-032 | UC-009 | US-025 | API-052, API-058 | ADR-002 | | TC-078, TC-079 | Not run | | |
+| BR-007 | FR-024 | RULE-016, RULE-017, RULE-019, RULE-064, EC-033 | UC-009 | US-022 | API-051, API-054 | ADR-002 | | TC-070, TC-071, TC-072, TC-073 | Not run | | |
+| BR-008 | FR-025 | RULE-021, RULE-022, RULE-023, RULE-053, EC-029, EC-030 | UC-010 | US-026 | API-060, API-061, API-062, API-108, API-109 | ADR-007 | | TC-080, TC-081, TC-082, TC-083, TC-084, TC-085 | Not run | | |
+| BR-008 | FR-026 | RULE-016, RULE-024, RULE-025, EC-034, EC-045 | UC-010 | US-027 | API-057, API-058, API-059, API-061, API-100 | ADR-002 | | TC-086, TC-087, TC-088, TC-089, TC-090 | Not run | | |
+| BR-008 | FR-027 | RULE-021, RULE-022, RULE-023, RULE-053, RULE-055, EC-029, EC-030 | UC-010 | US-026 | API-009, API-010 | ADR-002 | | TC-080, TC-081, TC-082, TC-083, TC-084, TC-085 | Not run | | |
+| BR-009 | FR-028 | RULE-026, RULE-032 | UC-011 | US-028 | API-063, API-064, API-065, API-066 | ADR-002 | | TC-091, TC-092, TC-093, TC-094 | Not run | | |
+| BR-009 | FR-029 | RULE-014, RULE-029, RULE-058, EC-048 | UC-012 | US-029 | API-067, API-108, API-109 | ADR-007, ADR-009 | | TC-095, TC-096, TC-097 | Not run | | |
+| BR-009 | FR-030 | RULE-027, EC-027, EC-028 | UC-012 | US-030 | API-010, API-064 | ADR-007 | | TC-098, TC-099, TC-100 | Not run | | |
+| BR-009 | FR-031 | RULE-028, EC-047 | UC-012 | US-031 | API-001, API-067, API-108, API-109 | ADR-007 | | TC-101, TC-102 | Not run | | |
+| BR-010 | FR-032 | RULE-064 | UC-014 | US-032 | API-079, API-080, API-081, API-082, API-093, API-100 | ADR-002 | | TC-103, TC-104 | Not run | | |
+| BR-010 | FR-033 | RULE-030, RULE-031, RULE-032, RULE-038, EC-037, EC-038, EC-060 | UC-013 | US-033 | API-068, API-069, API-070, API-071, API-072, API-073, API-100, API-108, API-109 | ADR-007 | | TC-105, TC-106, TC-107, TC-108, TC-109, TC-110 | Not run | | |
+| BR-010 | FR-034 | RULE-032, RULE-037 | UC-014 | US-034 | API-074, API-075, API-076, API-077, API-078, API-090, API-100 | ADR-002 | | TC-111, TC-112, TC-113 | Not run | | |
+| BR-011 | FR-035 | RULE-033, RULE-034, RULE-036, EC-039, EC-040 | UC-015 | US-035 | API-083, API-084, API-085, API-086, API-087 | ADR-006, ADR-008 | | TC-114, TC-115, TC-116, TC-117, TC-118 | Not run | | |
+| BR-011 | FR-036 | RULE-055, EC-041 | UC-015 | US-036 | API-085, API-086, API-087, API-088 | ADR-008 | | TC-119, TC-120 | Not run | | |
+| BR-011 | FR-037 | RULE-035, RULE-037, EC-041 | UC-015 | US-037 | API-086, API-088, API-089, API-090 | ADR-002 | | TC-120, TC-121, TC-122 | Not run | | |
+| BR-011, BR-018 | FR-038 | RULE-033, RULE-034, RULE-036, EC-039, EC-040 | UC-015 | US-035 | API-091, API-092 | ADR-006 | | TC-114, TC-115, TC-116, TC-117, TC-118 | Not run | | |
+| BR-011 | FR-039 | RULE-033, RULE-034 | UC-015 | US-038 | API-083, API-086 | ADR-006, ADR-008 | | TC-123, TC-124 | Not run | | |
+| BR-012 | FR-040 | RULE-038, EC-060 | UC-020 | US-039 | API-011, API-012 | ADR-002 | | TC-125, TC-126, TC-127 | Not run | | |
+| BR-012 | FR-041 | RULE-038, RULE-044, EC-060 | UC-020 | US-039 | API-094, API-095, API-096 | ADR-013 | | TC-125, TC-126, TC-127 | Not run | | |
+| BR-012 | FR-042 | RULE-046, EC-055 | UC-020 | US-040 | API-094, API-101 | ADR-011 | | TC-128, TC-129 | Not run | | |
+| BR-013 | FR-043 | RULE-042, EC-009, EC-057 | UC-016 | US-041 | API-097, API-098, API-099, API-100 | ADR-012 | | TC-130, TC-131, TC-132, TC-133 | Not run | | |
+| BR-035, BR-040 | FR-044 (v2) | RULE-039, RULE-040, RULE-041 | UC-017 | US-042 | — (v2) | ADR-015, ADR-016 | | TC-134, TC-135, TC-136, TC-137, TC-138, TC-139 (deferred) | Deferred (v2) | | |
+| BR-013 | FR-045 | RULE-002, RULE-043, EC-054 | UC-018 | US-043 | API-009, API-010, API-100 | ADR-012 | | TC-140, TC-141, TC-142, TC-182, TC-183 | Not run | | |
+| BR-035, BR-040 | FR-046 (v2) | RULE-043 | UC-018 | US-044 | — (v2) | ADR-015, ADR-016 | | TC-143, TC-144 (deferred) | Deferred (v2) | | |
+| BR-012 | FR-047 | RULE-044, RULE-045, EC-013, EC-044 | UC-018 | US-045 | API-094, API-100, API-109 | ADR-007, ADR-011, ADR-012 | | TC-145, TC-146 | Not run | | |
+| BR-010, BR-013 | FR-048 | RULE-002, RULE-016, RULE-024, RULE-025, RULE-032, RULE-043, EC-034, EC-045, EC-054 | UC-010, UC-018 | US-027, US-043 | API-100 | ADR-012 | | TC-086, TC-087, TC-088, TC-089, TC-090, TC-140, TC-141, TC-142, TC-182, TC-183 | Not run | | |
+| BR-014 | FR-049 | RULE-016, RULE-017, RULE-020 | UC-009, UC-019 | US-046 | API-046, API-047, API-049, API-056 | ADR-002 | | TC-147, TC-148 | Not run | | |
+| BR-014 | FR-050 | RULE-047, RULE-058, EC-043 | UC-019 | US-047 | API-031, API-032, API-033 | ADR-002 | | TC-149, TC-150, TC-151 | Not run | | |
+| BR-014 | FR-051 | RULE-048 | UC-019 | US-048 | API-045, API-057, API-058 | ADR-002 | | TC-152, TC-153, TC-154 | Not run | | |
+| BR-022 | FR-052 |  | UC-022 | US-049 | API-024 | ADR-002 | | TC-155 | Not run | | |
+| BR-015 | FR-053 | RULE-049, RULE-050, RULE-051 | UC-002 | US-002, US-003 | API-014, API-015, API-016, API-017 | ADR-002 | | TC-006, TC-007, TC-008, TC-009, TC-010, TC-011 | Not run | | |
+| BR-015, BR-018 | FR-054 | RULE-049, RULE-050, RULE-051 | UC-002 | US-002 | API-007, API-014, API-015, API-017, API-019 | ADR-014 | | TC-006, TC-007, TC-008, TC-009 | Not run | | |
+| BR-015 | FR-055 | RULE-052, EC-014, EC-015, EC-016, EC-017 | UC-002 | US-004 | API-014, API-018, API-020, API-043 | ADR-002 | | TC-012, TC-013, TC-014, TC-015, TC-016 | Not run | | |
+| BR-019, BR-022 | FR-056 | RULE-054, EC-049 | UC-022 | US-006 | API-009, API-010, API-024, API-025 | ADR-002 | | TC-020, TC-021, TC-022 | Not run | | |
+| BR-016 | FR-057 | RULE-056, EC-001 | UC-020 | US-050 | API-009, API-010 | ADR-001 | | TC-156, TC-157 | Not run | | |
+| BR-016 | FR-058 | RULE-055, EC-001 | UC-004 | US-051 | API-009, API-010, API-041 | ADR-002 | | TC-158, TC-159, TC-160 | Not run | | |
+| BR-016 | FR-059 | RULE-027, RULE-057 | UC-020 | US-052 | API-009, API-010, API-078 | ADR-002 | | TC-161, TC-162 | Not run | | |
+| BR-017 | FR-060 | RULE-058, RULE-060, EC-059 | UC-004 | US-053 | API-040, API-041 | ADR-002 | | TC-163, TC-164, TC-165, TC-166 | Not run | | |
+| BR-017 | FR-061 | RULE-059, EC-042 | UC-004 | US-054 | API-041 | ADR-002 | | TC-167, TC-168 | Not run | | |
+| BR-017 | FR-062 | RULE-058, RULE-060, EC-059 | UC-004 | US-053 | API-041 | ADR-002 | | TC-163, TC-164, TC-165, TC-166 | Not run | | |
+| BR-020 | FR-063 | RULE-065, RULE-066, EC-046 | UC-001 | US-001 | API-002, API-003, API-004, API-005, API-006, API-008 | ADR-004 | | TC-001, TC-002, TC-003, TC-004, TC-005 | Not run | | |
+| BR-018 | FR-064 | RULE-063 | UC-021 | US-055 | API-102, API-103 | ADR-006, ADR-007 | | TC-169, TC-170 | Not run | | |
+| BR-018 | FR-065 | RULE-062, EC-036 | UC-021 | US-056 | API-007, API-104 | ADR-007 | | TC-171, TC-172, TC-173 | Not run | | |
+| BR-018 | FR-066 | RULE-012, RULE-061 | UC-002, UC-007 | US-005 | API-013, API-022 | ADR-010 | | TC-017, TC-018, TC-019 | Not run | | |
+| BR-018, BR-020 | FR-067 |  | UC-001 | US-057 | API-002, API-003, API-005, API-105 | ADR-004, ADR-013 | | TC-174 | Not run | | |
+| BR-021 | FR-068 | RULE-007, RULE-009, EC-007, EC-052, EC-053 | UC-004 | US-013 | API-041 | ADR-001 | | TC-037, TC-038, TC-039, TC-040, TC-181 | Not run | | |
+| BR-030 | FR-080 (v2) | — | — | US-090 | — (v2) | ADR-016 | | — | — | | |
+| BR-030, BR-031 | FR-081 (v2) | — | — | US-091 | — (v2) | ADR-016 | | — | — | | |
+| BR-031 | FR-082 (v2) | — | — | US-090 | — (v2) | ADR-016 | | — | — | | |
+| BR-032 | FR-083 (v2) | — | — | US-090 | — (v2) | ADR-016 | | — | — | | |
+| BR-033 | FR-084 (v2) | — | — | US-090 | — (v2) | ADR-016 | | — | — | | |
+| BR-034 | FR-085 (v2) | — | — |  | — (v2) | ADR-016 | | — | — | | |
+| BR-031, BR-034 | FR-086 (v2) | — | — | US-090 | — (v2) | ADR-016 | | — | — | | |
+| BR-036 | FR-087 (v2) | — | — | US-092 | — (v2) | ADR-016 | | — | — | | |
+| BR-035 | FR-088 (v2) | — | — |  | — (v2) | ADR-015, ADR-016 | | — | — | | |
+| BR-035 | FR-089 (v2) | — | — |  | — (v2) | ADR-015, ADR-016 | | — | — | | |
+| BR-035 | FR-090 (v2) | — | — |  | — (v2) | ADR-015, ADR-016 | | — | — | | |
+| BR-037 | FR-091 (v2) | — | — | US-091 | — (v2) | ADR-016 | | — | — | | |
+| BR-038 | FR-092 (v2) | — | — | US-091 | — (v2) | ADR-016 | | — | — | | |
+| BR-038 | FR-093 (v2) | — | — |  | — (v2) | ADR-016 | | — | — | | |
+| BR-039 | FR-094 (v2) | — | — |  | — (v2) | ADR-016 | | — | — | | |
+| BR-001..BR-022 (all v1) | NFR-001 | | | | API-041, API-044 | ADR-001, ADR-002, ADR-005, ADR-017 | | TC-175 | Not run | | |
+| BR-001..BR-022 (all v1) | NFR-002 | | | | API-108, API-109 | ADR-007, ADR-012 | | TC-176 | Not run | | |
+| BR-001..BR-022 (all v1) | NFR-003 | | | | API-001 | ADR-005, ADR-007, ADR-013 | | (phase 07/08) |  | | |
+| BR-018, BR-020 | NFR-004 | | | | API-002, API-003, API-007 | ADR-004, ADR-014 | | (phase 07/08) |  | | |
+| BR-018 | NFR-005 | | | | API-014, API-015 | ADR-014 | | (phase 07/08) |  | | |
+| BR-018 | NFR-006 | | | | API-041 | ADR-009, ADR-010 | | TC-178 | Not run | | |
+| BR-018 | NFR-007 | | | | API-013, API-022 | ADR-005, ADR-006, ADR-010 | | (phase 07/08) |  | | |
+| BR-018 | NFR-008 | | | | — (logging component) | ADR-010, ADR-013 | | (phase 07/08) |  | | |
+| BR-016, BR-021 | NFR-009 | | | | — (UI component) | ADR-001 | | TC-177 | Not run | | |
+| BR-016 | NFR-010 | | | | — (UI, i18n component) | ADR-001, ADR-008 | | (phase 07/08) |  | | |
+| BR-019 | NFR-011 | | | | API-024 | ADR-005 (cost: tech-options §5) | | (phase 07/08) |  | | |
+| BR-019 | NFR-012 | | | | API-024, API-041 | ADR-003, ADR-010 | | TC-179 | Not run | | |
+| BR-001..BR-022 (all v1) | NFR-013 | | | | — (capacity: DB, R2) | ADR-003, ADR-006 | | (phase 07/08) |  | | |
+| BR-001..BR-022 (all v1) | NFR-014 | | | | — (backup workflow, phase 09) | ADR-018 | | (phase 07/08) |  | | |
+| BR-021 | NFR-015 | | | | — (UI component) | ADR-001 | | TC-181 | Not run | | |
+| BR-002 | NFR-016 | | | | API-027, API-015 | ADR-010, ADR-015, ADR-016 | | (phase 07/08) |  | | |
+| BR-001..BR-022 (all v1) | NFR-017 | | | | API-002..API-005, API-015, API-016, API-098 | ADR-001, ADR-004, ADR-010 | | (phase 07/08) |  | | |
+| BR-005 | NFR-018 | | | | API-093, API-085 | ADR-008 | | TC-180 | Not run | | |
+| BR-013 | NFR-019 | | | | API-100 | ADR-012 | | (phase 07/08) |  | | |
+| BR-001..BR-022 (all v1) | NFR-020 | | | | API-094, API-067, API-105 | ADR-013 | | (phase 07/08) |  | | |
 
 ## 2. Business rules and edge cases → test cases
 
@@ -261,6 +261,156 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | Every v1 EC has ≥ 1 v1 TC | 57 / 57 |
 | No v1 story or v1 test points to a v2 item | OK |
 | v2 items | 17 FRs (FR-044, FR-046, FR-080..FR-094), 3 RULEs (RULE-039, RULE-040, RULE-041), 3 ECs (EC-010, EC-011, EC-012), 5 stories (US-042, US-044, US-090, US-091, US-092), 8 deferred TCs. Re-checked in the v2 analysis |
+
+## 4. Phase 04: API endpoints → stories and requirements
+
+Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirements`) and [api-documentation.md](04-design/api-documentation.md).
+
+| API | Endpoint | Stories (US) | Requirements (FR) |
+|---|---|---|---|
+| API-001 | GET `/health` | US-031 | FR-031 |
+| API-002 | POST `/auth/sign-in` | US-001 | FR-063, FR-067 |
+| API-003 | POST `/auth/mfa/verify` | US-001 | FR-063, FR-067 |
+| API-004 | POST `/auth/mfa/enroll` | US-001 | FR-063 |
+| API-005 | POST `/auth/mfa/enroll/confirm` | US-001 | FR-063, FR-067 |
+| API-006 | POST `/auth/sign-out` | US-001 | FR-063 |
+| API-007 | POST `/auth/reauthenticate` | US-056, US-002 | FR-065, FR-054 |
+| API-008 | GET `/me` | US-001 | FR-063 |
+| API-009 | GET `/settings` | US-026, US-050, US-051, US-052, US-024, US-006, US-043 | FR-027, FR-057, FR-058, FR-059, FR-022, FR-056, FR-045 |
+| API-010 | PATCH `/settings` | US-026, US-050, US-051, US-052, US-024, US-006, US-043, US-010, US-030 | FR-027, FR-057, FR-058, FR-059, FR-022, FR-056, FR-045, FR-004, FR-030 |
+| API-011 | GET `/settings/notification-preferences` | US-039 | FR-040 |
+| API-012 | PUT `/settings/notification-preferences` | US-039 | FR-040 |
+| API-013 | GET `/settings/processors` | US-005 | FR-016, FR-066 |
+| API-014 | GET `/ai/connections` | US-002, US-003, US-004 | FR-053, FR-054, FR-055 |
+| API-015 | POST `/ai/connections` | US-002, US-004 | FR-053, FR-054, FR-016 |
+| API-016 | POST `/ai/connections/openrouter/start` | US-003 | FR-053 |
+| API-017 | GET `/ai/connections/openrouter/callback` | US-003 | FR-053, FR-054 |
+| API-018 | PATCH `/ai/connections/{connectionId}` | US-004 | FR-055 |
+| API-019 | DELETE `/ai/connections/{connectionId}` | US-002 | FR-054 |
+| API-020 | POST `/ai/connections/{connectionId}/test` | US-004 | FR-055 |
+| API-021 | GET `/ai/models` | US-010 | FR-004 |
+| API-022 | POST `/privacy/data-transfer-acknowledgements` | US-005 | FR-016, FR-066 |
+| API-023 | GET `/privacy/data-transfer-acknowledgements` | US-005 | FR-016 |
+| API-024 | GET `/usage/summary` | US-049, US-006 | FR-052, FR-056 |
+| API-025 | PUT `/usage/model-prices` | US-006 | FR-056 |
+| API-026 | GET `/agents` | US-007, US-009, US-014 | FR-001, FR-003, FR-009 |
+| API-027 | POST `/agents` | US-008 | FR-002 |
+| API-028 | GET `/agents/{agentId}` | US-009 | FR-003 |
+| API-029 | PATCH `/agents/{agentId}` | US-009, US-010 | FR-003, FR-004 |
+| API-030 | DELETE `/agents/{agentId}` | US-009 | FR-003 |
+| API-031 | GET `/agents/{agentId}/instruction-versions` | US-047 | FR-050 |
+| API-032 | POST `/agents/{agentId}/instruction-versions` | US-047 | FR-050 |
+| API-033 | POST `/agents/{agentId}/instruction-versions/{versionId}/restore` | US-047 | FR-050 |
+| API-034 | GET `/threads` | US-011, US-012 | FR-005, FR-006 |
+| API-035 | POST `/threads` | US-011 | FR-005 |
+| API-036 | GET `/threads/{threadId}` | US-011 | FR-005 |
+| API-037 | PATCH `/threads/{threadId}` | US-011, US-024 | FR-005, FR-022 |
+| API-038 | DELETE `/threads/{threadId}` | US-012 | FR-006 |
+| API-039 | POST `/threads/{threadId}/restore` | US-012 | FR-006 |
+| API-040 | GET `/threads/{threadId}/messages` | US-013, US-023, US-053 | FR-008, FR-021, FR-060 |
+| API-041 | POST `/threads/{threadId}/messages` | US-013, US-014, US-015, US-016, US-017, US-019, US-020, US-023, US-051, US-053, US-054, US-028, US-021 | FR-007, FR-008, FR-009, FR-010, FR-011, FR-012, FR-015, FR-017, FR-018, FR-019, FR-021, FR-058, FR-060, FR-061, FR-062, FR-068 |
+| API-042 | POST `/threads/{threadId}/turns/{turnId}/stop` | US-013, US-017 | FR-008, FR-012 |
+| API-043 | POST `/messages/{messageId}/retry` | US-004 | FR-055 |
+| API-044 | POST `/realtime/token` | US-013 | FR-008 |
+| API-045 | PUT `/messages/{messageId}/rating` | US-048 | FR-051 |
+| API-046 | POST `/documents/upload-url` | US-019, US-046 | FR-014, FR-016, FR-049 |
+| API-047 | POST `/documents/{documentId}/complete` | US-019, US-046 | FR-014, FR-049 |
+| API-048 | GET `/documents/{documentId}` | US-019 | FR-014, FR-015 |
+| API-049 | GET `/documents` | US-019, US-046 | FR-014, FR-049 |
+| API-050 | DELETE `/documents/{documentId}` | US-019 | FR-014 |
+| API-051 | GET `/kb/items` | US-022 | FR-020, FR-024 |
+| API-052 | POST `/kb/items` | US-022, US-025 | FR-020, FR-023 |
+| API-053 | GET `/kb/items/{kbItemId}` | US-022 | FR-020 |
+| API-054 | PATCH `/kb/items/{kbItemId}` | US-022 | FR-020, FR-024 |
+| API-055 | DELETE `/kb/items/{kbItemId}` | US-022 | FR-020 |
+| API-056 | POST `/kb/items/from-document` | US-046, US-019 | FR-049, FR-015 |
+| API-057 | GET `/kb/proposals` | US-027, US-048 | FR-026, FR-051 |
+| API-058 | POST `/kb/proposals/{proposalId}/decision` | US-027, US-048, US-025 | FR-026, FR-051, FR-023 |
+| API-059 | POST `/kb/proposals/bulk-decision` | US-027 | FR-026 |
+| API-060 | GET `/daily-reports` | US-026 | FR-025 |
+| API-061 | GET `/daily-reports/{reportId}` | US-026, US-027 | FR-025, FR-026 |
+| API-062 | POST `/daily-reports/send-now` | US-026 | FR-025 |
+| API-063 | GET `/scheduled-tasks` | US-028 | FR-028 |
+| API-064 | POST `/scheduled-tasks` | US-028, US-030 | FR-028, FR-030 |
+| API-065 | PATCH `/scheduled-tasks/{taskId}` | US-028 | FR-028 |
+| API-066 | DELETE `/scheduled-tasks/{taskId}` | US-028 | FR-028 |
+| API-067 | GET `/scheduled-tasks/{taskId}/runs` | US-029, US-031 | FR-029, FR-031 |
+| API-068 | GET `/reminders` | US-033 | FR-033 |
+| API-069 | POST `/reminders/parse` | US-033 | FR-033 |
+| API-070 | POST `/reminders` | US-033 | FR-033 |
+| API-071 | PATCH `/reminders/{reminderId}` | US-033 | FR-033 |
+| API-072 | POST `/reminders/{reminderId}/actions` | US-033 | FR-033 |
+| API-073 | DELETE `/reminders/{reminderId}` | US-033 | FR-033 |
+| API-074 | GET `/tasks` | US-034 | FR-034 |
+| API-075 | POST `/tasks` | US-034 | FR-034 |
+| API-076 | PATCH `/tasks/{taskId}` | US-034 | FR-034 |
+| API-077 | DELETE `/tasks/{taskId}` | US-034 | FR-034 |
+| API-078 | GET `/agenda/today` | US-034, US-052 | FR-034, FR-059 |
+| API-079 | GET `/notes` | US-032 | FR-032 |
+| API-080 | POST `/notes` | US-032 | FR-032 |
+| API-081 | PATCH `/notes/{noteId}` | US-032 | FR-032 |
+| API-082 | DELETE `/notes/{noteId}` | US-032 | FR-032 |
+| API-083 | POST `/meetings` | US-035, US-038 | FR-035, FR-039 |
+| API-084 | POST `/meetings/{meetingId}/chunks/upload-url` | US-035 | FR-035 |
+| API-085 | POST `/meetings/{meetingId}/chunks/{seq}/complete` | US-035, US-036 | FR-035, FR-036 |
+| API-086 | POST `/meetings/{meetingId}/finish` | US-035, US-036, US-037, US-038 | FR-035, FR-036, FR-037, FR-039 |
+| API-087 | GET `/meetings` | US-035, US-036 | FR-035, FR-036 |
+| API-088 | GET `/meetings/{meetingId}` | US-036, US-037 | FR-036, FR-037 |
+| API-089 | PUT `/meetings/{meetingId}/mom` | US-037 | FR-037 |
+| API-090 | POST `/meetings/{meetingId}/mom/tasks` | US-037 | FR-037, FR-034 |
+| API-091 | PATCH `/meetings/{meetingId}` | US-035 | FR-038 |
+| API-092 | DELETE `/meetings/{meetingId}` | US-035 | FR-038 |
+| API-093 | POST `/speech/transcriptions` | US-018, US-032 | FR-013, FR-032 |
+| API-094 | GET `/notifications` | US-039, US-045, US-040 | FR-041, FR-047, FR-042 |
+| API-095 | POST `/notifications/{notificationId}/read` | US-039 | FR-041 |
+| API-096 | POST `/notifications/read-all` | US-039 | FR-041 |
+| API-097 | GET `/channels` | US-041 | FR-043 |
+| API-098 | POST `/channels/telegram/link-codes` | US-041 | FR-043 |
+| API-099 | DELETE `/channels/{linkId}` | US-041 | FR-043 |
+| API-100 | POST `/channels/telegram/webhook` | US-041, US-043, US-027, US-032, US-033, US-034, US-045 | FR-043, FR-045, FR-047, FR-048, FR-026, FR-032, FR-033, FR-034 |
+| API-101 | POST `/webhooks/email` | US-040 | FR-042 |
+| API-102 | POST `/privacy/exports` | US-055 | FR-064 |
+| API-103 | GET `/privacy/exports/{exportId}` | US-055 | FR-064 |
+| API-104 | POST `/privacy/delete-everything` | US-056 | FR-065 |
+| API-105 | GET `/activity-log` | US-057 | FR-067 |
+| API-106 | GET `/trash` | US-012 | FR-006 |
+| API-107 | POST `/trash/{itemType}/{itemId}/restore` | US-012, US-022 | FR-006, FR-020 |
+| API-108 | POST `/internal/jobs/tick` | US-026, US-029, US-031, US-033 | FR-025, FR-029, FR-031, FR-033 |
+| API-109 | POST `/internal/jobs/{jobId}/run` | US-026, US-029, US-031, US-033, US-045, US-021 | FR-025, FR-029, FR-031, FR-033, FR-047, FR-018, FR-019 |
+
+## 5. Phase 04: architecture decision records
+
+| ADR | Decision | Status | File |
+|---|---|---|---|
+| ADR-001 | Frontend: Next.js (React) + TypeScript + Tailwind CSS + next-intl | Proposed: owner to confirm | [ADR-001-frontend.md](04-design/adr/ADR-001-frontend.md) |
+| ADR-002 | Backend: Next.js Route Handlers as a modular monolith with a REST `/api/v1` contract | Proposed: owner to confirm | [ADR-002-backend-api.md](04-design/adr/ADR-002-backend-api.md) |
+| ADR-003 | Database: Supabase Postgres; KB search = full-text + trigram, optional pgvector | Proposed: owner to confirm | [ADR-003-database-and-kb-search.md](04-design/adr/ADR-003-database-and-kb-search.md) |
+| ADR-004 | Authentication: Supabase Auth (password + TOTP) behind our own sign-in API | Proposed: owner to confirm | [ADR-004-auth.md](04-design/adr/ADR-004-auth.md) |
+| ADR-005 | Hosting: Vercel Hobby (fra1) + Supabase Free (Frankfurt); Azure Saudi Arabia East as the v2/residency path | Proposed: owner to confirm | [ADR-005-hosting.md](04-design/adr/ADR-005-hosting.md) |
+| ADR-006 | File storage: Cloudflare R2 (EU jurisdiction), direct browser upload via signed URLs | Proposed: owner to confirm | [ADR-006-file-storage.md](04-design/adr/ADR-006-file-storage.md) |
+| ADR-007 | Background jobs: Postgres job table driven by Supabase pg_cron ticks (every 15 s) | Proposed: owner to confirm | [ADR-007-jobs-and-scheduler.md](04-design/adr/ADR-007-jobs-and-scheduler.md) |
+| ADR-008 | Speech-to-text: owner's own speech connection (Groq Whisper suggested), chunked audio | Proposed: owner to confirm | [ADR-008-speech-to-text.md](04-design/adr/ADR-008-speech-to-text.md) |
+| ADR-009 | Web search: Tavily primary, Brave Search fallback, platform-built queries | Proposed: owner to confirm | [ADR-009-web-search.md](04-design/adr/ADR-009-web-search.md) |
+| ADR-010 | AI gateway: in-app ModelGateway on the open-source AI SDK, BYO connections, fallback and budgets | Proposed: owner to confirm | [ADR-010-ai-gateway.md](04-design/adr/ADR-010-ai-gateway.md) |
+| ADR-011 | Email notifications: Resend, from an owner-controlled domain | Proposed: owner to confirm | [ADR-011-email.md](04-design/adr/ADR-011-email.md) |
+| ADR-012 | Telegram: Bot API webhook (grammY) with linking codes; expert access allowed by terms | Proposed: owner to confirm | [ADR-012-telegram.md](04-design/adr/ADR-012-telegram.md) |
+| ADR-013 | Observability: content-free structured logs, Sentry for errors, in-app operations views, uptime check | Proposed: owner to confirm | [ADR-013-observability.md](04-design/adr/ADR-013-observability.md) |
+| ADR-014 | Secrets and encryption: application-level envelope encryption for keys and channel credentials | Proposed: owner to confirm | [ADR-014-secrets-and-encryption.md](04-design/adr/ADR-014-secrets-and-encryption.md) |
+| ADR-015 | Channel layer: one ChannelAdapter interface for in-app, email and Telegram (WhatsApp/Teams in v2) | Proposed: owner to confirm | [ADR-015-channel-layer.md](04-design/adr/ADR-015-channel-layer.md) |
+| ADR-016 | Tenancy-ready data model: account_id on every row, enforced by RLS and the domain layer | Proposed: owner to confirm | [ADR-016-tenancy-ready-data-model.md](04-design/adr/ADR-016-tenancy-ready-data-model.md) |
+| ADR-017 | Live replies: background turns stream tokens to the browser over Supabase Realtime Broadcast | Proposed: owner to confirm | [ADR-017-realtime-streaming.md](04-design/adr/ADR-017-realtime-streaming.md) |
+| ADR-018 | Backups: nightly encrypted pg_dump to R2 via GitHub Actions, 30-day retention | Proposed: owner to confirm | [ADR-018-backups.md](04-design/adr/ADR-018-backups.md) |
+
+## 6. Phase 04 coverage check
+
+| Check | Result |
+|---|---|
+| Every v1 FR maps to ≥ 1 API-### | 66 / 66 |
+| Every v1 FR maps to ≥ 1 ADR | 66 / 66 (default ADR-002 where no specific ADR applies) |
+| Every API-### maps to ≥ 1 US | 109 / 109 |
+| Every v1 US has ≥ 1 API-### | 55 / 55 |
+| Every NFR maps to ≥ 1 ADR | 20 / 20 |
+| v2 FRs | API column "— (v2)"; design kept open by ADR-015 (channels) and ADR-016 (tenancy) |
 
 ## Coverage summary (filled in phase 08)
 | Metric | Count | Covered | % |
