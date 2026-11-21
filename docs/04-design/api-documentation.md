@@ -1,0 +1,2016 @@
+# API Documentation — MoaazTech Squad (v1)
+
+| Version | Date | Author | Status |
+|---|---|---|---|
+| 0.2 | 2026-11-21 | solution-architect | Accepted options (owner, 2026-11-21); CR-003 values included |
+
+The machine-readable contract is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, 109 operations, lints clean with Redocly).
+This document explains the conventions and gives one section per endpoint for humans. Each endpoint has a stable
+`API-###` ID, links to user stories (`US-###`), requirements (`FR-###`) and business rules (`RULE-###`). The
+architecture is in [architecture.md](architecture.md); flows are in [api-sequence-diagrams.md](api-sequence-diagrams.md).
+
+> **Plain language:** the web app talks to the server only through these endpoints. Telegram, the email provider and the
+> built-in scheduler also call a few special endpoints (webhooks and internal endpoints), each protected by its own secret.
+
+## 1. Conventions
+
+| Topic | Convention |
+|---|---|
+| Base URL | `/api/v1` on the app's domain (staging and production hosts set in phase 09) |
+| Format | JSON, UTF-8, `camelCase` fields; `multipart/form-data` only for voice upload (API-093). Large files never pass through the API: the browser uploads straight to object storage with a signed URL (API-046, API-083, API-084) |
+| Auth | **Cookie session** (`msq_session`, HttpOnly, Secure, SameSite=Lax) created after password **and** TOTP (API-002 → API-003). Idle timeout 60 minutes (RULE-065) → `401 SESSION_IDLE_TIMEOUT`. No bearer tokens are given to the browser except the read-only Realtime token (API-044) |
+| CSRF | Every non-GET cookie request must send `X-Requested-With: msq` and an `Origin` equal to the app origin; otherwise `403 CSRF_CHECK_FAILED` |
+| Sensitive actions | Need `X-Reauth-Token` from API-007 (valid 5 minutes): add/remove AI keys, OpenRouter connect, unlink channels, delete everything |
+| Errors | RFC 9457 `application/problem+json` with a stable `code`, optional `rule` (e.g. `RULE-009`), `requestId`, and field `errors[]` for validation. Messages are localised by `Accept-Language` (`ar`, `en`); codes never change |
+| Pagination | Cursor-based: `?cursor=&limit=` (default 20, max 100); response `{ items, nextCursor }`; `nextCursor = null` on the last page. Order: newest first unless stated |
+| Idempotency | `Idempotency-Key: <uuid>` **required** on POSTs that create things or start work (marked "Idempotent: Yes (`Idempotency-Key`)"). Stored 24 h with a hash of the body; replay returns the first response; different body → `409 IDEMPOTENCY_KEY_REUSED`. PUT/DELETE are naturally idempotent. Telegram updates are de-duplicated by `update_id`, jobs by `dedupe_key` |
+| Dates & time zones | Timestamps are ISO-8601 with offset, stored in UTC. Schedules are stored as **local wall-clock time + IANA zone** (e.g. `21:00` + `Asia/Riyadh`) and converted per run (RULE-027). Dates shown Gregorian with Western digits (RULE-057) |
+| Money & tokens | AI cost is an **estimate** in integer **USD micro-units** (`amountMicrosUsd`, 1 USD = 1,000,000) to avoid rounding errors; tokens are integers (`tokensIn`, `tokensOut`). No real payments in v1 |
+| Language | `Accept-Language` selects error and notification text; agent answers follow RULE-055 regardless of header |
+| Versioning | Major version in the URL (`/api/v1`). Within v1 only additive changes (new optional fields, new endpoints); clients ignore unknown fields. Breaking changes need a change request and `/api/v2` |
+| Rate limits | Default **120 requests/min per session**; stricter per endpoint (see each section and `x-rate-limit`): sign-in 10/min per IP plus the RULE-066 lockout, messages 30/min, speech 20/min, link codes 5 per 10 min, exports 3/day. Exceeding → `429 RATE_LIMITED` + `Retry-After`. Implemented with a Postgres token bucket keyed by session/IP hash |
+| Live updates | Supabase Realtime private channels: `thread:{threadId}` events `message.delta` `{messageId, agentId, text}` (batched ~150 ms), `message.completed`, `turn.status`; `notifications` event `notification.created`. Token from API-044 |
+| Webhooks in | Telegram (API-100, secret-token header), email provider (API-101, Svix signature), scheduler (API-108/109, HMAC). All verify before parsing and answer fast; work is queued |
+| Content safety | Request/response bodies are never logged. Keys are write-only (`apiKey` is never returned; only `keyLast4`) |
+
+## 2. Error codes
+
+Stable HTTP error codes (problem+json `code`), mapped to business rules:
+
+| HTTP | code | Meaning | Rule |
+|---|---|---|---|
+| 400 | `VALIDATION_FAILED` | Request does not match the schema (field errors in `errors[]`) | — |
+| 401 | `UNAUTHENTICATED` | No valid session | RULE-065 |
+| 401 | `SESSION_IDLE_TIMEOUT` | Session ended after 60 minutes without activity | RULE-065 |
+| 401 | `INVALID_CREDENTIALS` | Email or password wrong (same message for both) | RULE-066 |
+| 401 | `MFA_CODE_INVALID` | Second-factor code wrong or expired | RULE-065 |
+| 401 | `WEBHOOK_SIGNATURE_INVALID` | Telegram secret token, Svix signature or internal HMAC invalid | RULE-042 |
+| 403 | `FORBIDDEN` | Action not allowed for this role (v2 roles) | — |
+| 403 | `REAUTH_REQUIRED` | Fresh re-authentication (API-007) needed | RULE-062 |
+| 403 | `CSRF_CHECK_FAILED` | Missing `X-Requested-With` header or foreign `Origin` | — |
+| 404 | `NOT_FOUND` | Resource missing or not in the caller's account | — |
+| 409 | `CONFLICT` | State does not allow this action (e.g. upload already completed) | — |
+| 409 | `IDEMPOTENCY_KEY_REUSED` | Same `Idempotency-Key` used with a different request body | — |
+| 409 | `CONFIRMATION_REQUIRED` | More than 4 agents or @team: confirm first (`confirmToken`) | RULE-003 |
+| 409 | `TURN_NOT_RUNNING` | Nothing to stop | RULE-004 |
+| 409 | `AGENT_NAME_TAKEN` | Name or alias already used by another agent | RULE-006, RULE-067 |
+| 409 | `KB_DUPLICATE_OR_CONFLICT` | Possible duplicate or conflict: choose keep both / replace / discard | RULE-020 |
+| 409 | `PROPOSAL_ALREADY_DECIDED` | Another decision was recorded first | RULE-025 |
+| 409 | `EXPORT_IN_PROGRESS` | An export is already being built | RULE-063 |
+| 409 | `NO_AI_CONNECTION` | No active chat connection; connect AI first | RULE-049 |
+| 409 | `NO_SPEECH_CONNECTION` | No speech connection configured | RULE-049 |
+| 410 | `GONE` | Item permanently deleted (Trash period over) | RULE-008, RULE-064 |
+| 410 | `PROPOSAL_EXPIRED` | Proposal expired after 7 days | RULE-024 |
+| 413 | `PAYLOAD_TOO_LARGE` | Request body too large | — |
+| 422 | `MESSAGE_EMPTY` | Message has no text besides mentions | RULE-009 |
+| 422 | `MESSAGE_TOO_LONG` | Message over 20,000 characters | RULE-009 |
+| 422 | `ROUTING_PICKER_REQUIRED` | New thread, no mention: choose agents (no AI call made) | RULE-002 |
+| 422 | `NO_VALID_ADDRESSEE` | All mentions unknown or disabled (notices contain suggestions) | RULE-005 |
+| 422 | `AGENT_LIMIT_REACHED` | More than 20 enabled agents | RULE-067 |
+| 422 | `AGENT_DISABLED` | Agent is disabled | RULE-068 |
+| 422 | `BUILTIN_AGENT_NOT_DELETABLE` | Built-in agents can only be disabled | RULE-067 |
+| 422 | `COORDINATOR_CANNOT_BE_DISABLED` | The Coordinator is always enabled | RULE-067 |
+| 422 | `INSTRUCTIONS_TOO_LONG` | Instructions over 8,000 characters | RULE-047 |
+| 422 | `FILE_TOO_LARGE` | File over 25 MB (documents) or 300 MB (meeting audio) | RULE-011, RULE-071 |
+| 422 | `TOO_MANY_FILES` | More than 10 files on one message | RULE-011 |
+| 422 | `FILE_TYPE_NOT_ALLOWED` | File type not on the allowed list | RULE-011 |
+| 422 | `TASK_LIMIT_REACHED` | More than 20 active scheduled tasks | RULE-026 |
+| 422 | `SCHEDULE_INVALID` | Schedule fields inconsistent (e.g. weekly without weekdays, day > 28) | RULE-026 |
+| 422 | `REMINDER_IN_PAST` | Reminder time is in the past | RULE-030 |
+| 422 | `CONSENT_REQUIRED` | Participant consent not confirmed | RULE-033 |
+| 422 | `MEETING_LIMIT_REACHED` | 3-hour limit reached (recording) or uploaded audio longer than 3 hours | RULE-034, RULE-071 |
+| 422 | `VOICE_TOO_LONG` | Voice message over 5 minutes | RULE-010 |
+| 422 | `SPEECH_NOT_RECOGNISED` | No speech recognised; nothing sent | RULE-010 |
+| 422 | `AI_KEY_REJECTED` | Provider rejected the key during the test; nothing saved | RULE-051 |
+| 422 | `AI_OUT_OF_CREDIT` | Provider reports no credit (test call) | RULE-051, RULE-052 |
+| 422 | `CHANNEL_NOT_LINKED` | Telegram chosen but not linked | RULE-038 |
+| 422 | `DELETE_CONFIRMATION_MISMATCH` | Typed confirmation phrase is wrong | RULE-062 |
+| 423 | `AUTH_LOCKED` | Sign-in locked for 15 minutes after 5 failures | RULE-066 |
+| 428 | `TRANSFER_NOTICE_REQUIRED` | Data-transfer notice for this provider not yet acknowledged | RULE-012 |
+| 429 | `RATE_LIMITED` | Too many requests (`Retry-After` header) | — |
+| 429 | `AI_RATE_LIMITED` | Provider busy after retries (speech endpoint) | RULE-052 |
+| 500 | `INTERNAL_ERROR` | Unexpected error (reference `requestId`) | — |
+| 503 | `SERVICE_UNAVAILABLE` | Database or dependency unavailable | — |
+
+Codes delivered inside system messages, notifications or the notification centre (not HTTP errors):
+
+| code | Meaning | Rule / EC |
+|---|---|---|
+| `AI_KEY_INVALID` | Key invalid or revoked: calls to that connection stop; owner alerted; backup used if configured | RULE-052, EC-014 |
+| `AI_OUT_OF_CREDIT` | Provider credit used up: owner alerted; no retry; backup used if configured | RULE-052, EC-015 |
+| `AI_BUSY` | Rate limit/timeout after 3 retries within 60 s: 'agent is busy' | RULE-052, EC-016 |
+| `AI_REPLY_INCOMPLETE` | Reply stopped part-way: partial text kept, marked incomplete, retry offered (API-043) | RULE-052, EC-017 |
+| `AGENT_NOT_FOUND / AGENT_DISABLED` | Routing notices with up to 3 suggestions | RULE-005, EC-002, EC-003 |
+| `WEB_LOOKUP_FAILED` | Lookup failed/timed out/found nothing: agent says so, no uncited facts | RULE-014, RULE-015, EC-018 |
+| `KB_ITEM_STALE` | Answer used a KB item past 'valid until' | RULE-019, EC-033 |
+| `SCHEDULED_RUN_FAILED` | All retries of a scheduled run failed: owner alerted with reason | RULE-028, EC-047 |
+| `DELIVERY_FAILED` | Channel delivery failed after retries; fell back to in-app + email | RULE-044, EC-013 |
+| `EMAIL_BOUNCED` | Notification email bounced | RULE-046, EC-055 |
+| `BUDGET_80` | 80 % of monthly AI budget reached | RULE-054 |
+| `BUDGET_100` | 100 % reached; with hard stop, scheduled AI work paused (reminders continue) | RULE-054, EC-049 |
+| `TELEGRAM_EXPERTS_OFF` | Expert mention on Telegram while expert access is off: redirect to web | RULE-043, EC-054 |
+| `LINK_CODE_INVALID` | Telegram link code expired or already used | RULE-042, EC-057 |
+| `PURGE_NOTICE` | Threads will be purged in 7 days (retention) | RULE-018 |
+| `IMAGE_TEXT_NOT_EXTRACTED` | Image stored but no text extracted because the connected model cannot read images | RULE-073, EC-062 |
+
+## 3. Endpoints
+
+One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
+
+### 3.1 Health
+
+#### API-001 — Liveness and database check (used by the uptime monitor) — `GET /health`
+
+| Field | Value |
+|---|---|
+| Stories | US-031 |
+| Requirements | FR-031 |
+| Rules | — |
+| Auth | None (public) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 60/min per IP |
+
+**Request:** No body.  
+**Validation & business rules:** Touches the database with a trivial query, which also keeps the free Supabase project active (ADR-013). Returns no data.  
+**Responses:** `200` Service and database are up; `503` Database unavailable or paused. **Errors:** `503 SERVICE_UNAVAILABLE`.  
+**Side effects:** None.  
+
+
+### 3.2 Sign-in, second factor, sessions (US-001)
+
+#### API-002 — Start sign-in with email and password (first factor) — `POST /auth/sign-in`
+
+| Field | Value |
+|---|---|
+| Stories | US-001 |
+| Requirements | FR-063, FR-067 |
+| Rules | RULE-065, RULE-066 |
+| Auth | None (public) |
+| Idempotent | No |
+| Rate limit | 10/min per IP + RULE-066 lockout |
+
+**Request:** JSON `SignInRequest`: `email`*, `password`* (`*` = required).  
+**Validation & business rules:** No session is created at this step. Failed attempts are counted per account in a 15-minute window; the 5th failure locks sign-in for 15 minutes and emails the owner (RULE-066). The error for unknown email and wrong password is identical.  
+**Responses:** `200` Password accepted; second factor required. **Errors:** `400 VALIDATION_FAILED`, `401 INVALID_CREDENTIALS`, `423 AUTH_LOCKED`, `429 RATE_LIMITED`.  
+**Side effects:** Writes `login_attempt`; on lockout writes `activity_log` (`lockout`) and enqueues a lockout email.  
+**Sequence diagram:** [api-sequence-diagrams.md#sign-in](api-sequence-diagrams.md#sign-in)
+
+#### API-003 — Complete sign-in with a TOTP code or recovery code — `POST /auth/mfa/verify`
+
+| Field | Value |
+|---|---|
+| Stories | US-001 |
+| Requirements | FR-063, FR-067 |
+| Rules | RULE-065, RULE-066 |
+| Auth | None (public) |
+| Idempotent | No |
+| Rate limit | 10/min per IP |
+
+**Request:** JSON `MfaVerifyRequest`: `challengeToken`*, `code`* (`*` = required).  
+**Validation & business rules:** The challenge token is valid 5 minutes. Wrong codes count towards the RULE-066 lockout. Sets HttpOnly, Secure, SameSite=Lax cookies.  
+**Responses:** `200` Signed in; session cookies set. **Errors:** `400 VALIDATION_FAILED`, `401 MFA_CODE_INVALID`, `423 AUTH_LOCKED`, `429 RATE_LIMITED`.  
+**Side effects:** Creates `user_session` (idle timeout 60 min); writes `activity_log` (`sign_in`).  
+**Sequence diagram:** [api-sequence-diagrams.md#sign-in](api-sequence-diagrams.md#sign-in)
+
+#### API-004 — Start TOTP enrolment (first sign-in only) — `POST /auth/mfa/enroll`
+
+| Field | Value |
+|---|---|
+| Stories | US-001 |
+| Requirements | FR-063 |
+| Rules | RULE-065 |
+| Auth | None (public) |
+| Idempotent | No |
+| Rate limit | 5/min per IP |
+
+**Request:** JSON `MfaEnrollRequest`: `challengeToken`* (`*` = required).  
+**Validation & business rules:** Allowed only with a valid sign-in challenge token whose account has no verified factor yet (`CONFLICT` otherwise).  
+**Responses:** `200` TOTP secret to scan. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `409 CONFLICT`.  
+**Side effects:** None.  
+**Sequence diagram:** [api-sequence-diagrams.md#sign-in](api-sequence-diagrams.md#sign-in)
+
+#### API-005 — Confirm TOTP enrolment and receive recovery codes — `POST /auth/mfa/enroll/confirm`
+
+| Field | Value |
+|---|---|
+| Stories | US-001 |
+| Requirements | FR-063, FR-067 |
+| Rules | RULE-065 |
+| Auth | None (public) |
+| Idempotent | No |
+| Rate limit | 5/min per IP |
+
+**Request:** JSON `MfaEnrollConfirmRequest`: `challengeToken`*, `factorId`*, `code`* (`*` = required).  
+**Validation & business rules:** Recovery codes (10) are shown once and stored hashed.  
+**Responses:** `200` Factor verified; session started. **Errors:** `400 VALIDATION_FAILED`, `401 MFA_CODE_INVALID`.  
+**Side effects:** Writes `activity_log` (`mfa_enrolled`).  
+**Sequence diagram:** [api-sequence-diagrams.md#sign-in](api-sequence-diagrams.md#sign-in)
+
+#### API-006 — Sign out and revoke the session — `POST /auth/sign-out`
+
+| Field | Value |
+|---|---|
+| Stories | US-001 |
+| Requirements | FR-063 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `204` Signed out. **Errors:** `401 UNAUTHENTICATED`.  
+**Side effects:** Revokes refresh token and `user_session`.  
+
+#### API-007 — Re-enter password and TOTP for a sensitive action — `POST /auth/reauthenticate`
+
+| Field | Value |
+|---|---|
+| Stories | US-056, US-002 |
+| Requirements | FR-065, FR-054 |
+| Rules | RULE-062 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 5/min per session |
+
+**Request:** JSON `ReauthRequest`: `password`*, `code`* (`*` = required).  
+**Validation & business rules:** Needed by delete-everything (API-104), adding/removing AI keys (API-015, API-019) and unlinking channels (API-099). Failures count towards RULE-066.  
+**Responses:** `200` Short-lived re-authentication token (5 minutes). **Errors:** `400 VALIDATION_FAILED`, `401 INVALID_CREDENTIALS`, `401 MFA_CODE_INVALID`, `423 AUTH_LOCKED`.  
+**Side effects:** None.  
+**Sequence diagram:** [api-sequence-diagrams.md#delete-everything](api-sequence-diagrams.md#delete-everything)
+
+#### API-008 — Current owner profile and session info — `GET /me`
+
+| Field | Value |
+|---|---|
+| Stories | US-001 |
+| Requirements | FR-063 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Profile. **Errors:** `401 UNAUTHENTICATED`, `401 SESSION_IDLE_TIMEOUT`.  
+**Side effects:** None.  
+
+
+### 3.3 Owner settings
+
+#### API-009 — Read all owner settings — `GET /settings`
+
+| Field | Value |
+|---|---|
+| Stories | US-026, US-050, US-051, US-052, US-024, US-006, US-043 |
+| Requirements | FR-027, FR-057, FR-058, FR-059, FR-022, FR-056, FR-045 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Settings. **Errors:** `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+#### API-010 — Update owner settings (language, time zone, report, retention, budget, Telegram expert access, light model) — `PATCH /settings`
+
+| Field | Value |
+|---|---|
+| Stories | US-026, US-050, US-051, US-052, US-024, US-006, US-043, US-010, US-030 |
+| Requirements | FR-027, FR-057, FR-058, FR-059, FR-022, FR-056, FR-045, FR-004, FR-030 |
+| Rules | RULE-021, RULE-027, RULE-018, RULE-043, RULE-053, RULE-054, RULE-055, RULE-057 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `SettingsPatch`: `uiLanguage`, `reportLanguage`, `answerLanguage`, `timeZone`, `dailyReport`, `retentionDays`, `telegramExpertAccess`, `lightModel`, `budget`, `semanticKbSearch` (`*` = required).  
+**Validation & business rules:** `timeZone` must be a valid IANA zone; changing it recomputes `next_run_at` of every schedule so local wall-clock times stay the same (RULE-027). Changing `dailyReport.time` after today's report was sent applies from tomorrow (RULE-021). `retentionDays` 30–730 (RULE-018). Budget amount > 0 (USD micro-units or tokens).  
+**Responses:** `200` Updated settings. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
+**Side effects:** Writes `activity_log` (`settings_changed`, field names only); reschedules jobs when time zone or report time changes.  
+**Sequence diagram:** [api-sequence-diagrams.md#budget-alert](api-sequence-diagrams.md#budget-alert)
+
+#### API-011 — Read channels per notification type — `GET /settings/notification-preferences`
+
+| Field | Value |
+|---|---|
+| Stories | US-039 |
+| Requirements | FR-040 |
+| Rules | RULE-038 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Preferences. **Errors:** `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+#### API-012 — Set channels per notification type (in-app always on) — `PUT /settings/notification-preferences`
+
+| Field | Value |
+|---|---|
+| Stories | US-039 |
+| Requirements | FR-040 |
+| Rules | RULE-038 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (same result) |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `NotificationPreferences`: `items`* (`*` = required).  
+**Validation & business rules:** Any attempt to disable `in_app` is ignored and in-app stays enabled (RULE-038). Telegram can be chosen only when a Telegram link is active.  
+**Responses:** `200` Saved. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `422 CHANNEL_NOT_LINKED`.  
+**Side effects:** None.  
+
+#### API-013 — List external processors, data each receives and its country — `GET /settings/processors`
+
+| Field | Value |
+|---|---|
+| Stories | US-005 |
+| Requirements | FR-016, FR-066 |
+| Rules | RULE-012, RULE-061 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Validation & business rules:** Built from configuration plus the owner's active connections (NFR-007).  
+**Responses:** `200` Processors. **Errors:** `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+
+### 3.4 BYO AI connections
+
+#### API-014 — List AI connections (chat, speech, embedding; primary and backup) — `GET /ai/connections`
+
+| Field | Value |
+|---|---|
+| Stories | US-002, US-003, US-004 |
+| Requirements | FR-053, FR-054, FR-055 |
+| Rules | RULE-050 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Connections (keys masked). **Errors:** `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+#### API-015 — Add a provider API key; tested before it is saved — `POST /ai/connections`
+
+| Field | Value |
+|---|---|
+| Stories | US-002, US-004 |
+| Requirements | FR-053, FR-054, FR-016 |
+| Rules | RULE-049, RULE-050, RULE-051, RULE-012 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (`Idempotency-Key`) |
+| Rate limit | 10/min per session |
+
+**Request:** JSON `CreateAiConnectionRequest`: `purpose`*, `role`*, `provider`*, `label`, `apiKey`*, `baseUrl` (`*` = required).  
+**Validation & business rules:** Only `provider_key` connections are created here (OpenRouter uses API-016). The key is tested with a minimal provider call; on failure nothing is saved and the provider's reason is returned (RULE-051). A data-transfer acknowledgement for this provider must exist (RULE-012). Only one active connection per purpose and role.  
+**Responses:** `201` Saved after a successful test call. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 REAUTH_REQUIRED`, `422 AI_KEY_REJECTED`, `422 AI_OUT_OF_CREDIT`, `428 TRANSFER_NOTICE_REQUIRED`, `409 CONFLICT`, `409 IDEMPOTENCY_KEY_REUSED`.  
+**Side effects:** Encrypts the key (ADR-014), writes `activity_log` (`key_added`).  
+**Sequence diagram:** [api-sequence-diagrams.md#ai-connection](api-sequence-diagrams.md#ai-connection)
+
+#### API-016 — Start OpenRouter one-click connect (OAuth PKCE) — `POST /ai/connections/openrouter/start`
+
+| Field | Value |
+|---|---|
+| Stories | US-003 |
+| Requirements | FR-053 |
+| Rules | RULE-049, RULE-012 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `OpenRouterStartRequest`: `purpose`*, `role`* (`*` = required).  
+**Validation & business rules:** Creates a PKCE verifier (S256) and state bound to the session, valid 10 minutes.  
+**Responses:** `200` Redirect the browser to authUrl. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 REAUTH_REQUIRED`, `428 TRANSFER_NOTICE_REQUIRED`.  
+**Side effects:** None.  
+**Sequence diagram:** [api-sequence-diagrams.md#ai-connection](api-sequence-diagrams.md#ai-connection)
+
+#### API-017 — OpenRouter redirects here; exchanges the code for a key, tests and saves it — `GET /ai/connections/openrouter/callback`
+
+| Field | Value |
+|---|---|
+| Stories | US-003 |
+| Requirements | FR-053, FR-054 |
+| Rules | RULE-050, RULE-051 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Validation & business rules:** State must match the session; code exchanged at OpenRouter's key endpoint with the stored verifier. Errors are shown on the settings page after redirect.  
+**Responses:** `200` Small HTML page that shows the result and returns to AI settings (no code or key in the URL afterwards). **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `422 AI_KEY_REJECTED`.  
+**Side effects:** Stores the encrypted key; writes `activity_log` (`key_added`).  
+**Sequence diagram:** [api-sequence-diagrams.md#ai-connection](api-sequence-diagrams.md#ai-connection)
+
+#### API-018 — Change a connection's label or role (primary/backup) — `PATCH /ai/connections/{connectionId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-004 |
+| Requirements | FR-055 |
+| Rules | RULE-052 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `UpdateAiConnectionRequest`: `label`, `role` (`*` = required).  
+**Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 CONFLICT`.  
+**Side effects:** None.  
+
+#### API-019 — Remove a connection and destroy its key — `DELETE /ai/connections/{connectionId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-002 |
+| Requirements | FR-054 |
+| Rules | RULE-050 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (same result) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `204` Removed. **Errors:** `401 UNAUTHENTICATED`, `403 REAUTH_REQUIRED`, `404 NOT_FOUND`.  
+**Side effects:** Deletes the ciphertext; agents using it fall back to the primary chat connection; `activity_log` (`key_removed`).  
+
+#### API-020 — Test a saved connection now — `POST /ai/connections/{connectionId}/test`
+
+| Field | Value |
+|---|---|
+| Stories | US-004 |
+| Requirements | FR-055 |
+| Rules | RULE-051, RULE-052 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 10/min per session |
+
+**Request:** No body.  
+**Validation & business rules:** A failing test on an `invalid` connection keeps it invalid; a passing test restores `active`.  
+**Responses:** `200` Test result. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+#### API-021 — List models available through a connection — `GET /ai/models`
+
+| Field | Value |
+|---|---|
+| Stories | US-010 |
+| Requirements | FR-004 |
+| Rules | RULE-053 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Validation & business rules:** Cached for 1 hour per connection.  
+**Responses:** `200` Models. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `422 AI_KEY_REJECTED`.  
+**Side effects:** None.  
+
+
+### 3.5 Transfer notices, export, delete everything, activity log, trash
+
+#### API-022 — Record the owner's acknowledgement of the data-transfer notice for a provider — `POST /privacy/data-transfer-acknowledgements`
+
+| Field | Value |
+|---|---|
+| Stories | US-005 |
+| Requirements | FR-016, FR-066 |
+| Rules | RULE-012, RULE-061 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `TransferAckRequest`: `provider`*, `noticeVersion`* (`*` = required).  
+**Validation & business rules:** `noticeVersion` must equal the current notice version; a new provider or new notice version needs a new acknowledgement.  
+**Responses:** `201` Stored. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+**Sequence diagram:** [api-sequence-diagrams.md#ai-connection](api-sequence-diagrams.md#ai-connection)
+
+#### API-023 — List stored acknowledgements — `GET /privacy/data-transfer-acknowledgements`
+
+| Field | Value |
+|---|---|
+| Stories | US-005 |
+| Requirements | FR-016 |
+| Rules | RULE-012 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Acknowledgements. **Errors:** `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+#### API-102 — Request a full data export (ready within 24 h) — `POST /privacy/exports`
+
+| Field | Value |
+|---|---|
+| Stories | US-055 |
+| Requirements | FR-064 |
+| Rules | RULE-063, RULE-050 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (`Idempotency-Key`) |
+| Rate limit | 3/day per account |
+
+**Request:** No body.  
+**Validation & business rules:** ZIP of JSON files (+ original documents and kept audio). Excludes API keys and channel credentials (RULE-063).  
+**Responses:** `202` Export job started. **Errors:** `401 UNAUTHENTICATED`, `409 EXPORT_IN_PROGRESS`, `409 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED`.  
+**Side effects:** Enqueues `export_build`; owner notified when ready; `activity_log` (`export_requested`).  
+
+#### API-103 — Export status and a fresh download link (valid until 7 days after creation) — `GET /privacy/exports/{exportId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-055 |
+| Requirements | FR-064 |
+| Rules | RULE-063 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Export. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `410 GONE`.  
+**Side effects:** Download link: presigned GET valid 5 minutes; `activity_log` (`export_downloaded`).  
+
+#### API-104 — Delete all content, keys and channel links (irreversible) — `POST /privacy/delete-everything`
+
+| Field | Value |
+|---|---|
+| Stories | US-056 |
+| Requirements | FR-065 |
+| Rules | RULE-062 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 3/hour per session |
+
+**Request:** JSON `DeleteEverythingRequest`: `confirmationPhrase`* (`*` = required).  
+**Validation & business rules:** Requires a re-authentication token (API-007) and the exact phrase. In one transaction: cancel all jobs and pending deliveries, unlink channels, destroy secrets, mark all content deleted. Then a job removes rows and R2 objects; backups expire within 30 days (RULE-062).  
+**Responses:** `202` Deletion started; content already unavailable. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 REAUTH_REQUIRED`, `422 DELETE_CONFIRMATION_MISMATCH`.  
+**Side effects:** Signs the owner out of other sessions. The account and owner login remain (empty account).  
+**Sequence diagram:** [api-sequence-diagrams.md#delete-everything](api-sequence-diagrams.md#delete-everything)
+
+#### API-105 — Security activity log (no content) — `GET /activity-log`
+
+| Field | Value |
+|---|---|
+| Stories | US-057 |
+| Requirements | FR-067 |
+| Rules | RULE-072 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Validation & business rules:** Entries are permanently deleted 365 days after they are recorded (RULE-072, CR-003).  
+**Responses:** `200` Page of entries. **Errors:** `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+#### API-106 — List items in Trash with purge dates — `GET /trash`
+
+| Field | Value |
+|---|---|
+| Stories | US-012 |
+| Requirements | FR-006 |
+| Rules | RULE-064, RULE-008 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Page of trashed items. **Errors:** `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+#### API-107 — Restore a KB item, document, note, task or meeting from Trash — `POST /trash/{itemType}/{itemId}/restore`
+
+| Field | Value |
+|---|---|
+| Stories | US-012, US-022 |
+| Requirements | FR-006, FR-020 |
+| Rules | RULE-064 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `204` Restored. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `410 GONE`.  
+**Side effects:** None.  
+
+
+### 3.6 Usage and cost
+
+#### API-024 — Dashboard: usage, quality and AI cost per agent and month — `GET /usage/summary`
+
+| Field | Value |
+|---|---|
+| Stories | US-049, US-006 |
+| Requirements | FR-052, FR-056 |
+| Rules | RULE-054 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Validation & business rules:** Counts only, no content (NFR-008). Month in the owner's time zone; default current month.  
+**Responses:** `200` Summary. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+#### API-025 — Set the price table used to estimate AI cost — `PUT /usage/model-prices`
+
+| Field | Value |
+|---|---|
+| Stories | US-006 |
+| Requirements | FR-056 |
+| Rules | RULE-054 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (same result) |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `ModelPriceTable`: `items`* (`*` = required).  
+**Validation & business rules:** Prices in USD micro-units per million tokens; used only for estimates. Defaults are blank until the owner enters them or a provider reports cost (OpenRouter returns usage cost).  
+**Responses:** `200` Saved. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+
+### 3.7 Agent configuration and instructions
+
+#### API-026 — List agents (for the agent page and @mention autocomplete) — `GET /agents`
+
+| Field | Value |
+|---|---|
+| Stories | US-007, US-009, US-014 |
+| Requirements | FR-001, FR-003, FR-009 |
+| Rules | RULE-006, RULE-007 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Agents. **Errors:** `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+#### API-027 — Create a new agent by configuration — `POST /agents`
+
+| Field | Value |
+|---|---|
+| Stories | US-008 |
+| Requirements | FR-002 |
+| Rules | RULE-006, RULE-067 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (`Idempotency-Key`) |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `CreateAgentRequest`: `nameEn`*, `nameAr`*, `aliases`*, `roleEn`*, `roleAr`*, `instructions`*, `model`, `enabled` (`*` = required).  
+**Validation & business rules:** English name, Arabic name and every alias must be unique across all agents, case-insensitively after normalisation (RULE-006). At most 20 enabled agents (RULE-067). The protected safety baseline is attached automatically (RULE-047).  
+**Responses:** `201` Created and immediately mentionable. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `409 AGENT_NAME_TAKEN`, `422 AGENT_LIMIT_REACHED`, `422 INSTRUCTIONS_TOO_LONG`, `409 IDEMPOTENCY_KEY_REUSED`.  
+**Side effects:** Creates agent, aliases and instruction version 1.  
+
+#### API-028 — Get one agent — `GET /agents/{agentId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-009 |
+| Requirements | FR-003 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Agent. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+#### API-029 — Edit names, aliases, role, model or enabled state — `PATCH /agents/{agentId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-009, US-010 |
+| Requirements | FR-003, FR-004 |
+| Rules | RULE-006, RULE-067, RULE-068 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `UpdateAgentRequest`: `nameEn`, `nameAr`, `aliases`, `roleEn`, `roleAr`, `model`, `enabled` (`*` = required).  
+**Validation & business rules:** Disabling pauses the agent's active scheduled tasks (`pausedReason = agent_disabled`); re-enabling does not resume them (RULE-068).  
+**Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 AGENT_NAME_TAKEN`, `422 AGENT_LIMIT_REACHED`, `422 COORDINATOR_CANNOT_BE_DISABLED`.  
+**Side effects:** May pause scheduled tasks and cancel their pending jobs.  
+
+#### API-030 — Delete a custom agent (built-in agents cannot be deleted) — `DELETE /agents/{agentId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-009 |
+| Requirements | FR-003 |
+| Rules | RULE-067 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (same result) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Validation & business rules:** History and KB items scoped to it are kept; its scheduled tasks are deleted.  
+**Responses:** `204` Deleted. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `422 BUILTIN_AGENT_NOT_DELETABLE`.  
+**Side effects:** None.  
+
+#### API-031 — List instruction versions (newest first) — `GET /agents/{agentId}/instruction-versions`
+
+| Field | Value |
+|---|---|
+| Stories | US-047 |
+| Requirements | FR-050 |
+| Rules | RULE-047 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Versions. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+#### API-032 — Save edited instructions as a new version — `POST /agents/{agentId}/instruction-versions`
+
+| Field | Value |
+|---|---|
+| Stories | US-047 |
+| Requirements | FR-050 |
+| Rules | RULE-047, RULE-058 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (`Idempotency-Key`) |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `CreateInstructionVersionRequest`: `text`* (`*` = required).  
+**Validation & business rules:** ≤ 8,000 characters. The safety baseline (disclaimers, no securities advice, untrusted-content and mention rules) is not part of this text and cannot be removed (RULE-047).  
+**Responses:** `201` New current version. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `422 INSTRUCTIONS_TOO_LONG`, `409 IDEMPOTENCY_KEY_REUSED`.  
+**Side effects:** None.  
+
+#### API-033 — Restore an earlier version (creates a new version with its text) — `POST /agents/{agentId}/instruction-versions/{versionId}/restore`
+
+| Field | Value |
+|---|---|
+| Stories | US-047 |
+| Requirements | FR-050 |
+| Rules | RULE-047 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `201` Restored as new version. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+
+### 3.8 Threads, messages, routing, live replies
+
+#### API-034 — List or search threads — `GET /threads`
+
+| Field | Value |
+|---|---|
+| Stories | US-011, US-012 |
+| Requirements | FR-005, FR-006 |
+| Rules | RULE-008 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Validation & business rules:** `q` searches titles and message content (full-text, Arabic + English).  
+**Responses:** `200` Page of threads. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+#### API-035 — Create an empty thread — `POST /threads`
+
+| Field | Value |
+|---|---|
+| Stories | US-011 |
+| Requirements | FR-005 |
+| Rules | RULE-008 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (`Idempotency-Key`) |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `CreateThreadRequest`: `title` (`*` = required).  
+**Validation & business rules:** Without a title, the thread is auto-titled from its first message (≤ 80 chars, light model or first words).  
+**Responses:** `201` Created. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `409 IDEMPOTENCY_KEY_REUSED`.  
+**Side effects:** None.  
+
+#### API-036 — Get a thread — `GET /threads/{threadId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-011 |
+| Requirements | FR-005 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Thread. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+#### API-037 — Rename, archive/unarchive or pin a thread — `PATCH /threads/{threadId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-011, US-024 |
+| Requirements | FR-005, FR-022 |
+| Rules | RULE-008, RULE-018 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `UpdateThreadRequest`: `title`, `status`, `pinned` (`*` = required).  
+**Validation & business rules:** Pinned threads are excluded from retention purge (RULE-018 exception).  
+**Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+#### API-038 — Move a thread to Trash (restorable for 30 days) — `DELETE /threads/{threadId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-012 |
+| Requirements | FR-006 |
+| Rules | RULE-008, RULE-064 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (same result) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Validation & business rules:** KB items accepted from the thread are kept (EC-035).  
+**Responses:** `204` Moved to Trash. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** Sets `trashed_at`, `purge_after = now + 30 days`; enqueues a purge job.  
+
+#### API-039 — Restore a thread from Trash — `POST /threads/{threadId}/restore`
+
+| Field | Value |
+|---|---|
+| Stories | US-012 |
+| Requirements | FR-006 |
+| Rules | RULE-008 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Restored. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `410 GONE`.  
+**Side effects:** None.  
+
+#### API-040 — List messages of a thread (newest first, cursor pagination) — `GET /threads/{threadId}/messages`
+
+| Field | Value |
+|---|---|
+| Stories | US-013, US-023, US-053 |
+| Requirements | FR-008, FR-021, FR-060 |
+| Rules | RULE-007, RULE-014 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Page of messages with citations and KB items used. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+#### API-041 — Send an owner message; routes to mentioned agents and starts their replies — `POST /threads/{threadId}/messages`
+
+| Field | Value |
+|---|---|
+| Stories | US-013, US-014, US-015, US-016, US-017, US-019, US-020, US-023, US-051, US-053, US-054, US-028, US-021 |
+| Requirements | FR-007, FR-008, FR-009, FR-010, FR-011, FR-012, FR-015, FR-017, FR-018, FR-019, FR-021, FR-058, FR-060, FR-061, FR-062, FR-068 |
+| Rules | RULE-001, RULE-002, RULE-003, RULE-004, RULE-005, RULE-006, RULE-009, RULE-013, RULE-014, RULE-015, RULE-017, RULE-069, RULE-055, RULE-058, RULE-059, RULE-060, RULE-070 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (`Idempotency-Key`) |
+| Rate limit | 30/min per session |
+
+**Request:** JSON `SendMessageRequest`: `content`*, `agentIds`, `documentIds`, `discuss`, `confirmToken` (`*` = required).  
+**Validation & business rules:** Validation: ≥ 1 non-space character besides mentions, ≤ 20,000 characters (RULE-009); ≤ 10 `documentIds` (RULE-011). Routing: mentions are parsed case-insensitively against names and aliases (RULE-006); unknown/disabled mentions cause no AI call and are returned in `notices` with ≤ 3 suggestions (RULE-005); each agent replies once. No mention → previous addressees of the thread; new thread with no mention and no `agentIds` → `422 ROUTING_PICKER_REQUIRED`, nothing stored, 0 AI calls (RULE-002). More than 4 addressees or `@team` without a valid `confirmToken` → `409 CONFIRMATION_REQUIRED` with a `confirmToken` (valid 5 min) and the agent list; nothing is sent (RULE-003). `discuss: true` with ≥ 2 addressees runs ≤ 2 review rounds plus a consolidated answer by the first-mentioned agent (RULE-004). If replies are still running, the message is queued and processed after them (EC-007).  
+**Responses:** `202` Message stored; replies start and stream over Realtime. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `422 MESSAGE_EMPTY`, `422 MESSAGE_TOO_LONG`, `422 ROUTING_PICKER_REQUIRED`, `422 NO_VALID_ADDRESSEE`, `409 CONFIRMATION_REQUIRED`, `422 TOO_MANY_FILES`, `409 NO_AI_CONNECTION`, `428 TRANSFER_NOTICE_REQUIRED`, `409 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED`.  
+**Side effects:** Creates `message` (owner) and `chat_turn`; enqueues `chat_turn_step` jobs and starts the first immediately; replies stream on Realtime channel `thread:{threadId}`.  
+**Sequence diagram:** [api-sequence-diagrams.md#chat-mention-routing](api-sequence-diagrams.md#chat-mention-routing)
+
+#### API-042 — Stop replies in progress (single reply or discussion) — `POST /threads/{threadId}/turns/{turnId}/stop`
+
+| Field | Value |
+|---|---|
+| Stories | US-013, US-017 |
+| Requirements | FR-008, FR-012 |
+| Rules | RULE-004 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Validation & business rules:** Partial text is kept and marked `stopped`. Queued owner messages then run.  
+**Responses:** `202` Stop requested. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 TURN_NOT_RUNNING`.  
+**Side effects:** None.  
+**Sequence diagram:** [api-sequence-diagrams.md#discuss-round](api-sequence-diagrams.md#discuss-round)
+
+#### API-043 — Retry an incomplete or failed agent reply — `POST /messages/{messageId}/retry`
+
+| Field | Value |
+|---|---|
+| Stories | US-004 |
+| Requirements | FR-055 |
+| Rules | RULE-052 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (`Idempotency-Key`) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Validation & business rules:** Allowed only for agent messages with status `incomplete` or `failed`.  
+**Responses:** `202` Retry started. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 CONFLICT`, `409 IDEMPOTENCY_KEY_REUSED`.  
+**Side effects:** None.  
+**Sequence diagram:** [api-sequence-diagrams.md#ai-provider-failure-backup](api-sequence-diagrams.md#ai-provider-failure-backup)
+
+#### API-044 — Get a short-lived, read-only token for live reply streaming — `POST /realtime/token`
+
+| Field | Value |
+|---|---|
+| Stories | US-013 |
+| Requirements | FR-008 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 30/min per session |
+
+**Request:** No body.  
+**Validation & business rules:** Signed for Supabase Realtime with claims limiting subscription to `thread:*`, `notifications` channels of the caller's account; cannot write.  
+**Responses:** `200` Token (10 minutes) scoped to the owner's channels. **Errors:** `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+**Sequence diagram:** [api-sequence-diagrams.md#chat-mention-routing](api-sequence-diagrams.md#chat-mention-routing)
+
+
+### 3.9 Ratings and corrections
+
+#### API-045 — Rate an answer Good or Needs correction (with optional correction) — `PUT /messages/{messageId}/rating`
+
+| Field | Value |
+|---|---|
+| Stories | US-048 |
+| Requirements | FR-051 |
+| Rules | RULE-048, RULE-016 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (same result) |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `RatingRequest`: `rating`*, `correction`, `target`, `scope` (`*` = required).  
+**Validation & business rules:** Only agent messages can be rated. A correction creates a `kb_item` or `instruction_change` proposal that takes effect only after the owner accepts it (RULE-048).  
+**Responses:** `200` Rating stored; correction becomes a proposal. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** Creates `answer_rating`; may create `proposal`.  
+
+
+### 3.10 Uploads
+
+#### API-046 — Validate a file and get a signed upload URL (or reuse an identical file) — `POST /documents/upload-url`
+
+| Field | Value |
+|---|---|
+| Stories | US-019, US-046 |
+| Requirements | FR-014, FR-016, FR-049 |
+| Rules | RULE-011, RULE-012, RULE-073 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (`Idempotency-Key`) |
+| Rate limit | 30/min per session |
+
+**Request:** JSON `UploadUrlRequest`: `filename`*, `mimeType`*, `sizeBytes`*, `sha256`*, `purpose`* (`*` = required).  
+**Validation & business rules:** Types: PDF, DOCX, XLSX, PPTX, TXT, MD, CSV, PNG, JPG; ≤ 25 MB (RULE-011). Same `sha256` already stored → existing document returned, no upload (EC-023). The first upload ever needs the transfer notice acknowledged (RULE-012).  
+**Responses:** `200` Identical file already stored; reused; `201` Upload slot created. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `422 FILE_TOO_LARGE`, `422 FILE_TYPE_NOT_ALLOWED`, `428 TRANSFER_NOTICE_REQUIRED`, `409 IDEMPOTENCY_KEY_REUSED`.  
+**Side effects:** Creates `document` with status `awaiting_upload`; presigned PUT URL valid 10 minutes.  
+**Sequence diagram:** [api-sequence-diagrams.md#document-upload-kb-indexing](api-sequence-diagrams.md#document-upload-kb-indexing)
+
+#### API-047 — Confirm the upload finished; starts checks and text extraction — `POST /documents/{documentId}/complete`
+
+| Field | Value |
+|---|---|
+| Stories | US-019, US-046 |
+| Requirements | FR-014, FR-049 |
+| Rules | RULE-011, RULE-073 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Validation & business rules:** Server re-checks size, type (magic bytes) and SHA-256. Corrupt or password-protected files → status `rejected` with reason (EC-021). No extractable text → status `no_text` and the owner is told before use (EC-022). PNG/JPG text is extracted only if the connected chat model can read images; otherwise the image is stored with status `no_text` and `noTextReason = MODEL_CANNOT_READ_IMAGES`, and agents never claim to have read it (RULE-073, EC-062, CR-003).  
+**Responses:** `202` Processing. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 CONFLICT`.  
+**Side effects:** Enqueues `document_extract` job.  
+**Sequence diagram:** [api-sequence-diagrams.md#document-upload-kb-indexing](api-sequence-diagrams.md#document-upload-kb-indexing)
+
+#### API-048 — Get document status and metadata — `GET /documents/{documentId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-019 |
+| Requirements | FR-014, FR-015 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Document. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+#### API-049 — List documents — `GET /documents`
+
+| Field | Value |
+|---|---|
+| Stories | US-019, US-046 |
+| Requirements | FR-014, FR-049 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Page of documents. **Errors:** `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+#### API-050 — Move a document to Trash; stops agent use immediately — `DELETE /documents/{documentId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-019 |
+| Requirements | FR-014 |
+| Rules | RULE-064 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (same result) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `204` Moved to Trash. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+
+### 3.11 Knowledge Base and proposals
+
+#### API-051 — List or search KB items — `GET /kb/items`
+
+| Field | Value |
+|---|---|
+| Stories | US-022 |
+| Requirements | FR-020, FR-024 |
+| Rules | RULE-017, RULE-019 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Page of KB items. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+#### API-052 — Add a KB item manually (duplicate/conflict check first) — `POST /kb/items`
+
+| Field | Value |
+|---|---|
+| Stories | US-022, US-025 |
+| Requirements | FR-020, FR-023 |
+| Rules | RULE-016, RULE-017, RULE-019, RULE-020 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (`Idempotency-Key`) |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `CreateKbItemRequest`: `title`, `body`*, `scope`*, `agentIds`, `validUntil`, `sourceRef`, `resolution` (`*` = required).  
+**Validation & business rules:** If a possible duplicate or a conflict exists in the same scope, nothing is stored and `409 KB_DUPLICATE_OR_CONFLICT` lists candidates; the owner resends with `resolution` (`keep_both`, `replace` + `replaceItemId`, or `discard`) (RULE-020).  
+**Responses:** `201` Stored. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `409 KB_DUPLICATE_OR_CONFLICT`, `409 IDEMPOTENCY_KEY_REUSED`.  
+**Side effects:** May trash the replaced item; computes search vectors; enqueues embedding job if semantic search is on.  
+**Sequence diagram:** [api-sequence-diagrams.md#document-upload-kb-indexing](api-sequence-diagrams.md#document-upload-kb-indexing)
+
+#### API-053 — Get a KB item — `GET /kb/items/{kbItemId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-022 |
+| Requirements | FR-020 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` KB item. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+#### API-054 — Edit a KB item (text, scope, valid-until) — `PATCH /kb/items/{kbItemId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-022 |
+| Requirements | FR-020, FR-024 |
+| Rules | RULE-017, RULE-019 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `UpdateKbItemRequest`: `title`, `body`, `scope`, `agentIds`, `validUntil` (`*` = required).  
+**Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+#### API-055 — Move a KB item to Trash; agents stop using it immediately — `DELETE /kb/items/{kbItemId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-022 |
+| Requirements | FR-020 |
+| Rules | RULE-064 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (same result) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `204` Moved to Trash. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+#### API-056 — Turn an uploaded knowledge document into KB items — `POST /kb/items/from-document`
+
+| Field | Value |
+|---|---|
+| Stories | US-046, US-019 |
+| Requirements | FR-049, FR-015 |
+| Rules | RULE-016, RULE-017, RULE-020 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (`Idempotency-Key`) |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `KbFromDocumentRequest`: `documentId`*, `scope`*, `agentIds`, `validUntil` (`*` = required).  
+**Validation & business rules:** The document must be `ready`. Sections become KB items with the given scope; sections flagged duplicate/conflict become proposals waiting for the owner's choice (RULE-020).  
+**Responses:** `202` Indexing started. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 CONFLICT`, `409 IDEMPOTENCY_KEY_REUSED`.  
+**Side effects:** Enqueues `kb_index_document` job.  
+**Sequence diagram:** [api-sequence-diagrams.md#document-upload-kb-indexing](api-sequence-diagrams.md#document-upload-kb-indexing)
+
+#### API-057 — Proposals inbox (from daily reports and corrections) — `GET /kb/proposals`
+
+| Field | Value |
+|---|---|
+| Stories | US-027, US-048 |
+| Requirements | FR-026, FR-051 |
+| Rules | RULE-024, RULE-072 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Validation & business rules:** Decided proposals are deleted 90 days after the decision; KB items created from them stay (RULE-072, EC-063, CR-003).  
+**Responses:** `200` Page of proposals. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+#### API-058 — Accept (optionally edited) or reject a proposal; first decision wins — `POST /kb/proposals/{proposalId}/decision`
+
+| Field | Value |
+|---|---|
+| Stories | US-027, US-048, US-025 |
+| Requirements | FR-026, FR-051, FR-023 |
+| Rules | RULE-016, RULE-020, RULE-024, RULE-025, RULE-048 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `ProposalDecisionRequest`: `decision`*, `editedText`, `scope`, `agentIds`, `conflictResolution` (`*` = required).  
+**Validation & business rules:** Implemented as a conditional update `WHERE status = 'pending'`; if 0 rows change → `409 PROPOSAL_ALREADY_DECIDED` (RULE-025, EC-045). Conflict-flagged proposals need `conflictResolution` (RULE-020).  
+**Responses:** `200` Decided. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 PROPOSAL_ALREADY_DECIDED`, `410 PROPOSAL_EXPIRED`, `409 KB_DUPLICATE_OR_CONFLICT`.  
+**Side effects:** Accept creates a `kb_item` (or a new instruction version for `instruction_change`).  
+**Sequence diagram:** [api-sequence-diagrams.md#kb-proposal-decision](api-sequence-diagrams.md#kb-proposal-decision)
+
+#### API-059 — Accept all or reject all pending proposals (e.g. of one daily report) — `POST /kb/proposals/bulk-decision`
+
+| Field | Value |
+|---|---|
+| Stories | US-027 |
+| Requirements | FR-026 |
+| Rules | RULE-025 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `ProposalBulkDecisionRequest`: `decision`*, `dailyReportId`, `proposalIds` (`*` = required).  
+**Validation & business rules:** Conflict-flagged proposals are not auto-accepted; they are returned in `needsResolution`.  
+**Responses:** `200` Result per proposal. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+**Sequence diagram:** [api-sequence-diagrams.md#kb-proposal-decision](api-sequence-diagrams.md#kb-proposal-decision)
+
+
+### 3.12 Daily reports
+
+#### API-060 — List daily reports — `GET /daily-reports`
+
+| Field | Value |
+|---|---|
+| Stories | US-026 |
+| Requirements | FR-025 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Page of reports. **Errors:** `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+#### API-061 — Get one daily report with its proposals — `GET /daily-reports/{reportId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-026, US-027 |
+| Requirements | FR-025, FR-026 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Report. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+#### API-062 — Produce and send today's report on demand (does not move the schedule) — `POST /daily-reports/send-now`
+
+| Field | Value |
+|---|---|
+| Stories | US-026 |
+| Requirements | FR-025 |
+| Rules | RULE-021, RULE-023 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (`Idempotency-Key`) |
+| Rate limit | 5/hour per session |
+
+**Request:** No body.  
+**Validation & business rules:** An on-demand report is stored with `kind = on_demand` and never counts as the scheduled report of the day (RULE-021).  
+**Responses:** `202` Report job started. **Errors:** `401 UNAUTHENTICATED`, `409 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED`.  
+**Side effects:** None.  
+**Sequence diagram:** [api-sequence-diagrams.md#daily-report](api-sequence-diagrams.md#daily-report)
+
+
+### 3.13 Scheduled tracking tasks
+
+#### API-063 — List tracking tasks — `GET /scheduled-tasks`
+
+| Field | Value |
+|---|---|
+| Stories | US-028 |
+| Requirements | FR-028 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Tasks. **Errors:** `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+#### API-064 — Create a tracking task (from settings or after confirming an agent's proposal in chat) — `POST /scheduled-tasks`
+
+| Field | Value |
+|---|---|
+| Stories | US-028, US-030 |
+| Requirements | FR-028, FR-030 |
+| Rules | RULE-026, RULE-027, RULE-032 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (`Idempotency-Key`) |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `CreateScheduledTaskRequest`: `agentId`*, `topic`*, `frequency`*, `localTime`*, `weekdays`, `monthDay`, `channels`*, `sourceMessageId` (`*` = required).  
+**Validation & business rules:** ≤ 20 active tasks (RULE-026); monthly day 1–28; weekly needs ≥ 1 weekday; agent must be enabled. Agents can only *propose* a task in chat (a confirmation card); creation happens only through this endpoint after the owner confirms (RULE-069).  
+**Responses:** `201` Created. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `422 TASK_LIMIT_REACHED`, `422 SCHEDULE_INVALID`, `422 AGENT_DISABLED`, `422 CHANNEL_NOT_LINKED`, `409 IDEMPOTENCY_KEY_REUSED`.  
+**Side effects:** Computes `next_run_at` from local time + owner zone; schedules the first `scheduled_task_run` job.  
+**Sequence diagram:** [api-sequence-diagrams.md#scheduled-task-run](api-sequence-diagrams.md#scheduled-task-run)
+
+#### API-065 — Edit, pause or resume a tracking task — `PATCH /scheduled-tasks/{taskId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-028 |
+| Requirements | FR-028 |
+| Rules | RULE-026, RULE-068 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `UpdateScheduledTaskRequest`: `topic`, `frequency`, `localTime`, `weekdays`, `monthDay`, `channels`, `status` (`*` = required).  
+**Validation & business rules:** Resuming counts towards the 20-task limit.  
+**Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `422 TASK_LIMIT_REACHED`, `422 AGENT_DISABLED`.  
+**Side effects:** None.  
+
+#### API-066 — Delete a tracking task — `DELETE /scheduled-tasks/{taskId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-028 |
+| Requirements | FR-028 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (same result) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `204` Deleted; pending runs cancelled. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+#### API-067 — Run history with retries and failure reasons — `GET /scheduled-tasks/{taskId}/runs`
+
+| Field | Value |
+|---|---|
+| Stories | US-029, US-031 |
+| Requirements | FR-029, FR-031 |
+| Rules | RULE-028, RULE-029 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Page of runs. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+
+### 3.14 Reminders, tasks, notes, agenda
+
+#### API-068 — List reminders — `GET /reminders`
+
+| Field | Value |
+|---|---|
+| Stories | US-033 |
+| Requirements | FR-033 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Page of reminders. **Errors:** `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+#### API-069 — Interpret a natural-language reminder (no reminder is saved) — `POST /reminders/parse`
+
+| Field | Value |
+|---|---|
+| Stories | US-033 |
+| Requirements | FR-033 |
+| Rules | RULE-030, RULE-032, RULE-053 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 30/min per session |
+
+**Request:** JSON `ParseReminderRequest`: `text`* (`*` = required).  
+**Validation & business rules:** Deterministic date parser first; light model only if needed (RULE-053). Ambiguous input returns `ambiguous: true` and the interpretation to confirm (RULE-032). Relative times resolve in the owner's zone.  
+**Responses:** `200` Interpretation. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `409 NO_AI_CONNECTION`.  
+**Side effects:** None.  
+**Sequence diagram:** [api-sequence-diagrams.md#reminder-delivery](api-sequence-diagrams.md#reminder-delivery)
+
+#### API-070 — Create a reminder with an exact time — `POST /reminders`
+
+| Field | Value |
+|---|---|
+| Stories | US-033 |
+| Requirements | FR-033 |
+| Rules | RULE-030, RULE-038 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (`Idempotency-Key`) |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `CreateReminderRequest`: `text`*, `dueAt`*, `advanceNotices`, `channels`, `sourceMessageId` (`*` = required).  
+**Validation & business rules:** `dueAt` must be in the future (RULE-030); advance notices subset of 15, 60, 1440 minutes; channels default to the reminder preferences; in-app always.  
+**Responses:** `201` Created. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `422 REMINDER_IN_PAST`, `422 CHANNEL_NOT_LINKED`, `409 IDEMPOTENCY_KEY_REUSED`.  
+**Side effects:** Schedules `reminder_fire` jobs (one per advance notice + due time).  
+**Sequence diagram:** [api-sequence-diagrams.md#reminder-delivery](api-sequence-diagrams.md#reminder-delivery)
+
+#### API-071 — Edit a reminder — `PATCH /reminders/{reminderId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-033 |
+| Requirements | FR-033 |
+| Rules | RULE-030 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `UpdateReminderRequest`: `text`, `dueAt`, `advanceNotices`, `channels` (`*` = required).  
+**Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `422 REMINDER_IN_PAST`.  
+**Side effects:** Reschedules its jobs.  
+
+#### API-072 — Mark done or snooze a delivered reminder — `POST /reminders/{reminderId}/actions`
+
+| Field | Value |
+|---|---|
+| Stories | US-033 |
+| Requirements | FR-033 |
+| Rules | RULE-031 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `ReminderActionRequest`: `action`*, `snooze` (`*` = required).  
+**Validation & business rules:** Snooze options: 10 minutes, 1 hour, tomorrow 09:00 local (RULE-031). Done cancels the 1-hour re-send.  
+**Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 CONFLICT`.  
+**Side effects:** None.  
+**Sequence diagram:** [api-sequence-diagrams.md#reminder-delivery](api-sequence-diagrams.md#reminder-delivery)
+
+#### API-073 — Cancel a reminder — `DELETE /reminders/{reminderId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-033 |
+| Requirements | FR-033 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (same result) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `204` Cancelled. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+#### API-074 — List tasks (filter by status, overdue) — `GET /tasks`
+
+| Field | Value |
+|---|---|
+| Stories | US-034 |
+| Requirements | FR-034 |
+| Rules | RULE-037 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Page of tasks. **Errors:** `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+#### API-075 — Create a task — `POST /tasks`
+
+| Field | Value |
+|---|---|
+| Stories | US-034 |
+| Requirements | FR-034 |
+| Rules | RULE-037 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (`Idempotency-Key`) |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `CreateTaskRequest`: `title`*, `dueAt`, `priority`, `status` (`*` = required).  
+**Responses:** `201` Created. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `409 IDEMPOTENCY_KEY_REUSED`.  
+**Side effects:** None.  
+
+#### API-076 — Edit a task or change its status — `PATCH /tasks/{taskId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-034 |
+| Requirements | FR-034 |
+| Rules | RULE-037 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `UpdateTaskRequest`: `title`, `dueAt`, `priority`, `status` (`*` = required).  
+**Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+#### API-077 — Move a task to Trash — `DELETE /tasks/{taskId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-034 |
+| Requirements | FR-034 |
+| Rules | RULE-064 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (same result) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `204` Moved to Trash. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+#### API-078 — Today's agenda (tasks and reminders by time, overdue marked) — `GET /agenda/today`
+
+| Field | Value |
+|---|---|
+| Stories | US-034, US-052 |
+| Requirements | FR-034, FR-059 |
+| Rules | RULE-037, RULE-057 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Agenda. **Errors:** `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+#### API-079 — List or search notes — `GET /notes`
+
+| Field | Value |
+|---|---|
+| Stories | US-032 |
+| Requirements | FR-032 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Page of notes. **Errors:** `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+#### API-080 — Create a note (typed or from a confirmed voice transcript) — `POST /notes`
+
+| Field | Value |
+|---|---|
+| Stories | US-032 |
+| Requirements | FR-032 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (`Idempotency-Key`) |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `CreateNoteRequest`: `body`*, `createdVia` (`*` = required).  
+**Responses:** `201` Created. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `409 IDEMPOTENCY_KEY_REUSED`.  
+**Side effects:** None.  
+
+#### API-081 — Edit a note — `PATCH /notes/{noteId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-032 |
+| Requirements | FR-032 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `UpdateNoteRequest`: `body`* (`*` = required).  
+**Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+#### API-082 — Move a note to Trash — `DELETE /notes/{noteId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-032 |
+| Requirements | FR-032 |
+| Rules | RULE-064 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (same result) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `204` Moved to Trash. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+
+### 3.15 Meeting recording, transcript, MoM
+
+#### API-083 — Start a meeting (recording or uploaded file) after consent confirmation — `POST /meetings`
+
+| Field | Value |
+|---|---|
+| Stories | US-035, US-038 |
+| Requirements | FR-035, FR-039 |
+| Rules | RULE-033, RULE-034, RULE-071, RULE-012 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (`Idempotency-Key`) |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `CreateMeetingRequest`: `title`, `source`*, `consentConfirmed`*, `languageHint`, `file` (`*` = required).  
+**Validation & business rules:** `consentConfirmed` must be `true` (RULE-033); the timestamp is stored. Uploaded files: ≤ 300 MB and ≤ 3 h (RULE-071, CR-003): the size is checked here (`422 FILE_TOO_LARGE`), and the browser reads the duration from the file metadata before upload (`422 MEETING_LIMIT_REACHED`). The server re-checks the duration when it splits the file; a file over 3 h is refused with the same code and the message names the exceeded limit (EC-061); types MP3, M4A, WAV, OGG, WEBM. For `uploaded`, the response includes one presigned PUT URL.  
+**Responses:** `201` Meeting created. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `422 CONSENT_REQUIRED`, `422 FILE_TOO_LARGE`, `422 FILE_TYPE_NOT_ALLOWED`, `409 NO_SPEECH_CONNECTION`, `428 TRANSFER_NOTICE_REQUIRED`, `409 IDEMPOTENCY_KEY_REUSED`.  
+**Side effects:** Creates `meeting` with `consent_confirmed_at`.  
+**Sequence diagram:** [api-sequence-diagrams.md#meeting-recording](api-sequence-diagrams.md#meeting-recording)
+
+#### API-084 — Get a signed URL for the next 5-minute audio chunk — `POST /meetings/{meetingId}/chunks/upload-url`
+
+| Field | Value |
+|---|---|
+| Stories | US-035 |
+| Requirements | FR-035 |
+| Rules | RULE-034 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 60/min per session |
+
+**Request:** JSON `ChunkUploadRequest`: `seq`*, `sizeBytes`*, `durationSeconds`* (`*` = required).  
+**Validation & business rules:** `seq` 0–35 (36 × 5 min = 3 h, RULE-034); ≤ 5 MB per chunk; meeting must be `recording`.  
+**Responses:** `201` Upload slot. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `422 MEETING_LIMIT_REACHED`, `409 CONFLICT`.  
+**Side effects:** None.  
+**Sequence diagram:** [api-sequence-diagrams.md#meeting-recording](api-sequence-diagrams.md#meeting-recording)
+
+#### API-085 — Confirm a chunk upload; queues its transcription — `POST /meetings/{meetingId}/chunks/{seq}/complete`
+
+| Field | Value |
+|---|---|
+| Stories | US-035, US-036 |
+| Requirements | FR-035, FR-036 |
+| Rules | RULE-034 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `202` Queued. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 CONFLICT`.  
+**Side effects:** Enqueues `meeting_chunk_transcribe`.  
+**Sequence diagram:** [api-sequence-diagrams.md#meeting-recording](api-sequence-diagrams.md#meeting-recording)
+
+#### API-086 — Stop recording (or confirm file upload) and produce transcript, summary and MoM draft — `POST /meetings/{meetingId}/finish`
+
+| Field | Value |
+|---|---|
+| Stories | US-035, US-036, US-037, US-038 |
+| Requirements | FR-035, FR-036, FR-037, FR-039 |
+| Rules | RULE-034, RULE-035 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (`Idempotency-Key`) |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `FinishMeetingRequest`: `reason`* (`*` = required).  
+**Validation & business rules:** Also called automatically by the server if no chunk arrives for 15 minutes (interrupted recording keeps all chunks, RULE-034).  
+**Responses:** `202` Processing. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 CONFLICT`, `409 IDEMPOTENCY_KEY_REUSED`.  
+**Side effects:** Enqueues `meeting_assemble` (after all chunks are transcribed) then `meeting_summarise` and `mom_draft`.  
+**Sequence diagram:** [api-sequence-diagrams.md#meeting-recording](api-sequence-diagrams.md#meeting-recording)
+
+#### API-087 — List meetings — `GET /meetings`
+
+| Field | Value |
+|---|---|
+| Stories | US-035, US-036 |
+| Requirements | FR-035, FR-036 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Page of meetings. **Errors:** `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+#### API-088 — Get a meeting with transcript, summary and MoM — `GET /meetings/{meetingId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-036, US-037 |
+| Requirements | FR-036, FR-037 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Meeting. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+#### API-089 — Save the edited Minutes of Meeting — `PUT /meetings/{meetingId}/mom`
+
+| Field | Value |
+|---|---|
+| Stories | US-037 |
+| Requirements | FR-037 |
+| Rules | RULE-035 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (same result) |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `Mom`: `status`*, `title`*, `dateTime`, `participants`*, `topics`*, `decisions`*, `actionItems`*, `openIssues`*, `language`*, `savedAt` (`*` = required).  
+**Responses:** `200` Saved. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+#### API-090 — Turn MoM action items into tasks — `POST /meetings/{meetingId}/mom/tasks`
+
+| Field | Value |
+|---|---|
+| Stories | US-037 |
+| Requirements | FR-037, FR-034 |
+| Rules | RULE-035, RULE-037 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (`Idempotency-Key`) |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `CreateTasksFromMomRequest`: `actionItemIndexes`* (`*` = required).  
+**Responses:** `201` Tasks created. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 IDEMPOTENCY_KEY_REUSED`.  
+**Side effects:** None.  
+
+#### API-091 — Rename a meeting or set 'keep audio' — `PATCH /meetings/{meetingId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-035 |
+| Requirements | FR-038 |
+| Rules | RULE-036 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `UpdateMeetingRequest`: `title`, `keepAudio` (`*` = required).  
+**Validation & business rules:** `keepAudio: false` sets audio deletion to 30 days after transcription (RULE-036).  
+**Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+#### API-092 — Move a meeting (audio, transcript, MoM) to Trash — `DELETE /meetings/{meetingId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-035 |
+| Requirements | FR-038 |
+| Rules | RULE-064 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (same result) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `204` Moved to Trash. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+
+### 3.16 Voice input
+
+#### API-093 — Transcribe a voice message (≤ 5 min) for the owner to edit before sending — `POST /speech/transcriptions`
+
+| Field | Value |
+|---|---|
+| Stories | US-018, US-032 |
+| Requirements | FR-013, FR-032 |
+| Rules | RULE-010 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 20/min per session |
+
+**Request:** multipart/form-data `VoiceUpload`: `audio`*, `languageHint` (`*` = required).  
+**Validation & business rules:** Audio ≤ 5 minutes and ≤ 4 MB (Opus codec, 32 kbps). Nothing is stored or sent as a message; the transcript is returned for editing and confirmation (RULE-010). No speech → `422 SPEECH_NOT_RECOGNISED` (EC-024).  
+**Responses:** `200` Transcript (not sent anywhere yet). **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `422 VOICE_TOO_LONG`, `413 PAYLOAD_TOO_LARGE`, `422 SPEECH_NOT_RECOGNISED`, `409 NO_SPEECH_CONNECTION`, `428 TRANSFER_NOTICE_REQUIRED`, `429 AI_RATE_LIMITED`.  
+**Side effects:** None.  
+**Sequence diagram:** [api-sequence-diagrams.md#voice-input](api-sequence-diagrams.md#voice-input)
+
+
+### 3.17 Notification centre
+
+#### API-094 — Notification centre (with delivery status per channel) — `GET /notifications`
+
+| Field | Value |
+|---|---|
+| Stories | US-039, US-045, US-040 |
+| Requirements | FR-041, FR-047, FR-042 |
+| Rules | RULE-038, RULE-044, RULE-046, RULE-072 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Validation & business rules:** Notifications and their delivery attempts are deleted 90 days after creation (RULE-072, CR-003).  
+**Responses:** `200` Page of notifications. **Errors:** `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+#### API-095 — Mark one notification read — `POST /notifications/{notificationId}/read`
+
+| Field | Value |
+|---|---|
+| Stories | US-039 |
+| Requirements | FR-041 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `204` Marked. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+#### API-096 — Mark all notifications read — `POST /notifications/read-all`
+
+| Field | Value |
+|---|---|
+| Stories | US-039 |
+| Requirements | FR-041 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `204` Marked. **Errors:** `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+
+### 3.18 Telegram linking and webhooks
+
+#### API-097 — List linked messaging accounts — `GET /channels`
+
+| Field | Value |
+|---|---|
+| Stories | US-041 |
+| Requirements | FR-043 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `200` Links. **Errors:** `401 UNAUTHENTICATED`.  
+**Side effects:** None.  
+
+#### API-098 — Create a one-time Telegram linking code (10 minutes, single use) — `POST /channels/telegram/link-codes`
+
+| Field | Value |
+|---|---|
+| Stories | US-041 |
+| Requirements | FR-043 |
+| Rules | RULE-042 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 5 per 10 min per session |
+
+**Request:** No body.  
+**Validation & business rules:** A new code invalidates earlier unused codes. Stored as a hash.  
+**Responses:** `201` Code and deep link. **Errors:** `401 UNAUTHENTICATED`, `429 RATE_LIMITED`.  
+**Side effects:** None.  
+**Sequence diagram:** [api-sequence-diagrams.md#telegram-linking](api-sequence-diagrams.md#telegram-linking)
+
+#### API-099 — Unlink a messaging account — `DELETE /channels/{linkId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-041 |
+| Requirements | FR-043 |
+| Rules | RULE-042 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (same result) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Responses:** `204` Unlinked. **Errors:** `401 UNAUTHENTICATED`, `403 REAUTH_REQUIRED`, `404 NOT_FOUND`.  
+**Side effects:** Channel removed from preferences; pending deliveries on it fall back to in-app/email; `activity_log` (`channel_unlinked`).  
+
+#### API-100 — Telegram Bot API webhook (called by Telegram only) — `POST /channels/telegram/webhook`
+
+| Field | Value |
+|---|---|
+| Stories | US-041, US-043, US-027, US-032, US-033, US-034, US-045 |
+| Requirements | FR-043, FR-045, FR-047, FR-048, FR-026, FR-032, FR-033, FR-034 |
+| Rules | RULE-002, RULE-025, RULE-032, RULE-042, RULE-043, RULE-045, RULE-058 |
+| Auth | Telegram secret-token header |
+| Idempotent | No |
+| Rate limit | Telegram only; 60/s global |
+
+**Request:** JSON `TelegramUpdate`: `update_id`*, `message`, `callback_query` (`*` = required).  
+**Validation & business rules:** Verifies `X-Telegram-Bot-Api-Secret-Token` (constant-time). De-duplicates by `update_id`. Unlinked chats: one generic reply per 24 h, no processing (RULE-042). `/start <code>` links the chat. Replies within the timeout by enqueueing; processing happens in a job.  
+**Responses:** `200` Acknowledged (always, after verification). **Errors:** `401 WEBHOOK_SIGNATURE_INVALID`.  
+**Side effects:** Inserts `inbound_event`; enqueues `channel_inbound` job.  
+**Sequence diagram:** [api-sequence-diagrams.md#telegram-inbound](api-sequence-diagrams.md#telegram-inbound)
+
+#### API-101 — Email provider event webhook (bounces, complaints) — `POST /webhooks/email`
+
+| Field | Value |
+|---|---|
+| Stories | US-040 |
+| Requirements | FR-042 |
+| Rules | RULE-046, RULE-044 |
+| Auth | Svix signature headers |
+| Idempotent | No |
+| Rate limit | Provider only |
+
+**Request:** JSON `EmailEvent`: `type`*, `created_at`, `data`* (`*` = required).  
+**Validation & business rules:** Verifies the Svix signature headers and timestamp (≤ 5 min skew).  
+**Responses:** `204` Accepted. **Errors:** `401 WEBHOOK_SIGNATURE_INVALID`.  
+**Side effects:** On bounce: marks delivery failed, creates an in-app system alert (EC-055).  
+**Sequence diagram:** [api-sequence-diagrams.md#reminder-delivery](api-sequence-diagrams.md#reminder-delivery)
+
+
+### 3.19 Scheduler/job runner (not public)
+
+#### API-108 — Scheduler tick from pg_cron (every 15 s); claims due jobs — `POST /internal/jobs/tick`
+
+| Field | Value |
+|---|---|
+| Stories | US-026, US-029, US-031, US-033 |
+| Requirements | FR-025, FR-029, FR-031, FR-033 |
+| Rules | RULE-021, RULE-027, RULE-028 |
+| Auth | Internal HMAC signature |
+| Idempotent | No |
+| Rate limit | Internal only |
+
+**Request:** No body.  
+**Validation & business rules:** HMAC-SHA256 over `timestamp + body` with `JOB_HMAC_SECRET`; timestamp skew ≤ 60 s. Exits quickly when nothing is due.  
+**Responses:** `200` Claimed jobs dispatched. **Errors:** `401 WEBHOOK_SIGNATURE_INVALID`.  
+**Side effects:** None.  
+**Sequence diagram:** [api-sequence-diagrams.md#job-runner](api-sequence-diagrams.md#job-runner)
+
+#### API-109 — Execute one claimed job (separate invocation, ≤ 300 s) — `POST /internal/jobs/{jobId}/run`
+
+| Field | Value |
+|---|---|
+| Stories | US-026, US-029, US-031, US-033, US-045, US-021 |
+| Requirements | FR-025, FR-029, FR-031, FR-033, FR-047, FR-018, FR-019 |
+| Rules | RULE-028, RULE-044, RULE-052 |
+| Auth | Internal HMAC signature |
+| Idempotent | No |
+| Rate limit | Internal only |
+
+**Request:** No body.  
+**Validation & business rules:** Idempotent by job lock token; a job whose lock expired is re-claimed by the next tick.  
+**Responses:** `200` Job finished or rescheduled. **Errors:** `401 WEBHOOK_SIGNATURE_INVALID`, `404 NOT_FOUND`, `409 CONFLICT`.  
+**Side effects:** None.  
+**Sequence diagram:** [api-sequence-diagrams.md#job-runner](api-sequence-diagrams.md#job-runner)
+
+## 4. Endpoint index
+
+| API | Method | Path | Stories |
+|---|---|---|---|
+| API-001 | GET | `/health` | US-031 |
+| API-002 | POST | `/auth/sign-in` | US-001 |
+| API-003 | POST | `/auth/mfa/verify` | US-001 |
+| API-004 | POST | `/auth/mfa/enroll` | US-001 |
+| API-005 | POST | `/auth/mfa/enroll/confirm` | US-001 |
+| API-006 | POST | `/auth/sign-out` | US-001 |
+| API-007 | POST | `/auth/reauthenticate` | US-056, US-002 |
+| API-008 | GET | `/me` | US-001 |
+| API-009 | GET | `/settings` | US-026, US-050, US-051, US-052, US-024, US-006, US-043 |
+| API-010 | PATCH | `/settings` | US-026, US-050, US-051, US-052, US-024, US-006, US-043, US-010, US-030 |
+| API-011 | GET | `/settings/notification-preferences` | US-039 |
+| API-012 | PUT | `/settings/notification-preferences` | US-039 |
+| API-013 | GET | `/settings/processors` | US-005 |
+| API-014 | GET | `/ai/connections` | US-002, US-003, US-004 |
+| API-015 | POST | `/ai/connections` | US-002, US-004 |
+| API-016 | POST | `/ai/connections/openrouter/start` | US-003 |
+| API-017 | GET | `/ai/connections/openrouter/callback` | US-003 |
+| API-018 | PATCH | `/ai/connections/{connectionId}` | US-004 |
+| API-019 | DELETE | `/ai/connections/{connectionId}` | US-002 |
+| API-020 | POST | `/ai/connections/{connectionId}/test` | US-004 |
+| API-021 | GET | `/ai/models` | US-010 |
+| API-022 | POST | `/privacy/data-transfer-acknowledgements` | US-005 |
+| API-023 | GET | `/privacy/data-transfer-acknowledgements` | US-005 |
+| API-024 | GET | `/usage/summary` | US-049, US-006 |
+| API-025 | PUT | `/usage/model-prices` | US-006 |
+| API-026 | GET | `/agents` | US-007, US-009, US-014 |
+| API-027 | POST | `/agents` | US-008 |
+| API-028 | GET | `/agents/{agentId}` | US-009 |
+| API-029 | PATCH | `/agents/{agentId}` | US-009, US-010 |
+| API-030 | DELETE | `/agents/{agentId}` | US-009 |
+| API-031 | GET | `/agents/{agentId}/instruction-versions` | US-047 |
+| API-032 | POST | `/agents/{agentId}/instruction-versions` | US-047 |
+| API-033 | POST | `/agents/{agentId}/instruction-versions/{versionId}/restore` | US-047 |
+| API-034 | GET | `/threads` | US-011, US-012 |
+| API-035 | POST | `/threads` | US-011 |
+| API-036 | GET | `/threads/{threadId}` | US-011 |
+| API-037 | PATCH | `/threads/{threadId}` | US-011, US-024 |
+| API-038 | DELETE | `/threads/{threadId}` | US-012 |
+| API-039 | POST | `/threads/{threadId}/restore` | US-012 |
+| API-040 | GET | `/threads/{threadId}/messages` | US-013, US-023, US-053 |
+| API-041 | POST | `/threads/{threadId}/messages` | US-013, US-014, US-015, US-016, US-017, US-019, US-020, US-023, US-051, US-053, US-054, US-028, US-021 |
+| API-042 | POST | `/threads/{threadId}/turns/{turnId}/stop` | US-013, US-017 |
+| API-043 | POST | `/messages/{messageId}/retry` | US-004 |
+| API-044 | POST | `/realtime/token` | US-013 |
+| API-045 | PUT | `/messages/{messageId}/rating` | US-048 |
+| API-046 | POST | `/documents/upload-url` | US-019, US-046 |
+| API-047 | POST | `/documents/{documentId}/complete` | US-019, US-046 |
+| API-048 | GET | `/documents/{documentId}` | US-019 |
+| API-049 | GET | `/documents` | US-019, US-046 |
+| API-050 | DELETE | `/documents/{documentId}` | US-019 |
+| API-051 | GET | `/kb/items` | US-022 |
+| API-052 | POST | `/kb/items` | US-022, US-025 |
+| API-053 | GET | `/kb/items/{kbItemId}` | US-022 |
+| API-054 | PATCH | `/kb/items/{kbItemId}` | US-022 |
+| API-055 | DELETE | `/kb/items/{kbItemId}` | US-022 |
+| API-056 | POST | `/kb/items/from-document` | US-046, US-019 |
+| API-057 | GET | `/kb/proposals` | US-027, US-048 |
+| API-058 | POST | `/kb/proposals/{proposalId}/decision` | US-027, US-048, US-025 |
+| API-059 | POST | `/kb/proposals/bulk-decision` | US-027 |
+| API-060 | GET | `/daily-reports` | US-026 |
+| API-061 | GET | `/daily-reports/{reportId}` | US-026, US-027 |
+| API-062 | POST | `/daily-reports/send-now` | US-026 |
+| API-063 | GET | `/scheduled-tasks` | US-028 |
+| API-064 | POST | `/scheduled-tasks` | US-028, US-030 |
+| API-065 | PATCH | `/scheduled-tasks/{taskId}` | US-028 |
+| API-066 | DELETE | `/scheduled-tasks/{taskId}` | US-028 |
+| API-067 | GET | `/scheduled-tasks/{taskId}/runs` | US-029, US-031 |
+| API-068 | GET | `/reminders` | US-033 |
+| API-069 | POST | `/reminders/parse` | US-033 |
+| API-070 | POST | `/reminders` | US-033 |
+| API-071 | PATCH | `/reminders/{reminderId}` | US-033 |
+| API-072 | POST | `/reminders/{reminderId}/actions` | US-033 |
+| API-073 | DELETE | `/reminders/{reminderId}` | US-033 |
+| API-074 | GET | `/tasks` | US-034 |
+| API-075 | POST | `/tasks` | US-034 |
+| API-076 | PATCH | `/tasks/{taskId}` | US-034 |
+| API-077 | DELETE | `/tasks/{taskId}` | US-034 |
+| API-078 | GET | `/agenda/today` | US-034, US-052 |
+| API-079 | GET | `/notes` | US-032 |
+| API-080 | POST | `/notes` | US-032 |
+| API-081 | PATCH | `/notes/{noteId}` | US-032 |
+| API-082 | DELETE | `/notes/{noteId}` | US-032 |
+| API-083 | POST | `/meetings` | US-035, US-038 |
+| API-084 | POST | `/meetings/{meetingId}/chunks/upload-url` | US-035 |
+| API-085 | POST | `/meetings/{meetingId}/chunks/{seq}/complete` | US-035, US-036 |
+| API-086 | POST | `/meetings/{meetingId}/finish` | US-035, US-036, US-037, US-038 |
+| API-087 | GET | `/meetings` | US-035, US-036 |
+| API-088 | GET | `/meetings/{meetingId}` | US-036, US-037 |
+| API-089 | PUT | `/meetings/{meetingId}/mom` | US-037 |
+| API-090 | POST | `/meetings/{meetingId}/mom/tasks` | US-037 |
+| API-091 | PATCH | `/meetings/{meetingId}` | US-035 |
+| API-092 | DELETE | `/meetings/{meetingId}` | US-035 |
+| API-093 | POST | `/speech/transcriptions` | US-018, US-032 |
+| API-094 | GET | `/notifications` | US-039, US-045, US-040 |
+| API-095 | POST | `/notifications/{notificationId}/read` | US-039 |
+| API-096 | POST | `/notifications/read-all` | US-039 |
+| API-097 | GET | `/channels` | US-041 |
+| API-098 | POST | `/channels/telegram/link-codes` | US-041 |
+| API-099 | DELETE | `/channels/{linkId}` | US-041 |
+| API-100 | POST | `/channels/telegram/webhook` | US-041, US-043, US-027, US-032, US-033, US-034, US-045 |
+| API-101 | POST | `/webhooks/email` | US-040 |
+| API-102 | POST | `/privacy/exports` | US-055 |
+| API-103 | GET | `/privacy/exports/{exportId}` | US-055 |
+| API-104 | POST | `/privacy/delete-everything` | US-056 |
+| API-105 | GET | `/activity-log` | US-057 |
+| API-106 | GET | `/trash` | US-012 |
+| API-107 | POST | `/trash/{itemType}/{itemId}/restore` | US-012, US-022 |
+| API-108 | POST | `/internal/jobs/tick` | US-026, US-029, US-031, US-033 |
+| API-109 | POST | `/internal/jobs/{jobId}/run` | US-026, US-029, US-031, US-033, US-045, US-021 |

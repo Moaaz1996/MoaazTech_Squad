@@ -1,0 +1,34 @@
+# Gate file — this only counts as an approval once the PR is merged into main by the product owner.
+phase: 04-design
+status: approved-on-merge
+revision: 1                  # bump on every merged change request (CR) touching this phase
+deliverables:
+  - docs/04-design/tech-options.md
+  - docs/04-design/adr/ADR-001-frontend.md
+  - docs/04-design/adr/ADR-002-backend-api.md
+  - docs/04-design/adr/ADR-003-database-and-kb-search.md
+  - docs/04-design/adr/ADR-004-auth.md
+  - docs/04-design/adr/ADR-005-hosting.md
+  - docs/04-design/adr/ADR-006-file-storage.md
+  - docs/04-design/adr/ADR-007-jobs-and-scheduler.md
+  - docs/04-design/adr/ADR-008-speech-to-text.md
+  - docs/04-design/adr/ADR-009-web-search.md
+  - docs/04-design/adr/ADR-010-ai-gateway.md
+  - docs/04-design/adr/ADR-011-email.md
+  - docs/04-design/adr/ADR-012-telegram.md
+  - docs/04-design/adr/ADR-013-observability.md
+  - docs/04-design/adr/ADR-014-secrets-and-encryption.md
+  - docs/04-design/adr/ADR-015-channel-layer.md
+  - docs/04-design/adr/ADR-016-tenancy-ready-data-model.md
+  - docs/04-design/adr/ADR-017-realtime-streaming.md
+  - docs/04-design/adr/ADR-018-backups.md
+  - docs/04-design/architecture.md
+  - docs/04-design/data-model.md
+  - docs/04-design/openapi.yaml
+  - docs/04-design/api-documentation.md
+  - docs/04-design/api-sequence-diagrams.md
+  - docs/04-design/project-structure.md
+  - docs/traceability-matrix.md
+prepared_by: solution-architect
+pull_request: (see PR "Phase 04 — Technical design")
+conditions: owner accepted all phase 04 recommendations on 2026-11-21; uses CR-003 values (RULE-071..RULE-073), merged to main in cfb3d4e
