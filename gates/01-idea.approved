@@ -1,7 +1,7 @@
 # Gate file — this only counts as an approval once the PR is merged into main by the product owner.
 phase: 01-idea
 status: approved-on-merge
-revision: 2   # CR-001
+revision: 3   # CR-001, CR-002
 deliverables:
   - docs/01-idea/idea-brief.md
 prepared_by: product-owner

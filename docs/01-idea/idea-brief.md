@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.4 (CR-001: phase 02 research findings and owner decisions D1–D4) |
+| Version | 0.5 (CR-002: v1 channels = web + Telegram; extra v1 features from phase 03) |
 | Date | 2026-11-21 |
 | Owner | Moaaz (product owner, sole admin) |
 | Prepared by | product-owner agent |
@@ -72,15 +72,16 @@ members that run on each buyer's own AI account.
      proposes items to promote to the Knowledge Base, and you choose which to store (or none).
 5. **Tracking & scheduled reports:** ask any agent to track a topic (news, regulation, market,
    competitor). It runs on a schedule without being asked each time and delivers reports.
-6. **Coordinator & notifications:** reminders, reports and alerts delivered in-app, by email, by
-   **WhatsApp**, by **Telegram** and in **Microsoft Teams**.
+6. **Coordinator & notifications:** reminders, reports and alerts delivered in-app, by email and by
+   **Telegram** in v1. WhatsApp and Microsoft Teams are added in v2.
 7. **Messaging channels:**
-   - **WhatsApp:** Coordinator only (reminders, daily report, notes, quick commands such as "remind me…",
-     "send today's report"). Open questions to the expert agents stay in the web app, because Meta's business
-     terms ban general-purpose AI assistants on WhatsApp.
-   - **Telegram and Microsoft Teams:** chat with the Coordinator and, where the platform's terms allow it,
-     with the expert agents (mentions, questions, on-demand reports). Terms, costs and limits are verified in phase 04.
    - **Web app:** the full experience with all agents.
+   - **Telegram (v1):** chat with the Coordinator and, where Telegram's terms allow it, with the expert agents
+     (mentions, questions, on-demand reports). Terms, costs and limits are verified in phase 04.
+   - **WhatsApp (v2):** Coordinator only (reminders, daily report, notes, quick commands), because Meta's
+     business terms ban general-purpose AI assistants. Not in v1: the owner does not accept the policy risk.
+   - **Microsoft Teams (v2):** for company customers, installed by their IT admin. Not in v1: personal Teams
+     accounts can't install custom bots, and the owner's work account needs admin approval.
 
    **Channel plan (v1 owner use and v2 customers):**
 
@@ -88,8 +89,8 @@ members that run on each buyer's own AI account.
    |---|---|---|---|
    | Web app | ✅ | ✅ all customers; sign-up, subscription and payment happen here | All agents |
    | Telegram | ✅ | ✅ mainly individual buyers, worldwide. One bot serves all customers, each sees only their own conversations; customers link the bot to their platform account | All agents, if Telegram's bot terms allow (checked in phase 04) |
-   | Microsoft Teams | ✅ if the owner's Microsoft 365 account allows custom apps | ✅ company buyers (Organization plan). The company's IT admin installs the app; later listed in the Teams app store after Microsoft's review | All agents, if Microsoft's terms allow (checked in phase 04) |
-   | WhatsApp | ✅ Coordinator only | ✅ Coordinator only | Coordinator |
+   | Microsoft Teams | ❌ (v2) | ✅ company buyers (Organization plan). The company's IT admin installs the app; later listed in the Teams app store after Microsoft's review | All agents, if Microsoft's terms allow (checked in phase 04) |
+   | WhatsApp | ❌ (v2) | ✅ Coordinator only | Coordinator |
 
    Payments are always taken on the web app, never inside Telegram, Teams or WhatsApp, which avoids
    in-chat payment rules such as Telegram Stars for digital goods.
@@ -152,9 +153,12 @@ members that run on each buyer's own AI account.
 - Daily report at a user-chosen time, with "choose what to store"
 - Scheduled tracking/report tasks per agent
 - Coordinator: notes, reminders, meeting recording/transcription, summaries, MoM, task and time list
-- Notifications in-app, by email, **WhatsApp**, **Telegram** and **Microsoft Teams**
-- **WhatsApp:** Coordinator only (reminders, daily report, notes, quick commands)
-- **Telegram and Microsoft Teams:** chat with the Coordinator and, where allowed, the expert agents
+- Notifications in-app, by email and by **Telegram**
+- **Telegram:** chat with the Coordinator and, where Telegram's terms allow, the expert agents
+- Data export of all the owner's content
+- Flags on Knowledge Base items that may be out of date
+- Usage dashboard and AI cost meter (with budget alerts)
+- Security activity log (sign-ins, key changes, channel links, deletions)
 - AI access through the owner's API key or OpenRouter
 - Training: knowledge upload, instructions/style editing, rating and correcting answers
 - Connect your own AI provider account (model-agnostic)
@@ -163,7 +167,8 @@ members that run on each buyer's own AI account.
 
 **Out of scope for v1:**
 - Selling packs, payments, subscriptions, customer and organization accounts (→ v2)
-- SMS (WhatsApp, email and in-app cover notifications)
+- WhatsApp and Microsoft Teams channels (→ v2)
+- SMS
 - Native mobile apps
 - Training by fine-tuning AI models
 - Acting on external systems on the owner's behalf (sending emails as the owner, signing, paying)
@@ -171,7 +176,7 @@ members that run on each buyer's own AI account.
 ## 9. Constraints
 | Type | Constraint |
 |---|---|
-| Budget | Near-zero running cost:<br>• cost-effective design, minimal token use<br>• free tiers with their limits wherever possible<br>• WhatsApp is the one accepted exception (estimated about $1–3/month for one user, per phase 02); confirmed in phase 04 |
+| Budget | Near-zero running cost:<br>• cost-effective design, minimal token use<br>• free tiers with their limits wherever possible<br>• target ≤ $10/month in v1, excluding the owner's own AI usage, until phase 04 sets the cap (WhatsApp, the only paid channel, is in v2) |
 | AI costs | v1: paid from the owner's own AI account. v2: each subscriber's own account. The design must keep token use low (short context, Knowledge Base retrieval instead of long histories, cheaper models for simple tasks) |
 | Team | One person (owner) with full control. Built by the agent factory |
 | Languages | Arabic + English, RTL/LTR |
@@ -190,7 +195,7 @@ members that run on each buyer's own AI account.
 | A3 | Professionals and companies will pay a monthly subscription for trained virtual members | Market research in phase 02 |
 | A4 | Up-to-date KSA/SAMA regulatory information can be obtained reliably from public sources | Source check in phase 02 |
 | A5 | Users can connect their own AI access to a third-party platform | ✅ Checked in phase 02: possible through API keys or OpenRouter, not through Claude/Gemini subscriptions (see R1) |
-| A6 | WhatsApp notifications can be sent at very low cost for a single user | Phase 02 estimate about $1–3/month; confirm in phase 04 |
+| A6 | WhatsApp notifications can be sent at very low cost (v2) | Phase 02 estimate about $1–3/month per number; confirm before v2 |
 
 **Riskiest assumption:** A3, that trained agents can be sold on subscription. The market is crowded with AI
 assistants, so the differentiation (trained seniors, local compliance, Arabic, bring-your-own-AI) must be
@@ -200,11 +205,11 @@ proven in phase 02.
 | # | Risk | Note |
 |---|---|---|
 | R1 | Claude and Gemini chat subscriptions can't be used by third-party apps (providers enforce this). ChatGPT plans work only in participating apps, with weekly caps. So buyers need an **API key** or **OpenRouter**, which is separately billed and less familiar to non-technical buyers | Support API keys + OpenRouter one-click connect; step-by-step v2 onboarding; consider a "managed AI" add-on later |
-| R2 | **WhatsApp costs.** Since 1 Oct 2026 (per phase 02 sources), replies inside the 24-hour window are free only for the first 1,000 messages per number per month, and template messages the platform starts (daily report, reminders) are always charged, at roughly $0.011–0.016 per utility message in KSA | Confirm on Meta's official page in phase 04 |
+| R2 | **(v2) WhatsApp costs.** Since 1 Oct 2026 (per phase 02 sources), replies inside the 24-hour window are free only for the first 1,000 messages per number per month, and template messages the platform starts (daily report, reminders) are always charged, at roughly $0.011–0.016 per utility message in KSA | Confirm on Meta's official page in phase 04 |
 | R6 | **Telegram limits.** Bots have message-rate limits, and Telegram is less popular in KSA than WhatsApp. In-bot payments for digital goods must use Telegram Stars | Plan sending rates in phase 04; take payments on the web app only |
-| R7 | **Teams adoption.** Each company's admin must approve the app, some companies block outside apps, personal/free Teams accounts have limited bot support, and Teams store listing needs Microsoft's review | Target work (Microsoft 365) accounts; prepare admin install guide and security documentation for v2 |
-| R5 | **WhatsApp AI policy.** Since 15 Jan 2026 Meta's business terms ban general-purpose AI assistants; Meta decides what counts, and the number could be blocked | WhatsApp limited to Coordinator use (D1); Telegram, Teams and web carry expert chat |
-| R4 | WhatsApp setup needs a dedicated phone number and a Meta Business account; reminders need the owner's opt-in | Set up in phase 09 |
+| R7 | **(v2) Teams adoption.** Each company's admin must approve the app, some companies block outside apps, personal/free Teams accounts have limited bot support, and Teams store listing needs Microsoft's review | Target work (Microsoft 365) accounts; prepare admin install guide and security documentation for v2 |
+| R5 | **(v2) WhatsApp AI policy.** Since 15 Jan 2026 Meta's business terms ban general-purpose AI assistants; Meta decides what counts, and the number could be blocked | WhatsApp limited to Coordinator use (D1); Telegram, Teams and web carry expert chat |
+| R4 | (v2) WhatsApp setup needs a dedicated phone number and a Meta Business account; reminders need the owner's opt-in | Set up in phase 09 |
 | R3 | Agents may give wrong legal, financial or HR advice | Disclaimers, cited sources, cross-checking between agents, owner corrections |
 
 ## 11. Open questions
@@ -213,12 +218,12 @@ proven in phase 02.
 | Q1 | Future buyers | Moaaz | ✅ Answered: individuals, SMEs and enterprises; KSA, GCC and worldwide |
 | Q2 | Payment model | Moaaz | ✅ Answered: monthly subscription, per agent or per pack, different plans for individuals and organizations (suggested structure in §6) |
 | Q3 | v1 = personal use only | Moaaz | ✅ Agreed |
-| Q4 | Monthly running-cost cap | Moaaz | ✅ Answered: cost-effective, minimal tokens, free tiers; WhatsApp kept in v1 |
+| Q4 | Monthly running-cost cap | Moaaz | ✅ Answered: cost-effective, minimal tokens, free tiers; WhatsApp kept in v1 (later moved to v2 by CR-002) |
 | Q5 | Training methods | Moaaz | ✅ Answered: all three (knowledge, instructions/style, rating/correction) |
 | Q6 | Finance agent scope | Moaaz | ✅ Answered: personal + company finance, invoices/accounting, investment/market news, financing types and rules |
 | Q7 | Legal disclaimer | Moaaz | ✅ Accepted |
 | Q8 | Confidential documents | Moaaz | ✅ Answered: possibly yes, so strict privacy |
-| Q9 | Platforms and WhatsApp | Moaaz | ✅ Answered: responsive web only; WhatsApp required in v1 |
+| Q9 | Platforms and WhatsApp | Moaaz | ✅ Answered: responsive web only; WhatsApp required in v1 (later moved to v2 by CR-002) |
 | Q10 | Success after 3 months | Moaaz | ✅ Answered: owner decides after 1–3 months of personal use |
 | Q11 | Pasted note about `/api/notifications`, MoM endpoint and daily-report time screen | Moaaz | ✅ Answered: the daily report is sent at a time the owner configures (in §8); the rest was not a requirement |
 | Q12 | Product name | Moaaz | ✅ Answered: **MoaazTech Squad** |
