@@ -1,0 +1,9 @@
+# Gate file — this only counts as an approval once the PR is merged into main by the product owner.
+phase: 02-research
+status: approved-on-merge
+revision: 1
+deliverables:
+  - docs/02-research/market-research.md
+prepared_by: market-analyst
+pull_request: (see PR "Phase 02 — Brainstorming & market research")
+conditions: none
