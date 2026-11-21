@@ -1,0 +1,161 @@
+# Project Structure & Standards — MoaazTech Squad (v1)
+
+| Version | Date | Author | Status |
+|---|---|---|---|
+| 0.1 | 2026-11-21 | solution-architect | Proposed (phase 04): applies from phase 05 |
+
+> **Plain language:** where each kind of file goes, the coding rules the developer agent must follow, how branches and
+> tests work, and which settings (by name only) the app needs. No real secret values appear in this repository.
+
+## 1. Repository layout (phase 05 creates it)
+
+```text
+/                              repo root (Node project → CI "node" job runs)
+├── package.json               scripts: dev, build, lint, typecheck, test, test:e2e, format, db:*
+├── pnpm-lock.yaml             committed lockfile (pnpm via corepack)
+├── .nvmrc                     Node LTS (22)
+├── tsconfig.json              strict: true, noUncheckedIndexedAccess: true
+├── eslint.config.mjs          flat config (see §3)
+├── .prettierrc                formatting
+├── next.config.ts             security headers, CSP, next-intl plugin
+├── vercel.json                region fra1, function maxDuration per route
+├── .env.example               variable NAMES only (no values), see §7
+├── messages/
+│   ├── ar.json                Arabic UI strings (ICU)
+│   └── en.json                English UI strings
+├── supabase/
+│   ├── config.toml            local stack config (auth sign-ups disabled)
+│   ├── migrations/            SQL migrations (timestamped), RLS policies, triggers, pg_cron schedule
+│   └── seed.sql               8 built-in agents, default settings (no owner password)
+├── scripts/                   factory scripts (existing) + create-owner.ts (one-time owner seed, prompts for email)
+├── src/
+│   ├── app/                   Next.js App Router
+│   │   ├── [locale]/          pages per locale (ar, en): (auth)/sign-in, chat/[threadId], agents, kb, reports,
+│   │   │                      coordinator, meetings, tasks, settings, dashboard
+│   │   └── api/v1/            route handlers mirroring openapi.yaml paths (thin: parse → domain → respond)
+│   ├── modules/               domain layer, one folder per module (architecture.md §3.1)
+│   │   ├── auth/  settings/  ai/  agents/  chat/  retrieval/  web/  documents/  kb/  training/
+│   │   ├── reports/  scheduler/  coordinator/  meetings/  speech/  notifications/  channels/  privacy/  usage/
+│   │   └── <module>/          index.ts (public API), service.ts, repo.ts (SQL), schemas.ts (Zod), types.ts, *.test.ts
+│   ├── jobs/                  job registry: kind → handler, retry policy (ADR-007)
+│   ├── channels/              ChannelAdapter interface + inapp/, email/, telegram/ adapters (ADR-015)
+│   ├── lib/                   db client, crypto (envelope encryption), logger, errors (problem+json), i18n, time (tz),
+│   │                          idempotency, rate-limit, http client with timeouts
+│   ├── components/            UI components (accessible, RTL-aware), chat/, recorder/, forms/
+│   └── styles/
+├── tests/
+│   ├── integration/           API + DB tests against local Supabase (Testcontainers or supabase start)
+│   ├── contract/              routes ↔ openapi.yaml, schemas ↔ Zod
+│   ├── fixtures/              recorded provider responses (no real keys), sample docs/audio (synthetic)
+│   └── e2e/                   Playwright (phase 05 smoke; phase 08 full UAT suite)
+├── spikes/                    throwaway experiments, labelled, never imported by src/ (excluded from build and coverage)
+└── docs/                      factory documents (unchanged layout)
+```
+
+Rules:
+- `src/app/api/**` may import only `src/modules/*/index.ts`, `src/lib/**`. Modules talk to each other only via their
+  `index.ts`. Enforced by an ESLint boundaries rule.
+- SQL lives only in `repo.ts` files and migrations; every repo function takes `accountId` explicitly (ADR-016).
+- No direct browser access to Supabase tables; the browser uses `/api/v1` and the Realtime token.
+
+## 2. Coding standards
+
+| Area | Standard |
+|---|---|
+| Language | TypeScript strict everywhere; no `any` (lint error) except in typed adapters with a comment |
+| Validation | Zod at every boundary: HTTP, webhooks, job payloads, AI tool arguments, env vars (`src/lib/env.ts` fails fast) |
+| Errors | Throw typed `AppError(code, status, rule?)`; one handler maps to RFC 9457; never leak stack traces |
+| Logging | `logger.info({ event, ...ids })`: IDs and codes only. Banned in logs: message/document/KB text, prompts, answers, emails, keys, file names (lint rule + review) |
+| Time | Never `new Date()` in domain code; use injected `Clock`; zone math via `src/lib/time` only |
+| Money | Integers (micro-units); no floating-point currency |
+| Secrets | Only `src/lib/crypto` and `src/modules/ai`/`channels` may call `secrets.reveal()` |
+| AI calls | Only through `ModelGateway`; every call has a timeout, a token budget and metering |
+| i18n | No hard-coded UI text; keys in both `ar.json` and `en.json`; Tailwind logical properties only (`ms-`, `me-`, `ps-`, `pe-`, `start-`, `end-`) |
+| Accessibility | Every interactive element keyboard-reachable with a visible focus and an accessible name; axe checks in tests |
+| Security | Parameterised SQL only; output encoding by React; no `dangerouslySetInnerHTML` except the sanitised Markdown renderer; files served as attachments |
+| Naming | Files `kebab-case.ts`; types `PascalCase`; DB `snake_case`; API JSON `camelCase` |
+| Comments | Explain *why*; reference IDs (`// RULE-025: first decision wins`) |
+
+## 3. Linting and formatting
+
+- **ESLint** (flat config): `typescript-eslint` strict, `eslint-plugin-react`, `react-hooks`, `jsx-a11y`, `eslint-plugin-boundaries`
+  (module boundaries), `no-restricted-syntax` rules for physical CSS classes and `console.*`, and `@next/eslint-plugin-next`.
+- **Prettier** for formatting (`printWidth 110`), run via `pnpm format` and checked in CI (`format:check` inside `lint`).
+- **SQL**: `sqlfluff` (Postgres dialect) on `supabase/migrations` (optional, phase 05 decides).
+- **OpenAPI**: `redocly lint docs/04-design/openapi.yaml` in the `lint` script.
+- **i18n**: script that fails when a message key is missing in either locale.
+
+## 4. Branching and commits
+
+- Factory rules apply (CLAUDE.md §2): `phase/05-development-<slice>` branches, one PR per slice, gate file in the final PR;
+  agents never push to `main` or merge.
+- Suggested phase 05 slices (PRD §10 build order): `foundation` (auth, settings, AI connections, agents), `chat` (threads,
+  routing, discuss, realtime), `knowledge` (uploads, KB, web search), `coordinator` (reminders, tasks, notes, notifications,
+  email), `scheduler` (daily report, tracking tasks), `telegram`, `meetings-voice`, `training-dashboard-privacy`.
+- Conventional Commits with IDs: `feat(chat): US-014 route only mentioned agents`.
+- Database changes only via new migration files; never edit an applied migration.
+
+## 5. Test strategy
+
+| Level | Tool | Scope | Target |
+|---|---|---|---|
+| Unit | Vitest | Domain logic: mention parsing (Arabic/English normalisation), routing, rounds, context budget, DST/zone math, retry policies, duplicate detection, disclaimers, channel rendering and length limits | **≥ 85 % line coverage on `src/modules/**`** |
+| Integration | Vitest + local Supabase (CLI) + MinIO | Route handlers with real Postgres: RLS, constraints (RULE-006, 021, 025, 026, 042), idempotency, job claim/retry, delete-everything | All API-### happy path + main error codes |
+| Contract | Vitest | Every route in `src/app/api/v1` exists in `openapi.yaml` with the same method; Zod schemas accept the OpenAPI examples | 100 % of operations |
+| Provider fakes | Vitest | ModelGateway against recorded fixtures (401, 402, 429, timeout, partial stream) and a fake provider | RULE-052 paths |
+| E2E | Playwright (Chromium, WebKit, mobile 360 px) | Sign-in with TOTP, chat with mentions, upload, reminder, daily report decision, Arabic RTL screens | Smoke in 05; full in 08 (`tests/e2e/`) |
+| Accessibility | `@axe-core/playwright` | Key screens in `ar` and `en` | 0 serious/critical violations (NFR-009) |
+| Security | Phase 07 | ASVS L2 checks, injection set ≥ 10 cases (NFR-006), log-content scan, RLS isolation with two accounts | 0 successful injections |
+| Performance | Phase 08 | NFR-001/002 timings on staging | p95 targets |
+
+Test names carry IDs: `test("US-014 TC-041 only mentioned agents reply", …)`. **Overall coverage target: ≥ 80 % lines
+(project), ≥ 85 % for domain modules**, enforced in CI from the first slice.
+
+## 6. How CI detects the stack
+
+The existing `.github/workflows/ci.yml` is stack-agnostic:
+- `detect` sets `node=true` because `package.json` exists at the repo root (Python/.NET jobs stay skipped).
+- `node` job: `actions/setup-node` reads `.nvmrc` (Node 22); `pnpm-lock.yaml` → `corepack enable && pnpm install --frozen-lockfile`;
+  then runs the `lint`, `typecheck`, `test` and `build` scripts if present. Phase 05 must define these four scripts
+  (`test` runs unit + contract tests; integration tests need the Supabase CLI and run in a separate `test:integration`
+  script, which phase 05 can add to CI as an extra step if a Docker-based Supabase is practical in Actions).
+- `repo-hygiene` keeps failing on committed `.env` files; only `.env.example` is allowed.
+- Note: the `node` job's cache line only enables npm caching for `package-lock.json`; with pnpm, installs are uncached (fine at this size).
+
+**Security workflow (`.github/workflows/security.yml`) note for phase 05:** add `javascript-typescript` to the CodeQL
+`matrix.language` list once TypeScript code exists (CodeQL fails if a listed language has no code). `pnpm audit` and
+gitleaks already run. **No workflow is changed in phase 04.**
+
+## 7. Environment variables (names only)
+
+| Name | Where | Purpose |
+|---|---|---|
+| `NEXT_PUBLIC_APP_URL` | Vercel | Public base URL (CSRF origin check, links in notifications) |
+| `NEXT_PUBLIC_SUPABASE_URL` | Vercel | Supabase project URL (Realtime client) |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Vercel | Public key for Realtime subscription (data API locked down by RLS/grants) |
+| `SUPABASE_SECRET_KEY` | Vercel (secret) | Server-side service access |
+| `SUPABASE_JWT_SECRET` | Vercel (secret) | Signing short-lived Realtime tokens (API-044); or the project's JWT signing key per current Supabase docs |
+| `DATABASE_URL` | Vercel (secret), GitHub (backup job) | Pooled Postgres connection (transaction mode) |
+| `DIRECT_DATABASE_URL` | Local/CI only | Direct connection for migrations |
+| `APP_KEK` / `APP_KEK_VERSION` | Vercel (secret) | Key-encryption key for envelope encryption (ADR-014) |
+| `JOB_HMAC_SECRET` | Vercel (secret) + Supabase Vault | Signs scheduler tick/run calls |
+| `SESSION_IDLE_MINUTES` | Vercel | 60 (RULE-065) |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_BACKUP_BUCKET` | Vercel (secret), GitHub (backup) | Object storage |
+| `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `EMAIL_FROM` | Vercel (secret) | Email sending and bounce webhook |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_BOT_USERNAME` | Vercel (secret) | Telegram bot (different per environment) |
+| `TAVILY_API_KEY`, `BRAVE_SEARCH_API_KEY` | Vercel (secret) | Web search (owner may override in settings) |
+| `OPENROUTER_CALLBACK_URL` | Vercel | PKCE callback URL |
+| `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | Vercel | Error reporting |
+| `IP_HASH_SALT` | Vercel (secret) | Salt for hashing IPs in logs/activity log |
+| `TRANSFER_NOTICE_VERSION` | Vercel | Current notice version (RULE-012) |
+| `BACKUP_AGE_RECIPIENT` | GitHub (backup job) | Owner's public `age` key for encrypting backups |
+| `FEATURE_*` | Vercel | Build-time feature flags for unfinished features |
+
+The owner's **AI provider, OpenRouter and speech keys are not environment variables**: they are entered in the app and stored
+encrypted per account (FR-053, FR-054).
+
+## 8. Definition of done for a phase 05 slice
+
+Lint, typecheck, unit and contract tests green; coverage targets met; new endpoints match `openapi.yaml` (or a CR is open);
+migrations reversible or forward-fixable; IDs in test names and commits; no secrets; `docs/05-development/` progress updated;
+traceability matrix "Code (module)" column filled.
