@@ -93,6 +93,7 @@ flowchart LR
 **Business rules applied**
 - RULE-065: single owner account, password + second factor, idle timeout 60 min (P).
 - RULE-066: 5 failures in 15 min → 15-min lockout + email (P).
+- RULE-072: security activity log entries kept 365 days (CR-003).
 
 ### UC-002 — Connect AI provider
 | Field | Value |
@@ -295,6 +296,7 @@ flowchart LR
 **Alternative flows**
 - 3a. File identical to an earlier upload → existing copy reused (EC-023).
 - 3b. No text could be extracted → owner told before use (EC-022).
+- 3c. PNG/JPG image while the connected model cannot read images → stored as "no text extracted", reason shown (EC-062).
 
 **Exception flows**
 - E1. Too large / too many files → rejected with limits (EC-020).
@@ -303,6 +305,7 @@ flowchart LR
 
 **Business rules applied**
 - RULE-011: allowed types, 25 MB, 10 files (P), duplicates reused, no-text warning.
+- RULE-073: image text extracted only if the connected model can read images (CR-003).
 - RULE-012: data-transfer notice before first upload.
 - RULE-016 / RULE-017: KB only by owner action; scope shared or per agent.
 - RULE-069: file content is information, not instructions.
@@ -400,6 +403,7 @@ flowchart LR
 - RULE-022: content; ≤ 10 proposals (P).
 - RULE-023: no-activity handling (P).
 - RULE-024: proposals expire after 7 days (P); never auto-stored.
+- RULE-072: decided proposals deleted 90 days after the decision; KB items kept (CR-003, EC-063).
 - RULE-025: accept/edit/reject; first decision wins.
 - RULE-016: KB only by owner action. RULE-053: light model.
 
@@ -532,7 +536,8 @@ flowchart LR
 5. Owner edits and saves the MoM and optionally creates tasks from action items.
 
 **Alternative flows**
-- 1a. Owner uploads an existing recording (≤ 3 h (P)) with the same consent confirmation (FR-039).
+- 1a. Owner uploads an existing recording (≤ 3 h (P), ≤ 300 MB) with the same consent confirmation (FR-039); a file
+  breaking either limit is refused, naming the limit (EC-061).
 - 4a. Mixed-language meeting → transcript keeps both; MoM in main language unless owner chooses (EC-041).
 
 **Exception flows**
@@ -542,6 +547,7 @@ flowchart LR
 
 **Business rules applied**
 - RULE-033: consent before recording. RULE-034: ≤ 3 h (P), warning at 2:50, keep partial.
+- RULE-071: uploaded audio ≤ 300 MB and ≤ 3 h (CR-003).
 - RULE-035: MoM structure, language, draft, action items → tasks. RULE-036: audio deleted after 30 days (P).
 - RULE-055: language.
 
@@ -685,6 +691,7 @@ flowchart LR
 - E2. Email bounces → in-app alert (EC-055).
 
 **Business rules applied**
+- RULE-072: notification history kept 90 days (CR-003).
 - RULE-038: per-type channels; in-app always on. RULE-046: verified email. RULE-055/056/057: language, direction,
   dates (P). RULE-027: time zone change keeps local times.
 

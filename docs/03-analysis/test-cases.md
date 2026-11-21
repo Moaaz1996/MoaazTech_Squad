@@ -83,6 +83,8 @@ Values marked (P) in the BRD (confirmed by the owner on 2026-11-21) are tested a
 | TC-061 | No extractable text | US-019, RULE-011, EC-022 | E | Medium | — | Unreadable scan | 1. Upload | Owner told before the file is used | Integration | Not run | |
 | TC-062 | Duplicate upload reused | US-019, RULE-011, EC-023 | E | Low | File already uploaded | Same file | 1. Upload again | Existing copy reused; storage count unchanged | Integration | Not run | |
 | TC-063 | Add document to KB with scope | US-019, RULE-016, RULE-017 | F | Medium | — | PDF, scope Finance | 1. Add to KB 2. Ask Finance and Legal | Finance uses it; Legal does not | Integration | Not run | |
+| TC-186 | Image text extracted when model can read images | US-019, RULE-073 | F | High | Connected model can read images | JPG photo of a contract page | 1. Upload 2. Ask "@Legal summarise this page" | Text extracted; answer uses the page content | Integration | Not run | |
+| TC-187 | Image stored without text when model can't read images | US-019, RULE-073, RULE-011, EC-062 | E | High | Connected model cannot read images | PNG screenshot with text | 1. Upload 2. Ask an agent about it | Image stored; marked "no text extracted"; owner told the model can't read images; agent does not claim to have read it | Integration | Not run | |
 
 ## 5. Web lookups
 | TC ID | Title | Story / Rule / EC | Type | Priority | Preconditions | Test data | Steps | Expected result | Automation | Status | Actual / notes |
@@ -122,6 +124,8 @@ Values marked (P) in the BRD (confirmed by the owner on 2026-11-21) are tested a
 | TC-088 | Accept by channel command | US-027, RULE-025 | F | Medium | Telegram linked | "accept 1,3" | 1. Send | Items 1 and 3 stored; confirmation reply | E2E | Not run | |
 | TC-089 | Proposal expiry at 7 days | US-027, RULE-024, EC-034 | B | Medium | Proposal aged 6 d 23 h and 7 d | — | 1. Run expiry job | 6 d 23 h kept; 7 d discarded; none stored | Integration | Not run | |
 | TC-090 | First decision wins across channels | US-027, RULE-025, EC-045 | E | Medium | Proposal 2 accepted on web | "reject 2" on Telegram | 1. Send | "Already accepted"; item stays stored | Integration | Not run | |
+| TC-189 | Decided proposals deleted after 90 days | US-027, RULE-072 | B | Medium | Proposals accepted/rejected 89 and 90 days ago; one undecided | — | 1. Run retention job | 89 days: kept; 90 days: deleted (accepted and rejected); undecided follows RULE-024 | Integration | Not run | |
+| TC-190 | KB item survives deletion of its proposal | US-027, RULE-072, RULE-016, EC-063 | E | High | KB item accepted from a proposal 90 days ago | — | 1. Run retention job 2. Open KB | Proposal record gone; KB item unchanged and still used by agents | Integration | Not run | |
 
 ## 8. Scheduled tracking
 | TC ID | Title | Story / Rule / EC | Type | Priority | Preconditions | Test data | Steps | Expected result | Automation | Status | Actual / notes |
@@ -164,6 +168,8 @@ Values marked (P) in the BRD (confirmed by the owner on 2026-11-21) are tested a
 | TC-122 | Action items to tasks | US-037, RULE-035 | F | Medium | MoM with 3 action items | — | 1. Create tasks | 3 tasks with owner/due date where stated | Integration | Not run | |
 | TC-123 | Uploaded recording with consent | US-038, RULE-033 | F | Medium | Consent ticked | 1-h audio file | 1. Upload | Transcript, summary, MoM produced | Integration | Not run | |
 | TC-124 | Uploaded recording over 3 hours | US-038, RULE-034 | B | Low | — | 3 h and 3.5 h files | 1. Upload each | 3 h accepted; 3.5 h refused | Integration | Not run | |
+| TC-184 | Meeting audio upload 300 MB boundary | US-038, RULE-071 | B | Medium | Consent ticked | 2-hour files of 300 MB and 301 MB | 1. Upload each | 300 MB accepted; 301 MB refused with "Max 300 MB per audio file" | Integration | Not run | |
+| TC-185 | Audio breaks only one limit | US-038, RULE-071, RULE-034, EC-061 | E | Medium | Consent ticked | 2 h / 320 MB file; 3.5 h / 150 MB file | 1. Upload each | First refused naming the 300 MB limit; second refused naming the 3-hour limit | Integration | Not run | |
 
 ## 10. Notifications & channels
 | TC ID | Title | Story / Rule / EC | Type | Priority | Preconditions | Test data | Steps | Expected result | Automation | Status | Actual / notes |
@@ -171,6 +177,7 @@ Values marked (P) in the BRD (confirmed by the owner on 2026-11-21) are tested a
 | TC-125 | Channels per notification type | US-039, RULE-038 | F | High | Telegram linked, email verified | Report → Telegram + email; reminders → Telegram only | 1. Save 2. Trigger both | Each on configured channels + in-app; no WhatsApp or Teams option offered | Integration | Not run | |
 | TC-126 | In-app cannot be turned off | US-039, RULE-038 | N | Medium | — | — | 1. Open preferences | No control to disable in-app | E2E | Not run | |
 | TC-127 | Notification centre shows status and failures | US-039 | F | Medium | 1 failed delivery | — | 1. Open centre | Items with read/unread and failure shown | E2E | Not run | |
+| TC-191 | Notification history deleted after 90 days | US-039, RULE-072 | B | Medium | Notifications created 89 and 90 days ago, linked to a reminder and a task | — | 1. Run retention job 2. Open notification centre | 89 days: shown; 90 days: gone; the reminder and task are unchanged | Integration | Not run | |
 | TC-128 | Email only to verified address | US-040, RULE-046 | N | High | Email not verified | — | 1. Trigger reminder | No email sent; in-app only until verified | Integration | Not run | |
 | TC-129 | Bounced email alert | US-040, RULE-046, EC-055 | E | Medium | Email provider simulates bounce | — | 1. Send notification | In-app alert to fix email | Integration | Not run | |
 | TC-130 | Link channel with one-time code | US-041, RULE-042 | F | High | — | Code at minute 9 | 1. Generate code 2. Send from Telegram | Linked; confirmation on both sides | E2E | Not run | |
@@ -228,6 +235,7 @@ Values marked (P) in the BRD (confirmed by the owner on 2026-11-21) are tested a
 | TC-172 | Delete everything completes | US-056, RULE-062 | F | High | Data in all areas | Correct phrase | 1. Re-authenticate 2. Type phrase | All content, keys, links removed; backup purge within 30 days confirmed | E2E | Not run | |
 | TC-173 | Pending jobs cancelled on delete everything | US-056, RULE-062, EC-036 | E | High | Reminder due in 5 min, task in 1 h | — | 1. Delete everything 2. Wait 2 h | No notification of any kind sent | Integration | Not run | |
 | TC-174 | Security activity log | US-057 | F | Medium | — | Sign-in, key change, Telegram link | 1. Do actions 2. Open log | 3 events with times; no message content | Integration | Not run | |
+| TC-188 | Security activity log kept 365 days | US-057, RULE-072 | B | Medium | Log entries 364 and 365 days old | — | 1. Run retention job 2. Open activity log | 364-day entry shown; 365-day entry deleted | Integration | Not run | |
 
 ## 15. Non-functional checks (planned; executed in phases 07/08)
 | TC ID | Title | Story / Rule / EC | Type | Priority | Preconditions | Test data | Steps | Expected result | Automation | Status | Actual / notes |
