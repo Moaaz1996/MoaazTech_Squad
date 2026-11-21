@@ -21,7 +21,9 @@ type Schema = {
   maxItems?: number;
 };
 
-const spec = parse(readFileSync(path.resolve(import.meta.dirname, '../../docs/04-design/openapi.yaml'), 'utf8')) as {
+const spec = parse(
+  readFileSync(path.resolve(import.meta.dirname, '../../docs/04-design/openapi.yaml'), 'utf8'),
+) as {
   components: { schemas: Record<string, Schema> };
 };
 
@@ -57,8 +59,10 @@ function check(schema: Schema, value: unknown, at: string, errors: string[]): vo
   }
   if (s.enum && !s.enum.includes(value)) errors.push(`${at}: ${JSON.stringify(value)} not in enum`);
   if (Array.isArray(value)) {
-    if (s.minItems !== undefined && value.length < s.minItems) errors.push(`${at}: fewer than ${s.minItems} items`);
-    if (s.maxItems !== undefined && value.length > s.maxItems) errors.push(`${at}: more than ${s.maxItems} items`);
+    if (s.minItems !== undefined && value.length < s.minItems)
+      errors.push(`${at}: fewer than ${s.minItems} items`);
+    if (s.maxItems !== undefined && value.length > s.maxItems)
+      errors.push(`${at}: more than ${s.maxItems} items`);
     if (s.items) value.forEach((item, i) => check(s.items!, item, `${at}[${i}]`, errors));
     return;
   }

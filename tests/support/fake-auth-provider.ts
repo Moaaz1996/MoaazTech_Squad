@@ -63,7 +63,10 @@ export class FakeAuthProvider implements AuthProvider, AuthAdmin {
     const secret = newTotpSecret();
     const id = randomUUID();
     user.factors.push({ id, type: 'totp', status: 'unverified', secret });
-    return { factorId: id, otpauthUri: `otpauth://totp/MoaazTech%20Squad:${user.email}?secret=${secret}&issuer=MoaazTech%20Squad` };
+    return {
+      factorId: id,
+      otpauthUri: `otpauth://totp/MoaazTech%20Squad:${user.email}?secret=${secret}&issuer=MoaazTech%20Squad`,
+    };
   }
 
   async verifyTotp(accessToken: string, factorId: string, code: string): Promise<boolean> {

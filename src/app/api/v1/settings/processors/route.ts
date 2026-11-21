@@ -18,15 +18,17 @@ export const GET = withApi('GET /api/v1/settings/processors', async (request, ct
     dataReceived: t[p.key].dataReceived,
     country: t[p.key].country,
   }));
-  const providers = [...new Set((await c.ai.list(user.accountId)).map((conn) => conn.provider))].map((provider) => {
-    const info = PROVIDER_INFO[provider];
-    return {
-      name: info.displayName,
-      purpose: t.aiProvider.purpose,
-      dataReceived: t.aiProvider.dataReceived,
-      country: t.aiProvider.country,
-      ...(info.policyUrl ? { policyUrl: info.policyUrl } : {}),
-    };
-  });
+  const providers = [...new Set((await c.ai.list(user.accountId)).map((conn) => conn.provider))].map(
+    (provider) => {
+      const info = PROVIDER_INFO[provider];
+      return {
+        name: info.displayName,
+        purpose: t.aiProvider.purpose,
+        dataReceived: t.aiProvider.dataReceived,
+        country: t.aiProvider.country,
+        ...(info.policyUrl ? { policyUrl: info.policyUrl } : {}),
+      };
+    },
+  );
   return jsonResponse([...platform, ...providers]);
 });

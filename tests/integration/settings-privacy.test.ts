@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { GET as listAcks, POST as acknowledge } from '@/app/api/v1/privacy/data-transfer-acknowledgements/route';
+import {
+  GET as listAcks,
+  POST as acknowledge,
+} from '@/app/api/v1/privacy/data-transfer-acknowledgements/route';
 import { GET as processors } from '@/app/api/v1/settings/processors/route';
 import { GET as getSettings, PATCH as patchSettings } from '@/app/api/v1/settings/route';
 import { setContainerForTests } from '@/app/_server/container';
@@ -71,39 +74,73 @@ describe('settings (API-009, API-010)', () => {
   });
 
   it('daily report settings and RULE-018 retention bounds', async () => {
-    const ok = await patch({ dailyReport: { enabled: false, time: '07:30', channels: ['in_app', 'email', 'in_app'] }, retentionDays: 30 });
-    expect(await ok.json()).toMatchObject({ dailyReport: { enabled: false, time: '07:30', channels: ['in_app', 'email'] }, retentionDays: 30 });
+    const ok = await patch({
+      dailyReport: { enabled: false, time: '07:30', channels: ['in_app', 'email', 'in_app'] },
+      retentionDays: 30,
+    });
+    expect(await ok.json()).toMatchObject({
+      dailyReport: { enabled: false, time: '07:30', channels: ['in_app', 'email'] },
+      retentionDays: 30,
+    });
     expect((await patch({ retentionDays: 731 })).status).toBe(400);
     expect((await patch({ dailyReport: { enabled: true, time: '24:00', channels: [] } })).status).toBe(400);
   });
 
   it('RULE-054 budget in USD micro-units or tokens, matching the unit; null clears it', async () => {
     const usd = await patch({ budget: { unit: 'usd', amountMicrosUsd: 20_000_000, hardStop: true } });
-    expect(((await usd.json()) as { budget: unknown }).budget).toEqual({ unit: 'usd', amountMicrosUsd: 20_000_000, tokens: null, hardStop: true });
+    expect(((await usd.json()) as { budget: unknown }).budget).toEqual({
+      unit: 'usd',
+      amountMicrosUsd: 20_000_000,
+      tokens: null,
+      hardStop: true,
+    });
     const tokens = await patch({ budget: { unit: 'tokens', tokens: 5_000_000, hardStop: false } });
-    expect(((await tokens.json()) as { budget: unknown }).budget).toEqual({ unit: 'tokens', amountMicrosUsd: null, tokens: 5_000_000, hardStop: false });
+    expect(((await tokens.json()) as { budget: unknown }).budget).toEqual({
+      unit: 'tokens',
+      amountMicrosUsd: null,
+      tokens: 5_000_000,
+      hardStop: false,
+    });
     expect((await patch({ budget: { unit: 'usd', tokens: 5, hardStop: false } })).status).toBe(400);
-    expect((await patch({ budget: { unit: 'tokens', amountMicrosUsd: 5, tokens: 5, hardStop: false } })).status).toBe(400);
+    expect(
+      (await patch({ budget: { unit: 'tokens', amountMicrosUsd: 5, tokens: 5, hardStop: false } })).status,
+    ).toBe(400);
     const cleared = await patch({ budget: null });
     expect(((await cleared.json()) as { budget: unknown }).budget).toBeNull();
   });
 
-  it('the light model must be one of the owner\'s chat connections', async () => {
-    const res = await patch({ lightModel: { connectionId: '00000000-0000-4000-8000-000000000000', modelId: 'small' } });
+  it("the light model must be one of the owner's chat connections", async () => {
+    const res = await patch({
+      lightModel: { connectionId: '00000000-0000-4000-8000-000000000000', modelId: 'small' },
+    });
     expect(res.status).toBe(400);
-    expect(((await res.json()) as { errors: { field: string }[] }).errors[0]?.field).toBe('lightModel.connectionId');
+    expect(((await res.json()) as { errors: { field: string }[] }).errors[0]?.field).toBe(
+      'lightModel.connectionId',
+    );
 
-    await call(acknowledge, apiRequest('POST', '/privacy/data-transfer-acknowledgements', { cookie, body: { provider: 'anthropic', noticeVersion: 2 } }));
+    await call(
+      acknowledge,
+      apiRequest('POST', '/privacy/data-transfer-acknowledgements', {
+        cookie,
+        body: { provider: 'anthropic', noticeVersion: 2 },
+      }),
+    );
     const { POST: create } = await import('@/app/api/v1/ai/connections/route');
     const token = await reauth(app, cookie);
-    const created = await call(create, apiRequest('POST', '/ai/connections', {
-      cookie,
-      body: { purpose: 'chat', role: 'primary', provider: 'anthropic', apiKey: 'sk-valid-light-0001' },
-      headers: { 'x-reauth-token': token, 'idempotency-key': crypto.randomUUID() },
-    }));
+    const created = await call(
+      create,
+      apiRequest('POST', '/ai/connections', {
+        cookie,
+        body: { purpose: 'chat', role: 'primary', provider: 'anthropic', apiKey: 'sk-valid-light-0001' },
+        headers: { 'x-reauth-token': token, 'idempotency-key': crypto.randomUUID() },
+      }),
+    );
     const { id } = (await created.json()) as { id: string };
     const ok = await patch({ lightModel: { connectionId: id, modelId: 'claude-small' } });
-    expect(((await ok.json()) as { lightModel: unknown }).lightModel).toEqual({ connectionId: id, modelId: 'claude-small' });
+    expect(((await ok.json()) as { lightModel: unknown }).lightModel).toEqual({
+      connectionId: id,
+      modelId: 'claude-small',
+    });
     expect((await patch({ lightModel: null })).status).toBe(200);
   });
 
@@ -116,23 +153,47 @@ describe('settings (API-009, API-010)', () => {
 describe('data-transfer notices (API-022, API-023, RULE-012)', () => {
   it('US-005 TC-017 stores the acknowledgement with provider and date; repeating it is harmless', async () => {
     const body = { provider: 'google', noticeVersion: 2 };
-    const first = await call(acknowledge, apiRequest('POST', '/privacy/data-transfer-acknowledgements', { cookie, body }));
+    const first = await call(
+      acknowledge,
+      apiRequest('POST', '/privacy/data-transfer-acknowledgements', { cookie, body }),
+    );
     expect(first.status).toBe(201);
     const ack = await first.json();
     expect(contractErrors('TransferAck', ack)).toEqual([]);
-    expect(ack).toMatchObject({ provider: 'google', noticeVersion: 2, acknowledgedAt: app.clock.now().toISOString() });
-    const again = await call(acknowledge, apiRequest('POST', '/privacy/data-transfer-acknowledgements', { cookie, body }));
+    expect(ack).toMatchObject({
+      provider: 'google',
+      noticeVersion: 2,
+      acknowledgedAt: app.clock.now().toISOString(),
+    });
+    const again = await call(
+      acknowledge,
+      apiRequest('POST', '/privacy/data-transfer-acknowledgements', { cookie, body }),
+    );
     expect(await again.json()).toEqual(ack);
 
-    const list = await (await call(listAcks, apiRequest('GET', '/privacy/data-transfer-acknowledgements', { cookie }))).json();
+    const list = await (
+      await call(listAcks, apiRequest('GET', '/privacy/data-transfer-acknowledgements', { cookie }))
+    ).json();
     expect(contractErrorsForArray('TransferAck', list)).toEqual([]);
     expect(list).toEqual(expect.arrayContaining([ack]));
   });
 
   it('RULE-012 only the current notice version can be acknowledged', async () => {
-    const res = await call(acknowledge, apiRequest('POST', '/privacy/data-transfer-acknowledgements', { cookie, body: { provider: 'groq', noticeVersion: 1 } }));
+    const res = await call(
+      acknowledge,
+      apiRequest('POST', '/privacy/data-transfer-acknowledgements', {
+        cookie,
+        body: { provider: 'groq', noticeVersion: 1 },
+      }),
+    );
     expect(res.status).toBe(400);
-    const unknown = await call(acknowledge, apiRequest('POST', '/privacy/data-transfer-acknowledgements', { cookie, body: { provider: 'acme', noticeVersion: 2 } }));
+    const unknown = await call(
+      acknowledge,
+      apiRequest('POST', '/privacy/data-transfer-acknowledgements', {
+        cookie,
+        body: { provider: 'acme', noticeVersion: 2 },
+      }),
+    );
     expect(unknown.status).toBe(400);
   });
 });
@@ -152,7 +213,10 @@ describe('processors (API-013, NFR-007)', () => {
   });
 
   it('is localised by Accept-Language', async () => {
-    const res = await call(processors, apiRequest('GET', '/settings/processors', { cookie, headers: { 'accept-language': 'ar' } }));
+    const res = await call(
+      processors,
+      apiRequest('GET', '/settings/processors', { cookie, headers: { 'accept-language': 'ar' } }),
+    );
     const list = (await res.json()) as { purpose: string }[];
     expect(list[0]?.purpose).toMatch(/[؀-ۿ]/);
   });
@@ -171,8 +235,20 @@ describe('owner setup (scripts/create-owner.ts, data-model.md §8)', () => {
       { type: 'system_alert', channel: 'in_app', enabled: true },
     ]);
     let created = false;
-    const admin = { createUser: async () => { created = true; return { userId: crypto.randomUUID() }; } };
-    await expect(createOwner(app.db, admin, { email: 'second@example.test', password: 'x', accountName: 'X', uiLanguage: 'ar' })).rejects.toMatchObject({ code: 'CONFLICT' });
+    const admin = {
+      createUser: async () => {
+        created = true;
+        return { userId: crypto.randomUUID() };
+      },
+    };
+    await expect(
+      createOwner(app.db, admin, {
+        email: 'second@example.test',
+        password: 'x',
+        accountName: 'X',
+        uiLanguage: 'ar',
+      }),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
     expect(created).toBe(false);
   });
 });

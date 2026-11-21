@@ -10,8 +10,13 @@ export const dynamic = 'force-dynamic';
 
 type Ctx = { params: Promise<{ connectionId: string }> };
 
-export const POST = withApi<Ctx>('POST /api/v1/ai/connections/{connectionId}/test', async (request, ctx, route) => {
-  const user = await requireOwner(request, { rateLimit: { bucket: 'ai-key', rule: RATE_LIMITS.aiKeyWrite } });
-  const id = parseWith(connectionIdSchema, (await route.params).connectionId, ctx.locale);
-  return jsonResponse(await container().ai.test(user, id));
-});
+export const POST = withApi<Ctx>(
+  'POST /api/v1/ai/connections/{connectionId}/test',
+  async (request, ctx, route) => {
+    const user = await requireOwner(request, {
+      rateLimit: { bucket: 'ai-key', rule: RATE_LIMITS.aiKeyWrite },
+    });
+    const id = parseWith(connectionIdSchema, (await route.params).connectionId, ctx.locale);
+    return jsonResponse(await container().ai.test(user, id));
+  },
+);

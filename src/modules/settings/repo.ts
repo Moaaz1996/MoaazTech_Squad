@@ -23,9 +23,10 @@ const COLUMNS = `ui_language, report_language, answer_language, time_zone, to_ch
   light_model_id, budget_unit, budget_amount, budget_hard_stop, semantic_kb_search`;
 
 export async function getSettings(db: Db, accountId: string): Promise<SettingsRow | undefined> {
-  const [row] = await db.query<SettingsRow>(`select ${COLUMNS} from public.owner_settings where account_id = $1`, [
-    accountId,
-  ]);
+  const [row] = await db.query<SettingsRow>(
+    `select ${COLUMNS} from public.owner_settings where account_id = $1`,
+    [accountId],
+  );
   return row;
 }
 
@@ -65,7 +66,11 @@ const ALLOWED = new Set<SettingsColumn>([
   'semantic_kb_search',
 ]);
 
-export async function updateSettings(db: Db, accountId: string, values: Partial<Record<SettingsColumn, unknown>>) {
+export async function updateSettings(
+  db: Db,
+  accountId: string,
+  values: Partial<Record<SettingsColumn, unknown>>,
+) {
   const entries = Object.entries(values).filter(([column]) => ALLOWED.has(column as SettingsColumn));
   if (entries.length === 0) return;
   const assignments = entries.map(([column], i) => `${column} = $${i + 2}`).join(', ');
@@ -75,7 +80,11 @@ export async function updateSettings(db: Db, accountId: string, values: Partial<
   ]);
 }
 
-export async function chatConnectionExists(db: Db, accountId: string, connectionId: string): Promise<boolean> {
+export async function chatConnectionExists(
+  db: Db,
+  accountId: string,
+  connectionId: string,
+): Promise<boolean> {
   const rows = await db.query(
     `select 1 from public.ai_connection where id = $1 and account_id = $2 and purpose = 'chat'`,
     [connectionId, accountId],

@@ -24,7 +24,12 @@ export const POST = withApi('POST /api/v1/ai/connections', async (request, ctx) 
   const { apiKey, ...rest } = body;
   const result = await withIdempotency(
     c.db,
-    { accountId: user.accountId, key, requestHash: requestHash({ ...rest, keyHash: requestHash(apiKey) }), clock: c.clock },
+    {
+      accountId: user.accountId,
+      key,
+      requestHash: requestHash({ ...rest, keyHash: requestHash(apiKey) }),
+      clock: c.clock,
+    },
     async () => ({ status: 201, body: await c.ai.create(user, body, requestMeta(request)) }),
   );
   return jsonResponse(result.body, { status: result.status });

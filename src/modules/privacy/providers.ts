@@ -3,7 +3,14 @@
  * settings page and in the data-transfer notice. They are configuration, reviewed by the owner
  * (progress.md open question OQ-1): links could not be fetched from the build environment.
  */
-export const AI_PROVIDERS = ['anthropic', 'openai', 'google', 'openrouter', 'groq', 'openai_compatible'] as const;
+export const AI_PROVIDERS = [
+  'anthropic',
+  'openai',
+  'google',
+  'openrouter',
+  'groq',
+  'openai_compatible',
+] as const;
 export type AiProvider = (typeof AI_PROVIDERS)[number];
 
 export interface ProviderInfo {
@@ -13,7 +20,10 @@ export interface ProviderInfo {
 }
 
 export const PROVIDER_INFO: Record<AiProvider, ProviderInfo> = {
-  anthropic: { displayName: 'Anthropic (Claude)', policyUrl: 'https://www.anthropic.com/legal/commercial-terms' },
+  anthropic: {
+    displayName: 'Anthropic (Claude)',
+    policyUrl: 'https://www.anthropic.com/legal/commercial-terms',
+  },
   openai: { displayName: 'OpenAI (GPT)', policyUrl: 'https://openai.com/enterprise-privacy/' },
   google: { displayName: 'Google (Gemini API)', policyUrl: 'https://ai.google.dev/gemini-api/terms' },
   openrouter: {

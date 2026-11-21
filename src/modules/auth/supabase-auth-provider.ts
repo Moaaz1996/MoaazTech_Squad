@@ -36,8 +36,14 @@ export class SupabaseAuthProvider implements AuthProvider, AuthAdmin {
     this.issuer = config.issuer ?? TOTP_ISSUER;
   }
 
-  private async call(path: string, init: { method: string; body?: unknown; accessToken?: string; admin?: boolean }) {
-    const headers: Record<string, string> = { apikey: this.config.secretKey, 'content-type': 'application/json' };
+  private async call(
+    path: string,
+    init: { method: string; body?: unknown; accessToken?: string; admin?: boolean },
+  ) {
+    const headers: Record<string, string> = {
+      apikey: this.config.secretKey,
+      'content-type': 'application/json',
+    };
     if (init.accessToken) headers.authorization = `Bearer ${init.accessToken}`;
     // Legacy service-role keys are JWTs and must also be sent as a bearer token for admin calls.
     else if (init.admin && !this.config.secretKey.startsWith('sb_secret_')) {
@@ -76,8 +82,16 @@ export class SupabaseAuthProvider implements AuthProvider, AuthAdmin {
     const res = await this.call('/token?grant_type=password', { method: 'POST', body: { email, password } });
     if (res.status === 400 || res.status === 401 || res.status === 422) return { ok: false };
     if (!res.ok) throw SupabaseAuthProvider.unavailable(res);
-    const body = await SupabaseAuthProvider.json<{ access_token: string; user: { id: string; factors?: RawFactor[] } }>(res);
-    return { ok: true, userId: body.user.id, accessToken: body.access_token, factors: SupabaseAuthProvider.factors(body.user.factors) };
+    const body = await SupabaseAuthProvider.json<{
+      access_token: string;
+      user: { id: string; factors?: RawFactor[] };
+    }>(res);
+    return {
+      ok: true,
+      userId: body.user.id,
+      accessToken: body.access_token,
+      factors: SupabaseAuthProvider.factors(body.user.factors),
+    };
   }
 
   async listFactors(accessToken: string): Promise<AuthFactor[]> {
@@ -135,7 +149,8 @@ export class SupabaseAuthProvider implements AuthProvider, AuthAdmin {
       admin: true,
       body: { email, password, email_confirm: true },
     });
-    if (!res.ok) throw new AppError('CONFLICT', { detail: `Could not create the owner user (${res.status}).` });
+    if (!res.ok)
+      throw new AppError('CONFLICT', { detail: `Could not create the owner user (${res.status}).` });
     const body = await SupabaseAuthProvider.json<{ id: string }>(res);
     return { userId: body.id };
   }

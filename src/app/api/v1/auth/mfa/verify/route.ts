@@ -14,5 +14,7 @@ export const POST = withApi('POST /api/v1/auth/mfa/verify', async (request, ctx)
   const meta = await limitByIp(request, 'mfa-verify', RATE_LIMITS.mfaVerify);
   const body = await parseJsonBody(request, mfaVerifyRequestSchema, { locale: ctx.locale });
   const session = await container().auth.verifySecondFactor(body.challengeToken, body.code, meta);
-  return jsonResponse(await sessionBody(session.user), { headers: { 'Set-Cookie': sessionCookie(session.token) } });
+  return jsonResponse(await sessionBody(session.user), {
+    headers: { 'Set-Cookie': sessionCookie(session.token) },
+  });
 });

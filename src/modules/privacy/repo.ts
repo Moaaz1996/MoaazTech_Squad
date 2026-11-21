@@ -31,7 +31,12 @@ export async function insertAck(
   return one(rows);
 }
 
-export async function hasAck(db: Db, accountId: string, provider: string, noticeVersion: number): Promise<boolean> {
+export async function hasAck(
+  db: Db,
+  accountId: string,
+  provider: string,
+  noticeVersion: number,
+): Promise<boolean> {
   const rows = await db.query(
     `select 1 from public.data_transfer_ack where account_id = $1 and provider = $2 and notice_version = $3`,
     [accountId, provider, noticeVersion],

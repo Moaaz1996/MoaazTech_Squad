@@ -3,7 +3,8 @@
  * documents it; otherwise "unknown"). Built from configuration plus the owner's AI connections.
  * Text is resolved from the message catalogs (`processors.*`) so it is localised.
  */
-export type ProcessorKey = 'supabase' | 'vercel' | 'r2' | 'resend' | 'sentry' | 'telegram' | 'tavily' | 'brave';
+export type ProcessorKey =
+  'supabase' | 'vercel' | 'r2' | 'resend' | 'sentry' | 'telegram' | 'tavily' | 'brave';
 
 export interface ProcessorConfig {
   key: ProcessorKey;

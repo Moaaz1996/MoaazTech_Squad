@@ -21,14 +21,17 @@ export async function findUserByEmail(db: Db, email: string): Promise<UserRow | 
 }
 
 export async function findUserById(db: Db, userId: string): Promise<UserRow | undefined> {
-  const [row] = await db.query<UserRow>(`select id, account_id, email, role from public.app_user where id = $1`, [
-    userId,
-  ]);
+  const [row] = await db.query<UserRow>(
+    `select id, account_id, email, role from public.app_user where id = $1`,
+    [userId],
+  );
   return row;
 }
 
 export async function countOwners(db: Db): Promise<number> {
-  return toNumber(one(await db.query<{ n: unknown }>(`select count(*) as n from public.app_user where role = 'owner'`)).n);
+  return toNumber(
+    one(await db.query<{ n: unknown }>(`select count(*) as n from public.app_user where role = 'owner'`)).n,
+  );
 }
 
 // --- RULE-066 lockout -----------------------------------------------------------------------------------
@@ -80,7 +83,11 @@ export async function enqueueLockoutEmail(db: Db, user: UserRow, lockedUntilAt: 
   await db.query(
     `insert into ops.job (account_id, kind, payload, dedupe_key) values ($1, 'email.lockout', $2::jsonb, $3)
      on conflict do nothing`,
-    [user.account_id, JSON.stringify({ userId: user.id }), `lockout:${user.id}:${lockedUntilAt.toISOString()}`],
+    [
+      user.account_id,
+      JSON.stringify({ userId: user.id }),
+      `lockout:${user.id}:${lockedUntilAt.toISOString()}`,
+    ],
   );
 }
 
@@ -97,7 +104,14 @@ export interface ChallengeRow {
 
 export async function insertChallenge(
   db: Db,
-  args: { tokenHash: string; accountId: string; userId: string; providerSession: Buffer; expiresAt: Date; now: Date },
+  args: {
+    tokenHash: string;
+    accountId: string;
+    userId: string;
+    providerSession: Buffer;
+    expiresAt: Date;
+    now: Date;
+  },
 ): Promise<void> {
   await db.query(
     `insert into ops.auth_challenge (token_hash, account_id, user_id, provider_session, expires_at, created_at)
@@ -106,7 +120,11 @@ export async function insertChallenge(
   );
 }
 
-export async function findOpenChallenge(db: Db, tokenHash: string, now: Date): Promise<ChallengeRow | undefined> {
+export async function findOpenChallenge(
+  db: Db,
+  tokenHash: string,
+  now: Date,
+): Promise<ChallengeRow | undefined> {
   const [row] = await db.query<ChallengeRow>(
     `select id, account_id, user_id, provider_session, enroll_factor_id, expires_at from ops.auth_challenge
      where token_hash = $1 and used_at is null and expires_at > $2`,
@@ -116,7 +134,10 @@ export async function findOpenChallenge(db: Db, tokenHash: string, now: Date): P
 }
 
 export async function setChallengeFactor(db: Db, challengeId: string, factorId: string): Promise<void> {
-  await db.query(`update ops.auth_challenge set enroll_factor_id = $2 where id = $1`, [challengeId, factorId]);
+  await db.query(`update ops.auth_challenge set enroll_factor_id = $2 where id = $1`, [
+    challengeId,
+    factorId,
+  ]);
 }
 
 /** Marks a challenge used; false when another request used it first. */
@@ -137,8 +158,13 @@ export async function replaceRecoveryCodes(db: Db, userId: string, hashes: strin
   }
 }
 
-export async function unusedRecoveryCodes(db: Db, userId: string): Promise<{ id: string; code_hash: string }[]> {
-  return db.query(`select id, code_hash from ops.mfa_recovery_code where user_id = $1 and used_at is null`, [userId]);
+export async function unusedRecoveryCodes(
+  db: Db,
+  userId: string,
+): Promise<{ id: string; code_hash: string }[]> {
+  return db.query(`select id, code_hash from ops.mfa_recovery_code where user_id = $1 and used_at is null`, [
+    userId,
+  ]);
 }
 
 export async function useRecoveryCode(db: Db, id: string, now: Date): Promise<boolean> {
@@ -153,7 +179,14 @@ export async function useRecoveryCode(db: Db, id: string, now: Date): Promise<bo
 
 export async function insertSession(
   db: Db,
-  args: { accountId: string; userId: string; tokenHash: string; ipHash: string; userAgent: string | null; now: Date },
+  args: {
+    accountId: string;
+    userId: string;
+    tokenHash: string;
+    ipHash: string;
+    userAgent: string | null;
+    now: Date;
+  },
 ): Promise<string> {
   const rows = await db.query<{ id: string }>(
     `insert into ops.user_session (account_id, user_id, token_hash, ip_hash, user_agent, last_activity_at, created_at)
@@ -183,7 +216,10 @@ export async function touchSession(db: Db, sessionId: string, now: Date): Promis
 }
 
 export async function revokeSession(db: Db, sessionId: string, now: Date): Promise<void> {
-  await db.query(`update ops.user_session set revoked_at = $2 where id = $1 and revoked_at is null`, [sessionId, now]);
+  await db.query(`update ops.user_session set revoked_at = $2 where id = $1 and revoked_at is null`, [
+    sessionId,
+    now,
+  ]);
 }
 
 // --- Re-authentication grants (API-007) -----------------------------------------------------------------
@@ -192,15 +228,18 @@ export async function insertReauthGrant(
   db: Db,
   args: { tokenHash: string; sessionId: string; expiresAt: Date; now: Date },
 ): Promise<void> {
-  await db.query(`insert into ops.reauth_grant (token_hash, session_id, expires_at, created_at) values ($1, $2, $3, $4)`, [
-    args.tokenHash,
-    args.sessionId,
-    args.expiresAt,
-    args.now,
-  ]);
+  await db.query(
+    `insert into ops.reauth_grant (token_hash, session_id, expires_at, created_at) values ($1, $2, $3, $4)`,
+    [args.tokenHash, args.sessionId, args.expiresAt, args.now],
+  );
 }
 
-export async function hasReauthGrant(db: Db, tokenHash: string, sessionId: string, now: Date): Promise<boolean> {
+export async function hasReauthGrant(
+  db: Db,
+  tokenHash: string,
+  sessionId: string,
+  now: Date,
+): Promise<boolean> {
   const rows = await db.query(
     `select 1 from ops.reauth_grant where token_hash = $1 and session_id = $2 and expires_at > $3`,
     [tokenHash, sessionId, now],

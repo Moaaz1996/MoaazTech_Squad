@@ -28,3 +28,59 @@ describe('database client', () => {
     await sql.end({ timeout: 0 });
   });
 });
+
+describe('postgres.js adapter (Db port)', () => {
+  it('sends parameterised queries and runs transactions through begin()', async () => {
+    const { postgresDb } = await import('./client');
+    const calls: { text: string; params: unknown[]; tx: boolean }[] = [];
+    const makeUnsafe = (tx: boolean) => async (text: string, params: unknown[]) => {
+      calls.push({ text, params, tx });
+      return [{ ok: 1 }];
+    };
+    const fakeSql = {
+      unsafe: makeUnsafe(false),
+      begin: async (fn: (tx: unknown) => Promise<unknown>) => fn({ unsafe: makeUnsafe(true) }),
+    };
+    const db = postgresDb(fakeSql as never);
+    expect(await db.query('select $1', [5])).toEqual([{ ok: 1 }]);
+    expect(await db.query('select 1')).toEqual([{ ok: 1 }]);
+    const result = await db.transaction(async (tx) => {
+      await tx.query('update t set a = $1', [1]);
+      return tx.transaction(async (inner) => inner.query('select 2'));
+    });
+    expect(result).toEqual([{ ok: 1 }]);
+    expect(calls).toEqual([
+      { text: 'select $1', params: [5], tx: false },
+      { text: 'select 1', params: [], tx: false },
+      { text: 'update t set a = $1', params: [1], tx: true },
+      { text: 'select 2', params: [], tx: true },
+    ]);
+  });
+
+  it('getDb wraps the shared client lazily', async () => {
+    vi.stubEnv('DATABASE_URL', 'postgresql://user:pass@127.0.0.1:1/db');
+    const { getDb, getSql } = await import('./client');
+    const { resetServerEnvCache: reset } = await import('../env');
+    reset();
+    const db = getDb();
+    expect(getDb()).toBe(db);
+    await getSql().end({ timeout: 0 });
+  });
+});
+
+describe('Db helpers', () => {
+  it('sqlState, toNumber, toBuffer and one', async () => {
+    const { one, sqlState, toBuffer, toNumber } = await import('./types');
+    expect(sqlState({ code: '23505' })).toBe('23505');
+    expect(sqlState({ code: 1 })).toBeUndefined();
+    expect(sqlState(null)).toBeUndefined();
+    expect(toNumber('12')).toBe(12);
+    expect(toNumber(3n)).toBe(3);
+    expect(toNumber(4)).toBe(4);
+    expect(() => toNumber({})).toThrow();
+    expect(toBuffer(new Uint8Array([1]))).toEqual(Buffer.from([1]));
+    expect(() => toBuffer('x')).toThrow();
+    expect(one([1, 2])).toBe(1);
+    expect(() => one([])).toThrow('EXPECTED_ROW');
+  });
+});

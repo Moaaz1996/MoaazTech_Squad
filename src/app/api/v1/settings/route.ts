@@ -17,6 +17,8 @@ export const PATCH = withApi('PATCH /api/v1/settings', async (request, ctx) => {
   const patch = await parseJsonBody(request, settingsPatchSchema, { locale: ctx.locale });
   const c = container();
   const { settings, changed } = await c.settings.update(user.accountId, patch);
-  await c.auth.activity(c.db, user.accountId, 'settings_changed', requestMeta(request), { fields: changed.join(',') });
+  await c.auth.activity(c.db, user.accountId, 'settings_changed', requestMeta(request), {
+    fields: changed.join(','),
+  });
   return jsonResponse(settings);
 });

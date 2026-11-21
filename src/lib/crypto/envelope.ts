@@ -33,7 +33,11 @@ export class DecryptionError extends Error {
 }
 
 /** Builds a keyring from the base64 KEK and its version. Old versions can be added for rotation later. */
-export function createKeyring(kekBase64: string, version: number, previous: Record<number, string> = {}): Keyring {
+export function createKeyring(
+  kekBase64: string,
+  version: number,
+  previous: Record<number, string> = {},
+): Keyring {
   const keys = new Map<number, Buffer>();
   for (const [v, k] of Object.entries(previous)) keys.set(Number(v), decodeKey(k));
   keys.set(version, decodeKey(kekBase64));
@@ -87,7 +91,12 @@ export function seal(keyring: Keyring, plaintext: string | Buffer, aad: string):
 export function open(keyring: Keyring, sealed: Sealed, aad: string): Buffer {
   const kek = keyring.keyFor(sealed.kekVersion);
   if (!kek || sealed.wrappedDek.byteLength !== WRAPPED_DEK_BYTES) throw new DecryptionError();
-  const dek = decrypt(kek, sealed.wrappedDek.subarray(0, IV_BYTES), sealed.wrappedDek.subarray(IV_BYTES), `dek:v${sealed.kekVersion}`);
+  const dek = decrypt(
+    kek,
+    sealed.wrappedDek.subarray(0, IV_BYTES),
+    sealed.wrappedDek.subarray(IV_BYTES),
+    `dek:v${sealed.kekVersion}`,
+  );
   try {
     return decrypt(dek, sealed.iv, sealed.ciphertext, aad);
   } finally {

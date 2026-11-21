@@ -15,7 +15,10 @@ export const GET = withApi('GET /api/v1/privacy/data-transfer-acknowledgements',
 export const POST = withApi('POST /api/v1/privacy/data-transfer-acknowledgements', async (request, ctx) => {
   const user = await requireOwner(request);
   const body = await parseJsonBody(request, transferAckRequestSchema, { locale: ctx.locale });
-  return jsonResponse(await container().notices.acknowledge(user.accountId, body.provider, body.noticeVersion), {
-    status: 201,
-  });
+  return jsonResponse(
+    await container().notices.acknowledge(user.accountId, body.provider, body.noticeVersion),
+    {
+      status: 201,
+    },
+  );
 });

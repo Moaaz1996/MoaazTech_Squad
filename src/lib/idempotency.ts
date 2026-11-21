@@ -58,7 +58,12 @@ export async function withIdempotency(
   );
 
   if (claimed.length === 0) {
-    const [existing] = await db.query<{ request_hash: string; status: string; response_status: number | null; response: unknown }>(
+    const [existing] = await db.query<{
+      request_hash: string;
+      status: string;
+      response_status: number | null;
+      response: unknown;
+    }>(
       `select request_hash, status, response_status, response from ops.idempotency_key where account_id = $1 and key = $2`,
       [args.accountId, args.key],
     );
@@ -77,7 +82,10 @@ export async function withIdempotency(
     );
     return { ...result, replayed: false };
   } catch (error) {
-    await db.query(`delete from ops.idempotency_key where account_id = $1 and key = $2`, [args.accountId, args.key]);
+    await db.query(`delete from ops.idempotency_key where account_id = $1 and key = $2`, [
+      args.accountId,
+      args.key,
+    ]);
     throw error;
   }
 }

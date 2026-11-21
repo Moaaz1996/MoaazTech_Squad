@@ -60,18 +60,28 @@ export class AuthService {
     const until = await repo.lockedUntil(this.deps.db, emailHash);
     const now = this.deps.clock.now();
     if (until && until > now) {
-      throw new AppError('AUTH_LOCKED', { retryAfterSeconds: Math.ceil((until.getTime() - now.getTime()) / 1000) });
+      throw new AppError('AUTH_LOCKED', {
+        retryAfterSeconds: Math.ceil((until.getTime() - now.getTime()) / 1000),
+      });
     }
   }
 
   /** Records a failed attempt (password or second factor) and locks after the 5th in 15 minutes. */
-  private async recordFailure(emailHash: string, meta: RequestMeta, user: repo.UserRow | undefined): Promise<void> {
+  private async recordFailure(
+    emailHash: string,
+    meta: RequestMeta,
+    user: repo.UserRow | undefined,
+  ): Promise<void> {
     const { db, clock } = this.deps;
     const now = clock.now();
     await db.transaction(async (tx) => {
       await repo.insertLoginAttempt(tx, { emailHash, ipHash: meta.ipHash, succeeded: false, at: now });
       if (user) await this.activity(tx, user.account_id, 'sign_in_failed', meta, {});
-      const failures = await repo.countRecentFailures(tx, emailHash, new Date(now.getTime() - LOCKOUT_WINDOW_MS));
+      const failures = await repo.countRecentFailures(
+        tx,
+        emailHash,
+        new Date(now.getTime() - LOCKOUT_WINDOW_MS),
+      );
       if (failures >= LOCKOUT_THRESHOLD) {
         const until = new Date(now.getTime() + LOCKOUT_DURATION_MS);
         await repo.setLockout(tx, emailHash, until);
@@ -131,7 +141,9 @@ export class AuthService {
     if (!challenge) throw new AppError(invalid);
     const user = await repo.findUserById(db, challenge.user_id);
     if (!user) throw new AppError(invalid);
-    const accessToken = openBlob(keyring, challenge.provider_session, `challenge:${user.id}`).toString('utf8');
+    const accessToken = openBlob(keyring, challenge.provider_session, `challenge:${user.id}`).toString(
+      'utf8',
+    );
     return { challenge, user, accessToken };
   }
 
@@ -156,14 +168,17 @@ export class AuthService {
     const { challenge, user, accessToken } = await this.openChallenge(challengeToken, 'MFA_CODE_INVALID');
     const emailHash = this.emailHash(user.email);
     await this.assertNotLocked(emailHash);
-    const ok = challenge.enroll_factor_id === factorId && (await this.deps.provider.verifyTotp(accessToken, factorId, code));
+    const ok =
+      challenge.enroll_factor_id === factorId &&
+      (await this.deps.provider.verifyTotp(accessToken, factorId, code));
     if (!ok) {
       await this.recordFailure(emailHash, meta, user);
       throw new AppError('MFA_CODE_INVALID');
     }
     const { codes, hashes } = await generateRecoveryCodes();
     const session = await this.deps.db.transaction(async (tx) => {
-      if (!(await repo.useChallenge(tx, challenge.id, this.deps.clock.now()))) throw new AppError('MFA_CODE_INVALID');
+      if (!(await repo.useChallenge(tx, challenge.id, this.deps.clock.now())))
+        throw new AppError('MFA_CODE_INVALID');
       await repo.replaceRecoveryCodes(tx, user.id, hashes);
       await this.activity(tx, user.account_id, 'mfa_enrolled', meta, {});
       return this.createSession(tx, user, meta, { method: 'totp' });
@@ -201,7 +216,8 @@ export class AuthService {
     const session = await db.transaction(async (tx) => {
       const now = clock.now();
       if (!(await repo.useChallenge(tx, challenge.id, now))) throw new AppError('MFA_CODE_INVALID');
-      if (recoveryId && !(await repo.useRecoveryCode(tx, recoveryId, now))) throw new AppError('MFA_CODE_INVALID');
+      if (recoveryId && !(await repo.useRecoveryCode(tx, recoveryId, now)))
+        throw new AppError('MFA_CODE_INVALID');
       return this.createSession(tx, user, meta, { method });
     });
     await this.recordSuccess(emailHash, meta);
@@ -245,7 +261,13 @@ export class AuthService {
       throw new AppError('SESSION_IDLE_TIMEOUT');
     }
     if (idleMs >= TOUCH_INTERVAL_MS) await repo.touchSession(db, row.session_id, now);
-    return { sessionId: row.session_id, userId: row.id, accountId: row.account_id, email: row.email, role: row.role };
+    return {
+      sessionId: row.session_id,
+      userId: row.id,
+      accountId: row.account_id,
+      email: row.email,
+      role: row.role,
+    };
   }
 
   // --- API-006 ------------------------------------------------------------------------------------------
@@ -288,14 +310,22 @@ export class AuthService {
     const now = clock.now();
     const token = randomToken();
     const expiresAt = new Date(now.getTime() + REAUTH_TTL_MS);
-    await repo.insertReauthGrant(db, { tokenHash: sha256Hex(token), sessionId: user.sessionId, expiresAt, now });
+    await repo.insertReauthGrant(db, {
+      tokenHash: sha256Hex(token),
+      sessionId: user.sessionId,
+      expiresAt,
+      now,
+    });
     await this.recordSuccess(emailHash, meta);
     return { reauthToken: token, expiresAt: expiresAt.toISOString() };
   }
 
   /** Sensitive actions (API-015, API-016, API-019 …) need a fresh re-authentication of this session. */
   async assertRecentReauth(user: SessionUser, token: string | null): Promise<void> {
-    if (!token || !(await repo.hasReauthGrant(this.deps.db, sha256Hex(token), user.sessionId, this.deps.clock.now()))) {
+    if (
+      !token ||
+      !(await repo.hasReauthGrant(this.deps.db, sha256Hex(token), user.sessionId, this.deps.clock.now()))
+    ) {
       throw new AppError('REAUTH_REQUIRED');
     }
   }

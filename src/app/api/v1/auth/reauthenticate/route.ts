@@ -11,5 +11,7 @@ export const dynamic = 'force-dynamic';
 export const POST = withApi('POST /api/v1/auth/reauthenticate', async (request, ctx) => {
   const user = await requireOwner(request, { rateLimit: { bucket: 'reauth', rule: RATE_LIMITS.reauth } });
   const body = await parseJsonBody(request, reauthRequestSchema, { locale: ctx.locale });
-  return jsonResponse(await container().auth.reauthenticate(user, body.password, body.code, requestMeta(request)));
+  return jsonResponse(
+    await container().auth.reauthenticate(user, body.password, body.code, requestMeta(request)),
+  );
 });

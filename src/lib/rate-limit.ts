@@ -29,7 +29,12 @@ export const RATE_LIMITS = {
   aiKeyWrite: { limit: 10, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitRule>;
 
-export async function consumeToken(db: Db, key: string, rule: RateLimitRule, clock: Clock): Promise<RateLimitResult> {
+export async function consumeToken(
+  db: Db,
+  key: string,
+  rule: RateLimitRule,
+  clock: Clock,
+): Promise<RateLimitResult> {
   const now = clock.now();
   const ratePerSecond = rule.limit / rule.windowSeconds;
   return db.transaction(async (tx) => {
@@ -38,21 +43,35 @@ export async function consumeToken(db: Db, key: string, rule: RateLimitRule, clo
       `insert into ops.rate_limit_bucket (key, tokens, refilled_at) values ($1, $2, $3) on conflict (key) do nothing`,
       [key, rule.limit, now],
     );
-    const row = one(await tx.query<{ tokens: unknown; refilled_at: Date }>(
-      `select tokens, refilled_at from ops.rate_limit_bucket where key = $1 for update`,
-      [key],
-    ));
+    const row = one(
+      await tx.query<{ tokens: unknown; refilled_at: Date }>(
+        `select tokens, refilled_at from ops.rate_limit_bucket where key = $1 for update`,
+        [key],
+      ),
+    );
     const elapsed = Math.max(0, (now.getTime() - new Date(row.refilled_at).getTime()) / 1000);
     const available = Math.min(rule.limit, toNumber(row.tokens) + elapsed * ratePerSecond);
     const allowed = available >= 1;
     const remaining = allowed ? available - 1 : available;
-    await tx.query(`update ops.rate_limit_bucket set tokens = $2, refilled_at = $3 where key = $1`, [key, remaining, now]);
-    return { allowed, retryAfterSeconds: allowed ? 0 : Math.max(1, Math.ceil((1 - available) / ratePerSecond)) };
+    await tx.query(`update ops.rate_limit_bucket set tokens = $2, refilled_at = $3 where key = $1`, [
+      key,
+      remaining,
+      now,
+    ]);
+    return {
+      allowed,
+      retryAfterSeconds: allowed ? 0 : Math.max(1, Math.ceil((1 - available) / ratePerSecond)),
+    };
   });
 }
 
 /** Consumes one token or throws 429 RATE_LIMITED with Retry-After. */
-export async function enforceRateLimit(db: Db, key: string, rule: RateLimitRule, clock: Clock): Promise<void> {
+export async function enforceRateLimit(
+  db: Db,
+  key: string,
+  rule: RateLimitRule,
+  clock: Clock,
+): Promise<void> {
   const result = await consumeToken(db, key, rule, clock);
   if (!result.allowed) throw new AppError('RATE_LIMITED', { retryAfterSeconds: result.retryAfterSeconds });
 }

@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+
+import { configuredProcessors } from './processors';
+import { settingsPatchSchema } from './schemas';
+import { toApi } from './service';
+
+const row = {
+  ui_language: 'ar' as const,
+  report_language: 'ar' as const,
+  answer_language: 'auto' as const,
+  time_zone: 'Asia/Riyadh',
+  daily_report_time: '21:00',
+  daily_report_enabled: true,
+  daily_report_channels: ['in_app' as const],
+  retention_days: 365,
+  telegram_expert_access: false,
+  light_model_connection_id: null,
+  light_model_id: null,
+  budget_unit: null,
+  budget_amount: null,
+  budget_hard_stop: false,
+  semantic_kb_search: false,
+};
+
+describe('settings mapping', () => {
+  it('RULE-054 maps the budget amount to the field of its unit (bigint or string from the driver)', () => {
+    expect(
+      toApi({ ...row, budget_unit: 'usd', budget_amount: '20000000', budget_hard_stop: true }).budget,
+    ).toEqual({ unit: 'usd', amountMicrosUsd: 20_000_000, tokens: null, hardStop: true });
+    expect(toApi({ ...row, budget_unit: 'tokens', budget_amount: 5n }).budget).toEqual({
+      unit: 'tokens',
+      amountMicrosUsd: null,
+      tokens: 5,
+      hardStop: false,
+    });
+    expect(toApi(row).budget).toBeNull();
+    expect(toApi({ ...row, light_model_connection_id: 'c', light_model_id: 'm' }).lightModel).toEqual({
+      connectionId: 'c',
+      modelId: 'm',
+    });
+  });
+
+  it('API-010 patch schema needs at least one known field', () => {
+    expect(settingsPatchSchema.safeParse({}).success).toBe(false);
+    expect(settingsPatchSchema.safeParse({ timeZone: 'Asia/Dubai' }).success).toBe(true);
+    expect(settingsPatchSchema.safeParse({ timeZone: 'Nowhere/City' }).success).toBe(false);
+  });
+
+  it('NFR-007 processors come from configuration', () => {
+    expect(configuredProcessors({}).map((p) => p.key)).toEqual(['supabase', 'vercel']);
+    expect(
+      configuredProcessors({
+        R2_BUCKET: 'b',
+        SENTRY_DSN: 'x',
+        TELEGRAM_BOT_TOKEN: 't',
+        TAVILY_API_KEY: 'k',
+        BRAVE_SEARCH_API_KEY: 'k',
+      }).map((p) => p.key),
+    ).toEqual(['supabase', 'vercel', 'r2', 'sentry', 'telegram', 'tavily', 'brave']);
+  });
+});

@@ -10,7 +10,12 @@ function aad(accountId: string): string {
   return `secret:${accountId}`;
 }
 
-export async function storeSecret(db: Db, keyring: Keyring, accountId: string, plaintext: string): Promise<string> {
+export async function storeSecret(
+  db: Db,
+  keyring: Keyring,
+  accountId: string,
+  plaintext: string,
+): Promise<string> {
   const s = seal(keyring, plaintext, aad(accountId));
   const rows = await db.query<{ id: string }>(
     `insert into secure.secret (account_id, ciphertext, iv, wrapped_dek, kek_version) values ($1, $2, $3, $4, $5) returning id`,
@@ -19,11 +24,21 @@ export async function storeSecret(db: Db, keyring: Keyring, accountId: string, p
   return one(rows).id;
 }
 
-export async function revealSecret(db: Db, keyring: Keyring, accountId: string, secretId: string): Promise<string> {
-  const [row] = await db.query<{ ciphertext: unknown; iv: unknown; wrapped_dek: unknown; kek_version: number }>(
-    `select ciphertext, iv, wrapped_dek, kek_version from secure.secret where id = $1 and account_id = $2`,
-    [secretId, accountId],
-  );
+export async function revealSecret(
+  db: Db,
+  keyring: Keyring,
+  accountId: string,
+  secretId: string,
+): Promise<string> {
+  const [row] = await db.query<{
+    ciphertext: unknown;
+    iv: unknown;
+    wrapped_dek: unknown;
+    kek_version: number;
+  }>(`select ciphertext, iv, wrapped_dek, kek_version from secure.secret where id = $1 and account_id = $2`, [
+    secretId,
+    accountId,
+  ]);
   if (!row) throw new Error('SECRET_NOT_FOUND');
   return open(
     keyring,

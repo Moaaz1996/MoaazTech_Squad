@@ -29,7 +29,11 @@ export async function listConnections(db: Db, accountId: string): Promise<Connec
   );
 }
 
-export async function findConnection(db: Db, accountId: string, id: string): Promise<ConnectionRow | undefined> {
+export async function findConnection(
+  db: Db,
+  accountId: string,
+  id: string,
+): Promise<ConnectionRow | undefined> {
   const [row] = await db.query<ConnectionRow>(
     `select ${COLUMNS} from public.ai_connection where account_id = $1 and id = $2`,
     [accountId, id],
@@ -67,7 +71,17 @@ export async function insertConnection(
   const rows = await db.query<ConnectionRow>(
     `insert into public.ai_connection (account_id, purpose, role, provider, label, key_last4, secret_id, base_url, status, tested_at)
      values ($1, $2, $3, $4, $5, $6, $7, $8, 'active', $9) returning ${COLUMNS}`,
-    [args.accountId, args.purpose, args.role, args.provider, args.label, args.keyLast4, args.secretId, args.baseUrl, args.testedAt],
+    [
+      args.accountId,
+      args.purpose,
+      args.role,
+      args.provider,
+      args.label,
+      args.keyLast4,
+      args.secretId,
+      args.baseUrl,
+      args.testedAt,
+    ],
   );
   return one(rows);
 }
@@ -79,10 +93,18 @@ export async function updateConnection(
   values: { label?: string | null; role?: Role },
 ): Promise<void> {
   if (values.label !== undefined) {
-    await db.query(`update public.ai_connection set label = $3 where account_id = $1 and id = $2`, [accountId, id, values.label]);
+    await db.query(`update public.ai_connection set label = $3 where account_id = $1 and id = $2`, [
+      accountId,
+      id,
+      values.label,
+    ]);
   }
   if (values.role !== undefined) {
-    await db.query(`update public.ai_connection set role = $3 where account_id = $1 and id = $2`, [accountId, id, values.role]);
+    await db.query(`update public.ai_connection set role = $3 where account_id = $1 and id = $2`, [
+      accountId,
+      id,
+      values.role,
+    ]);
   }
 }
 
@@ -107,12 +129,30 @@ export async function deleteConnection(db: Db, accountId: string, id: string): P
 
 export async function insertPkceState(
   db: Db,
-  args: { stateHash: string; accountId: string; sessionId: string; verifier: Buffer; purpose: Purpose; role: Role; expiresAt: Date; now: Date },
+  args: {
+    stateHash: string;
+    accountId: string;
+    sessionId: string;
+    verifier: Buffer;
+    purpose: Purpose;
+    role: Role;
+    expiresAt: Date;
+    now: Date;
+  },
 ): Promise<void> {
   await db.query(
     `insert into ops.oauth_pkce_state (state_hash, account_id, session_id, verifier_ciphertext, purpose, role, expires_at, created_at)
      values ($1, $2, $3, $4, $5, $6, $7, $8)`,
-    [args.stateHash, args.accountId, args.sessionId, args.verifier, args.purpose, args.role, args.expiresAt, args.now],
+    [
+      args.stateHash,
+      args.accountId,
+      args.sessionId,
+      args.verifier,
+      args.purpose,
+      args.role,
+      args.expiresAt,
+      args.now,
+    ],
   );
 }
 
@@ -121,7 +161,12 @@ export async function takePkceState(
   db: Db,
   args: { stateHash: string; accountId: string; sessionId: string; now: Date },
 ): Promise<{ verifier: Buffer; purpose: Purpose; role: Role } | undefined> {
-  const [row] = await db.query<{ verifier_ciphertext: unknown; purpose: Purpose; role: Role; expires_at: Date }>(
+  const [row] = await db.query<{
+    verifier_ciphertext: unknown;
+    purpose: Purpose;
+    role: Role;
+    expires_at: Date;
+  }>(
     `delete from ops.oauth_pkce_state where state_hash = $1 and account_id = $2 and session_id = $3
      returning verifier_ciphertext, purpose, role, expires_at`,
     [args.stateHash, args.accountId, args.sessionId],

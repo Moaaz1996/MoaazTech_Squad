@@ -52,7 +52,15 @@ export function buildContainer(parts: ContainerParts): Container {
     auth,
     notices,
     settings: new SettingsService({ db }),
-    ai: new AiConnectionService({ db, clock, keyring, auth, notices, fetch: parts.fetch, upstreamOrigin: e2eUpstreamOrigin(env) }),
+    ai: new AiConnectionService({
+      db,
+      clock,
+      keyring,
+      auth,
+      notices,
+      fetch: parts.fetch,
+      upstreamOrigin: e2eUpstreamOrigin(env),
+    }),
   };
 }
 
@@ -66,7 +74,10 @@ function fromEnvironment(): Container {
     db: getDb(),
     clock: systemClock,
     keyring: createKeyring(env.APP_KEK, env.APP_KEK_VERSION ?? 1),
-    authProvider: new SupabaseAuthProvider({ url: env.NEXT_PUBLIC_SUPABASE_URL, secretKey: env.SUPABASE_SECRET_KEY }),
+    authProvider: new SupabaseAuthProvider({
+      url: env.NEXT_PUBLIC_SUPABASE_URL,
+      secretKey: env.SUPABASE_SECRET_KEY,
+    }),
     fetch,
   });
 }

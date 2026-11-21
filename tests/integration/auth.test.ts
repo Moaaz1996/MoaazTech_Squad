@@ -62,7 +62,13 @@ describe('first sign-in: TOTP enrolment (API-004, API-005)', () => {
     expect(challenge.mfaEnrollmentRequired).toBe(true);
     expect(first.headers.get('set-cookie')).toBeNull(); // no session after the password alone
 
-    const enrolment = await call(enroll, apiRequest('POST', '/auth/mfa/enroll', { body: { challengeToken: challenge.challengeToken }, csrf: false }));
+    const enrolment = await call(
+      enroll,
+      apiRequest('POST', '/auth/mfa/enroll', {
+        body: { challengeToken: challenge.challengeToken },
+        csrf: false,
+      }),
+    );
     expect(enrolment.status).toBe(200);
     const factor = (await enrolment.json()) as { factorId: string; otpauthUri: string };
     expect(contractErrors('MfaEnrollment', factor)).toEqual([]);
@@ -93,21 +99,40 @@ describe('first sign-in: TOTP enrolment (API-004, API-005)', () => {
     const cookie = ok.headers.get('set-cookie') ?? '';
     expect(cookie).toMatch(/^msq_session=[^;]+; Path=\/; HttpOnly; Secure; SameSite=Lax$/);
 
-    const stored = await app.db.query<{ code_hash: string }>(`select code_hash from ops.mfa_recovery_code where user_id = $1`, [app.owner.userId]);
+    const stored = await app.db.query<{ code_hash: string }>(
+      `select code_hash from ops.mfa_recovery_code where user_id = $1`,
+      [app.owner.userId],
+    );
     expect(stored).toHaveLength(10);
-    expect(stored.every((r) => r.code_hash.startsWith('scrypt$') && !body.recoveryCodes.some((c) => r.code_hash.includes(c)))).toBe(true);
+    expect(
+      stored.every(
+        (r) => r.code_hash.startsWith('scrypt$') && !body.recoveryCodes.some((c) => r.code_hash.includes(c)),
+      ),
+    ).toBe(true);
     expect(await activityEvents()).toEqual(expect.arrayContaining(['mfa_enrolled', 'sign_in']));
 
     // The challenge is single use.
-    const again = await call(enroll, apiRequest('POST', '/auth/mfa/enroll', { body: { challengeToken: challenge.challengeToken }, csrf: false }));
+    const again = await call(
+      enroll,
+      apiRequest('POST', '/auth/mfa/enroll', {
+        body: { challengeToken: challenge.challengeToken },
+        csrf: false,
+      }),
+    );
     expect(again.status).toBe(401);
   });
 
   it('US-001 enrolment is refused (CONFLICT) once a factor is verified', async () => {
     const res = await startSignIn();
-    const { challengeToken, mfaEnrollmentRequired } = (await res.json()) as { challengeToken: string; mfaEnrollmentRequired: boolean };
+    const { challengeToken, mfaEnrollmentRequired } = (await res.json()) as {
+      challengeToken: string;
+      mfaEnrollmentRequired: boolean;
+    };
     expect(mfaEnrollmentRequired).toBe(false);
-    const enrolment = await call(enroll, apiRequest('POST', '/auth/mfa/enroll', { body: { challengeToken }, csrf: false }));
+    const enrolment = await call(
+      enroll,
+      apiRequest('POST', '/auth/mfa/enroll', { body: { challengeToken }, csrf: false }),
+    );
     expect(enrolment.status).toBe(409);
   });
 });
@@ -143,11 +168,17 @@ describe('sign-in with password and TOTP (API-002, API-003)', () => {
     // Seed one known code with the same hashing the service uses (real codes are shown once at enrolment).
     const { slowHash } = await import('@/lib/crypto/hash');
     await app.db.query(`delete from ops.mfa_recovery_code where user_id = $1`, [app.owner.userId]);
-    await app.db.query(`insert into ops.mfa_recovery_code (user_id, code_hash) values ($1, $2)`, [app.owner.userId, await slowHash('ABCD-2345')]);
+    await app.db.query(`insert into ops.mfa_recovery_code (user_id, code_hash) values ($1, $2)`, [
+      app.owner.userId,
+      await slowHash('ABCD-2345'),
+    ]);
 
     const useCode = async () => {
       const { challengeToken } = (await (await startSignIn()).json()) as { challengeToken: string };
-      return call(verify, apiRequest('POST', '/auth/mfa/verify', { body: { challengeToken, code: 'ABCD-2345' }, csrf: false }));
+      return call(
+        verify,
+        apiRequest('POST', '/auth/mfa/verify', { body: { challengeToken, code: 'ABCD-2345' }, csrf: false }),
+      );
     };
     const first = await useCode();
     expect(first.status).toBe(200);
@@ -160,13 +191,19 @@ describe('sign-in with password and TOTP (API-002, API-003)', () => {
     const { challengeToken } = (await (await startSignIn()).json()) as { challengeToken: string };
     app.clock.minutes(6);
     const code = totp(app.provider.secretOf(app.owner.userId), app.clock.now());
-    const res = await call(verify, apiRequest('POST', '/auth/mfa/verify', { body: { challengeToken, code }, csrf: false }));
+    const res = await call(
+      verify,
+      apiRequest('POST', '/auth/mfa/verify', { body: { challengeToken, code }, csrf: false }),
+    );
     expect(res.status).toBe(401);
     expect(((await res.json()) as { code: string }).code).toBe('MFA_CODE_INVALID');
   });
 
   it('rejects malformed bodies with VALIDATION_FAILED', async () => {
-    const res = await call(signIn, apiRequest('POST', '/auth/sign-in', { body: { email: 'not-an-email' }, csrf: false }));
+    const res = await call(
+      signIn,
+      apiRequest('POST', '/auth/sign-in', { body: { email: 'not-an-email' }, csrf: false }),
+    );
     expect(res.status).toBe(400);
     const body = (await res.json()) as { code: string; errors: { field: string }[] };
     expect(body.code).toBe('VALIDATION_FAILED');
@@ -196,7 +233,9 @@ describe('lockout (RULE-066, EC-046)', () => {
     expect(problem).toMatchObject({ code: 'AUTH_LOCKED', rule: 'RULE-066' });
     expect(Number(locked.headers.get('retry-after'))).toBeGreaterThan(14 * 60);
 
-    const jobs = await app.db.query<{ kind: string; payload: { userId: string } }>(`select kind, payload from ops.job`);
+    const jobs = await app.db.query<{ kind: string; payload: { userId: string } }>(
+      `select kind, payload from ops.job`,
+    );
     expect(jobs).toEqual([{ kind: 'email.lockout', payload: { userId: app.owner.userId } }]);
     expect(await activityEvents()).toContain('lockout');
 
@@ -207,7 +246,10 @@ describe('lockout (RULE-066, EC-046)', () => {
   it('US-001 RULE-066 wrong second-factor codes count towards the lockout', async () => {
     for (let i = 0; i < 5; i += 1) {
       const { challengeToken } = (await (await startSignIn()).json()) as { challengeToken: string };
-      const res = await call(verify, apiRequest('POST', '/auth/mfa/verify', { body: { challengeToken, code: '000000' }, csrf: false }));
+      const res = await call(
+        verify,
+        apiRequest('POST', '/auth/mfa/verify', { body: { challengeToken, code: '000000' }, csrf: false }),
+      );
       expect(res.status).toBe(401);
     }
     expect((await startSignIn()).status).toBe(423);
@@ -233,7 +275,9 @@ describe('sessions (RULE-065)', () => {
     expect(res.status).toBe(401);
     expect(((await res.json()) as { code: string }).code).toBe('SESSION_IDLE_TIMEOUT');
     // The session is revoked, not just rejected once.
-    expect(((await (await call(me, apiRequest('GET', '/me', { cookie }))).json()) as { code: string }).code).toBe('UNAUTHENTICATED');
+    expect(
+      ((await (await call(me, apiRequest('GET', '/me', { cookie }))).json()) as { code: string }).code,
+    ).toBe('UNAUTHENTICATED');
   });
 
   it('requests without a session are UNAUTHENTICATED', async () => {
@@ -258,7 +302,11 @@ describe('sessions (RULE-065)', () => {
     expect(((await noHeader.json()) as { code: string }).code).toBe('CSRF_CHECK_FAILED');
     const foreign = await call(
       signOut,
-      apiRequest('POST', '/auth/sign-out', { cookie, csrf: false, headers: { origin: 'https://evil.test', 'x-requested-with': 'msq' } }),
+      apiRequest('POST', '/auth/sign-out', {
+        cookie,
+        csrf: false,
+        headers: { origin: 'https://evil.test', 'x-requested-with': 'msq' },
+      }),
     );
     expect(foreign.status).toBe(403);
   });
@@ -270,7 +318,10 @@ describe('re-authentication (API-007)', () => {
   it('US-002 returns a 5-minute token for the correct password and a fresh code', async () => {
     const cookie = await signInOwner(app);
     const code = totp(app.provider.secretOf(app.owner.userId), app.clock.now());
-    const res = await call(reauthenticate, apiRequest('POST', '/auth/reauthenticate', { cookie, body: { password: OWNER_PASSWORD, code } }));
+    const res = await call(
+      reauthenticate,
+      apiRequest('POST', '/auth/reauthenticate', { cookie, body: { password: OWNER_PASSWORD, code } }),
+    );
     expect(res.status).toBe(200);
     const body = (await res.json()) as { reauthToken: string; expiresAt: string };
     expect(contractErrors('ReauthResponse', body)).toEqual([]);
@@ -279,9 +330,18 @@ describe('re-authentication (API-007)', () => {
 
   it('US-002 a wrong password or code is refused and counts towards RULE-066', async () => {
     const cookie = await signInOwner(app);
-    const badPassword = await call(reauthenticate, apiRequest('POST', '/auth/reauthenticate', { cookie, body: { password: 'nope', code: '123456' } }));
+    const badPassword = await call(
+      reauthenticate,
+      apiRequest('POST', '/auth/reauthenticate', { cookie, body: { password: 'nope', code: '123456' } }),
+    );
     expect(((await badPassword.json()) as { code: string }).code).toBe('INVALID_CREDENTIALS');
-    const badCode = await call(reauthenticate, apiRequest('POST', '/auth/reauthenticate', { cookie, body: { password: OWNER_PASSWORD, code: '000000' } }));
+    const badCode = await call(
+      reauthenticate,
+      apiRequest('POST', '/auth/reauthenticate', {
+        cookie,
+        body: { password: OWNER_PASSWORD, code: '000000' },
+      }),
+    );
     expect(((await badCode.json()) as { code: string }).code).toBe('MFA_CODE_INVALID');
     const failures = await app.db.query(`select 1 from ops.login_attempt where not succeeded`);
     expect(failures).toHaveLength(2);
@@ -292,7 +352,8 @@ describe('rate limits (TD-001)', () => {
   it('sign-in allows 10 requests per minute per IP, then answers 429 with Retry-After', async () => {
     const ip = '203.0.113.99';
     // The unknown e-mail is also locked after 5 failures (423); the IP limit is checked first and applies at 11.
-    for (let i = 0; i < 10; i += 1) expect([401, 423]).toContain((await startSignIn('wrong', 'nobody@example.test', ip)).status);
+    for (let i = 0; i < 10; i += 1)
+      expect([401, 423]).toContain((await startSignIn('wrong', 'nobody@example.test', ip)).status);
     const limited = await startSignIn('wrong', 'nobody@example.test', ip);
     expect(limited.status).toBe(429);
     expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0);

@@ -57,6 +57,11 @@ function implementedOperations(): { method: string; path: string; file: string }
 describe('routes ↔ openapi.yaml', () => {
   const operations = implementedOperations();
 
+  it('US-001 TC-002 RULE-065 there is no sign-up or registration endpoint', () => {
+    expect(operations.filter((op) => /sign-?up|register/i.test(op.path))).toEqual([]);
+    expect(Object.keys(spec.paths).filter((p) => /sign-?up|register/i.test(p))).toEqual([]);
+  });
+
   it('at least the health route is implemented', () => {
     expect(operations).toContainEqual(expect.objectContaining({ method: 'GET', path: '/health' }));
   });

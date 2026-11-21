@@ -1,7 +1,7 @@
 import { openBlob, sealToBlob, type Keyring } from '@/lib/crypto/envelope';
 import { randomToken, sha256Hex } from '@/lib/crypto/hash';
 import { deleteSecret, revealSecret, storeSecret } from '@/lib/crypto/secrets';
-import type { Db } from '@/lib/db/types';
+import { sqlState, type Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
 import type { Clock } from '@/lib/time/clock';
 import type { AuthService, RequestMeta, SessionUser } from '@/modules/auth';
@@ -102,7 +102,14 @@ export class AiConnectionService {
   private async save(
     user: SessionUser,
     meta: RequestMeta,
-    args: { purpose: repo.Purpose; role: repo.Role; provider: AiProvider; label: string | null; apiKey: string; baseUrl: string | null },
+    args: {
+      purpose: repo.Purpose;
+      role: repo.Role;
+      provider: AiProvider;
+      label: string | null;
+      apiKey: string;
+      baseUrl: string | null;
+    },
   ): Promise<AiConnection> {
     const { db, keyring, clock, auth } = this.deps;
     try {
@@ -129,7 +136,7 @@ export class AiConnectionService {
     } catch (error) {
       // Lost a race for the same purpose/role (deferred unique constraint fails at commit).
       if (error instanceof AppError) throw error;
-      if (String((error as { code?: unknown }).code) === '23505') throw new AppError('CONFLICT');
+      if (sqlState(error) === '23505') throw new AppError('CONFLICT');
       throw error;
     }
   }
@@ -140,7 +147,10 @@ export class AiConnectionService {
     await this.deps.notices.assertAcknowledged(user.accountId, input.provider); // RULE-012
     await this.assertSlotFree(user.accountId, input.purpose, input.role);
     const apiKey = input.apiKey.trim();
-    const result = await testApiKey({ provider: input.provider, apiKey, baseUrl: input.baseUrl }, this.http());
+    const result = await testApiKey(
+      { provider: input.provider, apiKey, baseUrl: input.baseUrl },
+      this.http(),
+    );
     if (!result.ok) throw rejection(result);
     return this.save(user, meta, {
       purpose: input.purpose,
@@ -155,7 +165,11 @@ export class AiConnectionService {
   // --- API-018 ------------------------------------------------------------------------------------------
 
   /** Changing the role swaps with the other connection of the same purpose, if any (US-004 backup). */
-  async update(user: SessionUser, id: string, input: { label?: string; role?: repo.Role }): Promise<AiConnection> {
+  async update(
+    user: SessionUser,
+    id: string,
+    input: { label?: string; role?: repo.Role },
+  ): Promise<AiConnection> {
     const { db } = this.deps;
     return db.transaction(async (tx) => {
       const current = await repo.findConnection(tx, user.accountId, id);
@@ -183,7 +197,10 @@ export class AiConnectionService {
       if (!current) throw new AppError('NOT_FOUND');
       await repo.deleteConnection(tx, user.accountId, id);
       await deleteSecret(tx, user.accountId, current.secret_id); // the key is destroyed (RULE-050)
-      await auth.activity(tx, user.accountId, 'key_removed', meta, { provider: current.provider, purpose: current.purpose });
+      await auth.activity(tx, user.accountId, 'key_removed', meta, {
+        provider: current.provider,
+        purpose: current.purpose,
+      });
     });
   }
 
@@ -204,7 +221,8 @@ export class AiConnectionService {
     }
     // A rejected key stops being used (RULE-052); busy/timeouts leave the status unchanged.
     if (result.errorCode === 'AI_KEY_REJECTED') await repo.setStatus(db, user.accountId, id, 'invalid', null);
-    if (result.errorCode === 'AI_OUT_OF_CREDIT') await repo.setStatus(db, user.accountId, id, 'out_of_credit', null);
+    if (result.errorCode === 'AI_OUT_OF_CREDIT')
+      await repo.setStatus(db, user.accountId, id, 'out_of_credit', null);
     return { ok: false, errorCode: result.errorCode, providerMessage: result.providerMessage };
   }
 
@@ -234,13 +252,19 @@ export class AiConnectionService {
     const callback = new URL(callbackBaseUrl);
     callback.searchParams.set('state', state); // OpenRouter appends `code`
     let url = openrouter.authUrl(callback.toString(), openrouter.challengeFor(verifier));
-    if (this.deps.upstreamOrigin) url = url.replace(openrouter.OPENROUTER_ORIGIN, `${this.deps.upstreamOrigin}/openrouter`);
+    if (this.deps.upstreamOrigin)
+      url = url.replace(openrouter.OPENROUTER_ORIGIN, `${this.deps.upstreamOrigin}/openrouter`);
     return { authUrl: url };
   }
 
   // --- API-017 ------------------------------------------------------------------------------------------
 
-  async completeOpenRouter(user: SessionUser, code: string, state: string, meta: RequestMeta): Promise<AiConnection> {
+  async completeOpenRouter(
+    user: SessionUser,
+    code: string,
+    state: string,
+    meta: RequestMeta,
+  ): Promise<AiConnection> {
     const { db, keyring, clock } = this.deps;
     const pending = await repo.takePkceState(db, {
       stateHash: sha256Hex(state),
@@ -249,7 +273,9 @@ export class AiConnectionService {
       now: clock.now(),
     });
     if (!pending) {
-      throw new AppError('VALIDATION_FAILED', { fieldErrors: [{ field: 'state', message: 'Unknown or expired state.' }] });
+      throw new AppError('VALIDATION_FAILED', {
+        fieldErrors: [{ field: 'state', message: 'Unknown or expired state.' }],
+      });
     }
     const verifier = openBlob(keyring, pending.verifier, `pkce:${user.sessionId}`).toString('utf8');
     const exchanged = await openrouter.exchangeCode(code, verifier, this.http());

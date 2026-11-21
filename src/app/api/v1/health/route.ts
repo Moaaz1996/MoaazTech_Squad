@@ -17,7 +17,12 @@ export const GET = withApi('GET /api/v1/health', async (request) => {
   // below reports 503, so only a real RATE_LIMITED is surfaced here.
   try {
     const salt = serverEnv().IP_HASH_SALT ?? 'msq-local-development-salt';
-    await enforceRateLimit(getDb(), `ip:${saltedHash(salt, 'ip', clientIp(request))}:health`, RATE_LIMITS.health, systemClock);
+    await enforceRateLimit(
+      getDb(),
+      `ip:${saltedHash(salt, 'ip', clientIp(request))}:health`,
+      RATE_LIMITS.health,
+      systemClock,
+    );
   } catch (error) {
     if (isAppError(error) && error.code === 'RATE_LIMITED') throw error;
   }

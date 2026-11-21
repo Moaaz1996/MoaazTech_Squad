@@ -115,10 +115,17 @@ export function apiRequest(method: string, path: string, options: RequestOptions
 type Handler = (request: Request, route: never) => Promise<Response>;
 
 /** Calls a route handler like Next.js does, with optional dynamic params. */
-export function call(handler: Handler, request: Request, params: Record<string, string> = {}): Promise<Response> {
-  return (handler as (r: Request, c: { params: Promise<Record<string, string>> }) => Promise<Response>)(request, {
-    params: Promise.resolve(params),
-  });
+export function call(
+  handler: Handler,
+  request: Request,
+  params: Record<string, string> = {},
+): Promise<Response> {
+  return (handler as (r: Request, c: { params: Promise<Record<string, string>> }) => Promise<Response>)(
+    request,
+    {
+      params: Promise.resolve(params),
+    },
+  );
 }
 
 export function cookieFrom(response: Response): string {
@@ -135,11 +142,20 @@ export async function signInOwner(app: TestApp): Promise<string> {
   if (!app.provider.users.get(app.owner.userId)!.factors.some((f) => f.status === 'verified')) {
     app.provider.addVerifiedFactor(app.owner.userId);
   }
-  const first = await call(signIn, apiRequest('POST', '/auth/sign-in', { body: { email: OWNER_EMAIL, password: OWNER_PASSWORD }, csrf: false }));
+  const first = await call(
+    signIn,
+    apiRequest('POST', '/auth/sign-in', {
+      body: { email: OWNER_EMAIL, password: OWNER_PASSWORD },
+      csrf: false,
+    }),
+  );
   if (first.status !== 200) throw new Error(`sign-in failed ${first.status}`);
   const { challengeToken } = (await first.json()) as { challengeToken: string };
   const code = totp(app.provider.secretOf(app.owner.userId), app.clock.now());
-  const second = await call(verify, apiRequest('POST', '/auth/mfa/verify', { body: { challengeToken, code }, csrf: false }));
+  const second = await call(
+    verify,
+    apiRequest('POST', '/auth/mfa/verify', { body: { challengeToken, code }, csrf: false }),
+  );
   if (second.status !== 200) throw new Error(`verify failed ${second.status}`);
   return cookieFrom(second);
 }
@@ -148,7 +164,10 @@ export async function signInOwner(app: TestApp): Promise<string> {
 export async function reauth(app: TestApp, cookie: string): Promise<string> {
   const { POST } = await import('@/app/api/v1/auth/reauthenticate/route');
   const code = totp(app.provider.secretOf(app.owner.userId), app.clock.now());
-  const res = await call(POST, apiRequest('POST', '/auth/reauthenticate', { cookie, body: { password: OWNER_PASSWORD, code } }));
+  const res = await call(
+    POST,
+    apiRequest('POST', '/auth/reauthenticate', { cookie, body: { password: OWNER_PASSWORD, code } }),
+  );
   if (res.status !== 200) throw new Error(`reauth failed ${res.status}`);
   return ((await res.json()) as { reauthToken: string }).reauthToken;
 }

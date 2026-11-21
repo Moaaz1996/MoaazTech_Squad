@@ -29,7 +29,9 @@ export async function createOwner(
   const { userId } = await admin.createUser(input.email.trim(), input.password);
   return db.transaction(async (tx) => {
     const accountId = one(
-      await tx.query<{ id: string }>(`insert into public.account (name) values ($1) returning id`, [input.accountName]),
+      await tx.query<{ id: string }>(`insert into public.account (name) values ($1) returning id`, [
+        input.accountName,
+      ]),
     ).id;
     await tx.query(`insert into public.app_user (id, account_id, email, role) values ($1, $2, $3, 'owner')`, [
       userId,

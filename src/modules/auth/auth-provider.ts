@@ -9,8 +9,7 @@ export interface AuthFactor {
 }
 
 export type PasswordResult =
-  | { ok: true; userId: string; accessToken: string; factors: AuthFactor[] }
-  | { ok: false };
+  { ok: true; userId: string; accessToken: string; factors: AuthFactor[] } | { ok: false };
 
 export interface AuthProvider {
   signInWithPassword(email: string, password: string): Promise<PasswordResult>;

@@ -40,7 +40,12 @@ export class TransferNoticeService {
         fieldErrors: [{ field: 'noticeVersion', message: 'Not the current notice version.' }],
       });
     }
-    const row = await repo.insertAck(this.deps.db, { accountId, provider, noticeVersion, at: this.deps.clock.now() });
+    const row = await repo.insertAck(this.deps.db, {
+      accountId,
+      provider,
+      noticeVersion,
+      at: this.deps.clock.now(),
+    });
     return toApi(row);
   }
 

@@ -13,7 +13,10 @@ export const createConnectionSchema = z
     provider: z.enum(AI_PROVIDERS),
     label: z.string().max(60).optional(),
     apiKey: z.string().min(8).max(512),
-    baseUrl: z.url({ protocol: /^https$/ }).max(500).optional(),
+    baseUrl: z
+      .url({ protocol: /^https$/ })
+      .max(500)
+      .optional(),
   })
   .superRefine((v, ctx) => {
     if (v.provider === 'openrouter') {
@@ -38,6 +41,9 @@ export const updateConnectionSchema = z
 export const openRouterStartSchema = z.strictObject({ purpose, role });
 
 /** API-017 query */
-export const openRouterCallbackSchema = z.object({ code: z.string().min(1).max(512), state: z.string().min(1).max(200) });
+export const openRouterCallbackSchema = z.object({
+  code: z.string().min(1).max(512),
+  state: z.string().min(1).max(200),
+});
 
 export const connectionIdSchema = z.uuid();

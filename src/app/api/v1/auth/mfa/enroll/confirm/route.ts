@@ -13,7 +13,12 @@ export const dynamic = 'force-dynamic';
 export const POST = withApi('POST /api/v1/auth/mfa/enroll/confirm', async (request, ctx) => {
   const meta = await limitByIp(request, 'mfa-enroll', RATE_LIMITS.mfaEnroll);
   const body = await parseJsonBody(request, mfaEnrollConfirmRequestSchema, { locale: ctx.locale });
-  const result = await container().auth.confirmEnrollment(body.challengeToken, body.factorId, body.code, meta);
+  const result = await container().auth.confirmEnrollment(
+    body.challengeToken,
+    body.factorId,
+    body.code,
+    meta,
+  );
   return jsonResponse(
     { session: await sessionBody(result.user), recoveryCodes: result.recoveryCodes },
     { headers: { 'Set-Cookie': sessionCookie(result.token) } },

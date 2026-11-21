@@ -24,10 +24,20 @@ export const budgetSchema = z
     hardStop: z.boolean(),
   })
   .superRefine((b, ctx) => {
-    if (b.unit === 'usd' && (b.amountMicrosUsd === null || b.amountMicrosUsd === undefined || (b.tokens !== null && b.tokens !== undefined))) {
+    if (
+      b.unit === 'usd' &&
+      (b.amountMicrosUsd === null ||
+        b.amountMicrosUsd === undefined ||
+        (b.tokens !== null && b.tokens !== undefined))
+    ) {
       ctx.addIssue({ code: 'custom', path: ['amountMicrosUsd'], message: 'required for unit usd' });
     }
-    if (b.unit === 'tokens' && (b.tokens === null || b.tokens === undefined || (b.amountMicrosUsd !== null && b.amountMicrosUsd !== undefined))) {
+    if (
+      b.unit === 'tokens' &&
+      (b.tokens === null ||
+        b.tokens === undefined ||
+        (b.amountMicrosUsd !== null && b.amountMicrosUsd !== undefined))
+    ) {
       ctx.addIssue({ code: 'custom', path: ['tokens'], message: 'required for unit tokens' });
     }
   });

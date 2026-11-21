@@ -6,7 +6,8 @@ import type { AiProvider } from '@/modules/privacy';
  */
 export type TestErrorCode = 'AI_KEY_REJECTED' | 'AI_OUT_OF_CREDIT' | 'AI_RATE_LIMITED' | 'AI_TIMEOUT';
 
-export type KeyTestResult = { ok: true } | { ok: false; errorCode: TestErrorCode; providerMessage: string | null };
+export type KeyTestResult =
+  { ok: true } | { ok: false; errorCode: TestErrorCode; providerMessage: string | null };
 
 export interface KeyTestInput {
   provider: AiProvider;
@@ -70,9 +71,14 @@ export function providerMessage(body: unknown, apiKey: string): string | null {
   if (typeof body === 'object' && body !== null) {
     const error = (body as { error?: unknown }).error;
     if (typeof error === 'string') text = error;
-    else if (typeof error === 'object' && error !== null && typeof (error as { message?: unknown }).message === 'string') {
+    else if (
+      typeof error === 'object' &&
+      error !== null &&
+      typeof (error as { message?: unknown }).message === 'string'
+    ) {
       text = (error as { message: string }).message;
-    } else if (typeof (body as { message?: unknown }).message === 'string') text = (body as { message: string }).message;
+    } else if (typeof (body as { message?: unknown }).message === 'string')
+      text = (body as { message: string }).message;
   }
   if (!text) return null;
   if (apiKey.length >= 4) text = text.split(apiKey).join('[redacted]');
@@ -86,7 +92,9 @@ function looksLikeNoCredit(body: unknown): boolean {
 
 function looksLikeBadKey(body: unknown): boolean {
   const raw = JSON.stringify(body ?? '').toLowerCase();
-  return raw.includes('api key') || raw.includes('api_key') || raw.includes('invalid') || raw.includes('unauthor');
+  return (
+    raw.includes('api key') || raw.includes('api_key') || raw.includes('invalid') || raw.includes('unauthor')
+  );
 }
 
 export async function testApiKey(input: KeyTestInput, http: ProviderHttp): Promise<KeyTestResult> {
@@ -119,14 +127,20 @@ export async function testApiKey(input: KeyTestInput, http: ProviderHttp): Promi
     }
     return { ok: true };
   }
-  if (res.status === 401 || res.status === 403) return { ok: false, errorCode: 'AI_KEY_REJECTED', providerMessage: message };
+  if (res.status === 401 || res.status === 403)
+    return { ok: false, errorCode: 'AI_KEY_REJECTED', providerMessage: message };
   if (res.status === 402) return { ok: false, errorCode: 'AI_OUT_OF_CREDIT', providerMessage: message };
   if (res.status === 429) {
-    return { ok: false, errorCode: looksLikeNoCredit(body) ? 'AI_OUT_OF_CREDIT' : 'AI_RATE_LIMITED', providerMessage: message };
+    return {
+      ok: false,
+      errorCode: looksLikeNoCredit(body) ? 'AI_OUT_OF_CREDIT' : 'AI_RATE_LIMITED',
+      providerMessage: message,
+    };
   }
   if (res.status === 400 && looksLikeBadKey(body)) {
     return { ok: false, errorCode: 'AI_KEY_REJECTED', providerMessage: message }; // e.g. Gemini "API key not valid"
   }
-  if (res.status >= 400 && res.status < 500) return { ok: false, errorCode: 'AI_KEY_REJECTED', providerMessage: message };
+  if (res.status >= 400 && res.status < 500)
+    return { ok: false, errorCode: 'AI_KEY_REJECTED', providerMessage: message };
   return { ok: false, errorCode: 'AI_TIMEOUT', providerMessage: message };
 }

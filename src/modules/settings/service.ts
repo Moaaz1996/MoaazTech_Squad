@@ -15,18 +15,28 @@ export interface Settings {
   retentionDays: number;
   telegramExpertAccess: boolean;
   lightModel: { connectionId: string; modelId: string } | null;
-  budget: { unit: 'usd' | 'tokens'; amountMicrosUsd: number | null; tokens: number | null; hardStop: boolean } | null;
+  budget: {
+    unit: 'usd' | 'tokens';
+    amountMicrosUsd: number | null;
+    tokens: number | null;
+    hardStop: boolean;
+  } | null;
   semanticKbSearch: boolean;
 }
 
 export function toApi(row: repo.SettingsRow): Settings {
-  const amount = row.budget_amount === null || row.budget_amount === undefined ? null : toNumber(row.budget_amount);
+  const amount =
+    row.budget_amount === null || row.budget_amount === undefined ? null : toNumber(row.budget_amount);
   return {
     uiLanguage: row.ui_language,
     reportLanguage: row.report_language,
     answerLanguage: row.answer_language,
     timeZone: row.time_zone,
-    dailyReport: { enabled: row.daily_report_enabled, time: row.daily_report_time, channels: row.daily_report_channels },
+    dailyReport: {
+      enabled: row.daily_report_enabled,
+      time: row.daily_report_time,
+      channels: row.daily_report_channels,
+    },
     retentionDays: row.retention_days,
     telegramExpertAccess: row.telegram_expert_access,
     lightModel:
@@ -75,7 +85,10 @@ export class SettingsService {
     if (patch.telegramExpertAccess !== undefined) values.telegram_expert_access = patch.telegramExpertAccess;
     if (patch.semanticKbSearch !== undefined) values.semantic_kb_search = patch.semanticKbSearch;
     if (patch.lightModel !== undefined) {
-      if (patch.lightModel && !(await repo.chatConnectionExists(db, accountId, patch.lightModel.connectionId))) {
+      if (
+        patch.lightModel &&
+        !(await repo.chatConnectionExists(db, accountId, patch.lightModel.connectionId))
+      ) {
         throw new AppError('VALIDATION_FAILED', {
           fieldErrors: [{ field: 'lightModel.connectionId', message: 'Unknown chat connection.' }],
         });
