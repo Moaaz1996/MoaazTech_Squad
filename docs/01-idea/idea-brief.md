@@ -73,7 +73,7 @@ members that run on each buyer's own AI account.
 5. **Tracking & scheduled reports:** ask any agent to track a topic (news, regulation, market,
    competitor). It runs on a schedule without being asked each time and delivers reports.
 6. **Coordinator & notifications:** reminders, reports and alerts delivered in-app, by email and by **WhatsApp**.
-8. **Chat with the agents on WhatsApp:** the same conversation as in the web app, but in WhatsApp.
+7. **Chat with the agents on WhatsApp:** the same conversation as in the web app, but in WhatsApp.
    Mention one or several agents, ask questions, request reports, and get normal replies.
 8. **Training (all three methods):**
    - (a) upload documents and knowledge per agent
