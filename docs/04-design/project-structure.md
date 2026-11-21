@@ -2,7 +2,7 @@
 
 | Version | Date | Author | Status |
 |---|---|---|---|
-| 0.1 | 2026-11-21 | solution-architect | Proposed (phase 04): applies from phase 05 |
+| 0.2 | 2026-11-21 | solution-architect | Accepted options (owner, 2026-11-21): applies from phase 05 |
 
 > **Plain language:** where each kind of file goes, the coding rules the developer agent must follow, how branches and
 > tests work, and which settings (by name only) the app needs. No real secret values appear in this repository.

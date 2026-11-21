@@ -2,7 +2,7 @@
 
 | Version | Date | Author | Status |
 |---|---|---|---|
-| 0.1 | 2026-11-21 | solution-architect | Proposed (phase 04) |
+| 0.2 | 2026-11-21 | solution-architect | Accepted options (owner, 2026-11-21) |
 
 The machine-readable contract is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, 109 operations, lints clean with Redocly).
 This document explains the conventions and gives one section per endpoint for humans. Each endpoint has a stable
@@ -71,7 +71,7 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 422 | `BUILTIN_AGENT_NOT_DELETABLE` | Built-in agents can only be disabled | RULE-067 |
 | 422 | `COORDINATOR_CANNOT_BE_DISABLED` | The Coordinator is always enabled | RULE-067 |
 | 422 | `INSTRUCTIONS_TOO_LONG` | Instructions over 8,000 characters | RULE-047 |
-| 422 | `FILE_TOO_LARGE` | File over 25 MB (documents) or 300 MB (meeting audio) | RULE-011 |
+| 422 | `FILE_TOO_LARGE` | File over 25 MB (documents) or 300 MB (meeting audio) | RULE-011, CR-003 |
 | 422 | `TOO_MANY_FILES` | More than 10 files on one message | RULE-011 |
 | 422 | `FILE_TYPE_NOT_ALLOWED` | File type not on the allowed list | RULE-011 |
 | 422 | `TASK_LIMIT_REACHED` | More than 20 active scheduled tasks | RULE-026 |
@@ -1562,7 +1562,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** JSON `CreateMeetingRequest`: `title`, `source`*, `consentConfirmed`*, `languageHint`, `file` (`*` = required).  
-**Validation & business rules:** `consentConfirmed` must be `true` (RULE-033); the timestamp is stored. Uploaded files: ≤ 3 h and ≤ 300 MB; types MP3, M4A, WAV, OGG, WEBM. For `uploaded`, the response includes one presigned PUT URL.  
+**Validation & business rules:** `consentConfirmed` must be `true` (RULE-033); the timestamp is stored. Uploaded files: ≤ 3 h and ≤ 300 MB (CR-003); types MP3, M4A, WAV, OGG, WEBM. For `uploaded`, the response includes one presigned PUT URL.  
 **Responses:** `201` Meeting created. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `422 CONSENT_REQUIRED`, `422 FILE_TOO_LARGE`, `422 FILE_TYPE_NOT_ALLOWED`, `409 NO_SPEECH_CONNECTION`, `428 TRANSFER_NOTICE_REQUIRED`, `409 IDEMPOTENCY_KEY_REUSED`.  
 **Side effects:** Creates `meeting` with `consent_confirmed_at`.  
 **Sequence diagram:** [api-sequence-diagrams.md#meeting-recording](api-sequence-diagrams.md#meeting-recording)

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed — owner to confirm** |
+| Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
 | Deciders | The owner, solution-architect |
 | Related | FR-008, FR-012, NFR-001, RULE-004, EC-007, ADR-002, ADR-007 |

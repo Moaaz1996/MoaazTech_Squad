@@ -2,11 +2,11 @@
 
 | Version | Date | Author | Status |
 |---|---|---|---|
-| 0.1 | 2026-11-21 | solution-architect | Proposed: the owner chooses (see "Decisions needed" in the phase 04 PR) |
+| 0.2 | 2026-11-21 | solution-architect | Accepted: the owner accepted all recommendations on 2026-11-21 (see §0.1) |
 
 > Inputs: [Idea Brief v0.5](../01-idea/idea-brief.md), [BRD](../03-analysis/BRD.md), [PRD](../03-analysis/PRD.md)
 > (NFR-001..NFR-020), [use cases](../03-analysis/use-cases.md), [Market Research §8–§10](../02-research/market-research.md).
-> Every recommendation here has an ADR in [`adr/`](adr/) marked **Proposed: owner to confirm**.
+> Every recommendation here has an ADR in [`adr/`](adr/) marked **Accepted (owner, 2026-11-21)**.
 
 ## 0. Plain-language summary (for the owner)
 
@@ -20,8 +20,8 @@ fallback. Emails go through **Resend** (100 a day free). Telegram is a **webhook
 
 **What it costs:** about **US$0–2 per month** for the platform. The only near-certain cost is an optional custom domain (about
 US$10–15 a year); everything else fits in free tiers at your v1 usage. Your own AI and speech-to-text usage is paid to your
-providers (a 3-hour meeting costs roughly US$0.12–0.35 to transcribe with Groq). We propose a firm cap of **US$10/month**
-(NFR-011) and an alert if a free tier is about to be exceeded.
+providers (a 3-hour meeting costs roughly US$0.12–0.35 to transcribe with Groq). The owner set the cap at **US$10/month for the platform**
+(NFR-011). The cap **excludes the owner's own AI and speech-to-text usage**. An alert fires if a free tier is about to be exceeded.
 
 **Main trade-offs you are accepting:**
 1. **Data is hosted in the EU (Frankfurt), not in Saudi Arabia.** Supabase has no Middle East region. Your AI provider
@@ -37,7 +37,19 @@ providers (a 3-hour meeting costs roughly US$0.12–0.35 to transcribe with Groq
 **Telegram terms check (NFR-019, RULE-043):** we found **no rule that bans AI assistant bots** on Telegram. The bot must
 publish a privacy policy, and must not use Telegram data to train AI models. Neither is a problem for us. We could not open
 Telegram's terms page directly from this session, so this is **partly verified** (from search-indexed copies of the official
-pages). We recommend you read the page yourself and then switch **Telegram expert access ON** (§4.12).
+pages). **Owner decision:** expert agents are ON on Telegram in v1. You switch them on in settings after reading the terms page (RULE-043 keeps the switch, §4.12).
+
+### 0.1 Owner decisions (2026-11-21)
+
+The owner reviewed this document and the phase 04 PR on 2026-11-21 and decided:
+
+| # | Decision | Outcome |
+|---|---|---|
+| 1 | All 15 "Decisions needed" | **Accepted as recommended**: Vercel + Supabase + R2; Next.js with route handlers as the backend; Supabase Postgres with full-text KB search (embeddings optional, off by default); Supabase Auth + TOTP; R2 storage; Postgres jobs + `pg_cron`; Groq speech-to-text with the owner's own key; Tavily search with Brave fallback; in-app AI gateway on the AI SDK library; Resend email; grammY webhook bot for Telegram; Sentry + in-app operations views. All ADRs (ADR-001..ADR-018) are **Accepted (owner, 2026-11-21)** |
+| 2 | Region | **EU (Frankfurt) for v1.** Azure Saudi Arabia East is the v2 path, or earlier if KSA data residency becomes a requirement |
+| 3 | Telegram expert agents | **ON in v1.** The phase 04 terms check is **done** (partly verified: telegram.org could not be opened directly, so findings come from search-indexed copies of the official pages, §4.12). No ban on AI assistant bots was found. RULE-043 keeps the on/off switch: the owner turns expert access on in settings after reading the terms. Phase 05 tasks: (a) publish a privacy policy page for the bot and app (Telegram requirement + PDPL transparency), linked from the bot's description; (b) make sure no Telegram data is used to train or develop AI models: provider no-training settings (RULE-061) and no training/fine-tuning features |
+| 4 | Platform cost cap (NFR-011) | **US$10/month for the platform** (hosting, database, storage, email, search, monitoring, domain). The cap **excludes the owner's own AI and speech-to-text usage**, which the owner pays to their providers and tracks with the cost meter (FR-056) |
+| 5 | Change requests | The three suggestions from this phase are approved as **CR-003**, handled in a separate PR that edits the phase 03 documents: meeting-audio upload limit **300 MB**; retention **365 days** (activity log), **90 days** (decided proposals), **90 days** (notification history); text from PNG/JPG images extracted **only when a vision-capable model is connected**, otherwise reported as "no text". Phase 04 uses these values with a reference to CR-003. **CR-003 should be merged before or together with this PR** |
 
 ## 1. How options were compared
 
@@ -281,7 +293,7 @@ documents + audio ≤ 5 GB; database < 300 MB. Prices from the sources in §7 as
 | Telegram | US$0 | US$0 | no fees for ordinary bot messages |
 | GitHub (repo, Actions for CI and nightly backup) | US$0 | US$0 | private repo free minutes |
 | Domain name (optional) | — | ~US$1 | ~US$10–15/year; or use the free `*.vercel.app` address |
-| **Platform total** | **US$0** | **US$0–2 (worst case ~US$5)** | **Proposed cap: US$10/month (NFR-011)** |
+| **Platform total** | **US$0** | **US$0–2 (worst case ~US$5)** | **Cap: US$10/month (NFR-011, owner decision 2026-11-21), excluding the owner's AI and speech-to-text usage** |
 
 **Owner's own AI costs (not platform cost, paid to the owner's providers):**
 - Speech-to-text: 4 h of meetings + ~30 min of voice notes ≈ 4.5 h × US$0.04–0.111 ≈ **US$0.20–0.50/month** (Groq) [G2].
@@ -300,14 +312,14 @@ documents + audio ≤ 5 GB; database < 300 MB. Prices from the sources in §7 as
 
 ## 6. Open questions
 
-| # | Question | Proposed answer |
+| # | Question | Answer |
 |---|---|---|
-| TQ-1 | Accept EU (Frankfurt) hosting for v1, with Azure Saudi Arabia East as the v2/regulated-buyer path? | Yes |
-| TQ-2 | After reading Telegram's terms page, turn Telegram expert access ON? | Yes |
-| TQ-3 | Which speech provider will the owner create a key for (Groq suggested; OpenAI or Gemini also fine)? | Groq |
-| TQ-4 | Use a custom domain (needed for branded email sending; ~US$10–15/year), or `vercel.app` + Resend test domain? | Custom domain |
-| TQ-5 | Set the platform cost cap at US$10/month (NFR-011 final value)? | Yes |
-| TQ-6 | Optional semantic KB search (embeddings) with an embeddings-capable key: on or off by default? | Off until the owner enables it |
+| TQ-1 | Accept EU (Frankfurt) hosting for v1, with Azure Saudi Arabia East as the v2/regulated-buyer path? | ✅ Yes (owner, 2026-11-21) |
+| TQ-2 | After reading Telegram's terms page, turn Telegram expert access ON? | ✅ Yes, ON in v1 (owner, 2026-11-21) |
+| TQ-3 | Which speech provider will the owner create a key for (Groq suggested; OpenAI or Gemini also fine)? | ✅ Groq, owner's key (owner, 2026-11-21) |
+| TQ-4 | Use a custom domain (needed for branded email sending; ~US$10–15/year), or `vercel.app` + Resend test domain? | Custom domain (proposed). Still open, decide by phase 09 |
+| TQ-5 | Set the platform cost cap at US$10/month (NFR-011 final value)? | ✅ Yes: US$10/month, excluding the owner's own AI and speech-to-text usage (owner, 2026-11-21) |
+| TQ-6 | Optional semantic KB search (embeddings) with an embeddings-capable key: on or off by default? | ✅ Optional, off until the owner enables it (owner accepted "embeddings optional", 2026-11-21) |
 
 ## 7. Sources
 

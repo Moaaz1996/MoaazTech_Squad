@@ -2,7 +2,7 @@
 
 | Version | Date | Author | Status |
 |---|---|---|---|
-| 0.1 | 2026-11-21 | solution-architect | Proposed: built on the recommended options in [tech-options.md](tech-options.md); ADRs are "Proposed: owner to confirm" |
+| 0.2 | 2026-11-21 | solution-architect | Accepted options: owner accepted all recommendations on 2026-11-21 ([tech-options.md §0.1](tech-options.md#01-owner-decisions-2026-11-21)); ADRs accepted |
 
 ## 0. Plain-language summary (for the owner)
 
@@ -133,7 +133,7 @@ flowchart TB
 | `chat` (ConversationService) | Threads, mention parsing, routing, confirmation, turns, discuss rounds, streaming, stop, queue, summaries, auto-titles | `thread`, `message`, `chat_turn`, `message_citation` | API-034..044 |
 | `retrieval` | KB/document search (FTS + trigram + optional vectors), context budget | `kb_item`, `document_chunk` | (internal) |
 | `web` | `web_search` tool, query guard (RULE-013), untrusted wrapping, citations | `message_citation` | (internal) |
-| `documents` | Upload slots, checks, extraction (PDF, DOCX, XLSX, PPTX, TXT/MD/CSV; images via the owner's vision-capable model if available, else "no text"), dedupe | `document`, `document_chunk` | API-046..050 |
+| `documents` | Upload slots, checks, extraction (PDF, DOCX, XLSX, PPTX, TXT/MD/CSV; images only when a vision-capable model is connected, else "no text" (CR-003)), dedupe | `document`, `document_chunk` | API-046..050 |
 | `kb` | KB CRUD, duplicate/conflict checks, proposals, decisions, expiry | `kb_item`, `kb_item_agent`, `proposal` | API-051..059 |
 | `training` | Ratings, corrections → proposals | `answer_rating`, `proposal` | API-045, API-058 |
 | `reports` | Daily report build (0 AI calls on quiet days), proposals, delivery | `daily_report` | API-060..062 |
@@ -352,7 +352,7 @@ the server; RLS as a second wall); (3) app ↔ external processors (owner keys, 
 | Domain (optional) | — | ~US$1 |
 | **Total** | **US$0** | **US$0–2 typical, ≤ US$5 worst case** |
 
-Proposed NFR-011 cap: **US$10/month**. The owner's AI and speech usage is separate (see [tech-options.md §5](tech-options.md#5-cost-estimate-monthly-v1-scale)).
+NFR-011 cap (owner decision 2026-11-21): **US$10/month for the platform, excluding the owner's own AI and speech-to-text usage**. That usage is paid to the owner's providers (see [tech-options.md §5](tech-options.md#5-cost-estimate-monthly-v1-scale)).
 
 ## 12. Risks and open questions
 
@@ -362,7 +362,7 @@ Proposed NFR-011 cap: **US$10/month**. The owner's AI and speech usage is separa
 | AR-2 | Free-tier limits change (Vercel, Supabase, R2, Tavily, Resend) | Cost or features | Usage dashboard + 80 % alerts; documented upgrade path; portable code |
 | AR-3 | 300 s function limit for long steps (large document extraction, 3-hour file split) | Failed jobs | Chunked steps; phase 05 spike on ffmpeg split; fallback browser-side splitting |
 | AR-4 | EU hosting vs KSA data residency | Compliance perception; v2 enterprise | Transfer notice, minimisation, encryption; Azure Saudi Arabia East migration path |
-| AR-5 | Telegram terms partly verified | Expert access may be disallowed later | RULE-043 switch (off by default until the owner turns it on) |
+| AR-5 | Telegram terms check done but partly verified | Expert access may be disallowed later | Owner decision: experts ON in v1, turned on in settings after reading the terms; RULE-043 switch can turn them off at once. Phase 05: privacy policy page + no-AI-training safeguards |
 | AR-6 | Gulf Arabic transcription accuracy (NFR-018) | Voice feature quality | Swap speech provider; measure in phase 08 |
 | AR-7 | Token use above NFR-012 in discussions | Owner AI cost | Earlier replies summarised for later rounds; cap check; dashboard per agent |
 | AR-8 | Single developer-agent knowledge of Supabase specifics | Delays | Use Supabase CLI migrations and official docs (Context7) |

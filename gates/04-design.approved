@@ -31,4 +31,4 @@ deliverables:
   - docs/traceability-matrix.md
 prepared_by: solution-architect
 pull_request: (see PR "Phase 04 — Technical design")
-conditions: none             # or: conditions the owner attached to the approval (e.g. accepted recommended options)
+conditions: owner accepted all phase 04 recommendations on 2026-11-21; CR-003 (phase 03 values used by this design) to be merged before or with this PR

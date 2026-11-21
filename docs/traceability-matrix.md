@@ -1,7 +1,7 @@
 # Traceability Matrix — MoaazTech Squad
 
 Updated by every phase. Phase 03 filled BR, FR/NFR, RULE/EC, UC, US and TC. **Phase 04 filled the API and ADR columns**
-(ADRs are "Proposed: owner to confirm" until the phase 04 PR is merged). Code, TC status, DEF/SEC and CR columns are filled by later phases. Generated from the phase 03 documents, so the links match
+(ADRs accepted by the owner on 2026-11-21; effective when the phase 04 PR is merged). Code, TC status, DEF/SEC and CR columns are filled by later phases. Generated from the phase 03 documents, so the links match
 [PRD](03-analysis/PRD.md), [user stories](03-analysis/user-stories.md) and [test cases](03-analysis/test-cases.md).
 
 Owner decision 2026-11-21: v1 channels are the web app and Telegram (plus in-app and email notifications). WhatsApp and
@@ -382,24 +382,24 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 
 | ADR | Decision | Status | File |
 |---|---|---|---|
-| ADR-001 | Frontend: Next.js (React) + TypeScript + Tailwind CSS + next-intl | Proposed: owner to confirm | [ADR-001-frontend.md](04-design/adr/ADR-001-frontend.md) |
-| ADR-002 | Backend: Next.js Route Handlers as a modular monolith with a REST `/api/v1` contract | Proposed: owner to confirm | [ADR-002-backend-api.md](04-design/adr/ADR-002-backend-api.md) |
-| ADR-003 | Database: Supabase Postgres; KB search = full-text + trigram, optional pgvector | Proposed: owner to confirm | [ADR-003-database-and-kb-search.md](04-design/adr/ADR-003-database-and-kb-search.md) |
-| ADR-004 | Authentication: Supabase Auth (password + TOTP) behind our own sign-in API | Proposed: owner to confirm | [ADR-004-auth.md](04-design/adr/ADR-004-auth.md) |
-| ADR-005 | Hosting: Vercel Hobby (fra1) + Supabase Free (Frankfurt); Azure Saudi Arabia East as the v2/residency path | Proposed: owner to confirm | [ADR-005-hosting.md](04-design/adr/ADR-005-hosting.md) |
-| ADR-006 | File storage: Cloudflare R2 (EU jurisdiction), direct browser upload via signed URLs | Proposed: owner to confirm | [ADR-006-file-storage.md](04-design/adr/ADR-006-file-storage.md) |
-| ADR-007 | Background jobs: Postgres job table driven by Supabase pg_cron ticks (every 15 s) | Proposed: owner to confirm | [ADR-007-jobs-and-scheduler.md](04-design/adr/ADR-007-jobs-and-scheduler.md) |
-| ADR-008 | Speech-to-text: owner's own speech connection (Groq Whisper suggested), chunked audio | Proposed: owner to confirm | [ADR-008-speech-to-text.md](04-design/adr/ADR-008-speech-to-text.md) |
-| ADR-009 | Web search: Tavily primary, Brave Search fallback, platform-built queries | Proposed: owner to confirm | [ADR-009-web-search.md](04-design/adr/ADR-009-web-search.md) |
-| ADR-010 | AI gateway: in-app ModelGateway on the open-source AI SDK, BYO connections, fallback and budgets | Proposed: owner to confirm | [ADR-010-ai-gateway.md](04-design/adr/ADR-010-ai-gateway.md) |
-| ADR-011 | Email notifications: Resend, from an owner-controlled domain | Proposed: owner to confirm | [ADR-011-email.md](04-design/adr/ADR-011-email.md) |
-| ADR-012 | Telegram: Bot API webhook (grammY) with linking codes; expert access allowed by terms | Proposed: owner to confirm | [ADR-012-telegram.md](04-design/adr/ADR-012-telegram.md) |
-| ADR-013 | Observability: content-free structured logs, Sentry for errors, in-app operations views, uptime check | Proposed: owner to confirm | [ADR-013-observability.md](04-design/adr/ADR-013-observability.md) |
-| ADR-014 | Secrets and encryption: application-level envelope encryption for keys and channel credentials | Proposed: owner to confirm | [ADR-014-secrets-and-encryption.md](04-design/adr/ADR-014-secrets-and-encryption.md) |
-| ADR-015 | Channel layer: one ChannelAdapter interface for in-app, email and Telegram (WhatsApp/Teams in v2) | Proposed: owner to confirm | [ADR-015-channel-layer.md](04-design/adr/ADR-015-channel-layer.md) |
-| ADR-016 | Tenancy-ready data model: account_id on every row, enforced by RLS and the domain layer | Proposed: owner to confirm | [ADR-016-tenancy-ready-data-model.md](04-design/adr/ADR-016-tenancy-ready-data-model.md) |
-| ADR-017 | Live replies: background turns stream tokens to the browser over Supabase Realtime Broadcast | Proposed: owner to confirm | [ADR-017-realtime-streaming.md](04-design/adr/ADR-017-realtime-streaming.md) |
-| ADR-018 | Backups: nightly encrypted pg_dump to R2 via GitHub Actions, 30-day retention | Proposed: owner to confirm | [ADR-018-backups.md](04-design/adr/ADR-018-backups.md) |
+| ADR-001 | Frontend: Next.js (React) + TypeScript + Tailwind CSS + next-intl | Accepted (owner, 2026-11-21) | [ADR-001-frontend.md](04-design/adr/ADR-001-frontend.md) |
+| ADR-002 | Backend: Next.js Route Handlers as a modular monolith with a REST `/api/v1` contract | Accepted (owner, 2026-11-21) | [ADR-002-backend-api.md](04-design/adr/ADR-002-backend-api.md) |
+| ADR-003 | Database: Supabase Postgres; KB search = full-text + trigram, optional pgvector | Accepted (owner, 2026-11-21) | [ADR-003-database-and-kb-search.md](04-design/adr/ADR-003-database-and-kb-search.md) |
+| ADR-004 | Authentication: Supabase Auth (password + TOTP) behind our own sign-in API | Accepted (owner, 2026-11-21) | [ADR-004-auth.md](04-design/adr/ADR-004-auth.md) |
+| ADR-005 | Hosting: Vercel Hobby (fra1) + Supabase Free (Frankfurt); Azure Saudi Arabia East as the v2/residency path | Accepted (owner, 2026-11-21) | [ADR-005-hosting.md](04-design/adr/ADR-005-hosting.md) |
+| ADR-006 | File storage: Cloudflare R2 (EU jurisdiction), direct browser upload via signed URLs | Accepted (owner, 2026-11-21) | [ADR-006-file-storage.md](04-design/adr/ADR-006-file-storage.md) |
+| ADR-007 | Background jobs: Postgres job table driven by Supabase pg_cron ticks (every 15 s) | Accepted (owner, 2026-11-21) | [ADR-007-jobs-and-scheduler.md](04-design/adr/ADR-007-jobs-and-scheduler.md) |
+| ADR-008 | Speech-to-text: owner's own speech connection (Groq Whisper suggested), chunked audio | Accepted (owner, 2026-11-21) | [ADR-008-speech-to-text.md](04-design/adr/ADR-008-speech-to-text.md) |
+| ADR-009 | Web search: Tavily primary, Brave Search fallback, platform-built queries | Accepted (owner, 2026-11-21) | [ADR-009-web-search.md](04-design/adr/ADR-009-web-search.md) |
+| ADR-010 | AI gateway: in-app ModelGateway on the open-source AI SDK, BYO connections, fallback and budgets | Accepted (owner, 2026-11-21) | [ADR-010-ai-gateway.md](04-design/adr/ADR-010-ai-gateway.md) |
+| ADR-011 | Email notifications: Resend, from an owner-controlled domain | Accepted (owner, 2026-11-21) | [ADR-011-email.md](04-design/adr/ADR-011-email.md) |
+| ADR-012 | Telegram: Bot API webhook (grammY) with linking codes; expert access allowed by terms | Accepted (owner, 2026-11-21) | [ADR-012-telegram.md](04-design/adr/ADR-012-telegram.md) |
+| ADR-013 | Observability: content-free structured logs, Sentry for errors, in-app operations views, uptime check | Accepted (owner, 2026-11-21) | [ADR-013-observability.md](04-design/adr/ADR-013-observability.md) |
+| ADR-014 | Secrets and encryption: application-level envelope encryption for keys and channel credentials | Accepted (owner, 2026-11-21) | [ADR-014-secrets-and-encryption.md](04-design/adr/ADR-014-secrets-and-encryption.md) |
+| ADR-015 | Channel layer: one ChannelAdapter interface for in-app, email and Telegram (WhatsApp/Teams in v2) | Accepted (owner, 2026-11-21) | [ADR-015-channel-layer.md](04-design/adr/ADR-015-channel-layer.md) |
+| ADR-016 | Tenancy-ready data model: account_id on every row, enforced by RLS and the domain layer | Accepted (owner, 2026-11-21) | [ADR-016-tenancy-ready-data-model.md](04-design/adr/ADR-016-tenancy-ready-data-model.md) |
+| ADR-017 | Live replies: background turns stream tokens to the browser over Supabase Realtime Broadcast | Accepted (owner, 2026-11-21) | [ADR-017-realtime-streaming.md](04-design/adr/ADR-017-realtime-streaming.md) |
+| ADR-018 | Backups: nightly encrypted pg_dump to R2 via GitHub Actions, 30-day retention | Accepted (owner, 2026-11-21) | [ADR-018-backups.md](04-design/adr/ADR-018-backups.md) |
 
 ## 6. Phase 04 coverage check
 

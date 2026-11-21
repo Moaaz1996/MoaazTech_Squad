@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed — owner to confirm** |
+| Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
 | Deciders | The owner, solution-architect |
 | Related | NFR-001, NFR-003, NFR-007, NFR-011, BR-018, ADR-003, ADR-006, ADR-007 |
@@ -46,5 +46,6 @@ workflow refuses without gates 01–08). Vercel Hobby is for personal, non-comme
 - Free-tier limits: 300 s functions, daily-only Vercel cron (we use Supabase cron), Supabase pausing and quotas.
 - Two vendors for core hosting (Vercel + Supabase), plus Cloudflare for files.
 - Follow-ups:
+- **Owner decision (2026-11-21):** EU region for v1; Azure Saudi Arabia East is the v2 path, or earlier if KSA residency becomes required. Platform cost cap US$10/month, excluding the owner's own AI and speech-to-text usage (NFR-011).
 - Re-evaluate at v2 kick-off: Azure Saudi Arabia East (if GA) vs Vercel Pro + Supabase Pro.
 - Phase 09: domain, DNS, Vercel project settings, environment secrets.

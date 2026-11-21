@@ -2,7 +2,7 @@
 
 | Version | Date | Author | Status |
 |---|---|---|---|
-| 0.1 | 2026-11-21 | solution-architect | Proposed (phase 04) |
+| 0.2 | 2026-11-21 | solution-architect | Accepted options (owner, 2026-11-21) |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **Cloudflare R2** ([ADR-006](adr/ADR-006-file-storage.md));
@@ -587,13 +587,13 @@ expires_at)`, `realtime` channel authorisation policies.
 | Threads, messages, citations | 365 days after last message (owner: 30–730); pinned kept | Nightly retention job; 7-day notice | RULE-018 |
 | Trashed threads/items | 30 days in Trash | Nightly purge job | RULE-008, RULE-064 |
 | KB items | Until the owner deletes them | Owner (Trash 30 days) | RULE-016 |
-| Proposals | Pending ≤ 7 days; decided proposals kept 90 days for audit, then removed | Hourly/nightly jobs | RULE-024 |
+| Proposals | Pending ≤ 7 days; decided proposals kept 90 days for audit, then removed | Hourly/nightly jobs | RULE-024, CR-003 |
 | Documents (file + extracted text) | Until deleted by the owner; text follows the file | Owner (Trash 30 days) | RULE-064 |
 | Meeting audio | 30 days after transcription unless "keep audio" | Daily purge job | RULE-036 |
 | Transcripts, summaries, MoM | Like daily memory (365 days default) | Retention job | RULE-036, RULE-018 |
 | Daily reports | Like daily memory | Retention job | RULE-018 |
-| Notifications + deliveries | 90 days | Nightly job | — (operational) |
-| Activity log | 365 days | Nightly job | FR-067 (proposed value; see open question DQ-1) |
+| Notifications + deliveries | 90 days | Nightly job | CR-003 |
+| Activity log | 365 days | Nightly job | FR-067, CR-003 |
 | `ai_usage` | 24 months (counts only) | Nightly job | FR-052 |
 | Jobs, idempotency keys, rate buckets, login attempts | 30 days / 24 h / 1 h / 30 days | Nightly job | — |
 | Exports | 7 days | R2 lifecycle + job | RULE-063 |
@@ -623,14 +623,14 @@ Meeting participants' voices and names appear in **C** data; consent is recorded
 ## 8. Seed data
 
 - One `account`, one `app_user` (owner, created by a CLI seed script; no sign-up), default `owner_settings` (Asia/Riyadh,
-  21:00 report, 365-day retention, Telegram expert access **off**), default notification preferences (in-app on for all types).
+  21:00 report, 365-day retention, Telegram expert access **off** until the owner switches it on after reading the terms (RULE-043; owner decided experts are ON in v1)), default notification preferences (in-app on for all types).
 - The 8 built-in agents (FR-001) with English/Arabic names, aliases, role texts, version-1 instructions, protected safety
   baseline keys, and disclaimers for Legal, Finance and HR (RULE-058).
 
 ## 9. Open questions
 
-| # | Question | Proposed |
+| # | Question | Answer |
 |---|---|---|
-| DQ-1 | Activity log retention (not set in phase 03) | 365 days |
-| DQ-2 | Keep decided proposals for audit | 90 days |
-| DQ-3 | Notification history retention | 90 days |
+| DQ-1 | Activity log retention (not set in phase 03) | ✅ 365 days (CR-003, approved by the owner 2026-11-21) |
+| DQ-2 | Keep decided proposals for audit | ✅ 90 days (CR-003) |
+| DQ-3 | Notification history retention | ✅ 90 days (CR-003) |

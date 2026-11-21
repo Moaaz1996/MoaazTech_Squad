@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed — owner to confirm** |
+| Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
 | Deciders | The owner, solution-architect |
 | Related | FR-043, FR-045, FR-047, FR-048, NFR-002, NFR-019, RULE-002, RULE-042, RULE-043, RULE-045, EC-009, EC-054, EC-057 |
@@ -45,5 +45,8 @@ the terms (partly verified, see tech-options §4.12). Voice notes sent on Telegr
 - Telegram stores bot chats on its servers (not end-to-end encrypted): noted in the processor list and the privacy page.
 - Terms could change; the RULE-043 switch lets the owner turn experts off instantly.
 - Follow-ups:
+- **Owner decision (2026-11-21):** expert agents are **ON in v1**. The terms check is done (partly verified, see tech-options §4.12); the owner turns expert access on in settings after reading the terms, and RULE-043 keeps the switch to turn it off at once.
+- Phase 05 task: publish a privacy policy page (bot + app; Telegram requirement and PDPL transparency) and link it from the bot description.
+- Phase 05 task: guarantee no Telegram data is used to train or develop AI models (provider no-training settings per RULE-061; no training/fine-tuning features).
 - Phase 05: staging bot and production bot are separate (two tokens).
 - Phase 09: set webhook with `secret_token`, `allowed_updates=["message","callback_query"]`.

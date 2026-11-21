@@ -4285,7 +4285,7 @@ paths:
       x-rules: [RULE-033, RULE-034, RULE-012]
       x-rate-limit: 120/min per session
       x-idempotent: true
-      description: '`consentConfirmed` must be `true` (RULE-033); the timestamp is stored. Uploaded files: ≤ 3 h and ≤ 300 MB; types MP3, M4A, WAV, OGG, WEBM. For
+      description: '`consentConfirmed` must be `true` (RULE-033); the timestamp is stored. Uploaded files: ≤ 3 h and ≤ 300 MB (CR-003); types MP3, M4A, WAV, OGG, WEBM. For
         `uploaded`, the response includes one presigned PUT URL.'
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
