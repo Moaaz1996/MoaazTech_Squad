@@ -2,7 +2,7 @@
 
 > Based on the [BRD](BRD.md), [PRD](PRD.md), Idea Brief v0.4 and Market Research. This is a new product, so
 > "impact" means what changes for the owner and the outside parties, and what must be managed.
-> Levels: H = high, M = medium, L = low. **(P)** = proposed default.
+> Levels: H = high, M = medium, L = low. **(P)** = proposed default, **confirmed by the owner on 2026-11-21**.
 
 ## 1. Impact summary
 | Area | Impact | Level (H/M/L) | Notes / actions |

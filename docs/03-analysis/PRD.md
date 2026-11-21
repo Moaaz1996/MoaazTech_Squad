@@ -7,7 +7,7 @@
 > Related: [Idea Brief](../01-idea/idea-brief.md) · [Market Research](../02-research/market-research.md) ·
 > [BRD](BRD.md) (BR, RULE, EC) · [Use cases](use-cases.md) · [User stories](user-stories.md) ·
 > [Test cases](test-cases.md) · [Traceability](../traceability-matrix.md).
-> Requirements are technology-neutral. **(P)** = proposed default, owner to confirm (see BRD §6 and the PR).
+> Requirements are technology-neutral. **(P)** = proposed default, **confirmed by the owner on 2026-11-21** (see BRD §6).
 
 ## 1. Overview
 **Problem.** The owner switches between many tools, people and sources to get expert answers, keep knowledge, manage
@@ -248,8 +248,8 @@ minimisation), wrong regulated advice (disclaimers, citations, cross-check), tok
 ## 13. Open questions
 | # | Question | Status |
 |---|---|---|
-| PQ-1 | Confirm all (P) values (PR "Decisions needed") | Open |
-| PQ-2 | Should a backup AI connection be supported in v1 (RULE-052)? Proposed: yes, optional | Open |
-| PQ-3 | Should the owner be able to create scheduled tasks by asking an agent in chat (FR-028)? Proposed: yes, with confirmation card | Open |
-| PQ-4 | Is the NFR-011 cost target (≤ $10/month incl. WhatsApp) acceptable until phase 04 sets the cap? | Open |
+| PQ-1 | Confirm all (P) values (PR "Decisions needed") | ✅ All accepted (2026-11-21) |
+| PQ-2 | Should a backup AI connection be supported in v1 (RULE-052)? Proposed: yes, optional | ✅ Yes |
+| PQ-3 | Should the owner be able to create scheduled tasks by asking an agent in chat (FR-028)? Proposed: yes, with confirmation card | ✅ Yes |
+| PQ-4 | Is the NFR-011 cost target (≤ $10/month incl. WhatsApp) acceptable until phase 04 sets the cap? | ✅ Accepted |
 | PQ-5 | Is the owner's Microsoft 365 account allowed to install custom Teams apps? If not, Teams moves to v2 | Open (owner to check) |

@@ -1,7 +1,7 @@
 # Use Cases — MoaazTech Squad (v1)
 
 > Each use case lists the business rules it applies, with a one-line summary of the rule. The full rule text is in
-> [BRD §6](BRD.md#6-business-rules); edge cases are in [BRD §7](BRD.md#7-edge-cases). **(P)** = proposed default.
+> [BRD §6](BRD.md#6-business-rules); edge cases are in [BRD §7](BRD.md#7-edge-cases). **(P)** = proposed default, **confirmed by the owner on 2026-11-21**.
 
 ## 1. Actors
 | Actor | Type (primary/secondary/system) | Description |

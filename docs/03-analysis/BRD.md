@@ -6,8 +6,8 @@
 
 > **Sources:** Idea Brief v0.4 (`docs/01-idea/idea-brief.md`, the source of truth for scope), Market Research
 > (`docs/02-research/market-research.md`, incl. §16 owner decisions D1–D5) and CR-001.
-> **How to read this document:** values marked **(P)** are *proposed defaults*: a business choice the owner has not
-> made yet. They are listed in §12 and in the PR under "Decisions needed". Nothing here chooses a technology,
+> **How to read this document:** values marked **(P)** were *proposed defaults*. The owner **accepted all of them on
+> 2026-11-21** (see §12), so they are now confirmed business rules. Nothing here chooses a technology,
 > vendor, database or hosting (that is phase 04).
 
 ## 1. Purpose & background
@@ -101,7 +101,7 @@ Priority uses MoSCoW for v1. v2 items carry **Release: v2**.
 | BR-039 | Customers must be able to export and delete their data. **Release: v2** | PDPL rights | Must (v2) | Brief §9 |
 
 ## 6. Business rules
-Rules are precise and testable. **(P)** = proposed default, owner to confirm. "Agent" means an AI team member;
+Rules are precise and testable. **(P)** = proposed default, **confirmed by the owner on 2026-11-21**. "Agent" means an AI team member;
 "expert agent" means any agent except the Coordinator.
 
 ### 6.1 Mentions, routing and discussion
@@ -205,7 +205,7 @@ Rules are precise and testable. **(P)** = proposed default, owner to confirm. "A
 | RULE-055 | Agents answer in the language of the owner's message. For a message mixing Arabic and English, the answer uses the language with the most words in the message. The owner can set a fixed answer language that overrides this. Reports, scheduled reports and notifications use the owner's "report language" (default: UI language). | Language | Mostly Arabic with English terms → Arabic answer | — |
 | RULE-056 | The UI uses RTL layout for Arabic and LTR for English. Each paragraph is displayed in its own text direction; links, code, numbers and email addresses always display LTR. | Display | Arabic paragraph with "SAMA" and a URL renders correctly | — |
 | RULE-057 | Dates are Gregorian and times use the owner's time zone (default **Asia/Riyadh**); numbers use Western digits 0–9 in both languages **(P)**. | Display | 21/11/2026 21:00 | — |
-| RULE-058 | Every answer by the Legal & Compliance, Finance or HR agent must end with its disclaimer in the answer's language: Legal "This is information, not licensed legal advice."; Finance "This is information, not licensed financial advice."; HR "This is information, not licensed HR or legal advice." Arabic wording is to be confirmed by the owner **(P)**. This applies on every channel and to their scheduled reports. | Legal, Finance, HR | Finance answer on Telegram ends with disclaimer | — |
+| RULE-058 | Every answer by the Legal & Compliance, Finance or HR agent must end with its disclaimer in the answer's language: Legal "This is information, not licensed legal advice."; Finance "This is information, not licensed financial advice."; HR "This is information, not licensed HR or legal advice." Arabic: Legal «هذه المعلومات للاطلاع فقط وليست استشارة قانونية مرخّصة.»; Finance «هذه المعلومات للاطلاع فقط وليست استشارة مالية مرخّصة.»; HR «هذه المعلومات للاطلاع فقط وليست استشارة مرخّصة في الموارد البشرية أو القانون.» This applies on every channel and to their scheduled reports. | Legal, Finance, HR | Finance answer on Telegram ends with disclaimer | — |
 | RULE-059 | The Finance agent must not recommend buying, selling or holding a specific security (share, sukuk, bond, fund unit, etc.) for the owner. When asked, it declines that part, explains that such advice needs a CMA licence, and may give general educational information. | Finance | "Should I buy Aramco shares?" → declines + general info | — |
 | RULE-060 | When an answer states what a law or regulation requires, it must name the source (regulation and issuer) and its date, or clearly say the statement is unverified. | All agents (esp. Legal) | "PDPL Art. … (SDAIA, 2023 amendment)" | — |
 
@@ -346,10 +346,11 @@ abuse/fraud, offline/slow network, large data volumes.
 ## 12. Open questions
 | # | Question | Owner | Due | Answer |
 |---|---|---|---|---|
-| OQ-1 | Confirm all **(P)** values in §6 (list in the PR "Decisions needed") | Owner | Before merging phase 03 | |
-| OQ-2 | Arabic wording of the three disclaimers (RULE-058) | Owner | Before phase 05 | |
-| OQ-3 | Should the owner be able to pin threads so they never expire (RULE-018 exception)? Proposed yes | Owner | Before merging phase 03 | |
+| OQ-1 | Confirm all **(P)** values in §6 (list in the PR "Decisions needed") | Owner | Before merging phase 03 | ✅ All accepted (2026-11-21) |
+| OQ-2 | Arabic wording of the three disclaimers (RULE-058) | Owner | Before phase 05 | ✅ Owner asked for a proposal; wording added to RULE-058 |
+| OQ-3 | Should the owner be able to pin threads so they never expire (RULE-018 exception)? Proposed yes | Owner | Before merging phase 03 | ✅ Yes (accepted with defaults) |
 | OQ-4 | Which notification types should go to WhatsApp by default (daily report, reminders, both)? Proposed: both | Owner | Before phase 05 | |
-| OQ-5 | Should Hijri dates be shown alongside Gregorian (Research item 29, "Could")? Proposed: not in v1 | Owner | Before merging phase 03 | |
-| OQ-6 | Read-only calendar import for the Coordinator (Research item 30, "Could")? Proposed: not in v1 | Owner | Before merging phase 03 | |
+| OQ-5 | Should Hijri dates be shown alongside Gregorian (Research item 29, "Could")? Proposed: not in v1 | Owner | Before merging phase 03 | ✅ Not in v1 |
+| OQ-6 | Read-only calendar import for the Coordinator (Research item 30, "Could")? Proposed: not in v1 | Owner | Before merging phase 03 | ✅ Not in v1 |
 | OQ-7 | v2 price points and pack contents (Research §7.3 recommendations only) | Owner | Before v2 analysis | |
+| OQ-8 | Does the owner's employer allow recording meetings and uploading work documents to outside AI tools? | Owner | Before merging phase 03 | ✅ Sometimes. The owner decides case by case and is responsible for checking; the recording-consent notice and document privacy rules still apply |

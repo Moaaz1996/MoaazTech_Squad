@@ -2,7 +2,7 @@
 
 Mermaid flowcharts. Each `subgraph` is a swimlane (actor or system). Decision edges reference rule IDs from
 [BRD §6](BRD.md#6-business-rules). Diagrams show business steps only; no technology is implied.
-**(P)** = proposed default.
+**(P)** = proposed default, **confirmed by the owner on 2026-11-21**.
 
 | ID | Process | As-is | To-be |
 |---|---|---|---|
