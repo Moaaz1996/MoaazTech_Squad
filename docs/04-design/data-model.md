@@ -214,6 +214,7 @@ erDiagram
     text text_key "extracted text in R2"
     text status
     text rejection_reason
+    text no_text_reason "scanned_unreadable or model_cannot_read_images"
   }
   document_chunk {
     uuid id PK
@@ -545,6 +546,9 @@ expires_at)`, `realtime` channel authorisation policies.
 | RULE-030 future reminders; notice offsets | Domain check against `now()` (a DB check cannot use `now()` reliably); `check (advance_notices <@ array[15,60,1440])` |
 | RULE-031 re-send at most once | `resent bool`; re-send job only `where not resent` |
 | RULE-033 consent before recording | `meeting.consent_confirmed_at timestamptz not null` |
+| RULE-071 uploaded meeting audio ≤ 300 MB and ≤ 3 h (CR-003) | API-083 checks size (`file.sizeBytes ≤ 314572800`); the split job re-checks duration and sets `meeting.status = failed` with `MEETING_LIMIT_REACHED` if over 3 h (EC-061) |
+| RULE-073 image text only with a vision-capable model (CR-003) | `document.no_text_reason = model_cannot_read_images` when the chat model cannot read images; retrieval excludes `no_text` documents, so agents cannot claim to have read them (EC-062) |
+| RULE-072 retention (CR-003) | Nightly job deletes `activity_log` older than 365 days, decided `proposal` rows 90 days after `decided_at` (the foreign key points from `proposal.resulting_kb_item_id` to `kb_item`, so deleting the proposal leaves the KB item unchanged, EC-063), and `notification` + `notification_delivery` 90 days after creation |
 | RULE-034 ≤ 3 h | `check (duration_seconds <= 10800)`; `meeting_chunk check (seq between 0 and 35)`, `unique (meeting_id, seq)` |
 | RULE-036 audio deletion | `audio_delete_after = transcribed_at + 30 days` unless `keep_audio`; daily purge job deletes chunk objects and sets keys null |
 | RULE-037 task defaults | `priority default 'medium'`, `status default 'todo'`, checks on allowed values; `overdue` computed at query time |
@@ -587,13 +591,13 @@ expires_at)`, `realtime` channel authorisation policies.
 | Threads, messages, citations | 365 days after last message (owner: 30–730); pinned kept | Nightly retention job; 7-day notice | RULE-018 |
 | Trashed threads/items | 30 days in Trash | Nightly purge job | RULE-008, RULE-064 |
 | KB items | Until the owner deletes them | Owner (Trash 30 days) | RULE-016 |
-| Proposals | Pending ≤ 7 days; decided proposals kept 90 days for audit, then removed | Hourly/nightly jobs | RULE-024, CR-003 |
+| Proposals | Pending ≤ 7 days; decided proposals kept 90 days for audit, then removed | Hourly/nightly jobs | RULE-024, RULE-072 (CR-003), EC-063: the KB item stays |
 | Documents (file + extracted text) | Until deleted by the owner; text follows the file | Owner (Trash 30 days) | RULE-064 |
 | Meeting audio | 30 days after transcription unless "keep audio" | Daily purge job | RULE-036 |
 | Transcripts, summaries, MoM | Like daily memory (365 days default) | Retention job | RULE-036, RULE-018 |
 | Daily reports | Like daily memory | Retention job | RULE-018 |
-| Notifications + deliveries | 90 days | Nightly job | CR-003 |
-| Activity log | 365 days | Nightly job | FR-067, CR-003 |
+| Notifications + deliveries | 90 days | Nightly job | RULE-072 (CR-003) |
+| Activity log | 365 days | Nightly job | FR-067, RULE-072 (CR-003) |
 | `ai_usage` | 24 months (counts only) | Nightly job | FR-052 |
 | Jobs, idempotency keys, rate buckets, login attempts | 30 days / 24 h / 1 h / 30 days | Nightly job | — |
 | Exports | 7 days | R2 lifecycle + job | RULE-063 |
@@ -631,6 +635,6 @@ Meeting participants' voices and names appear in **C** data; consent is recorded
 
 | # | Question | Answer |
 |---|---|---|
-| DQ-1 | Activity log retention (not set in phase 03) | ✅ 365 days (CR-003, approved by the owner 2026-11-21) |
-| DQ-2 | Keep decided proposals for audit | ✅ 90 days (CR-003) |
-| DQ-3 | Notification history retention | ✅ 90 days (CR-003) |
+| DQ-1 | Activity log retention (not set in phase 03) | ✅ 365 days (RULE-072, CR-003, merged) |
+| DQ-2 | Keep decided proposals for audit | ✅ 90 days (RULE-072, CR-003) |
+| DQ-3 | Notification history retention | ✅ 90 days (RULE-072, CR-003) |

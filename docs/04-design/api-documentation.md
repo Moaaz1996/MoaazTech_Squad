@@ -2,7 +2,7 @@
 
 | Version | Date | Author | Status |
 |---|---|---|---|
-| 0.2 | 2026-11-21 | solution-architect | Accepted options (owner, 2026-11-21) |
+| 0.2 | 2026-11-21 | solution-architect | Accepted options (owner, 2026-11-21); CR-003 values included |
 
 The machine-readable contract is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, 109 operations, lints clean with Redocly).
 This document explains the conventions and gives one section per endpoint for humans. Each endpoint has a stable
@@ -71,14 +71,14 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 422 | `BUILTIN_AGENT_NOT_DELETABLE` | Built-in agents can only be disabled | RULE-067 |
 | 422 | `COORDINATOR_CANNOT_BE_DISABLED` | The Coordinator is always enabled | RULE-067 |
 | 422 | `INSTRUCTIONS_TOO_LONG` | Instructions over 8,000 characters | RULE-047 |
-| 422 | `FILE_TOO_LARGE` | File over 25 MB (documents) or 300 MB (meeting audio) | RULE-011, CR-003 |
+| 422 | `FILE_TOO_LARGE` | File over 25 MB (documents) or 300 MB (meeting audio) | RULE-011, RULE-071 |
 | 422 | `TOO_MANY_FILES` | More than 10 files on one message | RULE-011 |
 | 422 | `FILE_TYPE_NOT_ALLOWED` | File type not on the allowed list | RULE-011 |
 | 422 | `TASK_LIMIT_REACHED` | More than 20 active scheduled tasks | RULE-026 |
 | 422 | `SCHEDULE_INVALID` | Schedule fields inconsistent (e.g. weekly without weekdays, day > 28) | RULE-026 |
 | 422 | `REMINDER_IN_PAST` | Reminder time is in the past | RULE-030 |
 | 422 | `CONSENT_REQUIRED` | Participant consent not confirmed | RULE-033 |
-| 422 | `MEETING_LIMIT_REACHED` | 3-hour recording limit reached | RULE-034 |
+| 422 | `MEETING_LIMIT_REACHED` | 3-hour limit reached (recording) or uploaded audio longer than 3 hours | RULE-034, RULE-071 |
 | 422 | `VOICE_TOO_LONG` | Voice message over 5 minutes | RULE-010 |
 | 422 | `SPEECH_NOT_RECOGNISED` | No speech recognised; nothing sent | RULE-010 |
 | 422 | `AI_KEY_REJECTED` | Provider rejected the key during the test; nothing saved | RULE-051 |
@@ -111,6 +111,7 @@ Codes delivered inside system messages, notifications or the notification centre
 | `TELEGRAM_EXPERTS_OFF` | Expert mention on Telegram while expert access is off: redirect to web | RULE-043, EC-054 |
 | `LINK_CODE_INVALID` | Telegram link code expired or already used | RULE-042, EC-057 |
 | `PURGE_NOTICE` | Threads will be purged in 7 days (retention) | RULE-018 |
+| `IMAGE_TEXT_NOT_EXTRACTED` | Image stored but no text extracted because the connected model cannot read images | RULE-073, EC-062 |
 
 ## 3. Endpoints
 
@@ -554,12 +555,13 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 |---|---|
 | Stories | US-057 |
 | Requirements | FR-067 |
-| Rules | — |
+| Rules | RULE-072 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (safe read) |
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
+**Validation & business rules:** Entries are permanently deleted 365 days after they are recorded (RULE-072, CR-003).  
 **Responses:** `200` Page of entries. **Errors:** `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -963,7 +965,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 |---|---|
 | Stories | US-019, US-046 |
 | Requirements | FR-014, FR-016, FR-049 |
-| Rules | RULE-011, RULE-012 |
+| Rules | RULE-011, RULE-012, RULE-073 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (`Idempotency-Key`) |
 | Rate limit | 30/min per session |
@@ -980,13 +982,13 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 |---|---|
 | Stories | US-019, US-046 |
 | Requirements | FR-014, FR-049 |
-| Rules | RULE-011 |
+| Rules | RULE-011, RULE-073 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | No |
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
-**Validation & business rules:** Server re-checks size, type (magic bytes) and SHA-256. Corrupt or password-protected files → status `rejected` with reason (EC-021). No extractable text → status `no_text` and the owner is told before use (EC-022).  
+**Validation & business rules:** Server re-checks size, type (magic bytes) and SHA-256. Corrupt or password-protected files → status `rejected` with reason (EC-021). No extractable text → status `no_text` and the owner is told before use (EC-022). PNG/JPG text is extracted only if the connected chat model can read images; otherwise the image is stored with status `no_text` and `noTextReason = MODEL_CANNOT_READ_IMAGES`, and agents never claim to have read it (RULE-073, EC-062, CR-003).  
 **Responses:** `202` Processing. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 CONFLICT`.  
 **Side effects:** Enqueues `document_extract` job.  
 **Sequence diagram:** [api-sequence-diagrams.md#document-upload-kb-indexing](api-sequence-diagrams.md#document-upload-kb-indexing)
@@ -1139,12 +1141,13 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 |---|---|
 | Stories | US-027, US-048 |
 | Requirements | FR-026, FR-051 |
-| Rules | RULE-024 |
+| Rules | RULE-024, RULE-072 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (safe read) |
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
+**Validation & business rules:** Decided proposals are deleted 90 days after the decision; KB items created from them stay (RULE-072, EC-063, CR-003).  
 **Responses:** `200` Page of proposals. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -1556,13 +1559,13 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 |---|---|
 | Stories | US-035, US-038 |
 | Requirements | FR-035, FR-039 |
-| Rules | RULE-033, RULE-034, RULE-012 |
+| Rules | RULE-033, RULE-034, RULE-071, RULE-012 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (`Idempotency-Key`) |
 | Rate limit | 120/min per session |
 
 **Request:** JSON `CreateMeetingRequest`: `title`, `source`*, `consentConfirmed`*, `languageHint`, `file` (`*` = required).  
-**Validation & business rules:** `consentConfirmed` must be `true` (RULE-033); the timestamp is stored. Uploaded files: ≤ 3 h and ≤ 300 MB (CR-003); types MP3, M4A, WAV, OGG, WEBM. For `uploaded`, the response includes one presigned PUT URL.  
+**Validation & business rules:** `consentConfirmed` must be `true` (RULE-033); the timestamp is stored. Uploaded files: ≤ 300 MB and ≤ 3 h (RULE-071, CR-003): the size is checked here (`422 FILE_TOO_LARGE`), and the browser reads the duration from the file metadata before upload (`422 MEETING_LIMIT_REACHED`). The server re-checks the duration when it splits the file; a file over 3 h is refused with the same code and the message names the exceeded limit (EC-061); types MP3, M4A, WAV, OGG, WEBM. For `uploaded`, the response includes one presigned PUT URL.  
 **Responses:** `201` Meeting created. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `422 CONSENT_REQUIRED`, `422 FILE_TOO_LARGE`, `422 FILE_TYPE_NOT_ALLOWED`, `409 NO_SPEECH_CONNECTION`, `428 TRANSFER_NOTICE_REQUIRED`, `409 IDEMPOTENCY_KEY_REUSED`.  
 **Side effects:** Creates `meeting` with `consent_confirmed_at`.  
 **Sequence diagram:** [api-sequence-diagrams.md#meeting-recording](api-sequence-diagrams.md#meeting-recording)
@@ -1737,12 +1740,13 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 |---|---|
 | Stories | US-039, US-045, US-040 |
 | Requirements | FR-041, FR-047, FR-042 |
-| Rules | RULE-038, RULE-044, RULE-046 |
+| Rules | RULE-038, RULE-044, RULE-046, RULE-072 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (safe read) |
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
+**Validation & business rules:** Notifications and their delivery attempts are deleted 90 days after creation (RULE-072, CR-003).  
 **Responses:** `200` Page of notifications. **Errors:** `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 

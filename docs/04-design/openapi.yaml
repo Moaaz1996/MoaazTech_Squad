@@ -2323,7 +2323,7 @@ paths:
       x-id: API-046
       x-stories: [US-019, US-046]
       x-requirements: [FR-014, FR-016, FR-049]
-      x-rules: [RULE-011, RULE-012]
+      x-rules: [RULE-011, RULE-012, RULE-073]
       x-rate-limit: 30/min per session
       x-idempotent: true
       description: 'Types: PDF, DOCX, XLSX, PPTX, TXT, MD, CSV, PNG, JPG; ≤ 25 MB (RULE-011). Same `sha256` already stored → existing document returned, no upload
@@ -2396,11 +2396,12 @@ paths:
       x-id: API-047
       x-stories: [US-019, US-046]
       x-requirements: [FR-014, FR-049]
-      x-rules: [RULE-011]
+      x-rules: [RULE-011, RULE-073]
       x-rate-limit: 120/min per session
       x-idempotent: false
       description: Server re-checks size, type (magic bytes) and SHA-256. Corrupt or password-protected files → status `rejected` with reason (EC-021). No extractable
-        text → status `no_text` and the owner is told before use (EC-022).
+        text → status `no_text` and the owner is told before use (EC-022). PNG/JPG text is extracted only if the connected chat model can read images; otherwise the
+        image is stored with status `no_text` and `noTextReason = MODEL_CANNOT_READ_IMAGES`, and agents never claim to have read it (RULE-073, EC-062, CR-003).
       parameters:
       - name: documentId
         in: path
@@ -2916,9 +2917,10 @@ paths:
       x-id: API-057
       x-stories: [US-027, US-048]
       x-requirements: [FR-026, FR-051]
-      x-rules: [RULE-024]
+      x-rules: [RULE-024, RULE-072]
       x-rate-limit: 120/min per session
       x-idempotent: false
+      description: Decided proposals are deleted 90 days after the decision; KB items created from them stay (RULE-072, EC-063, CR-003).
       parameters:
       - name: status
         in: query
@@ -4282,11 +4284,13 @@ paths:
       x-id: API-083
       x-stories: [US-035, US-038]
       x-requirements: [FR-035, FR-039]
-      x-rules: [RULE-033, RULE-034, RULE-012]
+      x-rules: [RULE-033, RULE-034, RULE-071, RULE-012]
       x-rate-limit: 120/min per session
       x-idempotent: true
-      description: '`consentConfirmed` must be `true` (RULE-033); the timestamp is stored. Uploaded files: ≤ 3 h and ≤ 300 MB (CR-003); types MP3, M4A, WAV, OGG, WEBM. For
-        `uploaded`, the response includes one presigned PUT URL.'
+      description: '`consentConfirmed` must be `true` (RULE-033); the timestamp is stored. Uploaded files: ≤ 300 MB and ≤ 3 h (RULE-071, CR-003): the size is checked
+        here (`422 FILE_TOO_LARGE`), and the browser reads the duration from the file metadata before upload (`422 MEETING_LIMIT_REACHED`). The server re-checks the
+        duration when it splits the file; a file over 3 h is refused with the same code and the message names the exceeded limit (EC-061); types MP3, M4A, WAV, OGG,
+        WEBM. For `uploaded`, the response includes one presigned PUT URL.'
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
       requestBody:
@@ -4923,9 +4927,10 @@ paths:
       x-id: API-094
       x-stories: [US-039, US-045, US-040]
       x-requirements: [FR-041, FR-047, FR-042]
-      x-rules: [RULE-038, RULE-044, RULE-046]
+      x-rules: [RULE-038, RULE-044, RULE-046, RULE-072]
       x-rate-limit: 120/min per session
       x-idempotent: false
+      description: Notifications and their delivery attempts are deleted 90 days after creation (RULE-072, CR-003).
       parameters:
       - name: unread
         in: query
@@ -5388,8 +5393,10 @@ paths:
       x-id: API-105
       x-stories: [US-057]
       x-requirements: [FR-067]
+      x-rules: [RULE-072]
       x-rate-limit: 120/min per session
       x-idempotent: false
+      description: Entries are permanently deleted 365 days after they are recorded (RULE-072, CR-003).
       parameters:
       - {$ref: '#/components/parameters/Cursor'}
       - {$ref: '#/components/parameters/Limit'}
@@ -6335,6 +6342,10 @@ components:
         rejectionReason:
           type: [string, 'null']
           enum: [FILE_TYPE_NOT_ALLOWED, FILE_TOO_LARGE, FILE_UNREADABLE, FILE_PASSWORD_PROTECTED, null]
+        noTextReason:
+          type: [string, 'null']
+          enum: [SCANNED_UNREADABLE, MODEL_CANNOT_READ_IMAGES, null]
+          description: Set when status = no_text (RULE-073)
         pageCount:
           type: [integer, 'null']
         createdAt: {type: string, format: date-time}

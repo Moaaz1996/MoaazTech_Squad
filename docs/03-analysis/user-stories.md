@@ -483,7 +483,7 @@ Scenario: Microphone blocked (EC-026)
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | M | FR-014, FR-015, RULE-011, RULE-016, EC-020, EC-021, EC-022, EC-023, UC-007 |
+| Must | M | FR-014, FR-015, RULE-011, RULE-016, RULE-073, EC-020, EC-021, EC-022, EC-023, EC-062, UC-007 |
 
 ```gherkin
 Scenario: Agent uses the document
@@ -505,6 +505,17 @@ Scenario: No extractable text (EC-022)
 Scenario: Duplicate upload (EC-023)
   When I upload the same file again
   Then the existing copy is reused and not stored twice
+
+Scenario: Image text with an image-capable model (RULE-073)
+  Given my connected AI model can read images
+  When I upload a JPG photo of a contract page
+  Then its text is extracted and agents can use it
+
+Scenario: Image without an image-capable model (RULE-073, EC-062)
+  Given my connected AI model cannot read images
+  When I upload a PNG screenshot
+  Then the image is stored and marked "no text extracted"
+  And I am told my connected model can't read images
 
 Scenario: Add to Knowledge Base (RULE-016)
   When I choose "Add to Knowledge Base" with scope Finance
@@ -683,7 +694,7 @@ Scenario: On demand
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | M | FR-026, FR-048, RULE-016, RULE-024, RULE-025, EC-034, EC-045, UC-010 |
+| Must | M | FR-026, FR-048, RULE-016, RULE-024, RULE-025, RULE-072, EC-034, EC-045, EC-063, UC-010 |
 
 ```gherkin
 Scenario: Accept after edit (RULE-025)
@@ -706,6 +717,11 @@ Scenario: Decided twice (EC-045)
   Given I accepted proposal 2 on the web
   When I send "reject 2" on Telegram
   Then I am told it was already accepted
+
+Scenario: Decided proposals are cleaned up (RULE-072, EC-063)
+  Given I accepted proposal 2 exactly 90 days ago
+  Then the proposal record is deleted
+  And the KB item created from it is still in the Knowledge Base
 ```
 
 ## Epic E-08 — Scheduled tracking
@@ -952,7 +968,7 @@ Scenario: Draft until saved
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Should | S | FR-039, RULE-033, RULE-034, UC-015 |
+| Should | S | FR-039, RULE-033, RULE-034, RULE-071, EC-061, UC-015 |
 
 ```gherkin
 Scenario: Upload with consent
@@ -963,6 +979,10 @@ Scenario: Upload with consent
 Scenario: Over 3 hours
   When I upload a 3.5-hour audio file
   Then it is refused with the 3-hour limit
+
+Scenario: Over 300 MB (RULE-071, EC-061)
+  When I upload a 2-hour audio file of 320 MB
+  Then it is refused with the 300 MB limit
 ```
 
 ## Epic E-10 — Notifications & channels
@@ -972,7 +992,7 @@ Scenario: Over 3 hours
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | S | FR-040, FR-041, RULE-038, EC-060, UC-020 |
+| Must | S | FR-040, FR-041, RULE-038, RULE-072, EC-060, UC-020 |
 
 ```gherkin
 Scenario: Per-type preferences (RULE-038)
@@ -985,6 +1005,11 @@ Scenario: In-app always on
 
 Scenario: Notification centre
   Then all notifications appear in the notification centre with read/unread status and any delivery failures
+
+Scenario: Notification history kept 90 days (RULE-072)
+  Given a notification was created 90 days ago
+  Then it no longer appears in the notification centre
+  And the reminder or task it was about is unchanged
 ```
 
 ### US-040 — Receive email notifications
@@ -1372,13 +1397,18 @@ Scenario: Pending jobs cancelled (EC-036)
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Should | S | FR-067, UC-001 |
+| Should | S | FR-067, RULE-072, UC-001 |
 
 ```gherkin
 Scenario: Activity logged
   When I sign in, change my API key and link Telegram
   Then the activity log shows the three events with times
   And the log contains no message content
+
+Scenario: Log kept 365 days (RULE-072)
+  Given a sign-in was logged 365 days ago
+  Then that entry is permanently deleted
+  And entries from 364 days ago are still shown
 ```
 
 ---

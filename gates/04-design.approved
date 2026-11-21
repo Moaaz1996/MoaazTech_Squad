@@ -31,4 +31,4 @@ deliverables:
   - docs/traceability-matrix.md
 prepared_by: solution-architect
 pull_request: (see PR "Phase 04 — Technical design")
-conditions: owner accepted all phase 04 recommendations on 2026-11-21; CR-003 (phase 03 values used by this design) to be merged before or with this PR
+conditions: owner accepted all phase 04 recommendations on 2026-11-21; uses CR-003 values (RULE-071..RULE-073), merged to main in cfb3d4e

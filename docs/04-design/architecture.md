@@ -133,7 +133,7 @@ flowchart TB
 | `chat` (ConversationService) | Threads, mention parsing, routing, confirmation, turns, discuss rounds, streaming, stop, queue, summaries, auto-titles | `thread`, `message`, `chat_turn`, `message_citation` | API-034..044 |
 | `retrieval` | KB/document search (FTS + trigram + optional vectors), context budget | `kb_item`, `document_chunk` | (internal) |
 | `web` | `web_search` tool, query guard (RULE-013), untrusted wrapping, citations | `message_citation` | (internal) |
-| `documents` | Upload slots, checks, extraction (PDF, DOCX, XLSX, PPTX, TXT/MD/CSV; images only when a vision-capable model is connected, else "no text" (CR-003)), dedupe | `document`, `document_chunk` | API-046..050 |
+| `documents` | Upload slots, checks, extraction (PDF, DOCX, XLSX, PPTX, TXT/MD/CSV; images only when a vision-capable model is connected, else "no text" (RULE-073, CR-003)), dedupe | `document`, `document_chunk` | API-046..050 |
 | `kb` | KB CRUD, duplicate/conflict checks, proposals, decisions, expiry | `kb_item`, `kb_item_agent`, `proposal` | API-051..059 |
 | `training` | Ratings, corrections → proposals | `answer_rating`, `proposal` | API-045, API-058 |
 | `reports` | Daily report build (0 AI calls on quiet days), proposals, delivery | `daily_report` | API-060..062 |
