@@ -24,8 +24,8 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-004, BR-019 | FR-011 | RULE-003, EC-006 | UC-004 | US-016 | | | | TC-049, TC-050 | Not run | | |
 | BR-004 | FR-012 | RULE-004, EC-008 | UC-005 | US-017 | | | | TC-051, TC-052, TC-053 | Not run | | |
 | BR-005 | FR-013 | RULE-010, EC-024, EC-025, EC-026 | UC-006 | US-018 | | | | TC-054, TC-055, TC-056, TC-057 | Not run | | |
-| BR-005 | FR-014 | RULE-011, RULE-016, EC-020, EC-021, EC-022, EC-023 | UC-007 | US-019 | | | | TC-058, TC-059, TC-060, TC-061, TC-062, TC-063 | Not run | | |
-| BR-005, BR-007 | FR-015 | RULE-011, RULE-016, RULE-017, EC-020, EC-021, EC-022, EC-023 | UC-007 | US-019 | | | | TC-058, TC-059, TC-060, TC-061, TC-062, TC-063 | Not run | | |
+| BR-005 | FR-014 | RULE-011, RULE-016, RULE-073, EC-020, EC-021, EC-022, EC-023, EC-062 | UC-007 | US-019 | | | | TC-058, TC-059, TC-060, TC-061, TC-062, TC-063, TC-186, TC-187 | Not run | | |
+| BR-005, BR-007 | FR-015 | RULE-011, RULE-016, RULE-017, RULE-073, EC-020, EC-021, EC-022, EC-023, EC-062 | UC-007 | US-019 | | | | TC-058, TC-059, TC-060, TC-061, TC-062, TC-063, TC-186, TC-187 | Not run | | |
 | BR-018 | FR-016 | RULE-012, RULE-061 | UC-002, UC-007 | US-005 | | | | TC-017, TC-018, TC-019 | Not run | | |
 | BR-006 | FR-017 | RULE-013, RULE-014, RULE-015, EC-018 | UC-008 | US-020 | | | | TC-064, TC-065, TC-066, TC-067 | Not run | | |
 | BR-018 | FR-018 | RULE-013, RULE-014, RULE-015, EC-018 | UC-008 | US-020 | | | | TC-064, TC-065, TC-066, TC-067 | Not run | | |
@@ -36,7 +36,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-007 | FR-023 | RULE-020, EC-031, EC-032 | UC-009 | US-025 | | | | TC-078, TC-079 | Not run | | |
 | BR-007 | FR-024 | RULE-016, RULE-017, RULE-019, RULE-064, EC-033 | UC-009 | US-022 | | | | TC-070, TC-071, TC-072, TC-073 | Not run | | |
 | BR-008 | FR-025 | RULE-021, RULE-022, RULE-023, RULE-053, EC-029, EC-030 | UC-010 | US-026 | | | | TC-080, TC-081, TC-082, TC-083, TC-084, TC-085 | Not run | | |
-| BR-008 | FR-026 | RULE-016, RULE-024, RULE-025, EC-034, EC-045 | UC-010 | US-027 | | | | TC-086, TC-087, TC-088, TC-089, TC-090 | Not run | | |
+| BR-008 | FR-026 | RULE-016, RULE-024, RULE-025, RULE-072, EC-034, EC-045, EC-063 | UC-010 | US-027 | | | | TC-086, TC-087, TC-088, TC-089, TC-090, TC-189, TC-190 | Not run | | |
 | BR-008 | FR-027 | RULE-021, RULE-022, RULE-023, RULE-053, RULE-055, EC-029, EC-030 | UC-010 | US-026 | | | | TC-080, TC-081, TC-082, TC-083, TC-084, TC-085 | Not run | | |
 | BR-009 | FR-028 | RULE-026, RULE-032 | UC-011 | US-028 | | | | TC-091, TC-092, TC-093, TC-094 | Not run | | |
 | BR-009 | FR-029 | RULE-014, RULE-029, RULE-058, EC-048 | UC-012 | US-029 | | | | TC-095, TC-096, TC-097 | Not run | | |
@@ -49,16 +49,16 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-011 | FR-036 | RULE-055, EC-041 | UC-015 | US-036 | | | | TC-119, TC-120 | Not run | | |
 | BR-011 | FR-037 | RULE-035, RULE-037, EC-041 | UC-015 | US-037 | | | | TC-120, TC-121, TC-122 | Not run | | |
 | BR-011, BR-018 | FR-038 | RULE-033, RULE-034, RULE-036, EC-039, EC-040 | UC-015 | US-035 | | | | TC-114, TC-115, TC-116, TC-117, TC-118 | Not run | | |
-| BR-011 | FR-039 | RULE-033, RULE-034 | UC-015 | US-038 | | | | TC-123, TC-124 | Not run | | |
-| BR-012 | FR-040 | RULE-038, EC-060 | UC-020 | US-039 | | | | TC-125, TC-126, TC-127 | Not run | | |
-| BR-012 | FR-041 | RULE-038, RULE-044, EC-060 | UC-020 | US-039 | | | | TC-125, TC-126, TC-127 | Not run | | |
+| BR-011 | FR-039 | RULE-033, RULE-034, RULE-071, EC-061 | UC-015 | US-038 | | | | TC-123, TC-124, TC-184, TC-185 | Not run | | |
+| BR-012 | FR-040 | RULE-038, RULE-072, EC-060 | UC-020 | US-039 | | | | TC-125, TC-126, TC-127, TC-191 | Not run | | |
+| BR-012 | FR-041 | RULE-038, RULE-044, RULE-072, EC-060 | UC-020 | US-039 | | | | TC-125, TC-126, TC-127, TC-191 | Not run | | |
 | BR-012 | FR-042 | RULE-046, EC-055 | UC-020 | US-040 | | | | TC-128, TC-129 | Not run | | |
 | BR-013 | FR-043 | RULE-042, EC-009, EC-057 | UC-016 | US-041 | | | | TC-130, TC-131, TC-132, TC-133 | Not run | | |
 | BR-035, BR-040 | FR-044 (v2) | RULE-039, RULE-040, RULE-041 | UC-017 | US-042 | | | | TC-134, TC-135, TC-136, TC-137, TC-138, TC-139 (deferred) | Deferred (v2) | | |
 | BR-013 | FR-045 | RULE-002, RULE-043, EC-054 | UC-018 | US-043 | | | | TC-140, TC-141, TC-142, TC-182, TC-183 | Not run | | |
 | BR-035, BR-040 | FR-046 (v2) | RULE-043 | UC-018 | US-044 | | | | TC-143, TC-144 (deferred) | Deferred (v2) | | |
 | BR-012 | FR-047 | RULE-044, RULE-045, EC-013, EC-044 | UC-018 | US-045 | | | | TC-145, TC-146 | Not run | | |
-| BR-010, BR-013 | FR-048 | RULE-002, RULE-016, RULE-024, RULE-025, RULE-032, RULE-043, EC-034, EC-045, EC-054 | UC-010, UC-018 | US-027, US-043 | | | | TC-086, TC-087, TC-088, TC-089, TC-090, TC-140, TC-141, TC-142, TC-182, TC-183 | Not run | | |
+| BR-010, BR-013 | FR-048 | RULE-002, RULE-016, RULE-024, RULE-025, RULE-032, RULE-043, RULE-072, EC-034, EC-045, EC-054, EC-063 | UC-010, UC-018 | US-027, US-043 | | | | TC-086, TC-087, TC-088, TC-089, TC-090, TC-140, TC-141, TC-142, TC-182, TC-183, TC-189, TC-190 | Not run | | |
 | BR-014 | FR-049 | RULE-016, RULE-017, RULE-020 | UC-009, UC-019 | US-046 | | | | TC-147, TC-148 | Not run | | |
 | BR-014 | FR-050 | RULE-047, RULE-058, EC-043 | UC-019 | US-047 | | | | TC-149, TC-150, TC-151 | Not run | | |
 | BR-014 | FR-051 | RULE-048 | UC-019 | US-048 | | | | TC-152, TC-153, TC-154 | Not run | | |
@@ -77,7 +77,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-018 | FR-064 | RULE-063 | UC-021 | US-055 | | | | TC-169, TC-170 | Not run | | |
 | BR-018 | FR-065 | RULE-062, EC-036 | UC-021 | US-056 | | | | TC-171, TC-172, TC-173 | Not run | | |
 | BR-018 | FR-066 | RULE-012, RULE-061 | UC-002, UC-007 | US-005 | | | | TC-017, TC-018, TC-019 | Not run | | |
-| BR-018, BR-020 | FR-067 |  | UC-001 | US-057 | | | | TC-174 | Not run | | |
+| BR-018, BR-020 | FR-067 | RULE-072 | UC-001 | US-057 | | | | TC-174, TC-188 | Not run | | |
 | BR-021 | FR-068 | RULE-007, RULE-009, EC-007, EC-052, EC-053 | UC-004 | US-013 | | | | TC-037, TC-038, TC-039, TC-040, TC-181 | Not run | | |
 | BR-030 | FR-080 (v2) | — | — | US-090 | | | | — | — | | |
 | BR-030, BR-031 | FR-081 (v2) | — | — | US-091 | | | | — | — | | |
@@ -129,12 +129,12 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-008 | Threads | FR-005, FR-006 | TC-033, TC-035 | Not run |
 | RULE-009 | Text input | FR-007 | TC-038, TC-039 | Not run |
 | RULE-010 | Voice input | FR-013 | TC-054, TC-055, TC-056, TC-057 | Not run |
-| RULE-011 | Document upload | FR-014 | TC-059, TC-060, TC-061, TC-062 | Not run |
+| RULE-011 | Document upload | FR-014 | TC-059, TC-060, TC-061, TC-062, TC-187 | Not run |
 | RULE-012 | Privacy | FR-016 | TC-017, TC-018 | Not run |
 | RULE-013 | Web lookups, privacy | FR-018 | TC-067 | Not run |
 | RULE-014 | Web lookups | FR-017, FR-029 | TC-064, TC-065 | Not run |
 | RULE-015 | Web lookups, cost | FR-017 | TC-066 | Not run |
-| RULE-016 | KB | FR-015, FR-020, FR-026, FR-049 | TC-063, TC-071 | Not run |
+| RULE-016 | KB | FR-015, FR-020, FR-026, FR-049 | TC-063, TC-071, TC-190 | Not run |
 | RULE-017 | KB | FR-015, FR-020, FR-021, FR-049 | TC-063, TC-070, TC-147 | Not run |
 | RULE-018 | Daily memory | FR-022 | TC-076, TC-077 | Not run |
 | RULE-019 | KB | FR-020, FR-024 | TC-072 | Not run |
@@ -152,7 +152,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-031 | Reminders | FR-033 | TC-108 | Not run |
 | RULE-032 | Reminders, tasks | FR-033, FR-034, FR-048 | TC-092, TC-106, TC-182 | Not run |
 | RULE-033 | Meetings | FR-035, FR-039 | TC-114, TC-115, TC-123 | Not run |
-| RULE-034 | Meetings | FR-035 | TC-116, TC-117, TC-124 | Not run |
+| RULE-034 | Meetings | FR-035, FR-039 | TC-116, TC-117, TC-124, TC-185 | Not run |
 | RULE-035 | Meetings | FR-037 | TC-121, TC-122 | Not run |
 | RULE-036 | Meetings, privacy | FR-038 | TC-118 | Not run |
 | RULE-037 | Tasks | FR-034 | TC-111, TC-112 | Not run |
@@ -189,6 +189,9 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-068 | Agent configuration | FR-003 | TC-028, TC-029 | Not run |
 | RULE-069 | Security | FR-019 | TC-068, TC-069, TC-178 | Not run |
 | RULE-070 | Cost | FR-021 | TC-075, TC-179 | Not run |
+| RULE-071 | Meetings | FR-039 | TC-184, TC-185 | Not run |
+| RULE-072 | Privacy, security | FR-026, FR-041, FR-067 | TC-189, TC-190, TC-191, TC-188 | Not run |
+| RULE-073 | Document upload | FR-014 | TC-186, TC-187 | Not run |
 | EC-001 | One message mixes Arabic and English (e.g. Arabic sentence with English terms) | FR-057, FR-058 | TC-157, TC-159 | Not run |
 | EC-002 | Message mentions an agent that does not exist ("@Lawyer") | FR-009 | TC-044 | Not run |
 | EC-003 | Message mentions a disabled agent | FR-009 | TC-045 | Not run |
@@ -249,6 +252,9 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-058 | A disabled agent has active scheduled tasks | FR-003 | TC-028 | Not run |
 | EC-059 | Owner asks about a regulation and no verifiable source is available | FR-060, FR-062 | TC-166 | Not run |
 | EC-060 | Reminder is due and the owner turned off all external channels (or all fail) | FR-033, FR-040, FR-041 | TC-110 | Not run |
+| EC-061 | Meeting audio file is shorter than 3 hours but larger than 300 MB (or under 300 MB but longer than 3 hours) | FR-039 | TC-185 | Not run |
+| EC-062 | PNG/JPG image uploaded while the connected AI model cannot read images | FR-014, FR-015 | TC-187 | Not run |
+| EC-063 | A decided KB proposal reaches 90 days after its decision, while the KB item created from it still exists | FR-026, FR-048 | TC-190 | Not run |
 
 ## 3. Phase 03 coverage check
 
@@ -257,8 +263,8 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | Every v1 FR has ≥ 1 US | 66 / 66 |
 | Every US has ≥ 1 FR | 60 / 60 |
 | Every v1 US has ≥ 1 TC | 55 / 55 |
-| Every v1 RULE has ≥ 1 v1 TC | 67 / 67 |
-| Every v1 EC has ≥ 1 v1 TC | 57 / 57 |
+| Every v1 RULE has ≥ 1 v1 TC | 70 / 70 |
+| Every v1 EC has ≥ 1 v1 TC | 60 / 60 |
 | No v1 story or v1 test points to a v2 item | OK |
 | v2 items | 17 FRs (FR-044, FR-046, FR-080..FR-094), 3 RULEs (RULE-039, RULE-040, RULE-041), 3 ECs (EC-010, EC-011, EC-012), 5 stories (US-042, US-044, US-090, US-091, US-092), 8 deferred TCs. Re-checked in the v2 analysis |
 
@@ -267,5 +273,5 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 |---|---|---|---|
 | Functional requirements with ≥1 passing TC | 66 | | |
 | User stories with ≥1 passing TC | 55 | | |
-| Business rules with ≥1 passing TC | 67 | | |
-| Edge cases with ≥1 passing TC | 57 | | |
+| Business rules with ≥1 passing TC | 70 | | |
+| Edge cases with ≥1 passing TC | 60 | | |
