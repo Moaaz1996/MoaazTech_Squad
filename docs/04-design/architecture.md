@@ -150,7 +150,7 @@ flowchart TB
 
 | Env | Purpose | URL | Data | Deploy trigger |
 |---|---|---|---|---|
-| dev | Local development and tests | `localhost:3000` + local Supabase stack (Supabase CLI, Docker) + local S3 emulator (MinIO) | Seed data only (8 agents, fake owner) | — |
+| dev | Local development and tests | `localhost:3000`; database tests run on PGlite (in-process Postgres 17) with a test-only Supabase shim, and the Supabase CLI stack (Docker) is optional locally and used in a later CI job for `pg_cron`, Realtime and Auth (CR-004); local S3 emulator (MinIO) | Seed data only (8 agents, fake owner) | — |
 | staging | Owner UAT (phase 08), integration with real providers | Vercel preview/staging domain (e.g. `msq-staging.vercel.app`, set in phase 09) | Separate Supabase free project, separate R2 bucket, **separate Telegram bot**, owner's test AI key; synthetic data only, no confidential documents | Merge to `main` (preview per PR) |
 | production | Live owner use | Owner domain (TQ-4) or `msq.vercel.app` | Real data | Owner-only manual workflow, version typed twice, refuses unless gates 01–08 are on `main` (CLAUDE.md §2.8) |
 

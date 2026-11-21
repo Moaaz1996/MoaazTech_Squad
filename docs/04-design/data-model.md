@@ -3,6 +3,7 @@
 | Version | Date | Author | Status |
 |---|---|---|---|
 | 0.2 | 2026-11-21 | solution-architect | Accepted options (owner, 2026-11-21) |
+| 0.3 | 2026-11-21 | solution-architect | CR-004: ERD aligned with the slice 0 migration; later-slice features listed (§2.4) |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **Cloudflare R2** ([ADR-006](adr/ADR-006-file-storage.md));
@@ -48,7 +49,9 @@ erDiagram
   agent ||--o{ message : writes
   message ||--o{ message_citation : cites
   message ||--o| answer_rating : "rated by"
-  message }o--o{ document : attaches
+  message ||--o{ message_document : attaches
+  document ||--o{ message_document : "attached to"
+  thread |o--o{ kb_item : "source of (EC-035)"
   account ||--o{ document : has
   document ||--o{ document_chunk : "split into"
   account ||--o{ kb_item : has
@@ -78,6 +81,7 @@ erDiagram
     text time_zone
     time daily_report_time
     bool daily_report_enabled
+    text_array daily_report_channels
     int retention_days "30 to 730"
     bool telegram_expert_access
     uuid light_model_connection_id FK
@@ -101,7 +105,7 @@ erDiagram
     timestamptz tested_at
   }
   secret {
-    uuid id PK
+    uuid id PK "table secure.secret"
     uuid account_id FK
     bytea ciphertext
     bytea iv
@@ -141,6 +145,7 @@ erDiagram
   }
   agent_instruction_version {
     uuid id PK
+    uuid account_id FK
     uuid agent_id FK
     int version_no
     text text "max 8000 chars"
@@ -161,6 +166,7 @@ erDiagram
   }
   chat_turn {
     uuid id PK
+    uuid account_id FK
     uuid thread_id FK
     uuid owner_message_id FK
     uuid_array addressees
@@ -188,6 +194,7 @@ erDiagram
   }
   message_citation {
     uuid id PK
+    uuid account_id FK
     uuid message_id FK
     text kind "web kb document"
     text title
@@ -199,6 +206,7 @@ erDiagram
   }
   answer_rating {
     uuid message_id PK
+    uuid account_id FK
     text rating "good needs_correction"
     text correction
     uuid proposal_id FK
@@ -215,14 +223,17 @@ erDiagram
     text status
     text rejection_reason
     text no_text_reason "scanned_unreadable or model_cannot_read_images"
+    timestamptz trashed_at
+    timestamptz purge_at
   }
   document_chunk {
     uuid id PK
+    uuid account_id FK
     uuid document_id FK
     int chunk_no
     text content
     tsvector tsv
-    vector embedding "optional"
+    vector embedding "optional, later migration (knowledge slice)"
   }
   kb_item {
     uuid id PK
@@ -232,15 +243,24 @@ erDiagram
     text scope "shared agents"
     text source_type
     text source_ref
+    uuid source_thread_id FK "set null on thread delete (EC-035)"
     date valid_until
     text content_hash
     tsvector tsv
-    vector embedding "optional"
+    vector embedding "optional, later migration (knowledge slice)"
     timestamptz trashed_at
+    timestamptz purge_at
   }
   kb_item_agent {
     uuid kb_item_id PK
     uuid agent_id PK
+    uuid account_id FK
+  }
+  message_document {
+    uuid message_id PK
+    uuid document_id PK
+    uuid account_id FK
+    timestamptz created_at
   }
   proposal {
     uuid id PK
@@ -307,6 +327,7 @@ erDiagram
   }
   task_run {
     uuid id PK
+    uuid account_id FK
     uuid scheduled_task_id FK
     date local_date UK "one per task per day"
     timestamptz scheduled_for
@@ -319,6 +340,7 @@ erDiagram
   reported_item {
     uuid scheduled_task_id PK
     text item_key PK "normalised url or title"
+    uuid account_id FK
     timestamptz first_reported_at
   }
   reminder {
@@ -343,6 +365,7 @@ erDiagram
     text status "todo in_progress done"
     uuid source_meeting_id FK
     timestamptz trashed_at
+    timestamptz purge_at
   }
   note {
     uuid id PK
@@ -351,6 +374,7 @@ erDiagram
     text created_via
     tsvector tsv
     timestamptz trashed_at
+    timestamptz purge_at
   }
   meeting {
     uuid id PK
@@ -367,9 +391,11 @@ erDiagram
     text transcript_key "R2"
     text summary
     timestamptz trashed_at
+    timestamptz purge_at
   }
   meeting_chunk {
     uuid id PK
+    uuid account_id FK
     uuid meeting_id FK
     int seq UK "0 to 35 per meeting"
     text storage_key
@@ -379,6 +405,7 @@ erDiagram
   }
   mom {
     uuid meeting_id PK
+    uuid account_id FK
     text status "draft saved"
     jsonb content "title participants topics decisions action_items open_issues"
     text language
@@ -415,6 +442,7 @@ erDiagram
   }
   notification_delivery {
     uuid id PK
+    uuid account_id FK
     uuid notification_id FK
     text channel UK "per notification"
     text status
@@ -500,7 +528,7 @@ erDiagram
     timestamptz backups_purge_by "30 days"
   }
   job {
-    uuid id PK
+    uuid id PK "table ops.job"
     uuid account_id FK
     text kind
     jsonb payload "ids only"
@@ -515,11 +543,30 @@ erDiagram
   }
 ```
 
-Also in `ops` (not drawn): `idempotency_key (account_id, key, request_hash, status, response, expires_at)`, `rate_limit_bucket
+Also in `ops` (not drawn): `idempotency_key (account_id, key, request_hash, status, response_status, response, expires_at)`, `rate_limit_bucket
 (key, tokens, refilled_at)`, `login_attempt (id, email_hash, ip_hash, succeeded, created_at)`, `user_session (id,
-user_id, last_activity_at, revoked_at)`, `mfa_recovery_code (user_id, code_hash, used_at)`, `model_price (account_id,
-connection_id, model_id, input_micros_per_mtok, output_micros_per_mtok)`, `oauth_pkce_state (state_hash, verifier_ciphertext,
-expires_at)`, `realtime` channel authorisation policies.
+account_id, user_id, last_activity_at, revoked_at)`, `mfa_recovery_code (id, user_id, code_hash, used_at)`, `model_price (account_id,
+connection_id, model_id, input_micros_per_mtok, output_micros_per_mtok)`, `oauth_pkce_state (state_hash, account_id, verifier_ciphertext,
+expires_at)`. The Realtime channel authorisation policies come in a later migration (§2.4).
+
+### 2.4 Matches the initial migration; what comes later
+
+The diagrams above match the slice 0 migration `supabase/migrations/20261121000000_initial_schema.sql` (CR-004). In particular:
+- every business table, including child tables, carries `account_id`;
+- children reference their parent with a composite `(parent_id, account_id)` foreign key, so a row can never point at another
+  account's data;
+- `document` has the Trash columns;
+- `kb_item.source_thread_id` is `on delete set null` (EC-035);
+- message attachments use the `message_document` join table.
+
+These parts of the design are **added by later slice migrations**, each with its own tests. They are not missing from the design:
+
+| Feature | Design reference | Added in |
+|---|---|---|
+| pgvector `embedding` columns and HNSW indexes (optional semantic KB search) | ADR-003 ("optional"), §4 | Knowledge slice (slice 4), only when the owner turns semantic search on |
+| `pg_cron` + `pg_net` 15-second scheduler tick | ADR-007 | Jobs/notifications slice (slice 5) |
+| Realtime channel authorisation policies (`realtime.messages`) | ADR-017 | Chat slice (slice 3) |
+| Security-definer functions for KB writes (only owner actions insert `kb_item`, RULE-016) | §3 | Knowledge slice (slice 4) |
 
 ## 3. Constraints that enforce business rules
 
@@ -535,7 +582,7 @@ expires_at)`, `realtime` channel authorisation policies.
 | RULE-017 KB scope | `check (scope in ('shared','agents'))`; trigger: `scope = 'agents'` requires ≥ 1 `kb_item_agent` row at commit (deferred); retrieval SQL filters `scope = 'shared' or exists (kb_item_agent where agent_id = $agent)` |
 | RULE-019 stale | `stale` is computed at query time (`valid_until < local_today`), never stored, so it is always correct |
 | RULE-020 nothing stored until owner chooses | Duplicate/conflict checks run before insert; flagged items go to `proposal` (`flag in ('duplicate','conflict')`), not `kb_item` |
-| RULE-016 agents never write KB | Only the `kb` module's owner-action functions insert into `kb_item`; agent tool calls can only create `proposal` rows; the job role has no INSERT on `kb_item` outside these functions (security-definer functions) |
+| RULE-016 agents never write KB | Only the `kb` module's owner-action functions insert into `kb_item`; agent tool calls can only create `proposal` rows; the job role has no INSERT on `kb_item` outside these functions (security-definer functions, added in the knowledge slice migration, §2.4) |
 | RULE-024 proposals expire after 7 days | `expires_at = created_at + 7 days`; hourly job sets `status = 'expired'` where pending and past |
 | RULE-025 first decision wins | Decision = `update proposal set status=… where id=$1 and status='pending' returning *`; 0 rows → `PROPOSAL_ALREADY_DECIDED` |
 | RULE-021 one scheduled report per local day | `unique (account_id, report_date) where kind = 'scheduled'` |
@@ -569,10 +616,10 @@ expires_at)`, `realtime` channel authorisation policies.
 |---|---|---|
 | `thread` | `(account_id, status, last_message_at desc) where trashed_at is null`; GIN `title_tsv` | Thread list, search (FR-005) |
 | `message` | `(thread_id, created_at desc)`; GIN `tsv` (generated from `content`, `simple` + `arabic` + `english`) | Paging, search (FR-005) |
-| `kb_item` | GIN `tsv`; GIN `title gin_trgm_ops`; `(account_id, content_hash)`; HNSW `embedding vector_cosine_ops` (only when semantic search on); `(account_id, valid_until)` | Retrieval, duplicate check, stale list |
+| `kb_item` | GIN `tsv`; GIN `title gin_trgm_ops`; `(account_id, content_hash)`; HNSW `embedding vector_cosine_ops` (only when semantic search on; later migration, §2.4); `(account_id, valid_until)` | Retrieval, duplicate check, stale list |
 | `kb_item_agent` | `(agent_id, kb_item_id)` | Scope filter |
 | `document` | `unique (account_id, sha256)` | Dedupe |
-| `document_chunk` | `(document_id, chunk_no)`; GIN `tsv`; HNSW `embedding` (optional) | Document retrieval |
+| `document_chunk` | `(document_id, chunk_no)`; GIN `tsv`; HNSW `embedding` (optional; later migration, §2.4) | Document retrieval |
 | `proposal` | `(account_id, status, expires_at)`; `(daily_report_id, number)` | Inbox, expiry, "accept 2" commands |
 | `job` | `(status, run_at) where status = 'queued'`; `unique (dedupe_key) where dedupe_key is not null` | Tick claim |
 | `reminder` | `(account_id, status, due_at)` | Agenda, scheduling |
