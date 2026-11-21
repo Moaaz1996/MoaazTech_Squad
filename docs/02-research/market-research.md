@@ -549,6 +549,15 @@ All accessed **2026-11-21** through web search (pages not opened directly; see t
 | D4 | Annual discount in v2 | Monthly only (brief) / add annual option | Keep monthly for individuals; annual for enterprise (already in brief) plus optional annual discount for all |
 | D5 | Approve the suggested change requests CR-1 to CR-4 | Open `cr/` PRs / defer | Open CR-1 to CR-4 before phase 03 starts work that depends on them |
 
+### Owner decisions (2026-11-21)
+| # | Decision |
+|---|---|
+| D1 | ✅ **(b) + (c):** WhatsApp is limited to the Coordinator (reminders, reports, notes, commands); open expert Q&A stays in the web app. **Telegram and Microsoft Teams are added as channels.** Their terms, costs and limits weren't researched in this phase and must be verified in phase 04 (brainstorm item 33 moves from Could to Must) |
+| D2 | ✅ Both direct API keys and OpenRouter; never Claude/Gemini subscription logins |
+| D3 | ✅ "Information, not licensed advice" disclaimer on Finance and HR (as well as Legal) |
+| D4 | ✅ v2 offers an optional annual-billing discount for all plans (monthly stays the default) |
+| D5 | ✅ All change requests go into one CR PR, **CR-001**, which updates the Idea Brief. Merge it before phase 03 starts |
+
 ### Open questions / unverified
 1. **Vendor pages could not be opened directly** in this session (only search results). All prices should be
    re-checked on the vendor pages, especially ChatGPT Pro ($100/$200/$500 tiers reported), Motion (conflicting) and
