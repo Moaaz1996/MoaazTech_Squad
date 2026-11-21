@@ -1,8 +1,8 @@
-# Idea Brief — MoaazTech Squad (working name)
+# Idea Brief — MoaazTech Squad
 
 | Field | Value |
 |---|---|
-| Version | 0.2 (owner answers to Q1–Q10 incorporated) |
+| Version | 0.3 (all open questions answered) |
 | Date | 2026-11-21 |
 | Owner | Moaaz (product owner, sole admin) |
 | Prepared by | product-owner agent |
@@ -73,14 +73,16 @@ members that run on each buyer's own AI account.
 5. **Tracking & scheduled reports:** ask any agent to track a topic (news, regulation, market,
    competitor). It runs on a schedule without being asked each time and delivers reports.
 6. **Coordinator & notifications:** reminders, reports and alerts delivered in-app, by email and by **WhatsApp**.
-7. **Training (all three methods):**
+8. **Chat with the agents on WhatsApp:** the same conversation as in the web app, but in WhatsApp.
+   Mention one or several agents, ask questions, request reports, and get normal replies.
+8. **Training (all three methods):**
    - (a) upload documents and knowledge per agent
    - (b) write and edit each agent's instructions and style
    - (c) rate and correct answers; corrections feed back into the agent's knowledge and instructions
-8. **Bring your own AI model:** agents are not tied to one AI provider. Each user connects their own AI
+9. **Bring your own AI model:** agents are not tied to one AI provider. Each user connects their own AI
    account (Claude, ChatGPT or other providers). In v1 that's the owner's account; when packs are sold,
    each subscriber uses theirs and pays their own AI costs.
-9. **Packaging (v2):** package trained agents (instructions, knowledge, style) as sellable
+10. **Packaging (v2):** package trained agents (instructions, knowledge, style) as sellable
    "virtual member" packs. New agents and departments can be added without rebuilding the platform.
 
 ## 5. Value proposition & differentiation
@@ -129,6 +131,7 @@ members that run on each buyer's own AI account.
 - Scheduled tracking/report tasks per agent
 - Coordinator: notes, reminders, meeting recording/transcription, summaries, MoM, task and time list
 - Notifications in-app, by email and by **WhatsApp**
+- Two-way chat with the agents on **WhatsApp** (mentions, questions, on-demand reports)
 - Training: knowledge upload, instructions/style editing, rating and correcting answers
 - Connect your own AI provider account (model-agnostic)
 - Arabic and English UI and answers, RTL/LTR
@@ -173,7 +176,8 @@ proven in phase 02.
 | # | Risk | Note |
 |---|---|---|
 | R1 | Consumer chat subscriptions (e.g. Claude Pro, ChatGPT Plus) generally can't be used by third-party apps. Connecting usually needs a pay-as-you-go **API key** from the provider. That's a different, separately billed account, and less familiar to non-technical buyers | Confirm current provider options in phase 02/04. The v2 onboarding must guide buyers step by step |
-| R2 | WhatsApp messages the platform starts (reminders, reports) must use pre-approved templates and are charged per message; replies inside a 24-hour customer-initiated window are cheaper or free | Confirm current pricing in phase 04 |
+| R2 | **WhatsApp costs.** When the owner messages first, agent replies (including reports he asks for) inside the 24-hour window after his last message are free under Meta's current pricing. Messages the platform starts outside that window (scheduled daily report, reminders) must use pre-approved templates and may be charged per message | Confirm current pricing in phase 04. Design to send scheduled items inside an open window when possible |
+| R4 | WhatsApp setup needs a dedicated phone number and a Meta Business account; reminders need the owner's opt-in | Set up in phase 09 |
 | R3 | Agents may give wrong legal, financial or HR advice | Disclaimers, cited sources, cross-checking between agents, owner corrections |
 
 ## 11. Open questions
@@ -189,5 +193,5 @@ proven in phase 02.
 | Q8 | Confidential documents | Moaaz | ✅ Answered: possibly yes, so strict privacy |
 | Q9 | Platforms and WhatsApp | Moaaz | ✅ Answered: responsive web only; WhatsApp required in v1 |
 | Q10 | Success after 3 months | Moaaz | ✅ Answered: owner decides after 1–3 months of personal use |
-| Q11 | Pasted note about `/api/notifications`, MoM endpoint and daily-report time screen | Moaaz | Assumed: only "choose the daily-report time" is a requirement (included in §8); the rest was from another project. Correct me if not |
-| Q12 | Product name: keep "MoaazTech Squad" or choose another? | Moaaz | Open: can be decided later without blocking |
+| Q11 | Pasted note about `/api/notifications`, MoM endpoint and daily-report time screen | Moaaz | ✅ Answered: the daily report is sent at a time the owner configures (in §8); the rest was not a requirement |
+| Q12 | Product name | Moaaz | ✅ Answered: **MoaazTech Squad** |
