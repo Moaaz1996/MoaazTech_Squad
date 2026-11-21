@@ -79,9 +79,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 'actions' scans the workflows themselves. In phase 05 add the product's language(s):
-        # javascript-typescript, python, csharp, java-kotlin, go … (CodeQL fails if a listed language has no code).
-        language: [actions]
+        # 'actions' scans the workflows themselves; 'javascript-typescript' scans the product code
+        # (added in phase 05 slice 0, project-structure.md §6). CodeQL fails if a listed language has no code.
+        language: [actions, javascript-typescript]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: github/codeql-action/init@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
