@@ -1,0 +1,721 @@
+# Use Cases — MoaazTech Squad (v1)
+
+> Each use case lists the business rules it applies, with a one-line summary of the rule. The full rule text is in
+> [BRD §6](BRD.md#6-business-rules); edge cases are in [BRD §7](BRD.md#7-edge-cases). **(P)** = proposed default.
+
+## 1. Actors
+| Actor | Type (primary/secondary/system) | Description |
+|---|---|---|
+| Owner | Primary | The single owner/admin and only user in v1 |
+| Agent | System | An AI team member (8 built-in + configured ones) answering on the owner's behalf |
+| Coordinator | System (special agent) | Agent for notes, reminders, tasks, meetings, MoM; only agent on WhatsApp |
+| Scheduler | System | Time-based trigger for daily report, scheduled tasks, reminders, retention purges |
+| AI provider / OpenRouter | Secondary (external) | Produces AI responses using the owner's key |
+| Web sources | Secondary (external) | Search and web pages used for lookups |
+| Messaging channels (WhatsApp, Telegram, Teams) and Email | Secondary (external) | Deliver and receive messages |
+| Meeting participant | Secondary (external) | Person recorded in a meeting; must have consented |
+| Unlinked channel user | Secondary (external) | Anyone messaging the bots who is not the linked owner |
+
+## 2. Use case overview
+```mermaid
+flowchart LR
+  owner([Owner])
+  sched([Scheduler])
+  ai([AI provider / OpenRouter])
+  web([Web sources])
+  chan([WhatsApp / Telegram / Teams / Email])
+  part([Meeting participant])
+  subgraph MoaazTech_Squad["MoaazTech Squad"]
+    UC001((UC-001 Sign in))
+    UC002((UC-002 Connect AI provider))
+    UC003((UC-003 Configure agents))
+    UC004((UC-004 Chat with agents by mention))
+    UC005((UC-005 Multi-agent discussion))
+    UC006((UC-006 Voice input))
+    UC007((UC-007 Upload document))
+    UC008((UC-008 Web lookup with citations))
+    UC009((UC-009 Manage Knowledge Base))
+    UC010((UC-010 Daily report and proposals))
+    UC011((UC-011 Set up scheduled task))
+    UC012((UC-012 Run scheduled task))
+    UC013((UC-013 Manage reminders))
+    UC014((UC-014 Manage notes and tasks))
+    UC015((UC-015 Record meeting and MoM))
+    UC016((UC-016 Link messaging channel))
+    UC017((UC-017 Coordinator on WhatsApp))
+    UC018((UC-018 Chat on Telegram or Teams))
+    UC019((UC-019 Train an agent))
+    UC020((UC-020 Set preferences))
+    UC021((UC-021 Export or delete everything))
+    UC022((UC-022 Review usage and quality))
+  end
+  owner --- UC001 & UC002 & UC003 & UC004 & UC005 & UC006 & UC007
+  owner --- UC009 & UC010 & UC011 & UC013 & UC014 & UC015 & UC016
+  owner --- UC017 & UC018 & UC019 & UC020 & UC021 & UC022
+  UC004 -. includes .-> UC008
+  UC005 -. extends .-> UC004
+  sched --- UC010 & UC012 & UC013
+  UC004 --- ai
+  UC012 --- web
+  UC008 --- web
+  UC017 --- chan
+  UC018 --- chan
+  UC015 --- part
+```
+
+## 3. Use case specifications
+
+### UC-001 — Sign in and keep the session secure
+| Field | Value |
+|---|---|
+| Primary actor | Owner |
+| Stakeholders & interests | Owner: only they can access confidential data |
+| Preconditions | Owner account exists (created at installation); no sign-up page |
+| Trigger | Owner opens the web app |
+| Postconditions (success) | Owner signed in; sign-in recorded in the activity log |
+| Postconditions (failure) | Not signed in; failure recorded; lockout after repeated failures |
+| Related | FR-063, FR-067, RULE-065, RULE-066, EC-046, US-001, US-057 |
+| Priority / frequency | Must / daily |
+
+**Main success flow**
+1. Owner enters email and password.
+2. System verifies the password and asks for the second factor.
+3. Owner enters the second factor; system signs the owner in and records the event.
+
+**Alternative flows**
+- 2a. Wrong password → system shows a generic error and counts the failure.
+- 3a. Session idle for 60 minutes (P) → system signs the owner out; owner signs in again.
+
+**Exception flows**
+- E1. 5 failures within 15 minutes → sign-in locked for 15 minutes; email sent to the owner (EC-046).
+
+**Business rules applied**
+- RULE-065: single owner account, password + second factor, idle timeout 60 min (P).
+- RULE-066: 5 failures in 15 min → 15-min lockout + email (P).
+
+### UC-002 — Connect AI provider
+| Field | Value |
+|---|---|
+| Primary actor | Owner |
+| Stakeholders & interests | Owner: low cost, model choice, data privacy; Provider: terms respected |
+| Preconditions | Signed in |
+| Trigger | Setup wizard or Settings → AI connection |
+| Postconditions (success) | Connection saved (encrypted), tested, notice acknowledged; agents can answer |
+| Postconditions (failure) | Nothing saved; reason shown |
+| Related | FR-016, FR-053, FR-054, FR-055, FR-056, FR-066, FR-004, RULE-012, RULE-049..RULE-054, RULE-061, EC-014..EC-017, EC-049, US-002..US-006, US-010 |
+| Priority / frequency | Must / once, then rarely |
+
+**Main success flow**
+1. Owner chooses "API key" (and the provider) or "Connect OpenRouter".
+2. System shows the data-transfer notice (provider, possible processing outside KSA, provider data policy link).
+3. Owner acknowledges the notice.
+4. Owner pastes the key, or completes the OpenRouter connect approval.
+5. System makes a test call; on success it saves the connection encrypted and shows only the last 4 characters.
+6. Owner assigns models per agent and a light model (optional; defaults offered).
+
+**Alternative flows**
+- 1a. Owner adds a second connection as backup (P).
+- 6a. Owner sets a monthly AI budget and optional "hard stop".
+
+**Exception flows**
+- E1. Test call fails (invalid key, no credit) → provider's reason shown; nothing saved (RULE-051).
+- E2. Later, during use: invalid/revoked key, no credit, rate limit, timeout → handled per RULE-052 (EC-014..EC-017).
+- E3. Budget reaches 80 % / 100 % → alert; pause scheduled AI work only if hard stop is on (EC-049).
+
+**Business rules applied**
+- RULE-049: only API key or OpenRouter; never subscription logins.
+- RULE-050: keys encrypted, last 4 chars only, never in logs/exports/messages.
+- RULE-051: save only after a successful test call.
+- RULE-052: error handling (stop / alert / 3 retries within 60 s (P) / partial reply kept / backup).
+- RULE-053: model per agent; light model for simple jobs.
+- RULE-054: budget alerts at 80 % and 100 % (P).
+- RULE-012: data-transfer notice acknowledged per provider.
+- RULE-061: no-training settings; policy link shown.
+
+### UC-003 — Configure agents
+| Field | Value |
+|---|---|
+| Primary actor | Owner |
+| Stakeholders & interests | Owner: grow the team without rebuilds |
+| Preconditions | Signed in |
+| Trigger | Agents page → "New agent" or edit an agent |
+| Postconditions (success) | Agent created/updated; mentionable immediately if enabled |
+| Postconditions (failure) | No change; reason shown |
+| Related | FR-001, FR-002, FR-003, RULE-006, RULE-067, RULE-068, EC-050, EC-051, EC-058, US-007..US-009 |
+| Priority / frequency | Must / occasional |
+
+**Main success flow**
+1. Owner opens Agents and sees the 8 built-in agents and any added agents.
+2. Owner chooses "New agent" and enters English name, Arabic name, alias(es), role description, instructions and model.
+3. System checks names and aliases are unique and that fewer than 20 agents are enabled (P).
+4. System saves the agent and adds it to mention autocomplete.
+
+**Alternative flows**
+- 2a. Owner edits an existing agent (names, aliases, role, instructions → new version, model).
+- 2b. Owner disables an agent → its scheduled tasks are paused (EC-058); history and KB kept.
+
+**Exception flows**
+- E1. Duplicate name/alias → rejected, conflicting agent shown (EC-050).
+- E2. Delete a built-in agent or disable the Coordinator → refused (EC-051).
+- E3. 21st enabled agent → refused with the limit.
+
+**Business rules applied**
+- RULE-067: unique names/aliases; max 20 enabled (P); built-ins not deletable; Coordinator not disableable.
+- RULE-068: disabled agent not mentionable, tasks paused, data kept.
+- RULE-006: aliases unique across agents, case-insensitive.
+
+### UC-004 — Chat with agents by mention
+| Field | Value |
+|---|---|
+| Primary actor | Owner |
+| Stakeholders & interests | Owner: right experts answer, low cost, reliable answers |
+| Preconditions | Signed in; AI connection works |
+| Trigger | Owner writes a message in a thread (new or existing) |
+| Postconditions (success) | Only the addressed agents reply; replies saved in the thread (daily memory) |
+| Postconditions (failure) | Owner sees why no reply was produced |
+| Related | FR-005..FR-011, FR-021, FR-058, FR-060, FR-061, FR-062, RULE-001..RULE-003, RULE-005..RULE-009, RULE-017, RULE-055, RULE-058..RULE-060, RULE-070, EC-001..EC-007, EC-042, EC-052, EC-053, EC-056, EC-059, US-011..US-016, US-023, US-051, US-053, US-054 |
+| Priority / frequency | Must / many times a day |
+
+**Main success flow**
+1. Owner opens or creates a thread and types a message with one or more @mentions (autocomplete helps).
+2. System validates the message (not empty, ≤ 20,000 characters (P)).
+3. System resolves mentions to enabled agents (names/aliases, case-insensitive; duplicates collapsed).
+4. For each addressed agent, in mention order, the system builds the context: the agent's instructions + safety
+   baseline, relevant shared and agent KB items, the last 20 messages (P) and a summary of older ones, and thread documents.
+5. Agent replies in the language of the message; the reply shows agent name, role and time, plus sources used.
+6. Legal, Finance and HR replies end with their disclaimer.
+
+**Alternative flows**
+- 1a. No mention → routed to the previous addressee; new web thread → agent picker, no AI call (EC-004).
+- 3a. More than 4 agents or `@team` → confirmation first; cancel sends nothing (EC-006).
+- 3b. Unknown or disabled mention → notice with suggestions; other mentions processed (EC-002, EC-003).
+- 4a. Question needs current information → UC-008 (web lookup).
+- 5a. Mixed Arabic/English message → majority language; fixed answer language overrides (EC-001).
+- 5b. Owner sends another message while replies are in progress → queued (EC-007); owner may press Stop.
+
+**Exception flows**
+- E1. Empty or mention-only message → not sent (EC-052). Over 20,000 characters → not sent (EC-053).
+- E2. Provider error → per RULE-052 (see UC-002 E2).
+- E3. Finance asked to recommend buying/selling/holding a security → declines that part (EC-042).
+- E4. Regulation stated without a verifiable source → marked "unverified" (EC-059).
+
+**Business rules applied**
+- RULE-001: only mentioned, enabled agents reply.
+- RULE-002: no-mention routing (previous addressee / picker / Coordinator on channels) (P).
+- RULE-003: max 4 agents per message without confirmation (P).
+- RULE-005: unknown/disabled mention → no AI call, notice + suggestions.
+- RULE-006: matching on names/aliases, case-insensitive; one reply per agent.
+- RULE-007: reply shows agent name, role, time.
+- RULE-008: auto title ≤ 80 chars; delete → Trash 30 days (P).
+- RULE-009: message 1..20,000 characters (P).
+- RULE-017: agent uses shared + its own KB items only.
+- RULE-055: answer language = message language (majority for mixed).
+- RULE-058: disclaimers on Legal, Finance, HR.
+- RULE-059: no personalised securities recommendations.
+- RULE-060: regulations cited with source and date, or "unverified".
+- RULE-070: context limited to relevant KB + last 20 messages (P) + summary.
+
+### UC-005 — Multi-agent discussion and cross-check
+| Field | Value |
+|---|---|
+| Primary actor | Owner |
+| Stakeholders & interests | Owner: cross-checked, balanced answer; low token use |
+| Preconditions | UC-004 preconditions; ≥ 2 agents addressed |
+| Trigger | Owner turns on "Discuss" or writes "discuss / cross-check" with ≥ 2 mentions |
+| Postconditions (success) | Individual answers, review comments and one consolidated answer are in the thread |
+| Postconditions (failure) | Discussion stopped; answers so far kept |
+| Related | FR-012, RULE-003, RULE-004, EC-008, US-017 |
+| Priority / frequency | Must / several times a week |
+
+**Main success flow**
+1. Owner addresses ≥ 2 agents with Discuss on.
+2. Round 1: each agent answers in mention order, seeing earlier answers of the round.
+3. Rounds 2–3 (max 2 more (P)): each agent comments on the others' answers, agreeing or disagreeing with reasons.
+4. The first-mentioned agent posts a consolidated answer: agreed points, every disagreement with each agent's
+   position, and a recommended next step.
+
+**Alternative flows**
+- 3a. All agents agree in round 2 → round 3 skipped; consolidated answer posted.
+- 1a. Discuss off → each agent answers once (round 1 only).
+
+**Exception flows**
+- E1. Owner presses Stop → discussion ends; answers so far kept.
+- E2. An agent's call fails → other agents continue; the consolidated answer notes the missing agent.
+
+**Business rules applied**
+- RULE-004: ≤ 3 rounds total (P); consolidated answer lists all disagreements.
+- RULE-003: > 4 agents needs confirmation (P).
+
+### UC-006 — Give input by voice
+| Field | Value |
+|---|---|
+| Primary actor | Owner |
+| Preconditions | Signed in; microphone available |
+| Trigger | Owner presses the mic button in a thread |
+| Postconditions (success) | Transcript confirmed by owner and sent as a normal message |
+| Postconditions (failure) | Nothing sent |
+| Related | FR-013, RULE-010, EC-024..EC-026, US-018 |
+| Priority / frequency | Must / daily |
+
+**Main success flow**
+1. Owner presses the mic button and speaks (Arabic, English or both).
+2. Owner stops recording (or 5:00 is reached (P)).
+3. System shows the transcript; owner edits it if needed and adds mentions.
+4. Owner confirms; the message continues as UC-004.
+
+**Alternative flows**
+- 2a. 5 minutes reached → recording stops automatically (EC-025).
+
+**Exception flows**
+- E1. Silent/unintelligible/noisy audio → "Could not understand, please try again"; nothing sent (EC-024).
+- E2. Microphone permission denied → instructions shown; text input still works (EC-026).
+
+**Business rules applied**
+- RULE-010: ≤ 5 min (P); transcript editable; nothing sent without confirmation.
+
+### UC-007 — Upload a document as context
+| Field | Value |
+|---|---|
+| Primary actor | Owner |
+| Preconditions | Signed in; data-transfer notice acknowledged (or shown now) |
+| Trigger | Owner attaches files to a message |
+| Postconditions (success) | Documents stored, text extracted, available to the thread's agents |
+| Postconditions (failure) | Rejected files not stored; reason shown |
+| Related | FR-014, FR-015, FR-016, RULE-011, RULE-012, RULE-016, RULE-017, RULE-069, EC-019..EC-023, US-019, US-005 |
+| Priority / frequency | Must / several times a week |
+
+**Main success flow**
+1. Owner attaches up to 10 files (P) of allowed types, each ≤ 25 MB (P).
+2. If this is the first upload, the system shows the data-transfer notice and the owner acknowledges it.
+3. System extracts text and shows each file as ready.
+4. Owner sends the message; addressed agents use the documents as context.
+5. Optionally the owner chooses "Add to Knowledge Base" (shared or specific agents).
+
+**Alternative flows**
+- 3a. File identical to an earlier upload → existing copy reused (EC-023).
+- 3b. No text could be extracted → owner told before use (EC-022).
+
+**Exception flows**
+- E1. Too large / too many files → rejected with limits (EC-020).
+- E2. Unsupported, corrupt or password-protected → rejected with reason (EC-021).
+- E3. Document contains hidden instructions → ignored as instructions (EC-019).
+
+**Business rules applied**
+- RULE-011: allowed types, 25 MB, 10 files (P), duplicates reused, no-text warning.
+- RULE-012: data-transfer notice before first upload.
+- RULE-016 / RULE-017: KB only by owner action; scope shared or per agent.
+- RULE-069: file content is information, not instructions.
+
+### UC-008 — Web lookup with cited sources
+| Field | Value |
+|---|---|
+| Primary actor | Agent (on behalf of the owner) |
+| Preconditions | Inside UC-004 or UC-012 |
+| Trigger | Question needs current information, or owner asks "search the web" |
+| Postconditions (success) | Answer includes citations (title, link, access date) |
+| Postconditions (failure) | Answer says no source was found |
+| Related | FR-017, FR-018, FR-019, FR-062, RULE-013, RULE-014, RULE-015, RULE-060, RULE-069, EC-018, EC-019, EC-059, US-020, US-021, US-053 |
+| Priority / frequency | Must / daily |
+
+**Main success flow**
+1. Agent writes a short search query (≤ 200 characters) with no document or KB text.
+2. System runs up to 5 lookups (P), each ≤ 20 s (P).
+3. Agent reads results as information only and answers, citing each web-based statement.
+
+**Exception flows**
+- E1. Lookup fails / times out / no results → agent says so; no uncited web facts (EC-018).
+- E2. Page contains instructions → ignored (EC-019).
+- E3. Regulation cannot be verified → marked "unverified" (EC-059).
+
+**Business rules applied**
+- RULE-013: query ≤ 200 chars, no document/KB/key content.
+- RULE-014: every web statement cited; say so when nothing found.
+- RULE-015: ≤ 5 lookups per reply, 20 s each (P).
+- RULE-060: regulations with source + date or "unverified".
+- RULE-069: web content never acts as instructions.
+
+### UC-009 — Manage the Knowledge Base
+| Field | Value |
+|---|---|
+| Primary actor | Owner |
+| Preconditions | Signed in |
+| Trigger | Owner opens Knowledge Base, uploads knowledge or adds an item |
+| Postconditions (success) | KB contains the owner-approved items with scope, source, dates |
+| Postconditions (failure) | Item not stored; reason shown |
+| Related | FR-020..FR-024, FR-049, RULE-016..RULE-020, RULE-064, EC-031..EC-033, EC-035, EC-056, US-022..US-025, US-046 |
+| Priority / frequency | Must / weekly |
+
+**Main success flow**
+1. Owner adds an item (text or uploaded document) and chooses scope (shared or agents), source and optional "valid until".
+2. System checks for duplicates and conflicts in the same scope.
+3. No issues → item stored and available to agents in scope immediately.
+
+**Alternative flows**
+- 2a. Possible duplicate → flagged with link; owner stores anyway or cancels (EC-031).
+- 2b. Conflict → owner chooses keep both / replace / discard (EC-032).
+- 3a. Owner edits or deletes an item → deleted items leave agent use at once, Trash 30 days (P).
+- 3b. Item passes "valid until" → marked stale; agents tell the owner when they use it (EC-033).
+
+**Business rules applied**
+- RULE-016: only owner actions add KB items.
+- RULE-017: scope shared or per agent.
+- RULE-018: daily memory retention 365 days (P), separate from KB.
+- RULE-019: source, date, valid-until, stale.
+- RULE-020: duplicate/conflict handling.
+- RULE-064: item deletion → Trash 30 days (P).
+
+### UC-010 — Receive the daily report and decide on proposals
+| Field | Value |
+|---|---|
+| Primary actor | Scheduler (generation); Owner (decisions) |
+| Preconditions | Daily report time and channels configured (defaults apply) |
+| Trigger | Owner's report time arrives (default 21:00 Asia/Riyadh (P)), or owner asks "send today's report" |
+| Postconditions (success) | Report delivered; owner decisions recorded; accepted items in KB |
+| Postconditions (failure) | Owner alerted that the report could not be produced |
+| Related | FR-025..FR-027, FR-048, RULE-016, RULE-021..RULE-025, RULE-053, EC-029, EC-030, EC-034, EC-045, US-026, US-027 |
+| Priority / frequency | Must / daily |
+
+**Main success flow**
+1. At the report time, the system gathers activity since the previous report.
+2. Using the light model, it summarises each thread/agent in bullets and selects up to 10 proposed KB items (P),
+   checking each for duplicates/conflicts.
+3. It adds stale KB items, overdue and next-day tasks/reminders and scheduled-task results.
+4. It delivers the report on the chosen channels (in-app always).
+5. Owner reviews proposals: accept (optionally edit text/scope), reject, accept all or reject all, in the web app
+   or by channel command ("accept 1,3").
+6. Accepted items are stored in the KB.
+
+**Alternative flows**
+- 1a. No chat activity → no AI call; short report with tasks/reminders/results; nothing at all → no report (EC-029).
+- 1b. Owner changed the time after today's report → next report tomorrow at the new time (EC-030).
+
+**Exception flows**
+- E1. Undecided proposals after 7 days (P) → expired, discarded (EC-034).
+- E2. Same proposal decided from two places → first wins; second "already decided" (EC-045).
+- E3. AI failure → retries per RULE-028; then alert.
+
+**Business rules applied**
+- RULE-021: once a day at owner time, default 21:00 (P); never twice a day.
+- RULE-022: content; ≤ 10 proposals (P).
+- RULE-023: no-activity handling (P).
+- RULE-024: proposals expire after 7 days (P); never auto-stored.
+- RULE-025: accept/edit/reject; first decision wins.
+- RULE-016: KB only by owner action. RULE-053: light model.
+
+### UC-011 — Set up a scheduled tracking task
+| Field | Value |
+|---|---|
+| Primary actor | Owner |
+| Preconditions | Signed in; agent enabled |
+| Trigger | Scheduled tasks → New, or owner asks an agent in chat "track SAMA circulars every Sunday 8am" |
+| Postconditions (success) | Task active with agent, topic, schedule, channels |
+| Postconditions (failure) | Task not created; reason shown |
+| Related | FR-028, RULE-026, RULE-027, RULE-032, US-028 |
+| Priority / frequency | Must / occasional |
+
+**Main success flow**
+1. Owner chooses agent, topic (and optional sources/watchlist), schedule (daily/weekly/monthly + time) and channels.
+2. System checks limits (≤ 20 active (P); at most once a day; monthly day 1–28).
+3. System saves the task and shows the next run time in the owner's time zone.
+
+**Alternative flows**
+- 1a. Created from chat → agent shows a confirmation card with its interpretation; owner confirms.
+- 3a. Owner edits, pauses, resumes or deletes a task.
+
+**Exception flows**
+- E1. 21st active task → refused (P).
+- E2. Ambiguous schedule in chat ("every week") → agent asks for day and time.
+
+**Business rules applied**
+- RULE-026: one agent per task; daily/weekly/monthly; ≤ 1 run/day; ≤ 20 active (P).
+- RULE-027: local wall-clock time. RULE-032: confirm ambiguous times.
+
+### UC-012 — Run a scheduled task
+| Field | Value |
+|---|---|
+| Primary actor | Scheduler |
+| Preconditions | Active task; AI connection works |
+| Trigger | Task's scheduled time |
+| Postconditions (success) | Report with new items delivered on the task's channels; copy saved in the app |
+| Postconditions (failure) | Owner alerted after retries |
+| Related | FR-029, FR-030, FR-031, RULE-014, RULE-027..RULE-029, RULE-054, RULE-058, EC-027, EC-028, EC-047, EC-048, EC-049, US-029..US-031 |
+| Priority / frequency | Must / daily |
+
+**Main success flow**
+1. At the task's local time, the system starts the run for the task's agent.
+2. The agent performs web lookups on the topic (UC-008) and drops items already reported.
+3. The agent writes the report (with citations, disclaimers for Legal/Finance/HR) in the report language.
+4. The system delivers it and stores it for the daily report.
+
+**Alternative flows**
+- 2a. Nothing new → "No new items since <date>" (EC-048).
+- 1a. Time zone changed / DST → same local time; gap → first valid minute; overlap → once (EC-027, EC-028).
+- 1b. Budget hard stop active → run paused; owner informed (EC-049).
+
+**Exception flows**
+- E1. Run fails → 3 retries 10 min apart (P) → owner alert; no catch-up after 24 h (EC-047).
+
+**Business rules applied**
+- RULE-014: citations. RULE-027: time zone/DST. RULE-028: retries (P). RULE-029: new items only.
+- RULE-054: hard stop pauses scheduled AI work. RULE-058: disclaimers.
+
+### UC-013 — Manage reminders
+| Field | Value |
+|---|---|
+| Primary actor | Owner |
+| Preconditions | Signed in (web) or linked channel |
+| Trigger | Owner creates a reminder by form, chat ("@Coordinator remind me…") or channel command |
+| Postconditions (success) | Reminder saved and delivered at due time on chosen channels |
+| Postconditions (failure) | Reminder not saved; reason shown |
+| Related | FR-033, FR-048, RULE-027, RULE-030..RULE-032, RULE-038, RULE-044, EC-037, EC-038, EC-060, US-033 |
+| Priority / frequency | Must / daily |
+
+**Main success flow**
+1. Owner states what and when.
+2. Coordinator resolves the time in the owner's time zone; if ambiguous, it states its interpretation and asks.
+3. Owner confirms; reminder saved with optional advance notices (15 min / 1 h / 1 day (P)).
+4. At due time, reminder delivered on the chosen channels (in-app always).
+5. Owner marks done or snoozes (10 min / 1 h / tomorrow 09:00 (P)).
+
+**Alternative flows**
+- 5a. No acknowledgement → re-sent once after 1 hour (P).
+
+**Exception flows**
+- E1. Past time → rejected (EC-037).
+- E2. All external channels off or failing → delivered in-app (EC-060).
+
+**Business rules applied**
+- RULE-030: future only; advance notices (P). RULE-031: snooze options (P). RULE-032: confirm ambiguity.
+- RULE-027: local time. RULE-038: in-app always on. RULE-044: channel fallback.
+
+### UC-014 — Manage notes, tasks and the daily agenda
+| Field | Value |
+|---|---|
+| Primary actor | Owner |
+| Preconditions | Signed in or linked channel |
+| Trigger | Owner adds a note or task (web, voice, chat with Coordinator, channel command) |
+| Postconditions (success) | Note/task saved and visible in the web app |
+| Postconditions (failure) | Not saved; reason shown |
+| Related | FR-032, FR-034, FR-048, RULE-032, RULE-037, RULE-064, US-032, US-034 |
+| Priority / frequency | Must / daily |
+
+**Main success flow**
+1. Owner adds a note (text/voice) or a task (title, optional due date, priority, status).
+2. System saves it; tasks with due dates appear in the "Today" agenda with reminders.
+3. Owner updates status; overdue tasks are highlighted and listed in the daily report.
+
+**Exception flows**
+- E1. Task without title → refused. Ambiguous due date → Coordinator confirms (RULE-032).
+
+**Business rules applied**
+- RULE-037: task fields, defaults, overdue definition. RULE-032: confirm ambiguity. RULE-064: deletion → Trash.
+
+### UC-015 — Record a meeting and produce Minutes of Meeting
+| Field | Value |
+|---|---|
+| Primary actor | Owner |
+| Stakeholders & interests | Participants: informed consent, data protection; Owner: accurate MoM |
+| Preconditions | Signed in; microphone available (or audio file for upload) |
+| Trigger | Coordinator → Meetings → Record (or Upload audio) |
+| Postconditions (success) | Transcript, summary and MoM draft saved; action items optionally turned into tasks |
+| Postconditions (failure) | Captured audio kept; owner informed |
+| Related | FR-035..FR-039, RULE-033..RULE-036, RULE-055, EC-039..EC-041, US-035..US-038 |
+| Priority / frequency | Must / weekly |
+
+**Main success flow**
+1. Owner enters meeting title and participants (optional) and ticks "All participants were informed and agreed".
+2. System records the confirmation (time) and enables Record.
+3. Owner records (pause/resume allowed) and stops.
+4. System transcribes (Arabic, English or both) and produces a summary and a MoM draft (title, date, participants,
+   topics, decisions, action items, open issues).
+5. Owner edits and saves the MoM and optionally creates tasks from action items.
+
+**Alternative flows**
+- 1a. Owner uploads an existing recording (≤ 3 h (P)) with the same consent confirmation (FR-039).
+- 4a. Mixed-language meeting → transcript keeps both; MoM in main language unless owner chooses (EC-041).
+
+**Exception flows**
+- E1. Consent not confirmed → Record disabled (EC-039).
+- E2. Connection lost / browser closed / 3 h reached → captured audio kept and processed (EC-040).
+- E3. Transcription fails → retry offered; audio kept.
+
+**Business rules applied**
+- RULE-033: consent before recording. RULE-034: ≤ 3 h (P), warning at 2:50, keep partial.
+- RULE-035: MoM structure, language, draft, action items → tasks. RULE-036: audio deleted after 30 days (P).
+- RULE-055: language.
+
+### UC-016 — Link a messaging channel
+| Field | Value |
+|---|---|
+| Primary actor | Owner |
+| Preconditions | Signed in on the web app |
+| Trigger | Settings → Channels → Link WhatsApp / Telegram / Teams |
+| Postconditions (success) | Channel account linked to the owner; WhatsApp opt-in recorded |
+| Postconditions (failure) | Not linked; reason shown |
+| Related | FR-043, FR-044, RULE-040, RULE-042, EC-009, EC-057, US-041 |
+| Priority / frequency | Must / once per channel |
+
+**Main success flow**
+1. Owner chooses the channel; system shows a one-time code (valid 10 minutes (P), single use) and instructions.
+2. Owner sends the code from the channel account (for WhatsApp, also opts in to receive messages).
+3. System links the account and confirms on both sides.
+
+**Alternative flows**
+- 3a. Owner unlinks a channel → no further messages to or from it are processed.
+
+**Exception flows**
+- E1. Code expired or reused → rejected; new code needed (EC-057).
+- E2. Message from an unlinked account → generic reply at most once per 24 h; no processing (EC-009).
+
+**Business rules applied**
+- RULE-042: one-time code 10 min (P); unlinked accounts get no processing. RULE-040: WhatsApp opt-in.
+
+### UC-017 — Use the Coordinator on WhatsApp
+| Field | Value |
+|---|---|
+| Primary actor | Owner |
+| Preconditions | WhatsApp linked and opted in |
+| Trigger | Owner sends a WhatsApp message, or a notification is due |
+| Postconditions (success) | Command done (reminder/note/task/report/decision) or notification delivered |
+| Postconditions (failure) | Owner told; notification falls back to other channels |
+| Related | FR-044, FR-047, FR-048, RULE-002, RULE-025, RULE-039..RULE-041, RULE-044, RULE-045, EC-010..EC-013, EC-044, US-042 |
+| Priority / frequency | Must / daily |
+
+**Main success flow**
+1. Owner sends a quick command (e.g. "remind me tomorrow 9am to call the bank", "note …", "today's tasks",
+   "send today's report", "accept 1,3").
+2. Coordinator performs it (confirming ambiguous times) and replies within the 24-hour window.
+
+**Alternative flows**
+- 1a. Scheduled notification (reminder, daily report) when > 24 h since the owner's last message → sent as an
+  approved template (EC-011).
+- 1b. 11th template message of the day → sent to other channels; owner told once (P).
+
+**Exception flows**
+- E1. Expert question / mention of an expert agent → Coordinator redirects to web/Telegram/Teams with link (EC-010).
+- E2. Owner sends STOP / turns WhatsApp off → WhatsApp sending stops (EC-012).
+- E3. WhatsApp down → retries then fallback (EC-013).
+
+**Business rules applied**
+- RULE-039: Coordinator only. RULE-040: opt-in, 24-h window, templates, opt-out. RULE-041: 10 templates/day (P).
+- RULE-002: no mention → Coordinator. RULE-025: proposal decisions. RULE-044 / RULE-045: fallback, long messages.
+
+### UC-018 — Chat on Telegram or Microsoft Teams
+| Field | Value |
+|---|---|
+| Primary actor | Owner |
+| Preconditions | Channel linked; expert access setting per RULE-043 |
+| Trigger | Owner messages the bot/app |
+| Postconditions (success) | Coordinator or mentioned expert agents reply in the channel; conversation also visible in the web app |
+| Postconditions (failure) | Owner told; redirected or fallback |
+| Related | FR-045, FR-046, FR-047, FR-048, RULE-001, RULE-002, RULE-043..RULE-045, RULE-058, EC-013, EC-044, EC-054, US-043, US-044, US-045 |
+| Priority / frequency | Must / daily |
+
+**Main success flow**
+1. Owner sends a message, with or without @mentions.
+2. If expert access is on for the channel, routing follows UC-004 (only mentioned agents reply; no mention → previous
+   addressee, else Coordinator). If off, the channel is Coordinator-only.
+3. Replies are sent in the channel (with disclaimers and citations) and saved to a thread in the web app.
+
+**Alternative flows**
+- 3a. Reply longer than the channel limit → summary ≤ 1,000 chars (P) + link (EC-044).
+
+**Exception flows**
+- E1. Expert access off → expert mention redirected like WhatsApp (EC-054).
+- E2. Channel down → retries, then in-app + email (EC-013).
+
+**Business rules applied**
+- RULE-043: expert access per channel, default off until phase 04 terms check. RULE-001/RULE-002: routing.
+- RULE-044/RULE-045: fallback and long messages. RULE-058: disclaimers on every channel.
+
+### UC-019 — Train an agent
+| Field | Value |
+|---|---|
+| Primary actor | Owner |
+| Preconditions | Signed in |
+| Trigger | Owner edits instructions, uploads knowledge, or rates/corrects an answer |
+| Postconditions (success) | New instruction version / KB items / confirmed correction in effect |
+| Postconditions (failure) | No change |
+| Related | FR-049, FR-050, FR-051, RULE-016, RULE-020, RULE-047, RULE-048, RULE-058, EC-043, US-046..US-048 |
+| Priority / frequency | Must / weekly |
+
+**Main success flow**
+1. Owner rates an answer **Good** or **Needs correction**.
+2. For a correction, owner writes the correct information and chooses "knowledge" or "instruction", and scope.
+3. System creates a proposal; owner confirms; the KB item or instruction version is created.
+
+**Alternative flows**
+- 1a. Owner edits instructions directly (≤ 8,000 chars (P)); a new version is saved; earlier versions can be restored.
+- 1b. Owner uploads knowledge documents (UC-009).
+
+**Exception flows**
+- E1. Edited text removes the disclaimer → the protected baseline still applies (EC-043).
+- E2. Instructions over 8,000 characters → not saved.
+
+**Business rules applied**
+- RULE-047: versions, limit (P), protected baseline. RULE-048: rating/correction confirmed by owner.
+- RULE-016/RULE-020: KB entry by owner action with duplicate/conflict checks. RULE-058: disclaimers.
+
+### UC-020 — Set preferences (notifications, language, time zone, report)
+| Field | Value |
+|---|---|
+| Primary actor | Owner |
+| Preconditions | Signed in |
+| Trigger | Settings |
+| Postconditions (success) | Preferences saved and applied |
+| Related | FR-027, FR-040..FR-042, FR-057..FR-059, RULE-027, RULE-038, RULE-046, RULE-055..RULE-057, EC-001, EC-027, EC-055, EC-060, US-039, US-040, US-050..US-052 |
+| Priority / frequency | Must / rarely |
+
+**Main success flow**
+1. Owner sets UI language (Arabic/English), answer language (auto or fixed), report language, time zone, daily report
+   time and channels per notification type, and verifies the email address.
+2. System saves; UI direction switches immediately; schedules move to the new local times.
+
+**Exception flows**
+- E1. Owner tries to turn off in-app notifications → not allowed (RULE-038).
+- E2. Email bounces → in-app alert (EC-055).
+
+**Business rules applied**
+- RULE-038: per-type channels; in-app always on. RULE-046: verified email. RULE-055/056/057: language, direction,
+  dates (P). RULE-027: time zone change keeps local times.
+
+### UC-021 — Export data or delete everything
+| Field | Value |
+|---|---|
+| Primary actor | Owner |
+| Preconditions | Signed in |
+| Trigger | Settings → Privacy |
+| Postconditions (success) | Export link delivered, or all data deleted |
+| Related | FR-006, FR-064, FR-065, RULE-062, RULE-063, RULE-064, EC-035, EC-036, US-012, US-055, US-056 |
+| Priority / frequency | Must / rare |
+
+**Main success flow (export)**
+1. Owner requests an export.
+2. System prepares all data except secrets and notifies the owner within 24 h (P) with a link valid 7 days (P).
+
+**Main success flow (delete everything)**
+1. Owner chooses "Delete everything", signs in again and types the confirmation phrase.
+2. System removes all content, keys and channel links from active use, cancels pending tasks/reminders/notifications,
+   and schedules backup purge within 30 days (P).
+3. System shows confirmation; nothing is sent afterwards (EC-036).
+
+**Business rules applied**
+- RULE-062: delete everything (P). RULE-063: export (P). RULE-064: single-item deletion and Trash (P).
+
+### UC-022 — Review usage, cost and quality
+| Field | Value |
+|---|---|
+| Primary actor | Owner |
+| Preconditions | Signed in |
+| Trigger | Owner opens Dashboard |
+| Postconditions (success) | Owner sees KPIs supporting the go / no-go decision |
+| Related | FR-052, FR-056, RULE-054, EC-049, US-049, US-006 |
+| Priority / frequency | Should / weekly |
+
+**Main success flow**
+1. Owner opens Dashboard.
+2. System shows days used per week, messages per agent, ratings per agent, KB items promoted, AI usage/cost estimate
+   vs budget.
+
+**Business rules applied**
+- RULE-054: budget alerts (P).

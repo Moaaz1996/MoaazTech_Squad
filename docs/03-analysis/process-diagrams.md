@@ -1,0 +1,395 @@
+# Process Diagrams — MoaazTech Squad (v1)
+
+Mermaid flowcharts. Each `subgraph` is a swimlane (actor or system). Decision edges reference rule IDs from
+[BRD §6](BRD.md#6-business-rules). Diagrams show business steps only; no technology is implied.
+**(P)** = proposed default.
+
+| ID | Process | As-is | To-be |
+|---|---|---|---|
+| P-01 | Ask experts and get a cross-checked answer | ✅ | ✅ |
+| P-02 | Keep important knowledge (daily report and KB curation) | ✅ | ✅ |
+| P-03 | Track news and regulation | ✅ | ✅ |
+| P-04 | Reminders | ✅ | ✅ |
+| P-05 | Meeting recording and Minutes of Meeting | ✅ | ✅ |
+| P-06 | Inbound message on WhatsApp / Telegram / Teams | — (new capability) | ✅ |
+| P-07 | AI call with provider error handling | — (new capability) | ✅ |
+| P-08 | Training by rating and correction | — (new capability) | ✅ |
+| P-09 | Delete everything | — (new capability) | ✅ |
+
+---
+
+## P-01 Ask experts and get a cross-checked answer — As-is
+```mermaid
+flowchart TD
+  subgraph Owner
+    A([Question arises]) --> B[Open a general AI chatbot]
+    B --> C[Re-explain context and paste documents]
+    C --> D{Answer good enough?}
+    D -- No --> E[Open another chatbot or search the web manually]
+    E --> C
+    D -- Yes --> F{Regulated topic: legal, finance, HR?}
+    F -- Yes --> G[Search sources manually or ask a consultant]
+    F -- No --> H([Use answer; knowledge lost in chat history])
+    G --> H
+  end
+  subgraph Chatbot["General chatbot"]
+    C --> R[Single generic answer, no roles, no cross-check]
+    R --> D
+  end
+```
+
+## P-01 Ask experts and get a cross-checked answer — To-be
+```mermaid
+flowchart TD
+  subgraph Owner
+    S([Write message in a thread]) --> V0[Send]
+    PK[Choose agent from picker] --> V0
+    CF{Confirm more than 4 agents?}
+  end
+  subgraph Platform
+    V0 --> V{"Valid message? RULE-009"}
+    V -- No --> VE[Show reason: empty or too long] --> S
+    V -- Yes --> M{"Any @mention? RULE-002"}
+    M -- No --> PR{Previous addressee in thread?}
+    PR -- Yes --> R1[Route to previous addressee]
+    PR -- "No, new web thread" --> PK
+    M -- Yes --> RES["Resolve names and aliases RULE-006"]
+    RES --> UNK{"Unknown or disabled mentions? RULE-005"}
+    UNK -- Yes --> N1[Notice with suggestions; no AI call for them]
+    UNK -- No --> CNT
+    N1 --> CNT{"More than 4 agents or @team? RULE-003"}
+    CNT -- Yes --> CF
+    CF -- Cancel --> X([Nothing sent])
+    CF -- Confirm --> R1
+    CNT -- No --> R1
+    R1 --> CTX["Build context: instructions + baseline, scoped KB, last 20 messages + summary RULE-017, RULE-070"]
+  end
+  subgraph Agents
+    CTX --> A1[Each addressed agent answers in mention order RULE-001]
+    A1 --> WEB{Needs current info?}
+    WEB -- Yes --> WL["Web lookup with citations, see UC-008 RULE-014"]
+    WEB -- No --> LANG
+    WL --> LANG["Answer in message language RULE-055"]
+    LANG --> SAFE{"Legal, Finance or HR? RULE-058"}
+    SAFE -- Yes --> DIS[Add disclaimer; Finance: no securities picks RULE-059]
+    SAFE -- No --> DISC
+    DIS --> DISC{"Discuss mode and 2+ agents? RULE-004"}
+    DISC -- Yes --> RV["Review rounds, max 3 rounds total (P)"]
+    RV --> CON[First-mentioned agent posts consolidated answer with all disagreements]
+    DISC -- No --> OUT
+    CON --> OUT([Replies shown with agent label and time RULE-007])
+  end
+```
+
+| Step | Actor | Description | Rule / EC | SLA |
+|---|---|---|---|---|
+| Validate | Platform | Not empty, ≤ 20,000 chars (P) | RULE-009, EC-052, EC-053 | Immediate |
+| Route | Platform | Mentions, aliases, no-mention rule, limit 4 (P) | RULE-001..RULE-006, EC-002..EC-006 | ≤ 1 s platform time (NFR-001) |
+| Context | Platform | Scoped KB + last 20 messages (P) | RULE-017, RULE-070, EC-056 | — |
+| Answer | Agents | Language, disclaimers, citations | RULE-055, RULE-058..RULE-060, EC-001, EC-042 | Provider-dependent |
+| Discuss | Agents | ≤ 3 rounds (P), consolidated answer | RULE-004, EC-008 | — |
+
+---
+
+## P-02 Keep important knowledge — As-is
+```mermaid
+flowchart TD
+  subgraph Owner
+    A([Useful answer or decision in a chat]) --> B{Remember to save it?}
+    B -- No --> L([Lost in chat history])
+    B -- Yes --> C[Copy into a notes app]
+    C --> D[Next time: search notes and paste into a new chat]
+  end
+```
+
+## P-02 Daily report and Knowledge Base curation — To-be
+```mermaid
+flowchart TD
+  subgraph Scheduler
+    T(["Owner report time, default 21:00 Asia/Riyadh (P) RULE-021"]) --> G0
+    OD([Owner asks: send today's report]) --> G0
+  end
+  subgraph Platform
+    G0{"Any chat activity since last report? RULE-023"}
+    G0 -- No --> G1{"Tasks, reminders or scheduled results to report?"}
+    G1 -- No --> NONE([No report sent])
+    G1 -- Yes --> SHORT[Short report without AI call]
+    G0 -- Yes --> SUM["Light model summarises threads per agent RULE-053"]
+    SUM --> PROP["Select up to 10 proposals (P) RULE-022"]
+    PROP --> DUP{"Duplicate or conflict? RULE-020"}
+    DUP -- Yes --> FLAG[Flag proposal: possible duplicate or conflict]
+    DUP -- No --> ADD
+    FLAG --> ADD["Add stale KB items, overdue tasks, tomorrow's reminders, scheduled results"]
+    SHORT --> SEND
+    ADD --> SEND["Deliver on chosen channels; in-app always RULE-038"]
+    EXP{"Undecided after 7 days (P)? RULE-024"}
+    EXP -- Yes --> DISC([Proposal expired and discarded])
+    DEC{"Already decided? RULE-025"}
+    DEC -- Yes --> AD[Reply: already decided]
+    DEC -- No --> KB[(Store accepted item in KB with scope RULE-016, RULE-017)]
+  end
+  subgraph Owner
+    SEND --> RD[Read report]
+    RD --> CH{Decision per proposal}
+    CH -- "Accept / edit then accept" --> DEC
+    CH -- Reject --> RJ([Proposal rejected])
+    CH -- No decision --> EXP
+  end
+```
+
+| Step | Actor | Description | Rule / EC | SLA |
+|---|---|---|---|---|
+| Trigger | Scheduler | Once a day at owner time; changing time never sends twice | RULE-021, EC-030 | Start ≤ 5 min after time (NFR-002) |
+| No activity | Platform | No AI call | RULE-023, EC-029 | — |
+| Proposals | Platform | ≤ 10 (P), duplicate/conflict flags | RULE-020, RULE-022, EC-031, EC-032 | — |
+| Decide | Owner | Accept/edit/reject; first decision wins; expiry 7 days (P) | RULE-024, RULE-025, EC-034, EC-045 | — |
+
+---
+
+## P-03 Track news and regulation — As-is
+```mermaid
+flowchart TD
+  subgraph Owner
+    A([Remember to check news]) --> B[Visit SAMA, CMA, news sites one by one]
+    B --> C{Anything new?}
+    C -- No --> D([Time spent, nothing found])
+    C -- Yes --> E[Read and judge relevance manually]
+    E --> F([Maybe save a note])
+  end
+```
+
+## P-03 Scheduled tracking task — To-be
+```mermaid
+flowchart TD
+  subgraph Owner
+    S([Create task: agent, topic, schedule, channels]) --> L
+  end
+  subgraph Platform
+    L{"Within limits? 20 active, max once a day RULE-026"}
+    L -- No --> LE([Refused with reason])
+    L -- Yes --> SV[Save; show next run in owner local time]
+  end
+  subgraph Scheduler
+    SV --> T(["Local run time reached RULE-027"])
+    T --> BS{"Budget hard stop active? RULE-054"}
+    BS -- Yes --> PAUSE([Run paused; owner informed])
+  end
+  subgraph Agent
+    BS -- No --> WL["Web lookups, max 5 x 20 s (P) RULE-015"]
+    WL --> OK{Run succeeded?}
+    OK -- No --> RT{"Retries left? 3 x 10 min (P) RULE-028"}
+    RT -- Yes --> WL
+    RT -- No --> AL([Owner alerted with reason])
+    OK -- Yes --> NEW{"New items vs earlier runs? RULE-029"}
+    NEW -- No --> NO[One line: No new items since date]
+    NEW -- Yes --> REP["Report with citations and disclaimers RULE-014, RULE-058"]
+  end
+  subgraph Channels
+    NO --> D([Delivered on task channels; stored for daily report])
+    REP --> D
+  end
+```
+
+| Step | Actor | Description | Rule / EC | SLA |
+|---|---|---|---|---|
+| Schedule | Scheduler | Local wall-clock; DST gap → next valid minute; overlap → once | RULE-027, EC-027, EC-028 | Start ≤ 5 min late |
+| Retry | Agent | 3 retries, 10 min apart (P); no catch-up after 24 h | RULE-028, EC-047 | — |
+| Dedupe | Agent | Only new items | RULE-029, EC-048 | — |
+
+---
+
+## P-04 Reminders — As-is
+```mermaid
+flowchart TD
+  subgraph Owner
+    A([Need a reminder]) --> B[Open phone calendar or alarm]
+    B --> C[Type title and time]
+    C --> D([Alarm on phone only])
+  end
+```
+
+## P-04 Reminders — To-be
+```mermaid
+flowchart TD
+  subgraph Owner
+    S(["Ask Coordinator: web, voice, WhatsApp, Telegram, Teams"]) --> P
+    CF{Interpretation correct?}
+    ACK{Done or snooze?}
+  end
+  subgraph Coordinator
+    P[Parse what and when in owner time zone] --> AMB{"Ambiguous? RULE-032"}
+    AMB -- Yes --> Q[State interpretation and ask] --> CF
+    CF -- No --> S
+    CF -- Yes --> PAST
+    AMB -- No --> PAST{"Due time in the past? RULE-030"}
+    PAST -- Yes --> RJ([Rejected with reason])
+    PAST -- No --> SAVE["Save with advance notices (P)"]
+  end
+  subgraph Scheduler
+    SAVE --> DUE([Due time reached])
+  end
+  subgraph Channels
+    DUE --> CH["Send on chosen channels; in-app always RULE-038"]
+    CH --> F{"Delivered? RULE-044"}
+    F -- "No after 3 retries in 15 min (P)" --> FB[Fallback: in-app + email]
+    F -- Yes --> ACK
+    FB --> ACK
+  end
+  ACK -- Done --> END([Closed])
+  ACK -- "Snooze 10 min / 1 h / tomorrow 09:00 (P)" --> DUE
+  ACK -- "No response" --> RS["Re-send once after 1 h (P) RULE-031"]
+```
+
+---
+
+## P-05 Meeting recording and MoM — As-is
+```mermaid
+flowchart TD
+  subgraph Owner
+    A([Meeting starts]) --> B[Take notes by hand while talking]
+    B --> C[After meeting: rewrite notes into minutes]
+    C --> D[Copy action items into a to-do app]
+    D --> E([Minutes sent late or not at all])
+  end
+```
+
+## P-05 Meeting recording and MoM — To-be
+```mermaid
+flowchart TD
+  subgraph Owner
+    S([Open Meetings: title, participants]) --> CS{"All participants informed and agreed? RULE-033"}
+    CS -- No --> NOREC([Record stays disabled])
+    CS -- Yes --> REC[Record; pause or resume]
+    REC --> STOP([Stop])
+    ED[Edit and save MoM]
+    TK{Create tasks from action items?}
+  end
+  subgraph Platform
+    CS -- Yes --> LOG[Store consent with time]
+    REC --> LIM{"3 h reached or interrupted? RULE-034"}
+    LIM -- Yes --> KEEP[Keep everything captured]
+    STOP --> TR
+    KEEP --> TR["Transcribe Arabic, English or both"]
+    TR --> TOK{Transcription succeeded?}
+    TOK -- No --> RTY([Owner offered retry; audio kept])
+    TOK -- Yes --> MOM["Summary + MoM draft: title, date, participants, topics, decisions, action items, open issues RULE-035"]
+    MOM --> ED
+    ED --> TK
+    TK -- Yes --> T2([Tasks created RULE-037])
+    TK -- No --> DONE([MoM saved])
+    RET["Delete audio 30 days after transcript unless Keep audio (P) RULE-036"]
+    DONE --> RET
+    T2 --> RET
+  end
+```
+
+---
+
+## P-06 Inbound message on WhatsApp / Telegram / Teams — To-be
+```mermaid
+flowchart TD
+  subgraph Channel_User["Sender"]
+    S([Message to bot or number])
+  end
+  subgraph Platform
+    S --> LNK{"Sender linked to owner? RULE-042"}
+    LNK -- No --> G{Generic reply sent in last 24 h?}
+    G -- No --> GR([One generic reply; no processing])
+    G -- Yes --> IGN([Ignored])
+    LNK -- Yes --> CHN{Which channel?}
+    CHN -- WhatsApp --> CO
+    CHN -- "Telegram or Teams" --> EXP{"Expert access on for channel? RULE-043"}
+    EXP -- No --> CO
+    EXP -- Yes --> RT["Route as in P-01 RULE-001, RULE-002"]
+    CO{"Expert question or expert mention? RULE-039"}
+    CO -- Yes --> REDIR([Coordinator: please ask in web app, Telegram or Teams + link])
+    CO -- No --> CMD[Coordinator handles command: reminder, note, task, report, accept/reject]
+  end
+  subgraph Delivery
+    CMD --> W{"WhatsApp and more than 24 h since owner's last message? RULE-040"}
+    RT --> LEN
+    W -- Yes --> TPL{"Template cap of 10 per day reached? (P) RULE-041"}
+    TPL -- No --> TP[Send approved template]
+    TPL -- Yes --> OTH([Send via other channels; tell owner once])
+    W -- No --> LEN{"Longer than channel limit? RULE-045"}
+    LEN -- Yes --> SUMM["Summary max 1,000 chars (P) + link, disclaimer kept"]
+    LEN -- No --> FULL[Send full reply]
+    SUMM --> OKD{"Delivered? RULE-044"}
+    FULL --> OKD
+    TP --> OKD
+    OKD -- "No after retries" --> FB([In-app + email fallback])
+    OKD -- Yes --> FIN([Delivered; copy saved in web thread])
+  end
+```
+
+---
+
+## P-07 AI call with provider error handling — To-be
+```mermaid
+flowchart TD
+  subgraph Platform
+    S([Agent needs an AI response]) --> CALL[Call provider with owner's connection]
+  end
+  subgraph AI_Provider["AI provider / OpenRouter"]
+    CALL --> RES{Result}
+  end
+  subgraph Platform_Handling["Platform error handling RULE-052"]
+    RES -- Success --> OK([Reply delivered])
+    RES -- "Invalid or revoked key" --> STOPK[Stop calls on this connection; alert owner]
+    RES -- "Out of credit" --> CR[Alert owner; no retry]
+    RES -- "Rate limit or timeout" --> RTR{"Retries left? 3 within 60 s (P)"}
+    RTR -- Yes --> CALL
+    RTR -- No --> BUSY[Tell owner agent is busy]
+    RES -- "Stopped part-way" --> PART([Keep partial text marked incomplete + Retry])
+    STOPK --> BK{"Backup connection configured? (P)"}
+    CR --> BK
+    BUSY --> BK
+    BK -- Yes --> CALL2[Retry once on backup connection]
+    BK -- No --> FAIL([Owner sees reason and how to fix])
+    CALL2 --> OK
+  end
+```
+
+---
+
+## P-08 Training by rating and correction — To-be
+```mermaid
+flowchart TD
+  subgraph Owner
+    S([Read agent answer]) --> R{Rate answer}
+    R -- Good --> G([Rating stored for dashboard])
+    R -- Needs correction --> C["Write correction; choose knowledge or instruction; choose scope"]
+    CF{Confirm proposal?}
+  end
+  subgraph Platform
+    C --> P["Create proposal RULE-048"]
+    P --> CF
+    CF -- No --> D([Discarded])
+    CF -- "Yes, knowledge" --> DUP{"Duplicate or conflict? RULE-020"}
+    DUP -- Yes --> CH[Owner chooses keep both, replace or discard]
+    DUP -- No --> KB([KB item stored RULE-016])
+    CH --> KB
+    CF -- "Yes, instruction" --> V["New instruction version; baseline protected RULE-047"]
+    V --> NV([Later answers use new version])
+  end
+```
+
+---
+
+## P-09 Delete everything — To-be
+```mermaid
+flowchart TD
+  subgraph Owner
+    S([Settings: Delete everything]) --> RA[Sign in again]
+    RA --> TY[Type confirmation phrase]
+  end
+  subgraph Platform
+    TY --> OKP{"Phrase and re-authentication correct? RULE-062"}
+    OKP -- No --> NO([Nothing deleted])
+    OKP -- Yes --> CAN[Cancel scheduled tasks, reminders, pending notifications]
+    CAN --> DEL[Remove threads, KB, documents, notes, tasks, meetings, audio, reports]
+    DEL --> SEC[Erase AI keys and unlink all channels]
+    SEC --> BKP["Schedule backup purge within 30 days (P)"]
+    BKP --> DONE([Confirmation shown; nothing is sent afterwards])
+  end
+```
