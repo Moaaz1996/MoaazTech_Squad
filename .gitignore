@@ -43,3 +43,6 @@ next-env.d.ts
 
 # Throwaway experiments are local only unless deliberately labelled and committed
 spikes/tmp/
+
+# Supabase CLI local cache
+supabase/.temp/

@@ -15,7 +15,7 @@
     "lint": "npm run lint:code && npm run format:check && npm run lint:i18n && npm run lint:openapi",
     "lint:code": "eslint . --max-warnings=0",
     "lint:i18n": "node scripts/check-i18n.mjs",
-    "lint:openapi": "REDOCLY_TELEMETRY=off redocly lint docs/04-design/openapi.yaml --format=summary",
+    "lint:openapi": "redocly lint docs/04-design/openapi.yaml --format=summary",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",

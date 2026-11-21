@@ -1,2 +1,4 @@
+# Redocly CLI config for the OpenAPI lint step. Telemetry is disabled for this project.
 extends:
   - recommended
+telemetry: off
