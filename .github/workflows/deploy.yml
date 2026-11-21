@@ -1,22 +1,26 @@
-# Deployment pipeline.
-#   push to main        → staging   (automatic, for QA/UAT)
-#   tag vX.Y.Z on main  → production (only if gates 01–08 are approved AND the owner approves
-#                                     the run in the 'production' GitHub Environment)
+# Deployment pipeline (works on free private repos — no paid GitHub features needed).
 #
-# One-time setup (GitHub → Settings):
-#   Environments → 'staging' and 'production'; on 'production' add yourself as Required reviewer
-#     and restrict deployment branches/tags to 'v*' tags.
-#   Variables  → DEPLOY_TARGET = vercel | azure    (repo variable; leave unset to skip deploys)
-#   Vercel     → env secrets VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID
-#   Azure      → env secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID (OIDC, no passwords)
-#                env variable AZURE_WEBAPP_NAME
-#   Optional   → env variable SMOKE_URL (e.g. https://staging.example.com/api/v1/health)
+#   push to main  → staging (automatic, for QA/UAT)
+#   production    → ONLY when the repository owner runs this workflow by hand:
+#                   Actions → Deploy → Run workflow (branch: main)
+#                     environment: production
+#                     version:     v1.2.3   (an existing tag on main)
+#                     confirm:     v1.2.3   (typed again)
+#                   Running it yourself IS the production approval. The run is refused unless
+#                   gates 01–08 are approved on main and the tag points to a commit on main.
+#
+# One-time setup (GitHub → Settings → Secrets and variables → Actions):
+#   Variables: DEPLOY_TARGET = vercel | azure   (leave unset to skip all deploys)
+#              SMOKE_URL_STAGING, SMOKE_URL_PRODUCTION      (optional health-check URLs)
+#   Vercel  — Secrets: VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID
+#   Azure   — Secrets: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID (OIDC, no passwords;
+#             federated credential subject: repo:<owner>/<repo>:ref:refs/heads/main)
+#             Variables: AZURE_WEBAPP_NAME_STAGING, AZURE_WEBAPP_NAME_PRODUCTION
 name: Deploy
 
 on:
   push:
     branches: [main]
-    tags: ["v*.*.*"]
   workflow_dispatch:
     inputs:
       environment:
@@ -24,12 +28,18 @@ on:
         type: choice
         options: [staging, production]
         default: staging
+      version:
+        description: "Production only: release tag to deploy (e.g. v1.0.0)"
+        required: false
+      confirm:
+        description: "Production only: type the version again to confirm"
+        required: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: deploy-${{ github.ref }}
+  group: deploy-${{ inputs.environment || 'staging' }}
   cancel-in-progress: false
 
 jobs:
@@ -38,6 +48,7 @@ jobs:
     outputs:
       environment: ${{ steps.p.outputs.environment }}
       enabled: ${{ steps.p.outputs.enabled }}
+      ref: ${{ steps.p.outputs.ref }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,39 +56,59 @@ jobs:
       - id: p
         env:
           INPUT_ENV: ${{ inputs.environment }}
+          VERSION: ${{ inputs.version }}
+          CONFIRM: ${{ inputs.confirm }}
           DEPLOY_TARGET: ${{ vars.DEPLOY_TARGET }}
+          ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then envname=production
-          elif [[ -n "${INPUT_ENV:-}" ]]; then envname="$INPUT_ENV"
-          else envname=staging; fi
+          envname="${INPUT_ENV:-staging}"
           echo "environment=$envname" >> "$GITHUB_OUTPUT"
 
           if [[ -z "${DEPLOY_TARGET:-}" ]]; then
             echo "::notice::DEPLOY_TARGET not set — nothing to deploy (expected until phase 09)."
-            echo "enabled=false" >> "$GITHUB_OUTPUT"; exit 0
+            echo "enabled=false" >> "$GITHUB_OUTPUT"; echo "ref=$GITHUB_SHA" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          echo "enabled=true" >> "$GITHUB_OUTPUT"
 
-          if [[ "$envname" == production ]]; then
-            # Production requires gates 01-08 on main and the tag to point at a commit on main.
-            git fetch --quiet origin main
-            git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
-              || { echo "::error::Production deploys must come from a commit on main"; exit 1; }
-            bash scripts/gate-check.sh 9 origin/main
+          if [[ "$envname" != production ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"; echo "ref=$GITHUB_SHA" >> "$GITHUB_OUTPUT"; exit 0
           fi
+
+          # ---------------- Production approval checks ----------------
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || fail "Production deploys must be started manually"
+          [[ "$ACTOR" == "$OWNER" ]] || fail "Only the repository owner ($OWNER) may deploy to production; started by $ACTOR"
+          [[ "$GITHUB_REF" == refs/heads/main ]] || fail "Run the workflow from the main branch"
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "version must look like v1.2.3, got '$VERSION'"
+          [[ "$CONFIRM" == "$VERSION" ]] || fail "confirm ('$CONFIRM') does not match version ('$VERSION')"
+          git fetch --quiet --tags origin
+          git fetch --quiet origin main
+          git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null || fail "Tag $VERSION does not exist — create it on main first"
+          sha="$(git rev-list -n 1 "$VERSION")"
+          git merge-base --is-ancestor "$sha" origin/main || fail "Tag $VERSION is not on main"
+          bash scripts/gate-check.sh 9 origin/main
+          {
+            echo "### Production deploy approved by $ACTOR"
+            echo "- Version: \`$VERSION\` ($sha)"
+            echo "- Gates 01–08: approved on main"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+          echo "ref=$sha" >> "$GITHUB_OUTPUT"
 
   deploy:
     needs: plan
     if: needs.plan.outputs.enabled == 'true'
     runs-on: ubuntu-latest
-    environment:
-      name: ${{ needs.plan.outputs.environment }}
     permissions:
       contents: read
       id-token: write # OIDC login to Azure
+    env:
+      ENV_NAME: ${{ needs.plan.outputs.environment }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         if: hashFiles('package.json') != ''
@@ -91,7 +122,6 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-          ENV_NAME: ${{ needs.plan.outputs.environment }}
         run: |
           set -euo pipefail
           npm install --global vercel@65.9.0
@@ -104,7 +134,7 @@ jobs:
             vercel build --token="$VERCEL_TOKEN"
             vercel deploy --prebuilt --token="$VERCEL_TOKEN" | tee deploy-url.txt
           fi
-          echo "Deployed: $(tail -1 deploy-url.txt)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Deployed ($ENV_NAME): $(tail -1 deploy-url.txt)" >> "$GITHUB_STEP_SUMMARY"
 
       # ---------- Azure App Service ----------
       - name: Build for Azure
@@ -123,7 +153,7 @@ jobs:
         if: vars.DEPLOY_TARGET == 'azure'
         uses: azure/webapps-deploy@02a81bead70021f5284939794bcec79c271ab383 # v3.0.8
         with:
-          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          app-name: ${{ needs.plan.outputs.environment == 'production' && vars.AZURE_WEBAPP_NAME_PRODUCTION || vars.AZURE_WEBAPP_NAME_STAGING }}
           package: .
 
       # ---------- Database migrations ----------
@@ -132,10 +162,10 @@ jobs:
 
       # ---------- Smoke test ----------
       - name: Smoke test
-        if: vars.SMOKE_URL != ''
         env:
-          SMOKE_URL: ${{ vars.SMOKE_URL }}
+          SMOKE_URL: ${{ needs.plan.outputs.environment == 'production' && vars.SMOKE_URL_PRODUCTION || vars.SMOKE_URL_STAGING }}
         run: |
+          if [[ -z "$SMOKE_URL" ]]; then echo "No smoke URL configured — skipped"; exit 0; fi
           for i in 1 2 3 4 5; do
             code="$(curl -s -o /dev/null -w '%{http_code}' "$SMOKE_URL" || true)"
             [[ "$code" == 200 ]] && { echo "Smoke test OK"; exit 0; }

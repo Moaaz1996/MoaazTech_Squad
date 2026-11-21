@@ -47,8 +47,11 @@ when working on a product.
    or incomplete, STOP, write a change request using `templates/change-request.md`, and open a
    PR `cr/NNN-<slug>` that updates the earlier documents and bumps `revision:` in that phase's
    gate file. Work that depends on the change waits until the CR is merged.
-8. The production deploy workflow refuses to run unless gates 01–08 are present, and the
-   `production` GitHub Environment requires the owner's manual approval.
+8. Production is never deployed automatically. Only the repository owner can start a production
+   deploy (Actions → Deploy → Run workflow, typing the version twice), and the workflow refuses to
+   run unless gates 01–08 are present on `main`. Agents never start a production deploy.
+9. Branch protection is not enforced on free private repos, so these rules are the protection:
+   agents never push to `main`, and the owner never merges a PR whose **Gate check** is red.
 
 ---
 

@@ -28,7 +28,8 @@ cat <<EOF
 
 Done. Next steps in $dst:
   1. Commit and push to main.
-  2. On GitHub: protect 'main' (require PR + required checks: Gate check, CI, Secret scan).
-  3. Create the 'staging' and 'production' environments (production: you as required reviewer).
+  2. Public repo / paid plan: add a ruleset on 'main' (PR + checks: gate, repo-hygiene, Secret scan).
+     Free private repo: skip; never merge a PR whose Gate check is red.
+  3. Production deploys are manual: Actions -> Deploy -> Run workflow (see README).
   4. Start phase 01:  /phase next
 EOF
