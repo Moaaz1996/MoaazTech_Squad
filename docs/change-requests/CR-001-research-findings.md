@@ -24,10 +24,11 @@ and the owner took decisions D1–D4 on 2026-11-21.
 |---|---|---|---|
 | Idea Brief | §4 Finance, HR | Only Legal has a disclaimer | Finance and HR get "information, not licensed advice"; Finance gives no personalised securities recommendations (D3) |
 | Idea Brief | §4.6–4.7, §8 | Two-way chat with all agents on WhatsApp | WhatsApp = Coordinator only. **Telegram and Microsoft Teams added** as channels. Expert chat in web, Telegram and Teams where allowed (D1) |
+| Idea Brief | §4.7 | No customer channel plan | Channel plan table: web (all customers, payments), Telegram (individuals), Teams (companies), WhatsApp (Coordinator only); payments only on the web app (owner request 2026-11-21) |
 | Idea Brief | §4.9, §8 | "Connect your own AI account" | API key or OpenRouter; never Claude/Gemini subscription logins (D2) |
 | Idea Brief | §6 | Monthly only | Monthly default + optional discounted annual plan for all tiers (D4) |
 | Idea Brief | §9 | Compliance list | Adds the WhatsApp AI policy, Telegram/Teams terms, PDPL cross-border transfer, CMA rule |
-| Idea Brief | §10 | A5, A6, R1, R2 | Updated with phase 02 facts; new risk R5 (WhatsApp AI policy) |
+| Idea Brief | §10 | A5, A6, R1, R2 | Updated with phase 02 facts; new risks R5 (WhatsApp AI policy), R6 (Telegram limits), R7 (Teams adoption) |
 
 ## 4. Impact
 | Area | Impact |

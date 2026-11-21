@@ -81,6 +81,18 @@ members that run on each buyer's own AI account.
    - **Telegram and Microsoft Teams:** chat with the Coordinator and, where the platform's terms allow it,
      with the expert agents (mentions, questions, on-demand reports). Terms, costs and limits are verified in phase 04.
    - **Web app:** the full experience with all agents.
+
+   **Channel plan (v1 owner use and v2 customers):**
+
+   | Channel | v1 (owner) | v2 customers | Agents available |
+   |---|---|---|---|
+   | Web app | ✅ | ✅ all customers; sign-up, subscription and payment happen here | All agents |
+   | Telegram | ✅ | ✅ mainly individual buyers, worldwide. One bot serves all customers, each sees only their own conversations; customers link the bot to their platform account | All agents, if Telegram's bot terms allow (checked in phase 04) |
+   | Microsoft Teams | ✅ if the owner's Microsoft 365 account allows custom apps | ✅ company buyers (Organization plan). The company's IT admin installs the app; later listed in the Teams app store after Microsoft's review | All agents, if Microsoft's terms allow (checked in phase 04) |
+   | WhatsApp | ✅ Coordinator only | ✅ Coordinator only | Coordinator |
+
+   Payments are always taken on the web app, never inside Telegram, Teams or WhatsApp, which avoids
+   in-chat payment rules such as Telegram Stars for digital goods.
 8. **Training (all three methods):**
    - (a) upload documents and knowledge per agent
    - (b) write and edit each agent's instructions and style
@@ -189,6 +201,8 @@ proven in phase 02.
 |---|---|---|
 | R1 | Claude and Gemini chat subscriptions can't be used by third-party apps (providers enforce this). ChatGPT plans work only in participating apps, with weekly caps. So buyers need an **API key** or **OpenRouter**, which is separately billed and less familiar to non-technical buyers | Support API keys + OpenRouter one-click connect; step-by-step v2 onboarding; consider a "managed AI" add-on later |
 | R2 | **WhatsApp costs.** Since 1 Oct 2026 (per phase 02 sources), replies inside the 24-hour window are free only for the first 1,000 messages per number per month, and template messages the platform starts (daily report, reminders) are always charged, at roughly $0.011–0.016 per utility message in KSA | Confirm on Meta's official page in phase 04 |
+| R6 | **Telegram limits.** Bots have message-rate limits, and Telegram is less popular in KSA than WhatsApp. In-bot payments for digital goods must use Telegram Stars | Plan sending rates in phase 04; take payments on the web app only |
+| R7 | **Teams adoption.** Each company's admin must approve the app, some companies block outside apps, personal/free Teams accounts have limited bot support, and Teams store listing needs Microsoft's review | Target work (Microsoft 365) accounts; prepare admin install guide and security documentation for v2 |
 | R5 | **WhatsApp AI policy.** Since 15 Jan 2026 Meta's business terms ban general-purpose AI assistants; Meta decides what counts, and the number could be blocked | WhatsApp limited to Coordinator use (D1); Telegram, Teams and web carry expert chat |
 | R4 | WhatsApp setup needs a dedicated phone number and a Meta Business account; reminders need the owner's opt-in | Set up in phase 09 |
 | R3 | Agents may give wrong legal, financial or HR advice | Disclaimers, cited sources, cross-checking between agents, owner corrections |
