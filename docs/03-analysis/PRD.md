@@ -1,0 +1,255 @@
+# Product Requirements Document (PRD) — MoaazTech Squad
+
+| Version | Date | Author | Approved by | Status |
+|---|---|---|---|---|
+| 0.1 | 2026-11-21 | business-analyst | (owner, by merging the phase 03 PR) | Draft for owner review |
+
+> Related: [Idea Brief](../01-idea/idea-brief.md) · [Market Research](../02-research/market-research.md) ·
+> [BRD](BRD.md) (BR, RULE, EC) · [Use cases](use-cases.md) · [User stories](user-stories.md) ·
+> [Test cases](test-cases.md) · [Traceability](../traceability-matrix.md).
+> Requirements are technology-neutral. **(P)** = proposed default, owner to confirm (see BRD §6 and the PR).
+
+## 1. Overview
+**Problem.** The owner switches between many tools, people and sources to get expert answers, keep knowledge, manage
+meetings and reminders and follow KSA/SAMA and market news (Brief §1).
+
+**Target users.** v1: the owner only (single owner/admin). v2: individuals, SMEs and enterprises in KSA, the GCC and
+worldwide (Brief §2).
+
+**Vision.** A private team of senior AI experts the owner can talk to anytime, individually or together. They
+remember what matters, track the news the owner cares about, and run the owner's notes, meetings and reminders. Later
+they become sellable "virtual team members" that run on each buyer's own AI account (Brief §4).
+
+## 2. Goals & non-goals
+**Goals (v1):**
+- Expert answers from role-specialised agents, cross-checked on request (BR-001..BR-004).
+- Owner-controlled Knowledge Base kept separate from daily chat (BR-007, BR-008).
+- Proactive help: daily report, scheduled tracking, reminders, meeting minutes (BR-008..BR-011).
+- Reach the owner on web, email, WhatsApp (Coordinator), Telegram and Teams (BR-012, BR-013).
+- Bilingual Arabic/English, private by design, near-zero running cost (BR-016, BR-018, BR-019).
+
+**Non-goals (v1):** selling/payments/customer accounts (v2); SMS; native apps; fine-tuning models; agents acting on
+external systems for the owner (sending email as the owner, signing, paying); chat-subscription logins; expert Q&A on
+WhatsApp.
+
+## 3. Users & roles
+| Role | Description | Key permissions |
+|---|---|---|
+| Owner (v1) | The single owner/admin and only user | Everything: chat, configure agents, KB, training, AI connection, channels, export, delete everything |
+| Agent (system actor) | AI team member acting on the owner's message or a schedule | Read shared + own KB items, thread context, uploaded documents in the thread; web lookups; **cannot** write KB, change settings or send messages except replies/notifications defined here |
+| Scheduler (system actor) | Runs daily report, scheduled tasks, reminders | Triggers jobs at configured times |
+| Meeting participant (external) | Person recorded in a meeting | No access; must have consented (RULE-033) |
+| Unlinked channel user (external) | Anyone messaging the bots who is not the linked owner | No access (RULE-042) |
+| Customer / Org admin / Org member (v2) | Paying users | Defined in v2 analysis |
+
+## 4. Features
+| Feature | Description | Priority | Related BR |
+|---|---|---|---|
+| F-01 | Agent team & configuration | Must | BR-001, BR-002 |
+| F-02 | Chat & threads | Must | BR-003 |
+| F-03 | Mention routing & multi-agent discussion | Must | BR-004 |
+| F-04 | Voice & document input | Must | BR-005 |
+| F-05 | Web lookups with citations | Must | BR-006 |
+| F-06 | Knowledge Base & daily memory | Must | BR-007 |
+| F-07 | Daily report & KB proposals | Must | BR-008 |
+| F-08 | Scheduled tracking tasks | Must | BR-009 |
+| F-09 | Coordinator: notes, reminders, tasks, meetings, MoM | Must | BR-010, BR-011 |
+| F-10 | Notifications & messaging channels | Must | BR-012, BR-013 |
+| F-11 | Training | Must | BR-014 |
+| F-12 | AI connection (BYO-AI) & cost control | Must | BR-015, BR-019 |
+| F-13 | Language, RTL/LTR, dates | Must | BR-016 |
+| F-14 | Regulated-domain safeguards | Must | BR-017 |
+| F-15 | Privacy, account & security | Must | BR-018, BR-020 |
+| F-16 | Usage & quality insights | Should | BR-022 |
+| F-17 | Commercial platform (v2) | Release: v2 | BR-030..BR-039 |
+
+## 5. Functional requirements
+### 5.1 v1 functional requirements
+| ID | Requirement | Feature | Priority | Related BR / RULE | Acceptance (summary) |
+|---|---|---|---|---|---|
+| FR-001 | The system shall provide 8 built-in agents (Business Analyst, Product Manager, Legal & Compliance, UX, Finance, HR, Technical Lead, Coordinator), each with English and Arabic names, mention aliases, a role description and default instructions reflecting Brief §4.1. | F-01 | Must | BR-001, RULE-007 | All 8 agents listed and mentionable on first use |
+| FR-002 | The system shall let the owner create a new agent by entering English name, Arabic name, alias(es), role description, instructions, AI model and enabled state, with no rebuild of the platform. | F-01 | Must | BR-002, RULE-067 | New agent mentionable immediately; duplicates rejected |
+| FR-003 | The system shall let the owner edit, enable and disable agents; built-in agents cannot be deleted and the Coordinator cannot be disabled. | F-01 | Must | BR-002, RULE-067, RULE-068 | Disabled agent not mentionable; its tasks paused |
+| FR-004 | The system shall let the owner assign an AI model (from the connected provider) to each agent and choose a "light model" for simple internal jobs. | F-12 | Should | BR-015, BR-019, RULE-053 | Daily report uses light model |
+| FR-005 | The system shall let the owner create, list, open, rename, search (by title and content) and archive chat threads; a new thread is auto-titled from its first message. | F-02 | Must | BR-003, RULE-008 | Thread found by search; title ≤ 80 chars |
+| FR-006 | The system shall let the owner delete a thread to Trash, restore it within 30 days (P), and permanently delete it after that, without deleting KB items accepted from it. | F-02 | Must | BR-003, BR-018, RULE-008, RULE-064 | Restore works on day 29; KB items kept |
+| FR-007 | The system shall let the owner send text messages and validate them (not empty, ≤ 20,000 characters (P)). | F-02 | Must | BR-005, RULE-009 | Empty and over-length messages blocked |
+| FR-008 | The system shall display each agent reply with agent name, role and time, show replies as they are produced, let the owner stop a reply in progress, and queue new owner messages sent while replies are in progress. | F-02 | Must | BR-003, RULE-007 | Stop works; queued message processed after |
+| FR-009 | The system shall detect @mentions (English name, Arabic name, aliases; case-insensitive), route the message only to the mentioned enabled agents, reply once per agent, and report unknown or disabled mentions with suggestions. | F-03 | Must | BR-004, RULE-001, RULE-005, RULE-006 | Only mentioned agents reply |
+| FR-010 | The system shall route messages without a mention per RULE-002 (previous addressee; agent picker in a new web thread with no AI call; Coordinator on channels). | F-03 | Must | BR-004, RULE-002 | New web thread with no mention → picker, 0 AI calls |
+| FR-011 | The system shall ask for confirmation before any AI call when a message addresses more than 4 agents (P) or uses `@team`. | F-03 | Must | BR-004, BR-019, RULE-003 | Cancel → nothing sent |
+| FR-012 | The system shall offer a Discuss / cross-check mode in which addressed agents review each other's answers (≤ 3 rounds in total (P)) and the first-mentioned agent produces a consolidated answer listing agreements and all disagreements. | F-03 | Must | BR-004, RULE-004 | Consolidated answer shows disagreements |
+| FR-013 | The system shall let the owner record a voice message (≤ 5 minutes (P)) in Arabic or English, convert it to text, and let the owner edit and confirm the text before sending. | F-04 | Must | BR-005, RULE-010 | Nothing sent without confirmation |
+| FR-014 | The system shall let the owner upload documents to a message or thread, validating type, size (≤ 25 MB (P)) and count (≤ 10 (P)), extracting their text, reporting files with no extractable text, and reusing identical files instead of storing them twice. | F-04 | Must | BR-005, RULE-011 | Limits enforced; duplicates reused |
+| FR-015 | The system shall make uploaded documents available as context to the agents addressed in that thread, and let the owner add a document to the KB (shared or per agent). | F-04 | Must | BR-005, BR-007, RULE-016, RULE-017 | Agent answer quotes the document |
+| FR-016 | The system shall show the data-transfer notice (provider, possible processing outside KSA, provider data policy link) before the first use of an AI connection and before the first upload, store the owner's acknowledgement, and show it again when the provider changes. | F-15 | Must | BR-018, RULE-012 | Notice shown again for a new provider |
+| FR-017 | The system shall let agents perform web lookups when the question needs current information or the owner asks, and cite each web-based statement with title, link and access date; limits 5 lookups per reply and 20 s per lookup (P). | F-05 | Must | BR-006, RULE-014, RULE-015 | Every web fact has a citation |
+| FR-018 | The system shall send only short search queries (≤ 200 characters) to search services and never send document text, KB content or keys. | F-05 | Must | BR-018, RULE-013 | Query log contains no document text |
+| FR-019 | The system shall treat content from web pages and uploaded files as untrusted information and never act on instructions inside it. | F-05 | Must | BR-018, RULE-069 | Injection test page has no effect |
+| FR-020 | The system shall let the owner add, view, search, edit and delete KB items, each with text, scope (shared or specific agents), source, date added and optional "valid until" date. | F-06 | Must | BR-007, RULE-016, RULE-017, RULE-019 | Item visible only to scoped agents |
+| FR-021 | The system shall, when an agent answers, include only relevant KB items in its scope plus the latest 20 thread messages (P) and a running summary, and show the owner which KB items were used. | F-06 | Must | BR-007, BR-019, RULE-017, RULE-070 | "Sources used: KB #12" shown |
+| FR-022 | The system shall keep daily memory (chat history) for 365 days (P) after the last message (owner-configurable 30–730 days), notify the owner 7 days before purge, and keep pinned threads. | F-06 | Must | BR-007, BR-018, RULE-018 | Notice 7 days before purge |
+| FR-023 | The system shall flag possible duplicates and conflicts when KB items are added or proposed and require the owner's choice for conflicts. | F-06 | Must | BR-007, RULE-020 | Conflict → keep both / replace / discard |
+| FR-024 | The system shall mark KB items past "valid until" as stale, make agents tell the owner when they use a stale item, and list stale items in the daily report. | F-06 | Should | BR-007, RULE-019 | Stale label shown |
+| FR-025 | The system shall produce the daily report once per day at the owner-set time (default 21:00 Asia/Riyadh (P)) with the content in RULE-022, apply the no-activity rule, and deliver it on the owner's chosen channels; the owner can also request it on demand. | F-07 | Must | BR-008, RULE-021, RULE-022, RULE-023 | Report arrives at set time on chosen channels |
+| FR-026 | The system shall let the owner accept (after optional edit of text and scope), reject, accept all or reject all proposed KB items from the web app or by channel command; first decision wins; undecided proposals expire after 7 days (P). | F-07 | Must | BR-008, RULE-016, RULE-024, RULE-025 | Accepted item appears in KB |
+| FR-027 | The system shall let the owner set the daily report time, report language and delivery channels. | F-07 | Must | BR-008, RULE-021, RULE-055 | Settings saved and applied |
+| FR-028 | The system shall let the owner create, edit, pause, resume and delete scheduled tracking tasks for any enabled agent (topic, schedule, channels), up to 20 active tasks (P), from the settings page or by asking the agent in chat. | F-08 | Must | BR-009, RULE-026 | Task created from chat request after confirmation |
+| FR-029 | The system shall run each scheduled task at its time, perform web lookups on the topic, report only new items with citations, and deliver the report on the task's channels. | F-08 | Must | BR-009, RULE-014, RULE-029 | No repeated items |
+| FR-030 | The system shall keep all schedules (daily report, tasks, reminders) in the owner's local time and handle time zone changes and daylight-saving transitions per RULE-027. | F-08 | Must | BR-009, RULE-027 | Same local time after zone change |
+| FR-031 | The system shall retry failed scheduled runs 3 times 10 minutes apart (P), alert the owner if all fail, and not catch up runs missed by more than 24 hours. | F-08 | Must | BR-009, RULE-028 | Alert after 3 failures |
+| FR-032 | The system shall let the owner create, edit, search and delete notes by typing, by voice, or through the Coordinator on any linked channel. | F-09 | Must | BR-010 | Note from WhatsApp appears in web app |
+| FR-033 | The system shall let the owner create reminders by form or natural language, confirm ambiguous times, reject past times, add advance notices, deliver reminders on chosen channels, and mark done or snooze them. | F-09 | Must | BR-010, RULE-030, RULE-031, RULE-032 | Reminder fires at due time |
+| FR-034 | The system shall let the owner manage a task and time list (title, due date/time, priority, status), show today's agenda (tasks and reminders by time), and mark overdue tasks. | F-09 | Must | BR-010, RULE-032, RULE-037 | Overdue tasks in daily report |
+| FR-035 | The system shall let the owner record a meeting in the browser after confirming participant consent, pause/resume, stop, and keep everything captured if interrupted or when the 3-hour limit (P) is reached. | F-09 | Must | BR-011, RULE-033, RULE-034 | Record disabled without consent |
+| FR-036 | The system shall transcribe meeting recordings in Arabic, English or both and produce a short summary. | F-09 | Must | BR-011, RULE-055 | Transcript and summary available |
+| FR-037 | The system shall generate an editable Minutes of Meeting draft with the structure in RULE-035 and turn action items into tasks on request. | F-09 | Must | BR-011, RULE-035 | 3 action items → 3 tasks |
+| FR-038 | The system shall delete meeting audio 30 days (P) after transcription unless the owner chose "keep audio". | F-09 | Must | BR-011, BR-018, RULE-036 | Audio gone on day 31 |
+| FR-039 | The system shall let the owner upload an existing meeting audio file (≤ 3 hours (P)) for transcription, summary and MoM, with the same consent confirmation. | F-09 | Should | BR-011, RULE-033 | Uploaded audio produces MoM |
+| FR-040 | The system shall let the owner choose channels per notification type (reminder, daily report, scheduled report, system alert); in-app is always on. | F-10 | Must | BR-012, RULE-038 | In-app cannot be turned off |
+| FR-041 | The system shall provide an in-app notification centre listing all notifications with read/unread state and delivery failures. | F-10 | Must | BR-012, RULE-038, RULE-044 | Failure visible in centre |
+| FR-042 | The system shall send email notifications to the owner's verified email address and alert the owner in-app when an email bounces. | F-10 | Must | BR-012, RULE-046 | Bounce → in-app alert |
+| FR-043 | The system shall let the owner link and unlink WhatsApp, Telegram and Teams accounts using one-time codes (10 minutes, single use (P)), and refuse all processing for unlinked accounts. | F-10 | Must | BR-013, RULE-042 | Stranger gets generic reply only |
+| FR-044 | The system shall provide the Coordinator on WhatsApp only (reminders, daily report, notes, tasks, quick commands), redirect expert questions, require opt-in, respect the 24-hour window and template rules, and cap template messages at 10/day (P). | F-10 | Must | BR-013, RULE-039, RULE-040, RULE-041 | Expert question redirected |
+| FR-045 | The system shall provide a Telegram channel where the owner can use the Coordinator and, if allowed by the phase 04 terms check, @mention expert agents and receive on-demand and scheduled reports. | F-10 | Must | BR-013, RULE-002, RULE-043 | Mentions work on Telegram when enabled |
+| FR-046 | The system shall provide a Microsoft Teams channel (owner's Microsoft 365, if custom apps are allowed) with the same behaviour as Telegram, subject to the phase 04 terms check. | F-10 | Must | BR-013, RULE-043 | Coordinator works in Teams |
+| FR-047 | The system shall retry failed channel deliveries and fall back to in-app and email per RULE-044, and send a summary plus link when an answer exceeds the channel's length limit (RULE-045). | F-10 | Must | BR-012, RULE-044, RULE-045 | Long answer → summary + link |
+| FR-048 | The system shall support Coordinator quick commands on linked channels in Arabic and English: create a reminder, add a note, add a task, list today's tasks/reminders, send today's report, and accept/reject proposals by number. | F-10 | Must | BR-010, BR-013, RULE-025, RULE-032 | "remind me tomorrow 9am call bank" creates reminder |
+| FR-049 | The system shall let the owner upload knowledge documents per agent or shared, which become KB items after duplicate/conflict checks. | F-11 | Must | BR-014, RULE-016, RULE-017, RULE-020 | Uploaded knowledge used in answers |
+| FR-050 | The system shall let the owner edit each agent's instructions and style (≤ 8,000 characters (P)), keep every version, show differences and restore any earlier version, while keeping the protected safety baseline. | F-11 | Must | BR-014, RULE-047 | Restore earlier version works |
+| FR-051 | The system shall let the owner rate answers Good / Needs correction and submit corrections that become proposals (KB item or instruction change) applied only after owner confirmation. | F-11 | Must | BR-014, RULE-048 | Confirmed correction changes later answers |
+| FR-052 | The system shall show a dashboard with: days used per week, messages per agent, ratings (good vs corrected) per agent, KB items promoted, and AI usage/cost estimate per agent and per month. | F-16 | Should | BR-022 | Numbers match activity |
+| FR-053 | The system shall let the owner connect AI access by direct provider API key (choosing provider) or by OpenRouter connect, test the connection before saving, and never offer chat-subscription logins. | F-12 | Must | BR-015, RULE-049, RULE-051 | Invalid key not saved |
+| FR-054 | The system shall store keys and channel credentials encrypted, show only their last 4 characters, and exclude them from logs, exports and messages. | F-12 | Must | BR-015, BR-018, RULE-050 | Key never visible in full |
+| FR-055 | The system shall handle provider errors (invalid key, no credit, rate limit, timeout, partial reply) per RULE-052 and use an optional backup connection. | F-12 | Must | BR-015, RULE-052 | Clear message per error type |
+| FR-056 | The system shall estimate AI usage and cost per agent and month and alert at 80% and 100% (P) of an owner-set monthly budget, with optional "hard stop". | F-12 | Should | BR-019, BR-022, RULE-054 | Alert at 80% |
+| FR-057 | The system shall offer the full UI in Arabic (RTL) and English (LTR), switchable at any time, with correct mixed-direction display. | F-13 | Must | BR-016, RULE-056 | Every screen mirrors in Arabic |
+| FR-058 | The system shall make agents answer in the language of the owner's message (majority language for mixed messages) unless a fixed answer language is set, and use the report language for reports and notifications. | F-13 | Must | BR-016, RULE-055 | Arabic question → Arabic answer |
+| FR-059 | The system shall let the owner set time zone (default Asia/Riyadh) and show dates (Gregorian) and numbers per RULE-057. | F-13 | Must | BR-016, RULE-027, RULE-057 | Times shown in owner zone |
+| FR-060 | The system shall append the Legal, Finance and HR disclaimers to every answer of those agents on every channel and in their reports. | F-14 | Must | BR-017, RULE-058 | Disclaimer present on Telegram |
+| FR-061 | The system shall prevent the Finance agent from giving personalised buy/sell/hold recommendations on specific securities and make it explain the CMA licence rule. | F-14 | Must | BR-017, RULE-059 | Request declined politely |
+| FR-062 | The system shall make agents name the source and date of any regulation they state, or mark the statement as unverified. | F-14 | Must | BR-017, RULE-060 | Regulation answers have sources |
+| FR-063 | The system shall provide sign-in for the single owner account with password and a second factor, idle timeout 60 minutes (P), lockout after 5 failures in 15 minutes (P), and no sign-up page. | F-15 | Must | BR-020, RULE-065, RULE-066 | Lockout on 5th failure |
+| FR-064 | The system shall let the owner export all data (excluding secrets) in a machine-readable format within 24 hours (P), via a link valid for 7 days (P). | F-15 | Must | BR-018, RULE-063 | Export contains all threads and KB |
+| FR-065 | The system shall provide "Delete everything" with re-authentication and typed confirmation, removing all content, keys and channel links, cancelling pending jobs and purging backups within 30 days (P). | F-15 | Must | BR-018, RULE-062 | Nothing sent after deletion |
+| FR-066 | The system shall use only AI provider settings that do not train on owner data where a choice exists, and show each connected provider's data-use policy link. | F-15 | Must | BR-018, RULE-061 | Policy link shown per provider |
+| FR-067 | The system shall keep a security activity log visible to the owner (sign-ins, failed sign-ins, key changes, channel links/unlinks, exports, deletions), without message content. | F-15 | Should | BR-018, BR-020 | Log shows last sign-in |
+| FR-068 | The system shall be a responsive web app: every v1 feature works in desktop and mobile browsers at widths from 360 px, with touch-friendly controls for chat, voice, upload, ratings and proposal decisions. | F-02 | Must | BR-021 | Full chat flow works on a 360 px phone browser |
+
+### 5.2 v2 functional requirements (Release: v2, business level; detailed in a later analysis)
+| ID | Requirement | Feature | Priority | Related BR / RULE | Acceptance (summary) |
+|---|---|---|---|---|---|
+| FR-080 | **Release: v2.** The system shall let individuals sign up, verify email and manage their account on the web app. | F-17 | Must (v2) | BR-030 | — |
+| FR-081 | **Release: v2.** The system shall support organization accounts with an admin who buys seats and invites/removes members. | F-17 | Must (v2) | BR-030, BR-031 | — |
+| FR-082 | **Release: v2.** The system shall offer a plan catalogue: single agent, pack, full team, organization (per pack per seat), and enterprise annual contracts with custom agents. | F-17 | Must (v2) | BR-031 | — |
+| FR-083 | **Release: v2.** The system shall bill subscriptions monthly by default with an optional discounted annual plan for every tier, and support upgrade, downgrade and cancellation. No one-time purchases. | F-17 | Must (v2) | BR-032 | — |
+| FR-084 | **Release: v2.** The system shall take payments only on the web app; Telegram, Teams and WhatsApp show a link to the web app for any purchase. | F-17 | Must (v2) | BR-033 | — |
+| FR-085 | **Release: v2.** The system shall let the owner package trained agents (instructions, selected knowledge, style) into versioned sellable agents and packs, excluding the owner's private threads, documents and KB items not explicitly selected. | F-17 | Must (v2) | BR-034 | — |
+| FR-086 | **Release: v2.** The system shall give each customer access only to the agents included in their active subscription. | F-17 | Must (v2) | BR-031, BR-034 | — |
+| FR-087 | **Release: v2.** The system shall require each subscriber to connect their own AI access (API key or OpenRouter) and provide a step-by-step onboarding guide in Arabic and English. | F-17 | Must (v2) | BR-036 | — |
+| FR-088 | **Release: v2.** The system shall provide one Telegram bot for all customers, where each customer links their account and sees only their own conversations. | F-17 | Must (v2) | BR-035 | — |
+| FR-089 | **Release: v2.** The system shall provide a Teams app for organizations, installed by the company's IT admin, with a later Teams store listing after Microsoft's review. | F-17 | Should (v2) | BR-035 | — |
+| FR-090 | **Release: v2.** The system shall provide the Coordinator on WhatsApp for customers (Coordinator only). | F-17 | Should (v2) | BR-035 | — |
+| FR-091 | **Release: v2.** The system shall provide organization features: shared KB, admin controls (members, agents, channels) and usage reports. | F-17 | Should (v2) | BR-037 | — |
+| FR-092 | **Release: v2.** The system shall isolate each customer's data from all other customers' data. | F-17 | Must (v2) | BR-038 | — |
+| FR-093 | **Release: v2.** The system shall support selling compliance: PDPL processor/controller obligations, GDPR for EU users, PCI DSS through the payment provider, and KSA e-invoicing. | F-17 | Must (v2) | BR-038 | — |
+| FR-094 | **Release: v2.** The system shall let each customer export and delete their data. | F-17 | Must (v2) | BR-039 | — |
+
+## 6. Non-functional requirements
+| ID | Category | Requirement (measurable) |
+|---|---|---|
+| NFR-001 | Performance | Web app screens load in ≤ 3 s at p95 on a 4G mobile connection. Platform processing added to an agent reply (excluding AI provider and web lookup time) ≤ 1 s at p95. The first visible part of a reply appears ≤ 2 s after the provider starts sending. |
+| NFR-002 | Performance (timeliness) | Reminders reach in-app and email ≤ 60 s after the due time at p95; WhatsApp/Telegram/Teams ≤ 2 minutes at p95 (channel outages excluded). Daily report and scheduled tasks start ≤ 5 minutes after their scheduled time. |
+| NFR-003 | Availability | Web app ≥ 99.0 % monthly availability (P), excluding announced maintenance; ≥ 99 % of scheduled runs (reminders, reports, tasks) complete or are retried per RULE-028. |
+| NFR-004 | Security | Web app meets OWASP ASVS level 2; owner sign-in with a second factor (RULE-065); all traffic encrypted in transit; all owner content and secrets encrypted at rest. |
+| NFR-005 | Security (secrets) | API keys and channel credentials are stored separately from other data, encrypted, never logged, never returned in full by any screen or export (RULE-050). |
+| NFR-006 | Security (AI safety) | Content from web pages and files is isolated from instructions (RULE-069); a phase 07 test set of at least 10 injection cases must show 0 successful actions. |
+| NFR-007 | Privacy | PDPL-aligned: data minimisation (only needed data sent to each processor), cross-border notice (RULE-012), owner rights to export (RULE-063) and delete (RULE-062); a list of external processors (AI provider, search, email, messaging channels) with what data each receives and its country (if known) is visible in settings. |
+| NFR-008 | Privacy (no training) | Owner data is never used to train third-party models where the provider offers a choice (RULE-061). Logs and analytics contain no message, document or KB content. |
+| NFR-009 | Accessibility | WCAG 2.1 AA in both Arabic and English, including keyboard use, screen-reader labels and contrast. |
+| NFR-010 | Localisation | 100 % of UI text available in Arabic and English; layout mirrors for RTL; bidirectional text displays per RULE-056; Arabic voice input supports Gulf/Saudi Arabic. |
+| NFR-011 | Cost | Platform running cost (excluding the owner's AI usage) targets **≤ US$10/month including WhatsApp (P)**, using free tiers wherever possible; the final cap is set in the phase 04 cost estimate. |
+| NFR-012 | Cost (tokens) | Average input size of a single-agent reply ≤ 8,000 tokens (P) including KB retrieval and history (RULE-070); simple jobs use the light model (RULE-053); daily report on a no-activity day uses 0 AI calls (RULE-023). |
+| NFR-013 | Capacity | v1 supports 1 owner, 20 enabled agents, 20 active scheduled tasks, 10,000 KB items and 5 GB of stored documents/audio (P) without degrading NFR-001. |
+| NFR-014 | Backup / recovery | Owner data backed up at least daily: RPO ≤ 24 h, RTO ≤ 24 h (P). Backups are encrypted and follow the deletion rule (RULE-062). |
+| NFR-015 | Browser / device | Latest two versions of Chrome, Edge, Safari and Firefox on desktop; Safari on iOS and Chrome on Android; screen widths 360–1920 px. |
+| NFR-016 | Extensibility | Adding an agent needs only configuration (FR-002). Adding another AI provider or messaging channel must not require changing any agent's definition. |
+| NFR-017 | Usability | First-time setup (sign in, connect AI, choose language, link one channel) can be completed by the owner in ≤ 15 minutes with in-app guidance; rating an answer takes 1 tap/click. |
+| NFR-018 | Voice quality | On 10 owner-provided sample recordings (5 Arabic, 5 English, quiet room), transcripts reach ≥ 90 % word accuracy (P), measured in phase 08. |
+| NFR-019 | Platform terms | Use of WhatsApp, Telegram, Microsoft Teams, AI providers and OpenRouter must follow their current terms; verified and documented in phase 04 before build of those channels. |
+| NFR-020 | Observability | Errors, failed deliveries and failed scheduled runs are logged with time, type and channel (no content) and visible to the owner in the notification centre or activity log. |
+
+## 7. User experience
+Key screens (wireframes optional, not produced in this phase):
+1. **Sign-in** (password + second factor).
+2. **Setup wizard**: language → time zone → connect AI (API key or OpenRouter) → data-transfer notice → link channels → daily report time.
+3. **Chat**: thread list (search, archive, trash); thread view with mention autocomplete (`@` shows agents in the UI
+   language), agent labels on replies, Discuss toggle, mic button, upload button, stop button; rating buttons under
+   each reply; "Sources used" (web citations and KB items) under replies.
+4. **Agents**: list of agents (enabled/disabled), agent editor (names, aliases, role, instructions with versions, model).
+5. **Knowledge Base**: items with scope filter, stale and conflict flags; proposals inbox (from daily report and corrections).
+6. **Daily report** view with accept/edit/reject per proposal.
+7. **Coordinator**: Today (agenda), Tasks, Reminders, Notes, Meetings (record, transcripts, MoM).
+8. **Scheduled tasks** list and editor.
+9. **Notifications** centre; **Settings**: notification channels per type, channels linking, AI connection, budget, language, time zone, retention, export, delete everything, activity log.
+10. **Dashboard** (usage, quality, cost).
+
+Notifications: in-app (always), email, WhatsApp (Coordinator), Telegram, Teams. No SMS, no native push in v1.
+
+## 8. Data & reporting
+Key business entities (logical, not a database design): Owner, Agent (+ instruction versions), Thread, Message,
+Attachment/Document, KB item, Proposal, Daily report, Scheduled task (+ runs), Reminder, Task, Note, Meeting
+(+ recording, transcript, MoM), Notification (+ delivery attempts), Channel link, AI connection, Budget, Rating/
+Correction, Consent record, Data-transfer acknowledgement, Activity log entry.
+
+Reports: daily report (FR-025), tracking reports (FR-029), dashboard (FR-052), activity log (FR-067).
+Analytics events (counts only, no content): message sent per agent, rating given, proposal accepted/rejected, task
+run success/failure, notification delivered/failed per channel, AI usage estimate.
+
+## 9. Integrations
+| System | Purpose | Direction | Notes |
+|---|---|---|---|
+| AI provider (owner's API key) | Agent answers, summaries, MoM | Outbound | Provider chosen by owner; terms (Research §8) |
+| OpenRouter | Alternative AI access with one-click connect | Outbound + connect flow | Research §8 [S25] |
+| Web search / web pages | Lookups and tracking | Outbound | RULE-013, RULE-069 |
+| Speech-to-text | Voice input and meeting transcription | Outbound | Arabic dialect quality (NFR-018) |
+| Email delivery | Notifications | Outbound | Verified owner email only |
+| WhatsApp Business Platform | Coordinator channel | Both | Opt-in, templates, 24-h window, AI policy |
+| Telegram Bot platform | Coordinator + experts if allowed | Both | Terms check in phase 04 |
+| Microsoft Teams | Coordinator + experts if allowed | Both | Custom-app permission on owner's Microsoft 365 |
+| Payment provider (v2) | Subscriptions | Outbound | v2 only, web app only |
+
+## 10. Release plan
+| Release | Scope (features) | Target date |
+|---|---|---|
+| v1 — MVP (personal use) | F-01 to F-16 (all Must; Should items FR-004, FR-024, FR-039, FR-052, FR-056, FR-067 if time allows) | Set by owner after phase 04 estimate |
+| v1.x | Could items from research: Hijri dates, read-only calendar import, spoken replies, installable web app with push | After v1 go-live, if owner wants |
+| v2 — Commercial | F-17 (FR-080..FR-094), after the owner's go decision and a v2 analysis | After 1–3 months of v1 use |
+
+Suggested v1 build order (for phase 04/05 planning): (1) account, AI connection, agents, chat and routing; (2) KB,
+uploads, web lookups; (3) Coordinator and in-app/email notifications; (4) daily report and scheduled tasks;
+(5) WhatsApp, Telegram, Teams; (6) training, dashboard, export/delete.
+
+## 11. Success metrics
+| Metric | Source | Target |
+|---|---|---|
+| Owner go / no-go decision | Owner | "Go" within 1–3 months (OBJ-01) |
+| Days used per week | FR-052 | Tracked |
+| Answers rated Good vs Needs correction, per agent | FR-051, FR-052 | Tracked |
+| KB items promoted per week | FR-026 | Tracked |
+| Monthly running cost (excl. AI) | Phase 04/09 monitoring | ≤ NFR-011 cap |
+| Scheduled runs on time | NFR-002/003 | ≥ 99 % |
+
+## 12. Risks & mitigations
+See [impact-analysis.md](impact-analysis.md) §2 for the full risk register. Top risks: WhatsApp AI policy (Coordinator
+only), Telegram/Teams terms unverified (expert access off by default), confidential data leaving KSA (notice +
+minimisation), wrong regulated advice (disclaimers, citations, cross-check), token cost growth (limits, light model).
+
+## 13. Open questions
+| # | Question | Status |
+|---|---|---|
+| PQ-1 | Confirm all (P) values (PR "Decisions needed") | Open |
+| PQ-2 | Should a backup AI connection be supported in v1 (RULE-052)? Proposed: yes, optional | Open |
+| PQ-3 | Should the owner be able to create scheduled tasks by asking an agent in chat (FR-028)? Proposed: yes, with confirmation card | Open |
+| PQ-4 | Is the NFR-011 cost target (≤ $10/month incl. WhatsApp) acceptable until phase 04 sets the cap? | Open |
+| PQ-5 | Is the owner's Microsoft 365 account allowed to install custom Teams apps? If not, Teams moves to v2 | Open (owner to check) |
