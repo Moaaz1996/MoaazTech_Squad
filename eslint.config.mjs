@@ -99,6 +99,7 @@ export default tseslint.config(
       'boundaries/include': ['src/**/*'],
       'boundaries/elements': [
         { type: 'api', pattern: 'src/app/api/**', partialMatch: false },
+        { type: 'server', pattern: 'src/app/_server/**', partialMatch: false },
         { type: 'page', pattern: 'src/app/**', partialMatch: false },
         { type: 'module', pattern: 'src/modules/*', capture: ['name'] },
         { type: 'jobs', pattern: 'src/jobs/**', partialMatch: false },
@@ -117,14 +118,22 @@ export default tseslint.config(
             {
               from: { element: { type: 'api' } },
               allow: [
-                { to: { element: { type: ['lib', 'api'] } } },
+                { to: { element: { type: ['lib', 'api', 'server'] } } },
                 { to: { element: { type: 'module', fileInternalPath: 'index.ts' } } },
               ],
             },
             {
               from: { element: { type: 'page' } },
               allow: [
-                { to: { element: { type: ['lib', 'component', 'page'] } } },
+                { to: { element: { type: ['lib', 'component', 'page', 'server'] } } },
+                { to: { element: { type: 'module', fileInternalPath: 'index.ts' } } },
+              ],
+            },
+            {
+              // Composition root: wires module entry points to lib adapters.
+              from: { element: { type: 'server' } },
+              allow: [
+                { to: { element: { type: ['lib', 'server'] } } },
                 { to: { element: { type: 'module', fileInternalPath: 'index.ts' } } },
               ],
             },
