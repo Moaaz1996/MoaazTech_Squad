@@ -1,0 +1,16 @@
+# Gate file — this only counts as an approval once the PR is merged into main by the product owner.
+phase: 03-analysis
+status: approved-on-merge
+revision: 1                  # bump on every merged change request (CR) touching this phase
+deliverables:
+  - docs/03-analysis/BRD.md
+  - docs/03-analysis/PRD.md
+  - docs/03-analysis/impact-analysis.md
+  - docs/03-analysis/use-cases.md
+  - docs/03-analysis/process-diagrams.md
+  - docs/03-analysis/user-stories.md
+  - docs/03-analysis/test-cases.md
+  - docs/traceability-matrix.md
+prepared_by: business-analyst
+pull_request: (see PR "Phase 03 — Analysis & requirements")
+conditions: none             # or: conditions the owner attached to the approval (e.g. confirmed proposed defaults)
