@@ -4,6 +4,11 @@ Updated by every phase. Phase 03 filled BR, FR/NFR, RULE/EC, UC, US and TC. **Ph
 (ADRs accepted by the owner on 2026-11-21; effective when the phase 04 PR is merged). Code, TC status, DEF/SEC and CR columns are filled by later phases. Generated from the phase 03 documents, so the links match
 [PRD](03-analysis/PRD.md), [user stories](03-analysis/user-stories.md) and [test cases](03-analysis/test-cases.md).
 
+**Phase 05** fills the "Code (module)" column slice by slice (slice 0: scaffold, health endpoint, i18n shell, logging;
+plan in [05-development/progress.md](05-development/progress.md)). The initial database schema
+(`supabase/migrations/20261121000000_initial_schema.sql`) already enforces the rules listed in data-model.md §3; those
+rules are marked in code as each owning story is implemented.
+
 Owner decision 2026-11-21: v1 channels are the web app and Telegram (plus in-app and email notifications). WhatsApp and
 Microsoft Teams items are marked **(v2)**; their tests are deferred and not part of v1 coverage.
 
@@ -41,7 +46,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-009 | FR-028 | RULE-026, RULE-032 | UC-011 | US-028 | API-063, API-064, API-065, API-066 | ADR-002 | | TC-091, TC-092, TC-093, TC-094 | Not run | | |
 | BR-009 | FR-029 | RULE-014, RULE-029, RULE-058, EC-048 | UC-012 | US-029 | API-067, API-108, API-109 | ADR-007, ADR-009 | | TC-095, TC-096, TC-097 | Not run | | |
 | BR-009 | FR-030 | RULE-027, EC-027, EC-028 | UC-012 | US-030 | API-010, API-064 | ADR-007 | | TC-098, TC-099, TC-100 | Not run | | |
-| BR-009 | FR-031 | RULE-028, EC-047 | UC-012 | US-031 | API-001, API-067, API-108, API-109 | ADR-007 | | TC-101, TC-102 | Not run | | |
+| BR-009 | FR-031 | RULE-028, EC-047 | UC-012 | US-031 | API-001, API-067, API-108, API-109 | ADR-007 | `src/app/api/v1/health`, `src/lib/health.ts` (API-001 only, slice 0) | TC-101, TC-102 | Not run | | |
 | BR-010 | FR-032 | RULE-064 | UC-014 | US-032 | API-079, API-080, API-081, API-082, API-093, API-100 | ADR-002 | | TC-103, TC-104 | Not run | | |
 | BR-010 | FR-033 | RULE-030, RULE-031, RULE-032, RULE-038, EC-037, EC-038, EC-060 | UC-013 | US-033 | API-068, API-069, API-070, API-071, API-072, API-073, API-100, API-108, API-109 | ADR-007 | | TC-105, TC-106, TC-107, TC-108, TC-109, TC-110 | Not run | | |
 | BR-010 | FR-034 | RULE-032, RULE-037 | UC-014 | US-034 | API-074, API-075, API-076, API-077, API-078, API-090, API-100 | ADR-002 | | TC-111, TC-112, TC-113 | Not run | | |
@@ -67,7 +72,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-015, BR-018 | FR-054 | RULE-049, RULE-050, RULE-051 | UC-002 | US-002 | API-007, API-014, API-015, API-017, API-019 | ADR-014 | | TC-006, TC-007, TC-008, TC-009 | Not run | | |
 | BR-015 | FR-055 | RULE-052, EC-014, EC-015, EC-016, EC-017 | UC-002 | US-004 | API-014, API-018, API-020, API-043 | ADR-002 | | TC-012, TC-013, TC-014, TC-015, TC-016 | Not run | | |
 | BR-019, BR-022 | FR-056 | RULE-054, EC-049 | UC-022 | US-006 | API-009, API-010, API-024, API-025 | ADR-002 | | TC-020, TC-021, TC-022 | Not run | | |
-| BR-016 | FR-057 | RULE-056, EC-001 | UC-020 | US-050 | API-009, API-010 | ADR-001 | | TC-156, TC-157 | Not run | | |
+| BR-016 | FR-057 | RULE-056, EC-001 | UC-020 | US-050 | API-009, API-010 | ADR-001 | `src/lib/i18n`, `src/components/language-switch.tsx`, `messages/` (shell and switch, slice 0) | TC-156, TC-157 | Not run | | |
 | BR-016 | FR-058 | RULE-055, EC-001 | UC-004 | US-051 | API-009, API-010, API-041 | ADR-002 | | TC-158, TC-159, TC-160 | Not run | | |
 | BR-016 | FR-059 | RULE-027, RULE-057 | UC-020 | US-052 | API-009, API-010, API-078 | ADR-002 | | TC-161, TC-162 | Not run | | |
 | BR-017 | FR-060 | RULE-058, RULE-060, EC-059 | UC-004 | US-053 | API-040, API-041 | ADR-002 | | TC-163, TC-164, TC-165, TC-166 | Not run | | |
@@ -101,9 +106,9 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-018 | NFR-005 | | | | API-014, API-015 | ADR-014 | | (phase 07/08) |  | | |
 | BR-018 | NFR-006 | | | | API-041 | ADR-009, ADR-010 | | TC-178 | Not run | | |
 | BR-018 | NFR-007 | | | | API-013, API-022 | ADR-005, ADR-006, ADR-010 | | (phase 07/08) |  | | |
-| BR-018 | NFR-008 | | | | — (logging component) | ADR-010, ADR-013 | | (phase 07/08) |  | | |
+| BR-018 | NFR-008 | | | | — (logging component) | ADR-010, ADR-013 | `src/lib/logger.ts`, `src/lib/http.ts` (slice 0) | (phase 07/08) |  | | |
 | BR-016, BR-021 | NFR-009 | | | | — (UI component) | ADR-001 | | TC-177 | Not run | | |
-| BR-016 | NFR-010 | | | | — (UI, i18n component) | ADR-001, ADR-008 | | (phase 07/08) |  | | |
+| BR-016 | NFR-010 | | | | — (UI, i18n component) | ADR-001, ADR-008 | `messages/`, `scripts/check-i18n.mjs` (slice 0) | (phase 07/08) |  | | |
 | BR-019 | NFR-011 | | | | API-024 | ADR-005 (cost: tech-options §5) | | (phase 07/08) |  | | |
 | BR-019 | NFR-012 | | | | API-024, API-041 | ADR-003, ADR-010 | | TC-179 | Not run | | |
 | BR-001..BR-022 (all v1) | NFR-013 | | | | — (capacity: DB, R2) | ADR-003, ADR-006 | | (phase 07/08) |  | | |

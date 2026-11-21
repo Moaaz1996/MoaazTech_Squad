@@ -1,0 +1,4 @@
+# Verified false positive (gitleaks rule generic-api-key): an npm script that set REDOCLY_TELEMETRY=off in
+# package.json at commit 27c3833. It is not a secret. The setting now lives in redocly.yaml. Add entries here
+# only for reviewed false positives, one fingerprint per line, never for real secrets.
+27c383324665f13864c1bb29737a316059b67646:package.json:generic-api-key:18

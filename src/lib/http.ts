@@ -1,0 +1,88 @@
+import type { Logger } from 'pino';
+
+import { toProblem, problemResponse } from './errors';
+import { negotiateLocale, type Locale } from './i18n/config';
+import { logger as defaultLogger } from './logger';
+
+/** Per-request context given to every API route handler. */
+export interface ApiContext {
+  requestId: string;
+  locale: Locale;
+}
+
+export type RouteHandler<P> = (request: Request, routeContext: P) => Promise<Response>;
+export type ApiHandler<P> = (request: Request, context: ApiContext, routeContext: P) => Promise<Response>;
+
+export interface WithApiOptions {
+  logger?: Logger;
+  newRequestId?: () => string;
+  /** Monotonic milliseconds, for durations only (not wall-clock time). */
+  monotonicNow?: () => number;
+}
+
+const NO_STORE = 'private, no-store';
+
+/** JSON success response. API responses are never cached by CDNs (architecture.md §8.7). */
+export function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
+  const headers = new Headers(init.headers);
+  headers.set('Content-Type', 'application/json; charset=utf-8');
+  headers.set('Cache-Control', NO_STORE);
+  return new Response(JSON.stringify(body), { ...init, headers });
+}
+
+/**
+ * Wraps a route handler (thin controller: parse → domain → respond): assigns a request id, negotiates the
+ * error language, maps every thrown error to RFC 9457 problem+json, and writes one content-free log line.
+ */
+export function withApi<P = unknown>(
+  route: string,
+  handler: ApiHandler<P>,
+  options: WithApiOptions = {},
+): RouteHandler<P> {
+  const log = options.logger ?? defaultLogger;
+  const newRequestId = options.newRequestId ?? (() => crypto.randomUUID());
+  const monotonicNow = options.monotonicNow ?? (() => performance.now());
+
+  return async (request, routeContext) => {
+    const started = monotonicNow();
+    const context: ApiContext = {
+      requestId: newRequestId(),
+      locale: negotiateLocale(request.headers.get('accept-language')),
+    };
+
+    let response: Response;
+    let code: string | undefined;
+    try {
+      response = await handler(request, context, routeContext);
+    } catch (error) {
+      const problem = toProblem(error, { locale: context.locale, requestId: context.requestId });
+      code = problem.code;
+      if (problem.status >= 500) {
+        // Error class and code only; messages may contain data and are not logged.
+        log.error({
+          event: 'http.error',
+          route,
+          requestId: context.requestId,
+          code,
+          errorType: errorType(error),
+        });
+      }
+      response = problemResponse(problem);
+    }
+
+    response.headers.set('X-Request-Id', context.requestId);
+    log.info({
+      event: 'http.request',
+      route,
+      requestId: context.requestId,
+      status: response.status,
+      code,
+      durationMs: Math.round(monotonicNow() - started),
+    });
+    return response;
+  };
+}
+
+function errorType(error: unknown): string {
+  return error instanceof Error ? error.name : typeof error;
+}

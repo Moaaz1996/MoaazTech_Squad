@@ -1,0 +1,27 @@
+@import 'tailwindcss';
+
+/*
+ * Design tokens. A self-hosted font with full Arabic and Latin coverage (e.g. IBM Plex Sans Arabic) is
+ * added in a later slice (TD-003); until then the system UI stack is used.
+ */
+@theme {
+  --font-sans:
+    system-ui, -apple-system, 'Segoe UI', 'Noto Sans Arabic', 'Geeza Pro', Tahoma, 'Helvetica Neue', Arial,
+    sans-serif;
+  --color-brand-600: #1d4ed8;
+  --color-brand-700: #1e40af;
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  font-family: var(--font-sans);
+}
+
+/* Visible keyboard focus everywhere (NFR-009). */
+:focus-visible {
+  outline: 3px solid var(--color-brand-600);
+  outline-offset: 2px;
+}

@@ -1,0 +1,129 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+import { z } from 'zod';
+
+import { AppError, ERROR_DEFINITIONS, isErrorCode, toProblem } from '@/lib/errors';
+import { healthResponseSchema } from '@/lib/health';
+
+/**
+ * Contract tests (project-structure.md §5): routes in src/app/api/v1 exist in openapi.yaml with the same
+ * method, and Zod schemas / problem objects match the OpenAPI schemas. The contract is never edited to
+ * fit the code; a mismatch needs a change request.
+ */
+
+const root = path.resolve(import.meta.dirname, '../..');
+const API_DIR = path.join(root, 'src/app/api/v1');
+const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
+
+interface OpenApiOperation {
+  'x-id'?: string;
+  responses?: Record<string, { description?: string }>;
+}
+interface OpenApiDoc {
+  paths: Record<string, Record<string, OpenApiOperation>>;
+  components: { schemas: Record<string, { required?: string[]; properties?: Record<string, unknown> }> };
+}
+
+const spec = parse(readFileSync(path.join(root, 'docs/04-design/openapi.yaml'), 'utf8')) as OpenApiDoc;
+
+function routeFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((entry) => {
+    const full = path.join(dir, entry);
+    if (statSync(full).isDirectory()) return routeFiles(full);
+    return entry === 'route.ts' ? [full] : [];
+  });
+}
+
+function implementedOperations(): { method: string; path: string; file: string }[] {
+  return routeFiles(API_DIR).flatMap((file) => {
+    const apiPath =
+      '/' +
+      path
+        .relative(API_DIR, path.dirname(file))
+        .split(path.sep)
+        .filter(Boolean)
+        .map((segment) => segment.replace(/^\[(.+)\]$/, '{$1}'))
+        .join('/');
+    const source = readFileSync(file, 'utf8');
+    return HTTP_METHODS.filter((m) =>
+      new RegExp(`export\\s+(const|async\\s+function|function)\\s+${m}\\b`).test(source),
+    ).map((method) => ({ method, path: apiPath, file: path.relative(root, file) }));
+  });
+}
+
+describe('routes ↔ openapi.yaml', () => {
+  const operations = implementedOperations();
+
+  it('at least the health route is implemented', () => {
+    expect(operations).toContainEqual(expect.objectContaining({ method: 'GET', path: '/health' }));
+  });
+
+  it.each(operations.map((op) => [`${op.method} ${op.path}`, op] as const))(
+    '%s is defined in the contract',
+    (_name, op) => {
+      const operation = spec.paths[op.path]?.[op.method.toLowerCase()];
+      expect(operation, `${op.file} has no matching operation in openapi.yaml`).toBeDefined();
+      expect(operation?.['x-id']).toMatch(/^API-\d{3}$/);
+    },
+  );
+});
+
+describe('schemas ↔ openapi.yaml', () => {
+  it('API-001 Health: the Zod schema matches the OpenAPI schema', () => {
+    const contract = spec.components.schemas.Health!;
+    const json = z.toJSONSchema(healthResponseSchema) as {
+      required?: string[];
+      properties?: Record<string, unknown>;
+    };
+    expect([...(json.required ?? [])].sort()).toEqual([...(contract.required ?? [])].sort());
+    expect(Object.keys(json.properties ?? {}).sort()).toEqual(Object.keys(contract.properties ?? {}).sort());
+    expect(
+      healthResponseSchema.safeParse({ status: 'ok', db: 'ok', time: '2026-11-21T00:00:00Z' }).success,
+    ).toBe(true);
+    expect(
+      healthResponseSchema.safeParse({ status: 'down', db: 'ok', time: '2026-11-21T00:00:00Z' }).success,
+    ).toBe(false);
+  });
+
+  it('problem objects carry every required member of the OpenAPI Problem schema', () => {
+    const contract = spec.components.schemas.Problem!;
+    const problem = toProblem(
+      new AppError('VALIDATION_FAILED', { fieldErrors: [{ field: 'a', message: 'b' }] }),
+      {
+        locale: 'en',
+        requestId: 'r',
+      },
+    );
+    for (const member of contract.required ?? []) expect(problem).toHaveProperty(member);
+    for (const member of Object.keys(problem))
+      expect(Object.keys(contract.properties ?? {})).toContain(member);
+  });
+
+  it('every error code named in the contract responses is known, with the same HTTP status', () => {
+    const mismatches: string[] = [];
+    for (const [p, operations] of Object.entries(spec.paths)) {
+      for (const [method, operation] of Object.entries(operations)) {
+        for (const [status, response] of Object.entries(operation.responses ?? {})) {
+          const match = /Codes:\s*([A-Z0-9_,\s]+)/.exec(response.description ?? '');
+          if (!match) continue;
+          for (const code of match[1]!
+            .split(',')
+            .map((c) => c.trim())
+            .filter(Boolean)) {
+            if (!isErrorCode(code))
+              mismatches.push(`${method.toUpperCase()} ${p} ${status}: unknown ${code}`);
+            else if (String(ERROR_DEFINITIONS[code].status) !== status) {
+              mismatches.push(
+                `${method.toUpperCase()} ${p}: ${code} is ${ERROR_DEFINITIONS[code].status}, contract ${status}`,
+              );
+            }
+          }
+        }
+      }
+    }
+    expect(mismatches).toEqual([]);
+  });
+});

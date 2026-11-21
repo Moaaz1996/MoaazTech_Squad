@@ -1,0 +1,164 @@
+// ESLint flat config (project-structure.md §3).
+import js from '@eslint/js';
+import nextPlugin from '@next/eslint-plugin-next';
+import prettier from 'eslint-config-prettier';
+import boundaries from 'eslint-plugin-boundaries';
+import jsxA11y from 'eslint-plugin-jsx-a11y';
+import react from 'eslint-plugin-react';
+import reactHooks from 'eslint-plugin-react-hooks';
+import globals from 'globals';
+import tseslint from 'typescript-eslint';
+
+// RTL: physical direction utilities are banned; use logical ones (ms-, me-, ps-, pe-, start-, end-, text-start).
+const PHYSICAL_CLASS =
+  '/(^|\\s)(-?(ml|mr|pl|pr|left|right|scroll-ml|scroll-mr|scroll-pl|scroll-pr)-|(border|rounded)-[lr](-|\\s|$)|rounded-(tl|tr|bl|br)(-|\\s|$)|text-(left|right)(\\s|$)|float-(left|right)(\\s|$)|clear-(left|right)(\\s|$))/';
+
+export default tseslint.config(
+  {
+    ignores: [
+      '.next/**',
+      'node_modules/**',
+      'coverage/**',
+      'playwright-report/**',
+      'test-results/**',
+      'next-env.d.ts',
+      'spikes/**',
+      'docs/**',
+      'templates/**',
+    ],
+  },
+  js.configs.recommended,
+  ...tseslint.configs.strict,
+  {
+    files: ['**/*.{ts,tsx,mjs,js}'],
+    languageOptions: { globals: { ...globals.node } },
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'error',
+      '@typescript-eslint/consistent-type-imports': ['error', { fixStyle: 'inline-type-imports' }],
+      'no-console': 'error',
+      eqeqeq: ['error', 'always'],
+    },
+  },
+  {
+    files: ['src/**/*.tsx'],
+    ...react.configs.flat.recommended,
+    ...react.configs.flat['jsx-runtime'],
+    languageOptions: {
+      ...react.configs.flat.recommended.languageOptions,
+      globals: { ...globals.browser },
+    },
+    settings: { react: { version: 'detect' } },
+    plugins: { react, 'react-hooks': reactHooks, 'jsx-a11y': jsxA11y, '@next/next': nextPlugin },
+    rules: {
+      ...react.configs.flat.recommended.rules,
+      ...react.configs.flat['jsx-runtime'].rules,
+      ...reactHooks.configs.recommended.rules,
+      ...jsxA11y.flatConfigs.recommended.rules,
+      ...nextPlugin.configs.recommended.rules,
+      ...nextPlugin.configs['core-web-vitals'].rules,
+      'react/no-danger': 'error', // only the sanitised Markdown renderer may opt out, with a comment
+      'react/prop-types': 'off',
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: `JSXAttribute[name.name='className'] Literal[value=${PHYSICAL_CLASS}]`,
+          message: 'Use logical Tailwind utilities (ms-/me-/ps-/pe-/start-/end-/text-start) for RTL support.',
+        },
+        {
+          selector: `JSXAttribute[name.name='className'] TemplateElement[value.raw=${PHYSICAL_CLASS}]`,
+          message: 'Use logical Tailwind utilities (ms-/me-/ps-/pe-/start-/end-/text-start) for RTL support.',
+        },
+      ],
+    },
+  },
+  {
+    // Domain and library code: no wall-clock reads outside the injected Clock (project-structure.md §2).
+    files: ['src/modules/**/*.ts', 'src/lib/**/*.ts', 'src/jobs/**/*.ts', 'src/channels/**/*.ts'],
+    ignores: ['src/lib/time/**', '**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "NewExpression[callee.name='Date'][arguments.length=0]",
+          message: 'Use the injected Clock (src/lib/time/clock.ts) instead of new Date().',
+        },
+        {
+          selector: "CallExpression[callee.object.name='Date'][callee.property.name='now']",
+          message: 'Use the injected Clock (src/lib/time/clock.ts) instead of Date.now().',
+        },
+      ],
+    },
+  },
+  {
+    // Module boundaries (project-structure.md §1): API routes import only module entry points and lib;
+    // modules talk to each other only through index.ts.
+    files: ['src/**/*.{ts,tsx}'],
+    plugins: { boundaries },
+    settings: {
+      'import/resolver': { typescript: { alwaysTryTypes: true, project: './tsconfig.json' } },
+      'boundaries/include': ['src/**/*'],
+      'boundaries/elements': [
+        { type: 'api', pattern: 'src/app/api/**', partialMatch: false },
+        { type: 'page', pattern: 'src/app/**', partialMatch: false },
+        { type: 'module', pattern: 'src/modules/*', capture: ['name'] },
+        { type: 'jobs', pattern: 'src/jobs/**', partialMatch: false },
+        { type: 'channels', pattern: 'src/channels/**', partialMatch: false },
+        { type: 'component', pattern: 'src/components/**', partialMatch: false },
+        { type: 'lib', pattern: 'src/lib/**', partialMatch: false },
+      ],
+    },
+    rules: {
+      'boundaries/dependencies': [
+        'error',
+        {
+          default: 'disallow',
+          policies: [
+            { from: { element: { type: 'lib' } }, allow: { to: { element: { type: 'lib' } } } },
+            {
+              from: { element: { type: 'api' } },
+              allow: [
+                { to: { element: { type: ['lib', 'api'] } } },
+                { to: { element: { type: 'module', fileInternalPath: 'index.ts' } } },
+              ],
+            },
+            {
+              from: { element: { type: 'page' } },
+              allow: [
+                { to: { element: { type: ['lib', 'component', 'page'] } } },
+                { to: { element: { type: 'module', fileInternalPath: 'index.ts' } } },
+              ],
+            },
+            {
+              from: { element: { type: 'component' } },
+              allow: { to: { element: { type: ['lib', 'component'] } } },
+            },
+            {
+              from: { element: { type: 'module' } },
+              allow: [
+                { to: { element: { type: 'lib' } } },
+                { to: { element: { type: 'module', captured: { name: '{{from.captured.name}}' } } } },
+                { to: { element: { type: 'module', fileInternalPath: 'index.ts' } } },
+              ],
+            },
+            {
+              from: { element: { type: ['jobs', 'channels'] } },
+              allow: [
+                { to: { element: { type: ['lib', 'jobs', 'channels'] } } },
+                { to: { element: { type: 'module', fileInternalPath: 'index.ts' } } },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['scripts/**/*.mjs'],
+    rules: { 'no-console': 'off' },
+  },
+  {
+    files: ['**/*.test.ts', 'tests/**/*.ts'],
+    rules: { '@typescript-eslint/no-non-null-assertion': 'off' },
+  },
+  prettier,
+);

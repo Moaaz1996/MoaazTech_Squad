@@ -1,0 +1,66 @@
+/**
+ * Stable HTTP error codes from api-documentation.md §2. Codes never change; titles are localised in
+ * messages/{ar,en}.json under `errors.<CODE>`.
+ */
+export const ERROR_DEFINITIONS = {
+  VALIDATION_FAILED: { status: 400 },
+  UNAUTHENTICATED: { status: 401, rule: 'RULE-065' },
+  SESSION_IDLE_TIMEOUT: { status: 401, rule: 'RULE-065' },
+  INVALID_CREDENTIALS: { status: 401, rule: 'RULE-066' },
+  MFA_CODE_INVALID: { status: 401, rule: 'RULE-065' },
+  WEBHOOK_SIGNATURE_INVALID: { status: 401, rule: 'RULE-042' },
+  FORBIDDEN: { status: 403 },
+  REAUTH_REQUIRED: { status: 403, rule: 'RULE-062' },
+  CSRF_CHECK_FAILED: { status: 403 },
+  NOT_FOUND: { status: 404 },
+  CONFLICT: { status: 409 },
+  IDEMPOTENCY_KEY_REUSED: { status: 409 },
+  CONFIRMATION_REQUIRED: { status: 409, rule: 'RULE-003' },
+  TURN_NOT_RUNNING: { status: 409, rule: 'RULE-004' },
+  AGENT_NAME_TAKEN: { status: 409, rule: 'RULE-006' },
+  KB_DUPLICATE_OR_CONFLICT: { status: 409, rule: 'RULE-020' },
+  PROPOSAL_ALREADY_DECIDED: { status: 409, rule: 'RULE-025' },
+  EXPORT_IN_PROGRESS: { status: 409, rule: 'RULE-063' },
+  NO_AI_CONNECTION: { status: 409, rule: 'RULE-049' },
+  NO_SPEECH_CONNECTION: { status: 409, rule: 'RULE-049' },
+  GONE: { status: 410, rule: 'RULE-064' },
+  PROPOSAL_EXPIRED: { status: 410, rule: 'RULE-024' },
+  PAYLOAD_TOO_LARGE: { status: 413 },
+  MESSAGE_EMPTY: { status: 422, rule: 'RULE-009' },
+  MESSAGE_TOO_LONG: { status: 422, rule: 'RULE-009' },
+  ROUTING_PICKER_REQUIRED: { status: 422, rule: 'RULE-002' },
+  NO_VALID_ADDRESSEE: { status: 422, rule: 'RULE-005' },
+  AGENT_LIMIT_REACHED: { status: 422, rule: 'RULE-067' },
+  AGENT_DISABLED: { status: 422, rule: 'RULE-068' },
+  BUILTIN_AGENT_NOT_DELETABLE: { status: 422, rule: 'RULE-067' },
+  COORDINATOR_CANNOT_BE_DISABLED: { status: 422, rule: 'RULE-067' },
+  INSTRUCTIONS_TOO_LONG: { status: 422, rule: 'RULE-047' },
+  FILE_TOO_LARGE: { status: 422, rule: 'RULE-011' },
+  TOO_MANY_FILES: { status: 422, rule: 'RULE-011' },
+  FILE_TYPE_NOT_ALLOWED: { status: 422, rule: 'RULE-011' },
+  TASK_LIMIT_REACHED: { status: 422, rule: 'RULE-026' },
+  SCHEDULE_INVALID: { status: 422, rule: 'RULE-026' },
+  REMINDER_IN_PAST: { status: 422, rule: 'RULE-030' },
+  CONSENT_REQUIRED: { status: 422, rule: 'RULE-033' },
+  MEETING_LIMIT_REACHED: { status: 422, rule: 'RULE-034' },
+  VOICE_TOO_LONG: { status: 422, rule: 'RULE-010' },
+  SPEECH_NOT_RECOGNISED: { status: 422, rule: 'RULE-010' },
+  AI_KEY_REJECTED: { status: 422, rule: 'RULE-051' },
+  AI_OUT_OF_CREDIT: { status: 422, rule: 'RULE-051' },
+  CHANNEL_NOT_LINKED: { status: 422, rule: 'RULE-038' },
+  DELETE_CONFIRMATION_MISMATCH: { status: 422, rule: 'RULE-062' },
+  AUTH_LOCKED: { status: 423, rule: 'RULE-066' },
+  TRANSFER_NOTICE_REQUIRED: { status: 428, rule: 'RULE-012' },
+  RATE_LIMITED: { status: 429 },
+  AI_RATE_LIMITED: { status: 429, rule: 'RULE-052' },
+  INTERNAL_ERROR: { status: 500 },
+  SERVICE_UNAVAILABLE: { status: 503 },
+} as const satisfies Record<string, { status: number; rule?: string }>;
+
+export type ErrorCode = keyof typeof ERROR_DEFINITIONS;
+
+export const ERROR_CODES = Object.keys(ERROR_DEFINITIONS) as ErrorCode[];
+
+export function isErrorCode(value: string): value is ErrorCode {
+  return Object.hasOwn(ERROR_DEFINITIONS, value);
+}
