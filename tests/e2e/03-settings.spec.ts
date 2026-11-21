@@ -24,6 +24,12 @@ test('US-052 TC-161 TC-162 default Asia/Riyadh with Western digits; Asia/Dubai s
   await expect(page.locator('#timeZone')).toHaveValue('Asia/Dubai');
   await expect(page.getByTestId('now-in-zone')).not.toHaveText(before);
   await expectNoSeriousA11yViolations(page);
+
+  // Restore the default so the suite can run again (the phone project repeats this file).
+  await page.locator('#timeZone').selectOption('Asia/Riyadh');
+  await page.getByRole('button', { name: en.settings.save }).click();
+  await expect(page.locator('#timeZone')).toHaveValue('Asia/Riyadh');
+  await expect(page.getByTestId('now-in-zone')).toHaveText(before);
 });
 
 test('US-050 TC-156 choosing Arabic switches the whole screen to Arabic, right-to-left, with Western digits', async ({

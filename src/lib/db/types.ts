@@ -39,3 +39,13 @@ export function one<T>(rows: readonly T[]): T {
   if (row === undefined) throw new Error('EXPECTED_ROW');
   return row;
 }
+
+/**
+ * Value for a `$n::jsonb` parameter. Pass the object itself: both drivers serialise parameters typed `jsonb`
+ * (pre-stringified JSON would be stored as a JSON string). Top-level arrays are refused because a driver
+ * may send them as Postgres arrays; wrap them in an object.
+ */
+export function jsonParam(value: unknown): unknown {
+  if (Array.isArray(value)) throw new TypeError('wrap arrays in an object for jsonb parameters');
+  return value;
+}

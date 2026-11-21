@@ -1,5 +1,5 @@
 import type { Db } from '@/lib/db/types';
-import { one, toBuffer, toNumber } from '@/lib/db/types';
+import { jsonParam, one, toBuffer, toNumber } from '@/lib/db/types';
 
 import type { ActivityEvent, ActivityMetadata, SessionUser } from './types';
 
@@ -83,11 +83,7 @@ export async function enqueueLockoutEmail(db: Db, user: UserRow, lockedUntilAt: 
   await db.query(
     `insert into ops.job (account_id, kind, payload, dedupe_key) values ($1, 'email.lockout', $2::jsonb, $3)
      on conflict do nothing`,
-    [
-      user.account_id,
-      JSON.stringify({ userId: user.id }),
-      `lockout:${user.id}:${lockedUntilAt.toISOString()}`,
-    ],
+    [user.account_id, jsonParam({ userId: user.id }), `lockout:${user.id}:${lockedUntilAt.toISOString()}`],
   );
 }
 
@@ -263,6 +259,6 @@ export async function insertActivity(
   await db.query(
     `insert into public.activity_log (account_id, event, ip_hash, user_agent, metadata, created_at)
      values ($1, $2, $3, $4, $5::jsonb, $6)`,
-    [args.accountId, args.event, args.ipHash, args.userAgent, JSON.stringify(args.metadata), args.at],
+    [args.accountId, args.event, args.ipHash, args.userAgent, jsonParam(args.metadata), args.at],
   );
 }

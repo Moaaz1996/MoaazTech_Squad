@@ -37,7 +37,7 @@ test('US-001 a wrong code is refused with a clear message', async ({ page }) => 
   const good = await currentCode(page);
   await page.locator('#code').fill(good === '000000' ? '111111' : '000000');
   await page.locator('form button[type=submit]').click();
-  await expect(page.getByRole('alert')).toHaveText(en.errors.MFA_CODE_INVALID);
+  await expect(page.getByRole('alert').filter({ hasText: en.errors.MFA_CODE_INVALID })).toBeVisible();
 });
 
 test('US-001 a wrong password shows the same message as an unknown e-mail', async ({ page }) => {
@@ -45,5 +45,5 @@ test('US-001 a wrong password shows the same message as an unknown e-mail', asyn
   await page.locator('#email').fill('stranger@example.test');
   await page.locator('#password').fill('nope');
   await page.locator('form button[type=submit]').click();
-  await expect(page.getByRole('alert')).toHaveText(en.errors.INVALID_CREDENTIALS);
+  await expect(page.getByRole('alert').filter({ hasText: en.errors.INVALID_CREDENTIALS })).toBeVisible();
 });

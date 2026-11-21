@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { Db } from './db/types';
+import { jsonParam, type Db } from './db/types';
 import { AppError } from './errors';
 import { sha256Hex } from './crypto/hash';
 import type { Clock } from './time/clock';
@@ -62,7 +62,7 @@ export async function withIdempotency(
       request_hash: string;
       status: string;
       response_status: number | null;
-      response: unknown;
+      response: { body?: unknown } | null;
     }>(
       `select request_hash, status, response_status, response from ops.idempotency_key where account_id = $1 and key = $2`,
       [args.accountId, args.key],
@@ -70,7 +70,7 @@ export async function withIdempotency(
     if (!existing) throw new AppError('CONFLICT');
     if (existing.request_hash !== args.requestHash) throw new AppError('IDEMPOTENCY_KEY_REUSED');
     if (existing.status !== 'completed' || existing.response_status === null) throw new AppError('CONFLICT');
-    return { status: existing.response_status, body: existing.response, replayed: true };
+    return { status: existing.response_status, body: existing.response?.body ?? null, replayed: true };
   }
 
   try {
@@ -78,7 +78,7 @@ export async function withIdempotency(
     await db.query(
       `update ops.idempotency_key set status = 'completed', response_status = $3, response = $4::jsonb
        where account_id = $1 and key = $2`,
-      [args.accountId, args.key, result.status, JSON.stringify(result.body ?? null)],
+      [args.accountId, args.key, result.status, jsonParam({ body: result.body ?? null })],
     );
     return { ...result, replayed: false };
   } catch (error) {

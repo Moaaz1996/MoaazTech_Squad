@@ -11,10 +11,10 @@ import type { Db } from './types';
 let client: Sql | undefined;
 let db: Db | undefined;
 
-export function createSqlClient(url: string): Sql {
+export function createSqlClient(url: string, max = 3): Sql {
   return postgres(url, {
     prepare: false,
-    max: 3,
+    max,
     idle_timeout: 20,
     connect_timeout: 5,
     connection: { application_name: 'msq' },
@@ -23,9 +23,9 @@ export function createSqlClient(url: string): Sql {
 
 export function getSql(): Sql {
   if (client) return client;
-  const url = serverEnv().DATABASE_URL;
+  const { DATABASE_URL: url, DATABASE_POOL_MAX: max } = serverEnv();
   if (!url) throw new AppError('SERVICE_UNAVAILABLE', { detail: 'Database is not configured.' });
-  client = createSqlClient(url);
+  client = createSqlClient(url, max);
   return client;
 }
 

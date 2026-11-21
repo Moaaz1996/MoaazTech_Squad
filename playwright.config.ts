@@ -19,6 +19,8 @@ const appEnv = {
   NEXT_PUBLIC_SUPABASE_URL: upstreamOrigin,
   SUPABASE_SECRET_KEY: `e2e-fake-${randomBytes(8).toString('hex')}`,
   DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${E2E.dbPort}/postgres`,
+  // PGlite is single-connection: one pooled connection avoids interleaved results through the socket server.
+  DATABASE_POOL_MAX: '1',
   APP_KEK: randomBytes(32).toString('base64'),
   IP_HASH_SALT: randomBytes(16).toString('hex'),
   E2E_FAKES: '1',

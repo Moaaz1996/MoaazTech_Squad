@@ -31,6 +31,8 @@ export const serverEnvSchema = z.object({
   APP_KEK: base64Key32.optional(),
   APP_KEK_VERSION: z.coerce.number().int().positive().optional(),
   JOB_HMAC_SECRET: z.string().min(32).optional(),
+  // Connections per server instance (small: serverless + transaction pooler). 1 for the e2e PGlite server.
+  DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(20).default(3),
   SESSION_IDLE_MINUTES: z.coerce.number().int().positive().default(60), // RULE-065
   R2_ACCOUNT_ID: optionalString,
   R2_ACCESS_KEY_ID: optionalString,

@@ -72,6 +72,29 @@ jobs:
       - name: Build
         run: npm run --if-present build
 
+  # Playwright suite (TD-004, phase 05 slice 1): production build + a local fake stack
+  # (tests/e2e/support/fake-stack.ts: PGlite over TCP, fake Supabase Auth and AI providers). No secrets, no network
+  # beyond installing Chromium.
+  e2e:
+    needs: detect
+    if: needs.detect.outputs.node == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end tests
+        run: npm run test:e2e
+        env:
+          CI: true
+
   python:
     needs: detect
     if: needs.detect.outputs.python == 'true'

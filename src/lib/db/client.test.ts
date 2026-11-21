@@ -84,3 +84,12 @@ describe('Db helpers', () => {
     expect(() => one([])).toThrow('EXPECTED_ROW');
   });
 });
+
+describe('jsonParam', () => {
+  it('passes objects through and refuses top-level arrays', async () => {
+    const { jsonParam } = await import('./types');
+    expect(jsonParam({ a: 1 })).toEqual({ a: 1 });
+    expect(jsonParam(null)).toBeNull();
+    expect(() => jsonParam([1])).toThrow(TypeError);
+  });
+});

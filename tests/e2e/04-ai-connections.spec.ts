@@ -68,7 +68,7 @@ test('US-005 TC-018 a new provider shows the notice again; a rejected key is not
   await expect(notice).toContainText('OpenAI');
   await notice.getByRole('button', { name: en.aiSettings.noticeAccept }).click();
   await reauthIfAsked(page);
-  await expect(page.getByRole('alert')).toContainText(en.errors.AI_KEY_REJECTED);
+  await expect(page.getByRole('alert').filter({ hasText: en.errors.AI_KEY_REJECTED })).toBeVisible();
   await expect(page.getByTestId('connection-list').locator('li')).toHaveCount(1);
 });
 

@@ -42,6 +42,8 @@ export async function signIn(
 }
 
 export async function expectNoSeriousA11yViolations(page: Page) {
+  // After a client-side navigation Next.js applies the page metadata (title) asynchronously.
+  await expect(page).toHaveTitle(/MoaazTech Squad/);
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();
