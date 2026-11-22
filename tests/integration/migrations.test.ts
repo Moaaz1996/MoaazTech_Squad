@@ -328,6 +328,7 @@ describe('business rules enforced by the database (data-model.md §3)', () => {
   it('RULE-017 a KB item scoped to agents needs at least one agent', async () => {
     await expect(
       db.transaction(async (tx) => {
+        await tx.query(`select set_config('msq.kb_owner_action', 'on', true)`); // RULE-016 owner action
         await tx.query(
           `insert into public.kb_item (account_id, body, scope, source_type, content_hash)
            values ($1, 'b', 'agents', 'manual', 'h1')`,
@@ -338,6 +339,7 @@ describe('business rules enforced by the database (data-model.md §3)', () => {
 
     const agentId = await insertAgent(a.accountId, 'kb-scope');
     await db.transaction(async (tx) => {
+      await tx.query(`select set_config('msq.kb_owner_action', 'on', true)`); // RULE-016 owner action
       const item = await tx.query<{ id: string }>(
         `insert into public.kb_item (account_id, body, scope, source_type, content_hash)
          values ($1, 'b', 'agents', 'manual', 'h2') returning id`,

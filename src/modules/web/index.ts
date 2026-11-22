@@ -12,5 +12,11 @@ export {
   type SearchResult,
   type WebSearchDeps,
 } from './search';
-export { MAX_LOOKUPS_PER_REPLY, webSearchTool, type LookupLog, type WebSource, type WebToolOptions } from './tool';
+export {
+  MAX_LOOKUPS_PER_REPLY,
+  webSearchTool,
+  type LookupLog,
+  type WebSource,
+  type WebToolOptions,
+} from './tool';
 export { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, neutralise, wrapUntrusted } from './untrusted';

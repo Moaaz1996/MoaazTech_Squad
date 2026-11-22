@@ -9,7 +9,10 @@ export const DOCUMENT_TYPES = {
   'application/pdf': { ext: ['pdf'], kind: 'pdf' },
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': { ext: ['docx'], kind: 'docx' },
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': { ext: ['xlsx'], kind: 'xlsx' },
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation': { ext: ['pptx'], kind: 'pptx' },
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': {
+    ext: ['pptx'],
+    kind: 'pptx',
+  },
   'text/plain': { ext: ['txt'], kind: 'text' },
   'text/markdown': { ext: ['md', 'markdown'], kind: 'text' },
   'text/csv': { ext: ['csv'], kind: 'text' },
@@ -85,7 +88,7 @@ export type Extraction =
 export function cleanText(text: string): string {
   return text
     .replace(/\r\n?/gu, '\n')
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu, '')
+    .replace(/\p{Cc}/gu, (c) => (c === '\n' || c === '\t' ? c : ''))
     .replace(/[ \t]+\n/gu, '\n')
     .replace(/\n{3,}/gu, '\n\n')
     .trim();
@@ -94,7 +97,9 @@ export function cleanText(text: string): string {
 function result(text: string, pageCount: number | null): Extraction {
   const cleaned = cleanText(text);
   // EC-022: nothing readable (a scanned PDF, an empty sheet): the owner is told before the file is used.
-  return /[\p{L}\p{N}]/u.test(cleaned) ? { kind: 'text', text: cleaned, pageCount } : { kind: 'no_text', pageCount };
+  return /[\p{L}\p{N}]/u.test(cleaned)
+    ? { kind: 'text', text: cleaned, pageCount }
+    : { kind: 'no_text', pageCount };
 }
 
 async function pdfText(bytes: Uint8Array): Promise<Extraction> {
@@ -102,10 +107,13 @@ async function pdfText(bytes: Uint8Array): Promise<Extraction> {
   let pdf: Awaited<ReturnType<typeof getDocumentProxy>>;
   try {
     // A copy: PDF.js may transfer (detach) the buffer it is given.
-    pdf = await getDocumentProxy(new Uint8Array(bytes), { verbosity: 0, isEvalSupported: false });
+    pdf = await getDocumentProxy(new Uint8Array(bytes), { verbosity: 0 });
   } catch (error) {
     const name = (error as { name?: string }).name;
-    return { kind: 'rejected', reason: name === 'PasswordException' ? 'FILE_PASSWORD_PROTECTED' : 'FILE_UNREADABLE' };
+    return {
+      kind: 'rejected',
+      reason: name === 'PasswordException' ? 'FILE_PASSWORD_PROTECTED' : 'FILE_UNREADABLE',
+    };
   }
   try {
     const { text, totalPages } = await extractText(pdf, { mergePages: true });
@@ -113,7 +121,7 @@ async function pdfText(bytes: Uint8Array): Promise<Extraction> {
   } catch {
     return { kind: 'rejected', reason: 'FILE_UNREADABLE' };
   } finally {
-    await pdf.destroy().catch(() => undefined);
+    await pdf.loadingTask.destroy().catch(() => undefined);
   }
 }
 
@@ -122,12 +130,18 @@ function office(fn: () => { text: string; pages: number | null }): Extraction {
     const { text, pages } = fn();
     return result(text, pages);
   } catch (error) {
-    return { kind: 'rejected', reason: error instanceof ZipTooLargeError ? 'FILE_TOO_LARGE' : 'FILE_UNREADABLE' };
+    return {
+      kind: 'rejected',
+      reason: error instanceof ZipTooLargeError ? 'FILE_TOO_LARGE' : 'FILE_UNREADABLE',
+    };
   }
 }
 
 /** Extracts the text of a non-image file whose signature was already checked. */
-export async function extractText(kind: Exclude<FileKind, 'png' | 'jpeg'>, bytes: Uint8Array): Promise<Extraction> {
+export async function extractText(
+  kind: Exclude<FileKind, 'png' | 'jpeg'>,
+  bytes: Uint8Array,
+): Promise<Extraction> {
   switch (kind) {
     case 'pdf':
       return pdfText(bytes);
@@ -138,7 +152,7 @@ export async function extractText(kind: Exclude<FileKind, 'png' | 'jpeg'>, bytes
     case 'pptx':
       return office(() => pptxText(bytes));
     case 'text':
-      return result(new TextDecoder('utf-8').decode(bytes).replace(/^﻿/u, ''), null);
+      return result(new TextDecoder('utf-8').decode(bytes).replace(/^\uFEFF/u, ''), null);
   }
 }
 
@@ -154,7 +168,9 @@ export function chunkText(text: string, size = CHUNK_CHARS): string[] {
   };
   for (const paragraph of text.split(/\n{2,}/u)) {
     const pieces =
-      paragraph.length <= size ? [paragraph] : (paragraph.match(new RegExp(`[\\s\\S]{1,${size}}`, 'gu')) ?? []);
+      paragraph.length <= size
+        ? [paragraph]
+        : (paragraph.match(new RegExp(`[\\s\\S]{1,${size}}`, 'gu')) ?? []);
     for (const piece of pieces) {
       if (current && current.length + piece.length + 2 > size) push();
       current = current ? `${current}\n\n${piece}` : piece;

@@ -29,6 +29,7 @@ export const RATE_LIMITS = {
   aiKeyWrite: { limit: 10, windowSeconds: 60 },
   sendMessage: { limit: 30, windowSeconds: 60 }, // API-041
   realtimeToken: { limit: 30, windowSeconds: 60 }, // API-044
+  uploadUrl: { limit: 30, windowSeconds: 60 }, // API-046
 } as const satisfies Record<string, RateLimitRule>;
 
 export async function consumeToken(

@@ -72,8 +72,12 @@ export function docxText(bytes: Uint8Array): { text: string; pages: number | nul
 }
 
 export function pptxText(bytes: Uint8Array): { text: string; pages: number } {
-  const parts = unzipParts(bytes, (n) => /^ppt\/(slides\/slide\d+|notesSlides\/notesSlide\d+)\.xml$/u.test(n));
-  const slides = [...parts.keys()].filter((k) => k.startsWith('ppt/slides/')).sort(byNumber('ppt/slides/slide'));
+  const parts = unzipParts(bytes, (n) =>
+    /^ppt\/(slides\/slide\d+|notesSlides\/notesSlide\d+)\.xml$/u.test(n),
+  );
+  const slides = [...parts.keys()]
+    .filter((k) => k.startsWith('ppt/slides/'))
+    .sort(byNumber('ppt/slides/slide'));
   if (slides.length === 0 && !parts.size) throw new Error('NOT_A_PPTX');
   const text = slides
     .map((name, i) => {
@@ -93,14 +97,20 @@ function cellColumn(ref: string): number {
 }
 
 export function xlsxText(bytes: Uint8Array): { text: string; pages: number } {
-  const parts = unzipParts(bytes, (n) => n === 'xl/sharedStrings.xml' || n === 'xl/workbook.xml' || /^xl\/worksheets\/sheet\d+\.xml$/u.test(n));
+  const parts = unzipParts(
+    bytes,
+    (n) =>
+      n === 'xl/sharedStrings.xml' || n === 'xl/workbook.xml' || /^xl\/worksheets\/sheet\d+\.xml$/u.test(n),
+  );
   const workbook = parts.get('xl/workbook.xml');
   if (workbook === undefined) throw new Error('NOT_AN_XLSX');
   const shared = [...(parts.get('xl/sharedStrings.xml') ?? '').matchAll(/<si>([\s\S]*?)<\/si>/gu)].map((m) =>
     [...(m[1] ?? '').matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/gu)].map((t) => decodeXml(t[1] ?? '')).join(''),
   );
   const names = [...workbook.matchAll(/<sheet\s[^>]*name="([^"]*)"/gu)].map((m) => decodeXml(m[1] ?? ''));
-  const sheets = [...parts.keys()].filter((k) => k.startsWith('xl/worksheets/')).sort(byNumber('xl/worksheets/sheet'));
+  const sheets = [...parts.keys()]
+    .filter((k) => k.startsWith('xl/worksheets/'))
+    .sort(byNumber('xl/worksheets/sheet'));
   const text = sheets
     .map((name, i) => {
       const rows = [...(parts.get(name) ?? '').matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/gu)].map((row) => {
@@ -113,7 +123,10 @@ export function xlsxText(bytes: Uint8Array): { text: string; pages: number } {
           const v = /<v>([\s\S]*?)<\/v>/u.exec(inner)?.[1];
           let value = '';
           if (type === 's' && v !== undefined) value = shared[Number(v)] ?? '';
-          else if (type === 'inlineStr') value = [...inner.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/gu)].map((t) => decodeXml(t[1] ?? '')).join('');
+          else if (type === 'inlineStr')
+            value = [...inner.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/gu)]
+              .map((t) => decodeXml(t[1] ?? ''))
+              .join('');
           else if (v !== undefined) value = decodeXml(v);
           const col = ref ? cellColumn(ref) - 1 : cells.length;
           while (cells.length < col) cells.push('');

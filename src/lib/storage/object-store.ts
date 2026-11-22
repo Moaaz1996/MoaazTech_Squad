@@ -39,7 +39,10 @@ export interface R2Config {
 
 /** S3 timestamp `YYYYMMDDTHHMMSSZ` for the signature. */
 function amzDate(now: Date): string {
-  return now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  return now
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d{3}/, '');
 }
 
 function encodeKey(key: string): string {

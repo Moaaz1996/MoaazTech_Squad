@@ -22,13 +22,19 @@ export interface Script {
   /** Delay before each chunk. */
   delayMs?: number;
   usage?: { input: number; output: number };
+  /** Ask for these tool calls (no text) and end the step with finish reason tool-calls. */
+  toolCalls?: { toolName: string; input: unknown }[];
 }
 
 export interface RecordedCall {
   target: ModelTarget;
   system: string;
-  /** User/assistant messages as plain text. */
+  /** User/assistant/tool messages as plain text (tool results included). */
   messages: { role: string; text: string }[];
+  /** Image parts sent with the prompt. */
+  images: number;
+  /** Names of the tools offered to the model. */
+  tools: string[];
 }
 
 type Chooser = (target: ModelTarget, call: RecordedCall, index: number) => Script;
@@ -47,10 +53,25 @@ function promptText(content: unknown): string {
   if (typeof content === 'string') return content;
   if (Array.isArray(content)) {
     return content
-      .map((p: { type?: string; text?: string }) => (p.type === 'text' ? (p.text ?? '') : ''))
+      .map((p: { type?: string; text?: string; output?: { type?: string; value?: unknown } }) => {
+        if (p.type === 'text') return p.text ?? '';
+        if (p.type === 'tool-result') {
+          const v = p.output?.value;
+          return typeof v === 'string' ? v : JSON.stringify(v ?? null);
+        }
+        return '';
+      })
       .join('');
   }
   return '';
+}
+
+function imageCount(content: unknown): number {
+  return Array.isArray(content)
+    ? content.filter(
+        (p: { type?: string; mediaType?: string }) => p.type === 'file' && p.mediaType?.startsWith('image/'),
+      ).length
+    : 0;
 }
 
 export class FakeModels {
@@ -78,10 +99,19 @@ export class FakeModels {
       provider: target.provider,
       modelId: target.modelId,
       doStream: async (options) => {
-        const call: RecordedCall = { target, system: '', messages: [] };
+        const call: RecordedCall = {
+          target,
+          system: '',
+          messages: [],
+          images: 0,
+          tools: (options.tools ?? []).map((t) => t.name),
+        };
         for (const m of options.prompt) {
           if (m.role === 'system') call.system += m.content;
-          else call.messages.push({ role: m.role, text: promptText(m.content) });
+          else {
+            call.messages.push({ role: m.role, text: promptText(m.content) });
+            call.images += imageCount(m.content);
+          }
         }
         this.calls.push(call);
         const script = this.chooser(target, call, this.calls.length - 1);
@@ -104,6 +134,32 @@ export class FakeModels {
           async start(controller) {
             try {
               controller.enqueue({ type: 'stream-start', warnings: [] });
+              if (script.toolCalls?.length) {
+                for (const [i, c] of script.toolCalls.entries()) {
+                  controller.enqueue({
+                    type: 'tool-call',
+                    toolCallId: `call-${i}-${Math.random().toString(36).slice(2, 8)}`,
+                    toolName: c.toolName,
+                    input: JSON.stringify(c.input),
+                  });
+                }
+                const usage = script.usage ?? { input: 100, output: 10 };
+                controller.enqueue({
+                  type: 'finish',
+                  finishReason: { unified: 'tool-calls', raw: undefined },
+                  usage: {
+                    inputTokens: {
+                      total: usage.input,
+                      noCache: usage.input,
+                      cacheRead: undefined,
+                      cacheWrite: undefined,
+                    },
+                    outputTokens: { total: usage.output, text: usage.output, reasoning: undefined },
+                  },
+                });
+                controller.close();
+                return;
+              }
               controller.enqueue({ type: 'text-start', id: 't' });
               for (const [i, delta] of chunks.entries()) {
                 if (script.failAfter !== undefined && i >= script.failAfter) {

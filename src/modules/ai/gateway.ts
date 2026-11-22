@@ -222,8 +222,9 @@ export class ModelGateway {
         modelId = model;
       }
       const cached = await repo.readModelCache(this.deps.db, accountId, connection.id);
-      const items = (cached?.models as { items?: { id: string; supportsTools?: boolean | null }[] } | undefined)
-        ?.items;
+      const items = (
+        cached?.models as { items?: { id: string; supportsTools?: boolean | null }[] } | undefined
+      )?.items;
       return {
         provider: connection.provider as AiProvider,
         modelId,

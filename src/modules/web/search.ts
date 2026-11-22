@@ -51,7 +51,9 @@ export class TavilySearch implements SearchProvider {
   constructor(private readonly options: HttpOptions) {}
 
   async search(query: string, signal: AbortSignal): Promise<SearchResult[]> {
-    const origin = this.options.upstreamOrigin ? `${this.options.upstreamOrigin}/tavily` : 'https://api.tavily.com';
+    const origin = this.options.upstreamOrigin
+      ? `${this.options.upstreamOrigin}/tavily`
+      : 'https://api.tavily.com';
     const res = await this.options.fetch(`${origin}/search`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${this.options.apiKey}` },
@@ -87,7 +89,11 @@ export class BraveSearch implements SearchProvider {
     const results = body.web?.results ?? [];
     if (!Array.isArray(results)) throw new Error('BRAVE_MALFORMED');
     return clean(
-      results.map((r) => ({ title: r.title, url: r.url, snippet: str(r.description).replace(/<[^>]+>/gu, '') })),
+      results.map((r) => ({
+        title: r.title,
+        url: r.url,
+        snippet: str(r.description).replace(/<[^>]+>/gu, ''),
+      })),
     );
   }
 }
@@ -137,7 +143,11 @@ export class WebSearch {
           return { ok: true, provider: provider.name, results };
         } catch (error) {
           await this.count(accountId, provider.name, true);
-          logger.warn({ event: 'web.lookup_failed', provider: provider.name, errorType: (error as Error).name });
+          logger.warn({
+            event: 'web.lookup_failed',
+            provider: provider.name,
+            errorType: (error as Error).name,
+          });
         }
       }
       return { ok: false, reason: timedOut ? 'timeout' : 'failed' };
@@ -189,6 +199,7 @@ export function searchProvidersFromEnv(
 ): SearchProvider[] {
   const providers: SearchProvider[] = [];
   if (env.TAVILY_API_KEY) providers.push(new TavilySearch({ apiKey: env.TAVILY_API_KEY, ...http }));
-  if (env.BRAVE_SEARCH_API_KEY) providers.push(new BraveSearch({ apiKey: env.BRAVE_SEARCH_API_KEY, ...http }));
+  if (env.BRAVE_SEARCH_API_KEY)
+    providers.push(new BraveSearch({ apiKey: env.BRAVE_SEARCH_API_KEY, ...http }));
   return providers;
 }

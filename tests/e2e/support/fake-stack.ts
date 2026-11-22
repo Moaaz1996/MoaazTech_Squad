@@ -154,7 +154,8 @@ async function main() {
         // One statement (the deferred RULE-017 check runs at its end); no explicit transaction on the shared
         // PGlite instance, which the app also uses through the socket server.
         const inserted = await db.query(
-          `with a as (select id, account_id from public.agent where slug = $1),
+          `with g as (select set_config('msq.kb_owner_action', 'on', true) as owner_action), -- RULE-016
+                a as (select id, account_id from public.agent, g where slug = $1 and g.owner_action = 'on'),
                 k as (insert into public.kb_item (account_id, body, scope, source_type, content_hash)
                       select account_id, 'E2E fact for ' || $1, 'agents', 'manual', $2 from a returning id, account_id)
            insert into public.kb_item_agent (account_id, kb_item_id, agent_id)

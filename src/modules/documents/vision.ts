@@ -10,7 +10,8 @@ const VISION_PATTERNS: Record<string, RegExp> = {
   google: /gemini/iu,
 };
 
-const GENERIC = /vision|[-_/]vl\b|vl[-_]|llava|pixtral|llama-4|gemma-3|gpt-4o|gpt-4\.1|gpt-5|claude-(?:3|4|opus|sonnet|haiku)|gemini/iu;
+const GENERIC =
+  /vision|[-_/]vl\b|vl[-_]|llava|pixtral|llama-4|gemma-3|gpt-4o|gpt-4\.1|gpt-5|claude-(?:3|4|opus|sonnet|haiku)|gemini/iu;
 
 export function canReadImages(provider: string, modelId: string): boolean {
   const pattern = VISION_PATTERNS[provider] ?? GENERIC;

@@ -67,11 +67,18 @@ describe('RULE-047 protected baseline', () => {
     expect(baselineKeysFor({ slug: 'marketing', isBuiltin: false, disclaimer: null })).toEqual([
       'untrusted_content',
       'mention_rule',
+      'sources_rule',
     ]);
-    expect(baselineKeysFor(legal)).toEqual(['untrusted_content', 'mention_rule', 'disclaimer_legal']);
+    expect(baselineKeysFor(legal)).toEqual([
+      'untrusted_content',
+      'mention_rule',
+      'sources_rule',
+      'disclaimer_legal',
+    ]);
     expect(baselineKeysFor(finance)).toEqual([
       'untrusted_content',
       'mention_rule',
+      'sources_rule',
       'disclaimer_finance',
       'no_securities_advice',
     ]);

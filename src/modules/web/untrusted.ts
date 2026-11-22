@@ -8,11 +8,13 @@ export const UNTRUSTED_CLOSE = '<<<END UNTRUSTED>>>';
 
 /** Removes block delimiters and attribute quotes that could break out of a block. */
 export function neutralise(text: string): string {
-  return text.replace(/<<<|>>>/gu, '«').replace(/\u0000/gu, '');
+  return text.replace(/<<<|>>>/gu, '«').replace(/\p{Cc}/gu, (c) => (c === '\n' || c === '\t' ? c : ''));
 }
 
 function attribute(value: string): string {
-  return neutralise(value).replace(/["\n\r]/gu, ' ').slice(0, 200);
+  return neutralise(value)
+    .replace(/["\n\r]/gu, ' ')
+    .slice(0, 200);
 }
 
 export function wrapUntrusted(kind: 'web' | 'document', label: string, text: string): string {

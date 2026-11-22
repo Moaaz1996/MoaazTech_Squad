@@ -7,7 +7,8 @@ export const MAX_QUERY_CHARS = 200;
 /** Word sequences of this length shared with private text mean copied content. */
 const SHINGLE_WORDS = 4;
 
-export type GuardResult = { ok: true; query: string } | { ok: false; reason: 'EMPTY' | 'TOO_LONG' | 'PRIVATE_TEXT' };
+export type GuardResult =
+  { ok: true; query: string } | { ok: false; reason: 'EMPTY' | 'TOO_LONG' | 'PRIVATE_TEXT' };
 
 const words = (text: string): string[] =>
   text
@@ -22,7 +23,8 @@ function shingles(list: string[], size: number): Set<string> {
 }
 
 /** Key-like strings (API keys, tokens): long runs of letters and digits mixed, or known key prefixes. */
-const KEY_LIKE = /\b(?:sk|pk|rk|xox[abp]|ghp|gho|AKIA)[-_]?[A-Za-z0-9_-]{8,}\b|\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{24,}\b/gu;
+const KEY_LIKE =
+  /\b(?:sk|pk|rk|xox[abp]|ghp|gho|AKIA)[-_]?[A-Za-z0-9_-]{8,}\b|\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{24,}\b/gu;
 
 /** Identifier-like tokens (contain a digit, at least 6 characters), e.g. contract numbers or markers. */
 const IDENTIFIER = /[\p{L}\p{N}_-]*\d[\p{L}\p{N}_-]*/gu;
@@ -47,7 +49,9 @@ export function guardQuery(input: GuardInput): GuardResult {
     // Identifiers that appear in private text and were not typed by the owner are removed.
     query = query
       .replace(IDENTIFIER, (token) =>
-        token.length >= 6 && privateJoined.includes(token.toLowerCase()) && !owner.includes(token.toLowerCase())
+        token.length >= 6 &&
+        privateJoined.includes(token.toLowerCase()) &&
+        !owner.includes(token.toLowerCase())
           ? ' '
           : token,
       )
