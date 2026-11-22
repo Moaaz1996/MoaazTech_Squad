@@ -1,0 +1,14 @@
+import { setRequestLocale } from 'next-intl/server';
+
+import { container } from '@/app/_server/container';
+import { currentUser } from '@/app/_server/session';
+import { AgentList } from '@/components/agent-list';
+
+/** US-007, US-009: the agent team (API-026, API-029). */
+export default async function AgentsPage({ params }: { params: Promise<{ locale: string }> }) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+  const user = await currentUser();
+  if (!user) return null; // the layout redirects signed-out visitors
+  return <AgentList agents={await container().agents.list(user.accountId)} />;
+}
