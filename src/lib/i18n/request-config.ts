@@ -1,10 +1,10 @@
 import { hasLocale } from 'next-intl';
 
+import type { Locale } from './config';
 import { messagesFor, type Messages } from './messages';
 import { routing } from './routing';
-import type { Locale } from './config';
 
-/** Owner default zone until settings are loaded per request (seed default, data-model.md §8). */
+/** RULE-057 default zone, used when nobody is signed in or settings cannot be read. */
 export const DEFAULT_TIME_ZONE = 'Asia/Riyadh';
 
 export interface RequestI18nConfig {
@@ -13,11 +13,21 @@ export interface RequestI18nConfig {
   timeZone: string;
 }
 
-/** Resolves the locale for a request (unknown → default locale) and loads its messages. */
+/**
+ * Resolves the locale for a request (unknown → default locale), loads its messages and applies the owner's
+ * time zone when one is known (US-052, TD-008).
+ */
 export async function resolveRequestConfig(
   requestLocale: Promise<string | undefined>,
+  ownerTimeZone: () => Promise<string | undefined> = async () => undefined,
 ): Promise<RequestI18nConfig> {
   const requested = await requestLocale;
   const locale = hasLocale(routing.locales, requested) ? requested : routing.defaultLocale;
-  return { locale, messages: messagesFor(locale), timeZone: DEFAULT_TIME_ZONE };
+  let timeZone = DEFAULT_TIME_ZONE;
+  try {
+    timeZone = (await ownerTimeZone()) ?? DEFAULT_TIME_ZONE;
+  } catch {
+    timeZone = DEFAULT_TIME_ZONE;
+  }
+  return { locale, messages: messagesFor(locale), timeZone };
 }

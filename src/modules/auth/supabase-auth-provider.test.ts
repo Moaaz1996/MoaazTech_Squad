@@ -1,0 +1,188 @@
+import { describe, expect, it } from 'vitest';
+
+import { SupabaseAuthProvider } from './supabase-auth-provider';
+
+interface Seen {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body: unknown;
+}
+
+function fakeFetch(
+  routes: Record<string, (body: unknown) => [number, unknown]>,
+  seen: Seen[] = [],
+): typeof fetch {
+  return (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    seen.push({ url, method, headers: Object.fromEntries(new Headers(init?.headers).entries()), body });
+    const key = `${method} ${new URL(url).pathname}${new URL(url).search}`;
+    const route = routes[key];
+    if (!route) return new Response('{}', { status: 404 });
+    const [status, payload] = route(body);
+    return new Response(JSON.stringify(payload), { status });
+  }) as typeof fetch;
+}
+
+const base = 'https://proj.supabase.test';
+
+describe('Supabase Auth adapter (ADR-004)', () => {
+  it('password sign-in returns the user, token and factors; wrong passwords are not errors', async () => {
+    const seen: Seen[] = [];
+    const provider = new SupabaseAuthProvider({
+      url: `${base}/`,
+      secretKey: 'sb_secret_test',
+      fetch: fakeFetch(
+        {
+          'POST /auth/v1/token?grant_type=password': (b) =>
+            (b as { password: string }).password === 'right'
+              ? [
+                  200,
+                  {
+                    access_token: 'at',
+                    user: {
+                      id: 'u1',
+                      factors: [
+                        { id: 'f1', factor_type: 'totp', status: 'verified' },
+                        { id: 'f2', status: 'unverified' },
+                      ],
+                    },
+                  },
+                ]
+              : [400, { error: 'invalid_grant' }],
+        },
+        seen,
+      ),
+    });
+    await expect(provider.signInWithPassword('o@x.test', 'right')).resolves.toEqual({
+      ok: true,
+      userId: 'u1',
+      accessToken: 'at',
+      factors: [
+        { id: 'f1', type: 'totp', status: 'verified' },
+        { id: 'f2', type: 'unknown', status: 'unverified' },
+      ],
+    });
+    await expect(provider.signInWithPassword('o@x.test', 'wrong')).resolves.toEqual({ ok: false });
+    expect(seen[0]?.headers.apikey).toBe('sb_secret_test');
+    expect(seen[0]?.headers.authorization).toBeUndefined();
+  });
+
+  it('provider outages become SERVICE_UNAVAILABLE', async () => {
+    const down = new SupabaseAuthProvider({
+      url: base,
+      secretKey: 'k',
+      fetch: (async () => {
+        throw new Error('net');
+      }) as typeof fetch,
+    });
+    await expect(down.signInWithPassword('a', 'b')).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    const err = new SupabaseAuthProvider({
+      url: base,
+      secretKey: 'k',
+      fetch: fakeFetch({ 'POST /auth/v1/token?grant_type=password': () => [500, {}] }),
+    });
+    await expect(err.signInWithPassword('a', 'b')).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+  });
+
+  it('enrolment removes abandoned unverified factors, then enrols TOTP', async () => {
+    const seen: Seen[] = [];
+    const provider = new SupabaseAuthProvider({
+      url: base,
+      secretKey: 'k',
+      fetch: fakeFetch(
+        {
+          'GET /auth/v1/user': () => [
+            200,
+            { factors: [{ id: 'old', factor_type: 'totp', status: 'unverified' }] },
+          ],
+          'DELETE /auth/v1/factors/old': () => [200, {}],
+          'POST /auth/v1/factors': () => [200, { id: 'new', totp: { uri: 'otpauth://totp/x?secret=ABC' } }],
+        },
+        seen,
+      ),
+    });
+    await expect(provider.enrollTotp('at')).resolves.toEqual({
+      factorId: 'new',
+      otpauthUri: 'otpauth://totp/x?secret=ABC',
+    });
+    expect(seen.map((s) => `${s.method} ${new URL(s.url).pathname}`)).toEqual([
+      'GET /auth/v1/user',
+      'DELETE /auth/v1/factors/old',
+      'POST /auth/v1/factors',
+    ]);
+    expect(seen[2]?.headers.authorization).toBe('Bearer at');
+    expect(seen[2]?.body).toEqual({
+      factor_type: 'totp',
+      friendly_name: 'MoaazTech Squad',
+      issuer: 'MoaazTech Squad',
+    });
+  });
+
+  it('enrolment fails cleanly without a TOTP uri', async () => {
+    const provider = new SupabaseAuthProvider({
+      url: base,
+      secretKey: 'k',
+      fetch: fakeFetch({
+        'GET /auth/v1/user': () => [200, {}],
+        'POST /auth/v1/factors': () => [200, { id: 'x' }],
+      }),
+    });
+    await expect(provider.enrollTotp('at')).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+  });
+
+  it('TOTP verification: challenge then verify; wrong codes return false', async () => {
+    const provider = new SupabaseAuthProvider({
+      url: base,
+      secretKey: 'k',
+      fetch: fakeFetch({
+        'POST /auth/v1/factors/f1/challenge': () => [200, { id: 'c1' }],
+        'POST /auth/v1/factors/f1/verify': (b) =>
+          (b as { code: string }).code === '123456'
+            ? [200, { access_token: 'aal2' }]
+            : [400, { error_code: 'mfa_verification_failed' }],
+        'POST /auth/v1/factors/gone/challenge': () => [404, {}],
+      }),
+    });
+    await expect(provider.verifyTotp('at', 'f1', '123456')).resolves.toBe(true);
+    await expect(provider.verifyTotp('at', 'f1', '000000')).resolves.toBe(false);
+    await expect(provider.verifyTotp('at', 'gone', '123456')).resolves.toBe(false);
+  });
+
+  it('sign-out is best effort; admin user creation sends the legacy key as bearer only when needed', async () => {
+    const seen: Seen[] = [];
+    const legacy = new SupabaseAuthProvider({
+      url: base,
+      secretKey: 'eyJlegacy',
+      fetch: fakeFetch(
+        {
+          'POST /auth/v1/admin/users': () => [200, { id: 'new-user' }],
+          'POST /auth/v1/logout?scope=local': () => [204, {}],
+        },
+        seen,
+      ),
+    });
+    await expect(legacy.createUser('o@x.test', 'pw')).resolves.toEqual({ userId: 'new-user' });
+    expect(seen[0]?.headers.authorization).toBe('Bearer eyJlegacy');
+    expect(seen[0]?.body).toEqual({ email: 'o@x.test', password: 'pw', email_confirm: true });
+    await expect(legacy.signOut('at')).resolves.toBeUndefined();
+
+    const failing = new SupabaseAuthProvider({
+      url: base,
+      secretKey: 'k',
+      fetch: (async () => {
+        throw new Error('x');
+      }) as typeof fetch,
+    });
+    await expect(failing.signOut('at')).resolves.toBeUndefined();
+    const refused = new SupabaseAuthProvider({
+      url: base,
+      secretKey: 'sb_secret_x',
+      fetch: fakeFetch({ 'POST /auth/v1/admin/users': () => [422, {}] }),
+    });
+    await expect(refused.createUser('a', 'b')).rejects.toMatchObject({ code: 'CONFLICT' });
+    await expect(refused.listFactors('at')).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+  });
+});

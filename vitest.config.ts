@@ -23,6 +23,7 @@ export default defineConfig({
         'src/lib/**/*.ts',
         'src/modules/**/*.ts',
         'src/app/api/**/*.ts',
+        'src/app/_server/**/*.ts',
         'src/jobs/**/*.ts',
         'src/channels/**/*.ts',
       ],
@@ -32,8 +33,9 @@ export default defineConfig({
         '**/types.ts',
         // Next.js / next-intl glue that only runs inside the framework (react-server); exercised by the
         // production build and the Playwright smoke test. Its logic lives in tested modules.
-        'src/lib/i18n/request.ts',
         'src/lib/i18n/navigation.ts',
+        'src/app/_server/i18n-request.ts',
+        'src/app/_server/session.ts',
       ],
       // project-structure.md §5: >= 80 % lines overall, >= 85 % for domain modules, from the first slice.
       thresholds: {

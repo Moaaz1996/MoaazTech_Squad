@@ -1,0 +1,442 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useLocale, useTranslations } from 'next-intl';
+import { useRef, useState, type FormEvent } from 'react';
+
+import type { Locale } from '@/lib/i18n/config';
+
+import { api } from './api-client';
+import { FormMessage } from './form-message';
+
+type Provider = 'anthropic' | 'openai' | 'google' | 'openrouter' | 'groq' | 'openai_compatible';
+type Purpose = 'chat' | 'speech' | 'embedding';
+type Role = 'primary' | 'backup';
+
+interface Connection {
+  id: string;
+  purpose: Purpose;
+  role: Role;
+  provider: Provider;
+  label: string;
+  keyLast4: string;
+  status: 'active' | 'invalid' | 'out_of_credit';
+  policyUrl: string | null;
+}
+
+interface Processor {
+  name: string;
+  purpose: string;
+  dataReceived: string;
+  country: string;
+  policyUrl?: string;
+}
+
+type Dialog =
+  | { kind: 'notice'; provider: Provider; resolve: (ok: boolean) => void }
+  | { kind: 'reauth'; resolve: (token: string | null) => void };
+
+const KEY_PROVIDERS: Provider[] = ['anthropic', 'openai', 'google', 'groq', 'openai_compatible'];
+const field = 'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2';
+const primaryButton =
+  'rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60';
+const secondaryButton = 'rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100';
+
+/**
+ * US-002 / US-003 / US-005: connect with an API key or OpenRouter (RULE-049: no other option), after the
+ * data-transfer notice (RULE-012) and a fresh re-authentication (API-007). Keys are shown as …last4 (RULE-050).
+ */
+export function AiConnectionsManager({
+  noticeVersion,
+  providers,
+  connections,
+  acknowledged,
+  processors,
+}: {
+  noticeVersion: number;
+  providers: Record<Provider, { displayName: string; policyUrl: string | null }>;
+  connections: Connection[];
+  acknowledged: string[];
+  processors: Processor[];
+}) {
+  const t = useTranslations('aiSettings');
+  const tc = useTranslations('signIn');
+  const locale = useLocale() as Locale;
+  const router = useRouter();
+  const [acks, setAcks] = useState<string[]>(acknowledged);
+  const [provider, setProvider] = useState<Provider>('anthropic');
+  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [busy, setBusy] = useState(false);
+  const reauthToken = useRef<{ token: string; until: number } | null>(null);
+  /** Re-renders the server page with fresh connections and processors. */
+  const load = async () => router.refresh();
+
+  /** RULE-012: the notice for this provider must be acknowledged first. */
+  async function ensureNotice(p: Provider): Promise<boolean> {
+    if (acks.includes(p)) return true;
+    const ok = await new Promise<boolean>((resolve) => setDialog({ kind: 'notice', provider: p, resolve }));
+    setDialog(null);
+    if (!ok) return false;
+    const res = await api(locale, '/privacy/data-transfer-acknowledgements', {
+      method: 'POST',
+      body: { provider: p, noticeVersion },
+    });
+    if (!res.ok) {
+      setMessage({ kind: 'error', text: res.problem.title });
+      return false;
+    }
+    setAcks((list) => [...list, p]);
+    return true;
+  }
+
+  /** API-007: sensitive actions need a fresh password + code (token kept for 4 minutes here). */
+  async function ensureReauth(): Promise<string | null> {
+    if (reauthToken.current && reauthToken.current.until > Date.now()) return reauthToken.current.token;
+    const token = await new Promise<string | null>((resolve) => setDialog({ kind: 'reauth', resolve }));
+    setDialog(null);
+    if (token) reauthToken.current = { token, until: Date.now() + 4 * 60 * 1000 };
+    return token;
+  }
+
+  async function onAddKey(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const formEl = e.currentTarget;
+    setMessage(null);
+    if (!(await ensureNotice(provider))) return;
+    const token = await ensureReauth();
+    if (!token) return;
+    setBusy(true);
+    const res = await api<Connection>(locale, '/ai/connections', {
+      method: 'POST',
+      headers: { 'X-Reauth-Token': token, 'Idempotency-Key': crypto.randomUUID() },
+      body: {
+        provider,
+        purpose: form.get('purpose'),
+        role: form.get('role'),
+        apiKey: String(form.get('apiKey') ?? ''),
+        ...(String(form.get('label') ?? '') ? { label: String(form.get('label')) } : {}),
+        ...(provider === 'openai_compatible' ? { baseUrl: String(form.get('baseUrl') ?? '') } : {}),
+      },
+    });
+    setBusy(false);
+    if (!res.ok)
+      return setMessage({
+        kind: 'error',
+        text: res.problem.detail ? `${res.problem.title} ${res.problem.detail}` : res.problem.title,
+      });
+    formEl.reset();
+    setProvider('anthropic');
+    setMessage({ kind: 'success', text: t('saved') });
+    await load();
+  }
+
+  async function onOpenRouter(form: HTMLFormElement | null) {
+    setMessage(null);
+    if (!form || !(await ensureNotice('openrouter'))) return;
+    const token = await ensureReauth();
+    if (!token) return;
+    const data = new FormData(form);
+    const res = await api<{ authUrl: string }>(locale, '/ai/connections/openrouter/start', {
+      method: 'POST',
+      headers: { 'X-Reauth-Token': token },
+      body: { purpose: data.get('purpose'), role: data.get('role') },
+    });
+    if (!res.ok) return setMessage({ kind: 'error', text: res.problem.title });
+    window.location.assign(res.data.authUrl);
+  }
+
+  async function onTest(id: string) {
+    const res = await api<{ ok: boolean; errorCode: string | null; providerMessage: string | null }>(
+      locale,
+      `/ai/connections/${id}/test`,
+      { method: 'POST' },
+    );
+    if (!res.ok) return setMessage({ kind: 'error', text: res.problem.title });
+    setMessage(
+      res.data.ok
+        ? { kind: 'success', text: t('testOk') }
+        : { kind: 'error', text: res.data.providerMessage ?? res.data.errorCode ?? '' },
+    );
+    await load();
+  }
+
+  async function onRole(id: string, role: Role) {
+    const res = await api(locale, `/ai/connections/${id}`, { method: 'PATCH', body: { role } });
+    if (!res.ok) setMessage({ kind: 'error', text: res.problem.title });
+    await load();
+  }
+
+  async function onRemove(id: string) {
+    const token = await ensureReauth();
+    if (!token) return;
+    const res = await api(locale, `/ai/connections/${id}`, {
+      method: 'DELETE',
+      headers: { 'X-Reauth-Token': token },
+    });
+    if (!res.ok) setMessage({ kind: 'error', text: res.problem.title });
+    await load();
+  }
+
+  async function onReauthSubmit(e: FormEvent<HTMLFormElement>, resolve: (token: string | null) => void) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const res = await api<{ reauthToken: string }>(locale, '/auth/reauthenticate', {
+      method: 'POST',
+      body: { password: form.get('password'), code: String(form.get('code') ?? '').trim() },
+    });
+    if (!res.ok) {
+      setMessage({ kind: 'error', text: res.problem.title });
+      return resolve(null);
+    }
+    resolve(res.data.reauthToken);
+  }
+
+  const formRef = useRef<HTMLFormElement>(null);
+
+  return (
+    <div>
+      <h1 className="text-2xl font-bold">{t('title')}</h1>
+      <p className="mt-2 max-w-prose text-slate-700">{t('intro')}</p>
+
+      <section className="mt-6" aria-labelledby="connections-title">
+        <h2 id="connections-title" className="sr-only">
+          {t('title')}
+        </h2>
+        {connections.length === 0 ? <p className="text-slate-600">{t('empty')}</p> : null}
+        <ul className="space-y-3" data-testid="connection-list">
+          {connections.map((c) => (
+            <li key={c.id} className="rounded-md border border-slate-200 bg-white p-4">
+              <p className="font-semibold">
+                {providers[c.provider].displayName}
+                {c.label ? ` · ${c.label}` : ''}{' '}
+                <bdi dir="ltr" className="font-mono text-slate-600" data-testid="key-last4">
+                  …{c.keyLast4}
+                </bdi>
+              </p>
+              <p className="text-sm text-slate-700">
+                {t(`purpose_${c.purpose}`)} · {t(`role_${c.role}`)} · {t(`status_${c.status}`)}
+              </p>
+              <p className="mt-1 text-sm text-slate-700">
+                {c.policyUrl ? (
+                  <a
+                    href={c.policyUrl}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="text-brand-700 underline"
+                  >
+                    {t('policy')}
+                  </a>
+                ) : (
+                  t('noPolicy')
+                )}{' '}
+                · {t(`noTraining_${c.provider}`)}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" className={secondaryButton} onClick={() => onTest(c.id)}>
+                  {t('test')}
+                </button>
+                <button
+                  type="button"
+                  className={secondaryButton}
+                  onClick={() => onRole(c.id, c.role === 'primary' ? 'backup' : 'primary')}
+                >
+                  {c.role === 'primary' ? t('makeBackup') : t('makePrimary')}
+                </button>
+                <button type="button" className={secondaryButton} onClick={() => onRemove(c.id)}>
+                  {t('remove')}
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <form
+        ref={formRef}
+        onSubmit={onAddKey}
+        className="mt-8 max-w-lg rounded-md border border-slate-200 bg-white p-4"
+      >
+        <h2 className="text-lg font-semibold">{t('methodApiKey')}</h2>
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <label className="text-sm font-medium">
+            {t('purpose')}
+            <select name="purpose" className={field} defaultValue="chat">
+              {(['chat', 'speech', 'embedding'] as const).map((p) => (
+                <option key={p} value={p}>
+                  {t(`purpose_${p}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm font-medium">
+            {t('role')}
+            <select name="role" className={field} defaultValue="primary">
+              {(['primary', 'backup'] as const).map((r) => (
+                <option key={r} value={r}>
+                  {t(`role_${r}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <label className="mt-3 block text-sm font-medium">
+          {t('provider')}
+          <select
+            name="provider"
+            className={field}
+            value={provider}
+            onChange={(e) => setProvider(e.target.value as Provider)}
+          >
+            {KEY_PROVIDERS.map((p) => (
+              <option key={p} value={p}>
+                {providers[p].displayName}
+              </option>
+            ))}
+          </select>
+        </label>
+        {provider === 'openai_compatible' ? (
+          <label className="mt-3 block text-sm font-medium">
+            {t('baseUrl')}
+            <input name="baseUrl" type="url" required className={field} dir="ltr" placeholder="https://" />
+          </label>
+        ) : null}
+        <label className="mt-3 block text-sm font-medium">
+          {t('label')}
+          <input name="label" maxLength={60} className={field} />
+        </label>
+        <label className="mt-3 block text-sm font-medium">
+          {t('apiKey')}
+          <input
+            name="apiKey"
+            type="password"
+            autoComplete="off"
+            required
+            minLength={8}
+            className={field}
+            dir="ltr"
+          />
+        </label>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <button type="submit" className={primaryButton} disabled={busy}>
+            {t('add')}
+          </button>
+          <button type="button" className={secondaryButton} onClick={() => onOpenRouter(formRef.current)}>
+            {t('methodOpenRouter')}
+          </button>
+        </div>
+      </form>
+
+      {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
+
+      {dialog?.kind === 'notice' ? (
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="notice-title"
+          className="mt-6 max-w-lg rounded-md border-2 border-brand-600 bg-white p-4"
+        >
+          <h2 id="notice-title" className="text-lg font-semibold">
+            {t('noticeTitle')}
+          </h2>
+          <p className="mt-2 text-sm">
+            {t('noticeBody', { provider: providers[dialog.provider].displayName })}
+          </p>
+          {providers[dialog.provider].policyUrl ? (
+            <p className="mt-2 text-sm">
+              <a
+                href={providers[dialog.provider].policyUrl ?? undefined}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="text-brand-700 underline"
+              >
+                {t('policy')}
+              </a>
+            </p>
+          ) : null}
+          <p className="mt-2 text-sm text-slate-700">{t(`noTraining_${dialog.provider}`)}</p>
+          <div className="mt-4 flex gap-3">
+            <button type="button" className={primaryButton} onClick={() => dialog.resolve(true)}>
+              {t('noticeAccept')}
+            </button>
+            <button type="button" className={secondaryButton} onClick={() => dialog.resolve(false)}>
+              {t('cancel')}
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {dialog?.kind === 'reauth' ? (
+        <form
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reauth-title"
+          onSubmit={(e) => onReauthSubmit(e, dialog.resolve)}
+          className="mt-6 max-w-lg rounded-md border-2 border-brand-600 bg-white p-4"
+        >
+          <h2 id="reauth-title" className="text-lg font-semibold">
+            {t('reauthTitle')}
+          </h2>
+          <p className="mt-1 text-sm text-slate-700">{t('reauthHelp')}</p>
+          <label className="mt-3 block text-sm font-medium">
+            {tc('password')}
+            <input
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              required
+              className={field}
+            />
+          </label>
+          <label className="mt-3 block text-sm font-medium">
+            {tc('code')}
+            <input
+              name="code"
+              autoComplete="one-time-code"
+              inputMode="numeric"
+              pattern="[0-9]{6}"
+              required
+              className={field}
+              dir="ltr"
+            />
+          </label>
+          <div className="mt-4 flex gap-3">
+            <button type="submit" className={primaryButton}>
+              {t('reauthSubmit')}
+            </button>
+            <button type="button" className={secondaryButton} onClick={() => dialog.resolve(null)}>
+              {t('cancel')}
+            </button>
+          </div>
+        </form>
+      ) : null}
+
+      <section className="mt-10" aria-labelledby="processors-title">
+        <h2 id="processors-title" className="text-lg font-semibold">
+          {t('processorsTitle')}
+        </h2>
+        <ul className="mt-3 space-y-2 text-sm" data-testid="processor-list">
+          {processors.map((p) => (
+            <li key={p.name} className="rounded-md border border-slate-200 bg-white p-3">
+              <p className="font-semibold">{p.name}</p>
+              <p>
+                {p.purpose} · {p.dataReceived} · {p.country}
+              </p>
+              {p.policyUrl ? (
+                <a
+                  href={p.policyUrl}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="text-brand-700 underline"
+                >
+                  {t('policy')}
+                </a>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}

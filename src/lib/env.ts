@@ -31,6 +31,8 @@ export const serverEnvSchema = z.object({
   APP_KEK: base64Key32.optional(),
   APP_KEK_VERSION: z.coerce.number().int().positive().optional(),
   JOB_HMAC_SECRET: z.string().min(32).optional(),
+  // Connections per server instance (small: serverless + transaction pooler). 1 for the e2e PGlite server.
+  DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(20).default(3),
   SESSION_IDLE_MINUTES: z.coerce.number().int().positive().default(60), // RULE-065
   R2_ACCOUNT_ID: optionalString,
   R2_ACCESS_KEY_ID: optionalString,
@@ -49,10 +51,25 @@ export const serverEnvSchema = z.object({
   SENTRY_DSN: optionalUrl,
   SENTRY_ENVIRONMENT: optionalString,
   IP_HASH_SALT: z.string().min(16).optional(),
-  TRANSFER_NOTICE_VERSION: z.coerce.number().int().positive().optional(),
+  TRANSFER_NOTICE_VERSION: z.coerce.number().int().positive().default(1), // RULE-012
+  // Deployment marker set by Vercel ('production' | 'preview' | 'development').
+  VERCEL_ENV: optionalString,
+  // Test-only: local fake upstream servers for the Playwright suite. Refused on any Vercel deployment.
+  E2E_FAKES: z.enum(['1']).optional(),
+  E2E_FAKE_UPSTREAM_ORIGIN: optionalUrl,
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
+
+/** Variables every deployed environment (Vercel preview or production) must set. */
+export const DEPLOYMENT_REQUIRED = [
+  'NEXT_PUBLIC_APP_URL',
+  'NEXT_PUBLIC_SUPABASE_URL',
+  'SUPABASE_SECRET_KEY',
+  'DATABASE_URL',
+  'APP_KEK',
+  'IP_HASH_SALT',
+] as const satisfies readonly (keyof ServerEnv)[];
 
 export class EnvError extends Error {
   constructor(readonly invalidNames: string[]) {
@@ -72,7 +89,19 @@ export function parseServerEnv(source: Record<string, string | undefined>): Serv
     const names = [...new Set(result.error.issues.map((issue) => String(issue.path[0] ?? '(root)')))].sort();
     throw new EnvError(names);
   }
-  return result.data;
+  const env = result.data;
+  if (env.VERCEL_ENV) {
+    const missing = DEPLOYMENT_REQUIRED.filter((name) => env[name] === undefined);
+    if (env.E2E_FAKES || env.E2E_FAKE_UPSTREAM_ORIGIN) missing.push('E2E_FAKES' as never);
+    if (missing.length > 0) throw new EnvError([...missing].sort());
+  }
+  return env;
+}
+
+/** Fake upstream origin for the e2e suite, only when explicitly enabled and never on a deployment. */
+export function e2eUpstreamOrigin(env: ServerEnv): string | undefined {
+  if (env.E2E_FAKES !== '1' || env.VERCEL_ENV) return undefined;
+  return env.E2E_FAKE_UPSTREAM_ORIGIN;
 }
 
 let cached: ServerEnv | undefined;

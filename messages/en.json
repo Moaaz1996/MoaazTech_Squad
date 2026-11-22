@@ -79,5 +79,145 @@
     "unrecognizedKeys": "This field is not allowed.",
     "invalidJson": "The request body is not valid JSON.",
     "invalid": "This value is not valid."
+  },
+  "nav": {
+    "label": "Main navigation",
+    "home": "Home",
+    "settings": "Settings",
+    "ai": "AI connections",
+    "signOut": "Sign out"
+  },
+  "signIn": {
+    "title": "Sign in",
+    "email": "Email",
+    "password": "Password",
+    "submit": "Continue",
+    "codeTitle": "Enter your verification code",
+    "codeHelp": "Open your authenticator app and enter the 6-digit code, or a recovery code.",
+    "code": "Verification code",
+    "verify": "Sign in",
+    "enrollTitle": "Set up your second factor",
+    "enrollHelp": "Scan this QR code with an authenticator app, or enter the key manually, then type the 6-digit code.",
+    "qrAlt": "QR code for your authenticator app",
+    "manualKey": "Key for manual entry",
+    "confirm": "Confirm and sign in",
+    "recoveryTitle": "Save your recovery codes",
+    "recoveryHelp": "Each code works once if you lose your phone. They are shown only now. Keep them somewhere safe.",
+    "recoveryDone": "I saved them, continue",
+    "noSignUp": "This is a private workspace. There is no sign-up.",
+    "working": "Please wait…"
+  },
+  "settings": {
+    "title": "Settings",
+    "language": "Interface language",
+    "timeZone": "Time zone",
+    "reportTime": "Daily report time",
+    "reportEnabled": "Send the daily report",
+    "nowInZone": "Current time in your zone",
+    "save": "Save",
+    "saved": "Settings saved."
+  },
+  "aiSettings": {
+    "title": "AI connections",
+    "intro": "Agents use your own AI provider account. Connect with an API key or with OpenRouter.",
+    "empty": "No AI connection yet.",
+    "methodApiKey": "API key",
+    "methodOpenRouter": "Connect OpenRouter",
+    "provider": "Provider",
+    "purpose": "Used for",
+    "role": "Role",
+    "label": "Label (optional)",
+    "apiKey": "API key",
+    "baseUrl": "Endpoint URL (https)",
+    "add": "Test and save",
+    "test": "Test now",
+    "remove": "Remove",
+    "makePrimary": "Make primary",
+    "makeBackup": "Make backup",
+    "status_active": "Active",
+    "status_invalid": "Key rejected — update it",
+    "status_out_of_credit": "Out of credit",
+    "purpose_chat": "Chat",
+    "purpose_speech": "Speech to text",
+    "purpose_embedding": "Knowledge search",
+    "role_primary": "Primary",
+    "role_backup": "Backup",
+    "policy": "Data-use policy",
+    "noPolicy": "Check this endpoint's own data policy.",
+    "testOk": "Connection works.",
+    "saved": "Connection saved. Only the last 4 characters of the key are kept visible.",
+    "noticeTitle": "Before you connect: where your data goes",
+    "noticeBody": "Your messages and the context agents need are sent to {provider} to produce answers. This provider may process data outside Saudi Arabia (a cross-border transfer under the PDPL). Read the provider's data-use policy and use its no-training option where offered.",
+    "noticeAccept": "I understand, continue",
+    "reauthTitle": "Confirm it's you",
+    "reauthHelp": "Adding or removing a key needs your password and a fresh code.",
+    "reauthSubmit": "Confirm",
+    "cancel": "Cancel",
+    "noTraining_anthropic": "API data is not used for training by default.",
+    "noTraining_openai": "API data is not used for training by default.",
+    "noTraining_google": "Use a paid Gemini API key: free-tier data may be used to improve Google products.",
+    "noTraining_openrouter": "In OpenRouter privacy settings, turn off endpoints that may train on inputs.",
+    "noTraining_groq": "API data is not used for training by default.",
+    "noTraining_openai_compatible": "Check that this endpoint does not train on your data.",
+    "processorsTitle": "Where your data goes",
+    "backToSettings": "Back to AI settings",
+    "openRouterConnectedTitle": "OpenRouter connected",
+    "openRouterConnectedBody": "The key was tested and saved.",
+    "openRouterFailedTitle": "OpenRouter was not connected"
+  },
+  "processors": {
+    "supabase": {
+      "name": "Supabase",
+      "purpose": "Database, sign-in and live updates",
+      "dataReceived": "All stored data (encrypted at rest); keys only as ciphertext",
+      "country": "EU (Frankfurt, Germany)"
+    },
+    "vercel": {
+      "name": "Vercel",
+      "purpose": "Hosting the app",
+      "dataReceived": "Requests and responses in transit",
+      "country": "EU (Frankfurt functions) with a global CDN for static files"
+    },
+    "r2": {
+      "name": "Cloudflare R2",
+      "purpose": "File and audio storage",
+      "dataReceived": "Uploaded documents, meeting audio, exports",
+      "country": "EU jurisdiction"
+    },
+    "resend": {
+      "name": "Resend",
+      "purpose": "Email notifications",
+      "dataReceived": "Your email address and notification text",
+      "country": "unknown"
+    },
+    "sentry": {
+      "name": "Sentry",
+      "purpose": "Error reports",
+      "dataReceived": "Technical error details, no message content",
+      "country": "EU region"
+    },
+    "telegram": {
+      "name": "Telegram",
+      "purpose": "Chat and notifications on Telegram",
+      "dataReceived": "Messages you exchange with the bot",
+      "country": "unknown"
+    },
+    "tavily": {
+      "name": "Tavily",
+      "purpose": "Web search",
+      "dataReceived": "Short search queries only",
+      "country": "unknown"
+    },
+    "brave": {
+      "name": "Brave Search",
+      "purpose": "Web search (fallback)",
+      "dataReceived": "Short search queries only",
+      "country": "unknown"
+    },
+    "aiProvider": {
+      "purpose": "AI answers (your own account)",
+      "dataReceived": "Your messages and the minimum context agents need",
+      "country": "unknown (depends on the provider)"
+    }
   }
 }

@@ -1,16 +1,39 @@
+import { randomBytes } from 'node:crypto';
+
 import { defineConfig, devices } from '@playwright/test';
 
+import { E2E, upstreamOrigin } from './tests/e2e/support/config';
+
 /**
- * E2E smoke tests (project-structure.md §5): slice 0 runs Chromium desktop and a 360 px phone viewport
- * against the production build. WebKit and the full UAT suite are added in phase 08.
- * Browsers come from PLAYWRIGHT_BROWSERS_PATH (pre-installed); this config never downloads them.
+ * E2E tests (project-structure.md §5): Chromium desktop and a 360 px phone viewport against the production
+ * build, with a local fake stack (tests/e2e/support/fake-stack.ts): PGlite over TCP, fake Supabase Auth and
+ * fake AI providers. No network. WebKit and the full UAT suite come in phase 08.
+ * Browsers come from PLAYWRIGHT_BROWSERS_PATH (pre-installed locally; installed by the CI e2e job).
  */
-const PORT = Number(process.env.E2E_PORT ?? 3100);
-const baseURL = `http://127.0.0.1:${PORT}`;
+const baseURL = `http://127.0.0.1:${E2E.appPort}`;
+
+// Throwaway per-run values, generated here so nothing key-like is committed.
+const appEnv = {
+  NEXT_TELEMETRY_DISABLED: '1',
+  NEXT_PUBLIC_APP_URL: baseURL,
+  NEXT_PUBLIC_SUPABASE_URL: upstreamOrigin,
+  SUPABASE_SECRET_KEY: `e2e-fake-${randomBytes(8).toString('hex')}`,
+  DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${E2E.dbPort}/postgres`,
+  // PGlite is single-connection: one pooled connection avoids interleaved results through the socket server.
+  DATABASE_POOL_MAX: '1',
+  APP_KEK: randomBytes(32).toString('base64'),
+  IP_HASH_SALT: randomBytes(16).toString('hex'),
+  E2E_FAKES: '1',
+  E2E_FAKE_UPSTREAM_ORIGIN: upstreamOrigin,
+  LOG_LEVEL: 'warn',
+};
 
 export default defineConfig({
   testDir: 'tests/e2e',
-  fullyParallel: true,
+  testMatch: '**/*.spec.ts',
+  // One shared database and owner: run serially, in file order.
+  fullyParallel: false,
+  workers: 1,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
@@ -28,13 +51,24 @@ export default defineConfig({
         isMobile: true,
         hasTouch: true,
       },
+      // Phone layout checks on the screens that do not change shared state; runs after the desktop suite.
+      testMatch: ['**/01-public.spec.ts', '**/03-settings.spec.ts'],
+      dependencies: ['chromium-desktop'],
     },
   ],
-  webServer: {
-    command: `npm run build && npx next start -H 127.0.0.1 -p ${PORT}`,
-    url: `${baseURL}/en`,
-    reuseExistingServer: !process.env.CI,
-    timeout: 240_000,
-    env: { NEXT_TELEMETRY_DISABLED: '1' },
-  },
+  webServer: [
+    {
+      command: 'node --import tsx tests/e2e/support/fake-stack.ts',
+      url: `${upstreamOrigin}/health`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+    {
+      command: `npm run build && npx next start -H 127.0.0.1 -p ${E2E.appPort}`,
+      url: `${baseURL}/en/sign-in`,
+      reuseExistingServer: false,
+      timeout: 300_000,
+      env: appEnv,
+    },
+  ],
 });

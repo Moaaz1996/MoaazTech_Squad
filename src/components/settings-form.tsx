@@ -1,0 +1,120 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useLocale, useTranslations } from 'next-intl';
+import { useState, type FormEvent } from 'react';
+
+import type { Locale } from '@/lib/i18n/config';
+
+import { api } from './api-client';
+import { FormMessage } from './form-message';
+
+interface SettingsView {
+  uiLanguage: Locale;
+  timeZone: string;
+  dailyReport: { enabled: boolean; time: string; channels: string[] };
+}
+
+const field = 'mt-1 block w-full max-w-sm rounded-md border border-slate-300 px-3 py-2';
+
+/** US-050 / US-052 general settings (API-010). */
+export function SettingsForm({
+  initial,
+  zones,
+  now,
+}: {
+  initial: SettingsView;
+  zones: string[];
+  now: string;
+}) {
+  const t = useTranslations('settings');
+  const locale = useLocale() as Locale;
+  const router = useRouter();
+  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const uiLanguage = String(form.get('uiLanguage')) as Locale;
+    setBusy(true);
+    const res = await api(locale, '/settings', {
+      method: 'PATCH',
+      body: {
+        uiLanguage,
+        timeZone: String(form.get('timeZone')),
+        dailyReport: {
+          enabled: form.get('reportEnabled') === 'on',
+          time: String(form.get('reportTime')),
+          channels: initial.dailyReport.channels,
+        },
+      },
+    });
+    setBusy(false);
+    if (!res.ok) return setMessage({ kind: 'error', text: res.problem.title });
+    if (uiLanguage !== locale) return router.push(`/${uiLanguage}/settings`);
+    setMessage({ kind: 'success', text: t('saved') });
+    router.refresh(); // re-render times in the new zone
+  }
+
+  return (
+    <form onSubmit={onSubmit}>
+      <h1 className="text-2xl font-bold">{t('title')}</h1>
+
+      <label className="mt-6 block text-sm font-medium" htmlFor="uiLanguage">
+        {t('language')}
+      </label>
+      <select id="uiLanguage" name="uiLanguage" defaultValue={initial.uiLanguage} className={field}>
+        <option value="ar" lang="ar">
+          العربية
+        </option>
+        <option value="en" lang="en">
+          English
+        </option>
+      </select>
+
+      <label className="mt-4 block text-sm font-medium" htmlFor="timeZone">
+        {t('timeZone')}
+      </label>
+      <select id="timeZone" name="timeZone" defaultValue={initial.timeZone} className={field} dir="ltr">
+        {zones.map((zone) => (
+          <option key={zone} value={zone}>
+            {zone}
+          </option>
+        ))}
+      </select>
+      <p className="mt-2 text-sm text-slate-700">
+        {t('nowInZone')}:{' '}
+        <bdi dir="ltr" data-testid="now-in-zone">
+          {now}
+        </bdi>
+      </p>
+
+      <label className="mt-4 block text-sm font-medium" htmlFor="reportTime">
+        {t('reportTime')}
+      </label>
+      <input
+        id="reportTime"
+        name="reportTime"
+        type="time"
+        defaultValue={initial.dailyReport.time}
+        className={field}
+        dir="ltr"
+        required
+      />
+      <label className="mt-3 flex items-center gap-2 text-sm">
+        <input type="checkbox" name="reportEnabled" defaultChecked={initial.dailyReport.enabled} />
+        {t('reportEnabled')}
+      </label>
+
+      {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
+      <button
+        type="submit"
+        disabled={busy}
+        className="mt-6 rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60"
+      >
+        {t('save')}
+      </button>
+    </form>
+  );
+}

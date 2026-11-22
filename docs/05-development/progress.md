@@ -3,18 +3,19 @@
 | Version | Date | Author | Status |
 |---|---|---|---|
 | 0.1 | 2026-11-21 | developer | Slice 0 (scaffold) in review; slice plan proposed |
+| 0.2 | 2026-11-22 | developer | Slice 0 merged (PR #9), CR-004 merged (PR #10); slice 1 (foundation) in review |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
-> and merge. Slice 0 (this one) builds no features: it sets up the project, the database structure, the safety checks
-> and the tests, so every later slice starts on solid ground. Merging a slice does **not** approve phase 05; only the
+> and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
+> sign-in (password + authenticator code), your settings, and connecting your own AI provider. Merging a slice does **not** approve phase 05; only the
 > final slice (slice 9) carries the phase 05 approval file.
 
 ## 1. Status
 
 | Slice / PR | Stories | Status | Tests added | Coverage (lines) | Notes |
 |---|---|---|---|---|---|
-| 0 · scaffold (`phase/05-development-scaffold`) | — (enables all; API-001 for US-031) | In review | 111 unit / contract / integration, 14 e2e (7 × 2 viewports) | 99.4 % (`src/lib`, `src/app/api`) | No gate file |
-| 1 · foundation | US-001, 002, 003, 005, 050, 052 | Planned | | | |
+| 0 · scaffold (`phase/05-development-scaffold`) | — (enables all; API-001 for US-031) | Merged (PR #9) | 111 unit / contract / integration, 14 e2e (7 × 2 viewports) | 99.4 % (`src/lib`, `src/app/api`) | No gate file |
+| 1 · foundation (`phase/05-development-foundation`) | US-001, 002, 003, 005, 050, 052 | In review | 241 unit / contract / integration (PGlite), 28 e2e (20 desktop + 8 phone) | 98.8 % lines overall; modules ai 96 %, auth 99 %, privacy 90 %, settings 100 % | No gate file; see §3a |
 | 2 · agents | US-007, 008, 009, 010, 047 | Planned | | | |
 | 3 · chat | US-004, 011, 012, 013, 014, 015, 016, 017, 051, 053, 054 | Planned | | | |
 | 4 · knowledge | US-019, 020, 021, 022, 023, 024, 025, 046, 048 | Planned | | | |
@@ -77,6 +78,41 @@ and the runner come first (slice 5), as in the PRD §10 build order.
 | Migration on real Postgres | One-off manual check: migration applied on `postgres:17-alpine` (Docker), 50 tables, 153 policies; `GET /api/v1/health` returned 200 with the DB up and 503 problem+json (Arabic title) after stopping it |
 | `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
 
+## 3a. Slice 1 — foundation (what was built)
+
+| Story | Delivered | Test cases (where tested) | Still to come (owning slice) |
+|---|---|---|---|
+| US-001 Sign in securely | Password (Supabase Auth) → TOTP, first-time enrolment with QR + 10 recovery codes (scrypt hashes), recovery-code sign-in, opaque HttpOnly session cookie, 60-min idle timeout, lockout 5 failures / 15 min (password and code failures count), re-authentication (5 min), CSRF check, sign-out, activity-log writes, no sign-up page, `scripts/create-owner.ts` | TC-001 (integration + e2e), TC-002 (contract + e2e), TC-003 (integration), TC-004 (integration), TC-005 (integration) | Lockout **e-mail delivery**: the job is queued (`ops.job` `email.lockout`, sequence diagram); it is sent once the job runner and e-mail adapter exist (slice 5). Activity-log **view** (US-057, slice 9) |
+| US-002 Connect AI with an API key | Notice → re-auth → key test (free model-list / key-info call) → envelope-encrypted save, `…last4` only, idempotent create, one connection per purpose+role, test now, primary/backup swap, remove (key destroyed) | TC-006 (integration + e2e), TC-007 (integration + e2e), TC-008 (e2e), TC-009 (integration: activity log, stored responses, jobs, connections; full manual search in phase 07/08) | — |
+| US-003 Connect AI through OpenRouter | OAuth PKCE S256, state bound to the session (10 min, single use), code exchange, key test, save | TC-010 (integration + e2e with a fake OpenRouter), TC-011 (integration) | Live check against OpenRouter on staging (phase 08) |
+| US-005 See where my data goes | Data-transfer notice per provider and notice version (RULE-012), stored acknowledgements, processors list (API-013), policy link + no-training note per provider (RULE-061) | TC-017 (integration + e2e), TC-018 (integration + e2e), TC-019 (integration + e2e) | Notice before the first document upload (slice 4). Policy links need owner review (OQ-1) |
+| US-050 Use the app in Arabic or English | Every slice 1 screen in ar (RTL) and en (LTR), language saved in settings, self-hosted Arabic/Latin font, keys/zones/codes isolated with `<bdi dir="ltr">` | TC-156 (e2e on sign-in, home, settings, AI settings; axe 0 serious/critical) | TC-157 (mixed-direction message paragraphs) when chat messages exist (slice 3) |
+| US-052 Dates and times in my time zone | Default Asia/Riyadh, IANA validation, owner zone used by next-intl per request (TD-008), Gregorian + Western digits | TC-161 (unit + integration + e2e), TC-162 (unit + integration + e2e) | "Schedules keep local times" part of TC-162 (RULE-027 recompute on zone change, slice 7) |
+
+Also in slice 1: API-008 `GET /me`, API-009/010 all settings fields (daily report, retention, Telegram expert access, light
+model, RULE-054 budget fields), Postgres token-bucket rate limits on every slice 1 endpoint and on health (TD-001),
+Idempotency-Key helper, Playwright suite against a local fake stack and an e2e CI job (TD-004).
+
+**Migration** `supabase/migrations/20261122000000_auth_sessions_and_connections.sql`: `ops.auth_challenge`,
+`ops.auth_lockout`, `ops.reauth_grant`, session token hash / IP hash / user agent on `ops.user_session`, session binding of
+the OpenRouter PKCE state, and a deferrable unique `(account_id, purpose, role)` on `ai_connection`. RLS on, no client grants.
+
+**Bugs found by the e2e suite and fixed in this slice:** postgres.js re-serialised pre-stringified JSON for `jsonb`
+parameters (activity-log metadata would have been stored as a JSON string); PGlite accepts both, so only the real-driver
+run caught it. `jsonParam()` now passes values and refuses top-level arrays.
+
+### Slice 1 test results (local, 2026-11-22)
+
+| Check | Result |
+|---|---|
+| `npm run lint` | Pass (ESLint 0 warnings, Prettier, i18n 183 keys in ar/en, Redocly valid) |
+| `npm run typecheck` | Pass |
+| `npm test` | 241 tests in 28 files pass. Coverage: lines 98.8 %, statements 97.1 %, functions 99.2 %, branches 90.9 % |
+| `npm run build` | Pass |
+| `npm run test:e2e` | 28 pass (two consecutive runs): sign-in with TOTP enrolment, recovery codes, sign-out, wrong code/password, settings (zone, language RTL), AI connections (notice, re-auth, key saved as …a9F2, rejected key, OpenRouter connect), axe on ar/en screens, health 200 with the DB |
+| `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
+| Lockfile dates | 609 packages, none published after 2026-11-07 |
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |
@@ -89,26 +125,47 @@ and the runner come first (slice 5), as in the PRD §10 build order.
 | DEV-06 `ops.job` location | ERD 2.3 draws `job` with app tables | `ops.job` | data-model.md §1 puts jobs in `ops`; no client grants | — |
 | DEV-07 TypeScript / ESLint majors | — | TypeScript 6.0.3 (not 7.x), ESLint 9.39.5 (not 10.x) | typescript-eslint supports TS < 6.1; `eslint-plugin-react` and `jsx-a11y` support ESLint ≤ 9 | — |
 | DEV-08 Next.js middleware file | — | `src/proxy.ts` | Next.js 16 renamed `middleware.ts` to `proxy.ts` | — |
-| DEV-09 Coverage scope | ≥ 80 % lines overall | Measured on server code (`src/lib`, `src/modules`, `src/app/api`, `src/jobs`, `src/channels`); pages and client components are covered by Playwright | Unit coverage of React pages adds little; two next-intl glue files (`request.ts`, `navigation.ts`) run only inside Next.js and are covered by the build and e2e | — |
+| DEV-09 Coverage scope | ≥ 80 % lines overall | Measured on server code (`src/lib`, `src/modules`, `src/app/api`, `src/app/_server`, `src/jobs`, `src/channels`); pages and client components are covered by Playwright | Unit coverage of React pages adds little; framework glue (`src/lib/i18n/navigation.ts`, `src/app/_server/i18n-request.ts`, `src/app/_server/session.ts`) runs only inside Next.js and is covered by the build and e2e | — |
+| DEV-10 Session cookie content (slice 1) | openapi `cookieAuth`: "Supabase Auth session, AAL2" | Supabase Auth checks the password and the TOTP code (AAL2); the `msq_session` cookie then holds an **opaque random token** for a server-side session (`ops.user_session`, SHA-256 hash stored). The provider session is signed out right after sign-in | Server-side sessions give the RULE-065 idle timeout and instant revocation in one place, with the same cookie name and flags (HttpOnly, Secure, SameSite=Lax) | Suggested CR (docs only): reword the `cookieAuth` description |
+| DEV-11 Extra API-015/017 outcomes (slice 1) | Errors listed: AI_KEY_REJECTED, AI_OUT_OF_CREDIT | Also `429 AI_RATE_LIMITED` (provider busy during the key test) and `503 SERVICE_UNAVAILABLE` (provider did not answer); nothing is saved in either case | The contract has no code for these real outcomes; both codes exist in api-documentation.md §2 | Suggested CR (docs only): list them on API-015/017 |
+| DEV-12 API-017 error page (slice 1) | Errors as problem+json | Same status codes; a browser (`Accept: text/html`) gets a small localised HTML page linking back to AI settings, other clients get problem+json | The browser is redirected here by OpenRouter; raw JSON would be a dead end (TC-011 "message shown") | Suggested CR (docs only) |
+| DEV-13 Role change (API-018, slice 1) | `409 CONFLICT` listed | Changing the role swaps with the other connection of the same purpose, in one transaction | Otherwise a backup could never be promoted while a primary exists (US-004) | Suggested CR (docs only) |
+| DEV-14 New ops tables (slice 1) | data-model.md `ops` list | `ops.auth_challenge`, `ops.auth_lockout`, `ops.reauth_grant`; extra columns on `ops.user_session` and `ops.oauth_pkce_state`; unique `(account_id, purpose, role)` on `ai_connection` (API-015 "only one connection per purpose and role") | Needed for API-002..007 and API-016/017 | Suggested CR (docs only): add to data-model.md |
+| DEV-15 Supabase CLI CI job (slice 1) | CR-004: added "in slice 1 (Auth) or slice 5" | Deferred to slice 5, together with pg_cron and Realtime. Slice 1 tests the Supabase Auth adapter against documented GoTrue responses (mocked HTTP) and a fake GoTrue in e2e | One Docker-based job for all Supabase services; Supabase's image registry was also unreachable from the build environment | — (within CR-004's options) |
 
 ## 5. Technical debt
 
 | ID | Description | Impact | Plan |
 |---|---|---|---|
-| TD-001 | API-001 rate limit (60/min per IP) not enforced yet | Low (health returns no data) | Postgres token bucket helper in slice 1; apply to all routes |
+| TD-001 | API-001 rate limit (60/min per IP) not enforced yet | Low (health returns no data) | **Done in slice 1**: Postgres token bucket (`src/lib/rate-limit.ts`) on health and every slice 1 endpoint |
 | TD-002 | CSP allows `'unsafe-inline'` scripts/styles; no Supabase/R2/Sentry origins yet | Medium | Nonce-based CSP via `src/proxy.ts`; add origins as integrations land (slices 3–5) |
-| TD-003 | System font stack; no self-hosted Arabic/Latin font | Low (visual) | Self-host IBM Plex Sans Arabic or Noto Sans Arabic in slice 1 |
-| TD-004 | E2E tests run locally but not in `ci.yml` | Medium | Propose a CI step (Playwright with cached browsers) in slice 1; full suite in phase 08 |
+| TD-003 | System font stack; no self-hosted Arabic/Latin font | Low (visual) | **Done in slice 1**: IBM Plex Sans Arabic (SIL OFL 1.1, Arabic + Latin) self-hosted via `@fontsource/ibm-plex-sans-arabic` |
+| TD-004 | E2E tests run locally but not in `ci.yml` | Medium | **Done in slice 1, accepted by the owner (2026-11-22)**: `e2e` job in `ci.yml` installs Chromium and runs the suite against the local fake stack; full suite in phase 08 |
 | TD-005 | Dev-only advisory GHSA-g3hv-75wg-m249 (minimatch, moderate) via typescript-eslint 8.72.1 | Low (dev tooling, lint globs only) | Upgrade to typescript-eslint ≥ 8.73.0 once it is two weeks old (after 2026-11-30) |
 | TD-006 | npm 10 crashes (`edgesOut`) building a fresh tree for the vitest 5 peer set; the lockfile was generated with npm 11.6.2 and `--before=2026-11-07`. `npm ci` (npm 10, as in CI) works | Low | Use `npm install --before=<date>` (npm 11) when changing dependencies; documented in README |
 | TD-007 | Problem `type` base URI is `https://msq.example/problems/` (contract example) | Low | Confirm the domain in phase 09 |
-| TD-008 | Owner time zone in next-intl is the seed default (Asia/Riyadh) until settings load per request | Low | Slice 1 (US-052) |
+| TD-008 | Owner time zone in next-intl is the seed default (Asia/Riyadh) until settings load per request | Low | **Done in slice 1**: `src/app/_server/i18n-request.ts` uses the signed-in owner's zone |
+| TD-009 | AI provider policy links (Anthropic, OpenAI, Google, Groq) could not be fetched from the build environment; the OpenRouter guidance was verified by search | Low | Owner review (OQ-1); phase 07 check |
+| TD-010 | Lockout e-mail is queued but not yet sent (no job runner / e-mail adapter) | Medium | Slice 5 |
+| TD-011 | Real Supabase Auth TOTP endpoints are exercised only through adapter tests and a fake in e2e | Medium | Supabase CLI job (slice 5) and staging (phase 08) |
+| TD-012 | "Only `ai`/`channels` may reveal secrets" is a convention, not a lint rule | Low | Add a boundaries rule for `src/lib/crypto/secrets.ts` in slice 3 |
 
 > **Owner decision (2026-11-21):** technical debt TD-001 to TD-008 is accepted for now. Each item must be fixed in the slice named in its plan, or before phase 08 at the latest.
+
+> **Owner decision (2026-11-22):** design-document deviations (DEV-xx) from all slices are collected into **one change request at the end of phase 05**, not one per slice.
+
+## 5a. Open questions for the owner
+
+| # | Question | Proposed answer |
+|---|---|---|
+| OQ-1 | Please confirm the provider data-use policy links and no-training notes shown in AI settings (`src/modules/privacy/providers.ts`, `messages/*.json` `aiSettings.noTraining_*`) | ✅ Owner (2026-11-22): check them in the app during phase 08 testing |
+| OQ-2 | Minimum owner password length in `npm run owner:create` | ✅ Owner (2026-11-22): **8 characters** (2-step verification is always required; Supabase Auth's own password rules also apply) |
+| OQ-3 | Supabase project settings for staging/production (phase 09): TOTP MFA enabled, e-mail sign-ups disabled | As in ADR-004 and `supabase/config.toml` |
 
 ## 6. Dependency policy
 
 - Exact versions only (`.npmrc` `save-exact=true`); lockfile committed.
+- Slice 1 added `qrcode` 1.5.4 and `@fontsource/ibm-plex-sans-arabic` 5.3.0 (runtime), `@electric-sql/pglite-socket` 0.2.18, `tsx` 4.23.15 and `@types/qrcode` 1.5.6 (dev). Lockfile re-checked: 609 packages, none after 2026-11-07.
 - Every package in `package-lock.json` (direct and transitive, 550) was published on or before 2026-11-07 (two weeks
   before 2026-11-21); checked against the registry `time` data. The lockfile was resolved with
   `npm install --before=2026-11-07T00:00:00Z`.
@@ -124,5 +181,6 @@ nvm use                         # Node 22
 npm ci
 cp .env.example .env.local      # fill in values locally; never commit .env files
 npm run lint && npm run typecheck && npm test && npm run build
-npm run test:e2e                # starts a production server on port 3100
+npm run test:e2e                # local fake stack (ports 54329/54330) + production server on port 3100
+npm run owner:create            # one-time owner creation against a real Supabase project
 ```

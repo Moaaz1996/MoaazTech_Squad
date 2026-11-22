@@ -1,13 +1,9 @@
 @import 'tailwindcss';
 
-/*
- * Design tokens. A self-hosted font with full Arabic and Latin coverage (e.g. IBM Plex Sans Arabic) is
- * added in a later slice (TD-003); until then the system UI stack is used.
- */
+/* Design tokens. IBM Plex Sans Arabic is self-hosted (imported in app/[locale]/layout.tsx). */
 @theme {
   --font-sans:
-    system-ui, -apple-system, 'Segoe UI', 'Noto Sans Arabic', 'Geeza Pro', Tahoma, 'Helvetica Neue', Arial,
-    sans-serif;
+    'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, 'Helvetica Neue', Arial, sans-serif;
   --color-brand-600: #1d4ed8;
   --color-brand-700: #1e40af;
 }

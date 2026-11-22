@@ -1,0 +1,191 @@
+/**
+ * Local stack for the Playwright suite (no network, no Docker):
+ *   - Postgres: PGlite with the real migrations, served over TCP by pglite-socket (the app uses postgres.js
+ *     exactly as in production);
+ *   - Supabase Auth: a small fake of the GoTrue endpoints the app calls (password, factors, TOTP verify);
+ *   - AI providers and OpenRouter: fake endpoints under /<provider>/… (keys "sk-valid…" pass);
+ *   - a seeded owner (e2e-owner@example.test). The TOTP code of the owner's verified factor is available
+ *     at /__test/totp so tests can sign in after the enrolment test.
+ * Run with: node --import tsx tests/e2e/support/fake-stack.ts
+ */
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import path from 'node:path';
+
+import { PGlite } from '@electric-sql/pglite';
+import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
+import { unaccent } from '@electric-sql/pglite/contrib/unaccent';
+import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+
+import { createOwner } from '../../../src/modules/auth/owner-setup';
+import { pgliteDb } from '../../integration/support/pglite-db';
+import { upstreamResponse } from '../../support/fake-upstream';
+import { newTotpSecret, totp, verifyTotp } from '../../support/totp';
+import { E2E } from './config';
+
+const root = path.resolve(import.meta.dirname, '../../..');
+
+interface Factor {
+  id: string;
+  status: 'verified' | 'unverified';
+  secret: string;
+}
+interface User {
+  id: string;
+  email: string;
+  password: string;
+  factors: Factor[];
+}
+
+const users = new Map<string, User>();
+const tokens = new Map<string, string>();
+const challenges = new Map<string, string>(); // challenge id → factor id
+
+async function startDatabase(): Promise<PGlite> {
+  const db = await PGlite.create({ extensions: { pg_trgm, pgcrypto, unaccent } });
+  await db.exec(readFileSync(path.join(root, 'tests/integration/support/supabase-shim.sql'), 'utf8'));
+  const dir = path.join(root, 'supabase/migrations');
+  const { readdirSync } = await import('node:fs');
+  for (const file of readdirSync(dir)
+    .filter((f) => f.endsWith('.sql'))
+    .sort()) {
+    await db.exec(readFileSync(path.join(dir, file), 'utf8'));
+  }
+  const server = new PGLiteSocketServer({ db, port: E2E.dbPort, host: '127.0.0.1', maxConnections: 8 });
+  await server.start();
+  return db;
+}
+
+function send(res: ServerResponse, status: number, body: unknown) {
+  res.writeHead(status, { 'content-type': 'application/json' });
+  res.end(JSON.stringify(body));
+}
+
+async function readBody(req: IncomingMessage): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+function userFromToken(req: IncomingMessage): User | undefined {
+  const token = (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+  const id = tokens.get(token);
+  return id ? users.get(id) : undefined;
+}
+
+function publicFactors(user: User) {
+  return user.factors.map((f) => ({ id: f.id, factor_type: 'totp', status: f.status }));
+}
+
+async function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL) {
+  const body = req.method === 'GET' ? '' : await readBody(req);
+  const json = body ? (JSON.parse(body) as Record<string, string>) : {};
+  const p = url.pathname.replace('/auth/v1', '');
+
+  if (p === '/token' && url.searchParams.get('grant_type') === 'password') {
+    const user = [...users.values()].find((u) => u.email === String(json.email).toLowerCase());
+    if (!user || user.password !== json.password) return send(res, 400, { error: 'invalid_grant' });
+    const token = randomUUID();
+    tokens.set(token, user.id);
+    return send(res, 200, { access_token: token, user: { id: user.id, factors: publicFactors(user) } });
+  }
+  if (p === '/admin/users' && req.method === 'POST') {
+    const id = randomUUID();
+    users.set(id, {
+      id,
+      email: String(json.email).toLowerCase(),
+      password: String(json.password),
+      factors: [],
+    });
+    return send(res, 200, { id });
+  }
+  if (p === '/logout') return send(res, 204, {});
+  const user = userFromToken(req);
+  if (!user) return send(res, 401, { error: 'unauthorized' });
+  if (p === '/user') return send(res, 200, { id: user.id, factors: publicFactors(user) });
+  if (p === '/factors' && req.method === 'POST') {
+    const factor: Factor = { id: randomUUID(), status: 'unverified', secret: newTotpSecret() };
+    user.factors.push(factor);
+    const uri = `otpauth://totp/MoaazTech%20Squad:${encodeURIComponent(user.email)}?secret=${factor.secret}&issuer=MoaazTech%20Squad`;
+    return send(res, 200, { id: factor.id, type: 'totp', totp: { uri, secret: factor.secret, qr_code: '' } });
+  }
+  const m = /^\/factors\/([^/]+)(?:\/(challenge|verify))?$/.exec(p);
+  const factor = m ? user.factors.find((f) => f.id === m[1]) : undefined;
+  if (m && !factor) return send(res, 404, {});
+  if (m && factor && req.method === 'DELETE') {
+    user.factors = user.factors.filter((f) => f.id !== factor.id);
+    return send(res, 200, {});
+  }
+  if (m && factor && m[2] === 'challenge') {
+    const id = randomUUID();
+    challenges.set(id, factor.id);
+    return send(res, 200, { id });
+  }
+  if (m && factor && m[2] === 'verify') {
+    if (challenges.get(json.challenge_id ?? '') !== factor.id)
+      return send(res, 422, { error_code: 'mfa_challenge_expired' });
+    if (!verifyTotp(factor.secret, String(json.code), new Date()))
+      return send(res, 400, { error_code: 'mfa_verification_failed' });
+    factor.status = 'verified';
+    return send(res, 200, { access_token: randomUUID() });
+  }
+  return send(res, 404, {});
+}
+
+async function main() {
+  const db = await startDatabase();
+
+  const server = createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url ?? '/', `http://${req.headers.host}`);
+      if (url.pathname === '/health') return send(res, 200, { ok: true });
+      if (url.pathname === '/__test/totp') {
+        const owner = [...users.values()].find((u) => u.email === E2E.ownerEmail);
+        const factor = owner?.factors.find((f) => f.status === 'verified');
+        return factor ? send(res, 200, { code: totp(factor.secret, new Date()) }) : send(res, 404, {});
+      }
+      if (url.pathname.startsWith('/auth/v1/')) return await handleAuth(req, res, url);
+      if (url.pathname === '/openrouter/auth') {
+        // Simulates the owner approving on OpenRouter: back to the callback with a code.
+        const callback = new URL(url.searchParams.get('callback_url') ?? '');
+        callback.searchParams.set('code', 'good-code');
+        res.writeHead(302, { location: callback.toString() });
+        return res.end();
+      }
+      const body = req.method === 'GET' ? null : await readBody(req);
+      const headers = new Headers(
+        Object.entries(req.headers).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v]] : [])) as [
+          string,
+          string,
+        ][],
+      );
+      const upstream = upstreamResponse(url.toString(), req.method ?? 'GET', headers, body);
+      res.writeHead(upstream.status, { 'content-type': 'application/json' });
+      return res.end(await upstream.text());
+    } catch {
+      return send(res, 500, { error: 'fake stack error' });
+    }
+  });
+  await new Promise<void>((resolve) => server.listen(E2E.upstreamPort, '127.0.0.1', resolve));
+
+  // Seed the owner through the real owner-setup code, with the fake Auth admin endpoint.
+  const admin = {
+    async createUser(email: string, password: string) {
+      const id = randomUUID();
+      users.set(id, { id, email: email.toLowerCase(), password, factors: [] });
+      await db.query(`insert into auth.users (id, email) values ($1, $2)`, [id, email]);
+      return { userId: id };
+    },
+  };
+  await createOwner(pgliteDb(db), admin, {
+    email: E2E.ownerEmail,
+    password: E2E.ownerPassword,
+    accountName: 'E2E owner',
+    uiLanguage: 'en',
+  });
+  process.stdout.write(`fake stack ready: db ${E2E.dbPort}, upstream ${E2E.upstreamPort}\n`);
+}
+
+void main();

@@ -1,0 +1,47 @@
+'use client';
+
+import type { Locale } from '@/lib/i18n/config';
+
+/** Browser → /api/v1 helper: CSRF header, JSON, error language (api-documentation.md §1). */
+export interface Problem {
+  code: string;
+  title: string;
+  detail?: string;
+  status: number;
+}
+
+export type ApiResult<T> =
+  { ok: true; status: number; data: T } | { ok: false; status: number; problem: Problem };
+
+export async function api<T>(
+  locale: Locale,
+  path: string,
+  init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
+): Promise<ApiResult<T>> {
+  const res = await fetch(`/api/v1${path}`, {
+    method: init.method ?? 'GET',
+    headers: {
+      'X-Requested-With': 'msq',
+      'Accept-Language': locale,
+      ...(init.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      ...init.headers,
+    },
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    credentials: 'same-origin',
+    cache: 'no-store',
+  });
+  if (res.status === 204) return { ok: true, status: 204, data: undefined as T };
+  const json: unknown = await res.json().catch(() => null);
+  if (res.ok) return { ok: true, status: res.status, data: json as T };
+  const problem = (json ?? {}) as Partial<Problem>;
+  return {
+    ok: false,
+    status: res.status,
+    problem: {
+      code: problem.code ?? 'INTERNAL_ERROR',
+      title: problem.title ?? res.statusText,
+      detail: problem.detail,
+      status: res.status,
+    },
+  };
+}

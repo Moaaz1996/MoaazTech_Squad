@@ -1,0 +1,49 @@
+import { expect, test } from '@playwright/test';
+
+import en from '../../messages/en.json' with { type: 'json' };
+import { E2E } from './support/config';
+import { currentCode, signIn } from './support/helpers';
+
+/** US-001 Sign in securely — TC-001 (enrolment and sign-in), sign-out, wrong code. */
+
+test.describe.configure({ mode: 'serial' });
+
+test('US-001 TC-001 first sign-in enrols TOTP, shows 10 recovery codes once and signs in', async ({
+  page,
+}) => {
+  const result = await signIn(page);
+  expect(result.enrolled).toBe(true);
+  expect(result.recoveryCodes).toHaveLength(10);
+  for (const code of result.recoveryCodes) expect(code).toMatch(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(en.shell.welcomeTitle);
+  const cookie = (await page.context().cookies()).find((c) => c.name === 'msq_session');
+  expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Lax' });
+});
+
+test('US-001 TC-001 later sign-ins ask for the 6-digit code; sign-out ends the session', async ({ page }) => {
+  const result = await signIn(page);
+  expect(result.enrolled).toBe(false);
+  await page.getByRole('button', { name: en.nav.signOut }).click();
+  await expect(page).toHaveURL(/\/en\/sign-in$/);
+  await page.goto('/en/settings');
+  await expect(page).toHaveURL(/\/en\/sign-in$/);
+});
+
+test('US-001 a wrong code is refused with a clear message', async ({ page }) => {
+  await page.goto('/en/sign-in');
+  await page.locator('#email').fill(E2E.ownerEmail);
+  await page.locator('#password').fill(E2E.ownerPassword);
+  await page.locator('form button[type=submit]').click();
+  const good = await currentCode(page);
+  await page.locator('#code').fill(good === '000000' ? '111111' : '000000');
+  await page.locator('form button[type=submit]').click();
+  await expect(page.getByRole('alert').filter({ hasText: en.errors.MFA_CODE_INVALID })).toBeVisible();
+});
+
+test('US-001 a wrong password shows the same message as an unknown e-mail', async ({ page }) => {
+  await page.goto('/en/sign-in');
+  await page.locator('#email').fill('stranger@example.test');
+  await page.locator('#password').fill('nope');
+  await page.locator('form button[type=submit]').click();
+  await expect(page.getByRole('alert').filter({ hasText: en.errors.INVALID_CREDENTIALS })).toBeVisible();
+});

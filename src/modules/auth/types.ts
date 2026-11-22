@@ -1,0 +1,32 @@
+/** The signed-in owner, resolved from the session cookie on every request. */
+export interface SessionUser {
+  sessionId: string;
+  userId: string;
+  accountId: string;
+  email: string;
+  role: 'owner' | 'admin' | 'member';
+}
+
+/** Request metadata kept for the activity log and counters, in hashed or truncated form only. */
+export interface RequestMeta {
+  ipHash: string;
+  userAgent: string | null;
+}
+
+export type ActivityEvent =
+  | 'sign_in'
+  | 'sign_in_failed'
+  | 'lockout'
+  | 'mfa_enrolled'
+  | 'sign_out'
+  | 'key_added'
+  | 'key_removed'
+  | 'channel_linked'
+  | 'channel_unlinked'
+  | 'export_requested'
+  | 'export_downloaded'
+  | 'delete_everything'
+  | 'settings_changed';
+
+/** Activity-log metadata: identifiers and codes only, never content (NFR-008). */
+export type ActivityMetadata = Record<string, string | number | boolean>;

@@ -47,3 +47,40 @@ describe('server environment (fail fast)', () => {
     expect(serverEnv()).toBe(first);
   });
 });
+
+describe('deployment environment', () => {
+  it('requires the core secrets on Vercel deployments and never allows e2e fakes there', async () => {
+    const { e2eUpstreamOrigin } = await import('./env');
+    expect(() => parseServerEnv({ VERCEL_ENV: 'preview' })).toThrowError(
+      expect.objectContaining({
+        invalidNames: [
+          'APP_KEK',
+          'DATABASE_URL',
+          'IP_HASH_SALT',
+          'NEXT_PUBLIC_APP_URL',
+          'NEXT_PUBLIC_SUPABASE_URL',
+          'SUPABASE_SECRET_KEY',
+        ],
+      }),
+    );
+    const full = {
+      VERCEL_ENV: 'production',
+      NEXT_PUBLIC_APP_URL: 'https://msq.test',
+      NEXT_PUBLIC_SUPABASE_URL: 'https://x.supabase.co',
+      SUPABASE_SECRET_KEY: 'sb_secret_x',
+      DATABASE_URL: 'postgres://u:p@h/db',
+      APP_KEK: Buffer.alloc(32, 1).toString('base64'),
+      IP_HASH_SALT: 'a-long-enough-salt',
+    };
+    expect(parseServerEnv(full).TRANSFER_NOTICE_VERSION).toBe(1);
+    expect(() => parseServerEnv({ ...full, E2E_FAKES: '1' })).toThrowError(
+      expect.objectContaining({ invalidNames: ['E2E_FAKES'] }),
+    );
+    expect(
+      e2eUpstreamOrigin(parseServerEnv({ E2E_FAKES: '1', E2E_FAKE_UPSTREAM_ORIGIN: 'http://127.0.0.1:9' })),
+    ).toBe('http://127.0.0.1:9');
+    expect(
+      e2eUpstreamOrigin(parseServerEnv({ E2E_FAKE_UPSTREAM_ORIGIN: 'http://127.0.0.1:9' })),
+    ).toBeUndefined();
+  });
+});

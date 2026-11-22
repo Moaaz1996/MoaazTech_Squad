@@ -1,0 +1,53 @@
+import { one, type Db } from '@/lib/db/types';
+import { AppError } from '@/lib/errors';
+
+import type { AuthAdmin } from './auth-provider';
+import { countOwners } from './repo';
+
+/** Notification types that are always delivered in-app (RULE-038; data-model.md §8 seed defaults). */
+export const NOTIFICATION_TYPES = ['reminder', 'daily_report', 'scheduled_report', 'system_alert'] as const;
+
+export interface CreateOwnerInput {
+  email: string;
+  password: string;
+  accountName: string;
+  uiLanguage: 'ar' | 'en';
+}
+
+/**
+ * One-time owner creation (ADR-004: no sign-up page; used by scripts/create-owner.ts). Creates the identity
+ * in Supabase Auth, then the account, the owner user, default settings (Asia/Riyadh, 21:00 report, 365-day
+ * retention, Telegram expert access off) and default notification preferences (in-app on for every type).
+ * Refuses when an owner already exists (single owner in v1, RULE-065).
+ */
+export async function createOwner(
+  db: Db,
+  admin: AuthAdmin,
+  input: CreateOwnerInput,
+): Promise<{ accountId: string; userId: string }> {
+  if ((await countOwners(db)) > 0) throw new AppError('CONFLICT', { detail: 'An owner already exists.' });
+  const { userId } = await admin.createUser(input.email.trim(), input.password);
+  return db.transaction(async (tx) => {
+    const accountId = one(
+      await tx.query<{ id: string }>(`insert into public.account (name) values ($1) returning id`, [
+        input.accountName,
+      ]),
+    ).id;
+    await tx.query(`insert into public.app_user (id, account_id, email, role) values ($1, $2, $3, 'owner')`, [
+      userId,
+      accountId,
+      input.email.trim(),
+    ]);
+    await tx.query(
+      `insert into public.owner_settings (account_id, ui_language, report_language) values ($1, $2, $2)`,
+      [accountId, input.uiLanguage],
+    );
+    for (const type of NOTIFICATION_TYPES) {
+      await tx.query(
+        `insert into public.notification_preference (account_id, type, channel, enabled) values ($1, $2, 'in_app', true)`,
+        [accountId, type],
+      );
+    }
+    return { accountId, userId };
+  });
+}

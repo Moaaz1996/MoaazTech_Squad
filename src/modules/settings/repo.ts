@@ -1,0 +1,93 @@
+import type { Db } from '@/lib/db/types';
+
+export interface SettingsRow {
+  ui_language: 'ar' | 'en';
+  report_language: 'ar' | 'en';
+  answer_language: 'auto' | 'ar' | 'en';
+  time_zone: string;
+  daily_report_time: string;
+  daily_report_enabled: boolean;
+  daily_report_channels: ('in_app' | 'email' | 'telegram')[];
+  retention_days: number;
+  telegram_expert_access: boolean;
+  light_model_connection_id: string | null;
+  light_model_id: string | null;
+  budget_unit: 'usd' | 'tokens' | null;
+  budget_amount: unknown;
+  budget_hard_stop: boolean;
+  semantic_kb_search: boolean;
+}
+
+const COLUMNS = `ui_language, report_language, answer_language, time_zone, to_char(daily_report_time, 'HH24:MI') as daily_report_time,
+  daily_report_enabled, daily_report_channels, retention_days, telegram_expert_access, light_model_connection_id,
+  light_model_id, budget_unit, budget_amount, budget_hard_stop, semantic_kb_search`;
+
+export async function getSettings(db: Db, accountId: string): Promise<SettingsRow | undefined> {
+  const [row] = await db.query<SettingsRow>(
+    `select ${COLUMNS} from public.owner_settings where account_id = $1`,
+    [accountId],
+  );
+  return row;
+}
+
+/** Allowed columns for updates; values are always bound parameters. */
+export type SettingsColumn =
+  | 'ui_language'
+  | 'report_language'
+  | 'answer_language'
+  | 'time_zone'
+  | 'daily_report_time'
+  | 'daily_report_enabled'
+  | 'daily_report_channels'
+  | 'retention_days'
+  | 'telegram_expert_access'
+  | 'light_model_connection_id'
+  | 'light_model_id'
+  | 'budget_unit'
+  | 'budget_amount'
+  | 'budget_hard_stop'
+  | 'semantic_kb_search';
+
+const ALLOWED = new Set<SettingsColumn>([
+  'ui_language',
+  'report_language',
+  'answer_language',
+  'time_zone',
+  'daily_report_time',
+  'daily_report_enabled',
+  'daily_report_channels',
+  'retention_days',
+  'telegram_expert_access',
+  'light_model_connection_id',
+  'light_model_id',
+  'budget_unit',
+  'budget_amount',
+  'budget_hard_stop',
+  'semantic_kb_search',
+]);
+
+export async function updateSettings(
+  db: Db,
+  accountId: string,
+  values: Partial<Record<SettingsColumn, unknown>>,
+) {
+  const entries = Object.entries(values).filter(([column]) => ALLOWED.has(column as SettingsColumn));
+  if (entries.length === 0) return;
+  const assignments = entries.map(([column], i) => `${column} = $${i + 2}`).join(', ');
+  await db.query(`update public.owner_settings set ${assignments} where account_id = $1`, [
+    accountId,
+    ...entries.map(([, value]) => value),
+  ]);
+}
+
+export async function chatConnectionExists(
+  db: Db,
+  accountId: string,
+  connectionId: string,
+): Promise<boolean> {
+  const rows = await db.query(
+    `select 1 from public.ai_connection where id = $1 and account_id = $2 and purpose = 'chat'`,
+    [connectionId, accountId],
+  );
+  return rows.length > 0;
+}

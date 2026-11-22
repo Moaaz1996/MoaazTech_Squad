@@ -1,0 +1,77 @@
+import type { Db } from './db/types';
+import { one, toNumber } from './db/types';
+import { AppError } from './errors';
+import type { Clock } from './time/clock';
+
+/**
+ * Postgres token bucket (architecture.md §8.8, api-documentation.md §1 "Rate limits"). Each bucket holds up
+ * to `limit` tokens and refills at `limit / windowSeconds` tokens per second. Keys never contain raw IPs or
+ * e-mail addresses (use salted hashes or session ids).
+ */
+export interface RateLimitRule {
+  limit: number;
+  windowSeconds: number;
+}
+
+export interface RateLimitResult {
+  allowed: boolean;
+  retryAfterSeconds: number;
+}
+
+/** Limits from openapi.yaml `x-rate-limit`. */
+export const RATE_LIMITS = {
+  default: { limit: 120, windowSeconds: 60 },
+  health: { limit: 60, windowSeconds: 60 },
+  signIn: { limit: 10, windowSeconds: 60 },
+  mfaVerify: { limit: 10, windowSeconds: 60 },
+  mfaEnroll: { limit: 5, windowSeconds: 60 },
+  reauth: { limit: 5, windowSeconds: 60 },
+  aiKeyWrite: { limit: 10, windowSeconds: 60 },
+} as const satisfies Record<string, RateLimitRule>;
+
+export async function consumeToken(
+  db: Db,
+  key: string,
+  rule: RateLimitRule,
+  clock: Clock,
+): Promise<RateLimitResult> {
+  const now = clock.now();
+  const ratePerSecond = rule.limit / rule.windowSeconds;
+  return db.transaction(async (tx) => {
+    // Create the bucket full if missing, then lock it for this transaction.
+    await tx.query(
+      `insert into ops.rate_limit_bucket (key, tokens, refilled_at) values ($1, $2, $3) on conflict (key) do nothing`,
+      [key, rule.limit, now],
+    );
+    const row = one(
+      await tx.query<{ tokens: unknown; refilled_at: Date }>(
+        `select tokens, refilled_at from ops.rate_limit_bucket where key = $1 for update`,
+        [key],
+      ),
+    );
+    const elapsed = Math.max(0, (now.getTime() - new Date(row.refilled_at).getTime()) / 1000);
+    const available = Math.min(rule.limit, toNumber(row.tokens) + elapsed * ratePerSecond);
+    const allowed = available >= 1;
+    const remaining = allowed ? available - 1 : available;
+    await tx.query(`update ops.rate_limit_bucket set tokens = $2, refilled_at = $3 where key = $1`, [
+      key,
+      remaining,
+      now,
+    ]);
+    return {
+      allowed,
+      retryAfterSeconds: allowed ? 0 : Math.max(1, Math.ceil((1 - available) / ratePerSecond)),
+    };
+  });
+}
+
+/** Consumes one token or throws 429 RATE_LIMITED with Retry-After. */
+export async function enforceRateLimit(
+  db: Db,
+  key: string,
+  rule: RateLimitRule,
+  clock: Clock,
+): Promise<void> {
+  const result = await consumeToken(db, key, rule, clock);
+  if (!result.allowed) throw new AppError('RATE_LIMITED', { retryAfterSeconds: result.retryAfterSeconds });
+}
