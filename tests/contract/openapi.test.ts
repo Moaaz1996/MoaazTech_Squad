@@ -7,6 +7,13 @@ import { z } from 'zod';
 
 import { AppError, ERROR_DEFINITIONS, isErrorCode, toProblem } from '@/lib/errors';
 import { healthResponseSchema } from '@/lib/health';
+import { listModelsQuerySchema } from '@/modules/ai';
+import {
+  createAgentSchema,
+  createInstructionVersionSchema,
+  listVersionsQuerySchema,
+  updateAgentSchema,
+} from '@/modules/agents';
 
 /**
  * Contract tests (project-structure.md §5): routes in src/app/api/v1 exist in openapi.yaml with the same
@@ -130,5 +137,35 @@ describe('schemas ↔ openapi.yaml', () => {
       }
     }
     expect(mismatches).toEqual([]);
+  });
+});
+
+describe('slice 2 request schemas ↔ openapi.yaml', () => {
+  function members(schema: z.ZodType): string[] {
+    const json = z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }) as {
+      properties?: Record<string, unknown>;
+    };
+    return Object.keys(json.properties ?? {}).sort();
+  }
+
+  it.each([
+    ['CreateAgentRequest', createAgentSchema],
+    ['UpdateAgentRequest', updateAgentSchema],
+    ['CreateInstructionVersionRequest', createInstructionVersionSchema],
+  ] as const)('API-027/029/032 %s has the same members', (name, schema) => {
+    expect(members(schema)).toEqual(Object.keys(spec.components.schemas[name]!.properties ?? {}).sort());
+  });
+
+  it('API-021 and API-031 query parameters match the contract', () => {
+    const params = (p: string) =>
+      (
+        (spec.paths[p]!.get as unknown as { parameters: { name?: string; $ref?: string }[] }).parameters ?? []
+      ).map((x) => x.name ?? x.$ref!.split('/').pop()!.toLowerCase());
+    expect(members(listModelsQuerySchema)).toEqual(params('/ai/models'));
+    expect(members(listVersionsQuerySchema)).toEqual(
+      params('/agents/{agentId}/instruction-versions')
+        .filter((n) => n !== 'agentId')
+        .sort(),
+    );
   });
 });

@@ -47,3 +47,6 @@ export const openRouterCallbackSchema = z.object({
 });
 
 export const connectionIdSchema = z.uuid();
+
+/** API-021 query */
+export const listModelsQuerySchema = z.object({ connectionId: z.uuid() });
