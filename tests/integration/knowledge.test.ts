@@ -312,6 +312,24 @@ describe('US-022 manage the Knowledge Base (API-051..055)', () => {
     expect(left!.n).toBe(0);
   });
 
+  it('US-012 API-106 the Trash pages across item types, newest first', async () => {
+    const a = await created({ body: 'First trashed fact', scope: 'shared' });
+    const b = await created({ body: 'Second trashed note', scope: 'shared' });
+    await call(trashItem, apiRequest('DELETE', `/kb/items/${a.id}`, { cookie }), { kbItemId: a.id });
+    app.clock.advance(1_000);
+    await call(trashItem, apiRequest('DELETE', `/kb/items/${b.id}`, { cookie }), { kbItemId: b.id });
+    const page1 = (await (await call(listTrash, apiRequest('GET', '/trash?limit=1', { cookie }))).json()) as {
+      items: { id: string }[];
+      nextCursor: string;
+    };
+    expect(page1.items.map((i) => i.id)).toEqual([b.id]);
+    const page2 = (await (
+      await call(listTrash, apiRequest('GET', `/trash?limit=1&cursor=${page1.nextCursor}`, { cookie }))
+    ).json()) as { items: { id: string }[]; nextCursor: string | null };
+    expect(page2).toEqual({ items: [expect.objectContaining({ id: a.id })], nextCursor: null });
+    expect((await call(listTrash, apiRequest('GET', '/trash?cursor=bad', { cookie }))).status).toBe(400);
+  });
+
   it('US-022 DEV-20 an item whose only agent was deleted comes back shared when restored (API-107)', async () => {
     const [custom] = await app.db.query<{ id: string }>(
       `insert into public.agent (account_id, slug, name_en, name_ar, role_en, role_ar) values ($1, 'temp-kb', 'Temp', 'مؤقت', 'r', 'ر') returning id`,
