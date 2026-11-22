@@ -1,0 +1,440 @@
+import { APICallError, streamText, type ModelMessage } from 'ai';
+
+import type { Keyring } from '@/lib/crypto/envelope';
+import { revealSecret } from '@/lib/crypto/secrets';
+import type { Db } from '@/lib/db/types';
+import { logger } from '@/lib/logger';
+import type { Clock } from '@/lib/time/clock';
+import type { AiProvider } from '@/modules/privacy';
+
+import { createLanguageModel, type ModelFactory, type ModelHttp } from './language-models';
+import { fetchModels } from './models';
+import * as repo from './repo';
+
+/**
+ * ModelGateway (ADR-010): the one place AI calls are made. It resolves the connection and model, streams the
+ * reply, applies the RULE-052 call policy and meters every call into `ai_usage`.
+ *
+ * Call policy (RULE-052, EC-014..EC-017):
+ *  - invalid or revoked key (401/403) → the connection is marked `invalid`, no retry; later calls skip it;
+ *  - out of credit (402, quota 429) → marked `out_of_credit`, no retry;
+ *  - rate limit (429), timeout, network or server error → up to 3 retries with jittered back-off, all within
+ *    60 seconds of the first attempt; then "busy";
+ *  - after the first connection fails, the backup chat connection (if any) is tried once (with its retries);
+ *  - a stream that stops after some text keeps the text and ends `incomplete` (no retry, the owner can retry).
+ */
+export type GatewayCode =
+  'AI_KEY_INVALID' | 'AI_OUT_OF_CREDIT' | 'AI_BUSY' | 'AI_REPLY_INCOMPLETE' | 'NO_AI_CONNECTION';
+
+export type GatewayStatus = 'complete' | 'incomplete' | 'stopped' | 'failed';
+
+export interface PreferredModel {
+  connectionId: string;
+  modelId: string;
+}
+
+export interface GatewayRequest {
+  accountId: string;
+  agentId: string | null;
+  /** Metering label (ai_usage.job_kind), e.g. chat_reply, thread_summary. */
+  jobKind: string;
+  /** Agent model (FR-004) or light model (RULE-053); null → primary chat connection, default model. */
+  preferred: PreferredModel | null;
+  system: string;
+  messages: ModelMessage[];
+  maxOutputTokens?: number;
+  /** Owner pressed Stop: the stream ends and keeps the text so far. */
+  signal?: AbortSignal;
+  /** Each piece of text as it arrives. */
+  onDelta?: (text: string) => void | Promise<void>;
+}
+
+export interface GatewayResult {
+  status: GatewayStatus;
+  text: string;
+  code: GatewayCode | null;
+  connectionId: string | null;
+  modelId: string | null;
+  usedBackup: boolean;
+  /** Provider requests made (first attempts + retries, all connections). */
+  attempts: number;
+  tokensIn: number;
+  tokensOut: number;
+}
+
+export interface GatewayLimits {
+  maxRetries: number;
+  retryWindowMs: number;
+  baseDelayMs: number;
+  /** No stream part for this long → timeout. */
+  idleTimeoutMs: number;
+}
+
+export const DEFAULT_LIMITS: GatewayLimits = {
+  maxRetries: 3,
+  retryWindowMs: 60_000,
+  baseDelayMs: 1_500,
+  idleTimeoutMs: 30_000,
+};
+
+export interface GatewayDeps {
+  db: Db;
+  keyring: Keyring;
+  clock: Clock;
+  fetch: typeof fetch;
+  upstreamOrigin?: string;
+  modelFactory?: ModelFactory;
+  sleep?: (ms: number) => Promise<void>;
+  random?: () => number;
+  limits?: Partial<GatewayLimits>;
+}
+
+type Failure = 'key_invalid' | 'no_credit' | 'retryable' | 'rejected';
+
+interface AttemptOutcome {
+  kind: 'complete' | 'partial' | 'stopped' | 'failed';
+  text: string;
+  failure?: Failure;
+  retryAfterMs?: number;
+  tokensIn?: number;
+  tokensOut?: number;
+}
+
+interface Candidate {
+  connection: repo.ConnectionRow;
+  modelId: string | null;
+}
+
+const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Rough token estimate for metering partial replies and trimming context (≈ 3.5 characters per token). */
+export function estimateTokens(text: string): number {
+  return Math.ceil(text.length / 3.5);
+}
+
+function quotaBody(body: string | undefined): boolean {
+  const raw = (body ?? '').toLowerCase();
+  return raw.includes('insufficient_quota') || raw.includes('credit') || raw.includes('billing');
+}
+
+/** Maps a provider error to the RULE-052 failure class. */
+export function classifyError(error: unknown): { failure: Failure; retryAfterMs?: number } {
+  if (APICallError.isInstance(error)) {
+    const status = error.statusCode;
+    const retryAfter = Number(error.responseHeaders?.['retry-after']);
+    const retryAfterMs = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : undefined;
+    if (status === 401 || status === 403) return { failure: 'key_invalid' };
+    if (status === 402) return { failure: 'no_credit' };
+    if (status === 429)
+      return quotaBody(error.responseBody)
+        ? { failure: 'no_credit' }
+        : { failure: 'retryable', retryAfterMs };
+    if (status === undefined || status === 408 || status >= 500)
+      return { failure: 'retryable', retryAfterMs };
+    return { failure: 'rejected' };
+  }
+  // Network errors, timeouts, broken streams.
+  return { failure: 'retryable' };
+}
+
+function codeFor(failure: Failure): GatewayCode {
+  switch (failure) {
+    case 'key_invalid':
+      return 'AI_KEY_INVALID';
+    case 'no_credit':
+      return 'AI_OUT_OF_CREDIT';
+    default:
+      return 'AI_BUSY';
+  }
+}
+
+function usageMonth(now: Date): string {
+  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01`;
+}
+
+export class ModelGateway {
+  private readonly limits: GatewayLimits;
+  private readonly modelFactory: ModelFactory;
+  private readonly sleep: (ms: number) => Promise<void>;
+  private readonly random: () => number;
+
+  constructor(private readonly deps: GatewayDeps) {
+    this.limits = { ...DEFAULT_LIMITS, ...deps.limits };
+    this.modelFactory = deps.modelFactory ?? createLanguageModel;
+    this.sleep = deps.sleep ?? defaultSleep;
+    this.random = deps.random ?? Math.random;
+  }
+
+  private http(): ModelHttp {
+    return { fetch: this.deps.fetch, upstreamOrigin: this.deps.upstreamOrigin };
+  }
+
+  /** True when the account has at least one chat connection (API-041 409 NO_AI_CONNECTION otherwise). */
+  async hasChatConnection(accountId: string): Promise<boolean> {
+    const rows = await repo.listConnections(this.deps.db, accountId);
+    return rows.some((r) => r.purpose === 'chat');
+  }
+
+  /** Provider of the connection a request would use first (for the RULE-012 transfer-notice check). */
+  async primaryProvider(accountId: string, preferred: PreferredModel | null): Promise<AiProvider | null> {
+    const [first] = await this.candidates(accountId, preferred);
+    return (first?.connection.provider as AiProvider | undefined) ?? null;
+  }
+
+  /** The owner's light model (RULE-053), or null when none is set or its connection is gone. */
+  async lightModel(accountId: string): Promise<PreferredModel | null> {
+    const [row] = await this.deps.db.query<{
+      light_model_connection_id: string | null;
+      light_model_id: string | null;
+    }>(`select light_model_connection_id, light_model_id from public.owner_settings where account_id = $1`, [
+      accountId,
+    ]);
+    return row?.light_model_connection_id && row.light_model_id
+      ? { connectionId: row.light_model_connection_id, modelId: row.light_model_id }
+      : null;
+  }
+
+  private async candidates(accountId: string, preferred: PreferredModel | null): Promise<Candidate[]> {
+    const chat = (await repo.listConnections(this.deps.db, accountId)).filter((c) => c.purpose === 'chat');
+    const primary = chat.find((c) => c.role === 'primary');
+    const backup = chat.find((c) => c.role === 'backup');
+    const preferredConn = preferred ? chat.find((c) => c.id === preferred.connectionId) : undefined;
+    const first: Candidate | undefined = preferredConn
+      ? { connection: preferredConn, modelId: preferred?.modelId ?? null }
+      : (primary ?? backup)
+        ? { connection: (primary ?? backup) as repo.ConnectionRow, modelId: null }
+        : undefined;
+    if (!first) return [];
+    // The other chat connection is the fallback (normally the backup; the primary when the agent's model is
+    // on the backup connection).
+    const other = first.connection.role === 'primary' ? backup : primary;
+    return other ? [first, { connection: other, modelId: null }] : [first];
+  }
+
+  /** The connection's default model: the first model its provider lists (cached list, API-021). */
+  private async defaultModel(
+    conn: repo.ConnectionRow,
+    apiKey: string,
+  ): Promise<string | { failure: Failure }> {
+    const cached = await repo.readModelCache(this.deps.db, conn.account_id, conn.id);
+    const items = (cached?.models as { items?: { id: string }[] } | undefined)?.items;
+    if (items && items[0]) return items[0].id;
+    const result = await fetchModels(
+      { provider: conn.provider as AiProvider, apiKey, baseUrl: conn.base_url },
+      this.http(),
+    );
+    if (!result.ok) {
+      const failure: Failure =
+        result.errorCode === 'AI_KEY_REJECTED'
+          ? 'key_invalid'
+          : result.errorCode === 'AI_OUT_OF_CREDIT'
+            ? 'no_credit'
+            : 'retryable';
+      return { failure };
+    }
+    await repo.writeModelCache(this.deps.db, {
+      accountId: conn.account_id,
+      connectionId: conn.id,
+      models: { items: result.models },
+      fetchedAt: this.deps.clock.now(),
+    });
+    const id = result.models[0]?.id;
+    return id ?? { failure: 'rejected' };
+  }
+
+  /** Streams one reply with the RULE-052 policy. Never throws for provider problems. */
+  async stream(request: GatewayRequest): Promise<GatewayResult> {
+    const result: GatewayResult = {
+      status: 'failed',
+      text: '',
+      code: 'NO_AI_CONNECTION',
+      connectionId: null,
+      modelId: null,
+      usedBackup: false,
+      attempts: 0,
+      tokensIn: 0,
+      tokensOut: 0,
+    };
+    const candidates = await this.candidates(request.accountId, request.preferred);
+    let firstCode: GatewayCode | null = null;
+
+    for (const [index, candidate] of candidates.entries()) {
+      const { connection } = candidate;
+      if (connection.status !== 'active') {
+        // EC-014 / EC-015: calls on a connection marked invalid or out of credit stop until the owner fixes it.
+        firstCode ??= connection.status === 'invalid' ? 'AI_KEY_INVALID' : 'AI_OUT_OF_CREDIT';
+        continue;
+      }
+      const apiKey = await revealSecret(
+        this.deps.db,
+        this.deps.keyring,
+        request.accountId,
+        connection.secret_id,
+      );
+      const model = candidate.modelId ?? (await this.defaultModel(connection, apiKey));
+      if (typeof model !== 'string') {
+        await this.markConnection(connection, model.failure);
+        firstCode ??= codeFor(model.failure);
+        continue;
+      }
+      result.connectionId = connection.id;
+      result.modelId = model;
+      result.usedBackup = index > 0;
+
+      const outcome = await this.withRetries(request, connection, model, apiKey, result);
+      if (outcome.kind === 'complete')
+        return { ...result, status: 'complete', text: outcome.text, code: null };
+      if (outcome.kind === 'stopped') return { ...result, status: 'stopped', text: outcome.text, code: null };
+      if (outcome.kind === 'partial') {
+        return { ...result, status: 'incomplete', text: outcome.text, code: 'AI_REPLY_INCOMPLETE' };
+      }
+      await this.markConnection(connection, outcome.failure ?? 'retryable');
+      firstCode ??= codeFor(outcome.failure ?? 'retryable');
+      if (request.signal?.aborted) return { ...result, status: 'stopped', text: '', code: null };
+    }
+    return { ...result, status: 'failed', text: '', code: firstCode ?? 'NO_AI_CONNECTION' };
+  }
+
+  private async markConnection(connection: repo.ConnectionRow, failure: Failure): Promise<void> {
+    const status = failure === 'key_invalid' ? 'invalid' : failure === 'no_credit' ? 'out_of_credit' : null;
+    if (!status) return;
+    await repo.setStatus(this.deps.db, connection.account_id, connection.id, status, null);
+    logger.warn({ event: 'ai.connection_disabled', connectionId: connection.id, status });
+  }
+
+  private async withRetries(
+    request: GatewayRequest,
+    connection: repo.ConnectionRow,
+    modelId: string,
+    apiKey: string,
+    result: GatewayResult,
+  ): Promise<AttemptOutcome> {
+    const started = this.deps.clock.now().getTime();
+    let outcome: AttemptOutcome = { kind: 'failed', text: '', failure: 'retryable' };
+    for (let retry = 0; retry <= this.limits.maxRetries; retry++) {
+      if (retry > 0) {
+        const backoff = this.limits.baseDelayMs * 2 ** (retry - 1) * (0.5 + this.random() * 0.5);
+        const delay = Math.max(backoff, outcome.retryAfterMs ?? 0);
+        const elapsed = this.deps.clock.now().getTime() - started;
+        if (elapsed + delay >= this.limits.retryWindowMs) break; // RULE-052: all retries within 60 s
+        await this.sleep(delay);
+        if (request.signal?.aborted) return { kind: 'stopped', text: '' };
+      }
+      result.attempts += 1;
+      outcome = await this.attempt(request, connection, modelId, apiKey);
+      await this.meter(request, connection, modelId, outcome);
+      result.tokensIn += outcome.tokensIn ?? 0;
+      result.tokensOut += outcome.tokensOut ?? 0;
+      if (outcome.kind !== 'failed' || outcome.failure !== 'retryable') return outcome;
+    }
+    return outcome;
+  }
+
+  private async attempt(
+    request: GatewayRequest,
+    connection: repo.ConnectionRow,
+    modelId: string,
+    apiKey: string,
+  ): Promise<AttemptOutcome> {
+    const controller = new AbortController();
+    let reason: 'stop' | 'idle' | null = null;
+    const onStop = () => {
+      reason ??= 'stop';
+      controller.abort();
+    };
+    if (request.signal?.aborted) return { kind: 'stopped', text: '' };
+    request.signal?.addEventListener('abort', onStop, { once: true });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        reason ??= 'idle';
+        controller.abort();
+      }, this.limits.idleTimeoutMs);
+    };
+
+    let text = '';
+    let error: unknown = null;
+    let usage: { inputTokens?: number; outputTokens?: number } | null = null;
+    try {
+      const model = this.modelFactory(
+        { provider: connection.provider as AiProvider, apiKey, baseUrl: connection.base_url, modelId },
+        this.http(),
+      );
+      arm();
+      const stream = streamText({
+        model,
+        system: request.system,
+        messages: request.messages,
+        maxOutputTokens: request.maxOutputTokens,
+        maxRetries: 0, // the RULE-052 policy above owns retries
+        abortSignal: controller.signal,
+        onError: () => undefined, // handled from the stream parts below
+      });
+      for await (const part of stream.fullStream) {
+        arm();
+        if (part.type === 'text-delta') {
+          text += part.text;
+          await request.onDelta?.(part.text);
+        } else if (part.type === 'error') {
+          error = part.error;
+          break;
+        } else if (part.type === 'abort') {
+          break;
+        } else if (part.type === 'finish') {
+          usage = part.totalUsage;
+        }
+      }
+    } catch (caught) {
+      error = caught;
+    } finally {
+      clearTimeout(timer);
+      request.signal?.removeEventListener('abort', onStop);
+    }
+
+    const tokensIn = usage?.inputTokens ?? (text ? estimateTokens(request.system) : 0);
+    const tokensOut = usage?.outputTokens ?? estimateTokens(text);
+    if (reason === 'stop') return { kind: 'stopped', text, tokensIn, tokensOut };
+    if (!error && reason === null && usage) return { kind: 'complete', text, tokensIn, tokensOut };
+    if (text.length > 0) return { kind: 'partial', text, tokensIn, tokensOut }; // EC-017
+    const classified = error ? classifyError(error) : { failure: 'retryable' as const };
+    return { kind: 'failed', text: '', ...classified, tokensIn: 0, tokensOut: 0 };
+  }
+
+  /** ai_usage row per provider response that produced tokens (cost from the owner's price table). */
+  private async meter(
+    request: GatewayRequest,
+    connection: repo.ConnectionRow,
+    modelId: string,
+    outcome: AttemptOutcome,
+  ): Promise<void> {
+    const tokensIn = outcome.tokensIn ?? 0;
+    const tokensOut = outcome.tokensOut ?? 0;
+    if (tokensIn === 0 && tokensOut === 0) return;
+    const [price] = await this.deps.db.query<{ i: string | number; o: string | number }>(
+      `select input_micros_per_mtok as i, output_micros_per_mtok as o from ops.model_price
+       where account_id = $1 and connection_id = $2 and model_id = $3`,
+      [request.accountId, connection.id, modelId],
+    );
+    const cost = price
+      ? Math.round((tokensIn * Number(price.i) + tokensOut * Number(price.o)) / 1_000_000)
+      : 0;
+    await this.deps.db.query(
+      `insert into public.ai_usage (account_id, agent_id, connection_id, job_kind, model_id, tokens_in, tokens_out,
+         cost_micros_usd, usage_month, created_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [
+        request.accountId,
+        request.agentId,
+        connection.id,
+        request.jobKind,
+        modelId,
+        tokensIn,
+        tokensOut,
+        cost,
+        usageMonth(this.deps.clock.now()),
+        this.deps.clock.now(),
+      ],
+    );
+  }
+}

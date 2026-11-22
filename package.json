@@ -26,7 +26,12 @@
     "owner:create": "tsx scripts/create-owner.ts"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "3.0.140",
+    "@ai-sdk/google": "3.0.143",
+    "@ai-sdk/openai": "3.0.139",
+    "@ai-sdk/openai-compatible": "2.0.92",
     "@fontsource/ibm-plex-sans-arabic": "5.3.0",
+    "ai": "6.0.325",
     "next": "16.4.5",
     "next-intl": "4.14.9",
     "pino": "10.4.0",

@@ -27,6 +27,8 @@ export const RATE_LIMITS = {
   mfaEnroll: { limit: 5, windowSeconds: 60 },
   reauth: { limit: 5, windowSeconds: 60 },
   aiKeyWrite: { limit: 10, windowSeconds: 60 },
+  sendMessage: { limit: 30, windowSeconds: 60 }, // API-041
+  realtimeToken: { limit: 30, windowSeconds: 60 }, // API-044
 } as const satisfies Record<string, RateLimitRule>;
 
 export async function consumeToken(

@@ -5,10 +5,12 @@ import type { PGlite } from '@electric-sql/pglite';
 import { buildContainer, setContainerForTests, type Container } from '@/app/_server/container';
 import { createKeyring } from '@/lib/crypto/envelope';
 import type { Db } from '@/lib/db/types';
+import type { LiveEvent, LivePublisher } from '@/modules/chat';
 import { parseServerEnv } from '@/lib/env';
 import { createOwner } from '@/modules/auth';
 
 import { FakeAuthProvider } from '../../support/fake-auth-provider';
+import { FakeModels } from '../../support/fake-models';
 import { createFakeFetch, type UpstreamCall } from '../../support/fake-upstream';
 import { MutableClock } from '../../support/mutable-clock';
 import { totp } from '../../support/totp';
@@ -27,6 +29,14 @@ export interface TestApp {
   container: Container;
   owner: { accountId: string; userId: string };
   upstreamCalls: UpstreamCall[];
+  /** Fake AI models used by the ModelGateway (no network). */
+  models: FakeModels;
+  /** Live events published by the turn runner. */
+  live: { threadId: string; event: LiveEvent; payload: Record<string, unknown> }[];
+  /** Back-off waits requested by the gateway (the clock moves forward by each). */
+  sleeps: number[];
+  /** Waits until every scheduled turn runner has finished. */
+  settle(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -40,6 +50,15 @@ export async function createTestApp(envOverrides: Record<string, string> = {}): 
   const clock = new MutableClock('2026-11-21T09:00:00Z');
   const provider = new FakeAuthProvider(clock);
   const upstreamCalls: UpstreamCall[] = [];
+  const models = new FakeModels();
+  const live: TestApp['live'] = [];
+  const sleeps: number[] = [];
+  const pending = new Set<Promise<void>>();
+  const publisher: LivePublisher = {
+    async publish(threadId, event, payload) {
+      live.push({ threadId, event, payload });
+    },
+  };
   const env = parseServerEnv({
     NEXT_PUBLIC_APP_URL: APP_ORIGIN,
     IP_HASH_SALT: 'integration-test-salt',
@@ -53,6 +72,17 @@ export async function createTestApp(envOverrides: Record<string, string> = {}): 
     keyring: createKeyring(Buffer.alloc(32, 7).toString('base64'), 1),
     authProvider: provider,
     fetch: createFakeFetch(upstreamCalls),
+    modelFactory: models.factory,
+    live: publisher,
+    sleep: async (ms) => {
+      sleeps.push(ms);
+      clock.advance(ms);
+    },
+    schedule: (task) => {
+      const p = task().finally(() => pending.delete(p));
+      pending.add(p);
+    },
+    engineOptions: { flushMs: 0, stopPollMs: 20 },
   });
   setContainerForTests(container);
   // Supabase Auth creates the auth.users row itself; the fake does it through the shim table.
@@ -77,6 +107,12 @@ export async function createTestApp(envOverrides: Record<string, string> = {}): 
     container,
     owner,
     upstreamCalls,
+    models,
+    live,
+    sleeps,
+    async settle() {
+      while (pending.size > 0) await Promise.all([...pending]);
+    },
     async close() {
       setContainerForTests(undefined);
       await pg.close();

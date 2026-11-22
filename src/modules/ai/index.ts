@@ -24,3 +24,23 @@ export {
   updateConnectionSchema,
   type CreateConnectionInput,
 } from './schemas';
+export {
+  DEFAULT_LIMITS,
+  ModelGateway,
+  classifyError,
+  estimateTokens,
+  type GatewayCode,
+  type GatewayDeps,
+  type GatewayLimits,
+  type GatewayRequest,
+  type GatewayResult,
+  type GatewayStatus,
+  type PreferredModel,
+} from './gateway';
+export {
+  baseUrlFor,
+  createLanguageModel,
+  type ModelFactory,
+  type ModelHttp,
+  type ModelTarget,
+} from './language-models';
