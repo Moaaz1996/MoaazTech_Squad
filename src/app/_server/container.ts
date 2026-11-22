@@ -51,6 +51,7 @@ export interface Container {
   training: TrainingService;
   trash: TrashService;
   web: WebSearch;
+  retrieval: RetrievalService;
 }
 
 export interface ContainerParts {
@@ -219,6 +220,7 @@ export function buildContainer(parts: ContainerParts): Container {
     training: new TrainingService({ db, kb }),
     trash,
     web,
+    retrieval,
     ai: new AiConnectionService({
       db,
       clock,

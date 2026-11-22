@@ -40,7 +40,7 @@ describe('ADR-006 R2 object storage', () => {
       if (input.method === 'DELETE') objects.delete(key);
       if (input.method === 'GET') {
         const body = objects.get(key);
-        return body ? new Response(body) : new Response('', { status: 404 });
+        return body ? new Response(body as BodyInit) : new Response('', { status: 404 });
       }
       return new Response('', { status: 200 });
     }) as unknown as typeof fetch;
