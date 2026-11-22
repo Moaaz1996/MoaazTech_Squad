@@ -5,6 +5,7 @@ Updated by every phase. Phase 03 filled BR, FR/NFR, RULE/EC, UC, US and TC. **Ph
 [PRD](03-analysis/PRD.md), [user stories](03-analysis/user-stories.md) and [test cases](03-analysis/test-cases.md).
 
 **Phase 05** fills the "Code (module)" column slice by slice (slice 0: scaffold, health endpoint, i18n shell, logging; slice 1: sign-in, settings, AI connections, transfer notices;
+slice 2: agents, instruction versions, safety baseline, model lists;
 plan in [05-development/progress.md](05-development/progress.md)). The initial database schema
 (`supabase/migrations/20261121000000_initial_schema.sql`) already enforces the rules listed in data-model.md §3; those
 rules are marked in code as each owning story is implemented.
@@ -16,10 +17,10 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 
 | BR | FR / NFR | RULE / EC | UC | US | API | ADR | Code (module) | TC | TC status | DEF / SEC | CR |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| BR-001 | FR-001 | RULE-007 | UC-003 | US-007 | API-026 | ADR-002 | | TC-023, TC-024 | Not run | | |
-| BR-002 | FR-002 | RULE-067, EC-050 | UC-003 | US-008 | API-027 | ADR-002 | | TC-025, TC-026, TC-027 | Not run | | |
-| BR-002 | FR-003 | RULE-067, RULE-068, EC-051, EC-058 | UC-003 | US-009 | API-026, API-028, API-029, API-030 | ADR-002 | | TC-028, TC-029, TC-030 | Not run | | |
-| BR-015, BR-019 | FR-004 | RULE-053 | UC-002 | US-010 | API-010, API-021, API-029 | ADR-010 | | TC-031, TC-032 | Not run | | |
+| BR-001 | FR-001 | RULE-007 | UC-003 | US-007 | API-026 | ADR-002 | `modules/agents` (builtins, service, repo), `app/api/v1/agents`, `components/agent-list.tsx`, `modules/auth/owner-setup.ts` seed (slice 2; TC-024 reply label in slice 3) | TC-023, TC-024 | Not run | | |
+| BR-002 | FR-002 | RULE-067, EC-050 | UC-003 | US-008 | API-027 | ADR-002 | `modules/agents` (service, schemas), `app/api/v1/agents` POST, `components/agent-form.tsx` (slice 2; mention autocomplete in slice 3) | TC-025, TC-026, TC-027 | Not run | | |
+| BR-002 | FR-003 | RULE-067, RULE-068, EC-051, EC-058 | UC-003 | US-009 | API-026, API-028, API-029, API-030 | ADR-002 | `modules/agents` (service, repo: pause tasks, cancel queued runs, delete), `app/api/v1/agents/[agentId]`, `components/agent-list.tsx`, `components/agent-delete.tsx` (slice 2; "Agent disabled" mention notice in slice 3) | TC-028, TC-029, TC-030 | Not run | | |
+| BR-015, BR-019 | FR-004 | RULE-053 | UC-002 | US-010 | API-010, API-021, API-029 | ADR-010 | `modules/ai/models.ts`, `app/api/v1/ai/models`, `modules/agents` model assignment and `modelFor`, `components/model-picker.tsx`, `components/light-model-form.tsx` (slice 2; model used for calls in slice 3, light model in jobs from slice 7) | TC-031, TC-032 | Not run | | |
 | BR-003 | FR-005 | RULE-008 | UC-004 | US-011 | API-034, API-035, API-036, API-037 | ADR-002 | | TC-033, TC-034 | Not run | | |
 | BR-003, BR-018 | FR-006 | RULE-008, RULE-064, EC-035 | UC-021 | US-012 | API-034, API-038, API-039, API-106, API-107 | ADR-002 | | TC-035, TC-036 | Not run | | |
 | BR-005 | FR-007 | RULE-007, RULE-009, EC-007, EC-052, EC-053 | UC-004 | US-013 | API-041 | ADR-002 | | TC-037, TC-038, TC-039, TC-040, TC-181 | Not run | | |
@@ -34,7 +35,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-018 | FR-016 | RULE-012, RULE-061 | UC-002, UC-007 | US-005 | API-013, API-015, API-022, API-023, API-046 | ADR-002 | `modules/privacy`, `app/_server/processors.ts`, `components/ai-connections-manager.tsx` (slice 1; upload notice slice 4) | TC-017, TC-018, TC-019 | Not run | | |
 | BR-006 | FR-017 | RULE-013, RULE-014, RULE-015, EC-018 | UC-008 | US-020 | API-041 | ADR-009 | | TC-064, TC-065, TC-066, TC-067 | Not run | | |
 | BR-018 | FR-018 | RULE-013, RULE-014, RULE-015, EC-018 | UC-008 | US-020 | API-041, API-109 | ADR-009 | | TC-064, TC-065, TC-066, TC-067 | Not run | | |
-| BR-018 | FR-019 | RULE-069, EC-019 | UC-008 | US-021 | API-041, API-109 | ADR-009 | | TC-068, TC-069 | Not run | | |
+| BR-018 | FR-019 | RULE-069, EC-019 | UC-008 | US-021 | API-041, API-109 | ADR-009 | `modules/agents/baseline.ts` `untrusted_content` in every system prompt (slice 2; data blocks in slices 3–4) | TC-068, TC-069 | Not run | | |
 | BR-007 | FR-020 | RULE-016, RULE-017, RULE-019, RULE-064, EC-033 | UC-009 | US-022 | API-051, API-052, API-053, API-054, API-055, API-107 | ADR-002 | | TC-070, TC-071, TC-072, TC-073 | Not run | | |
 | BR-007, BR-019 | FR-021 | RULE-017, RULE-070, EC-056 | UC-004 | US-023 | API-040, API-041 | ADR-003, ADR-010 | | TC-074, TC-075 | Not run | | |
 | BR-007, BR-018 | FR-022 | RULE-018 | UC-009 | US-024 | API-009, API-010, API-037 | ADR-002 | | TC-076, TC-077 | Not run | | |
@@ -65,7 +66,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-012 | FR-047 | RULE-044, RULE-045, EC-013, EC-044 | UC-018 | US-045 | API-094, API-100, API-109 | ADR-007, ADR-011, ADR-012 | | TC-145, TC-146 | Not run | | |
 | BR-010, BR-013 | FR-048 | RULE-002, RULE-016, RULE-024, RULE-025, RULE-032, RULE-043, RULE-072, EC-034, EC-045, EC-054, EC-063 | UC-010, UC-018 | US-027, US-043 | API-100 | ADR-012 | | TC-086, TC-087, TC-088, TC-089, TC-090, TC-140, TC-141, TC-142, TC-182, TC-183, TC-189, TC-190 | Not run | | |
 | BR-014 | FR-049 | RULE-016, RULE-017, RULE-020 | UC-009, UC-019 | US-046 | API-046, API-047, API-049, API-056 | ADR-002 | | TC-147, TC-148 | Not run | | |
-| BR-014 | FR-050 | RULE-047, RULE-058, EC-043 | UC-019 | US-047 | API-031, API-032, API-033 | ADR-002 | | TC-149, TC-150, TC-151 | Not run | | |
+| BR-014 | FR-050 | RULE-047, RULE-058, EC-043 | UC-019 | US-047 | API-031, API-032, API-033 | ADR-002 | `modules/agents` (versions, `baseline.ts`), `app/api/v1/agents/[agentId]/instruction-versions/*`, `components/instructions-editor.tsx`, `components/version-history.tsx`, `lib/text-diff.ts` (slice 2) | TC-149, TC-150, TC-151 | Not run | | |
 | BR-014 | FR-051 | RULE-048 | UC-019 | US-048 | API-045, API-057, API-058 | ADR-002 | | TC-152, TC-153, TC-154 | Not run | | |
 | BR-022 | FR-052 |  | UC-022 | US-049 | API-024 | ADR-002 | | TC-155 | Not run | | |
 | BR-015 | FR-053 | RULE-049, RULE-050, RULE-051 | UC-002 | US-002, US-003 | API-014, API-015, API-016, API-017 | ADR-002 | `modules/ai` (service, provider-test, openrouter), `components/ai-connections-manager.tsx` (slice 1) | TC-006, TC-007, TC-008, TC-009, TC-010, TC-011 | Not run | | |
@@ -75,8 +76,8 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-016 | FR-057 | RULE-056, EC-001 | UC-020 | US-050 | API-009, API-010 | ADR-001 | `src/lib/i18n`, `src/components/*`, `messages/`, settings `uiLanguage` (slices 0–1; TC-157 in slice 3) | TC-156, TC-157 | Not run | | |
 | BR-016 | FR-058 | RULE-055, EC-001 | UC-004 | US-051 | API-009, API-010, API-041 | ADR-002 | | TC-158, TC-159, TC-160 | Not run | | |
 | BR-016 | FR-059 | RULE-027, RULE-057 | UC-020 | US-052 | API-009, API-010, API-078 | ADR-002 | `lib/time/zones.ts`, `modules/settings`, `app/_server/i18n-request.ts` (slice 1; schedules slice 7) | TC-161, TC-162 | Not run | | |
-| BR-017 | FR-060 | RULE-058, RULE-060, EC-059 | UC-004 | US-053 | API-040, API-041 | ADR-002 | | TC-163, TC-164, TC-165, TC-166 | Not run | | |
-| BR-017 | FR-061 | RULE-059, EC-042 | UC-004 | US-054 | API-041 | ADR-002 | | TC-167, TC-168 | Not run | | |
+| BR-017 | FR-060 | RULE-058, RULE-060, EC-059 | UC-004 | US-053 | API-040, API-041 | ADR-002 | `modules/agents/baseline.ts` `DISCLAIMERS`, `withDisclaimer` (slice 2; applied to every answer and channel from slice 3) | TC-163, TC-164, TC-165, TC-166 | Not run | | |
+| BR-017 | FR-061 | RULE-059, EC-042 | UC-004 | US-054 | API-041 | ADR-002 | `modules/agents/baseline.ts` `no_securities_advice` in the Finance system prompt (slice 2; answer tests in slice 3) | TC-167, TC-168 | Not run | | |
 | BR-017 | FR-062 | RULE-058, RULE-060, EC-059 | UC-004 | US-053 | API-041 | ADR-002 | | TC-163, TC-164, TC-165, TC-166 | Not run | | |
 | BR-020 | FR-063 | RULE-065, RULE-066, EC-046 | UC-001 | US-001 | API-002, API-003, API-004, API-005, API-006, API-008 | ADR-004 | `modules/auth`, `app/api/v1/auth/*`, `app/api/v1/me`, `components/sign-in-flow.tsx`, `scripts/create-owner.ts` (slice 1; lockout e-mail delivery slice 5) | TC-001, TC-002, TC-003, TC-004, TC-005 | Not run | | |
 | BR-018 | FR-064 | RULE-063 | UC-021 | US-055 | API-102, API-103 | ADR-006, ADR-007 | | TC-169, TC-170 | Not run | | |

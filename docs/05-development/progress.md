@@ -4,19 +4,22 @@
 |---|---|---|---|
 | 0.1 | 2026-11-21 | developer | Slice 0 (scaffold) in review; slice plan proposed |
 | 0.2 | 2026-11-22 | developer | Slice 0 merged (PR #9), CR-004 merged (PR #10); slice 1 (foundation) in review |
+| 0.3 | 2026-11-22 | developer | Slice 1 merged (PR #11); slice 2 (agents) in review |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
-> sign-in (password + authenticator code), your settings, and connecting your own AI provider. Merging a slice does **not** approve phase 05; only the
-> final slice (slice 9) carries the phase 05 approval file.
+> sign-in (password + authenticator code), your settings, and connecting your own AI provider. Slice 2 adds your expert
+> team: the 8 built-in agents, adding your own agents, turning agents on and off, choosing an AI model per agent and a
+> cheaper "light model", and editing each agent's instructions with a full version history. Merging a slice does
+> **not** approve phase 05; only the final slice (slice 9) carries the phase 05 approval file.
 
 ## 1. Status
 
 | Slice / PR | Stories | Status | Tests added | Coverage (lines) | Notes |
 |---|---|---|---|---|---|
 | 0 · scaffold (`phase/05-development-scaffold`) | — (enables all; API-001 for US-031) | Merged (PR #9) | 111 unit / contract / integration, 14 e2e (7 × 2 viewports) | 99.4 % (`src/lib`, `src/app/api`) | No gate file |
-| 1 · foundation (`phase/05-development-foundation`) | US-001, 002, 003, 005, 050, 052 | In review | 241 unit / contract / integration (PGlite), 28 e2e (20 desktop + 8 phone) | 98.8 % lines overall; modules ai 96 %, auth 99 %, privacy 90 %, settings 100 % | No gate file; see §3a |
-| 2 · agents | US-007, 008, 009, 010, 047 | Planned | | | |
+| 1 · foundation (`phase/05-development-foundation`) | US-001, 002, 003, 005, 050, 052 | Merged (PR #11) | 241 unit / contract / integration (PGlite), 28 e2e (20 desktop + 8 phone) | 98.8 % lines overall; modules ai 96 %, auth 99 %, privacy 90 %, settings 100 % | No gate file; see §3a |
+| 2 · agents (`phase/05-development-agents`) | US-007, 008, 009, 010, 047 | In review | 319 unit / contract / integration (+78), 37 e2e (26 desktop + 11 phone) | 98.8 % lines overall; modules agents 97.9 %, ai 97.6 % | No gate file; see §3b |
 | 3 · chat | US-004, 011, 012, 013, 014, 015, 016, 017, 051, 053, 054 | Planned | | | |
 | 4 · knowledge | US-019, 020, 021, 022, 023, 024, 025, 046, 048 | Planned | | | |
 | 5 · notifications | US-039, 040 | Planned | | | |
@@ -113,6 +116,36 @@ run caught it. `jsonParam()` now passes values and refuses top-level arrays.
 | `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
 | Lockfile dates | 609 packages, none published after 2026-11-07 |
 
+## 3b. Slice 2 — agents (what was built)
+
+| Story | Delivered | Test cases (where tested) | Still to come (owning slice) |
+|---|---|---|---|
+| US-007 Use the 8 built-in experts | Business Analyst, Product Manager, Legal & Compliance, UX, Finance, HR, Technical Lead, Coordinator with English/Arabic names, aliases (e.g. `@BA`, `@محلل_الأعمال`), role texts and version-1 instructions (`src/modules/agents/builtins.ts`). Seeded with the owner (`npm run owner:create`); accounts created before slice 2 get them on the first agent listing. Agent list page in ar/en | TC-023 (integration + e2e en/ar) | TC-024 (reply label "Finance · 14:32") needs chat (slice 3) |
+| US-008 Add a new agent | API-027 with Idempotency-Key; names and aliases unique after the same normalisation as the database (RULE-006: case, accents, Arabic letter forms, tatweel); the conflicting agent is named (EC-050); max 20 enabled (RULE-067, app check + deferred DB trigger); instruction version 1; create form | TC-025 (integration + e2e: listed and in `GET /agents?enabled=true` at once), TC-026 (integration + e2e), TC-027 (integration) | Mention autocomplete and routing (slice 3) |
+| US-009 Edit and disable agents | API-028/029/030: edit names, aliases, roles; disable pauses active scheduled tasks (`paused_reason = agent_disabled`) and cancels their queued runs; re-enable keeps them paused (RULE-068); Coordinator cannot be disabled, built-ins cannot be deleted (EC-051); deleting a custom agent deletes its tasks and keeps its messages and KB items (see DEV-20) | TC-028, TC-029, TC-030 (integration; e2e for disable/enable and delete) | "Agent disabled" notice when mentioned (EC-003, slice 3); scheduled tasks are created from slice 7 |
+| US-010 Choose models per agent | API-021 model list per connection (Anthropic, OpenAI, Google, Groq, OpenRouter, OpenAI-compatible; free list endpoints, cached 1 hour in `ops.model_list_cache`); model per agent (API-029, chat connections only; cleared if the connection is removed); light model picker on AI settings (API-010); `AgentService.modelFor` for the chat slice | TC-031, TC-032 (integration + e2e: assignment and setting saved) | Calls actually made with the model (TC-031, slice 3 ModelGateway) and the light model used by the daily report (TC-032, slice 7) — see TD-013 |
+| US-047 Edit instructions with history | API-031/032/033: ≤ 8,000 characters counted like Postgres (RULE-047), every save a new version, restore copies an earlier version into a new one, cursor paging; version history page with differences against the current text (FR-050) and restore. **Protected safety baseline** outside the editable text (`src/modules/agents/baseline.ts`): RULE-058 disclaimers with the exact BRD wording in English **and Arabic**, no securities recommendations for Finance (RULE-059), untrusted-content rule (RULE-069) and mention rule, for every agent. `buildSystemPrompt` puts the baseline after the instructions; `withDisclaimer` appends the disclaimer by code | TC-149 (integration + e2e), TC-150 (unit + integration + e2e), TC-151 (unit + integration: prompt keeps the baseline and the answer ends with the disclaimer after the owner deletes it from the instructions) | The baseline and `withDisclaimer` are applied to real answers on every channel in slice 3 (chat) and slice 8 (Telegram) |
+
+Also in slice 2: shared opaque cursor helper (`src/lib/pagination.ts`), line diff (`src/lib/text-diff.ts`), agent screens
+(`/agents`, `/agents/new`, `/agents/{id}`, `/agents/{id}/versions`) in Arabic (RTL) and English (LTR), the "Agents" link in
+the header, and the TD-012 lint rule.
+
+**Migration** `supabase/migrations/20261123000000_agents_model_cache.sql`: `ops.model_list_cache` (one row per
+connection, deleted with it). RLS on, no client grants. The agent tables, alias normalisation, the 20-agent limit, the
+Coordinator and built-in protections and append-only versions were already in the initial schema.
+
+### Slice 2 test results (local, 2026-11-22)
+
+| Check | Result |
+|---|---|
+| `npm run lint` | Pass (ESLint 0 warnings, Prettier, i18n 254 keys in ar/en, Redocly valid) |
+| `npm run typecheck` | Pass |
+| `npm test` | 319 tests in 34 files pass. Coverage: lines 98.8 %, statements 96.8 %, functions 99.2 %, branches 90.6 %. Modules: agents 97.9 % lines / 93.9 % statements, ai 97.6 % / 95.4 % (threshold 85 %) |
+| `npm run build` | Pass |
+| `npm run test:e2e` | 37 pass, two consecutive runs (26 desktop + 11 phone at 360 px): built-in list, duplicate alias named, create, disable/enable, model from the provider list, instructions v2 + differences + restore v3, 8,001 characters blocked, light model, delete, Arabic RTL list and Finance page with the Arabic disclaimer, axe 0 serious/critical |
+| `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
+| Dependencies | None added or changed |
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |
@@ -132,6 +165,13 @@ run caught it. `jsonParam()` now passes values and refuses top-level arrays.
 | DEV-13 Role change (API-018, slice 1) | `409 CONFLICT` listed | Changing the role swaps with the other connection of the same purpose, in one transaction | Otherwise a backup could never be promoted while a primary exists (US-004) | Suggested CR (docs only) |
 | DEV-14 New ops tables (slice 1) | data-model.md `ops` list | `ops.auth_challenge`, `ops.auth_lockout`, `ops.reauth_grant`; extra columns on `ops.user_session` and `ops.oauth_pkce_state`; unique `(account_id, purpose, role)` on `ai_connection` (API-015 "only one connection per purpose and role") | Needed for API-002..007 and API-016/017 | Suggested CR (docs only): add to data-model.md |
 | DEV-15 Supabase CLI CI job (slice 1) | CR-004: added "in slice 1 (Auth) or slice 5" | Deferred to slice 5, together with pg_cron and Realtime. Slice 1 tests the Supabase Auth adapter against documented GoTrue responses (mocked HTTP) and a fake GoTrue in e2e | One Docker-based job for all Supabase services; Supabase's image registry was also unreachable from the build environment | — (within CR-004's options) |
+| DEV-16 API-021 extra outcomes (slice 2) | Errors listed: AI_KEY_REJECTED | Also `422 AI_OUT_OF_CREDIT`, `429 AI_RATE_LIMITED` and `503 SERVICE_UNAVAILABLE` (provider did not answer), as for the key test (DEV-11); a rejected key marks the connection `invalid` (RULE-052) | Real provider outcomes with existing codes from api-documentation.md §2 | Suggested CR (docs only): list them on API-021 |
+| DEV-17 Model-list cache table (slice 2) | API-021 "Cached for 1 hour per connection"; no table in data-model.md | `ops.model_list_cache (connection_id, account_id, models {items: [...]}, fetched_at)` | Serverless instances share no memory; the database cache works across them | Suggested CR (docs only): add to data-model.md `ops` list |
+| DEV-18 AGENT_NAME_TAKEN details (slice 2) | Problem member `agents` documented "CONFIRMATION_REQUIRED only" | `409 AGENT_NAME_TAKEN` also carries `agents: [{agentId, name}]` (the agents already using the name, EC-050) and field errors naming the clashing fields | EC-050 needs the conflicting agent named; no new member invented | Suggested CR (docs only): widen the `agents` member description |
+| DEV-19 Safety-baseline "keys" (slice 2) | data-model.md §8: built-ins seeded with "protected safety baseline keys" | No stored keys: the baseline is computed in code from the `disclaimer` column and the built-in Finance slug (`baselineKeysFor`); every agent, built-in or custom, gets the untrusted-content and mention rules | Nothing the owner or an API can edit can remove it (RULE-047); no column existed | Suggested CR (docs only) |
+| DEV-20 KB items of a deleted custom agent (slice 2) | API-030: "KB items scoped to it are kept" | Items scoped **only** to the deleted agent become `shared` (RULE-017 forbids `agents` scope with no agent); items also scoped to other agents keep those | Keeps the knowledge as the contract says, without breaking RULE-017 | **Owner decision OQ-5**; then docs CR |
+| DEV-21 Built-in seeding (slice 2) | data-model.md §8 seed data | Created with the owner by `createOwner` (`npm run owner:create`), and on the first agent listing for accounts created before slice 2 (idempotent, by slug) | Same rows; no secret or owner data in `seed.sql` | — |
+| DEV-22 Instruction length errors (slice 2) | OpenAPI `maxLength: 8000` on `instructions` / `text` (a schema validator would answer 400) | Over 8,000 characters → `422 INSTRUCTIONS_TOO_LONG` as listed in the responses; characters counted as Unicode code points (Postgres `char_length`); text of only spaces → `400`; bodies over 64,000 characters → `400` | Matches the documented error code and the database check | Suggested CR (docs only): drop `maxLength` or note the 422 |
 
 ## 5. Technical debt
 
@@ -148,7 +188,10 @@ run caught it. `jsonParam()` now passes values and refuses top-level arrays.
 | TD-009 | AI provider policy links (Anthropic, OpenAI, Google, Groq) could not be fetched from the build environment; the OpenRouter guidance was verified by search | Low | Owner review (OQ-1); phase 07 check |
 | TD-010 | Lockout e-mail is queued but not yet sent (no job runner / e-mail adapter) | Medium | Slice 5 |
 | TD-011 | Real Supabase Auth TOTP endpoints are exercised only through adapter tests and a fake in e2e | Medium | Supabase CLI job (slice 5) and staging (phase 08) |
-| TD-012 | "Only `ai`/`channels` may reveal secrets" is a convention, not a lint rule | Low | Add a boundaries rule for `src/lib/crypto/secrets.ts` in slice 3 |
+| TD-012 | "Only `ai`/`channels` may reveal secrets" is a convention, not a lint rule | Low | **Done in slice 2**: `no-restricted-imports` on `@/lib/crypto/secrets` everywhere in `src/` except `src/modules/ai`, `src/channels` and `src/lib/crypto` |
+| TD-013 | TC-031 and TC-032 are proven up to the stored assignment (`modelFor`, settings `lightModel`), not yet by an AI call | Low | TC-031 with the ModelGateway (slice 3); TC-032 with the daily report (slice 7) |
+| TD-014 | Model lists read one page (up to 1,000 models for Anthropic/Gemini); expired cache rows are only replaced on the next request | Low | Follow pagination if a provider lists more; purge with the job runner (slice 5) |
+| TD-015 | E2E specs from `05-agents` on reuse one saved owner session because the sign-in endpoint allows 10 attempts per minute per IP | Low | A Playwright setup project for sign-in in phase 08 |
 
 > **Owner decision (2026-11-21):** technical debt TD-001 to TD-008 is accepted for now. Each item must be fixed in the slice named in its plan, or before phase 08 at the latest.
 
@@ -161,10 +204,13 @@ run caught it. `jsonParam()` now passes values and refuses top-level arrays.
 | OQ-1 | Please confirm the provider data-use policy links and no-training notes shown in AI settings (`src/modules/privacy/providers.ts`, `messages/*.json` `aiSettings.noTraining_*`) | ✅ Owner (2026-11-22): check them in the app during phase 08 testing |
 | OQ-2 | Minimum owner password length in `npm run owner:create` | ✅ Owner (2026-11-22): **8 characters** (2-step verification is always required; Supabase Auth's own password rules also apply) |
 | OQ-3 | Supabase project settings for staging/production (phase 09): TOTP MFA enabled, e-mail sign-ups disabled | As in ADR-004 and `supabase/config.toml` |
+| OQ-4 | Please review the built-in agents' names, aliases, role texts and version-1 instructions, in English and Arabic (`src/modules/agents/builtins.ts`, also visible on the Agents page). You can change everything except the safety rules in the app at any time | Proposed texts follow the idea brief §4 |
+| OQ-5 | When you delete one of **your own** agents, what happens to Knowledge Base items that only that agent could see? (DEV-20) | Proposed: they stay and become shared with all agents. Alternative: move them to the Trash, where they can be restored |
 
 ## 6. Dependency policy
 
 - Exact versions only (`.npmrc` `save-exact=true`); lockfile committed.
+- Slice 2 added no dependencies.
 - Slice 1 added `qrcode` 1.5.4 and `@fontsource/ibm-plex-sans-arabic` 5.3.0 (runtime), `@electric-sql/pglite-socket` 0.2.18, `tsx` 4.23.15 and `@types/qrcode` 1.5.6 (dev). Lockfile re-checked: 609 packages, none after 2026-11-07.
 - Every package in `package-lock.json` (direct and transitive, 550) was published on or before 2026-11-07 (two weeks
   before 2026-11-21); checked against the registry `time` data. The lockfile was resolved with

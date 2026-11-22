@@ -51,8 +51,17 @@ CI (`.github/workflows/ci.yml`) runs `npm ci`, `lint`, `typecheck`, `test` and `
 
 The app has no sign-up page. With `DIRECT_DATABASE_URL` (or `DATABASE_URL`), `NEXT_PUBLIC_SUPABASE_URL` and
 `SUPABASE_SECRET_KEY` set, run `npm run owner:create` once. It creates the owner in Supabase Auth and the account,
-default settings (Asia/Riyadh, 21:00 report, 365-day retention) and notification preferences in the database. The
-authenticator (TOTP) is set up at the first sign-in, which also shows 10 one-time recovery codes.
+default settings (Asia/Riyadh, 21:00 report, 365-day retention), notification preferences and the 8 built-in agents
+in the database. The authenticator (TOTP) is set up at the first sign-in, which also shows 10 one-time recovery codes.
+
+### Agents
+
+The 8 built-in agents (names, aliases, roles, version-1 instructions) are defined in
+[`src/modules/agents/builtins.ts`](src/modules/agents/builtins.ts). Their protected safety baseline (RULE-058
+disclaimers in English and Arabic, no securities recommendations, untrusted-content and mention rules) lives in
+[`src/modules/agents/baseline.ts`](src/modules/agents/baseline.ts), outside the editable instructions, so editing an
+agent's instructions can never remove it. Model lists (`GET /api/v1/ai/models`) are cached for one hour per connection
+in `ops.model_list_cache`.
 
 ### E2E tests
 
