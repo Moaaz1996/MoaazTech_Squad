@@ -26,7 +26,8 @@ export type ActivityEvent =
   | 'export_requested'
   | 'export_downloaded'
   | 'delete_everything'
-  | 'settings_changed';
+  | 'settings_changed'
+  | 'agent_deleted';
 
 /** Activity-log metadata: identifiers and codes only, never content (NFR-008). */
 export type ActivityMetadata = Record<string, string | number | boolean>;

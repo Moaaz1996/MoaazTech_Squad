@@ -52,7 +52,7 @@ export default defineConfig({
         hasTouch: true,
       },
       // Phone layout checks on the screens that do not change shared state; runs after the desktop suite.
-      testMatch: ['**/01-public.spec.ts', '**/03-settings.spec.ts'],
+      testMatch: ['**/01-public.spec.ts', '**/03-settings.spec.ts', '**/06-agents-ar.spec.ts'],
       dependencies: ['chromium-desktop'],
     },
   ],

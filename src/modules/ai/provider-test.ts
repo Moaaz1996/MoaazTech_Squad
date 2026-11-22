@@ -127,20 +127,15 @@ export async function testApiKey(input: KeyTestInput, http: ProviderHttp): Promi
     }
     return { ok: true };
   }
-  if (res.status === 401 || res.status === 403)
-    return { ok: false, errorCode: 'AI_KEY_REJECTED', providerMessage: message };
-  if (res.status === 402) return { ok: false, errorCode: 'AI_OUT_OF_CREDIT', providerMessage: message };
-  if (res.status === 429) {
-    return {
-      ok: false,
-      errorCode: looksLikeNoCredit(body) ? 'AI_OUT_OF_CREDIT' : 'AI_RATE_LIMITED',
-      providerMessage: message,
-    };
-  }
-  if (res.status === 400 && looksLikeBadKey(body)) {
-    return { ok: false, errorCode: 'AI_KEY_REJECTED', providerMessage: message }; // e.g. Gemini "API key not valid"
-  }
-  if (res.status >= 400 && res.status < 500)
-    return { ok: false, errorCode: 'AI_KEY_REJECTED', providerMessage: message };
-  return { ok: false, errorCode: 'AI_TIMEOUT', providerMessage: message };
+  return { ok: false, errorCode: classifyFailure(res.status, body), providerMessage: message };
+}
+
+/** Maps a failed provider response (status ≥ 400) to an error code (RULE-051, RULE-052). */
+export function classifyFailure(status: number, body: unknown): TestErrorCode {
+  if (status === 401 || status === 403) return 'AI_KEY_REJECTED';
+  if (status === 402) return 'AI_OUT_OF_CREDIT';
+  if (status === 429) return looksLikeNoCredit(body) ? 'AI_OUT_OF_CREDIT' : 'AI_RATE_LIMITED';
+  if (status === 400 && looksLikeBadKey(body)) return 'AI_KEY_REJECTED'; // e.g. Gemini "API key not valid"
+  if (status >= 400 && status < 500) return 'AI_KEY_REJECTED';
+  return 'AI_TIMEOUT';
 }

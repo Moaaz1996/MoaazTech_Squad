@@ -7,8 +7,9 @@ import type { Clock } from '@/lib/time/clock';
 import type { AuthService, RequestMeta, SessionUser } from '@/modules/auth';
 import { PROVIDER_INFO, type AiProvider, type TransferNoticeService } from '@/modules/privacy';
 
+import { fetchModels, type ModelInfo } from './models';
 import * as openrouter from './openrouter';
-import { testApiKey, type KeyTestResult, type TestErrorCode } from './provider-test';
+import { testApiKey, type TestErrorCode } from './provider-test';
 import * as repo from './repo';
 import type { CreateConnectionInput } from './schemas';
 
@@ -32,6 +33,9 @@ export interface ConnectionTestResult {
   errorCode: TestErrorCode | null;
   providerMessage: string | null;
 }
+
+/** API-021: model lists are cached for 1 hour per connection. */
+export const MODEL_CACHE_TTL_MS = 60 * 60 * 1000;
 
 export interface AiDeps {
   db: Db;
@@ -67,7 +71,7 @@ export function lastFour(key: string): string {
 }
 
 /** Maps a failed key test to the API-015/017 error (RULE-051: nothing is saved). */
-function rejection(result: Extract<KeyTestResult, { ok: false }>): AppError {
+function rejection(result: { errorCode: TestErrorCode; providerMessage: string | null }): AppError {
   const detail = result.providerMessage ?? undefined;
   switch (result.errorCode) {
     case 'AI_KEY_REJECTED':
@@ -224,6 +228,40 @@ export class AiConnectionService {
     if (result.errorCode === 'AI_OUT_OF_CREDIT')
       await repo.setStatus(db, user.accountId, id, 'out_of_credit', null);
     return { ok: false, errorCode: result.errorCode, providerMessage: result.providerMessage };
+  }
+
+  // --- API-021 ------------------------------------------------------------------------------------------
+
+  /**
+   * Models available through a connection (US-010), from the provider's free model-list call, cached for
+   * 1 hour per connection. A rejected key marks the connection invalid (RULE-052).
+   */
+  async listModels(user: SessionUser, connectionId: string): Promise<ModelInfo[]> {
+    const { db, keyring, clock } = this.deps;
+    const current = await repo.findConnection(db, user.accountId, connectionId);
+    if (!current) throw new AppError('NOT_FOUND');
+    const now = clock.now();
+    const cached = await repo.readModelCache(db, user.accountId, connectionId);
+    if (cached && now.getTime() - cached.fetchedAt.getTime() < MODEL_CACHE_TTL_MS) {
+      return (cached.models as { items: ModelInfo[] }).items;
+    }
+    const apiKey = await revealSecret(db, keyring, user.accountId, current.secret_id);
+    const result = await fetchModels(
+      { provider: current.provider as AiProvider, apiKey, baseUrl: current.base_url },
+      this.http(),
+    );
+    if (!result.ok) {
+      if (result.errorCode === 'AI_KEY_REJECTED')
+        await repo.setStatus(db, user.accountId, connectionId, 'invalid', null);
+      throw rejection(result);
+    }
+    await repo.writeModelCache(db, {
+      accountId: user.accountId,
+      connectionId,
+      models: { items: result.models },
+      fetchedAt: now,
+    });
+    return result.models;
   }
 
   // --- API-016 ------------------------------------------------------------------------------------------

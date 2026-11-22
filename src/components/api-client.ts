@@ -8,6 +8,10 @@ export interface Problem {
   title: string;
   detail?: string;
   status: number;
+  /** Field errors (VALIDATION_FAILED, AGENT_NAME_TAKEN). */
+  errors?: { field: string; message: string }[];
+  /** Agents involved (AGENT_NAME_TAKEN: the agents that already use the name). */
+  agents?: { agentId: string; name: string }[];
 }
 
 export type ApiResult<T> =
@@ -42,6 +46,8 @@ export async function api<T>(
       title: problem.title ?? res.statusText,
       detail: problem.detail,
       status: res.status,
+      errors: problem.errors,
+      agents: problem.agents,
     },
   };
 }

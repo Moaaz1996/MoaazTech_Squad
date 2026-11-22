@@ -5,7 +5,9 @@
  *   - Supabase Auth: a small fake of the GoTrue endpoints the app calls (password, factors, TOTP verify);
  *   - AI providers and OpenRouter: fake endpoints under /<provider>/… (keys "sk-valid…" pass);
  *   - a seeded owner (e2e-owner@example.test). The TOTP code of the owner's verified factor is available
- *     at /__test/totp so tests can sign in after the enrolment test.
+ *     at /__test/totp so tests can sign in after the enrolment test;
+ *   - Knowledge Base fixtures until the KB slice exists: POST /__test/kb-item?slug=<agent> adds an item only
+ *     that agent can see; GET /__test/kb-summary?slug=<agent> counts its items and the trashed ones.
  * Run with: node --import tsx tests/e2e/support/fake-stack.ts
  */
 import { randomUUID } from 'node:crypto';
@@ -145,6 +147,31 @@ async function main() {
         const owner = [...users.values()].find((u) => u.email === E2E.ownerEmail);
         const factor = owner?.factors.find((f) => f.status === 'verified');
         return factor ? send(res, 200, { code: totp(factor.secret, new Date()) }) : send(res, 404, {});
+      }
+      if (url.pathname === '/__test/kb-item' && req.method === 'POST') {
+        const slug = url.searchParams.get('slug') ?? '';
+        // One statement (the deferred RULE-017 check runs at its end); no explicit transaction on the shared
+        // PGlite instance, which the app also uses through the socket server.
+        const inserted = await db.query(
+          `with a as (select id, account_id from public.agent where slug = $1),
+                k as (insert into public.kb_item (account_id, body, scope, source_type, content_hash)
+                      select account_id, 'E2E fact for ' || $1, 'agents', 'manual', $2 from a returning id, account_id)
+           insert into public.kb_item_agent (account_id, kb_item_id, agent_id)
+           select k.account_id, k.id, a.id from k, a returning kb_item_id`,
+          [slug, randomUUID()],
+        );
+        if (inserted.rows.length === 0) return send(res, 404, {});
+        return send(res, 201, {});
+      }
+      if (url.pathname === '/__test/kb-summary') {
+        const r = await db.query<{ items: number; trashed: number }>(
+          `select count(*) filter (where k.trashed_at is null)::int as items,
+                  (select count(*)::int from public.kb_item where trashed_at is not null) as trashed
+           from public.kb_item k join public.kb_item_agent ka on ka.kb_item_id = k.id
+           join public.agent a on a.id = ka.agent_id where a.slug = $1`,
+          [url.searchParams.get('slug') ?? ''],
+        );
+        return send(res, 200, r.rows[0] ?? { items: 0, trashed: 0 });
       }
       if (url.pathname.startsWith('/auth/v1/')) return await handleAuth(req, res, url);
       if (url.pathname === '/openrouter/auth') {

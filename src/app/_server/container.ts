@@ -4,6 +4,7 @@ import type { Db } from '@/lib/db/types';
 import { e2eUpstreamOrigin, serverEnv, type ServerEnv } from '@/lib/env';
 import { AppError } from '@/lib/errors';
 import { systemClock, type Clock } from '@/lib/time/clock';
+import { AgentService } from '@/modules/agents';
 import { AiConnectionService } from '@/modules/ai';
 import { AuthService, SupabaseAuthProvider, type AuthProvider } from '@/modules/auth';
 import { TransferNoticeService } from '@/modules/privacy';
@@ -21,6 +22,7 @@ export interface Container {
   settings: SettingsService;
   notices: TransferNoticeService;
   ai: AiConnectionService;
+  agents: AgentService;
 }
 
 export interface ContainerParts {
@@ -52,6 +54,11 @@ export function buildContainer(parts: ContainerParts): Container {
     auth,
     notices,
     settings: new SettingsService({ db }),
+    agents: new AgentService({
+      db,
+      clock,
+      activity: (tx, accountId, event, meta, metadata) => auth.activity(tx, accountId, event, meta, metadata),
+    }),
     ai: new AiConnectionService({
       db,
       clock,

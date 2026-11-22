@@ -7,6 +7,9 @@ describe('database client', () => {
     vi.unstubAllEnvs();
     vi.resetModules();
     resetServerEnvCache();
+    const shared = globalThis as { __msqSql?: unknown; __msqDb?: unknown };
+    delete shared.__msqSql;
+    delete shared.__msqDb;
   });
 
   it('refuses to start without DATABASE_URL (SERVICE_UNAVAILABLE)', async () => {
@@ -25,6 +28,11 @@ describe('database client', () => {
     const sql = getSql();
     expect(typeof sql).toBe('function');
     expect(getSql()).toBe(sql);
+    // A second copy of the module (Next.js bundles) shares the same pool and Db.
+    vi.resetModules();
+    const again = await import('./client');
+    expect(again.getSql()).toBe(sql);
+    expect(again.getDb()).toBe(again.getDb());
     await sql.end({ timeout: 0 });
   });
 });

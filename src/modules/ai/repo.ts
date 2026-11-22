@@ -1,5 +1,5 @@
 import type { Db } from '@/lib/db/types';
-import { one, toBuffer } from '@/lib/db/types';
+import { jsonParam, one, toBuffer } from '@/lib/db/types';
 
 export type Purpose = 'chat' | 'speech' | 'embedding';
 export type Role = 'primary' | 'backup';
@@ -173,4 +173,29 @@ export async function takePkceState(
   );
   if (!row || new Date(row.expires_at) <= args.now) return undefined;
   return { verifier: toBuffer(row.verifier_ciphertext), purpose: row.purpose, role: row.role };
+}
+
+// --- Model-list cache (API-021: 1 hour per connection) -----------------------------------------------------
+
+export async function readModelCache(
+  db: Db,
+  accountId: string,
+  connectionId: string,
+): Promise<{ models: unknown; fetchedAt: Date } | undefined> {
+  const [row] = await db.query<{ models: unknown; fetched_at: Date }>(
+    `select models, fetched_at from ops.model_list_cache where account_id = $1 and connection_id = $2`,
+    [accountId, connectionId],
+  );
+  return row ? { models: row.models, fetchedAt: new Date(row.fetched_at) } : undefined;
+}
+
+export async function writeModelCache(
+  db: Db,
+  args: { accountId: string; connectionId: string; models: unknown; fetchedAt: Date },
+): Promise<void> {
+  await db.query(
+    `insert into ops.model_list_cache (connection_id, account_id, models, fetched_at) values ($1, $2, $3::jsonb, $4)
+     on conflict (connection_id) do update set models = excluded.models, fetched_at = excluded.fetched_at`,
+    [args.connectionId, args.accountId, jsonParam(args.models), args.fetchedAt],
+  );
 }

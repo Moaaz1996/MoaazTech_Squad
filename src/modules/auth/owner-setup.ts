@@ -1,5 +1,6 @@
 import { one, type Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
+import { AgentService } from '@/modules/agents';
 
 import type { AuthAdmin } from './auth-provider';
 import { countOwners } from './repo';
@@ -17,7 +18,8 @@ export interface CreateOwnerInput {
 /**
  * One-time owner creation (ADR-004: no sign-up page; used by scripts/create-owner.ts). Creates the identity
  * in Supabase Auth, then the account, the owner user, default settings (Asia/Riyadh, 21:00 report, 365-day
- * retention, Telegram expert access off) and default notification preferences (in-app on for every type).
+ * retention, Telegram expert access off), default notification preferences (in-app on for every type) and the
+ * 8 built-in agents with their instruction version 1 (FR-001, US-007).
  * Refuses when an owner already exists (single owner in v1, RULE-065).
  */
 export async function createOwner(
@@ -48,6 +50,7 @@ export async function createOwner(
         [accountId, type],
       );
     }
+    await AgentService.seedBuiltins(tx, accountId);
     return { accountId, userId };
   });
 }

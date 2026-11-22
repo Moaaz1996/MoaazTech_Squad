@@ -1,5 +1,8 @@
+import { existsSync, mkdirSync } from 'node:fs';
+import path from 'node:path';
+
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 import en from '../../../messages/en.json' with { type: 'json' };
 import { totp } from '../../support/totp';
@@ -49,4 +52,33 @@ export async function expectNoSeriousA11yViolations(page: Page) {
     .analyze();
   const blocking = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
   expect(blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+}
+
+/** Saved owner session for this run (test-results is emptied at the start of every run). */
+const OWNER_STATE = path.join('test-results', '.auth', 'owner.json');
+
+/**
+ * A browser context signed in as the owner, reusing this run's saved session when it is still valid. The
+ * sign-in endpoint allows 10 attempts per minute per IP (API-002), so later spec files share one session.
+ */
+export async function signedInContext(browser: Browser): Promise<BrowserContext> {
+  // Keep the project's device settings (the phone project uses a 360 px viewport).
+  const { viewport, isMobile, hasTouch } = test.info().project.use;
+  const device = { viewport, isMobile, hasTouch };
+  if (existsSync(OWNER_STATE)) {
+    const context = await browser.newContext({ ...device, storageState: OWNER_STATE });
+    const probe = await context.newPage();
+    await probe.goto('/en/agents');
+    const valid = !probe.url().includes('/sign-in');
+    await probe.close();
+    if (valid) return context;
+    await context.close();
+  }
+  const context = await browser.newContext(device);
+  const page = await context.newPage();
+  await signIn(page);
+  mkdirSync(path.dirname(OWNER_STATE), { recursive: true });
+  await context.storageState({ path: OWNER_STATE });
+  await page.close();
+  return context;
 }
