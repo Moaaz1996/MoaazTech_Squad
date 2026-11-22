@@ -1,6 +1,7 @@
 import { sqlState, type Db } from '@/lib/db/types';
 import { AppError, type FieldError } from '@/lib/errors';
 import { decodeIntCursor, encodeCursor } from '@/lib/pagination';
+import type { Clock } from '@/lib/time/clock';
 
 import {
   baselineKeysFor,
@@ -151,6 +152,7 @@ function limitReached(): AppError {
 
 export interface AgentDeps {
   db: Db;
+  clock: Clock;
 }
 
 export class AgentService {
@@ -380,7 +382,10 @@ export class AgentService {
 
   // --- API-030 --------------------------------------------------------------------------------------------
 
-  /** Deletes a custom agent. Its scheduled tasks go with it; history and KB items are kept. */
+  /**
+   * Deletes a custom agent. Its scheduled tasks go with it; messages are kept; KB items only it could see go
+   * to the Trash (restorable for 30 days, RULE-064).
+   */
   async remove(accountId: string, id: string): Promise<void> {
     const { db } = this.deps;
     await db.transaction(async (tx) => {
@@ -392,7 +397,7 @@ export class AgentService {
         });
       }
       await repo.cancelTaskJobs(tx, accountId, id);
-      await repo.keepKbItemsOfAgent(tx, accountId, id);
+      await repo.trashKbItemsOnlyForAgent(tx, accountId, id, this.deps.clock.now()); // OQ-5
       await repo.deleteAgent(tx, accountId, id); // scheduled tasks cascade; messages keep their text
     });
   }

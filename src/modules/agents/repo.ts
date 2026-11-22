@@ -259,17 +259,23 @@ export async function cancelTaskJobs(db: Db, accountId: string, agentId: string)
 }
 
 /**
- * Before a custom agent is deleted (API-030), KB items scoped only to it are kept by widening them to the
- * shared scope (RULE-017 needs at least one agent for scope "agents"). Returns how many were changed.
+ * Before a custom agent is deleted (API-030), KB items that only this agent could see go to the Trash
+ * (owner decision OQ-5; RULE-064: purged after 30 days, restorable). Items also assigned to other agents stay
+ * live for them. Returns how many were moved.
  */
-export async function keepKbItemsOfAgent(db: Db, accountId: string, agentId: string): Promise<number> {
+export async function trashKbItemsOnlyForAgent(
+  db: Db,
+  accountId: string,
+  agentId: string,
+  now: Date,
+): Promise<number> {
   const rows = await db.query<{ id: string }>(
-    `update public.kb_item k set scope = 'shared'
-     where k.account_id = $1 and k.scope = 'agents'
+    `update public.kb_item k set trashed_at = $3
+     where k.account_id = $1 and k.scope = 'agents' and k.trashed_at is null
        and exists (select 1 from public.kb_item_agent ka where ka.kb_item_id = k.id and ka.agent_id = $2)
        and not exists (select 1 from public.kb_item_agent ka where ka.kb_item_id = k.id and ka.agent_id <> $2)
      returning k.id`,
-    [accountId, agentId],
+    [accountId, agentId, now],
   );
   return rows.length;
 }

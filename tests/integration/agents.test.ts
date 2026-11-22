@@ -197,7 +197,7 @@ describe('US-007 built-in agents (API-026, API-028)', () => {
     const accountId = (
       await app.db.query<{ id: string }>(`insert into public.account (name) values ('Old') returning id`)
     )[0]!.id;
-    const service = new AgentService({ db: app.db });
+    const service = new AgentService({ db: app.db, clock: app.clock });
     expect(await service.list(accountId)).toHaveLength(8);
     expect(await AgentService.seedBuiltins(app.db, accountId)).toBe(0);
     expect(await service.list(accountId)).toHaveLength(8);
@@ -427,8 +427,9 @@ describe('US-009 edit and disable agents (API-029, API-030)', () => {
     expect((await patch(missing, { roleEn: 'x' })).status).toBe(404);
   });
 
-  it('API-030 deletes a custom agent: its tasks go, its messages and KB items are kept', async () => {
+  it('API-030 OQ-5 deleting a custom agent: tasks go, messages stay, KB items only it could see go to the Trash', async () => {
     const agent = (await (await create(newAgent())).json()) as Agent;
+    const ux = await bySlug('ux');
     await addTask(agent.id);
     const [thread] = await app.db.query<{ id: string }>(
       `insert into public.thread (account_id, title) values ($1, 't') returning id`,
@@ -439,18 +440,23 @@ describe('US-009 edit and disable agents (API-029, API-030)', () => {
        values ($1, $2, 'agent', $3, 'An earlier answer', 'complete')`,
       [app.owner.accountId, thread!.id, agent.id],
     );
-    const kb = await app.db.transaction(async (tx) => {
-      const [item] = await tx.query<{ id: string }>(
-        `insert into public.kb_item (account_id, body, scope, source_type, content_hash)
-         values ($1, 'Campaign rules', 'agents', 'manual', 'h1') returning id`,
-        [app.owner.accountId],
-      );
-      await tx.query(
-        `insert into public.kb_item_agent (account_id, kb_item_id, agent_id) values ($1, $2, $3)`,
-        [app.owner.accountId, item!.id, agent.id],
-      );
-      return item!.id;
-    });
+    const addKb = (body: string, agentIds: string[]) =>
+      app.db.transaction(async (tx) => {
+        const [item] = await tx.query<{ id: string }>(
+          `insert into public.kb_item (account_id, body, scope, source_type, content_hash)
+           values ($1, $2, 'agents', 'manual', $2) returning id`,
+          [app.owner.accountId, body],
+        );
+        for (const agentId of agentIds) {
+          await tx.query(
+            `insert into public.kb_item_agent (account_id, kb_item_id, agent_id) values ($1, $2, $3)`,
+            [app.owner.accountId, item!.id, agentId],
+          );
+        }
+        return item!.id;
+      });
+    const onlyMine = await addKb('Campaign rules', [agent.id]);
+    const sharedWithUx = await addKb('Brand voice', [agent.id, ux.id]);
 
     const res = await call(deleteAgent, apiRequest('DELETE', `/agents/${agent.id}`, { cookie }), {
       agentId: agent.id,
@@ -465,10 +471,38 @@ describe('US-009 edit and disable agents (API-029, API-030)', () => {
       [thread!.id],
     );
     expect(message).toEqual({ content: 'An earlier answer', agent_id: null });
-    const [item] = await app.db.query<{ scope: string }>(`select scope from public.kb_item where id = $1`, [
-      kb,
-    ]);
-    expect(item!.scope).toBe('shared');
+
+    type KbRow = { scope: string; trashed_at: Date | null; purge_at: Date | null; agents: string[] };
+    const kbRow = async (id: string) =>
+      (
+        await app.db.query<KbRow>(
+          `select k.scope, k.trashed_at, k.purge_at,
+             coalesce((select array_agg(ka.agent_id::text) from public.kb_item_agent ka where ka.kb_item_id = k.id), '{}') as agents
+           from public.kb_item k where k.id = $1`,
+          [id],
+        )
+      )[0]!;
+    // RULE-064: in the Trash for 30 days, not shared with other agents.
+    const trashed = await kbRow(onlyMine);
+    expect(trashed.scope).toBe('agents');
+    expect(trashed.agents).toEqual([]);
+    expect(new Date(trashed.trashed_at!).toISOString()).toBe(app.clock.now().toISOString());
+    expect(new Date(trashed.purge_at!).getTime() - new Date(trashed.trashed_at!).getTime()).toBe(
+      30 * 86_400_000,
+    );
+    // An item also assigned to another agent stays live for that agent.
+    expect(await kbRow(sharedWithUx)).toMatchObject({ scope: 'agents', trashed_at: null, agents: [ux.id] });
+
+    // Restoring: no agent is left, so under RULE-017 it comes back shared (the owner can assign it again).
+    await app.db.query(`update public.kb_item set trashed_at = null where id = $1`, [onlyMine]);
+    expect(await kbRow(onlyMine)).toMatchObject({ scope: 'shared', trashed_at: null, purge_at: null });
+    // RULE-017 still applies to live items.
+    await expect(
+      app.db.transaction(async (tx) => {
+        await tx.query(`delete from public.kb_item_agent where kb_item_id = $1`, [sharedWithUx]);
+      }),
+    ).rejects.toThrow(/KB_SCOPE_REQUIRES_AGENTS/);
+
     // Second delete: 404.
     expect(
       (

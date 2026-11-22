@@ -54,7 +54,7 @@ export function buildContainer(parts: ContainerParts): Container {
     auth,
     notices,
     settings: new SettingsService({ db }),
-    agents: new AgentService({ db }),
+    agents: new AgentService({ db, clock }),
     ai: new AiConnectionService({
       db,
       clock,

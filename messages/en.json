@@ -285,7 +285,7 @@
     "back": "Back to agent",
     "backToList": "All agents",
     "delete": "Delete agent",
-    "deleteConfirm": "Delete {name}? Its scheduled tasks are deleted; past answers and knowledge items are kept.",
+    "deleteConfirm": "Delete {name}? Its scheduled tasks are deleted. Past answers are kept, and knowledge items only it could see go to the Trash, where they can be restored for 30 days.",
     "deleted": "Agent deleted.",
     "notFound": "This agent does not exist.",
     "lightModelTitle": "Light model for simple jobs",
