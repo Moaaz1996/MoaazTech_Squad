@@ -36,8 +36,6 @@ export interface DocumentApi {
   noTextReason: 'SCANNED_UNREADABLE' | 'MODEL_CANNOT_READ_IMAGES' | null;
   pageCount: number | null;
   createdAt: string;
-  /** Extra member (not in the contract's required list): why the file was uploaded. */
-  purpose: 'context' | 'knowledge';
 }
 
 export interface UploadUrlResult {
@@ -78,7 +76,6 @@ export function documentToApi(row: repo.DocumentRow): DocumentApi {
       : null,
     pageCount: row.page_count,
     createdAt: new Date(row.created_at).toISOString(),
-    purpose: row.purpose,
   };
 }
 
