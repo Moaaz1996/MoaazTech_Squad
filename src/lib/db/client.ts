@@ -8,8 +8,11 @@ import type { Db } from './types';
  * Pooled Postgres client (Supabase transaction pooler, ADR-003). `prepare: false` is required by the
  * transaction-mode pooler. Parameterised queries only.
  */
-let client: Sql | undefined;
-let db: Db | undefined;
+/**
+ * One pool per server process. Next.js can load this module more than once (separate bundles for pages and
+ * route handlers), so the pool lives on `globalThis` instead of module scope.
+ */
+const shared = globalThis as typeof globalThis & { __msqSql?: Sql; __msqDb?: Db };
 
 export function createSqlClient(url: string, max = 3): Sql {
   return postgres(url, {
@@ -22,11 +25,11 @@ export function createSqlClient(url: string, max = 3): Sql {
 }
 
 export function getSql(): Sql {
-  if (client) return client;
+  if (shared.__msqSql) return shared.__msqSql;
   const { DATABASE_URL: url, DATABASE_POOL_MAX: max } = serverEnv();
   if (!url) throw new AppError('SERVICE_UNAVAILABLE', { detail: 'Database is not configured.' });
-  client = createSqlClient(url, max);
-  return client;
+  shared.__msqSql = createSqlClient(url, max);
+  return shared.__msqSql;
 }
 
 type Queryable = Pick<Sql, 'unsafe'>;
@@ -52,6 +55,6 @@ export function postgresDb(sql: Sql): Db {
 
 /** The application database (lazy). */
 export function getDb(): Db {
-  db ??= postgresDb(getSql());
-  return db;
+  shared.__msqDb ??= postgresDb(getSql());
+  return shared.__msqDb;
 }
