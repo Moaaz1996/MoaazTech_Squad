@@ -42,6 +42,8 @@ export const DEFAULT_ENGINE_OPTIONS: EngineOptions = {
 /** Earlier answers given to reviewers and the consolidator are shortened to save tokens (ADR-010). */
 export const DISCUSSION_EXCERPT_CHARS = 1_500;
 export const SUMMARY_MAX_CHARS = 2_400;
+/** Output cap per reply, set explicitly so every provider and model behaves the same. */
+export const REPLY_MAX_OUTPUT_TOKENS = 4_096;
 
 export interface EngineDeps {
   db: Db;
@@ -360,6 +362,7 @@ export class TurnEngine {
             : null,
         system,
         messages: this.fit(system, step.history, step.prompt),
+        maxOutputTokens: REPLY_MAX_OUTPUT_TOKENS,
         signal: controller.signal,
         onDelta: async (delta) => {
           text += delta;

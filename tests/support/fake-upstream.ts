@@ -3,6 +3,10 @@
  *   keys starting "sk-valid" → 200; "sk-revoked" → 401; "sk-nocredit" → 402 / 429 insufficient_quota;
  *   "sk-busy" → 429; "sk-down" → network error. OpenRouter: code "good-code" → key "sk-valid-openrouter".
  * Model lists (API-021) use each provider's response shape; {@link FAKE_MODEL_IDS} are the ids returned.
+ * Streaming replies (ModelGateway, slice 3): Anthropic Messages and OpenAI-style Chat Completions as server-sent
+ * events. The reply names the model and echoes the start of the question. Markers in the last user message:
+ *   "[[slow]]" → 60 pieces, 120 ms apart (Stop tests); "[[cut]]" → two pieces, then the connection drops (first time per question only).
+ * Realtime Broadcast (POST /realtime/v1/api/broadcast/…) is accepted and counted.
  */
 export interface UpstreamCall {
   url: string;
@@ -61,6 +65,140 @@ function modelList(url: string): unknown {
   };
 }
 
+const encoder = new TextEncoder();
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Text of the last user message of a Chat Completions or Anthropic Messages request body. */
+function lastUserText(body: string | null): string {
+  try {
+    const parsed = JSON.parse(body ?? '{}') as { messages?: { role: string; content: unknown }[] };
+    const last = [...(parsed.messages ?? [])].reverse().find((m) => m.role === 'user');
+    if (!last) return '';
+    if (typeof last.content === 'string') return last.content;
+    if (Array.isArray(last.content)) {
+      return (last.content as { type?: string; text?: string }[]).map((p) => p.text ?? '').join('');
+    }
+  } catch {
+    // not JSON
+  }
+  return '';
+}
+
+function modelOf(body: string | null): string {
+  try {
+    return String((JSON.parse(body ?? '{}') as { model?: unknown }).model ?? 'model');
+  } catch {
+    return 'model';
+  }
+}
+
+/** Questions already cut once: "[[cut]]" drops only the first stream, so Retry succeeds. */
+const cutOnce = new Set<string>();
+
+/** Reply pieces and timing for a question (see the markers above). */
+export function fakeReply(
+  model: string,
+  question: string,
+): { pieces: string[]; delayMs: number; cut: boolean } {
+  const owner = question.split('\n\n---')[0] ?? question;
+  const topic = owner
+    .replace(/@\S+/gu, '')
+    .replace(/\[\[\w+\]\]/gu, '')
+    .trim()
+    .slice(0, 60);
+  if (question.includes('[[slow]]')) {
+    return { pieces: Array.from({ length: 60 }, (_, i) => `piece${i} `), delayMs: 120, cut: false };
+  }
+  const pieces = [`Answer from ${model}`, `: ${topic}`, '. Done.'];
+  const cut = question.includes('[[cut]]') && !cutOnce.has(question);
+  if (cut) cutOnce.add(question);
+  return { pieces, delayMs: 40, cut };
+}
+
+function sse(events: (string | { delay: number } | { cut: true })[]): Response {
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      for (const e of events) {
+        if (typeof e === 'string') controller.enqueue(encoder.encode(e));
+        else if ('delay' in e) await wait(e.delay);
+        else {
+          controller.error(new Error('connection dropped'));
+          return;
+        }
+      }
+      controller.close();
+    },
+  });
+  return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+}
+
+function anthropicStream(model: string, question: string): Response {
+  const { pieces, delayMs, cut } = fakeReply(model, question);
+  const data = (event: string, payload: unknown) => `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
+  const events: (string | { delay: number } | { cut: true })[] = [
+    data('message_start', {
+      type: 'message_start',
+      message: {
+        id: 'msg_fake',
+        type: 'message',
+        role: 'assistant',
+        model,
+        content: [],
+        stop_reason: null,
+        stop_sequence: null,
+        usage: { input_tokens: 120, output_tokens: 1 },
+      },
+    }),
+    data('content_block_start', {
+      type: 'content_block_start',
+      index: 0,
+      content_block: { type: 'text', text: '' },
+    }),
+  ];
+  pieces.forEach((text, i) => {
+    if (cut && i === 2) events.push({ cut: true });
+    events.push({ delay: delayMs });
+    events.push(
+      data('content_block_delta', {
+        type: 'content_block_delta',
+        index: 0,
+        delta: { type: 'text_delta', text },
+      }),
+    );
+  });
+  events.push(
+    data('content_block_stop', { type: 'content_block_stop', index: 0 }),
+    data('message_delta', {
+      type: 'message_delta',
+      delta: { stop_reason: 'end_turn', stop_sequence: null },
+      usage: { output_tokens: 30 },
+    }),
+    data('message_stop', { type: 'message_stop' }),
+  );
+  return sse(events);
+}
+
+function chatCompletionsStream(model: string, question: string): Response {
+  const { pieces, delayMs, cut } = fakeReply(model, question);
+  const chunk = (delta: unknown, finish: string | null) =>
+    `data: ${JSON.stringify({ id: 'chatcmpl-fake', object: 'chat.completion.chunk', created: 1, model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+  const events: (string | { delay: number } | { cut: true })[] = [];
+  pieces.forEach((content, i) => {
+    if (cut && i === 2) events.push({ cut: true });
+    events.push({ delay: delayMs });
+    events.push(chunk(i === 0 ? { role: 'assistant', content } : { content }, null));
+  });
+  events.push(
+    chunk({}, 'stop'),
+    `data: ${JSON.stringify({ id: 'chatcmpl-fake', object: 'chat.completion.chunk', created: 1, model, choices: [], usage: { prompt_tokens: 120, completion_tokens: 30, total_tokens: 150 } })}\n\n`,
+    'data: [DONE]\n\n',
+  );
+  return sse(events);
+}
+
+/** Realtime Broadcast messages received by the fake (e2e checks the server publishes live events). */
+export const broadcasts: { topic: string; event: string }[] = [];
+
 export function upstreamResponse(
   url: string,
   method: string,
@@ -74,6 +212,14 @@ export function upstreamResponse(
       ? json(200, { key: 'sk-valid-openrouter-key-9Zq1' })
       : json(403, { error: { message: 'Invalid code' } });
   }
+  const realtime = /\/realtime\/v1\/api\/broadcast\/([^/]+)\/events\/([^/?]+)/u.exec(path);
+  if (realtime && method === 'POST') {
+    broadcasts.push({
+      topic: decodeURIComponent(realtime[1] ?? ''),
+      event: decodeURIComponent(realtime[2] ?? ''),
+    });
+    return new Response(null, { status: 202 });
+  }
   const key = keyFrom(headers);
   if (key.startsWith('sk-down')) throw new TypeError('fetch failed');
   if (key.startsWith('sk-revoked'))
@@ -84,6 +230,12 @@ export function upstreamResponse(
       : json(429, { error: { code: 'insufficient_quota', message: 'You exceeded your current quota' } });
   }
   if (key.startsWith('sk-busy')) return json(429, { error: { message: 'Rate limit reached' } });
+  if (key.startsWith('sk-valid') && method === 'POST' && path.endsWith('/messages')) {
+    return anthropicStream(modelOf(body), lastUserText(body));
+  }
+  if (key.startsWith('sk-valid') && method === 'POST' && path.endsWith('/chat/completions')) {
+    return chatCompletionsStream(modelOf(body), lastUserText(body));
+  }
   if (key.startsWith('sk-valid'))
     return path.endsWith('/key') ? json(200, { data: { limit_remaining: null } }) : json(200, modelList(url));
   return json(401, { error: { message: 'Unauthorized' } });

@@ -7,7 +7,8 @@
  *   - a seeded owner (e2e-owner@example.test). The TOTP code of the owner's verified factor is available
  *     at /__test/totp so tests can sign in after the enrolment test;
  *   - Knowledge Base fixtures until the KB slice exists: POST /__test/kb-item?slug=<agent> adds an item only
- *     that agent can see; GET /__test/kb-summary?slug=<agent> counts its items and the trashed ones.
+ *     that agent can see; GET /__test/kb-summary?slug=<agent> counts its items and the trashed ones;
+ *   - GET /__test/broadcasts?topic=thread:<id> counts the Realtime Broadcast messages the app published.
  * Run with: node --import tsx tests/e2e/support/fake-stack.ts
  */
 import { randomUUID } from 'node:crypto';
@@ -23,7 +24,7 @@ import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 
 import { createOwner } from '../../../src/modules/auth/owner-setup';
 import { pgliteDb } from '../../integration/support/pglite-db';
-import { upstreamResponse } from '../../support/fake-upstream';
+import { broadcasts, upstreamResponse } from '../../support/fake-upstream';
 import { newTotpSecret, totp, verifyTotp } from '../../support/totp';
 import { E2E } from './config';
 
@@ -163,6 +164,10 @@ async function main() {
         if (inserted.rows.length === 0) return send(res, 404, {});
         return send(res, 201, {});
       }
+      if (url.pathname === '/__test/broadcasts') {
+        const topic = url.searchParams.get('topic');
+        return send(res, 200, { count: broadcasts.filter((b) => !topic || b.topic === topic).length });
+      }
       if (url.pathname === '/__test/kb-summary') {
         const r = await db.query<{ items: number; trashed: number }>(
           `select count(*) filter (where k.trashed_at is null)::int as items,
@@ -189,8 +194,22 @@ async function main() {
         ][],
       );
       const upstream = upstreamResponse(url.toString(), req.method ?? 'GET', headers, body);
-      res.writeHead(upstream.status, { 'content-type': 'application/json' });
-      return res.end(await upstream.text());
+      res.writeHead(upstream.status, {
+        'content-type': upstream.headers.get('content-type') ?? 'application/json',
+      });
+      if (!upstream.body) return res.end();
+      // Stream the body as it is produced (server-sent events for replies); a broken stream drops the socket.
+      const reader = upstream.body.getReader();
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          res.write(value);
+        }
+        return res.end();
+      } catch {
+        return res.destroy();
+      }
     } catch {
       return send(res, 500, { error: 'fake stack error' });
     }

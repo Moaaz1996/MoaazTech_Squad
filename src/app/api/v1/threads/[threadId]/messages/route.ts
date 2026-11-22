@@ -14,7 +14,10 @@ export const maxDuration = 300;
 type Ctx = { params: Promise<{ threadId: string }> };
 
 export const GET = withApi<Ctx>('GET /api/v1/threads/{threadId}/messages', async (request, ctx, route) => {
-  const user = await requireOwner(request);
+  // Own bucket (120/min, as documented for API-040): the chat screen reads it while replies stream.
+  const user = await requireOwner(request, {
+    rateLimit: { bucket: 'list-messages', rule: RATE_LIMITS.default },
+  });
   const id = parseWith(threadIdSchema, (await route.params).threadId, ctx.locale);
   const query = parseSearchParams(new URL(request.url), pageQuerySchema, ctx.locale);
   return jsonResponse(await container().chat.listMessages(user.accountId, id, query, ctx.locale));
