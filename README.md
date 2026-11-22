@@ -63,6 +63,16 @@ disclaimers in English and Arabic, no securities recommendations, untrusted-cont
 agent's instructions can never remove it. Model lists (`GET /api/v1/ai/models`) are cached for one hour per connection
 in `ops.model_list_cache`.
 
+### Chat and AI calls
+
+Conversations live in [`src/modules/chat`](src/modules/chat) (mention parsing, routing, confirmation, turns, discuss
+rounds, stop, queue, summaries). Every AI call goes through the `ModelGateway`
+([`src/modules/ai/gateway.ts`](src/modules/ai/gateway.ts)), built on the AI SDK provider packages with the owner's own
+keys: retries and the backup connection (RULE-052), and metering into `ai_usage`. Replies run after the HTTP response
+(`after()`), write their partial text to the message as they stream, and publish live events to Supabase Realtime.
+Tests never call a real provider: `tests/support/fake-models.ts` scripts AI SDK mock models, and the e2e fake stack
+streams provider-format replies (a message containing `[[slow]]` streams slowly, `[[cut]]` drops the first stream).
+
 ### E2E tests
 
 `npm run test:e2e` builds the app and starts a local fake stack (`tests/e2e/support/fake-stack.ts`): the real migrations

@@ -5,12 +5,17 @@
 | 0.1 | 2026-11-21 | developer | Slice 0 (scaffold) in review; slice plan proposed |
 | 0.2 | 2026-11-22 | developer | Slice 0 merged (PR #9), CR-004 merged (PR #10); slice 1 (foundation) in review |
 | 0.3 | 2026-11-22 | developer | Slice 1 merged (PR #11); slice 2 (agents) in review |
+| 0.4 | 2026-11-22 | developer | Slice 2 merged (PR #12); slice 3 (chat) in review |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
 > sign-in (password + authenticator code), your settings, and connecting your own AI provider. Slice 2 adds your expert
 > team: the 8 built-in agents, adding your own agents, turning agents on and off, choosing an AI model per agent and a
-> cheaper "light model", and editing each agent's instructions with a full version history. Merging a slice does
+> cheaper "light model", and editing each agent's instructions with a full version history. Slice 3 adds the chat:
+> conversations you can search, archive and restore from the Trash; @mentions in Arabic and English; replies that appear
+> as they are written, with Stop and Retry; a confirmation before more than 4 agents answer; a "discuss" mode where agents
+> review each other and one writes a combined answer; answers in your language; and the Legal, Finance and HR
+> disclaimers added automatically. Merging a slice does
 > **not** approve phase 05; only the final slice (slice 9) carries the phase 05 approval file.
 
 ## 1. Status
@@ -19,8 +24,8 @@
 |---|---|---|---|---|---|
 | 0 · scaffold (`phase/05-development-scaffold`) | — (enables all; API-001 for US-031) | Merged (PR #9) | 111 unit / contract / integration, 14 e2e (7 × 2 viewports) | 99.4 % (`src/lib`, `src/app/api`) | No gate file |
 | 1 · foundation (`phase/05-development-foundation`) | US-001, 002, 003, 005, 050, 052 | Merged (PR #11) | 241 unit / contract / integration (PGlite), 28 e2e (20 desktop + 8 phone) | 98.8 % lines overall; modules ai 96 %, auth 99 %, privacy 90 %, settings 100 % | No gate file; see §3a |
-| 2 · agents (`phase/05-development-agents`) | US-007, 008, 009, 010, 047 | In review | 325 unit / contract / integration (+84), 38 e2e (27 desktop + 11 phone) | 98.8 % lines overall; modules agents 97.9 %, ai 97.6 % | No gate file; see §3b |
-| 3 · chat | US-004, 011, 012, 013, 014, 015, 016, 017, 051, 053, 054 | Planned | | | |
+| 2 · agents (`phase/05-development-agents`) | US-007, 008, 009, 010, 047 | Merged (PR #12) | 325 unit / contract / integration (+84), 38 e2e (27 desktop + 11 phone) | 98.8 % lines overall; modules agents 97.9 %, ai 97.6 % | No gate file; see §3b |
+| 3 · chat (`phase/05-development-chat`) | US-004, 011, 012, 013, 014, 015, 016, 017, 051, 053, 054 | In review | 423 unit / contract / integration (+98), 49 e2e (37 desktop + 12 phone) | 98.2 % lines overall; modules chat 96.3 %, ai 98.5 % | No gate file; see §3c |
 | 4 · knowledge | US-019, 020, 021, 022, 023, 024, 025, 046, 048 | Planned | | | |
 | 5 · notifications | US-039, 040 | Planned | | | |
 | 6 · coordinator | US-018, 032, 033, 034, 035, 036, 037, 038 | Planned | | | |
@@ -154,6 +159,51 @@ Coordinator and built-in protections and append-only versions were already in th
 | `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
 | Dependencies | None added or changed |
 
+## 3c. Slice 3 — chat (what was built)
+
+| Story | Delivered | Test cases (where tested) | Still to come (owning slice) |
+|---|---|---|---|
+| US-004 Understand AI provider problems | `ModelGateway` (`src/modules/ai/gateway.ts`) on the AI SDK 6 provider packages (Anthropic, OpenAI, Google, OpenAI-compatible for Groq/OpenRouter/custom), no hosted gateway. RULE-052: 401/403 → connection `invalid`, no retry, later calls skip it; 402 / quota 429 → `out_of_credit`, no retry; 429, timeout (30 s without a stream part), network and 5xx → up to 3 jittered retries, all inside 60 s (a long `Retry-After` ends them early); then the backup chat connection once (with its own retries); a stream that breaks after text is kept as `incomplete` (`AI_REPLY_INCOMPLETE`) and API-043 regenerates it in place. Stable codes `AI_KEY_INVALID`, `AI_OUT_OF_CREDIT`, `AI_BUSY`, `AI_REPLY_INCOMPLETE`, `NO_AI_CONNECTION` on the reply, with a link to AI settings | TC-012, TC-013, TC-014, TC-015, TC-016 (integration through the API and gateway; e2e for the cut reply + Retry) | Owner alert in the notification centre / e-mail (NotificationService, slice 5) |
+| US-011 Keep conversations in threads | API-034..037: create, list newest first with cursor, search titles and message content (FTS simple/English/Arabic + substring), rename, archive, pin; auto-title from the first message (≤ 80 characters, RULE-008) | TC-033 (unit + integration), TC-034 (integration + e2e) | — |
+| US-012 Delete and restore threads | API-038 to the Trash (running replies stop), API-039 restore within 30 days, `410 GONE` and permanent delete after 30 days (purged when the Trash or the thread is read), API-106 lists trashed threads with purge dates; KB items keep (`source_thread_id` set null, EC-035) | TC-035, TC-036 (integration), e2e delete + restore | Scheduled purge with the job runner (slice 5); API-106/107 for KB items, documents, notes, tasks, meetings (slices 4, 6, 9) |
+| US-013 Send a message and see replies | API-041: RULE-009 checks (`MESSAGE_EMPTY` for mention-only, `MESSAGE_TOO_LONG` above 20,000 code points with the upload hint), Idempotency-Key, `202` with addressees, notices, `queued`; replies stream into their message (partial text written every ~150 ms, live events to Supabase Realtime Broadcast); EC-007 queue (one running turn per thread, enforced by a unique index; later messages run in order and see earlier replies); API-042 Stop keeps the text as `stopped` and cancels a queued turn; API-044 Realtime token; chat screens | TC-037 (integration + e2e), TC-038, TC-039 (unit + integration), TC-040 (integration), TC-181 chat part (e2e 360 px, no horizontal scroll) | Voice, upload and rating parts of TC-181 (slices 4, 6); browser Realtime subscription (DEV-25) |
+| US-014 @mentions | Parser (`mentions.ts`) for names and aliases in Arabic and English, multi-word names ("@Business Analyst", "@محلل الأعمال", "@Business_Analyst"), normalised by the database function `app.normalize_alias` (RULE-006); each agent once, in mention order; e-mail addresses are not mentions; `AGENT_NOT_FOUND` with ≤ 3 suggestions, `AGENT_DISABLED` with "Enable" (EC-003); `422 NO_VALID_ADDRESSEE` when nobody valid is left; composer autocomplete (keyboard and pointer) | TC-041, TC-042, TC-043, TC-044, TC-045 (unit + integration; e2e autocomplete and "Did you mean") | — |
+| US-015 Messages without a mention | Previous addressees of the thread (RULE-002); new thread → `422 ROUTING_PICKER_REQUIRED`, nothing stored, 0 AI calls, agent picker → `agentIds` | TC-046, TC-047 (integration + e2e) | TC-048 Telegram → Coordinator (slice 8) |
+| US-016 Limit how many agents answer | > 4 addressees or `@team`/`@الفريق` → `409 CONFIRMATION_REQUIRED` with a signed `confirmToken` bound to the thread, text, agents and discuss flag, valid 5 minutes; confirmation dialog; Cancel sends nothing | TC-049, TC-050 (unit + integration + e2e) | — |
+| US-017 Discuss and cross-check | Round 1 in mention order (each sees earlier replies of the round), one review round, then the first-mentioned agent writes the consolidated answer (round 3) with a prompt that requires every disagreement and each agent's position (EC-008); earlier answers passed as excerpts (≤ 1,500 characters); Stop between and during steps | TC-051, TC-053 (integration + e2e); TC-052 prompt checked in integration, answer quality is manual | — |
+| US-051 Answers in my language | Majority language by words (Arabic vs Latin script; tie → UI language), fixed answer language overrides (RULE-055); the system prompt names the language; disclaimers follow it | TC-158, TC-159, TC-160 (unit + integration; e2e Arabic answer with Arabic disclaimer) | Report and notification language (slices 5, 7) |
+| US-053 Disclaimers and sourced regulations | Legal, Finance and HR replies (also partial ones) end with the RULE-058 disclaimer in the answer language, added by code; others get none | TC-163 web part, TC-164 (integration + e2e); TC-165/166 manual (prompt rule in the baseline) | Telegram (slice 8) and scheduled reports (slice 7); web lookups for sources (slice 4) |
+| US-054 No securities recommendations | Finance prompt carries the protected CMA rule on every call; other agents do not | TC-167/168 manual (prompt verified in integration) | — |
+
+Also in slice 3: **TC-024** reply label "Name · role · time" in the UI language (RULE-007); **TC-031** the agent's model is
+the model called and metered (TD-013 slice 3 part); the **light model** writes the running thread summary (RULE-053,
+RULE-070: the last 20 messages + a summary refreshed when 10 messages have left the window; ≤ 8,000 estimated input
+tokens per reply); every call is metered into `ai_usage` (tokens, model, agent, job kind, cost from `ops.model_price`);
+**TC-157** per-paragraph direction with LTR runs for links, e-mails, numbers and code (`src/lib/text-direction.ts`,
+`components/message-text.tsx`); "Chat" in the header and on the home page.
+
+**Migration** `supabase/migrations/20261124000000_chat_turns_and_realtime.sql`: `chat_turn.retry_message_id` (API-043),
+index for active turns and a unique index allowing one running turn per thread; role `msq_realtime` with no table grants,
+`app.realtime_topic_allowed(topic)` and a read-only Broadcast policy on `realtime.messages` (created only where the
+Realtime schema exists; the PGlite shim now has a minimal `realtime.messages`).
+
+**Tests:** `tests/support/fake-models.ts` (AI SDK mock models: streaming, HTTP errors, Retry-After, cut and stalled
+streams, slow replies); `tests/support/fake-upstream.ts` now streams Anthropic Messages and Chat Completions events
+(markers `[[slow]]`, `[[cut]]`) used by `tests/integration/provider-streams.test.ts` through the real provider adapters and
+by the e2e stack.
+
+### Slice 3 test results (local, 2026-11-22)
+
+| Check | Result |
+|---|---|
+| `npm run lint` | Pass (ESLint 0 warnings, Prettier, i18n 329 keys in ar/en, Redocly valid) |
+| `npm run typecheck` | Pass |
+| `npm test` | 423 tests in 42 files pass. Coverage: lines 98.2 %, statements 96.1 %, functions 98.1 %, branches 87.9 %. Modules: chat 96.3 % lines / 93.4 % statements, ai 98.5 % / 96.2 %, agents 98.0 % / 94.2 % (threshold 85 %) |
+| `npm run build` | Pass |
+| `npm run test:e2e` | 49 pass, two consecutive runs (37 desktop + 12 phone at 360 px): autocomplete and streamed Finance reply with label, role, time and disclaimer; Stop; cut reply → Incomplete → Retry; picker and follow-up routing; `@team` confirmation and Cancel; unknown mention with suggestion; Discuss with consolidated answer; search, Trash and restore; Arabic RTL paragraphs with LTR URL and number and the Arabic disclaimer; phone width without horizontal scroll; axe 0 serious/critical on the conversation screen (en, ar) |
+| `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
+| Dependencies | `ai` 6.0.325, `@ai-sdk/anthropic` 3.0.140, `@ai-sdk/openai` 3.0.139, `@ai-sdk/google` 3.0.143, `@ai-sdk/openai-compatible` 2.0.92 (+ 9 transitive); all published on or before 2026-11-08 |
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |
@@ -180,6 +230,15 @@ Coordinator and built-in protections and append-only versions were already in th
 | DEV-20 KB items of a deleted custom agent (slice 2) | API-030: "KB items scoped to it are kept"; RULE-017 requires at least one agent for scope `agents` | Owner decision 2026-11-22 (OQ-5, option b, extended): if the agent has live KB items only it can see, the delete dialog asks what to do with them. **Move to Trash** (default, pre-selected; RULE-064: purged after 30 days, restorable) or **Transfer to another agent** (any other agent of the account, built-in or custom, enabled or disabled), which makes them private to that agent. They never become shared at delete time. Without such items the normal confirmation is shown. Items also assigned to other agents stay live for those agents. Everything happens in one transaction with the activity-log entry (`agent_deleted`, metadata `{kbItems, choice}`). Migration `20261123010000_kb_trash_on_agent_delete.sql` lets a *trashed* item keep scope `agents` with no agent left (RULE-017 is checked for live items only). **On restore** such an item comes back **shared** (visible to all agents): RULE-017 knows only "shared" or "assigned to named agents", so "unassigned" is not a valid live state; a database trigger sets `shared` when an item with no agent leaves the Trash, whichever code restores it (API-107, slices 4/9). The owner can assign it to agents again | Keeps the knowledge without widening who sees it, and keeps RULE-017 true for every live item | Suggested CR (docs only): API-030 side effects and the restore rule; see DEV-23 for the request field |
 | DEV-23 API-030 request body (slice 2) | `DELETE /agents/{agentId}`: no request body; errors 401, 404, 422 `BUILTIN_AGENT_NOT_DELETABLE`; no activity-log event for agents | Optional JSON body `{"kbItems": "trash" | {"transferTo": "<agentId>"}}`, default `"trash"` (no body = trash). A transfer target that is the agent itself, does not exist or belongs to another account → `422 KB_TRANSFER_TARGET_INVALID` (new error code, rule RULE-017, localised title in ar/en) and nothing changes; a malformed body → `400 VALIDATION_FAILED`. New activity-log event `agent_deleted` (migration `20261123020000_agent_deleted_activity.sql`). Response unchanged (`204`) | Owner decision OQ-5 (2026-11-22) | Suggested CR: add the request body, the error code to api-documentation.md §2 and the activity event to data-model.md |
 | DEV-21 Built-in seeding (slice 2) | data-model.md §8 seed data | Created with the owner by `createOwner` (`npm run owner:create`), and on the first agent listing for accounts created before slice 2 (idempotent, by slug) | Same rows; no secret or owner data in `seed.sql` | — |
+| DEV-24 Turn execution (slice 3) | ADR-007/ADR-017, API-041 side effects: turns are chains of `chat_turn_step` jobs in `ops.job`, the first started with `after()` | The whole turn (all agents and rounds) runs in one `after()` call of the API-041/042/043 request (`maxDuration` 300 s). A heartbeat on `chat_turn` and a unique "one running turn per thread" index keep order; a turn with no heartbeat for 6 minutes is closed as failed and its streaming replies kept as incomplete, so the queue moves on | The job runner (claiming, HMAC tick, retries) is built in slice 5; slice 5 splits turns into job steps (TD-016) | Suggested CR (docs only) if the owner prefers to keep this for chat |
+| DEV-25 Live text in the browser (slice 3) | ADR-017: the browser subscribes to Realtime Broadcast with the API-044 token | The server publishes `message.delta` / `message.completed` / `turn.status` to Supabase Realtime and API-044 issues the token, but the chat screen reads the partial text from API-040 every 700 ms while replies run (the runner writes it about every 150 ms; ADR-017's documented fallback). The browser subscription comes with the Supabase CLI CI job that can test Realtime (slice 5, DEV-15) | Realtime cannot run in this build environment or the PGlite e2e stack, so a browser subscription could not be tested; first text still appears well inside NFR-001's 2 s | — (TD-017) |
+| DEV-26 Realtime token role (slice 3) | API-044: "read-only token … cannot write" | HS256 JWT signed with `SUPABASE_JWT_SECRET`, 10 minutes, `sub` = owner, `role` = `msq_realtime`: a role with no grants on application tables (so the token cannot read or write data through PostgREST), allowed only to read Broadcast messages on `thread:<own thread>` and `notifications:<own account>` | A token with role `authenticated` could write through the data API, which API-044 forbids | Suggested CR (docs only); to verify on Supabase in slice 5 (OQ-7) |
+| DEV-27 Discuss rounds (slice 3) | RULE-004: "up to 2 further rounds", ≤ 3 rounds in total; the sequence diagram loops up to 2 review rounds then consolidates | Round 1 answers, **one** review round (round 2), then the consolidated answer by the first-mentioned agent as round 3 | Keeps the consolidated answer inside the 3-round limit (`message.round` and `chat_turn.current_round` are 1..3) and costs n + n + 1 calls instead of 3n + 1 | Owner decision OQ-6 |
+| DEV-28 Failed replies (slice 3) | Sequence diagram: a separate system message with `AI_BUSY` / `AI_KEY_INVALID` / `AI_OUT_OF_CREDIT` | The agent's reply itself is stored with status `failed` (or `incomplete`) and `systemCode` set; the screen shows the localised explanation, Retry (API-043) and, for key and credit problems, a link to AI settings | One message per agent keeps Retry on the reply it fixes | Suggested CR (docs only) |
+| DEV-29 API-041 problem members (slice 3) | Problem members documented: `confirmToken`, `agents` | Also `count` (CONFIRMATION_REQUIRED), `notices` (NO_VALID_ADDRESSEE: the RoutingNotice list with suggestions), `maxLength` and `length` (MESSAGE_TOO_LONG). Picker `agentIds` naming an unknown agent → `404`; only disabled ones → `422 NO_VALID_ADDRESSEE` | `Problem` allows extra members; the screen needs them to show the notices and the count | Suggested CR (docs only) |
+| DEV-30 Default model (slice 3) | "Default (primary chat connection)" in the UI; no stored default model | An agent without an assigned model uses the first model its connection lists (API-021 list, cached 1 hour); the backup connection does the same unless the agent's model is on it | Needed to make a call; the owner can assign a model per agent (US-010) | Suggested CR (docs only) |
+| DEV-31 Mention suggestions (slice 3) | data-model.md: trigram index on `agent_alias.alias_norm` for RULE-005 suggestions | Suggestions are ranked in the app over the database-normalised names: edit distance plus a prefix / first-letter bonus, enabled agents only, ≤ 3 | Trigram similarity alone does not suggest Legal for "@Lawyer" (TC-044); the list is ≤ 20 agents × ≤ 12 names | — |
+| DEV-32 API-107 (plan clarification, slice 3) | Slice plan: "API-106/107 (threads)" | API-106 lists trashed threads; API-107 is not implemented yet because its `itemType` enum has no `thread` (threads are restored with API-039). API-107 arrives with the first item type it restores (KB items, slice 4) | Implementing it for threads would drift from the contract | — |
 | DEV-22 Instruction length errors (slice 2) | OpenAPI `maxLength: 8000` on `instructions` / `text` (a schema validator would answer 400) | Over 8,000 characters → `422 INSTRUCTIONS_TOO_LONG` as listed in the responses; characters counted as Unicode code points (Postgres `char_length`); text of only spaces → `400`; bodies over 64,000 characters → `400` | Matches the documented error code and the database check | Suggested CR (docs only): drop `maxLength` or note the 422 |
 
 ## 5. Technical debt
@@ -187,7 +246,7 @@ Coordinator and built-in protections and append-only versions were already in th
 | ID | Description | Impact | Plan |
 |---|---|---|---|
 | TD-001 | API-001 rate limit (60/min per IP) not enforced yet | Low (health returns no data) | **Done in slice 1**: Postgres token bucket (`src/lib/rate-limit.ts`) on health and every slice 1 endpoint |
-| TD-002 | CSP allows `'unsafe-inline'` scripts/styles; no Supabase/R2/Sentry origins yet | Medium | Nonce-based CSP via `src/proxy.ts`; add origins as integrations land (slices 3–5) |
+| TD-002 | CSP allows `'unsafe-inline'` scripts/styles; no Supabase/R2/Sentry origins yet | Medium | Nonce-based CSP via `src/proxy.ts`; add origins as integrations land (slices 3–5). Slice 3 added no browser origin (the chat screen calls only its own API; Realtime is published server-side), so the nonce and the Realtime origin come with the browser subscription in slice 5 |
 | TD-003 | System font stack; no self-hosted Arabic/Latin font | Low (visual) | **Done in slice 1**: IBM Plex Sans Arabic (SIL OFL 1.1, Arabic + Latin) self-hosted via `@fontsource/ibm-plex-sans-arabic` |
 | TD-004 | E2E tests run locally but not in `ci.yml` | Medium | **Done in slice 1, accepted by the owner (2026-11-22)**: `e2e` job in `ci.yml` installs Chromium and runs the suite against the local fake stack; full suite in phase 08 |
 | TD-005 | Dev-only advisory GHSA-g3hv-75wg-m249 (minimatch, moderate) via typescript-eslint 8.72.1 | Low (dev tooling, lint globs only) | Upgrade to typescript-eslint ≥ 8.73.0 once it is two weeks old (after 2026-11-30) |
@@ -198,9 +257,14 @@ Coordinator and built-in protections and append-only versions were already in th
 | TD-010 | Lockout e-mail is queued but not yet sent (no job runner / e-mail adapter) | Medium | Slice 5 |
 | TD-011 | Real Supabase Auth TOTP endpoints are exercised only through adapter tests and a fake in e2e | Medium | Supabase CLI job (slice 5) and staging (phase 08) |
 | TD-012 | "Only `ai`/`channels` may reveal secrets" is a convention, not a lint rule | Low | **Done in slice 2**: `no-restricted-imports` on `@/lib/crypto/secrets` everywhere in `src/` except `src/modules/ai`, `src/channels` and `src/lib/crypto` |
-| TD-013 | TC-031 and TC-032 are proven up to the stored assignment (`modelFor`, settings `lightModel`), not yet by an AI call | Low | TC-031 with the ModelGateway (slice 3); TC-032 with the daily report (slice 7) |
+| TD-013 | TC-031 and TC-032 are proven up to the stored assignment (`modelFor`, settings `lightModel`), not yet by an AI call | Low | **Slice 3 part done**: TC-031 (the agent's model is the model called and metered) and the light model used for thread summaries. TC-032 (daily report uses the light model) remains for slice 7 |
 | TD-014 | Model lists read one page (up to 1,000 models for Anthropic/Gemini); expired cache rows are only replaced on the next request | Low | Follow pagination if a provider lists more; purge with the job runner (slice 5) |
 | TD-015 | E2E specs from `05-agents` on reuse one saved owner session because the sign-in endpoint allows 10 attempts per minute per IP | Low | A Playwright setup project for sign-in in phase 08 |
+| TD-016 | A whole chat turn runs in one `after()` invocation (DEV-24); a discussion longer than 300 s would be cut (its replies are then kept as incomplete by the stale-turn check) | Medium | Turn steps as jobs with the job runner (slice 5) |
+| TD-017 | The browser reads live text by polling API-040 (DEV-25); Realtime Broadcast is published but not yet subscribed to | Low | Browser Realtime subscription with the API-044 token, CSP origin and the Supabase CLI CI job (slice 5) |
+| TD-018 | Input tokens are estimated at 3.5 characters per token to trim context (NFR-012) | Low | Compare with provider-reported usage in `ai_usage` during phase 08 (TC-179) and tune |
+| TD-019 | `ai_usage.usage_month` is the UTC month | Low | Use the owner's time zone with the usage dashboard and budgets (slice 9) |
+| TD-020 | Google (Gemini) streaming has no recorded-format fake test; Anthropic Messages and Chat Completions formats are tested through the real adapters | Low | Add a Gemini stream fixture before phase 08, or check on staging |
 
 > **Owner decision (2026-11-21):** technical debt TD-001 to TD-008 is accepted for now. Each item must be fixed in the slice named in its plan, or before phase 08 at the latest.
 
@@ -215,10 +279,16 @@ Coordinator and built-in protections and append-only versions were already in th
 | OQ-3 | Supabase project settings for staging/production (phase 09): TOTP MFA enabled, e-mail sign-ups disabled | As in ADR-004 and `supabase/config.toml` |
 | OQ-4 | Please review the built-in agents' names, aliases, role texts and version-1 instructions, in English and Arabic (`src/modules/agents/builtins.ts`) | ✅ Owner (2026-11-22): **accepted as they are**; the owner edits them in the app when needed |
 | OQ-5 | When you delete one of **your own** agents, what happens to Knowledge Base items that only that agent could see? (DEV-20) | ✅ Owner (2026-11-22): the delete dialog asks. **Move to Trash** (default; 30 days, restorable; a restored item comes back shared) or **Transfer to another agent** (built-in or custom, enabled or disabled, not the one being deleted), where they stay private to that agent. No question when there are no such items. The outcome is logged (count and choice). See DEV-20, DEV-23 |
+| OQ-6 | Discuss mode (DEV-27): agents review each other **once**, then the first agent writes the combined answer (3 rounds in total). RULE-004 allows up to **two** review rounds. Keep one review round, or use two (more thorough, about 50 % more AI use for a discussion)? | ✅ Owner (2026-11-22): **one review round** |
+| OQ-7 | Live text (DEV-25, DEV-26): the chat screen refreshes the reply text every 0.7 s now; the true live stream (Supabase Realtime) is switched on in slice 5 when it can be tested against Supabase. The Realtime token needs the project's JWT secret (`SUPABASE_JWT_SECRET`) and a role without data access; both are checked on Supabase in slice 5. OK? | ✅ Owner (2026-11-22): **yes** |
 
 ## 6. Dependency policy
 
 - Exact versions only (`.npmrc` `save-exact=true`); lockfile committed.
+- Slice 3 added `ai` 6.0.325, `@ai-sdk/anthropic` 3.0.140, `@ai-sdk/openai` 3.0.139, `@ai-sdk/google` 3.0.143 and
+  `@ai-sdk/openai-compatible` 2.0.92 (ADR-010; AI SDK 6, checked with its current documentation), resolved with
+  `--before=2026-11-08T00:00:00Z`; the 14 new lockfile packages were all published on or before 2026-11-07. `ai` depends on
+  `@ai-sdk/gateway`, which the app never calls: every model is created from a provider package with the owner's key.
 - Slice 2 added no dependencies.
 - Slice 1 added `qrcode` 1.5.4 and `@fontsource/ibm-plex-sans-arabic` 5.3.0 (runtime), `@electric-sql/pglite-socket` 0.2.18, `tsx` 4.23.15 and `@types/qrcode` 1.5.6 (dev). Lockfile re-checked: 609 packages, none after 2026-11-07.
 - Every package in `package-lock.json` (direct and transitive, 550) was published on or before 2026-11-07 (two weeks

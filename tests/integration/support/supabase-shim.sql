@@ -25,3 +25,22 @@ as $$
   )::uuid
 $$;
 grant execute on function auth.uid() to anon, authenticated, service_role;
+
+-- Supabase Realtime (ADR-017): the table Broadcast authorisation policies are written on, and the function
+-- returning the topic being joined (Realtime sets it per connection; tests set `realtime.topic`).
+create schema if not exists realtime;
+create table realtime.messages (
+  id uuid primary key default gen_random_uuid(),
+  topic text not null,
+  extension text not null,
+  event text,
+  payload jsonb,
+  private boolean default false,
+  inserted_at timestamptz not null default now()
+);
+alter table realtime.messages enable row level security;
+create function realtime.topic() returns text
+language sql stable
+as $$ select nullif(current_setting('realtime.topic', true), '') $$;
+grant usage on schema realtime to anon, authenticated, service_role;
+grant execute on function realtime.topic() to public;

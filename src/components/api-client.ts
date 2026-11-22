@@ -12,6 +12,11 @@ export interface Problem {
   errors?: { field: string; message: string }[];
   /** Agents involved (AGENT_NAME_TAKEN: the agents that already use the name). */
   agents?: { agentId: string; name: string }[];
+  /** CONFIRMATION_REQUIRED (RULE-003). */
+  confirmToken?: string;
+  count?: number;
+  /** NO_VALID_ADDRESSEE (RULE-005): unknown or disabled mentions with suggestions. */
+  notices?: { code: string; mention: string; suggestions?: { agentId: string; name: string }[] }[];
 }
 
 export type ApiResult<T> =
@@ -48,6 +53,9 @@ export async function api<T>(
       status: res.status,
       errors: problem.errors,
       agents: problem.agents,
+      confirmToken: problem.confirmToken,
+      count: problem.count,
+      notices: problem.notices,
     },
   };
 }

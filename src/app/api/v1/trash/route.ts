@@ -1,0 +1,14 @@
+import { container } from '@/app/_server/container';
+import { requireOwner } from '@/app/_server/guards';
+import { jsonResponse, withApi } from '@/lib/http';
+import { parseSearchParams } from '@/lib/validation';
+import { pageQuerySchema } from '@/modules/chat';
+
+// API-106 (US-012; RULE-008, RULE-064). Threads from slice 3; other item types join with their slices.
+export const dynamic = 'force-dynamic';
+
+export const GET = withApi('GET /api/v1/trash', async (request, ctx) => {
+  const user = await requireOwner(request);
+  const query = parseSearchParams(new URL(request.url), pageQuerySchema, ctx.locale);
+  return jsonResponse(await container().chat.listTrash(user.accountId, query));
+});
