@@ -140,7 +140,7 @@ run caught it. `jsonParam()` now passes values and refuses top-level arrays.
 | TD-001 | API-001 rate limit (60/min per IP) not enforced yet | Low (health returns no data) | **Done in slice 1**: Postgres token bucket (`src/lib/rate-limit.ts`) on health and every slice 1 endpoint |
 | TD-002 | CSP allows `'unsafe-inline'` scripts/styles; no Supabase/R2/Sentry origins yet | Medium | Nonce-based CSP via `src/proxy.ts`; add origins as integrations land (slices 3–5) |
 | TD-003 | System font stack; no self-hosted Arabic/Latin font | Low (visual) | **Done in slice 1**: IBM Plex Sans Arabic (SIL OFL 1.1, Arabic + Latin) self-hosted via `@fontsource/ibm-plex-sans-arabic` |
-| TD-004 | E2E tests run locally but not in `ci.yml` | Medium | **Done in slice 1 (proposed in the PR)**: `e2e` job in `ci.yml` installs Chromium and runs the suite against the local fake stack; full suite in phase 08 |
+| TD-004 | E2E tests run locally but not in `ci.yml` | Medium | **Done in slice 1, accepted by the owner (2026-11-22)**: `e2e` job in `ci.yml` installs Chromium and runs the suite against the local fake stack; full suite in phase 08 |
 | TD-005 | Dev-only advisory GHSA-g3hv-75wg-m249 (minimatch, moderate) via typescript-eslint 8.72.1 | Low (dev tooling, lint globs only) | Upgrade to typescript-eslint ≥ 8.73.0 once it is two weeks old (after 2026-11-30) |
 | TD-006 | npm 10 crashes (`edgesOut`) building a fresh tree for the vitest 5 peer set; the lockfile was generated with npm 11.6.2 and `--before=2026-11-07`. `npm ci` (npm 10, as in CI) works | Low | Use `npm install --before=<date>` (npm 11) when changing dependencies; documented in README |
 | TD-007 | Problem `type` base URI is `https://msq.example/problems/` (contract example) | Low | Confirm the domain in phase 09 |
@@ -152,12 +152,14 @@ run caught it. `jsonParam()` now passes values and refuses top-level arrays.
 
 > **Owner decision (2026-11-21):** technical debt TD-001 to TD-008 is accepted for now. Each item must be fixed in the slice named in its plan, or before phase 08 at the latest.
 
+> **Owner decision (2026-11-22):** design-document deviations (DEV-xx) from all slices are collected into **one change request at the end of phase 05**, not one per slice.
+
 ## 5a. Open questions for the owner
 
 | # | Question | Proposed answer |
 |---|---|---|
-| OQ-1 | Please confirm the provider data-use policy links and no-training notes shown in AI settings (`src/modules/privacy/providers.ts`, `messages/*.json` `aiSettings.noTraining_*`) | Links: Anthropic commercial terms, OpenAI enterprise privacy, Gemini API terms, OpenRouter provider-logging guide, Groq privacy policy |
-| OQ-2 | Minimum owner password length in `npm run owner:create` | 12 characters (Supabase Auth's own password rules also apply) |
+| OQ-1 | Please confirm the provider data-use policy links and no-training notes shown in AI settings (`src/modules/privacy/providers.ts`, `messages/*.json` `aiSettings.noTraining_*`) | ✅ Owner (2026-11-22): check them in the app during phase 08 testing |
+| OQ-2 | Minimum owner password length in `npm run owner:create` | ✅ Owner (2026-11-22): **8 characters** (2-step verification is always required; Supabase Auth's own password rules also apply) |
 | OQ-3 | Supabase project settings for staging/production (phase 09): TOTP MFA enabled, e-mail sign-ups disabled | As in ADR-004 and `supabase/config.toml` |
 
 ## 6. Dependency policy

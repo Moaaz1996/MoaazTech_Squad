@@ -46,8 +46,8 @@ async function main(): Promise<void> {
     throw new Error('That does not look like an e-mail address.');
   const language = (await ask('Interface language (ar/en) [ar]: ')) || 'ar';
   if (language !== 'ar' && language !== 'en') throw new Error('Choose ar or en.');
-  const password = await ask('Password (12+ characters): ', true);
-  if (password.length < 12) throw new Error('Use at least 12 characters.');
+  const password = await ask('Password (8+ characters): ', true);
+  if (password.length < 8) throw new Error('Use at least 8 characters.');
   if ((await ask('Repeat password: ', true)) !== password) throw new Error('Passwords do not match.');
 
   const sql = createSqlClient(url, 1);
