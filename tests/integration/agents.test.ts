@@ -37,6 +37,7 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   setContainerForTests(app.container);
+  await app.db.query(`delete from public.kb_item`);
   await app.db.query(`delete from public.agent where not is_builtin`);
   await app.db.query(`update public.agent set enabled = true, model_connection_id = null, model_id = null`);
   await app.db.query(`delete from public.scheduled_task`);
@@ -514,6 +515,151 @@ describe('US-009 edit and disable agents (API-029, API-030)', () => {
     await app.db.query(`delete from public.message`);
     await app.db.query(`delete from public.thread`);
     await app.db.query(`delete from public.kb_item`);
+  });
+});
+
+describe('API-030 OQ-5 private KB items when deleting a custom agent', () => {
+  async function addKb(body: string, agentIds: string[]): Promise<string> {
+    return app.db.transaction(async (tx) => {
+      const [item] = await tx.query<{ id: string }>(
+        `insert into public.kb_item (account_id, body, scope, source_type, content_hash)
+         values ($1, $2, 'agents', 'manual', $2) returning id`,
+        [app.owner.accountId, body],
+      );
+      for (const agentId of agentIds) {
+        await tx.query(
+          `insert into public.kb_item_agent (account_id, kb_item_id, agent_id) values ($1, $2, $3)`,
+          [app.owner.accountId, item!.id, agentId],
+        );
+      }
+      return item!.id;
+    });
+  }
+  const linksOf = async (itemId: string) =>
+    (
+      await app.db.query<{ agent_id: string }>(
+        `select agent_id from public.kb_item_agent where kb_item_id = $1 order by agent_id`,
+        [itemId],
+      )
+    ).map((r) => r.agent_id);
+  const trashedAt = async (itemId: string) =>
+    (
+      await app.db.query<{ trashed_at: Date | null }>(`select trashed_at from public.kb_item where id = $1`, [
+        itemId,
+      ])
+    )[0]!.trashed_at;
+  const activity = async () =>
+    app.db.query<{ metadata: Record<string, unknown> }>(
+      `select metadata from public.activity_log where account_id = $1 and event = 'agent_deleted' order by created_at`,
+      [app.owner.accountId],
+    );
+  const del = (id: string, body?: unknown) =>
+    call(deleteAgent, apiRequest('DELETE', `/agents/${id}`, { cookie, body }), { agentId: id });
+
+  beforeEach(async () => {
+    await app.db.query(`delete from public.kb_item`);
+    await app.db.query(`delete from public.activity_log where event = 'agent_deleted'`);
+  });
+
+  it('counts only live items no other agent can see', async () => {
+    const agent = (await (await create(newAgent())).json()) as Agent;
+    const ux = await bySlug('ux');
+    await addKb('mine 1', [agent.id]);
+    await addKb('mine 2', [agent.id]);
+    await addKb('shared with UX', [agent.id, ux.id]);
+    const trashed = await addKb('already trashed', [agent.id]);
+    await app.db.query(`update public.kb_item set trashed_at = now() where id = $1`, [trashed]);
+    expect(await app.container.agents.privateKbItemCount(app.owner.accountId, agent.id)).toBe(2);
+  });
+
+  it('OQ-5 "trash" (the default) moves private items to the Trash and logs the count and choice', async () => {
+    const agent = (await (await create(newAgent())).json()) as Agent;
+    const item = await addKb('Campaign rules', [agent.id]);
+    expect((await del(agent.id, { kbItems: 'trash' })).status).toBe(204);
+    expect(await trashedAt(item)).not.toBeNull();
+    expect((await activity()).map((a) => a.metadata)).toEqual([{ kbItems: 1, choice: 'trash' }]);
+  });
+
+  it('OQ-5 "transfer" makes private items private to another agent, even a disabled one; nothing goes to the Trash', async () => {
+    const agent = (await (await create(newAgent())).json()) as Agent;
+    const ux = await bySlug('ux');
+    await patch(ux.id, { enabled: false });
+    const item = await addKb('Campaign rules', [agent.id]);
+    const res = await del(agent.id, { kbItems: { transferTo: ux.id } });
+    expect(res.status).toBe(204);
+    expect(await linksOf(item)).toEqual([ux.id]);
+    expect(await trashedAt(item)).toBeNull();
+    const [row] = await app.db.query<{ scope: string }>(`select scope from public.kb_item where id = $1`, [
+      item,
+    ]);
+    expect(row!.scope).toBe('agents'); // still private, not shared
+    expect((await activity()).map((a) => a.metadata)).toEqual([{ kbItems: 1, choice: 'transfer' }]);
+    // Transfer to another custom agent works too.
+    const a2 = (await (await create(newAgent())).json()) as Agent;
+    const b2 = (await (
+      await create(newAgent({ nameEn: 'Sales', nameAr: 'المبيعات', aliases: ['Sales'] }))
+    ).json()) as Agent;
+    const item2 = await addKb('Pipeline', [a2.id]);
+    expect((await del(a2.id, { kbItems: { transferTo: b2.id } })).status).toBe(204);
+    expect(await linksOf(item2)).toEqual([b2.id]);
+  });
+
+  it('OQ-5 an invalid transfer target is 422 KB_TRANSFER_TARGET_INVALID and nothing changes', async () => {
+    const agent = (await (await create(newAgent())).json()) as Agent;
+    const item = await addKb('Campaign rules', [agent.id]);
+    const otherAccount = (
+      await app.db.query<{ id: string }>(`insert into public.account (name) values ('Other') returning id`)
+    )[0]!.id;
+    const foreign = (
+      await new (await import('@/modules/agents')).AgentService({ db: app.db, clock: app.clock }).list(
+        otherAccount,
+      )
+    )[0]!;
+    for (const target of [agent.id, randomUUID(), foreign.id]) {
+      const res = await del(agent.id, { kbItems: { transferTo: target } });
+      expect(res.status).toBe(422);
+      expect(await res.json()).toMatchObject({
+        code: 'KB_TRANSFER_TARGET_INVALID',
+        errors: [{ field: 'kbItems.transferTo', message: 'Not another agent of this account.' }],
+      });
+    }
+    // Malformed bodies are validation errors.
+    expect((await del(agent.id, { kbItems: { transferTo: 'nope' } })).status).toBe(400);
+    expect((await del(agent.id, { kbItems: 'share' })).status).toBe(400);
+    expect((await list()).some((a) => a.id === agent.id)).toBe(true);
+    expect(await linksOf(item)).toEqual([agent.id]);
+    expect(await trashedAt(item)).toBeNull();
+    expect(await activity()).toEqual([]);
+    await app.db.query(`delete from public.account where id = $1`, [otherAccount]);
+  });
+
+  it('OQ-5 an agent without private items is deleted without a choice; the log says 0', async () => {
+    const agent = (await (await create(newAgent())).json()) as Agent;
+    expect(await app.container.agents.privateKbItemCount(app.owner.accountId, agent.id)).toBe(0);
+    expect((await del(agent.id)).status).toBe(204);
+    expect((await activity()).map((a) => a.metadata)).toEqual([{ kbItems: 0, choice: 'trash' }]);
+  });
+
+  it('OQ-5 atomic: if any step fails, the agent and its items are unchanged', async () => {
+    const { AgentService } = await import('@/modules/agents');
+    const failing = new AgentService({
+      db: app.db,
+      clock: app.clock,
+      activity: async () => {
+        throw new Error('activity log unavailable');
+      },
+    });
+    const agent = (await (await create(newAgent())).json()) as Agent;
+    const ux = await bySlug('ux');
+    const item = await addKb('Campaign rules', [agent.id]);
+    for (const kbItems of ['trash', { transferTo: ux.id }] as const) {
+      await expect(failing.remove(app.owner.accountId, agent.id, { kbItems })).rejects.toThrow(
+        'activity log unavailable',
+      );
+      expect((await list()).some((a) => a.id === agent.id)).toBe(true);
+      expect(await linksOf(item)).toEqual([agent.id]);
+      expect(await trashedAt(item)).toBeNull();
+    }
   });
 });
 

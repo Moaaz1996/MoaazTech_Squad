@@ -54,7 +54,11 @@ export function buildContainer(parts: ContainerParts): Container {
     auth,
     notices,
     settings: new SettingsService({ db }),
-    agents: new AgentService({ db, clock }),
+    agents: new AgentService({
+      db,
+      clock,
+      activity: (tx, accountId, event, meta, metadata) => auth.activity(tx, accountId, event, meta, metadata),
+    }),
     ai: new AiConnectionService({
       db,
       clock,

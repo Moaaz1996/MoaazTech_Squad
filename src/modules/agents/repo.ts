@@ -32,6 +32,11 @@ export interface VersionRow {
 
 export type AliasKind = 'name_en' | 'name_ar' | 'alias';
 
+/** KB items that only agent $2 of account $1 can see (live items only). */
+const ONLY_THIS_AGENT = `k.account_id = $1 and k.scope = 'agents' and k.trashed_at is null
+       and exists (select 1 from public.kb_item_agent ka where ka.kb_item_id = k.id and ka.agent_id = $2)
+       and not exists (select 1 from public.kb_item_agent ka where ka.kb_item_id = k.id and ka.agent_id <> $2)`;
+
 const AGENT_COLUMNS = `a.id, a.account_id, a.slug, a.name_en, a.name_ar, a.role_en, a.role_ar, a.is_builtin,
   a.is_coordinator, a.enabled, a.disclaimer, a.model_connection_id, a.model_id, a.current_version, a.created_at,
   (select coalesce(array_agg(al.alias order by al.created_at, al.alias), '{}') from public.agent_alias al
@@ -271,11 +276,34 @@ export async function trashKbItemsOnlyForAgent(
 ): Promise<number> {
   const rows = await db.query<{ id: string }>(
     `update public.kb_item k set trashed_at = $3
-     where k.account_id = $1 and k.scope = 'agents' and k.trashed_at is null
-       and exists (select 1 from public.kb_item_agent ka where ka.kb_item_id = k.id and ka.agent_id = $2)
-       and not exists (select 1 from public.kb_item_agent ka where ka.kb_item_id = k.id and ka.agent_id <> $2)
+     where ${ONLY_THIS_AGENT}
      returning k.id`,
     [accountId, agentId, now],
+  );
+  return rows.length;
+}
+
+/** Live KB items only this agent can see (RULE-017). */
+export async function countPrivateKbItems(db: Db, accountId: string, agentId: string): Promise<number> {
+  const [row] = await db.query<{ n: number | string }>(
+    `select count(*)::int as n from public.kb_item k where ${ONLY_THIS_AGENT}`,
+    [accountId, agentId],
+  );
+  return Number(row?.n ?? 0);
+}
+
+/** Makes the live KB items only `agentId` can see private to `targetId` instead. Returns how many. */
+export async function transferPrivateKbItems(
+  db: Db,
+  accountId: string,
+  agentId: string,
+  targetId: string,
+): Promise<number> {
+  const rows = await db.query<{ id: string }>(
+    `insert into public.kb_item_agent (account_id, kb_item_id, agent_id)
+     select $1, k.id, $3 from public.kb_item k where ${ONLY_THIS_AGENT}
+     returning kb_item_id as id`,
+    [accountId, agentId, targetId],
   );
   return rows.length;
 }

@@ -16,6 +16,7 @@ import {
   MAX_ENABLED_AGENTS,
   MAX_INSTRUCTION_CHARS,
   type CreateAgentInput,
+  type DeleteAgentInput,
   type UpdateAgentInput,
 } from './schemas';
 
@@ -150,9 +151,20 @@ function limitReached(): AppError {
   });
 }
 
+/** Hashed IP and user agent of the request, as the auth module records them. */
+export type ActivityMeta = { ipHash: string; userAgent: string | null };
+
 export interface AgentDeps {
   db: Db;
   clock: Clock;
+  /** Activity-log writer (the auth module's), called inside the same transaction. */
+  activity?: (
+    db: Db,
+    accountId: string,
+    event: 'agent_deleted',
+    meta: ActivityMeta | null,
+    metadata: Record<string, string | number | boolean>,
+  ) => Promise<void>;
 }
 
 export class AgentService {
@@ -382,13 +394,24 @@ export class AgentService {
 
   // --- API-030 --------------------------------------------------------------------------------------------
 
+  /** Live KB items only this agent can see (asked about before deleting it, OQ-5). */
+  async privateKbItemCount(accountId: string, agentId: string): Promise<number> {
+    return repo.countPrivateKbItems(this.deps.db, accountId, agentId);
+  }
+
   /**
-   * Deletes a custom agent. Its scheduled tasks go with it; messages are kept; KB items only it could see go
-   * to the Trash (restorable for 30 days, RULE-064).
+   * Deletes a custom agent in one transaction (owner decision OQ-5). Its scheduled tasks go with it and its
+   * messages are kept. KB items only it can see go to the Trash (default; RULE-064, restorable for 30 days)
+   * or become private to another existing agent of the account. The outcome is written to the activity log.
    */
-  async remove(accountId: string, id: string): Promise<void> {
-    const { db } = this.deps;
-    await db.transaction(async (tx) => {
+  async remove(
+    accountId: string,
+    id: string,
+    options: { kbItems: DeleteAgentInput['kbItems'] } = { kbItems: 'trash' },
+    meta: ActivityMeta | null = null,
+  ): Promise<{ kbItems: number; choice: 'trash' | 'transfer' }> {
+    const { db, clock } = this.deps;
+    return db.transaction(async (tx) => {
       const current = await repo.findAgent(tx, accountId, id, { forUpdate: true });
       if (!current) throw new AppError('NOT_FOUND');
       if (current.is_builtin) {
@@ -396,9 +419,25 @@ export class AgentService {
           detail: 'Built-in agents can be disabled but not deleted.',
         });
       }
+      const choice = options.kbItems === 'trash' ? 'trash' : 'transfer';
+      let moved: number;
+      if (options.kbItems === 'trash') {
+        moved = await repo.trashKbItemsOnlyForAgent(tx, accountId, id, clock.now());
+      } else {
+        const targetId = options.kbItems.transferTo;
+        const target = targetId === id ? undefined : await repo.findAgent(tx, accountId, targetId);
+        if (!target) {
+          throw new AppError('KB_TRANSFER_TARGET_INVALID', {
+            detail: 'Choose another existing agent to receive the knowledge items.',
+            fieldErrors: [{ field: 'kbItems.transferTo', message: 'Not another agent of this account.' }],
+          });
+        }
+        moved = await repo.transferPrivateKbItems(tx, accountId, id, target.id);
+      }
       await repo.cancelTaskJobs(tx, accountId, id);
-      await repo.trashKbItemsOnlyForAgent(tx, accountId, id, this.deps.clock.now()); // OQ-5
-      await repo.deleteAgent(tx, accountId, id); // scheduled tasks cascade; messages keep their text
+      await repo.deleteAgent(tx, accountId, id); // scheduled tasks and the old KB links cascade
+      await this.deps.activity?.(tx, accountId, 'agent_deleted', meta, { kbItems: moved, choice });
+      return { kbItems: moved, choice };
     });
   }
 

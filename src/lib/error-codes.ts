@@ -35,6 +35,7 @@ export const ERROR_DEFINITIONS = {
   BUILTIN_AGENT_NOT_DELETABLE: { status: 422, rule: 'RULE-067' },
   COORDINATOR_CANNOT_BE_DISABLED: { status: 422, rule: 'RULE-067' },
   INSTRUCTIONS_TOO_LONG: { status: 422, rule: 'RULE-047' },
+  KB_TRANSFER_TARGET_INVALID: { status: 422, rule: 'RULE-017' },
   FILE_TOO_LARGE: { status: 422, rule: 'RULE-011' },
   TOO_MANY_FILES: { status: 422, rule: 'RULE-011' },
   FILE_TYPE_NOT_ALLOWED: { status: 422, rule: 'RULE-011' },

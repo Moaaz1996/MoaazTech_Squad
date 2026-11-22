@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import ar from '../../messages/ar.json' with { type: 'json' };
 import en from '../../messages/en.json' with { type: 'json' };
+import { upstreamOrigin } from './support/config';
 import { expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
 
 /**
@@ -161,8 +163,91 @@ test('US-009 API-030 a custom agent can be deleted after confirmation', async ()
   await card('marketing').getByRole('link', { name: /Edit/ }).click();
   await page.getByRole('button', { name: en.agents.delete }).click();
   await expect(page.getByText('Delete Marketing?')).toBeVisible();
+  // No private knowledge items: no question, just the confirmation.
+  await expect(page.getByTestId('delete-kb-choice')).toHaveCount(0);
   await page.getByRole('button', { name: en.agents.delete }).click();
   await expect(page).toHaveURL(/\/en\/agents$/);
   await expect(card('marketing')).toHaveCount(0);
   await expect(page.getByTestId('enabled-count')).toHaveText('8 of 20 agents enabled');
+});
+
+/** Creates an agent through API-027 from the signed-in page (the session cookie is Secure, so the browser sends it). */
+async function createAgentViaApi(nameEn: string, nameAr: string, alias: string): Promise<void> {
+  // Wait until the page's own requests are done: the fake stack serves one PGlite instance to every
+  // connection, and overlapping statements from two connections can be interleaved there.
+  await page.waitForLoadState('networkidle');
+  const status = await page.evaluate(
+    async (body) => {
+      const res = await fetch('/api/v1/agents', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-requested-with': 'msq',
+          'idempotency-key': crypto.randomUUID(),
+        },
+        body: JSON.stringify(body),
+      });
+      return `${res.status} ${await res.text()}`;
+    },
+    { nameEn, nameAr, aliases: [alias], roleEn: 'Research', roleAr: 'بحث', instructions: 'Research things.' },
+  );
+  expect(status).toMatch(/^201 /);
+}
+
+async function kbSummary(slug: string): Promise<{ items: number; trashed: number }> {
+  const res = await page.request.get(`${upstreamOrigin}/__test/kb-summary?slug=${slug}`);
+  return (await res.json()) as { items: number; trashed: number };
+}
+
+test('US-009 OQ-5 deleting an agent with private knowledge: transfer to UX, or Trash by default', async () => {
+  await createAgentViaApi('Research', 'البحث', 'Research');
+  for (let i = 0; i < 2; i++) {
+    expect((await page.request.post(`${upstreamOrigin}/__test/kb-item?slug=research`)).status()).toBe(201);
+  }
+  const uxBefore = (await kbSummary('ux')).items;
+  await open('/en/agents');
+  await card('research').getByRole('link', { name: /Edit/ }).click();
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('button', { name: en.agents.delete }).click();
+  const choice = page.getByTestId('delete-kb-choice');
+  await expect(choice).toContainText('Knowledge items only Research can see: 2');
+  await expect(choice.getByRole('radio', { name: en.agents.deleteKbTrash })).toBeChecked();
+  await expectNoSeriousA11yViolations(page);
+  await choice.getByRole('radio', { name: en.agents.deleteKbTransfer }).check();
+  await page.locator('#transfer-target').selectOption({ label: 'UX' });
+  await page.getByRole('button', { name: en.agents.delete }).click();
+  await expect(page).toHaveURL(/\/en\/agents$/);
+  await expect(card('research')).toHaveCount(0);
+  expect((await kbSummary('ux')).items).toBe(uxBefore + 2);
+
+  // Default choice: Trash.
+  await createAgentViaApi('Research Two', 'البحث الثاني', 'Research2');
+  await page.request.post(`${upstreamOrigin}/__test/kb-item?slug=research-two`);
+  const trashedBefore = (await kbSummary('ux')).trashed;
+  await open('/en/agents');
+  await card('research-two').getByRole('link', { name: /Edit/ }).click();
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('button', { name: en.agents.delete }).click();
+  await expect(page.getByTestId('delete-kb-choice')).toContainText(': 1');
+  await page.getByRole('button', { name: en.agents.delete }).click();
+  await expect(page).toHaveURL(/\/en\/agents$/);
+  expect((await kbSummary('ux')).trashed).toBe(trashedBefore + 1);
+
+  // The same dialog in Arabic (right-to-left).
+  await createAgentViaApi('Research Three', 'البحث الثالث', 'Research3');
+  await page.request.post(`${upstreamOrigin}/__test/kb-item?slug=research-three`);
+  await open('/ar/agents');
+  await card('research-three').getByRole('link').click();
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await page.getByRole('button', { name: ar.agents.delete }).click();
+  const arChoice = page.getByTestId('delete-kb-choice');
+  await expect(arChoice).toContainText('عناصر المعرفة التي يراها البحث الثالث وحده: 1');
+  await expect(arChoice.getByRole('radio', { name: ar.agents.deleteKbTrash })).toBeChecked();
+  await arChoice.getByRole('radio', { name: ar.agents.deleteKbTransfer }).check();
+  await expect(page.locator('#transfer-target')).toContainText('تجربة المستخدم');
+  await expectNoSeriousA11yViolations(page);
+  await arChoice.getByRole('radio', { name: ar.agents.deleteKbTrash }).check();
+  await page.getByRole('button', { name: ar.agents.delete }).click();
+  await expect(page).toHaveURL(/\/ar\/agents$/);
 });

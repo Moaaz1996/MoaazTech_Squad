@@ -25,10 +25,11 @@ export default async function AgentPage({
   const t = await getTranslations('agents');
   const c = container();
   const agent = await agentOr404(user.accountId, agentId);
-  const [agents, connections, instructions] = await Promise.all([
+  const [agents, connections, instructions, privateKbItems] = await Promise.all([
     c.agents.list(user.accountId),
     chatConnections(user.accountId),
     c.agents.currentInstructions(user.accountId, agent.id),
+    agent.isBuiltin ? 0 : c.agents.privateKbItemCount(user.accountId, agent.id),
   ]);
   const name = locale === 'ar' ? agent.nameAr : agent.nameEn;
   const created = (await searchParams).created === '1';
@@ -77,7 +78,16 @@ export default async function AgentPage({
         />
       </div>
 
-      {agent.isBuiltin ? null : <AgentDelete agentId={agent.id} name={name} />}
+      {agent.isBuiltin ? null : (
+        <AgentDelete
+          agentId={agent.id}
+          name={name}
+          privateKbItems={privateKbItems}
+          targets={agents
+            .filter((a) => a.id !== agent.id)
+            .map((a) => ({ id: a.id, name: locale === 'ar' ? a.nameAr : a.nameEn, enabled: a.enabled }))}
+        />
+      )}
     </>
   );
 }

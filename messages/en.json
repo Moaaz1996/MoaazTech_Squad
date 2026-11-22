@@ -48,6 +48,7 @@
     "BUILTIN_AGENT_NOT_DELETABLE": "Built-in agents can be disabled but not deleted.",
     "COORDINATOR_CANNOT_BE_DISABLED": "The Coordinator is always enabled.",
     "INSTRUCTIONS_TOO_LONG": "Instructions can be up to 8,000 characters.",
+    "KB_TRANSFER_TARGET_INVALID": "Choose another existing agent to receive the knowledge items.",
     "FILE_TOO_LARGE": "The file is too large.",
     "TOO_MANY_FILES": "You can attach up to 10 files to one message.",
     "FILE_TYPE_NOT_ALLOWED": "This file type is not supported.",
@@ -285,12 +286,17 @@
     "back": "Back to agent",
     "backToList": "All agents",
     "delete": "Delete agent",
-    "deleteConfirm": "Delete {name}? Its scheduled tasks are deleted. Past answers are kept, and knowledge items only it could see go to the Trash, where they can be restored for 30 days.",
+    "deleteConfirm": "Delete {name}? Its scheduled tasks are deleted and past answers are kept.",
     "deleted": "Agent deleted.",
     "notFound": "This agent does not exist.",
     "lightModelTitle": "Light model for simple jobs",
     "lightModelIntro": "Used for daily-report summaries, reminder parsing, duplicate checks and thread titles. Choose a cheaper model to save cost.",
     "lightModelSave": "Save light model",
-    "lightModelNone": "Not set (use the default model)"
+    "lightModelNone": "Not set (use the default model)",
+    "deleteKbLegend": "Knowledge items only {name} can see: {count}. What should happen to them?",
+    "deleteKbTrash": "Move them to the Trash (kept 30 days, can be restored)",
+    "deleteKbTransfer": "Give them to another agent (they stay private to that agent)",
+    "deleteKbTarget": "Agent to receive them",
+    "deleteKbDisabled": "disabled"
   }
 }

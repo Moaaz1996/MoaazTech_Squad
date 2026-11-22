@@ -66,3 +66,12 @@ export const listVersionsQuerySchema = z.object({
 });
 
 export const agentIdSchema = z.uuid();
+
+/**
+ * API-030 request body (owner decision OQ-5): what happens to KB items only the deleted agent can see.
+ * "trash" (default) moves them to the Trash; { transferTo } makes them private to another agent.
+ */
+export const deleteAgentSchema = z.strictObject({
+  kbItems: z.union([z.literal('trash'), z.strictObject({ transferTo: z.uuid() })]).default('trash'),
+});
+export type DeleteAgentInput = z.infer<typeof deleteAgentSchema>;
