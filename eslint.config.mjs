@@ -162,6 +162,24 @@ export default tseslint.config(
     },
   },
   {
+    // TD-012, data-model.md §7 / ADR-014: only the `ai` and `channels` modules may reveal secrets.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/modules/ai/**', 'src/channels/**', 'src/lib/crypto/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/lib/crypto/secrets', '**/lib/crypto/secrets', './secrets', '../crypto/secrets'],
+              message: 'Only the ai and channels modules may use the secret store (ADR-014).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['scripts/**/*.mjs'],
     rules: { 'no-console': 'off' },
   },
