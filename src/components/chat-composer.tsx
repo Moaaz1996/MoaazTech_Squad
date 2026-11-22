@@ -6,19 +6,35 @@ import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Locale } from '@/lib/i18n/config';
 
 import { MAX_MESSAGE_CHARS, mentionAtCaret, mentionOptions, type ChatAgent } from './chat-types';
+import { FileStatus } from './file-status';
+import { ACCEPT, MAX_FILES, precheck, uploadFile, type DocumentView } from './file-upload';
+import { useUploadNotice, type UploadNoticeInfo } from './upload-notice';
+
+interface Attachment {
+  key: string;
+  name: string;
+  status: DocumentView['status'] | 'uploading';
+  documentId: string | null;
+  rejectionReason: string | null;
+  noTextReason: string | null;
+  duplicate: boolean;
+}
 
 /**
- * Message box with @mention autocomplete (US-014), the Discuss switch (US-017) and the RULE-009 length hint.
- * Arrow keys move through suggestions, Enter or Tab inserts, Escape closes; Ctrl+Enter sends.
+ * Message box with @mention autocomplete (US-014), the Discuss switch (US-017), the RULE-009 length hint and
+ * file attachments (US-019, RULE-011: 25 MB per file, 10 files). Arrow keys move through suggestions, Enter or
+ * Tab inserts, Escape closes; Ctrl+Enter sends.
  */
 export function ChatComposer({
   agents,
   busy,
   onSend,
+  uploadNotice,
 }: {
   agents: ChatAgent[];
   busy: boolean;
-  onSend: (content: string, discuss: boolean) => Promise<boolean>;
+  onSend: (content: string, discuss: boolean, documentIds: string[]) => Promise<boolean>;
+  uploadNotice: UploadNoticeInfo | null;
 }) {
   const t = useTranslations('chat');
   const locale = useLocale() as Locale;
@@ -29,6 +45,61 @@ export function ChatComposer({
   const [discuss, setDiscuss] = useState(false);
   const [active, setActive] = useState(0);
   const [closed, setClosed] = useState(false);
+  const [files, setFiles] = useState<Attachment[]>([]);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const notice = useUploadNotice(uploadNotice);
+  const tf = useTranslations('files');
+  const uploading = files.some((f) => f.status === 'uploading');
+
+  function patch(key: string, values: Partial<Attachment>) {
+    setFiles((list) => list.map((f) => (f.key === key ? { ...f, ...values } : f)));
+  }
+
+  async function attach(list: FileList | null) {
+    setFileError(null);
+    const picked = [...(list ?? [])];
+    if (picked.length === 0) return;
+    if (files.length + picked.length > MAX_FILES) {
+      setFileError(tf('tooManyFiles')); // RULE-011, EC-020
+      return;
+    }
+    if (!(await notice.ensure())) return; // RULE-012
+    const added = picked.map((file) => {
+      const problem = precheck(file);
+      return {
+        file,
+        item: {
+          key: crypto.randomUUID(),
+          name: file.name,
+          status: problem ? ('rejected' as const) : ('uploading' as const),
+          documentId: null,
+          rejectionReason: problem,
+          noTextReason: null,
+          duplicate: false,
+        },
+      };
+    });
+    setFiles((current) => [...current, ...added.map((a) => a.item)]);
+    await Promise.all(
+      added
+        .filter((a) => a.item.status === 'uploading')
+        .map(async ({ file, item }) => {
+          const result = await uploadFile(locale, file, 'context');
+          if (result.ok) {
+            patch(item.key, {
+              status: result.document.status,
+              documentId: result.document.id,
+              rejectionReason: result.document.rejectionReason,
+              noTextReason: result.document.noTextReason,
+              duplicate: result.duplicate,
+            });
+          } else {
+            patch(item.key, { status: 'rejected', rejectionReason: result.code });
+          }
+        }),
+    );
+  }
 
   const mention = closed ? null : mentionAtCaret(text, caret);
   const options = useMemo(
@@ -54,10 +125,14 @@ export function ChatComposer({
   }
 
   async function submit() {
-    if (busy) return;
-    if (await onSend(text, discuss)) {
+    if (busy || uploading) return;
+    const documentIds = files.flatMap((f) =>
+      f.documentId && f.status !== 'rejected' && f.status !== 'failed' ? [f.documentId] : [],
+    );
+    if (await onSend(text, discuss, documentIds)) {
       setText('');
       setCaret(0);
+      setFiles([]);
     }
   }
 
@@ -157,6 +232,33 @@ export function ChatComposer({
       <p id={`${ids}-hint`} className="mt-1 text-xs text-slate-600">
         {t('composerHint')}
       </p>
+      {files.length > 0 ? (
+        <ul aria-label={tf('attachmentsLabel')} className="mt-2 space-y-1" data-testid="attachments">
+          {files.map((f) => (
+            <li key={f.key} className="flex flex-wrap items-center gap-2 text-sm">
+              <bdi className="min-w-0 break-all font-medium">{f.name}</bdi>
+              <FileStatus
+                status={f.status}
+                rejectionReason={f.rejectionReason}
+                noTextReason={f.noTextReason}
+              />
+              {f.duplicate ? <span className="text-xs text-slate-600">{tf('duplicate')}</span> : null}
+              <button
+                type="button"
+                onClick={() => setFiles((list) => list.filter((x) => x.key !== f.key))}
+                className="text-xs text-brand-700 underline"
+              >
+                {tf('remove', { name: f.name })}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {fileError ? (
+        <p role="alert" className="mt-1 text-sm text-red-800">
+          {fileError}
+        </p>
+      ) : null}
       <p
         id={`${ids}-count`}
         className={`mt-1 text-xs ${tooLong ? 'font-semibold text-red-800' : 'text-slate-600'}`}
@@ -184,14 +286,37 @@ export function ChatComposer({
             </span>
           </span>
         </div>
-        <button
-          type="submit"
-          disabled={busy}
-          className="rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60"
-        >
-          {busy ? t('sending') : t('send')}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={fileInput}
+            id={`${ids}-files`}
+            type="file"
+            multiple
+            accept={ACCEPT}
+            className="sr-only"
+            data-testid="attach-input"
+            onChange={(e) => {
+              void attach(e.target.files);
+              e.target.value = '';
+            }}
+          />
+          <label
+            htmlFor={`${ids}-files`}
+            title={tf('attachHint')}
+            className="cursor-pointer rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50 focus-within:outline"
+          >
+            {tf('attach')}
+          </label>
+          <button
+            type="submit"
+            disabled={busy || uploading}
+            className="rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60"
+          >
+            {busy ? t('sending') : t('send')}
+          </button>
+        </div>
       </div>
+      {notice.dialog}
     </form>
   );
 }

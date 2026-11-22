@@ -1,0 +1,115 @@
+'use client';
+
+import type { Locale } from '@/lib/i18n/config';
+
+import { api, type Problem } from './api-client';
+
+/**
+ * Browser side of document uploads (US-019, ADR-006): type, size and count checks (RULE-011), SHA-256 so
+ * identical files are reused without uploading again (EC-023), PUT straight to storage with the signed URL,
+ * then the server checks and extracts the text.
+ */
+export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+export const MAX_FILES = 10;
+export const ACCEPT = '.pdf,.docx,.xlsx,.pptx,.txt,.md,.csv,.png,.jpg,.jpeg';
+
+const MIME_BY_EXT: Record<string, string> = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  txt: 'text/plain',
+  md: 'text/markdown',
+  csv: 'text/csv',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+};
+
+export interface DocumentView {
+  id: string;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  status: 'awaiting_upload' | 'processing' | 'ready' | 'no_text' | 'rejected' | 'failed';
+  rejectionReason: string | null;
+  noTextReason: string | null;
+  pageCount: number | null;
+  createdAt: string;
+}
+
+export type UploadResult =
+  { ok: true; document: DocumentView; duplicate: boolean } | { ok: false; code: string; title: string };
+
+export function mimeFor(name: string): string | null {
+  const ext = /\.([^.]+)$/u.exec(name)?.[1]?.toLowerCase();
+  return ext ? (MIME_BY_EXT[ext] ?? null) : null;
+}
+
+/** Client-side RULE-011 check (the server checks again). */
+export function precheck(file: File): 'FILE_TYPE_NOT_ALLOWED' | 'FILE_TOO_LARGE' | null {
+  if (!mimeFor(file.name)) return 'FILE_TYPE_NOT_ALLOWED';
+  if (file.size > MAX_FILE_BYTES) return 'FILE_TOO_LARGE';
+  return null;
+}
+
+async function sha256Hex(file: File): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Waits until the server has checked the file (ready, no_text, rejected or failed). */
+export async function waitForDocument(
+  locale: Locale,
+  id: string,
+  timeoutMs = 90_000,
+): Promise<DocumentView | null> {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    const res = await api<DocumentView>(locale, `/documents/${id}`);
+    if (!res.ok) return null;
+    if (res.data.status !== 'processing' && res.data.status !== 'awaiting_upload') return res.data;
+    await wait(800);
+  }
+  return null;
+}
+
+export async function uploadFile(
+  locale: Locale,
+  file: File,
+  purpose: 'context' | 'knowledge',
+): Promise<UploadResult> {
+  const mimeType = mimeFor(file.name);
+  if (!mimeType) return { ok: false, code: 'FILE_TYPE_NOT_ALLOWED', title: '' };
+  const start = await api<{
+    document: DocumentView;
+    duplicate: boolean;
+    upload: { uploadUrl: string; headers: Record<string, string> } | null;
+  }>(locale, '/documents/upload-url', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
+    body: { filename: file.name, mimeType, sizeBytes: file.size, sha256: await sha256Hex(file), purpose },
+  });
+  if (!start.ok) return fail(start.problem);
+  if (!start.data.upload) return { ok: true, document: start.data.document, duplicate: true };
+  const put = await fetch(start.data.upload.uploadUrl, {
+    method: 'PUT',
+    headers: start.data.upload.headers,
+    body: file,
+  }).catch(() => null);
+  if (!put?.ok) return { ok: false, code: 'SERVICE_UNAVAILABLE', title: '' };
+  const done = await api<DocumentView>(locale, `/documents/${start.data.document.id}/complete`, {
+    method: 'POST',
+  });
+  if (!done.ok) return fail(done.problem);
+  const checked = await waitForDocument(locale, done.data.id);
+  return checked
+    ? { ok: true, document: checked, duplicate: false }
+    : { ok: true, document: done.data, duplicate: false };
+}
+
+function fail(problem: Problem): UploadResult {
+  return { ok: false, code: problem.code, title: problem.title };
+}

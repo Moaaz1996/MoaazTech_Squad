@@ -8,7 +8,8 @@
  *     at /__test/totp so tests can sign in after the enrolment test;
  *   - Knowledge Base fixtures until the KB slice exists: POST /__test/kb-item?slug=<agent> adds an item only
  *     that agent can see; GET /__test/kb-summary?slug=<agent> counts its items and the trashed ones;
- *   - GET /__test/broadcasts?topic=thread:<id> counts the Realtime Broadcast messages the app published.
+ *   - GET /__test/broadcasts?topic=thread:<id> counts the Realtime Broadcast messages the app published;
+ *   - object storage (R2 S3 API) under /r2/… for presigned browser uploads, and Tavily / Brave search.
  * Run with: node --import tsx tests/e2e/support/fake-stack.ts
  */
 import { randomUUID } from 'node:crypto';
@@ -137,6 +138,41 @@ async function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL) {
   return send(res, 404, {});
 }
 
+/** Fake R2 (S3 API) for browser uploads with presigned URLs: PUT, GET, DELETE and CORS, bytes kept as-is. */
+const objects = new Map<string, Buffer>();
+
+async function handleStorage(req: IncomingMessage, res: ServerResponse, url: URL) {
+  const cors = {
+    'access-control-allow-origin': req.headers.origin ?? '*',
+    'access-control-allow-methods': 'PUT, GET, DELETE',
+    'access-control-allow-headers': 'content-type',
+  };
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, cors);
+    return res.end();
+  }
+  const key = url.pathname;
+  if (req.method === 'PUT') {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    objects.set(key, Buffer.concat(chunks));
+    res.writeHead(200, cors);
+    return res.end();
+  }
+  if (req.method === 'DELETE') {
+    objects.delete(key);
+    res.writeHead(204, cors);
+    return res.end();
+  }
+  const body = objects.get(key);
+  if (!body) {
+    res.writeHead(404, cors);
+    return res.end();
+  }
+  res.writeHead(200, { ...cors, 'content-type': 'application/octet-stream' });
+  return res.end(body);
+}
+
 async function main() {
   const db = await startDatabase();
 
@@ -180,6 +216,7 @@ async function main() {
         return send(res, 200, r.rows[0] ?? { items: 0, trashed: 0 });
       }
       if (url.pathname.startsWith('/auth/v1/')) return await handleAuth(req, res, url);
+      if (url.pathname.startsWith('/r2/')) return await handleStorage(req, res, url);
       if (url.pathname === '/openrouter/auth') {
         // Simulates the owner approving on OpenRouter: back to the callback with a code.
         const callback = new URL(url.searchParams.get('callback_url') ?? '');

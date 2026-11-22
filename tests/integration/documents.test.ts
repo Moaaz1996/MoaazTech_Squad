@@ -320,9 +320,10 @@ describe('US-019 upload documents (API-046, API-047, API-048)', () => {
     };
     expect(body).toMatchObject({ duplicate: true, upload: null });
     expect(body.document.id).toBe(first.id);
-    const [stored] = await app.db.query<{ purpose: string }>(`select purpose from public.document where id = $1`, [
-      first.id,
-    ]);
+    const [stored] = await app.db.query<{ purpose: string }>(
+      `select purpose from public.document where id = $1`,
+      [first.id],
+    );
     expect(stored!.purpose).toBe('knowledge');
     expect(app.store.objects.size).toBe(objects);
     expect(app.store.presigned.length).toBe(presigned);

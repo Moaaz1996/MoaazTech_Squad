@@ -45,6 +45,16 @@ export default async function AppLayout({
                 </Link>
               </li>
               <li>
+                <Link href="/kb" className="hover:underline">
+                  {t('nav.knowledge')}
+                </Link>
+              </li>
+              <li>
+                <Link href="/documents" className="hover:underline">
+                  {t('nav.documents')}
+                </Link>
+              </li>
+              <li>
                 <Link href="/agents" className="hover:underline">
                   {t('nav.agents')}
                 </Link>

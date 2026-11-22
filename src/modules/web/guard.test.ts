@@ -26,11 +26,15 @@ describe('RULE-013 web query guard (FR-018, ADR-009)', () => {
 
   it('US-020 TC-067 removes identifiers taken from private text, keeps those the owner typed', () => {
     const privateTexts = ['Confidential contract MARKER-93f1c2 between Acme and Beta.'];
-    expect(guardQuery({ privateTexts, ownerText: 'clause risk', query: 'MARKER-93f1c2 outsourcing' })).toEqual({
+    expect(
+      guardQuery({ privateTexts, ownerText: 'clause risk', query: 'MARKER-93f1c2 outsourcing' }),
+    ).toEqual({
       ok: true,
       query: 'outsourcing',
     });
-    expect(guardQuery({ privateTexts, ownerText: 'about MARKER-93f1c2', query: 'MARKER-93f1c2' }).ok).toBe(true);
+    expect(guardQuery({ privateTexts, ownerText: 'about MARKER-93f1c2', query: 'MARKER-93f1c2' }).ok).toBe(
+      true,
+    );
     expect(guardQuery({ privateTexts, ownerText: '', query: 'MARKER-93f1c2' })).toEqual({
       ok: false,
       reason: 'PRIVATE_TEXT',
@@ -42,7 +46,9 @@ describe('RULE-013 web query guard (FR-018, ADR-009)', () => {
     expect(
       guardQuery({ privateTexts, ownerText: 'is this fair?', query: 'supplier shall indemnify the client' }),
     ).toEqual({ ok: false, reason: 'PRIVATE_TEXT' });
-    expect(guardQuery({ privateTexts, ownerText: '', query: 'indemnity clause market practice' }).ok).toBe(true);
+    expect(guardQuery({ privateTexts, ownerText: '', query: 'indemnity clause market practice' }).ok).toBe(
+      true,
+    );
   });
 });
 

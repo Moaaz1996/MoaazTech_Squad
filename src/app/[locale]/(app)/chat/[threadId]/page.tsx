@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
+import { uploadNoticeFor } from '@/app/_server/knowledge-page';
 import { currentUser } from '@/app/_server/session';
 import { ThreadViewScreen } from '@/components/thread-view';
 import { isAppError } from '@/lib/errors';
@@ -24,17 +25,19 @@ export default async function ThreadPage({
     c.chat.getThread(user.accountId, threadId, locale as Locale),
     c.chat.listMessages(user.accountId, threadId, { limit: 100 }, locale as Locale),
     c.agents.list(user.accountId),
+    uploadNoticeFor(user.accountId),
   ]).catch((error: unknown) => {
     if (isAppError(error) && error.code === 'NOT_FOUND') notFound();
     throw error;
   });
-  const [thread, messages, agents] = data;
+  const [thread, messages, agents, uploadNotice] = data;
   if (thread.status === 'trashed') notFound();
   return (
     <ThreadViewScreen
       key={thread.id}
       initialThread={thread}
       initialMessages={messages}
+      uploadNotice={uploadNotice}
       agents={agents.map((a) => ({
         id: a.id,
         nameEn: a.nameEn,

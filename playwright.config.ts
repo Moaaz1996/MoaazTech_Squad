@@ -24,6 +24,12 @@ const appEnv = {
   APP_KEK: randomBytes(32).toString('base64'),
   IP_HASH_SALT: randomBytes(16).toString('hex'),
   E2E_FAKES: '1',
+  // Fake object storage and web search (served by the fake stack); throwaway values.
+  R2_ACCOUNT_ID: 'e2e',
+  R2_ACCESS_KEY_ID: `e2e-${randomBytes(4).toString('hex')}`,
+  R2_SECRET_ACCESS_KEY: randomBytes(16).toString('hex'),
+  R2_BUCKET: 'msq-e2e',
+  TAVILY_API_KEY: `e2e-fake-${randomBytes(4).toString('hex')}`,
   E2E_FAKE_UPSTREAM_ORIGIN: upstreamOrigin,
   LOG_LEVEL: 'warn',
 };

@@ -41,7 +41,9 @@ export function pdf(text: string | null, options: { encrypt?: boolean } = {}): U
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export function docx(paragraphs: string[]): Uint8Array {
-  const body = paragraphs.map((p) => `<w:p><w:r><w:t xml:space="preserve">${xml(p)}</w:t></w:r></w:p>`).join('');
+  const body = paragraphs
+    .map((p) => `<w:p><w:r><w:t xml:space="preserve">${xml(p)}</w:t></w:r></w:p>`)
+    .join('');
   return zipSync({
     '[Content_Types].xml': strToU8('<Types/>'),
     'word/document.xml': strToU8(
@@ -68,7 +70,8 @@ export function xlsx(rows: (string | number)[][]): Uint8Array {
         .map((v, c) => {
           const ref = `${String.fromCharCode(65 + c)}${r + 1}`;
           if (typeof v === 'number') return `<c r="${ref}"><v>${v}</v></c>`;
-          if (v.startsWith('inline:')) return `<c r="${ref}" t="inlineStr"><is><t>${xml(v.slice(7))}</t></is></c>`;
+          if (v.startsWith('inline:'))
+            return `<c r="${ref}" t="inlineStr"><is><t>${xml(v.slice(7))}</t></is></c>`;
           shared.push(v);
           return `<c r="${ref}" t="s"><v>${shared.length - 1}</v></c>`;
         })
@@ -89,7 +92,9 @@ export function encryptedOffice(): Uint8Array {
 }
 
 export function png(): Uint8Array {
-  return new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  return new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52,
+  ]);
 }
 
 export function jpeg(): Uint8Array {

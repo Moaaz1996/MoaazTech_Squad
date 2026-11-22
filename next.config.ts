@@ -6,6 +6,18 @@ const withNextIntl = createNextIntlPlugin('./src/app/_server/i18n-request.ts');
 const isDev = process.env.NODE_ENV !== 'production';
 
 /**
+ * Browsers upload documents straight to Cloudflare R2 with presigned PUT URLs (ADR-006), so the R2 S3 endpoint
+ * (EU jurisdiction) is allowed in connect-src. The e2e build adds its local fake storage origin, only when the
+ * test fakes are switched on and never on a Vercel deployment.
+ */
+const uploadOrigins = [
+  'https://*.r2.cloudflarestorage.com',
+  ...(process.env.E2E_FAKES === '1' && !process.env.VERCEL_ENV && process.env.E2E_FAKE_UPSTREAM_ORIGIN
+    ? [process.env.E2E_FAKE_UPSTREAM_ORIGIN]
+    : []),
+].join(' ');
+
+/**
  * Content Security Policy (architecture.md §9). Slice 0 baseline: same-origin only. Later slices add the
  * Supabase Realtime, R2 and Sentry origins when those integrations land, and move scripts to nonces
  * (tracked as tech debt TD-002 in docs/05-development/progress.md).
@@ -16,7 +28,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
-  `connect-src 'self'${isDev ? ' ws:' : ''}`,
+  `connect-src 'self' ${uploadOrigins}${isDev ? ' ws:' : ''}`,
   "media-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
@@ -38,7 +50,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
-  serverExternalPackages: ['pino', 'postgres'],
+  serverExternalPackages: ['pino', 'postgres', 'unpdf'],
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },

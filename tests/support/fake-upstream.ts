@@ -196,6 +196,98 @@ function chatCompletionsStream(model: string, question: string): Response {
   return sse(events);
 }
 
+/** True when the request offers tools, the question asks for a lookup and no tool result is back yet. */
+function hasToolResult(body: string | null): boolean {
+  return (body ?? '').includes('"tool_result"') || (body ?? '').includes('"role":"tool"');
+}
+
+function wantsLookup(body: string | null, question: string): boolean {
+  if (!question.includes('[[web]]') || hasToolResult(body)) return false;
+  try {
+    return Boolean((JSON.parse(body ?? '{}') as { tools?: unknown[] }).tools?.length);
+  } catch {
+    return false;
+  }
+}
+
+/** Anthropic Messages stream asking for one `web_search` call. */
+function anthropicToolCallStream(model: string): Response {
+  const data = (event: string, payload: unknown) => `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
+  return sse([
+    data('message_start', {
+      type: 'message_start',
+      message: {
+        id: 'msg_tool',
+        type: 'message',
+        role: 'assistant',
+        model,
+        content: [],
+        stop_reason: null,
+        stop_sequence: null,
+        usage: { input_tokens: 80, output_tokens: 1 },
+      },
+    }),
+    data('content_block_start', {
+      type: 'content_block_start',
+      index: 0,
+      content_block: { type: 'tool_use', id: 'toolu_web_1', name: 'web_search', input: {} },
+    }),
+    data('content_block_delta', {
+      type: 'content_block_delta',
+      index: 0,
+      delta: { type: 'input_json_delta', partial_json: JSON.stringify({ query: 'SAMA outsourcing circular' }) },
+    }),
+    data('content_block_stop', { type: 'content_block_stop', index: 0 }),
+    data('message_delta', {
+      type: 'message_delta',
+      delta: { stop_reason: 'tool_use', stop_sequence: null },
+      usage: { output_tokens: 10 },
+    }),
+    data('message_stop', { type: 'message_stop' }),
+  ]);
+}
+
+/** A Chat Completions stream that asks for one `web_search` call ("[[web]]" marker). */
+function toolCallStream(model: string): Response {
+  const chunk = (delta: unknown, finish: string | null) =>
+    `data: ${JSON.stringify({ id: 'chatcmpl-tool', object: 'chat.completion.chunk', created: 1, model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+  return sse([
+    chunk(
+      {
+        role: 'assistant',
+        tool_calls: [
+          {
+            index: 0,
+            id: 'call_web_1',
+            type: 'function',
+            function: { name: 'web_search', arguments: JSON.stringify({ query: 'SAMA outsourcing circular' }) },
+          },
+        ],
+      },
+      null,
+    ),
+    chunk({}, 'tool_calls'),
+    `data: ${JSON.stringify({ id: 'chatcmpl-tool', object: 'chat.completion.chunk', created: 1, model, choices: [], usage: { prompt_tokens: 80, completion_tokens: 10, total_tokens: 90 } })}\n\n`,
+    'data: [DONE]\n\n',
+  ]);
+}
+
+/** Fake Tavily / Brave answers (the e2e app is configured with fake search keys). */
+function searchResponse(path: string): Response | null {
+  const results = [
+    {
+      title: 'SAMA Rules on Outsourcing',
+      url: 'https://www.sama.gov.sa/en-US/RulesInstructions/outsourcing',
+      content: 'Banks must notify SAMA before material outsourcing.',
+    },
+  ];
+  if (path === '/tavily/search') return json(200, { results });
+  if (path === '/brave/res/v1/web/search') {
+    return json(200, { web: { results: results.map((r) => ({ title: r.title, url: r.url, description: r.content })) } });
+  }
+  return null;
+}
+
 /** Realtime Broadcast messages received by the fake (e2e checks the server publishes live events). */
 export const broadcasts: { topic: string; event: string }[] = [];
 
@@ -220,6 +312,8 @@ export function upstreamResponse(
     });
     return new Response(null, { status: 202 });
   }
+  const search = searchResponse(path);
+  if (search) return search;
   const key = keyFrom(headers);
   if (key.startsWith('sk-down')) throw new TypeError('fetch failed');
   if (key.startsWith('sk-revoked'))
@@ -231,10 +325,14 @@ export function upstreamResponse(
   }
   if (key.startsWith('sk-busy')) return json(429, { error: { message: 'Rate limit reached' } });
   if (key.startsWith('sk-valid') && method === 'POST' && path.endsWith('/messages')) {
-    return anthropicStream(modelOf(body), lastUserText(body));
+    const question = lastUserText(body);
+    if (wantsLookup(body, question)) return anthropicToolCallStream(modelOf(body));
+    return anthropicStream(modelOf(body), hasToolResult(body) ? 'Banks must notify SAMA [W1]' : question);
   }
   if (key.startsWith('sk-valid') && method === 'POST' && path.endsWith('/chat/completions')) {
-    return chatCompletionsStream(modelOf(body), lastUserText(body));
+    const question = lastUserText(body);
+    if (wantsLookup(body, question)) return toolCallStream(modelOf(body));
+    return chatCompletionsStream(modelOf(body), hasToolResult(body) ? 'Banks must notify SAMA [W1]' : question);
   }
   if (key.startsWith('sk-valid'))
     return path.endsWith('/key') ? json(200, { data: { limit_remaining: null } }) : json(200, modelList(url));

@@ -30,7 +30,12 @@ async function fetchPage(
   if (tab === 'trashed') {
     const res = await api<PageView<TrashItemView>>(locale, `/trash${more ? `?cursor=${more}` : ''}`);
     return res.ok
-      ? { threads: [], trash: res.data.items, cursor: res.data.nextCursor }
+      ? {
+          threads: [],
+          // KB items and documents have their own Trash on their pages (API-106 lists every type).
+          trash: res.data.items.filter((item) => item.type === 'thread'),
+          cursor: res.data.nextCursor,
+        }
       : { threads: [], trash: [], cursor: null, error: res.problem.title };
   }
   const params = new URLSearchParams({ status: tab });

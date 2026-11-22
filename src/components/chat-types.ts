@@ -28,7 +28,21 @@ export interface MessageView {
   round: number | null;
   turnId: string | null;
   systemCode: string | null;
+  citations?: CitationView[];
+  documentIds?: string[];
+  rating?: 'good' | 'needs_correction' | null;
   createdAt: string;
+}
+
+/** API Citation (RULE-014). */
+export interface CitationView {
+  kind: 'web' | 'kb' | 'document';
+  title: string;
+  url: string | null;
+  accessedAt: string | null;
+  kbItemId: string | null;
+  documentId: string | null;
+  stale: boolean;
 }
 
 export interface PageView<T> {
