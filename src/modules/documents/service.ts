@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import type { Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
+import type { JobQueue } from '@/lib/jobs';
 import { logger } from '@/lib/logger';
 import { decodeCursor, encodeCursor } from '@/lib/pagination';
 import { STORAGE_PREFIX, type ObjectStore, type SignedUpload } from '@/lib/storage/object-store';
@@ -54,8 +55,12 @@ export interface DocumentDeps {
   store: ObjectStore | null;
   gateway: ModelGateway;
   notices: TransferNoticeService;
-  schedule: (task: () => Promise<void>) => void;
+  /** TD-022: extraction runs as a `document.extract` job (retries on storage errors). */
+  jobs: JobQueue;
 }
+
+/** Extraction attempts: storage read errors are retried (30 s, then 2 min) before the upload fails. */
+export const EXTRACT_MAX_ATTEMPTS = 3;
 
 /** ADR-006: presigned PUT URLs are valid 10 minutes. */
 export const UPLOAD_URL_TTL_SECONDS = 600;
@@ -197,11 +202,40 @@ export class DocumentService {
     if (row.status !== 'awaiting_upload' && row.status !== 'failed') {
       throw new AppError('CONFLICT', { detail: 'This upload was already completed.' });
     }
-    const bytes = await store.get(row.storage_key);
-    if (!bytes) throw new AppError('CONFLICT', { detail: 'The file has not been uploaded yet.' });
-    await repo.update(db, accountId, id, { status: 'processing', processingStartedAt: clock.now() });
-    this.deps.schedule(() => this.process(accountId, id, bytes));
+    if (!(await store.exists(row.storage_key))) {
+      throw new AppError('CONFLICT', { detail: 'The file has not been uploaded yet.' });
+    }
+    const jobId = await db.transaction(async (tx) => {
+      await repo.update(tx, accountId, id, { status: 'processing', processingStartedAt: clock.now() });
+      return this.deps.jobs.enqueue(tx, {
+        accountId,
+        kind: 'document.extract',
+        payload: { documentId: id },
+        maxAttempts: EXTRACT_MAX_ATTEMPTS,
+      });
+    });
+    if (jobId) this.deps.jobs.start(jobId);
     return documentToApi((await repo.find(db, accountId, id)) as repo.DocumentRow);
+  }
+
+  /**
+   * Job `document.extract` (TD-022). A storage read error throws so the runner retries; on the last attempt
+   * the document is marked failed (the owner re-uploads). Checks and extraction never throw.
+   */
+  async extract(accountId: string, id: string, lastAttempt: boolean): Promise<void> {
+    const row = await repo.find(this.deps.db, accountId, id);
+    if (!row || row.status !== 'processing') return; // already finished, trashed or deleted
+    let bytes: Uint8Array | null = null;
+    try {
+      bytes = await this.requireStore().get(row.storage_key);
+    } catch (error) {
+      if (!lastAttempt) throw error;
+    }
+    if (!bytes) {
+      await repo.update(this.deps.db, accountId, id, { status: 'failed' });
+      return;
+    }
+    await this.process(accountId, id, bytes);
   }
 
   /** Server-side checks (size, SHA-256, signature) and extraction; never throws. */

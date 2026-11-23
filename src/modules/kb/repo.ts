@@ -401,3 +401,13 @@ export async function pendingIds(
     [args.accountId, args.dailyReportId, args.ids],
   );
 }
+
+/** RULE-072 (EC-063): decided proposals are deleted 90 days after the decision; their KB items stay. */
+export async function purgeDecidedProposals(db: Db, accountId: string, before: Date): Promise<number> {
+  const rows = await db.query(
+    `delete from public.proposal
+     where account_id = $1 and status in ('accepted', 'rejected') and decided_at <= $2 returning id`,
+    [accountId, before],
+  );
+  return rows.length;
+}

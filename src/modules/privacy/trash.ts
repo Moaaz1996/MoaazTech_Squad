@@ -29,6 +29,11 @@ export interface TrashDeps {
 export class TrashService {
   constructor(private readonly deps: TrashDeps) {}
 
+  /** RULE-008 / RULE-064: everything past its 30 days in the Trash is deleted (nightly job). */
+  async purgeExpired(accountId: string): Promise<void> {
+    for (const purge of this.deps.purge) await purge(accountId);
+  }
+
   async list(
     accountId: string,
     query: { cursor?: string; limit: number },

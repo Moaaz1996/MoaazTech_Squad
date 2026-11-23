@@ -3,7 +3,12 @@ import { toNumber } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
 
 import * as repo from './repo';
-import type { SettingsPatch } from './schemas';
+import {
+  PREFERENCE_CHANNELS,
+  PREFERENCE_TYPES,
+  type NotificationPreferences,
+  type SettingsPatch,
+} from './schemas';
 
 /** API-009 Settings response (openapi.yaml). */
 export interface Settings {
@@ -105,7 +110,69 @@ export class SettingsService {
         : null;
       values.budget_hard_stop = patch.budget?.hardStop ?? false;
     }
-    await repo.updateSettings(db, accountId, values);
+    await db.transaction(async (tx) => {
+      await repo.updateSettings(tx, accountId, values);
+      // RULE-038: the daily report channels are the daily_report notification preferences (one truth).
+      if (patch.dailyReport !== undefined) {
+        for (const channel of ['email', 'telegram'] as const) {
+          await repo.setPreference(
+            tx,
+            accountId,
+            'daily_report',
+            channel,
+            patch.dailyReport.channels.includes(channel),
+          );
+        }
+      }
+    });
     return { settings: await this.get(accountId), changed: Object.keys(patch).sort() };
+  }
+
+  /** API-011: every type × channel; in-app is always on (RULE-038). */
+  async getPreferences(accountId: string): Promise<NotificationPreferences> {
+    const rows = await repo.preferences(this.deps.db, accountId);
+    const on = new Set(rows.filter((r) => r.enabled).map((r) => `${r.type}:${r.channel}`));
+    return {
+      items: PREFERENCE_TYPES.flatMap((type) =>
+        PREFERENCE_CHANNELS.map((channel) => ({
+          type,
+          channel,
+          enabled: channel === 'in_app' || on.has(`${type}:${channel}`),
+        })),
+      ),
+    };
+  }
+
+  /**
+   * API-012: replaces the channels per type. Turning in-app off is ignored (RULE-038); Telegram needs an active
+   * link (422 CHANNEL_NOT_LINKED). Types or channels not listed are switched off. The daily report channels in
+   * the settings follow (US-039 "daily report to Telegram and e-mail").
+   */
+  async replacePreferences(
+    accountId: string,
+    input: NotificationPreferences,
+  ): Promise<NotificationPreferences> {
+    const { db } = this.deps;
+    const wanted = new Set(
+      input.items.filter((i) => i.enabled && i.channel !== 'in_app').map((i) => `${i.type}:${i.channel}`),
+    );
+    if ([...wanted].some((k) => k.endsWith(':telegram')) && !(await repo.telegramLinked(db, accountId))) {
+      throw new AppError('CHANNEL_NOT_LINKED');
+    }
+    await db.transaction(async (tx) => {
+      for (const type of PREFERENCE_TYPES) {
+        await repo.setPreference(tx, accountId, type, 'in_app', true);
+        for (const channel of ['email', 'telegram'] as const) {
+          await repo.setPreference(tx, accountId, type, channel, wanted.has(`${type}:${channel}`));
+        }
+      }
+      await repo.updateSettings(tx, accountId, {
+        daily_report_channels: [
+          'in_app',
+          ...(['email', 'telegram'] as const).filter((c) => wanted.has(`daily_report:${c}`)),
+        ],
+      });
+    });
+    return this.getPreferences(accountId);
   }
 }

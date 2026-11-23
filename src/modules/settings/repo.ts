@@ -91,3 +91,36 @@ export async function chatConnectionExists(
   );
   return rows.length > 0;
 }
+
+// --- Notification preferences (API-011/012, RULE-038) -------------------------------------------------
+
+export async function preferences(
+  db: Db,
+  accountId: string,
+): Promise<{ type: string; channel: string; enabled: boolean }[]> {
+  return db.query(`select type, channel, enabled from public.notification_preference where account_id = $1`, [
+    accountId,
+  ]);
+}
+
+export async function setPreference(
+  db: Db,
+  accountId: string,
+  type: string,
+  channel: string,
+  enabled: boolean,
+): Promise<void> {
+  await db.query(
+    `insert into public.notification_preference (account_id, type, channel, enabled) values ($1, $2, $3, $4)
+     on conflict (account_id, type, channel) do update set enabled = excluded.enabled, updated_at = now()`,
+    [accountId, type, channel, enabled],
+  );
+}
+
+export async function telegramLinked(db: Db, accountId: string): Promise<boolean> {
+  const rows = await db.query(
+    `select 1 from public.channel_link where account_id = $1 and channel = 'telegram' and status = 'active'`,
+    [accountId],
+  );
+  return rows.length > 0;
+}

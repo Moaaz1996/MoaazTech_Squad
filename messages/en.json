@@ -504,5 +504,51 @@
     "restore": "Restore",
     "restored": "Restored.",
     "purgeOn": "Deleted for good on {date}"
+  },
+  "notificationTemplates": {
+    "purgeNotice": {
+      "title": "A conversation will be deleted in 7 days (retention period)",
+      "body": "Pin it to keep it."
+    },
+    "lockout": {
+      "title": "Sign-in locked for 15 minutes after 5 failed attempts",
+      "body": "If this was not you, change your password after the lock ends."
+    },
+    "emailBounced": {
+      "title": "E-mail notification not delivered",
+      "body": "Your e-mail provider rejected a notification. Check your e-mail address."
+    },
+    "connectionInvalid": {
+      "title": "AI key rejected ({provider})",
+      "body": "Calls on this connection have stopped. Update the key in AI settings."
+    },
+    "connectionOutOfCredit": {
+      "title": "AI provider out of credit ({provider})",
+      "body": "Calls on this connection have stopped. Add credit, then test the connection in AI settings."
+    },
+    "budget80": {
+      "title": "80 % of your monthly AI budget used",
+      "body": "This month: {spent} of {budget}."
+    },
+    "budget100": {
+      "title": "Monthly AI budget reached",
+      "body": "This month: {spent} of {budget}. This is an alert only; scheduled work continues."
+    },
+    "budget100HardStop": {
+      "title": "Monthly AI budget reached: scheduled AI work paused",
+      "body": "Hard stop is on: scheduled tasks and the daily report summary are paused until next month or until you raise the budget. Reminders continue."
+    },
+    "webQuota80": {
+      "title": "80 % of the free web search quota used ({provider})",
+      "body": "{used} of {quota} lookups this month. Agents use the other search service, or answer without lookups, when it runs out."
+    },
+    "jobFailed": {
+      "title": "A background task failed",
+      "body": "It was tried several times. Reference: {task}."
+    },
+    "emailFooter": {
+      "title": "Open in MoaazTech Squad",
+      "body": "You get this e-mail because you chose e-mail for this kind of notification in your settings."
+    }
   }
 }

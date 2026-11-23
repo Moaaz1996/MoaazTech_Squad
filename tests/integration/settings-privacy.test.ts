@@ -225,7 +225,8 @@ describe('processors (API-013, NFR-007)', () => {
 describe('owner setup (scripts/create-owner.ts, data-model.md §8)', () => {
   it('US-001 RULE-065 seeds defaults once and refuses a second owner', async () => {
     const prefs = await app.db.query<{ type: string; channel: string; enabled: boolean }>(
-      `select type, channel, enabled from public.notification_preference where account_id = $1 order by type`,
+      `select type, channel, enabled from public.notification_preference
+       where account_id = $1 and channel = 'in_app' order by type`,
       [app.owner.accountId],
     );
     expect(prefs).toEqual([

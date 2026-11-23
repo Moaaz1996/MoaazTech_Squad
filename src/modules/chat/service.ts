@@ -1,5 +1,7 @@
 import type { Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
+import type { JobQueue } from '@/lib/jobs';
+import type { Notify } from '@/modules/notifications';
 import type { Locale } from '@/lib/i18n/config';
 import { decodeCursor, encodeCursor } from '@/lib/pagination';
 import type { Clock } from '@/lib/time/clock';
@@ -86,9 +88,6 @@ export interface Page<T> {
   nextCursor: string | null;
 }
 
-/** Starts the turn runner after the response (Next.js `after()` in the app; awaited in tests). */
-export type TurnScheduler = (task: () => Promise<void>) => void;
-
 export interface ChatDeps {
   db: Db;
   clock: Clock;
@@ -98,8 +97,10 @@ export interface ChatDeps {
   confirmKey: Buffer;
   /** Supabase JWT secret for Realtime tokens; API-044 answers 503 without it. */
   realtimeJwtSecret?: string;
-  schedule: TurnScheduler;
-  runThread: (accountId: string, threadId: string) => Promise<void>;
+  /** ADR-007: turns run as `chat.run_thread` jobs, started at once after the response (TD-016). */
+  jobs: JobQueue;
+  /** NotificationService (US-039): the RULE-018 purge notice. */
+  notify?: Notify;
 }
 
 const iso = (d: Date | string | null): string | null => (d === null ? null : new Date(d).toISOString());
@@ -194,7 +195,6 @@ export class ChatService {
     const { db, clock } = this.deps;
     const now = clock.now();
     await repo.purgeExpiredThreads(db, accountId, now);
-    await this.applyRetention(accountId);
     const rows = await repo.listThreads(db, {
       accountId,
       status: query.status,
@@ -273,14 +273,14 @@ export class ChatService {
 
   /**
    * RULE-018 (US-024): chat history is kept `retention_days` after a thread's last message (pinned threads are
-   * kept). Seven days before, the owner gets an in-app notice (once per thread); then the thread is deleted.
-   * Runs when the thread list is read until the nightly job exists (slice 5).
+   * kept). Seven days before, the owner gets a notice (once per thread, in the report language, on the
+   * channels chosen for system alerts); then the thread is deleted. Runs in the nightly job (DEV-39 closed).
    */
   async applyRetention(accountId: string): Promise<{ noticed: number; purged: number }> {
     const { db, clock } = this.deps;
     const now = clock.now();
-    const [settings] = await db.query<{ retention_days: number; ui_language: 'ar' | 'en' }>(
-      `select retention_days, ui_language from public.owner_settings where account_id = $1`,
+    const [settings] = await db.query<{ retention_days: number }>(
+      `select retention_days from public.owner_settings where account_id = $1`,
       [accountId],
     );
     if (!settings) return { noticed: 0, purged: 0 };
@@ -291,22 +291,26 @@ export class ChatService {
        returning id`,
       [accountId, now, settings.retention_days],
     );
-    const title =
-      settings.ui_language === 'ar'
-        ? 'ستُحذف محادثة نهائيًا خلال 7 أيام (مدة الاحتفاظ)'
-        : 'A conversation will be deleted in 7 days (retention period)';
-    const noticed = await db.query(
-      `insert into public.notification (account_id, type, title, body, link, source_type, source_id)
-       select t.account_id, 'system_alert', $4, t.title, '/chat/' || t.id, 'thread_purge', t.id
-       from public.thread t
+    const due = await db.query<{ id: string; title: string | null }>(
+      `select t.id, t.title from public.thread t
        where t.account_id = $1 and t.trashed_at is null and not t.pinned
-         and coalesce(t.last_message_at, t.created_at) <= $2::timestamptz - make_interval(days => $3 - 7)
-         and not exists (select 1 from public.notification n
-                         where n.account_id = t.account_id and n.source_type = 'thread_purge' and n.source_id = t.id)
-       returning id`,
-      [accountId, now, settings.retention_days, title],
+         and coalesce(t.last_message_at, t.created_at) <= $2::timestamptz - make_interval(days => $3 - 7)`,
+      [accountId, now, settings.retention_days],
     );
-    return { noticed: noticed.length, purged: purged.length };
+    let noticed = 0;
+    for (const thread of due) {
+      const id = await this.deps.notify?.({
+        accountId,
+        type: 'system_alert',
+        template: 'purgeNotice',
+        body: thread.title,
+        link: `/chat/${thread.id}`,
+        source: { type: 'thread_purge', id: thread.id },
+        dedupeKey: `thread_purge:${thread.id}`,
+      });
+      if (id) noticed += 1;
+    }
+    return { noticed, purged: purged.length };
   }
 
   // --- Messages (API-040, API-041) ----------------------------------------------------------------------------
@@ -453,7 +457,7 @@ export class ChatService {
       return { messageId, turnId: turn.id, queued };
     });
 
-    this.startRunner(accountId, threadId);
+    await this.startRunner(accountId, threadId);
     return {
       messageId: result.messageId,
       turnId: result.turnId,
@@ -464,8 +468,10 @@ export class ChatService {
     };
   }
 
-  private startRunner(accountId: string, threadId: string): void {
-    this.deps.schedule(() => this.deps.runThread(accountId, threadId));
+  private async startRunner(accountId: string, threadId: string): Promise<void> {
+    const { jobs, db } = this.deps;
+    const jobId = await jobs.enqueue(db, { accountId, kind: 'chat.run_thread', payload: { threadId } });
+    if (jobId) jobs.start(jobId);
   }
 
   // --- Turns (API-042, API-043) ----------------------------------------------------------------------------
@@ -490,7 +496,7 @@ export class ChatService {
       throw new AppError('TURN_NOT_RUNNING');
     }
     const updated = await repo.findTurn(db, accountId, turnId);
-    this.startRunner(accountId, threadId); // queued owner messages then run
+    await this.startRunner(accountId, threadId); // queued owner messages then run
     if (!updated) throw new AppError('NOT_FOUND');
     return this.turnToApi(updated);
   }
@@ -523,7 +529,7 @@ export class ChatService {
       await repo.updateMessage(tx, accountId, messageId, { status: 'queued', systemCode: null });
       return created;
     });
-    this.startRunner(accountId, turn.thread_id);
+    await this.startRunner(accountId, turn.thread_id);
     return this.turnToApi(turn);
   }
 

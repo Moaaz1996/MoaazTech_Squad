@@ -99,6 +99,14 @@ export interface GatewayDeps {
   sleep?: (ms: number) => Promise<void>;
   random?: () => number;
   limits?: Partial<GatewayLimits>;
+  /** RULE-054: budget check after each metered call (UsageAlerts). Failures never affect the call. */
+  afterUsage?: (accountId: string) => Promise<void>;
+  /** US-004: owner alert when a connection becomes invalid or out of credit (NotificationService). */
+  onConnectionProblem?: (
+    accountId: string,
+    connection: { id: string; provider: string },
+    status: 'invalid' | 'out_of_credit',
+  ) => Promise<void>;
 }
 
 type Failure = 'key_invalid' | 'no_credit' | 'retryable' | 'rejected';
@@ -340,6 +348,15 @@ export class ModelGateway {
     if (!status) return;
     await repo.setStatus(this.deps.db, connection.account_id, connection.id, status, null);
     logger.warn({ event: 'ai.connection_disabled', connectionId: connection.id, status });
+    if (connection.status !== status) {
+      await this.deps
+        .onConnectionProblem?.(
+          connection.account_id,
+          { id: connection.id, provider: connection.provider },
+          status,
+        )
+        .catch(() => logger.warn({ event: 'ai.connection_alert_failed', connectionId: connection.id }));
+    }
   }
 
   private async withRetries(
@@ -477,5 +494,8 @@ export class ModelGateway {
         this.deps.clock.now(),
       ],
     );
+    await this.deps
+      .afterUsage?.(request.accountId)
+      .catch(() => logger.warn({ event: 'ai.budget_check_failed' }));
   }
 }

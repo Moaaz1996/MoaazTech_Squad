@@ -1,3 +1,4 @@
+import { enqueueJob } from '@/lib/jobs';
 import type { Db } from '@/lib/db/types';
 import { jsonParam, one, toBuffer, toNumber } from '@/lib/db/types';
 
@@ -78,12 +79,22 @@ export async function setLockout(db: Db, emailHash: string, until: Date): Promis
   );
 }
 
-export async function enqueueLockoutEmail(db: Db, user: UserRow, lockedUntilAt: Date): Promise<void> {
-  // ADR-007: the e-mail is sent by the job runner (slice 5); the payload holds ids only.
-  await db.query(
-    `insert into ops.job (account_id, kind, payload, dedupe_key) values ($1, 'email.lockout', $2::jsonb, $3)
-     on conflict do nothing`,
-    [user.account_id, jsonParam({ userId: user.id }), `lockout:${user.id}:${lockedUntilAt.toISOString()}`],
+/** RULE-066: the lockout e-mail is sent by the job runner (`email.lockout`, ADR-007); the payload holds ids only. */
+export async function enqueueLockoutEmail(
+  db: Db,
+  user: UserRow,
+  lockedUntilAt: Date,
+  now: Date,
+): Promise<void> {
+  await enqueueJob(
+    db,
+    {
+      accountId: user.account_id,
+      kind: 'email.lockout',
+      payload: { userId: user.id },
+      dedupeKey: `lockout:${user.id}:${lockedUntilAt.toISOString()}`,
+    },
+    now,
   );
 }
 

@@ -125,6 +125,12 @@ export function stepInstruction(
   }
 }
 
+/** Where a time-limited run stopped: a turn to resume, or more queued turns to run. */
+export interface RunThreadOutcome {
+  resumeTurnId: string | null;
+  more: boolean;
+}
+
 export class TurnEngine {
   private readonly options: EngineOptions;
 
@@ -132,13 +138,34 @@ export class TurnEngine {
     this.options = { ...DEFAULT_ENGINE_OPTIONS, ...deps.options };
   }
 
-  /** Runs queued turns of a thread until none is left (no-op when another run is in progress). */
-  async runThread(accountId: string, threadId: string): Promise<void> {
+  /**
+   * Runs queued turns of a thread until none is left (no-op when another run is in progress).
+   * TD-016: with a `deadline` (performance.now() ms) the run stops between replies once the deadline has
+   * passed and says where to continue, so a long discussion is split over several job invocations
+   * (each ≤ 300 s) instead of being cut. A continuation resumes its running turn (`resumeTurnId`) and skips
+   * the replies that turn already has.
+   */
+  async runThread(
+    accountId: string,
+    threadId: string,
+    options: { resumeTurnId?: string; deadline?: number } = {},
+  ): Promise<RunThreadOutcome> {
     const { db } = this.deps;
+    let resume = options.resumeTurnId;
     for (;;) {
       const turn = await db.transaction(async (tx) => {
         const thread = await repo.findThread(tx, accountId, threadId, { forUpdate: true });
         if (!thread || thread.trashed_at) return undefined;
+        if (resume) {
+          const running = await repo.findTurn(tx, accountId, resume);
+          resume = undefined;
+          if (
+            running?.thread_id === threadId &&
+            (running.status === 'running' || running.status === 'stopping')
+          ) {
+            return running;
+          }
+        }
         await repo.closeStaleTurns(tx, threadId, this.options.staleSeconds);
         const claimed = await repo.claimNextTurn(tx, accountId, threadId);
         if (claimed?.owner_message_id && !claimed.retry_message_id) {
@@ -146,27 +173,52 @@ export class TurnEngine {
         }
         return claimed;
       });
-      if (!turn) return;
+      if (!turn) return { resumeTurnId: null, more: false };
+      let outcome: 'done' | 'yield' = 'done';
       try {
-        await this.runTurn(turn);
+        outcome = await this.runTurn(turn, options.deadline);
       } catch (error) {
         logger.error({ event: 'chat.turn_failed', turnId: turn.id, errorType: (error as Error).name });
         await repo.setTurn(db, accountId, turn.id, { status: 'failed' });
       }
+      if (outcome === 'yield') return { resumeTurnId: turn.id, more: true };
       await this.deps.live.publish(threadId, 'turn.status', { turnId: turn.id, status: 'done' });
       await this.refreshSummary(accountId, threadId).catch(() => {
         logger.warn({ event: 'chat.summary_failed', threadId });
       });
+      if (this.pastDeadline(options.deadline)) return { resumeTurnId: null, more: true };
     }
+  }
+
+  private pastDeadline(deadline: number | undefined): boolean {
+    return deadline !== undefined && now() >= deadline;
   }
 
   private async stopRequested(turn: repo.TurnRow): Promise<boolean> {
     return repo.heartbeat(this.deps.db, turn.account_id, turn.id);
   }
 
-  private async runTurn(turn: repo.TurnRow): Promise<void> {
+  private async runTurn(turn: repo.TurnRow, deadline?: number): Promise<'done' | 'yield'> {
     const { db } = this.deps;
     const accountId = turn.account_id;
+    // Replies this turn already has (a continuation after a yield): reused, never asked again.
+    const done = new Map(
+      (await repo.turnReplies(db, accountId, turn.id)).map((r) => [`${r.agent_id}:${r.round}`, r]),
+    );
+    let asked = 0;
+    const step = async (
+      agent: repo.AgentLite,
+      round: number,
+      ask: () => Promise<Reply>,
+    ): Promise<Reply | 'yield'> => {
+      const existing = done.get(`${agent.id}:${round}`);
+      if (existing)
+        return { agent, text: existing.content, status: existing.status as GatewayResult['status'] };
+      // Every invocation makes progress: hand over only after at least one reply was written here.
+      if (asked > 0 && this.pastDeadline(deadline)) return 'yield';
+      asked += 1;
+      return ask();
+    };
     const owner = turn.owner_message_id
       ? await repo.findMessage(db, accountId, turn.owner_message_id)
       : undefined;
@@ -176,7 +228,7 @@ export class TurnEngine {
       .filter((a): a is repo.AgentLite => a !== undefined);
     if (!owner || agents.length === 0) {
       await repo.setTurn(db, accountId, turn.id, { status: 'failed' });
-      return;
+      return 'done';
     }
     const settings = await repo.languageSettings(db, accountId);
     const language = answerLanguage(
@@ -202,7 +254,7 @@ export class TurnEngine {
         question: owner.content,
       });
       await this.finishTurn(turn);
-      return;
+      return 'done';
     }
 
     const multi = agents.length > 1;
@@ -210,8 +262,8 @@ export class TurnEngine {
     for (const agent of agents) {
       if (await this.stopRequested(turn)) break;
       const others = round1.filter((r) => r.text).map((r) => ({ name: r.agent.name_en, text: r.text }));
-      round1.push(
-        await this.reply(turn, agent, {
+      const r = await step(agent, 1, () =>
+        this.reply(turn, agent, {
           mode: multi ? 'multi' : 'single',
           round: 1,
           language,
@@ -220,6 +272,8 @@ export class TurnEngine {
           question: owner.content,
         }),
       );
+      if (r === 'yield') return 'yield';
+      round1.push(r);
     }
 
     // RULE-004: Discuss / cross-check — one review round, then the first-mentioned agent consolidates;
@@ -233,8 +287,8 @@ export class TurnEngine {
         const others = answered
           .filter((r) => r.agent.id !== agent.id)
           .map((r) => ({ name: r.agent.name_en, text: r.text }));
-        reviews.push(
-          await this.reply(turn, agent, {
+        const r = await step(agent, 2, () =>
+          this.reply(turn, agent, {
             mode: 'review',
             round: 2,
             language,
@@ -243,6 +297,8 @@ export class TurnEngine {
             question: owner.content,
           }),
         );
+        if (r === 'yield') return 'yield';
+        reviews.push(r);
       }
       if (!(await this.stopRequested(turn))) {
         await repo.setTurn(db, accountId, turn.id, { currentRound: 3 });
@@ -252,17 +308,22 @@ export class TurnEngine {
             .filter((r) => r.text)
             .map((r) => ({ name: `${r.agent.name_en} (review)`, text: r.text })),
         ];
-        await this.reply(turn, agents[0] as repo.AgentLite, {
-          mode: 'consolidated',
-          round: 3,
-          language,
-          history,
-          prompt: owner.content + stepInstruction('consolidated', material, language),
-          question: owner.content,
-        });
+        const lead = agents[0] as repo.AgentLite;
+        const r = await step(lead, 3, () =>
+          this.reply(turn, lead, {
+            mode: 'consolidated',
+            round: 3,
+            language,
+            history,
+            prompt: owner.content + stepInstruction('consolidated', material, language),
+            question: owner.content,
+          }),
+        );
+        if (r === 'yield') return 'yield';
       }
     }
     await this.finishTurn(turn);
+    return 'done';
   }
 
   private async finishTurn(turn: repo.TurnRow): Promise<void> {

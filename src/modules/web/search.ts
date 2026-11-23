@@ -110,6 +110,8 @@ export interface WebSearchDeps {
   clock: Clock;
   providers: SearchProvider[];
   timeoutMs?: number;
+  /** TD-025: quota alert check after each counted lookup (UsageAlerts); never affects the lookup. */
+  afterLookup?: (accountId: string, provider: SearchProviderName) => Promise<void>;
 }
 
 /** Runs one lookup with fallback across providers, inside one time limit, and counts it per month. */
@@ -170,6 +172,7 @@ export class WebSearch {
         [accountId, month, provider, failed ? 1 : 0],
       )
       .catch(() => undefined);
+    await this.deps.afterLookup?.(accountId, provider).catch(() => undefined);
   }
 }
 
