@@ -30,6 +30,9 @@ export const RATE_LIMITS = {
   sendMessage: { limit: 30, windowSeconds: 60 }, // API-041
   realtimeToken: { limit: 30, windowSeconds: 60 }, // API-044
   uploadUrl: { limit: 30, windowSeconds: 60 }, // API-046
+  parseReminder: { limit: 30, windowSeconds: 60 }, // API-069
+  chunkUpload: { limit: 60, windowSeconds: 60 }, // API-084
+  transcribe: { limit: 20, windowSeconds: 60 }, // API-093
 } as const satisfies Record<string, RateLimitRule>;
 
 export async function consumeToken(

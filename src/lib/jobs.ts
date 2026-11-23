@@ -13,6 +13,11 @@ export const JOB_KINDS = [
   'kb.from_document',
   'maintenance.nightly',
   'maintenance.hourly',
+  'reminder.fire',
+  'meeting.idle_check',
+  'meeting.split',
+  'meeting.transcribe_chunk',
+  'meeting.finalize',
 ] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 

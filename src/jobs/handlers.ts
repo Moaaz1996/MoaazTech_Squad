@@ -1,8 +1,10 @@
 import { z } from 'zod';
 
 import type { TurnEngine } from '@/modules/chat';
+import type { CoordinatorService } from '@/modules/coordinator';
 import type { DocumentService } from '@/modules/documents';
 import type { KbService } from '@/modules/kb';
+import { RetryLater, type MeetingService } from '@/modules/meetings';
 import type { NotificationService } from '@/modules/notifications';
 import type { RetentionService } from '@/modules/privacy';
 
@@ -19,6 +21,8 @@ export interface HandlerServices {
   documents: DocumentService;
   kb: KbService;
   retention: RetentionService;
+  coordinator: CoordinatorService;
+  meetings: MeetingService;
 }
 
 const MINUTE = 60_000;
@@ -45,8 +49,27 @@ const kbPayload = z.object({
     .optional(),
 });
 
+const reminderPayload = z.object({
+  reminderId: z.uuid(),
+  stage: z.enum(['notice', 'due', 'resend']),
+  dueAt: z.iso.datetime({ offset: true }),
+  minutes: z.number().int().min(0).max(1440).optional(),
+});
+const meetingPayload = z.object({ meetingId: z.uuid() });
+const chunkPayload = z.object({ meetingId: z.uuid(), seq: z.number().int().min(0).max(35) });
+
+/** A busy speech or AI provider: the job is retried with its kind's delays. */
+async function retryWhenBusy(work: () => Promise<void>): Promise<void> {
+  try {
+    await work();
+  } catch (error) {
+    if (error instanceof RetryLater) throw new RetryableJobError(error.code);
+    throw error;
+  }
+}
+
 export function createJobHandlers(services: HandlerServices): JobHandlers {
-  const { notifications, engine, documents, kb, retention } = services;
+  const { notifications, engine, documents, kb, retention, coordinator, meetings } = services;
   return {
     'notification.deliver': {
       retryDelaysMs: DELIVERY_RETRY_DELAYS_MS,
@@ -121,6 +144,45 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
         if (failed.length > 0) throw new RetryableJobError('RETENTION_STEP_FAILED');
       },
     },
+    // US-033 (RULE-030, RULE-031): advance notice, delivery at the due time, the single 1-hour re-send.
+    'reminder.fire': {
+      retryDelaysMs: [30_000, 2 * MINUTE],
+      async run(ctx) {
+        await coordinator.fireReminder(ctx.accountId, payload(reminderPayload, ctx));
+      },
+    },
+
+    // EC-040: a recording with no chunk for 15 minutes is finished with what was uploaded.
+    'meeting.idle_check': {
+      retryDelaysMs: [MINUTE],
+      async run(ctx) {
+        await meetings.idleCheck(ctx.accountId, payload(meetingPayload, ctx).meetingId);
+      },
+    },
+    // FR-039 / RULE-071: an uploaded file is checked and cut into 5-minute chunks.
+    'meeting.split': {
+      retryDelaysMs: [30_000, 2 * MINUTE],
+      async run(ctx) {
+        await meetings.split(ctx.accountId, payload(meetingPayload, ctx).meetingId);
+      },
+    },
+    // ADR-008: one chunk to the speech provider; busy → retried up to 3 times, then the chunk is failed.
+    'meeting.transcribe_chunk': {
+      retryDelaysMs: [30_000, 2 * MINUTE, 5 * MINUTE],
+      async run(ctx) {
+        const { meetingId, seq } = payload(chunkPayload, ctx);
+        await retryWhenBusy(() => meetings.transcribeChunk(ctx.accountId, meetingId, seq, ctx.lastAttempt));
+      },
+    },
+    // US-036 / US-037: transcript, summary (light model) and MoM draft once every chunk is done.
+    'meeting.finalize': {
+      retryDelaysMs: [MINUTE, 5 * MINUTE, 15 * MINUTE],
+      async run(ctx) {
+        const { meetingId } = payload(meetingPayload, ctx);
+        await retryWhenBusy(() => meetings.finalize(ctx.accountId, meetingId, ctx.lastAttempt));
+      },
+    },
+
     'maintenance.hourly': {
       retryDelaysMs: [5 * MINUTE],
       async run(ctx) {

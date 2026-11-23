@@ -548,6 +548,50 @@
       "title": "A background task failed",
       "body": "It was tried several times. Reference: {task}."
     },
+    "reminderDue": {
+      "title": "Reminder: {text}",
+      "body": "Mark it done or snooze it in the Coordinator."
+    },
+    "reminderResent": {
+      "title": "Reminder (again): {text}",
+      "body": "You have not marked this reminder done. It will not be sent again."
+    },
+    "reminderNotice": {
+      "title": "In {minutes} minutes: {text}",
+      "body": "Advance notice of a reminder."
+    },
+    "reminderNoticeHour": {
+      "title": "In 1 hour: {text}",
+      "body": "Advance notice of a reminder."
+    },
+    "reminderNoticeDay": {
+      "title": "Tomorrow at this time: {text}",
+      "body": "Advance notice of a reminder (1 day)."
+    },
+    "meetingReady": {
+      "title": "Meeting transcript and minutes ready",
+      "body": "Review the summary and the draft minutes, then save them."
+    },
+    "meetingNoSpeech": {
+      "title": "No speech found in the meeting recording",
+      "body": "Nothing could be transcribed. Check the microphone and try again."
+    },
+    "meetingSummaryFailed": {
+      "title": "Meeting summary could not be written",
+      "body": "The transcript is ready. The AI service did not answer; you can write the minutes yourself."
+    },
+    "meetingTooLarge": {
+      "title": "Meeting audio refused: max 300 MB per audio file",
+      "body": "Split the recording or export it at a lower quality, then upload it again."
+    },
+    "meetingTooLong": {
+      "title": "Meeting audio refused: max 3 hours per meeting",
+      "body": "Split the recording into parts of 3 hours or less, then upload them."
+    },
+    "meetingUnreadable": {
+      "title": "Meeting audio could not be read",
+      "body": "Allowed: MP3, M4A, WAV, OGG, WEBM. Check the file and upload it again."
+    },
     "emailFooter": {
       "title": "Open in MoaazTech Squad",
       "body": "You get this e-mail because you chose e-mail for this kind of notification in your settings."

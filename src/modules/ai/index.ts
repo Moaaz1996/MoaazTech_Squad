@@ -45,3 +45,11 @@ export {
   type ModelHttp,
   type ModelTarget,
 } from './language-models';
+export {
+  SPEECH_MODELS,
+  SpeechGateway,
+  type SpeechDeps,
+  type SpeechFailure,
+  type SpeechOutcome,
+  type SpeechRequest,
+} from './speech';

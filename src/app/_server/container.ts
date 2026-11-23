@@ -16,7 +16,13 @@ import { logger } from '@/lib/logger';
 import { R2ObjectStore, type ObjectStore } from '@/lib/storage/object-store';
 import { systemClock, type Clock } from '@/lib/time/clock';
 import { AgentService, MAX_INSTRUCTION_CHARS, charCount } from '@/modules/agents';
-import { AiConnectionService, ModelGateway, type GatewayLimits, type ModelFactory } from '@/modules/ai';
+import {
+  AiConnectionService,
+  ModelGateway,
+  SpeechGateway,
+  type GatewayLimits,
+  type ModelFactory,
+} from '@/modules/ai';
 import { AuthService, SupabaseAuthProvider, type AuthProvider } from '@/modules/auth';
 import {
   ChatService,
@@ -26,12 +32,15 @@ import {
   type EngineOptions,
   type LivePublisher,
 } from '@/modules/chat';
+import { CoordinatorService } from '@/modules/coordinator';
 import { DocumentService } from '@/modules/documents';
 import { KbService } from '@/modules/kb';
+import { MeetingService } from '@/modules/meetings';
 import { NotificationService, type ChannelAdapter, type ExternalChannel } from '@/modules/notifications';
 import { RetentionService, TransferNoticeService, TrashService } from '@/modules/privacy';
 import { RetrievalService } from '@/modules/retrieval';
 import { SettingsService } from '@/modules/settings';
+import { SpeechService } from '@/modules/speech';
 import { TrainingService } from '@/modules/training';
 import { UsageAlerts } from '@/modules/usage';
 import { WebSearch, searchProvidersFromEnv, type SearchProvider } from '@/modules/web';
@@ -62,6 +71,9 @@ export interface Container {
   notifications: NotificationService;
   usage: UsageAlerts;
   retention: RetentionService;
+  coordinator: CoordinatorService;
+  meetings: MeetingService;
+  speech: SpeechService;
 }
 
 /** Background task runner: Next.js `after()` in the app; tracked and awaited in tests. */
@@ -164,6 +176,24 @@ const PROVIDER_LABELS: Record<string, string> = {
   openai_compatible: 'OpenAI-compatible',
 };
 
+/** US-004: one owner alert when a connection becomes invalid or out of credit (chat or speech). */
+function gatewayAlert(notifications: NotificationService, clock: Clock) {
+  return async (
+    accountId: string,
+    connection: { id: string; provider: string },
+    status: 'invalid' | 'out_of_credit',
+  ) => {
+    await notifications.notify({
+      accountId,
+      type: 'system_alert',
+      template: status === 'invalid' ? 'connectionInvalid' : 'connectionOutOfCredit',
+      params: { provider: PROVIDER_LABELS[connection.provider] ?? connection.provider },
+      link: '/settings/ai',
+      dedupeKey: `connection:${connection.id}:${status}:${clock.now().toISOString().slice(0, 10)}`,
+    });
+  };
+}
+
 /** RULE-048: an accepted instruction correction is added to the agent's current instructions. */
 function correctedInstructions(current: string, correction: string): string {
   return `${current.trimEnd()}\n\nCorrection from the owner:\n${correction.trim()}`;
@@ -239,16 +269,7 @@ export function buildContainer(parts: ContainerParts): Container {
     sleep: parts.sleep,
     limits: parts.gatewayLimits,
     afterUsage: (accountId) => usage.afterAiUsage(accountId),
-    onConnectionProblem: async (accountId, connection, status) => {
-      await notifications.notify({
-        accountId,
-        type: 'system_alert',
-        template: status === 'invalid' ? 'connectionInvalid' : 'connectionOutOfCredit',
-        params: { provider: PROVIDER_LABELS[connection.provider] ?? connection.provider },
-        link: '/settings/ai',
-        dedupeKey: `connection:${connection.id}:${status}:${clock.now().toISOString().slice(0, 10)}`,
-      });
-    },
+    onConnectionProblem: gatewayAlert(notifications, clock),
   });
   const live =
     parts.live ??
@@ -302,11 +323,79 @@ export function buildContainer(parts: ContainerParts): Container {
     jobs,
     notify: notifications.notify,
   });
+  const connectionProblem = gatewayAlert(notifications, clock);
+  const speechGateway = new SpeechGateway({
+    db,
+    keyring,
+    clock,
+    fetch: parts.fetch,
+    upstreamOrigin,
+    sleep: parts.sleep,
+    onConnectionProblem: connectionProblem,
+  });
+  const speech = new SpeechService({ speech: speechGateway, notices });
+  const coordinator = new CoordinatorService({ db, clock, jobs, notify: notifications.notify, gateway });
+  const ownerZone = async (accountId: string) => {
+    const [row] = await db.query<{ time_zone: string }>(
+      `select time_zone from public.owner_settings where account_id = $1`,
+      [accountId],
+    );
+    return row?.time_zone ?? 'Asia/Riyadh';
+  };
+  const meetings = new MeetingService({
+    db,
+    clock,
+    store,
+    jobs,
+    speech: speechGateway,
+    assertSpeechReady: (accountId) => speech.assertReady(accountId),
+    gateway,
+    // ADR-008: the Coordinator agent's model writes the MoM draft (its assigned model, else the default).
+    momModel: async (accountId) => {
+      const [row] = await db.query<{ id: string }>(
+        `select id from public.agent where account_id = $1 and slug = 'coordinator' and is_builtin`,
+        [accountId],
+      );
+      return row ? agents.modelFor(accountId, row.id) : null;
+    },
+    notify: notifications.notify,
+    createTasks: async (tx, accountId, tasks) => {
+      const ids: string[] = [];
+      for (const t of tasks) {
+        const created = await coordinator.createTask(
+          accountId,
+          {
+            title: t.title,
+            dueAt: t.dueAt ?? undefined,
+            priority: 'medium',
+            status: 'todo',
+            sourceMeetingId: t.sourceMeetingId,
+          },
+          tx,
+        );
+        ids.push(created.id);
+      }
+      return ids;
+    },
+    ownerZone,
+  });
   const trash = new TrashService({
     db,
     clock,
-    purge: [(a) => chat.purgeTrash(a), (a) => kb.purgeExpired(a), (a) => documents.purgeExpired(a)],
-    restore: { kb_item: (a, id) => kb.restore(a, id), document: (a, id) => documents.restore(a, id) },
+    purge: [
+      (a) => chat.purgeTrash(a),
+      (a) => kb.purgeExpired(a),
+      (a) => documents.purgeExpired(a),
+      (a) => coordinator.purgeExpired(a),
+      (a) => meetings.purgeExpired(a),
+    ],
+    restore: {
+      kb_item: (a, id) => kb.restore(a, id),
+      document: (a, id) => documents.restore(a, id),
+      note: (a, id) => coordinator.restoreNote(a, id),
+      task: (a, id) => coordinator.restoreTask(a, id),
+      meeting: (a, id) => meetings.restore(a, id),
+    },
   });
   const retention = new RetentionService({
     db,
@@ -320,7 +409,10 @@ export function buildContainer(parts: ContainerParts): Container {
     ],
     hourlySteps: [{ name: 'proposal_expiry', run: (a) => kb.expireProposals(a) }], // RULE-024
   });
-  Object.assign(handlers, createJobHandlers({ notifications, engine, documents, kb, retention }));
+  Object.assign(
+    handlers,
+    createJobHandlers({ notifications, engine, documents, kb, retention, coordinator, meetings }),
+  );
   return {
     env,
     db,
@@ -329,6 +421,9 @@ export function buildContainer(parts: ContainerParts): Container {
     notifications,
     usage,
     retention,
+    coordinator,
+    meetings,
+    speech,
     auth,
     notices,
     settings: new SettingsService({ db }),

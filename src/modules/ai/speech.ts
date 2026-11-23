@@ -1,0 +1,232 @@
+import type { Keyring } from '@/lib/crypto/envelope';
+import { revealSecret } from '@/lib/crypto/secrets';
+import type { Db } from '@/lib/db/types';
+import { logger } from '@/lib/logger';
+import type { Clock } from '@/lib/time/clock';
+import type { AiProvider } from '@/modules/privacy';
+
+import { baseUrlFor } from './language-models';
+import * as repo from './repo';
+
+/**
+ * Speech-to-text with the owner's own speech connection (ADR-008): Groq Whisper, OpenAI or any
+ * OpenAI-compatible `/audio/transcriptions` endpoint. The key is revealed only here, per call. Call policy as
+ * RULE-052: a rejected key marks the connection `invalid`, no credit marks it `out_of_credit` (no retry);
+ * 429, timeouts, network and server errors are retried up to 3 times within 60 seconds; then the backup
+ * speech connection is tried. Audio is sent and never stored by this adapter.
+ */
+export type SpeechFailure =
+  'NO_SPEECH_CONNECTION' | 'AI_KEY_INVALID' | 'AI_OUT_OF_CREDIT' | 'AI_BUSY' | 'AI_REJECTED';
+
+export type SpeechOutcome =
+  | { ok: true; text: string; language: string | null; durationSeconds: number | null }
+  | { ok: false; code: SpeechFailure; retryAfterSeconds?: number };
+
+export interface SpeechRequest {
+  accountId: string;
+  audio: Uint8Array;
+  mimeType: string;
+  filename: string;
+  /** Language hint; null or 'auto' lets the model detect it (mixed meetings, EC-041). */
+  language?: 'ar' | 'en' | null;
+}
+
+export interface SpeechDeps {
+  db: Db;
+  keyring: Keyring;
+  clock: Clock;
+  fetch: typeof fetch;
+  upstreamOrigin?: string;
+  sleep?: (ms: number) => Promise<void>;
+  random?: () => number;
+  /** Retry policy (tests shorten it). */
+  limits?: Partial<{ maxRetries: number; retryWindowMs: number; baseDelayMs: number; timeoutMs: number }>;
+  onConnectionProblem?: (
+    accountId: string,
+    connection: { id: string; provider: string },
+    status: 'invalid' | 'out_of_credit',
+  ) => Promise<void>;
+}
+
+/** Transcription model per provider (Whisper large v3 for Groq: the best Arabic accuracy it offers). */
+export const SPEECH_MODELS: Partial<Record<AiProvider, string>> = {
+  groq: 'whisper-large-v3',
+  openai: 'whisper-1',
+  openai_compatible: 'whisper-1',
+};
+
+const LANGUAGE_NAMES: Record<string, string> = { arabic: 'ar', english: 'en' };
+
+type Attempt =
+  | { kind: 'ok'; text: string; language: string | null; duration: number | null }
+  | { kind: 'retry'; retryAfterMs?: number }
+  | { kind: 'key_invalid' | 'no_credit' | 'rejected' };
+
+const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+export class SpeechGateway {
+  private readonly limits: {
+    maxRetries: number;
+    retryWindowMs: number;
+    baseDelayMs: number;
+    timeoutMs: number;
+  };
+
+  constructor(private readonly deps: SpeechDeps) {
+    this.limits = {
+      maxRetries: 3,
+      retryWindowMs: 60_000,
+      baseDelayMs: 1_500,
+      timeoutMs: 120_000,
+      ...deps.limits,
+    };
+  }
+
+  private async connections(accountId: string): Promise<repo.ConnectionRow[]> {
+    const rows = (await repo.listConnections(this.deps.db, accountId)).filter((c) => c.purpose === 'speech');
+    return rows.sort((a, b) => (a.role === b.role ? 0 : a.role === 'primary' ? -1 : 1));
+  }
+
+  /** True when a speech connection exists (409 NO_SPEECH_CONNECTION otherwise). */
+  async hasConnection(accountId: string): Promise<boolean> {
+    return (await this.connections(accountId)).length > 0;
+  }
+
+  /** Provider of the speech connection used first (RULE-012 transfer notice). */
+  async provider(accountId: string): Promise<AiProvider | null> {
+    return ((await this.connections(accountId))[0]?.provider as AiProvider | undefined) ?? null;
+  }
+
+  async transcribe(request: SpeechRequest): Promise<SpeechOutcome> {
+    const connections = await this.connections(request.accountId);
+    if (connections.length === 0) return { ok: false, code: 'NO_SPEECH_CONNECTION' };
+    let first: SpeechFailure | null = null;
+    let retryAfterSeconds: number | undefined;
+    for (const connection of connections) {
+      if (connection.status !== 'active') {
+        first ??= connection.status === 'invalid' ? 'AI_KEY_INVALID' : 'AI_OUT_OF_CREDIT';
+        continue;
+      }
+      const model = SPEECH_MODELS[connection.provider as AiProvider];
+      if (!model) {
+        first ??= 'AI_REJECTED';
+        continue;
+      }
+      const apiKey = await revealSecret(
+        this.deps.db,
+        this.deps.keyring,
+        request.accountId,
+        connection.secret_id,
+      );
+      const outcome = await this.withRetries(request, connection, model, apiKey);
+      if (outcome.kind === 'ok') {
+        return {
+          ok: true,
+          text: outcome.text,
+          language: outcome.language,
+          durationSeconds: outcome.duration,
+        };
+      }
+      if (outcome.kind === 'key_invalid' || outcome.kind === 'no_credit') {
+        await this.mark(connection, outcome.kind === 'key_invalid' ? 'invalid' : 'out_of_credit');
+        first ??= outcome.kind === 'key_invalid' ? 'AI_KEY_INVALID' : 'AI_OUT_OF_CREDIT';
+      } else if (outcome.kind === 'retry') {
+        first ??= 'AI_BUSY';
+        retryAfterSeconds = outcome.retryAfterMs ? Math.ceil(outcome.retryAfterMs / 1000) : 30;
+      } else first ??= 'AI_REJECTED';
+    }
+    return { ok: false, code: first ?? 'NO_SPEECH_CONNECTION', retryAfterSeconds };
+  }
+
+  private async mark(connection: repo.ConnectionRow, status: 'invalid' | 'out_of_credit'): Promise<void> {
+    await repo.setStatus(this.deps.db, connection.account_id, connection.id, status, null);
+    logger.warn({ event: 'ai.speech_connection_disabled', connectionId: connection.id, status });
+    await this.deps
+      .onConnectionProblem?.(
+        connection.account_id,
+        { id: connection.id, provider: connection.provider },
+        status,
+      )
+      .catch(() => logger.warn({ event: 'ai.connection_alert_failed', connectionId: connection.id }));
+  }
+
+  private async withRetries(
+    request: SpeechRequest,
+    connection: repo.ConnectionRow,
+    model: string,
+    apiKey: string,
+  ): Promise<Attempt> {
+    const sleep = this.deps.sleep ?? defaultSleep;
+    const random = this.deps.random ?? Math.random;
+    const started = this.deps.clock.now().getTime();
+    let outcome: Attempt = { kind: 'retry' };
+    for (let retry = 0; retry <= this.limits.maxRetries; retry++) {
+      if (retry > 0) {
+        const backoff = this.limits.baseDelayMs * 2 ** (retry - 1) * (0.5 + random() * 0.5);
+        const delay = Math.max(backoff, outcome.kind === 'retry' ? (outcome.retryAfterMs ?? 0) : 0);
+        if (this.deps.clock.now().getTime() - started + delay >= this.limits.retryWindowMs) break;
+        await sleep(delay);
+      }
+      outcome = await this.attempt(request, connection, model, apiKey);
+      if (outcome.kind !== 'retry') return outcome;
+    }
+    return outcome;
+  }
+
+  private async attempt(
+    request: SpeechRequest,
+    connection: repo.ConnectionRow,
+    model: string,
+    apiKey: string,
+  ): Promise<Attempt> {
+    const base = baseUrlFor(
+      { provider: connection.provider as AiProvider, baseUrl: connection.base_url },
+      this.deps.upstreamOrigin,
+    );
+    const form = new FormData();
+    form.set('file', new Blob([request.audio as BlobPart], { type: request.mimeType }), request.filename);
+    form.set('model', model);
+    form.set('response_format', 'verbose_json');
+    form.set('temperature', '0');
+    if (request.language) form.set('language', request.language);
+    let res: Response;
+    try {
+      res = await this.deps.fetch(`${base}/audio/transcriptions`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${apiKey}` },
+        body: form,
+        signal: AbortSignal.timeout(this.limits.timeoutMs),
+        cache: 'no-store',
+      });
+    } catch {
+      return { kind: 'retry' };
+    }
+    if (res.ok) {
+      const body = (await res.json().catch(() => ({}))) as {
+        text?: unknown;
+        language?: unknown;
+        duration?: unknown;
+      };
+      const language = typeof body.language === 'string' ? body.language.toLowerCase() : null;
+      return {
+        kind: 'ok',
+        text: typeof body.text === 'string' ? body.text.trim() : '',
+        language: language ? (LANGUAGE_NAMES[language] ?? language.slice(0, 10)) : null,
+        duration: typeof body.duration === 'number' && Number.isFinite(body.duration) ? body.duration : null,
+      };
+    }
+    const text = (await res.text().catch(() => '')).toLowerCase();
+    if (res.status === 401 || res.status === 403) return { kind: 'key_invalid' };
+    if (res.status === 402 || (res.status === 429 && /insufficient_quota|credit|billing/.test(text))) {
+      return { kind: 'no_credit' };
+    }
+    if (res.status === 429 || res.status === 408 || res.status >= 500) {
+      const retryAfter = Number(res.headers.get('retry-after'));
+      return {
+        kind: 'retry',
+        retryAfterMs: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : undefined,
+      };
+    }
+    return { kind: 'rejected' };
+  }
+}

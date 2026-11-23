@@ -27,7 +27,12 @@ export interface ObjectStore {
 }
 
 /** Storage key prefixes (ADR-006). */
-export const STORAGE_PREFIX = { documents: 'documents/', docText: 'doc-text/' } as const;
+export const STORAGE_PREFIX = {
+  documents: 'documents/',
+  docText: 'doc-text/',
+  meetingAudio: 'meeting-audio/',
+  meetingText: 'meeting-text/',
+} as const;
 
 export interface R2Config {
   accountId: string;
