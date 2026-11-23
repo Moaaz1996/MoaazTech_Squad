@@ -9,7 +9,10 @@
  *   - Knowledge Base fixtures until the KB slice exists: POST /__test/kb-item?slug=<agent> adds an item only
  *     that agent can see; GET /__test/kb-summary?slug=<agent> counts its items and the trashed ones;
  *   - GET /__test/broadcasts?topic=thread:<id> counts the Realtime Broadcast messages the app published;
- *   - object storage (R2 S3 API) under /r2/… for presigned browser uploads, and Tavily / Brave search.
+ *   - object storage (R2 S3 API) under /r2/… for presigned browser uploads, and Tavily / Brave search;
+ *   - the Resend e-mail API (POST /emails; GET /__test/emails lists the subjects sent);
+ *   - pg_cron: every second a signed tick (API-108, JOB_HMAC_SECRET) is posted to the app, like the 15 s
+ *     pg_cron job on Supabase.
  * Run with: node --import tsx tests/e2e/support/fake-stack.ts
  */
 import { randomUUID } from 'node:crypto';
@@ -25,7 +28,8 @@ import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 
 import { createOwner } from '../../../src/modules/auth/owner-setup';
 import { pgliteDb } from '../../integration/support/pglite-db';
-import { broadcasts, upstreamResponse } from '../../support/fake-upstream';
+import { signedHeaders } from '../../../src/lib/crypto/request-signature';
+import { broadcasts, emails, upstreamResponse } from '../../support/fake-upstream';
 import { newTotpSecret, totp, verifyTotp } from '../../support/totp';
 import { E2E } from './config';
 
@@ -201,6 +205,8 @@ async function main() {
         if (inserted.rows.length === 0) return send(res, 404, {});
         return send(res, 201, {});
       }
+      if (url.pathname === '/__test/emails')
+        return send(res, 200, { subjects: emails.map((e) => e.subject) });
       if (url.pathname === '/__test/broadcasts') {
         const topic = url.searchParams.get('topic');
         return send(res, 200, { count: broadcasts.filter((b) => !topic || b.topic === topic).length });
@@ -259,7 +265,11 @@ async function main() {
     async createUser(email: string, password: string) {
       const id = randomUUID();
       users.set(id, { id, email: email.toLowerCase(), password, factors: [] });
-      await db.query(`insert into auth.users (id, email) values ($1, $2)`, [id, email]);
+      // Created with email_confirm, as scripts/create-owner.ts does: a verified address (RULE-046).
+      await db.query(`insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())`, [
+        id,
+        email,
+      ]);
       return { userId: id };
     },
   };
@@ -270,6 +280,24 @@ async function main() {
     uiLanguage: 'en',
   });
   process.stdout.write(`fake stack ready: db ${E2E.dbPort}, upstream ${E2E.upstreamPort}\n`);
+  startTicks();
+}
+
+/** pg_cron stand-in: a signed tick every second once the app answers (errors before that are ignored). */
+function startTicks(): void {
+  const secret = process.env.JOB_HMAC_SECRET;
+  if (!secret) return;
+  const url = `http://127.0.0.1:${E2E.appPort}/api/v1/internal/jobs/tick`;
+  let running = false;
+  setInterval(() => {
+    if (running) return;
+    running = true;
+    void fetch(url, { method: 'POST', headers: signedHeaders(secret, '{}', new Date()), body: '{}' })
+      .catch(() => undefined)
+      .finally(() => {
+        running = false;
+      });
+  }, 1_000).unref();
 }
 
 void main();

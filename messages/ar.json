@@ -91,7 +91,9 @@
     "agents": "الوكلاء",
     "chat": "المحادثات",
     "knowledge": "المعرفة",
-    "documents": "المستندات"
+    "documents": "المستندات",
+    "notifications": "الإشعارات",
+    "unread": "{count} غير مقروء"
   },
   "signIn": {
     "title": "تسجيل الدخول",
@@ -550,5 +552,38 @@
       "title": "افتح في MoaazTech Squad",
       "body": "تصلك هذه الرسالة لأنك اخترت البريد الإلكتروني لهذا النوع من الإشعارات في الإعدادات."
     }
+  },
+  "notifications": {
+    "title": "الإشعارات",
+    "unreadOnly": "غير المقروءة فقط",
+    "markAllRead": "تعليم الكل كمقروء",
+    "markRead": "تعليم كمقروء",
+    "historyNote": "تُحفظ الإشعارات 90 يومًا.",
+    "empty": "لا توجد إشعارات.",
+    "listLabel": "الإشعارات",
+    "unread": "غير مقروء",
+    "open": "فتح",
+    "more": "عرض الأقدم",
+    "deliveryFailed": "لم يُسلَّم عبر {channel}.",
+    "fallbackUsed": "أُرسل بالبريد الإلكتروني بدلًا من ذلك.",
+    "error_DELIVERY_FAILED": "لم تقبله الخدمة بعد 3 محاولات إعادة.",
+    "error_EMAIL_BOUNCED": "رفضه مزوّد بريدك. تحقّق من عنوان بريدك الإلكتروني.",
+    "error_EMAIL_NOT_VERIFIED": "عنوان بريدك الإلكتروني غير مُتحقَّق منه.",
+    "error_CHANNEL_NOT_LINKED": "الحساب غير مربوط.",
+    "type_reminder": "تذكير",
+    "type_daily_report": "التقرير اليومي",
+    "type_scheduled_report": "تقرير مجدول",
+    "type_system_alert": "تنبيه النظام",
+    "channel_in_app": "داخل التطبيق",
+    "channel_email": "البريد الإلكتروني",
+    "channel_telegram": "تيليجرام",
+    "prefsTitle": "أين تصلك الإشعارات",
+    "prefsIntro": "اختر القنوات لكل نوع من الإشعارات. تظهر الإشعارات دائمًا في التطبيق أيضًا.",
+    "typeColumn": "الإشعار",
+    "alwaysOn": "مفعّل دائمًا",
+    "prefsSave": "حفظ إعدادات الإشعارات",
+    "prefsSaved": "حُفظت إعدادات الإشعارات.",
+    "telegramNotLinked": "اربط حساب تيليجرام لتتمكن من اختيار تيليجرام.",
+    "emailNotVerified": "عنوان بريدك الإلكتروني غير مُتحقَّق منه، فلن تُرسل رسائل حتى يتم التحقق."
   }
 }

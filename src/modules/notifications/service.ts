@@ -365,6 +365,12 @@ export class NotificationService {
     return { items, nextCursor: last ? encodeCursor({ at: last.createdAt, id: last.id }) : null };
   }
 
+  /** For the preferences screen: can e-mail and Telegram be used now (RULE-046, RULE-038)? */
+  async channelStatus(accountId: string): Promise<{ emailVerified: boolean; telegramLinked: boolean }> {
+    const who = await repo.recipient(this.deps.db, accountId);
+    return { emailVerified: who?.emailVerified ?? false, telegramLinked: who?.telegramLinked ?? false };
+  }
+
   unreadCount(accountId: string): Promise<number> {
     return repo.unreadCount(this.deps.db, accountId, this.since());
   }

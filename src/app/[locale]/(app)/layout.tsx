@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import type { ReactNode } from 'react';
 
+import { container } from '@/app/_server/container';
 import { currentUser } from '@/app/_server/session';
 import { LanguageSwitch } from '@/components/language-switch';
 import { SignOutButton } from '@/components/sign-out-button';
@@ -20,6 +21,8 @@ export default async function AppLayout({
   const user = await currentUser();
   if (!user) redirect(`/${locale}/sign-in`);
   const t = await getTranslations();
+  // US-039: unread count next to the notification centre link.
+  const unread = await container().notifications.unreadCount(user.accountId);
 
   return (
     <>
@@ -57,6 +60,17 @@ export default async function AppLayout({
               <li>
                 <Link href="/agents" className="hover:underline">
                   {t('nav.agents')}
+                </Link>
+              </li>
+              <li>
+                <Link href="/notifications" className="hover:underline" data-testid="nav-notifications">
+                  {t('nav.notifications')}
+                  {unread > 0 ? (
+                    <span className="ms-1 rounded-full bg-brand-700 px-2 py-0.5 text-xs text-white">
+                      <span aria-hidden="true">{unread > 99 ? '99+' : unread}</span>
+                      <span className="sr-only">{t('nav.unread', { count: unread })}</span>
+                    </span>
+                  ) : null}
                 </Link>
               </li>
               <li>

@@ -91,7 +91,9 @@
     "agents": "Agents",
     "chat": "Chat",
     "knowledge": "Knowledge",
-    "documents": "Documents"
+    "documents": "Documents",
+    "notifications": "Notifications",
+    "unread": "{count} unread"
   },
   "signIn": {
     "title": "Sign in",
@@ -550,5 +552,38 @@
       "title": "Open in MoaazTech Squad",
       "body": "You get this e-mail because you chose e-mail for this kind of notification in your settings."
     }
+  },
+  "notifications": {
+    "title": "Notifications",
+    "unreadOnly": "Unread only",
+    "markAllRead": "Mark all as read",
+    "markRead": "Mark as read",
+    "historyNote": "Notifications are kept for 90 days.",
+    "empty": "No notifications.",
+    "listLabel": "Notifications",
+    "unread": "Unread",
+    "open": "Open",
+    "more": "Show older",
+    "deliveryFailed": "Not delivered by {channel}.",
+    "fallbackUsed": "Sent by e-mail instead.",
+    "error_DELIVERY_FAILED": "The service did not accept it after 3 retries.",
+    "error_EMAIL_BOUNCED": "Your e-mail provider rejected it. Check your e-mail address.",
+    "error_EMAIL_NOT_VERIFIED": "Your e-mail address is not verified.",
+    "error_CHANNEL_NOT_LINKED": "The account is not linked.",
+    "type_reminder": "Reminder",
+    "type_daily_report": "Daily report",
+    "type_scheduled_report": "Scheduled report",
+    "type_system_alert": "System alert",
+    "channel_in_app": "In the app",
+    "channel_email": "E-mail",
+    "channel_telegram": "Telegram",
+    "prefsTitle": "Where you get notified",
+    "prefsIntro": "Choose the channels for each kind of notification. Notifications always appear in the app as well.",
+    "typeColumn": "Notification",
+    "alwaysOn": "Always on",
+    "prefsSave": "Save notification settings",
+    "prefsSaved": "Notification settings saved.",
+    "telegramNotLinked": "Link your Telegram account to choose Telegram.",
+    "emailNotVerified": "Your e-mail address is not verified, so no e-mail is sent until it is."
   }
 }

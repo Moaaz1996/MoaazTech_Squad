@@ -299,6 +299,9 @@ function searchResponse(path: string): Response | null {
 /** Realtime Broadcast messages received by the fake (e2e checks the server publishes live events). */
 export const broadcasts: { topic: string; event: string }[] = [];
 
+/** E-mails accepted by the fake Resend API (e2e). Subjects starting with "Monthly AI budget reached" are refused. */
+export const emails: { to: string[]; subject: string }[] = [];
+
 export function upstreamResponse(
   url: string,
   method: string,
@@ -319,6 +322,14 @@ export function upstreamResponse(
       event: decodeURIComponent(realtime[2] ?? ''),
     });
     return new Response(null, { status: 202 });
+  }
+  if (path === '/emails' && method === 'POST') {
+    const mail = JSON.parse(body ?? '{}') as { to?: string[]; subject?: string };
+    if (mail.subject?.startsWith('Monthly AI budget reached')) {
+      return json(422, { name: 'validation_error', message: 'Simulated rejection' });
+    }
+    emails.push({ to: mail.to ?? [], subject: mail.subject ?? '' });
+    return json(200, { id: `email_${emails.length}` });
   }
   const search = searchResponse(path);
   if (search) return search;
