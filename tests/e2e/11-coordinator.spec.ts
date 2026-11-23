@@ -140,6 +140,7 @@ test('US-032 TC-104 a note is found by search and moved to the Trash', async () 
   await page.goto('/en/coordinator/notes');
   await page.getByTestId('note-body').fill('call supplier about invoice 552');
   await page.getByTestId('note-add').click();
+  await expect(page.getByTestId('note-list').locator('li')).toHaveCount(1);
   await page.getByTestId('note-body').fill('unrelated thought');
   await page.getByTestId('note-add').click();
   await expect(page.getByTestId('note-list').locator('li')).toHaveCount(2);

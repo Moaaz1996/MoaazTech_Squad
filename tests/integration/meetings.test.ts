@@ -584,3 +584,126 @@ describe('US-018 voice input (API-093; RULE-010)', () => {
     expect((await voice(wavBytes(2), 'audio/wav')).status).toBe(409);
   });
 });
+
+describe('US-036 failure paths: busy services, long meetings, unreadable files', () => {
+  async function finishRecording(id: string): Promise<void> {
+    await call(finish, req('POST', `/meetings/${id}/finish`, { reason: 'stopped' }), { meetingId: id });
+    await app.settle();
+  }
+
+  /** Runs the scheduled retries of failed jobs (the clock jumps past each delay). */
+  async function runRetries(times: number, stepMs: number): Promise<void> {
+    for (let i = 0; i < times; i++) {
+      app.clock.advance(stepMs);
+      await app.tick();
+      await app.settle();
+    }
+  }
+
+  it('US-036 the AI service never answers: retried, then failed with the transcript kept and an alert', async () => {
+    app.models.use({ status: 500 });
+    const id = await startRecording('en');
+    await recordChunk(id, 0, wavBytes(3));
+    await finishRecording(id);
+    expect((await get(id)).status).toBe('transcribing'); // waiting for the retry
+    await runRetries(4, 16 * MINUTE);
+    const meeting = await get(id);
+    expect(meeting.status).toBe('failed');
+    expect(meeting.transcript).toMatch(/budget/);
+    const titles = (await app.db.query<{ title: string }>(`select title from public.notification`)).map(
+      (n) => n.title,
+    );
+    expect(titles).toContain('Meeting summary could not be written');
+  });
+
+  it('US-036 a long meeting is summarised in parts first (each call within its input limit)', async () => {
+    const id = await startRecording('en');
+    for (let seq = 0; seq < 3; seq++) {
+      await app.db.query(
+        `insert into public.meeting_chunk (account_id, meeting_id, seq, storage_key, duration_seconds, status, transcript_text)
+         values ($1, $2, $3, $4, 300, 'transcribed', $5)`,
+        [app.owner.accountId, id, seq, `meeting-audio/x/${seq}`, 'We discussed the budget. '.repeat(1_000)],
+      );
+    }
+    await finishRecording(id);
+    expect((await get(id)).status).toBe('ready');
+    const notes = app.models.calls.filter((c) => c.system.includes('Write detailed notes'));
+    expect(notes.length).toBe(2);
+    expect(notes.every((c) => (c.messages[0]?.text.length ?? 0) < 41_000)).toBe(true);
+  });
+
+  it('US-035 busy speech service: the chunk is retried, then marked failed; the meeting reports no speech', async () => {
+    await app.db.query(`delete from public.ai_connection where purpose = 'speech'`);
+    await addConnection('speech', 'groq', 'sk-busy-speech-a9F2');
+    const id = await startRecording('en');
+    await recordChunk(id, 0, wavBytes(3));
+    await app.settle();
+    await runRetries(4, 6 * MINUTE);
+    const [chunk] = await app.db.query<{ status: string; error_code: string }>(
+      `select status, error_code from public.meeting_chunk`,
+    );
+    expect(chunk).toEqual({ status: 'failed', error_code: 'AI_BUSY' });
+    await finishRecording(id);
+    expect((await get(id)).status).toBe('failed');
+  });
+
+  it('US-038 an upload that is not audio is refused with a reason; out of credit falls back to the backup', async () => {
+    const res = await create({
+      source: 'uploaded',
+      consentConfirmed: true,
+      file: { mimeType: 'audio/wav', sizeBytes: 64 },
+    });
+    const body = (await res.json()) as { meeting: MeetingView; upload: { uploadUrl: string } };
+    app.store.upload(
+      decodeURIComponent(new URL(body.upload.uploadUrl).pathname.slice(1)),
+      new Uint8Array(64),
+    );
+    await call(finish, req('POST', `/meetings/${body.meeting.id}/finish`, { reason: 'upload_complete' }), {
+      meetingId: body.meeting.id,
+    });
+    await app.settle();
+    expect((await get(body.meeting.id)).status).toBe('failed');
+    const titles = (await app.db.query<{ title: string }>(`select title from public.notification`)).map(
+      (n) => n.title,
+    );
+    expect(titles).toEqual(['Meeting audio could not be read']);
+
+    // Primary out of credit → marked, the backup (OpenAI) transcribes.
+    await app.db.query(`delete from public.ai_connection where purpose = 'speech'`);
+    await addConnection('speech', 'groq', 'sk-nocredit-a9F2');
+    const secretId = await storeSecret(app.db, keyring, app.owner.accountId, 'sk-valid-openai-a9F2');
+    await app.db.query(
+      `insert into public.ai_connection (account_id, purpose, role, provider, key_last4, secret_id, status, tested_at)
+       values ($1, 'speech', 'backup', 'openai', 'a9F2', $2, 'active', now())`,
+      [app.owner.accountId, secretId],
+    );
+    const id = await startRecording('ar');
+    await recordChunk(id, 0, wavBytes(3));
+    await app.settle();
+    expect(transcriptions.at(-1)?.model).toBe('whisper-1');
+    const statuses = await app.db.query<{ provider: string; status: string }>(
+      `select provider, status from public.ai_connection where purpose = 'speech' order by provider`,
+    );
+    expect(statuses).toEqual([
+      { provider: 'groq', status: 'out_of_credit' },
+      { provider: 'openai', status: 'active' },
+    ]);
+  });
+
+  it('US-018 a provider without speech-to-text is explained (409 NO_SPEECH_CONNECTION)', async () => {
+    await app.db.query(`delete from public.ai_connection where purpose = 'speech'`);
+    await addConnection('speech', 'anthropic', 'sk-valid-claude-a9F2');
+    const form = new FormData();
+    form.set('audio', new Blob([wavBytes(2) as BlobPart], { type: 'audio/wav' }), 'v.wav');
+    const res = await call(
+      transcribe,
+      new Request(`${APP_ORIGIN}/api/v1/speech/transcriptions`, {
+        method: 'POST',
+        headers: { cookie, origin: APP_ORIGIN, 'x-requested-with': 'msq', 'accept-language': 'en' },
+        body: form,
+      }),
+    );
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { detail: string }).detail).toMatch(/Groq or OpenAI/);
+  });
+});

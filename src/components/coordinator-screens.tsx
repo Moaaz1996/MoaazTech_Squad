@@ -412,6 +412,7 @@ export function NotesScreen({ initial, timeZone }: { initial: Page<NoteView>; ti
   const [items, setItems] = useState(initial.items);
   const [body, setBody] = useState('');
   const [voice, setVoice] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -423,7 +424,8 @@ export function NotesScreen({ initial, timeZone }: { initial: Page<NoteView>; ti
   }
 
   async function add() {
-    if (!body.trim()) return;
+    if (!body.trim() || saving) return;
+    setSaving(true);
     const res = await api<NoteView>(locale, '/notes', {
       method: 'POST',
       body: { body, createdVia: voice ? 'voice' : 'web' },
@@ -434,6 +436,7 @@ export function NotesScreen({ initial, timeZone }: { initial: Page<NoteView>; ti
       setVoice(false);
       await reload();
     }
+    setSaving(false);
   }
 
   async function save() {
@@ -483,7 +486,7 @@ export function NotesScreen({ initial, timeZone }: { initial: Page<NoteView>; ti
         />
         {voice ? <p className="mt-1 text-xs text-slate-600">{t('voiceCheckHint')}</p> : null}
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <button type="submit" className={primary} data-testid="note-add">
+          <button type="submit" className={primary} disabled={saving} data-testid="note-add">
             {t('noteAdd')}
           </button>
           <MicButton

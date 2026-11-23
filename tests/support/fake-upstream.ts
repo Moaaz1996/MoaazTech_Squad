@@ -396,6 +396,8 @@ export async function transcriptionResponse(headers: Headers, form: FormData): P
   const key = keyFrom(headers);
   if (key.startsWith('sk-busy')) return json(429, { error: { message: 'Rate limit reached' } });
   if (key.startsWith('sk-revoked')) return json(401, { error: { message: 'Invalid API key' } });
+  if (key.startsWith('sk-nocredit')) return json(429, { error: { code: 'insufficient_quota' } });
+  if (key.startsWith('sk-down')) return json(503, { error: { message: 'Service unavailable' } });
   if (!key.startsWith('sk-valid')) return json(401, { error: { message: 'Unauthorized' } });
   const file = form.get('file');
   const bytes = file instanceof Blob ? new Uint8Array(await file.arrayBuffer()) : new Uint8Array();

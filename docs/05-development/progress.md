@@ -8,6 +8,7 @@
 | 0.4 | 2026-11-22 | developer | Slice 2 merged (PR #12); slice 3 (chat) in review |
 | 0.5 | 2026-11-23 | developer | Slice 3 merged (PR #13); slice 4 (knowledge) in review |
 | 0.6 | 2026-11-23 | developer | Slice 4 merged (PR #14); slice 5 (notifications and background jobs) in review |
+| 0.7 | 2026-11-23 | developer | Slice 5 merged (PR #15); slice 6 (Coordinator, meetings, voice) in review |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -31,7 +32,17 @@
 > sign-in lockout e-mail, a background job runner (every 15 seconds) that also runs the nightly clean-up (old
 > conversations, Trash after 30 days, decided proposals and notifications after 90 days, the activity log after a
 > year), long discussions that are no longer cut after 5 minutes, reply text that arrives live in the browser, and a
-> stricter browser security policy. Merging a slice does
+> stricter browser security policy. Slice 6 adds the Coordinator: reminders you write in Arabic or English ("remind me
+tomorrow at 9 to call the bank") that are always shown back to you for confirmation before they are saved, with optional
+notices 15 minutes / 1 hour / 1 day before, Done and Snooze (10 minutes, 1 hour, tomorrow 09:00), one repeat after an hour
+if you ignore it, and delivery in the app plus the channels you chose; a task list (Medium / To do by default, overdue
+marked); notes you type or dictate, with search and the Trash; and a Today page. It also adds meetings: record in the
+browser only after you confirm everyone agreed (the confirmation is stored with the time), or upload a recording of up to
+300 MB and 3 hours; the audio is cut into 5-minute parts, turned into text with your own speech key (Groq or OpenAI), then
+summarised with draft minutes (title, date, participants, topics, decisions, action items, open issues) in the meeting's
+main language, which you edit and save and can turn into tasks; audio is deleted 30 days after the transcript unless you
+keep it. A microphone button in the chat box turns up to 5 minutes of speech into text you check before sending.
+Merging a slice does
 > **not** approve phase 05; only the final slice (slice 9) carries the phase 05 approval file.
 
 ## 1. Status
@@ -43,8 +54,8 @@
 | 2 · agents (`phase/05-development-agents`) | US-007, 008, 009, 010, 047 | Merged (PR #12) | 325 unit / contract / integration (+84), 38 e2e (27 desktop + 11 phone) | 98.8 % lines overall; modules agents 97.9 %, ai 97.6 % | No gate file; see §3b |
 | 3 · chat (`phase/05-development-chat`) | US-004, 011, 012, 013, 014, 015, 016, 017, 051, 053, 054 | Merged (PR #13) | 423 unit / contract / integration (+98), 49 e2e (37 desktop + 12 phone) | 98.2 % lines overall; modules chat 96.3 %, ai 98.5 % | No gate file; see §3c |
 | 4 · knowledge (`phase/05-development-knowledge`) | US-019, 020, 021, 022, 023, 024, 025, 046, 048 | Merged (PR #14) | 521 unit / contract / integration (+98), 60 e2e (47 desktop + 13 phone) | 97.7 % lines overall | No gate file; see §3d |
-| 5 · notifications (`phase/05-development-notifications`) | US-039, 040 | In review | 574 unit / contract / integration (+53), 6 Supabase-stack checks, 65 e2e (51 desktop + 14 phone) | 97.2 % lines overall; modules notifications 95.1 %, usage 100 %, chat 97.0 %; `src/jobs` 93.5 % | No gate file; see §3e |
-| 6 · coordinator | US-018, 032, 033, 034, 035, 036, 037, 038 | Planned | | | |
+| 5 · notifications (`phase/05-development-notifications`) | US-039, 040 | Merged (PR #15) | 574 unit / contract / integration (+53), 6 Supabase-stack checks, 65 e2e (51 desktop + 14 phone) | 97.2 % lines overall; modules notifications 95.1 %, usage 100 %, chat 97.0 %; `src/jobs` 93.5 % | No gate file; see §3e |
+| 6 · coordinator (`phase/05-development-coordinator`) | US-018, 032, 033, 034, 035, 036, 037, 038 | In review | 659 unit / contract / integration (+85), 77 e2e (62 desktop + 15 phone) | 97.0 % lines overall; modules coordinator 97.5 %, meetings 94.7 %, speech 100 %, ai 97.0 %; `src/lib/audio` 94.6 %, `src/lib/time` 100 % | No gate file; see §3f |
 | 7 · reports-scheduler | US-026, 027, 028, 029, 030, 031 | Planned | | | |
 | 8 · telegram | US-041, 043, 045 | Planned | | | |
 | 9 · privacy-usage (**final, carries `gates/05-development.approved`**) | US-006, 049, 055, 056, 057 | Planned | | | |
@@ -297,6 +308,55 @@ serves a fake Resend API.
 | `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
 | Dependencies | `@supabase/realtime-js` 2.119.0 (+ `@supabase/phoenix` 0.4.5, `tslib` 2.8.1); see §6 |
 
+## 3f. Slice 6 — Coordinator, meetings and voice (what was built)
+
+| Story | Delivered | Test cases (where tested) | Still to come (owning slice) |
+|---|---|---|---|
+| US-033 Reminders in natural language | API-068..073. API-069: a **deterministic Arabic/English time parser** (`coordinator/parse.ts`: today/tomorrow/غدًا/بكرة, weekdays and "next …"/القادم, "in 2 hours"/بعد ساعتين, AM/PM and صباحًا/مساءً, 24-hour times, ISO dates, Arabic digits) resolves in the owner's zone with DST-safe zone math (`lib/time/local.ts`); only what it cannot read goes to the **light model** through the ModelGateway (JSON answer, RULE-053); nothing is saved. Ambiguous input (no date, no AM/PM, a weekday said on that day) returns `ambiguous: true` and other readings. A **confirmation card** (`components/reminder-confirm.tsx`) shows the interpretation and alternatives before Save, on the Reminders page and in the chat composer ("@Coordinator remind me …" / "ذكرني …" opens the card instead of sending). API-070: future times only (`422 REMINDER_IN_PAST`), advance notices 15 / 60 / 1,440 minutes, channels default to the reminder preferences, in-app always (RULE-038), Telegram only when linked. Delivery: `reminder.fire` jobs on the job runner (notice, due, re-send) through NotificationService with the reminder's own channels; a job planned for an older time does nothing; Done cancels the re-send; Snooze 10 min / 1 h / tomorrow 09:00 local; an ignored reminder is re-sent **once** after 1 hour (RULE-031) | TC-105, TC-106, TC-107, TC-108, TC-109, TC-110 (integration through the API and the job runner; unit for the parser incl. Arabic and DST; e2e card on the page, in chat and in Arabic) | Telegram buttons for Done/Snooze (slice 8) |
+| US-034 Tasks and Today | API-074..078: RULE-037 defaults (Medium, To do), title required, overdue = due passed and not Done, filters by status and overdue, Trash and restore (API-107), Today in the owner's zone (tasks due today, overdue open tasks, reminders by time) | TC-111, TC-113 (integration + e2e) | TC-112 overdue tasks in the daily report (slice 7) |
+| US-032 Notes | API-079..082: typed or dictated (`createdVia: voice` after the owner confirms the transcript), search by words (Arabic, English) and parts of words, edit, Trash for 30 days, restore, purge | TC-104 (integration + e2e) | TC-103 note from Telegram (slice 8) |
+| US-018 Voice input | API-093: multipart clip ≤ 4 MB (`413`), duration read from the file (≤ 5:00, `422 VOICE_TOO_LONG`), transcribed with the owner's **speech connection** (`ai/speech.ts` SpeechGateway: Groq `whisper-large-v3`, OpenAI or OpenAI-compatible `whisper-1`; key revealed only in the `ai` module; 401/403 → connection invalid + alert, no credit → out of credit, 429/5xx → 3 retries within 60 s, then the backup), no speech → `422 SPEECH_NOT_RECOGNISED`; nothing stored or sent. Mic button (`components/voice-input.tsx`) in the chat composer, notes and reminders: auto-stop at 5:00, the transcript goes into the box for editing with "nothing is sent until you press Send", a blocked microphone shows how to allow it and typing still works | TC-054 (integration + e2e), TC-055 (integration), TC-056 (integration; manual with real noise in phase 08), TC-057 (e2e), TC-181 voice part (e2e 360 px) | NFR-018 accuracy (phase 08, see below) |
+| US-035 Record with consent | API-083..087, 091, 092: `422 CONSENT_REQUIRED` unless confirmed, `consentConfirmedAt` stored; Record disabled until ticked; the recorder (`components/meeting-screens.tsx`) cuts **5-minute chunks** (one MediaRecorder per chunk, Opus/WebM at 32 kbit/s), each uploaded at once (signed PUT → complete → `meeting.transcribe_chunk` job); pause/resume; warning at 2:50:00, stop at 3:00:00 (`limit_reached`); seq 0–35 and 3 hours enforced by the API; a recording with no chunk for 15 minutes is finished by the server with what was uploaded (EC-040); keep audio; Trash, restore and purge with the stored objects | TC-114 (integration + e2e), TC-115 (integration + e2e), TC-116 (integration: 36 chunks, limit reached; the 2:50 browser timer manual in phase 08), TC-117 (integration: idle finish; browser closing manual in phase 08), TC-118 (slice 5 retention test + `audioDeleteAfter` 30 days after the transcript) | — |
+| US-036 Transcript and summary | `meeting.finalize` job once every chunk is done: transcript joined in order (a failed part is marked), stored in R2 (`meeting-text/`), both languages kept (mixed or auto meetings send no language hint, EC-041); summary by the light model; meetings longer than 40,000 characters are first condensed part by part | TC-119 (integration with a fake speech service; real audio manual in phase 08), TC-120 (integration: mainly Arabic → Arabic MoM; manual with real audio in phase 08) | — |
+| US-037 Minutes of Meeting | MoM draft (RULE-035: title, date/time, participants, topics, decisions, action items with owner and due date when stated, open issues) written by the Coordinator agent's model in the meeting's main language (RULE-055), JSON validated; draft until saved (API-089); chosen action items become tasks (API-090, owner in the title, due 17:00 local) | TC-121, TC-122 (integration + e2e) | — |
+| US-038 Upload a recording | API-083 `uploaded`: type (MP3, M4A, WAV, OGG, WEBM), **300 MB** checked first (`422 FILE_TOO_LARGE` "Max 300 MB per audio file."), one signed PUT (60 minutes); the browser reads the duration before upload; `meeting.split` re-checks size and **duration (3 hours)** and splits the file into ≤ 5-minute chunks **without ffmpeg** (DEV-55); a refused file ends `failed` with an alert naming the limit; the original is deleted once split | TC-123, TC-124, TC-184, TC-185 (integration with generated WAV files; e2e upload) | — |
+
+Also in slice 6: the **voice part of TC-181** (360 px phone, e2e); **reminders as a notification source** (NotificationService
+`channels` override per item); notes, tasks and meetings in the **Trash** (API-106/107, DEV-43 closed for these types);
+Coordinator and Meetings in the header; every new screen in Arabic (RTL) and English. **PQ-3** (scheduled tasks created
+from chat with a confirmation card) belongs to FR-028 / US-028, slice 7; it will reuse the card pattern of this slice.
+
+**Migration** `supabase/migrations/20261127000000_coordinator_and_meetings.sql`: reminder `source_message_id`,
+`last_fired_at` and the 500-character API limit; task title limit 300; list, purge and trigram indexes for tasks and
+notes; meeting `started_at`, `ended_at`, `last_chunk_at`, `upload_key`, `upload_mime`, `upload_size_bytes` (≤ 300 MB),
+`finish_reason`, `failure_code`; chunk `size_bytes`, `mime_type`, `error_code`. RLS was already on for all these tables.
+
+**NFR-018 (voice accuracy ≥ 90 %) — how it is measured:** it cannot be measured with fakes. In phase 08 (TC-180) the owner
+records the 10 samples (5 Arabic incl. Gulf dialect, 5 English, quiet room) and writes the reference text; each sample is
+sent through API-093 with the owner's Groq key; word accuracy = 1 − WER, with both texts normalised the same way as the
+app normalises Arabic (letter forms, diacritics, tatweel, digits) and punctuation removed. If the average is below 90 %,
+ADR-008's follow-up applies (try another speech connection, e.g. OpenAI). This slice adds the language hint and Whisper
+large v3 (not the turbo variant) to give Arabic the best chance.
+
+**Bug found by the e2e suite and fixed in this slice:** adding a second note before the first save finished could clear
+the second text (the box was emptied when the first answer came back); the Add button is now disabled while saving.
+
+**Tests:** `tests/support/audio.ts` generates WAV (a "3.5-hour" WAV at 100 Hz is about 1.3 MB), MP3 and WebM/Opus
+fixtures in memory; the fake speech endpoint (`fake-upstream.ts`) answers by language hint and returns no text for
+silence; Playwright runs Chromium with its fake microphone.
+
+### Slice 6 test results (local, 2026-11-23)
+
+| Check | Result |
+|---|---|
+| `npm run lint` | Pass (ESLint 0 warnings, Prettier, i18n 680 keys in ar/en, Redocly valid) |
+| `npm run typecheck` | Pass |
+| `npm test` | 659 tests in 63 files pass. Coverage: lines 97.0 %, statements 94.4 %, functions 95.9 %, branches 83.6 %. Modules (lines / statements): coordinator 97.5 / 94.0, meetings 94.7 / 91.3, speech 100 / 93.8, ai 97.0 / 94.1, privacy 95.2 / 93.2, chat 97.0 / 94.3, notifications 95.1 / 90.0 (threshold 85 %); `src/lib/audio` 94.6 / 87.8, `src/lib/time` 100 / 100, `src/jobs` 93.4 / 91.1 |
+| `npm run build` | Pass |
+| `npm run test:e2e` | 77 pass, two consecutive runs (62 desktop + 15 phone at 360 px): Groq speech connection added in AI settings; reminder card (ambiguous "at 5", tomorrow 09:00 with a 15-minute notice, a past time blocked); tasks with defaults and Today in time order with overdue marked; note search and Trash; mic → editable transcript in the composer with nothing sent; blocked microphone help; "@Coordinator remind me …" card in chat; Record disabled without consent, a browser recording (pause/resume) → ready meeting with summary, transcript, MoM draft, a task from an action item and saved minutes; an uploaded WAV processed; Arabic reminders and meetings; phone voice message without horizontal scroll; axe 0 serious/critical |
+| `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
+| Dependencies | `mediabunny` 1.65.2 (runtime; types-only dependencies); see §6 |
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |
@@ -342,7 +402,7 @@ serves a fake Resend API.
 | DEV-40 Instruction corrections (slice 4) | RULE-048: "a proposed instruction change"; the text of the change is not defined | Accepting adds the correction (or the owner's edited text) to the end of the agent's current instructions under "Correction from the owner:" as a new version; over 8,000 characters → `422 INSTRUCTIONS_TOO_LONG` and the proposal stays pending | Keeps the owner's instructions and history (RULE-047) | Owner question OQ-8 |
 | DEV-41 "Sources used" (slice 4) | FR-021: show which KB items were used | Every KB item and document excerpt given to the agent, and every web result it received, is stored as a citation; stale, unread-file and failed-lookup notices are also appended to the answer by code, before the disclaimer | The model cannot be trusted to report what it used; the notices make RULE-019/RULE-073/EC-018 hold even if the model forgets | — |
 | DEV-42 API-051 `agentId` (slice 4) | Filter by agent (meaning not specified) | Items assigned to that agent (not the shared ones) | Shared items have their own filter | Suggested CR (docs only) |
-| DEV-43 API-107 types (slice 4) | `itemType` kb_item, document, note, task, meeting | KB items and documents restore; note, task and meeting answer `404` until their slices (6, 9) | Those modules do not exist yet | — |
+| DEV-43 API-107 types (slice 4) | `itemType` kb_item, document, note, task, meeting | KB items and documents restore; note, task and meeting answer `404` until their slices (6, 9). **Closed in slice 6:** notes, tasks and meetings are listed (API-106) and restored (API-107) | Those modules did not exist yet | — |
 | DEV-44 Document `purpose` (slice 4) | Document schema has no `purpose` | Stored (`document.purpose`, upgraded to `knowledge` when the same file is uploaded as knowledge), not returned | The contract test rejects members that are not in the schema | — |
 | DEV-45 API-109 request body (slice 5) | `POST /internal/jobs/{jobId}/run`: no request body; "idempotent by job lock token" | Signed JSON body `{"lockToken": "<uuid>"}` (inside the HMAC); a missing or malformed body → `400 VALIDATION_FAILED` | The lock token must reach the run, and it must be covered by the signature | Suggested CR (docs only): add the body and the 400 |
 | DEV-46 Turn steps (slice 5) | ADR-007: "long flows (discussion rounds …) are chains of jobs, one per step" | One `chat.run_thread` job runs replies until ~200 s are used, then a follow-up job resumes the same turn in a new invocation, skipping replies that exist (at least one reply per invocation) | Most turns fit one invocation (fewer cold starts, same ordering code); a long discussion is never cut | Suggested CR (docs only) |
@@ -354,6 +414,16 @@ serves a fake Resend API.
 | DEV-52 Bounce events (slice 5) | API-101: bounces and complaints | `email.complained` is treated like a bounce (delivery failed, one alert); other event types are accepted (`204`) and ignored | A complaint also means the owner did not get the mail | — |
 | DEV-53 Retention code location (slice 5) | Meeting audio purge in the `meetings` module (slice 6) | `RetentionService` in the `privacy` module runs the nightly steps, including meeting audio and operational housekeeping; module-owned steps (chat, Trash, proposals, notifications) are injected | The meetings module does not exist yet; one place for every retention rule | — |
 | DEV-54 `usage` module early (slice 5) | Slice plan: `usage` in slice 9 | `modules/usage` now holds budget alerts, the hard-stop check and the web quota alert (dashboard stays in slice 9) | RULE-054 alerts and TD-025 were moved to this slice | — |
+| DEV-55 Splitting uploaded meetings (slice 6) | ADR-008: a job splits uploaded files with a bundled `ffmpeg` binary (spike), fallback WebCodecs in the browser | The `meeting.split` job reads the duration and copies the encoded packets into ≤ 5-minute files in plain TypeScript with `mediabunny` (MP3 → MP3, AAC → M4A, Opus/Vorbis → WebM, PCM → WAV); no decoding, no binary. Pieces are shorter for high-bitrate files so each stays under 20 MB (the speech provider's 25 MB limit) and at most 36 | No native binary to fit into the Vercel bundle and CI; a 3-hour WAV is probed and split in milliseconds in tests. Spike result recorded here instead of a separate spike folder | Suggested CR (docs only): ADR-008 decision text |
+| DEV-56 Chunk upload type (slice 6) | API-084 signs a PUT for an audio chunk | Chunks are signed as `application/octet-stream`; the container type is read from the bytes when the chunk is transcribed | `ChunkUploadRequest` has no media type (WebM in most browsers, MP4 in Safari) | — |
+| DEV-57 API-093 / API-083 error codes (slice 6) | API-093 409: `NO_SPEECH_CONNECTION` | A rejected speech key, an out-of-credit provider or a provider without speech-to-text (Anthropic, Google, OpenRouter) also answer `409 NO_SPEECH_CONNECTION` with a `detail` saying what to fix; audio that is not readable → `400 VALIDATION_FAILED` (`audio`). On API-083 a missing `file` for an upload → `400` | Existing codes with an explanation; no new code | Suggested CR (docs only) |
+| DEV-58 Meeting failure reason (slice 6) | Meeting schema has no failure field; "the owner is told which limit was exceeded" (EC-061) | Stored in `meeting.failure_code` (not returned); the owner gets an in-app alert naming the limit ("max 3 hours per meeting", "max 300 MB per audio file", "could not be read") or "no speech found" / "summary could not be written". Meeting alerts are in-app only (no e-mail or Telegram) so meeting content stays in the app | The contract test rejects members not in the schema | Suggested CR: optional `failureCode` on Meeting |
+| DEV-59 Tasks from MoM (slice 6) | RULE-035: tasks "with owners and due dates where stated"; Task has no owner field; action items have a date only | The owner is added to the title ("Send the proposal (Sara)"); a due date becomes 17:00 in the owner's zone on that date | No contract change | Suggested CR: `owner` on Task (or accept the title form) |
+| DEV-60 Reminders from chat (slice 6) | Sequence diagram: reminders via API-069/070 from the web app; DEV-37 announced `propose_reminder` | No model tool (RULE-069, US-021: no state-changing tool). The composer recognises "remind me …" / "ذكرني …" at the start of a message (after mentions) and shows the API-069 confirmation card instead of sending; "Send as a message instead" sends it normally. Such reminders are `createdVia: web` (no `sourceMessageId`, nothing was sent) | Keeps the owner's confirmation in front of every save (RULE-032) without a model deciding to create anything | Suggested CR (docs only) |
+| DEV-61 Reminder delivery details (slice 6) | RULE-030 / RULE-031 | Advance notices only before the first delivery (not after a snooze); snoozing resets the single re-send (TC-108: snooze → delivered at 15:00 → re-sent once at 16:00); Snooze only for a delivered reminder (`409` otherwise), Done also for a scheduled one; a new time (API-071) starts the reminder again | The rules do not say; this matches TC-108 and the sequence diagram | — |
+| DEV-62 Ambiguity rules (slice 6) | RULE-032: no date, no AM/PM, unclear weekday | A time without a date is ambiguous (the next time the clock shows it is offered first); a date without a time is ambiguous at 09:00; hours 1–6 without AM/PM are read as afternoon first, 7–11 as morning first, with the other reading as an alternative; "tonight"/الليلة means PM; "next Monday" is the coming Monday; DST: a local time that does not exist moves forward by the gap, a repeated one takes the first occurrence | Makes "at 5" → "Today 17:00?" (BRD example) and keeps every reading confirmable | — |
+| DEV-63 Meeting processing (slice 6) | Sequence diagram: chunk transcription retried 3 times; summary by the light model, MoM by the agent model | Chunk retries after 30 s, 2 min, 5 min; a part that still fails is marked in the transcript; a meeting with no recognised speech ends `failed`; the summary and MoM are retried after 1, 5 and 15 minutes, then the meeting is `failed` with the transcript kept; transcripts over 40,000 characters are condensed in parts by the light model first; the MoM uses the Coordinator agent's model | Long meetings must fit model context; the owner keeps the transcript whatever happens | — |
+| DEV-64 Migration additions (slice 6) | data-model.md reminder / meeting / chunk columns | Reminder `source_message_id`, `last_fired_at`, text ≤ 500; task title ≤ 300; meeting `started_at`, `ended_at`, `last_chunk_at`, `upload_key`, `upload_mime`, `upload_size_bytes`, `finish_reason`, `failure_code`; chunk `size_bytes`, `mime_type`, `error_code`; note trigram index | Needed for API-070/083..086 and the API length limits | Suggested CR (docs only) |
 | DEV-22 Instruction length errors (slice 2) | OpenAPI `maxLength: 8000` on `instructions` / `text` (a schema validator would answer 400) | Over 8,000 characters → `422 INSTRUCTIONS_TOO_LONG` as listed in the responses; characters counted as Unicode code points (Postgres `char_length`); text of only spaces → `400`; bodies over 64,000 characters → `400` | Matches the documented error code and the database check | Suggested CR (docs only): drop `maxLength` or note the 422 |
 
 ## 5. Technical debt
@@ -392,6 +462,12 @@ serves a fake Resend API.
 | TD-030 | On Vercel, the tick waits up to 10 s for each API-109 call to be accepted and then drops the connection; that the run carries on after the caller disconnects is documented Vercel behaviour but not yet observed here (DEV-47) | Medium | Check on staging in phase 08 (a job longer than 10 s, e.g. a discussion); fallback if needed: a short acknowledgement before the work |
 | TD-031 | The Telegram channel has no adapter yet: Telegram can only be chosen with an active link, and a delivery without an adapter falls back to e-mail | Low | Telegram adapter (slice 8) |
 | TD-032 | The tick runs every 15 s even when nothing is due (≈ 173,000 invocations a month, ADR-007's estimate) | Low | Watch Vercel usage in phase 09; skip the HTTP call in `ops.jobs_tick()` when nothing is due if needed |
+| TD-033 | Speech-to-text use (audio minutes) is not recorded in `ai_usage` (tokens only), so it is not in budgets | Low (Groq ~US$0.04–0.11 per audio hour, ADR-008) | Usage dashboard and budgets (slice 9): add audio seconds per call |
+| TD-034 | `meeting.split` loads the uploaded file (≤ 300 MB) into the function's memory; the split itself is fast | Medium | Check a 300 MB / 3-hour file on Vercel staging in phase 08; if memory is tight, read by byte ranges (mediabunny URL source with a signed GET) |
+| TD-035 | The recorder uploads complete 5-minute chunks; if the browser is closed, up to the last 5 minutes are lost (the rest is kept and processed, EC-040) | Medium | Phase 08 (TC-117 manual); if needed, shorter chunks (1 minute) within the 36-chunk limit or a final partial upload on `pagehide` |
+| TD-036 | AI settings let the owner choose any provider for a speech connection; Anthropic, Google and OpenRouter have no speech-to-text, which is only explained when voice is used (DEV-57) | Low | Offer only Groq, OpenAI and OpenAI-compatible for purpose "speech" in the settings screen (slice 9) |
+| TD-037 | NFR-018 voice accuracy is not measured yet (fakes only) | Medium | Phase 08 TC-180 with the owner's 10 samples (method in §3f) |
+| TD-038 | The 2:50:00 warning and 3:00:00 stop are browser timers checked in code review only (e2e records seconds, not hours) | Low | Phase 08 manual check with a shortened limit build flag, or a clock-mocked Playwright test |
 
 > **Owner decision (2026-11-21):** technical debt TD-001 to TD-008 is accepted for now. Each item must be fixed in the slice named in its plan, or before phase 08 at the latest.
 
@@ -415,6 +491,14 @@ serves a fake Resend API.
 ## 6. Dependency policy
 
 - Exact versions only (`.npmrc` `save-exact=true`); lockfile committed.
+- Slice 6 added one runtime package, pinned exactly: `mediabunny` 1.65.2 (2026-11-04; MPL-2.0, used unmodified as a
+  library; its only dependencies are the type packages `@types/dom-webcodecs` 0.1.13 and
+  `@types/dom-mediacapture-transform` 0.1.12, both older than 2026-11-09). It reads audio containers (MP3, M4A/MP4, WAV,
+  OGG, WebM) and copies encoded packets into new files, so uploaded meetings are split without an ffmpeg binary (DEV-55)
+  and voice clips are checked for the 5-minute limit. Resolved with `--before=2026-11-09T00:00:00Z` (lockfile 638
+  packages). API checked with current documentation (Context7: `Input`, `EncodedPacketSink`, `EncodedAudioPacketSource`,
+  `BufferTarget`); a spike in Node confirmed probing and splitting a 3.5-hour WAV. `npm audit --omit=dev
+  --audit-level=high`: 0 vulnerabilities.
 - Slice 5 added one runtime package, pinned exactly: `@supabase/realtime-js` 2.119.0 (2026-11-04; MIT; the official
   Realtime client for the browser subscription, TD-017; loaded only on the conversation screen, on demand) with
   `@supabase/phoenix` 0.4.5 (2026-07-15; MIT) and its own `tslib` 2.8.1 (2024-10-31). Resolved with
