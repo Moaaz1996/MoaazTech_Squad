@@ -443,6 +443,7 @@ describe('US-009 edit and disable agents (API-029, API-030)', () => {
     );
     const addKb = (body: string, agentIds: string[]) =>
       app.db.transaction(async (tx) => {
+        await tx.query(`select set_config('msq.kb_owner_action', 'on', true)`); // RULE-016 owner action (migration 20261125000000)
         const [item] = await tx.query<{ id: string }>(
           `insert into public.kb_item (account_id, body, scope, source_type, content_hash)
            values ($1, $2, 'agents', 'manual', $2) returning id`,
@@ -521,6 +522,7 @@ describe('US-009 edit and disable agents (API-029, API-030)', () => {
 describe('API-030 OQ-5 private KB items when deleting a custom agent', () => {
   async function addKb(body: string, agentIds: string[]): Promise<string> {
     return app.db.transaction(async (tx) => {
+      await tx.query(`select set_config('msq.kb_owner_action', 'on', true)`); // RULE-016 owner action (migration 20261125000000)
       const [item] = await tx.query<{ id: string }>(
         `insert into public.kb_item (account_id, body, scope, source_type, content_hash)
          values ($1, $2, 'agents', 'manual', $2) returning id`,

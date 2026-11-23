@@ -1,4 +1,4 @@
-import type { ModelMessage } from 'ai';
+import type { ModelMessage, ToolSet } from 'ai';
 
 import type { Db } from '@/lib/db/types';
 import { logger } from '@/lib/logger';
@@ -45,11 +45,42 @@ export const SUMMARY_MAX_CHARS = 2_400;
 /** Output cap per reply, set explicitly so every provider and model behaves the same. */
 export const REPLY_MAX_OUTPUT_TOKENS = 4_096;
 
+/** A source shown under an answer (API Citation; RULE-014, FR-021). */
+export interface CitationInput {
+  kind: 'web' | 'kb' | 'document';
+  title: string;
+  url: string | null;
+  accessedAt: Date | null;
+  kbItemId: string | null;
+  documentId: string | null;
+  stale: boolean;
+}
+
+/**
+ * Knowledge for one reply (retrieval module): a data block added after the owner's message, read-only tools,
+ * and, once the reply is written, the citations to store and notices appended by code.
+ */
+export interface ReplyAugmenter {
+  prepare(args: {
+    accountId: string;
+    agentId: string;
+    threadId: string;
+    question: string;
+    preferred: { connectionId: string; modelId: string } | null;
+  }): Promise<{
+    block: string;
+    tools?: ToolSet;
+    maxSteps?: number;
+    finish(language: Language): { citations: CitationInput[]; notes: string[] };
+  }>;
+}
+
 export interface EngineDeps {
   db: Db;
   gateway: ModelGateway;
   agents: AgentService;
   live: LivePublisher;
+  augmenter?: ReplyAugmenter;
   options?: Partial<EngineOptions>;
 }
 
@@ -168,6 +199,7 @@ export class TurnEngine {
         language,
         history,
         prompt: owner.content,
+        question: owner.content,
       });
       await this.finishTurn(turn);
       return;
@@ -185,6 +217,7 @@ export class TurnEngine {
           language,
           history,
           prompt: owner.content + stepInstruction('multi', others, language),
+          question: owner.content,
         }),
       );
     }
@@ -207,6 +240,7 @@ export class TurnEngine {
             language,
             history,
             prompt: owner.content + stepInstruction('review', others, language),
+            question: owner.content,
           }),
         );
       }
@@ -224,6 +258,7 @@ export class TurnEngine {
           language,
           history,
           prompt: owner.content + stepInstruction('consolidated', material, language),
+          question: owner.content,
         });
       }
     }
@@ -302,6 +337,8 @@ export class TurnEngine {
       language: Language;
       history: ModelMessage[];
       prompt: string;
+      /** The owner's question (retrieval query). */
+      question?: string;
     },
   ): Promise<Reply> {
     const { db, live, gateway, agents } = this.deps;
@@ -313,6 +350,7 @@ export class TurnEngine {
         status: 'streaming',
         systemCode: null,
       });
+      await repo.deleteCitations(db, accountId, messageId);
     } else {
       messageId = await repo.insertMessage(db, {
         accountId,
@@ -349,20 +387,33 @@ export class TurnEngine {
         .catch(() => undefined);
     }, this.options.stopPollMs);
 
+    const preferred =
+      agent.model_connection_id && agent.model_id
+        ? { connectionId: agent.model_connection_id, modelId: agent.model_id }
+        : null;
     let result: GatewayResult;
+    let context: Awaited<ReturnType<ReplyAugmenter['prepare']>> | null = null;
     try {
       const system = await agents.systemPrompt(accountId, agent.id, step.language);
+      context = this.deps.augmenter
+        ? await this.deps.augmenter.prepare({
+            accountId,
+            agentId: agent.id,
+            threadId: turn.thread_id,
+            question: withoutMentionsText(step.question ?? step.prompt),
+            preferred,
+          })
+        : null;
       result = await gateway.stream({
         accountId,
         agentId: agent.id,
         jobKind: 'chat_reply',
-        preferred:
-          agent.model_connection_id && agent.model_id
-            ? { connectionId: agent.model_connection_id, modelId: agent.model_id }
-            : null,
+        preferred,
         system,
-        messages: this.fit(system, step.history, step.prompt),
+        messages: this.fit(system, step.history, step.prompt + (context?.block ?? '')),
         maxOutputTokens: REPLY_MAX_OUTPUT_TOKENS,
+        tools: context?.tools,
+        maxSteps: context?.maxSteps,
         signal: controller.signal,
         onDelta: async (delta) => {
           text += delta;
@@ -387,8 +438,11 @@ export class TurnEngine {
       pending = '';
     }
 
-    // RULE-058: Legal, Finance and HR answers end with their disclaimer, added by code.
-    const finalText = result.text ? withDisclaimer(result.text, agent.disclaimer, step.language) : '';
+    // RULE-019 / RULE-014 / RULE-073 notices by code, then the RULE-058 disclaimer last (Legal, Finance, HR).
+    const extra = result.text && context ? context.finish(step.language) : { citations: [], notes: [] };
+    const body = extra.notes.length ? `${result.text.trimEnd()}\n\n${extra.notes.join('\n')}` : result.text;
+    const finalText = result.text ? withDisclaimer(body, agent.disclaimer, step.language) : '';
+    if (extra.citations.length) await repo.insertCitations(db, accountId, id, extra.citations);
     await repo.updateMessage(db, accountId, id, {
       content: finalText,
       status: result.status,

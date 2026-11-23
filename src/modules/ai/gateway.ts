@@ -1,4 +1,4 @@
-import { APICallError, streamText, type ModelMessage } from 'ai';
+import { APICallError, stepCountIs, streamText, type ModelMessage, type ToolSet } from 'ai';
 
 import type { Keyring } from '@/lib/crypto/envelope';
 import { revealSecret } from '@/lib/crypto/secrets';
@@ -47,6 +47,18 @@ export interface GatewayRequest {
   signal?: AbortSignal;
   /** Each piece of text as it arrives. */
   onDelta?: (text: string) => void | Promise<void>;
+  /** Read-only tools the model may call (ADR-009 `web_search`); never tools that change state (RULE-069). */
+  tools?: ToolSet;
+  /** Model steps when tools are given (tool calls + the final answer). Default 1. */
+  maxSteps?: number;
+}
+
+/** The connection and model a request would use first (RULE-073 image check, tool support). */
+export interface ResolvedModel {
+  provider: AiProvider;
+  modelId: string;
+  /** From the provider's model list when it says so; null when unknown. */
+  supportsTools: boolean | null;
 }
 
 export interface GatewayResult {
@@ -192,6 +204,34 @@ export class ModelGateway {
     return row?.light_model_connection_id && row.light_model_id
       ? { connectionId: row.light_model_connection_id, modelId: row.light_model_id }
       : null;
+  }
+
+  /**
+   * The provider and model the first attempt of a request would use, or null when no usable chat connection
+   * exists. Reads the cached model list (fetching it once if needed).
+   */
+  async resolveModel(accountId: string, preferred: PreferredModel | null): Promise<ResolvedModel | null> {
+    for (const candidate of await this.candidates(accountId, preferred)) {
+      const { connection } = candidate;
+      if (connection.status !== 'active') continue;
+      let modelId = candidate.modelId;
+      if (!modelId) {
+        const apiKey = await revealSecret(this.deps.db, this.deps.keyring, accountId, connection.secret_id);
+        const model = await this.defaultModel(connection, apiKey);
+        if (typeof model !== 'string') continue;
+        modelId = model;
+      }
+      const cached = await repo.readModelCache(this.deps.db, accountId, connection.id);
+      const items = (
+        cached?.models as { items?: { id: string; supportsTools?: boolean | null }[] } | undefined
+      )?.items;
+      return {
+        provider: connection.provider as AiProvider,
+        modelId,
+        supportsTools: items?.find((m) => m.id === modelId)?.supportsTools ?? null,
+      };
+    }
+    return null;
   }
 
   private async candidates(accountId: string, preferred: PreferredModel | null): Promise<Candidate[]> {
@@ -367,6 +407,7 @@ export class ModelGateway {
         system: request.system,
         messages: request.messages,
         maxOutputTokens: request.maxOutputTokens,
+        ...(request.tools ? { tools: request.tools, stopWhen: stepCountIs(request.maxSteps ?? 1) } : {}),
         maxRetries: 0, // the RULE-052 policy above owns retries
         abortSignal: controller.signal,
         onError: () => undefined, // handled from the stream parts below

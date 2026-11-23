@@ -19,7 +19,9 @@ import {
   type ThreadView,
 } from './chat-types';
 import { FormMessage } from './form-message';
+import { RatingControls, SourcesList } from './message-extras';
 import { MessageText } from './message-text';
+import type { UploadNoticeInfo } from './upload-notice';
 
 /** ~85 reads a minute while replies run, within API-040's 120/min. */
 const POLL_MS = 700;
@@ -40,6 +42,7 @@ interface PendingTurn {
 interface Draft {
   content: string;
   discuss: boolean;
+  documentIds?: string[];
   agentIds?: string[];
   confirmToken?: string;
 }
@@ -53,10 +56,12 @@ export function ThreadViewScreen({
   initialThread,
   initialMessages,
   agents,
+  uploadNotice,
 }: {
   initialThread: ThreadView;
   initialMessages: PageView<MessageView>;
   agents: ChatAgent[];
+  uploadNotice: UploadNoticeInfo | null;
 }) {
   const t = useTranslations('chat');
   const locale = useLocale() as Locale;
@@ -354,6 +359,15 @@ export function ThreadViewScreen({
                 {m.round && m.round > 1 ? <span> · {t('round', { round: m.round })}</span> : null}
               </p>
               {m.content ? <MessageText text={m.content} uiLanguage={locale} /> : null}
+              {owner && m.documentIds?.length ? (
+                <p className="mt-1 text-xs text-slate-700" data-testid="attached-count">
+                  {t('filesAttached', { count: m.documentIds.length })}
+                </p>
+              ) : null}
+              {!owner && isFinal(m) ? <SourcesList citations={m.citations ?? []} /> : null}
+              {!owner && (m.status === 'complete' || m.status === 'incomplete') && m.content ? (
+                <RatingControls messageId={m.id} rating={m.rating ?? null} />
+              ) : null}
               {m.status === 'streaming' ? (
                 <p className="mt-1 text-xs italic text-slate-600">{t('writing')}</p>
               ) : null}
@@ -464,7 +478,14 @@ export function ThreadViewScreen({
         </button>
       ) : null}
 
-      <ChatComposer agents={agents} busy={busy} onSend={(content, discuss) => send({ content, discuss })} />
+      <ChatComposer
+        agents={agents}
+        busy={busy}
+        uploadNotice={uploadNotice}
+        onSend={(content, discuss, documentIds) =>
+          send({ content, discuss, ...(documentIds.length ? { documentIds } : {}) })
+        }
+      />
 
       <dialog
         ref={confirmDialog}

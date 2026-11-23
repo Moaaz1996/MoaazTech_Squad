@@ -11,6 +11,8 @@ import { createOwner } from '@/modules/auth';
 
 import { FakeAuthProvider } from '../../support/fake-auth-provider';
 import { FakeModels } from '../../support/fake-models';
+import { FakeSearch } from '../../support/fake-search';
+import { MemoryObjectStore } from '../../support/memory-object-store';
 import { createFakeFetch, type UpstreamCall } from '../../support/fake-upstream';
 import { MutableClock } from '../../support/mutable-clock';
 import { totp } from '../../support/totp';
@@ -33,6 +35,10 @@ export interface TestApp {
   models: FakeModels;
   /** Live events published by the turn runner. */
   live: { threadId: string; event: LiveEvent; payload: Record<string, unknown> }[];
+  /** In-memory object storage (R2 port). */
+  store: MemoryObjectStore;
+  /** Fake search services (Tavily first, Brave fallback); lookup limit 300 ms instead of 20 s. */
+  search: { tavily: FakeSearch; brave: FakeSearch };
   /** Back-off waits requested by the gateway (the clock moves forward by each). */
   sleeps: number[];
   /** Waits until every scheduled turn runner has finished. */
@@ -54,6 +60,8 @@ export async function createTestApp(envOverrides: Record<string, string> = {}): 
   const live: TestApp['live'] = [];
   const sleeps: number[] = [];
   const pending = new Set<Promise<void>>();
+  const store = new MemoryObjectStore();
+  const search = { tavily: new FakeSearch('tavily'), brave: new FakeSearch('brave') };
   const publisher: LivePublisher = {
     async publish(threadId, event, payload) {
       live.push({ threadId, event, payload });
@@ -83,6 +91,9 @@ export async function createTestApp(envOverrides: Record<string, string> = {}): 
       pending.add(p);
     },
     engineOptions: { flushMs: 0, stopPollMs: 20 },
+    objectStore: store,
+    searchProviders: [search.tavily, search.brave],
+    webTimeoutMs: 300,
   });
   setContainerForTests(container);
   // Supabase Auth creates the auth.users row itself; the fake does it through the shim table.
@@ -109,6 +120,8 @@ export async function createTestApp(envOverrides: Record<string, string> = {}): 
     upstreamCalls,
     models,
     live,
+    store,
+    search,
     sleeps,
     async settle() {
       while (pending.size > 0) await Promise.all([...pending]);

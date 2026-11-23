@@ -8,8 +8,9 @@ import type { Db } from '@/lib/db/types';
 import { e2eUpstreamOrigin, serverEnv, type ServerEnv } from '@/lib/env';
 import { AppError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
+import { R2ObjectStore, type ObjectStore } from '@/lib/storage/object-store';
 import { systemClock, type Clock } from '@/lib/time/clock';
-import { AgentService } from '@/modules/agents';
+import { AgentService, MAX_INSTRUCTION_CHARS, charCount } from '@/modules/agents';
 import { AiConnectionService, ModelGateway, type GatewayLimits, type ModelFactory } from '@/modules/ai';
 import { AuthService, SupabaseAuthProvider, type AuthProvider } from '@/modules/auth';
 import {
@@ -21,8 +22,13 @@ import {
   type LivePublisher,
   type TurnScheduler,
 } from '@/modules/chat';
-import { TransferNoticeService } from '@/modules/privacy';
+import { DocumentService } from '@/modules/documents';
+import { KbService } from '@/modules/kb';
+import { TransferNoticeService, TrashService } from '@/modules/privacy';
+import { RetrievalService } from '@/modules/retrieval';
 import { SettingsService } from '@/modules/settings';
+import { TrainingService } from '@/modules/training';
+import { WebSearch, searchProvidersFromEnv, type SearchProvider } from '@/modules/web';
 
 /**
  * Composition root: wires modules to their adapters. Route handlers and pages get services from here;
@@ -40,6 +46,12 @@ export interface Container {
   gateway: ModelGateway;
   engine: TurnEngine;
   chat: ChatService;
+  documents: DocumentService;
+  kb: KbService;
+  training: TrainingService;
+  trash: TrashService;
+  web: WebSearch;
+  retrieval: RetrievalService;
 }
 
 export interface ContainerParts {
@@ -56,6 +68,11 @@ export interface ContainerParts {
   live?: LivePublisher;
   schedule?: TurnScheduler;
   engineOptions?: Partial<EngineOptions>;
+  /** Tests: in-memory object storage (null = not configured); default R2 from the environment. */
+  objectStore?: ObjectStore | null;
+  /** Tests: fake search services and a shorter lookup time limit. */
+  searchProviders?: SearchProvider[];
+  webTimeoutMs?: number;
 }
 
 /** Runs the turn after the HTTP response is sent (ADR-007: chat turns start immediately with `after()`). */
@@ -77,6 +94,24 @@ function confirmKey(env: ServerEnv): Buffer {
 }
 
 const DEV_HASH_SALT = 'msq-local-development-salt';
+
+/** R2 from the environment (ADR-006); the e2e fake endpoint only when E2E fakes are enabled. */
+function objectStoreFromEnv(env: ServerEnv, fetchImpl: typeof fetch): ObjectStore | null {
+  if (!env.R2_ACCOUNT_ID || !env.R2_ACCESS_KEY_ID || !env.R2_SECRET_ACCESS_KEY || !env.R2_BUCKET) return null;
+  return new R2ObjectStore({
+    accountId: env.R2_ACCOUNT_ID,
+    accessKeyId: env.R2_ACCESS_KEY_ID,
+    secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+    bucket: env.R2_BUCKET,
+    endpointOverride: e2eUpstreamOrigin(env),
+    fetch: fetchImpl,
+  });
+}
+
+/** RULE-048: an accepted instruction correction is added to the agent's current instructions. */
+function correctedInstructions(current: string, correction: string): string {
+  return `${current.trimEnd()}\n\nCorrection from the owner:\n${correction.trim()}`;
+}
 
 export function buildContainer(parts: ContainerParts): Container {
   const { env, db, clock, keyring } = parts;
@@ -114,7 +149,61 @@ export function buildContainer(parts: ContainerParts): Container {
           fetch: parts.fetch,
         })
       : noopPublisher);
-  const engine = new TurnEngine({ db, gateway, agents, live, options: parts.engineOptions });
+  const schedule = parts.schedule ?? afterResponse;
+  const web = new WebSearch({
+    db,
+    clock,
+    providers: parts.searchProviders ?? searchProvidersFromEnv(env, { fetch: parts.fetch, upstreamOrigin }),
+    timeoutMs: parts.webTimeoutMs,
+  });
+  const retrieval = new RetrievalService({ db, clock, gateway, web });
+  const engine = new TurnEngine({
+    db,
+    gateway,
+    agents,
+    live,
+    augmenter: retrieval,
+    options: parts.engineOptions,
+  });
+  const documents = new DocumentService({
+    db,
+    clock,
+    store: parts.objectStore === undefined ? objectStoreFromEnv(env, parts.fetch) : parts.objectStore,
+    gateway,
+    notices,
+    schedule,
+  });
+  const kb = new KbService({
+    db,
+    clock,
+    gateway,
+    schedule,
+    documentSections: (accountId, id) => documents.sections(accountId, id),
+    previewInstructions: async (accountId, agentId, correction) => {
+      const text = correctedInstructions(await agents.currentInstructions(accountId, agentId), correction);
+      if (charCount(text) > MAX_INSTRUCTION_CHARS) throw new AppError('INSTRUCTIONS_TOO_LONG');
+    },
+    appendInstructions: async (accountId, agentId, correction) => {
+      const text = correctedInstructions(await agents.currentInstructions(accountId, agentId), correction);
+      await agents.saveInstructions(accountId, agentId, text);
+    },
+  });
+  const chat = new ChatService({
+    db,
+    clock,
+    gateway,
+    notices,
+    confirmKey: confirmKey(env),
+    realtimeJwtSecret: env.SUPABASE_JWT_SECRET,
+    schedule,
+    runThread: (accountId, threadId) => engine.runThread(accountId, threadId),
+  });
+  const trash = new TrashService({
+    db,
+    clock,
+    purge: [(a) => chat.purgeTrash(a), (a) => kb.purgeExpired(a), (a) => documents.purgeExpired(a)],
+    restore: { kb_item: (a, id) => kb.restore(a, id), document: (a, id) => documents.restore(a, id) },
+  });
   return {
     env,
     db,
@@ -125,16 +214,13 @@ export function buildContainer(parts: ContainerParts): Container {
     agents,
     gateway,
     engine,
-    chat: new ChatService({
-      db,
-      clock,
-      gateway,
-      notices,
-      confirmKey: confirmKey(env),
-      realtimeJwtSecret: env.SUPABASE_JWT_SECRET,
-      schedule: parts.schedule ?? afterResponse,
-      runThread: (accountId, threadId) => engine.runThread(accountId, threadId),
-    }),
+    chat,
+    documents,
+    kb,
+    training: new TrainingService({ db, kb }),
+    trash,
+    web,
+    retrieval,
     ai: new AiConnectionService({
       db,
       clock,

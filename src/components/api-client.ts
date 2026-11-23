@@ -17,6 +17,8 @@ export interface Problem {
   count?: number;
   /** NO_VALID_ADDRESSEE (RULE-005): unknown or disabled mentions with suggestions. */
   notices?: { code: string; mention: string; suggestions?: { agentId: string; name: string }[] }[];
+  /** KB_DUPLICATE_OR_CONFLICT (RULE-020): the existing items the new one duplicates or contradicts. */
+  candidates?: { kbItemId: string; flag: 'duplicate' | 'conflict'; excerpt: string }[];
 }
 
 export type ApiResult<T> =
@@ -56,6 +58,7 @@ export async function api<T>(
       confirmToken: problem.confirmToken,
       count: problem.count,
       notices: problem.notices,
+      candidates: problem.candidates,
     },
   };
 }

@@ -9,7 +9,6 @@ export {
   type RoutingNoticeApi,
   type SendMessageAccepted,
   type Thread,
-  type TrashItem,
   type TurnScheduler,
 } from './service';
 export {
@@ -19,6 +18,8 @@ export {
   stepInstruction,
   type EngineDeps,
   type EngineOptions,
+  type CitationInput,
+  type ReplyAugmenter,
 } from './engine';
 export { SupabaseBroadcastPublisher, noopPublisher, type LiveEvent, type LivePublisher } from './live';
 export {

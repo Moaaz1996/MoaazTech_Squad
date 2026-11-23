@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+
+import { R2ObjectStore } from './object-store';
+
+const config = {
+  accountId: 'acct123',
+  accessKeyId: 'AKIDEXAMPLE',
+  secretAccessKey: 'test-secret-not-real',
+  bucket: 'msq-test',
+};
+
+describe('ADR-006 R2 object storage', () => {
+  it('US-019 presigns a PUT for one key, length and type on the EU endpoint, valid 10 minutes', async () => {
+    const store = new R2ObjectStore(config);
+    const now = new Date('2026-11-21T09:00:00Z');
+    const signed = await store.presignPut('documents/a/b c', {
+      contentType: 'application/pdf',
+      contentLength: 2048,
+      expiresInSeconds: 600,
+      now,
+    });
+    const url = new URL(signed.uploadUrl);
+    expect(url.origin).toBe('https://acct123.eu.r2.cloudflarestorage.com');
+    expect(url.pathname).toBe('/msq-test/documents/a/b%20c');
+    expect(url.searchParams.get('X-Amz-Expires')).toBe('600');
+    expect(url.searchParams.get('X-Amz-SignedHeaders')).toBe('content-length;content-type;host');
+    expect(url.searchParams.get('X-Amz-Signature')).toMatch(/^[0-9a-f]{64}$/);
+    expect(url.searchParams.get('X-Amz-Date')).toBe('20261121T090000Z');
+    expect(signed.headers).toEqual({ 'Content-Type': 'application/pdf' });
+    expect(signed.expiresAt.toISOString()).toBe('2026-11-21T09:10:00.000Z');
+  });
+
+  it('gets, puts and deletes with signed requests; a missing object is null', async () => {
+    const calls: { method: string; url: string; auth: string | null }[] = [];
+    const objects = new Map<string, Uint8Array>();
+    const fakeFetch = (async (input: Request) => {
+      calls.push({ method: input.method, url: input.url, auth: input.headers.get('authorization') });
+      const key = new URL(input.url).pathname;
+      if (input.method === 'PUT') objects.set(key, new Uint8Array(await input.arrayBuffer()));
+      if (input.method === 'DELETE') objects.delete(key);
+      if (input.method === 'GET') {
+        const body = objects.get(key);
+        return body ? new Response(body as BodyInit) : new Response('', { status: 404 });
+      }
+      return new Response('', { status: 200 });
+    }) as unknown as typeof fetch;
+    const store = new R2ObjectStore({ ...config, endpointOverride: 'http://127.0.0.1:9', fetch: fakeFetch });
+    await store.put('doc-text/x.txt', 'hello', 'text/plain');
+    expect(new TextDecoder().decode((await store.get('doc-text/x.txt')) ?? undefined)).toBe('hello');
+    await store.delete('doc-text/x.txt');
+    expect(await store.get('doc-text/x.txt')).toBeNull();
+    expect(calls[0]?.url).toBe('http://127.0.0.1:9/r2/msq-test/doc-text/x.txt');
+    expect(calls.every((c) => c.auth?.startsWith('AWS4-HMAC-SHA256'))).toBe(true);
+  });
+
+  it('reports storage failures', async () => {
+    const failing = (async () => new Response('', { status: 500 })) as unknown as typeof fetch;
+    const store = new R2ObjectStore({ ...config, fetch: failing });
+    await expect(store.get('k')).rejects.toThrow('STORAGE_GET_FAILED_500');
+    await expect(store.put('k', 'v', 'text/plain')).rejects.toThrow('STORAGE_PUT_FAILED_500');
+    await expect(store.delete('k')).rejects.toThrow('STORAGE_DELETE_FAILED_500');
+  });
+});

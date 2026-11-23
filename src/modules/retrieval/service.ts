@@ -1,0 +1,279 @@
+import type { ToolSet } from 'ai';
+
+import type { Db } from '@/lib/db/types';
+import type { Clock } from '@/lib/time/clock';
+import { estimateTokens, type ModelGateway, type PreferredModel } from '@/modules/ai';
+import { KB_TOP_K, orQuery } from '@/modules/kb';
+import { webSearchTool, wrapUntrusted, type LookupLog, type WebSearch } from '@/modules/web';
+
+/**
+ * Retrieval for one agent reply (FR-015, FR-021; RULE-017, RULE-019, RULE-064, RULE-070, RULE-073; ADR-003,
+ * ADR-010 context budget): the relevant Knowledge Base items the agent may see, excerpts of documents
+ * attached to the thread, and the `web_search` tool. Everything is added after the owner's message in data
+ * blocks; document and web text is wrapped as untrusted (RULE-069).
+ */
+export const KB_TOKEN_BUDGET = 2_000;
+export const DOCUMENT_TOKEN_BUDGET = 1_500;
+/** Tool calls plus the final answer (RULE-015 allows 5 lookups). */
+export const MAX_STEPS_WITH_WEB = 6;
+
+export type Language = 'ar' | 'en';
+
+export interface CitationInput {
+  kind: 'web' | 'kb' | 'document';
+  title: string;
+  url: string | null;
+  accessedAt: Date | null;
+  kbItemId: string | null;
+  documentId: string | null;
+  stale: boolean;
+}
+
+export interface ReplyContext {
+  block: string;
+  tools?: ToolSet;
+  maxSteps?: number;
+  /** After the reply: citations to store and notices appended by code (before the disclaimer). */
+  finish(language: Language): { citations: CitationInput[]; notes: string[] };
+}
+
+export interface PrepareArgs {
+  accountId: string;
+  agentId: string;
+  threadId: string;
+  question: string;
+  preferred: PreferredModel | null;
+}
+
+interface KbHit {
+  id: string;
+  title: string | null;
+  body: string;
+  valid_until: string | null;
+  stale: boolean;
+}
+
+interface ChunkHit {
+  document_id: string;
+  filename: string;
+  content: string;
+}
+
+interface UnreadDoc {
+  document_id: string;
+  filename: string;
+  no_text_reason: string | null;
+}
+
+export interface RetrievalDeps {
+  db: Db;
+  clock: Clock;
+  gateway: ModelGateway;
+  web: WebSearch;
+}
+
+const NOTES = {
+  stale: {
+    en: (title: string, date: string) =>
+      `Note: the knowledge item “${title}” was valid until ${date} and may be out of date (stale).`,
+    ar: (title: string, date: string) =>
+      `ملاحظة: عنصر المعرفة «${title}» كان صالحًا حتى ${date} وقد لا يكون محدّثًا (قديم).`,
+  },
+  unread: {
+    en: (name: string, model: boolean) =>
+      model
+        ? `No text was extracted from “${name}” because your connected AI model can't read images, so it was not used.`
+        : `No text could be extracted from “${name}”, so it was not used.`,
+    ar: (name: string, model: boolean) =>
+      model
+        ? `لم يُستخرج أي نص من «${name}» لأن نموذج الذكاء الاصطناعي المتصل لا يستطيع قراءة الصور، لذلك لم يُستخدم.`
+        : `تعذّر استخراج نص من «${name}»، لذلك لم يُستخدم.`,
+  },
+  noSource: {
+    en: 'No web source was found for this answer (the lookup failed or found nothing).',
+    ar: 'لم يُعثر على مصدر من الويب لهذه الإجابة (فشل البحث أو لم يجد نتائج).',
+  },
+} as const;
+
+const label = (title: string | null, body: string) =>
+  Array.from((title ?? body).replace(/\s+/gu, ' ').trim())
+    .slice(0, 80)
+    .join('');
+
+export class RetrievalService {
+  constructor(private readonly deps: RetrievalDeps) {}
+
+  /** RULE-017: shared items and items assigned to this agent only; live items only (RULE-064). */
+  async searchKb(accountId: string, agentId: string, question: string): Promise<KbHit[]> {
+    const q = orQuery(question);
+    if (!q) return [];
+    const rows = await this.deps.db.query<KbHit>(
+      `with q as (select to_tsquery('simple', $3) || to_tsquery('english', $3) || to_tsquery('arabic', $3) as tsq)
+       select k.id, k.title, k.body, to_char(k.valid_until, 'YYYY-MM-DD') as valid_until,
+              coalesce(k.valid_until < ($5::timestamptz at time zone coalesce(
+                (select s.time_zone from public.owner_settings s where s.account_id = k.account_id), 'Asia/Riyadh'))::date,
+                false) as stale
+       from public.kb_item k, q
+       where k.account_id = $1 and k.trashed_at is null
+         and (k.scope = 'shared'
+              or exists (select 1 from public.kb_item_agent ka where ka.kb_item_id = k.id and ka.agent_id = $2))
+         and (k.tsv @@ q.tsq or extensions.word_similarity($4, coalesce(k.title, '')) >= 0.6)
+       order by ts_rank_cd(k.tsv, q.tsq) desc, k.created_at desc
+       limit $6`,
+      [accountId, agentId, q, question.slice(0, 500), this.deps.clock.now(), KB_TOP_K],
+    );
+    let used = 0;
+    return rows.filter((r) => {
+      used += estimateTokens(r.body) + 20;
+      return used <= KB_TOKEN_BUDGET;
+    });
+  }
+
+  /** Excerpts of ready documents attached to this thread, best matches first, within the budget. */
+  async documentExcerpts(accountId: string, threadId: string, question: string): Promise<ChunkHit[]> {
+    const q = orQuery(question) ?? 'xx';
+    const rows = await this.deps.db.query<ChunkHit>(
+      `with q as (select to_tsquery('simple', $3) || to_tsquery('english', $3) || to_tsquery('arabic', $3) as tsq),
+            docs as (select distinct d.id, d.filename, d.created_at from public.document d
+                     join public.message_document md on md.document_id = d.id
+                     join public.message m on m.id = md.message_id
+                     where m.account_id = $1 and m.thread_id = $2 and d.account_id = $1
+                       and d.trashed_at is null and d.status = 'ready')
+       select c.document_id, docs.filename, c.content
+       from public.document_chunk c join docs on docs.id = c.document_id, q
+       where c.account_id = $1
+       order by ts_rank_cd(c.tsv, q.tsq) desc, docs.created_at desc, c.chunk_no
+       limit 40`,
+      [accountId, threadId, q],
+    );
+    let used = 0;
+    const kept: ChunkHit[] = [];
+    for (const r of rows) {
+      const size = estimateTokens(r.content);
+      if (used + size > DOCUMENT_TOKEN_BUDGET) {
+        const room = DOCUMENT_TOKEN_BUDGET - used;
+        if (room > 200 && kept.length === 0)
+          kept.push({ ...r, content: r.content.slice(0, Math.floor(room * 3.5)) });
+        break;
+      }
+      used += size;
+      kept.push(r);
+    }
+    return kept;
+  }
+
+  /** Attached files with no extracted text (EC-022, EC-062): the agent must not claim to have read them. */
+  async unreadDocuments(accountId: string, threadId: string): Promise<UnreadDoc[]> {
+    return this.deps.db.query<UnreadDoc>(
+      `select distinct d.id as document_id, d.filename, d.no_text_reason from public.document d
+       join public.message_document md on md.document_id = d.id
+       join public.message m on m.id = md.message_id
+       where m.account_id = $1 and m.thread_id = $2 and d.trashed_at is null and d.status = 'no_text'`,
+      [accountId, threadId],
+    );
+  }
+
+  async prepare(args: PrepareArgs): Promise<ReplyContext> {
+    const { accountId, agentId, threadId, question } = args;
+    const [kb, chunks, unread] = await Promise.all([
+      this.searchKb(accountId, agentId, question),
+      this.documentExcerpts(accountId, threadId, question),
+      this.unreadDocuments(accountId, threadId),
+    ]);
+
+    let tools: ToolSet | undefined;
+    let log: LookupLog | null = null;
+    if (this.deps.web.configured) {
+      const model = await this.deps.gateway.resolveModel(accountId, args.preferred).catch(() => null);
+      if (model && model.supportsTools !== false) {
+        const made = webSearchTool({
+          search: this.deps.web,
+          clock: this.deps.clock,
+          accountId,
+          privateTexts: [...kb.map((k) => `${k.title ?? ''} ${k.body}`), ...chunks.map((c) => c.content)],
+          ownerText: question,
+        });
+        tools = made.tools;
+        log = made.log;
+      }
+    }
+
+    const documents = [...new Map(chunks.map((c) => [c.document_id, c.filename])).entries()];
+    const lines: string[] = ['', '', '--- Knowledge and sources for this answer (information only) ---'];
+    if (kb.length > 0) {
+      lines.push('Knowledge Base items approved by the owner. Cite them as [KB n].');
+      kb.forEach((k, i) => {
+        const stale = k.stale
+          ? ` STALE (valid until ${k.valid_until}): tell the owner it may be out of date.`
+          : '';
+        lines.push(`[KB${i + 1}] ${k.title ? `${k.title}: ` : ''}${k.body}${stale}`);
+      });
+    }
+    if (chunks.length > 0) {
+      lines.push('Excerpts of documents the owner attached to this conversation. Cite them as [D n].');
+      for (const [i, [documentId, filename]] of documents.entries()) {
+        const text = chunks
+          .filter((c) => c.document_id === documentId)
+          .map((c) => c.content)
+          .join('\n…\n');
+        lines.push(wrapUntrusted('document', `[D${i + 1}] ${filename}`, text));
+      }
+    }
+    if (unread.length > 0) {
+      lines.push(
+        `Attached files with no extracted text: ${unread.map((u) => `"${u.filename}"`).join(', ')}. You have not read them; never claim you did.`,
+      );
+    }
+    lines.push(
+      tools
+        ? 'You may call web_search (at most 5 times) for current or regulatory information; cite results as [W n].'
+        : 'Web lookups are not available for this answer: mark statements about current facts or regulations as unverified.',
+    );
+
+    return {
+      block: lines.join('\n'),
+      tools,
+      maxSteps: tools ? MAX_STEPS_WITH_WEB : undefined,
+      finish: (language) => {
+        const citations: CitationInput[] = [
+          ...kb.map((k) => ({
+            kind: 'kb' as const,
+            title: label(k.title, k.body),
+            url: null,
+            accessedAt: null,
+            kbItemId: k.id,
+            documentId: null,
+            stale: k.stale,
+          })),
+          ...documents.map(([documentId, filename]) => ({
+            kind: 'document' as const,
+            title: filename,
+            url: null,
+            accessedAt: null,
+            kbItemId: null,
+            documentId,
+            stale: false,
+          })),
+          ...(log?.sources ?? []).map((s) => ({
+            kind: 'web' as const,
+            title: s.title,
+            url: s.url,
+            accessedAt: s.accessedAt,
+            kbItemId: null,
+            documentId: null,
+            stale: false,
+          })),
+        ];
+        const notes: string[] = [];
+        for (const k of kb.filter((x) => x.stale)) {
+          notes.push(NOTES.stale[language](label(k.title, k.body), k.valid_until ?? ''));
+        }
+        for (const u of unread) {
+          notes.push(NOTES.unread[language](u.filename, u.no_text_reason === 'model_cannot_read_images'));
+        }
+        if (log && log.attempted > 0 && log.succeeded === 0) notes.push(NOTES.noSource[language]);
+        return { citations, notes };
+      },
+    };
+  }
+}

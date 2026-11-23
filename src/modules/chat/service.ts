@@ -29,6 +29,17 @@ export interface Thread {
   createdAt: string;
 }
 
+/** API Citation (RULE-014, FR-021). */
+export interface Citation {
+  kind: 'web' | 'kb' | 'document';
+  title: string;
+  url: string | null;
+  accessedAt: string | null;
+  kbItemId: string | null;
+  documentId: string | null;
+  stale: boolean;
+}
+
 /** API Message. */
 export interface Message {
   id: string;
@@ -42,7 +53,7 @@ export interface Message {
   round: number | null;
   turnId: string | null;
   systemCode: string | null;
-  citations: never[];
+  citations: Citation[];
   documentIds: string[];
   rating: 'good' | 'needs_correction' | null;
   createdAt: string;
@@ -68,14 +79,6 @@ export interface SendMessageAccepted {
   notices: RoutingNoticeApi[];
   queued: boolean;
   realtimeChannel: string;
-}
-
-export interface TrashItem {
-  type: 'thread';
-  id: string;
-  title: string;
-  trashedAt: string;
-  purgeAt: string;
 }
 
 export interface Page<T> {
@@ -160,7 +163,15 @@ export class ChatService {
       round: row.round,
       turnId: row.turn_id,
       systemCode: row.system_code,
-      citations: [],
+      citations: (row.citations ?? []).map((c) => ({
+        kind: c.kind,
+        title: c.title ?? '',
+        url: c.url,
+        accessedAt: c.accessedAt ? new Date(c.accessedAt).toISOString() : null,
+        kbItemId: c.kbItemId,
+        documentId: c.documentId,
+        stale: Boolean(c.stale),
+      })),
       documentIds: row.document_ids ?? [],
       rating: row.rating,
       createdAt: new Date(row.created_at).toISOString(),
@@ -183,6 +194,7 @@ export class ChatService {
     const { db, clock } = this.deps;
     const now = clock.now();
     await repo.purgeExpiredThreads(db, accountId, now);
+    await this.applyRetention(accountId);
     const rows = await repo.listThreads(db, {
       accountId,
       status: query.status,
@@ -254,31 +266,47 @@ export class ChatService {
     return this.getThread(accountId, id, locale);
   }
 
-  /** API-106 (threads; other item types join in later slices). */
-  async listTrash(accountId: string, query: { cursor?: string; limit: number }): Promise<Page<TrashItem>> {
+  /** RULE-008: threads past their 30 days in the Trash are deleted for good (used by the Trash, API-106). */
+  async purgeTrash(accountId: string): Promise<void> {
+    await repo.purgeExpiredThreads(this.deps.db, accountId, this.deps.clock.now());
+  }
+
+  /**
+   * RULE-018 (US-024): chat history is kept `retention_days` after a thread's last message (pinned threads are
+   * kept). Seven days before, the owner gets an in-app notice (once per thread); then the thread is deleted.
+   * Runs when the thread list is read until the nightly job exists (slice 5).
+   */
+  async applyRetention(accountId: string): Promise<{ noticed: number; purged: number }> {
     const { db, clock } = this.deps;
     const now = clock.now();
-    await repo.purgeExpiredThreads(db, accountId, now);
-    const after = pageCursor(query.cursor);
-    const rows = await db.query<{ id: string; title: string | null; trashed_at: Date; purge_at: Date }>(
-      `select id, title, trashed_at, purge_at from public.thread
-       where account_id = $1 and trashed_at is not null and purge_at > $2
-         and ($3::timestamptz is null or (trashed_at, id) < ($3::timestamptz, $4::uuid))
-       order by trashed_at desc, id desc limit $5`,
-      [accountId, now, after?.at ?? null, after?.id ?? null, query.limit + 1],
+    const [settings] = await db.query<{ retention_days: number; ui_language: 'ar' | 'en' }>(
+      `select retention_days, ui_language from public.owner_settings where account_id = $1`,
+      [accountId],
     );
-    const items = rows.slice(0, query.limit).map((r) => ({
-      type: 'thread' as const,
-      id: r.id,
-      title: r.title ?? '',
-      trashedAt: new Date(r.trashed_at).toISOString(),
-      purgeAt: new Date(r.purge_at).toISOString(),
-    }));
-    const last = rows.length > query.limit ? rows[query.limit - 1] : undefined;
-    return {
-      items,
-      nextCursor: last ? encodeCursor({ at: new Date(last.trashed_at).toISOString(), id: last.id }) : null,
-    };
+    if (!settings) return { noticed: 0, purged: 0 };
+    const purged = await db.query(
+      `delete from public.thread
+       where account_id = $1 and trashed_at is null and not pinned
+         and coalesce(last_message_at, created_at) <= $2::timestamptz - make_interval(days => $3)
+       returning id`,
+      [accountId, now, settings.retention_days],
+    );
+    const title =
+      settings.ui_language === 'ar'
+        ? 'ستُحذف محادثة نهائيًا خلال 7 أيام (مدة الاحتفاظ)'
+        : 'A conversation will be deleted in 7 days (retention period)';
+    const noticed = await db.query(
+      `insert into public.notification (account_id, type, title, body, link, source_type, source_id)
+       select t.account_id, 'system_alert', $4, t.title, '/chat/' || t.id, 'thread_purge', t.id
+       from public.thread t
+       where t.account_id = $1 and t.trashed_at is null and not t.pinned
+         and coalesce(t.last_message_at, t.created_at) <= $2::timestamptz - make_interval(days => $3 - 7)
+         and not exists (select 1 from public.notification n
+                         where n.account_id = t.account_id and n.source_type = 'thread_purge' and n.source_id = t.id)
+       returning id`,
+      [accountId, now, settings.retention_days, title],
+    );
+    return { noticed: noticed.length, purged: purged.length };
   }
 
   // --- Messages (API-040, API-041) ----------------------------------------------------------------------------

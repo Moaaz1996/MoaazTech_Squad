@@ -37,6 +37,17 @@ export interface MessageRow {
   created_at: Date;
   rating: 'good' | 'needs_correction' | null;
   document_ids: string[] | null;
+  citations: CitationRow[] | null;
+}
+
+export interface CitationRow {
+  kind: 'web' | 'kb' | 'document';
+  title: string | null;
+  url: string | null;
+  accessedAt: string | null;
+  kbItemId: string | null;
+  documentId: string | null;
+  stale: boolean;
 }
 
 export interface TurnRow {
@@ -60,7 +71,11 @@ const MESSAGE_COLUMNS = `m.id, m.account_id, m.thread_id, m.turn_id, m.author_ty
   m.status, m.mode, m.round, m.system_code, m.created_at,
   (select r.rating from public.answer_rating r where r.message_id = m.id) as rating,
   (select coalesce(array_agg(md.document_id), '{}') from public.message_document md where md.message_id = m.id)
-    as document_ids`;
+    as document_ids,
+  (select coalesce(json_agg(json_build_object('kind', c.kind, 'title', c.title, 'url', c.url,
+      'accessedAt', c.accessed_at, 'kbItemId', c.kb_item_id, 'documentId', c.document_id, 'stale', c.stale)
+      order by c.created_at, c.id), '[]'::json)
+   from public.message_citation c where c.message_id = m.id) as citations`;
 
 const TURN_COLUMNS = `id, account_id, thread_id, owner_message_id, addressees, discuss, current_round, status,
   stop_requested, retry_message_id, created_at`;
@@ -513,4 +528,47 @@ export async function languageSettings(
     [accountId],
   );
   return row ?? { ui_language: 'ar', answer_language: 'auto' };
+}
+
+// --- Citations (RULE-014, FR-021) ------------------------------------------------------------------------------
+
+export async function insertCitations(
+  db: Db,
+  accountId: string,
+  messageId: string,
+  citations: {
+    kind: 'web' | 'kb' | 'document';
+    title: string;
+    url: string | null;
+    accessedAt: Date | null;
+    kbItemId: string | null;
+    documentId: string | null;
+    stale: boolean;
+  }[],
+): Promise<void> {
+  for (const c of citations) {
+    await db.query(
+      `insert into public.message_citation (account_id, message_id, kind, title, url, accessed_at, kb_item_id,
+         document_id, stale, created_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, clock_timestamp())`,
+      [
+        accountId,
+        messageId,
+        c.kind,
+        Array.from(c.title).slice(0, 500).join(''),
+        c.url && /^https?:\/\//u.test(c.url) ? c.url : null,
+        c.accessedAt,
+        c.kbItemId,
+        c.documentId,
+        c.stale,
+      ],
+    );
+  }
+}
+
+export async function deleteCitations(db: Db, accountId: string, messageId: string): Promise<void> {
+  await db.query(`delete from public.message_citation where account_id = $1 and message_id = $2`, [
+    accountId,
+    messageId,
+  ]);
 }

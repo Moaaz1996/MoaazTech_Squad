@@ -921,11 +921,14 @@ describe('US-011 / US-012 threads, search and Trash (API-034..039, API-106)', ()
 
   it('US-012 TC-036 EC-035 a KB item accepted from a thread survives the thread', async () => {
     const thread = await newThread('Source');
-    await app.db.query(
-      `insert into public.kb_item (account_id, body, scope, source_type, content_hash, source_thread_id)
-       values ($1, 'Accepted fact', 'shared', 'manual', $2, $3)`,
-      [app.owner.accountId, randomUUID(), thread],
-    );
+    await app.db.transaction(async (tx) => {
+      await tx.query(`select set_config('msq.kb_owner_action', 'on', true)`); // RULE-016 owner action
+      await tx.query(
+        `insert into public.kb_item (account_id, body, scope, source_type, content_hash, source_thread_id)
+         values ($1, 'Accepted fact', 'shared', 'manual', $2, $3)`,
+        [app.owner.accountId, randomUUID(), thread],
+      );
+    });
     await call(trashThread, apiRequest('DELETE', `/threads/${thread}`, { cookie }), { threadId: thread });
     await app.db.query(`delete from public.thread where id = $1`, [thread]); // purge
     const [item] = await app.db.query<{ source_thread_id: string | null }>(

@@ -36,6 +36,7 @@ export {
   type GatewayResult,
   type GatewayStatus,
   type PreferredModel,
+  type ResolvedModel,
 } from './gateway';
 export {
   baseUrlFor,
