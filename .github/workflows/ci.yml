@@ -95,6 +95,54 @@ jobs:
         env:
           CI: true
 
+  # Supabase services PGlite cannot run (DEV-15, TD-011, slice 5): pg_cron + pg_net + Vault scheduler tick,
+  # Realtime authorisation for the API-044 token (role msq_realtime) and Broadcast delivery, Supabase Auth TOTP.
+  # The Supabase CLI local stack (Docker) applies supabase/migrations on start; the values printed by
+  # `supabase status` are the CLI's fixed local demo values, not secrets. CLI pinned exactly.
+  supabase:
+    needs: detect
+    if: needs.detect.outputs.node == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SUPABASE_CLI_VERSION: 2.122.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Start the Supabase local stack (applies the migrations)
+        run: >-
+          npx --yes "supabase@${SUPABASE_CLI_VERSION}" start
+          -x studio,imgproxy,storage-api,edge-runtime,logflare,vector,supavisor,postgres-meta,mailpit
+      - name: Export the local stack endpoints
+        run: |
+          npx --yes "supabase@${SUPABASE_CLI_VERSION}" status -o env > "$RUNNER_TEMP/supabase.env"
+          set -a; source "$RUNNER_TEMP/supabase.env"; set +a
+          for v in "$SECRET_KEY" "$JWT_SECRET" "$SERVICE_ROLE_KEY"; do [[ -n "$v" ]] && echo "::add-mask::$v"; done
+          {
+            echo "SUPABASE_API_URL=$API_URL"
+            echo "SUPABASE_DB_URL=$DB_URL"
+            echo "SUPABASE_PUBLISHABLE_KEY=${PUBLISHABLE_KEY:-$ANON_KEY}"
+            echo "SUPABASE_SECRET_KEY=${SECRET_KEY:-$SERVICE_ROLE_KEY}"
+            echo "SUPABASE_JWT_SECRET=$JWT_SECRET"
+          } >> "$GITHUB_ENV"
+      - name: Supabase services tests (pg_cron, Realtime, Auth TOTP)
+        run: npm run test:supabase
+      - name: Service logs on failure
+        if: failure()
+        run: |
+          docker ps -a
+          for c in $(docker ps -a --format '{{.Names}}' | grep -E 'realtime|auth|db'); do
+            echo "::group::$c"; docker logs --tail 80 "$c" 2>&1; echo "::endgroup::"
+          done
+      - name: Stop the stack
+        if: always()
+        run: npx --yes "supabase@${SUPABASE_CLI_VERSION}" stop --no-backup
+
   python:
     needs: detect
     if: needs.detect.outputs.python == 'true'

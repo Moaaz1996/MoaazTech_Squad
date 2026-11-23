@@ -23,6 +23,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "db:test": "vitest run tests/integration",
+    "test:supabase": "vitest run -c vitest.supabase.config.ts",
     "owner:create": "tsx scripts/create-owner.ts"
   },
   "dependencies": {

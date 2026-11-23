@@ -46,7 +46,8 @@ jwt_expiry = 3600
 enable_signup = false
 
 [auth.email]
-enable_signup = false
+# Keep the e-mail provider ON (password sign-in uses it); sign-ups are off through [auth] enable_signup.
+# `enable_signup = false` here would switch e-mail logins off entirely (found by the slice 5 Supabase CI job).
 enable_confirmations = false
 
 [auth.mfa]
