@@ -6,9 +6,12 @@ import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Locale } from '@/lib/i18n/config';
 
 import { MAX_MESSAGE_CHARS, mentionAtCaret, mentionOptions, type ChatAgent } from './chat-types';
+import { api } from './api-client';
 import { FileStatus } from './file-status';
 import { ACCEPT, MAX_FILES, precheck, uploadFile, type DocumentView } from './file-upload';
+import { isReminderRequest, ReminderConfirm, type ParsedReminder } from './reminder-confirm';
 import { useUploadNotice, type UploadNoticeInfo } from './upload-notice';
+import { MicButton } from './voice-input';
 
 interface Attachment {
   key: string;
@@ -51,6 +54,10 @@ export function ChatComposer({
   const notice = useUploadNotice(uploadNotice);
   const tf = useTranslations('files');
   const uploading = files.some((f) => f.status === 'uploading');
+  const tc = useTranslations('coordinator');
+  const [reminder, setReminder] = useState<ParsedReminder | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [fromVoice, setFromVoice] = useState(false);
 
   function patch(key: string, values: Partial<Attachment>) {
     setFiles((list) => list.map((f) => (f.key === key ? { ...f, ...values } : f)));
@@ -124,8 +131,26 @@ export function ChatComposer({
     });
   }
 
-  async function submit() {
+  /** US-018: the transcript goes into the box for editing; it is sent only when the owner presses Send. */
+  function addTranscript(transcript: string) {
+    setText((current) => (current.trim() ? `${current.trimEnd()} ${transcript}` : transcript));
+    setFromVoice(true);
+    setStatus(null);
+    requestAnimationFrame(() => box.current?.focus());
+  }
+
+  async function submit(skipReminder = false) {
     if (busy || uploading) return;
+    setStatus(null);
+    // US-033 / RULE-032: "remind me …" becomes a confirmation card; nothing is saved until confirmed.
+    if (!skipReminder && files.length === 0 && isReminderRequest(text)) {
+      const res = await api<ParsedReminder>(locale, '/reminders/parse', { method: 'POST', body: { text } });
+      if (res.ok) {
+        setReminder(res.data);
+        return;
+      }
+    }
+    setReminder(null);
     const documentIds = files.flatMap((f) =>
       f.documentId && f.status !== 'rejected' && f.status !== 'failed' ? [f.documentId] : [],
     );
@@ -133,6 +158,7 @@ export function ChatComposer({
       setText('');
       setCaret(0);
       setFiles([]);
+      setFromVoice(false);
     }
   }
 
@@ -230,8 +256,27 @@ export function ChatComposer({
         ) : null}
       </div>
       <p id={`${ids}-hint`} className="mt-1 text-xs text-slate-600">
-        {t('composerHint')}
+        {fromVoice ? tc('voiceCheckHint') : t('composerHint')}
       </p>
+      {reminder ? (
+        <ReminderConfirm
+          parsed={reminder}
+          onCancel={() => setReminder(null)}
+          onSaved={() => {
+            setReminder(null);
+            setText('');
+            setCaret(0);
+            setFromVoice(false);
+            setStatus(tc('reminderSaved'));
+          }}
+          extraAction={{ label: tc('sendAsMessage'), run: () => void submit(true) }}
+        />
+      ) : null}
+      {status ? (
+        <p role="status" className="mt-2 text-sm text-green-800" data-testid="composer-status">
+          {status}
+        </p>
+      ) : null}
       {files.length > 0 ? (
         <ul aria-label={tf('attachmentsLabel')} className="mt-2 space-y-1" data-testid="attachments">
           {files.map((f) => (
@@ -300,6 +345,7 @@ export function ChatComposer({
               e.target.value = '';
             }}
           />
+          <MicButton onText={addTranscript} disabled={busy} />
           <label
             htmlFor={`${ids}-files`}
             title={tf('attachHint')}

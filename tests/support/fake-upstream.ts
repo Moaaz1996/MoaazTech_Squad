@@ -7,6 +7,8 @@
  * events. The reply names the model and echoes the start of the question. Markers in the last user message:
  *   "[[slow]]" → 60 pieces, 120 ms apart (Stop tests); "[[cut]]" → two pieces, then the connection drops (first time per question only).
  * Realtime Broadcast (POST /realtime/v1/api/broadcast/…) is accepted and counted.
+ * Speech (POST …/audio/transcriptions, multipart, slice 6): silent WAV audio → empty text; language "ar" →
+ * Arabic text, "en" → English, none → a mixed Arabic/English sentence (EC-041). Keys as above ("sk-busy" → 429).
  */
 export interface UpstreamCall {
   url: string;
@@ -92,6 +94,16 @@ function modelOf(body: string | null): string {
   }
 }
 
+/** Minutes of Meeting draft returned when the system prompt asks for one (slice 6 meetings). */
+export const FAKE_MOM_JSON = JSON.stringify({
+  title: 'Budget review',
+  participants: ['Moaaz', 'Sara'],
+  topics: ['Budget'],
+  decisions: ['Deliver on Thursday'],
+  actionItems: [{ text: 'Send the proposal', owner: 'Sara', dueDate: null }],
+  openIssues: ['Vendor price'],
+});
+
 /** Questions already cut once: "[[cut]]" drops only the first stream, so Retry succeeds. */
 const cutOnce = new Set<string>();
 
@@ -106,6 +118,7 @@ export function fakeReply(
     .replace(/\[\[\w+\]\]/gu, '')
     .trim()
     .slice(0, 60);
+  if (question.includes('[[mom]]')) return { pieces: [FAKE_MOM_JSON], delayMs: 10, cut: false };
   if (question.includes('[[slow]]')) {
     return { pieces: Array.from({ length: 60 }, (_, i) => `piece${i} `), delayMs: 120, cut: false };
   }
@@ -344,12 +357,12 @@ export function upstreamResponse(
   }
   if (key.startsWith('sk-busy')) return json(429, { error: { message: 'Rate limit reached' } });
   if (key.startsWith('sk-valid') && method === 'POST' && path.endsWith('/messages')) {
-    const question = lastUserText(body);
+    const question = body?.includes('Minutes of Meeting') ? '[[mom]]' : lastUserText(body);
     if (wantsLookup(body, question)) return anthropicToolCallStream(modelOf(body));
     return anthropicStream(modelOf(body), hasToolResult(body) ? 'Banks must notify SAMA [W1]' : question);
   }
   if (key.startsWith('sk-valid') && method === 'POST' && path.endsWith('/chat/completions')) {
-    const question = lastUserText(body);
+    const question = body?.includes('Minutes of Meeting') ? '[[mom]]' : lastUserText(body);
     if (wantsLookup(body, question)) return toolCallStream(modelOf(body));
     return chatCompletionsStream(
       modelOf(body),
@@ -361,11 +374,47 @@ export function upstreamResponse(
   return json(401, { error: { message: 'Unauthorized' } });
 }
 
+/** Transcriptions answered by the fake speech service (tests read the language hints sent). */
+export const transcriptions: { language: string | null; bytes: number; model: string }[] = [];
+
+/** Fake transcription text for a request (see the module comment). */
+export function fakeTranscript(language: string | null, silent: boolean): string {
+  if (silent) return '';
+  if (language === 'ar') return 'ناقشنا الميزانية واتفقنا على موعد التسليم يوم الخميس.';
+  if (language === 'en') return 'We discussed the budget and agreed the delivery date is Thursday.';
+  return 'ناقشنا الميزانية واتفقنا أن سارة ترسل العرض قبل الخميس، the proposal deadline.';
+}
+
+/** True for a PCM WAV whose samples are all the same value (silence). */
+function silentWav(bytes: Uint8Array): boolean {
+  if (bytes.byteLength < 45 || String.fromCharCode(...bytes.slice(0, 4)) !== 'RIFF') return false;
+  const first = bytes[44];
+  return bytes.slice(44).every((b) => b === first);
+}
+
+export async function transcriptionResponse(headers: Headers, form: FormData): Promise<Response> {
+  const key = keyFrom(headers);
+  if (key.startsWith('sk-busy')) return json(429, { error: { message: 'Rate limit reached' } });
+  if (key.startsWith('sk-revoked')) return json(401, { error: { message: 'Invalid API key' } });
+  if (key.startsWith('sk-nocredit')) return json(429, { error: { code: 'insufficient_quota' } });
+  if (key.startsWith('sk-down')) return json(503, { error: { message: 'Service unavailable' } });
+  if (!key.startsWith('sk-valid')) return json(401, { error: { message: 'Unauthorized' } });
+  const file = form.get('file');
+  const bytes = file instanceof Blob ? new Uint8Array(await file.arrayBuffer()) : new Uint8Array();
+  const language = typeof form.get('language') === 'string' ? (form.get('language') as string) : null;
+  transcriptions.push({ language, bytes: bytes.byteLength, model: String(form.get('model') ?? '') });
+  const text = fakeTranscript(language, silentWav(bytes));
+  return json(200, { text, language: language === 'ar' ? 'arabic' : 'english', duration: 4.2 });
+}
+
 export function createFakeFetch(calls: UpstreamCall[] = []): typeof fetch {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
     const method = init?.method ?? 'GET';
     calls.push({ url, method });
+    if (init?.body instanceof FormData && url.endsWith('/audio/transcriptions')) {
+      return transcriptionResponse(new Headers(init.headers), init.body);
+    }
     return upstreamResponse(
       url,
       method,

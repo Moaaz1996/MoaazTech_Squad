@@ -5,9 +5,9 @@ import type { Clock } from '@/lib/time/clock';
 
 /**
  * The Trash (API-106, API-107; RULE-008, RULE-064): threads (slice 3), Knowledge Base items and documents
- * (slice 4); notes, tasks and meetings join with their slices. Items stay 30 days, then are deleted for good.
+ * (slice 4); notes, tasks and meetings (slice 6). Items stay 30 days, then are deleted for good.
  */
-export type TrashType = 'thread' | 'kb_item' | 'document';
+export type TrashType = 'thread' | 'kb_item' | 'document' | 'note' | 'task' | 'meeting';
 export type RestorableType = 'kb_item' | 'document' | 'note' | 'task' | 'meeting';
 
 export interface TrashItem {
@@ -66,6 +66,15 @@ export class TrashService {
          union all
          select 'document', id, filename, trashed_at, purge_at from public.document
            where account_id = $1 and trashed_at is not null
+         union all
+         select 'note', id, left(body, 80), trashed_at, purge_at from public.note
+           where account_id = $1 and trashed_at is not null
+         union all
+         select 'task', id, title, trashed_at, purge_at from public.task
+           where account_id = $1 and trashed_at is not null
+         union all
+         select 'meeting', id, coalesce(title, ''), trashed_at, purge_at from public.meeting
+           where account_id = $1 and trashed_at is not null
        ) t
        where purge_at > $2 and ($3::timestamptz is null or (trashed_at, id) < ($3::timestamptz, $4::uuid))
        order by trashed_at desc, id desc limit $5`,
@@ -85,7 +94,7 @@ export class TrashService {
     };
   }
 
-  /** API-107. Types without a module yet (note, task, meeting) have nothing in the Trash: 404. */
+  /** API-107. A type without a restore function answers 404. */
   async restore(accountId: string, type: RestorableType, id: string): Promise<void> {
     const restore = this.deps.restore[type];
     if (!restore) throw new AppError('NOT_FOUND');

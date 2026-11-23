@@ -29,7 +29,7 @@ import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { createOwner } from '../../../src/modules/auth/owner-setup';
 import { pgliteDb } from '../../integration/support/pglite-db';
 import { signedHeaders } from '../../../src/lib/crypto/request-signature';
-import { broadcasts, emails, upstreamResponse } from '../../support/fake-upstream';
+import { broadcasts, emails, transcriptionResponse, upstreamResponse } from '../../support/fake-upstream';
 import { newTotpSecret, totp, verifyTotp } from '../../support/totp';
 import { E2E } from './config';
 
@@ -229,6 +229,21 @@ async function main() {
         callback.searchParams.set('code', 'good-code');
         res.writeHead(302, { location: callback.toString() });
         return res.end();
+      }
+      if (req.method === 'POST' && url.pathname.endsWith('/audio/transcriptions')) {
+        // Speech-to-text (slice 6): multipart body read as bytes and parsed like the provider would.
+        const raw: Buffer[] = [];
+        for await (const chunk of req) raw.push(chunk as Buffer);
+        const form = await new Request('http://fake.test/', {
+          method: 'POST',
+          headers: { 'content-type': String(req.headers['content-type'] ?? '') },
+          body: Buffer.concat(raw),
+        }).formData();
+        const answer = await transcriptionResponse(
+          new Headers({ authorization: String(req.headers.authorization ?? '') }),
+          form,
+        );
+        return send(res, answer.status, await answer.json());
       }
       const body = req.method === 'GET' ? null : await readBody(req);
       const headers = new Headers(

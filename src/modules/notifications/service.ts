@@ -32,6 +32,8 @@ export interface NotifyInput {
   source?: { type: string; id: string };
   /** Same key → the notification is created once (budget threshold, bounce, connection problem …). */
   dedupeKey?: string;
+  /** External channels chosen for this item instead of the type's preferences (a reminder's own channels). */
+  channels?: ExternalChannel[];
   /** Channels used whatever the preferences (the lockout alert is always e-mailed, RULE-066). */
   forceChannels?: ExternalChannel[];
   /** Channels never used for this notification (a bounce alert is not e-mailed to the bouncing address). */
@@ -153,7 +155,7 @@ export class NotificationService {
       now,
     });
     const chosen = new Set([
-      ...(await repo.enabledChannels(db, input.accountId, input.type)),
+      ...(input.channels ?? (await repo.enabledChannels(db, input.accountId, input.type))),
       ...(input.forceChannels ?? []),
     ]);
     for (const channel of input.excludeChannels ?? []) chosen.delete(channel);
