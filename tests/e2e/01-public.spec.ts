@@ -60,6 +60,33 @@ test('security headers are sent with pages', async ({ request }) => {
   expect(headers['x-powered-by']).toBeUndefined();
 });
 
+test('TD-002 pages use a per-request script nonce and no inline-script allowance', async ({ page }) => {
+  const violations: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error' && /Content Security Policy/i.test(m.text())) violations.push(m.text());
+  });
+  const first = await page.goto('/en/sign-in');
+  const csp = first!.headers()['content-security-policy'] ?? '';
+  const script = csp.split('; ').find((d) => d.startsWith('script-src')) ?? '';
+  expect(script).toMatch(/'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'/);
+  expect(script).not.toContain("'unsafe-inline'");
+  const nonce = /'nonce-([^']+)'/.exec(script)![1];
+  // Every script Next.js rendered carries this request's nonce; the next request gets another one.
+  const nonces = await page
+    .locator('script')
+    .evaluateAll((els) => els.map((e) => (e as HTMLScriptElement).nonce));
+  expect(nonces.length).toBeGreaterThan(0);
+  expect(nonces.every((n) => n === nonce)).toBe(true);
+  const second = await page.request.get('/en/sign-in');
+  expect(second.headers()['content-security-policy']).not.toContain(nonce);
+  // The page is interactive (hydrated scripts ran) and nothing was blocked.
+  await page.locator('#email').fill('someone@example.test');
+  await expect(page.locator('#email')).toHaveValue('someone@example.test');
+  expect(violations).toEqual([]);
+  const api = await page.request.get('/api/v1/health');
+  expect(api.headers()['content-security-policy']).toContain("default-src 'none'");
+});
+
 test('API-001 health answers 200 with the database up', async ({ request }) => {
   const res = await request.get('/api/v1/health');
   expect(res.status()).toBe(200);
