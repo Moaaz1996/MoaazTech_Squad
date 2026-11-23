@@ -33,6 +33,11 @@ export function speechError(outcome: Extract<SpeechOutcome, { ok: false }>): App
       return new AppError('NO_SPEECH_CONNECTION', {
         detail: 'The speech provider is out of credit. Add credit, then test the connection in AI settings.',
       });
+    case 'SPEECH_NOT_SUPPORTED':
+      return new AppError('NO_SPEECH_CONNECTION', {
+        detail:
+          'This provider does not offer speech-to-text. Add a Groq or OpenAI speech connection in AI settings.',
+      });
     case 'AI_REJECTED':
       return new AppError('VALIDATION_FAILED', {
         fieldErrors: [{ field: 'audio', message: 'The speech service could not read this audio.' }],

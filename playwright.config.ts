@@ -38,6 +38,9 @@ const appEnv = {
   LOG_LEVEL: 'warn',
 };
 
+/** Slice 6: Chromium's fake microphone (a tone) and an automatic "Allow" for recording tests. */
+const FAKE_MEDIA = { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] };
+
 export default defineConfig({
   testDir: 'tests/e2e',
   testMatch: '**/*.spec.ts',
@@ -52,11 +55,12 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [
-    { name: 'chromium-desktop', use: { ...devices['Desktop Chrome'] } },
+    { name: 'chromium-desktop', use: { ...devices['Desktop Chrome'], launchOptions: FAKE_MEDIA } },
     {
       name: 'chromium-mobile-360',
       use: {
         ...devices['Desktop Chrome'],
+        launchOptions: FAKE_MEDIA,
         viewport: { width: 360, height: 740 },
         isMobile: true,
         hasTouch: true,
@@ -67,6 +71,7 @@ export default defineConfig({
         '**/03-settings.spec.ts',
         '**/06-agents-ar.spec.ts',
         '**/08-chat-mobile.spec.ts',
+        '**/12-voice-mobile.spec.ts',
       ],
       dependencies: ['chromium-desktop'],
     },

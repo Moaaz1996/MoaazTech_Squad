@@ -135,7 +135,6 @@ export function MicButton({
           type="button"
           onClick={() => void start()}
           disabled={disabled || state === 'transcribing'}
-          aria-label={t('record')}
           title={t('recordHint')}
           className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-60"
           data-testid="mic"

@@ -94,6 +94,16 @@ function modelOf(body: string | null): string {
   }
 }
 
+/** Minutes of Meeting draft returned when the system prompt asks for one (slice 6 meetings). */
+export const FAKE_MOM_JSON = JSON.stringify({
+  title: 'Budget review',
+  participants: ['Moaaz', 'Sara'],
+  topics: ['Budget'],
+  decisions: ['Deliver on Thursday'],
+  actionItems: [{ text: 'Send the proposal', owner: 'Sara', dueDate: null }],
+  openIssues: ['Vendor price'],
+});
+
 /** Questions already cut once: "[[cut]]" drops only the first stream, so Retry succeeds. */
 const cutOnce = new Set<string>();
 
@@ -108,6 +118,7 @@ export function fakeReply(
     .replace(/\[\[\w+\]\]/gu, '')
     .trim()
     .slice(0, 60);
+  if (question.includes('[[mom]]')) return { pieces: [FAKE_MOM_JSON], delayMs: 10, cut: false };
   if (question.includes('[[slow]]')) {
     return { pieces: Array.from({ length: 60 }, (_, i) => `piece${i} `), delayMs: 120, cut: false };
   }
@@ -346,12 +357,12 @@ export function upstreamResponse(
   }
   if (key.startsWith('sk-busy')) return json(429, { error: { message: 'Rate limit reached' } });
   if (key.startsWith('sk-valid') && method === 'POST' && path.endsWith('/messages')) {
-    const question = lastUserText(body);
+    const question = body?.includes('Minutes of Meeting') ? '[[mom]]' : lastUserText(body);
     if (wantsLookup(body, question)) return anthropicToolCallStream(modelOf(body));
     return anthropicStream(modelOf(body), hasToolResult(body) ? 'Banks must notify SAMA [W1]' : question);
   }
   if (key.startsWith('sk-valid') && method === 'POST' && path.endsWith('/chat/completions')) {
-    const question = lastUserText(body);
+    const question = body?.includes('Minutes of Meeting') ? '[[mom]]' : lastUserText(body);
     if (wantsLookup(body, question)) return toolCallStream(modelOf(body));
     return chatCompletionsStream(
       modelOf(body),
@@ -381,7 +392,7 @@ function silentWav(bytes: Uint8Array): boolean {
   return bytes.slice(44).every((b) => b === first);
 }
 
-async function transcriptionResponse(headers: Headers, form: FormData): Promise<Response> {
+export async function transcriptionResponse(headers: Headers, form: FormData): Promise<Response> {
   const key = keyFrom(headers);
   if (key.startsWith('sk-busy')) return json(429, { error: { message: 'Rate limit reached' } });
   if (key.startsWith('sk-revoked')) return json(401, { error: { message: 'Invalid API key' } });

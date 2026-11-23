@@ -16,7 +16,13 @@ import * as repo from './repo';
  * speech connection is tried. Audio is sent and never stored by this adapter.
  */
 export type SpeechFailure =
-  'NO_SPEECH_CONNECTION' | 'AI_KEY_INVALID' | 'AI_OUT_OF_CREDIT' | 'AI_BUSY' | 'AI_REJECTED';
+  | 'NO_SPEECH_CONNECTION'
+  | 'AI_KEY_INVALID'
+  | 'AI_OUT_OF_CREDIT'
+  | 'AI_BUSY'
+  | 'AI_REJECTED'
+  /** The connection's provider has no transcription endpoint (Anthropic, Google, OpenRouter). */
+  | 'SPEECH_NOT_SUPPORTED';
 
 export type SpeechOutcome =
   | { ok: true; text: string; language: string | null; durationSeconds: number | null }
@@ -109,7 +115,7 @@ export class SpeechGateway {
       }
       const model = SPEECH_MODELS[connection.provider as AiProvider];
       if (!model) {
-        first ??= 'AI_REJECTED';
+        first ??= 'SPEECH_NOT_SUPPORTED';
         continue;
       }
       const apiKey = await revealSecret(
