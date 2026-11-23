@@ -54,7 +54,7 @@ test('US-022 US-025 TC-078 TC-079 add an item; a conflicting one stores nothing 
   await expect(dialog).toContainText('VAT in KSA is 15%');
   await dialog.getByRole('button', { name: en.kb.discard }).click();
   await expect(page.getByText(en.kb.discarded)).toBeVisible();
-  await expect(page.getByTestId('kb-items').locator('li')).toHaveCount(1);
+  await expect(page.getByTestId('kb-items').locator('li', { hasText: 'VAT in KSA' })).toHaveCount(1);
 });
 
 test('US-023 TC-074 the answer lists the KB item under "Sources used"', async () => {

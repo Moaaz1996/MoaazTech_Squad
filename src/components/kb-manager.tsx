@@ -120,7 +120,7 @@ export function KbManager({ agents }: { agents: KbAgentChoice[] }) {
       await load();
       return;
     }
-    const problem = res.problem as typeof res.problem & { candidates?: Candidate[] };
+    const problem = res.problem;
     if (problem.code === 'KB_DUPLICATE_OR_CONFLICT' && problem.candidates) {
       setPending({ kind: 'create', body, candidates: problem.candidates });
       return;
@@ -139,7 +139,7 @@ export function KbManager({ agents }: { agents: KbAgentChoice[] }) {
       await load();
       return;
     }
-    const problem = res.problem as typeof res.problem & { candidates?: Candidate[] };
+    const problem = res.problem;
     if (problem.code === 'KB_DUPLICATE_OR_CONFLICT' && problem.candidates) {
       setPending({ kind: 'proposal', id, candidates: problem.candidates });
       return;
