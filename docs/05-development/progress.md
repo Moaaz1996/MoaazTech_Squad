@@ -6,6 +6,7 @@
 | 0.2 | 2026-11-22 | developer | Slice 0 merged (PR #9), CR-004 merged (PR #10); slice 1 (foundation) in review |
 | 0.3 | 2026-11-22 | developer | Slice 1 merged (PR #11); slice 2 (agents) in review |
 | 0.4 | 2026-11-22 | developer | Slice 2 merged (PR #12); slice 3 (chat) in review |
+| 0.5 | 2026-11-23 | developer | Slice 3 merged (PR #13); slice 4 (knowledge) in review |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -15,7 +16,13 @@
 > conversations you can search, archive and restore from the Trash; @mentions in Arabic and English; replies that appear
 > as they are written, with Stop and Retry; a confirmation before more than 4 agents answer; a "discuss" mode where agents
 > review each other and one writes a combined answer; answers in your language; and the Legal, Finance and HR
-> disclaimers added automatically. Merging a slice does
+> disclaimers added automatically. Slice 4 adds your knowledge: upload files to a message or as knowledge for one
+> agent or all (checked, text extracted, the same file stored once, images read only by an AI model that can see
+> images); a Knowledge Base you search and edit, where each item is shared or for chosen agents, possible duplicates
+> and contradictions are flagged and nothing is stored until you choose; agents that use only the knowledge they are
+> allowed to see and list "Sources used" under each answer; web lookups with links and access dates (at most 5 per
+> answer, 20 seconds each, short queries that never contain your documents); Good / Needs correction buttons where a
+> correction becomes a proposal you accept; and a Trash for knowledge items and documents. Merging a slice does
 > **not** approve phase 05; only the final slice (slice 9) carries the phase 05 approval file.
 
 ## 1. Status
@@ -25,7 +32,7 @@
 | 0 · scaffold (`phase/05-development-scaffold`) | — (enables all; API-001 for US-031) | Merged (PR #9) | 111 unit / contract / integration, 14 e2e (7 × 2 viewports) | 99.4 % (`src/lib`, `src/app/api`) | No gate file |
 | 1 · foundation (`phase/05-development-foundation`) | US-001, 002, 003, 005, 050, 052 | Merged (PR #11) | 241 unit / contract / integration (PGlite), 28 e2e (20 desktop + 8 phone) | 98.8 % lines overall; modules ai 96 %, auth 99 %, privacy 90 %, settings 100 % | No gate file; see §3a |
 | 2 · agents (`phase/05-development-agents`) | US-007, 008, 009, 010, 047 | Merged (PR #12) | 325 unit / contract / integration (+84), 38 e2e (27 desktop + 11 phone) | 98.8 % lines overall; modules agents 97.9 %, ai 97.6 % | No gate file; see §3b |
-| 3 · chat (`phase/05-development-chat`) | US-004, 011, 012, 013, 014, 015, 016, 017, 051, 053, 054 | In review | 423 unit / contract / integration (+98), 49 e2e (37 desktop + 12 phone) | 98.2 % lines overall; modules chat 96.3 %, ai 98.5 % | No gate file; see §3c |
+| 3 · chat (`phase/05-development-chat`) | US-004, 011, 012, 013, 014, 015, 016, 017, 051, 053, 054 | Merged (PR #13) | 423 unit / contract / integration (+98), 49 e2e (37 desktop + 12 phone) | 98.2 % lines overall; modules chat 96.3 %, ai 98.5 % | No gate file; see §3c |
 | 4 · knowledge | US-019, 020, 021, 022, 023, 024, 025, 046, 048 | Planned | | | |
 | 5 · notifications | US-039, 040 | Planned | | | |
 | 6 · coordinator | US-018, 032, 033, 034, 035, 036, 037, 038 | Planned | | | |
@@ -204,6 +211,43 @@ by the e2e stack.
 | `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
 | Dependencies | `ai` 6.0.325, `@ai-sdk/anthropic` 3.0.140, `@ai-sdk/openai` 3.0.139, `@ai-sdk/google` 3.0.143, `@ai-sdk/openai-compatible` 2.0.92 (+ 9 transitive); all published on or before 2026-11-08 |
 
+## 3d. Slice 4 — knowledge (what was built)
+
+| Story | Delivered | Test cases (where tested) | Still to come (owning slice) |
+|---|---|---|---|
+| US-019 Upload documents | API-046..050: type (extension and declared type), 25 MB and 10-file limits (RULE-011), SHA-256 dedupe (EC-023: the stored copy is reused, a trashed copy comes back), presigned PUT to Cloudflare R2 (EU endpoint, 10 minutes, exact length and type, `lib/storage/object-store.ts` on `aws4fetch`), server re-check of size, hash and file signature, extraction for PDF (`unpdf`), DOCX / XLSX / PPTX (`fflate` + XML text, ZIP-bomb cap), TXT / MD / CSV; password-protected (PDF and encrypted Office) and corrupt files rejected with the reason (EC-021); no extractable text → `no_text` / `SCANNED_UNREADABLE` (EC-022); PNG/JPG text read through the ModelGateway only when the connected model can read images, otherwise `no_text` / `MODEL_CANNOT_READ_IMAGES` (RULE-073, EC-062); text stored in R2 (`doc-text/`) and as ~800-token chunks; document Trash (API-050, API-107); composer attachments and a Documents page | TC-059, TC-060, TC-061, TC-062, TC-186, TC-187 (integration); TC-058, TC-063 (integration: the text reaches the addressed agent in an untrusted block and is cited); e2e upload in the composer, image without a vision model, wrong type | TC-058 answer quality is manual; bucket CORS on R2 (TD-021) |
+| US-005 (deferred part) | Data-transfer notice before the first upload: `428 TRANSFER_NOTICE_REQUIRED` on API-046 when the AI provider's notice is not acknowledged, and a notice dialog in the composer and on the Documents page that stores the acknowledgement (API-022) | Integration (428); dialog in the UI | — |
+| US-020 Web lookups with sources | `web_search` tool (AI SDK tools through the ModelGateway, read-only): Tavily, then Brave on failure (ADR-009), one 20 s limit per lookup, at most 5 lookups per reply (RULE-015), query guard (≤ 200 characters, key-like strings removed, identifiers and 4-word passages from document or KB text refused, RULE-013), results in untrusted blocks with numbered sources [W n]; title, link and access date stored as citations (RULE-014); when every lookup fails or finds nothing the answer ends with "No web source was found" by code (EC-018); monthly counter `ops.web_search_usage` | TC-064 (integration + e2e), TC-065, TC-066, TC-067 (integration; unit for adapters and guard) | Owner's own search key in settings (TD-028); quota alert (TD-025) |
+| US-021 Hidden instructions | Web and document text inside `<<<UNTRUSTED …>>>` blocks whose delimiters are neutralised; the only tool during a reply is the read-only `web_search` (no tool can change settings, send messages or create reminders, tasks or proposals); protected baseline rule from slice 2 | TC-068, TC-069 (integration: nothing changed or created) | Injection test set in phase 07 |
+| US-022 Manage the Knowledge Base | API-051..055: list/search (FTS in simple/English/Arabic + substring), scope shared or named agents (RULE-017), validity and `stale` in the owner's time zone (RULE-019), edit, Trash and restore (RULE-064, API-107; an item whose agents are gone comes back shared, DEV-20); RULE-016 enforced by the database (insert only inside an owner action, DEV-35); KB page with search, filters, edit, Trash | TC-070, TC-071, TC-072, TC-073 (integration; e2e add, delete, restore) | Stale items in the daily report (slice 7) |
+| US-023 Answers use my knowledge | Retrieval per reply and per agent (`modules/retrieval`): only items the agent may see, ranked FTS + trigram, top 6 within 2,000 tokens, document excerpts within 1,500 tokens; "Sources used" under the answer (KB, document, web), stale marked | TC-074 (integration + e2e), TC-075 (slice 3 integration still passes with the knowledge block) | — |
+| US-024 Daily memory cleanup | RULE-018: in-app notice (`system_alert`, once per thread) 7 days before purge, purge after the retention period, pinned threads kept; runs when the thread list is read (DEV-39) | TC-076, TC-077 (integration); bounds 30–730 from slice 1 | Nightly job (slice 5), notification centre UI (slice 5) |
+| US-025 Duplicates and conflicts | Normalised-text hash (Arabic letter forms, diacritics, digits), "same words, different numbers" conflict without AI, trigram similarity ≥ 0.8 duplicate, near matches checked by the light model (≤ 3 calls); `409 KB_DUPLICATE_OR_CONFLICT` with candidates; keep both / replace (old item to the Trash) / discard (DEV-34); proposals carry the flag | TC-078, TC-079 (integration + e2e) | — |
+| US-046 Knowledge for an agent | Documents page "Upload as knowledge" for all agents or chosen ones; API-056 turns sections into KB items (`upload` source) or flagged proposals | TC-147, TC-148 (integration; e2e HR-only upload) | — |
+| US-048 Rate and correct | API-045 Good / Needs correction; a written correction becomes a `kb_item` (this agent or shared) or `instruction_change` proposal; API-057/058/059 inbox, first decision wins (RULE-025), expiry after 7 days (RULE-024), conflict choice; an accepted instruction correction creates a new instruction version (DEV-40) | TC-152, TC-153 (integration + e2e), TC-154 (integration) | Dashboard count (slice 9) |
+
+Also in slice 4: **TC-181** upload and rating parts on a 360 px phone (e2e); **RULE-060** (US-053): a protected `sources_rule` in every
+agent's baseline (cite web and KB sources, name regulation, issuer and date or say "unverified", flag stale items, never
+claim to have read a file without text) and web lookups for regulations; when lookups are not available the context says so
+(TC-165/166 remain manual for answer quality); Knowledge and Documents in the header; Arabic and English for every new screen.
+
+**Migration** `supabase/migrations/20261125000000_knowledge.sql`: `document.purpose`, `page_count`, `processing_started_at`;
+proposal `agent_ids`, `title`, `valid_until`, `source_ref` with RULE-017 and instruction-target checks; trigram index on
+`kb_item.body`; list and purge indexes; the RULE-016 owner-action trigger on `kb_item`; notification source index;
+`ops.web_search_usage` (RLS on, no client grants). pgvector stays off (DEV-03).
+
+### Slice 4 test results (local, 2026-11-23)
+
+| Check | Result |
+|---|---|
+| `npm run lint` | Pass (ESLint 0 warnings, Prettier, i18n 456 keys in ar/en, Redocly valid) |
+| `npm run typecheck` | Pass |
+| `npm test` | 521 tests in 51 files pass. Coverage: lines 97.7 %, statements 95.4 %, functions 97.2 %, branches 86.6 %. Modules (lines / statements): documents 97.0 / 94.4, kb 95.8 / 92.7, retrieval 93.2 / 91.1, web 99.2 / 96.5, training 100 / 94.1, privacy 94.4 / 94.9, chat 96.8 / 93.9, ai 98.6 / 96.1 (threshold 85 %) |
+| `npm run build` | Pass |
+| `npm run test:e2e` | 60 pass, two consecutive runs (47 desktop + 13 phone at 360 px): KB add and conflict (discard), "Sources used" with the KB item, web answer with link and access date, composer upload used in the answer, image without a vision model and a refused `.exe`, Good rating and a correction accepted from Proposals, HR-only knowledge upload, document and KB Trash and restore, Arabic KB and Documents pages, phone upload and rating without horizontal scroll; axe 0 serious/critical |
+| `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
+| Dependencies | `unpdf` 1.9.1, `fflate` 0.8.3, `aws4fetch` 1.0.20 (runtime, no transitive packages); see §6 |
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |
@@ -239,6 +283,18 @@ by the e2e stack.
 | DEV-30 Default model (slice 3) | "Default (primary chat connection)" in the UI; no stored default model | An agent without an assigned model uses the first model its connection lists (API-021 list, cached 1 hour); the backup connection does the same unless the agent's model is on it | Needed to make a call; the owner can assign a model per agent (US-010) | Suggested CR (docs only) |
 | DEV-31 Mention suggestions (slice 3) | data-model.md: trigram index on `agent_alias.alias_norm` for RULE-005 suggestions | Suggestions are ranked in the app over the database-normalised names: edit distance plus a prefix / first-letter bonus, enabled agents only, ≤ 3 | Trigram similarity alone does not suggest Legal for "@Lawyer" (TC-044); the list is ≤ 20 agents × ≤ 12 names | — |
 | DEV-32 API-107 (plan clarification, slice 3) | Slice plan: "API-106/107 (threads)" | API-106 lists trashed threads; API-107 is not implemented yet because its `itemType` enum has no `thread` (threads are restored with API-039). API-107 arrives with the first item type it restores (KB items, slice 4) | Implementing it for threads would drift from the contract | — |
+| DEV-33 Image capability (slice 4) | RULE-073: "the connected model can read images"; no capability field in ModelInfo or the model lists | Decided from provider and model id (`documents/vision.ts`: Claude 3+, GPT-4o/4.1/5, o-series, Gemini, names with vision/VL/llava/pixtral/llama-4/gemma-3); unknown models count as unable, so the image is stored as `MODEL_CANNOT_READ_IMAGES` | Providers do not report the capability consistently; the unknown case falls back to the safe outcome | Suggested CR (docs only); TD-023 |
+| DEV-34 API-052 `discard` (slice 4) | Responses: `201` only | `resolution.action = discard` stores nothing and answers `204` | RULE-020 lets the owner discard; there is no item to return | Suggested CR (docs only) |
+| DEV-35 RULE-016 enforcement (slice 4) | data-model.md §2.4: security-definer functions for KB writes | A `before insert` trigger on `kb_item` refuses inserts unless the transaction set `msq.kb_owner_action = on` (transaction-local), which only the `kb` module's owner-action path does | Same guarantee (no insert outside an owner action, whatever the caller) with one code path; the app uses one database role | Suggested CR (docs only) |
+| DEV-36 Background work (slice 4) | Sequence diagram: `document_extract` and KB indexing as jobs on the job runner | Extraction (API-047) and KB-from-document (API-056) run in `after()` like chat turns (DEV-24); API-056 writes an `ops.job` row (`kb_from_document`, running → succeeded/failed) for its `jobId` | The job runner arrives in slice 5 | — (TD-022) |
+| DEV-37 Agent tools (slice 4) | architecture.md §8.1: tools `web_search`, `kb_search`, `propose_kb_item`, `propose_*` | Only `web_search`. KB items are retrieved automatically for every reply (top 6 in scope) instead of a `kb_search` tool; there is no `propose_kb_item` tool because `proposal.origin` has no chat value: chat knowledge reaches the KB through corrections (US-048), uploads and the daily report (slice 7). `propose_task` / `propose_reminder` come with the Coordinator (slice 6) | Fewer model round trips (NFR-012), no contract change, and RULE-016/RULE-069 hold trivially (no state-changing tool) | Suggested CR (docs only) |
+| DEV-38 Schema additions (slice 4) | data-model.md proposal / document columns | Proposal `agent_ids`, `title`, `valid_until`, `source_ref`; document `purpose`, `page_count`, `processing_started_at`; `ops.web_search_usage` | Proposal.agentIds and Document.pageCount are in the contract; the rest keeps what the owner chose until a decision; ADR-009 usage counter | Suggested CR (docs only) |
+| DEV-39 Retention runs (slice 4) | data-model.md §5: nightly retention job | `ChatService.applyRetention` runs when the thread list is read; the 7-day notice is an in-app `system_alert` notification | No job runner or notification centre until slice 5 | — (slice 5) |
+| DEV-40 Instruction corrections (slice 4) | RULE-048: "a proposed instruction change"; the text of the change is not defined | Accepting adds the correction (or the owner's edited text) to the end of the agent's current instructions under "Correction from the owner:" as a new version; over 8,000 characters → `422 INSTRUCTIONS_TOO_LONG` and the proposal stays pending | Keeps the owner's instructions and history (RULE-047) | Owner question OQ-8 |
+| DEV-41 "Sources used" (slice 4) | FR-021: show which KB items were used | Every KB item and document excerpt given to the agent, and every web result it received, is stored as a citation; stale, unread-file and failed-lookup notices are also appended to the answer by code, before the disclaimer | The model cannot be trusted to report what it used; the notices make RULE-019/RULE-073/EC-018 hold even if the model forgets | — |
+| DEV-42 API-051 `agentId` (slice 4) | Filter by agent (meaning not specified) | Items assigned to that agent (not the shared ones) | Shared items have their own filter | Suggested CR (docs only) |
+| DEV-43 API-107 types (slice 4) | `itemType` kb_item, document, note, task, meeting | KB items and documents restore; note, task and meeting answer `404` until their slices (6, 9) | Those modules do not exist yet | — |
+| DEV-44 Document `purpose` (slice 4) | Document schema has no `purpose` | Stored (`document.purpose`, upgraded to `knowledge` when the same file is uploaded as knowledge), not returned | The contract test rejects members that are not in the schema | — |
 | DEV-22 Instruction length errors (slice 2) | OpenAPI `maxLength: 8000` on `instructions` / `text` (a schema validator would answer 400) | Over 8,000 characters → `422 INSTRUCTIONS_TOO_LONG` as listed in the responses; characters counted as Unicode code points (Postgres `char_length`); text of only spaces → `400`; bodies over 64,000 characters → `400` | Matches the documented error code and the database check | Suggested CR (docs only): drop `maxLength` or note the 422 |
 
 ## 5. Technical debt
@@ -246,7 +302,7 @@ by the e2e stack.
 | ID | Description | Impact | Plan |
 |---|---|---|---|
 | TD-001 | API-001 rate limit (60/min per IP) not enforced yet | Low (health returns no data) | **Done in slice 1**: Postgres token bucket (`src/lib/rate-limit.ts`) on health and every slice 1 endpoint |
-| TD-002 | CSP allows `'unsafe-inline'` scripts/styles; no Supabase/R2/Sentry origins yet | Medium | Nonce-based CSP via `src/proxy.ts`; add origins as integrations land (slices 3–5). Slice 3 added no browser origin (the chat screen calls only its own API; Realtime is published server-side), so the nonce and the Realtime origin come with the browser subscription in slice 5 |
+| TD-002 | CSP allows `'unsafe-inline'` scripts/styles; no Supabase/R2/Sentry origins yet | Medium | Nonce-based CSP via `src/proxy.ts`; add origins as integrations land (slices 3–5). Slice 3 added no browser origin (the chat screen calls only its own API; Realtime is published server-side), so the nonce and the Realtime origin come with the browser subscription in slice 5. Slice 4 added the R2 EU endpoint (`https://*.r2.cloudflarestorage.com`) to `connect-src` for direct uploads |
 | TD-003 | System font stack; no self-hosted Arabic/Latin font | Low (visual) | **Done in slice 1**: IBM Plex Sans Arabic (SIL OFL 1.1, Arabic + Latin) self-hosted via `@fontsource/ibm-plex-sans-arabic` |
 | TD-004 | E2E tests run locally but not in `ci.yml` | Medium | **Done in slice 1, accepted by the owner (2026-11-22)**: `e2e` job in `ci.yml` installs Chromium and runs the suite against the local fake stack; full suite in phase 08 |
 | TD-005 | Dev-only advisory GHSA-g3hv-75wg-m249 (minimatch, moderate) via typescript-eslint 8.72.1 | Low (dev tooling, lint globs only) | Upgrade to typescript-eslint ≥ 8.73.0 once it is two weeks old (after 2026-11-30) |
@@ -265,6 +321,14 @@ by the e2e stack.
 | TD-018 | Input tokens are estimated at 3.5 characters per token to trim context (NFR-012) | Low | Compare with provider-reported usage in `ai_usage` during phase 08 (TC-179) and tune |
 | TD-019 | `ai_usage.usage_month` is the UTC month | Low | Use the owner's time zone with the usage dashboard and budgets (slice 9) |
 | TD-020 | Google (Gemini) streaming has no recorded-format fake test; Anthropic Messages and Chat Completions formats are tested through the real adapters | Low | Add a Gemini stream fixture before phase 08, or check on staging |
+| TD-021 | R2 bucket CORS (app origin, PUT only) and an R2 API token limited to the bucket are not set up (ADR-006 follow-up); e2e uses a fake R2 | Medium (uploads fail on staging without it) | Phase 09 environment setup; the CSP already allows the R2 EU endpoint |
+| TD-022 | Document extraction and KB-from-document run in `after()` (120 s / 300 s); a failed extraction becomes `failed` and the owner re-uploads | Medium | Job runner with retries (slice 5) |
+| TD-023 | Vision capability is decided from model ids (DEV-33) | Low | Use provider capability data (e.g. OpenRouter input modalities) when the model list carries it |
+| TD-024 | Duplicate check compares with trigram similarity across live items in scope; fine for 10,000 items (NFR-013) on paper | Low | Measure in phase 08 (TC-179) |
+| TD-025 | Web search quota alert at 80 % (ADR-009) not built; the counter exists (`ops.web_search_usage`) | Low | Notifications (slice 5) / usage dashboard (slice 9) |
+| TD-026 | Proposal expiry (RULE-024) and the 90-day removal of decided proposals (RULE-072) run lazily when proposals are read | Low | Hourly / nightly jobs (slice 5) |
+| TD-027 | Extraction is tested with generated PDF / Office files, not real-world ones (scans, large spreadsheets, right-to-left PDFs) | Medium | Owner's sample files in phase 08 |
+| TD-028 | ADR-009 "the owner can add their own search key in settings" is not built; keys come from the environment | Low | Usage / settings slice (9) if the free quota is not enough |
 
 > **Owner decision (2026-11-21):** technical debt TD-001 to TD-008 is accepted for now. Each item must be fixed in the slice named in its plan, or before phase 08 at the latest.
 
@@ -281,10 +345,19 @@ by the e2e stack.
 | OQ-5 | When you delete one of **your own** agents, what happens to Knowledge Base items that only that agent could see? (DEV-20) | ✅ Owner (2026-11-22): the delete dialog asks. **Move to Trash** (default; 30 days, restorable; a restored item comes back shared) or **Transfer to another agent** (built-in or custom, enabled or disabled, not the one being deleted), where they stay private to that agent. No question when there are no such items. The outcome is logged (count and choice). See DEV-20, DEV-23 |
 | OQ-6 | Discuss mode (DEV-27): agents review each other **once**, then the first agent writes the combined answer (3 rounds in total). RULE-004 allows up to **two** review rounds. Keep one review round, or use two (more thorough, about 50 % more AI use for a discussion)? | ✅ Owner (2026-11-22): **one review round** |
 | OQ-7 | Live text (DEV-25, DEV-26): the chat screen refreshes the reply text every 0.7 s now; the true live stream (Supabase Realtime) is switched on in slice 5 when it can be tested against Supabase. The Realtime token needs the project's JWT secret (`SUPABASE_JWT_SECRET`) and a role without data access; both are checked on Supabase in slice 5. OK? | ✅ Owner (2026-11-22): **yes** |
+| OQ-8 | When you accept a correction of type "instruction" (US-048), the app adds your text to the end of that agent's instructions under "Correction from the owner:" as a new version (you can edit the text before accepting, and restore an earlier version any time). OK, or should it replace the instructions? (DEV-40) | Add to the end, as built |
+| OQ-9 | For staging and production, please create: a Cloudflare R2 bucket in the EU jurisdiction with an API token for that bucket only, and Tavily (and optionally Brave Search) API keys. They go into Vercel / GitHub secrets (`R2_*`, `TAVILY_API_KEY`, `BRAVE_SEARCH_API_KEY`) in phase 09; nobody pastes them in chat | Create in phase 09 |
 
 ## 6. Dependency policy
 
 - Exact versions only (`.npmrc` `save-exact=true`); lockfile committed.
+- Slice 4 added three runtime packages, pinned exactly and published on or before 2026-11-08, with no transitive
+  packages (lockfile 632 packages): `unpdf` 1.9.1 (2026-10-19; MIT; PDF text through a serverless build of PDF.js,
+  reports password-protected and corrupt PDFs; 2.x needs Node 24), `fflate` 0.8.3 (2026-05-16; MIT; small ZIP reader for
+  DOCX/XLSX/PPTX, lets the app inflate only the XML parts with text and cap the size; chosen over `mammoth` + `xlsx`
+  because one small library covers all three formats and the npm `xlsx` package is unmaintained there) and `aws4fetch`
+  1.0.20 (2024-08-28; MIT; AWS Signature V4 for R2's S3 API and presigned PUT URLs, chosen over the AWS SDK for size).
+  APIs checked with current documentation (Context7: unpdf `getDocumentProxy` / `extractText`).
 - Slice 3 added `ai` 6.0.325, `@ai-sdk/anthropic` 3.0.140, `@ai-sdk/openai` 3.0.139, `@ai-sdk/google` 3.0.143 and
   `@ai-sdk/openai-compatible` 2.0.92 (ADR-010; AI SDK 6, checked with its current documentation), resolved with
   `--before=2026-11-08T00:00:00Z`; the 14 new lockfile packages were all published on or before 2026-11-07. `ai` depends on

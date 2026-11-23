@@ -95,3 +95,8 @@ npm ci && npm audit --omit=dev --audit-level=high
 
 Never commit `.env` files, keys or tokens. Variable names are listed in [`.env.example`](.env.example); values live in
 Vercel and GitHub environment secrets. The owner's AI and speech keys are entered in the app and stored encrypted.
+
+Uploads need Cloudflare R2 (`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`; EU jurisdiction
+bucket with a CORS rule allowing `PUT` from the app origin). Without them the upload endpoints answer `503`. Web lookups
+use `TAVILY_API_KEY` and, as a fallback, `BRAVE_SEARCH_API_KEY`; without either, agents answer without lookups and mark
+current or regulatory statements as unverified. The e2e suite uses local fakes for both.

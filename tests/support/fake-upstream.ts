@@ -235,7 +235,10 @@ function anthropicToolCallStream(model: string): Response {
     data('content_block_delta', {
       type: 'content_block_delta',
       index: 0,
-      delta: { type: 'input_json_delta', partial_json: JSON.stringify({ query: 'SAMA outsourcing circular' }) },
+      delta: {
+        type: 'input_json_delta',
+        partial_json: JSON.stringify({ query: 'SAMA outsourcing circular' }),
+      },
     }),
     data('content_block_stop', { type: 'content_block_stop', index: 0 }),
     data('message_delta', {
@@ -260,7 +263,10 @@ function toolCallStream(model: string): Response {
             index: 0,
             id: 'call_web_1',
             type: 'function',
-            function: { name: 'web_search', arguments: JSON.stringify({ query: 'SAMA outsourcing circular' }) },
+            function: {
+              name: 'web_search',
+              arguments: JSON.stringify({ query: 'SAMA outsourcing circular' }),
+            },
           },
         ],
       },
@@ -283,7 +289,9 @@ function searchResponse(path: string): Response | null {
   ];
   if (path === '/tavily/search') return json(200, { results });
   if (path === '/brave/res/v1/web/search') {
-    return json(200, { web: { results: results.map((r) => ({ title: r.title, url: r.url, description: r.content })) } });
+    return json(200, {
+      web: { results: results.map((r) => ({ title: r.title, url: r.url, description: r.content })) },
+    });
   }
   return null;
 }
@@ -332,7 +340,10 @@ export function upstreamResponse(
   if (key.startsWith('sk-valid') && method === 'POST' && path.endsWith('/chat/completions')) {
     const question = lastUserText(body);
     if (wantsLookup(body, question)) return toolCallStream(modelOf(body));
-    return chatCompletionsStream(modelOf(body), hasToolResult(body) ? 'Banks must notify SAMA [W1]' : question);
+    return chatCompletionsStream(
+      modelOf(body),
+      hasToolResult(body) ? 'Banks must notify SAMA [W1]' : question,
+    );
   }
   if (key.startsWith('sk-valid'))
     return path.endsWith('/key') ? json(200, { data: { limit_remaining: null } }) : json(200, modelList(url));
