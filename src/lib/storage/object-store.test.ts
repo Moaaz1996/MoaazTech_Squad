@@ -38,6 +38,7 @@ describe('ADR-006 R2 object storage', () => {
       const key = new URL(input.url).pathname;
       if (input.method === 'PUT') objects.set(key, new Uint8Array(await input.arrayBuffer()));
       if (input.method === 'DELETE') objects.delete(key);
+      if (input.method === 'HEAD') return new Response(null, { status: objects.has(key) ? 200 : 404 });
       if (input.method === 'GET') {
         const body = objects.get(key);
         return body ? new Response(body as BodyInit) : new Response('', { status: 404 });
@@ -47,7 +48,9 @@ describe('ADR-006 R2 object storage', () => {
     const store = new R2ObjectStore({ ...config, endpointOverride: 'http://127.0.0.1:9', fetch: fakeFetch });
     await store.put('doc-text/x.txt', 'hello', 'text/plain');
     expect(new TextDecoder().decode((await store.get('doc-text/x.txt')) ?? undefined)).toBe('hello');
+    expect(await store.exists('doc-text/x.txt')).toBe(true);
     await store.delete('doc-text/x.txt');
+    expect(await store.exists('doc-text/x.txt')).toBe(false);
     expect(await store.get('doc-text/x.txt')).toBeNull();
     expect(calls[0]?.url).toBe('http://127.0.0.1:9/r2/msq-test/doc-text/x.txt');
     expect(calls.every((c) => c.auth?.startsWith('AWS4-HMAC-SHA256'))).toBe(true);
@@ -59,5 +62,6 @@ describe('ADR-006 R2 object storage', () => {
     await expect(store.get('k')).rejects.toThrow('STORAGE_GET_FAILED_500');
     await expect(store.put('k', 'v', 'text/plain')).rejects.toThrow('STORAGE_PUT_FAILED_500');
     await expect(store.delete('k')).rejects.toThrow('STORAGE_DELETE_FAILED_500');
+    await expect(store.exists('k')).rejects.toThrow('STORAGE_HEAD_FAILED_500');
   });
 });

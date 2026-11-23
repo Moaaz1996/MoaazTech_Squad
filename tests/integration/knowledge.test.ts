@@ -681,7 +681,7 @@ describe('US-046 knowledge from an uploaded document (API-056)', () => {
       `select status, kind from ops.job where id = $1`,
       [(accepted as { jobId: string }).jobId],
     );
-    expect(job).toEqual({ status: 'succeeded', kind: 'kb_from_document' });
+    expect(job).toEqual({ status: 'succeeded', kind: 'kb.from_document' });
   });
 
   it('US-046 TC-148 RULE-020 sections that duplicate existing items become flagged proposals, not items', async () => {
@@ -712,13 +712,19 @@ describe('US-024 RULE-018 chat history retention', () => {
     return row!.id;
   }
 
-  it('US-024 TC-076 day 357: nothing; day 358: notice; day 365: purged', async () => {
+  it('US-024 TC-076 day 357: nothing; day 358: notice; day 365: purged (nightly job, DEV-39)', async () => {
     await app.db.query(`update public.owner_settings set retention_days = 365`);
     const d357 = await threadIdle(357);
     const d358 = await threadIdle(358);
     await threadIdle(365); // purged
-    const res = await call(listThreads, apiRequest('GET', '/threads', { cookie }));
-    expect(res.status).toBe(200);
+    // Reading the list no longer purges: the nightly retention job does.
+    expect((await call(listThreads, apiRequest('GET', '/threads', { cookie }))).status).toBe(200);
+    expect((await app.db.query(`select id from public.thread`)).length).toBe(3);
+    await app.tick();
+    const [nightly] = await app.db.query<{ status: string }>(
+      `select status from ops.job where kind = 'maintenance.nightly'`,
+    );
+    expect(nightly?.status).toBe('succeeded');
     const left = await app.db.query<{ id: string }>(`select id from public.thread`);
     expect(left.map((r) => r.id).sort()).toEqual([d357, d358].sort());
     const notices = await app.db.query<{ source_id: string; type: string; link: string }>(

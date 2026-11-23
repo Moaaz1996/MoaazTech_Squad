@@ -2,7 +2,12 @@ import { randomInt } from 'node:crypto';
 
 import type { PGlite } from '@electric-sql/pglite';
 
-import { buildContainer, setContainerForTests, type Container } from '@/app/_server/container';
+import {
+  buildContainer,
+  setContainerForTests,
+  type Container,
+  type ContainerParts,
+} from '@/app/_server/container';
 import { createKeyring } from '@/lib/crypto/envelope';
 import type { Db } from '@/lib/db/types';
 import type { LiveEvent, LivePublisher } from '@/modules/chat';
@@ -10,6 +15,7 @@ import { parseServerEnv } from '@/lib/env';
 import { createOwner } from '@/modules/auth';
 
 import { FakeAuthProvider } from '../../support/fake-auth-provider';
+import { FakeChannel } from '../../support/fake-channel';
 import { FakeModels } from '../../support/fake-models';
 import { FakeSearch } from '../../support/fake-search';
 import { MemoryObjectStore } from '../../support/memory-object-store';
@@ -41,8 +47,13 @@ export interface TestApp {
   search: { tavily: FakeSearch; brave: FakeSearch };
   /** Back-off waits requested by the gateway (the clock moves forward by each). */
   sleeps: number[];
-  /** Waits until every scheduled turn runner has finished. */
+  /** Fake e-mail channel (US-040) and a fake Telegram channel (ADR-015 abstraction, RULE-044 fallback). */
+  email: FakeChannel;
+  telegram: FakeChannel;
+  /** Waits until every background job started in-process has finished. */
   settle(): Promise<void>;
+  /** One scheduler tick (API-108 without HTTP), then waits for the dispatched jobs. */
+  tick(): Promise<number>;
   close(): Promise<void>;
 }
 
@@ -50,7 +61,10 @@ export interface TestApp {
  * The real container (services, repositories, SQL) on PGlite with fakes only at the edges:
  * identity provider, AI provider HTTP and the clock. No network.
  */
-export async function createTestApp(envOverrides: Record<string, string> = {}): Promise<TestApp> {
+export async function createTestApp(
+  envOverrides: Record<string, string> = {},
+  parts: Partial<Pick<ContainerParts, 'runnerOptions' | 'engineOptions'>> = {},
+): Promise<TestApp> {
   const pg = await createMigratedDb();
   const db = pgliteDb(pg);
   const clock = new MutableClock('2026-11-21T09:00:00Z');
@@ -62,6 +76,8 @@ export async function createTestApp(envOverrides: Record<string, string> = {}): 
   const pending = new Set<Promise<void>>();
   const store = new MemoryObjectStore();
   const search = { tavily: new FakeSearch('tavily'), brave: new FakeSearch('brave') };
+  const email = new FakeChannel('email');
+  const telegram = new FakeChannel('telegram');
   const publisher: LivePublisher = {
     async publish(threadId, event, payload) {
       live.push({ threadId, event, payload });
@@ -94,13 +110,20 @@ export async function createTestApp(envOverrides: Record<string, string> = {}): 
     objectStore: store,
     searchProviders: [search.tavily, search.brave],
     webTimeoutMs: 300,
+    channelAdapters: { email, telegram },
+    inProcessJobs: true,
+    ...parts,
   });
   setContainerForTests(container);
   // Supabase Auth creates the auth.users row itself; the fake does it through the shim table.
   const admin = {
-    async createUser(email: string, password: string) {
-      const created = await provider.createUser(email, password);
-      await db.query(`insert into auth.users (id, email) values ($1, $2)`, [created.userId, email]);
+    async createUser(address: string, password: string) {
+      const created = await provider.createUser(address, password);
+      // Created with email_confirm (as scripts/create-owner.ts does): the address counts as verified.
+      await db.query(`insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())`, [
+        created.userId,
+        address,
+      ]);
       return created;
     },
   };
@@ -123,8 +146,15 @@ export async function createTestApp(envOverrides: Record<string, string> = {}): 
     store,
     search,
     sleeps,
+    email,
+    telegram,
     async settle() {
       while (pending.size > 0) await Promise.all([...pending]);
+    },
+    async tick() {
+      const { claimed } = await container.jobs.tick();
+      while (pending.size > 0) await Promise.all([...pending]);
+      return claimed;
     },
     async close() {
       setContainerForTests(undefined);

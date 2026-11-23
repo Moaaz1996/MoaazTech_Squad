@@ -23,6 +23,10 @@ export class MemoryObjectStore implements ObjectStore {
     this.objects.set(key, bytes);
   }
 
+  async exists(key: string): Promise<boolean> {
+    return this.objects.has(key);
+  }
+
   async get(key: string): Promise<Uint8Array | null> {
     return this.objects.get(key) ?? null;
   }

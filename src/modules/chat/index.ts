@@ -9,7 +9,6 @@ export {
   type RoutingNoticeApi,
   type SendMessageAccepted,
   type Thread,
-  type TurnScheduler,
 } from './service';
 export {
   DEFAULT_ENGINE_OPTIONS,
@@ -20,6 +19,7 @@ export {
   type EngineOptions,
   type CitationInput,
   type ReplyAugmenter,
+  type RunThreadOutcome,
 } from './engine';
 export { SupabaseBroadcastPublisher, noopPublisher, type LiveEvent, type LivePublisher } from './live';
 export {

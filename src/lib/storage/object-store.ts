@@ -19,6 +19,8 @@ export interface ObjectStore {
   ): Promise<SignedUpload>;
   /** The object's bytes, or null when it does not exist. */
   get(key: string): Promise<Uint8Array | null>;
+  /** True when the object exists (HEAD; no download). */
+  exists(key: string): Promise<boolean>;
   put(key: string, body: Uint8Array | string, contentType: string): Promise<void>;
   /** Deleting a missing key is not an error. */
   delete(key: string): Promise<void>;
@@ -105,6 +107,13 @@ export class R2ObjectStore implements ObjectStore {
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`STORAGE_GET_FAILED_${res.status}`);
     return new Uint8Array(await res.arrayBuffer());
+  }
+
+  async exists(key: string): Promise<boolean> {
+    const res = await this.send(key, { method: 'HEAD' });
+    if (res.status === 404) return false;
+    if (!res.ok) throw new Error(`STORAGE_HEAD_FAILED_${res.status}`);
+    return true;
   }
 
   async put(key: string, body: Uint8Array | string, contentType: string): Promise<void> {

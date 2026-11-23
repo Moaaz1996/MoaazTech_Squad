@@ -1,0 +1,84 @@
+import type { Db } from '@/lib/db/types';
+import { logger } from '@/lib/logger';
+import type { ObjectStore } from '@/lib/storage/object-store';
+import type { Clock } from '@/lib/time/clock';
+
+import * as repo from './repo';
+
+/** RULE-072: security activity log entries are kept 365 days. */
+export const ACTIVITY_LOG_DAYS = 365;
+const DAY_MS = 86_400_000;
+
+export interface RetentionStep {
+  name: string;
+  run(accountId: string): Promise<unknown>;
+}
+
+export interface RetentionDeps {
+  db: Db;
+  clock: Clock;
+  store: ObjectStore | null;
+  /** Steps owned by other modules (chat retention, Trash, proposals, notifications), in order. */
+  nightlySteps: RetentionStep[];
+  hourlySteps: RetentionStep[];
+}
+
+/**
+ * Nightly and hourly retention jobs (DEV-39, TD-026; data-model.md §5). Each step runs on its own: a failing
+ * step is logged and the others still run; the job is retried when any step failed. Deleting history never
+ * deletes what it was about (RULE-072).
+ */
+export class RetentionService {
+  constructor(private readonly deps: RetentionDeps) {}
+
+  async nightly(accountId: string): Promise<{ failed: string[] }> {
+    const steps: RetentionStep[] = [
+      ...this.deps.nightlySteps,
+      { name: 'activity_log', run: (a) => this.purgeActivityLog(a) },
+      { name: 'meeting_audio', run: (a) => this.purgeMeetingAudio(a) },
+      { name: 'housekeeping', run: (a) => this.housekeeping(a) },
+    ];
+    return this.runSteps(accountId, steps);
+  }
+
+  hourly(accountId: string): Promise<{ failed: string[] }> {
+    return this.runSteps(accountId, this.deps.hourlySteps);
+  }
+
+  private async runSteps(accountId: string, steps: RetentionStep[]): Promise<{ failed: string[] }> {
+    const failed: string[] = [];
+    for (const step of steps) {
+      try {
+        await step.run(accountId);
+      } catch (error) {
+        failed.push(step.name);
+        logger.error({ event: 'retention.step_failed', step: step.name, errorType: (error as Error).name });
+      }
+    }
+    return { failed };
+  }
+
+  /** TC-188: 364-day entries stay, 365-day entries go. */
+  purgeActivityLog(accountId: string): Promise<number> {
+    const before = new Date(this.deps.clock.now().getTime() - ACTIVITY_LOG_DAYS * DAY_MS);
+    return repo.purgeActivityLog(this.deps.db, accountId, before);
+  }
+
+  /** RULE-036: audio objects are deleted 30 days after transcription unless the owner keeps them. */
+  async purgeMeetingAudio(accountId: string): Promise<number> {
+    const { db, clock, store } = this.deps;
+    if (!store) return 0;
+    const due = await repo.dueMeetingAudio(db, accountId, clock.now());
+    for (const chunk of due) {
+      await store.delete(chunk.storage_key);
+      await repo.clearChunkAudio(db, accountId, chunk.id);
+    }
+    return due.length;
+  }
+
+  async housekeeping(accountId: string): Promise<void> {
+    const now = this.deps.clock.now();
+    await repo.housekeepAccount(this.deps.db, accountId, now);
+    await repo.housekeepGlobal(this.deps.db, now);
+  }
+}

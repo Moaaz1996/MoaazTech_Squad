@@ -91,7 +91,9 @@
     "agents": "Agents",
     "chat": "Chat",
     "knowledge": "Knowledge",
-    "documents": "Documents"
+    "documents": "Documents",
+    "notifications": "Notifications",
+    "unread": "{count} unread"
   },
   "signIn": {
     "title": "Sign in",
@@ -504,5 +506,84 @@
     "restore": "Restore",
     "restored": "Restored.",
     "purgeOn": "Deleted for good on {date}"
+  },
+  "notificationTemplates": {
+    "purgeNotice": {
+      "title": "A conversation will be deleted in 7 days (retention period)",
+      "body": "Pin it to keep it."
+    },
+    "lockout": {
+      "title": "Sign-in locked for 15 minutes after 5 failed attempts",
+      "body": "If this was not you, change your password after the lock ends."
+    },
+    "emailBounced": {
+      "title": "E-mail notification not delivered",
+      "body": "Your e-mail provider rejected a notification. Check your e-mail address."
+    },
+    "connectionInvalid": {
+      "title": "AI key rejected ({provider})",
+      "body": "Calls on this connection have stopped. Update the key in AI settings."
+    },
+    "connectionOutOfCredit": {
+      "title": "AI provider out of credit ({provider})",
+      "body": "Calls on this connection have stopped. Add credit, then test the connection in AI settings."
+    },
+    "budget80": {
+      "title": "80 % of your monthly AI budget used",
+      "body": "This month: {spent} of {budget}."
+    },
+    "budget100": {
+      "title": "Monthly AI budget reached",
+      "body": "This month: {spent} of {budget}. This is an alert only; scheduled work continues."
+    },
+    "budget100HardStop": {
+      "title": "Monthly AI budget reached: scheduled AI work paused",
+      "body": "Hard stop is on: scheduled tasks and the daily report summary are paused until next month or until you raise the budget. Reminders continue."
+    },
+    "webQuota80": {
+      "title": "80 % of the free web search quota used ({provider})",
+      "body": "{used} of {quota} lookups this month. Agents use the other search service, or answer without lookups, when it runs out."
+    },
+    "jobFailed": {
+      "title": "A background task failed",
+      "body": "It was tried several times. Reference: {task}."
+    },
+    "emailFooter": {
+      "title": "Open in MoaazTech Squad",
+      "body": "You get this e-mail because you chose e-mail for this kind of notification in your settings."
+    }
+  },
+  "notifications": {
+    "title": "Notifications",
+    "unreadOnly": "Unread only",
+    "markAllRead": "Mark all as read",
+    "markRead": "Mark as read",
+    "historyNote": "Notifications are kept for 90 days.",
+    "empty": "No notifications.",
+    "listLabel": "Notifications",
+    "unread": "Unread",
+    "open": "Open",
+    "more": "Show older",
+    "deliveryFailed": "Not delivered by {channel}.",
+    "fallbackUsed": "Sent by e-mail instead.",
+    "error_DELIVERY_FAILED": "The service did not accept it after 3 retries.",
+    "error_EMAIL_BOUNCED": "Your e-mail provider rejected it. Check your e-mail address.",
+    "error_EMAIL_NOT_VERIFIED": "Your e-mail address is not verified.",
+    "error_CHANNEL_NOT_LINKED": "The account is not linked.",
+    "type_reminder": "Reminder",
+    "type_daily_report": "Daily report",
+    "type_scheduled_report": "Scheduled report",
+    "type_system_alert": "System alert",
+    "channel_in_app": "In the app",
+    "channel_email": "E-mail",
+    "channel_telegram": "Telegram",
+    "prefsTitle": "Where you get notified",
+    "prefsIntro": "Choose the channels for each kind of notification. Notifications always appear in the app as well.",
+    "typeColumn": "Notification",
+    "alwaysOn": "Always on",
+    "prefsSave": "Save notification settings",
+    "prefsSaved": "Notification settings saved.",
+    "telegramNotLinked": "Link your Telegram account to choose Telegram.",
+    "emailNotVerified": "Your e-mail address is not verified, so no e-mail is sent until it is."
   }
 }

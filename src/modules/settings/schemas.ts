@@ -59,3 +59,20 @@ export const settingsPatchSchema = z
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one setting' });
 
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
+
+/** API-011/012 NotificationPreferences (RULE-038). */
+export const PREFERENCE_TYPES = ['reminder', 'daily_report', 'scheduled_report', 'system_alert'] as const;
+export const PREFERENCE_CHANNELS = ['in_app', 'email', 'telegram'] as const;
+
+export const notificationPreferencesSchema = z.strictObject({
+  items: z
+    .array(
+      z.strictObject({
+        type: z.enum(PREFERENCE_TYPES),
+        channel: z.enum(PREFERENCE_CHANNELS),
+        enabled: z.boolean(),
+      }),
+    )
+    .max(PREFERENCE_TYPES.length * PREFERENCE_CHANNELS.length),
+});
+export type NotificationPreferences = z.infer<typeof notificationPreferencesSchema>;

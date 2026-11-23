@@ -87,7 +87,7 @@ export class AuthService {
         await repo.setLockout(tx, emailHash, until);
         if (user) {
           await this.activity(tx, user.account_id, 'lockout', meta, { durationMinutes: 15 });
-          await repo.enqueueLockoutEmail(tx, user, until);
+          await repo.enqueueLockoutEmail(tx, user, until, now);
         }
       }
     });

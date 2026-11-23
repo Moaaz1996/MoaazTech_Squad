@@ -572,3 +572,26 @@ export async function deleteCitations(db: Db, accountId: string, messageId: stri
     messageId,
   ]);
 }
+
+/**
+ * Agent replies a turn already has (TD-016: a continuation skips them). Replies left `streaming` by an
+ * invocation that ended are kept as incomplete first (EC-017), so they are never asked twice.
+ */
+export async function turnReplies(
+  db: Db,
+  accountId: string,
+  turnId: string,
+): Promise<{ agent_id: string; round: number; content: string; status: MessageStatus }[]> {
+  await db.query(
+    `update public.message set status = case when content = '' then 'failed' else 'incomplete' end,
+       system_code = case when content = '' then 'AI_BUSY' else 'AI_REPLY_INCOMPLETE' end
+     where account_id = $1 and turn_id = $2 and author_type = 'agent' and status = 'streaming'`,
+    [accountId, turnId],
+  );
+  return db.query(
+    `select agent_id, round, content, status from public.message
+     where account_id = $1 and turn_id = $2 and author_type = 'agent' and agent_id is not null
+     order by created_at`,
+    [accountId, turnId],
+  );
+}

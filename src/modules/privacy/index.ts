@@ -8,3 +8,4 @@ export {
   type TrashItem as TrashEntry,
   type TrashType,
 } from './trash';
+export { ACTIVITY_LOG_DAYS, RetentionService, type RetentionDeps, type RetentionStep } from './retention';

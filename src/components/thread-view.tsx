@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
 import { Link, useRouter } from '@/lib/i18n/navigation';
+import { subscribeLive, type LiveStatus } from '@/lib/realtime-client';
 
 import { api } from './api-client';
 import { ChatComposer } from './chat-composer';
@@ -23,8 +24,13 @@ import { RatingControls, SourcesList } from './message-extras';
 import { MessageText } from './message-text';
 import type { UploadNoticeInfo } from './upload-notice';
 
-/** ~85 reads a minute while replies run, within API-040's 120/min. */
+/** ~85 reads a minute while replies run, within API-040's 120/min (fallback when live updates fail). */
 const POLL_MS = 700;
+/** With live updates (ADR-017) a slow refresh is the safety net only. */
+const LIVE_POLL_MS = 5_000;
+/** Supabase Realtime for the browser; both are public values inlined at build time. */
+const REALTIME_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const REALTIME_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 /** Stop polling when nothing has changed for this long and nothing is streaming. */
 const IDLE_MS = 15_000;
 const PAGE = 100;
@@ -49,8 +55,9 @@ interface Draft {
 
 /**
  * One conversation (US-013..017, US-004, US-051, US-053): messages, live replies, Stop, Retry, routing notices,
- * the >4-agents confirmation and the agent picker. Live text is read from API-040 while replies run (the
- * reply runner writes partial text every ~150 ms); see progress.md DEV-25.
+ * the >4-agents confirmation and the agent picker. Live text arrives over Supabase Realtime Broadcast with the
+ * API-044 token (TD-017); API-040 is polled slowly as a safety net, and every 0.7 s when the live channel is
+ * not available (ADR-017 fallback).
  */
 export function ThreadViewScreen({
   initialThread,
@@ -83,11 +90,19 @@ export function ThreadViewScreen({
   );
   const [picker, setPicker] = useState<{ draft: Draft; selected: string[]; error: boolean } | null>(null);
   const [renaming, setRenaming] = useState(false);
+  const [liveStatus, setLiveStatus] = useState<LiveStatus>('failed');
+  /** Text received live per streaming message (shown while longer than the stored text). */
+  const [liveText, setLiveText] = useState<Record<string, string>>({});
   const lastChange = useRef(0);
+  const knownIds = useRef(new Set<string>());
   const confirmDialog = useRef<HTMLDialogElement>(null);
   const pickerDialog = useRef<HTMLDialogElement>(null);
 
   const streaming = messages.some((m) => !isFinal(m));
+  const shownText = (m: MessageView): string => {
+    const live = liveText[m.id];
+    return live && !isFinal(m) && live.length > m.content.length ? live : m.content;
+  };
   const active = Object.keys(pending).length > 0 || streaming;
 
   const refresh = useCallback(async () => {
@@ -103,7 +118,70 @@ export function ThreadViewScreen({
       if (JSON.stringify(next) !== JSON.stringify(prev)) markChanged(lastChange);
       return next;
     });
+    // Stored text caught up with (or finished after) what arrived live: drop the live copy.
+    setLiveText((prev) => {
+      const left = Object.fromEntries(
+        Object.entries(prev).filter(([id, text]) => {
+          const stored = latest.find((m) => m.id === id);
+          return stored ? !isFinal(stored) && stored.content.length < text.length : true;
+        }),
+      );
+      return Object.keys(left).length === Object.keys(prev).length ? prev : left;
+    });
   }, [locale, thread.id]);
+
+  useEffect(() => {
+    knownIds.current = new Set(messages.map((m) => m.id));
+  }, [messages]);
+
+  // TD-017: live reply text over Realtime; any failure falls back to fast polling.
+  useEffect(() => {
+    if (!REALTIME_URL || !REALTIME_KEY) return;
+    let subscription: { close(): Promise<void> } | null = null;
+    let cancelled = false;
+    void subscribeLive({
+      url: REALTIME_URL,
+      apikey: REALTIME_KEY,
+      topic: `thread:${thread.id}`,
+      token: async () => {
+        const res = await api<{ token: string }>(locale, '/realtime/token', { method: 'POST' });
+        if (!res.ok) throw new Error(res.problem.code);
+        return res.data.token;
+      },
+      onStatus: (status) => {
+        if (!cancelled) setLiveStatus(status);
+      },
+      onEvent: (event, payload) => {
+        if (cancelled) return;
+        markChanged(lastChange);
+        if (
+          event === 'message.delta' &&
+          typeof payload.messageId === 'string' &&
+          typeof payload.text === 'string'
+        ) {
+          const id = payload.messageId;
+          const delta = payload.text;
+          const known = knownIds.current.has(id);
+          setLiveText((prev) => {
+            const base = prev[id] ?? '';
+            return { ...prev, [id]: base + delta };
+          });
+          if (!known) void refresh();
+        } else {
+          void refresh();
+        }
+      },
+    })
+      .then((sub) => {
+        if (cancelled) void sub.close();
+        else subscription = sub;
+      })
+      .catch(() => setLiveStatus('failed'));
+    return () => {
+      cancelled = true;
+      void subscription?.close();
+    };
+  }, [locale, thread.id, refresh]);
 
   // Finished turns leave the pending list: all expected replies final, or stopped, or idle for a while.
   useEffect(() => {
@@ -127,9 +205,9 @@ export function ThreadViewScreen({
 
   useEffect(() => {
     if (!active) return;
-    const timer = setInterval(() => void refresh(), POLL_MS);
+    const timer = setInterval(() => void refresh(), liveStatus === 'live' ? LIVE_POLL_MS : POLL_MS);
     return () => clearInterval(timer);
-  }, [active, refresh]);
+  }, [active, refresh, liveStatus]);
 
   useEffect(() => {
     if (confirm) confirmDialog.current?.showModal();
@@ -358,7 +436,7 @@ export function ThreadViewScreen({
                 {m.mode === 'consolidated' ? <span> · {t('modeConsolidated')}</span> : null}
                 {m.round && m.round > 1 ? <span> · {t('round', { round: m.round })}</span> : null}
               </p>
-              {m.content ? <MessageText text={m.content} uiLanguage={locale} /> : null}
+              {shownText(m) ? <MessageText text={shownText(m)} uiLanguage={locale} /> : null}
               {owner && m.documentIds?.length ? (
                 <p className="mt-1 text-xs text-slate-700" data-testid="attached-count">
                   {t('filesAttached', { count: m.documentIds.length })}

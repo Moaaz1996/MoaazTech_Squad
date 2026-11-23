@@ -130,10 +130,10 @@ export default tseslint.config(
               ],
             },
             {
-              // Composition root: wires module entry points to lib adapters.
+              // Composition root: wires module entry points, the job runner and channel adapters.
               from: { element: { type: 'server' } },
               allow: [
-                { to: { element: { type: ['lib', 'server'] } } },
+                { to: { element: { type: ['lib', 'server', 'jobs', 'channels'] } } },
                 { to: { element: { type: 'module', fileInternalPath: 'index.ts' } } },
               ],
             },

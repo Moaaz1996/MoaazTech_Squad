@@ -23,6 +23,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "db:test": "vitest run tests/integration",
+    "test:supabase": "vitest run -c vitest.supabase.config.ts",
     "owner:create": "tsx scripts/create-owner.ts"
   },
   "dependencies": {
@@ -31,6 +32,7 @@
     "@ai-sdk/openai": "3.0.139",
     "@ai-sdk/openai-compatible": "2.0.92",
     "@fontsource/ibm-plex-sans-arabic": "5.3.0",
+    "@supabase/realtime-js": "2.119.0",
     "ai": "6.0.325",
     "aws4fetch": "1.0.20",
     "fflate": "0.8.3",

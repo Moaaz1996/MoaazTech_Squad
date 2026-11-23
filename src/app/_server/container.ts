@@ -2,11 +2,16 @@ import { createHmac } from 'node:crypto';
 
 import { after } from 'next/server';
 
+import { ResendEmailAdapter } from '@/channels/email/resend';
+import { createJobHandlers } from '@/jobs/handlers';
+import { JobRunner, type JobHandlers, type RunnerOptions } from '@/jobs/runner';
+
 import { createKeyring, type Keyring } from '@/lib/crypto/envelope';
 import { getDb } from '@/lib/db/client';
 import type { Db } from '@/lib/db/types';
 import { e2eUpstreamOrigin, serverEnv, type ServerEnv } from '@/lib/env';
 import { AppError } from '@/lib/errors';
+import { signedHeaders } from '@/lib/crypto/request-signature';
 import { logger } from '@/lib/logger';
 import { R2ObjectStore, type ObjectStore } from '@/lib/storage/object-store';
 import { systemClock, type Clock } from '@/lib/time/clock';
@@ -20,14 +25,15 @@ import {
   noopPublisher,
   type EngineOptions,
   type LivePublisher,
-  type TurnScheduler,
 } from '@/modules/chat';
 import { DocumentService } from '@/modules/documents';
 import { KbService } from '@/modules/kb';
-import { TransferNoticeService, TrashService } from '@/modules/privacy';
+import { NotificationService, type ChannelAdapter, type ExternalChannel } from '@/modules/notifications';
+import { RetentionService, TransferNoticeService, TrashService } from '@/modules/privacy';
 import { RetrievalService } from '@/modules/retrieval';
 import { SettingsService } from '@/modules/settings';
 import { TrainingService } from '@/modules/training';
+import { UsageAlerts } from '@/modules/usage';
 import { WebSearch, searchProvidersFromEnv, type SearchProvider } from '@/modules/web';
 
 /**
@@ -52,7 +58,14 @@ export interface Container {
   trash: TrashService;
   web: WebSearch;
   retrieval: RetrievalService;
+  jobs: JobRunner;
+  notifications: NotificationService;
+  usage: UsageAlerts;
+  retention: RetentionService;
 }
+
+/** Background task runner: Next.js `after()` in the app; tracked and awaited in tests. */
+export type BackgroundScheduler = (task: () => Promise<void>) => void;
 
 export interface ContainerParts {
   env: ServerEnv;
@@ -66,7 +79,12 @@ export interface ContainerParts {
   sleep?: (ms: number) => Promise<void>;
   gatewayLimits?: Partial<GatewayLimits>;
   live?: LivePublisher;
-  schedule?: TurnScheduler;
+  schedule?: BackgroundScheduler;
+  /** Tests: fake channel adapters (e-mail) and runner timings. */
+  channelAdapters?: Partial<Record<ExternalChannel, ChannelAdapter>>;
+  runnerOptions?: Partial<RunnerOptions>;
+  /** Tests: run claimed jobs in this process even when JOB_HMAC_SECRET is set (no HTTP dispatch). */
+  inProcessJobs?: boolean;
   engineOptions?: Partial<EngineOptions>;
   /** Tests: in-memory object storage (null = not configured); default R2 from the environment. */
   objectStore?: ObjectStore | null;
@@ -75,16 +93,44 @@ export interface ContainerParts {
   webTimeoutMs?: number;
 }
 
-/** Runs the turn after the HTTP response is sent (ADR-007: chat turns start immediately with `after()`). */
-const afterResponse: TurnScheduler = (task) => {
-  after(async () => {
-    try {
-      await task();
-    } catch (error) {
-      logger.error({ event: 'chat.runner_failed', errorType: (error as Error).name });
-    }
-  });
+/** Runs work after the HTTP response is sent (ADR-007: jobs created by a request start at once). */
+const afterResponse: BackgroundScheduler = (task) => {
+  try {
+    after(async () => {
+      try {
+        await task();
+      } catch (error) {
+        logger.error({ event: 'jobs.background_failed', errorType: (error as Error).name });
+      }
+    });
+  } catch {
+    // Outside a request scope: the job stays queued and the next tick (≤ 15 s) runs it.
+    logger.info({ event: 'jobs.start_deferred' });
+  }
 };
+
+/** API-109 call for a claimed job, signed like the tick (its own function invocation, ≤ 300 s). */
+function httpDispatcher(
+  env: ServerEnv,
+  fetchImpl: typeof fetch,
+  clock: Clock,
+  schedule: BackgroundScheduler,
+) {
+  const secret = env.JOB_HMAC_SECRET as string;
+  const base = (env.NEXT_PUBLIC_APP_URL as string).replace(/\/+$/, '');
+  return (claim: { jobId: string; lockToken: string }) =>
+    schedule(async () => {
+      const body = JSON.stringify({ lockToken: claim.lockToken });
+      await fetchImpl(`${base}/api/v1/internal/jobs/${claim.jobId}/run`, {
+        method: 'POST',
+        headers: signedHeaders(secret, body, clock.now()),
+        body,
+        cache: 'no-store',
+        // The run goes on in its own invocation; the tick only waits for it to be accepted.
+        signal: AbortSignal.timeout(10_000),
+      }).catch(() => logger.warn({ event: 'jobs.dispatch_unconfirmed', jobId: claim.jobId }));
+    });
+}
 
 /** Key for chat confirmation tokens, derived from the server key (never the key itself). */
 function confirmKey(env: ServerEnv): Buffer {
@@ -108,6 +154,16 @@ function objectStoreFromEnv(env: ServerEnv, fetchImpl: typeof fetch): ObjectStor
   });
 }
 
+/** Provider names shown in alerts. */
+const PROVIDER_LABELS: Record<string, string> = {
+  anthropic: 'Anthropic',
+  openai: 'OpenAI',
+  google: 'Google',
+  openrouter: 'OpenRouter',
+  groq: 'Groq',
+  openai_compatible: 'OpenAI-compatible',
+};
+
 /** RULE-048: an accepted instruction correction is added to the agent's current instructions. */
 function correctedInstructions(current: string, correction: string): string {
   return `${current.trimEnd()}\n\nCorrection from the owner:\n${correction.trim()}`;
@@ -130,6 +186,49 @@ export function buildContainer(parts: ContainerParts): Container {
     clock,
     activity: (tx, accountId, event, meta, metadata) => auth.activity(tx, accountId, event, meta, metadata),
   });
+  // ADR-007 job runner. Handlers need the services below; they are filled in once those exist.
+  const schedule = parts.schedule ?? afterResponse;
+  const handlers: JobHandlers = {};
+  const jobs: JobRunner = new JobRunner({
+    db,
+    clock,
+    handlers,
+    start: (jobId) => schedule(async () => void (await jobs.runNow(jobId))),
+    dispatch:
+      env.JOB_HMAC_SECRET && env.NEXT_PUBLIC_APP_URL && !parts.inProcessJobs
+        ? httpDispatcher(env, parts.fetch, clock, schedule)
+        : (claim) => schedule(async () => void (await jobs.run(claim.jobId, claim.lockToken))),
+    onDead: async (job) => {
+      await notifications.notify({
+        accountId: job.accountId,
+        type: 'system_alert',
+        template: 'jobFailed',
+        params: { task: job.kind },
+        dedupeKey: `job_dead:${job.id}`,
+      });
+    },
+    options: parts.runnerOptions,
+  });
+  const adapters: Partial<Record<ExternalChannel, ChannelAdapter>> =
+    parts.channelAdapters ??
+    (env.RESEND_API_KEY && env.EMAIL_FROM
+      ? {
+          email: new ResendEmailAdapter({
+            apiKey: env.RESEND_API_KEY,
+            from: env.EMAIL_FROM,
+            fetch: parts.fetch,
+            upstreamOrigin,
+          }),
+        }
+      : {});
+  const notifications = new NotificationService({
+    db,
+    clock,
+    jobs,
+    adapters,
+    appUrl: env.NEXT_PUBLIC_APP_URL,
+  });
+  const usage = new UsageAlerts({ db, clock, notify: notifications.notify });
   const gateway = new ModelGateway({
     db,
     keyring,
@@ -139,6 +238,17 @@ export function buildContainer(parts: ContainerParts): Container {
     modelFactory: parts.modelFactory,
     sleep: parts.sleep,
     limits: parts.gatewayLimits,
+    afterUsage: (accountId) => usage.afterAiUsage(accountId),
+    onConnectionProblem: async (accountId, connection, status) => {
+      await notifications.notify({
+        accountId,
+        type: 'system_alert',
+        template: status === 'invalid' ? 'connectionInvalid' : 'connectionOutOfCredit',
+        params: { provider: PROVIDER_LABELS[connection.provider] ?? connection.provider },
+        link: '/settings/ai',
+        dedupeKey: `connection:${connection.id}:${status}:${clock.now().toISOString().slice(0, 10)}`,
+      });
+    },
   });
   const live =
     parts.live ??
@@ -149,12 +259,12 @@ export function buildContainer(parts: ContainerParts): Container {
           fetch: parts.fetch,
         })
       : noopPublisher);
-  const schedule = parts.schedule ?? afterResponse;
   const web = new WebSearch({
     db,
     clock,
     providers: parts.searchProviders ?? searchProvidersFromEnv(env, { fetch: parts.fetch, upstreamOrigin }),
     timeoutMs: parts.webTimeoutMs,
+    afterLookup: (accountId, provider) => usage.afterWebLookup(accountId, provider),
   });
   const retrieval = new RetrievalService({ db, clock, gateway, web });
   const engine = new TurnEngine({
@@ -165,19 +275,13 @@ export function buildContainer(parts: ContainerParts): Container {
     augmenter: retrieval,
     options: parts.engineOptions,
   });
-  const documents = new DocumentService({
-    db,
-    clock,
-    store: parts.objectStore === undefined ? objectStoreFromEnv(env, parts.fetch) : parts.objectStore,
-    gateway,
-    notices,
-    schedule,
-  });
+  const store = parts.objectStore === undefined ? objectStoreFromEnv(env, parts.fetch) : parts.objectStore;
+  const documents = new DocumentService({ db, clock, store, gateway, notices, jobs });
   const kb = new KbService({
     db,
     clock,
     gateway,
-    schedule,
+    jobs,
     documentSections: (accountId, id) => documents.sections(accountId, id),
     previewInstructions: async (accountId, agentId, correction) => {
       const text = correctedInstructions(await agents.currentInstructions(accountId, agentId), correction);
@@ -195,8 +299,8 @@ export function buildContainer(parts: ContainerParts): Container {
     notices,
     confirmKey: confirmKey(env),
     realtimeJwtSecret: env.SUPABASE_JWT_SECRET,
-    schedule,
-    runThread: (accountId, threadId) => engine.runThread(accountId, threadId),
+    jobs,
+    notify: notifications.notify,
   });
   const trash = new TrashService({
     db,
@@ -204,10 +308,27 @@ export function buildContainer(parts: ContainerParts): Container {
     purge: [(a) => chat.purgeTrash(a), (a) => kb.purgeExpired(a), (a) => documents.purgeExpired(a)],
     restore: { kb_item: (a, id) => kb.restore(a, id), document: (a, id) => documents.restore(a, id) },
   });
+  const retention = new RetentionService({
+    db,
+    clock,
+    store,
+    nightlySteps: [
+      { name: 'chat_retention', run: (a) => chat.applyRetention(a) }, // RULE-018
+      { name: 'trash', run: (a) => trash.purgeExpired(a) }, // RULE-008 / RULE-064
+      { name: 'decided_proposals', run: (a) => kb.purgeDecidedProposals(a) }, // RULE-072
+      { name: 'notifications', run: (a) => notifications.purgeOld(a) }, // RULE-072
+    ],
+    hourlySteps: [{ name: 'proposal_expiry', run: (a) => kb.expireProposals(a) }], // RULE-024
+  });
+  Object.assign(handlers, createJobHandlers({ notifications, engine, documents, kb, retention }));
   return {
     env,
     db,
     clock,
+    jobs,
+    notifications,
+    usage,
+    retention,
     auth,
     notices,
     settings: new SettingsService({ db }),

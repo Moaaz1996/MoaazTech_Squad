@@ -1,6 +1,6 @@
 import type { Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
-import { logger } from '@/lib/logger';
+import type { JobQueue } from '@/lib/jobs';
 import { decodeCursor, encodeCursor } from '@/lib/pagination';
 import type { Clock } from '@/lib/time/clock';
 import type { ModelGateway } from '@/modules/ai';
@@ -75,14 +75,17 @@ export interface KbDeps {
   db: Db;
   clock: Clock;
   gateway: ModelGateway;
-  /** Background work after the response (`after()` in the app; awaited in tests). */
-  schedule: (task: () => Promise<void>) => void;
+  /** TD-022: knowledge from a document runs as a `kb.from_document` job. */
+  jobs: JobQueue;
   documentSections: (accountId: string, documentId: string) => Promise<DocumentSections | null>;
   /** Saves a new instruction version for an agent (RULE-048 instruction corrections). */
   appendInstructions: (accountId: string, agentId: string, correction: string) => Promise<void>;
   /** Checks the new instruction text before a correction is accepted (throws INSTRUCTIONS_TOO_LONG). */
   previewInstructions: (accountId: string, agentId: string, correction: string) => Promise<void>;
 }
+
+/** RULE-072: decided proposals are kept 90 days after the decision. */
+export const DECIDED_PROPOSAL_DAYS = 90;
 
 /** Near matches checked by the light model for "same meaning" or "contradiction" (ADR-003). */
 const MAX_JUDGED = 3;
@@ -363,6 +366,17 @@ export class KbService {
     await repo.setTrashed(db, accountId, id, null);
   }
 
+  /** RULE-024 (hourly job): pending proposals past their 7 days become expired. */
+  async expireProposals(accountId: string): Promise<void> {
+    await repo.expireProposals(this.deps.db, accountId, this.deps.clock.now());
+  }
+
+  /** RULE-072 (nightly job, TC-189, TC-190): decided proposals 90 days after the decision. */
+  async purgeDecidedProposals(accountId: string): Promise<number> {
+    const before = new Date(this.deps.clock.now().getTime() - DECIDED_PROPOSAL_DAYS * 86_400_000);
+    return repo.purgeDecidedProposals(this.deps.db, accountId, before);
+  }
+
   async purgeExpired(accountId: string): Promise<void> {
     await repo.purgeExpired(this.deps.db, accountId, this.deps.clock.now());
   }
@@ -375,28 +389,35 @@ export class KbService {
    * (nothing stored until the owner chooses, RULE-020).
    */
   async fromDocument(accountId: string, input: KbFromDocumentInput): Promise<{ jobId: string }> {
-    const { db, schedule } = this.deps;
+    const { db, jobs } = this.deps;
     const agentIds = await this.agentIds(accountId, input.scope, input.agentIds);
     const doc = await this.deps.documentSections(accountId, input.documentId);
     if (!doc) throw new AppError('NOT_FOUND');
     if (!doc.ready) throw new AppError('CONFLICT', { detail: 'The document has no extracted text yet.' });
-    const [job] = await db.query<{ id: string }>(
-      `insert into ops.job (account_id, kind, payload, status, attempts) values ($1, 'kb_from_document', $2::jsonb, 'running', 1)
-       returning id`,
-      [accountId, { documentId: input.documentId }],
-    );
-    const jobId = (job as { id: string }).id;
-    schedule(async () => {
-      let status: 'succeeded' | 'failed' = 'succeeded';
-      try {
-        await this.indexSections(accountId, doc, { ...input, agentIds });
-      } catch (error) {
-        status = 'failed';
-        logger.error({ event: 'kb.from_document_failed', jobId, errorType: (error as Error).name });
-      }
-      await db.query(`update ops.job set status = $2 where id = $1`, [jobId, status]);
+    const jobId = await jobs.enqueue(db, {
+      accountId,
+      kind: 'kb.from_document',
+      payload: {
+        documentId: input.documentId,
+        scope: input.scope,
+        agentIds,
+        ...(input.validUntil ? { validUntil: input.validUntil } : {}),
+      },
+      maxAttempts: 2,
     });
+    if (!jobId) throw new AppError('CONFLICT');
+    jobs.start(jobId);
     return { jobId };
+  }
+
+  /** Job `kb.from_document`: the payload was validated when the job was created (API-056). */
+  async runFromDocument(
+    accountId: string,
+    input: KbFromDocumentInput & { agentIds: string[] },
+  ): Promise<void> {
+    const doc = await this.deps.documentSections(accountId, input.documentId);
+    if (!doc?.ready) return; // trashed or deleted meanwhile: nothing to index
+    await this.indexSections(accountId, doc, input);
   }
 
   private async indexSections(

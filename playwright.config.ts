@@ -30,6 +30,10 @@ const appEnv = {
   R2_SECRET_ACCESS_KEY: randomBytes(16).toString('hex'),
   R2_BUCKET: 'msq-e2e',
   TAVILY_API_KEY: `e2e-fake-${randomBytes(4).toString('hex')}`,
+  // Job runner and e-mail (slice 5): the fake stack posts signed ticks; e-mail goes to the fake Resend API.
+  JOB_HMAC_SECRET: randomBytes(32).toString('hex'),
+  RESEND_API_KEY: `e2e-fake-${randomBytes(4).toString('hex')}`,
+  EMAIL_FROM: 'MoaazTech Squad <alerts@example.test>',
   E2E_FAKE_UPSTREAM_ORIGIN: upstreamOrigin,
   LOG_LEVEL: 'warn',
 };
@@ -73,6 +77,7 @@ export default defineConfig({
       url: `${upstreamOrigin}/health`,
       reuseExistingServer: false,
       timeout: 60_000,
+      env: { JOB_HMAC_SECRET: appEnv.JOB_HMAC_SECRET },
     },
     {
       command: `npm run build && npx next start -H 127.0.0.1 -p ${E2E.appPort}`,
