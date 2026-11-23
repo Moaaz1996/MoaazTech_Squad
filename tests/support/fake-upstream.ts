@@ -7,6 +7,8 @@
  * events. The reply names the model and echoes the start of the question. Markers in the last user message:
  *   "[[slow]]" → 60 pieces, 120 ms apart (Stop tests); "[[cut]]" → two pieces, then the connection drops (first time per question only).
  * Realtime Broadcast (POST /realtime/v1/api/broadcast/…) is accepted and counted.
+ * Speech (POST …/audio/transcriptions, multipart, slice 6): silent WAV audio → empty text; language "ar" →
+ * Arabic text, "en" → English, none → a mixed Arabic/English sentence (EC-041). Keys as above ("sk-busy" → 429).
  */
 export interface UpstreamCall {
   url: string;
@@ -361,11 +363,45 @@ export function upstreamResponse(
   return json(401, { error: { message: 'Unauthorized' } });
 }
 
+/** Transcriptions answered by the fake speech service (tests read the language hints sent). */
+export const transcriptions: { language: string | null; bytes: number; model: string }[] = [];
+
+/** Fake transcription text for a request (see the module comment). */
+export function fakeTranscript(language: string | null, silent: boolean): string {
+  if (silent) return '';
+  if (language === 'ar') return 'ناقشنا الميزانية واتفقنا على موعد التسليم يوم الخميس.';
+  if (language === 'en') return 'We discussed the budget and agreed the delivery date is Thursday.';
+  return 'ناقشنا الميزانية واتفقنا أن سارة ترسل العرض قبل الخميس، the proposal deadline.';
+}
+
+/** True for a PCM WAV whose samples are all the same value (silence). */
+function silentWav(bytes: Uint8Array): boolean {
+  if (bytes.byteLength < 45 || String.fromCharCode(...bytes.slice(0, 4)) !== 'RIFF') return false;
+  const first = bytes[44];
+  return bytes.slice(44).every((b) => b === first);
+}
+
+async function transcriptionResponse(headers: Headers, form: FormData): Promise<Response> {
+  const key = keyFrom(headers);
+  if (key.startsWith('sk-busy')) return json(429, { error: { message: 'Rate limit reached' } });
+  if (key.startsWith('sk-revoked')) return json(401, { error: { message: 'Invalid API key' } });
+  if (!key.startsWith('sk-valid')) return json(401, { error: { message: 'Unauthorized' } });
+  const file = form.get('file');
+  const bytes = file instanceof Blob ? new Uint8Array(await file.arrayBuffer()) : new Uint8Array();
+  const language = typeof form.get('language') === 'string' ? (form.get('language') as string) : null;
+  transcriptions.push({ language, bytes: bytes.byteLength, model: String(form.get('model') ?? '') });
+  const text = fakeTranscript(language, silentWav(bytes));
+  return json(200, { text, language: language === 'ar' ? 'arabic' : 'english', duration: 4.2 });
+}
+
 export function createFakeFetch(calls: UpstreamCall[] = []): typeof fetch {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
     const method = init?.method ?? 'GET';
     calls.push({ url, method });
+    if (init?.body instanceof FormData && url.endsWith('/audio/transcriptions')) {
+      return transcriptionResponse(new Headers(init.headers), init.body);
+    }
     return upstreamResponse(
       url,
       method,
