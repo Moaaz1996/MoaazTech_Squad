@@ -473,6 +473,11 @@ silence; Playwright runs Chromium with its fake microphone.
 
 > **Owner decision (2026-11-22):** design-document deviations (DEV-xx) from all slices are collected into **one change request at the end of phase 05**, not one per slice.
 
+> **Owner decisions on slice 6 (2026-11-23):**
+> - **DEV-59:** option (b). Add a proper **owner/assignee field to Task**, set from the minutes. Include it in the end-of-phase CR (data model and API), and implement it in a later phase 05 slice (planned: slice 9).
+> - **DEV-60:** accepted. Reminders from chat always use the confirmation card; no AI tool creates them.
+> - **DEV-55:** accepted. `mediabunny` (MPL-2.0, used unmodified) replaces ffmpeg for splitting meeting audio.
+
 ## 5a. Open questions for the owner
 
 | # | Question | Proposed answer |
