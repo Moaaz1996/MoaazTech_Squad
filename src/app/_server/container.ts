@@ -95,13 +95,18 @@ export interface ContainerParts {
 
 /** Runs work after the HTTP response is sent (ADR-007: jobs created by a request start at once). */
 const afterResponse: BackgroundScheduler = (task) => {
-  after(async () => {
-    try {
-      await task();
-    } catch (error) {
-      logger.error({ event: 'jobs.background_failed', errorType: (error as Error).name });
-    }
-  });
+  try {
+    after(async () => {
+      try {
+        await task();
+      } catch (error) {
+        logger.error({ event: 'jobs.background_failed', errorType: (error as Error).name });
+      }
+    });
+  } catch {
+    // Outside a request scope: the job stays queued and the next tick (≤ 15 s) runs it.
+    logger.info({ event: 'jobs.start_deferred' });
+  }
 };
 
 /** API-109 call for a claimed job, signed like the tick (its own function invocation, ≤ 300 s). */
