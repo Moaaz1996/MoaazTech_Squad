@@ -115,8 +115,12 @@ test('US-034 TC-111/TC-113 tasks with defaults; Today lists tasks and reminders 
   const [y, m, d] = agenda.date.split('-').map(Number);
   const at = (hour: number, minute: number) =>
     zonedToUtc({ year: y!, month: m!, day: d!, hour, minute }, agenda.timeZone).toISOString();
-  expect((await apiCall('POST', '/tasks', { title: 'Second task', dueAt: at(0, 45) })).status).toBe(201);
-  expect((await apiCall('POST', '/tasks', { title: 'First task', dueAt: at(0, 30) })).status).toBe(201);
+  // Both already due today, whatever the time of day (just after midnight they sit at the start of the day).
+  const dayStart = Date.parse(at(0, 0));
+  const first = new Date(Math.max(dayStart, Date.now() - 20 * 60_000)).toISOString();
+  const second = new Date(Math.max(dayStart + 30_000, Date.now() - 10 * 60_000)).toISOString();
+  expect((await apiCall('POST', '/tasks', { title: 'Second task', dueAt: second })).status).toBe(201);
+  expect((await apiCall('POST', '/tasks', { title: 'First task', dueAt: first })).status).toBe(201);
   const later = new Date(Date.now() + 3 * 60_000);
   const sameDay = later.toISOString() < at(23, 59);
   if (sameDay) {

@@ -125,6 +125,14 @@ function pageCursor(cursor: string | undefined): { at: string; id: string } | nu
   return { at, id };
 }
 
+/** One thread's activity in a period (daily report). */
+export interface ThreadActivity {
+  threadId: string;
+  title: string;
+  agents: { id: string; nameEn: string; nameAr: string; disclaimer: 'legal' | 'finance' | 'hr' | null }[];
+  messages: { author: string; text: string }[];
+}
+
 export class ChatService {
   constructor(private readonly deps: ChatDeps) {}
 
@@ -267,6 +275,35 @@ export class ChatService {
   }
 
   /** RULE-008: threads past their 30 days in the Trash are deleted for good (used by the Trash, API-106). */
+  /**
+   * Chat activity of a period for the daily report (RULE-022/RULE-023), grouped by thread with the agents
+   * that replied. At most 400 messages are read; an empty list means a quiet day (no AI call).
+   */
+  async activity(accountId: string, from: Date, to: Date): Promise<ThreadActivity[]> {
+    const rows = await repo.activity(this.deps.db, accountId, from, to, 400);
+    const threads = new Map<string, ThreadActivity>();
+    for (const r of rows) {
+      let t = threads.get(r.thread_id);
+      if (!t) {
+        t = { threadId: r.thread_id, title: r.thread_title ?? '', agents: [], messages: [] };
+        threads.set(r.thread_id, t);
+      }
+      if (r.author_type === 'agent' && r.agent_id && !t.agents.some((a) => a.id === r.agent_id)) {
+        t.agents.push({
+          id: r.agent_id,
+          nameEn: r.agent_name_en ?? '',
+          nameAr: r.agent_name_ar ?? '',
+          disclaimer: r.disclaimer,
+        });
+      }
+      t.messages.push({
+        author: r.author_type === 'owner' ? 'owner' : (r.agent_name_en ?? 'agent'),
+        text: r.content,
+      });
+    }
+    return [...threads.values()];
+  }
+
   async purgeTrash(accountId: string): Promise<void> {
     await repo.purgeExpiredThreads(this.deps.db, accountId, this.deps.clock.now());
   }

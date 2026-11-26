@@ -1,0 +1,28 @@
+import { setRequestLocale } from 'next-intl/server';
+
+import { container } from '@/app/_server/container';
+import { currentUser } from '@/app/_server/session';
+import { TrackingScreen } from '@/components/tracking-screens';
+
+/** US-028..US-031: tracking tasks, next runs in the owner's zone, run history. */
+export default async function ScheduledTasksPage({ params }: { params: Promise<{ locale: string }> }) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+  const user = await currentUser();
+  if (!user) return null; // the layout redirects signed-out visitors
+  const c = container();
+  const [tasks, agents, settings, channels] = await Promise.all([
+    c.scheduler.list(user.accountId),
+    c.agents.list(user.accountId),
+    c.settings.get(user.accountId),
+    c.notifications.channelStatus(user.accountId),
+  ]);
+  return (
+    <TrackingScreen
+      initial={tasks}
+      agents={agents.map((a) => ({ id: a.id, nameEn: a.nameEn, nameAr: a.nameAr, enabled: a.enabled }))}
+      timeZone={settings.timeZone}
+      telegramLinked={channels.telegramLinked}
+    />
+  );
+}

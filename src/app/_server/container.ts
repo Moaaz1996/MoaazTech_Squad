@@ -38,7 +38,9 @@ import { KbService } from '@/modules/kb';
 import { MeetingService } from '@/modules/meetings';
 import { NotificationService, type ChannelAdapter, type ExternalChannel } from '@/modules/notifications';
 import { RetentionService, TransferNoticeService, TrashService } from '@/modules/privacy';
+import { ReportService } from '@/modules/reports';
 import { RetrievalService } from '@/modules/retrieval';
+import { SchedulerService } from '@/modules/scheduler';
 import { SettingsService } from '@/modules/settings';
 import { SpeechService } from '@/modules/speech';
 import { TrainingService } from '@/modules/training';
@@ -74,6 +76,8 @@ export interface Container {
   coordinator: CoordinatorService;
   meetings: MeetingService;
   speech: SpeechService;
+  reports: ReportService;
+  scheduler: SchedulerService;
 }
 
 /** Background task runner: Next.js `after()` in the app; tracked and awaited in tests. */
@@ -219,10 +223,12 @@ export function buildContainer(parts: ContainerParts): Container {
   // ADR-007 job runner. Handlers need the services below; they are filled in once those exist.
   const schedule = parts.schedule ?? afterResponse;
   const handlers: JobHandlers = {};
+  const recurring: { name: string; run: () => Promise<unknown> }[] = [];
   const jobs: JobRunner = new JobRunner({
     db,
     clock,
     handlers,
+    recurring,
     start: (jobId) => schedule(async () => void (await jobs.runNow(jobId))),
     dispatch:
       env.JOB_HMAC_SECRET && env.NEXT_PUBLIC_APP_URL && !parts.inProcessJobs
@@ -409,9 +415,69 @@ export function buildContainer(parts: ContainerParts): Container {
     ],
     hourlySteps: [{ name: 'proposal_expiry', run: (a) => kb.expireProposals(a) }], // RULE-024
   });
+  // Slice 7: scheduled tracking (US-028..US-031) and the daily report (US-026, US-027).
+  const scheduler = new SchedulerService({
+    db,
+    clock,
+    jobs,
+    notify: notifications.notify,
+    gateway,
+    web,
+    agents: {
+      get: (accountId, agentId) => agents.get(accountId, agentId),
+      systemPrompt: (accountId, agentId, language) => agents.systemPrompt(accountId, agentId, language),
+      modelFor: (accountId, agentId) => agents.modelFor(accountId, agentId),
+    },
+    hardStopActive: (accountId) => usage.hardStopActive(accountId),
+  });
+  const reports = new ReportService({
+    db,
+    clock,
+    jobs,
+    notify: notifications.notify,
+    gateway,
+    sources: {
+      chat: (accountId, from, to) => chat.activity(accountId, from, to),
+      coordinator: (accountId) => coordinator.reportItems(accountId),
+      stale: (accountId) => kb.staleItems(accountId),
+      results: (accountId, from, to) => scheduler.finishedRuns(accountId, from, to),
+    },
+    propose: async (accountId, reportId, number, p) => {
+      await kb.propose(accountId, {
+        kind: 'kb_item',
+        origin: 'daily_report',
+        text: p.text,
+        title: null,
+        scope: p.scope,
+        agentIds: p.agentIds,
+        targetAgentId: null,
+        sourceThreadId: p.sourceThreadId,
+        sourceRef: null,
+        validUntil: null,
+        dailyReportId: reportId,
+        number,
+      });
+    },
+    proposals: (accountId, reportId) => kb.reportProposals(accountId, reportId),
+    hardStopActive: (accountId) => usage.hardStopActive(accountId),
+  });
+  recurring.push(
+    { name: 'daily_report', run: () => reports.materialiseDue() },
+    { name: 'scheduled_tasks', run: () => scheduler.materialiseDue() },
+  );
   Object.assign(
     handlers,
-    createJobHandlers({ notifications, engine, documents, kb, retention, coordinator, meetings }),
+    createJobHandlers({
+      notifications,
+      engine,
+      documents,
+      kb,
+      retention,
+      coordinator,
+      meetings,
+      reports,
+      scheduler,
+    }),
   );
   return {
     env,
@@ -424,9 +490,17 @@ export function buildContainer(parts: ContainerParts): Container {
     coordinator,
     meetings,
     speech,
+    reports,
+    scheduler,
     auth,
     notices,
-    settings: new SettingsService({ db }),
+    settings: new SettingsService({
+      db,
+      onTimeZoneChanged: async (accountId) => {
+        await scheduler.recomputeNextRuns(accountId);
+        await coordinator.rezoneReminders(accountId);
+      },
+    }),
     agents,
     gateway,
     engine,

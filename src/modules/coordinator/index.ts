@@ -11,6 +11,7 @@ export {
   type NoteApi,
   type ParseResult,
   type ReminderApi,
+  type ReportItems,
   type TaskApi,
 } from './service';
 export { describeInstant, normaliseInput, parseReminderText, type ParsedTime } from './parse';

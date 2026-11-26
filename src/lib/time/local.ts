@@ -67,8 +67,8 @@ function wallMs(local: LocalDateTime): number {
   return Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute);
 }
 
-/** The instant at which the clock in `zone` shows `local` (see the DST rules above). */
-export function zonedToUtc(local: LocalDateTime, zone: string): Date {
+/** The first instant at which the clock in `zone` shows exactly `local`, or null inside a DST gap. */
+function firstExactInstant(local: LocalDateTime, zone: string): number | null {
   const wall = wallMs(local);
   // Candidate instants for each offset in force around that wall time; keep those that show it.
   const offsets = new Set<number>();
@@ -79,10 +79,39 @@ export function zonedToUtc(local: LocalDateTime, zone: string): Date {
     .map((offset) => wall - offset)
     .filter((t) => wallMs(localParts(new Date(t), zone)) === wall)
     .sort((a, b) => a - b);
-  if (matches[0] !== undefined) return new Date(matches[0]);
+  return matches[0] ?? null;
+}
+
+/** The instant at which the clock in `zone` shows `local` (see the DST rules above). */
+export function zonedToUtc(local: LocalDateTime, zone: string): Date {
+  const exact = firstExactInstant(local, zone);
+  if (exact !== null) return new Date(exact);
   // Gap (spring forward): shift by the gap, i.e. use the offset before the change.
+  const wall = wallMs(local);
   const before = zoneOffsetMs(new Date(wall - 86_400_000), zone);
   return new Date(wall - before);
+}
+
+const MINUTE_MS = 60_000;
+
+/**
+ * RULE-027 / EC-028 for schedules (daily report, tracking tasks): a local time that does not exist runs at the
+ * first valid minute after it (02:30 on a 02:00 → 03:00 night runs at 03:00); a local time that happens twice
+ * runs once, at its first occurrence.
+ */
+export function scheduledInstant(local: LocalDateTime, zone: string): Date {
+  const exact = firstExactInstant(local, zone);
+  if (exact !== null) return new Date(exact);
+  const wall = wallMs(local);
+  // Inside a gap: the earliest minute whose local wall time is later than `local` is the end of the gap.
+  let hi = zonedToUtc(local, zone).getTime();
+  let lo = hi - 6 * 60 * MINUTE_MS;
+  while (hi - lo > MINUTE_MS) {
+    const mid = lo + Math.floor((hi - lo) / 2 / MINUTE_MS) * MINUTE_MS;
+    if (wallMs(localParts(new Date(mid), zone)) > wall) hi = mid;
+    else lo = mid;
+  }
+  return new Date(hi);
 }
 
 /** The local calendar date `days` after the local date of `instant` (calendar arithmetic, DST-safe). */

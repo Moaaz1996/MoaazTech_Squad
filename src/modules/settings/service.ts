@@ -61,7 +61,13 @@ export function toApi(row: repo.SettingsRow): Settings {
 }
 
 export class SettingsService {
-  constructor(private readonly deps: { db: Db }) {}
+  constructor(
+    private readonly deps: {
+      db: Db;
+      /** RULE-027 / EC-027: schedules keep their local times in the new zone (scheduler). */
+      onTimeZoneChanged?: (accountId: string) => Promise<void>;
+    },
+  ) {}
 
   async get(accountId: string): Promise<Settings> {
     const row = await repo.getSettings(this.deps.db, accountId);
@@ -71,8 +77,9 @@ export class SettingsService {
 
   /**
    * API-010. Returns the new settings and the names of the changed fields (for the activity log).
-   * Hooks for later slices: a time-zone change will recompute schedules (RULE-027, slice 7) and a report-time
-   * change applies from the next day (RULE-021, slice 7).
+   * A time-zone change recomputes the next runs of tracking tasks (RULE-027); the daily report and reminders
+   * read the zone when they are due. A report-time change after today's report applies tomorrow (RULE-021,
+   * the report job of a local date is created once).
    */
   async update(accountId: string, patch: SettingsPatch): Promise<{ settings: Settings; changed: string[] }> {
     const { db } = this.deps;
@@ -110,6 +117,7 @@ export class SettingsService {
         : null;
       values.budget_hard_stop = patch.budget?.hardStop ?? false;
     }
+    const zoneBefore = patch.timeZone !== undefined ? (await this.get(accountId)).timeZone : null;
     await db.transaction(async (tx) => {
       await repo.updateSettings(tx, accountId, values);
       // RULE-038: the daily report channels are the daily_report notification preferences (one truth).
@@ -125,6 +133,7 @@ export class SettingsService {
         }
       }
     });
+    if (zoneBefore !== null && zoneBefore !== patch.timeZone) await this.deps.onTimeZoneChanged?.(accountId);
     return { settings: await this.get(accountId), changed: Object.keys(patch).sort() };
   }
 

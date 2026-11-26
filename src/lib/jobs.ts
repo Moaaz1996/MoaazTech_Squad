@@ -18,6 +18,8 @@ export const JOB_KINDS = [
   'meeting.split',
   'meeting.transcribe_chunk',
   'meeting.finalize',
+  'report.daily',
+  'scheduled_task.run',
 ] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 

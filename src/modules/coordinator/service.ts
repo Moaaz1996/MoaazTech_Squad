@@ -68,6 +68,14 @@ export interface AgendaApi {
   items: { kind: 'task' | 'reminder'; id: string; title: string; at: string | null; overdue: boolean }[];
 }
 
+/** Lines of the daily report (RULE-022): title and time (ISO) of each task or reminder. */
+export interface ReportItems {
+  overdueTasks: { id: string; title: string; at: string | null }[];
+  tomorrowTasks: { id: string; title: string; at: string | null }[];
+  overdueReminders: { id: string; title: string; at: string | null }[];
+  tomorrowReminders: { id: string; title: string; at: string | null }[];
+}
+
 export interface CoordinatorDeps {
   db: Db;
   clock: Clock;
@@ -357,6 +365,33 @@ export class CoordinatorService {
     return reminderToApi(row);
   }
 
+  /**
+   * RULE-027 / EC-027: after a change of time zone, scheduled reminders keep their local wall-clock time in the
+   * new zone ("09:00" stays 09:00). A reminder whose new time would already have passed keeps its instant.
+   */
+  async rezoneReminders(accountId: string): Promise<number> {
+    const { db, clock } = this.deps;
+    const now = clock.now();
+    const { zone } = await repo.ownerZone(db, accountId);
+    let moved = 0;
+    for (const r of await repo.remindersInOtherZone(db, accountId, zone)) {
+      const p = localParts(new Date(r.due_at), r.time_zone);
+      const dueAt = zonedToUtc(p, zone);
+      if (dueAt <= now) continue;
+      const result = await db.transaction(async (tx) => {
+        const row = await repo.moveReminder(tx, accountId, r.id, dueAt, zone, now);
+        if (!row) return null;
+        await repo.cancelReminderJobs(tx, accountId, r.id, now);
+        return { row, ids: await this.scheduleFires(tx, row) };
+      });
+      if (result) {
+        moved += 1;
+        if (result.ids.length > 0) this.startDueNow(result.ids, effectiveDue(result.row));
+      }
+    }
+    return moved;
+  }
+
   /** API-073. */
   async cancelReminder(accountId: string, id: string): Promise<void> {
     const { db, clock } = this.deps;
@@ -631,6 +666,39 @@ export class CoordinatorService {
   /** RULE-064: notes and tasks are deleted for good 30 days after they went to the Trash. */
   purgeExpired(accountId: string): Promise<void> {
     return repo.purgeExpired(this.deps.db, accountId, this.deps.clock.now());
+  }
+
+  // -----------------------------------------------------------------------------------------------
+  // Daily report (RULE-022, TC-112)
+  // -----------------------------------------------------------------------------------------------
+
+  /** Overdue and next-day tasks and reminders, in the owner's zone, for the daily report. */
+  async reportItems(accountId: string): Promise<ReportItems> {
+    const { db, clock } = this.deps;
+    const now = clock.now();
+    const { zone } = await repo.ownerZone(db, accountId);
+    const today = localParts(now, zone);
+    const tomorrow = addLocalDays(today, 1);
+    const start = zonedToUtc({ ...tomorrow, hour: 0, minute: 0 }, zone);
+    const end = zonedToUtc({ ...addLocalDays(tomorrow, 1), hour: 0, minute: 0 }, zone);
+    const [tasks, upcoming, open] = await Promise.all([
+      repo.reportTasks(db, accountId, now, start, end),
+      repo.remindersBetween(db, accountId, start, end),
+      repo.openReminders(db, accountId),
+    ]);
+    const line = (id: string, title: string, at: Date | null) => ({
+      id,
+      title,
+      at: at ? at.toISOString() : null,
+    });
+    return {
+      overdueTasks: tasks.filter((t) => taskToApi(t, now).overdue).map((t) => line(t.id, t.title, t.due_at)),
+      tomorrowTasks: tasks
+        .filter((t) => !taskToApi(t, now).overdue)
+        .map((t) => line(t.id, t.title, t.due_at)),
+      overdueReminders: open.map((r) => line(r.id, r.text, effectiveDue(r))),
+      tomorrowReminders: upcoming.map((r) => line(r.id, r.text, effectiveDue(r))),
+    };
   }
 
   // -----------------------------------------------------------------------------------------------

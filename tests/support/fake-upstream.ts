@@ -104,6 +104,27 @@ export const FAKE_MOM_JSON = JSON.stringify({
   openIssues: ['Vendor price'],
 });
 
+/** Daily report summary and proposals returned when the system prompt asks for the daily report (slice 7). */
+export const FAKE_REPORT_JSON = JSON.stringify({
+  threads: [{ n: 1, bullets: ['E2E summary of the first conversation'] }],
+  proposals: [
+    { text: 'E2E proposal one: invoices are paid within 30 days', n: 1, agent: null },
+    { text: 'E2E proposal two: the office opens at 8', n: 1, agent: null },
+    { text: 'E2E proposal three: contracts are reviewed by Legal', n: 1, agent: null },
+  ],
+});
+
+/** Search plan of a tracking run (slice 7). */
+export const FAKE_PLAN_JSON = JSON.stringify({ queries: ['SAMA outsourcing circular'] });
+
+/** Marker for prompts that need a fixed JSON answer (MoM, daily report, tracking plan). */
+function jsonMarker(body: string | null): string | null {
+  if (body?.includes('Minutes of Meeting')) return '[[mom]]';
+  if (body?.includes("owner's daily report")) return '[[report]]';
+  if (body?.includes('You plan web searches')) return '[[plan]]';
+  return null;
+}
+
 /** Questions already cut once: "[[cut]]" drops only the first stream, so Retry succeeds. */
 const cutOnce = new Set<string>();
 
@@ -119,6 +140,8 @@ export function fakeReply(
     .trim()
     .slice(0, 60);
   if (question.includes('[[mom]]')) return { pieces: [FAKE_MOM_JSON], delayMs: 10, cut: false };
+  if (question.includes('[[report]]')) return { pieces: [FAKE_REPORT_JSON], delayMs: 10, cut: false };
+  if (question.includes('[[plan]]')) return { pieces: [FAKE_PLAN_JSON], delayMs: 10, cut: false };
   if (question.includes('[[slow]]')) {
     return { pieces: Array.from({ length: 60 }, (_, i) => `piece${i} `), delayMs: 120, cut: false };
   }
@@ -357,12 +380,12 @@ export function upstreamResponse(
   }
   if (key.startsWith('sk-busy')) return json(429, { error: { message: 'Rate limit reached' } });
   if (key.startsWith('sk-valid') && method === 'POST' && path.endsWith('/messages')) {
-    const question = body?.includes('Minutes of Meeting') ? '[[mom]]' : lastUserText(body);
+    const question = jsonMarker(body) ?? lastUserText(body);
     if (wantsLookup(body, question)) return anthropicToolCallStream(modelOf(body));
     return anthropicStream(modelOf(body), hasToolResult(body) ? 'Banks must notify SAMA [W1]' : question);
   }
   if (key.startsWith('sk-valid') && method === 'POST' && path.endsWith('/chat/completions')) {
-    const question = body?.includes('Minutes of Meeting') ? '[[mom]]' : lastUserText(body);
+    const question = jsonMarker(body) ?? lastUserText(body);
     if (wantsLookup(body, question)) return toolCallStream(modelOf(body));
     return chatCompletionsStream(
       modelOf(body),
