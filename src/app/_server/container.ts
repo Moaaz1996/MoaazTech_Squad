@@ -496,7 +496,10 @@ export function buildContainer(parts: ContainerParts): Container {
     notices,
     settings: new SettingsService({
       db,
-      onTimeZoneChanged: (accountId) => scheduler.recomputeNextRuns(accountId),
+      onTimeZoneChanged: async (accountId) => {
+        await scheduler.recomputeNextRuns(accountId);
+        await coordinator.rezoneReminders(accountId);
+      },
     }),
     agents,
     gateway,

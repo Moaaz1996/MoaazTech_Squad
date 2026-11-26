@@ -374,6 +374,12 @@ describe('tracking runs (US-029, US-030, US-031)', () => {
     await connectAi(app);
     scriptModels(app);
     const task = await dailyTask('legal');
+    // A reminder for tomorrow 09:00 Riyadh moves to 09:00 London too (RULE-027 covers reminders).
+    const [rem] = await app.db.query<{ id: string }>(
+      `insert into public.reminder (account_id, text, due_at, time_zone, channels, status, created_at, updated_at)
+       values ($1, 'Pay rent', $2, 'Asia/Riyadh', array['in_app'], 'scheduled', $3, $3) returning id`,
+      [app.owner.accountId, localAt(date, '09:00', 'Asia/Riyadh', 1), app.clock.now()],
+    );
     const res = await call(
       patchSettings,
       apiRequest('PATCH', '/settings', { cookie, body: { timeZone: 'Europe/London' } }),
@@ -384,6 +390,20 @@ describe('tracking runs (US-029, US-030, US-031)', () => {
     const london = localAt(date, '08:00', 'Europe/London');
     const [moved] = await tasks();
     expect(moved!.nextRunAt).toBe(london.toISOString());
+    const [reminder] = await app.db.query<{ due_at: Date; time_zone: string }>(
+      `select due_at, time_zone from public.reminder where id = $1`,
+      [rem!.id],
+    );
+    expect(reminder).toEqual({
+      due_at: localAt(date, '09:00', 'Europe/London', 1),
+      time_zone: 'Europe/London',
+    });
+    const fires = await app.db.query<{ run_at: Date }>(
+      `select run_at from ops.job where kind = 'reminder.fire' and status = 'queued'`,
+    );
+    expect(fires.map((f) => new Date(f.run_at).toISOString())).toEqual([
+      localAt(date, '09:00', 'Europe/London', 1).toISOString(),
+    ]);
     await tickAt(app, new Date(london.getTime() - MINUTE));
     expect((await runs(task.id)).items).toEqual([]);
     await tickAt(app, london);

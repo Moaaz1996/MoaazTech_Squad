@@ -421,3 +421,29 @@ export async function openReminders(db: Db, accountId: string): Promise<Reminder
     [accountId],
   );
 }
+
+/** Scheduled reminders whose zone differs from the owner's new zone (RULE-027, EC-027). */
+export async function remindersInOtherZone(db: Db, accountId: string, zone: string): Promise<ReminderRow[]> {
+  return db.query<ReminderRow>(
+    `select ${REMINDER_COLUMNS} from public.reminder
+     where account_id = $1 and status = 'scheduled' and time_zone <> $2`,
+    [accountId, zone],
+  );
+}
+
+export async function moveReminder(
+  db: Db,
+  accountId: string,
+  id: string,
+  dueAt: Date,
+  zone: string,
+  now: Date,
+): Promise<ReminderRow | undefined> {
+  const [row] = await db.query<ReminderRow>(
+    `update public.reminder set due_at = $3, time_zone = $4, updated_at = $5
+     where account_id = $1 and id = $2 and status = 'scheduled'
+     returning ${REMINDER_COLUMNS}`,
+    [accountId, id, dueAt, zone, now],
+  );
+  return row;
+}
