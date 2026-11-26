@@ -391,3 +391,33 @@ export async function purgeExpired(db: Db, accountId: string, now: Date): Promis
     [accountId, now],
   );
 }
+
+// ---------------------------------------------------------------------------------------------------
+// Daily report (RULE-022, TC-112)
+// ---------------------------------------------------------------------------------------------------
+
+/** Open tasks: overdue (due passed, not done: RULE-037) and due in [start, end). */
+export async function reportTasks(
+  db: Db,
+  accountId: string,
+  now: Date,
+  start: Date,
+  end: Date,
+): Promise<TaskRow[]> {
+  return db.query<TaskRow>(
+    `select ${TASK_COLUMNS} from public.task
+     where account_id = $1 and trashed_at is null and due_at is not null and status <> 'done'
+       and (due_at < $2 or (due_at >= $3 and due_at < $4))
+     order by due_at, id limit 50`,
+    [accountId, now, start, end],
+  );
+}
+
+/** Reminders delivered and not marked done (they count as overdue in the daily report). */
+export async function openReminders(db: Db, accountId: string): Promise<ReminderRow[]> {
+  return db.query<ReminderRow>(
+    `select ${REMINDER_COLUMNS} from public.reminder
+     where account_id = $1 and status = 'delivered' order by coalesce(snoozed_until, due_at), id limit 50`,
+    [accountId],
+  );
+}

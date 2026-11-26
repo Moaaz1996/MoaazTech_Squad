@@ -595,3 +595,34 @@ export async function turnReplies(
     [accountId, turnId],
   );
 }
+
+export interface ActivityRow {
+  thread_id: string;
+  thread_title: string | null;
+  author_type: 'owner' | 'agent';
+  agent_id: string | null;
+  agent_name_en: string | null;
+  agent_name_ar: string | null;
+  disclaimer: 'legal' | 'finance' | 'hr' | null;
+  content: string;
+}
+
+/**
+ * Chat activity in a period for the daily report (RULE-022, RULE-023): finished owner messages and agent
+ * replies of live threads, oldest first; long texts are cut (the summary needs the gist, not everything).
+ */
+export async function activity(db: Db, accountId: string, from: Date, to: Date, limit: number): Promise<ActivityRow[]> {
+  return db.query<ActivityRow>(
+    `select m.thread_id, t.title as thread_title, m.author_type, m.agent_id, a.name_en as agent_name_en,
+            a.name_ar as agent_name_ar, a.disclaimer, left(m.content, 1500) as content
+     from public.message m
+     join public.thread t on t.id = m.thread_id and t.trashed_at is null
+     left join public.agent a on a.id = m.agent_id
+     where m.account_id = $1 and m.created_at > $2 and m.created_at <= $3
+       and m.author_type in ('owner', 'agent') and m.status in ('complete', 'incomplete', 'stopped')
+       and m.content <> ''
+     order by min(m.created_at) over (partition by m.thread_id), m.thread_id, m.created_at, m.id
+     limit $4`,
+    [accountId, from, to, limit],
+  );
+}

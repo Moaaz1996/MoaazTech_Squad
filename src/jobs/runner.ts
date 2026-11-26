@@ -71,6 +71,11 @@ export interface RunnerDeps {
   dispatch: (claim: { jobId: string; lockToken: string }) => void;
   /** Starts a job created by a request, right after the response (`after()` in the app). */
   start: (jobId: string) => void;
+  /**
+   * Recurring work materialised by every tick before claiming (daily report, tracking runs): each creates the
+   * jobs that are due now (idempotent by dedupe key). A failing one never stops the tick.
+   */
+  recurring?: { name: string; run: () => Promise<unknown> }[];
   /** Owner alert for a dead job (NotificationService). */
   onDead?: (job: { id: string; accountId: string; kind: string; code: string }) => Promise<void>;
   options?: Partial<RunnerOptions>;
@@ -114,6 +119,13 @@ export class JobRunner implements JobQueue {
     const { db, clock } = this.deps;
     const now = clock.now();
     await repo.ensureRecurring(db, now);
+    for (const step of this.deps.recurring ?? []) {
+      try {
+        await step.run();
+      } catch (error) {
+        logger.error({ event: 'jobs.recurring_failed', step: step.name, errorType: errorName(error) });
+      }
+    }
     await repo.sweepChatQueues(db, now, this.options.chatStaleSeconds);
     for (const job of await repo.deadExpired(db, now)) {
       await this.alertDead({ id: job.id, accountId: job.account_id, kind: job.kind, code: 'LOCK_EXPIRED' });

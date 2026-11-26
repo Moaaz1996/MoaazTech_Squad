@@ -7,6 +7,8 @@ import type { KbService } from '@/modules/kb';
 import { RetryLater, type MeetingService } from '@/modules/meetings';
 import type { NotificationService } from '@/modules/notifications';
 import type { RetentionService } from '@/modules/privacy';
+import { ReportRetry, reportJobPayloadSchema, type ReportService } from '@/modules/reports';
+import { taskRunPayloadSchema, type SchedulerService } from '@/modules/scheduler';
 
 import { PermanentJobError, RetryableJobError, type JobHandlers, type JobRunContext } from './runner';
 
@@ -23,9 +25,13 @@ export interface HandlerServices {
   retention: RetentionService;
   coordinator: CoordinatorService;
   meetings: MeetingService;
+  reports: ReportService;
+  scheduler: SchedulerService;
 }
 
 const MINUTE = 60_000;
+/** RULE-028: a failed tracking run is retried 3 times, 10 minutes apart. */
+export const TRACKING_RETRY_DELAYS_MS = [10 * MINUTE];
 /** RULE-044: 3 retries within 15 minutes (1 + 4 + 9 = 14 minutes after the first failure). */
 export const DELIVERY_RETRY_DELAYS_MS = [1 * MINUTE, 4 * MINUTE, 9 * MINUTE];
 
@@ -69,7 +75,7 @@ async function retryWhenBusy(work: () => Promise<void>): Promise<void> {
 }
 
 export function createJobHandlers(services: HandlerServices): JobHandlers {
-  const { notifications, engine, documents, kb, retention, coordinator, meetings } = services;
+  const { notifications, engine, documents, kb, retention, coordinator, meetings, reports, scheduler } = services;
   return {
     'notification.deliver': {
       retryDelaysMs: DELIVERY_RETRY_DELAYS_MS,
@@ -180,6 +186,33 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
       async run(ctx) {
         const { meetingId } = payload(meetingPayload, ctx);
         await retryWhenBusy(() => meetings.finalize(ctx.accountId, meetingId, ctx.lastAttempt));
+      },
+    },
+
+    // US-026 (RULE-021..RULE-023): the daily report; a summary the AI could not write is tried again, and the
+    // last attempt sends the report with lists only.
+    'report.daily': {
+      retryDelaysMs: [5 * MINUTE, 15 * MINUTE],
+      async run(ctx) {
+        try {
+          await reports.generate(ctx.accountId, payload(reportJobPayloadSchema, ctx), ctx.lastAttempt);
+        } catch (error) {
+          if (error instanceof ReportRetry) throw new RetryableJobError(error.code);
+          throw error;
+        }
+      },
+    },
+    // US-029 / US-031 (RULE-028, RULE-029): one tracking run; after the last retry the owner gets the alert
+    // with the reason (the scheduler sends it), so the runner does not alert again.
+    'scheduled_task.run': {
+      retryDelaysMs: TRACKING_RETRY_DELAYS_MS,
+      alertWhenDead: false,
+      async run(ctx) {
+        const outcome = await scheduler.runTask(ctx.accountId, payload(taskRunPayloadSchema, ctx), {
+          attempt: ctx.attempt,
+          lastAttempt: ctx.lastAttempt,
+        });
+        if (outcome.status === 'retry') throw new RetryableJobError(outcome.code);
       },
     },
 

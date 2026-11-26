@@ -291,6 +291,9 @@ export interface InsertProposalArgs {
   validUntil: string | null;
   flag: Flag;
   relatedKbItemId: string | null;
+  /** Daily report proposals (RULE-022): the report and the number shown in it (1..10). */
+  dailyReportId?: string | null;
+  number?: number | null;
   now: Date;
 }
 
@@ -301,8 +304,9 @@ export async function insertProposal(db: Db, a: InsertProposalArgs): Promise<str
   return one(
     await db.query<{ id: string }>(
       `insert into public.proposal (account_id, kind, origin, text, title, scope, agent_ids, target_agent_id,
-         source_thread_id, source_ref, valid_until, flag, related_kb_item_id, created_at, expires_at)
-       values ($1, $2, $3, $4, $5, $6, $7::uuid[], $8, $9, $10, $11, $12, $13, $14, $15) returning id`,
+         source_thread_id, source_ref, valid_until, flag, related_kb_item_id, created_at, expires_at,
+         daily_report_id, number)
+       values ($1, $2, $3, $4, $5, $6, $7::uuid[], $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) returning id`,
       [
         a.accountId,
         a.kind,
@@ -319,6 +323,8 @@ export async function insertProposal(db: Db, a: InsertProposalArgs): Promise<str
         a.relatedKbItemId,
         a.now,
         new Date(a.now.getTime() + PROPOSAL_TTL_MS),
+        a.dailyReportId ?? null,
+        a.number ?? null,
       ],
     ),
   ).id;
@@ -410,4 +416,31 @@ export async function purgeDecidedProposals(db: Db, accountId: string, before: D
     [accountId, before],
   );
   return rows.length;
+}
+
+/** Live items whose validity date has passed (RULE-019), for the daily report (RULE-022). */
+export async function staleItems(
+  db: Db,
+  accountId: string,
+  now: Date,
+  limit: number,
+): Promise<{ id: string; title: string | null; body: string; valid_until: string }[]> {
+  return db.query(
+    `select k.id, k.title, left(k.body, 200) as body, to_char(k.valid_until, 'YYYY-MM-DD') as valid_until
+     from public.kb_item k
+     where k.account_id = $1 and k.trashed_at is null and k.valid_until is not null
+       and k.valid_until < ($2::timestamptz at time zone coalesce(
+         (select s.time_zone from public.owner_settings s where s.account_id = k.account_id), 'Asia/Riyadh'))::date
+     order by k.valid_until, k.id limit $3`,
+    [accountId, now, limit],
+  );
+}
+
+/** Proposals of one daily report in report order (API-061). */
+export async function reportProposals(db: Db, accountId: string, reportId: string): Promise<ProposalRow[]> {
+  return db.query<ProposalRow>(
+    `select ${PROPOSAL_COLUMNS} from public.proposal
+     where account_id = $1 and daily_report_id = $2 order by number, created_at`,
+    [accountId, reportId],
+  );
 }

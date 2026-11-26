@@ -68,6 +68,14 @@ export interface AgendaApi {
   items: { kind: 'task' | 'reminder'; id: string; title: string; at: string | null; overdue: boolean }[];
 }
 
+/** Lines of the daily report (RULE-022): title and time (ISO) of each task or reminder. */
+export interface ReportItems {
+  overdueTasks: { id: string; title: string; at: string | null }[];
+  tomorrowTasks: { id: string; title: string; at: string | null }[];
+  overdueReminders: { id: string; title: string; at: string | null }[];
+  tomorrowReminders: { id: string; title: string; at: string | null }[];
+}
+
 export interface CoordinatorDeps {
   db: Db;
   clock: Clock;
@@ -631,6 +639,35 @@ export class CoordinatorService {
   /** RULE-064: notes and tasks are deleted for good 30 days after they went to the Trash. */
   purgeExpired(accountId: string): Promise<void> {
     return repo.purgeExpired(this.deps.db, accountId, this.deps.clock.now());
+  }
+
+  // -----------------------------------------------------------------------------------------------
+  // Daily report (RULE-022, TC-112)
+  // -----------------------------------------------------------------------------------------------
+
+  /** Overdue and next-day tasks and reminders, in the owner's zone, for the daily report. */
+  async reportItems(accountId: string): Promise<ReportItems> {
+    const { db, clock } = this.deps;
+    const now = clock.now();
+    const { zone } = await repo.ownerZone(db, accountId);
+    const today = localParts(now, zone);
+    const tomorrow = addLocalDays(today, 1);
+    const start = zonedToUtc({ ...tomorrow, hour: 0, minute: 0 }, zone);
+    const end = zonedToUtc({ ...addLocalDays(tomorrow, 1), hour: 0, minute: 0 }, zone);
+    const [tasks, upcoming, open] = await Promise.all([
+      repo.reportTasks(db, accountId, now, start, end),
+      repo.remindersBetween(db, accountId, start, end),
+      repo.openReminders(db, accountId),
+    ]);
+    const line = (id: string, title: string, at: Date | null) => ({ id, title, at: at ? at.toISOString() : null });
+    return {
+      overdueTasks: tasks.filter((t) => taskToApi(t, now).overdue).map((t) => line(t.id, t.title, t.due_at)),
+      tomorrowTasks: tasks
+        .filter((t) => !taskToApi(t, now).overdue)
+        .map((t) => line(t.id, t.title, t.due_at)),
+      overdueReminders: open.map((r) => line(r.id, r.text, effectiveDue(r))),
+      tomorrowReminders: upcoming.map((r) => line(r.id, r.text, effectiveDue(r))),
+    };
   }
 
   // -----------------------------------------------------------------------------------------------

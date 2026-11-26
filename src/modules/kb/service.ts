@@ -495,6 +495,19 @@ export class KbService {
     });
   }
 
+  /** API-061: the proposals of one daily report, numbered as in the report (RULE-022). */
+  async reportProposals(accountId: string, reportId: string): Promise<Proposal[]> {
+    const { db, clock } = this.deps;
+    await repo.expireProposals(db, accountId, clock.now());
+    return (await repo.reportProposals(db, accountId, reportId)).map(proposalToApi);
+  }
+
+  /** Stale items (RULE-019) for the daily report. */
+  async staleItems(accountId: string): Promise<{ id: string; title: string; validUntil: string }[]> {
+    const rows = await repo.staleItems(this.deps.db, accountId, this.deps.clock.now(), 20);
+    return rows.map((r) => ({ id: r.id, title: r.title ?? excerpt(r.body, 80), validUntil: r.valid_until }));
+  }
+
   async listProposals(accountId: string, query: ListProposalsQuery): Promise<Page<Proposal>> {
     const { db, clock } = this.deps;
     await repo.expireProposals(db, accountId, clock.now());

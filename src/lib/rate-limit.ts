@@ -33,6 +33,7 @@ export const RATE_LIMITS = {
   parseReminder: { limit: 30, windowSeconds: 60 }, // API-069
   chunkUpload: { limit: 60, windowSeconds: 60 }, // API-084
   transcribe: { limit: 20, windowSeconds: 60 }, // API-093
+  sendReportNow: { limit: 5, windowSeconds: 3600 }, // API-062
 } as const satisfies Record<string, RateLimitRule>;
 
 export async function consumeToken(

@@ -9,6 +9,7 @@ export {
   type RoutingNoticeApi,
   type SendMessageAccepted,
   type Thread,
+  type ThreadActivity,
 } from './service';
 export {
   DEFAULT_ENGINE_OPTIONS,
