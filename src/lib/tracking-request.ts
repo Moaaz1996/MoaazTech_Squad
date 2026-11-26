@@ -150,7 +150,10 @@ function readFrequency(text: string): {
     const days = weekdaysIn(weeklyAr.match[1] ?? '', WEEKDAYS_AR);
     if (days.length > 0) return { rest: weeklyAr.rest, frequency: 'weekly', weekdays: days, monthDay: null };
   }
-  const daily = cut(text, /\b(?:every\s+day|each\s+day|daily|every\s+morning|every\s+evening)\b|كل\s+يوم|يومي[ًا]*/iu);
+  const daily = cut(
+    text,
+    /\b(?:every\s+day|each\s+day|daily|every\s+morning|every\s+evening)\b|كل\s+يوم|يومي[ًا]*/iu,
+  );
   if (daily.match) return { rest: daily.rest, frequency: 'daily', weekdays: [], monthDay: null };
   const weekly = cut(text, /\b(?:every\s+week|weekly)\b|كل\s+[أا]سبوع|[أا]سبوعي[ًا]*/iu);
   if (weekly.match) return { rest: weekly.rest, frequency: 'weekly', weekdays: [], monthDay: null };

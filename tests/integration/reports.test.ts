@@ -45,7 +45,15 @@ interface ReportView {
   coversTo: string;
   language: string;
   deliveredChannels: string[];
-  proposals?: { id: string; number: number; text: string; scope: string; agentIds: string[]; status: string; sourceThreadId: string | null }[];
+  proposals?: {
+    id: string;
+    number: number;
+    text: string;
+    scope: string;
+    agentIds: string[];
+    status: string;
+    sourceThreadId: string | null;
+  }[];
 }
 
 beforeAll(async () => {
@@ -78,7 +86,9 @@ async function report(id: string): Promise<ReportView> {
 }
 
 async function dailyNotifications(): Promise<{ title: string; body: string | null; link: string | null }[]> {
-  return app.db.query(`select title, body, link from public.notification where type = 'daily_report' order by created_at`);
+  return app.db.query(
+    `select title, body, link from public.notification where type = 'daily_report' order by created_at`,
+  );
 }
 
 async function addTask(title: string, dueAt: Date | null, status = 'todo'): Promise<void> {
@@ -92,7 +102,9 @@ describe('daily report schedule and content (US-026)', () => {
   it('TC-080 US-026 the report is delivered at 21:00 Asia/Riyadh on the chosen channels and in-app', async () => {
     const { date } = nextDay(app);
     await connectAi(app);
-    await conversation(app, 'Office lease', localAt(date, '10:00'), [{ slug: 'legal', text: 'Check clause 4.' }]);
+    await conversation(app, 'Office lease', localAt(date, '10:00'), [
+      { slug: 'legal', text: 'Check clause 4.' },
+    ]);
     const prefs = await call(
       patchSettings,
       apiRequest('PATCH', '/settings', {
@@ -101,7 +113,9 @@ describe('daily report schedule and content (US-026)', () => {
       }),
     );
     expect(prefs.status).toBe(200);
-    scriptModels(app, { report: { threads: [{ n: 1, bullets: ['Lease clause 4 reviewed'] }], proposals: [] } });
+    scriptModels(app, {
+      report: { threads: [{ n: 1, bullets: ['Lease clause 4 reviewed'] }], proposals: [] },
+    });
 
     await tickAt(app, new Date(localAt(date, '21:00').getTime() - 15_000));
     expect(await reports()).toEqual([]);
@@ -126,7 +140,9 @@ describe('daily report schedule and content (US-026)', () => {
     const t1 = await conversation(app, 'Office lease', localAt(date, '10:00'), [
       { slug: 'legal', text: 'Notice period is 60 days.' },
     ]);
-    await conversation(app, 'Budget', localAt(date, '11:00'), [{ slug: 'finance', text: 'Budget is 20,000.' }]);
+    await conversation(app, 'Budget', localAt(date, '11:00'), [
+      { slug: 'finance', text: 'Budget is 20,000.' },
+    ]);
     // A stale KB item (RULE-019), an overdue task in progress (TC-112), a task and a reminder for tomorrow.
     await app.db.query(`select set_config('msq.kb_owner_action', 'on', false)`);
     await app.db.query(
@@ -153,7 +169,11 @@ describe('daily report schedule and content (US-026)', () => {
        values ($1, $2, $3::date, $4, 'succeeded', 2, $4)`,
       [app.owner.accountId, task!.id, `${date.year}-${date.month}-${date.day}`, localAt(date, '08:00')],
     );
-    const proposals = Array.from({ length: 14 }, (_, i) => ({ text: `Fact number ${i + 1} worth keeping`, n: 1, agent: i === 1 ? 'Legal' : null }));
+    const proposals = Array.from({ length: 14 }, (_, i) => ({
+      text: `Fact number ${i + 1} worth keeping`,
+      n: 1,
+      agent: i === 1 ? 'Legal' : null,
+    }));
     scriptModels(app, {
       report: {
         threads: [
@@ -189,7 +209,9 @@ describe('daily report schedule and content (US-026)', () => {
     const reportCalls = app.models.calls.filter((c) => c.system.includes("owner's daily report"));
     expect(reportCalls).toHaveLength(1);
     expect(reportCalls[0]!.target.modelId).toBe(LIGHT_MODEL);
-    expect((await dailyNotifications())[0]!.body).toBe('2 conversations · 10 proposals · 1 overdue · 2 due tomorrow · 1 tracking results');
+    expect((await dailyNotifications())[0]!.body).toBe(
+      '2 conversations · 10 proposals · 1 overdue · 2 due tomorrow · 1 tracking results',
+    );
   });
 
   it('TC-082 US-026 a quiet day with 2 tasks due tomorrow gets a short report with 0 AI calls', async () => {
@@ -223,7 +245,7 @@ describe('daily report schedule and content (US-026)', () => {
     expect(app.models.calls).toHaveLength(0);
   });
 
-  it('TC-084 US-026 time changed to 08:00 after today\'s report: no second report today, next one tomorrow 08:00', async () => {
+  it("TC-084 US-026 time changed to 08:00 after today's report: no second report today, next one tomorrow 08:00", async () => {
     const { date } = nextDay(app);
     await addTask('Follow up', localAt(date, '10:00', 'Asia/Riyadh', 1));
     await tickAt(app, localAt(date, '21:00'));
@@ -231,7 +253,10 @@ describe('daily report schedule and content (US-026)', () => {
     setNow(app, localAt(date, '21:30'));
     const res = await call(
       patchSettings,
-      apiRequest('PATCH', '/settings', { cookie, body: { dailyReport: { enabled: true, time: '08:00', channels: ['in_app'] } } }),
+      apiRequest('PATCH', '/settings', {
+        cookie,
+        body: { dailyReport: { enabled: true, time: '08:00', channels: ['in_app'] } },
+      }),
     );
     expect(res.status).toBe(200);
     await tickAt(app, localAt(date, '21:31'));
@@ -280,7 +305,9 @@ describe('daily report schedule and content (US-026)', () => {
     const { date } = nextDay(app);
     await connectAi(app);
     await conversation(app, 'Pricing', localAt(date, '10:00'), [{ slug: 'finance', text: 'Price is fine.' }]);
-    await app.db.query(`update public.owner_settings set budget_unit = 'tokens', budget_amount = 10, budget_hard_stop = true`);
+    await app.db.query(
+      `update public.owner_settings set budget_unit = 'tokens', budget_amount = 10, budget_hard_stop = true`,
+    );
     await app.db.query(
       `insert into public.ai_usage (account_id, connection_id, model_id, job_kind, tokens_in, tokens_out, usage_month, created_at)
        select $1, id, 'main-1', 'chat', 50, 50, date_trunc('month', $2::timestamptz)::date, $2 from public.ai_connection`,
@@ -297,7 +324,9 @@ describe('daily report schedule and content (US-026)', () => {
   it('US-026 the AI service is down: retried, then the report goes out with lists only', async () => {
     const { date } = nextDay(app);
     await connectAi(app);
-    await conversation(app, 'Hiring', localAt(date, '10:00'), [{ slug: 'hr', text: 'Probation is 90 days.' }]);
+    await conversation(app, 'Hiring', localAt(date, '10:00'), [
+      { slug: 'hr', text: 'Probation is 90 days.' },
+    ]);
     scriptModels(app, { fail: { status: 500 } });
     await tickAt(app, localAt(date, '21:00'));
     expect(await reports()).toEqual([]);
@@ -322,9 +351,13 @@ describe('daily report schedule and content (US-026)', () => {
   });
 
   it('API-061 unknown report → 404; API-060 pages with a cursor', async () => {
-    const res = await call(getReport, apiRequest('GET', '/daily-reports/00000000-0000-4000-8000-000000000000', { cookie }), {
-      reportId: '00000000-0000-4000-8000-000000000000',
-    });
+    const res = await call(
+      getReport,
+      apiRequest('GET', '/daily-reports/00000000-0000-4000-8000-000000000000', { cookie }),
+      {
+        reportId: '00000000-0000-4000-8000-000000000000',
+      },
+    );
     expect(res.status).toBe(404);
     const { date } = nextDay(app);
     for (const h of ['10:00', '11:00', '12:00']) {
@@ -335,7 +368,10 @@ describe('daily report schedule and content (US-026)', () => {
     const first = await call(listReports, apiRequest('GET', '/daily-reports?limit=2', { cookie }));
     const page = await json<{ items: ReportView[]; nextCursor: string }>(first);
     expect(page.items).toHaveLength(2);
-    const second = await call(listReports, apiRequest('GET', `/daily-reports?limit=2&cursor=${page.nextCursor}`, { cookie }));
+    const second = await call(
+      listReports,
+      apiRequest('GET', `/daily-reports?limit=2&cursor=${page.nextCursor}`, { cookie }),
+    );
     const rest = await json<{ items: ReportView[]; nextCursor: string | null }>(second);
     expect(rest.items).toHaveLength(1);
     expect(rest.nextCursor).toBeNull();
@@ -348,11 +384,17 @@ describe('proposals from the daily report (US-027)', () => {
   async function reportWithProposals(n: number): Promise<ReportView> {
     const { date } = nextDay(app);
     await connectAi(app);
-    await conversation(app, 'Supplier terms', localAt(date, '10:00'), [{ slug: 'legal', text: 'Payment in 30 days.' }]);
+    await conversation(app, 'Supplier terms', localAt(date, '10:00'), [
+      { slug: 'legal', text: 'Payment in 30 days.' },
+    ]);
     scriptModels(app, {
       report: {
         threads: [{ n: 1, bullets: ['Terms reviewed'] }],
-        proposals: Array.from({ length: n }, (_, i) => ({ text: `Supplier rule ${i + 1}: pay within ${30 + i} days`, n: 1, agent: null })),
+        proposals: Array.from({ length: n }, (_, i) => ({
+          text: `Supplier rule ${i + 1}: pay within ${30 + i} days`,
+          n: 1,
+          agent: null,
+        })),
       },
     });
     await tickAt(app, localAt(date, '21:00'));
@@ -364,28 +406,48 @@ describe('proposals from the daily report (US-027)', () => {
     const r = await reportWithProposals(3);
     const legal = await agentId(app, 'legal');
     const p2 = r.proposals![1]!;
-    const res = await postJson(decide, `/kb/proposals/${p2.id}/decision`, cookie, {
-      decision: 'accept',
-      editedText: 'Suppliers are paid within 45 days.',
-      scope: 'agents',
-      agentIds: [legal],
-    }, { proposalId: p2.id });
+    const res = await postJson(
+      decide,
+      `/kb/proposals/${p2.id}/decision`,
+      cookie,
+      {
+        decision: 'accept',
+        editedText: 'Suppliers are paid within 45 days.',
+        scope: 'agents',
+        agentIds: [legal],
+      },
+      { proposalId: p2.id },
+    );
     expect(res.status).toBe(200);
     const [item] = await app.db.query<{ body: string; scope: string; source_type: string; agents: string[] }>(
       `select k.body, k.scope, k.source_type, array(select agent_id::text from public.kb_item_agent a where a.kb_item_id = k.id) as agents
        from public.kb_item k`,
     );
-    expect(item).toEqual({ body: 'Suppliers are paid within 45 days.', scope: 'agents', source_type: 'daily_report', agents: [legal] });
+    expect(item).toEqual({
+      body: 'Suppliers are paid within 45 days.',
+      scope: 'agents',
+      source_type: 'daily_report',
+      agents: [legal],
+    });
     const after = await report(r.id);
     expect(after.proposals!.map((p) => p.status)).toEqual(['pending', 'accepted', 'pending']);
     // EC-045: a second decision on the same proposal is refused.
-    const again = await postJson(decide, `/kb/proposals/${p2.id}/decision`, cookie, { decision: 'reject' }, { proposalId: p2.id });
+    const again = await postJson(
+      decide,
+      `/kb/proposals/${p2.id}/decision`,
+      cookie,
+      { decision: 'reject' },
+      { proposalId: p2.id },
+    );
     expect(again.status).toBe(409);
   });
 
   it('TC-087 US-027 reject all: no proposal from that report is stored', async () => {
     const r = await reportWithProposals(5);
-    const res = await postJson(bulk, '/kb/proposals/bulk-decision', cookie, { decision: 'reject_all', dailyReportId: r.id });
+    const res = await postJson(bulk, '/kb/proposals/bulk-decision', cookie, {
+      decision: 'reject_all',
+      dailyReportId: r.id,
+    });
     expect(res.status).toBe(200);
     expect((await app.db.query(`select 1 from public.kb_item`)).length).toBe(0);
     expect((await report(r.id)).proposals!.every((p) => p.status === 'rejected')).toBe(true);

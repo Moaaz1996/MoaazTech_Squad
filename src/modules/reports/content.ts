@@ -66,14 +66,22 @@ function reason(t: Texts, code: string | null): string {
 
 function resultLine(t: Texts, r: ReportResult): string {
   if (r.status === 'succeeded') {
-    return (r.newItems ?? 0) > 0 ? fill(t.resultNew, { topic: r.topic, count: r.newItems ?? 0 }) : fill(t.resultNone, { topic: r.topic });
+    return (r.newItems ?? 0) > 0
+      ? fill(t.resultNew, { topic: r.topic, count: r.newItems ?? 0 })
+      : fill(t.resultNone, { topic: r.topic });
   }
-  if (r.status === 'skipped') return fill(t.resultSkipped, { topic: r.topic, reason: reason(t, r.errorCode) });
+  if (r.status === 'skipped')
+    return fill(t.resultSkipped, { topic: r.topic, reason: reason(t, r.errorCode) });
   return fill(t.resultFailed, { topic: r.topic, reason: reason(t, r.errorCode) });
 }
 
 /** True when there is anything at all to report (RULE-023); stale knowledge alone does not make a report. */
-export function hasContent(input: Pick<ReportInput, 'threads' | 'overdueTasks' | 'tomorrowTasks' | 'overdueReminders' | 'tomorrowReminders' | 'results'>): boolean {
+export function hasContent(
+  input: Pick<
+    ReportInput,
+    'threads' | 'overdueTasks' | 'tomorrowTasks' | 'overdueReminders' | 'tomorrowReminders' | 'results'
+  >,
+): boolean {
   return (
     input.threads.length > 0 ||
     input.overdueTasks.length > 0 ||
@@ -95,7 +103,9 @@ export function renderReport(input: ReportInput): string {
         : fill(t.titleOnDemand, { date: input.reportDate, time: localTime(input.coversTo, zone) })
     }`,
   );
-  out.push(fill(t.period, { from: localStamp(input.coversFrom, zone), to: localStamp(input.coversTo, zone), zone }));
+  out.push(
+    fill(t.period, { from: localStamp(input.coversFrom, zone), to: localStamp(input.coversTo, zone), zone }),
+  );
 
   if (!hasContent(input)) {
     out.push('', fill(t.nothing, { time: localStamp(input.coversFrom, zone) }));
@@ -150,7 +160,9 @@ export function summaryLine(input: ReportInput): string {
   const t = messagesFor(input.language).reportText;
   if (!hasContent(input)) return fill(t.nothing, { time: localStamp(input.coversFrom, input.zone) });
   const parts: string[] = [];
-  parts.push(input.threads.length > 0 ? fill(t.summaryConversations, { count: input.threads.length }) : t.summaryQuiet);
+  parts.push(
+    input.threads.length > 0 ? fill(t.summaryConversations, { count: input.threads.length }) : t.summaryQuiet,
+  );
   if (input.proposals.length > 0) parts.push(fill(t.summaryProposals, { count: input.proposals.length }));
   const overdue = input.overdueTasks.length + input.overdueReminders.length;
   if (overdue > 0) parts.push(fill(t.summaryOverdue, { count: overdue }));

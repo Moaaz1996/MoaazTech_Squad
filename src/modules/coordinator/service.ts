@@ -659,7 +659,11 @@ export class CoordinatorService {
       repo.remindersBetween(db, accountId, start, end),
       repo.openReminders(db, accountId),
     ]);
-    const line = (id: string, title: string, at: Date | null) => ({ id, title, at: at ? at.toISOString() : null });
+    const line = (id: string, title: string, at: Date | null) => ({
+      id,
+      title,
+      at: at ? at.toISOString() : null,
+    });
     return {
       overdueTasks: tasks.filter((t) => taskToApi(t, now).overdue).map((t) => line(t.id, t.title, t.due_at)),
       tomorrowTasks: tasks

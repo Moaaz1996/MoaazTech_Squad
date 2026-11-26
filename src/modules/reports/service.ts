@@ -103,9 +103,10 @@ function parseAi(text: string): ReportAi | null {
 function conversationText(threads: ThreadActivity[]): string {
   return threads
     .map((t, i) =>
-      [`### Conversation ${i + 1}: ${t.title || 'Untitled'}`, ...t.messages.map((m) => `${m.author}: ${m.text}`)].join(
-        '\n',
-      ),
+      [
+        `### Conversation ${i + 1}: ${t.title || 'Untitled'}`,
+        ...t.messages.map((m) => `${m.author}: ${m.text}`),
+      ].join('\n'),
     )
     .join('\n\n')
     .slice(0, 60_000);
@@ -144,7 +145,12 @@ export class ReportService {
   /** API-062: today's report now, stored as `on_demand`; the schedule does not move (RULE-021). */
   async sendNow(accountId: string): Promise<{ jobId: string }> {
     const { db, jobs } = this.deps;
-    const jobId = await jobs.enqueue(db, { accountId, kind: 'report.daily', payload: { kind: 'on_demand' }, maxAttempts: 3 });
+    const jobId = await jobs.enqueue(db, {
+      accountId,
+      kind: 'report.daily',
+      payload: { kind: 'on_demand' },
+      maxAttempts: 3,
+    });
     if (!jobId) throw new AppError('CONFLICT');
     jobs.start(jobId);
     return { jobId };
@@ -173,7 +179,8 @@ export class ReportService {
       this.deps.sources.stale(accountId),
       this.deps.sources.results(accountId, coversFrom, coversTo),
     ]);
-    const agentName = (a: ThreadActivity['agents'][number]) => (language === 'ar' ? a.nameAr || a.nameEn : a.nameEn);
+    const agentName = (a: ThreadActivity['agents'][number]) =>
+      language === 'ar' ? a.nameAr || a.nameEn : a.nameEn;
     const input: ReportInput = {
       language,
       kind: payload.kind,
@@ -258,8 +265,12 @@ export class ReportService {
         });
       }
       // RULE-058: the summaries repeat Legal, Finance and HR answers, so their disclaimers come along.
-      const kinds = new Set(threads.flatMap((t) => t.agents.map((a) => a.disclaimer)).filter((d) => d !== null));
-      input.disclaimers = (['legal', 'finance', 'hr'] as const).filter((k) => kinds.has(k)).map((k) => DISCLAIMERS[k][language]);
+      const kinds = new Set(
+        threads.flatMap((t) => t.agents.map((a) => a.disclaimer)).filter((d) => d !== null),
+      );
+      input.disclaimers = (['legal', 'finance', 'hr'] as const)
+        .filter((k) => kinds.has(k))
+        .map((k) => DISCLAIMERS[k][language]);
     }
     input.proposals = drafts.map((d, i) => ({ number: i + 1, text: d.text, agent: d.agentLabel }));
 
@@ -304,7 +315,9 @@ export class ReportService {
     return rows.map((r) => {
       const deliveries = r.notification_id ? (byNotification.get(r.notification_id) ?? []) : [];
       const failed = deliveries.some((d) => d.status === 'failed' || d.status === 'fallback_used');
-      const delivered = [...new Set(deliveries.filter((d) => d.status === 'sent').map((d) => d.channel))].sort();
+      const delivered = [
+        ...new Set(deliveries.filter((d) => d.status === 'sent').map((d) => d.channel)),
+      ].sort();
       return {
         id: r.id,
         reportDate: r.report_date,
@@ -320,12 +333,17 @@ export class ReportService {
     });
   }
 
-  async list(accountId: string, query: ListReportsQuery): Promise<{ items: DailyReportApi[]; nextCursor: string | null }> {
+  async list(
+    accountId: string,
+    query: ListReportsQuery,
+  ): Promise<{ items: DailyReportApi[]; nextCursor: string | null }> {
     let after: { at: string; id: string } | null = null;
     if (query.cursor !== undefined) {
       const { at, id } = decodeCursor(query.cursor);
       if (typeof at !== 'string' || typeof id !== 'string' || Number.isNaN(Date.parse(at))) {
-        throw new AppError('VALIDATION_FAILED', { fieldErrors: [{ field: 'cursor', message: 'Invalid cursor.' }] });
+        throw new AppError('VALIDATION_FAILED', {
+          fieldErrors: [{ field: 'cursor', message: 'Invalid cursor.' }],
+        });
       }
       after = { at, id };
     }
@@ -342,6 +360,6 @@ export class ReportService {
     const row = await repo.find(this.deps.db, accountId, id);
     if (!row) throw new AppError('NOT_FOUND');
     const [api] = await this.toApi([row]);
-    return { ...api!, proposals: await this.deps.proposals(accountId, id) };
+    return { ...(api as DailyReportApi), proposals: await this.deps.proposals(accountId, id) };
   }
 }

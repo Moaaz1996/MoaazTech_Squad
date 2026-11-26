@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { scheduledInstant } from './local';
 import { nextOccurrence, occurrenceOn, scheduleProblem, type Schedule } from './schedule';
 
-const daily = (localTime: string): Schedule => ({ frequency: 'daily', localTime, weekdays: [], monthDay: null });
+const daily = (localTime: string): Schedule => ({
+  frequency: 'daily',
+  localTime,
+  weekdays: [],
+  monthDay: null,
+});
 
 /** Every run of a schedule between two instants (each run found from the previous one). */
 function runsBetween(s: Schedule, zone: string, from: string, to: string): string[] {
@@ -47,7 +52,9 @@ describe('schedules in local time (US-028, US-030; RULE-026, RULE-027)', () => {
       at: new Date('2026-11-27T05:00:00Z'),
       localDate: '2026-11-27',
     });
-    expect(nextOccurrence(daily('21:00'), 'Asia/Riyadh', now).at.toISOString()).toBe('2026-11-26T18:00:00.000Z');
+    expect(nextOccurrence(daily('21:00'), 'Asia/Riyadh', now).at.toISOString()).toBe(
+      '2026-11-26T18:00:00.000Z',
+    );
     // Weekly on Sunday (0) at 08:00 (US-028 example).
     const sunday: Schedule = { frequency: 'weekly', localTime: '08:00', weekdays: [0], monthDay: null };
     expect(nextOccurrence(sunday, 'Asia/Riyadh', now)).toEqual({
@@ -57,12 +64,16 @@ describe('schedules in local time (US-028, US-030; RULE-026, RULE-027)', () => {
     // Monthly on day 28: this month still; after it, next month.
     const monthly: Schedule = { frequency: 'monthly', localTime: '07:30', weekdays: [], monthDay: 28 };
     expect(nextOccurrence(monthly, 'Asia/Riyadh', now).localDate).toBe('2026-11-28');
-    expect(nextOccurrence(monthly, 'Asia/Riyadh', new Date('2026-11-28T05:00:00Z')).localDate).toBe('2026-12-28');
+    expect(nextOccurrence(monthly, 'Asia/Riyadh', new Date('2026-11-28T05:00:00Z')).localDate).toBe(
+      '2026-12-28',
+    );
   });
 
   it('TC-098 US-030 time zone change keeps the local time (08:00 Riyadh → 08:00 London)', () => {
     const after = new Date('2026-11-26T12:00:00Z');
-    expect(nextOccurrence(daily('08:00'), 'Asia/Riyadh', after).at.toISOString()).toBe('2026-11-27T05:00:00.000Z');
+    expect(nextOccurrence(daily('08:00'), 'Asia/Riyadh', after).at.toISOString()).toBe(
+      '2026-11-27T05:00:00.000Z',
+    );
     expect(nextOccurrence(daily('08:00'), 'Europe/London', after).at.toISOString()).toBe(
       '2026-11-27T08:00:00.000Z',
     );
@@ -83,7 +94,12 @@ describe('schedules in local time (US-028, US-030; RULE-026, RULE-027)', () => {
 
   it('TC-100 US-030 DST overlap: 01:30 on a night when it happens twice runs once, at the first 01:30', () => {
     // America/New_York 2027-11-07: 02:00 EDT → 01:00 EST; 01:30 happens at 05:30Z and at 06:30Z.
-    const runs = runsBetween(daily('01:30'), 'America/New_York', '2027-11-06T12:00:00Z', '2027-11-08T12:00:00Z');
+    const runs = runsBetween(
+      daily('01:30'),
+      'America/New_York',
+      '2027-11-06T12:00:00Z',
+      '2027-11-08T12:00:00Z',
+    );
     expect(runs).toEqual(['2027-11-07T05:30:00.000Z', '2027-11-08T06:30:00.000Z']);
   });
 

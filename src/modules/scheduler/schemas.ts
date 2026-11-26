@@ -12,7 +12,9 @@ const topic = z
   .string()
   .trim()
   .min(1)
-  .refine((v) => Array.from(v).length <= MAX_TOPIC_CHARS, { message: `At most ${MAX_TOPIC_CHARS} characters.` });
+  .refine((v) => Array.from(v).length <= MAX_TOPIC_CHARS, {
+    message: `At most ${MAX_TOPIC_CHARS} characters.`,
+  });
 const localTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/u, { message: 'Use HH:mm (24-hour).' });
 const weekdays = z.array(z.number().int().min(0).max(6)).max(7);
 /** 1–31 is accepted by the schema; 29–31 are refused by RULE-026 with SCHEDULE_INVALID (TC-094). */

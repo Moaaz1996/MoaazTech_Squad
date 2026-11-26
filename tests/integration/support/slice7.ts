@@ -138,7 +138,11 @@ export async function postJson(
   body: unknown,
   params: Record<string, string> = {},
 ): Promise<Response> {
-  return call(handler, apiRequest('POST', path, { cookie, body, headers: { 'idempotency-key': randomUUID() } }), params);
+  return call(
+    handler,
+    apiRequest('POST', path, { cookie, body, headers: { 'idempotency-key': randomUUID() } }),
+    params,
+  );
 }
 
 export const TABLES_TO_CLEAR = [

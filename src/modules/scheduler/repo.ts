@@ -1,5 +1,5 @@
 import type { Db } from '@/lib/db/types';
-import { toNumber } from '@/lib/db/types';
+import { one, toNumber } from '@/lib/db/types';
 
 /** SQL of the scheduler (FR-028..FR-031): tracking tasks, runs, reported items. */
 
@@ -42,7 +42,11 @@ const RUN_COLUMNS = `r.id, r.scheduled_task_id, to_char(r.local_date, 'YYYY-MM-D
   r.attempt, r.status, r.error_code, r.new_items, r.finished_at, r.created_at`;
 
 function task(row: TaskRow): TaskRow {
-  return { ...row, weekdays: row.weekdays.map(Number), month_day: row.month_day === null ? null : Number(row.month_day) };
+  return {
+    ...row,
+    weekdays: row.weekdays.map(Number),
+    month_day: row.month_day === null ? null : Number(row.month_day),
+  };
 }
 
 export interface TaskValues {
@@ -59,7 +63,7 @@ export interface TaskValues {
 }
 
 export async function insertTask(db: Db, accountId: string, v: TaskValues, now: Date): Promise<TaskRow> {
-  const [row] = await db.query<TaskRow>(
+  const rows = await db.query<TaskRow>(
     `insert into public.scheduled_task as t (account_id, agent_id, topic, frequency, local_time, weekdays, month_day,
        channels, status, paused_reason, next_run_at, created_at, updated_at)
      values ($1, $2, $3, $4, $5::time, $6::smallint[], $7, $8::text[], $9, $10, $11, $12, $12)
@@ -79,11 +83,17 @@ export async function insertTask(db: Db, accountId: string, v: TaskValues, now: 
       now,
     ],
   );
-  return task(row!);
+  return task(one(rows));
 }
 
-export async function updateTask(db: Db, accountId: string, id: string, v: TaskValues, now: Date): Promise<TaskRow> {
-  const [row] = await db.query<TaskRow>(
+export async function updateTask(
+  db: Db,
+  accountId: string,
+  id: string,
+  v: TaskValues,
+  now: Date,
+): Promise<TaskRow> {
+  const rows = await db.query<TaskRow>(
     `update public.scheduled_task as t set topic = $3, frequency = $4, local_time = $5::time, weekdays = $6::smallint[],
        month_day = $7, channels = $8::text[], status = $9, paused_reason = $10, next_run_at = $11, updated_at = $12
      where t.account_id = $1 and t.id = $2
@@ -103,7 +113,7 @@ export async function updateTask(db: Db, accountId: string, id: string, v: TaskV
       now,
     ],
   );
-  return task(row!);
+  return task(one(rows));
 }
 
 export async function findTask(db: Db, accountId: string, id: string): Promise<TaskRow | undefined> {
@@ -124,10 +134,10 @@ export async function listTasks(db: Db, accountId: string): Promise<TaskRow[]> {
 }
 
 export async function deleteTask(db: Db, accountId: string, id: string): Promise<boolean> {
-  const rows = await db.query(`delete from public.scheduled_task where account_id = $1 and id = $2 returning id`, [
-    accountId,
-    id,
-  ]);
+  const rows = await db.query(
+    `delete from public.scheduled_task where account_id = $1 and id = $2 returning id`,
+    [accountId, id],
+  );
   return rows.length > 0;
 }
 
@@ -161,7 +171,10 @@ export async function agentState(
   return row;
 }
 
-export async function ownerSettings(db: Db, accountId: string): Promise<{ zone: string; language: 'ar' | 'en' }> {
+export async function ownerSettings(
+  db: Db,
+  accountId: string,
+): Promise<{ zone: string; language: 'ar' | 'en' }> {
   const [row] = await db.query<{ time_zone: string; report_language: 'ar' | 'en' }>(
     `select time_zone, report_language from public.owner_settings where account_id = $1`,
     [accountId],
@@ -248,11 +261,10 @@ export async function startRun(
 }
 
 export async function markRetrying(db: Db, id: string, code: string, now: Date): Promise<void> {
-  await db.query(`update public.task_run set status = 'retrying', error_code = $2, updated_at = $3 where id = $1`, [
-    id,
-    code,
-    now,
-  ]);
+  await db.query(
+    `update public.task_run set status = 'retrying', error_code = $2, updated_at = $3 where id = $1`,
+    [id, code, now],
+  );
 }
 
 export async function finishRun(
@@ -321,7 +333,13 @@ export async function seenKeys(db: Db, taskId: string, keys: string[]): Promise<
   return new Set(rows.map((r) => r.item_key));
 }
 
-export async function insertKeys(db: Db, accountId: string, taskId: string, keys: string[], now: Date): Promise<void> {
+export async function insertKeys(
+  db: Db,
+  accountId: string,
+  taskId: string,
+  keys: string[],
+  now: Date,
+): Promise<void> {
   if (keys.length === 0) return;
   await db.query(
     `insert into public.reported_item (account_id, scheduled_task_id, item_key, first_reported_at)

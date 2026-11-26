@@ -129,7 +129,12 @@ function toApi(row: repo.TaskRow, last: repo.RunRow | undefined): ScheduledTaskA
   };
 }
 
-function scheduleOf(v: { frequency: Schedule['frequency']; localTime: string; weekdays: number[]; monthDay: number | null }): Schedule {
+function scheduleOf(v: {
+  frequency: Schedule['frequency'];
+  localTime: string;
+  weekdays: number[];
+  monthDay: number | null;
+}): Schedule {
   return {
     frequency: v.frequency,
     localTime: v.localTime,
@@ -150,7 +155,8 @@ export function itemKeys(item: { url: string; title: string }): string[] {
   const keys: string[] = [];
   try {
     const u = new URL(item.url);
-    for (const p of [...u.searchParams.keys()]) if (/^utm_|^fbclid$|^gclid$/iu.test(p)) u.searchParams.delete(p);
+    for (const p of [...u.searchParams.keys()])
+      if (/^utm_|^fbclid$|^gclid$/iu.test(p)) u.searchParams.delete(p);
     const host = u.hostname.toLowerCase().replace(/^www\./u, '');
     const path = u.pathname.replace(/\/+$/u, '');
     keys.push(`url:${sha256Hex(`${host}${path}${u.search}`)}`);
@@ -197,7 +203,11 @@ export class SchedulerService {
 
   async list(accountId: string): Promise<ScheduledTaskApi[]> {
     const rows = await repo.listTasks(this.deps.db, accountId);
-    const last = await repo.lastRuns(this.deps.db, accountId, rows.map((r) => r.id));
+    const last = await repo.lastRuns(
+      this.deps.db,
+      accountId,
+      rows.map((r) => r.id),
+    );
     return rows.map((r) => toApi(r, last.get(r.id)));
   }
 
@@ -249,10 +259,16 @@ export class SchedulerService {
     const { db, clock } = this.deps;
     const agent = await repo.agentState(db, accountId, input.agentId);
     if (!agent) {
-      throw new AppError('VALIDATION_FAILED', { fieldErrors: [{ field: 'agentId', message: 'Unknown agent.' }] });
+      throw new AppError('VALIDATION_FAILED', {
+        fieldErrors: [{ field: 'agentId', message: 'Unknown agent.' }],
+      });
     }
     if (!agent.enabled) throw new AppError('AGENT_DISABLED');
-    const schedule = scheduleOf({ ...input, weekdays: input.weekdays ?? [], monthDay: input.monthDay ?? null });
+    const schedule = scheduleOf({
+      ...input,
+      weekdays: input.weekdays ?? [],
+      monthDay: input.monthDay ?? null,
+    });
     this.assertSchedule(schedule);
     const channels = await this.checkChannels(accountId, input.channels);
     const nextRunAt = await this.nextRun(accountId, schedule);
@@ -300,7 +316,8 @@ export class SchedulerService {
     const nextRunAt = status === 'active' ? await this.nextRun(accountId, schedule) : null;
     const row = await this.limited(() =>
       db.transaction(async (tx) => {
-        if (status === 'active' && current.status !== 'active') await this.assertBelowLimit(tx, accountId, id);
+        if (status === 'active' && current.status !== 'active')
+          await this.assertBelowLimit(tx, accountId, id);
         await repo.cancelQueuedRuns(tx, accountId, id, clock.now());
         return repo.updateTask(
           tx,
@@ -312,7 +329,8 @@ export class SchedulerService {
             ...schedule,
             channels,
             status,
-            pausedReason: status === 'paused' ? (input.status === 'paused' ? 'owner' : current.paused_reason) : null,
+            pausedReason:
+              status === 'paused' ? (input.status === 'paused' ? 'owner' : current.paused_reason) : null,
             nextRunAt,
           },
           clock.now(),
@@ -333,13 +351,19 @@ export class SchedulerService {
   }
 
   /** API-067: run history, newest first. */
-  async runs(accountId: string, taskId: string, query: ListTaskRunsQuery): Promise<{ items: TaskRunApi[]; nextCursor: string | null }> {
+  async runs(
+    accountId: string,
+    taskId: string,
+    query: ListTaskRunsQuery,
+  ): Promise<{ items: TaskRunApi[]; nextCursor: string | null }> {
     if (!(await repo.findTask(this.deps.db, accountId, taskId))) throw new AppError('NOT_FOUND');
     let after: { at: string; id: string } | null = null;
     if (query.cursor !== undefined) {
       const { at, id } = decodeCursor(query.cursor);
       if (typeof at !== 'string' || typeof id !== 'string' || Number.isNaN(Date.parse(at))) {
-        throw new AppError('VALIDATION_FAILED', { fieldErrors: [{ field: 'cursor', message: 'Invalid cursor.' }] });
+        throw new AppError('VALIDATION_FAILED', {
+          fieldErrors: [{ field: 'cursor', message: 'Invalid cursor.' }],
+        });
       }
       after = { at, id };
     }
@@ -422,7 +446,15 @@ export class SchedulerService {
     });
     if (!run) return { status: 'done' }; // this date already ran (RULE-026)
     const skip = async (code: string) => {
-      await repo.finishRun(db, { id: run.id, status: 'skipped', code, newItems: 0, report: null, notificationId: null, now });
+      await repo.finishRun(db, {
+        id: run.id,
+        status: 'skipped',
+        code,
+        newItems: 0,
+        report: null,
+        notificationId: null,
+        now,
+      });
       logger.info({ event: 'scheduler.run_skipped', runId: run.id, code });
       return { status: 'done' as const };
     };
@@ -473,7 +505,15 @@ export class SchedulerService {
         return { status: 'retry', code };
       }
       // RULE-028 / EC-047: all retries failed → the owner is told why.
-      await repo.finishRun(db, { id: run.id, status: 'failed', code, newItems: 0, report: null, notificationId: null, now: clock.now() });
+      await repo.finishRun(db, {
+        id: run.id,
+        status: 'failed',
+        code,
+        newItems: 0,
+        report: null,
+        notificationId: null,
+        now: clock.now(),
+      });
       const reasons = messagesFor(language).reportText;
       const reason = (reasons as Record<string, string>)[`reason_${code}`] ?? reasons.reason_INTERNAL_ERROR;
       await notify({
@@ -525,7 +565,11 @@ export class SchedulerService {
 
     // RULE-029: only items whose link and title were never reported by this task (and no repeats in this run).
     const candidates = found.map((item) => ({ item, keys: itemKeys(item) })).filter((c) => c.keys.length > 0);
-    const seen = await repo.seenKeys(db, task.id, candidates.flatMap((c) => c.keys));
+    const seen = await repo.seenKeys(
+      db,
+      task.id,
+      candidates.flatMap((c) => c.keys),
+    );
     const taken = new Set<string>();
     const fresh: { item: SearchResult; keys: string[] }[] = [];
     for (const c of candidates) {
@@ -545,7 +589,11 @@ export class SchedulerService {
 
     const accessed = dateText(clock.now());
     const blocks = fresh.map((c, i) =>
-      wrapUntrusted('web', `[W${i + 1}] ${c.item.title} — ${c.item.url}`, `${c.item.title}\n${c.item.snippet}`),
+      wrapUntrusted(
+        'web',
+        `[W${i + 1}] ${c.item.title} — ${c.item.url}`,
+        `${c.item.title}\n${c.item.snippet}`,
+      ),
     );
     const system = [
       await this.deps.agents.systemPrompt(accountId, task.agent_id, language),
@@ -572,7 +620,11 @@ export class SchedulerService {
       agent.disclaimer,
       language,
     );
-    return { report: Array.from(report).slice(0, 40_000).join(''), newItems: fresh.length, keys: fresh.flatMap((c) => c.keys) };
+    return {
+      report: Array.from(report).slice(0, 40_000).join(''),
+      newItems: fresh.length,
+      keys: fresh.flatMap((c) => c.keys),
+    };
   }
 
   // --- Daily report source ---------------------------------------------------------------------------------

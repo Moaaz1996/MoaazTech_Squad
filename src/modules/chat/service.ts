@@ -296,7 +296,10 @@ export class ChatService {
           disclaimer: r.disclaimer,
         });
       }
-      t.messages.push({ author: r.author_type === 'owner' ? 'owner' : (r.agent_name_en ?? 'agent'), text: r.content });
+      t.messages.push({
+        author: r.author_type === 'owner' ? 'owner' : (r.agent_name_en ?? 'agent'),
+        text: r.content,
+      });
     }
     return [...threads.values()];
   }

@@ -31,7 +31,8 @@ export function scheduleProblem(s: Schedule): ScheduleProblem | null {
   if (s.frequency === 'weekly' && s.weekdays.length === 0) return 'WEEKDAYS_REQUIRED';
   if (s.frequency === 'monthly') {
     if (s.monthDay === null) return 'MONTH_DAY_REQUIRED';
-    if (!Number.isInteger(s.monthDay) || s.monthDay < 1 || s.monthDay > MAX_MONTH_DAY) return 'MONTH_DAY_RANGE';
+    if (!Number.isInteger(s.monthDay) || s.monthDay < 1 || s.monthDay > MAX_MONTH_DAY)
+      return 'MONTH_DAY_RANGE';
   }
   return null;
 }
@@ -78,7 +79,11 @@ export function nextOccurrence(s: Schedule, zone: string, after: Date): Occurren
 }
 
 /** The run of a local date at `localTime` in `zone` (the daily report, RULE-021). */
-export function occurrenceOn(localDate: { year: number; month: number; day: number }, localTime: string, zone: string): Date {
+export function occurrenceOn(
+  localDate: { year: number; month: number; day: number },
+  localTime: string,
+  zone: string,
+): Date {
   const { hour, minute } = parseLocalTime(localTime);
   return scheduledInstant({ ...localDate, hour, minute }, zone);
 }

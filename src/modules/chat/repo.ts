@@ -611,7 +611,13 @@ export interface ActivityRow {
  * Chat activity in a period for the daily report (RULE-022, RULE-023): finished owner messages and agent
  * replies of live threads, oldest first; long texts are cut (the summary needs the gist, not everything).
  */
-export async function activity(db: Db, accountId: string, from: Date, to: Date, limit: number): Promise<ActivityRow[]> {
+export async function activity(
+  db: Db,
+  accountId: string,
+  from: Date,
+  to: Date,
+  limit: number,
+): Promise<ActivityRow[]> {
   return db.query<ActivityRow>(
     `select m.thread_id, t.title as thread_title, m.author_type, m.agent_id, a.name_en as agent_name_en,
             a.name_ar as agent_name_ar, a.disclaimer, left(m.content, 1500) as content

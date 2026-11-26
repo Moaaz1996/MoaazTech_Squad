@@ -39,11 +39,17 @@ export async function settings(
   db: Db,
   accountId: string,
 ): Promise<{ enabled: boolean; zone: string; language: 'ar' | 'en' } | undefined> {
-  const [row] = await db.query<{ daily_report_enabled: boolean; time_zone: string; report_language: 'ar' | 'en' }>(
+  const [row] = await db.query<{
+    daily_report_enabled: boolean;
+    time_zone: string;
+    report_language: 'ar' | 'en';
+  }>(
     `select daily_report_enabled, time_zone, report_language from public.owner_settings where account_id = $1`,
     [accountId],
   );
-  return row ? { enabled: row.daily_report_enabled, zone: row.time_zone, language: row.report_language } : undefined;
+  return row
+    ? { enabled: row.daily_report_enabled, zone: row.time_zone, language: row.report_language }
+    : undefined;
 }
 
 export async function scheduledExists(db: Db, accountId: string, localDate: string): Promise<boolean> {
@@ -89,7 +95,11 @@ export async function insertReport(
 }
 
 export async function updateContent(db: Db, id: string, content: string, now: Date): Promise<void> {
-  await db.query(`update public.daily_report set content = $2, updated_at = $3 where id = $1`, [id, content, now]);
+  await db.query(`update public.daily_report set content = $2, updated_at = $3 where id = $1`, [
+    id,
+    content,
+    now,
+  ]);
 }
 
 export async function markSent(db: Db, id: string, notificationId: string | null, now: Date): Promise<void> {

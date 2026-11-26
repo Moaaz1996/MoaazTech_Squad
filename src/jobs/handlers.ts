@@ -75,7 +75,8 @@ async function retryWhenBusy(work: () => Promise<void>): Promise<void> {
 }
 
 export function createJobHandlers(services: HandlerServices): JobHandlers {
-  const { notifications, engine, documents, kb, retention, coordinator, meetings, reports, scheduler } = services;
+  const { notifications, engine, documents, kb, retention, coordinator, meetings, reports, scheduler } =
+    services;
   return {
     'notification.deliver': {
       retryDelaysMs: DELIVERY_RETRY_DELAYS_MS,

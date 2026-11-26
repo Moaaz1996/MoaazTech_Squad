@@ -24,7 +24,9 @@ describe('tracking requests from chat (FR-028, PQ-3, RULE-032)', () => {
       localTime: '08:00',
       timeGuessed: true,
     });
-    expect(parseTrackingRequest('@Legal please follow SAMA circulars weekly on Sunday and Wednesday at 08:30')).toMatchObject({
+    expect(
+      parseTrackingRequest('@Legal please follow SAMA circulars weekly on Sunday and Wednesday at 08:30'),
+    ).toMatchObject({
       topic: 'SAMA circulars',
       frequency: 'weekly',
       weekdays: [0, 3],
@@ -33,14 +35,18 @@ describe('tracking requests from chat (FR-028, PQ-3, RULE-032)', () => {
   });
 
   it('monthly requests and 12-hour times', () => {
-    expect(parseTrackingRequest('@Finance monitor sukuk issuance every month on the 5th at 9:30 pm')).toMatchObject({
+    expect(
+      parseTrackingRequest('@Finance monitor sukuk issuance every month on the 5th at 9:30 pm'),
+    ).toMatchObject({
       topic: 'sukuk issuance',
       frequency: 'monthly',
       monthDay: 5,
       localTime: '21:30',
     });
     // Day 31 is read as written; the card and the API refuse it (RULE-026, TC-094).
-    expect(parseTrackingRequest('@Finance track bank fees monthly on day 31')).toMatchObject({ monthDay: 31 });
+    expect(parseTrackingRequest('@Finance track bank fees monthly on day 31')).toMatchObject({
+      monthDay: 31,
+    });
     expect(parseTrackingRequest('@Finance track gold prices')).toMatchObject({
       frequency: 'daily',
       frequencyGuessed: true,
