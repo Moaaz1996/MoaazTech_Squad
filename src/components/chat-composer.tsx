@@ -4,12 +4,14 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
+import { parseTrackingRequest, type TrackingRequest } from '@/lib/tracking-request';
 
 import { MAX_MESSAGE_CHARS, mentionAtCaret, mentionOptions, type ChatAgent } from './chat-types';
 import { api } from './api-client';
 import { FileStatus } from './file-status';
 import { ACCEPT, MAX_FILES, precheck, uploadFile, type DocumentView } from './file-upload';
 import { isReminderRequest, ReminderConfirm, type ParsedReminder } from './reminder-confirm';
+import { TrackingConfirm } from './tracking-confirm';
 import { useUploadNotice, type UploadNoticeInfo } from './upload-notice';
 import { MicButton } from './voice-input';
 
@@ -56,6 +58,8 @@ export function ChatComposer({
   const uploading = files.some((f) => f.status === 'uploading');
   const tc = useTranslations('coordinator');
   const [reminder, setReminder] = useState<ParsedReminder | null>(null);
+  const [tracking, setTracking] = useState<TrackingRequest | null>(null);
+  const tt = useTranslations('tracking');
   const [status, setStatus] = useState<string | null>(null);
   const [fromVoice, setFromVoice] = useState(false);
 
@@ -150,7 +154,17 @@ export function ChatComposer({
         return;
       }
     }
+    // FR-028 / PQ-3: "@Legal track … every Monday" becomes a confirmation card; nothing is created until confirmed.
+    if (!skipReminder && files.length === 0) {
+      const request = parseTrackingRequest(text);
+      if (request) {
+        setReminder(null);
+        setTracking(request);
+        return;
+      }
+    }
     setReminder(null);
+    setTracking(null);
     const documentIds = files.flatMap((f) =>
       f.documentId && f.status !== 'rejected' && f.status !== 'failed' ? [f.documentId] : [],
     );
@@ -270,6 +284,21 @@ export function ChatComposer({
             setStatus(tc('reminderSaved'));
           }}
           extraAction={{ label: tc('sendAsMessage'), run: () => void submit(true) }}
+        />
+      ) : null}
+      {tracking ? (
+        <TrackingConfirm
+          request={tracking}
+          agents={agents}
+          onCancel={() => setTracking(null)}
+          onSaved={() => {
+            setTracking(null);
+            setText('');
+            setCaret(0);
+            setFromVoice(false);
+            setStatus(tt('saved'));
+          }}
+          extraAction={{ label: tt('sendAsMessage'), run: () => void submit(true) }}
         />
       ) : null}
       {status ? (
