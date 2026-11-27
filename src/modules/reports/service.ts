@@ -143,12 +143,12 @@ export class ReportService {
   }
 
   /** API-062: today's report now, stored as `on_demand`; the schedule does not move (RULE-021). */
-  async sendNow(accountId: string): Promise<{ jobId: string }> {
+  async sendNow(accountId: string, options: { channel?: 'telegram' } = {}): Promise<{ jobId: string }> {
     const { db, jobs } = this.deps;
     const jobId = await jobs.enqueue(db, {
       accountId,
       kind: 'report.daily',
-      payload: { kind: 'on_demand' },
+      payload: { kind: 'on_demand', ...(options.channel ? { channel: options.channel } : {}) },
       maxAttempts: 3,
     });
     if (!jobId) throw new AppError('CONFLICT');
@@ -298,6 +298,7 @@ export class ReportService {
       link: `/reports/${reportId}`,
       source: { type: 'daily_report', id: reportId },
       dedupeKey: `daily_report:${reportId}`,
+      forceChannels: payload.channel ? [payload.channel] : undefined,
     });
     await repo.markSent(db, reportId, notificationId, clock.now());
     logger.info({ event: 'reports.sent', reportId, kind: payload.kind, aiUsed, proposals: drafts.length });

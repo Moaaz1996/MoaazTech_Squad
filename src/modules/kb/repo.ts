@@ -375,13 +375,20 @@ export async function listProposals(
 /** RULE-025: first decision wins. Returns the updated row, or undefined when it was no longer pending. */
 export async function decide(
   tx: Db,
-  args: { accountId: string; id: string; status: 'accepted' | 'rejected'; now: Date },
+  args: {
+    accountId: string;
+    id: string;
+    status: 'accepted' | 'rejected';
+    now: Date;
+    /** Where the owner decided (RULE-025: the first decision wins on any channel). */
+    via?: 'web' | 'telegram';
+  },
 ): Promise<ProposalRow | undefined> {
   const [row] = await tx.query<ProposalRow>(
-    `update public.proposal set status = $3, decided_at = $4, decided_via = 'web'
+    `update public.proposal set status = $3, decided_at = $4, decided_via = $5
      where account_id = $1 and id = $2 and status = 'pending' and expires_at > $4
      returning ${PROPOSAL_COLUMNS}`,
-    [args.accountId, args.id, args.status, args.now],
+    [args.accountId, args.id, args.status, args.now, args.via ?? 'web'],
   );
   return row;
 }

@@ -32,7 +32,7 @@ export async function insertReminder(
     timeZone: string;
     advanceNotices: number[];
     channels: Channel[];
-    createdVia: 'web' | 'chat';
+    createdVia: 'web' | 'chat' | 'telegram';
     sourceMessageId: string | null;
     now: Date;
   },

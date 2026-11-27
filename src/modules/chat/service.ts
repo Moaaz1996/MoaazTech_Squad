@@ -384,6 +384,7 @@ export class ChatService {
     threadId: string,
     input: SendMessageInput,
     locale: Locale,
+    options: { channel?: 'telegram' } = {},
   ): Promise<SendMessageAccepted> {
     const { db, clock, gateway, notices } = this.deps;
     await this.liveThread(accountId, threadId);
@@ -475,6 +476,7 @@ export class ChatService {
         status: queued ? 'queued' : 'complete',
         mode: null,
         round: null,
+        channel: options.channel,
       });
       if ((await repo.linkDocuments(tx, accountId, messageId, documentIds)) !== documentIds.length) {
         throw new AppError('NOT_FOUND');
@@ -568,6 +570,131 @@ export class ChatService {
     });
     await this.startRunner(accountId, turn.thread_id);
     return this.turnToApi(turn);
+  }
+
+  // --- Channels (ADR-015 inbound; US-043, RULE-002, RULE-043) ----------------------------------------------
+
+  /** The live web thread of a channel conversation; a new one when there is none (or it went to the Trash). */
+  async channelThread(accountId: string, threadId: string | null, title: string): Promise<string> {
+    if (threadId) {
+      const thread = await repo.findThread(this.deps.db, accountId, threadId);
+      if (thread && !thread.trashed_at) return threadId;
+    }
+    return (await repo.insertThread(this.deps.db, accountId, titleFrom(title))).id;
+  }
+
+  /**
+   * A message from a messaging channel (Telegram), routed with the same code as the web app (ADR-015):
+   * RULE-002 no mention → the previous addressees of the channel's thread, else the Coordinator (never the agent
+   * picker); RULE-043 expert access off → only the Coordinator answers, and a message that mentions an expert is
+   * redirected to the web app without any AI call. More than 4 agents (RULE-003) needs the web app's confirmation
+   * and throws CONFIRMATION_REQUIRED. Other errors are those of API-041.
+   */
+  async sendFromChannel(
+    accountId: string,
+    threadId: string,
+    content: string,
+    options: { expertAccess: boolean; locale: Locale },
+  ): Promise<
+    | { status: 'accepted'; accepted: SendMessageAccepted }
+    | { status: 'expert_redirect' }
+    | { status: 'agent_notice'; notices: RoutingNoticeApi[] }
+  > {
+    const { db } = this.deps;
+    const agents = await repo.listAgentsLite(db, accountId);
+    const coordinator = agents.find((a) => a.slug === 'coordinator' && a.is_builtin);
+    const routing = await route(db, accountId, content, agents);
+    if (routing.mentions.length > 0) {
+      const experts = routing.team || routing.addresseeIds.some((id) => id !== coordinator?.id);
+      if (!options.expertAccess && experts) return { status: 'expert_redirect' };
+      if (routing.addresseeIds.length === 0 && routing.rest.trim().length > 0) {
+        const byId = new Map(agents.map((a) => [a.id, a]));
+        return {
+          status: 'agent_notice',
+          notices: routing.notices.map((n) => ({
+            code: n.code,
+            mention: n.mention,
+            suggestions: n.suggestionIds.flatMap((id) => {
+              const a = byId.get(id);
+              return a ? [agentRef(a, options.locale)] : [];
+            }),
+          })),
+        };
+      }
+      return {
+        status: 'accepted',
+        accepted: await this.send(
+          accountId,
+          threadId,
+          { content, discuss: false },
+          options.locale,
+          { channel: 'telegram' },
+        ),
+      };
+    }
+    const thread = await repo.findThread(db, accountId, threadId);
+    const enabled = new Set(agents.filter((a) => a.enabled).map((a) => a.id));
+    const previous = (thread?.last_addressees ?? []).filter((id) => enabled.has(id));
+    const addressees =
+      options.expertAccess && previous.length > 0 ? previous : coordinator ? [coordinator.id] : [];
+    return {
+      status: 'accepted',
+      accepted: await this.send(
+        accountId,
+        threadId,
+        { content, discuss: false, agentIds: addressees },
+        options.locale,
+        { channel: 'telegram' },
+      ),
+    };
+  }
+
+  /** Agent replies of a finished turn whose owner message came from Telegram (to deliver them there). */
+  async channelReplies(accountId: string, turnId: string): Promise<string[]> {
+    return repo.channelReplies(this.deps.db, accountId, turnId, 'telegram');
+  }
+
+  /** One agent reply as a channel shows it: text, sources, status, its agent and thread. */
+  async channelReply(
+    accountId: string,
+    messageId: string,
+  ): Promise<{
+    threadId: string;
+    agent: { nameEn: string; nameAr: string; disclaimer: 'legal' | 'finance' | 'hr' | null } | null;
+    content: string;
+    status: repo.MessageStatus;
+    systemCode: string | null;
+    citations: Citation[];
+  } | null> {
+    const { db } = this.deps;
+    const row = await repo.findMessage(db, accountId, messageId);
+    if (!row || row.author_type !== 'agent') return null;
+    const agent = (await repo.listAgentsLite(db, accountId)).find((a) => a.id === row.agent_id);
+    const api = this.messageToApi(row, new Map(), 'en');
+    return {
+      threadId: row.thread_id,
+      agent: agent ? { nameEn: agent.name_en, nameAr: agent.name_ar, disclaimer: agent.disclaimer } : null,
+      content: row.content,
+      status: row.status,
+      systemCode: row.system_code,
+      citations: api.citations,
+    };
+  }
+
+  /** The enabled agents a text mentions, in order (tracking requests on a channel). */
+  async mentionedAgents(
+    accountId: string,
+    text: string,
+    locale: Locale,
+  ): Promise<{ agentId: string; name: string; coordinator: boolean }[]> {
+    const agents = await repo.listAgentsLite(this.deps.db, accountId);
+    const routing = await route(this.deps.db, accountId, text, agents);
+    return routing.addresseeIds.flatMap((id) => {
+      const a = agents.find((x) => x.id === id);
+      return a
+        ? [{ agentId: a.id, name: agentRef(a, locale).name, coordinator: a.slug === 'coordinator' && a.is_builtin }]
+        : [];
+    });
   }
 
   // --- Realtime (API-044) ----------------------------------------------------------------------------------

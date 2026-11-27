@@ -1,0 +1,309 @@
+import { jsonParam, type Db } from '@/lib/db/types';
+
+/** SQL of the channels module (ADR-016: every function takes the account explicitly where there is one). */
+
+export interface LinkRow {
+  id: string;
+  account_id: string;
+  channel: 'telegram';
+  external_user_id: string;
+  chat_secret_id: string | null;
+  display_name: string | null;
+  status: 'active' | 'unlinked';
+  thread_id: string | null;
+  linked_at: Date;
+}
+
+const LINK_COLUMNS = `id, account_id, channel, external_user_id, chat_secret_id, display_name, status, thread_id, linked_at`;
+
+export async function listLinks(db: Db, accountId: string): Promise<LinkRow[]> {
+  return db.query<LinkRow>(
+    `select ${LINK_COLUMNS} from public.channel_link
+     where account_id = $1 and status = 'active' order by linked_at desc`,
+    [accountId],
+  );
+}
+
+export async function activeLink(db: Db, accountId: string): Promise<LinkRow | undefined> {
+  const [row] = await db.query<LinkRow>(
+    `select ${LINK_COLUMNS} from public.channel_link
+     where account_id = $1 and channel = 'telegram' and status = 'active' limit 1`,
+    [accountId],
+  );
+  return row;
+}
+
+/** Inbound lookup: the active link of a Telegram user (unique per external user, any account). */
+export async function linkByExternal(db: Db, externalUserId: string): Promise<LinkRow | undefined> {
+  const [row] = await db.query<LinkRow>(
+    `select ${LINK_COLUMNS} from public.channel_link
+     where channel = 'telegram' and external_user_id = $1 and status = 'active' limit 1`,
+    [externalUserId],
+  );
+  return row;
+}
+
+export async function findLink(db: Db, accountId: string, id: string): Promise<LinkRow | undefined> {
+  const [row] = await db.query<LinkRow>(
+    `select ${LINK_COLUMNS} from public.channel_link where account_id = $1 and id = $2`,
+    [accountId, id],
+  );
+  return row;
+}
+
+/** Ends every active Telegram link of the account and of this Telegram user (v1: one active link each). */
+export async function endLinks(db: Db, accountId: string, externalUserId: string | null, now: Date): Promise<string[]> {
+  const rows = await db.query<{ id: string; chat_secret_id: string | null; account_id: string }>(
+    `update public.channel_link set status = 'unlinked', updated_at = $3
+     where channel = 'telegram' and status = 'active'
+       and (account_id = $1 or ($2::text is not null and external_user_id = $2))
+     returning id, chat_secret_id, account_id`,
+    [accountId, externalUserId, now],
+  );
+  return rows.map((r) => r.id);
+}
+
+export async function unlink(db: Db, accountId: string, id: string, now: Date): Promise<LinkRow | undefined> {
+  const [row] = await db.query<LinkRow>(
+    `update public.channel_link set status = 'unlinked', updated_at = $3
+     where account_id = $1 and id = $2 and status = 'active' returning ${LINK_COLUMNS}`,
+    [accountId, id, now],
+  );
+  return row;
+}
+
+export async function insertLink(
+  db: Db,
+  args: {
+    accountId: string;
+    externalUserId: string;
+    chatSecretId: string;
+    displayName: string | null;
+    now: Date;
+  },
+): Promise<LinkRow> {
+  const [row] = await db.query<LinkRow>(
+    `insert into public.channel_link (account_id, channel, external_user_id, chat_secret_id, display_name, status,
+       linked_at, created_at, updated_at)
+     values ($1, 'telegram', $2, $3, $4, 'active', $5, $5, $5) returning ${LINK_COLUMNS}`,
+    [args.accountId, args.externalUserId, args.chatSecretId, args.displayName, args.now],
+  );
+  return row as LinkRow;
+}
+
+export async function setLinkThread(db: Db, accountId: string, id: string, threadId: string): Promise<void> {
+  await db.query(`update public.channel_link set thread_id = $3 where account_id = $1 and id = $2`, [
+    accountId,
+    id,
+    threadId,
+  ]);
+}
+
+/** Secrets of links that are no longer active (deleted after unlinking). */
+export async function detachSecret(db: Db, accountId: string, id: string): Promise<string | null> {
+  const [row] = await db.query<{ chat_secret_id: string | null }>(
+    `with old as (select chat_secret_id from public.channel_link where account_id = $1 and id = $2)
+     update public.channel_link l set chat_secret_id = null from old
+     where l.account_id = $1 and l.id = $2 returning old.chat_secret_id`,
+    [accountId, id],
+  );
+  return row?.chat_secret_id ?? null;
+}
+
+// --- Link codes (RULE-042) ---------------------------------------------------------------------------------
+
+/** A new code invalidates the account's earlier unused codes (API-098). */
+export async function replaceCode(
+  db: Db,
+  args: { accountId: string; codeHash: string; expiresAt: Date; now: Date },
+): Promise<void> {
+  await db.query(
+    `update public.link_code set used_at = $2 where account_id = $1 and channel = 'telegram' and used_at is null`,
+    [args.accountId, args.now],
+  );
+  await db.query(
+    `insert into public.link_code (account_id, channel, code_hash, expires_at, created_at)
+     values ($1, 'telegram', $2, $3, $4)`,
+    [args.accountId, args.codeHash, args.expiresAt, args.now],
+  );
+}
+
+/** Single use within 10 minutes (data-model.md §3, RULE-042): returns the account, or nothing. */
+export async function claimCode(db: Db, codeHash: string, now: Date): Promise<string | null> {
+  const [row] = await db.query<{ account_id: string }>(
+    `update public.link_code set used_at = $2
+     where code_hash = $1 and used_at is null and expires_at > $2 and channel = 'telegram'
+     returning account_id`,
+    [codeHash, now],
+  );
+  return row?.account_id ?? null;
+}
+
+// --- Inbound (API-100) -------------------------------------------------------------------------------------
+
+/** De-duplication by update_id: false when the update was seen before. */
+export async function recordEvent(db: Db, eventId: string, now: Date): Promise<boolean> {
+  const rows = await db.query<{ external_event_id: string }>(
+    `insert into public.inbound_event (channel, external_event_id, received_at) values ('telegram', $1, $2)
+     on conflict do nothing returning external_event_id`,
+    [eventId, now],
+  );
+  return rows.length > 0;
+}
+
+/** RULE-042: true when a generic reply may be sent now (none in the last 24 hours), and records it. */
+export async function claimGenericReply(db: Db, userHash: string, now: Date): Promise<boolean> {
+  const rows = await db.query<{ channel: string }>(
+    `insert into public.unlinked_contact (channel, external_user_hash, last_generic_reply_at)
+     values ('telegram', $1, $2)
+     on conflict (channel, external_user_hash) do update set last_generic_reply_at = excluded.last_generic_reply_at
+       where public.unlinked_contact.last_generic_reply_at <= $2 - interval '24 hours'
+     returning channel`,
+    [userHash, now],
+  );
+  return rows.length > 0;
+}
+
+export interface InboundRow {
+  id: string;
+  account_id: string;
+  link_id: string;
+  kind: 'message' | 'callback';
+  text: string | null;
+  callback_id: string | null;
+  callback_data: string | null;
+  telegram_message_id: string | number | null;
+}
+
+export async function insertInbound(
+  db: Db,
+  args: {
+    accountId: string;
+    linkId: string;
+    kind: 'message' | 'callback';
+    text: string | null;
+    callbackId: string | null;
+    callbackData: string | null;
+    messageId: number | null;
+    now: Date;
+  },
+): Promise<string> {
+  const [row] = await db.query<{ id: string }>(
+    `insert into ops.channel_inbound (account_id, link_id, kind, text, callback_id, callback_data,
+       telegram_message_id, created_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
+    [
+      args.accountId,
+      args.linkId,
+      args.kind,
+      args.text,
+      args.callbackId,
+      args.callbackData,
+      args.messageId,
+      args.now,
+    ],
+  );
+  return (row as { id: string }).id;
+}
+
+export async function findInbound(db: Db, accountId: string, id: string): Promise<InboundRow | undefined> {
+  const [row] = await db.query<InboundRow>(
+    `select id, account_id, link_id, kind, text, callback_id, callback_data, telegram_message_id
+     from ops.channel_inbound where account_id = $1 and id = $2`,
+    [accountId, id],
+  );
+  return row;
+}
+
+export async function deleteInbound(db: Db, accountId: string, id: string): Promise<void> {
+  await db.query(`delete from ops.channel_inbound where account_id = $1 and id = $2`, [accountId, id]);
+}
+
+/** Nightly: inbound rows a dead job left behind, used or expired confirmations, old update ids. */
+export async function purgeOld(db: Db, accountId: string, now: Date): Promise<void> {
+  await db.query(
+    `delete from ops.channel_inbound where account_id = $1 and created_at < $2 - interval '1 day'`,
+    [accountId, now],
+  );
+  await db.query(`delete from ops.channel_action where account_id = $1 and expires_at < $2 - interval '1 day'`, [
+    accountId,
+    now,
+  ]);
+  await db.query(`delete from public.inbound_event where received_at < $1 - interval '7 days'`, [now]);
+  await db.query(
+    `delete from public.link_code where account_id = $1 and expires_at < $2 - interval '1 day'`,
+    [accountId, now],
+  );
+}
+
+// --- Pending confirmations (buttons) -----------------------------------------------------------------------
+
+export async function insertAction(
+  db: Db,
+  args: { accountId: string; linkId: string; kind: 'reminder' | 'tracking'; payload: object; expiresAt: Date; now: Date },
+): Promise<string> {
+  const [row] = await db.query<{ id: string }>(
+    `insert into ops.channel_action (account_id, link_id, kind, payload, expires_at, created_at)
+     values ($1, $2, $3, $4::jsonb, $5, $6) returning id`,
+    [args.accountId, args.linkId, args.kind, jsonParam(args.payload as Record<string, unknown>), args.expiresAt, args.now],
+  );
+  return (row as { id: string }).id;
+}
+
+/** Uses a pending confirmation once, while it is valid. */
+export async function claimAction(
+  db: Db,
+  accountId: string,
+  id: string,
+  now: Date,
+): Promise<{ kind: 'reminder' | 'tracking'; payload: Record<string, unknown> } | undefined> {
+  const [row] = await db.query<{ kind: 'reminder' | 'tracking'; payload: Record<string, unknown> }>(
+    `update ops.channel_action set used_at = $3
+     where account_id = $1 and id = $2 and used_at is null and expires_at > $3 returning kind, payload`,
+    [accountId, id, now],
+  );
+  return row;
+}
+
+// --- Owner settings and report proposals (read only) -------------------------------------------------------
+
+export interface ChannelSettings {
+  expertAccess: boolean;
+  uiLanguage: 'ar' | 'en';
+  answerLanguage: 'auto' | 'ar' | 'en';
+  reportLanguage: 'ar' | 'en';
+  timeZone: string;
+}
+
+export async function settings(db: Db, accountId: string): Promise<ChannelSettings | undefined> {
+  const [row] = await db.query<{
+    telegram_expert_access: boolean;
+    ui_language: 'ar' | 'en';
+    answer_language: 'auto' | 'ar' | 'en';
+    report_language: 'ar' | 'en';
+    time_zone: string;
+  }>(
+    `select telegram_expert_access, ui_language, answer_language, report_language, time_zone
+     from public.owner_settings where account_id = $1`,
+    [accountId],
+  );
+  if (!row) return undefined;
+  return {
+    expertAccess: row.telegram_expert_access,
+    uiLanguage: row.ui_language,
+    answerLanguage: row.answer_language,
+    reportLanguage: row.report_language,
+    timeZone: row.time_zone,
+  };
+}
+
+/** The latest daily report that has proposals ("accept 1,3" refers to it). */
+export async function latestReportWithProposals(db: Db, accountId: string): Promise<string | null> {
+  const [row] = await db.query<{ id: string }>(
+    `select r.id from public.daily_report r
+     where r.account_id = $1 and exists (select 1 from public.proposal p where p.daily_report_id = r.id)
+     order by r.created_at desc, r.id desc limit 1`,
+    [accountId],
+  );
+  return row?.id ?? null;
+}

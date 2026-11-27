@@ -4,6 +4,7 @@ export {
   type AgentRef,
   type ChatDeps,
   type ChatTurn,
+  type Citation,
   type Message,
   type Page,
   type RoutingNoticeApi,

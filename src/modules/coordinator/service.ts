@@ -287,7 +287,11 @@ export class CoordinatorService {
   }
 
   /** API-070 (RULE-030, RULE-038). */
-  async createReminder(accountId: string, input: CreateReminderInput): Promise<ReminderApi> {
+  async createReminder(
+    accountId: string,
+    input: CreateReminderInput,
+    options: { createdVia?: 'telegram' } = {},
+  ): Promise<ReminderApi> {
     const { db, clock } = this.deps;
     const dueAt = new Date(input.dueAt);
     this.assertFuture(dueAt);
@@ -301,7 +305,7 @@ export class CoordinatorService {
         timeZone: zone,
         advanceNotices: [...new Set(input.advanceNotices ?? [])],
         channels,
-        createdVia: input.sourceMessageId ? 'chat' : 'web',
+        createdVia: options.createdVia ?? (input.sourceMessageId ? 'chat' : 'web'),
         sourceMessageId: input.sourceMessageId ?? null,
         now: clock.now(),
       });
