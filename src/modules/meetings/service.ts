@@ -56,6 +56,8 @@ export interface MeetingApi {
   consentConfirmedAt: string;
   keepAudio: boolean;
   audioDeleteAfter: string | null;
+  /** Why a `failed` meeting failed (CR-005 §6.1 point 2, DEV-58); null otherwise. */
+  failureCode: string | null;
   chunks?: { seq: number; status: repo.ChunkStatus }[];
   transcript?: string | null;
   summary?: string | null;
@@ -139,6 +141,7 @@ function meetingToApi(row: repo.MeetingRow): MeetingApi {
     consentConfirmedAt: new Date(row.consent_confirmed_at).toISOString(),
     keepAudio: row.keep_audio,
     audioDeleteAfter: iso(row.audio_delete_after),
+    failureCode: row.status === 'failed' ? (row.failure_code ?? null) : null,
   };
 }
 

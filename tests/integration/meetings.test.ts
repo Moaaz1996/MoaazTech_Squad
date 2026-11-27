@@ -58,6 +58,7 @@ interface MeetingView {
   consentConfirmedAt: string;
   keepAudio: boolean;
   audioDeleteAfter: string | null;
+  failureCode: string | null;
   durationSeconds: number | null;
   chunks?: { seq: number; status: string }[];
   transcript?: string | null;
@@ -306,6 +307,7 @@ describe('US-035 consent and recording (API-083..086)', () => {
     const meeting = await get(id);
     expect(meeting.chunks).toHaveLength(36);
     expect(meeting.status).toBe('ready');
+    expect(meeting.failureCode).toBeNull();
     expect(meeting.durationSeconds).toBeLessThanOrEqual(10_800);
   });
 
@@ -327,6 +329,8 @@ describe('US-035 consent and recording (API-083..086)', () => {
     await app.settle();
     const meeting = await get(id);
     expect(meeting.status).toBe('failed');
+    // CR-005 §6.1 point 2 (DEV-58): the API names the reason.
+    expect(meeting.failureCode).toBe('SPEECH_NOT_RECOGNISED');
     expect(meeting.mom).toBeNull();
   });
 });
@@ -487,6 +491,7 @@ describe('US-038 uploaded recordings (RULE-071, RULE-034, EC-061)', () => {
     await app.db.query(`delete from public.notification`);
     const long = await uploadAndFinish(3.5 * 3600);
     expect(long.status).toBe('failed');
+    expect(long.failureCode).toBe('MEETING_LIMIT_REACHED');
     const [alert] = await app.db.query<{ title: string }>(`select title from public.notification`);
     expect(alert?.title).toBe('Meeting audio refused: max 3 hours per meeting');
   });
@@ -613,6 +618,7 @@ describe('US-036 failure paths: busy services, long meetings, unreadable files',
     await runRetries(4, 16 * MINUTE);
     const meeting = await get(id);
     expect(meeting.status).toBe('failed');
+    expect(meeting.failureCode).toBe('AI_BUSY');
     expect(meeting.transcript).toMatch(/budget/);
     const titles = (await app.db.query<{ title: string }>(`select title from public.notification`)).map(
       (n) => n.title,
@@ -666,7 +672,7 @@ describe('US-036 failure paths: busy services, long meetings, unreadable files',
       meetingId: body.meeting.id,
     });
     await app.settle();
-    expect((await get(body.meeting.id)).status).toBe('failed');
+    expect(await get(body.meeting.id)).toMatchObject({ status: 'failed', failureCode: 'FILE_UNREADABLE' });
     const titles = (await app.db.query<{ title: string }>(`select title from public.notification`)).map(
       (n) => n.title,
     );

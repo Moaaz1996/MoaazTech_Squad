@@ -4437,8 +4437,8 @@ paths:
         the duration when it splits the file; a file over 3 h is refused with the same code and the message names the exceeded limit (EC-061); types MP3, M4A,
         WAV, OGG, WEBM. For `uploaded`, the response includes one presigned PUT URL. CR-005 (DEV-57): for `uploaded`, a missing `file` → `400
         VALIDATION_FAILED`. CR-005 (DEV-55): the `meeting.split` job copies the encoded audio into ≤ 5-minute pieces without decoding (no ffmpeg); pieces stay
-        under 20 MB and at most 36. CR-005 (DEV-58): a meeting that fails stores the reason (not returned) and the owner gets an in-app alert naming the
-        limit.
+        under 20 MB and at most 36. CR-005 (DEV-58): a meeting that fails stores the reason and the owner gets an in-app alert naming the limit; phase 06
+        (CR-005 §6.1 point 2) returns the reason as `Meeting.failureCode`.
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
       requestBody:
@@ -7168,7 +7168,7 @@ components:
           enum: [uploaded, transcribing, transcribed, failed]
     Meeting:
       type: object
-      required: [id, title, source, status, consentConfirmedAt, keepAudio]
+      required: [id, title, source, status, consentConfirmedAt, keepAudio, failureCode]
       properties:
         id: {type: string, format: uuid}
         title: {type: string, minLength: 0, maxLength: 200}
@@ -7193,6 +7193,13 @@ components:
         audioDeleteAfter:
           type: [string, 'null']
           format: date-time
+        failureCode:
+          type: [string, 'null']
+          maxLength: 64
+          description: >-
+            Phase 06 (CR-005 §6.1 point 2, DEV-58): why a `failed` meeting failed; null for every other status. Known values: FILE_TOO_LARGE (over 300 MB),
+            MEETING_LIMIT_REACHED (over 3 hours), FILE_UNREADABLE, SPEECH_NOT_RECOGNISED (no speech found), or the AI problem code that stopped the summary
+            and MoM (for example AI_BUSY, AI_REPLY_INCOMPLETE, NO_AI_CONNECTION); the transcript is kept in that case.
         chunks:
           type: array
           items: {$ref: '#/components/schemas/MeetingChunk'}
