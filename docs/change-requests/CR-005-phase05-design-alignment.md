@@ -202,3 +202,12 @@ documents in `docs/03-analysis/`.
 ## 6. Decision (owner)
 Merging this CR PR records the approval. Gate files bumped: `gates/03-analysis.approved` revision 2 → 3 (CR-003, CR-005) and
 `gates/04-design.approved` revision 2 → 3 (CR-004, CR-005). Phase 06 starts after the merge.
+
+### 6.1 Owner answers to the open points (2026-11-27)
+| # | Point | Owner decision | When |
+|---|---|---|---|
+| 1 | DEV-90: API-024 returns the per-model, per-day and audio-minute usage figures the Usage page shows | **Yes**: add them to API-024 | Fix in phase 06; update openapi.yaml in the same PR |
+| 2 | DEV-58: return the meeting failure reason in the Meeting API | **Yes**: add a failure-reason field | Fix in phase 06; update openapi.yaml in the same PR |
+| 3 | ADR-013: the Sentry SDK is not wired yet | **Wire Sentry in phase 09**, when the owner creates the Sentry account; ADR-013 stays as decided | Phase 09 |
+| 4 | TC-194 has no automated test named for it | Add it | Phase 06 |
+| 5 | The minute-sensitive `03-settings` e2e test | Make it robust | Phase 06 |
