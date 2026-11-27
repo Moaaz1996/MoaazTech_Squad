@@ -123,18 +123,22 @@ export async function totalsByModel(
   return rows.map((r) => ({ modelId: r.model_id, ...totals(r) }));
 }
 
-/** Usage rows of the month with their time (the day is taken in the owner's zone by the caller). */
-export async function usageTimes(
+/**
+ * Usage of the month per local date in `zone`, oldest first: at most ~31 rows, grouped in SQL (DEF-003; it
+ * used to load every row of the month).
+ */
+export async function totalsByLocalDay(
   db: Db,
   accountId: string,
   month: string,
-): Promise<(Totals & { at: Date })[]> {
-  const rows = await db.query<TotalsRow & { created_at: Date }>(
-    `select created_at, cost_micros_usd as micros, tokens_in, tokens_out, audio_seconds from public.ai_usage
-     where account_id = $1 and usage_month = $2::date order by created_at`,
-    [accountId, month],
+  zone: string,
+): Promise<(Totals & { date: string })[]> {
+  const rows = await db.query<TotalsRow & { day: string }>(
+    `select to_char((created_at at time zone $3)::date, 'YYYY-MM-DD') as day, ${TOTALS} from public.ai_usage
+     where account_id = $1 and usage_month = $2::date group by 1 order by 1`,
+    [accountId, month, zone],
   );
-  return rows.map((r) => ({ at: new Date(r.created_at), ...totals(r) }));
+  return rows.map((r) => ({ date: r.day, ...totals(r) }));
 }
 
 export interface AgentActivity {

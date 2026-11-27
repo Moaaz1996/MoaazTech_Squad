@@ -181,6 +181,33 @@ describe('US-049 dashboard (API-024)', () => {
   });
 });
 
+describe('DEF-003 API-024 per-day figures', () => {
+  it('DEF-003 grouped per local day; a row metered before a time zone change stays inside its month', async () => {
+    setNow(app, '2026-11-26T15:00:00Z');
+    const a = app.owner.accountId;
+    // 00:30 on 1 November in Riyadh (usage month November), then the owner moves to London (still 31 October).
+    await app.db.query(
+      `insert into public.ai_usage (account_id, job_kind, model_id, tokens_in, tokens_out, cost_micros_usd, usage_month,
+         created_at)
+       values ($1, 'chat_reply', 'main-1', 10, 5, 100, '2026-11-01', '2026-10-31T21:30:00Z'),
+              ($1, 'chat_reply', 'main-1', 20, 5, 200, '2026-11-01', '2026-11-10T09:00:00Z'),
+              ($1, 'chat_reply', 'main-1', 30, 5, 300, '2026-11-01', '2026-11-10T10:00:00Z')`,
+      [a],
+    );
+    await app.db.query(`update public.owner_settings set time_zone = 'Europe/London' where account_id = $1`, [
+      a,
+    ]);
+    cookie = await signInOwner(app);
+    const body = await json<{ perDay: { date: string; tokensIn: number; spentMicrosUsd: number }[] }>(
+      await summary('?month=2026-11'),
+    );
+    expect(body.perDay.map((d) => [d.date, d.tokensIn, d.spentMicrosUsd])).toEqual([
+      ['2026-11-01', 10, 100],
+      ['2026-11-10', 50, 500],
+    ]);
+  });
+});
+
 describe('US-006 price table (API-025) and speech in usage (TD-033, TD-019)', () => {
   const put = (body: unknown) => call(putPrices, apiRequest('PUT', '/usage/model-prices', { cookie, body }));
 
