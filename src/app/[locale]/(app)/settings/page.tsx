@@ -1,4 +1,4 @@
-import { setRequestLocale } from 'next-intl/server';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
 import { currentUser } from '@/app/_server/session';
@@ -6,6 +6,7 @@ import { NotificationPreferencesForm } from '@/components/notification-preferenc
 import { SettingsForm } from '@/components/settings-form';
 import { TelegramSettings } from '@/components/telegram-settings';
 import { isLocale } from '@/lib/i18n/config';
+import { Link } from '@/lib/i18n/navigation';
 import { formatDateTime, supportedTimeZones } from '@/lib/time/zones';
 
 /**
@@ -17,6 +18,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
   setRequestLocale(locale);
   const user = await currentUser();
   if (!user || !isLocale(locale)) return null; // the layout redirects signed-out visitors
+  const t = await getTranslations('settings');
   const c = container();
   const [settings, prefs, channels, links] = await Promise.all([
     c.settings.get(user.accountId),
@@ -41,6 +43,33 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
         expertAccess={settings.telegramExpertAccess}
         configured={Boolean(c.env.TELEGRAM_BOT_TOKEN && c.env.TELEGRAM_BOT_USERNAME)}
       />
+      <nav aria-labelledby="more-settings" className="mt-10">
+        <h2 id="more-settings" className="text-xl font-bold">
+          {t('moreTitle')}
+        </h2>
+        <ul className="mt-3 list-inside list-disc space-y-1">
+          <li>
+            <Link href="/usage" className="text-brand-700 underline">
+              {t('linkUsage')}
+            </Link>
+          </li>
+          <li>
+            <Link href="/settings/privacy" className="text-brand-700 underline">
+              {t('linkPrivacy')}
+            </Link>
+          </li>
+          <li>
+            <Link href="/settings/activity" className="text-brand-700 underline">
+              {t('linkActivity')}
+            </Link>
+          </li>
+          <li>
+            <Link href="/trash" className="text-brand-700 underline">
+              {t('linkTrash')}
+            </Link>
+          </li>
+        </ul>
+      </nav>
     </>
   );
 }

@@ -83,6 +83,16 @@ export default async function AppLayout({
                 </Link>
               </li>
               <li>
+                <Link href="/usage" className="hover:underline">
+                  {t('nav.usage')}
+                </Link>
+              </li>
+              <li>
+                <Link href="/trash" className="hover:underline">
+                  {t('nav.trash')}
+                </Link>
+              </li>
+              <li>
                 <Link href="/notifications" className="hover:underline" data-testid="nav-notifications">
                   {t('nav.notifications')}
                   {unread > 0 ? (

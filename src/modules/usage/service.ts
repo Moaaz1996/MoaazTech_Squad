@@ -1,6 +1,7 @@
 import type { Db } from '@/lib/db/types';
 import { toNumber } from '@/lib/db/types';
 import type { Clock } from '@/lib/time/clock';
+import { localMonthStart } from '@/lib/time/local';
 import type { Notify } from '@/modules/notifications';
 
 import * as repo from './repo';
@@ -10,8 +11,9 @@ export const WEB_SEARCH_MONTHLY_QUOTA = 1_000;
 /** RULE-054 thresholds (percent of the monthly budget). */
 export const BUDGET_THRESHOLDS = [80, 100] as const;
 
-export function usageMonth(now: Date): string {
-  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01`;
+/** `YYYY-MM-01` of the owner's local month (TD-019); the web search quota month stays UTC (provider quota). */
+export function usageMonth(now: Date, zone = 'UTC'): string {
+  return localMonthStart(now, zone);
 }
 
 const tokensFormat = new Intl.NumberFormat('en-US');
@@ -40,7 +42,8 @@ export class UsageAlerts {
     if (!settings?.budget_unit || settings.budget_amount === null || settings.budget_amount === undefined) {
       return null;
     }
-    const usage = await repo.monthUsage(db, accountId, usageMonth(clock.now()));
+    const zone = await repo.timeZone(db, accountId);
+    const usage = await repo.monthUsage(db, accountId, usageMonth(clock.now(), zone));
     return {
       unit: settings.budget_unit,
       amount: toNumber(settings.budget_amount),
@@ -55,7 +58,7 @@ export class UsageAlerts {
     const state = await this.used(accountId);
     if (!state) return;
     const now = clock.now();
-    const month = usageMonth(now);
+    const month = usageMonth(now, await repo.timeZone(db, accountId));
     for (const threshold of BUDGET_THRESHOLDS) {
       // Integer comparison: used / amount ≥ threshold %.
       if (state.used * 100 < state.amount * threshold) continue;

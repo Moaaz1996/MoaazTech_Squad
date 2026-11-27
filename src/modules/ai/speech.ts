@@ -6,6 +6,7 @@ import type { Clock } from '@/lib/time/clock';
 import type { AiProvider } from '@/modules/privacy';
 
 import { baseUrlFor } from './language-models';
+import { audioMinutePrice, insertUsage } from './metering';
 import * as repo from './repo';
 
 /**
@@ -35,6 +36,10 @@ export interface SpeechRequest {
   filename: string;
   /** Language hint; null or 'auto' lets the model detect it (mixed meetings, EC-041). */
   language?: 'ar' | 'en' | null;
+  /** Metering label (ai_usage.job_kind, TD-033), e.g. voice_input, meeting_transcription. */
+  jobKind?: string;
+  /** Duration measured by the caller; used when the provider does not report one. */
+  durationSeconds?: number;
 }
 
 export interface SpeechDeps {
@@ -52,6 +57,8 @@ export interface SpeechDeps {
     connection: { id: string; provider: string },
     status: 'invalid' | 'out_of_credit',
   ) => Promise<void>;
+  /** After each metered transcription (budget alerts, RULE-054). */
+  afterUsage?: (accountId: string) => Promise<void>;
 }
 
 /** Transcription model per provider (Whisper large v3 for Groq: the best Arabic accuracy it offers). */
@@ -126,6 +133,7 @@ export class SpeechGateway {
       );
       const outcome = await this.withRetries(request, connection, model, apiKey);
       if (outcome.kind === 'ok') {
+        await this.meter(request, connection, model, outcome.duration);
         return {
           ok: true,
           text: outcome.text,
@@ -142,6 +150,37 @@ export class SpeechGateway {
       } else first ??= 'AI_REJECTED';
     }
     return { ok: false, code: first ?? 'NO_SPEECH_CONNECTION', retryAfterSeconds };
+  }
+
+  /**
+   * TD-033: one ai_usage row per transcription with its audio seconds (rounded up) and the estimated cost from
+   * the owner's per-minute price, so speech counts in the dashboard and in a USD budget.
+   */
+  private async meter(
+    request: SpeechRequest,
+    connection: repo.ConnectionRow,
+    model: string,
+    reported: number | null,
+  ): Promise<void> {
+    const seconds = Math.ceil(reported ?? request.durationSeconds ?? 0);
+    if (seconds <= 0) return;
+    const { db, clock } = this.deps;
+    const perMinute = await audioMinutePrice(db, request.accountId, connection.id, model);
+    await insertUsage(db, {
+      accountId: request.accountId,
+      agentId: null,
+      connectionId: connection.id,
+      jobKind: request.jobKind ?? 'speech',
+      modelId: model,
+      tokensIn: 0,
+      tokensOut: 0,
+      audioSeconds: seconds,
+      costMicros: Math.round((seconds * perMinute) / 60),
+      now: clock.now(),
+    });
+    await this.deps
+      .afterUsage?.(request.accountId)
+      .catch(() => logger.warn({ event: 'ai.budget_check_failed' }));
   }
 
   private async mark(connection: repo.ConnectionRow, status: 'invalid' | 'out_of_credit'): Promise<void> {

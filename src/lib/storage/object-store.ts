@@ -24,6 +24,16 @@ export interface ObjectStore {
   put(key: string, body: Uint8Array | string, contentType: string): Promise<void>;
   /** Deleting a missing key is not an error. */
   delete(key: string): Promise<void>;
+  /** Keys under a prefix (all pages), for "delete everything" (RULE-062). */
+  list(prefix: string): Promise<string[]>;
+  /**
+   * Presigned GET for one key, valid `expiresInSeconds` (exports, RULE-063). `filename` sets the download name
+   * (Content-Disposition of the response).
+   */
+  presignGet(
+    key: string,
+    options: { expiresInSeconds: number; now: Date; filename?: string },
+  ): Promise<string>;
 }
 
 /** Storage key prefixes (ADR-006). */
@@ -32,7 +42,23 @@ export const STORAGE_PREFIX = {
   docText: 'doc-text/',
   meetingAudio: 'meeting-audio/',
   meetingText: 'meeting-text/',
+  exports: 'exports/',
 } as const;
+
+/** Every prefix that holds an account's objects (`<prefix><accountId>/…`), for "delete everything". */
+export function accountPrefixes(accountId: string): string[] {
+  return Object.values(STORAGE_PREFIX).map((prefix) => `${prefix}${accountId}/`);
+}
+
+/** Decodes the five XML entities S3 uses in ListObjectsV2 keys. */
+function xmlText(value: string): string {
+  return value
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&');
+}
 
 export interface R2Config {
   accountId: string;
@@ -134,5 +160,45 @@ export class R2ObjectStore implements ObjectStore {
   async delete(key: string): Promise<void> {
     const res = await this.send(key, { method: 'DELETE' });
     if (!res.ok && res.status !== 404) throw new Error(`STORAGE_DELETE_FAILED_${res.status}`);
+  }
+
+  /** S3 ListObjectsV2, 1,000 keys per page, following continuation tokens. */
+  async list(prefix: string): Promise<string[]> {
+    const keys: string[] = [];
+    let token: string | null = null;
+    do {
+      const url = new URL(this.base);
+      url.searchParams.set('list-type', '2');
+      url.searchParams.set('prefix', prefix);
+      if (token) url.searchParams.set('continuation-token', token);
+      const request = await this.client.sign(url.toString(), { method: 'GET' });
+      const res = await this.fetchImpl(request);
+      if (!res.ok) throw new Error(`STORAGE_LIST_FAILED_${res.status}`);
+      const xml = await res.text();
+      for (const match of xml.matchAll(/<Key>([^<]*)<\/Key>/g)) keys.push(xmlText(match[1] ?? ''));
+      const truncated = /<IsTruncated>true<\/IsTruncated>/.test(xml);
+      const next = /<NextContinuationToken>([^<]*)<\/NextContinuationToken>/.exec(xml);
+      token = truncated && next?.[1] ? xmlText(next[1]) : null;
+    } while (token);
+    return keys;
+  }
+
+  async presignGet(
+    key: string,
+    options: { expiresInSeconds: number; now: Date; filename?: string },
+  ): Promise<string> {
+    const url = new URL(this.url(key));
+    url.searchParams.set('X-Amz-Expires', String(options.expiresInSeconds));
+    if (options.filename) {
+      url.searchParams.set(
+        'response-content-disposition',
+        `attachment; filename="${options.filename.replace(/[^A-Za-z0-9._-]/g, '_')}"`,
+      );
+    }
+    const signed = await this.client.sign(url.toString(), {
+      method: 'GET',
+      aws: { signQuery: true, datetime: amzDate(options.now) },
+    });
+    return signed.url;
   }
 }

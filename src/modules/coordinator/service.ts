@@ -38,6 +38,8 @@ export interface ReminderApi {
 export interface TaskApi {
   id: string;
   title: string;
+  /** DEV-59 (b): who owns the task, from the minutes or set by the owner. */
+  assignee: string | null;
   dueAt: string | null;
   priority: repo.TaskPriority;
   status: repo.TaskStatus;
@@ -65,7 +67,15 @@ export interface ParseResult {
 export interface AgendaApi {
   date: string;
   timeZone: string;
-  items: { kind: 'task' | 'reminder'; id: string; title: string; at: string | null; overdue: boolean }[];
+  items: {
+    kind: 'task' | 'reminder';
+    id: string;
+    title: string;
+    /** DEV-88: a task's assignee (null for reminders and unassigned tasks). */
+    assignee: string | null;
+    at: string | null;
+    overdue: boolean;
+  }[];
 }
 
 /** Lines of the daily report (RULE-022): title and time (ISO) of each task or reminder. */
@@ -124,6 +134,7 @@ export function taskToApi(row: repo.TaskRow, now: Date): TaskApi {
   return {
     id: row.id,
     title: row.title,
+    assignee: row.assignee,
     dueAt: iso(row.due_at),
     priority: row.priority,
     status: row.status,
@@ -535,6 +546,7 @@ export class CoordinatorService {
     const row = await repo.insertTask(tx ?? this.deps.db, {
       accountId,
       title: input.title.trim(),
+      assignee: input.assignee?.trim() || null,
       dueAt: input.dueAt ? new Date(input.dueAt) : null,
       priority: input.priority,
       status: input.status,
@@ -570,6 +582,7 @@ export class CoordinatorService {
       id,
       {
         title: input.title,
+        assignee: input.assignee,
         dueAt: input.dueAt === undefined ? undefined : input.dueAt === null ? null : new Date(input.dueAt),
         priority: input.priority,
         status: input.status,
@@ -722,12 +735,20 @@ export class CoordinatorService {
     const items: AgendaApi['items'] = [
       ...tasks.map((t) => {
         const api = taskToApi(t, now);
-        return { kind: 'task' as const, id: t.id, title: t.title, at: api.dueAt, overdue: api.overdue };
+        return {
+          kind: 'task' as const,
+          id: t.id,
+          title: t.title,
+          assignee: t.assignee,
+          at: api.dueAt,
+          overdue: api.overdue,
+        };
       }),
       ...reminders.map((r) => ({
         kind: 'reminder' as const,
         id: r.id,
         title: r.text,
+        assignee: null,
         at: effectiveDue(r).toISOString(),
         overdue: false,
       })),

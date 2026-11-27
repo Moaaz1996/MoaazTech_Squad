@@ -40,6 +40,18 @@ export class MemoryObjectStore implements ObjectStore {
     this.objects.delete(key);
   }
 
+  async list(prefix: string): Promise<string[]> {
+    return [...this.objects.keys()].filter((key) => key.startsWith(prefix)).sort();
+  }
+
+  async presignGet(
+    key: string,
+    options: { expiresInSeconds: number; now: Date; filename?: string },
+  ): Promise<string> {
+    const expires = new Date(options.now.getTime() + options.expiresInSeconds * 1000).toISOString();
+    return `https://storage.test/${key}?X-Amz-Expires=${options.expiresInSeconds}&expires=${encodeURIComponent(expires)}`;
+  }
+
   reset(): void {
     this.objects.clear();
     this.presigned.length = 0;

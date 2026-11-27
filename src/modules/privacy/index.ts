@@ -9,3 +9,15 @@ export {
   type TrashType,
 } from './trash';
 export { ACTIVITY_LOG_DAYS, RetentionService, type RetentionDeps, type RetentionStep } from './retention';
+export { ActivityLogService, type ActivityEntry } from './activity';
+export {
+  DELETE_PHRASES,
+  DataRightsService,
+  deleteEverythingSchema,
+  exportIdSchema,
+  type DataRightsDeps,
+  type DeletionReceipt,
+  type ExportApi,
+} from './data-rights';
+export { KEPT_AFTER_DELETE, PURGE_ORDER } from './account-data';
+export { EXPORT_EXCLUDED, EXPORT_SECTIONS } from './export';

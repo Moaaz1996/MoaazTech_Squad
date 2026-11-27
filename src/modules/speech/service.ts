@@ -87,6 +87,8 @@ export class SpeechService {
       mimeType: input.mimeType,
       filename: input.mimeType.includes('mp4') ? 'voice.m4a' : 'voice.webm',
       language: input.languageHint === 'auto' ? null : input.languageHint,
+      jobKind: 'voice_input',
+      durationSeconds: duration,
     });
     if (!outcome.ok) throw speechError(outcome);
     // EC-024: no speech recognised → nothing to edit or send.

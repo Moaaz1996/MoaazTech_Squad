@@ -19,7 +19,7 @@ const CLAIM_RETURNING = 'returning j.id, j.account_id, j.kind, j.lock_token';
 
 /**
  * Claims due jobs: queued with `run_at` reached, or running with an expired lock (crash or timeout), on
- * active accounts only (RULE-062). Each claim gets a fresh lock token and counts as one attempt.
+ * active accounts only (RULE-062; the delete-everything job itself runs while the account is `deleting`). Each claim gets a fresh lock token and counts as one attempt.
  */
 export async function claimDue(db: Db, now: Date, limit: number, lockMs: number): Promise<ClaimedJob[]> {
   return db.query<ClaimedJob>(
@@ -28,7 +28,8 @@ export async function claimDue(db: Db, now: Date, limit: number, lockMs: number)
          locked_until = $1::timestamptz + make_interval(secs => $3::double precision / 1000), updated_at = $1
      where j.id in (
        select q.id from ops.job q
-       join public.account a on a.id = q.account_id and a.status = 'active'
+       join public.account a on a.id = q.account_id
+         and (a.status = 'active' or q.kind = 'privacy.delete_everything')
        where ((q.status = 'queued' and q.run_at <= $1) or (q.status = 'running' and q.locked_until < $1))
          and q.attempts < q.max_attempts
        order by q.run_at
@@ -51,7 +52,8 @@ export async function claimOne(
      set status = 'running', lock_token = gen_random_uuid(), attempts = j.attempts + 1,
          locked_until = $2::timestamptz + make_interval(secs => $3::double precision / 1000), updated_at = $2
      where j.id = $1 and j.status = 'queued' and j.run_at <= $2 and j.attempts < j.max_attempts
-       and exists (select 1 from public.account a where a.id = j.account_id and a.status = 'active')
+       and exists (select 1 from public.account a where a.id = j.account_id
+                   and (a.status = 'active' or j.kind = 'privacy.delete_everything'))
      ${CLAIM_RETURNING}`,
     [id, now, lockMs],
   );

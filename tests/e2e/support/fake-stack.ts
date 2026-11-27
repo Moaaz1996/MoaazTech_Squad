@@ -163,6 +163,18 @@ async function handleStorage(req: IncomingMessage, res: ServerResponse, url: URL
     return res.end();
   }
   const key = url.pathname;
+  // ListObjectsV2 on the bucket (delete everything, slice 9): keys relative to the bucket.
+  if (req.method === 'GET' && url.searchParams.get('list-type') === '2') {
+    const bucket = `${key.replace(/\/+$/, '')}/`;
+    const prefix = url.searchParams.get('prefix') ?? '';
+    const keys = [...objects.keys()]
+      .filter((k) => k.startsWith(bucket))
+      .map((k) => decodeURIComponent(k.slice(bucket.length)))
+      .filter((k) => k.startsWith(prefix));
+    const xml = `<ListBucketResult>${keys.map((k) => `<Contents><Key>${k.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</Key></Contents>`).join('')}<IsTruncated>false</IsTruncated></ListBucketResult>`;
+    res.writeHead(200, { ...cors, 'content-type': 'application/xml' });
+    return res.end(xml);
+  }
   if (req.method === 'PUT') {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk as Buffer);
@@ -191,6 +203,11 @@ async function main() {
     try {
       const url = new URL(req.url ?? '/', `http://${req.headers.host}`);
       if (url.pathname === '/health') return send(res, 200, { ok: true });
+      // Slice 9: objects stored for an account (delete everything removes them all).
+      if (url.pathname === '/__test/storage') {
+        const account = url.searchParams.get('account') ?? '';
+        return send(res, 200, { count: [...objects.keys()].filter((k) => k.includes(`/${account}/`)).length });
+      }
       if (url.pathname === '/__test/totp') {
         const owner = [...users.values()].find((u) => u.email === E2E.ownerEmail);
         const factor = owner?.factors.find((f) => f.status === 'verified');

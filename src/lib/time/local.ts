@@ -138,3 +138,22 @@ export function localDayBounds(instant: Date, zone: string): { date: string; sta
     end: zonedToUtc({ ...next, hour: 0, minute: 0 }, zone),
   };
 }
+
+/** `YYYY-MM-01` of the local month of `instant` in `zone` (TD-019: usage months follow the owner's zone). */
+export function localMonthStart(instant: Date, zone: string): string {
+  const p = localParts(instant, zone);
+  return isoDate({ year: p.year, month: p.month, day: 1 });
+}
+
+/**
+ * Start (inclusive) and end (exclusive) instants of a local month `YYYY-MM` in `zone`: midnight of the 1st to
+ * midnight of the 1st of the next month, local time.
+ */
+export function localMonthBounds(month: string, zone: string): { start: Date; end: Date } {
+  const [year, mon] = month.split('-').map(Number) as [number, number];
+  const next = mon === 12 ? { year: year + 1, month: 1 } : { year, month: mon + 1 };
+  return {
+    start: zonedToUtc({ year, month: mon, day: 1, hour: 0, minute: 0 }, zone),
+    end: zonedToUtc({ ...next, day: 1, hour: 0, minute: 0 }, zone),
+  };
+}

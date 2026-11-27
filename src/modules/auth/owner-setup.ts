@@ -40,17 +40,25 @@ export async function createOwner(
       accountId,
       input.email.trim(),
     ]);
-    await tx.query(
-      `insert into public.owner_settings (account_id, ui_language, report_language) values ($1, $2, $2)`,
-      [accountId, input.uiLanguage],
-    );
-    for (const type of NOTIFICATION_TYPES) {
-      await tx.query(
-        `insert into public.notification_preference (account_id, type, channel, enabled) values ($1, $2, 'in_app', true)`,
-        [accountId, type],
-      );
-    }
-    await AgentService.seedBuiltins(tx, accountId);
+    await seedAccountDefaults(tx, accountId, input.uiLanguage);
     return { accountId, userId };
   });
+}
+
+/**
+ * What a new owner starts with: default settings in their language, in-app notifications for every type and the
+ * 8 built-in agents. Also used after "delete everything" (RULE-062), so the empty account works as a new one.
+ */
+export async function seedAccountDefaults(tx: Db, accountId: string, uiLanguage: 'ar' | 'en'): Promise<void> {
+  await tx.query(
+    `insert into public.owner_settings (account_id, ui_language, report_language) values ($1, $2, $2)`,
+    [accountId, uiLanguage],
+  );
+  for (const type of NOTIFICATION_TYPES) {
+    await tx.query(
+      `insert into public.notification_preference (account_id, type, channel, enabled) values ($1, $2, 'in_app', true)`,
+      [accountId, type],
+    );
+  }
+  await AgentService.seedBuiltins(tx, accountId);
 }

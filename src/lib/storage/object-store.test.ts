@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { R2ObjectStore } from './object-store';
+import { R2ObjectStore, accountPrefixes } from './object-store';
 
 const config = {
   accountId: 'acct123',
@@ -63,5 +63,50 @@ describe('ADR-006 R2 object storage', () => {
     await expect(store.put('k', 'v', 'text/plain')).rejects.toThrow('STORAGE_PUT_FAILED_500');
     await expect(store.delete('k')).rejects.toThrow('STORAGE_DELETE_FAILED_500');
     await expect(store.exists('k')).rejects.toThrow('STORAGE_HEAD_FAILED_500');
+    await expect(store.list('p/')).rejects.toThrow('STORAGE_LIST_FAILED_500');
+  });
+
+  it('US-056 lists every key under a prefix across pages (ListObjectsV2, XML entities decoded)', async () => {
+    const seen: URL[] = [];
+    const pages = [
+      `<ListBucketResult><Contents><Key>documents/a/1</Key></Contents><Contents><Key>documents/a/R&amp;D.pdf</Key></Contents><IsTruncated>true</IsTruncated><NextContinuationToken>t-2</NextContinuationToken></ListBucketResult>`,
+      `<ListBucketResult><Contents><Key>documents/a/3</Key></Contents><IsTruncated>false</IsTruncated></ListBucketResult>`,
+    ];
+    const fakeFetch = (async (input: Request) => {
+      seen.push(new URL(input.url));
+      return new Response(pages[seen.length - 1] ?? '');
+    }) as unknown as typeof fetch;
+    const store = new R2ObjectStore({ ...config, fetch: fakeFetch });
+    expect(await store.list('documents/a/')).toEqual(['documents/a/1', 'documents/a/R&D.pdf', 'documents/a/3']);
+    expect(seen[0]?.searchParams.get('list-type')).toBe('2');
+    expect(seen[0]?.searchParams.get('prefix')).toBe('documents/a/');
+    expect(seen[1]?.searchParams.get('continuation-token')).toBe('t-2');
+  });
+
+  it('US-055 presigns a GET with an expiry and a safe download name', async () => {
+    const store = new R2ObjectStore(config);
+    const url = new URL(
+      await store.presignGet('exports/a/e.zip', {
+        expiresInSeconds: 3600,
+        now: new Date('2026-11-21T09:00:00Z'),
+        filename: 'msq export "1".zip',
+      }),
+    );
+    expect(url.pathname).toBe('/msq-test/exports/a/e.zip');
+    expect(url.searchParams.get('X-Amz-Expires')).toBe('3600');
+    expect(url.searchParams.get('X-Amz-Signature')).toMatch(/^[0-9a-f]{64}$/);
+    expect(url.searchParams.get('response-content-disposition')).toBe(
+      'attachment; filename="msq_export__1_.zip"',
+    );
+  });
+
+  it('US-056 every account prefix is listed for delete everything', () => {
+    expect(accountPrefixes('acc')).toEqual([
+      'documents/acc/',
+      'doc-text/acc/',
+      'meeting-audio/acc/',
+      'meeting-text/acc/',
+      'exports/acc/',
+    ]);
   });
 });
