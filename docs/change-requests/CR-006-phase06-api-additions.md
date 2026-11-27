@@ -36,7 +36,7 @@ The document changes themselves are in PR #21. Both additions are additive; `ope
 | Schedule / cost | None |
 
 ## 5. Affected IDs
-API-024, Meeting schema (API-082..086 responses), DEV-58, DEV-90.
+API-024, the Meeting schema (returned by the meeting endpoints API-083..API-088), DEV-58, DEV-90.
 
 ## 6. Decision (owner)
 The owner asked for this CR on 2026-11-27. Merge it together with, or right after, the phase 06 PR (#21).
