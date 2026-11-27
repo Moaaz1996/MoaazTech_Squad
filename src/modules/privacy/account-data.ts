@@ -84,7 +84,11 @@ export const KEPT_AFTER_DELETE = [
 ] as const;
 
 /** RULE-062: removes every row of the account except the current session. Runs inside the caller's transaction. */
-export async function purgeAccountData(db: Db, accountId: string, keepSessionId: string | null): Promise<void> {
+export async function purgeAccountData(
+  db: Db,
+  accountId: string,
+  keepSessionId: string | null,
+): Promise<void> {
   // Settings point at connections, agents at connections and channel links at threads: clear those first.
   await db.query(`update public.owner_settings set light_model_connection_id = null where account_id = $1`, [
     accountId,

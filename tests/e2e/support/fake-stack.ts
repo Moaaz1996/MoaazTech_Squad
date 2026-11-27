@@ -206,7 +206,9 @@ async function main() {
       // Slice 9: objects stored for an account (delete everything removes them all).
       if (url.pathname === '/__test/storage') {
         const account = url.searchParams.get('account') ?? '';
-        return send(res, 200, { count: [...objects.keys()].filter((k) => k.includes(`/${account}/`)).length });
+        return send(res, 200, {
+          count: [...objects.keys()].filter((k) => k.includes(`/${account}/`)).length,
+        });
       }
       if (url.pathname === '/__test/totp') {
         const owner = [...users.values()].find((u) => u.email === E2E.ownerEmail);

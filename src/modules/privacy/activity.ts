@@ -21,7 +21,8 @@ function scalars(metadata: unknown): Record<string, string | number | boolean> {
   const out: Record<string, string | number | boolean> = {};
   if (metadata && typeof metadata === 'object' && !Array.isArray(metadata)) {
     for (const [key, value] of Object.entries(metadata)) {
-      if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') out[key] = value;
+      if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')
+        out[key] = value;
     }
   }
   return out;

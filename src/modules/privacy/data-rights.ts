@@ -185,11 +185,10 @@ export class DataRightsService {
       await this.failExport(accountId, exportId, 'STORAGE_NOT_CONFIGURED');
       return;
     }
-    await db.query(`update public.export_job set status = 'building', updated_at = $3 where account_id = $1 and id = $2`, [
-      accountId,
-      exportId,
-      clock.now(),
-    ]);
+    await db.query(
+      `update public.export_job set status = 'building', updated_at = $3 where account_id = $1 and id = $2`,
+      [accountId, exportId, clock.now()],
+    );
     try {
       const [settings] = await db.query<{ time_zone: string }>(
         `select time_zone from public.owner_settings where account_id = $1`,
@@ -285,7 +284,10 @@ export class DataRightsService {
     }
     const now = clock.now();
     const { receipt, jobId } = await db.transaction(async (tx) => {
-      await tx.query(`update public.account set status = 'deleting', updated_at = $2 where id = $1`, [accountId, now]);
+      await tx.query(`update public.account set status = 'deleting', updated_at = $2 where id = $1`, [
+        accountId,
+        now,
+      ]);
       const [settings] = await tx.query<{ ui_language: 'ar' | 'en' }>(
         `select ui_language from public.owner_settings where account_id = $1`,
         [accountId],
@@ -353,17 +355,21 @@ export class DataRightsService {
     }
     const now = clock.now();
     await db.transaction(async (tx) => {
-      await tx.query(`update public.deletion_request set completed_at = $3 where account_id = $1 and id = $2`, [
+      await tx.query(
+        `update public.deletion_request set completed_at = $3 where account_id = $1 and id = $2`,
+        [accountId, deletionId, now],
+      );
+      await tx.query(`update public.account set status = 'active', updated_at = $2 where id = $1`, [
         accountId,
-        deletionId,
         now,
       ]);
-      await tx.query(`update public.account set status = 'active', updated_at = $2 where id = $1`, [accountId, now]);
     });
   }
 
   /** The latest deletion receipt (shown on the privacy page). */
-  async latestDeletion(accountId: string): Promise<(DeletionReceipt & { completedAt: string | null }) | null> {
+  async latestDeletion(
+    accountId: string,
+  ): Promise<(DeletionReceipt & { completedAt: string | null }) | null> {
     const [row] = await this.deps.db.query<{
       id: string;
       requested_at: Date;

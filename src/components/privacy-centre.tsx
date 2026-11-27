@@ -94,7 +94,9 @@ export function PrivacyCentre({
     const res = await api<ExportView>(locale, `/privacy/exports/${id}`);
     if (!res.ok) {
       if (res.status === 410) {
-        setExports((list) => list.map((e) => (e.id === id ? { ...e, status: 'expired', downloadUrl: null } : e)));
+        setExports((list) =>
+          list.map((e) => (e.id === id ? { ...e, status: 'expired', downloadUrl: null } : e)),
+        );
       }
       return setExportMessage({ kind: 'error', text: res.problem.title });
     }
@@ -142,7 +144,10 @@ export function PrivacyCentre({
       <h1 className="text-2xl font-bold">{t('title')}</h1>
       <p className="mt-2 max-w-prose text-slate-700">{t('intro')}</p>
 
-      <section aria-labelledby={`${ids}-export`} className="mt-8 rounded-lg border border-slate-200 bg-white p-4">
+      <section
+        aria-labelledby={`${ids}-export`}
+        className="mt-8 rounded-lg border border-slate-200 bg-white p-4"
+      >
         <h2 id={`${ids}-export`} className="text-lg font-semibold">
           {t('exportTitle')}
         </h2>
@@ -160,7 +165,10 @@ export function PrivacyCentre({
         {exports.length > 0 ? (
           <ul className="mt-4 space-y-2" data-testid="export-list">
             {exports.map((e) => (
-              <li key={e.id} className="flex flex-wrap items-center gap-3 rounded-md border border-slate-200 p-3 text-sm">
+              <li
+                key={e.id}
+                className="flex flex-wrap items-center gap-3 rounded-md border border-slate-200 p-3 text-sm"
+              >
                 <span>
                   {t('exportRequestedAt')} <bdi dir="ltr">{format.format(new Date(e.requestedAt))}</bdi>
                 </span>
@@ -188,13 +196,20 @@ export function PrivacyCentre({
         ) : null}
       </section>
 
-      <section aria-labelledby={`${ids}-delete`} className="mt-8 rounded-lg border-2 border-red-200 bg-white p-4">
+      <section
+        aria-labelledby={`${ids}-delete`}
+        className="mt-8 rounded-lg border-2 border-red-200 bg-white p-4"
+      >
         <h2 id={`${ids}-delete`} className="text-lg font-semibold text-red-800">
           {t('deleteTitle')}
         </h2>
         <p className="mt-1 max-w-prose text-sm text-slate-700">{t('deleteIntro')}</p>
         {receipt ? (
-          <p className="mt-3 rounded-md bg-green-50 p-3 text-sm text-green-800" role="status" data-testid="delete-receipt">
+          <p
+            className="mt-3 rounded-md bg-green-50 p-3 text-sm text-green-800"
+            role="status"
+            data-testid="delete-receipt"
+          >
             {t('deleteReceipt', {
               at: format.format(new Date(receipt.requestedAt)),
               purgeBy: format.format(new Date(receipt.backupsPurgeBy)),
@@ -222,7 +237,13 @@ export function PrivacyCentre({
             <p className="mt-1 text-sm text-slate-700">{t('reauthHelp')}</p>
             <label className="mt-3 block text-sm font-medium">
               {t('password')}
-              <input name="password" type="password" autoComplete="current-password" required className={field} />
+              <input
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                className={field}
+              />
             </label>
             <label className="mt-3 block text-sm font-medium">
               {t('code')}
@@ -256,7 +277,13 @@ export function PrivacyCentre({
             </p>
             <label className="mt-3 block text-sm font-medium">
               {t('phraseLabel')}
-              <input name="phrase" autoComplete="off" required className={field} data-testid="delete-phrase" />
+              <input
+                name="phrase"
+                autoComplete="off"
+                required
+                className={field}
+                data-testid="delete-phrase"
+              />
             </label>
             <div className="mt-4 flex flex-wrap gap-3">
               <button type="submit" className={dangerButton} disabled={busy} data-testid="delete-confirm">

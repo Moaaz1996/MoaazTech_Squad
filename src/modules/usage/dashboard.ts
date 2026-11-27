@@ -209,7 +209,9 @@ export class UsageService {
       tokensIn: totals.tokensIn,
       tokensOut: totals.tokensOut,
       audioSeconds: totals.audioSeconds,
-      hardStopActive: Boolean(state?.hardStop && state.reached && month === usageMonth(now, zone).slice(0, 7)),
+      hardStopActive: Boolean(
+        state?.hardStop && state.reached && month === usageMonth(now, zone).slice(0, 7),
+      ),
       perAgent: agents.map((a) => ({
         agentId: a.agentId,
         messages: a.messages,

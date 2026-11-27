@@ -60,7 +60,10 @@ export default async function UsagePage({
             className="mt-1 block rounded-md border border-slate-300 px-3 py-2"
           />
         </label>
-        <button type="submit" className="rounded-md border border-slate-300 bg-white px-4 py-2 hover:bg-slate-50">
+        <button
+          type="submit"
+          className="rounded-md border border-slate-300 bg-white px-4 py-2 hover:bg-slate-50"
+        >
           {t('show')}
         </button>
         <p className="text-sm text-slate-700">{t('zoneNote', { zone: d.timeZone })}</p>

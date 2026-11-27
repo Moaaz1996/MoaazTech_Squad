@@ -99,7 +99,9 @@ export interface ExportFiles {
 }
 
 function safeName(name: string): string {
-  const cleaned = name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim();
+  const cleaned = Array.from(name, (ch) => (ch.charCodeAt(0) < 32 || '\\/:*?"<>|'.includes(ch) ? '_' : ch))
+    .join('')
+    .trim();
   return cleaned.length > 0 ? cleaned.slice(0, 150) : 'file';
 }
 
@@ -145,7 +147,12 @@ export async function buildExport(
     entries[path] = [bytes, STORED];
     files += 1;
   };
-  const documents = await db.query<{ id: string; filename: string; storage_key: string; text_key: string | null }>(
+  const documents = await db.query<{
+    id: string;
+    filename: string;
+    storage_key: string;
+    text_key: string | null;
+  }>(
     `select id, filename, storage_key, text_key from public.document where account_id = $1 and status <> 'awaiting_upload'`,
     [accountId],
   );
@@ -159,7 +166,10 @@ export async function buildExport(
   );
   for (const m of meetings) {
     await add(m.transcript_key, `files/meetings/${m.id}/transcript.txt`);
-    await add(m.upload_key, `files/meetings/${m.id}/audio/${safeName(m.upload_key?.split('/').pop() ?? 'original')}`);
+    await add(
+      m.upload_key,
+      `files/meetings/${m.id}/audio/${safeName(m.upload_key?.split('/').pop() ?? 'original')}`,
+    );
   }
   const chunks = await db.query<{ meeting_id: string; seq: number; storage_key: string }>(
     `select meeting_id, seq, storage_key from public.meeting_chunk
@@ -167,7 +177,10 @@ export async function buildExport(
     [accountId],
   );
   for (const c of chunks) {
-    await add(c.storage_key, `files/meetings/${c.meeting_id}/audio/${safeName(c.storage_key.split('/').pop() ?? String(c.seq))}`);
+    await add(
+      c.storage_key,
+      `files/meetings/${c.meeting_id}/audio/${safeName(c.storage_key.split('/').pop() ?? String(c.seq))}`,
+    );
   }
 
   entries['manifest.json'] = strToU8(

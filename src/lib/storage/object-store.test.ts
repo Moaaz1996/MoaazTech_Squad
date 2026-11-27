@@ -77,7 +77,11 @@ describe('ADR-006 R2 object storage', () => {
       return new Response(pages[seen.length - 1] ?? '');
     }) as unknown as typeof fetch;
     const store = new R2ObjectStore({ ...config, fetch: fakeFetch });
-    expect(await store.list('documents/a/')).toEqual(['documents/a/1', 'documents/a/R&D.pdf', 'documents/a/3']);
+    expect(await store.list('documents/a/')).toEqual([
+      'documents/a/1',
+      'documents/a/R&D.pdf',
+      'documents/a/3',
+    ]);
     expect(seen[0]?.searchParams.get('list-type')).toBe('2');
     expect(seen[0]?.searchParams.get('prefix')).toBe('documents/a/');
     expect(seen[1]?.searchParams.get('continuation-token')).toBe('t-2');

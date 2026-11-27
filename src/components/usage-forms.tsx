@@ -68,7 +68,11 @@ export function BudgetForm({ initial }: { initial: BudgetView | null }) {
   }
 
   return (
-    <form onSubmit={onSubmit} className="mt-8 rounded-lg border border-slate-200 bg-white p-4" aria-labelledby={`${ids}-t`}>
+    <form
+      onSubmit={onSubmit}
+      className="mt-8 rounded-lg border border-slate-200 bg-white p-4"
+      aria-labelledby={`${ids}-t`}
+    >
       <h2 id={`${ids}-t`} className="text-lg font-semibold">
         {t('budgetTitle')}
       </h2>
@@ -114,13 +118,25 @@ export function BudgetForm({ initial }: { initial: BudgetView | null }) {
         </label>
       ) : null}
       {unit !== 'none' ? (
-        <label className="mt-3 flex items-start gap-2 text-sm">
-          <input type="checkbox" name="hardStop" defaultChecked={initial?.hardStop ?? false} className="mt-1" />
-          <span>
-            <span className="font-medium">{t('hardStop')}</span>
-            <span className="block text-slate-700">{t('hardStopHelp')}</span>
-          </span>
-        </label>
+        <div className="mt-3 flex items-start gap-2 text-sm">
+          <input
+            id={`${ids}-hardstop`}
+            type="checkbox"
+            name="hardStop"
+            defaultChecked={initial?.hardStop ?? false}
+            className="mt-1"
+            aria-describedby={`${ids}-hardstop-help`}
+            data-testid="budget-hardstop"
+          />
+          <div>
+            <label htmlFor={`${ids}-hardstop`} className="font-medium">
+              {t('hardStop')}
+            </label>
+            <p id={`${ids}-hardstop-help`} className="text-slate-700">
+              {t('hardStopHelp')}
+            </p>
+          </div>
+        </div>
       ) : null}
       <button type="submit" className={`mt-4 ${primaryButton}`} data-testid="budget-save">
         {t('save')}
@@ -154,8 +170,7 @@ function toEditable(row: PriceRowView, i: number): EditableRow {
     modelId: row.modelId,
     input: microsToDollars(row.inputMicrosUsdPerMTok),
     output: microsToDollars(row.outputMicrosUsdPerMTok),
-    audio:
-      row.microsUsdPerAudioMinute === undefined ? '' : String(row.microsUsdPerAudioMinute / 1_000_000),
+    audio: row.microsUsdPerAudioMinute === undefined ? '' : String(row.microsUsdPerAudioMinute / 1_000_000),
   };
 }
 
@@ -220,7 +235,11 @@ export function PriceTableForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="mt-8 rounded-lg border border-slate-200 bg-white p-4" aria-labelledby={`${ids}-t`}>
+    <form
+      onSubmit={onSubmit}
+      className="mt-8 rounded-lg border border-slate-200 bg-white p-4"
+      aria-labelledby={`${ids}-t`}
+    >
       <h2 id={`${ids}-t`} className="text-lg font-semibold">
         {t('pricesTitle')}
       </h2>

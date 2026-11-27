@@ -36,7 +36,12 @@ const spec = parse(
 export const PENDING_CR_005: { schema: string; path: string[]; member: string; definition: Schema }[] = [
   // DEV-88 (owner decision DEV-59 option b): who owns a task.
   { schema: 'Task', path: [], member: 'assignee', definition: { type: ['string', 'null'] } },
-  { schema: 'Agenda', path: ['properties', 'items', 'items'], member: 'assignee', definition: { type: ['string', 'null'] } },
+  {
+    schema: 'Agenda',
+    path: ['properties', 'items', 'items'],
+    member: 'assignee',
+    definition: { type: ['string', 'null'] },
+  },
   // DEV-91 (TD-033): speech models are priced per audio minute.
   {
     schema: 'ModelPriceTable',
