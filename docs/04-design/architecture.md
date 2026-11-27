@@ -3,11 +3,12 @@
 | Version | Date | Author | Status |
 |---|---|---|---|
 | 0.2 | 2026-11-21 | solution-architect | Accepted options: owner accepted all recommendations on 2026-11-21 ([tech-options.md §0.1](tech-options.md#01-owner-decisions-2026-11-21)); ADRs accepted |
+| 0.3 | 2026-11-27 | solution-architect | CR-005: aligned with phase 05 as built (job runner, turn hand-over, Realtime role, CSP, Supabase CI job, mediabunny, own Telegram Bot API client, e2e fake stack, secrets lint rule) |
 
 ## 0. Plain-language summary (for the owner)
 
 MoaazTech Squad is **one web application** (screens and server code together) hosted on Vercel. When you send a message,
-the server stores it, works out which agents you mentioned, and starts one small background step per agent reply. Each
+the server stores it, works out which agents you mentioned, and starts a background job that writes the agents' replies one after another. Each
 step builds a short, focused prompt (your agent's instructions, a few relevant Knowledge Base items, the last messages,
 and any document parts that matter). It sends the prompt to **your own AI provider** and streams the answer back to your
 screen as it is written. Everything is kept in a database (Supabase) in Frankfurt; files and meeting audio are kept in
@@ -26,19 +27,19 @@ contain your content, and you can export or delete everything.
 | Auth | Supabase Auth, password + TOTP, sign-up disabled, own lockout/idle/re-auth logic | [ADR-004](adr/ADR-004-auth.md) |
 | Hosting | Vercel Hobby (`fra1`) + Supabase Free (`eu-central-1`); Azure Saudi Arabia East = v2/residency path | [ADR-005](adr/ADR-005-hosting.md) |
 | File storage | Cloudflare R2 (EU jurisdiction), signed direct uploads | [ADR-006](adr/ADR-006-file-storage.md) |
-| Background jobs / scheduler | Postgres `job` table + `pg_cron` tick every 15 s → job runner endpoints | [ADR-007](adr/ADR-007-jobs-and-scheduler.md) |
-| Speech-to-text | Owner's speech connection (Groq Whisper suggested), 5-minute chunks | [ADR-008](adr/ADR-008-speech-to-text.md) |
+| Background jobs / scheduler | Postgres `ops.job` table + `pg_cron` tick every 15 s → job runner endpoints; jobs created by a request start at once with `after()` (CR-005, §6.1) | [ADR-007](adr/ADR-007-jobs-and-scheduler.md) |
+| Speech-to-text | Owner's speech connection (Groq Whisper suggested), 5-minute chunks; uploaded files split in TypeScript with `mediabunny`, no ffmpeg (CR-005) | [ADR-008](adr/ADR-008-speech-to-text.md) |
 | Web search | Tavily, Brave fallback, platform-built ≤ 200-char queries | [ADR-009](adr/ADR-009-web-search.md) |
 | AI access | In-app `ModelGateway` on the AI SDK library; BYO keys + OpenRouter PKCE; backup connection; budgets | [ADR-010](adr/ADR-010-ai-gateway.md) |
 | Notifications: email | Resend | [ADR-011](adr/ADR-011-email.md) |
-| Notifications: Telegram | Bot API webhook (grammY) | [ADR-012](adr/ADR-012-telegram.md) |
+| Notifications: Telegram | Bot API webhook with a small Bot API client of our own (no grammY, CR-005) | [ADR-012](adr/ADR-012-telegram.md) |
 | Notifications: SMS / push | Not in v1 | — |
 | Payments | Not in v1 (v2: web only, BR-033) | [ADR-016](adr/ADR-016-tenancy-ready-data-model.md) (v2 notes) |
 | Observability | Content-free logs, Sentry (EU), in-app ops views, uptime check | [ADR-013](adr/ADR-013-observability.md) |
 | Secrets & encryption | Envelope encryption (AES-256-GCM), KEK in environment secrets | [ADR-014](adr/ADR-014-secrets-and-encryption.md) |
 | Channel layer | `ChannelAdapter` interface + `NotificationService` + `ConversationService` | [ADR-015](adr/ADR-015-channel-layer.md) |
 | Tenancy | `account_id` on every row + RLS | [ADR-016](adr/ADR-016-tenancy-ready-data-model.md) |
-| Live replies | Supabase Realtime Broadcast from background turns | [ADR-017](adr/ADR-017-realtime-streaming.md) |
+| Live replies | Supabase Realtime Broadcast from background turns; browser token with the data-less role `msq_realtime`; polling fallback (CR-005) | [ADR-017](adr/ADR-017-realtime-streaming.md) |
 | Backups | Nightly encrypted `pg_dump` to R2 (GitHub Actions, phase 09) | [ADR-018](adr/ADR-018-backups.md) |
 
 ## 2. System context (C4 level 1)
@@ -98,7 +99,7 @@ flowchart TB
   end
 
   subgraph Supabase["Supabase Free, eu-central-1"]
-    db[(Postgres<br/>RLS, FTS, pgvector)]
+    db[(Postgres<br/>RLS, FTS, trigram)]
     auth[Supabase Auth<br/>password + TOTP]
     rt[Realtime Broadcast]
     cron[pg_cron + pg_net<br/>tick every 15 s]
@@ -126,31 +127,32 @@ flowchart TB
 
 | Module | Responsibility | Main tables | APIs |
 |---|---|---|---|
-| `auth` | Sign-in, TOTP, lockout, idle timeout, re-auth, activity log | `user_session`, `login_attempt`, `activity_log` | API-002..008, API-105 |
+| `auth` | Sign-in, TOTP, lockout, idle timeout, re-auth, activity log | `ops.user_session`, `ops.auth_challenge`, `ops.auth_lockout`, `ops.reauth_grant`, `ops.login_attempt`, `activity_log` | API-002..008, API-105 |
 | `settings` | Language, zone, report, retention, budget, preferences, processor list | `owner_settings`, `notification_preference` | API-009..013 |
-| `ai` (ModelGateway) | Connections, PKCE, key tests, model lists, calls, retries, fallback, metering, budget, price table | `ai_connection`, `secure.secret`, `ai_usage`, `budget_alert` | API-014..025 |
-| `agents` | Agent config, aliases, instruction versions, safety baselines | `agent`, `agent_alias`, `agent_instruction_version` | API-026..033 |
+| `ai` (ModelGateway, SpeechGateway) | Connections, PKCE, key tests, model lists (cached in `ops.model_list_cache`), calls, retries, fallback, metering in the owner's month (also audio seconds) | `ai_connection`, `secure.secret`, `ai_usage`, `ops.model_list_cache` | API-014..023 |
+| `agents` | Agent config, aliases, instruction versions, protected safety baseline computed in code (DEV-19), delete with KB Trash/transfer (DEV-20) | `agent`, `agent_alias`, `agent_instruction_version` | API-026..033 |
 | `chat` (ConversationService) | Threads, mention parsing, routing, confirmation, turns, discuss rounds, streaming, stop, queue, summaries, auto-titles | `thread`, `message`, `chat_turn`, `message_citation` | API-034..044 |
 | `retrieval` | KB/document search (FTS + trigram + optional vectors), context budget | `kb_item`, `document_chunk` | (internal) |
-| `web` | `web_search` tool, query guard (RULE-013), untrusted wrapping, citations | `message_citation` | (internal) |
+| `web` | `web_search` tool, query guard (RULE-013), untrusted wrapping, citations, monthly counter | `message_citation`, `ops.web_search_usage` | (internal) |
 | `documents` | Upload slots, checks, extraction (PDF, DOCX, XLSX, PPTX, TXT/MD/CSV; images only when a vision-capable model is connected, else "no text" (RULE-073, CR-003)), dedupe | `document`, `document_chunk` | API-046..050 |
 | `kb` | KB CRUD, duplicate/conflict checks, proposals, decisions, expiry | `kb_item`, `kb_item_agent`, `proposal` | API-051..059 |
 | `training` | Ratings, corrections → proposals | `answer_rating`, `proposal` | API-045, API-058 |
 | `reports` | Daily report build (0 AI calls on quiet days), proposals, delivery | `daily_report` | API-060..062 |
-| `scheduler` | Tracking tasks, runs, retries, only-new items, DST/zone math | `scheduled_task`, `task_run`, `reported_item`, `job` | API-063..067, API-108/109 |
+| `scheduler` | Tracking tasks, runs, retries, only-new items, DST/zone math | `scheduled_task`, `task_run`, `reported_item` | API-063..067 |
 | `coordinator` | Reminders, parse, snooze, tasks, agenda, notes | `reminder`, `task`, `note` | API-068..082 |
-| `meetings` | Consent, chunk uploads, transcription, assembly, summary, MoM, tasks from MoM, audio expiry | `meeting`, `meeting_chunk`, `mom` | API-083..092 |
+| `meetings` | Consent, chunk uploads, file split (`mediabunny`), transcription, transcript, summary, MoM, tasks from MoM (assignee) | `meeting`, `meeting_chunk`, `mom` | API-083..092 |
 | `speech` | Voice transcription via speech connection | — | API-093 |
+| Job runner (`src/jobs`) | Claim, lock token, retry policies, recurring jobs, dispatch; handlers call the modules above | `ops.job` | API-108/109 |
 | `notifications` (NotificationService) | Notification centre, deliveries, retries, fallback | `notification`, `notification_delivery` | API-094..096 |
-| `channels` | Telegram adapter, email adapter, linking, inbound commands | `channel_link`, `link_code`, `unlinked_contact`, `inbound_event` | API-097..101 |
-| `privacy` | Transfer notices, export, delete everything, Trash | `data_transfer_ack`, `export_job`, `deletion_request` | API-022/023, API-102..107 |
-| `usage` | Dashboard aggregates | `ai_usage`, counts | API-024/025 |
+| `channels` | Linking, inbound commands, Telegram chat, expert switch; adapters live in `src/channels/{email,telegram}` (Resend REST, own Bot API client) | `channel_link`, `link_code`, `unlinked_contact`, `inbound_event`, `ops.channel_inbound`, `ops.channel_action` | API-097..101 |
+| `privacy` | Transfer notices, export, delete everything, Trash, **retention and housekeeping** (`RetentionService` runs every nightly step, also meeting audio, DEV-53) | `data_transfer_ack`, `export_job`, `deletion_request` | API-022/023, API-102..107 |
+| `usage` | Dashboard aggregates, price table, budget alerts (80 % / 100 %), hard-stop check, web quota alert (DEV-54) | `ai_usage`, `budget_alert`, `ops.model_price` | API-024/025 |
 
 ## 4. Environments
 
 | Env | Purpose | URL | Data | Deploy trigger |
 |---|---|---|---|---|
-| dev | Local development and tests | `localhost:3000`; database tests run on PGlite (in-process Postgres 17) with a test-only Supabase shim, and the Supabase CLI stack (Docker) is optional locally and used in a later CI job for `pg_cron`, Realtime and Auth (CR-004); local S3 emulator (MinIO) | Seed data only (8 agents, fake owner) | — |
+| dev | Local development and tests | `localhost:3000`; database tests run on PGlite (in-process Postgres 17) with a test-only Supabase shim, and the Supabase CLI stack (Docker) is optional locally and used in the `supabase` CI job for `pg_cron`, `pg_net`, Vault, Realtime and Auth (CR-004, CR-005); end-to-end tests run against the **e2e fake stack** (§6.3); object storage is faked in memory (no MinIO) | Seed data only (8 agents, fake owner) | — |
 | staging | Owner UAT (phase 08), integration with real providers | Vercel preview/staging domain (e.g. `msq-staging.vercel.app`, set in phase 09) | Separate Supabase free project, separate R2 bucket, **separate Telegram bot**, owner's test AI key; synthetic data only, no confidential documents | Merge to `main` (preview per PR) |
 | production | Live owner use | Owner domain (TQ-4) or `msq.vercel.app` | Real data | Owner-only manual workflow, version typed twice, refuses unless gates 01–08 are on `main` (CLAUDE.md §2.8) |
 
@@ -187,15 +189,84 @@ The CDN serves static assets close to the owner.
 
 Full diagrams: [api-sequence-diagrams.md](api-sequence-diagrams.md).
 
-1. **Chat turn:** `POST /messages` → validate → parse mentions → route (RULE-001..006) → store message + `chat_turn` →
-   `202` → `after()` starts step 1 → `ModelGateway.stream()` with assembled context → Realtime deltas → final message
-   with citations and disclaimers → next agent / next round as new job steps → consolidated answer (RULE-004).
-2. **Scheduler:** `pg_cron` every 15 s → `POST /internal/jobs/tick` (HMAC) → claim due jobs `FOR UPDATE SKIP LOCKED` →
-   `POST /internal/jobs/{id}/run` per job → handler → success/retry/dead.
+1. **Chat turn:** `POST /messages` → validate → parse mentions → route (RULE-001..006) → store message + `chat_turn` +
+   a `chat.run_thread` job → `202` → `after()` runs the job at once → for each agent and round: `ModelGateway.stream()`
+   with assembled context → partial text written about every 150 ms and Realtime deltas → final message with citations
+   and disclaimers → consolidated answer (RULE-004: round 1, one review round, consolidation). **Hand-over (CR-005,
+   DEV-46):** after about 200 s of work, between replies, the job queues a follow-up `chat.run_thread` job that resumes the
+   same turn in a new invocation and skips replies that already exist; each invocation writes at least one reply. A
+   heartbeat and the unique "one running turn per thread" index keep the order; the tick re-queues a thread whose runner
+   died.
+2. **Scheduler:** `pg_cron` every 15 s → `POST /internal/jobs/tick` (HMAC) → recurring steps → claim due jobs
+   `FOR UPDATE SKIP LOCKED` → `POST /internal/jobs/{id}/run` per job → handler → success/retry/dead (details in §6.1).
 3. **Notification:** domain event → `NotificationService.notify` → `notification` (in-app) + deliveries → `deliver` jobs
    → adapter → retries (RULE-044) → fallback.
-4. **Inbound Telegram:** webhook → verify → dedupe → enqueue → `ConversationService.handleInbound` (link check,
-   commands, routing, expert switch) → reply via adapter.
+4. **Inbound Telegram:** webhook → verify → dedupe → linked chat: store in `ops.channel_inbound` and enqueue a
+   `telegram.inbound` job → quick commands or `ChatService.sendFromChannel` (same routing as the web, expert switch) →
+   replies sent by `telegram.reply` jobs. `/start <code>` and unlinked senders are answered in the webhook invocation after
+   the response (CR-005, DEV-80).
+
+### 6.1 Job runner (as built, CR-005)
+
+- **Table:** `ops.job (kind, payload with ids only, run_at, status, attempts, max_attempts, locked_until, lock_token,
+  dedupe_key, last_error_code)`; no browser grants.
+- **Tick (API-108):** `ops.jobs_tick()` is scheduled by `pg_cron` every 15 seconds and posts an HMAC-signed empty body
+  through `pg_net` (app URL and secret read from Supabase Vault; nothing is called until both exist). The tick first runs
+  **recurring steps**, each idempotent by `dedupe_key` and each isolated so a failing step never stops the tick:
+  `maintenance.nightly` (03:00 owner time, once per local day), `maintenance.hourly` (once per UTC hour), `report.daily`
+  (once the owner's report time has passed, once per local date), `scheduled_task.run` (when a task's `next_run_at` is
+  reached; `next_run_at` then moves on) and re-queuing chat threads whose runner died (DEV-48, DEV-65). It then claims up
+  to 20 due jobs with `FOR UPDATE SKIP LOCKED`, a 6-minute lock and a fresh lock token, skipping accounts that are being
+  deleted (RULE-062).
+- **Dispatch (API-109):** the tick calls `POST /internal/jobs/{id}/run` for each claim with the lock token in the signed
+  body and waits at most 10 s for the call to be accepted; the run continues in its own invocation (≤ 300 s). A run with a
+  stale token gets `409`.
+- **Immediate start (DEV-47):** jobs created by an owner request (chat turn, extraction, KB from a document, notification
+  delivery, export, delete everything) are also started at once with `after()` in the same invocation; the tick is the
+  safety net if that is cut.
+- **Outcome:** success; retryable error → back to `queued` with the kind's retry delay; permanent error → `failed`; out of
+  attempts → `dead` and one owner alert ("A background task failed"), except kinds that alert themselves.
+- **Job kinds and retry delays:**
+
+| Kind | Work | Retries |
+|---|---|---|
+| `chat.run_thread` | A chat turn (all agents and rounds), handing over after ~200 s | 5 s, 30 s |
+| `document.extract` | Check the upload, extract text, chunk | 30 s, 2 min |
+| `kb.from_document` | KB items or flagged proposals from a document (API-056) | 30 s |
+| `notification.deliver` | One delivery to e-mail or Telegram (RULE-044); then fallback | 1, 4, 9 min |
+| `email.lockout` | Lockout alert, always e-mailed (RULE-066) | 1 min |
+| `reminder.fire` | Advance notice, due delivery, the single re-send | 30 s, 2 min |
+| `meeting.split` | Split an uploaded file into ≤ 5-minute pieces (`mediabunny`) | 30 s, 2 min |
+| `meeting.transcribe_chunk` | One piece to the speech provider | 30 s, 2 min, 5 min |
+| `meeting.finalize` | Transcript, summary, MoM draft | 1, 5, 15 min |
+| `meeting.idle_check` | Finish a recording with no chunk for 15 minutes (EC-040) | 1 min |
+| `report.daily` | Daily report; the last attempt sends lists only | 5, 15 min |
+| `scheduled_task.run` | One tracking run (RULE-028: 3 retries, 10 minutes apart) | 10 min |
+| `telegram.inbound` | One message or button press from the linked chat | 30 s |
+| `telegram.reply` | One agent reply to Telegram (RULE-044 delays) | 1, 4, 9 min |
+| `privacy.export` | Build the export ZIP | 1, 10, 60 min |
+| `privacy.delete_everything` | Delete stored objects, reactivate the account | 1, 5, 30 min (10 attempts) |
+| `maintenance.nightly` / `maintenance.hourly` | Retention, purges, housekeeping / proposal expiry | 10 min / 5 min |
+
+### 6.2 Live replies (as built, CR-005)
+
+The runner writes the partial reply into its message about every 150 ms and publishes `message.delta`,
+`message.completed` and `turn.status` to Supabase Realtime Broadcast on `thread:<id>` (and `notification.created` on
+`notifications:<account>`). The browser subscribes with the API-044 token: an HS256 JWT (10 minutes, refreshed every
+8 minutes) with role **`msq_realtime`**, which has no grants on any application table and is allowed by a Realtime policy
+only to read Broadcast messages on its own topics (DEV-26). While subscribed, the screen also reads API-040 every 5 s as
+a safety net; if the subscription fails or Realtime is not configured, it polls every 0.7 s (DEV-25).
+
+### 6.3 Test stacks (as built, CR-005)
+
+- **Unit, contract and integration tests** (Vitest) run every migration on PGlite with a small Supabase shim; fakes only at
+  the edges (AI providers, speech, search, e-mail, Telegram, object storage), no network.
+- **`supabase` CI job:** the pinned Supabase CLI starts the local stack with the migrations; `npm run test:supabase` checks
+  the `pg_cron` schedule, a Vault-signed `pg_net` tick verified by the app's HMAC code, Realtime (own topic received, other
+  topics refused, no table privileges) and Supabase Auth password + TOTP.
+- **e2e fake stack** (`tests/e2e/support/fake-stack.ts`): PGlite over TCP, a fake Supabase Auth, fake AI and speech
+  providers, fake search, fake Resend, fake R2, a fake Telegram Bot API (`/__test/telegram/...`) and a signed tick every
+  second instead of `pg_cron`; Playwright runs the production build against it in Chromium (desktop and 360 px).
 
 ## 7. The channel layer
 
@@ -208,7 +279,7 @@ flowchart LR
   subgraph Adapters["ChannelAdapter implementations"]
     inapp[InAppAdapter<br/>Realtime + notification centre]
     email[EmailAdapter<br/>Resend]
-    tele[TelegramAdapter<br/>grammY, 4,096 chars, 1 msg/s/chat]
+    tele[TelegramAdapter<br/>own Bot API client, 4,096 chars, 1 msg/s/chat]
     wa[WhatsAppAdapter v2<br/>coordinatorOnly, 24-h window,<br/>templates, daily cap]
     teams[TeamsAdapter v2<br/>admin-installed app]
   end
@@ -221,6 +292,11 @@ flowchart LR
   ns -.-> wa
   ns -.-> teams
 ```
+
+As built (CR-005, DEV-78): the Telegram transport (`src/channels/telegram`) is a small Bot API client of our own
+(`sendMessage`, `answerCallbackQuery`, `editMessageReplyMarkup` over `fetch`). Rate limits (≤ 1 message/s per chat, ≤ 25/s
+overall) are Postgres token buckets shared by all serverless instances; waits up to 10 s happen inside a send, longer ones go
+back to the job. The e-mail adapter (`src/channels/email`) calls Resend's REST API with the delivery id as Idempotency-Key.
 
 `ChannelAdapter` contract (TypeScript, phase 05):
 - `capabilities: { maxTextLength, supportsButtons, supportsMarkdown, expertAgentsAllowed(settings), coordinatorOnly, requiresOptIn, windowHours?, dailyCap? }`
@@ -236,18 +312,23 @@ Telegram buttons (inline keyboard) are used for proposal accept/reject and remin
 
 ### 8.1 Authentication and authorisation
 - Owner-only in v1; role `owner` has every permission (PRD §3). Sign-in: password → TOTP (AAL2) → HttpOnly cookie session.
+  As built (CR-005, DEV-10): the cookie holds an opaque random token for a server-side session in `ops.user_session`
+  (SHA-256 hash stored); the Supabase Auth session is signed out right after sign-in, so idle timeout and revocation live in
+  one place.
   Idle timeout 60 min, lockout 5/15 min with email, recovery codes, re-auth for sensitive actions ([ADR-004](adr/ADR-004-auth.md)).
-- **Agents are system actors, not users:** they act only inside a turn or job, through a tool whitelist: `web_search`,
-  `kb_search` (scope-filtered), `propose_kb_item`, `propose_task`, `propose_reminder`, `propose_scheduled_task`. All
-  `propose_*` tools create proposals/confirmation cards; **nothing changes until the owner confirms** (RULE-016, RULE-069).
-  Turns that contain untrusted content (web, documents) can still propose; proposals are always owner-confirmed.
+- **Agents are system actors, not users:** they act only inside a turn or job. As built (CR-005, DEV-37, DEV-60,
+  DEV-75), the only tool is the read-only `web_search`. Knowledge the agent may see is retrieved automatically for every
+  reply (top 6 items in scope) instead of a `kb_search` tool. There are no `propose_*` tools: reminders and tracking tasks
+  from chat are recognised by deterministic parsers in the composer ("remind me …", "@agent track …") and shown as
+  confirmation cards; chat knowledge reaches the KB through corrections, uploads and the daily report as proposals.
+  **Nothing changes until the owner confirms** (RULE-016, RULE-032, RULE-069).
 - Unlinked channel users: no processing; one generic reply per 24 h (RULE-042).
 - v2: roles `admin`/`member` and organisation memberships; permission checks are already centralised in a `can(user, action, resource)` helper.
 
 ### 8.2 Validation and error format
 - Zod schemas at every boundary (HTTP, webhooks, job payloads, AI tool arguments). Business rules in the domain layer.
 - RFC 9457 problem+json with stable `code` and `rule` ([api-documentation.md §2](api-documentation.md#2-error-codes)).
-- Runtime problems during turns/jobs are shown as **system messages or notifications with codes** (e.g. `AI_OUT_OF_CREDIT`), never stack traces.
+- Runtime problems during turns/jobs are shown as **codes on the agent's own reply** (`systemCode`, with Retry; CR-005 DEV-28) **or notifications with codes** (e.g. `AI_OUT_OF_CREDIT`), never stack traces.
 
 ### 8.3 Logging, tracing, metrics (no PII, no content)
 - JSON logs: `requestId`, `jobId`, `turnId`, module, event, code, duration; **never** bodies, prompts, answers, file names,
@@ -276,7 +357,8 @@ Telegram buttons (inline keyboard) are used for proposal accept/reject and remin
 
 ### 8.7 Caching
 - No caching of personal content in CDNs (`Cache-Control: private, no-store` on API responses).
-- In-memory per-instance caches: agent definitions (invalidated on update), provider model lists (1 h), processor list.
+- Provider model lists are cached for 1 hour per connection in the database (`ops.model_list_cache`), because serverless
+  instances share no memory (CR-005, DEV-17). Rate-limit and Telegram send buckets are also in Postgres for the same reason.
 - Static assets: immutable CDN caching.
 
 ### 8.8 Rate limiting and abuse
@@ -287,6 +369,8 @@ Telegram buttons (inline keyboard) are used for proposal accept/reject and remin
 ### 8.9 Secrets
 - Platform secrets in Vercel/GitHub environment secrets (names in [project-structure.md §7](project-structure.md#7-environment-variables-names-only)).
 - Owner secrets (AI keys, OpenRouter key, Telegram chat ids) in `secure.secret` with envelope encryption ([ADR-014](adr/ADR-014-secrets-and-encryption.md)).
+- **Lint rule (CR-005, TD-012):** `no-restricted-imports` forbids importing `@/lib/crypto/secrets` anywhere in `src/` except
+  `src/modules/ai`, `src/modules/channels`, `src/channels` and `src/lib/crypto`, so only those can reveal a secret.
 - `JOB_HMAC_SECRET` also stored in Supabase Vault for `pg_net` calls. Rotation runbook in phase 09.
 
 ### 8.10 Feature flags
@@ -315,13 +399,18 @@ the server; RLS as a second wall); (3) app ↔ external processors (owner keys, 
   idle timeout, revoke), V4 access control (account scoping + RLS), V5 validation (Zod), V6 cryptography (AES-256-GCM,
   TLS 1.2+), V7 logging without sensitive data, V8 data protection (no-store), V12 files (type/size checks, no inline
   serving), V13 API (problem+json, rate limits), V14 configuration (security headers).
-- Security headers: strict CSP (self + Supabase Realtime + R2 + Sentry origins), HSTS, `X-Content-Type-Options`,
-  `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` allowing microphone for self only.
+- Security headers: strict CSP, HSTS, `X-Content-Type-Options`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` allowing microphone for self only, no
+  `X-Powered-By`. **CSP as built (CR-005, TD-002):** a new nonce per request in `src/proxy.ts`
+  (`script-src 'self' 'nonce-…' 'strict-dynamic'`, no `'unsafe-inline'` scripts); `connect-src` allows only the app, the
+  R2 EU endpoint and the Supabase project (https and wss); `frame-ancestors 'none'`, `object-src 'none'`; API responses get `default-src 'none'`. The one exception is
+  `style-src 'unsafe-inline'` (style attributes cannot carry a nonce; no script can run through it). Sentry is not loaded in
+  the browser, so there is no Sentry origin.
 - Encryption: in transit TLS everywhere; at rest by providers (Postgres disk, R2 SSE) + envelope encryption for secrets +
   `age` for backups.
 - Privacy (NFR-007): processor list in settings (API-013); transfer notice per provider (RULE-012); no-training settings
   (RULE-061); export (RULE-063); delete everything (RULE-062); PDPL breach-notice readiness (72 h to SDAIA, Research §10): Sentry/uptime alerts + activity log support detection.
-- Supply chain: lockfile committed, `npm audit` + gitleaks in CI (existing workflows), CodeQL `javascript-typescript` to be added in phase 05.
+- Supply chain: lockfile committed (every package at least two weeks old), `npm audit` + gitleaks in CI, CodeQL `actions` and `javascript-typescript` (added in phase 05).
 
 ## 10. v2 readiness (kept open, not built)
 
@@ -360,10 +449,10 @@ NFR-011 cap (owner decision 2026-11-21): **US$10/month for the platform, excludi
 |---|---|---|---|
 | AR-1 | Supabase Free pauses after 7 days of inactivity | Scheduler stops | Uptime check every 5 min touches the DB; daily owner use; alert if health fails |
 | AR-2 | Free-tier limits change (Vercel, Supabase, R2, Tavily, Resend) | Cost or features | Usage dashboard + 80 % alerts; documented upgrade path; portable code |
-| AR-3 | 300 s function limit for long steps (large document extraction, 3-hour file split) | Failed jobs | Chunked steps; phase 05 spike on ffmpeg split; fallback browser-side splitting |
+| AR-3 | 300 s function limit for long steps (large document extraction, 3-hour file split) | Failed jobs | Chunked steps; chat turns hand over between invocations (§6). Phase 05 result (CR-005, DEV-55): uploaded files are split by copying encoded packets with `mediabunny` (no decoding, no binary), in milliseconds in tests; the 300 MB file in memory is checked on staging (TD-034) |
 | AR-4 | EU hosting vs KSA data residency | Compliance perception; v2 enterprise | Transfer notice, minimisation, encryption; Azure Saudi Arabia East migration path |
 | AR-5 | Telegram terms check done but partly verified | Expert access may be disallowed later | Owner decision: experts ON in v1, turned on in settings after reading the terms; RULE-043 switch can turn them off at once. Phase 05: privacy policy page + no-AI-training safeguards |
 | AR-6 | Gulf Arabic transcription accuracy (NFR-018) | Voice feature quality | Swap speech provider; measure in phase 08 |
 | AR-7 | Token use above NFR-012 in discussions | Owner AI cost | Earlier replies summarised for later rounds; cap check; dashboard per agent |
 | AR-8 | Single developer-agent knowledge of Supabase specifics | Delays | Use Supabase CLI migrations and official docs (Context7) |
-| AQ-1 | CodeQL language list must add `javascript-typescript` when code exists (phase 05) | — | Noted for phase 05; workflows unchanged now |
+| AQ-1 | CodeQL language list must add `javascript-typescript` when code exists (phase 05) | — | ✅ Done in slice 0 |

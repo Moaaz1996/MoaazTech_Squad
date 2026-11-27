@@ -3,6 +3,7 @@
 | Version | Date | Author | Status |
 |---|---|---|---|
 | 0.2 | 2026-11-21 | solution-architect | Accepted options (owner, 2026-11-21) |
+| 0.3 | 2026-11-27 | solution-architect | CR-005: diagrams match phase 05 as built (job kinds, turn hand-over, one review round, Telegram processing, delete everything, recurring jobs) |
 
 One diagram per main flow plus the important failure paths. Each is labelled with `API-###`, `US-###` and the business
 rules it enforces. Participants: **W** = web app (browser), **A** = API route handlers, **J** = job runner, **DB** =
@@ -133,7 +134,7 @@ sequenceDiagram
   participant AI as AI provider
   participant RT as Realtime
   W->>A: POST /realtime/token
-  A-->>W: Read-only token, subscribe thread channel
+  A-->>W: Token with role msq_realtime (read-only, no table grants), subscribe thread topic
   O->>W: "@Legal @Finance is this clause OK?"
   W->>A: POST /threads/{id}/messages (Idempotency-Key)
   A->>A: Validate 1..20,000 chars, not mention-only (RULE-009)
@@ -147,13 +148,13 @@ sequenceDiagram
   else all mentions unknown or disabled
     A-->>W: 422 NO_VALID_ADDRESSEE + suggestions (RULE-005)
   else valid addressees
-    A->>DB: BEGIN insert owner message, chat_turn(addressees in mention order), job step 1, idempotency key COMMIT
+    A->>DB: BEGIN insert owner message, chat_turn(addressees in mention order), chat.run_thread job, idempotency key COMMIT
     A-->>W: 202 turnId, addressees, notices for unknown mentions
-    A->>J: after() starts step 1 now (no wait for tick)
+    A->>J: after() runs the chat.run_thread job now (no wait for tick)
     loop each addressee in order (RULE-004)
       J->>DB: Load agent, instructions, baseline, last 20 messages + summary
       J->>DB: KB search in agent scope (FTS + trigram, top 6, RULE-017)
-      J->>GW: stream(context up to 8,000 tokens, tools web_search kb_search propose_*)
+      J->>GW: stream(context up to 8,000 tokens, only tool web_search, read-only)
       GW->>AI: Streaming request
       loop tokens
         AI-->>GW: Delta
@@ -164,9 +165,13 @@ sequenceDiagram
       J->>J: Append disclaimer by code for Legal/Finance/HR (RULE-058)
       J->>DB: Save agent message, citations, KB items used, ai_usage
       J-)RT: message.completed
+      opt about 200 s used and replies remain (CR-005)
+        J->>DB: Queue a follow-up chat.run_thread job that resumes this turn and skips existing replies
+      end
     end
     J->>DB: chat_turn completed, thread.last_addressees updated
   end
+  Note over W,A: While subscribed the screen also reads GET /threads/{id}/messages every 5 s, and every 0.7 s if Realtime fails
   Note over W,J: A message sent while replies run is stored and queued as the next turn (EC-007)
 ```
 
@@ -193,7 +198,7 @@ sequenceDiagram
   J-)RT: stream BA
   J->>GW: PM answer, sees BA answer (round 1)
   J-)RT: stream PM
-  loop up to 2 review rounds (total rounds max 3)
+  opt one review round (round 2, owner decision OQ-6, CR-005)
     J->>DB: Check stop_requested
     alt owner pressed Stop
       W->>A: POST /threads/{id}/turns/{turnId}/stop
@@ -201,13 +206,13 @@ sequenceDiagram
       A-->>W: 202
       J->>DB: Keep partial text as stopped, end turn
     else continue
-      J->>GW: BA reviews PM (earlier answers passed as summaries to save tokens)
+      J->>GW: BA reviews PM (earlier answers passed as excerpts of up to 1,500 characters)
       J-)RT: stream review
       J->>GW: PM reviews BA
       J-)RT: stream review
     end
   end
-  J->>GW: First-mentioned agent (BA) writes consolidated answer listing agreements and every disagreement
+  J->>GW: First-mentioned agent (BA) writes consolidated answer (round 3) listing agreements and every disagreement
   J-)RT: stream consolidated answer (mode consolidated)
   J->>DB: Save, turn completed
 ```
@@ -255,8 +260,8 @@ sequenceDiagram
     end
   end
   alt still failing
-    J->>DB: System message with code AI_BUSY, AI_KEY_INVALID or AI_OUT_OF_CREDIT
-    J-)RT: Show clear message to owner
+    J->>DB: Agent's own reply saved as failed with systemCode AI_BUSY, AI_KEY_INVALID or AI_OUT_OF_CREDIT (CR-005)
+    J-)RT: Show the explanation, Retry and a link to AI settings on that reply
   end
   Note over J,DB: Owner can press Retry on an incomplete reply, which calls POST /messages/{id}/retry (API-043)
 ```
@@ -287,18 +292,20 @@ sequenceDiagram
     A-->>W: 201 signed PUT URL (10 min, one key, exact length)
     W->>R2: PUT file
     W->>A: POST /documents/{id}/complete
-    A->>DB: status processing, enqueue document_extract
+    A->>DB: status processing, document.extract job (after() starts it at once)
     A-->>W: 202
     J->>R2: GET file
     J->>J: Verify magic bytes + hash, extract text
     alt corrupt or password-protected (EC-021)
       J->>DB: status rejected + reason
+    else image and the chat model cannot read images (RULE-073, EC-062)
+      J->>DB: status no_text, model_cannot_read_images
     else no extractable text (EC-022)
       J->>DB: status no_text (owner told before use)
     else text extracted
       J->>R2: PUT extracted text (doc-text prefix)
       J->>DB: document_chunk rows (about 800 tokens each) + tsvector, status ready
-      opt semantic KB search on
+      opt semantic KB search on (optional, not enabled in v1)
         J->>GW: embed(chunks) via owner's embedding connection
         J->>DB: Store vectors
       end
@@ -306,7 +313,7 @@ sequenceDiagram
   end
   opt owner adds it to the Knowledge Base (FR-049)
     W->>A: POST /kb/items/from-document (scope shared or agents)
-    A-->>W: 202 jobId
+    A-->>W: 202 jobId of the kb.from_document job
     J->>DB: For each section, exact hash + trigram duplicate check, near matches checked by light model for conflict
     alt no duplicate or conflict
       J->>DB: Insert kb_item + scope rows (owner action, RULE-016)
@@ -331,15 +338,16 @@ sequenceDiagram
   participant TG as Telegram
   participant M as Email
   C->>J: POST /internal/jobs/tick (HMAC)
-  J->>DB: Claim daily_report job due at 21:00 owner zone
+  J->>DB: Recurring step: report time (21:00 owner zone) passed and no report.daily job for this local date, so create one (dedupe key per date)
+  J->>DB: Claim report.daily job
   J->>DB: Already a scheduled report for this local date?
   alt yes (RULE-021)
-    J->>DB: Skip, schedule tomorrow
+    J->>DB: Skip
   else no
     J->>DB: Collect chat activity since last report, tasks overdue and tomorrow, reminders, scheduled results, stale KB items
     alt no chat activity (RULE-023)
       alt nothing at all to report
-        J->>DB: No report today, schedule tomorrow
+        J->>DB: No report and no notification today
       else tasks or results exist
         J->>DB: Short report "no chat activity", 0 AI calls
       end
@@ -349,6 +357,7 @@ sequenceDiagram
         J->>DB: Report without AI summary (lists only)
       else ok
         J->>GW: Summarise per thread and agent, propose up to 10 KB items (light model, RULE-053)
+        Note over J,GW: AI failure is retried after 5 and 15 min, the last attempt sends lists only
         J->>DB: Duplicate/conflict flags on proposals, numbering 1..10, expires in 7 days
       end
     end
@@ -358,11 +367,11 @@ sequenceDiagram
     par deliveries
       N->>TG: Report + numbered proposals with Accept/Reject buttons
     and
-      N->>M: Report email with link
+      N->>M: Title and link only (ADR-011, owner decision OQ-11 c)
     end
-    J->>DB: Compute next run (same local time tomorrow, RULE-027)
   end
-  Note over J,DB: "Send today's report" (API-062) creates an on_demand report and does not move the schedule
+  Note over J,DB: No job is queued ahead, the tick creates the next job once tomorrow's time has passed (CR-005, RULE-027)
+  Note over J,DB: Send today's report (API-062) creates an on_demand report, a one-line report if nothing happened (OQ-11 b), and does not move the schedule
 ```
 
 ## KB proposal decision
@@ -391,8 +400,8 @@ sequenceDiagram
   and Owner sends "reject 2" on Telegram at the same time
     O->>TG: reject 2
     TG->>A: POST /channels/telegram/webhook
-    A->>J: Enqueue channel_inbound
-    J->>DB: Same conditional UPDATE (reject)
+    A->>J: Store in ops.channel_inbound, enqueue telegram.inbound
+    J->>DB: Same conditional UPDATE (reject, decided_via telegram)
     alt 0 rows
       J->>TG: "Proposal 2 was already accepted"
     end
@@ -402,6 +411,7 @@ sequenceDiagram
     W->>A: decision accept + conflictResolution keep_both, replace or discard (RULE-020)
   end
   Note over J,DB: Hourly job expires pending proposals older than 7 days (RULE-024, EC-034)
+  Note over A,DB: Accepting an instruction_change adds the text to the end of the instructions as a new version (OQ-8, CR-005)
 ```
 
 ## Scheduled task run
@@ -418,17 +428,18 @@ sequenceDiagram
   participant S as Search (Tavily, Brave)
   participant N as NotificationService
   C->>J: tick
-  J->>DB: Claim scheduled_task_run job (run_at reached)
+  J->>DB: Recurring step: next_run_at reached, so create scheduled_task.run job (one per task and local date) and move next_run_at on
+  J->>DB: Claim scheduled_task.run job
   J->>DB: Insert task_run (task, local_date) unique, else skip (once per day)
   alt run is older than 24 h (missed)
-    J->>DB: task_run skipped, schedule next only (RULE-028)
+    J->>DB: task_run skipped MISSED, continue from now with no catch-up (RULE-028)
   else agent disabled or task paused
-    J->>DB: Skip (RULE-068)
+    J->>DB: task_run skipped AGENT_DISABLED or TASK_PAUSED (RULE-068)
   else hard stop on and budget reached (RULE-054)
-    J->>DB: Skip with reason budget, owner already alerted
+    J->>DB: task_run skipped BUDGET_HARD_STOP, owner already alerted
   else run
-    J->>GW: Plan up to 5 short queries for the topic (light model)
-    loop each query (max 5, 20 s each, RULE-015)
+    J->>GW: Plan up to 3 short queries for the topic (light model)
+    loop each query (max 3, within RULE-015's 5, 20 s each)
       GW->>S: query (max 200 chars, RULE-013)
       alt Tavily error or quota
         GW->>S: Brave fallback
@@ -438,13 +449,13 @@ sequenceDiagram
     alt nothing new (RULE-029)
       J->>N: "No new items since <date>"
     else new items
-      J->>GW: Agent writes report with citations for every item (RULE-014) + disclaimer if Legal/Finance/HR
+      J->>GW: Agent's model writes the report for at most 10 new items, sources with links and access dates (RULE-014) and the Legal/Finance/HR disclaimer are added by code
       J->>N: notify(scheduled_report, task channels)
     end
-    J->>DB: task_run succeeded, next_run_at = next local time in owner zone (RULE-027)
+    J->>DB: task_run succeeded with finishedAt and report (next_run_at already moved, RULE-027)
   end
   opt failure (provider or web down, EC-047)
-    J->>DB: attempt + 1, run_at = now + 10 min
+    J->>DB: task_run retrying with errorCode, attempt + 1, run_at = now + 10 min
     Note over J,DB: Up to 3 retries, 10 minutes apart (RULE-028)
     alt all 3 retries failed
       J->>DB: task_run failed with reason
@@ -469,6 +480,7 @@ sequenceDiagram
   participant TG as Telegram
   participant M as Email provider
   O->>W: "Remind me at 5 to call the bank"
+  Note over W: In chat, remind me at the start of a message opens the same card instead of sending (CR-005)
   W->>A: POST /reminders/parse
   A-->>W: ambiguous true, interpretation "Today 17:00?" (RULE-032)
   O->>W: Confirm
@@ -476,11 +488,11 @@ sequenceDiagram
   alt dueAt in the past
     A-->>W: 422 REMINDER_IN_PAST (RULE-030)
   else ok
-    A->>DB: Insert reminder + reminder_fire jobs (due time and advance notices)
+    A->>DB: Insert reminder + reminder.fire jobs (due time and advance notices)
     A-->>W: 201
   end
   Note over J: At due time (tick every 15 s, target 60 s or less at p95)
-  J->>DB: Claim reminder_fire
+  J->>DB: Claim reminder.fire
   J->>N: notify(reminder)
   N->>DB: In-app notification (always on, RULE-038)
   par Telegram
@@ -508,8 +520,8 @@ sequenceDiagram
   end
   O->>TG: Tap Snooze 1 h
   TG->>A: webhook callback_query
-  A->>J: Enqueue channel_inbound
-  J->>DB: snoozed_until = now + 1 h, new reminder_fire job
+  A->>J: Store in ops.channel_inbound, enqueue telegram.inbound
+  J->>DB: snoozed_until = now + 1 h, new reminder.fire job, re-send reset (CR-005)
 ```
 
 ## Telegram linking
@@ -524,7 +536,6 @@ sequenceDiagram
   participant A as API
   participant DB as Database
   participant TG as Telegram
-  participant J as Job runner
   actor X as Stranger
   O->>W: Settings, Link Telegram
   W->>A: POST /channels/telegram/link-codes
@@ -533,24 +544,24 @@ sequenceDiagram
   O->>TG: Open link, Start
   TG->>A: POST /channels/telegram/webhook (secret token)
   A->>A: Verify secret token (constant time), dedupe update_id
-  A->>J: Enqueue channel_inbound
   A-->>TG: 200
-  J->>DB: UPDATE link_code SET used_at WHERE hash AND unused AND not expired
+  Note over A: start codes and unlinked senders are handled in this invocation after the response, not as a job (no account yet, CR-005)
+  A->>DB: UPDATE link_code SET used_at WHERE hash AND unused AND not expired
   alt claimed
-    J->>DB: Insert channel_link (encrypted chat id), activity_log channel_linked
-    J->>TG: "Linked to MoaazTech Squad"
+    A->>DB: End earlier links of the account and of this Telegram user, insert channel_link (encrypted chat id), activity_log channel_linked
+    A->>TG: "Linked to MoaazTech Squad"
   else expired or used (EC-057)
-    J->>TG: "Code expired or used. Create a new one in the web app."
+    A->>TG: "Code expired or used. Create a new one in the web app." (at most 3 per sender and hour)
   end
   X->>TG: Message to the bot
   TG->>A: webhook
-  A->>J: Enqueue
-  J->>DB: No active link for this Telegram user
-  J->>DB: Generic reply sent in last 24 h?
+  A-->>TG: 200
+  A->>DB: No active link for this Telegram user
+  A->>DB: Generic reply sent in last 24 h?
   alt no
-    J->>TG: "This is a private assistant." (once per 24 h, RULE-042)
+    A->>TG: "This is a private assistant." in English and Arabic (once per 24 h, RULE-042)
   else yes
-    J->>J: Ignore (no AI call, no data)
+    A->>A: Ignore (no AI call, no data)
   end
 ```
 
@@ -565,24 +576,28 @@ sequenceDiagram
   participant TG as Telegram
   participant A as API (webhook)
   participant J as Job runner
-  participant CS as ConversationService
+  participant CS as Channel and chat services
   participant DB as Database
   participant GW as ModelGateway
   O->>TG: "@Legal is this clause valid?"
   TG->>A: POST /channels/telegram/webhook
   A->>DB: Insert inbound_event (update_id) or ignore duplicate
-  A->>J: Enqueue channel_inbound
+  A->>DB: Store text in ops.channel_inbound
+  A->>J: Enqueue telegram.inbound (ids only)
   A-->>TG: 200 (fast)
-  J->>CS: handleInbound(link, text)
+  J->>CS: Process the queued message once (never repeated)
   CS->>DB: Load link, settings
-  alt quick command (remind, note, task, today, report, accept N, reject N)
-    CS->>DB: Run Coordinator command in owner zone (ambiguous time asks to confirm, RULE-032)
+  alt quick command (remind, note, task, today, report, accept N, reject N, track)
+    CS->>DB: Run Coordinator command in owner zone
+    Note over CS: Clear reminder time saved at once and confirmed, ambiguous time offered as buttons, nothing saved until chosen (OQ-13 b)
     CS->>TG: Result
-  else expert mention and telegramExpertAccess off (RULE-043, EC-054)
+  else more than 4 agents or team mention (RULE-003)
+    CS->>TG: "Please send this in the web app" (confirmation and discuss mode are web only, OQ-13 a)
+  else expert mention or expert tracking request and telegramExpertAccess off (RULE-043, EC-054, OQ-13 c)
     CS->>TG: "Expert questions are answered in the web app" + link (no expert AI call)
   else routed to agents
     Note over CS: No mention, so previous addressee in the Telegram thread, else Coordinator (RULE-002)
-    CS->>GW: Same turn logic as web (no streaming)
+    CS->>GW: Same routing and turn code as the web (chat.run_thread job, no streaming)
     GW-->>CS: Answer + citations
     CS->>CS: Append disclaimer for Legal, Finance, HR (RULE-058)
     alt answer longer than about 4,000 chars (RULE-045)
@@ -591,6 +606,7 @@ sequenceDiagram
     else fits
       CS->>TG: Answer (split into Markdown-safe message, 1 msg/s per chat)
     end
+    Note over CS,TG: Each reply is sent by a telegram.reply job with the agent's name, sources and disclaimer, retried 1, 4, 9 min
     CS->>DB: Save messages in the Telegram thread (visible on web too)
   end
 ```
@@ -615,16 +631,22 @@ sequenceDiagram
   W->>A: POST /meetings (consentConfirmed true, source recorded)
   A->>DB: meeting with consent_confirmed_at
   A-->>W: 201
+  opt uploaded recording instead (US-038)
+    W->>R2: PUT file (one signed URL, max 300 MB)
+    J->>R2: GET file
+    J->>J: meeting.split with mediabunny checks 3 h and copies packets into pieces of 5 min or less, no decoding (CR-005)
+    J->>R2: PUT pieces, delete the original
+  end
   loop every 5 minutes (chunk seq 0..35)
     W->>A: POST /meetings/{id}/chunks/upload-url (seq)
     A-->>W: Signed PUT
     W->>R2: PUT chunk (Opus-codec audio at 32 kbps, about 1.2 MB)
     W->>A: POST /meetings/{id}/chunks/{seq}/complete
-    A->>J: Enqueue meeting_chunk_transcribe
+    A->>J: Enqueue meeting.transcribe_chunk
     J->>R2: GET chunk
     J->>STT: Transcribe (language hint ar, en or auto)
     alt provider error
-      J->>DB: Retry up to 3 times, then chunk failed (owner can retry)
+      J->>DB: Retry after 30 s, 2 min, 5 min, then the part is marked failed in the transcript
     else ok
       J->>DB: chunk transcript saved
     end
@@ -636,16 +658,17 @@ sequenceDiagram
   else browser closed or connection lost (EC-040)
     J->>DB: No chunk for 15 min, server finishes with what was uploaded
   end
-  J->>DB: Wait until all uploaded chunks are transcribed
+  J->>DB: meeting.finalize once every uploaded chunk is done
   J->>R2: Store joined transcript (both languages kept, EC-041)
   J->>GW: Summary (light model)
-  J->>GW: MoM draft in the main language: title, date, participants, topics, decisions, action items, open issues (RULE-035)
+  J->>GW: MoM draft by the Coordinator agent's model in the main language: title, date, participants, topics, decisions, action items with owner and date, open issues (RULE-035)
   J->>DB: mom draft, audio_delete_after = now + 30 days unless keep audio (RULE-036)
   O->>W: Edit MoM, Save
   W->>A: PUT /meetings/{id}/mom
   O->>W: Create tasks from 3 action items
   W->>A: POST /meetings/{id}/mom/tasks
-  A-->>W: 201 three task ids
+  A-->>W: 201 three task ids (action item owner becomes the task assignee, CR-005)
+  Note over J,DB: A failed meeting stores failure_code and the owner gets an in-app alert naming the limit (CR-005)
 ```
 
 ## Voice input
@@ -670,12 +693,14 @@ sequenceDiagram
       A-->>W: 422 VOICE_TOO_LONG or 413 PAYLOAD_TOO_LARGE
     else ok
       A->>STT: Transcribe (speech connection, language hint)
-      alt provider busy after retries
+      alt no usable speech connection (none, key rejected, no credit, provider without speech)
+        A-->>W: 409 NO_SPEECH_CONNECTION with what to fix (CR-005)
+      else provider busy after retries
         A-->>W: 429 AI_RATE_LIMITED
       else no speech recognised (EC-024)
         A-->>W: 422 SPEECH_NOT_RECOGNISED, nothing sent
       else text
-        A-->>W: 200 text (audio not stored)
+        A-->>W: 200 text (audio not stored, audio seconds metered)
         W->>O: Show editable transcript
         O->>W: Edit and press Send (RULE-010: nothing sent without confirmation)
         W->>A: POST /threads/{id}/messages (normal chat flow)
@@ -709,17 +734,16 @@ sequenceDiagram
     A-->>W: 422 DELETE_CONFIRMATION_MISMATCH
   else ok
     A->>DB: BEGIN
-    A->>DB: account.status = deleting (blocks writes and job claims)
-    A->>DB: Cancel all queued jobs and pending deliveries (EC-036)
-    A->>DB: Delete secure.secret rows (keys gone), unlink channel_link
-    A->>DB: Mark all content deleted (hidden from every query)
-    A->>DB: deletion_request (backups_purge_by = now + 30 days), activity_log delete_everything
+    A->>DB: account.status = deleting (no job of the account is claimed)
+    A->>DB: Delete every row of the account in a fixed order, content, secrets, channel links, queued jobs and notifications, history (EC-036)
+    A->>DB: Sign out the other sessions
+    A->>DB: Re-create a new owner's defaults, settings, in-app notification choices, the 8 built-in agents
+    A->>DB: deletion_request (backups_purge_by = now + 30 days), activity_log delete_everything, privacy.delete_everything job
     A->>DB: COMMIT
-    A-->>W: 202 receipt, other sessions signed out
-    J->>DB: Hard-delete rows in batches
-    J->>R2: Delete all objects under the account prefixes
-    J->>TG: Nothing is sent (channels unlinked before any further sends)
-    J->>DB: account.status = active (empty account), deletion completed
+    A-->>W: 202 receipt, this session stays signed in to the fresh account (OQ-14 a, CR-005)
+    J->>R2: List and delete all objects under the account prefixes
+    Note over J,TG: Nothing is sent, reminders, jobs and the Telegram link are already gone
+    J->>DB: account.status = active, deletion completed
     Note over R2: Backups expire by lifecycle within 30 days (RULE-062)
   end
 ```
@@ -738,6 +762,7 @@ sequenceDiagram
   actor O as Owner
   GW->>DB: After each AI call, insert ai_usage (tokens, estimated cost micros)
   GW->>DB: Sum this month (owner zone) vs budget
+  Note over GW,DB: Speech-to-text cost counts in a USD budget, a token budget counts tokens only (OQ-14 c, CR-005)
   alt 80 % or more and no 80 % alert this month
     GW->>DB: Insert budget_alert (month, 80)
     GW->>N: System alert "80 % of your AI budget used"
@@ -772,14 +797,16 @@ sequenceDiagram
   participant H as Job handler
   C->>T: POST /internal/jobs/tick (X-MSQ-Timestamp, X-MSQ-Signature)
   T->>T: Verify HMAC and timestamp skew (60 s or less)
+  T->>DB: Recurring steps, each idempotent by dedupe key: nightly and hourly maintenance, due daily reports, due tracking runs, re-queue dead chat runners
   T->>DB: UPDATE job SET status running, lock_token, locked_until = now + 6 min WHERE id IN (SELECT due queued jobs FOR UPDATE SKIP LOCKED LIMIT 20)
   T-->>C: 200 claimed N
   loop each claimed job
-    T-)R: POST /internal/jobs/{id}/run (HMAC, lock_token)
-    R->>DB: Check lock_token still current
+    T-)R: POST /internal/jobs/{id}/run (HMAC over the JSON body with lockToken)
+    Note over T,R: The tick waits at most 10 s for each call to be accepted
+    R->>DB: Check lock_token still current, else 409
     R->>H: Execute (max 300 s)
     alt success
-      H->>DB: status succeeded (+ schedule next occurrence if recurring)
+      H->>DB: status succeeded
     else retryable failure
       H->>DB: attempts + 1, run_at = now + policy delay, status queued
     else attempts exhausted
@@ -787,4 +814,5 @@ sequenceDiagram
     end
   end
   Note over DB: Jobs whose lock expired (crash or timeout) are claimed again by a later tick. Account status deleting blocks all claims.
+  Note over T,H: Jobs created by an owner request also start at once with after() in that request, the tick is the safety net (CR-005)
 ```
