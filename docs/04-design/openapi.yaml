@@ -1169,8 +1169,9 @@ paths:
         Counts only, no content (NFR-008). Month in the owner's time zone; default current month. CR-005 (DEV-90; owner decision OQ-14 b, 2026-11-27): days
         used = local dates with at least one owner message (web or Telegram), weeks start on Sunday; `kbItemsPromoted` = proposals accepted in the month;
         `percentOfBudget` rounded to 0.1; `searchCallsUsed` uses the search provider's (UTC) month. CR-005 (DEV-92; OQ-14 c): speech-to-text cost counts in
-        `spentMicrosUsd` and in a USD budget; a token budget counts tokens only. The Usage page also shows cost and tokens per model and per day and audio
-        minutes from the same service; those are not part of this response.
+        `spentMicrosUsd` and in a USD budget; a token budget counts tokens only. Phase 06 (CR-005 §6.1 point 1, owner decision 2026-11-27): the response
+        also carries the figures the Usage page shows: `audioSeconds` (speech-to-text audio; the page shows minutes), `perModel` and `perDay` (local
+        dates in the owner's zone) with tokens, audio seconds and cost.
       parameters:
       - name: month
         in: query
@@ -6197,7 +6198,7 @@ components:
         acknowledgedAt: {type: string, format: date-time}
     UsageSummary:
       type: object
-      required: [month, spentMicrosUsd, tokensIn, tokensOut, perAgent, daysUsedPerWeek, kbItemsPromoted]
+      required: [month, spentMicrosUsd, tokensIn, tokensOut, perAgent, daysUsedPerWeek, kbItemsPromoted, audioSeconds, perModel, perDay]
       properties:
         month: {type: string, example: 2026-11}
         budget:
@@ -6231,6 +6232,31 @@ components:
               days: {type: integer, minimum: 0, maximum: 7}
         kbItemsPromoted: {type: integer}
         searchCallsUsed: {type: integer}
+        audioSeconds: {type: integer, minimum: 0, description: 'Speech-to-text audio of the month in seconds; the Usage page shows minutes (phase 06, CR-005 §6.1 point 1)'}
+        perModel:
+          type: array
+          description: Metered AI use per model id in the month (phase 06, CR-005 §6.1 point 1)
+          items:
+            type: object
+            required: [modelId, tokensIn, tokensOut, audioSeconds, spentMicrosUsd]
+            properties:
+              modelId: {type: string}
+              tokensIn: {type: integer}
+              tokensOut: {type: integer}
+              audioSeconds: {type: integer, minimum: 0}
+              spentMicrosUsd: {type: integer}
+        perDay:
+          type: array
+          description: Metered AI use per local date (owner's time zone), only dates with use, oldest first (phase 06, CR-005 §6.1 point 1)
+          items:
+            type: object
+            required: [date, tokensIn, tokensOut, audioSeconds, spentMicrosUsd]
+            properties:
+              date: {type: string, format: date}
+              tokensIn: {type: integer}
+              tokensOut: {type: integer}
+              audioSeconds: {type: integer, minimum: 0}
+              spentMicrosUsd: {type: integer}
     ModelPriceTable:
       type: object
       required: [items]

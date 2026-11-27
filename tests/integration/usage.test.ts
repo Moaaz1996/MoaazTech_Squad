@@ -154,13 +154,25 @@ describe('US-049 dashboard (API-024)', () => {
     const corrected = body.perAgent.reduce((n, p) => n + p.ratingsCorrected, 0);
     expect([good, corrected]).toEqual([7, 3]);
 
-    // The page view adds per-model and per-day figures (owner's zone).
-    const page = await app.container.usageStats.dashboard(a);
-    expect(page.perModel.map((m) => [m.modelId, m.spentMicrosUsd])).toEqual([
-      ['main-1', 15000],
-      ['light-1', 500],
+    // CR-005 §6.1 point 1: API-024 carries the per-model, per-day and audio figures the Usage page shows.
+    const figures = body as unknown as {
+      audioSeconds: number;
+      perModel: { modelId: string; tokensIn: number; tokensOut: number; spentMicrosUsd: number }[];
+      perDay: { date: string; tokensIn: number; spentMicrosUsd: number }[];
+    };
+    expect(figures.audioSeconds).toBe(0);
+    expect(figures.perModel).toEqual([
+      { modelId: 'main-1', tokensIn: 1400, tokensOut: 600, audioSeconds: 0, spentMicrosUsd: 15000 },
+      { modelId: 'light-1', tokensIn: 200, tokensOut: 50, audioSeconds: 0, spentMicrosUsd: 500 },
     ]);
-    expect(page.perDay.map((d) => d.date)).toEqual(['2026-11-23', '2026-11-25']);
+    expect(figures.perDay).toEqual([
+      { date: '2026-11-23', tokensIn: 1000, tokensOut: 500, audioSeconds: 0, spentMicrosUsd: 12000 },
+      { date: '2026-11-25', tokensIn: 600, tokensOut: 150, audioSeconds: 0, spentMicrosUsd: 3500 },
+    ]);
+    // The page view and the API agree.
+    const page = await app.container.usageStats.dashboard(a);
+    expect(page.perModel).toEqual(figures.perModel);
+    expect(page.perDay).toEqual(figures.perDay);
     // Another month is empty; a malformed month is refused.
     expect(await json<{ spentMicrosUsd: number }>(await summary('?month=2026-10'))).toMatchObject({
       spentMicrosUsd: 0,
@@ -263,6 +275,14 @@ describe('US-006 price table (API-025) and speech in usage (TD-033, TD-019)', ()
     const page = await app.container.usageStats.dashboard(app.owner.accountId);
     expect(page).toMatchObject({ audioSeconds: 5, hardStopActive: true });
     expect(page.perModel[0]).toMatchObject({ modelId: 'whisper-large-v3', audioSeconds: 5 });
+    // CR-005 §6.1 point 1: the API shows the same audio figures.
+    cookie = await signInOwner(app);
+    const api = await json<Record<string, unknown>>(await summary());
+    expect(contractErrors('UsageSummary', api)).toEqual([]);
+    expect(api).toMatchObject({
+      audioSeconds: 5,
+      perModel: [{ modelId: 'whisper-large-v3', audioSeconds: 5, spentMicrosUsd: 100 }],
+    });
   });
 
   it('TD-019 usage at 00:30 on 1 December in Riyadh (21:30 UTC on 30 November) counts in December', async () => {

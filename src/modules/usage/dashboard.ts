@@ -64,6 +64,11 @@ export interface UsageSummary {
   daysUsedPerWeek: { weekStart: string; days: number }[];
   kbItemsPromoted: number;
   searchCallsUsed: number;
+  /** Speech-to-text audio of the month (the page shows it in minutes; CR-005 §6.1 point 1, DEV-90). */
+  audioSeconds: number;
+  perModel: ({ modelId: string } & Breakdown)[];
+  /** Local dates (owner's zone) with metered AI use. */
+  perDay: ({ date: string } & Breakdown)[];
 }
 
 interface Breakdown {
@@ -73,17 +78,14 @@ interface Breakdown {
   spentMicrosUsd: number;
 }
 
-/** The dashboard page: the API-024 summary plus breakdowns per agent, model and day (DEV-90). */
+/** The dashboard page: the API-024 summary plus agent names and the hard-stop state. */
 export interface UsageDashboard extends UsageSummary {
   timeZone: string;
-  audioSeconds: number;
   hardStopActive: boolean;
   agents: ({ agentId: string; nameEn: string; nameAr: string; messages: number } & Breakdown & {
       ratingsGood: number;
       ratingsCorrected: number;
     })[];
-  perModel: ({ modelId: string } & Breakdown)[];
-  perDay: ({ date: string } & Breakdown)[];
 }
 
 export interface PriceItem {
@@ -129,6 +131,9 @@ export class UsageService {
       daysUsedPerWeek: d.daysUsedPerWeek,
       kbItemsPromoted: d.kbItemsPromoted,
       searchCallsUsed: d.searchCallsUsed,
+      audioSeconds: d.audioSeconds,
+      perModel: d.perModel,
+      perDay: d.perDay,
     };
   }
 
