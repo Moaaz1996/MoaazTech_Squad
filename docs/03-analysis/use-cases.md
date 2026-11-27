@@ -155,6 +155,7 @@ flowchart LR
 **Alternative flows**
 - 2a. Owner edits an existing agent (names, aliases, role, instructions → new version, model).
 - 2b. Owner disables an agent → its scheduled tasks are paused (EC-058); history and KB kept.
+- 2c. Owner deletes a custom agent → its scheduled tasks are deleted and its messages kept; if it has KB items no other agent can see, the owner chooses: move them to the Trash (default) or transfer them to another agent, where they stay private (RULE-067, CR-005).
 
 **Exception flows**
 - E1. Duplicate name/alias → rejected, conflicting agent shown (EC-050).
@@ -232,12 +233,12 @@ flowchart LR
 **Main success flow**
 1. Owner addresses ≥ 2 agents with Discuss on.
 2. Round 1: each agent answers in mention order, seeing earlier answers of the round.
-3. Rounds 2–3 (max 2 more (P)): each agent comments on the others' answers, agreeing or disagreeing with reasons.
+3. Round 2 (one review round, owner decision 2026-11-22, CR-005): each agent comments on the others' answers, agreeing or disagreeing with reasons.
 4. The first-mentioned agent posts a consolidated answer: agreed points, every disagreement with each agent's
    position, and a recommended next step.
 
 **Alternative flows**
-- 3a. All agents agree in round 2 → round 3 skipped; consolidated answer posted.
+- 3a. All agents agree in round 2 → consolidated answer (round 3) states the agreement.
 - 1a. Discuss off → each agent answers once (round 1 only).
 
 **Exception flows**
@@ -713,7 +714,7 @@ flowchart LR
 1. Owner chooses "Delete everything", signs in again and types the confirmation phrase.
 2. System removes all content, keys and channel links from active use, cancels pending tasks/reminders/notifications,
    and schedules backup purge within 30 days (P).
-3. System shows confirmation; nothing is sent afterwards (EC-036).
+3. System shows confirmation; nothing is sent afterwards (EC-036). The owner stays signed in and the account starts again with default settings and the 8 built-in agents (CR-005).
 
 **Business rules applied**
 - RULE-062: delete everything (P). RULE-063: export (P). RULE-064: single-item deletion and Trash (P).
@@ -730,8 +731,8 @@ flowchart LR
 
 **Main success flow**
 1. Owner opens Dashboard.
-2. System shows days used per week, messages per agent, ratings per agent, KB items promoted, AI usage/cost estimate
-   vs budget.
+2. System shows days used per week (days with at least one owner message, weeks from Sunday; CR-005), messages per agent,
+   ratings per agent, KB items promoted, AI usage/cost estimate vs budget.
 
 **Business rules applied**
 - RULE-054: budget alerts (P).

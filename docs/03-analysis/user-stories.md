@@ -182,6 +182,11 @@ Scenario: Alert only without hard stop
   Given "hard stop" is off
   When usage reaches 100 percent
   Then the owner is alerted and nothing is paused
+
+Scenario: Speech counts in a dollar budget only (RULE-054; CR-005)
+  Given a voice message was transcribed this month
+  Then its estimated cost counts in a USD budget and its alerts
+  And it does not count in a token budget
 ```
 
 ## Epic E-02 — Agent team
@@ -232,7 +237,7 @@ Scenario: Enabled-agent limit (RULE-067)
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | S | FR-003, RULE-067, RULE-068, EC-051, EC-058, UC-003 |
+| Must | S | FR-003, RULE-067, RULE-068, RULE-017, EC-051, EC-058, UC-003 |
 
 ```gherkin
 Scenario: Disable an agent pauses its tasks (RULE-068, EC-058)
@@ -248,6 +253,13 @@ Scenario: Re-enable keeps tasks paused (RULE-068)
 Scenario: Protected agents (EC-051)
   When the owner tries to disable the Coordinator or delete any built-in agent
   Then the action is refused with an explanation
+
+Scenario: Delete a custom agent with private knowledge (RULE-067, RULE-017; CR-005)
+  Given my custom agent "Tax" has 2 KB items no other agent can see
+  When I delete "Tax"
+  Then I am asked whether to move those items to the Trash (the default) or transfer them to another agent
+  And if I transfer them to Finance, only Finance can use them
+  And if I move them to the Trash and later restore one, it comes back shared
 ```
 
 ### US-010 — Choose models per agent
@@ -435,7 +447,7 @@ Scenario: @team and cancel
 Scenario: Discuss mode with consolidated answer (RULE-004)
   Given Discuss is on
   When I mention @BA and @PM with a question
-  Then each answers once, then reviews the other's answer
+  Then each answers once, then reviews the other's answer once (one review round, owner decision 2026-11-22)
   And BA posts a consolidated answer listing agreements and disagreements
   And no more than 3 rounds happen in total
 
@@ -687,6 +699,15 @@ Scenario: Time changed after today's report (EC-030)
 Scenario: On demand
   When I ask "send today's report"
   Then the report is sent now and the schedule is unchanged
+
+Scenario: Only out-of-date knowledge (RULE-023; CR-005)
+  Given nothing happened today except KB items that are past their "valid until" date
+  Then no daily report is sent
+
+Scenario: On demand with nothing to report (RULE-023; CR-005)
+  Given nothing happened since the last report
+  When I ask "send today's report"
+  Then I get a one-line "nothing to report" report
 ```
 
 ### US-027 — Decide what goes into the Knowledge Base
@@ -742,6 +763,11 @@ Scenario: Create from chat
   When I ask "@Legal track CMA announcements every day at 7am"
   Then Legal shows a confirmation card with its interpretation
   And the task is created only after I confirm
+
+Scenario: Create from chat without a time (RULE-032; CR-005)
+  When I ask "@Legal track SAMA news every Monday"
+  Then the card proposes 08:00 with a note to check the time
+  And nothing is created until I confirm
 
 Scenario: Limits (RULE-026)
   Given 20 active tasks exist
@@ -890,6 +916,11 @@ Scenario: Overdue
 
 Scenario: Today agenda
   Then Today shows tasks due today and reminders ordered by time
+
+Scenario: Task owner (RULE-037; CR-005)
+  When I set the owner of "Send the proposal" to "Sara"
+  Then the task list and Today show "Sara"
+  And I can change or clear the owner later
 ```
 
 ### US-035 — Record a meeting with consent
@@ -957,7 +988,7 @@ Scenario: Language
 Scenario: Action items to tasks
   Given the MoM has 3 action items
   When I choose "Create tasks"
-  Then 3 tasks are created with owners and due dates where stated
+  Then 3 tasks are created with their owner (assignee) and due dates where stated
 
 Scenario: Draft until saved
   Then the MoM stays a draft until I save it
@@ -1097,7 +1128,7 @@ Scenario: Daily template cap (RULE-041)
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | L | FR-045, FR-048, RULE-043, RULE-002, EC-054, UC-018 |
+| Must | L | FR-045, FR-048, RULE-043, RULE-002, RULE-003, RULE-032, EC-054, UC-018 |
 
 ```gherkin
 Scenario: Expert access on
@@ -1117,6 +1148,15 @@ Scenario: On-demand report
 Scenario: Quick command (FR-048)
   When I send "remind me tomorrow 9am call the bank" on Telegram
   Then the reminder is created and confirmed in the chat
+
+Scenario: Many agents on Telegram (RULE-003; CR-005)
+  When I send a message to more than 4 agents or to @team on Telegram
+  Then the bot asks me to send it in the web app and no AI call is made
+
+Scenario: Expert tracking on Telegram (RULE-043; CR-005)
+  Given Telegram expert access is off
+  When I send "@Legal track SAMA news every Monday" on Telegram
+  Then I am pointed to the web app and no task is created
 
 Scenario: No mention on Telegram (RULE-002)
   Given no earlier message in this Telegram conversation
@@ -1226,6 +1266,7 @@ Scenario: Correction becomes proposal (RULE-048)
 Scenario: Correction as instruction change
   When I confirm a correction of type "instruction"
   Then a new instruction version is created for that agent
+  And the correction is added to the end of the current instructions (owner decision 2026-11-23)
 ```
 
 ### US-049 — See usage and quality
@@ -1237,7 +1278,7 @@ Scenario: Correction as instruction change
 
 ```gherkin
 Scenario: Dashboard figures
-  Given I used the app on 4 days this week and rated 10 answers (7 good, 3 corrected)
+  Given I sent messages on 4 days this week (weeks start on Sunday) and rated 10 answers (7 good, 3 corrected)
   When I open the dashboard
   Then it shows 4 days used, ratings per agent, KB items promoted and AI cost estimate
 ```
@@ -1385,6 +1426,7 @@ Scenario: Full deletion
   When I sign in again and type the correct phrase
   Then all content, keys and channel links are removed
   And I see a confirmation that backups will be purged within 30 days
+  And I stay signed in to a fresh account with default settings and the 8 built-in agents (owner decision 2026-11-27)
 
 Scenario: Pending jobs cancelled (EC-036)
   Given a reminder is due in 5 minutes and a scheduled task in 1 hour

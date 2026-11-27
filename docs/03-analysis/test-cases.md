@@ -5,6 +5,8 @@ Accessibility (A), Localisation (L). Automation: Unit / Integration / E2E / Manu
 made in phases 04/05/08). All tests are **Not run** in phase 03; phase 08 extends and executes them.
 Values marked (P) in the BRD (confirmed by the owner on 2026-11-21) are tested at that value; if the owner changes a value, the test data changes with it.
 
+CR-005 (2026-11-27): TC-192..TC-199 added and TC-051, TC-122, TC-154, TC-155, TC-172 updated for the owner's phase 05 decisions; the phase 05 tests that already prove them are listed in `docs/traceability-matrix.md`.
+
 ## 1. Account & AI setup
 | TC ID | Title | Story / Rule / EC | Type | Priority | Preconditions | Test data | Steps | Expected result | Automation | Status | Actual / notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -30,6 +32,7 @@ Values marked (P) in the BRD (confirmed by the owner on 2026-11-21) are tested a
 | TC-020 | Budget alert at 80 % | US-006, RULE-054 | B | Medium | Budget 20 USD | Usage 15.99 then 16.00 | 1. Reach 15.99 2. Reach 16.00 | No alert at 15.99; alert at 16.00; alert again at 20.00 | Integration | Not run | |
 | TC-021 | Hard stop at 100 % | US-006, RULE-054, EC-049 | E | Medium | Hard stop on; budget reached | Pending task + reminder | 1. Let task and reminder come due | Task paused with notice; reminder still delivered | Integration | Not run | |
 | TC-022 | Alert only without hard stop | US-006, RULE-054 | F | Low | Hard stop off | — | 1. Reach 100 % | Alert; tasks still run | Integration | Not run | |
+| TC-195 | Speech counts in a USD budget only (CR-005) | US-006, RULE-054 | F | Medium | USD budget and a token budget (separately) | 1 transcribed voice message, priced per audio minute | 1. Transcribe 2. Open usage | USD budget: speech cost counted, 80 %/100 % alerts include it; token budget: speech not counted | Integration | Not run | |
 
 ## 2. Agent team
 | TC ID | Title | Story / Rule / EC | Type | Priority | Preconditions | Test data | Steps | Expected result | Automation | Status | Actual / notes |
@@ -42,6 +45,7 @@ Values marked (P) in the BRD (confirmed by the owner on 2026-11-21) are tested a
 | TC-028 | Disabling agent pauses its tasks | US-009, RULE-068, EC-058 | F | High | UX has 1 active task | — | 1. Disable UX 2. Mention "@UX" | Task paused; mention gets "Agent disabled"; KB/history kept | Integration | Not run | |
 | TC-029 | Re-enabled agent keeps tasks paused | US-009, RULE-068 | F | Medium | UX disabled | — | 1. Enable UX | UX mentionable; task still paused until resumed | Integration | Not run | |
 | TC-030 | Built-ins and Coordinator protected | US-009, RULE-067, EC-051 | N | High | — | — | 1. Disable Coordinator 2. Delete Legal | Both refused with explanation | Integration | Not run | |
+| TC-192 | Delete a custom agent with private KB items (CR-005) | US-009, RULE-067, RULE-017 | F | High | Custom agent "Tax" with 2 KB items only it can see, 1 item shared with Finance | — | 1. Delete with the default 2. Repeat with transfer to a disabled built-in agent 3. Try a transfer to the agent itself 4. Restore a trashed item | 1: the 2 items in Trash, the shared one stays with Finance; 2: items private to the chosen agent, none in Trash; 3: refused, nothing changes; 4: restored item is shared; activity log records the count and choice | Integration | Not run | |
 | TC-031 | Model per agent applied | US-010 | F | Medium | 2 models available | Legal → model X | 1. Assign 2. Ask Legal | Call made with model X | Integration | Not run | |
 | TC-032 | Light model for simple jobs | US-010, RULE-053 | F | Medium | Light model set | — | 1. Trigger daily report | Summary produced with light model | Integration | Not run | |
 
@@ -66,7 +70,7 @@ Values marked (P) in the BRD (confirmed by the owner on 2026-11-21) are tested a
 | TC-048 | Channel message without mention goes to Coordinator | US-015, RULE-002 | F | Medium | Telegram linked, no previous message | "hello" | 1. Send on Telegram | Coordinator replies | E2E | Not run | |
 | TC-049 | 4 agents no confirmation, 5 agents confirmation | US-016, RULE-003, EC-006 | B | High | — | 4 and 5 mentions | 1. Send each | 4: all reply; 5: confirmation before any call | Integration | Not run | |
 | TC-050 | @team cancelled sends nothing | US-016, RULE-003, EC-006 | N | Medium | 8 enabled | "@team ideas?" | 1. Send 2. Cancel | 0 AI calls; message not sent | Integration | Not run | |
-| TC-051 | Discuss mode: ≤ 3 rounds and consolidated answer | US-017, RULE-004 | F | High | Discuss on | "@BA @PM scope for MVP?" | 1. Send | Round 1 answers, ≤ 2 review rounds, one consolidated answer by BA; ≤ 3 rounds | Integration | Not run | |
+| TC-051 | Discuss mode: ≤ 3 rounds and consolidated answer | US-017, RULE-004 | F | High | Discuss on | "@BA @PM scope for MVP?" | 1. Send | Round 1 answers, one review round (owner decision 2026-11-22, CR-005), one consolidated answer by BA; ≤ 3 rounds | Integration | Not run | |
 | TC-052 | Disagreement listed in consolidated answer | US-017, RULE-004, EC-008 | E | High | Agents scripted to disagree | — | 1. Run discussion | Consolidated answer states both positions | Manual | Not run | |
 | TC-053 | Discuss off: one reply each | US-017 | F | Medium | Discuss off | 2 mentions | 1. Send | 2 replies, no review rounds | Integration | Not run | |
 
@@ -119,6 +123,8 @@ Values marked (P) in the BRD (confirmed by the owner on 2026-11-21) are tested a
 | TC-083 | Nothing at all: no report | US-026, RULE-023 | E | Medium | No chats, tasks, reminders or results | — | 1. Reach report time | No report sent | Integration | Not run | |
 | TC-084 | Time changed after today's report | US-026, RULE-021, EC-030 | E | Medium | Report sent 21:00 | New time 08:00 | 1. Change time at 21:30 | No second report today; next at 08:00 tomorrow | Integration | Not run | |
 | TC-085 | On-demand report keeps schedule | US-026, RULE-021 | F | Medium | — | "send today's report" at 15:00 | 1. Request | Report sent now; scheduled report still at 21:00 covering since 15:00 | Integration | Not run | |
+| TC-196 | Only out-of-date KB items: no daily report (CR-005) | US-026, RULE-023 | E | Medium | No chats, tasks, reminders or results; 1 KB item past its valid-until date | — | 1. Reach report time | No report and no notification | Integration | Not run | |
+| TC-197 | On-demand report with nothing to report (CR-005) | US-026, RULE-023 | E | Low | Nothing since the last report | "send today's report" | 1. Request | One-line "nothing to report" report; schedule unchanged | Integration | Not run | |
 | TC-086 | Accept proposal after edit | US-027, RULE-025 | F | High | Report with proposals | Edit text + scope | 1. Edit proposal 2 2. Accept | Edited item stored with chosen scope | E2E | Not run | |
 | TC-087 | Reject all | US-027, RULE-025 | F | Medium | 5 proposals | — | 1. Reject all | 0 items stored | E2E | Not run | |
 | TC-088 | Accept by channel command | US-027, RULE-025 | F | Medium | Telegram linked | "accept 1,3" | 1. Send | Items 1 and 3 stored; confirmation reply | E2E | Not run | |
@@ -134,6 +140,7 @@ Values marked (P) in the BRD (confirmed by the owner on 2026-11-21) are tested a
 | TC-092 | Create task from chat after confirmation | US-028, RULE-032 | F | Medium | — | "@Legal track CMA news daily at 7am" | 1. Send 2. Confirm card | Task created only after confirm; schedule daily 07:00 | Integration | Not run | |
 | TC-093 | 20 active task limit | US-028, RULE-026 | B | Medium | 19 active | 2 new tasks | 1. Create 20th 2. Create 21st | 20th OK; 21st refused | Integration | Not run | |
 | TC-094 | Monthly day range 1–28 | US-028, RULE-026 | B | Low | — | Day 28, 29 | 1. Save each | 28 accepted; 29 refused | Unit | Not run | |
+| TC-199 | Tracking from chat without a time (CR-005) | US-028, RULE-032 | F | Low | — | "@Legal track SAMA news every Monday" | 1. Send | Card proposes weekly Monday 08:00 with a note to check the time; nothing created until confirmed | Unit | Not run | |
 | TC-095 | Only new items reported | US-029, RULE-029 | F | High | Last run reported item A | Run finds A, B | 1. Run task | Report contains only B with citation | Integration | Not run | |
 | TC-096 | Nothing new: one line | US-029, RULE-029, EC-048 | E | Medium | Last run reported A | Run finds A | 1. Run task | "No new items since <date>" | Integration | Not run | |
 | TC-097 | Finance tracking report has disclaimer | US-029, RULE-058 | F | High | Finance task | — | 1. Run task | Report ends with Finance disclaimer | Integration | Not run | |
@@ -157,6 +164,7 @@ Values marked (P) in the BRD (confirmed by the owner on 2026-11-21) are tested a
 | TC-111 | Task defaults and required title | US-034, RULE-037 | F | Medium | — | "Prepare BRD"; empty title | 1. Add each | Defaults Medium / To do; empty title refused | Unit | Not run | |
 | TC-112 | Overdue task in daily report | US-034, RULE-037 | F | Medium | Task due yesterday, In progress | — | 1. Generate report | Task marked overdue and listed | Integration | Not run | |
 | TC-113 | Today agenda | US-034 | F | Medium | 2 tasks + 1 reminder today | — | 1. Open Today | Items shown ordered by time | E2E | Not run | |
+| TC-198 | Task owner (assignee) (CR-005) | US-034, RULE-037 | F | Medium | — | Task "Send the proposal", owner "Sara"; 201-character owner | 1. Create with owner 2. Change 3. Clear 4. Open Today | Owner shown on the list and Today; changed and cleared; 201 characters refused | Integration | Not run | |
 | TC-114 | Recording blocked without consent | US-035, RULE-033, EC-039 | N | High | — | — | 1. Open Meetings without ticking consent | Record disabled | E2E | Not run | |
 | TC-115 | Consent stored with time | US-035, RULE-033 | F | High | — | — | 1. Tick consent 2. Record | Consent record with timestamp exists | Integration | Not run | |
 | TC-116 | 3-hour limit and 10-minute warning | US-035, RULE-034, EC-040 | B | Medium | — | Long recording (simulated) | 1. Record to 2:50:00 2. Continue to 3:00:00 | Warning at 2:50:00; stop and save at 3:00:00 | Integration | Not run | |
@@ -165,7 +173,7 @@ Values marked (P) in the BRD (confirmed by the owner on 2026-11-21) are tested a
 | TC-119 | Transcript and summary produced | US-036 | F | High | — | 10-min English meeting | 1. Record and stop | Transcript and short summary available | Manual | Not run | |
 | TC-120 | Mixed-language meeting | US-036, US-037, RULE-055, EC-041 | L | Medium | — | Meeting mixing Arabic and English, mainly Arabic | 1. Record and stop | Transcript keeps both languages; MoM in Arabic | Manual | Not run | |
 | TC-121 | MoM structure and draft state | US-037, RULE-035 | F | High | Transcript exists | — | 1. Open MoM | Title, date/time, participants, topics, decisions, action items, open issues; draft until saved | Integration | Not run | |
-| TC-122 | Action items to tasks | US-037, RULE-035 | F | Medium | MoM with 3 action items | — | 1. Create tasks | 3 tasks with owner/due date where stated | Integration | Not run | |
+| TC-122 | Action items to tasks | US-037, RULE-035 | F | Medium | MoM with 3 action items | — | 1. Create tasks | 3 tasks; each action item's owner is the task's assignee (not in the title), due date where stated (CR-005) | Integration | Not run | |
 | TC-123 | Uploaded recording with consent | US-038, RULE-033 | F | Medium | Consent ticked | 1-h audio file | 1. Upload | Transcript, summary, MoM produced | Integration | Not run | |
 | TC-124 | Uploaded recording over 3 hours | US-038, RULE-034 | B | Low | — | 3 h and 3.5 h files | 1. Upload each | 3 h accepted; 3.5 h refused | Integration | Not run | |
 | TC-184 | Meeting audio upload 300 MB boundary | US-038, RULE-071 | B | Medium | Consent ticked | 2-hour files of 300 MB and 301 MB | 1. Upload each | 300 MB accepted; 301 MB refused with "Max 300 MB per audio file" | Integration | Not run | |
@@ -189,6 +197,8 @@ Values marked (P) in the BRD (confirmed by the owner on 2026-11-21) are tested a
 | TC-142 | On-demand report in Telegram | US-043 | F | Medium | Telegram linked | "send today's report" | 1. Send | Report delivered in Telegram | E2E | Not run | |
 | TC-182 | Quick command on Telegram | US-043, RULE-032 | F | High | Telegram linked | "remind me tomorrow 9am call the bank"; "remind me at 5" | 1. Send each | First creates reminder and confirms in chat; second asks to confirm 17:00 before saving | E2E | Not run | |
 | TC-183 | Telegram expert access off by default | US-043, RULE-043, EC-054 | N | High | Fresh setup, Telegram linked | "@HR …" | 1. Send | Coordinator redirect to web app; 0 expert calls | Integration | Not run | |
+| TC-193 | Many agents on Telegram (CR-005) | US-043, RULE-003 | N | Medium | Telegram linked | "@BA @PM @Legal @Finance @HR …"; "@team …" | 1. Send each | Bot asks to send it in the web app; 0 AI calls; nothing sent to agents | Integration | Not run | |
+| TC-194 | Expert tracking request on Telegram with expert access off (CR-005) | US-043, RULE-043 | N | Medium | Expert access off | "@Legal track SAMA news every Monday" | 1. Send | Pointed to the web app; no task created; 0 AI calls | Integration | Not run | |
 | TC-145 | Channel outage fallback | US-045, RULE-044, EC-013 | E | High | Telegram simulated down | Reminder | 1. Let it come due | 3 retries within 15 min; then in-app + email; failure shown | Integration | Not run | |
 | TC-146 | Long answer summarised on channel | US-045, RULE-045, EC-044 | B | High | Telegram experts on | 6,000-char Legal answer | 1. Ask on Telegram | Summary ≤ 1,000 chars + disclaimer + link to full answer | Integration | Not run | |
 
@@ -202,8 +212,8 @@ Values marked (P) in the BRD (confirmed by the owner on 2026-11-21) are tested a
 | TC-151 | Protected baseline keeps disclaimer | US-047, RULE-047, RULE-058, EC-043 | S | High | — | Legal instructions without disclaimer text | 1. Save 2. Ask Legal | Answer still ends with Legal disclaimer | Integration | Not run | |
 | TC-152 | One-tap Good rating | US-048 | F | Medium | Answer shown | — | 1. Tap Good | Rating saved; dashboard count +1 | E2E | Not run | |
 | TC-153 | Correction becomes proposal | US-048, RULE-048 | F | High | — | "VAT in KSA is 15%", knowledge, Finance | 1. Needs correction 2. Submit 3. Confirm | Proposal created; KB item only after confirm | Integration | Not run | |
-| TC-154 | Correction as instruction change | US-048, RULE-048 | F | Medium | — | Instruction correction for BA | 1. Submit 2. Confirm | New BA instruction version created | Integration | Not run | |
-| TC-155 | Dashboard figures | US-049 | F | Medium | 4 active days; 7 good + 3 corrected | — | 1. Open dashboard | Shows 4 days, ratings per agent, KB promoted, AI cost estimate | Integration | Not run | |
+| TC-154 | Correction as instruction change | US-048, RULE-048 | F | Medium | — | Instruction correction for BA | 1. Submit 2. Confirm | New BA instruction version created with the correction added to the end of the previous text (CR-005) | Integration | Not run | |
+| TC-155 | Dashboard figures | US-049 | F | Medium | Owner messages on 4 days of one Sunday-to-Saturday week; 7 good + 3 corrected (CR-005) | — | 1. Open dashboard | Shows 4 days, ratings per agent, KB promoted, AI cost estimate | Integration | Not run | |
 
 ## 12. Language & dates
 | TC ID | Title | Story / Rule / EC | Type | Priority | Preconditions | Test data | Steps | Expected result | Automation | Status | Actual / notes |
@@ -232,7 +242,7 @@ Values marked (P) in the BRD (confirmed by the owner on 2026-11-21) are tested a
 | TC-169 | Export ready within 24 h, link valid 7 days | US-055, RULE-063 | F | High | Data in all areas | — | 1. Request export 2. Use link on day 7 and day 8 | Link within 24 h; file contains threads, KB, documents, notes, tasks, meetings, settings; link fails on day 8 | Integration | Not run | |
 | TC-170 | Export contains no secrets | US-055, RULE-050 | S | High | Key and channel linked | Known key string | 1. Export 2. Search file | No key or channel credential found | Integration | Not run | |
 | TC-171 | Delete everything with wrong phrase | US-056, RULE-062 | N | High | — | Wrong phrase | 1. Re-authenticate 2. Type wrong phrase | Nothing deleted | E2E | Not run | |
-| TC-172 | Delete everything completes | US-056, RULE-062 | F | High | Data in all areas | Correct phrase | 1. Re-authenticate 2. Type phrase | All content, keys, links removed; backup purge within 30 days confirmed | E2E | Not run | |
+| TC-172 | Delete everything completes | US-056, RULE-062 | F | High | Data in all areas | Correct phrase | 1. Re-authenticate 2. Type phrase | All content, keys, links and stored files removed; backup purge within 30 days confirmed; the owner stays signed in to an account with only the default settings and 8 built-in agents (CR-005) | E2E | Not run | |
 | TC-173 | Pending jobs cancelled on delete everything | US-056, RULE-062, EC-036 | E | High | Reminder due in 5 min, task in 1 h | — | 1. Delete everything 2. Wait 2 h | No notification of any kind sent | Integration | Not run | |
 | TC-174 | Security activity log | US-057 | F | Medium | — | Sign-in, key change, Telegram link | 1. Do actions 2. Open log | 3 events with times; no message content | Integration | Not run | |
 | TC-188 | Security activity log kept 365 days | US-057, RULE-072 | B | Medium | Log entries 364 and 365 days old | — | 1. Run retention job 2. Open activity log | 364-day entry shown; 365-day entry deleted | Integration | Not run | |
