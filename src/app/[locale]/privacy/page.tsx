@@ -15,8 +15,8 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  const t = await getTranslations({ locale, namespace: 'privacyPage' });
-  return { title: t('metaTitle') };
+  const t = await getTranslations({ locale });
+  return { title: `${t('privacyPage.metaTitle')} · ${t('app.name')}` };
 }
 
 const SECTIONS = [

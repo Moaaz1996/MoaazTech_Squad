@@ -35,6 +35,10 @@ const appEnv = {
   RESEND_API_KEY: `e2e-fake-${randomBytes(4).toString('hex')}`,
   EMAIL_FROM: 'MoaazTech Squad <alerts@example.test>',
   E2E_FAKE_UPSTREAM_ORIGIN: upstreamOrigin,
+  // Telegram (slice 8): the fake Bot API is served by the fake stack; the stack posts updates with the secret.
+  TELEGRAM_BOT_TOKEN: `e2e-fake-${randomBytes(4).toString('hex')}`,
+  TELEGRAM_WEBHOOK_SECRET: randomBytes(24).toString('hex'),
+  TELEGRAM_BOT_USERNAME: 'MsqE2eBot',
   LOG_LEVEL: 'warn',
 };
 
@@ -82,7 +86,10 @@ export default defineConfig({
       url: `${upstreamOrigin}/health`,
       reuseExistingServer: false,
       timeout: 60_000,
-      env: { JOB_HMAC_SECRET: appEnv.JOB_HMAC_SECRET },
+      env: {
+        JOB_HMAC_SECRET: appEnv.JOB_HMAC_SECRET,
+        TELEGRAM_WEBHOOK_SECRET: appEnv.TELEGRAM_WEBHOOK_SECRET,
+      },
     },
     {
       command: `npm run build && npx next start -H 127.0.0.1 -p ${E2E.appPort}`,

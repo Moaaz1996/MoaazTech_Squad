@@ -639,4 +639,83 @@ describe('Telegram channel (slice 8)', () => {
     setNow(app, new Date(app.clock.now().getTime() + 1000));
     expect(await agentId(app, 'legal')).toBeTruthy();
   });
+
+  // --- Edge cases -------------------------------------------------------------------------------------------
+
+  it('group chats, bots and non-text messages are ignored; the nightly job purges the Telegram leftovers', async () => {
+    await linkOwner();
+    await hook({
+      update_id: ++updateId,
+      message: {
+        message_id: 1,
+        from: { id: OWNER_TG },
+        chat: { id: -100, type: 'group' },
+        text: 'note: group',
+      },
+    });
+    await hook({
+      update_id: ++updateId,
+      message: { message_id: 2, from: { id: 9, is_bot: true }, chat: { id: 9, type: 'private' }, text: 'hi' },
+    });
+    await hook({
+      update_id: ++updateId,
+      message: { message_id: 3, from: { id: OWNER_TG }, chat: { id: OWNER_TG, type: 'private' } },
+    });
+    expect(tg.sent).toHaveLength(0);
+    // Leftovers of a dead job and an expired confirmation are purged by the nightly retention job.
+    const [link] = await app.db.query<{ id: string }>(
+      `select id from public.channel_link where status = 'active'`,
+    );
+    await app.db.query(
+      `insert into ops.channel_inbound (account_id, link_id, kind, text, created_at) values ($1, $2, 'message', 'x', $3)`,
+      [app.owner.accountId, link!.id, app.clock.now()],
+    );
+    await app.db.query(
+      `insert into ops.channel_action (account_id, link_id, kind, payload, expires_at, created_at)
+       values ($1, $2, 'reminder', '{}'::jsonb, $3, $4)`,
+      [app.owner.accountId, link!.id, new Date(app.clock.now().getTime() + 60_000), app.clock.now()],
+    );
+    app.clock.advance(3 * 24 * 3600_000);
+    await app.container.channels.purgeOld(app.owner.accountId);
+    const [left] = await app.db.query<{ inbound: number; actions: number }>(
+      `select (select count(*)::int from ops.channel_inbound) as inbound,
+              (select count(*)::int from ops.channel_action) as actions`,
+    );
+    expect(left).toEqual({ inbound: 0, actions: 0 });
+  });
+
+  it('Arabic: a note, the agenda and an unknown command answer in Arabic (RULE-055)', async () => {
+    await linkOwner();
+    await say('ملاحظة: الاتصال بالمورد بشأن الفاتورة');
+    expect(tg.sent[0]!.language).toBe('ar');
+    expect(texts()[0]).toContain('تم حفظ الملاحظة');
+    await say('اليوم');
+    expect(texts()[1]).toContain('لا شيء مستحق اليوم');
+    await say('اقبل 1');
+    expect(texts()[2]).toBe('لا يوجد بعد تقرير يومي فيه مقترحات للبت فيها.');
+  });
+
+  it('API-098 answers 503 when the bot is not configured; a linked chat is replaced by a new link', async () => {
+    const other = await createTestApp({}, { telegramTransport: null });
+    try {
+      const otherCookie = await signInOwner(other);
+      const res = await call(
+        linkCodes,
+        apiRequest('POST', '/channels/telegram/link-codes', { cookie: otherCookie }),
+      );
+      expect(res.status).toBe(503);
+    } finally {
+      await other.close();
+      // close() clears the container override; restore this suite's app.
+      const { setContainerForTests } = await import('@/app/_server/container');
+      setContainerForTests(app.container);
+    }
+    await linkOwner();
+    const { code } = await newCode();
+    await say(`/start ${code}`, 888_003); // the owner links another Telegram account
+    const all = await app.db.query<{ external_user_id: string; status: string }>(
+      `select external_user_id, status from public.channel_link order by linked_at, status`,
+    );
+    expect(all.filter((l) => l.status === 'active').map((l) => l.external_user_id)).toEqual(['888003']);
+  });
 });
