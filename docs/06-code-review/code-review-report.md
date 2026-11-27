@@ -34,7 +34,7 @@ checklist below. Scripts compared every `openapi.yaml` operation with its route 
 | API matches openapi.yaml | Pass | 108 operations: every route exists in the contract and vice versa; success codes match; rate limits match `x-rate-limit`; problem codes are checked by the contract test. All 2xx response schemas are now validated by at least one integration test (Session and MeetingChunk added, DEF-014). openapi.yaml extended in this PR per CR-005 §6.1 (see §5) |
 | Follows ADRs / structure | Pass | Module boundaries enforced by `eslint-plugin-boundaries`; only `modules/ai`, `src/channels` and `lib/crypto` import `@/lib/crypto/secrets` (lint rule, TD-012). Job runner per ADR-007 (SKIP LOCKED claim, lock tokens, dead letter); chat turns serialised by a thread row lock (`FOR UPDATE`) and claimed one at a time; logging carries ids and codes only (no content), with a redaction list |
 | Every US has tests | Pass | Matrix §2: every v1 US has ≥ 1 TC; TC-192..TC-199 now each have an automated test carrying the ID (CR-005 §6.1 point 4) |
-| Coverage ≥ target | Pass | Thresholds 80 % lines / statements / functions, 75 % branches, 85 % for `src/modules/**` — see §6 for the measured numbers |
+| Coverage ≥ target | Pass | 93.76 % statements, 81.93 % branches, 95.41 % functions, 96.40 % lines (thresholds 80 / 75 / 80 / 80; 85 for `src/modules/**`) |
 | Lint / type-check clean | Pass | `npm run lint` (ESLint 0 warnings, Prettier, i18n key parity, Redocly), `npm run typecheck` |
 | Tests skipped | None | No `.skip`, `.only`, `.todo`, `test.fixme` in `tests/` or `src/` |
 | Accessibility & i18n | Pass | axe checks (`expectNoSeriousA11yViolations`) on every e2e screen, Arabic RTL screens (`06-agents-ar`, `03-settings`), `lint:i18n` key parity, Western digits (RULE-057) |
@@ -97,6 +97,12 @@ version kept at 0.2.0, additive members only) as you approved in CR-005 §6.1. T
 should be bumped from 3 to 4 ("# CR-004, CR-005, phase 06 §6.1 fixes") in a follow-up change-request PR (`cr/*`), which the
 workflow allows. The workflow did not block the `openapi.yaml` change itself.
 
-## 6. Validation (this branch)
-See the PR description for the final run: `npm run lint`, `npm run typecheck`, `npm test` with coverage, `npm run build`
-and `npm run test:e2e` (twice).
+## 6. Validation (this branch, 2026-11-27)
+| Command | Result |
+|---|---|
+| `npm run lint` | Pass (ESLint 0 warnings, Prettier, i18n parity, Redocly valid) |
+| `npm run typecheck` | Pass |
+| `npm test` (with coverage) | 74 files, **805 / 805 tests passed** (799 before this phase + 6 new); coverage statements 93.76 %, branches 81.93 %, functions 95.41 %, lines 96.40 % (thresholds 80 / 75 / 80 / 80, modules 85) |
+| `npm run build` | Pass |
+| `npm run test:e2e` run 1 | 102 passed (4.5 min) |
+| `npm run test:e2e` run 2 | 102 passed (4.0 min) |
