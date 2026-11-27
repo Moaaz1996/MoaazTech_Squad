@@ -948,7 +948,7 @@ describe('US-011 / US-012 threads, search and Trash (API-034..039, API-106)', ()
 });
 
 describe('RULE-070 context and summaries', () => {
-  it('RULE-070 replies get at most the last 20 messages; older ones are summarised by the light model', async () => {
+  it('US-023 TC-075 RULE-070 replies get at most the last 20 messages; older ones are summarised by the light model', async () => {
     const conn = await addConnection();
     await app.db.query(
       `update public.owner_settings set light_model_connection_id = $1, light_model_id = 'fast-model-1'`,

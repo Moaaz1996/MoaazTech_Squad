@@ -31,7 +31,10 @@ export class MemoryObjectStore implements ObjectStore {
     return this.objects.get(key) ?? null;
   }
 
-  async put(key: string, body: Uint8Array | string): Promise<void> {
+  readonly contentTypes = new Map<string, string>();
+
+  async put(key: string, body: Uint8Array | string, contentType?: string): Promise<void> {
+    if (contentType) this.contentTypes.set(key, contentType);
     this.objects.set(key, typeof body === 'string' ? new TextEncoder().encode(body) : body);
   }
 
