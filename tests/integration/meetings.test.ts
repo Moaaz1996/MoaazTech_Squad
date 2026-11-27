@@ -203,7 +203,9 @@ describe('US-035 consent and recording (API-083..086)', () => {
 
   it('US-036 TC-119/US-037 TC-121 chunks are transcribed; stop → transcript, summary and a MoM draft', async () => {
     const id = await startRecording('en');
-    expect((await recordChunk(id, 0, wavBytes(4))).status).toBe(202);
+    const completed = await recordChunk(id, 0, wavBytes(4));
+    expect(completed.status).toBe(202);
+    expect(contractErrors('MeetingChunk', await completed.json())).toEqual([]);
     expect((await recordChunk(id, 1, wavBytes(4))).status).toBe(202);
     await app.settle();
     expect(transcriptions.map((t) => t.language)).toEqual(['en', 'en']);
