@@ -189,16 +189,27 @@ export async function transitionMeeting(
   from: MeetingStatus[],
   to: MeetingStatus,
   now: Date,
-  options: { requireChunksDone?: boolean } = {},
+  options: { requireChunksDone?: boolean; staleSummarisingSeconds?: number } = {},
 ): Promise<boolean> {
   const rows = await db.query<{ id: string }>(
     `update public.meeting m set status = $4, updated_at = $5
-     where m.account_id = $1 and m.id = $2 and m.status = any($3::text[])
+     where m.account_id = $1 and m.id = $2
+       and (m.status = any($3::text[])
+            or ($7::double precision is not null and m.status = 'summarising'
+                and m.updated_at < now() - make_interval(secs => $7::double precision)))
        and (not $6::boolean or not exists (
          select 1 from public.meeting_chunk c
          where c.meeting_id = m.id and c.account_id = m.account_id and c.status in ('uploaded', 'transcribing')))
      returning m.id`,
-    [accountId, id, from, to, now, options.requireChunksDone ?? false],
+    [
+      accountId,
+      id,
+      from,
+      to,
+      now,
+      options.requireChunksDone ?? false,
+      options.staleSummarisingSeconds ?? null,
+    ],
   );
   return rows.length > 0;
 }

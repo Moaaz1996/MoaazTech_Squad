@@ -626,6 +626,29 @@ describe('US-036 failure paths: busy services, long meetings, unreadable files',
     expect(titles).toContain('Meeting summary could not be written');
   });
 
+  it('DEF-002 a run that died while summarising is taken over once its lock has expired', async () => {
+    const id = await startRecording('en');
+    await recordChunk(id, 0, wavBytes(3));
+    await app.settle();
+    // As if a finalize run had been stopped mid-way: 'summarising' with no live run.
+    // `updated_at` is set by a trigger from the database clock, so the trigger is paused to back-date it.
+    const freeze = async (minutesAgo: number) => {
+      await app.db.query(`alter table public.meeting disable trigger user`);
+      await app.db.query(
+        `update public.meeting set status = 'summarising', ended_at = now(),
+           updated_at = now() - make_interval(mins => $2) where id = $1`,
+        [id, minutesAgo],
+      );
+      await app.db.query(`alter table public.meeting enable trigger user`);
+    };
+    await freeze(1);
+    await app.container.meetings.finalize(app.owner.accountId, id, false);
+    expect((await get(id)).status).toBe('summarising'); // a run may still be working on it
+    await freeze(7);
+    await app.container.meetings.finalize(app.owner.accountId, id, false);
+    expect(await get(id)).toMatchObject({ status: 'ready', failureCode: null });
+  });
+
   it('US-036 a long meeting is summarised in parts first (each call within its input limit)', async () => {
     const id = await startRecording('en');
     for (let seq = 0; seq < 3; seq++) {

@@ -93,6 +93,8 @@ export const CHUNK_UPLOAD_TTL_SECONDS = 600;
 export const MAX_PIECE_BYTES = 20 * 1024 * 1024;
 /** Chunk transcription: 1 attempt + 3 retries (sequence diagram), then the chunk is failed. */
 export const TRANSCRIBE_MAX_ATTEMPTS = 4;
+/** A meeting `summarising` for longer than a job lock (6 minutes) has no live run (DEF-002). */
+export const SUMMARISING_STALE_MS = 6 * 60_000;
 /** Transcript sent to a model in one call; longer meetings are summarised part by part first. */
 const MODEL_INPUT_CHARS = 40_000;
 const DURATION_TOLERANCE_SECONDS = 1;
@@ -631,6 +633,9 @@ export class MeetingService {
     if (
       !(await repo.transitionMeeting(db, accountId, meetingId, ['transcribing'], 'summarising', now, {
         requireChunksDone: true,
+        // DEF-002: a run that died while summarising (function stopped) left no one to move it on; once its
+        // job lock has expired, the re-claimed job takes it over (`updated_at` is the database clock).
+        staleSummarisingSeconds: SUMMARISING_STALE_MS / 1000,
       }))
     ) {
       return; // chunks still running (their job starts this again) or already done
