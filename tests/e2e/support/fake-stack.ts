@@ -205,9 +205,11 @@ async function main() {
       if (url.pathname === '/health') return send(res, 200, { ok: true });
       // Slice 9: objects stored for an account (delete everything removes them all).
       if (url.pathname === '/__test/storage') {
-        const account = url.searchParams.get('account') ?? '';
+        // Without an account: every stored object (one owner in the e2e stack).
+        const account = url.searchParams.get('account');
+        const keys = [...objects.keys()];
         return send(res, 200, {
-          count: [...objects.keys()].filter((k) => k.includes(`/${account}/`)).length,
+          count: account ? keys.filter((k) => k.includes(`/${account}/`)).length : keys.length,
         });
       }
       if (url.pathname === '/__test/totp') {
