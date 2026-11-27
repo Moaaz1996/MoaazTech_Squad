@@ -23,7 +23,8 @@ added or removed.
 
 **Phase 06 (code review, 2026-11-27)** filled the DEF column with DEF-001..DEF-016 from
 [06-code-review/code-review-report.md](06-code-review/code-review-report.md), named TC-192..TC-199 in automated tests (§7) and
-extended API-024 and the Meeting schema (API-087/088) per CR-005 §6.1 points 1 and 2.
+extended API-024 and the Meeting schema (API-087/088) per CR-005 §6.1 points 1 and 2. DEF-006 (OpenRouter reported cost
+in USD budgets, FR-056) was fixed in phase 06 by owner decision (DEV-97).
 
 Owner decision 2026-11-21: v1 channels are the web app and Telegram (plus in-app and email notifications). WhatsApp and
 Microsoft Teams items are marked **(v2)**; their tests are deferred and not part of v1 coverage.

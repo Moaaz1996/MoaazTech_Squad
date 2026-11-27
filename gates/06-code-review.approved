@@ -4,10 +4,10 @@ status: approved-on-merge
 revision: 1
 deliverables:
   - docs/06-code-review/code-review-report.md
-  - fix commits for DEF-001..DEF-005, DEF-013, DEF-014 (src/, tests/)
+  - fix commits for DEF-001..DEF-006, DEF-013, DEF-014 (src/, tests/)
   - docs/04-design/openapi.yaml, api-documentation.md, data-model.md (CR-005 §6.1 points 1 and 2)
   - docs/traceability-matrix.md (DEF column, TC-192..TC-199 test names)
   - docs/05-development/progress.md (TD-005 re-targeted, TD-049..TD-056)
 prepared_by: code-reviewer
 pull_request: https://github.com/Moaaz1996/MoaazTech_Squad/pull/21
-conditions: no Critical or High finding remains open (the one High, DEF-002, is fixed); Medium DEF-006 and DEF-007 are tech debt TD-049 and TD-050 with targets; gates/04-design.approved revision 3 → 4 for the CR-005 §6.1 openapi.yaml additions to follow in a cr/* PR
+conditions: no Critical or High finding remains open (the one High, DEF-002, is fixed); Medium DEF-006 fixed in this PR (owner decision 2026-11-27); Medium DEF-007 is tech debt TD-050 (phase 07 review, fixed by phase 08; owner accepted 2026-11-27); DEF-016 accepted risk (owner sign-off 2026-11-27); the gates/04-design.approved revision bump for the CR-005 §6.1 openapi.yaml additions is done in CR-006
