@@ -669,7 +669,7 @@ story; the last column lists what is checked by hand or measured in phase 08):
 | TD-002 | CSP allows `'unsafe-inline'` scripts/styles; no Supabase/R2/Sentry origins yet | Medium | Nonce-based CSP via `src/proxy.ts`; add origins as integrations land (slices 3–5). Slice 3 added no browser origin (the chat screen calls only its own API; Realtime is published server-side), so the nonce and the Realtime origin come with the browser subscription in slice 5. Slice 4 added the R2 EU endpoint (`https://*.r2.cloudflarestorage.com`) to `connect-src` for direct uploads. **Done in slice 5:** per-request nonce in `src/proxy.ts`, no `'unsafe-inline'` scripts, Supabase https + wss origins; `style-src 'unsafe-inline'` remains (style attributes cannot carry a nonce; no script can run through it); no Sentry origin (not in the browser) |
 | TD-003 | System font stack; no self-hosted Arabic/Latin font | Low (visual) | **Done in slice 1**: IBM Plex Sans Arabic (SIL OFL 1.1, Arabic + Latin) self-hosted via `@fontsource/ibm-plex-sans-arabic` |
 | TD-004 | E2E tests run locally but not in `ci.yml` | Medium | **Done in slice 1, accepted by the owner (2026-11-22)**: `e2e` job in `ci.yml` installs Chromium and runs the suite against the local fake stack; full suite in phase 08 |
-| TD-005 | Dev-only advisory GHSA-g3hv-75wg-m249 (minimatch, moderate) via typescript-eslint 8.72.1 | Low (dev tooling, lint globs only) | Upgrade to typescript-eslint ≥ 8.73.0 once it is two weeks old (after 2026-11-30) |
+| TD-005 | Dev-only advisory GHSA-g3hv-75wg-m249 (minimatch, moderate) via typescript-eslint 8.72.1 | Low (dev tooling, lint globs only) | Upgrade to typescript-eslint ≥ 8.73.0 once it is two weeks old (after 2026-11-30). Phase 06 (2026-11-27): still 11 days old, re-targeted to phase 07 |
 | TD-006 | npm 10 crashes (`edgesOut`) building a fresh tree for the vitest 5 peer set; the lockfile was generated with npm 11.6.2 and `--before=2026-11-07`. `npm ci` (npm 10, as in CI) works | Low | Use `npm install --before=<date>` (npm 11) when changing dependencies; documented in README |
 | TD-007 | Problem `type` base URI is `https://msq.example/problems/` (contract example) | Low | Confirm the domain in phase 09 |
 | TD-008 | Owner time zone in next-intl is the seed default (Asia/Riyadh) until settings load per request | Low | **Done in slice 1**: `src/app/_server/i18n-request.ts` uses the signed-in owner's zone |
@@ -713,6 +713,14 @@ story; the last column lists what is checked by hand or measured in phase 08):
 | TD-046 | The export ZIP is built in the job's memory (all JSON plus files) | Low (one owner; documents ≤ 25 MB, audio kept 30 days unless kept) | Measure with the owner's real data in phase 08; stream the ZIP by parts if it grows past a few hundred MB |
 | TD-047 | If storage keeps failing for all 10 attempts of the delete-everything job, the account becomes usable again with its rows gone but some files left in R2 (the owner gets the "task failed" alert; the receipt stays incomplete) | Low | Phase 08 staging check; phase 09 runbook: delete the account prefixes by hand |
 | TD-048 | TC-174 integration test writes the key and Telegram events through the activity writer; the real key and link flows log them in the slice 1 and slice 8 tests and the e2e log shows the real key event | Low | Phase 08 UAT: one pass through sign-in, key change and Telegram link on staging |
+| TD-049 | DEF-006 (phase 06): the cost OpenRouter reports for a call is not used; without a price table every call costs 0, so a USD budget never alerts (RULE-054) for an owner who has not entered prices | Medium | Phase 08: read OpenRouter's reported usage cost in the gateway, or warn on the Usage page when a USD budget is set and the used models have no price |
+| TD-050 | DEF-007 (phase 06): "Delete everything" while a job is running (a chat turn, a meeting summary, an export) can let that job write a row or a stored file after the purge | Medium | Phase 07 review and phase 08 staging check; if seen, make long jobs re-check `account.status` before each write and have the deletion job wait for running jobs |
+| TD-051 | DEF-008 (phase 06): if `meeting.split` dies (all attempts), the meeting stays `transcribing` (the generic dead-job alert is sent) | Low | Phase 08: fail the meeting with a reason when the split job dies |
+| TD-052 | DEF-009 (phase 06): the Telegram webhook reads the whole body before its 256 KB check (the platform's request limit bounds it) | Low | Phase 07: read with a size cap |
+| TD-053 | DEF-010 (phase 06): the browser repeats server limits (`MAX_MESSAGE_CHARS`, `MAX_AGENTS_WITHOUT_CONFIRMATION`, `MAX_FILES`, `MAX_FILE_BYTES` in `src/components`) | Low | Share one constants file the browser may import, when those screens are next changed |
+| TD-054 | DEF-011 (phase 06): the chat safety net (`sweepChatQueues`, `closeStaleTurns`) and the new stale-summary check use the database clock, the rest of the job runner the injected clock | Low | Acceptable in production (one clock); align if a test needs it |
+| TD-055 | DEF-012 (phase 06): the meeting page shows "failed" without the new `failureCode` reason, and the alert for a meeting where no chunk was transcribed still says "no speech" | Low | Phase 08 UI pass: show the reason on the meeting page |
+| TD-056 | DEF-015 (phase 06): accepting an instruction-change proposal marks it accepted, then appends the version; a failure reverts it to pending, but a process stopped between the two leaves it accepted without the new version | Low | Phase 08: do both in one transaction (the agents module takes the caller's transaction) |
 
 ### Technical debt at the end of phase 05 (every item closed or with a target)
 
@@ -720,7 +728,7 @@ story; the last column lists what is checked by hand or measured in phase 08):
 |---|---|---|
 | TD-001, 002, 003, 004, 008, 010, 011, 012, 013, 016, 017, 022, 025, 026, 031, 041 | Closed in slices 1–8 | — |
 | TD-019, TD-033, TD-036 | **Closed in slice 9** | — |
-| TD-005 | Deferred to **phase 06** | typescript-eslint ≥ 8.73.0 is two weeks old only after 2026-11-30 (dependency policy); dev-only advisory; before phase 08 as the owner decided |
+| TD-005 | Deferred to **phase 06**, then **re-targeted to phase 07** (phase 06 check on 2026-11-27) | typescript-eslint 8.73.0 was published 2026-11-16T17:07Z (`npm view typescript-eslint time`), so it is two weeks old only from 2026-11-30T17:07Z; on 2026-11-27 it was 11 days old. Upgrade in phase 07 (on or after 2026-12-01), still before phase 08 as the owner decided |
 | TD-006 | Deferred to **phase 09** | npm 10 / npm 11 tooling note; documented in README; revisit when CI moves to Node 24 / npm 11 |
 | TD-007 | Deferred to **phase 09** | Problem `type` URI needs the production domain |
 | TD-009 | Deferred to **phase 08** | Provider policy links checked by the owner in the app (OQ-1); phase 07 reviews the texts |
@@ -742,6 +750,9 @@ story; the last column lists what is checked by hand or measured in phase 08):
 | TD-042, TD-043, TD-044 | Deferred to **phase 08** | Telegram on a staging bot and real clients |
 | TD-045 | Deferred to **phase 08** (text review) and **phase 09** (bot description) | Owner review (OQ-12) |
 | TD-046, TD-047, TD-048 | Deferred to **phase 08** | See the rows above |
+| TD-049, TD-050, TD-051, TD-055, TD-056 | Logged in **phase 06** (code review), target **phase 08** (TD-050 also reviewed in phase 07) | See the rows above and `docs/06-code-review/code-review-report.md` |
+| TD-052 | Logged in **phase 06**, target **phase 07** | Security review reads the webhook |
+| TD-053, TD-054 | Logged in **phase 06**, no phase target | Low; fixed when the code is next changed |
 
 > **Owner decision (2026-11-21):** technical debt TD-001 to TD-008 is accepted for now. Each item must be fixed in the slice named in its plan, or before phase 08 at the latest.
 

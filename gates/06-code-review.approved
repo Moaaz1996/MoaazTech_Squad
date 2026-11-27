@@ -1,0 +1,13 @@
+# Gate file — this only counts as an approval once the PR is merged into main by the product owner.
+phase: 06-code-review
+status: approved-on-merge
+revision: 1
+deliverables:
+  - docs/06-code-review/code-review-report.md
+  - fix commits for DEF-001..DEF-005, DEF-013, DEF-014 (src/, tests/)
+  - docs/04-design/openapi.yaml, api-documentation.md, data-model.md (CR-005 §6.1 points 1 and 2)
+  - docs/traceability-matrix.md (DEF column, TC-192..TC-199 test names)
+  - docs/05-development/progress.md (TD-005 re-targeted, TD-049..TD-056)
+prepared_by: code-reviewer
+pull_request: (see PR "Phase 06 — Code review")
+conditions: no Critical or High finding remains open (the one High, DEF-002, is fixed); Medium DEF-006 and DEF-007 are tech debt TD-049 and TD-050 with targets; gates/04-design.approved revision 3 → 4 for the CR-005 §6.1 openapi.yaml additions to follow in a cr/* PR

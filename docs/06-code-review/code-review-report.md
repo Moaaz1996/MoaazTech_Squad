@@ -1,0 +1,102 @@
+# Code Review Report — MoaazTech Squad
+
+| Reviewed commit | Date | Reviewer | Scope |
+|---|---|---|---|
+| `73e2e8034fc3841205b53ce3a1ad31cd3a79fb30` (main after CR-005) | 2026-11-27 | code-reviewer | whole codebase (`src/`, `tests/`, `supabase/migrations/`, CI) plus the CR-005 §6.1 fixes made in this PR |
+
+> **Plain language:** the code is in good shape. The review found **1 High** problem: a meeting could get stuck on
+> "summarising" for ever if something other than the AI service failed (for example a short storage outage, or the
+> server stopping the job at its time limit). That is **fixed** in this PR, with tests. Three Medium problems were fixed
+> too (a wrong failure reason for meetings, and the usage page's per-day figures). The other findings are small and are
+> logged as technical debt with a target phase. The five fixes you approved in CR-005 §6.1 are all done (one,
+> the typescript-eslint upgrade TD-005, has to wait until the package is two weeks old, so it moves to phase 07).
+
+## 1. Summary
+| Severity | Found | Fixed | Accepted risk | Open (tech debt with target) |
+|---|---|---|---|---|
+| Critical | 0 | 0 | 0 | 0 |
+| High | 1 | 1 | 0 | 0 |
+| Medium | 4 | 2 | 0 | 2 (TD-049, TD-050) |
+| Low | 11 | 4 | 1 | 6 (TD-051..TD-056) |
+
+Verdict: **Ready** (no Critical or High finding remains open).
+
+How the review was done: the `code-review` skill at level `high` on the phase branch, plus a manual pass through the
+checklist below. Scripts compared every `openapi.yaml` operation with its route file (existence, success status codes,
+`x-rate-limit` against `RATE_LIMITS`), every 2xx response schema with the integration tests that validate responses
+(`contractErrors`), and the numeric business rules with the constants and checks in code.
+
+## 2. Conformance
+| Check | Result | Notes |
+|---|---|---|
+| Every RULE enforced in code | Pass | Sampled every rule with a numeric limit, in code (not only tests): RULE-003 (4 agents, `MAX_AGENTS_WITHOUT_CONFIRMATION`, confirm token), RULE-004 (one review round), RULE-008 (80-char title), RULE-009 (20,000 chars), RULE-011 (25 MB checked on the real bytes, 10 files server-side `TOO_MANY_FILES`), RULE-015 (5 lookups, 20 s), RULE-018 (30–730 days), RULE-024 (7 days, job + read guard), RULE-026 (20 active tasks: count check plus a deferred trigger for races; days 29–31 refused), RULE-028 (1 + 3 attempts, 10 minutes apart; >24 h late = missed), RULE-030/031 (future time, notices 15 min/1 h/1 day, snooze 10 min/1 h/tomorrow 09:00, one re-send after 1 h), RULE-034/071 (3 h, 300 MB, re-checked on split), RULE-036 (30 days), RULE-042 (link code 10 min, single use, atomic), RULE-044 (retries at 1, 4, 9 min = within 15 min), RULE-052, RULE-054 (80 %/100 % once per month, integer comparison), RULE-062 (re-auth + phrase, one transaction), RULE-064 (30 days), RULE-065 (60 min idle), RULE-066 (5 in 15 min → 15 min lock), RULE-072 (365 / 90 days). Gap: RULE-054 in USD needs a price table; OpenRouter's reported cost is not used (DEF-006, TD-049) |
+| Every EC handled | Pass | EC-040 (idle finish), EC-041, EC-045 (first decision wins, `status = 'pending'` guard in one UPDATE), EC-049 (hard stop), EC-061 (named limit) checked in code; DST handling in `lib/time/local.ts` (gap moves forward, overlap uses the first occurrence) |
+| API matches openapi.yaml | Pass | 108 operations: every route exists in the contract and vice versa; success codes match; rate limits match `x-rate-limit`; problem codes are checked by the contract test. All 2xx response schemas are now validated by at least one integration test (Session and MeetingChunk added, DEF-014). openapi.yaml extended in this PR per CR-005 §6.1 (see §5) |
+| Follows ADRs / structure | Pass | Module boundaries enforced by `eslint-plugin-boundaries`; only `modules/ai`, `src/channels` and `lib/crypto` import `@/lib/crypto/secrets` (lint rule, TD-012). Job runner per ADR-007 (SKIP LOCKED claim, lock tokens, dead letter); chat turns serialised by a thread row lock (`FOR UPDATE`) and claimed one at a time; logging carries ids and codes only (no content), with a redaction list |
+| Every US has tests | Pass | Matrix §2: every v1 US has ≥ 1 TC; TC-192..TC-199 now each have an automated test carrying the ID (CR-005 §6.1 point 4) |
+| Coverage ≥ target | Pass | Thresholds 80 % lines / statements / functions, 75 % branches, 85 % for `src/modules/**` — see §6 for the measured numbers |
+| Lint / type-check clean | Pass | `npm run lint` (ESLint 0 warnings, Prettier, i18n key parity, Redocly), `npm run typecheck` |
+| Tests skipped | None | No `.skip`, `.only`, `.todo`, `test.fixme` in `tests/` or `src/` |
+| Accessibility & i18n | Pass | axe checks (`expectNoSeriousA11yViolations`) on every e2e screen, Arabic RTL screens (`06-agents-ar`, `03-settings`), `lint:i18n` key parity, Western digits (RULE-057) |
+
+## 3. Findings
+| ID | Severity | Category | Location | Description | Evidence | Fix | Status |
+|---|---|---|---|---|---|---|---|
+| DEF-001 | Medium | Correctness | `src/modules/meetings/service.ts` (`summarise`, no-words branch) | When no chunk was transcribed at all (e.g. the speech service stayed busy or the key was rejected), the meeting was failed as `SPEECH_NOT_RECOGNISED`, which the new `failureCode` would show as "no speech found" | Chunk `error_code = 'AI_BUSY'` → meeting `failure_code = 'SPEECH_NOT_RECOGNISED'` | Use the failed chunks' own code when none was transcribed; keep `SPEECH_NOT_RECOGNISED` for transcribed chunks without words | Fixed in 6a2920a (test "US-035 busy speech service …") |
+| DEF-002 | High | Correctness / concurrency | `src/modules/meetings/service.ts` `finalize`, `src/modules/meetings/repo.ts` `transitionMeeting` | `finalize` moves the meeting to `summarising` first. Any error other than an AI `RetryLater` (object storage, database, a parse bug), or the function being stopped at its time limit, left it `summarising`; every retry then found it not `transcribing` and returned as "succeeded". The meeting never became ready or failed, no alert was sent | Code path: only the `RetryLater` branch reset the status; the transition accepts only `transcribing` | Any error while `summarising` puts the meeting back to `transcribing` for the retry; the last attempt fails it with `INTERNAL_ERROR` and the "summary could not be written" alert. A meeting untouched in `summarising` for longer than a job lock (6 min) is taken over by the re-claimed job | Fixed in 6a2920a and cc68630 (tests "DEF-002 …" ×2) |
+| DEF-003 | Medium | Performance / correctness | `src/modules/usage/repo.ts` `usageTimes`, `src/modules/usage/dashboard.ts` | The per-day breakdown loaded every `ai_usage` row of the month into memory on each call (now also on API-024). A row metered before a time-zone change could be listed under a date outside the requested month | Unbounded `select … order by created_at`; local date computed with the current zone | Group by local date in SQL (≤ 31 rows); a date outside the month counts on the month's nearest day | Fixed in a5d9c63 (test "DEF-003 …") |
+| DEF-004 | Low | Correctness | `src/modules/meetings/service.ts` | A provider/gateway code longer than 64 characters would break `meeting.failure_code`'s check constraint on the failure path | `char_length(failure_code) <= 64` | Cut codes to 64 characters (`failureCodeOf`) | Fixed in 6a2920a |
+| DEF-005 | Low | Tests / traceability | `tests/integration/telegram.test.ts`, `usage.test.ts`, `reports.test.ts`, `agents.test.ts`, `knowledge.test.ts`, `src/lib/tracking-request.test.ts` | TC-192..TC-199 had no test carrying their IDs; TC-194 (expert tracking on Telegram with expert access off) and the token-budget half of TC-195 had no dedicated test; TC-193's five-named-agents case was not exercised | `grep TC-19[2-9]` found nothing | Added "US-043 TC-193 …", "US-043 TC-194 …", "TC-195 RULE-054 a token budget does not count speech …"; renamed the existing tests to carry their IDs (no assertion removed) | Fixed in f38a207 |
+| DEF-006 | Medium | Requirements (RULE-054) | `src/modules/ai/gateway.ts` `meter` | The cost OpenRouter reports is not used (API-025 says defaults come "from the owner or a provider that reports cost"). Without a price table every call costs 0, so a USD budget never alerts | `cost = price ? … : 0` | Read OpenRouter's reported cost, or warn on the Usage page when a USD budget has unpriced models | Tech debt TD-049 (phase 08) |
+| DEF-007 | Medium | Concurrency | `src/modules/privacy/data-rights.ts` `deleteEverything` / `finishDeletion` | Jobs already running when "Delete everything" commits (a chat turn, a meeting summary, an export) are not stopped; they can write a row or a stored file after the purge and the storage sweep | New claims are blocked by `account.status = 'deleting'`, running ones are not | Long jobs re-check the account status before writing; the deletion job waits for running jobs | Tech debt TD-050 (phase 07 review, phase 08 staging) |
+| DEF-008 | Low | Correctness | `src/modules/meetings/service.ts` `split` | If `meeting.split` dies after all attempts, the meeting stays `transcribing` (the generic dead-job alert is sent) | No failure transition on the dead path | Fail the meeting with a reason when the split job dies | Tech debt TD-051 (phase 08) |
+| DEF-009 | Low | Robustness | `src/app/api/v1/channels/telegram/webhook/route.ts` | The whole body is read before the 256 KB check (bounded by the platform's request limit) | `await request.text()` then `length <= MAX_BYTES` | Read with a size cap | Tech debt TD-052 (phase 07) |
+| DEF-010 | Low | Maintainability | `src/components/chat-types.ts:78-79`, `src/components/file-upload.ts:12-13` | Browser copies of server limits (20,000 chars, 4 agents, 10 files, 25 MB) can drift from `modules/chat/schemas.ts` / `modules/documents` | Duplicated constants | One shared constants file the browser may import | Tech debt TD-053 |
+| DEF-011 | Low | Maintainability | `src/jobs/repo.ts` `sweepChatQueues`, `src/modules/chat/repo.ts` `closeStaleTurns` | Stale checks use the database clock while the rest of the runner uses the injected clock | `now()` in SQL vs `clock.now()` | Align when a test needs it (one clock in production) | Tech debt TD-054 |
+| DEF-012 | Low | UX | `src/components/meeting-screens.tsx` | The meeting page shows "failed" without the new reason; the alert for "no chunk transcribed" still says "no speech" | `t('failed')` only | Show `failureCode` on the meeting page | Tech debt TD-055 (phase 08) |
+| DEF-013 | Low | Tests (flaky) | `tests/e2e/03-settings.spec.ts` | "Asia/Dubai shows one hour later" compared two clock readings as text, so it failed when they fell in different minutes | `toHaveText(before)` after the restore | Compare wall-clock minutes: Dubai 60–63 min after the first Riyadh reading, restored Riyadh 0–3 min | Fixed in 0d45b2d (CR-005 §6.1 point 5) |
+| DEF-014 | Low | Tests (contract) | `tests/integration/auth.test.ts`, `meetings.test.ts` | The `Session` (API-003) and `MeetingChunk` (API-085) responses were the only 2xx schemas no test validated against openapi.yaml | Script over all 2xx `$ref`s vs `contractErrors` calls | Validate both (they conform) | Fixed in 1227663 |
+| DEF-015 | Low | Transactions | `src/modules/kb/service.ts` `decide` (instruction change) | Accepting an instruction change marks the proposal accepted, then appends the version; a failure reverts it, but a process stopped in between leaves it accepted without the version | Two statements, compensating update | One transaction across both modules | Tech debt TD-056 (phase 08) |
+| DEF-016 | Low | Tests | `tests/e2e/11-coordinator.spec.ts:171,224`, `12-voice-mobile.spec.ts:18` | `waitForTimeout` is used, but only to let the fake microphone record some audio (not to wait for the app) | Fixed sleeps of 1–2 s before "stop" | None needed | Accepted risk (intentional recording time) |
+
+Other things checked and found correct: the job runner claim (`FOR UPDATE SKIP LOCKED`, fresh lock token per claim,
+expired locks re-claimed, out-of-attempts → dead and alerted); turn hand-over (`resumeTurnId`, replies already written are
+reused, the thread lock serialises claims); first-decision-wins (`update … where status = 'pending' and expires_at > now`
+with no read-then-write gap); "Delete everything" (purge, re-seed, receipt and job in one transaction, re-authentication
+required, storage swept by a retried job); money and tokens (integer micro-USD, `Math.round` once per call, integer
+threshold comparison); pagination and limits on every list endpoint; secrets only in `ai` / `channels`; webhooks and
+internal calls verified in constant time with a timestamp window.
+
+## 4. Tech debt logged
+| TD | From | Target |
+|---|---|---|
+| TD-049 | DEF-006 OpenRouter reported cost | Phase 08 |
+| TD-050 | DEF-007 jobs running during "Delete everything" | Phase 07 review, phase 08 staging check |
+| TD-051 | DEF-008 dead split job | Phase 08 |
+| TD-052 | DEF-009 webhook body size | Phase 07 |
+| TD-053 | DEF-010 duplicated limits | When the screens next change |
+| TD-054 | DEF-011 two clocks | When a test needs it |
+| TD-055 | DEF-012 failure reason on the meeting page | Phase 08 |
+| TD-056 | DEF-015 instruction-change acceptance atomicity | Phase 08 |
+| TD-005 | Phase 06 item (typescript-eslint ≥ 8.73.0) | **Re-targeted to phase 07**: 8.73.0 was published 2026-11-16T17:07Z and is two weeks old only from 2026-11-30T17:07Z; checked on 2026-11-27 (`date -u`, `npm view typescript-eslint time`) |
+
+TD-005 was the only item targeted to phase 06. All TD rows are in `docs/05-development/progress.md` §5.
+
+## 5. Owner-approved fixes (CR-005 §6.1, 2026-11-27)
+| # | Fix | Status | Where |
+|---|---|---|---|
+| 1 | API-024 returns the per-model, per-day and audio figures the Usage page shows | Done (dccff70, a5d9c63) | `UsageSummary` gains `audioSeconds`, `perModel[]`, `perDay[]`; `openapi.yaml`, `api-documentation.md` §3.6; TC-155 and TD-033 integration tests validate the contract |
+| 2 | Meeting API returns the failure reason (DEV-58) | Done (e01bc6c, 6a2920a) | `Meeting.failureCode` (null unless `failed`); `openapi.yaml`, `api-documentation.md`, `data-model.md`; US-035/036/038 tests assert each reason |
+| 3 | TC-194 test; every TC-192..TC-199 carries its ID | Done (f38a207) | DEF-005; traceability matrix §7 |
+| 4 | Robust `03-settings` e2e time-zone test | Done (0d45b2d) | DEF-013 |
+| 5 | TD items targeted to phase 06 | Done | TD-005 re-targeted to phase 07 with the date reason (no other phase 06 items) |
+
+**Note for the owner (gate 04 revision):** points 1 and 2 extend the approved API contract (`docs/04-design/openapi.yaml`,
+version kept at 0.2.0, additive members only) as you approved in CR-005 §6.1. The gate-check workflow lets a
+`phase/06-*` branch change only its own gate file, so `gates/04-design.approved` is **not** edited here. Its `revision:`
+should be bumped from 3 to 4 ("# CR-004, CR-005, phase 06 §6.1 fixes") in a follow-up change-request PR (`cr/*`), which the
+workflow allows. The workflow did not block the `openapi.yaml` change itself.
+
+## 6. Validation (this branch)
+See the PR description for the final run: `npm run lint`, `npm run typecheck`, `npm test` with coverage, `npm run build`
+and `npm run test:e2e` (twice).
