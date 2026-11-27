@@ -234,7 +234,7 @@ describe('US-006 price table (API-025) and speech in usage (TD-033, TD-019)', ()
     expect((await app.container.usageStats.prices(app.owner.accountId)).items).toHaveLength(1);
   });
 
-  it('TD-033 RULE-054 a voice message is metered in audio seconds, priced per minute and counts in a USD budget', async () => {
+  it('TC-195 TD-033 RULE-054 a voice message is metered in audio seconds, priced per minute and counts in a USD budget', async () => {
     await speechConnection();
     await put({
       items: [
@@ -285,6 +285,41 @@ describe('US-006 price table (API-025) and speech in usage (TD-033, TD-019)', ()
     });
   });
 
+  it('TC-195 RULE-054 a token budget does not count speech: no alert, no hard stop', async () => {
+    await speechConnection();
+    await put({
+      items: [
+        {
+          modelId: 'whisper-large-v3',
+          inputMicrosUsdPerMTok: 0,
+          outputMicrosUsdPerMTok: 0,
+          microsUsdPerAudioMinute: 1_200,
+        },
+      ],
+    });
+    // A 1-token budget would be reached by any token use; speech uses none.
+    await app.db.query(
+      `update public.owner_settings set budget_unit = 'tokens', budget_amount = 1, budget_hard_stop = true
+       where account_id = $1`,
+      [app.owner.accountId],
+    );
+    await app.container.speech.transcribeVoice(app.owner.accountId, {
+      audio: wavBytes(4),
+      mimeType: 'audio/wav',
+      languageHint: 'en',
+    });
+    const [row] = await app.db.query<{ audio_seconds: number; tokens_in: number; tokens_out: number }>(
+      `select audio_seconds, tokens_in, tokens_out from public.ai_usage`,
+    );
+    expect(row).toMatchObject({ audio_seconds: 5, tokens_in: 0, tokens_out: 0 });
+    expect(await app.db.query(`select threshold from public.budget_alert`)).toEqual([]);
+    expect(await app.container.usage.hardStopActive(app.owner.accountId)).toBe(false);
+    expect(await app.container.usageStats.dashboard(app.owner.accountId)).toMatchObject({
+      percentOfBudget: 0,
+      hardStopActive: false,
+    });
+  });
+
   it('TD-019 usage at 00:30 on 1 December in Riyadh (21:30 UTC on 30 November) counts in December', async () => {
     await speechConnection();
     setNow(app, '2026-11-30T21:30:00Z');
@@ -315,7 +350,7 @@ describe('US-006 price table (API-025) and speech in usage (TD-033, TD-019)', ()
 });
 
 describe('DEV-59 (b) task assignee (API-074, API-075, agenda)', () => {
-  it('US-034 DEV-59 a task has an assignee, editable and shown on the list and the agenda', async () => {
+  it('US-034 TC-198 DEV-59 a task has an assignee, editable and shown on the list and the agenda', async () => {
     const now = app.clock.now();
     const created = await call(
       createTask,

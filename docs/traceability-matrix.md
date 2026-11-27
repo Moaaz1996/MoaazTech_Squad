@@ -441,21 +441,21 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 
 | Item | IDs | Proven by (phase 05 automated test) |
 |---|---|---|
-| Delete a custom agent: Trash or transfer (owner decision OQ-5) | RULE-067, RULE-017, US-009, FR-003, API-030, TC-192 | `tests/integration/agents.test.ts` "OQ-5 …" tests |
-| Many agents on Telegram → web app (OQ-13 a) | RULE-003, US-043, TC-193 | `tests/integration/telegram.test.ts` "RULE-003 more than 4 agents …" |
-| Expert tracking request on Telegram needs expert access (OQ-13 c) | RULE-043, US-043, TC-194 | No test named for it yet; phase 06/08 to add or confirm |
-| Speech in a USD budget only (OQ-14 c) | RULE-054, US-006, FR-056, TC-195 | `tests/integration/usage.test.ts` "TD-033 RULE-054 …" (USD part) |
-| Only out-of-date KB items: no report (OQ-11 a) | RULE-023, US-026, TC-196 | Covered by the report-content rules in `tests/integration/reports.test.ts`; a test named TC-196 is to be added in phase 08 |
-| On-demand report with nothing to report (OQ-11 b) | RULE-023, US-026, TC-197 | `tests/integration/reports.test.ts` "US-026 on demand with nothing to report …" |
-| Task owner (assignee) (DEV-59 b) | RULE-037, RULE-035, US-034, US-037, API-075, API-076, API-078, API-090, TC-198, TC-122 | `tests/integration/usage.test.ts` "US-034 DEV-59 …", `tests/integration/meetings.test.ts` "US-037 TC-122 …" |
-| Tracking from chat without a time → 08:00 (OQ-11 d) | RULE-032, US-028, TC-199 | `src/lib/tracking-request.test.ts` "US-028 … the time is proposed for checking" |
+| Delete a custom agent: Trash or transfer (owner decision OQ-5) | RULE-067, RULE-017, US-009, FR-003, API-030, TC-192 | `tests/integration/agents.test.ts` "TC-192 OQ-5 …" tests, `tests/integration/knowledge.test.ts` "US-022 TC-192 DEV-20 …" (phase 06 names) |
+| Many agents on Telegram → web app (OQ-13 a) | RULE-003, US-043, TC-193 | `tests/integration/telegram.test.ts` "US-043 TC-193 RULE-003 five named agents or @team …" (added in phase 06) and "RULE-003 more than 4 agents …" |
+| Expert tracking request on Telegram needs expert access (OQ-13 c) | RULE-043, US-043, TC-194 | `tests/integration/telegram.test.ts` "US-043 TC-194 RULE-043 expert tracking request with expert access off …" (added in phase 06) |
+| Speech in a USD budget only (OQ-14 c) | RULE-054, US-006, FR-056, TC-195 | `tests/integration/usage.test.ts` "TC-195 TD-033 RULE-054 …" (USD part) and "TC-195 RULE-054 a token budget does not count speech …" (token part, added in phase 06) |
+| Only out-of-date KB items: no report (OQ-11 a) | RULE-023, US-026, TC-196 | `tests/integration/reports.test.ts` "TC-083 TC-196 US-026 nothing at all to report (only an out-of-date KB item) …" (phase 06 name) |
+| On-demand report with nothing to report (OQ-11 b) | RULE-023, US-026, TC-197 | `tests/integration/reports.test.ts` "TC-197 US-026 on demand with nothing to report …" |
+| Task owner (assignee) (DEV-59 b) | RULE-037, RULE-035, US-034, US-037, API-075, API-076, API-078, API-090, TC-198, TC-122 | `tests/integration/usage.test.ts` "US-034 TC-198 DEV-59 …", `tests/integration/meetings.test.ts` "US-037 TC-122 …" |
+| Tracking from chat without a time → 08:00 (OQ-11 d) | RULE-032, US-028, TC-199 | `src/lib/tracking-request.test.ts` "US-028 TC-199 … the time is proposed for checking" |
 | One review round (OQ-6) | RULE-004, US-017, TC-051 | `tests/integration/chat.test.ts`, `tests/e2e/07-chat.spec.ts` "US-017 TC-051 …" |
 | Instruction correction appended (OQ-8) | RULE-048, US-048, TC-154 | `tests/integration/knowledge.test.ts` (US-048 instruction correction, TC-154) |
 | Delete everything leaves a fresh account (OQ-14 a) | RULE-062, US-056, TC-172 | `tests/integration/privacy-usage.test.ts` "US-056 TC-172 …" |
 | Days used: days with an owner message, weeks from Sunday (OQ-14 b) | FR-052, US-049, TC-155 | `tests/integration/usage.test.ts` "US-049 TC-155 …" |
 | Minimum password 8 characters (OQ-2) | RULE-065, FR-063 | `scripts/create-owner.ts` check (no automated test) |
 
-The new TC IDs are not yet in the automated test names; phase 08 adds them when it extends the suite (CLAUDE.md §3).
+Phase 06 (code review, CR-005 §6.1 point 4): every one of TC-192..TC-199 now has at least one automated test carrying its ID (names above).
 
 **CR-005 coverage re-check (2026-11-27):** every v1 FR has ≥ 1 US (66 / 66); every US has ≥ 1 FR (60 / 60); every v1 US has
 ≥ 1 TC (55 / 55); every v1 RULE has ≥ 1 v1 TC (70 / 70); every v1 EC has ≥ 1 v1 TC (60 / 60); no dangling IDs; 199 TCs

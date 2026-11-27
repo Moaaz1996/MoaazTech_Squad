@@ -16,7 +16,7 @@ describe('tracking requests from chat (FR-028, PQ-3, RULE-032)', () => {
     });
   });
 
-  it('US-028 "@Legal track SAMA news every Monday": weekly, the time is proposed for checking', () => {
+  it('US-028 TC-199 "@Legal track SAMA news every Monday": weekly, the time is proposed for checking', () => {
     expect(parseTrackingRequest('@Legal track SAMA news every Monday')).toMatchObject({
       topic: 'SAMA news',
       frequency: 'weekly',

@@ -330,7 +330,7 @@ describe('US-022 manage the Knowledge Base (API-051..055)', () => {
     expect((await call(listTrash, apiRequest('GET', '/trash?cursor=bad', { cookie }))).status).toBe(400);
   });
 
-  it('US-022 DEV-20 an item whose only agent was deleted comes back shared when restored (API-107)', async () => {
+  it('US-022 TC-192 DEV-20 an item whose only agent was deleted comes back shared when restored (API-107)', async () => {
     const [custom] = await app.db.query<{ id: string }>(
       `insert into public.agent (account_id, slug, name_en, name_ar, role_en, role_ar) values ($1, 'temp-kb', 'Temp', 'مؤقت', 'r', 'ر') returning id`,
       [app.owner.accountId],

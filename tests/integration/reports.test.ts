@@ -229,7 +229,7 @@ describe('daily report schedule and content (US-026)', () => {
     expect((await dailyNotifications())[0]!.body).toBe('No chat activity · 2 due tomorrow');
   });
 
-  it('TC-083 US-026 nothing at all to report: no report and no notification', async () => {
+  it('TC-083 TC-196 US-026 nothing at all to report (only an out-of-date KB item): no report and no notification', async () => {
     const { date } = nextDay(app);
     // A stale knowledge item alone does not make a report.
     await app.db.query(`select set_config('msq.kb_owner_action', 'on', false)`);
@@ -288,7 +288,7 @@ describe('daily report schedule and content (US-026)', () => {
     expect(scheduled!.reportDate).toBe(onDemand!.reportDate);
   });
 
-  it('US-026 on demand with nothing to report: a one-line report; switched off: no scheduled report', async () => {
+  it('TC-197 US-026 on demand with nothing to report: a one-line report; switched off: no scheduled report', async () => {
     const { date } = nextDay(app);
     setNow(app, localAt(date, '12:00'));
     await postJson(sendNow, '/daily-reports/send-now', cookie, undefined);

@@ -418,6 +418,39 @@ describe('Telegram channel (slice 8)', () => {
     expect(app.models.calls).toHaveLength(0);
   });
 
+  it('US-043 TC-193 RULE-003 five named agents or @team on Telegram → web app; 0 AI calls, nothing sent to agents', async () => {
+    await linkOwner();
+    await connectAi(app);
+    await ackOpenAi();
+    await app.db.query(`update public.owner_settings set telegram_expert_access = true`);
+    app.models.reset();
+    await say('@BA @PM @Legal @Finance @HR what do you all think of the launch plan?');
+    expect(texts()[0]).toContain('More than 4 agents would answer');
+    await say('@team review the launch plan');
+    expect(texts()[1]).toContain('More than 4 agents would answer');
+    expect(app.models.calls).toHaveLength(0);
+    const agentMessages = await app.db.query(`select id from public.message where author_type = 'agent'`);
+    expect(agentMessages).toHaveLength(0);
+  });
+
+  it('US-043 TC-194 RULE-043 expert tracking request with expert access off → web app; no task, 0 AI calls', async () => {
+    await linkOwner();
+    await connectAi(app);
+    await ackOpenAi();
+    const [settings] = await app.db.query<{ telegram_expert_access: boolean }>(
+      `select telegram_expert_access from public.owner_settings`,
+    );
+    expect(settings!.telegram_expert_access).toBe(false);
+    app.models.reset();
+    await say('@Legal track SAMA news every Monday');
+    expect(texts()).toHaveLength(1);
+    expect(texts()[0]).toContain('Expert questions are answered in the web app');
+    // No tracking card (no buttons), no task, no AI call.
+    expect(tg.last()!.buttons).toEqual([]);
+    expect(await app.db.query(`select id from public.scheduled_task`)).toHaveLength(0);
+    expect(app.models.calls).toHaveLength(0);
+  });
+
   it('without an AI connection the owner is pointed to AI settings', async () => {
     await linkOwner();
     await say('hello');
