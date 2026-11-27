@@ -83,7 +83,7 @@ Merging a slice does
 | 5 · notifications (`phase/05-development-notifications`) | US-039, 040 | Merged (PR #15) | 574 unit / contract / integration (+53), 6 Supabase-stack checks, 65 e2e (51 desktop + 14 phone) | 97.2 % lines overall; modules notifications 95.1 %, usage 100 %, chat 97.0 %; `src/jobs` 93.5 % | No gate file; see §3e |
 | 6 · coordinator (`phase/05-development-coordinator`) | US-018, 032, 033, 034, 035, 036, 037, 038 | Merged (PR #16) | 659 unit / contract / integration (+85), 77 e2e (62 desktop + 15 phone) | 97.0 % lines overall; modules coordinator 97.5 %, meetings 94.7 %, speech 100 %, ai 97.0 %; `src/lib/audio` 94.6 %, `src/lib/time` 100 % | No gate file; see §3f |
 | 7 · reports-scheduler (`phase/05-development-reports-scheduler`) | US-026, 027, 028, 029, 030, 031 | Merged (PR #17) | 708 unit / contract / integration (+49), 85 e2e (70 desktop + 15 phone) | 96.9 % lines overall; modules reports 95.9 %, scheduler 96.3 %, coordinator 97.5 %, kb 96.7 %, chat 97.0 %; `src/lib/time` 98.8 %, `src/jobs` 92.4 % | No gate file; see §3g |
-| 8 · telegram (`phase/05-development-telegram`) | US-041, 043, 045 | In review | @@TESTS@@ | @@COV@@ | No gate file; see §3h |
+| 8 · telegram (`phase/05-development-telegram`) | US-041, 043, 045 | In review | 768 unit / contract / integration (+60), 94 e2e (79 desktop + 15 phone) | 93.7 % statements / 96.4 % lines overall; modules channels 85.9 / 90.1, chat 94.4 / 97.1; `src/channels/telegram` 96.7 / 100 | No gate file; see §3h |
 | 9 · privacy-usage (**final, carries `gates/05-development.approved`**) | US-006, 049, 055, 056, 057 | Planned | | | |
 
 ## 2. Slice plan (all 55 v1 stories)
@@ -444,7 +444,15 @@ plays Telegram (`/__test/telegram/update` posts updates with the secret token; `
 
 ### Slice 8 test results (local, 2026-11-27)
 
-@@RESULTS@@
+| Check | Result |
+|---|---|
+| `npm run lint` | Pass (ESLint 0 warnings, Prettier, i18n 998 keys in ar/en, Redocly valid) |
+| `npm run typecheck` | Pass |
+| `npm test` | 768 tests in 72 files pass. Coverage: statements 93.7 %, branches 81.9 %, functions 95.4 %, lines 96.4 %. Modules (statements / lines): channels 85.9 / 90.1, chat 94.4 / 97.1, notifications 90.0 / 95.1, coordinator 94.1 / 97.7, kb 93.0 / 96.7, reports 93.9 / 95.9, scheduler 93.5 / 96.3 (threshold 85 %); `src/channels/telegram` 96.7 / 100, `src/jobs` 91.2 / 93.0 |
+| `npm run build` | Pass (run by the e2e web server) |
+| `npm run test:e2e` | 94 pass, two consecutive runs (79 desktop + 15 phone at 360 px): Telegram linked from Settings with a one-time code (both sides confirm), note and reminder from Telegram, "hello" answered by the Coordinator, "@Finance …" redirected while expert access is off, expert access switched on after the terms notice and Finance answering with its disclaimer, today's report on Telegram and "accept 1,3" stored in the KB, unlink with re-authentication followed by the generic reply, the public privacy page in English and Arabic (right-to-left); axe 0 serious/critical |
+| `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
+| Dependencies | None added (DEV-78) |
 
 ## 4. Deviations from design
 
