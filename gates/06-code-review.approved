@@ -9,5 +9,5 @@ deliverables:
   - docs/traceability-matrix.md (DEF column, TC-192..TC-199 test names)
   - docs/05-development/progress.md (TD-005 re-targeted, TD-049..TD-056)
 prepared_by: code-reviewer
-pull_request: (see PR "Phase 06 — Code review")
+pull_request: https://github.com/Moaaz1996/MoaazTech_Squad/pull/21
 conditions: no Critical or High finding remains open (the one High, DEF-002, is fixed); Medium DEF-006 and DEF-007 are tech debt TD-049 and TD-050 with targets; gates/04-design.approved revision 3 → 4 for the CR-005 §6.1 openapi.yaml additions to follow in a cr/* PR
