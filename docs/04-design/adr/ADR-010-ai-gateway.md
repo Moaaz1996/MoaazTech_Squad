@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
-| Amended | CR-005 (2026-11-27), see the amendment at the end |
+| Amended | CR-005 (2026-11-27), CR-006 (2026-11-27), see the amendments at the end |
 | Deciders | The owner, solution-architect |
 | Related | FR-004, FR-012, FR-021, FR-053..FR-056, FR-066, NFR-005, NFR-006, NFR-012, NFR-016, RULE-049..RULE-054, RULE-061, RULE-069, RULE-070 |
 
@@ -88,3 +88,16 @@ Status stays **Accepted**. Phase 05 built this decision with the changes below (
 - **Image capability** (DEV-33) is decided from provider and model id; unknown models count as unable (RULE-073).
 
 Approval: accepted by the owner with slices 2–9; OQ-6 and OQ-14 c are explicit owner decisions.
+
+## Amendment (CR-006, 2026-11-27): Cost of a call when the owner has no price for the model
+Phase 06 code review (DEF-006, DEV-97) found that without an owner price-table entry every call was metered at US$0, so a
+budget in US dollars could never alert. The owner decided on 2026-11-27 to fix it in phase 06 (PR #21).
+
+The cost stored in `ai_usage.cost_micros_usd` for each call is now chosen in this order:
+1. the owner's price for the model: a price set for that connection first, then a price set for every connection;
+2. otherwise, the cost the provider reports for the call (OpenRouter returns it as `usage.cost` in US dollars on the final
+   stream chunk), added up across the steps of a reply;
+3. otherwise, 0, as before.
+
+No stored fields changed. Budget alerts at 80 % and 100 % and the hard stop (RULE-054) now work with no price table for
+OpenRouter connections. Direct provider keys that report no cost still need a price-table entry for a dollar budget.

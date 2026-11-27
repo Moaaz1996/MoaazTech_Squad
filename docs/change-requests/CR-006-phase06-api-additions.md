@@ -24,6 +24,7 @@ Gate rule 7: an approved phase's documents change only through a CR that bumps t
 | Document | Section | Change |
 |---|---|---|
 | `gates/04-design.approved` | `revision` | 3 → 4 (`# CR-004, CR-005, CR-006`) |
+| `docs/04-design/adr/ADR-010-ai-gateway.md` | New amendment section | Cost of a call: owner price first, then the provider-reported cost, then 0 (DEF-006, DEV-97; owner decision 2026-11-27) |
 
 The document changes themselves are in PR #21. Both additions are additive; `openapi.yaml` stays at version 0.2.0.
 
@@ -36,6 +37,7 @@ The document changes themselves are in PR #21. Both additions are additive; `ope
 | Schedule / cost | None |
 
 ## 5. Affected IDs
+DEF-006, DEV-97, ADR-010, RULE-054.
 API-024, the Meeting schema (returned by the meeting endpoints API-083..API-088), DEV-58, DEV-90.
 
 ## 6. Decision (owner)
