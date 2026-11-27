@@ -1,7 +1,7 @@
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
-import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
+import { createOpenAICompatible, type MetadataExtractor } from '@ai-sdk/openai-compatible';
 import type { LanguageModel } from 'ai';
 
 import type { AiProvider } from '@/modules/privacy';
@@ -48,6 +48,37 @@ export function baseUrlFor(
   return `${upstreamOrigin}/${target.provider}${new URL(base).pathname}`;
 }
 
+/**
+ * Provider metadata key under which a provider-reported call cost is passed to the gateway (DEF-006):
+ * `providerMetadata[provider][REPORTED_COST_KEY]` = cost in USD (a number).
+ */
+export const REPORTED_COST_KEY = 'reportedCostUsd';
+
+function usageCost(body: unknown): number | null {
+  const cost = (body as { usage?: { cost?: unknown } } | null)?.usage?.cost;
+  return typeof cost === 'number' && Number.isFinite(cost) && cost >= 0 ? cost : null;
+}
+
+/**
+ * OpenRouter reports what each call cost in `usage.cost` (USD credits; the final stream chunk carries the
+ * usage). DEF-006: it is passed on so the gateway can meter it when the owner has no price for the model.
+ */
+const openRouterCost: MetadataExtractor = {
+  extractMetadata: async ({ parsedBody }) => {
+    const cost = usageCost(parsedBody);
+    return cost === null ? undefined : { openrouter: { [REPORTED_COST_KEY]: cost } };
+  },
+  createStreamExtractor: () => {
+    let cost: number | null = null;
+    return {
+      processChunk(chunk) {
+        cost = usageCost(chunk) ?? cost;
+      },
+      buildMetadata: () => (cost === null ? undefined : { openrouter: { [REPORTED_COST_KEY]: cost } }),
+    };
+  },
+};
+
 export const createLanguageModel: ModelFactory = (target, http) => {
   const baseURL = baseUrlFor(target, http.upstreamOrigin);
   const common = { apiKey: target.apiKey, baseURL, fetch: http.fetch };
@@ -59,8 +90,14 @@ export const createLanguageModel: ModelFactory = (target, http) => {
       return createOpenAI(common).chat(target.modelId);
     case 'google':
       return createGoogleGenerativeAI(common)(target.modelId);
-    case 'groq':
     case 'openrouter':
+      return createOpenAICompatible({
+        ...common,
+        name: target.provider,
+        includeUsage: true,
+        metadataExtractor: openRouterCost,
+      }).chatModel(target.modelId);
+    case 'groq':
     case 'openai_compatible':
       return createOpenAICompatible({ ...common, name: target.provider, includeUsage: true }).chatModel(
         target.modelId,
