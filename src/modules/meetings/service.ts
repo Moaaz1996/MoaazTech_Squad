@@ -104,6 +104,11 @@ export class RetryLater extends Error {
   }
 }
 
+/** `meeting.failure_code` holds at most 64 characters (DEF-004). */
+function failureCodeOf(code: string): string {
+  return code.slice(0, 64);
+}
+
 function iso(value: Date | null | undefined): string | null {
   return value ? new Date(value).toISOString() : null;
 }
@@ -621,7 +626,7 @@ export class MeetingService {
 
   /** Job `meeting.finalize`: transcript, summary and MoM draft once every chunk is done. */
   async finalize(accountId: string, meetingId: string, lastAttempt: boolean): Promise<void> {
-    const { db, clock, store, gateway } = this.deps;
+    const { db, clock } = this.deps;
     const now = clock.now();
     if (
       !(await repo.transitionMeeting(db, accountId, meetingId, ['transcribing'], 'summarising', now, {
@@ -631,6 +636,30 @@ export class MeetingService {
       return; // chunks still running (their job starts this again) or already done
     }
     const meeting = (await repo.findMeeting(db, accountId, meetingId)) as repo.MeetingRow;
+    try {
+      await this.summarise(meeting, now);
+    } catch (error) {
+      // DEF-002: whatever fails while the meeting is `summarising` puts it back, so the retry can claim it again;
+      // the last attempt fails it with a reason instead of leaving it `summarising` for ever. An outcome already
+      // stored (ready, or failed with no speech) is kept.
+      const next = lastAttempt ? 'failed' : 'transcribing';
+      if (!(await repo.transitionMeeting(db, accountId, meetingId, ['summarising'], next, now))) throw error;
+      if (!lastAttempt) throw error;
+      const code = error instanceof RetryLater ? error.code : 'INTERNAL_ERROR';
+      if (!(error instanceof RetryLater)) {
+        logger.error({ event: 'meetings.finalize_failed', meetingId, errorType: (error as Error)?.name });
+      }
+      // The transcript (when written) is kept; the owner can read it and write the MoM by hand.
+      await repo.updateMeeting(db, accountId, meetingId, { failureCode: failureCodeOf(code) }, now);
+      await this.notifyDone(meeting, 'meetingSummaryFailed');
+    }
+  }
+
+  /** The work of `finalize` once the meeting is `summarising`; a RetryLater means "try again later". */
+  private async summarise(meeting: repo.MeetingRow, now: Date): Promise<void> {
+    const { db, store, gateway } = this.deps;
+    const accountId = meeting.account_id;
+    const meetingId = meeting.id;
     const chunkRows = await repo.chunks(db, accountId, meetingId);
     const transcript = chunkRows
       .map((c) =>
@@ -659,11 +688,15 @@ export class MeetingService {
       now,
     );
     if (!words) {
+      // DEF-001: no chunk transcribed at all → the chunks' own reason (e.g. a rejected speech key), not "no speech".
+      const chunkFailure = chunkRows.some((c) => c.status === 'transcribed')
+        ? null
+        : (chunkRows.find((c) => c.status === 'failed' && c.error_code)?.error_code ?? null);
       await repo.updateMeeting(
         db,
         accountId,
         meetingId,
-        { status: 'failed', failureCode: 'SPEECH_NOT_RECOGNISED' },
+        { status: 'failed', failureCode: failureCodeOf(chunkFailure ?? 'SPEECH_NOT_RECOGNISED') },
         now,
       );
       await this.notifyDone(meeting, 'meetingNoSpeech');
@@ -679,57 +712,46 @@ export class MeetingService {
     const started = new Date(meeting.started_at ?? meeting.created_at);
     const p = localParts(started, zone);
     const date = `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
-    try {
-      const notes = await this.condense(accountId, transcript, language);
-      const summary = await this.ask(
+    const notes = await this.condense(accountId, transcript, language);
+    const summary = await this.ask(
+      accountId,
+      await gateway.lightModel(accountId),
+      'meeting_summary',
+      summaryPrompt(language),
+      notes,
+      600,
+    );
+    const momText = await this.ask(
+      accountId,
+      await this.deps.momModel(accountId),
+      'meeting_mom',
+      momPrompt(language, date),
+      notes,
+      2_500,
+    );
+    const mom = parseMom(
+      momText,
+      meeting.title || (language === 'ar' ? `اجتماع ${date}` : `Meeting ${date}`),
+    );
+    await db.transaction(async (tx) => {
+      await repo.upsertMom(tx, {
         accountId,
-        await gateway.lightModel(accountId),
-        'meeting_summary',
-        summaryPrompt(language),
-        notes,
-        600,
-      );
-      const momText = await this.ask(
-        accountId,
-        await this.deps.momModel(accountId),
-        'meeting_mom',
-        momPrompt(language, date),
-        notes,
-        2_500,
-      );
-      const mom = parseMom(
-        momText,
-        meeting.title || (language === 'ar' ? `اجتماع ${date}` : `Meeting ${date}`),
-      );
-      await db.transaction(async (tx) => {
-        await repo.upsertMom(tx, {
-          accountId,
-          meetingId,
-          status: 'draft',
-          content: { ...mom, dateTime: started.toISOString() },
-          language,
-          savedAt: null,
-          now,
-        });
-        await repo.updateMeeting(
-          tx,
-          accountId,
-          meetingId,
-          { summary: summary.trim(), status: 'ready', title: meeting.title || mom.title, failureCode: null },
-          now,
-        );
+        meetingId,
+        status: 'draft',
+        content: { ...mom, dateTime: started.toISOString() },
+        language,
+        savedAt: null,
+        now,
       });
-      await this.notifyDone(meeting, 'meetingReady');
-    } catch (error) {
-      if (!(error instanceof RetryLater)) throw error;
-      if (!lastAttempt) {
-        await repo.updateMeeting(db, accountId, meetingId, { status: 'transcribing' }, now);
-        throw error;
-      }
-      // The transcript is kept; the owner can read it and write the MoM by hand.
-      await repo.updateMeeting(db, accountId, meetingId, { status: 'failed', failureCode: error.code }, now);
-      await this.notifyDone(meeting, 'meetingSummaryFailed');
-    }
+      await repo.updateMeeting(
+        tx,
+        accountId,
+        meetingId,
+        { summary: summary.trim(), status: 'ready', title: meeting.title || mom.title, failureCode: null },
+        now,
+      );
+    });
+    await this.notifyDone(meeting, 'meetingReady');
   }
 
   private async ownerLanguage(accountId: string): Promise<'ar' | 'en'> {

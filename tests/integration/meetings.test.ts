@@ -654,7 +654,40 @@ describe('US-036 failure paths: busy services, long meetings, unreadable files',
     );
     expect(chunk).toEqual({ status: 'failed', error_code: 'AI_BUSY' });
     await finishRecording(id);
-    expect((await get(id)).status).toBe('failed');
+    // DEF-001: no chunk was transcribed, so the reason is the chunks' own (busy), not "no speech found".
+    expect(await get(id)).toMatchObject({ status: 'failed', failureCode: 'AI_BUSY' });
+  });
+
+  it('DEF-002 a storage error while summarising puts the meeting back for the retry; the last attempt fails it', async () => {
+    const realPut = app.store.put.bind(app.store);
+    let failures = 1;
+    app.store.put = async (key, body, type) => {
+      if (key.startsWith('meeting-text/') && failures-- > 0) throw new Error('storage down');
+      return realPut(key, body, type);
+    };
+    try {
+      const id = await startRecording('en');
+      await recordChunk(id, 0, wavBytes(3));
+      await finishRecording(id);
+      expect((await get(id)).status).toBe('transcribing'); // not stuck in 'summarising'
+      await runRetries(1, 2 * MINUTE);
+      expect(await get(id)).toMatchObject({ status: 'ready', failureCode: null });
+
+      // Storage keeps failing: after the last attempt the meeting is failed with a reason and an alert.
+      failures = 100;
+      await app.db.query(`delete from public.notification`);
+      const other = await startRecording('en');
+      await recordChunk(other, 0, wavBytes(3));
+      await finishRecording(other);
+      await runRetries(4, 16 * MINUTE);
+      expect(await get(other)).toMatchObject({ status: 'failed', failureCode: 'INTERNAL_ERROR' });
+      const titles = (await app.db.query<{ title: string }>(`select title from public.notification`)).map(
+        (n) => n.title,
+      );
+      expect(titles).toContain('Meeting summary could not be written');
+    } finally {
+      app.store.put = realPut;
+    }
   });
 
   it('US-038 an upload that is not audio is refused with a reason; out of credit falls back to the backup', async () => {
