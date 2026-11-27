@@ -265,7 +265,7 @@ export function buildContainer(parts: ContainerParts): Container {
           })
         : null;
   // The Telegram adapter needs services created below (reports for the report text); it is resolved lazily.
-  let channelsRef: ChannelService | undefined;
+  const channelsRef: { current?: ChannelService } = {};
   const adapters: Partial<Record<ExternalChannel, ChannelAdapter>> = {
     ...(env.RESEND_API_KEY && env.EMAIL_FROM
       ? {
@@ -282,7 +282,8 @@ export function buildContainer(parts: ContainerParts): Container {
           telegram: {
             channel: 'telegram' as const,
             capabilities: { maxTextLength: 4_096, supportsButtons: true },
-            send: (message, to) => (channelsRef as ChannelService).notificationAdapter().send(message, to),
+            send: (message, to) =>
+              (channelsRef.current as ChannelService).notificationAdapter().send(message, to),
           } satisfies ChannelAdapter,
         }
       : {}),
@@ -333,7 +334,7 @@ export function buildContainer(parts: ContainerParts): Container {
     augmenter: retrieval,
     options: parts.engineOptions,
     // US-043: replies to a Telegram message go back to Telegram.
-    onTurnFinished: async ({ accountId, turnId }) => channelsRef?.afterTurn(accountId, turnId),
+    onTurnFinished: async ({ accountId, turnId }) => channelsRef.current?.afterTurn(accountId, turnId),
   });
   const store = parts.objectStore === undefined ? objectStoreFromEnv(env, parts.fetch) : parts.objectStore;
   const documents = new DocumentService({ db, clock, store, gateway, notices, jobs });
@@ -445,7 +446,7 @@ export function buildContainer(parts: ContainerParts): Container {
       { name: 'trash', run: (a) => trash.purgeExpired(a) }, // RULE-008 / RULE-064
       { name: 'decided_proposals', run: (a) => kb.purgeDecidedProposals(a) }, // RULE-072
       { name: 'notifications', run: (a) => notifications.purgeOld(a) }, // RULE-072
-      { name: 'telegram', run: (a) => (channelsRef as ChannelService).purgeOld(a) }, // queue, codes, update ids
+      { name: 'telegram', run: (a) => (channelsRef.current as ChannelService).purgeOld(a) }, // queue, codes, update ids
     ],
     hourlySteps: [{ name: 'proposal_expiry', run: (a) => kb.expireProposals(a) }], // RULE-024
   });
@@ -515,7 +516,7 @@ export function buildContainer(parts: ContainerParts): Container {
     scheduler,
     gateway,
   });
-  channelsRef = channels;
+  channelsRef.current = channels;
   recurring.push(
     { name: 'daily_report', run: () => reports.materialiseDue() },
     { name: 'scheduled_tasks', run: () => scheduler.materialiseDue() },

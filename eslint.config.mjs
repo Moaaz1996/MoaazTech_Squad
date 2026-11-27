@@ -164,7 +164,7 @@ export default tseslint.config(
   {
     // TD-012, data-model.md §7 / ADR-014: only the `ai` and `channels` modules may reveal secrets.
     files: ['src/**/*.{ts,tsx}'],
-    ignores: ['src/modules/ai/**', 'src/channels/**', 'src/lib/crypto/**'],
+    ignores: ['src/modules/ai/**', 'src/modules/channels/**', 'src/channels/**', 'src/lib/crypto/**'],
     rules: {
       'no-restricted-imports': [
         'error',

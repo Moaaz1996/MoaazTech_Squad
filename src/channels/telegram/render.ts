@@ -8,9 +8,9 @@
  */
 export const TELEGRAM_MAX_CHARS = 4_096;
 
-const RLM = '‏';
-const ARABIC = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]/u;
-const STRONG_LTR = /[A-Za-zÀ-ɏ]/u;
+const RLM = '\u200F';
+const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/u;
+const STRONG_LTR = /[A-Za-z\u00C0-\u024F]/u;
 
 export function escapeHtml(text: string): string {
   return text.replace(/[&<>]/g, (c) => (c === '&' ? '&amp;' : c === '<' ? '&lt;' : '&gt;'));

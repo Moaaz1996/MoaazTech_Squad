@@ -1,0 +1,642 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { DELETE as unlinkRoute } from '@/app/api/v1/channels/[linkId]/route';
+import { GET as listChannels } from '@/app/api/v1/channels/route';
+import { POST as linkCodes } from '@/app/api/v1/channels/telegram/link-codes/route';
+import { POST as webhook } from '@/app/api/v1/channels/telegram/webhook/route';
+import { GET as listNotes } from '@/app/api/v1/notes/route';
+import { POST as createReminder } from '@/app/api/v1/reminders/route';
+import { PUT as putPreferences } from '@/app/api/v1/settings/notification-preferences/route';
+import { GET as getMessages } from '@/app/api/v1/threads/[threadId]/messages/route';
+import { DISCLAIMERS } from '@/modules/agents';
+
+import { FakeTelegramTransport } from '../support/fake-telegram';
+import { contractErrors, contractErrorsForArray } from '../support/openapi';
+import { apiRequest, call, reauth, signInOwner, type TestApp, createTestApp } from './support/app';
+import {
+  agentId,
+  connectAi,
+  conversation,
+  json,
+  nextDay,
+  postJson,
+  resetSlice7,
+  setNow,
+  tickAt,
+} from './support/slice7';
+
+/**
+ * Slice 8 — Telegram (US-041, US-043, US-045; ADR-012, ADR-015) through the real routes, ChannelService,
+ * ChatService, Coordinator, reports, KB and job runner, with a fake Telegram transport (no network).
+ */
+const SECRET = 'tg-webhook-secret-test-only';
+const OWNER_TG = 555_001;
+const STRANGER_TG = 777_002;
+
+describe('Telegram channel (slice 8)', () => {
+  let app: TestApp;
+  let cookie: string;
+  const tg = new FakeTelegramTransport();
+  let updateId = 1;
+
+  beforeAll(async () => {
+    app = await createTestApp(
+      { TELEGRAM_WEBHOOK_SECRET: SECRET, TELEGRAM_BOT_USERNAME: 'MsqTestBot' },
+      { telegramTransport: tg },
+    );
+    cookie = await signInOwner(app);
+  });
+  afterAll(async () => app.close());
+
+  async function hook(update: Record<string, unknown>, secret: string | null = SECRET): Promise<Response> {
+    const res = await call(
+      webhook,
+      apiRequest('POST', '/channels/telegram/webhook', {
+        body: update,
+        csrf: false,
+        headers: secret === null ? {} : { 'x-telegram-bot-api-secret-token': secret },
+      }),
+    );
+    await app.settle();
+    return res;
+  }
+
+  function messageUpdate(text: string, from = OWNER_TG, id = ++updateId): Record<string, unknown> {
+    return {
+      update_id: id,
+      message: {
+        message_id: id,
+        from: { id: from, is_bot: false, first_name: 'Moaaz', username: 'moaaz', language_code: 'en' },
+        chat: { id: from, type: 'private' },
+        text,
+      },
+    };
+  }
+
+  const say = (text: string, from = OWNER_TG) => hook(messageUpdate(text, from));
+
+  const press = (data: string, from = OWNER_TG) =>
+    hook({
+      update_id: ++updateId,
+      callback_query: {
+        id: `cb${updateId}`,
+        from: { id: from, is_bot: false, first_name: 'Moaaz' },
+        message: { message_id: 900 + updateId, chat: { id: from, type: 'private' } },
+        data,
+      },
+    });
+
+  async function newCode(): Promise<{ code: string; deepLink: string; expiresAt: string }> {
+    const res = await call(linkCodes, apiRequest('POST', '/channels/telegram/link-codes', { cookie }));
+    expect(res.status).toBe(201);
+    return json(res);
+  }
+
+  async function linkOwner(): Promise<void> {
+    const { code } = await newCode();
+    await say(`/start ${code}`);
+    tg.reset();
+  }
+
+  async function links(): Promise<{ id: string; displayName: string | null; status: string }[]> {
+    return json(await call(listChannels, apiRequest('GET', '/channels', { cookie })));
+  }
+
+  async function ackOpenAi(): Promise<void> {
+    await app.db.query(
+      `insert into public.data_transfer_ack (account_id, provider, notice_version) values ($1, 'openai', 1)
+       on conflict do nothing`,
+      [app.owner.accountId],
+    );
+  }
+
+  const texts = () => tg.sent.map((m) => m.text);
+
+  beforeEach(async () => {
+    await resetSlice7(app);
+    for (const table of [
+      'ops.channel_inbound',
+      'ops.channel_action',
+      'public.link_code',
+      'public.unlinked_contact',
+      'public.note',
+    ]) {
+      await app.db.query(`delete from ${table}`);
+    }
+    await app.db.query(`update public.owner_settings set telegram_expert_access = false, ui_language = 'en'`);
+    tg.reset();
+    cookie = await signInOwner(app); // tests move the clock past the idle timeout
+  });
+
+  // --- API-100 security -------------------------------------------------------------------------------------
+
+  it('API-100 refuses a missing or wrong secret token (401) and acknowledges verified updates (200)', async () => {
+    expect((await hook(messageUpdate('hi'), null)).status).toBe(401);
+    expect((await hook(messageUpdate('hi'), 'wrong')).status).toBe(401);
+    expect((await hook({ not: 'an update' })).status).toBe(200);
+    expect((await hook(messageUpdate('hi', STRANGER_TG))).status).toBe(200);
+  });
+
+  // --- US-041 linking -----------------------------------------------------------------------------------------
+
+  it('US-041 TC-130 a code used at minute 9 links the chat; both sides confirm; the chat id is encrypted', async () => {
+    const created = await newCode();
+    expect(created.code).toMatch(/^[A-Z0-9]{8}$/);
+    expect(created.deepLink).toBe(`https://t.me/MsqTestBot?start=${created.code}`);
+    expect(new Date(created.expiresAt).getTime() - app.clock.now().getTime()).toBe(10 * 60_000);
+    expect(contractErrors('LinkCode', created)).toEqual([]);
+    const [stored] = await app.db.query<{ code_hash: string }>(`select code_hash from public.link_code`);
+    expect(stored!.code_hash).not.toContain(created.code); // RULE-042: stored as a hash
+
+    app.clock.minutes(9);
+    await say(`/start ${created.code}`);
+    expect(texts()).toEqual(['Linked to MoaazTech Squad. Send /help to see what I can do.']);
+    expect(tg.sent[0]!.chatId).toBe(String(OWNER_TG));
+    const list = await links();
+    expect(list).toEqual([
+      expect.objectContaining({ channel: 'telegram', displayName: '@moaaz', status: 'active' }),
+    ]);
+    expect(contractErrorsForArray('ChannelLink', list)).toEqual([]);
+    const [row] = await app.db.query<{ chat_secret_id: string | null }>(
+      `select chat_secret_id from public.channel_link`,
+    );
+    expect(row!.chat_secret_id).not.toBeNull();
+    const [activity] = await app.db.query<{ n: number }>(
+      `select count(*)::int as n from public.activity_log where event = 'channel_linked'`,
+    );
+    expect(activity!.n).toBeGreaterThanOrEqual(1);
+    // Telegram can now be chosen for notifications (CHANNEL_NOT_LINKED before).
+    const prefs = await call(
+      putPreferences,
+      apiRequest('PUT', '/settings/notification-preferences', {
+        cookie,
+        body: { items: [{ type: 'reminder', channel: 'telegram', enabled: true }] },
+      }),
+    );
+    expect(prefs.status).toBe(200);
+  });
+
+  it('US-041 TC-131 EC-057 an expired (10:01) or reused code is rejected and a new code is asked for', async () => {
+    const first = await newCode();
+    app.clock.advance(10 * 60_000 + 1_000);
+    await say(`/start ${first.code}`);
+    expect(texts()[0]).toContain('expired or was already used');
+    expect(await links()).toEqual([]);
+
+    const second = await newCode();
+    await say(`/start ${second.code}`);
+    expect(await links()).toHaveLength(1);
+    tg.reset();
+    await say(`/start ${second.code}`, STRANGER_TG); // used once already
+    expect(texts()[0]).toContain('expired or was already used');
+    expect(await links()).toHaveLength(1);
+  });
+
+  it('RULE-042 a new code invalidates the earlier unused one; wrong-code replies are limited per sender', async () => {
+    const a = await newCode();
+    await newCode();
+    await say(`/start ${a.code}`);
+    expect(await links()).toEqual([]);
+    tg.reset();
+    for (let i = 0; i < 5; i++) await say('/start ZZZZZZZZ', STRANGER_TG);
+    expect(tg.sent).toHaveLength(3);
+  });
+
+  it('US-041 TC-132 EC-009 an unlinked sender gets one generic reply per 24 hours and nothing is processed', async () => {
+    app.models.reset();
+    await say('hello', STRANGER_TG);
+    app.clock.minutes(30);
+    await say('note: steal data', STRANGER_TG);
+    expect(texts()).toEqual(['This is a private assistant.\nهذا مساعد خاص.']);
+    expect(app.models.calls).toHaveLength(0);
+    const [counts] = await app.db.query<{ notes: number; inbound: number; jobs: number }>(
+      `select (select count(*)::int from public.note) as notes,
+              (select count(*)::int from ops.channel_inbound) as inbound,
+              (select count(*)::int from ops.job where kind like 'telegram.%') as jobs`,
+    );
+    expect(counts).toEqual({ notes: 0, inbound: 0, jobs: 0 });
+    app.clock.advance(24 * 3600_000);
+    await say('hello again', STRANGER_TG);
+    expect(tg.sent).toHaveLength(2);
+  });
+
+  it('API-100 de-duplicates by update_id', async () => {
+    await linkOwner();
+    const update = messageUpdate('note: once only');
+    await hook(update);
+    await hook(update);
+    const notes = await json<{ items: unknown[] }>(
+      await call(listNotes, apiRequest('GET', '/notes', { cookie })),
+    );
+    expect(notes.items).toHaveLength(1);
+  });
+
+  it('US-041 TC-133 after unlinking (re-authenticated) nothing from that account is processed', async () => {
+    await linkOwner();
+    const [link] = await links();
+    expect(
+      (
+        await call(unlinkRoute, apiRequest('DELETE', `/channels/${link!.id}`, { cookie }), {
+          linkId: link!.id,
+        })
+      ).status,
+    ).toBe(403); // REAUTH_REQUIRED
+    const token = await reauth(app, cookie);
+    const res = await call(
+      unlinkRoute,
+      apiRequest('DELETE', `/channels/${link!.id}`, { cookie, headers: { 'x-reauth-token': token } }),
+      { linkId: link!.id },
+    );
+    expect(res.status).toBe(204);
+    expect(await links()).toEqual([]);
+    const [secret] = await app.db.query<{ chat_secret_id: string | null }>(
+      `select chat_secret_id from public.channel_link`,
+    );
+    expect(secret!.chat_secret_id).toBeNull();
+    await say('note: should not be stored');
+    expect(texts()).toEqual(['This is a private assistant.\nهذا مساعد خاص.']);
+    const notes = await json<{ items: unknown[] }>(
+      await call(listNotes, apiRequest('GET', '/notes', { cookie })),
+    );
+    expect(notes.items).toHaveLength(0);
+    const again = await call(
+      unlinkRoute,
+      apiRequest('DELETE', `/channels/${link!.id}`, { cookie, headers: { 'x-reauth-token': token } }),
+      { linkId: link!.id },
+    );
+    expect(again.status).toBe(404);
+  });
+
+  // --- FR-048 quick commands ------------------------------------------------------------------------------------
+
+  it('US-032 TC-103 "note: …" from Telegram is in the web app’s Notes', async () => {
+    await linkOwner();
+    await say('note: call supplier about invoice 552');
+    expect(texts()).toEqual(['Note saved. It is in the web app under Coordinator → Notes.']);
+    const notes = await json<{ items: { body: string; createdVia: string }[] }>(
+      await call(listNotes, apiRequest('GET', '/notes', { cookie })),
+    );
+    expect(notes.items).toEqual([
+      expect.objectContaining({ body: 'call supplier about invoice 552', createdVia: 'telegram' }),
+    ]);
+  });
+
+  it('US-034 a task and today’s agenda; help and /start when already linked', async () => {
+    await linkOwner();
+    await say('task: prepare the board pack');
+    expect(texts()[0]).toBe('Task added: prepare the board pack (Medium, To do).');
+    await say('remind me today at 18:00 to call Sara');
+    await say('today');
+    const agenda = texts().at(-1)!;
+    expect(agenda).toContain('**Today, ');
+    expect(agenda).toContain('18:00 call Sara');
+    await say('/help');
+    expect(texts().at(-1)).toContain('On Telegram I am your Coordinator');
+    await say('/start');
+    expect(texts().at(-1)).toContain('already linked');
+  });
+
+  it('US-043 TC-182 RULE-032 a clear time is saved and confirmed; "at 5" asks to confirm 17:00 first', async () => {
+    await linkOwner();
+    await say('remind me tomorrow 9am call the bank');
+    expect(texts()[0]).toMatch(/^Reminder saved: call the bank, Tomorrow 09:00/);
+    const [r] = await app.db.query<{ created_via: string; text: string }>(
+      `select created_via, text from public.reminder`,
+    );
+    expect(r).toEqual({ created_via: 'telegram', text: 'call the bank' });
+
+    tg.reset();
+    await say('remind me at 5 to send the report');
+    const card = tg.last()!;
+    expect(card.text).toContain('Which time do you mean');
+    expect(card.buttons[0]![0]!.text).toContain('17:00');
+    expect(card.buttons.at(-1)![0]!.text).toBe('Cancel');
+    const [{ n }] = (await app.db.query<{ n: number }>(`select count(*)::int as n from public.reminder`)) as [
+      { n: number },
+    ];
+    expect(n).toBe(1); // nothing saved until a choice
+    await press(card.buttons[0]![0]!.data);
+    expect(texts().at(-1)).toMatch(/^Reminder saved: send the report, Today 17:00/);
+    expect(tg.cleared).toHaveLength(1);
+    await press(card.buttons[0]![0]!.data); // used once
+    expect(tg.answered.at(-1)!.text).toContain('expired');
+  });
+
+  it('a cancelled confirmation saves nothing; unknown button data is answered', async () => {
+    await linkOwner();
+    await say('remind me at 5 to stretch');
+    const card = tg.last()!;
+    await press(card.buttons.at(-1)![0]!.data);
+    expect(texts().at(-1)).toBe('Cancelled. Nothing was saved.');
+    await press('garbage');
+    expect(tg.answered.at(-1)!.text).toContain('expired');
+    const [{ n }] = (await app.db.query<{ n: number }>(`select count(*)::int as n from public.reminder`)) as [
+      { n: number },
+    ];
+    expect(n).toBe(0);
+  });
+
+  // --- US-043 chat routing ---------------------------------------------------------------------------------------
+
+  it('US-015 TC-048 RULE-002 "hello" with no earlier message goes to the Coordinator; saved in a web thread', async () => {
+    await linkOwner();
+    await connectAi(app);
+    await ackOpenAi();
+    app.models.use({ chunks: ['Hello! How can I help?'] });
+    await say('hello');
+    expect(texts()).toEqual(['**Coordinator**\n\nHello! How can I help?']);
+    const [link] = await app.db.query<{ thread_id: string }>(
+      `select thread_id from public.channel_link where status = 'active'`,
+    );
+    const page = await json<{ items: { authorType: string; channel: string; content: string }[] }>(
+      await call(getMessages, apiRequest('GET', `/threads/${link!.thread_id}/messages`, { cookie }), {
+        threadId: link!.thread_id,
+      }),
+    );
+    expect(page.items.map((m) => [m.authorType, m.channel])).toEqual([
+      ['agent', 'telegram'],
+      ['owner', 'telegram'],
+    ]); // newest first
+  });
+
+  it('US-043 TC-141 TC-183 RULE-043 expert access is off by default: "@HR …" is redirected, 0 expert calls', async () => {
+    await linkOwner();
+    await connectAi(app);
+    await ackOpenAi();
+    app.models.reset();
+    await say('@HR can I change the probation period?');
+    expect(texts()[0]).toContain('Expert questions are answered in the web app: https://msq.test/en/chat/');
+    expect(app.models.calls).toHaveLength(0);
+    await say('@Legal track SAMA circulars every Monday');
+    expect(texts()[1]).toContain('Expert questions are answered in the web app');
+  });
+
+  it('US-043 TC-140 expert access on: Finance replies in Telegram (disclaimer) and the thread keeps it', async () => {
+    await linkOwner();
+    await connectAi(app);
+    await ackOpenAi();
+    await app.db.query(`update public.owner_settings set telegram_expert_access = true`);
+    app.models.use({ chunks: ['This month you spent 40,000 SAR of 50,000.'] });
+    await say("@Finance summarise this month's budget");
+    const reply = texts()[0]!;
+    expect(reply.startsWith('**Finance**')).toBe(true);
+    expect(reply).toContain(DISCLAIMERS.finance.en);
+    // RULE-002: no mention → the previous addressee in the Telegram thread.
+    await say('and last month?');
+    expect(texts()[1]!.startsWith('**Finance**')).toBe(true);
+  });
+
+  it('US-045 TC-146 RULE-045 a 6,000-character Legal answer → summary ≤ 1,000 + disclaimer + link', async () => {
+    await linkOwner();
+    await connectAi(app);
+    await ackOpenAi();
+    await app.db.query(`update public.owner_settings set telegram_expert_access = true`);
+    const long = 'The clause is valid if both parties signed and the term is reasonable. '.repeat(85);
+    expect(long.length).toBeGreaterThan(6000);
+    app.models.use((_t, c) => ({
+      chunks: [c.system.includes('Summarise the answer') ? 'The clause is valid if signed.' : long],
+    }));
+    await say('@Legal is this clause valid?');
+    const out = texts()[0]!;
+    expect(out).toContain('Summary of a long answer:\nThe clause is valid if signed.');
+    expect(out).toContain(DISCLAIMERS.legal.en);
+    expect(out).toMatch(/Full answer: https:\/\/msq\.test\/en\/chat\/[0-9a-f-]{36}/);
+    expect(out.length).toBeLessThan(1600);
+    expect(app.models.calls.some((c) => c.system.includes('Summarise the answer'))).toBe(true);
+  });
+
+  it('RULE-003 more than 4 agents and unknown mentions are answered without AI calls', async () => {
+    await linkOwner();
+    await connectAi(app);
+    await ackOpenAi();
+    await app.db.query(`update public.owner_settings set telegram_expert_access = true`);
+    app.models.reset();
+    await say('@team what do you think?');
+    expect(texts()[0]).toContain('More than 4 agents would answer');
+    await say('@Lawyer is this ok?');
+    expect(texts()[1]).toContain('I do not know @Lawyer');
+    expect(app.models.calls).toHaveLength(0);
+  });
+
+  it('without an AI connection the owner is pointed to AI settings', async () => {
+    await linkOwner();
+    await say('hello');
+    expect(texts()[0]).toBe('Connect an AI provider in the web app first: https://msq.test/en/settings/ai');
+  });
+
+  it('a reply Telegram keeps refusing is retried (RULE-044 delays), then shown in-app', async () => {
+    await linkOwner();
+    await connectAi(app);
+    await ackOpenAi();
+    app.models.use({ chunks: ['Hi.'] });
+    tg.fail(4);
+    await say('hello');
+    for (const minutes of [1, 4, 9]) {
+      app.clock.minutes(minutes);
+      await app.tick();
+    }
+    const [alert] = await app.db.query<{ title: string }>(
+      `select title from public.notification where dedupe_key like 'tg_reply_failed:%'`,
+    );
+    expect(alert!.title).toBe('A Telegram reply could not be delivered');
+  });
+
+  // --- Tracking card --------------------------------------------------------------------------------------------
+
+  it('FR-028 tracking card on Telegram: Create makes the task with Telegram delivery (TD-041)', async () => {
+    await linkOwner();
+    await app.db.query(`update public.owner_settings set telegram_expert_access = true`);
+    await say('@Legal track SAMA circulars every Monday at 9am');
+    const card = tg.last()!;
+    expect(card.text).toContain('tracks "SAMA circulars" every Monday at 09:00');
+    await press(card.buttons[0]![0]!.data);
+    expect(texts().at(-1)).toMatch(/^Tracking task created\. Next run: /);
+    const [task] = await app.db.query<{ topic: string; channels: string[]; weekdays: number[] }>(
+      `select topic, channels, weekdays from public.scheduled_task`,
+    );
+    expect(task).toEqual({ topic: 'SAMA circulars', channels: ['in_app', 'telegram'], weekdays: [1] });
+    await say('track the news'); // no agent named
+    expect(texts().at(-1)).toContain('Name the agent');
+  });
+
+  // --- Notifications on Telegram (US-045) --------------------------------------------------------------------
+
+  it('US-033 a reminder reaches Telegram with Done / Snooze; Snooze and Done work from the buttons', async () => {
+    await linkOwner();
+    const due = new Date(app.clock.now().getTime() + 30 * 60_000);
+    const res = await postJson(createReminder, '/reminders', cookie, {
+      text: 'Call the bank',
+      dueAt: due.toISOString(),
+      channels: ['in_app', 'telegram'],
+    });
+    expect(res.status).toBe(201);
+    const { id } = await json<{ id: string }>(res);
+    await tickAt(app, due);
+    const msg = tg.last()!;
+    expect(msg.text).toContain('**Reminder: Call the bank**');
+    expect(msg.buttons.flat().map((b) => b.data)).toEqual([
+      `rm:${id}:done`,
+      `rm:${id}:s10`,
+      `rm:${id}:s60`,
+      `rm:${id}:tmr`,
+    ]);
+    await press(`rm:${id}:s10`);
+    expect(texts().at(-1)).toMatch(/^Snoozed until Today/);
+    await press(`rm:${id}:done`);
+    expect(tg.answered.at(-1)!.text).toBe('Marked done.');
+    const [r] = await app.db.query<{ status: string }>(`select status from public.reminder where id = $1`, [
+      id,
+    ]);
+    expect(r!.status).toBe('done');
+    await press(`rm:${id}:done`);
+    expect(tg.answered.at(-1)!.text).toContain('already done');
+  });
+
+  it('US-045 TC-145 EC-013 Telegram down: 3 retries within 15 minutes, then e-mail + in-app, failure shown', async () => {
+    await linkOwner();
+    const due = new Date(app.clock.now().getTime() + 5 * 60_000);
+    await postJson(createReminder, '/reminders', cookie, {
+      text: 'Pay rent',
+      dueAt: due.toISOString(),
+      channels: ['in_app', 'telegram'],
+    });
+    tg.fail(4);
+    await tickAt(app, due);
+    for (const minutes of [1, 4, 9]) {
+      app.clock.minutes(minutes);
+      await app.tick();
+    }
+    const deliveries = await app.db.query<{ channel: string; status: string; attempts: number }>(
+      `select channel, status, attempts from public.notification_delivery order by channel`,
+    );
+    expect(deliveries).toEqual([
+      { channel: 'email', status: 'sent', attempts: 1 },
+      { channel: 'in_app', status: 'sent', attempts: 1 },
+      { channel: 'telegram', status: 'fallback_used', attempts: 4 },
+    ]);
+    expect(app.email.sent.map((s) => s.message.title)).toEqual(['Reminder: Pay rent']);
+  });
+
+  it('a long tracking report on Telegram is summarised with a link (RULE-045)', async () => {
+    await linkOwner();
+    await connectAi(app);
+    app.models.use({ chunks: ['Two new SAMA circulars.'] });
+    const body = `${'- New circular on outsourcing [W1].\n'.repeat(150)}\n${DISCLAIMERS.legal.en}`;
+    await app.container.notifications.notify({
+      accountId: app.owner.accountId,
+      type: 'scheduled_report',
+      template: 'trackingReport',
+      params: { topic: 'SAMA' },
+      body,
+      link: '/scheduled-tasks',
+      channels: ['telegram'],
+    });
+    await app.settle();
+    const out = texts()[0]!;
+    expect(out).toContain('Summary of a long answer:\nTwo new SAMA circulars.');
+    expect(out).toContain(DISCLAIMERS.legal.en);
+    expect(out).toContain('Full answer: https://msq.test/en/scheduled-tasks');
+  });
+
+  // --- Daily report on Telegram (US-026, US-027) ------------------------------------------------------------
+
+  async function reportWithProposals(): Promise<string> {
+    await connectAi(app);
+    nextDay(app, 10);
+    await conversation(app, 'Invoices', new Date(app.clock.now().getTime() - 3600_000), [
+      { slug: 'finance', text: 'Invoices are paid within 30 days.' },
+    ]);
+    app.models.use({
+      chunks: [
+        JSON.stringify({
+          threads: [{ n: 1, bullets: ['Payment terms discussed'] }],
+          proposals: [
+            { text: 'Invoices are paid within 30 days', n: 1, agent: null },
+            { text: 'The office opens at 8', n: 1, agent: null },
+            { text: 'Contracts are reviewed by Legal', n: 1, agent: null },
+            { text: 'Travel needs approval', n: 1, agent: null },
+          ],
+        }),
+      ],
+    });
+    await say("send today's report");
+    const [report] = await app.db.query<{ id: string }>(`select id from public.daily_report`);
+    return report!.id;
+  }
+
+  it('US-043 TC-142 "send today\'s report" delivers the report in Telegram with numbered proposals and buttons', async () => {
+    await linkOwner();
+    await reportWithProposals();
+    expect(texts()[0]).toBe("Preparing today's report. It will arrive here shortly.");
+    const report = tg.sent[1]!;
+    expect(report.text).toContain('Invoices are paid within 30 days');
+    expect(report.text).toContain('Reply "accept 1,3" or "reject 2"');
+    expect(report.buttons).toHaveLength(3); // 2 rows of 2 proposals + accept all / reject all
+    expect(report.buttons.at(-1)!.map((b) => b.text)).toEqual(['Accept all', 'Reject all']);
+    const [delivery] = await app.db.query<{ status: string }>(
+      `select status from public.notification_delivery where channel = 'telegram'`,
+    );
+    expect(delivery!.status).toBe('sent');
+  });
+
+  it('US-027 TC-088 "accept 1,3" stores items 1 and 3; TC-090 RULE-025 first decision wins across channels', async () => {
+    await linkOwner();
+    const reportId = await reportWithProposals();
+    tg.reset();
+    await say('accept 1,3');
+    expect(texts()[0]).toBe('Accepted: 1, 3. The items are in your Knowledge Base.');
+    const decided = await app.db.query<{ number: number; status: string; decided_via: string | null }>(
+      `select number, status, decided_via from public.proposal where daily_report_id = $1 order by number`,
+      [reportId],
+    );
+    expect(decided.map((p) => [p.number, p.status, p.decided_via])).toEqual([
+      [1, 'accepted', 'telegram'],
+      [2, 'pending', null],
+      [3, 'accepted', 'telegram'],
+      [4, 'pending', null],
+    ]);
+    const kb = await app.db.query<{ body: string }>(`select body from public.kb_item order by body`);
+    expect(kb.map((k) => k.body)).toEqual([
+      'Contracts are reviewed by Legal',
+      'Invoices are paid within 30 days',
+    ]);
+
+    // Proposal 2 accepted on the web first, then "reject 2" on Telegram.
+    const [p2] = await app.db.query<{ id: string }>(`select id from public.proposal where number = 2`);
+    await app.container.kb.decide(app.owner.accountId, p2!.id, { decision: 'accept' });
+    await say('reject 2, 9');
+    expect(texts()[1]).toBe(
+      'Proposal 2 was already accepted.\nThere is no proposal 9 in the latest daily report.',
+    );
+    const [still] = await app.db.query<{ status: string }>(
+      `select status from public.proposal where number = 2`,
+    );
+    expect(still!.status).toBe('accepted');
+
+    // Buttons: reject 4, then "accept all" has nothing pending left.
+    const [p4] = await app.db.query<{ id: string }>(`select id from public.proposal where number = 4`);
+    await press(`pp:${p4!.id}:r`);
+    expect(tg.answered.at(-1)!.text).toBe('Rejected: 4.');
+    await press(`pp:${p4!.id}:a`);
+    expect(texts().at(-1)).toBe('Proposal 4 was already rejected.');
+    await press(`pr:${reportId}:a`);
+    expect(texts().at(-1)).toBe('There is no daily report with proposals to decide yet.');
+  });
+
+  it('Arabic: «اقبل الكل» accepts every pending proposal; answers in Arabic', async () => {
+    await linkOwner();
+    await reportWithProposals();
+    tg.reset();
+    await say('اقبل الكل');
+    expect(texts()[0]).toBe('تم القبول: 1، 2، 3، 4. العناصر الآن في قاعدة معرفتك.');
+    expect(tg.sent[0]!.language).toBe('ar');
+  });
+
+  it('"accept 1" without any report says so', async () => {
+    await linkOwner();
+    await say('accept 1');
+    expect(texts()[0]).toBe('There is no daily report with proposals to decide yet.');
+    setNow(app, new Date(app.clock.now().getTime() + 1000));
+    expect(await agentId(app, 'legal')).toBeTruthy();
+  });
+});

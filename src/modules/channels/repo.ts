@@ -162,7 +162,7 @@ export async function claimGenericReply(db: Db, userHash: string, now: Date): Pr
     `insert into public.unlinked_contact (channel, external_user_hash, last_generic_reply_at)
      values ('telegram', $1, $2)
      on conflict (channel, external_user_hash) do update set last_generic_reply_at = excluded.last_generic_reply_at
-       where public.unlinked_contact.last_generic_reply_at <= $2 - interval '24 hours'
+       where public.unlinked_contact.last_generic_reply_at <= $2::timestamptz - interval '24 hours'
      returning channel`,
     [userHash, now],
   );
@@ -227,16 +227,18 @@ export async function deleteInbound(db: Db, accountId: string, id: string): Prom
 /** Nightly: inbound rows a dead job left behind, used or expired confirmations, old update ids. */
 export async function purgeOld(db: Db, accountId: string, now: Date): Promise<void> {
   await db.query(
-    `delete from ops.channel_inbound where account_id = $1 and created_at < $2 - interval '1 day'`,
+    `delete from ops.channel_inbound where account_id = $1 and created_at < $2::timestamptz - interval '1 day'`,
     [accountId, now],
   );
   await db.query(
-    `delete from ops.channel_action where account_id = $1 and expires_at < $2 - interval '1 day'`,
+    `delete from ops.channel_action where account_id = $1 and expires_at < $2::timestamptz - interval '1 day'`,
     [accountId, now],
   );
-  await db.query(`delete from public.inbound_event where received_at < $1 - interval '7 days'`, [now]);
+  await db.query(`delete from public.inbound_event where received_at < $1::timestamptz - interval '7 days'`, [
+    now,
+  ]);
   await db.query(
-    `delete from public.link_code where account_id = $1 and expires_at < $2 - interval '1 day'`,
+    `delete from public.link_code where account_id = $1 and expires_at < $2::timestamptz - interval '1 day'`,
     [accountId, now],
   );
 }

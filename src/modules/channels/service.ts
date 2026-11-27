@@ -513,7 +513,10 @@ export class ChannelService {
       if (out.decided.length > 0) {
         lines.push(
           text(lang, decision === 'accept' ? 'accepted' : 'rejected', {
-            list: list(lang, out.decided.map(numberOf)),
+            list: list(
+              lang,
+              out.decided.map(numberOf).sort((a, b) => Number(a) - Number(b)),
+            ),
           }),
         );
       }
@@ -704,7 +707,9 @@ export class ChannelService {
         n.code === 'AGENT_DISABLED'
           ? text(lang, 'agentDisabled', { name: n.suggestions[0]?.name ?? n.mention })
           : [
-              text(lang, 'agentUnknown', { mention: n.mention }),
+              text(lang, 'agentUnknown', {
+                mention: n.mention.startsWith('@') ? n.mention : `@${n.mention}`,
+              }),
               n.suggestions.length > 0
                 ? text(lang, 'didYouMean', {
                     names: list(
@@ -790,7 +795,10 @@ export class ChannelService {
         if (out.decided.length > 0) {
           lines.push(
             text(lang, decision === 'accept_all' ? 'accepted' : 'rejected', {
-              list: list(lang, out.decided.map(numberOf)),
+              list: list(
+                lang,
+                out.decided.map(numberOf).sort((a, b) => Number(a) - Number(b)),
+              ),
             }),
           );
         }
