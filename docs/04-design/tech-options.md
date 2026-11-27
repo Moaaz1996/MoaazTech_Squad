@@ -3,6 +3,7 @@
 | Version | Date | Author | Status |
 |---|---|---|---|
 | 0.2 | 2026-11-21 | solution-architect | Accepted: the owner accepted all recommendations on 2026-11-21 (see §0.1) |
+| 0.3 | 2026-11-27 | solution-architect | CR-005 note: ADR amendments from phase 05 listed in §0.2; the option comparison below is kept as written |
 
 > Inputs: [Idea Brief v0.5](../01-idea/idea-brief.md), [BRD](../03-analysis/BRD.md), [PRD](../03-analysis/PRD.md)
 > (NFR-001..NFR-020), [use cases](../03-analysis/use-cases.md), [Market Research §8–§10](../02-research/market-research.md).
@@ -50,6 +51,17 @@ The owner reviewed this document and the phase 04 PR on 2026-11-21 and decided:
 | 3 | Telegram expert agents | **ON in v1.** The phase 04 terms check is **done** (partly verified: telegram.org could not be opened directly, so findings come from search-indexed copies of the official pages, §4.12). No ban on AI assistant bots was found. RULE-043 keeps the on/off switch: the owner turns expert access on in settings after reading the terms. Phase 05 tasks: (a) publish a privacy policy page for the bot and app (Telegram requirement + PDPL transparency), linked from the bot's description; (b) make sure no Telegram data is used to train or develop AI models: provider no-training settings (RULE-061) and no training/fine-tuning features |
 | 4 | Platform cost cap (NFR-011) | **US$10/month for the platform** (hosting, database, storage, email, search, monitoring, domain). The cap **excludes the owner's own AI and speech-to-text usage**, which the owner pays to their providers and tracks with the cost meter (FR-056) |
 | 5 | Change requests | The three suggestions from this phase are approved as **CR-003**, handled in a separate PR that edits the phase 03 documents: meeting-audio upload limit **300 MB**; retention **365 days** (activity log), **90 days** (decided proposals), **90 days** (notification history); text from PNG/JPG images extracted **only when a vision-capable model is connected**, otherwise reported as "no text". Phase 04 uses these values with a reference to CR-003. **CR-003 is merged to main (cfb3d4e) and integrated here: RULE-071, RULE-072, RULE-073, EC-061..EC-063** |
+
+### 0.2 Changes during phase 05 (CR-005, 2026-11-27)
+
+The comparison below is the phase 04 record and is not rewritten. Phase 05 changed some details of the chosen options; each
+change is a dated "Amendment (CR-005)" section in its ADR, and every ADR stays **Accepted**:
+- **Telegram** (ADR-012): a small Bot API client of our own instead of the grammY library (owner decision 2026-11-27).
+- **Meeting file splitting** (ADR-008): `mediabunny` in TypeScript instead of a bundled ffmpeg binary (owner decision 2026-11-23).
+- **E-mail** (ADR-011): the daily report e-mail carries the title and a link, not the report (owner decision 2026-11-26).
+- Details as built in ADR-003, ADR-004, ADR-006, ADR-007, ADR-009, ADR-010, ADR-015 and ADR-017.
+
+The cost estimate (§5) is unchanged: no paid service was added.
 
 ## 1. How options were compared
 

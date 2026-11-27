@@ -12,6 +12,7 @@
 | 0.8 | 2026-11-26 | developer | Slice 6 merged (PR #16); slice 7 (daily report and scheduled tracking) in review |
 | 0.9 | 2026-11-27 | developer | Slice 7 merged (PR #17); slice 8 (Telegram) in review |
 | 1.0 | 2026-11-27 | developer | Slice 8 merged (PR #18); slice 9 (privacy, usage and completion) in review — **final slice, carries `gates/05-development.approved`** |
+| 1.1 | 2026-11-27 | solution-architect | Slice 9 merged (PR #19); DEV list applied to the design and requirement documents by CR-005 (§4) |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -650,6 +651,11 @@ story; the last column lists what is checked by hand or measured in phase 08):
 | DEV-95 Activity log contents (slice 9) | ActivityLogEntry `event` enum (13 values); `metadata` scalar values | API-105 also returns `agent_deleted` (DEV-23); metadata values that are not strings, numbers or booleans are left out of the response | The log already holds `agent_deleted` by owner decision OQ-5 | **CR-005**: add `agent_deleted` to the enum |
 | DEV-96 Storage port (slice 9) | ADR-006: R2 for uploads with presigned PUT | The port also lists keys by prefix (S3 ListObjectsV2, for delete everything) and presigns GETs (exports). The R2 API token therefore needs list and read permission on the bucket (TD-021) | RULE-062 / RULE-063 | **CR-005** (docs only): ADR-006 follow-up |
 
+> **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
+> [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
+> DEV-41, DEV-69 and DEV-87 needed no document change). `PENDING_CR_005` was removed from `tests/support/openapi.ts`.
+> The list stays here as the record.
+>
 > **Ready for CR-005 (end-of-phase design change request, written by the main session):** this table is the full list,
 > DEV-01 … DEV-96. Every row whose last column says "Suggested CR" or "CR-005" needs a phase 01–04 document update; rows
 > with "—" need none. Contract additions are also listed in `tests/support/openapi.ts` (`PENDING_CR_005`). Phase 06 starts

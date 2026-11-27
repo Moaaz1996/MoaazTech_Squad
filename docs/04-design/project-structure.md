@@ -4,6 +4,7 @@
 |---|---|---|---|
 | 0.2 | 2026-11-21 | solution-architect | Accepted options (owner, 2026-11-21): applies from phase 05 |
 | 0.3 | 2026-11-21 | solution-architect | CR-004: npm instead of pnpm; PGlite for schema/RLS tests (matches slice 0) |
+| 0.4 | 2026-11-27 | solution-architect | CR-005: layout, lint rules, test stacks (Supabase CI job, e2e fake stack) and environment variables as built in phase 05 |
 
 > **Plain language:** where each kind of file goes, the coding rules the developer agent must follow, how branches and
 > tests work, and which settings (by name only) the app needs. No real secret values appear in this repository.
@@ -19,7 +20,7 @@
 ├── tsconfig.json              strict: true, noUncheckedIndexedAccess: true
 ├── eslint.config.mjs          flat config (see §3)
 ├── .prettierrc                formatting
-├── next.config.ts             security headers, CSP, next-intl plugin
+├── next.config.ts             security headers, next-intl plugin (the per-request CSP nonce is set in src/proxy.ts)
 ├── vercel.json                region fra1, function maxDuration per route
 ├── .env.example               variable NAMES only (no values), see §7
 ├── messages/
@@ -28,30 +29,37 @@
 ├── supabase/
 │   ├── config.toml            local stack config (auth sign-ups disabled)
 │   ├── migrations/            SQL migrations (timestamped), RLS policies, triggers, pg_cron schedule
-│   └── seed.sql               8 built-in agents, default settings (no owner password)
+│   └── seed.sql               local stack seed without owner data or secrets; the 8 built-in agents and default settings
+│                              are created with the owner by `npm run owner:create` (CR-005, DEV-21)
 ├── scripts/                   factory scripts (existing) + create-owner.ts (one-time owner seed, prompts for email)
 ├── src/
+│   ├── proxy.ts               Next.js 16 request proxy (was middleware.ts): locale routing and the CSP nonce (DEV-08)
 │   ├── app/                   Next.js App Router
 │   │   ├── [locale]/          pages per locale (ar, en): (auth)/sign-in, chat/[threadId], agents, kb, reports,
 │   │   │                      coordinator, meetings, tasks, settings, dashboard
-│   │   └── api/v1/            route handlers mirroring openapi.yaml paths (thin: parse → domain → respond)
+│   │   ├── api/v1/            route handlers mirroring openapi.yaml paths (thin: parse → domain → respond)
+│   │   └── _server/           server-only wiring: dependency container, session and guards, page loaders
 │   ├── modules/               domain layer, one folder per module (architecture.md §3.1)
 │   │   ├── auth/  settings/  ai/  agents/  chat/  retrieval/  web/  documents/  kb/  training/
 │   │   ├── reports/  scheduler/  coordinator/  meetings/  speech/  notifications/  channels/  privacy/  usage/
 │   │   └── <module>/          index.ts (public API), service.ts, repo.ts (SQL), schemas.ts (Zod), types.ts, *.test.ts
-│   ├── jobs/                  job registry: kind → handler, retry policy (ADR-007)
-│   ├── channels/              ChannelAdapter interface + inapp/, email/, telegram/ adapters (ADR-015)
-│   ├── lib/                   db client, crypto (envelope encryption), logger, errors (problem+json), i18n, time (tz),
-│   │                          idempotency, rate-limit, http client with timeouts
+│   ├── jobs/                  job runner: claim, lock token, recurring jobs, handlers.ts (kind → handler, retry policy; ADR-007)
+│   ├── channels/              transports: email/ (Resend REST) and telegram/ (own Bot API client, Postgres send buckets);
+│   │                          the ChannelAdapter interface and in-app delivery live in modules/notifications (CR-005, DEV-78)
+│   ├── lib/                   db client, crypto (envelope encryption), logger, errors (problem+json), i18n, time (tz, schedules),
+│   │                          idempotency, rate-limit, csp, storage (R2 port: presigned PUT/GET, list), audio (mediabunny probe/split)
 │   ├── components/            UI components (accessible, RTL-aware), chat/, recorder/, forms/
 │   └── styles/
 ├── tests/
 │   ├── integration/           DB schema/RLS tests on PGlite (in-process Postgres 17) + test-only Supabase shim (support/);
-│   │                          API + DB tests; Supabase CLI job for pg_cron, Realtime, Auth added later (CR-004)
+│   │                          API + DB tests through the dependency container with fakes at the edges
+│   ├── supabase/              checks against the Supabase CLI stack (`npm run test:supabase`, CI job `supabase`)
+│   ├── support/               shared fakes: AI models and upstreams, speech, search, e-mail and Telegram channels, R2, clock
 │   ├── contract/              routes ↔ openapi.yaml, schemas ↔ Zod
 │   ├── fixtures/              recorded provider responses (no real keys), sample docs/audio (synthetic)
-│   └── e2e/                   Playwright (phase 05 smoke; phase 08 full UAT suite)
-├── spikes/                    throwaway experiments, labelled, never imported by src/ (excluded from build and coverage)
+│   └── e2e/                   Playwright against the e2e fake stack (support/fake-stack.ts); phase 08 adds the full UAT suite
+├── spikes/                    throwaway experiments, labelled, never imported by src/ (not created in phase 05: the one
+│                              spike, meeting audio splitting, became DEV-55 and is recorded in progress.md)
 └── docs/                      factory documents (unchanged layout)
 ```
 
@@ -69,10 +77,10 @@ Rules:
 | Validation | Zod at every boundary: HTTP, webhooks, job payloads, AI tool arguments, env vars (`src/lib/env.ts` fails fast) |
 | Errors | Throw typed `AppError(code, status, rule?)`; one handler maps to RFC 9457; never leak stack traces |
 | Logging | `logger.info({ event, ...ids })`: IDs and codes only. Banned in logs: message/document/KB text, prompts, answers, emails, keys, file names (lint rule + review) |
-| Time | Never `new Date()` in domain code; use injected `Clock`; zone math via `src/lib/time` only |
+| Time | No `new Date()` / `Date.now()` outside `src/lib/time` (lint rule); use the injected `Clock`; zone math via `src/lib/time` only |
 | Money | Integers (micro-units); no floating-point currency |
-| Secrets | Only `src/lib/crypto` and `src/modules/ai`/`channels` may call `secrets.reveal()` |
-| AI calls | Only through `ModelGateway`; every call has a timeout, a token budget and metering |
+| Secrets | Only `src/lib/crypto`, `src/modules/ai`, `src/modules/channels` and `src/channels` may import `@/lib/crypto/secrets` (enforced by an ESLint `no-restricted-imports` rule, CR-005 / TD-012) |
+| AI calls | Only through `ModelGateway` (speech: `SpeechGateway`), on the AI SDK provider packages with the owner's keys (no hosted gateway); every call has a timeout, a token budget and metering |
 | i18n | No hard-coded UI text; keys in both `ar.json` and `en.json`; Tailwind logical properties only (`ms-`, `me-`, `ps-`, `pe-`, `start-`, `end-`) |
 | Accessibility | Every interactive element keyboard-reachable with a visible focus and an accessible name; axe checks in tests |
 | Security | Parameterised SQL only; output encoding by React; no `dangerouslySetInnerHTML` except the sanitised Markdown renderer; files served as attachments |
@@ -81,10 +89,13 @@ Rules:
 
 ## 3. Linting and formatting
 
-- **ESLint** (flat config): `typescript-eslint` strict, `eslint-plugin-react`, `react-hooks`, `jsx-a11y`, `eslint-plugin-boundaries`
-  (module boundaries), `no-restricted-syntax` rules for physical CSS classes and `console.*`, and `@next/eslint-plugin-next`.
+- **ESLint** (flat config, ESLint 9 with TypeScript 6, DEV-07): `typescript-eslint` strict, `eslint-plugin-react`, `react-hooks`,
+  `jsx-a11y`, `eslint-plugin-boundaries` (module boundaries), `no-restricted-syntax` rules for physical CSS classes,
+  `new Date()` / `Date.now()` outside `src/lib/time` and `console.*`, `react/no-danger`, `@next/eslint-plugin-next`, and the
+  **secrets rule** (`no-restricted-imports` on `@/lib/crypto/secrets` outside the `ai` / `channels` modules, `src/channels` and
+  `src/lib/crypto`). Lint runs with `--max-warnings=0`.
 - **Prettier** for formatting (`printWidth 110`), run via `npm run format` and checked in CI (`format:check` inside `lint`).
-- **SQL**: `sqlfluff` (Postgres dialect) on `supabase/migrations` (optional, phase 05 decides).
+- **SQL**: no SQL linter in phase 05; every migration is applied by the PGlite tests and by the Supabase CI job.
 - **OpenAPI**: `redocly lint docs/04-design/openapi.yaml` in the `lint` script.
 - **i18n**: script that fails when a message key is missing in either locale.
 
@@ -92,9 +103,9 @@ Rules:
 
 - Factory rules apply (CLAUDE.md §2): `phase/05-development-<slice>` branches, one PR per slice, gate file in the final PR;
   agents never push to `main` or merge.
-- Suggested phase 05 slices (PRD §10 build order): `foundation` (auth, settings, AI connections, agents), `chat` (threads,
-  routing, discuss, realtime), `knowledge` (uploads, KB, web search), `coordinator` (reminders, tasks, notes, notifications,
-  email), `scheduler` (daily report, tracking tasks), `telegram`, `meetings-voice`, `training-dashboard-privacy`.
+- Phase 05 slices as built (progress.md §2): `scaffold`, `foundation`, `agents`, `chat`, `knowledge`, `notifications`
+  (job runner, e-mail), `coordinator` (reminders, tasks, notes, meetings, voice), `reports-scheduler`, `telegram`,
+  `privacy-usage` (final, with the gate file).
 - Conventional Commits with IDs: `feat(chat): US-014 route only mentioned agents`.
 - Database changes only via new migration files; never edit an applied migration.
 
@@ -104,11 +115,11 @@ Rules:
 |---|---|---|---|
 | Unit | Vitest | Domain logic: mention parsing (Arabic/English normalisation), routing, rounds, context budget, DST/zone math, retry policies, duplicate detection, disclaimers, channel rendering and length limits | **≥ 85 % line coverage on `src/modules/**`** |
 | Integration (database) | Vitest + **PGlite** (Postgres 17 in WASM, in-process) with the `pg_trgm`, `pgcrypto` and `unaccent` extensions and a small **test-only Supabase shim** (`tests/integration/support/supabase-shim.sql`: Supabase roles, `auth.users`, `auth.uid()`) | All migrations apply cleanly; schema, constraints and triggers (RULE-006, 021, 025, 026, 042 …), RLS policies and account isolation | Every migration and every rule-enforcing constraint/policy |
-| Integration (API + DB) | Vitest + PGlite (as above), MinIO or an S3 fake for storage | Route handlers with Postgres: idempotency, job claim/retry, delete-everything | All API-### happy path + main error codes |
-| Integration (Supabase services) | Supabase CLI local stack in a CI job (**added in a later slice: slice 1 for Auth, or slice 5 for `pg_cron`/Realtime**) | Features PGlite cannot run: `pg_cron`/`pg_net` tick, Realtime authorisation, Supabase Auth (TOTP) | Each Supabase-specific feature at least once |
+| Integration (API + DB) | Vitest + PGlite (as above), an in-memory object store for R2, fakes for AI, speech, search, e-mail and Telegram; a controllable clock; claimed jobs run in-process (`app.tick()`) | Route handlers and job handlers with Postgres: idempotency, job claim/retry, delete-everything | All API-### happy path + main error codes |
+| Integration (Supabase services) | **`supabase` CI job** (added in slice 5, CR-005): Supabase CLI (pinned, 2.122.1) starts the local stack with the migrations, then `npm run test:supabase` (`tests/supabase`) | Features PGlite cannot run: the `pg_cron` schedule and a Vault-signed `pg_net` tick verified by the app's HMAC code, Realtime (own topic received, other topics refused, `msq_realtime` has no table privileges), Supabase Auth password + TOTP | Each Supabase-specific feature at least once |
 | Contract | Vitest | Every route in `src/app/api/v1` exists in `openapi.yaml` with the same method; Zod schemas accept the OpenAPI examples | 100 % of operations |
 | Provider fakes | Vitest | ModelGateway against recorded fixtures (401, 402, 429, timeout, partial stream) and a fake provider | RULE-052 paths |
-| E2E | Playwright (Chromium, WebKit, mobile 360 px) | Sign-in with TOTP, chat with mentions, upload, reminder, daily report decision, Arabic RTL screens | Smoke in 05; full in 08 (`tests/e2e/`) |
+| E2E | Playwright (Chromium desktop and 360 px phone in phase 05; WebKit in 08) against the production build and the **e2e fake stack** (`tests/e2e/support/fake-stack.ts`: PGlite over TCP, fake Supabase Auth, AI and speech providers, search, Resend, R2 and Telegram Bot API, a signed tick every second instead of `pg_cron`; no network); CI job `e2e` | Every story's main path in `ar` and `en`; delete everything runs last in its own project | Every story in 05; full UAT in 08 (`tests/e2e/`) |
 | Accessibility | `@axe-core/playwright` | Key screens in `ar` and `en` | 0 serious/critical violations (NFR-009) |
 | Security | Phase 07 | ASVS L2 checks, injection set ≥ 10 cases (NFR-006), log-content scan, RLS isolation with two accounts | 0 successful injections |
 | Performance | Phase 08 | NFR-001/002 timings on staging | p95 targets |
@@ -118,7 +129,7 @@ Test names carry IDs: `test("US-014 TC-041 only mentioned agents reply", …)`. 
 
 **Why PGlite (CR-004):** the Supabase local stack needs Docker images that could not be pulled in the build environment.
 PGlite runs in CI without Docker and tests the real migration SQL. It is not Supabase: `pg_cron`, `pg_net`, Realtime and
-Auth are not available there, so the Supabase CLI job above covers them once those features land. The initial migration was
+Auth are not available there, so the `supabase` CI job above covers them (from slice 5). The initial migration was
 also checked once on a real `postgres:17` container (docs/05-development/progress.md).
 
 ## 6. How CI detects the stack
@@ -127,7 +138,10 @@ The existing `.github/workflows/ci.yml` is stack-agnostic:
 - `detect` sets `node=true` because `package.json` exists at the repo root (Python/.NET jobs stay skipped).
 - `node` job: `actions/setup-node` reads `.nvmrc` (Node 22); `package-lock.json` → **`npm ci`** (with npm caching);
   then runs the `lint`, `typecheck`, `test` and `build` scripts. `npm test` runs unit, contract and PGlite database tests
-  with coverage thresholds. A separate Supabase CLI job (Docker) is added in a later slice for `pg_cron`, Realtime and Auth (§5).
+  with coverage thresholds. Coverage is measured on server code (`src/lib`, `src/modules`, `src/app/api`, `src/app/_server`,
+  `src/jobs`, `src/channels`); pages and client components are covered by Playwright (DEV-09).
+- `e2e` job: installs Chromium and runs `npm run test:e2e` against the e2e fake stack (no secrets, no network).
+- `supabase` job: Docker-based Supabase CLI stack with the migrations, then `npm run test:supabase` (§5).
 - **Lockfile rule (CR-004):** the lockfile is generated with **npm 11** and `npm install --before=<date>` (only package versions
   at least two weeks old). npm 10 can fail to build a fresh tree for the current dependency set, but `npm ci` with npm 10
   (as in CI) installs from the lockfile without problems. Exact versions only (`.npmrc` `save-exact=true`).
@@ -149,18 +163,21 @@ gitleaks already run. **No workflow is changed in phase 04.** (Slice 0 added `ja
 | `DATABASE_URL` | Vercel (secret), GitHub (backup job) | Pooled Postgres connection (transaction mode) |
 | `DIRECT_DATABASE_URL` | Local/CI only | Direct connection for migrations |
 | `APP_KEK` / `APP_KEK_VERSION` | Vercel (secret) | Key-encryption key for envelope encryption (ADR-014) |
-| `JOB_HMAC_SECRET` | Vercel (secret) + Supabase Vault | Signs scheduler tick/run calls |
+| `JOB_HMAC_SECRET` | Vercel (secret) + Supabase Vault (`msq_job_hmac_secret`, with `msq_app_url`) | Signs scheduler tick/run calls |
+| `DATABASE_POOL_MAX` | Vercel | Maximum connections in the app's pool per instance (CR-005) |
+| `LOG_LEVEL` | Vercel | Logger level (CR-005) |
 | `SESSION_IDLE_MINUTES` | Vercel | 60 (RULE-065) |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_BACKUP_BUCKET` | Vercel (secret), GitHub (backup) | Object storage |
 | `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `EMAIL_FROM` | Vercel (secret) | Email sending and bounce webhook |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_BOT_USERNAME` | Vercel (secret) | Telegram bot (different per environment) |
-| `TAVILY_API_KEY`, `BRAVE_SEARCH_API_KEY` | Vercel (secret) | Web search (owner may override in settings) |
+| `TAVILY_API_KEY`, `BRAVE_SEARCH_API_KEY` | Vercel (secret) | Web search (an owner key in settings is not built; TD-028) |
 | `OPENROUTER_CALLBACK_URL` | Vercel | PKCE callback URL |
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | Vercel | Error reporting |
 | `IP_HASH_SALT` | Vercel (secret) | Salt for hashing IPs in logs/activity log |
 | `TRANSFER_NOTICE_VERSION` | Vercel | Current notice version (RULE-012) |
 | `BACKUP_AGE_RECIPIENT` | GitHub (backup job) | Owner's public `age` key for encrypting backups |
-| `FEATURE_*` | Vercel | Build-time feature flags for unfinished features |
+| `FEATURE_*` | Vercel | Reserved for build-time feature flags; none used in phase 05 |
+| `E2E_FAKES`, `E2E_FAKE_UPSTREAM_ORIGIN` | Playwright config only | Wire the e2e fake stack; the app refuses to start on a Vercel deployment when either is set (CR-005) |
 
 The owner's **AI provider, OpenRouter and speech keys are not environment variables**: they are entered in the app and stored
 encrypted per account (FR-053, FR-054).

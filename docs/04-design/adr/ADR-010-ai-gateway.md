@@ -4,6 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
+| Amended | CR-005 (2026-11-27), see the amendment at the end |
 | Deciders | The owner, solution-architect |
 | Related | FR-004, FR-012, FR-021, FR-053..FR-056, FR-066, NFR-005, NFR-006, NFR-012, NFR-016, RULE-049..RULE-054, RULE-061, RULE-069, RULE-070 |
 
@@ -67,3 +68,23 @@ providers that train on prompts in the OpenRouter privacy settings (setting name
 - We must keep provider packages updated; model capabilities differ (tool calling, audio).
 - Follow-ups:
 - Phase 05: provider contract tests with recorded fixtures; injection test set (NFR-006, ≥ 10 cases) in phase 07.
+
+## Amendment (CR-005, 2026-11-27): Tools, model lists and metering as built
+
+Status stays **Accepted**. Phase 05 built this decision with the changes below (deviation numbers DEV-xx in
+`docs/05-development/progress.md` §4). The original decision text above is kept unchanged for the record.
+
+- **Tools** (DEV-37, DEV-60, DEV-75): the only tool during a reply is the read-only `web_search`. KB items are retrieved
+  automatically for every reply (top 6 in scope) instead of a `kb_search` tool, and there are **no `propose_*` tools**:
+  reminders and tracking tasks from chat are recognised by deterministic parsers in the composer and confirmed on a card
+  (owner decision on DEV-60, 2026-11-23); chat knowledge reaches the KB through corrections, uploads and the daily report.
+- **Model lists** are cached for 1 hour per connection in `ops.model_list_cache` (DEV-17). An agent without an assigned
+  model uses the first model its connection lists (DEV-30).
+- **Speech** uses a separate `SpeechGateway` with the same retry rules (DEV-57). Speech-to-text is metered in
+  `ai_usage.audio_seconds` with a per-minute price and counts in a **USD** budget only, not in a token budget (DEV-92;
+  owner decision OQ-14 c, 2026-11-27). The usage month is the owner's local month (DEV-93).
+- **Discussions**: earlier answers are passed as excerpts of up to 1,500 characters; one review round (owner decision OQ-6,
+  2026-11-22).
+- **Image capability** (DEV-33) is decided from provider and model id; unknown models count as unable (RULE-073).
+
+Approval: accepted by the owner with slices 2–9; OQ-6 and OQ-14 c are explicit owner decisions.

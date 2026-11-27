@@ -4,6 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
+| Amended | CR-005 (2026-11-27), see the amendment at the end |
 | Deciders | The owner, solution-architect |
 | Related | FR-013, FR-035, FR-036, FR-039, NFR-010, NFR-018, RULE-010, RULE-034, EC-024..EC-026, EC-040, EC-041, ADR-006, ADR-010 |
 
@@ -48,3 +49,20 @@ files** (FR-039) are split into chunks by a job using a bundled `ffmpeg` binary 
 - Follow-ups:
 - Phase 05 spike (labelled, outside `src/`): ffmpeg in a Vercel function on a 3-hour file.
 - Phase 08: NFR-018 test with 10 owner recordings; if < 90 %, try another speech connection.
+
+## Amendment (CR-005, 2026-11-27): `mediabunny` replaces ffmpeg for splitting uploaded meetings
+
+Status stays **Accepted**. Phase 05 built this decision with the changes below (deviation numbers DEV-xx in
+`docs/05-development/progress.md` §4). The original decision text above is kept unchanged for the record.
+
+- **Changed decision** (DEV-55): uploaded meeting files are split by the `meeting.split` job in plain TypeScript with
+  **`mediabunny`** (MPL-2.0, used unmodified), not with a bundled `ffmpeg` binary. It reads the duration and copies the
+  encoded packets into pieces of 5 minutes or less (MP3 → MP3, AAC → M4A, Opus/Vorbis → WebM, PCM → WAV) without decoding;
+  pieces are shorter for high-bitrate files so each stays under 20 MB (the speech provider's limit is 25 MB), at most 36.
+  No native binary has to fit the Vercel bundle or CI. The browser WebCodecs fallback is not needed.
+- The phase 05 spike result is recorded in `docs/05-development/progress.md` (DEV-55) instead of a spike folder: a 3-hour
+  WAV is probed and split in milliseconds in tests. A 300 MB file on Vercel is checked on staging in phase 08 (TD-034).
+- Transcription retries are 30 s, 2 min, 5 min per chunk; the summary and MoM are retried after 1, 5 and 15 minutes; the MoM
+  uses the Coordinator agent's model (DEV-63). Speech-to-text use is metered in `ai_usage.audio_seconds` (DEV-92).
+
+Approval: **owner decision 2026-11-23** ("DEV-55: accepted. `mediabunny` replaces ffmpeg for splitting meeting audio").

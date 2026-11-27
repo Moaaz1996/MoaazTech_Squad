@@ -4,6 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
+| Amended | CR-005 (2026-11-27), see the amendment at the end |
 | Deciders | The owner, solution-architect |
 | Related | FR-014, FR-035, FR-038, FR-039, FR-064, NFR-013, RULE-011, RULE-034, RULE-036, RULE-062, ADR-008 |
 
@@ -44,3 +45,17 @@ after upload. Lifecycle rules delete `exports/` after 7 days (RULE-063) and `bac
 - Malware scanning is not provided; files are never executed or served inline (download with `Content-Disposition: attachment`).
 - Follow-ups:
 - Phase 05: CORS rules for the app origin only; R2 API token limited to the buckets.
+
+## Amendment (CR-005, 2026-11-27): Presigned GETs for exports, listing by prefix, chunk upload type
+
+Status stays **Accepted**. Phase 05 built this decision with the changes below (deviation numbers DEV-xx in
+`docs/05-development/progress.md` §4). The original decision text above is kept unchanged for the record.
+
+- **Exports** (DEV-94): the download link (API-103) is a presigned GET valid until the export expires (7 days after it was
+  ready), not 5 minutes; the file goes from R2 to the browser. Expired export files are deleted by the nightly job.
+- **Delete everything** (DEV-96): the storage port also **lists keys by prefix** (S3 ListObjectsV2) to delete every object of
+  the account. The R2 API token therefore needs **read, write and list** permission on the bucket (follow-up TD-021, phase 09).
+- **Meeting chunks** (DEV-56) are signed as `application/octet-stream`; the container type is read from the bytes.
+- Uploaded meeting files are deleted once they are split into chunks (DEV-55).
+
+Approval: accepted by the owner with slices 6 and 9 (PRs #16 and #19).

@@ -4,6 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
+| Amended | CR-005 (2026-11-27), see the amendment at the end |
 | Deciders | The owner, solution-architect |
 | Related | FR-063, FR-067, RULE-065, RULE-066, BR-020, NFR-004, ADR-002 |
 
@@ -48,3 +49,20 @@ State-changing requests must send the `X-Requested-With: msq` header and a match
 - Follow-ups:
 - Phase 07: verify ASVS L2 V2/V3 controls (session, MFA, lockout).
 - Recovery: printed TOTP recovery codes (stored hashed) so the owner is not locked out by a lost phone.
+
+## Amendment (CR-005, 2026-11-27): Session cookie holds an opaque server-side session token
+
+Status stays **Accepted**. Phase 05 built this decision with the changes below (deviation numbers DEV-xx in
+`docs/05-development/progress.md` §4). The original decision text above is kept unchanged for the record.
+
+- Supabase Auth still checks the password and the TOTP code (AAL2). After that, the `msq_session` cookie holds an **opaque
+  random token** for a server-side session in `ops.user_session` (only its SHA-256 hash is stored), and the Supabase Auth
+  session is signed out right after sign-in (DEV-10). Idle timeout (RULE-065), revocation and "sign out other sessions" are
+  therefore one row update; there is no refresh token to revoke.
+- The steps between password and TOTP use a short-lived `ops.auth_challenge`; lockout state is `ops.auth_lockout`;
+  re-authentication grants are `ops.reauth_grant` (5 minutes) (DEV-14).
+- Minimum owner password for `npm run owner:create`: **8 characters** (owner decision OQ-2, 2026-11-22); TOTP is always
+  required and Supabase Auth's own password rules also apply.
+- "Delete everything" keeps the owner signed in on the current session (owner decision OQ-14 a, 2026-11-27).
+
+Approval: DEV-10 and DEV-14 were accepted with slice 1 (PR #11); OQ-2 and OQ-14 a are explicit owner decisions.
