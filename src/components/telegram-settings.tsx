@@ -1,0 +1,266 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useLocale, useTranslations } from 'next-intl';
+import { useEffect, useId, useState, type FormEvent } from 'react';
+
+import type { Locale } from '@/lib/i18n/config';
+import { Link } from '@/lib/i18n/navigation';
+
+import { api } from './api-client';
+import { FormMessage } from './form-message';
+
+/** API ChannelLink. */
+export interface ChannelLinkView {
+  id: string;
+  channel: 'telegram';
+  displayName: string | null;
+  status: 'active' | 'unlinked';
+  linkedAt: string;
+}
+
+const field = 'mt-1 block w-full max-w-xs rounded-md border border-slate-300 px-3 py-2';
+const primaryButton =
+  'rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60';
+const secondaryButton = 'rounded-md border border-slate-300 bg-white px-4 py-2 font-medium hover:bg-slate-50';
+
+/**
+ * Telegram on the settings page (US-041, US-043; RULE-042, RULE-043): link with a one-time code (10 minutes,
+ * single use) and see the link confirmed here once the bot has it; unlink after re-authentication; the expert
+ * access switch (off by default) with a short terms notice the owner confirms before switching it on.
+ */
+export function TelegramSettings({
+  initialLinks,
+  expertAccess,
+  configured,
+}: {
+  initialLinks: ChannelLinkView[];
+  expertAccess: boolean;
+  configured: boolean;
+}) {
+  const t = useTranslations('telegram');
+  const locale = useLocale() as Locale;
+  const router = useRouter();
+  const ids = useId();
+  const [links, setLinks] = useState(initialLinks);
+  const [code, setCode] = useState<{ code: string; deepLink: string; expiresAt: string } | null>(null);
+  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [reauth, setReauth] = useState<ChannelLinkView | null>(null);
+  const [experts, setExperts] = useState(expertAccess);
+  const [termsRead, setTermsRead] = useState(false);
+  const link = links[0];
+
+  // While a code is shown, check every 3 s whether the bot has linked the chat ("both sides confirm").
+  useEffect(() => {
+    if (!code) return;
+    const timer = setInterval(() => {
+      void api<ChannelLinkView[]>(locale, '/channels').then((res) => {
+        if (res.ok && res.data.length > 0) {
+          setLinks(res.data);
+          setCode(null);
+          setMessage({ kind: 'success', text: t('linked') });
+          router.refresh(); // Telegram becomes selectable in the notification preferences
+        }
+      });
+      if (new Date(code.expiresAt).getTime() <= Date.now()) {
+        setCode(null);
+        setMessage({ kind: 'error', text: t('codeExpired') });
+      }
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [code, locale, router, t]);
+
+  async function createCode() {
+    setBusy(true);
+    setMessage(null);
+    const res = await api<{ code: string; deepLink: string; expiresAt: string }>(
+      locale,
+      '/channels/telegram/link-codes',
+      { method: 'POST' },
+    );
+    setBusy(false);
+    if (res.ok) setCode(res.data);
+    else setMessage({ kind: 'error', text: res.problem.title });
+  }
+
+  async function unlink(e: FormEvent<HTMLFormElement>, target: ChannelLinkView) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    setBusy(true);
+    const auth = await api<{ reauthToken: string }>(locale, '/auth/reauthenticate', {
+      method: 'POST',
+      body: { password: form.get('password'), code: String(form.get('code') ?? '').trim() },
+    });
+    if (!auth.ok) {
+      setBusy(false);
+      return setMessage({ kind: 'error', text: auth.problem.title });
+    }
+    const res = await api(locale, `/channels/${target.id}`, {
+      method: 'DELETE',
+      headers: { 'X-Reauth-Token': auth.data.reauthToken },
+    });
+    setBusy(false);
+    setReauth(null);
+    if (!res.ok) return setMessage({ kind: 'error', text: res.problem.title });
+    setLinks([]);
+    setMessage({ kind: 'success', text: t('unlinked') });
+    router.refresh();
+  }
+
+  async function saveExperts(on: boolean) {
+    setBusy(true);
+    const res = await api(locale, '/settings', { method: 'PATCH', body: { telegramExpertAccess: on } });
+    setBusy(false);
+    if (!res.ok) return setMessage({ kind: 'error', text: res.problem.title });
+    setExperts(on);
+    setTermsRead(false);
+    setMessage({ kind: 'success', text: on ? t('expertsOn') : t('expertsOff') });
+  }
+
+  return (
+    <section className="mt-10" aria-labelledby={`${ids}-title`} data-testid="telegram-settings">
+      <h2 id={`${ids}-title`} className="text-lg font-semibold">
+        {t('title')}
+      </h2>
+      <p className="mt-1 text-sm text-slate-700">{t('intro')}</p>
+
+      {!configured ? <p className="mt-3 text-sm text-amber-900">{t('notConfigured')}</p> : null}
+
+      {link ? (
+        <div className="mt-3 rounded-md border border-slate-200 bg-white p-3" data-testid="telegram-link">
+          <p className="text-sm">
+            {t('linkedAs')}{' '}
+            <bdi dir="ltr" className="font-semibold">
+              {link.displayName ?? t('noName')}
+            </bdi>
+          </p>
+          <button type="button" className={`mt-2 ${secondaryButton}`} onClick={() => setReauth(link)}>
+            {t('unlink')}
+          </button>
+        </div>
+      ) : configured ? (
+        <div className="mt-3">
+          <button
+            type="button"
+            className={primaryButton}
+            disabled={busy}
+            onClick={() => void createCode()}
+            data-testid="telegram-link-button"
+          >
+            {code ? t('newCode') : t('link')}
+          </button>
+          {code ? (
+            <div className="mt-3 rounded-md border border-brand-700 bg-white p-3" data-testid="telegram-code">
+              <p className="text-sm">{t('codeHelp')}</p>
+              <p className="mt-2 text-2xl font-bold tracking-widest">
+                <bdi dir="ltr" data-testid="telegram-code-value">
+                  {code.code}
+                </bdi>
+              </p>
+              <p className="mt-2 text-sm">
+                <a
+                  href={code.deepLink}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="font-medium text-brand-700 underline"
+                >
+                  {t('openBot')}
+                </a>
+              </p>
+              <p className="mt-1 text-sm text-slate-700" role="status">
+                {t('waiting')}
+              </p>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {reauth ? (
+        <form
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={`${ids}-reauth`}
+          onSubmit={(e) => void unlink(e, reauth)}
+          className="mt-4 max-w-lg rounded-md border-2 border-brand-600 bg-white p-4"
+        >
+          <h3 id={`${ids}-reauth`} className="font-semibold">
+            {t('reauthTitle')}
+          </h3>
+          <p className="mt-1 text-sm text-slate-700">{t('reauthHelp')}</p>
+          <label className="mt-3 block text-sm font-medium">
+            {t('password')}
+            <input
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              required
+              className={field}
+            />
+          </label>
+          <label className="mt-3 block text-sm font-medium">
+            {t('code')}
+            <input
+              name="code"
+              autoComplete="one-time-code"
+              inputMode="numeric"
+              pattern="[0-9]{6}"
+              required
+              className={field}
+              dir="ltr"
+            />
+          </label>
+          <div className="mt-4 flex gap-3">
+            <button type="submit" className={primaryButton} disabled={busy}>
+              {t('unlink')}
+            </button>
+            <button type="button" className={secondaryButton} onClick={() => setReauth(null)}>
+              {t('cancel')}
+            </button>
+          </div>
+        </form>
+      ) : null}
+
+      <div className="mt-6" data-testid="telegram-experts">
+        <h3 className="font-semibold">{t('expertsTitle')}</h3>
+        <p className="mt-1 text-sm" data-testid="telegram-experts-state">
+          {experts ? t('expertsStateOn') : t('expertsStateOff')}
+        </p>
+        {experts ? (
+          <button
+            type="button"
+            className={`mt-2 ${secondaryButton}`}
+            disabled={busy}
+            onClick={() => void saveExperts(false)}
+          >
+            {t('expertsTurnOff')}
+          </button>
+        ) : (
+          <div className="mt-2 rounded-md border border-slate-200 bg-white p-3">
+            <p className="text-sm text-slate-700">{t('terms')}</p>
+            <p className="mt-1 text-sm">
+              <Link href="/privacy" className="text-brand-700 underline">
+                {t('privacyLink')}
+              </Link>
+            </p>
+            <label className="mt-2 flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={termsRead} onChange={(e) => setTermsRead(e.target.checked)} />
+              {t('termsRead')}
+            </label>
+            <button
+              type="button"
+              className={`mt-2 ${primaryButton}`}
+              disabled={busy || !termsRead}
+              onClick={() => void saveExperts(true)}
+              data-testid="telegram-experts-on"
+            >
+              {t('expertsTurnOn')}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
+    </section>
+  );
+}
