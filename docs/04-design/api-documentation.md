@@ -3,6 +3,7 @@
 | Version | Date | Author | Status |
 |---|---|---|---|
 | 0.2 | 2026-11-21 | solution-architect | Accepted options (owner, 2026-11-21); CR-003 values included |
+| 0.3 | 2026-11-27 | solution-architect | CR-005: aligned with phase 05 as built (DEV-xx in `docs/05-development/progress.md` §4) |
 
 The machine-readable contract is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, 109 operations, lints clean with Redocly).
 This document explains the conventions and gives one section per endpoint for humans. Each endpoint has a stable
@@ -18,7 +19,7 @@ architecture is in [architecture.md](architecture.md); flows are in [api-sequenc
 |---|---|
 | Base URL | `/api/v1` on the app's domain (staging and production hosts set in phase 09) |
 | Format | JSON, UTF-8, `camelCase` fields; `multipart/form-data` only for voice upload (API-093). Large files never pass through the API: the browser uploads straight to object storage with a signed URL (API-046, API-083, API-084) |
-| Auth | **Cookie session** (`msq_session`, HttpOnly, Secure, SameSite=Lax) created after password **and** TOTP (API-002 → API-003). Idle timeout 60 minutes (RULE-065) → `401 SESSION_IDLE_TIMEOUT`. No bearer tokens are given to the browser except the read-only Realtime token (API-044) |
+| Auth | **Cookie session** (`msq_session`, HttpOnly, Secure, SameSite=Lax) created after password **and** TOTP (API-002 → API-003). The cookie holds an opaque random token for a server-side session (`ops.user_session`, SHA-256 hash stored); the Supabase Auth session is signed out right after sign-in (CR-005, DEV-10). Idle timeout 60 minutes (RULE-065) → `401 SESSION_IDLE_TIMEOUT`. No bearer tokens are given to the browser except the read-only Realtime token (API-044) |
 | CSRF | Every non-GET cookie request must send `X-Requested-With: msq` and an `Origin` equal to the app origin; otherwise `403 CSRF_CHECK_FAILED` |
 | Sensitive actions | Need `X-Reauth-Token` from API-007 (valid 5 minutes): add/remove AI keys, OpenRouter connect, unlink channels, delete everything |
 | Errors | RFC 9457 `application/problem+json` with a stable `code`, optional `rule` (e.g. `RULE-009`), `requestId`, and field `errors[]` for validation. Messages are localised by `Accept-Language` (`ar`, `en`); codes never change |
@@ -29,7 +30,7 @@ architecture is in [architecture.md](architecture.md); flows are in [api-sequenc
 | Language | `Accept-Language` selects error and notification text; agent answers follow RULE-055 regardless of header |
 | Versioning | Major version in the URL (`/api/v1`). Within v1 only additive changes (new optional fields, new endpoints); clients ignore unknown fields. Breaking changes need a change request and `/api/v2` |
 | Rate limits | Default **120 requests/min per session**; stricter per endpoint (see each section and `x-rate-limit`): sign-in 10/min per IP plus the RULE-066 lockout, messages 30/min, speech 20/min, link codes 5 per 10 min, exports 3/day. Exceeding → `429 RATE_LIMITED` + `Retry-After`. Implemented with a Postgres token bucket keyed by session/IP hash |
-| Live updates | Supabase Realtime private channels: `thread:{threadId}` events `message.delta` `{messageId, agentId, text}` (batched ~150 ms), `message.completed`, `turn.status`; `notifications` event `notification.created`. Token from API-044 |
+| Live updates | Supabase Realtime Broadcast, private topics: `thread:{threadId}` events `message.delta` `{messageId, agentId, text}` (batched ~150 ms), `message.completed`, `turn.status`; `notifications:{accountId}` event `notification.created`. Token from API-044 (role `msq_realtime`, read-only, no table grants, CR-005 DEV-26). The browser also polls API-040 every 5 s while subscribed, and every 0.7 s if the subscription fails (CR-005, DEV-25) |
 | Webhooks in | Telegram (API-100, secret-token header), email provider (API-101, Svix signature), scheduler (API-108/109, HMAC). All verify before parsing and answer fast; work is queued |
 | Content safety | Request/response bodies are never logged. Keys are write-only (`apiKey` is never returned; only `keyLast4`) |
 
@@ -58,7 +59,7 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 409 | `PROPOSAL_ALREADY_DECIDED` | Another decision was recorded first | RULE-025 |
 | 409 | `EXPORT_IN_PROGRESS` | An export is already being built | RULE-063 |
 | 409 | `NO_AI_CONNECTION` | No active chat connection; connect AI first | RULE-049 |
-| 409 | `NO_SPEECH_CONNECTION` | No speech connection configured | RULE-049 |
+| 409 | `NO_SPEECH_CONNECTION` | No usable speech connection: none configured, key rejected, out of credit, or a provider without speech-to-text; `detail` says what to fix (DEV-57) | RULE-049 |
 | 410 | `GONE` | Item permanently deleted (Trash period over) | RULE-008, RULE-064 |
 | 410 | `PROPOSAL_EXPIRED` | Proposal expired after 7 days | RULE-024 |
 | 413 | `PAYLOAD_TOO_LARGE` | Request body too large | — |
@@ -70,27 +71,28 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 422 | `AGENT_DISABLED` | Agent is disabled | RULE-068 |
 | 422 | `BUILTIN_AGENT_NOT_DELETABLE` | Built-in agents can only be disabled | RULE-067 |
 | 422 | `COORDINATOR_CANNOT_BE_DISABLED` | The Coordinator is always enabled | RULE-067 |
-| 422 | `INSTRUCTIONS_TOO_LONG` | Instructions over 8,000 characters | RULE-047 |
+| 422 | `INSTRUCTIONS_TOO_LONG` | Instructions over 8,000 characters (code points), also when an accepted instruction correction would make them longer (DEV-22, DEV-40) | RULE-047 |
+| 422 | `KB_TRANSFER_TARGET_INVALID` | Agent delete: the agent chosen to receive its private KB items is the agent itself, does not exist or belongs to another account (CR-005, DEV-23) | RULE-017 |
 | 422 | `FILE_TOO_LARGE` | File over 25 MB (documents) or 300 MB (meeting audio) | RULE-011, RULE-071 |
 | 422 | `TOO_MANY_FILES` | More than 10 files on one message | RULE-011 |
 | 422 | `FILE_TYPE_NOT_ALLOWED` | File type not on the allowed list | RULE-011 |
 | 422 | `TASK_LIMIT_REACHED` | More than 20 active scheduled tasks | RULE-026 |
-| 422 | `SCHEDULE_INVALID` | Schedule fields inconsistent (e.g. weekly without weekdays, day > 28) | RULE-026 |
+| 422 | `SCHEDULE_INVALID` | Schedule fields inconsistent (e.g. weekly without weekdays, day 29–31; DEV-72) | RULE-026 |
 | 422 | `REMINDER_IN_PAST` | Reminder time is in the past | RULE-030 |
 | 422 | `CONSENT_REQUIRED` | Participant consent not confirmed | RULE-033 |
 | 422 | `MEETING_LIMIT_REACHED` | 3-hour limit reached (recording) or uploaded audio longer than 3 hours | RULE-034, RULE-071 |
 | 422 | `VOICE_TOO_LONG` | Voice message over 5 minutes | RULE-010 |
 | 422 | `SPEECH_NOT_RECOGNISED` | No speech recognised; nothing sent | RULE-010 |
-| 422 | `AI_KEY_REJECTED` | Provider rejected the key during the test; nothing saved | RULE-051 |
-| 422 | `AI_OUT_OF_CREDIT` | Provider reports no credit (test call) | RULE-051, RULE-052 |
+| 422 | `AI_KEY_REJECTED` | Provider rejected the key during the test (API-015/017) or the model list (API-021, connection marked invalid); nothing saved | RULE-051 |
+| 422 | `AI_OUT_OF_CREDIT` | Provider reports no credit (key test or model list, DEV-11, DEV-16) | RULE-051, RULE-052 |
 | 422 | `CHANNEL_NOT_LINKED` | Telegram chosen but not linked | RULE-038 |
-| 422 | `DELETE_CONFIRMATION_MISMATCH` | Typed confirmation phrase is wrong | RULE-062 |
+| 422 | `DELETE_CONFIRMATION_MISMATCH` | Typed confirmation phrase is not exactly one of the two phrases after trimming spaces (DEV-89) | RULE-062 |
 | 423 | `AUTH_LOCKED` | Sign-in locked for 15 minutes after 5 failures | RULE-066 |
 | 428 | `TRANSFER_NOTICE_REQUIRED` | Data-transfer notice for this provider not yet acknowledged | RULE-012 |
 | 429 | `RATE_LIMITED` | Too many requests (`Retry-After` header) | — |
-| 429 | `AI_RATE_LIMITED` | Provider busy after retries (speech endpoint) | RULE-052 |
+| 429 | `AI_RATE_LIMITED` | Provider busy: after retries (speech endpoint), or during the key test / model list (DEV-11, DEV-16) | RULE-051, RULE-052 |
 | 500 | `INTERNAL_ERROR` | Unexpected error (reference `requestId`) | — |
-| 503 | `SERVICE_UNAVAILABLE` | Database or dependency unavailable | — |
+| 503 | `SERVICE_UNAVAILABLE` | Database or dependency unavailable; also an AI provider that did not answer the key test or model list (DEV-11, DEV-16) | — |
 
 Codes delivered inside system messages, notifications or the notification centre (not HTTP errors):
 
@@ -100,6 +102,7 @@ Codes delivered inside system messages, notifications or the notification centre
 | `AI_OUT_OF_CREDIT` | Provider credit used up: owner alerted; no retry; backup used if configured | RULE-052, EC-015 |
 | `AI_BUSY` | Rate limit/timeout after 3 retries within 60 s: 'agent is busy' | RULE-052, EC-016 |
 | `AI_REPLY_INCOMPLETE` | Reply stopped part-way: partial text kept, marked incomplete, retry offered (API-043) | RULE-052, EC-017 |
+| `NO_AI_CONNECTION` | No usable chat connection when the reply runs (reply `systemCode`, tracking run `errorCode`) | RULE-049 |
 | `AGENT_NOT_FOUND / AGENT_DISABLED` | Routing notices with up to 3 suggestions | RULE-005, EC-002, EC-003 |
 | `WEB_LOOKUP_FAILED` | Lookup failed/timed out/found nothing: agent says so, no uncited facts | RULE-014, RULE-015, EC-018 |
 | `KB_ITEM_STALE` | Answer used a KB item past 'valid until' | RULE-019, EC-033 |
@@ -111,7 +114,13 @@ Codes delivered inside system messages, notifications or the notification centre
 | `TELEGRAM_EXPERTS_OFF` | Expert mention on Telegram while expert access is off: redirect to web | RULE-043, EC-054 |
 | `LINK_CODE_INVALID` | Telegram link code expired or already used | RULE-042, EC-057 |
 | `PURGE_NOTICE` | Threads will be purged in 7 days (retention) | RULE-018 |
-| `IMAGE_TEXT_NOT_EXTRACTED` | Image stored but no text extracted because the connected model cannot read images | RULE-073, EC-062 |
+| `IMAGE_TEXT_NOT_EXTRACTED` | Image stored but no text extracted because the connected model cannot read images (stored as `Document.noTextReason = MODEL_CANNOT_READ_IMAGES`; a scan without text is `SCANNED_UNREADABLE`) | RULE-073, EC-062 |
+| `EMAIL_NOT_VERIFIED` | Delivery `lastErrorCode`: the owner's e-mail address is not verified, so no e-mail was sent (CR-005, DEV-49) | RULE-046 |
+| `CHANNEL_NOT_LINKED` | Delivery `lastErrorCode`: the channel has no adapter or no active link (CR-005, DEV-49) | RULE-038, RULE-044 |
+| `WEB_UNAVAILABLE`, `WEB_NOT_CONFIGURED` | Tracking run `errorCode`: web search failed, or no search key is configured (CR-005, DEV-74) | RULE-028 |
+| `MISSED`, `TASK_PAUSED`, `AGENT_DISABLED`, `BUDGET_HARD_STOP` | Tracking run `errorCode` for a `skipped` run: more than 24 h late (no catch-up), task paused, agent disabled, budget hard stop (CR-005, DEV-74) | RULE-026, RULE-054, RULE-068 |
+
+Meeting failures are stored in `meeting.failure_code` (not returned by the API; CR-005, DEV-58) and the owner gets an in-app alert naming the cause: the 3-hour or 300 MB limit, a file that cannot be read, no speech found (`SPEECH_NOT_RECOGNISED`) or a summary that could not be written. Meeting alerts are in-app only.
 
 ## 3. Endpoints
 
@@ -152,7 +161,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 **Request:** JSON `SignInRequest`: `email`*, `password`* (`*` = required).  
 **Validation & business rules:** No session is created at this step. Failed attempts are counted per account in a 15-minute window; the 5th failure locks sign-in for 15 minutes and emails the owner (RULE-066). The error for unknown email and wrong password is identical.  
 **Responses:** `200` Password accepted; second factor required. **Errors:** `400 VALIDATION_FAILED`, `401 INVALID_CREDENTIALS`, `423 AUTH_LOCKED`, `429 RATE_LIMITED`.  
-**Side effects:** Writes `login_attempt`; on lockout writes `activity_log` (`lockout`) and enqueues a lockout email.  
+**Side effects:** Writes `login_attempt`; on lockout writes `activity_log` (`lockout`) and enqueues an `email.lockout` job (e-mail and in-app alert).  
 **Sequence diagram:** [api-sequence-diagrams.md#sign-in](api-sequence-diagrams.md#sign-in)
 
 #### API-003 — Complete sign-in with a TOTP code or recovery code — `POST /auth/mfa/verify`
@@ -285,7 +294,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 **Request:** JSON `SettingsPatch`: `uiLanguage`, `reportLanguage`, `answerLanguage`, `timeZone`, `dailyReport`, `retentionDays`, `telegramExpertAccess`, `lightModel`, `budget`, `semanticKbSearch` (`*` = required).  
 **Validation & business rules:** `timeZone` must be a valid IANA zone; changing it recomputes `next_run_at` of every schedule so local wall-clock times stay the same (RULE-027). Changing `dailyReport.time` after today's report was sent applies from tomorrow (RULE-021). `retentionDays` 30–730 (RULE-018). Budget amount > 0 (USD micro-units or tokens).  
 **Responses:** `200` Updated settings. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
-**Side effects:** Writes `activity_log` (`settings_changed`, field names only); reschedules jobs when time zone or report time changes.  
+**Side effects:** Writes `activity_log` (`settings_changed`, field names only); a new time zone recomputes the next run of every tracking task and moves scheduled reminders to the same local time; the daily report reads the zone and time when it is due (CR-005, DEV-65, DEV-76).  
 **Sequence diagram:** [api-sequence-diagrams.md#budget-alert](api-sequence-diagrams.md#budget-alert)
 
 #### API-011 — Read channels per notification type — `GET /settings/notification-preferences`
@@ -315,7 +324,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** JSON `NotificationPreferences`: `items`* (`*` = required).  
-**Validation & business rules:** Any attempt to disable `in_app` is ignored and in-app stays enabled (RULE-038). Telegram can be chosen only when a Telegram link is active.  
+**Validation & business rules:** Any attempt to disable `in_app` is ignored and in-app stays enabled (RULE-038). Telegram can be chosen only when a Telegram link is active. CR-005 (DEV-50): the request replaces the whole choice; types or channels not listed are switched off (except in-app). The `daily_report` choice is the same setting as `dailyReport.channels` in API-009/010; both are kept in step in one transaction.  
 **Responses:** `200` Saved. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `422 CHANNEL_NOT_LINKED`.  
 **Side effects:** None.  
 
@@ -365,8 +374,8 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 10/min per session |
 
 **Request:** JSON `CreateAiConnectionRequest`: `purpose`*, `role`*, `provider`*, `label`, `apiKey`*, `baseUrl` (`*` = required).  
-**Validation & business rules:** Only `provider_key` connections are created here (OpenRouter uses API-016). The key is tested with a minimal provider call; on failure nothing is saved and the provider's reason is returned (RULE-051). A data-transfer acknowledgement for this provider must exist (RULE-012). Only one active connection per purpose and role.  
-**Responses:** `201` Saved after a successful test call. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 REAUTH_REQUIRED`, `422 AI_KEY_REJECTED`, `422 AI_OUT_OF_CREDIT`, `428 TRANSFER_NOTICE_REQUIRED`, `409 CONFLICT`, `409 IDEMPOTENCY_KEY_REUSED`.  
+**Validation & business rules:** Only `provider_key` connections are created here (OpenRouter uses API-016). The key is tested with a minimal provider call; on failure nothing is saved and the provider's reason is returned (RULE-051). A data-transfer acknowledgement for this provider must exist (RULE-012). Only one active connection per purpose and role. CR-005 (DEV-11): a provider that is busy during the key test gives `429 AI_RATE_LIMITED`, and a provider that does not answer gives `503 SERVICE_UNAVAILABLE`; nothing is saved in either case. A second connection with the same purpose and role gives `409 CONFLICT` (change the role of the existing one with API-018).  
+**Responses:** `201` Saved after a successful test call. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 REAUTH_REQUIRED`, `422 AI_KEY_REJECTED`, `422 AI_OUT_OF_CREDIT`, `428 TRANSFER_NOTICE_REQUIRED`, `409 CONFLICT`, `409 IDEMPOTENCY_KEY_REUSED`, `429 AI_RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.  
 **Side effects:** Encrypts the key (ADR-014), writes `activity_log` (`key_added`).  
 **Sequence diagram:** [api-sequence-diagrams.md#ai-connection](api-sequence-diagrams.md#ai-connection)
 
@@ -399,8 +408,8 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
-**Validation & business rules:** State must match the session; code exchanged at OpenRouter's key endpoint with the stored verifier. Errors are shown on the settings page after redirect.  
-**Responses:** `200` Small HTML page that shows the result and returns to AI settings (no code or key in the URL afterwards). **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `422 AI_KEY_REJECTED`.  
+**Validation & business rules:** State must match the session (10 minutes, single use); the code is exchanged at OpenRouter's key endpoint with the stored verifier, then the key is tested and saved like API-015 (RULE-051). CR-005 (DEV-11, DEV-12): the error outcomes are the same as for API-015 (`422 AI_KEY_REJECTED` / `AI_OUT_OF_CREDIT`, `429 AI_RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`); because the browser is redirected here by OpenRouter, a request with `Accept: text/html` gets a small localised HTML page with the same status code and a link back to AI settings, and other clients get problem+json.  
+**Responses:** errors are problem+json, or a localised HTML page with the same status for browsers (`Accept: text/html`, DEV-12); `200` Small HTML page that shows the result and returns to AI settings (no code or key in the URL afterwards). **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `422 AI_KEY_REJECTED`, `422 AI_OUT_OF_CREDIT`, `429 AI_RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.  
 **Side effects:** Stores the encrypted key; writes `activity_log` (`key_added`).  
 **Sequence diagram:** [api-sequence-diagrams.md#ai-connection](api-sequence-diagrams.md#ai-connection)
 
@@ -416,6 +425,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** JSON `UpdateAiConnectionRequest`: `label`, `role` (`*` = required).  
+**Validation & business rules:** Changes the label or the role. CR-005 (DEV-13): changing the role to one already held by the other connection of the same purpose swaps the two roles in one transaction, so a backup can be promoted while a primary exists (US-004). `409 CONFLICT` remains only for a concurrent change that breaks the one-connection-per-purpose-and-role constraint.  
 **Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 CONFLICT`.  
 **Side effects:** None.  
 
@@ -462,8 +472,8 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
-**Validation & business rules:** Cached for 1 hour per connection.  
-**Responses:** `200` Models. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `422 AI_KEY_REJECTED`.  
+**Validation & business rules:** Models from the provider's free model-list call, cached for 1 hour per connection in the database (`ops.model_list_cache`, shared by all serverless instances; CR-005 DEV-17). CR-005 (DEV-16): the provider outcomes are those of the key test (DEV-11): `422 AI_KEY_REJECTED` also marks the connection `invalid` (RULE-052), `422 AI_OUT_OF_CREDIT`, `429 AI_RATE_LIMITED`, `503 SERVICE_UNAVAILABLE` (provider did not answer). CR-005 (DEV-30): an agent without an assigned model uses the first model this list returns for its connection.  
+**Responses:** `200` Models. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `422 AI_KEY_REJECTED`, `422 AI_OUT_OF_CREDIT`, `429 AI_RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.  
 **Side effects:** None.  
 
 
@@ -513,9 +523,9 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 3/day per account |
 
 **Request:** No body.  
-**Validation & business rules:** ZIP of JSON files (+ original documents and kept audio). Excludes API keys and channel credentials (RULE-063).  
+**Validation & business rules:** Starts the `privacy.export` job at once. ZIP with one JSON file per area (account, settings, agents, threads, knowledge, documents, notes, tasks, reminders, meetings, reports, tracking, notifications, usage, activity log, privacy), `files/` with original documents, extracted text, meeting transcripts and kept audio, and `manifest.json` (counts and what is not included). Excludes API keys and channel credentials: secret tables are left out and secret / chat-id columns removed (RULE-050, RULE-063). CR-005 (DEV-94): 3 per day per account, counting every accepted request including one answered `409 EXPORT_IN_PROGRESS`; the owner gets a system alert when the export is ready or failed.  
 **Responses:** `202` Export job started. **Errors:** `401 UNAUTHENTICATED`, `409 EXPORT_IN_PROGRESS`, `409 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED`.  
-**Side effects:** Enqueues `export_build`; owner notified when ready; `activity_log` (`export_requested`).  
+**Side effects:** Starts the `privacy.export` job at once; owner notified (system alert) when ready or failed; `activity_log` (`export_requested`).  
 
 #### API-103 — Export status and a fresh download link (valid until 7 days after creation) — `GET /privacy/exports/{exportId}`
 
@@ -529,8 +539,9 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
+**Validation & business rules:** CR-005 (DEV-94): `downloadUrl` is a fresh presigned storage GET valid until the export's `expiresAt` (7 days after it was ready); the file goes from storage to the browser, not through the API. After `expiresAt` → `410 GONE`. `export_downloaded` is logged once per export, when its first link is given.  
 **Responses:** `200` Export. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `410 GONE`.  
-**Side effects:** Download link: presigned GET valid 5 minutes; `activity_log` (`export_downloaded`).  
+**Side effects:** Download link: presigned storage GET valid until the export expires (7 days after it was ready); `activity_log` (`export_downloaded`) once per export, when its first link is given (CR-005, DEV-94).  
 
 #### API-104 — Delete all content, keys and channel links (irreversible) — `POST /privacy/delete-everything`
 
@@ -544,9 +555,9 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 3/hour per session |
 
 **Request:** JSON `DeleteEverythingRequest`: `confirmationPhrase`* (`*` = required).  
-**Validation & business rules:** Requires a re-authentication token (API-007) and the exact phrase. In one transaction: cancel all jobs and pending deliveries, unlink channels, destroy secrets, mark all content deleted. Then a job removes rows and R2 objects; backups expire within 30 days (RULE-062).  
+**Validation & business rules:** Requires a re-authentication token (API-007) and the exact phrase (RULE-062). CR-005 (DEV-89; owner decision OQ-14 a, 2026-11-27): one transaction marks the account `deleting`, deletes every row of the account (content, secrets, channel links, queued jobs and notifications, history), signs out the other sessions, re-creates the defaults of a new owner (settings in the current UI language, in-app notification choices, the 8 built-in agents), and writes the receipt and one `delete_everything` activity entry. Nothing scheduled is sent afterwards. The `privacy.delete_everything` job then deletes every stored object under the account's prefixes and makes the account `active` again. The current session stays signed in to the fresh account. Backups expire within 30 days (`backupsPurgeBy`).  
 **Responses:** `202` Deletion started; content already unavailable. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 REAUTH_REQUIRED`, `422 DELETE_CONFIRMATION_MISMATCH`.  
-**Side effects:** Signs the owner out of other sessions. The account and owner login remain (empty account).  
+**Side effects:** Signs the owner out of other sessions; re-creates the defaults of a new owner (settings, in-app notification choices, the 8 built-in agents); writes the receipt and `activity_log` (`delete_everything`); the `privacy.delete_everything` job deletes stored objects and makes the account active again. The current session stays signed in (CR-005, DEV-89; owner decision OQ-14 a).  
 **Sequence diagram:** [api-sequence-diagrams.md#delete-everything](api-sequence-diagrams.md#delete-everything)
 
 #### API-105 — Security activity log (no content) — `GET /activity-log`
@@ -561,7 +572,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
-**Validation & business rules:** Entries are permanently deleted 365 days after they are recorded (RULE-072, CR-003).  
+**Validation & business rules:** Entries are permanently deleted 365 days after they are recorded (RULE-072, CR-003). Newest first, IP addresses as hashes only. CR-005 (DEV-95): includes `agent_deleted`; metadata values that are not strings, numbers or booleans are left out.  
 **Responses:** `200` Page of entries. **Errors:** `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -577,6 +588,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
+**Validation & business rules:** Every trashed item type, newest first, with its purge date (RULE-064). CR-005 (DEV-32, DEV-43): threads are listed here and restored with API-039.  
 **Responses:** `200` Page of trashed items. **Errors:** `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -586,12 +598,13 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 |---|---|
 | Stories | US-012, US-022 |
 | Requirements | FR-006, FR-020 |
-| Rules | RULE-064 |
+| Rules | RULE-064, RULE-017 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | No |
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
+**Validation & business rules:** Restores a KB item, document, note, task or meeting within 30 days; after that `410 GONE` (RULE-064). Threads are restored with API-039 (CR-005, DEV-32). CR-005 (DEV-20): a KB item scoped to agents that no longer has any agent comes back **shared** (a database trigger sets this whatever code restores it), because RULE-017 knows only shared or named agents; the owner can assign it again.  
 **Responses:** `204` Restored. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `410 GONE`.  
 **Side effects:** None.  
 
@@ -610,7 +623,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
-**Validation & business rules:** Counts only, no content (NFR-008). Month in the owner's time zone; default current month.  
+**Validation & business rules:** Counts only, no content (NFR-008). Month in the owner's time zone; default current month. CR-005 (DEV-90; owner decision OQ-14 b, 2026-11-27): days used = local dates with at least one owner message (web or Telegram), weeks start on Sunday; `kbItemsPromoted` = proposals accepted in the month; `percentOfBudget` rounded to 0.1; `searchCallsUsed` uses the search provider's (UTC) month. CR-005 (DEV-92; OQ-14 c): speech-to-text cost counts in `spentMicrosUsd` and in a USD budget; a token budget counts tokens only. The Usage page also shows cost and tokens per model and per day and audio minutes from the same service; those are not part of this response.  
 **Responses:** `200` Summary. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -626,7 +639,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** JSON `ModelPriceTable`: `items`* (`*` = required).  
-**Validation & business rules:** Prices in USD micro-units per million tokens; used only for estimates. Defaults are blank until the owner enters them or a provider reports cost (OpenRouter returns usage cost).  
+**Validation & business rules:** Replaces the owner's whole price table. Prices in USD micro-units per million tokens, and per audio minute for speech models; used only for estimates. Defaults are blank until the owner enters them or a provider reports cost (OpenRouter returns usage cost). CR-005 (DEV-91): an unknown connection, a model listed twice for the same connection or a negative price → `400 VALIDATION_FAILED` and nothing changes.  
 **Responses:** `200` Saved. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -701,15 +714,15 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 |---|---|
 | Stories | US-009 |
 | Requirements | FR-003 |
-| Rules | RULE-067 |
+| Rules | RULE-067, RULE-017, RULE-064 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (same result) |
 | Rate limit | 120/min per session |
 
-**Request:** No body.  
-**Validation & business rules:** History and KB items scoped to it are kept; its scheduled tasks are deleted.  
-**Responses:** `204` Deleted. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `422 BUILTIN_AGENT_NOT_DELETABLE`.  
-**Side effects:** None.  
+**Request:** Optional JSON `DeleteAgentRequest`: `kbItems` = `"trash"` (default; also when there is no body) or `{"transferTo": "<agentId>"}` (CR-005, DEV-23).  
+**Validation & business rules:** Deletes a custom agent; its messages are kept and its scheduled tasks are deleted. CR-005 (DEV-20, DEV-23; owner decision OQ-5, 2026-11-22): live KB items that only this agent can see are either moved to the Trash (`kbItems: "trash"`, the default, also with no body; RULE-064) or transferred to another agent of the account (`kbItems: {transferTo: <agentId>}`, built-in or custom, enabled or disabled), where they stay private to that agent. They never become shared at delete time. Items also assigned to other agents stay live for those agents. A transfer target that is the agent itself, does not exist or belongs to another account → `422 KB_TRANSFER_TARGET_INVALID` and nothing changes; a malformed body → `400 VALIDATION_FAILED`. Everything happens in one transaction with the activity-log entry `agent_deleted` (metadata `{kbItems, choice}`).  
+**Responses:** `204` Deleted. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `422 BUILTIN_AGENT_NOT_DELETABLE`, `400 VALIDATION_FAILED`, `422 KB_TRANSFER_TARGET_INVALID`.  
+**Side effects:** One transaction: deletes the agent and its scheduled tasks (queued runs cancelled); live KB items only it could see go to the Trash or to the chosen agent (private to it); writes `activity_log` (`agent_deleted`, metadata `{kbItems, choice}`).  
 
 #### API-031 — List instruction versions (newest first) — `GET /agents/{agentId}/instruction-versions`
 
@@ -837,7 +850,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 **Request:** No body.  
 **Validation & business rules:** KB items accepted from the thread are kept (EC-035).  
 **Responses:** `204` Moved to Trash. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
-**Side effects:** Sets `trashed_at`, `purge_after = now + 30 days`; enqueues a purge job.  
+**Side effects:** Sets `trashed_at`, `purge_at = now + 30 days`; running replies stop; the nightly maintenance job purges it after 30 days (CR-005, DEV-39, DEV-48).  
 
 #### API-039 — Restore a thread from Trash — `POST /threads/{threadId}/restore`
 
@@ -881,9 +894,9 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 30/min per session |
 
 **Request:** JSON `SendMessageRequest`: `content`*, `agentIds`, `documentIds`, `discuss`, `confirmToken` (`*` = required).  
-**Validation & business rules:** Validation: ≥ 1 non-space character besides mentions, ≤ 20,000 characters (RULE-009); ≤ 10 `documentIds` (RULE-011). Routing: mentions are parsed case-insensitively against names and aliases (RULE-006); unknown/disabled mentions cause no AI call and are returned in `notices` with ≤ 3 suggestions (RULE-005); each agent replies once. No mention → previous addressees of the thread; new thread with no mention and no `agentIds` → `422 ROUTING_PICKER_REQUIRED`, nothing stored, 0 AI calls (RULE-002). More than 4 addressees or `@team` without a valid `confirmToken` → `409 CONFIRMATION_REQUIRED` with a `confirmToken` (valid 5 min) and the agent list; nothing is sent (RULE-003). `discuss: true` with ≥ 2 addressees runs ≤ 2 review rounds plus a consolidated answer by the first-mentioned agent (RULE-004). If replies are still running, the message is queued and processed after them (EC-007).  
+**Validation & business rules:** Validation: ≥ 1 non-space character besides mentions, ≤ 20,000 characters (RULE-009); ≤ 10 `documentIds` (RULE-011). Routing: mentions are parsed case-insensitively against names and aliases (RULE-006); unknown/disabled mentions cause no AI call and are returned in `notices` with ≤ 3 suggestions (RULE-005); each agent replies once. No mention → previous addressees of the thread; new thread with no mention and no `agentIds` → `422 ROUTING_PICKER_REQUIRED`, nothing stored, 0 AI calls (RULE-002). More than 4 addressees or `@team` without a valid `confirmToken` → `409 CONFIRMATION_REQUIRED` with a `confirmToken` (valid 5 min) and the agent list; nothing is sent (RULE-003). `discuss: true` with ≥ 2 addressees runs ≤ 2 review rounds plus a consolidated answer by the first-mentioned agent (RULE-004). If replies are still running, the message is queued and processed after them (EC-007). CR-005 (DEV-29): `409 CONFIRMATION_REQUIRED` also carries `count`; `422 NO_VALID_ADDRESSEE` carries `notices`; `422 MESSAGE_TOO_LONG` carries `maxLength` and `length` (code points). Picker `agentIds` naming an unknown agent → `404 NOT_FOUND`; naming only disabled agents → `422 NO_VALID_ADDRESSEE`. CR-005 (DEV-27; owner decision OQ-6): `discuss: true` runs round 1, one review round (round 2) and the consolidated answer by the first-mentioned agent (round 3). CR-005 (DEV-24, DEV-46, DEV-47): the turn runs as `chat.run_thread` jobs started at once after the response (one running turn per thread). CR-005 (DEV-28): a reply that fails is stored on the agent's own message with status `failed` (or `incomplete`) and `systemCode`, so Retry (API-043) acts on that message.  
 **Responses:** `202` Message stored; replies start and stream over Realtime. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `422 MESSAGE_EMPTY`, `422 MESSAGE_TOO_LONG`, `422 ROUTING_PICKER_REQUIRED`, `422 NO_VALID_ADDRESSEE`, `409 CONFIRMATION_REQUIRED`, `422 TOO_MANY_FILES`, `409 NO_AI_CONNECTION`, `428 TRANSFER_NOTICE_REQUIRED`, `409 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED`.  
-**Side effects:** Creates `message` (owner) and `chat_turn`; enqueues `chat_turn_step` jobs and starts the first immediately; replies stream on Realtime channel `thread:{threadId}`.  
+**Side effects:** Creates `message` (owner) and `chat_turn`; enqueues a `chat.run_thread` job and starts it at once after the response (`after()`); a long turn hands over to a follow-up job in a new invocation after ~200 s, skipping replies it already has (CR-005, DEV-24, DEV-46, DEV-47); replies stream on Realtime channel `thread:{threadId}`.  
 **Sequence diagram:** [api-sequence-diagrams.md#chat-mention-routing](api-sequence-diagrams.md#chat-mention-routing)
 
 #### API-042 — Stop replies in progress (single reply or discussion) — `POST /threads/{threadId}/turns/{turnId}/stop`
@@ -932,7 +945,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 30/min per session |
 
 **Request:** No body.  
-**Validation & business rules:** Signed for Supabase Realtime with claims limiting subscription to `thread:*`, `notifications` channels of the caller's account; cannot write.  
+**Validation & business rules:** CR-005 (DEV-26): an HS256 JWT signed with the project's JWT secret, valid 10 minutes, `sub` = owner, `role` = `msq_realtime`. That role has no grants on any application table, so the token cannot read or write data through the Data API; a Realtime policy lets it only read Broadcast messages on `thread:<own thread>` and `notifications:<own account>`. The browser refreshes it every 8 minutes.  
 **Responses:** `200` Token (10 minutes) scoped to the owner's channels. **Errors:** `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 **Sequence diagram:** [api-sequence-diagrams.md#chat-mention-routing](api-sequence-diagrams.md#chat-mention-routing)
@@ -990,7 +1003,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 **Request:** No body.  
 **Validation & business rules:** Server re-checks size, type (magic bytes) and SHA-256. Corrupt or password-protected files → status `rejected` with reason (EC-021). No extractable text → status `no_text` and the owner is told before use (EC-022). PNG/JPG text is extracted only if the connected chat model can read images; otherwise the image is stored with status `no_text` and `noTextReason = MODEL_CANNOT_READ_IMAGES`, and agents never claim to have read it (RULE-073, EC-062, CR-003).  
 **Responses:** `202` Processing. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 CONFLICT`.  
-**Side effects:** Enqueues `document_extract` job.  
+**Side effects:** Enqueues a `document.extract` job and starts it at once after the response (CR-005, DEV-36, DEV-47).  
 **Sequence diagram:** [api-sequence-diagrams.md#document-upload-kb-indexing](api-sequence-diagrams.md#document-upload-kb-indexing)
 
 #### API-048 — Get document status and metadata — `GET /documents/{documentId}`
@@ -1053,6 +1066,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
+**Validation & business rules:** Search (full text in simple/English/Arabic plus substring), scope and stale filters (RULE-017, RULE-019). CR-005 (DEV-42): `agentId` returns the items assigned to that agent; shared items have their own filter (`scope=shared`).  
 **Responses:** `200` Page of KB items. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -1068,8 +1082,8 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** JSON `CreateKbItemRequest`: `title`, `body`*, `scope`*, `agentIds`, `validUntil`, `sourceRef`, `resolution` (`*` = required).  
-**Validation & business rules:** If a possible duplicate or a conflict exists in the same scope, nothing is stored and `409 KB_DUPLICATE_OR_CONFLICT` lists candidates; the owner resends with `resolution` (`keep_both`, `replace` + `replaceItemId`, or `discard`) (RULE-020).  
-**Responses:** `201` Stored. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `409 KB_DUPLICATE_OR_CONFLICT`, `409 IDEMPOTENCY_KEY_REUSED`.  
+**Validation & business rules:** If a possible duplicate or a conflict exists in the same scope, nothing is stored and `409 KB_DUPLICATE_OR_CONFLICT` lists candidates; the owner resends with `resolution` (`keep_both`, `replace` + `replaceItemId`, or `discard`) (RULE-020). CR-005 (DEV-34): `discard` answers `204` with no body. CR-005 (DEV-35): the database refuses any `kb_item` insert outside an owner action (RULE-016).  
+**Responses:** `201` Stored; `204` when `resolution.action = discard` (nothing stored, DEV-34). **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `409 KB_DUPLICATE_OR_CONFLICT`, `409 IDEMPOTENCY_KEY_REUSED`.  
 **Side effects:** May trash the replaced item; computes search vectors; enqueues embedding job if semantic search is on.  
 **Sequence diagram:** [api-sequence-diagrams.md#document-upload-kb-indexing](api-sequence-diagrams.md#document-upload-kb-indexing)
 
@@ -1132,7 +1146,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 **Request:** JSON `KbFromDocumentRequest`: `documentId`*, `scope`*, `agentIds`, `validUntil` (`*` = required).  
 **Validation & business rules:** The document must be `ready`. Sections become KB items with the given scope; sections flagged duplicate/conflict become proposals waiting for the owner's choice (RULE-020).  
 **Responses:** `202` Indexing started. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 CONFLICT`, `409 IDEMPOTENCY_KEY_REUSED`.  
-**Side effects:** Enqueues `kb_index_document` job.  
+**Side effects:** Enqueues a `kb.from_document` job (its id is the returned `jobId`) and starts it at once (CR-005, DEV-36, DEV-47).  
 **Sequence diagram:** [api-sequence-diagrams.md#document-upload-kb-indexing](api-sequence-diagrams.md#document-upload-kb-indexing)
 
 #### API-057 — Proposals inbox (from daily reports and corrections) — `GET /kb/proposals`
@@ -1163,8 +1177,8 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** JSON `ProposalDecisionRequest`: `decision`*, `editedText`, `scope`, `agentIds`, `conflictResolution` (`*` = required).  
-**Validation & business rules:** Implemented as a conditional update `WHERE status = 'pending'`; if 0 rows change → `409 PROPOSAL_ALREADY_DECIDED` (RULE-025, EC-045). Conflict-flagged proposals need `conflictResolution` (RULE-020).  
-**Responses:** `200` Decided. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 PROPOSAL_ALREADY_DECIDED`, `410 PROPOSAL_EXPIRED`, `409 KB_DUPLICATE_OR_CONFLICT`.  
+**Validation & business rules:** Implemented as a conditional update `WHERE status = 'pending'`; if 0 rows change → `409 PROPOSAL_ALREADY_DECIDED` (RULE-025, EC-045). Conflict-flagged proposals need `conflictResolution` (RULE-020). CR-005 (DEV-40; owner decision OQ-8, 2026-11-23): accepting an `instruction_change` proposal adds the correction (or the owner's edited text) to the end of the agent's current instructions under "Correction from the owner:" as a new instruction version; if the result is over 8,000 characters → `422 INSTRUCTIONS_TOO_LONG` and the proposal stays pending.  
+**Responses:** `200` Decided. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 PROPOSAL_ALREADY_DECIDED`, `410 PROPOSAL_EXPIRED`, `409 KB_DUPLICATE_OR_CONFLICT`, `422 INSTRUCTIONS_TOO_LONG`.  
 **Side effects:** Accept creates a `kb_item` (or a new instruction version for `instruction_change`).  
 **Sequence diagram:** [api-sequence-diagrams.md#kb-proposal-decision](api-sequence-diagrams.md#kb-proposal-decision)
 
@@ -1200,6 +1214,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
+**Validation & business rules:** Newest first. CR-005 (DEV-71): `status` (`sent` / `partially_sent`) and `deliveredChannels` are read from the deliveries of the report's notification.  
 **Responses:** `200` Page of reports. **Errors:** `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -1230,7 +1245,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 5/hour per session |
 
 **Request:** No body.  
-**Validation & business rules:** An on-demand report is stored with `kind = on_demand` and never counts as the scheduled report of the day (RULE-021).  
+**Validation & business rules:** An on-demand report is stored with `kind = on_demand` and never counts as the scheduled report of the day (RULE-021). CR-005 (DEV-67; owner decision OQ-11 b, 2026-11-26): with nothing to report it stores a one-line "Nothing to report since …" report (the scheduled report still follows RULE-023). It never moves the schedule.  
 **Responses:** `202` Report job started. **Errors:** `401 UNAUTHENTICATED`, `409 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED`.  
 **Side effects:** None.  
 **Sequence diagram:** [api-sequence-diagrams.md#daily-report](api-sequence-diagrams.md#daily-report)
@@ -1259,15 +1274,15 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 |---|---|
 | Stories | US-028, US-030 |
 | Requirements | FR-028, FR-030 |
-| Rules | RULE-026, RULE-027, RULE-032 |
+| Rules | RULE-026, RULE-027, RULE-032, RULE-069 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (`Idempotency-Key`) |
 | Rate limit | 120/min per session |
 
 **Request:** JSON `CreateScheduledTaskRequest`: `agentId`*, `topic`*, `frequency`*, `localTime`*, `weekdays`, `monthDay`, `channels`*, `sourceMessageId` (`*` = required).  
-**Validation & business rules:** ≤ 20 active tasks (RULE-026); monthly day 1–28; weekly needs ≥ 1 weekday; agent must be enabled. Agents can only *propose* a task in chat (a confirmation card); creation happens only through this endpoint after the owner confirms (RULE-069).  
+**Validation & business rules:** ≤ 20 active tasks (RULE-026); monthly day 1–28; weekly needs ≥ 1 weekday; agent must be enabled. CR-005 (DEV-72): `monthDay` 29–31 → `422 SCHEDULE_INVALID` with a field error (TC-094); weekly without weekdays → `422 SCHEDULE_INVALID`; an unknown `agentId` → `400 VALIDATION_FAILED`. CR-005 (DEV-75): in chat, the composer recognises "@agent track …" / «تابع …» with a deterministic parser and shows a confirmation card (no time written → 08:00 proposed with a warning; no frequency → daily); the task is created only through this endpoint after the owner confirms (RULE-032); no model tool creates tasks (RULE-069), so `sourceMessageId` is not set by the web app.  
 **Responses:** `201` Created. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `422 TASK_LIMIT_REACHED`, `422 SCHEDULE_INVALID`, `422 AGENT_DISABLED`, `422 CHANNEL_NOT_LINKED`, `409 IDEMPOTENCY_KEY_REUSED`.  
-**Side effects:** Computes `next_run_at` from local time + owner zone; schedules the first `scheduled_task_run` job.  
+**Side effects:** Computes `next_run_at` from local time + owner zone; the tick creates a `scheduled_task.run` job when `next_run_at` is reached, then moves `next_run_at` on (CR-005, DEV-65).  
 **Sequence diagram:** [api-sequence-diagrams.md#scheduled-task-run](api-sequence-diagrams.md#scheduled-task-run)
 
 #### API-065 — Edit, pause or resume a tracking task — `PATCH /scheduled-tasks/{taskId}`
@@ -1282,8 +1297,8 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** JSON `UpdateScheduledTaskRequest`: `topic`, `frequency`, `localTime`, `weekdays`, `monthDay`, `channels`, `status` (`*` = required).  
-**Validation & business rules:** Resuming counts towards the 20-task limit.  
-**Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `422 TASK_LIMIT_REACHED`, `422 AGENT_DISABLED`.  
+**Validation & business rules:** Resuming counts towards the 20-task limit. Pausing cancels queued runs; resuming recomputes the next run (RULE-068). CR-005 (DEV-72): `monthDay` 29–31 → `422 SCHEDULE_INVALID`.  
+**Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `422 TASK_LIMIT_REACHED`, `422 AGENT_DISABLED`, `422 SCHEDULE_INVALID`.  
 **Side effects:** None.  
 
 #### API-066 — Delete a tracking task — `DELETE /scheduled-tasks/{taskId}`
@@ -1292,12 +1307,13 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 |---|---|
 | Stories | US-028 |
 | Requirements | FR-028 |
-| Rules | — |
+| Rules | RULE-064 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (same result) |
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
+**Validation & business rules:** CR-005 (DEV-77; owner decision 2026-11-26): permanent delete. The task, its run history and its reported items are deleted and queued runs are cancelled; tracking tasks have no Trash (RULE-064). The `deleted` status is not used.  
 **Responses:** `204` Deleted; pending runs cancelled. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
 **Side effects:** None.  
 
@@ -1313,6 +1329,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
+**Validation & business rules:** Newest first. CR-005 (DEV-71, DEV-74): `finishedAt` is set when a run ends; `errorCode` says why a run failed or was skipped. A failed run is retried 3 times, 10 minutes apart (RULE-028).  
 **Responses:** `200` Page of runs. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
 **Side effects:** None.  
 
@@ -1340,13 +1357,13 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 |---|---|
 | Stories | US-033 |
 | Requirements | FR-033 |
-| Rules | RULE-030, RULE-032, RULE-053 |
+| Rules | RULE-030, RULE-032, RULE-053, RULE-069 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | No |
 | Rate limit | 30/min per session |
 
 **Request:** JSON `ParseReminderRequest`: `text`* (`*` = required).  
-**Validation & business rules:** Deterministic date parser first; light model only if needed (RULE-053). Ambiguous input returns `ambiguous: true` and the interpretation to confirm (RULE-032). Relative times resolve in the owner's zone.  
+**Validation & business rules:** Deterministic date parser first; light model only if needed (RULE-053). Ambiguous input returns `ambiguous: true` and the interpretation to confirm (RULE-032). Relative times resolve in the owner's zone. CR-005 (DEV-62): a time without a date offers the next time the clock shows it first; a date without a time is ambiguous at 09:00; hours 1–6 without AM/PM are read as afternoon first, 7–11 as morning first, with the other reading as an alternative; "tonight" / «الليلة» means PM; "next Monday" is the coming Monday. CR-005 (DEV-60; owner decision 2026-11-23): in chat, "remind me …" / «ذكرني …» at the start of a message opens this confirmation card instead of sending; no AI tool creates reminders.  
 **Responses:** `200` Interpretation. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `409 NO_AI_CONNECTION`.  
 **Side effects:** None.  
 **Sequence diagram:** [api-sequence-diagrams.md#reminder-delivery](api-sequence-diagrams.md#reminder-delivery)
@@ -1365,7 +1382,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 **Request:** JSON `CreateReminderRequest`: `text`*, `dueAt`*, `advanceNotices`, `channels`, `sourceMessageId` (`*` = required).  
 **Validation & business rules:** `dueAt` must be in the future (RULE-030); advance notices subset of 15, 60, 1440 minutes; channels default to the reminder preferences; in-app always.  
 **Responses:** `201` Created. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `422 REMINDER_IN_PAST`, `422 CHANNEL_NOT_LINKED`, `409 IDEMPOTENCY_KEY_REUSED`.  
-**Side effects:** Schedules `reminder_fire` jobs (one per advance notice + due time).  
+**Side effects:** Schedules `reminder.fire` jobs (one per advance notice + due time; the single re-send after 1 hour).  
 **Sequence diagram:** [api-sequence-diagrams.md#reminder-delivery](api-sequence-diagrams.md#reminder-delivery)
 
 #### API-071 — Edit a reminder — `PATCH /reminders/{reminderId}`
@@ -1380,6 +1397,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** JSON `UpdateReminderRequest`: `text`, `dueAt`, `advanceNotices`, `channels` (`*` = required).  
+**Validation & business rules:** `dueAt` must be in the future (RULE-030). CR-005 (DEV-61): a new time starts the reminder again (status `scheduled`, re-send reset).  
 **Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `422 REMINDER_IN_PAST`.  
 **Side effects:** Reschedules its jobs.  
 
@@ -1395,7 +1413,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** JSON `ReminderActionRequest`: `action`*, `snooze` (`*` = required).  
-**Validation & business rules:** Snooze options: 10 minutes, 1 hour, tomorrow 09:00 local (RULE-031). Done cancels the 1-hour re-send.  
+**Validation & business rules:** Snooze options: 10 minutes, 1 hour, tomorrow 09:00 local (RULE-031). Done cancels the 1-hour re-send. CR-005 (DEV-61): Snooze only for a delivered reminder (`409 CONFLICT` otherwise); Done also for a scheduled one. Snoozing resets the single re-send; advance notices are sent only before the first delivery.  
 **Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 CONFLICT`.  
 **Side effects:** None.  
 **Sequence diagram:** [api-sequence-diagrams.md#reminder-delivery](api-sequence-diagrams.md#reminder-delivery)
@@ -1441,7 +1459,8 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Idempotent | Yes (`Idempotency-Key`) |
 | Rate limit | 120/min per session |
 
-**Request:** JSON `CreateTaskRequest`: `title`*, `dueAt`, `priority`, `status` (`*` = required).  
+**Request:** JSON `CreateTaskRequest`: `title`*, `assignee`, `dueAt`, `priority`, `status` (`*` = required).  
+**Validation & business rules:** Defaults: priority medium, status To do (RULE-037). CR-005 (DEV-88): optional `assignee` (1–200 characters).  
 **Responses:** `201` Created. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `409 IDEMPOTENCY_KEY_REUSED`.  
 **Side effects:** None.  
 
@@ -1456,7 +1475,8 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Idempotent | No |
 | Rate limit | 120/min per session |
 
-**Request:** JSON `UpdateTaskRequest`: `title`, `dueAt`, `priority`, `status` (`*` = required).  
+**Request:** JSON `UpdateTaskRequest`: `title`, `assignee`, `dueAt`, `priority`, `status` (`*` = required).  
+**Validation & business rules:** CR-005 (DEV-88): `assignee` can be set or cleared (`null`).  
 **Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
 **Side effects:** None.  
 
@@ -1487,6 +1507,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
+**Validation & business rules:** Today in the owner's time zone: tasks due today, overdue open tasks and reminders, by time. CR-005 (DEV-88): task items carry `assignee`.  
 **Responses:** `200` Agenda. **Errors:** `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -1565,7 +1586,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** JSON `CreateMeetingRequest`: `title`, `source`*, `consentConfirmed`*, `languageHint`, `file` (`*` = required).  
-**Validation & business rules:** `consentConfirmed` must be `true` (RULE-033); the timestamp is stored. Uploaded files: ≤ 300 MB and ≤ 3 h (RULE-071, CR-003): the size is checked here (`422 FILE_TOO_LARGE`), and the browser reads the duration from the file metadata before upload (`422 MEETING_LIMIT_REACHED`). The server re-checks the duration when it splits the file; a file over 3 h is refused with the same code and the message names the exceeded limit (EC-061); types MP3, M4A, WAV, OGG, WEBM. For `uploaded`, the response includes one presigned PUT URL.  
+**Validation & business rules:** `consentConfirmed` must be `true` (RULE-033); the timestamp is stored. Uploaded files: ≤ 300 MB and ≤ 3 h (RULE-071, CR-003): the size is checked here (`422 FILE_TOO_LARGE`), and the browser reads the duration from the file metadata before upload (`422 MEETING_LIMIT_REACHED`). The server re-checks the duration when it splits the file; a file over 3 h is refused with the same code and the message names the exceeded limit (EC-061); types MP3, M4A, WAV, OGG, WEBM. For `uploaded`, the response includes one presigned PUT URL. CR-005 (DEV-57): for `uploaded`, a missing `file` → `400 VALIDATION_FAILED`. CR-005 (DEV-55): the `meeting.split` job copies the encoded audio into ≤ 5-minute pieces without decoding (no ffmpeg); pieces stay under 20 MB and at most 36. CR-005 (DEV-58): a meeting that fails stores the reason (not returned) and the owner gets an in-app alert naming the limit.  
 **Responses:** `201` Meeting created. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `422 CONSENT_REQUIRED`, `422 FILE_TOO_LARGE`, `422 FILE_TYPE_NOT_ALLOWED`, `409 NO_SPEECH_CONNECTION`, `428 TRANSFER_NOTICE_REQUIRED`, `409 IDEMPOTENCY_KEY_REUSED`.  
 **Side effects:** Creates `meeting` with `consent_confirmed_at`.  
 **Sequence diagram:** [api-sequence-diagrams.md#meeting-recording](api-sequence-diagrams.md#meeting-recording)
@@ -1582,7 +1603,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 60/min per session |
 
 **Request:** JSON `ChunkUploadRequest`: `seq`*, `sizeBytes`*, `durationSeconds`* (`*` = required).  
-**Validation & business rules:** `seq` 0–35 (36 × 5 min = 3 h, RULE-034); ≤ 5 MB per chunk; meeting must be `recording`.  
+**Validation & business rules:** `seq` 0–35 (36 × 5 min = 3 h, RULE-034); ≤ 5 MB per chunk; meeting must be `recording`. CR-005 (DEV-56): the chunk is signed as `application/octet-stream`; its container type (WebM in most browsers, MP4 in Safari) is read from the bytes when it is transcribed.  
 **Responses:** `201` Upload slot. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `422 MEETING_LIMIT_REACHED`, `409 CONFLICT`.  
 **Side effects:** None.  
 **Sequence diagram:** [api-sequence-diagrams.md#meeting-recording](api-sequence-diagrams.md#meeting-recording)
@@ -1600,7 +1621,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 **Request:** No body.  
 **Responses:** `202` Queued. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 CONFLICT`.  
-**Side effects:** Enqueues `meeting_chunk_transcribe`.  
+**Side effects:** Enqueues `meeting.transcribe_chunk` (retried after 30 s, 2 min, 5 min; a part that still fails is marked in the transcript, CR-005 DEV-63).  
 **Sequence diagram:** [api-sequence-diagrams.md#meeting-recording](api-sequence-diagrams.md#meeting-recording)
 
 #### API-086 — Stop recording (or confirm file upload) and produce transcript, summary and MoM draft — `POST /meetings/{meetingId}/finish`
@@ -1617,7 +1638,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 **Request:** JSON `FinishMeetingRequest`: `reason`* (`*` = required).  
 **Validation & business rules:** Also called automatically by the server if no chunk arrives for 15 minutes (interrupted recording keeps all chunks, RULE-034).  
 **Responses:** `202` Processing. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 CONFLICT`, `409 IDEMPOTENCY_KEY_REUSED`.  
-**Side effects:** Enqueues `meeting_assemble` (after all chunks are transcribed) then `meeting_summarise` and `mom_draft`.  
+**Side effects:** Enqueues `meeting.finalize` once every chunk is done: transcript, summary (light model) and MoM draft (Coordinator agent's model) in one job, retried after 1, 5 and 15 minutes (CR-005, DEV-63).  
 **Sequence diagram:** [api-sequence-diagrams.md#meeting-recording](api-sequence-diagrams.md#meeting-recording)
 
 #### API-087 — List meetings — `GET /meetings`
@@ -1677,6 +1698,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** JSON `CreateTasksFromMomRequest`: `actionItemIndexes`* (`*` = required).  
+**Validation & business rules:** Creates one task per chosen action item (RULE-035, RULE-037). CR-005 (DEV-59 b, DEV-88): the action item's owner becomes the task's `assignee` (not part of the title); a stated date becomes 17:00 in the owner's zone on that date.  
 **Responses:** `201` Tasks created. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 IDEMPOTENCY_KEY_REUSED`.  
 **Side effects:** None.  
 
@@ -1726,7 +1748,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 20/min per session |
 
 **Request:** multipart/form-data `VoiceUpload`: `audio`*, `languageHint` (`*` = required).  
-**Validation & business rules:** Audio ≤ 5 minutes and ≤ 4 MB (Opus codec, 32 kbps). Nothing is stored or sent as a message; the transcript is returned for editing and confirmation (RULE-010). No speech → `422 SPEECH_NOT_RECOGNISED` (EC-024).  
+**Validation & business rules:** Audio ≤ 5 minutes and ≤ 4 MB (Opus codec, 32 kbps). Nothing is stored or sent as a message; the transcript is returned for editing and confirmation (RULE-010). No speech → `422 SPEECH_NOT_RECOGNISED` (EC-024). CR-005 (DEV-57): `409 NO_SPEECH_CONNECTION` also covers a rejected speech key, a provider out of credit and a provider without speech-to-text (Anthropic, Google, OpenRouter), with a `detail` saying what to fix; audio that cannot be read → `400 VALIDATION_FAILED` (`audio`). CR-005 (DEV-92): each transcription is metered in `ai_usage.audio_seconds`.  
 **Responses:** `200` Transcript (not sent anywhere yet). **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `422 VOICE_TOO_LONG`, `413 PAYLOAD_TOO_LARGE`, `422 SPEECH_NOT_RECOGNISED`, `409 NO_SPEECH_CONNECTION`, `428 TRANSFER_NOTICE_REQUIRED`, `429 AI_RATE_LIMITED`.  
 **Side effects:** None.  
 **Sequence diagram:** [api-sequence-diagrams.md#voice-input](api-sequence-diagrams.md#voice-input)
@@ -1836,15 +1858,15 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 |---|---|
 | Stories | US-041, US-043, US-027, US-032, US-033, US-034, US-045 |
 | Requirements | FR-043, FR-045, FR-047, FR-048, FR-026, FR-032, FR-033, FR-034 |
-| Rules | RULE-002, RULE-025, RULE-032, RULE-042, RULE-043, RULE-045, RULE-058 |
+| Rules | RULE-002, RULE-025, RULE-032, RULE-042, RULE-043, RULE-045, RULE-058, RULE-003 |
 | Auth | Telegram secret-token header |
 | Idempotent | No |
 | Rate limit | Telegram only; 60/s global |
 
 **Request:** JSON `TelegramUpdate`: `update_id`*, `message`, `callback_query` (`*` = required).  
-**Validation & business rules:** Verifies `X-Telegram-Bot-Api-Secret-Token` (constant-time). De-duplicates by `update_id`. Unlinked chats: one generic reply per 24 h, no processing (RULE-042). `/start <code>` links the chat. Replies within the timeout by enqueueing; processing happens in a job.  
+**Validation & business rules:** Verifies `X-Telegram-Bot-Api-Secret-Token` (constant-time). De-duplicates by `update_id`; group chats and bots are ignored; always `200` after verification. Unlinked chats: one generic bilingual reply per 24 h, no AI call, nothing stored (RULE-042, EC-009). `/start <code>` links the chat. CR-005 (DEV-80): messages from a linked chat are queued (`ops.channel_inbound`) and processed by a `telegram.inbound` job; `/start <code>` and unlinked senders are handled in the webhook invocation after the response, because jobs belong to an account. CR-005 (DEV-81, DEV-82, DEV-85; owner decision OQ-13, 2026-11-27): more than 4 agents or `@team` → the bot asks the owner to send it in the web app (discuss mode is web only); a reminder with a clear time is saved at once and confirmed with its interpretation, an ambiguous one is offered as buttons and nothing is saved until one is chosen; a tracking request for an expert agent also needs expert access on. CR-005 (DEV-84): "accept 1,3" refers to the latest daily report with proposals; a conflict-flagged proposal is not decided on Telegram. CR-005 (DEV-86): bot texts follow the language of the owner's message.  
 **Responses:** `200` Acknowledged (always, after verification). **Errors:** `401 WEBHOOK_SIGNATURE_INVALID`.  
-**Side effects:** Inserts `inbound_event`; enqueues `channel_inbound` job.  
+**Side effects:** Inserts `inbound_event`; for a linked chat stores the text or button data in `ops.channel_inbound` and enqueues a `telegram.inbound` job (job payloads hold ids only); `/start <code>` and unlinked senders are handled in the webhook invocation after the response (CR-005, DEV-79, DEV-80).  
 **Sequence diagram:** [api-sequence-diagrams.md#telegram-inbound](api-sequence-diagrams.md#telegram-inbound)
 
 #### API-101 — Email provider event webhook (bounces, complaints) — `POST /webhooks/email`
@@ -1859,7 +1881,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | Provider only |
 
 **Request:** JSON `EmailEvent`: `type`*, `created_at`, `data`* (`*` = required).  
-**Validation & business rules:** Verifies the Svix signature headers and timestamp (≤ 5 min skew).  
+**Validation & business rules:** Verifies the Svix signature headers and timestamp (≤ 5 min skew). CR-005 (DEV-52): `email.bounced` and `email.complained` mark the e-mail delivery `failed` with `EMAIL_BOUNCED` and raise one in-app alert that is never e-mailed to the bouncing address; other event types are accepted (`204`) and ignored.  
 **Responses:** `204` Accepted. **Errors:** `401 WEBHOOK_SIGNATURE_INVALID`.  
 **Side effects:** On bounce: marks delivery failed, creates an in-app system alert (EC-055).  
 **Sequence diagram:** [api-sequence-diagrams.md#reminder-delivery](api-sequence-diagrams.md#reminder-delivery)
@@ -1879,7 +1901,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | Internal only |
 
 **Request:** No body.  
-**Validation & business rules:** HMAC-SHA256 over `timestamp + body` with `JOB_HMAC_SECRET`; timestamp skew ≤ 60 s. Exits quickly when nothing is due.  
+**Validation & business rules:** HMAC-SHA256 over `timestamp + '.' + body` with `JOB_HMAC_SECRET`; timestamp skew ≤ 60 s. Called every 15 s by `pg_cron` + `pg_net` (`ops.jobs_tick()`, secrets in Supabase Vault). CR-005 (DEV-47, DEV-48, DEV-65): the tick first creates due recurring jobs (`maintenance.nightly` at 03:00 owner time, `maintenance.hourly`, `report.daily` once the report time has passed, `scheduled_task.run` when a task's next run is reached; each idempotent by dedupe key) and re-queues chat threads whose runner died, then claims up to 20 queued jobs (`FOR UPDATE SKIP LOCKED`, 6-minute lock, fresh lock token) and dispatches each to API-109, waiting at most 10 s for each call to be accepted. Jobs created by an owner request start at once after the response (`after()`); the tick is the safety net. Exits quickly when nothing is due.  
 **Responses:** `200` Claimed jobs dispatched. **Errors:** `401 WEBHOOK_SIGNATURE_INVALID`.  
 **Side effects:** None.  
 **Sequence diagram:** [api-sequence-diagrams.md#job-runner](api-sequence-diagrams.md#job-runner)
@@ -1895,9 +1917,9 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Idempotent | No |
 | Rate limit | Internal only |
 
-**Request:** No body.  
-**Validation & business rules:** Idempotent by job lock token; a job whose lock expired is re-claimed by the next tick.  
-**Responses:** `200` Job finished or rescheduled. **Errors:** `401 WEBHOOK_SIGNATURE_INVALID`, `404 NOT_FOUND`, `409 CONFLICT`.  
+**Request:** JSON `JobRunRequest`: `lockToken`* (inside the HMAC-signed body; CR-005, DEV-45).  
+**Validation & business rules:** Runs one claimed job only with its current lock token (`409 CONFLICT` otherwise, `404 NOT_FOUND` for an unknown job); a job whose lock expired is re-claimed by the next tick. CR-005 (DEV-45): the lock token is sent in a signed JSON body `{"lockToken": "<uuid>"}` covered by the HMAC; a missing or malformed body → `400 VALIDATION_FAILED`.  
+**Responses:** `200` Job finished or rescheduled. **Errors:** `401 WEBHOOK_SIGNATURE_INVALID`, `404 NOT_FOUND`, `409 CONFLICT`, `400 VALIDATION_FAILED`.  
 **Side effects:** None.  
 **Sequence diagram:** [api-sequence-diagrams.md#job-runner](api-sequence-diagrams.md#job-runner)
 
