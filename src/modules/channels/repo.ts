@@ -52,7 +52,12 @@ export async function findLink(db: Db, accountId: string, id: string): Promise<L
 }
 
 /** Ends every active Telegram link of the account and of this Telegram user (v1: one active link each). */
-export async function endLinks(db: Db, accountId: string, externalUserId: string | null, now: Date): Promise<string[]> {
+export async function endLinks(
+  db: Db,
+  accountId: string,
+  externalUserId: string | null,
+  now: Date,
+): Promise<string[]> {
   const rows = await db.query<{ id: string; chat_secret_id: string | null; account_id: string }>(
     `update public.channel_link set status = 'unlinked', updated_at = $3
      where channel = 'telegram' and status = 'active'
@@ -225,10 +230,10 @@ export async function purgeOld(db: Db, accountId: string, now: Date): Promise<vo
     `delete from ops.channel_inbound where account_id = $1 and created_at < $2 - interval '1 day'`,
     [accountId, now],
   );
-  await db.query(`delete from ops.channel_action where account_id = $1 and expires_at < $2 - interval '1 day'`, [
-    accountId,
-    now,
-  ]);
+  await db.query(
+    `delete from ops.channel_action where account_id = $1 and expires_at < $2 - interval '1 day'`,
+    [accountId, now],
+  );
   await db.query(`delete from public.inbound_event where received_at < $1 - interval '7 days'`, [now]);
   await db.query(
     `delete from public.link_code where account_id = $1 and expires_at < $2 - interval '1 day'`,
@@ -240,12 +245,26 @@ export async function purgeOld(db: Db, accountId: string, now: Date): Promise<vo
 
 export async function insertAction(
   db: Db,
-  args: { accountId: string; linkId: string; kind: 'reminder' | 'tracking'; payload: object; expiresAt: Date; now: Date },
+  args: {
+    accountId: string;
+    linkId: string;
+    kind: 'reminder' | 'tracking';
+    payload: object;
+    expiresAt: Date;
+    now: Date;
+  },
 ): Promise<string> {
   const [row] = await db.query<{ id: string }>(
     `insert into ops.channel_action (account_id, link_id, kind, payload, expires_at, created_at)
      values ($1, $2, $3, $4::jsonb, $5, $6) returning id`,
-    [args.accountId, args.linkId, args.kind, jsonParam(args.payload as Record<string, unknown>), args.expiresAt, args.now],
+    [
+      args.accountId,
+      args.linkId,
+      args.kind,
+      jsonParam(args.payload as Record<string, unknown>),
+      args.expiresAt,
+      args.now,
+    ],
   );
   return (row as { id: string }).id;
 }

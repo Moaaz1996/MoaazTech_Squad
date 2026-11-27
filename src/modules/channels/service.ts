@@ -254,7 +254,9 @@ export class ChannelService {
     const { db, clock, keyring } = this.deps;
     const now = clock.now();
     const linked = await db.transaction(async (tx) => {
-      const accountId = /^[A-Z0-9]{8}$/u.test(code) ? await repo.claimCode(tx, this.codeHash(code), now) : null;
+      const accountId = /^[A-Z0-9]{8}$/u.test(code)
+        ? await repo.claimCode(tx, this.codeHash(code), now)
+        : null;
       if (!accountId) return null;
       // v1: one active link per account and per Telegram user; earlier ones end here.
       const [old] = await tx.query<{ ids: string[] }>(
@@ -335,7 +337,11 @@ export class ChannelService {
   }
 
   private async onMessage(base: Ctx, input: string): Promise<void> {
-    const lang = answerLanguage(base.settings.answerLanguage, input.replace(/@\S+/gu, ''), base.settings.uiLanguage);
+    const lang = answerLanguage(
+      base.settings.answerLanguage,
+      input.replace(/@\S+/gu, ''),
+      base.settings.uiLanguage,
+    );
     const ctx = { ...base, lang };
     const command = parseCommand(input);
     if (command) {
@@ -360,7 +366,10 @@ export class ChannelService {
         return;
       case 'note':
         // TC-103: the note is in the web app's Notes.
-        await coordinator.createNote(accountId, { body: command.body.slice(0, 20_000), createdVia: 'telegram' });
+        await coordinator.createNote(accountId, {
+          body: command.body.slice(0, 20_000),
+          createdVia: 'telegram',
+        });
         await this.say(ctx, text(lang, 'noteSaved'));
         return;
       case 'task': {
@@ -381,7 +390,8 @@ export class ChannelService {
           await reports.sendNow(accountId, { channel: 'telegram' });
           await this.say(ctx, text(lang, 'reportQueued'));
         } catch (error) {
-          if (error instanceof AppError && error.code === 'CONFLICT') await this.say(ctx, text(lang, 'reportBusy'));
+          if (error instanceof AppError && error.code === 'CONFLICT')
+            await this.say(ctx, text(lang, 'reportBusy'));
           else throw error;
         }
         return;
@@ -438,7 +448,10 @@ export class ChannelService {
       now,
     });
     const buttons: TelegramButton[][] = options.map((at, i) => [
-      { text: describeInstant(new Date(at), now, ctx.settings.timeZone, lang), data: callbackData('ca', actionId, String(i)) },
+      {
+        text: describeInstant(new Date(at), now, ctx.settings.timeZone, lang),
+        data: callbackData('ca', actionId, String(i)),
+      },
     ]);
     buttons.push([{ text: text(lang, 'cancel'), data: callbackData('ca', actionId, 'x') }]);
     await this.say(ctx, text(lang, 'reminderAmbiguous', { text: parsed.text }), buttons);
@@ -471,11 +484,18 @@ export class ChannelService {
       return `- ${time ? `${time} ` : ''}${item.title}${overdue}`;
     });
     const header = `**${text(ctx.lang, 'todayTitle', { date: agenda.date })}**`;
-    await this.say(ctx, [header, lines.length ? lines.join('\n') : text(ctx.lang, 'todayEmpty')].join('\n\n'));
+    await this.say(
+      ctx,
+      [header, lines.length ? lines.join('\n') : text(ctx.lang, 'todayEmpty')].join('\n\n'),
+    );
   }
 
   /** FR-048 / RULE-025 (TC-088, TC-090): proposals of the latest daily report, by number. */
-  private async decideNumbers(ctx: Ctx, decision: 'accept' | 'reject', numbers: number[] | 'all'): Promise<string> {
+  private async decideNumbers(
+    ctx: Ctx,
+    decision: 'accept' | 'reject',
+    numbers: number[] | 'all',
+  ): Promise<string> {
     const { kb, db } = this.deps;
     const { accountId, lang } = ctx;
     const reportId = await repo.latestReportWithProposals(db, accountId);
@@ -491,9 +511,14 @@ export class ChannelService {
       const numberOf = (id: string) => proposals.find((p) => p.id === id)?.number ?? '?';
       const lines: string[] = [];
       if (out.decided.length > 0) {
-        lines.push(text(lang, decision === 'accept' ? 'accepted' : 'rejected', { list: list(lang, out.decided.map(numberOf)) }));
+        lines.push(
+          text(lang, decision === 'accept' ? 'accepted' : 'rejected', {
+            list: list(lang, out.decided.map(numberOf)),
+          }),
+        );
       }
-      for (const id of out.needsResolution) lines.push(text(lang, 'needsWeb', { n: numberOf(id), link: reportLink }));
+      for (const id of out.needsResolution)
+        lines.push(text(lang, 'needsWeb', { n: numberOf(id), link: reportLink }));
       return lines.length > 0 ? lines.join('\n') : text(lang, 'noReport');
     }
     const done: number[] = [];
@@ -530,7 +555,11 @@ export class ChannelService {
   }
 
   /** One decision; the first decision wins on any channel (RULE-025, EC-045). */
-  private async decideOne(accountId: string, p: Proposal, decision: 'accept' | 'reject'): Promise<DecideOutcome> {
+  private async decideOne(
+    accountId: string,
+    p: Proposal,
+    decision: 'accept' | 'reject',
+  ): Promise<DecideOutcome> {
     const { kb } = this.deps;
     if (p.status === 'accepted' || p.status === 'rejected') return p.status;
     if (p.status === 'expired') return 'expired';
@@ -541,15 +570,24 @@ export class ChannelService {
       if (!(error instanceof AppError)) throw error;
       if (error.code === 'PROPOSAL_EXPIRED') return 'expired';
       if (error.code === 'PROPOSAL_ALREADY_DECIDED') {
-        const now = (await kb.reportProposals(accountId, '00000000-0000-0000-0000-000000000000')).length; // no-op guard
-        void now;
-        return 'accepted';
+        // Decided on another channel meanwhile: say how (TC-090 "Already accepted").
+        const current = await this.proposalById(accountId, p.id);
+        return current?.status === 'rejected'
+          ? 'rejected'
+          : current?.status === 'expired'
+            ? 'expired'
+            : 'accepted';
       }
       if (error.code === 'KB_DUPLICATE_OR_CONFLICT') {
         // As "accept all" on the web (API-059): a plain duplicate is kept as a second item; a conflict needs the
         // owner's keep / replace / discard choice in the web app (RULE-020).
         if (p.flag === 'duplicate') {
-          await kb.decide(accountId, p.id, { decision: 'accept', conflictResolution: { action: 'keep_both' } }, 'telegram');
+          await kb.decide(
+            accountId,
+            p.id,
+            { decision: 'accept', conflictResolution: { action: 'keep_both' } },
+            'telegram',
+          );
           return 'done';
         }
         return 'needs_web';
@@ -559,7 +597,11 @@ export class ChannelService {
   }
 
   /** FR-028 on Telegram: the tracking card with Create / Cancel; nothing is created until Create (RULE-032). */
-  private async track(ctx: Ctx, request: NonNullable<Extract<QuickCommand, { kind: 'track' }>['request']>, input: string): Promise<void> {
+  private async track(
+    ctx: Ctx,
+    request: NonNullable<Extract<QuickCommand, { kind: 'track' }>['request']>,
+    input: string,
+  ): Promise<void> {
     const { chat, db, clock } = this.deps;
     const { lang } = ctx;
     const [agent] = await chat.mentionedAgents(ctx.accountId, input, lang);
@@ -593,7 +635,12 @@ export class ChannelService {
       request.frequency === 'daily'
         ? text(lang, 'everyDay')
         : request.frequency === 'weekly'
-          ? text(lang, 'everyWeekdays', { days: list(lang, request.weekdays.map((d) => days[d] ?? String(d))) })
+          ? text(lang, 'everyWeekdays', {
+              days: list(
+                lang,
+                request.weekdays.map((d) => days[d] ?? String(d)),
+              ),
+            })
           : text(lang, 'monthly', { day: request.monthDay ?? 1 });
     const card = [
       text(lang, 'trackCard', { agent: agent.name, topic: payload.topic, schedule, time: request.localTime }),
@@ -645,7 +692,11 @@ export class ChannelService {
 
   private noticeText(
     lang: Lang,
-    notices: { code: 'AGENT_NOT_FOUND' | 'AGENT_DISABLED'; mention: string; suggestions: { name: string }[] }[],
+    notices: {
+      code: 'AGENT_NOT_FOUND' | 'AGENT_DISABLED';
+      mention: string;
+      suggestions: { name: string }[];
+    }[],
   ): string {
     if (notices.length === 0) return text(lang, 'emptyMessage');
     return notices
@@ -655,7 +706,12 @@ export class ChannelService {
           : [
               text(lang, 'agentUnknown', { mention: n.mention }),
               n.suggestions.length > 0
-                ? text(lang, 'didYouMean', { names: list(lang, n.suggestions.map((s) => `@${s.name}`)) })
+                ? text(lang, 'didYouMean', {
+                    names: list(
+                      lang,
+                      n.suggestions.map((s) => `@${s.name}`),
+                    ),
+                  })
                 : '',
             ]
               .filter(Boolean)
@@ -733,7 +789,9 @@ export class ChannelService {
         const lines: string[] = [];
         if (out.decided.length > 0) {
           lines.push(
-            text(lang, decision === 'accept_all' ? 'accepted' : 'rejected', { list: list(lang, out.decided.map(numberOf)) }),
+            text(lang, decision === 'accept_all' ? 'accepted' : 'rejected', {
+              list: list(lang, out.decided.map(numberOf)),
+            }),
           );
         }
         const link = this.link(lang, `/reports/${data.id}`);
@@ -775,7 +833,9 @@ export class ChannelService {
           return { message: text(lang, 'trackCreated', { next }), clear: true };
         } catch (error) {
           if (!(error instanceof AppError)) throw error;
-          const reason = messagesFor(lang).errors[error.code as keyof ReturnType<typeof messagesFor>['errors']] ?? error.code;
+          const reason =
+            messagesFor(lang).errors[error.code as keyof ReturnType<typeof messagesFor>['errors']] ??
+            error.code;
           return { message: text(lang, 'trackFailed', { reason }), clear: true };
         }
       }
@@ -821,20 +881,42 @@ export class ChannelService {
     const reply = await chat.channelReply(accountId, messageId);
     if (!chatId || !settings || !reply || !this.deps.transport) return { status: 'ok' };
     const lang = majorityLanguage(reply.content, settings.uiLanguage);
-    const name = reply.agent ? (lang === 'ar' ? reply.agent.nameAr || reply.agent.nameEn : reply.agent.nameEn) : '';
+    const name = reply.agent
+      ? lang === 'ar'
+        ? reply.agent.nameAr || reply.agent.nameEn
+        : reply.agent.nameEn
+      : '';
     const header = name ? `**${name}**` : '';
     const fullLink = this.link(lang, `/chat/${reply.threadId}`);
     let body: string;
     if (reply.status === 'failed' || !reply.content.trim()) {
       const reasons = messagesFor(lang).chat as Record<string, string>;
       const reason = (reply.systemCode && reasons[`system_${reply.systemCode}`]) || '';
-      body = [header, text(lang, 'replyFailed', { agent: name, reason, link: fullLink })].filter(Boolean).join('\n\n');
+      body = [header, text(lang, 'replyFailed', { agent: name, reason, link: fullLink })]
+        .filter(Boolean)
+        .join('\n\n');
     } else {
       const { body: answer, disclaimer } = splitDisclaimer(reply.content, reply.agent?.disclaimer ?? null);
-      const sources = reply.citations.map((c) => ({ kind: c.kind, title: c.title, url: c.url, accessedAt: c.accessedAt }));
-      const note = reply.status === 'incomplete' || reply.status === 'stopped' ? text(lang, 'replyIncomplete') : null;
-      const draft = channelText({ lang, header, body: answer, disclaimer, sources, link: fullLink, summary: null, note });
-      const tooLong = charLength([header, answer, note ?? '', disclaimer ?? ''].join('\n\n')) > CHANNEL_TEXT_LIMIT;
+      const sources = reply.citations.map((c) => ({
+        kind: c.kind,
+        title: c.title,
+        url: c.url,
+        accessedAt: c.accessedAt,
+      }));
+      const note =
+        reply.status === 'incomplete' || reply.status === 'stopped' ? text(lang, 'replyIncomplete') : null;
+      const draft = channelText({
+        lang,
+        header,
+        body: answer,
+        disclaimer,
+        sources,
+        link: fullLink,
+        summary: null,
+        note,
+      });
+      const tooLong =
+        charLength([header, answer, note ?? '', disclaimer ?? ''].join('\n\n')) > CHANNEL_TEXT_LIMIT;
       body = tooLong
         ? channelText({
             lang,

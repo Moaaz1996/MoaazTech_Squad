@@ -615,6 +615,10 @@
     "trackingFailed": {
       "title": "Tracking \"{topic}\" failed",
       "body": "It was tried 4 times, 10 minutes apart. Reason: {reason}. The next scheduled run happens as usual."
+    },
+    "telegramReplyFailed": {
+      "title": "A Telegram reply could not be delivered",
+      "body": "Telegram did not accept the answer after several tries. It is saved in the conversation in the app."
     }
   },
   "notifications": {

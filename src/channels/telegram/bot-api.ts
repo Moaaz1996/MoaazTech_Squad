@@ -37,13 +37,16 @@ export class TelegramBotApi {
   async call<T>(method: string, params: Record<string, unknown>): Promise<BotApiResult<T>> {
     let res: Response;
     try {
-      res = await this.config.fetch(`${this.config.upstreamOrigin ?? ORIGIN}/bot${this.config.token}/${method}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(params),
-        signal: AbortSignal.timeout(this.config.timeoutMs ?? 10_000),
-        cache: 'no-store',
-      });
+      res = await this.config.fetch(
+        `${this.config.upstreamOrigin ?? ORIGIN}/bot${this.config.token}/${method}`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(params),
+          signal: AbortSignal.timeout(this.config.timeoutMs ?? 10_000),
+          cache: 'no-store',
+        },
+      );
     } catch {
       return { ok: false, kind: 'retryable', code: 'DELIVERY_FAILED' };
     }

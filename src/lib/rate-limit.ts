@@ -34,6 +34,8 @@ export const RATE_LIMITS = {
   chunkUpload: { limit: 60, windowSeconds: 60 }, // API-084
   transcribe: { limit: 20, windowSeconds: 60 }, // API-093
   sendReportNow: { limit: 5, windowSeconds: 3600 }, // API-062
+  linkCode: { limit: 5, windowSeconds: 600 }, // API-098
+  telegramWebhook: { limit: 60, windowSeconds: 1 }, // API-100 (global)
 } as const satisfies Record<string, RateLimitRule>;
 
 export async function consumeToken(

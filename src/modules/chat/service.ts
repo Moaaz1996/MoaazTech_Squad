@@ -623,13 +623,9 @@ export class ChatService {
       }
       return {
         status: 'accepted',
-        accepted: await this.send(
-          accountId,
-          threadId,
-          { content, discuss: false },
-          options.locale,
-          { channel: 'telegram' },
-        ),
+        accepted: await this.send(accountId, threadId, { content, discuss: false }, options.locale, {
+          channel: 'telegram',
+        }),
       };
     }
     const thread = await repo.findThread(db, accountId, threadId);
@@ -692,7 +688,13 @@ export class ChatService {
     return routing.addresseeIds.flatMap((id) => {
       const a = agents.find((x) => x.id === id);
       return a
-        ? [{ agentId: a.id, name: agentRef(a, locale).name, coordinator: a.slug === 'coordinator' && a.is_builtin }]
+        ? [
+            {
+              agentId: a.id,
+              name: agentRef(a, locale).name,
+              coordinator: a.slug === 'coordinator' && a.is_builtin,
+            },
+          ]
         : [];
     });
   }

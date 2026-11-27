@@ -63,7 +63,7 @@ export interface TestApp {
  */
 export async function createTestApp(
   envOverrides: Record<string, string> = {},
-  parts: Partial<Pick<ContainerParts, 'runnerOptions' | 'engineOptions'>> = {},
+  parts: Partial<Pick<ContainerParts, 'runnerOptions' | 'engineOptions' | 'telegramTransport'>> = {},
 ): Promise<TestApp> {
   const pg = await createMigratedDb();
   const db = pgliteDb(pg);
@@ -110,7 +110,8 @@ export async function createTestApp(
     objectStore: store,
     searchProviders: [search.tavily, search.brave],
     webTimeoutMs: 300,
-    channelAdapters: { email, telegram },
+    // With a Telegram transport the real Telegram adapter (slice 8) is used instead of the fake channel.
+    channelAdapters: parts.telegramTransport ? { email } : { email, telegram },
     inProcessJobs: true,
     ...parts,
   });

@@ -20,6 +20,8 @@ export const JOB_KINDS = [
   'meeting.finalize',
   'report.daily',
   'scheduled_task.run',
+  'telegram.inbound',
+  'telegram.reply',
 ] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 

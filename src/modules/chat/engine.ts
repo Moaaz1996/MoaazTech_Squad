@@ -304,7 +304,7 @@ export class TurnEngine {
             history,
             prompt: owner.content + stepInstruction('review', others, language),
             question: owner.content,
-          channel: owner.channel,
+            channel: owner.channel,
           }),
         );
         if (r === 'yield') return 'yield';
@@ -327,7 +327,7 @@ export class TurnEngine {
             history,
             prompt: owner.content + stepInstruction('consolidated', material, language),
             question: owner.content,
-          channel: owner.channel,
+            channel: owner.channel,
           }),
         );
         if (r === 'yield') return 'yield';
