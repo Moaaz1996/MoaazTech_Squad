@@ -15,8 +15,6 @@ import {
   updateAgentSchema,
 } from '@/modules/agents';
 
-import { PENDING_CR_005 } from '../support/openapi';
-
 /**
  * Contract tests (project-structure.md §5): routes in src/app/api/v1 exist in openapi.yaml with the same
  * method, and Zod schemas / problem objects match the OpenAPI schemas. The contract is never edited to
@@ -85,16 +83,31 @@ describe('routes ↔ openapi.yaml', () => {
   );
 });
 
-describe('pending change request CR-005 (tests/support/openapi.ts)', () => {
-  // Remove an entry from PENDING_CR_005 once CR-005 has added it to openapi.yaml.
-  it.each(PENDING_CR_005.map((c) => [`${c.schema}.${c.member}`, c] as const))(
-    '%s is not yet in openapi.yaml (listed for CR-005)',
-    (_name, change) => {
-      let target = spec.components.schemas[change.schema] as Record<string, unknown>;
-      for (const step of change.path) target = target[step] as Record<string, unknown>;
-      expect(Object.keys((target.properties as Record<string, unknown>) ?? {})).not.toContain(change.member);
-    },
-  );
+describe('change request CR-005 members are in openapi.yaml', () => {
+  // Phase 05 additions that responses carry (DEV-88, DEV-91, DEV-95); they were checked through a pending list
+  // in tests/support/openapi.ts until CR-005 added them to the contract.
+  const schemas = spec.components.schemas as Record<string, Record<string, unknown>>;
+  const at = (schema: string, ...steps: string[]) =>
+    steps.reduce<Record<string, unknown>>(
+      (node, step) => node[step] as Record<string, unknown>,
+      schemas[schema]!,
+    );
+
+  it.each([
+    ['Task', [], 'assignee'],
+    ['CreateTaskRequest', [], 'assignee'],
+    ['UpdateTaskRequest', [], 'assignee'],
+    ['Agenda', ['properties', 'items', 'items'], 'assignee'],
+    ['ModelPriceTable', ['properties', 'items', 'items'], 'microsUsdPerAudioMinute'],
+  ] as const)('%s has %s.%s', (schema, path, member) => {
+    expect(Object.keys((at(schema, ...path).properties as Record<string, unknown>) ?? {})).toContain(member);
+  });
+
+  it('ActivityLogEntry.event lists agent_deleted', () => {
+    expect((at('ActivityLogEntry', 'properties', 'event') as { enum?: string[] }).enum).toContain(
+      'agent_deleted',
+    );
+  });
 });
 
 describe('schemas ↔ openapi.yaml', () => {
