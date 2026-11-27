@@ -241,6 +241,25 @@ export async function normalizeAll(db: Db, values: string[]): Promise<string[]> 
 
 // --- Messages ----------------------------------------------------------------------------------------------
 
+/** Agent replies of a turn whose owner message came from a channel, oldest first. */
+export async function channelReplies(
+  db: Db,
+  accountId: string,
+  turnId: string,
+  channel: 'telegram',
+): Promise<string[]> {
+  const rows = await db.query<{ id: string }>(
+    `select r.id from public.message r
+     join public.chat_turn t on t.id = r.turn_id and t.account_id = r.account_id
+     join public.message o on o.id = t.owner_message_id and o.account_id = t.account_id
+     where r.account_id = $1 and r.turn_id = $2 and r.author_type = 'agent' and o.channel = $3
+       and r.status <> 'streaming'
+     order by r.created_at, r.id`,
+    [accountId, turnId, channel],
+  );
+  return rows.map((r) => r.id);
+}
+
 export async function insertMessage(
   db: Db,
   args: {
@@ -254,12 +273,14 @@ export async function insertMessage(
     mode: MessageMode | null;
     round: number | null;
     systemCode?: string | null;
+    /** Where the owner wrote (US-043: Telegram messages are saved in a web thread); replies follow it. */
+    channel?: 'web' | 'telegram';
   },
 ): Promise<string> {
   const rows = await db.query<{ id: string }>(
     `insert into public.message (account_id, thread_id, turn_id, author_type, agent_id, content, status, mode, round,
-       system_code, created_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, clock_timestamp()) returning id`,
+       system_code, channel, created_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, clock_timestamp()) returning id`,
     [
       args.accountId,
       args.threadId,
@@ -271,6 +292,7 @@ export async function insertMessage(
       args.mode,
       args.round,
       args.systemCode ?? null,
+      args.channel ?? 'web',
     ],
   );
   return one(rows).id;

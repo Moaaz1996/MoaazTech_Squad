@@ -15,6 +15,8 @@ export const reportJobPayloadSchema = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/u)
     .optional(),
+  /** US-043: "send today's report" on Telegram delivers it in Telegram whatever the preferences. */
+  channel: z.enum(['telegram']).optional(),
 });
 
 /** What the light model returns for a day with chat activity (RULE-022, RULE-053). */

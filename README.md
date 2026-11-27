@@ -90,6 +90,26 @@ through Resend (`RESEND_API_KEY`, `EMAIL_FROM`; bounce webhook signed with `RESE
 verified address only, with 3 retries in 15 minutes and an e-mail fallback for other channels. Without the Resend
 variables nothing is e-mailed and the centre shows the e-mail delivery as failed.
 
+### Telegram
+
+The Telegram bot ([`src/modules/channels`](src/modules/channels), transport in
+[`src/channels/telegram`](src/channels/telegram); ADR-012, ADR-015) needs three variables: `TELEGRAM_BOT_TOKEN`
+(from @BotFather), `TELEGRAM_WEBHOOK_SECRET` (a random string of letters, digits, `_` and `-`, at most 256
+characters) and `TELEGRAM_BOT_USERNAME` (without `@`). Use a different bot for staging and production. Without them
+the Settings page says the bot is not set up and nothing is sent to Telegram. Register the webhook once per
+environment (phase 09; the token is never typed into chat or committed):
+
+```bash
+curl -sS "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
+  --data-urlencode "url=$NEXT_PUBLIC_APP_URL/api/v1/channels/telegram/webhook" \
+  --data-urlencode "secret_token=$TELEGRAM_WEBHOOK_SECRET" \
+  --data-urlencode 'allowed_updates=["message","callback_query"]'
+```
+
+Also set the bot's description (@BotFather → Edit Description) to include the privacy policy link
+`$NEXT_PUBLIC_APP_URL/en/privacy` (Telegram requires a privacy policy for bots). The owner links the bot in Settings
+with a one-time code (10 minutes, single use); expert agents on Telegram stay off until switched on there.
+
 ### Supabase services checks
 
 ```bash

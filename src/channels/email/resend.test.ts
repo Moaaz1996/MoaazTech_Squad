@@ -5,6 +5,9 @@ import type { RenderedNotification } from '@/modules/notifications';
 import { ResendEmailAdapter, renderEmail } from './resend';
 
 const message: RenderedNotification = {
+  accountId: '00000000-0000-4000-8000-000000000009',
+  body: 'Chat content that must never be e-mailed',
+  source: null,
   notificationId: '00000000-0000-4000-8000-000000000001',
   deliveryId: '00000000-0000-4000-8000-000000000002',
   type: 'system_alert',
@@ -43,6 +46,8 @@ describe('US-040 EmailAdapter (Resend, ADR-011)', () => {
     expect(body.subject).toBe(message.title);
     expect(body.text).toContain('https://msq.test/en/settings/ai');
     expect(body.html).toContain('AI key rejected &#60;Anthropic&#62;');
+    // ADR-011: the in-app body (chat content) never goes into an e-mail.
+    expect(JSON.stringify(body)).not.toContain('Chat content');
   });
 
   it('RULE-044 429, 5xx and network errors are retryable; other 4xx are permanent', async () => {

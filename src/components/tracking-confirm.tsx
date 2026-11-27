@@ -44,6 +44,7 @@ export function TrackingConfirm({
   const locale = useLocale() as Locale;
   const ids = useId();
   const [timeZone, setTimeZone] = useState('');
+  const [telegramLinked, setTelegramLinked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState<TrackingDraft>({
@@ -60,6 +61,10 @@ export function TrackingConfirm({
   useEffect(() => {
     void api<{ timeZone: string }>(locale, '/settings').then((res) => {
       if (res.ok) setTimeZone(res.data.timeZone);
+    });
+    // TD-041: Telegram can be chosen once a Telegram account is linked (API-097).
+    void api<{ status: string }[]>(locale, '/channels').then((res) => {
+      if (res.ok) setTelegramLinked(res.data.some((l) => l.status === 'active'));
     });
   }, [locale]);
 
@@ -97,7 +102,7 @@ export function TrackingConfirm({
         onChange={setDraft}
         agents={agents.map((a) => ({ id: a.id, nameEn: a.nameEn, nameAr: a.nameAr, enabled: a.enabled }))}
         timeZone={timeZone}
-        telegramLinked={false}
+        telegramLinked={telegramLinked}
       />
       {error ? (
         <p role="alert" className="mt-2 text-sm text-red-800">

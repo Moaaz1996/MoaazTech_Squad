@@ -29,7 +29,13 @@ import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { createOwner } from '../../../src/modules/auth/owner-setup';
 import { pgliteDb } from '../../integration/support/pglite-db';
 import { signedHeaders } from '../../../src/lib/crypto/request-signature';
-import { broadcasts, emails, transcriptionResponse, upstreamResponse } from '../../support/fake-upstream';
+import {
+  broadcasts,
+  emails,
+  telegramBot,
+  transcriptionResponse,
+  upstreamResponse,
+} from '../../support/fake-upstream';
 import { newTotpSecret, totp, verifyTotp } from '../../support/totp';
 import { E2E } from './config';
 
@@ -48,6 +54,7 @@ interface User {
 }
 
 const users = new Map<string, User>();
+let updateId = 1000;
 const tokens = new Map<string, string>();
 const challenges = new Map<string, string>(); // challenge id → factor id
 
@@ -204,6 +211,49 @@ async function main() {
         );
         if (inserted.rows.length === 0) return send(res, 404, {});
         return send(res, 201, {});
+      }
+      // Slice 8: the owner's Telegram (user 424242). Messages the bot sent, and updates posted to the app's webhook
+      // with the secret token, as Telegram would.
+      if (url.pathname === '/__test/telegram') return send(res, 200, { messages: telegramBot.messages });
+      if (url.pathname === '/__test/telegram/update' && req.method === 'POST') {
+        const input = JSON.parse(await readBody(req)) as { text?: string; data?: string; from?: number };
+        const from = input.from ?? 424242;
+        updateId += 1;
+        const user = {
+          id: from,
+          is_bot: false,
+          first_name: 'Owner',
+          username: 'e2e_owner',
+          language_code: 'en',
+        };
+        const update = input.data
+          ? {
+              update_id: updateId,
+              callback_query: {
+                id: `cb${updateId}`,
+                from: user,
+                message: { message_id: updateId, chat: { id: from, type: 'private' } },
+                data: input.data,
+              },
+            }
+          : {
+              update_id: updateId,
+              message: {
+                message_id: updateId,
+                from: user,
+                chat: { id: from, type: 'private' },
+                text: input.text,
+              },
+            };
+        const answer = await fetch(`http://127.0.0.1:${E2E.appPort}/api/v1/channels/telegram/webhook`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-telegram-bot-api-secret-token': process.env.TELEGRAM_WEBHOOK_SECRET ?? '',
+          },
+          body: JSON.stringify(update),
+        });
+        return send(res, 200, { status: answer.status });
       }
       if (url.pathname === '/__test/emails')
         return send(res, 200, { subjects: emails.map((e) => e.subject) });

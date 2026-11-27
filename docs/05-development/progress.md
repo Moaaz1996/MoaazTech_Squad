@@ -10,6 +10,7 @@
 | 0.6 | 2026-11-23 | developer | Slice 4 merged (PR #14); slice 5 (notifications and background jobs) in review |
 | 0.7 | 2026-11-23 | developer | Slice 5 merged (PR #15); slice 6 (Coordinator, meetings, voice) in review |
 | 0.8 | 2026-11-26 | developer | Slice 6 merged (PR #16); slice 7 (daily report and scheduled tracking) in review |
+| 0.9 | 2026-11-27 | developer | Slice 7 merged (PR #17); slice 8 (Telegram) in review |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -54,6 +55,19 @@ Each run looks the topic up on the web, reports only items it has not reported b
 with the Legal / Finance / HR disclaimer, and is retried 3 times 10 minutes apart before you are alerted with the reason.
 Schedules stay at the same local time when you change time zone or the clocks change; runs missed by more than a day are
 not caught up; with the budget hard stop on, tracking pauses while reminders continue.
+Slice 8 adds Telegram: in Settings you create a one-time code (valid 10 minutes, usable once) and send it to the bot;
+both sides confirm the link, and you can unlink after entering your password and authenticator code. On Telegram the
+Coordinator understands quick commands in Arabic and English ("remind me tomorrow 9am call the bank", "note: …", "task:
+…", "today", "send today's report", "accept 1,3" / «اقبل ١،٣», "@Legal track … every Monday" with a Create button);
+a time that could mean two things is offered as buttons before anything is saved. Other messages go to the Coordinator,
+or to the agent you mention once you switch on expert access in Settings after a short terms notice (off by default;
+when off, expert questions are pointed to the web app without any AI call). Everything said on Telegram is saved in a
+conversation in the app. Reminders (with Done / Snooze buttons), the daily report (with Accept / Reject buttons),
+tracking reports and alerts can be delivered on Telegram; if Telegram is down they are retried 3 times in 15 minutes
+and then sent by e-mail and shown in the app. Answers longer than Telegram allows arrive as a summary of at most
+1,000 characters with the disclaimer and a link to the full answer. A public privacy policy page (Arabic and English,
+draft for you to review) says what is processed and that Telegram data is never used to train AI. Strangers who
+message the bot get one short reply a day and nothing else.
 Merging a slice does
 > **not** approve phase 05; only the final slice (slice 9) carries the phase 05 approval file.
 
@@ -68,8 +82,8 @@ Merging a slice does
 | 4 · knowledge (`phase/05-development-knowledge`) | US-019, 020, 021, 022, 023, 024, 025, 046, 048 | Merged (PR #14) | 521 unit / contract / integration (+98), 60 e2e (47 desktop + 13 phone) | 97.7 % lines overall | No gate file; see §3d |
 | 5 · notifications (`phase/05-development-notifications`) | US-039, 040 | Merged (PR #15) | 574 unit / contract / integration (+53), 6 Supabase-stack checks, 65 e2e (51 desktop + 14 phone) | 97.2 % lines overall; modules notifications 95.1 %, usage 100 %, chat 97.0 %; `src/jobs` 93.5 % | No gate file; see §3e |
 | 6 · coordinator (`phase/05-development-coordinator`) | US-018, 032, 033, 034, 035, 036, 037, 038 | Merged (PR #16) | 659 unit / contract / integration (+85), 77 e2e (62 desktop + 15 phone) | 97.0 % lines overall; modules coordinator 97.5 %, meetings 94.7 %, speech 100 %, ai 97.0 %; `src/lib/audio` 94.6 %, `src/lib/time` 100 % | No gate file; see §3f |
-| 7 · reports-scheduler (`phase/05-development-reports-scheduler`) | US-026, 027, 028, 029, 030, 031 | In review | 708 unit / contract / integration (+49), 85 e2e (70 desktop + 15 phone) | 96.9 % lines overall; modules reports 95.9 %, scheduler 96.3 %, coordinator 97.5 %, kb 96.7 %, chat 97.0 %; `src/lib/time` 98.8 %, `src/jobs` 92.4 % | No gate file; see §3g |
-| 8 · telegram | US-041, 043, 045 | Planned | | | |
+| 7 · reports-scheduler (`phase/05-development-reports-scheduler`) | US-026, 027, 028, 029, 030, 031 | Merged (PR #17) | 708 unit / contract / integration (+49), 85 e2e (70 desktop + 15 phone) | 96.9 % lines overall; modules reports 95.9 %, scheduler 96.3 %, coordinator 97.5 %, kb 96.7 %, chat 97.0 %; `src/lib/time` 98.8 %, `src/jobs` 92.4 % | No gate file; see §3g |
+| 8 · telegram (`phase/05-development-telegram`) | US-041, 043, 045 | In review | 768 unit / contract / integration (+60), 94 e2e (79 desktop + 15 phone) | 93.7 % statements / 96.4 % lines overall; modules channels 85.9 / 90.1, chat 94.4 / 97.1; `src/channels/telegram` 96.7 / 100 | No gate file; see §3h |
 | 9 · privacy-usage (**final, carries `gates/05-development.approved`**) | US-006, 049, 055, 056, 057 | Planned | | | |
 
 ## 2. Slice plan (all 55 v1 stories)
@@ -403,6 +417,43 @@ ran between 00:00 and 00:45 Riyadh time; it now uses times that have passed what
 | `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
 | Dependencies | None added |
 
+## 3h. Slice 8 — Telegram (what was built)
+
+| Story | Delivered | Test cases (where tested) | Still to come (owning slice) |
+|---|---|---|---|
+| US-041 Link my messaging accounts securely | API-097 list, API-098 one-time code (8 characters A–Z/2–9, stored as a salted SHA-256 hash, 10 minutes, single use, a new code invalidates the earlier unused one, 5 per 10 minutes per session, deep link `t.me/<bot>?start=<code>`), API-099 unlink after re-authentication (link `unlinked`, encrypted chat id deleted, queued inbound rows dropped, activity `channel_unlinked`). API-100 webhook: `X-Telegram-Bot-Api-Secret-Token` compared in constant time (`401 WEBHOOK_SIGNATURE_INVALID`), 60/s global bucket, de-duplicated by `update_id` (`inbound_event`), group chats and bots ignored, always `200` after verification. `/start <code>` claims the code atomically, ends earlier links of the account and of that Telegram user (one active link each), stores the chat id with envelope encryption (`secure.secret`), logs `channel_linked` and confirms in Telegram; the Settings page sees the link within 3 s ("both sides confirm"). Expired or used code → "create a new code" (EC-057; at most 3 such replies per sender and hour). Unlinked senders: one generic bilingual reply per 24 hours (`unlinked_contact`, hashed id), no AI call, nothing stored (EC-009) | TC-130, TC-131, TC-132, TC-133 (integration through the routes; e2e link from Settings, unlink with re-auth) | Real bot on staging (phase 08) |
+| US-043 Chat on Telegram | Linked messages are queued in `ops.channel_inbound` and processed by the `telegram.inbound` job (taken once, never repeated). **Quick commands** (FR-048, `modules/channels/commands.ts`, Arabic and English, Arabic digits and comma): reminders through the Coordinator parser (clear time → saved and confirmed; ambiguous → up to 3 times as buttons + Cancel, nothing saved until chosen, RULE-032), `note:` / `ملاحظة:`, `task:` / `مهمة:`, `today` / «اليوم» (agenda in the owner's zone), "send today's report" (delivered in Telegram whatever the daily-report channels), "accept 1,3" / "reject 2" / "accept all" / «اقبل ١،٣» on the latest daily report with proposals (RULE-025 first decision wins, `decided_via = telegram`), tracking request card with Create / Cancel (FR-028; task delivered in-app and on Telegram). **Chat** (`ChatService.sendFromChannel`, same routing code as the web): RULE-002 no mention → previous addressees of the Telegram thread, else the Coordinator; RULE-043 expert access off (default) → an expert mention is redirected to the web app with **0 AI calls**, and only the Coordinator answers; unknown / disabled mentions answered with suggestions; no AI connection, transfer notice, too long → a pointer to the web app. Messages are saved in a web thread (`channel_link.thread_id`, `message.channel = telegram`, replies too). When the turn ends, each reply is sent by a `telegram.reply` job, labelled with the agent's name, with its sources (≤ 5, links and access dates) and disclaimer. Settings: link / unlink, expert access with a terms notice the owner confirms | TC-048, TC-140, TC-141, TC-142, TC-182, TC-183, TC-103, TC-088, TC-090 (integration; e2e TC-048, TC-103, TC-140, TC-141, TC-142, TC-088, TC-182) | Voice notes on Telegram are out of v1 (ADR-012) |
+| US-045 Reliable delivery on channels | Telegram `ChannelAdapter` for NotificationService (RULE-044 retries 1/4/9 minutes and the e-mail fallback stay there; TD-031 closed). Transport `channels/telegram`: ≤ 1 message/s per chat and ≤ 25/s overall as Postgres token buckets shared by all instances, waits up to 10 s inside a send (slot or 429 `retry_after`), longer waits go back to the job; 5xx / network → retryable, 403 (bot blocked) and other 4xx → permanent; HTML parse mode with escaping, `**bold**`, headings, bullets, links; parts of ≤ 4,096 characters on paragraph / line boundaries, buttons on the last part; Arabic lines that start with Latin text, a mention, a number or a link get a right-to-left mark; a formatting error is sent again as plain text. **RULE-045**: an answer over 4,000 characters becomes a summary of at most 1,000 characters (light model, RULE-053; cut at a sentence by code if the model fails) + the disclaimer + "Sources (n) …" + a link to the full answer; tracking reports likewise; the daily report is sent whole when it fits, otherwise the summary line, the numbered proposals and the link. Reminder messages carry Done / 10 min / 1 hour / Tomorrow 09:00 buttons; daily reports carry ✓ n / ✗ n and Accept all / Reject all buttons. A chat reply Telegram keeps refusing is retried like a notification, then the owner gets an in-app alert | TC-145, TC-146 (integration with the real adapter and a fake transport), transport tests with a fake Bot API and a controllable clock | Real clients' rendering and RTL check on staging (phase 08) |
+
+Also in slice 8: **privacy policy page** `/{locale}/privacy` (public, Arabic and English, linked from sign-in and the Telegram
+settings; marked "Draft — the owner reviews this text"): what is processed (account, content, Telegram ids and messages,
+unlinked senders), that Telegram data is never used to train or develop AI models (ADR-012 phase 05 task; the app has no
+training features and AI calls go only to the owner's providers to produce the answer), service providers, retention,
+choices and security. **TD-041**: the chat tracking card offers Telegram once linked. The nightly job purges the inbound
+queue, used confirmations, old link codes and update ids. Earlier gaps closed: TC-048, TC-088 ("accept 1,3"), TC-090,
+TC-103, the Telegram rendering of the daily and tracking reports, and disclaimers on Telegram (US-053 Telegram part).
+
+**Migration** `supabase/migrations/20261129000000_telegram.sql`: `channel_link.thread_id` (set null when the thread is purged),
+one active Telegram link per account, `ops.channel_inbound` (queued messages and button presses) and `ops.channel_action`
+(pending button confirmations, 1 hour, single use), indexes for codes and update ids. RLS on, no client grants.
+
+**Tests:** `tests/support/fake-telegram.ts` (`FakeBotApi` for the transport and the e2e stack: 429 with `retry_after`, 5xx,
+403, network error, parse error; `FakeTelegramTransport` for service tests); `tests/integration/telegram.test.ts` (26),
+`tests/integration/telegram-transport.test.ts` (9), unit tests for commands, composition and rendering; the e2e fake stack
+plays Telegram (`/__test/telegram/update` posts updates with the secret token; `/__test/telegram` lists what the bot sent).
+
+### Slice 8 test results (local, 2026-11-27)
+
+| Check | Result |
+|---|---|
+| `npm run lint` | Pass (ESLint 0 warnings, Prettier, i18n 998 keys in ar/en, Redocly valid) |
+| `npm run typecheck` | Pass |
+| `npm test` | 768 tests in 72 files pass. Coverage: statements 93.7 %, branches 81.9 %, functions 95.4 %, lines 96.4 %. Modules (statements / lines): channels 85.9 / 90.1, chat 94.4 / 97.1, notifications 90.0 / 95.1, coordinator 94.1 / 97.7, kb 93.0 / 96.7, reports 93.9 / 95.9, scheduler 93.5 / 96.3 (threshold 85 %); `src/channels/telegram` 96.7 / 100, `src/jobs` 91.2 / 93.0 |
+| `npm run build` | Pass (run by the e2e web server) |
+| `npm run test:e2e` | 94 pass, two consecutive runs (79 desktop + 15 phone at 360 px): Telegram linked from Settings with a one-time code (both sides confirm), note and reminder from Telegram, "hello" answered by the Coordinator, "@Finance …" redirected while expert access is off, expert access switched on after the terms notice and Finance answering with its disclaimer, today's report on Telegram and "accept 1,3" stored in the KB, unlink with re-authentication followed by the generic reply, the public privacy page in English and Arabic (right-to-left); axe 0 serious/critical |
+| `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
+| Dependencies | None added (DEV-78) |
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |
@@ -483,6 +534,16 @@ ran between 00:00 and 00:45 Riyadh time; it now uses times that have passed what
 | DEV-75 Tracking task from chat (slice 7) | API-064: "agents can only propose a task in chat (a confirmation card)" | As DEV-60: no model tool and no parse endpoint; the composer reads "@agent track … " / «تابع …» with a deterministic parser and shows the card; no time written → 08:00 proposed with a warning, no frequency → daily; no `sourceMessageId` (nothing was sent) | The owner confirms every creation (RULE-032) and no model decides to create anything (RULE-069) | Owner question OQ-11 |
 | DEV-76 Time-zone change (slice 7) | RULE-027 | The settings change recomputes tracking next runs and moves scheduled reminders to the same local time in the new zone; a reminder whose new time has already passed keeps its instant; snoozed reminders keep their snooze. For schedules a DST gap runs at the first valid minute (03:00); one-off reminders keep DEV-62 (shift by the gap) | RULE-027's wording for schedules; reminders were confirmed by the owner with an exact interpretation | — |
 | DEV-77 API-066 delete (slice 7) | "Deleted; pending runs cancelled"; `scheduled_task.status` has `deleted` | Hard delete: the task, its runs and reported items are deleted; queued runs cancelled; the `deleted` status is unused | No Trash for tracking tasks in RULE-064 | — |
+| DEV-78 Telegram library (slice 8) | ADR-012: webhook bot with grammY | A small Bot API client of our own (`channels/telegram/bot-api.ts`: `sendMessage`, `answerCallbackQuery`, `editMessageReplyMarkup` over `fetch`) and no new dependency | Three methods are used; grammY's throttling and retries are in memory per instance (not shared across serverless instances) and run on real time, so the rate limits are Postgres buckets tested with a controllable clock; one dependency less to keep current. Webhook, secret token, linking and limits are as in ADR-012 | Suggested CR (docs only): ADR-012 "grammY" → "minimal Bot API client" |
+| DEV-79 Telegram schema (slice 8) | data-model.md `channel_link`, `link_code`, `unlinked_contact`, `inbound_event` | Also `channel_link.thread_id`, one active Telegram link per account (unique index), `ops.channel_inbound` (the queued text and button data; job payloads hold ids only) and `ops.channel_action` (pending button confirmations) | Needed for "saved in a web thread" (US-043), the inbound job and RULE-032 confirmations on Telegram | Suggested CR (docs only) |
+| DEV-80 Inbound processing (slice 8) | ADR-012 / sequence diagrams: the webhook enqueues a `channel_inbound` job for every update, including linking and unlinked senders | Linked chats: `telegram.inbound` job as designed. `/start <code>` and unlinked senders are handled in the webhook invocation (after the response for the reply), because `ops.job` needs an account and these updates have none yet | Same behaviour (RULE-042, EC-009, EC-057) without account-less jobs | Suggested CR (docs only) |
+| DEV-81 Many agents on Telegram (slice 8) | RULE-003: more than 4 agents or `@team` needs a confirmation | On Telegram such a message is not sent; the bot asks the owner to send it in the web app, where the confirmation is shown. Discuss mode is web only | A signed confirmation does not fit in a Telegram button; the web app already has the dialog | Owner question OQ-13 |
+| DEV-82 Reminders from Telegram (slice 8) | RULE-032: the interpretation is shown back before saving (web: always a card) | Telegram: a clear time is saved at once and confirmed with its interpretation ("Reminder saved: call the bank, Tomorrow 09:00"); an ambiguous one is offered as buttons and nothing is saved until one is chosen. Reminder channels follow the reminder preferences | Matches the Telegram sequence diagram ("ambiguous time asks to confirm") and TC-182 | Owner question OQ-13 |
+| DEV-83 Notifications on Telegram (slice 8) | ADR-011 / DEV-51: notifications carry a title and a link (e-mail) | Telegram also shows the in-app body: the reminder text, the full daily report (or its summary line + numbered proposals + link when over 4,000 characters, no AI call) and the tracking report (RULE-045 summary when long). E-mail is unchanged (title and link only) | FR-045: the owner chose Telegram to receive reports; "accept 1,3" needs the numbered proposals | — |
+| DEV-84 Decisions by number (slice 8) | FR-048: accept / reject proposals by number | Numbers refer to the latest daily report that has proposals; a proposal flagged as a possible conflict is not decided on Telegram (link to the report: keep / replace / discard needs the web), a plain duplicate is kept as a second item (as "accept all", API-059) | RULE-020 choice cannot be made with a number | — |
+| DEV-85 Tracking from Telegram (slice 8) | RULE-043 covers expert questions and mentions | A tracking request for an expert agent from Telegram also needs expert access on (otherwise the web-app redirect) | The task would deliver that expert's reports to Telegram | Owner question OQ-13 |
+| DEV-86 Telegram texts (slice 8) | — | Bot texts in the language of the owner's message (RULE-055 answer-language setting, UI language on a tie); replies in their own majority language; the generic reply to strangers in English and Arabic; "today" / "what's on today?" lists the agenda without an AI call | The bot cannot know a stranger's language; the agenda is exact data | — |
+| DEV-87 "Send today's report" from Telegram (slice 8) | API-062 sends on the daily-report channels | The `report.daily` job payload has an optional `channel: telegram`, which adds Telegram to that report's delivery whatever the preferences | US-043 scenario: "the daily report is delivered in Telegram" | — |
 | DEV-22 Instruction length errors (slice 2) | OpenAPI `maxLength: 8000` on `instructions` / `text` (a schema validator would answer 400) | Over 8,000 characters → `422 INSTRUCTIONS_TOO_LONG` as listed in the responses; characters counted as Unicode code points (Postgres `char_length`); text of only spaces → `400`; bodies over 64,000 characters → `400` | Matches the documented error code and the database check | Suggested CR (docs only): drop `maxLength` or note the 422 |
 
 ## 5. Technical debt
@@ -519,7 +580,7 @@ ran between 00:00 and 00:45 Riyadh time; it now uses times that have passed what
 | TD-028 | ADR-009 "the owner can add their own search key in settings" is not built; keys come from the environment | Low | Usage / settings slice (9) if the free quota is not enough |
 | TD-029 | The free web search quota is a constant (1,000 lookups per service and month, ADR-009 / tech-options.md) | Low | Read the real quota from the provider or settings if plans change (slice 9) |
 | TD-030 | On Vercel, the tick waits up to 10 s for each API-109 call to be accepted and then drops the connection; that the run carries on after the caller disconnects is documented Vercel behaviour but not yet observed here (DEV-47) | Medium | Check on staging in phase 08 (a job longer than 10 s, e.g. a discussion); fallback if needed: a short acknowledgement before the work |
-| TD-031 | The Telegram channel has no adapter yet: Telegram can only be chosen with an active link, and a delivery without an adapter falls back to e-mail | Low | Telegram adapter (slice 8) |
+| TD-031 | The Telegram channel has no adapter yet: Telegram can only be chosen with an active link, and a delivery without an adapter falls back to e-mail | Low | **Done in slice 8:** Telegram adapter and transport |
 | TD-032 | The tick runs every 15 s even when nothing is due (≈ 173,000 invocations a month, ADR-007's estimate) | Low | Watch Vercel usage in phase 09; skip the HTTP call in `ops.jobs_tick()` when nothing is due if needed |
 | TD-033 | Speech-to-text use (audio minutes) is not recorded in `ai_usage` (tokens only), so it is not in budgets | Low (Groq ~US$0.04–0.11 per audio hour, ADR-008) | Usage dashboard and budgets (slice 9): add audio seconds per call |
 | TD-034 | `meeting.split` loads the uploaded file (≤ 300 MB) into the function's memory; the split itself is fast | Medium | Check a 300 MB / 3-hour file on Vercel staging in phase 08; if memory is tight, read by byte ranges (mediabunny URL source with a signed GET) |
@@ -529,7 +590,11 @@ ran between 00:00 and 00:45 Riyadh time; it now uses times that have passed what
 | TD-038 | The 2:50:00 warning and 3:00:00 stop are browser timers checked in code review only (e2e records seconds, not hours) | Low | Phase 08 manual check with a shortened limit build flag, or a clock-mocked Playwright test |
 | TD-039 | The daily report reads at most 400 messages (1,500 characters each, 60,000 in all) of the period for the summary | Low | Measure with real use in phase 08; summarise per conversation in parts if needed |
 | TD-040 | Each tracking run makes one light-model call to plan its queries, also when nothing turns out to be new | Low | Store the planned queries on the task after the first run (schema change through the end-of-phase CR) if the cost matters |
-| TD-041 | The chat confirmation card for tracking does not offer Telegram (no link exists before slice 8) | Low | Offer it with the Telegram link (slice 8) |
+| TD-041 | The chat confirmation card for tracking does not offer Telegram (no link exists before slice 8) | Low | **Done in slice 8:** offered once a Telegram account is linked |
+| TD-042 | A quick-command confirmation (note saved, reminder saved …) is sent once; if Telegram is down at that moment the action is done but the confirmation is lost (agent replies and notifications are retried) | Low | Phase 08: watch on staging; if needed, queue confirmations as `telegram.reply`-style jobs |
+| TD-043 | A message split into several parts that fails after the first part is sent again from the first part on retry (the owner may see a part twice) | Low | Record the parts already sent if it is seen in practice |
+| TD-044 | The real Telegram Bot API is exercised only through a fake (transport, e2e); rendering and right-to-left display are not yet checked on real clients | Medium | Staging bot in phase 08 (setWebhook with `secret_token` and `allowed_updates`, Android / iOS / desktop clients, an Arabic report) |
+| TD-045 | The privacy policy text is a draft and the bot description link is set by hand in @BotFather | Low | Owner review (OQ-12); bot description in phase 09 (README) |
 
 > **Owner decision (2026-11-21):** technical debt TD-001 to TD-008 is accepted for now. Each item must be fixed in the slice named in its plan, or before phase 08 at the latest.
 
@@ -554,11 +619,16 @@ ran between 00:00 and 00:45 Riyadh time; it now uses times that have passed what
 | OQ-8 | When you accept a correction of type "instruction" (US-048), the app adds your text to the end of that agent's instructions under "Correction from the owner:" as a new version (you can edit the text before accepting, and restore an earlier version any time). OK, or should it replace the instructions? (DEV-40) | ✅ Owner (2026-11-23): **add to the end** as a new version |
 | OQ-9 | For staging and production, please create: a Cloudflare R2 bucket in the EU jurisdiction with an API token for that bucket only, and Tavily (and optionally Brave Search) API keys. They go into Vercel / GitHub secrets (`R2_*`, `TAVILY_API_KEY`, `BRAVE_SEARCH_API_KEY`) in phase 09; nobody pastes them in chat | Create in phase 09 |
 | OQ-10 | E-mail and the job runner for staging and production (phase 09): a Resend account with a sending domain (SPF/DKIM/DMARC, ADR-011 TQ-4) and a webhook to `/api/v1/webhooks/email` for `email.bounced` and `email.complained`; secrets `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `EMAIL_FROM`, `JOB_HMAC_SECRET` in Vercel, and the Vault secrets `msq_app_url` and `msq_job_hmac_secret` (same HMAC value) in Supabase. In the Supabase dashboard keep the **e-mail provider enabled** and sign-ups disabled (a disabled e-mail provider blocks password sign-in, found in slice 5). Nobody pastes them in chat | Create in phase 09 |
+| OQ-12 | Please review the draft privacy policy page (`/en/privacy`, `/ar/privacy`; texts in `messages/*.json` `privacyPage`), in particular the contact line and the service providers, before release | ✅ Owner (2026-11-27): review during phase 08 |
+| OQ-13 | Telegram choices to confirm: (a) more than 4 agents or `@team` on Telegram → "please send this in the web app" (DEV-81); (b) a reminder with a clear time is saved at once on Telegram and confirmed, only ambiguous times ask first (DEV-82); (c) a tracking request for an expert agent from Telegram needs expert access on (DEV-85) | ✅ Owner (2026-11-27): **yes to all three**; DEV-78 (own Bot API client instead of grammY) also accepted |
 | OQ-11 | Slice 7 choices to confirm: (a) a day with only out-of-date knowledge items and nothing else sends **no** daily report (DEV-66); (b) "Send today's report now" with nothing to report shows a one-line report (DEV-67); (c) the daily report e-mail holds the title and a link, the report itself is in the app (DEV-68); (d) "@Legal track …" without a time proposes **08:00** on the card (DEV-75) | ✅ Owner (2026-11-26): **yes to all four**; deleting a tracking task permanently (DEV-77) also accepted |
 
 ## 6. Dependency policy
 
 - Exact versions only (`.npmrc` `save-exact=true`); lockfile committed.
+- Slice 8 added no dependencies: grammY (ADR-012) was not needed (DEV-78). The Telegram Bot API was checked with current
+  documentation (Context7: `setWebhook` `secret_token` / `X-Telegram-Bot-Api-Secret-Token`, `allowed_updates`, HTML
+  formatting, `ResponseParameters.retry_after`, `answerCallbackQuery`, `editMessageReplyMarkup`).
 - Slice 7 added no dependencies.
 - Slice 6 added one runtime package, pinned exactly: `mediabunny` 1.65.2 (2026-11-04; MPL-2.0, used unmodified as a
   library; its only dependencies are the type packages `@types/dom-webcodecs` 0.1.13 and

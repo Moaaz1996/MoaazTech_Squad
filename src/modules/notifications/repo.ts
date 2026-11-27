@@ -11,6 +11,8 @@ export interface NotificationRow {
   title: string;
   body: string | null;
   link: string | null;
+  source_type?: string | null;
+  source_id?: string | null;
   read_at: Date | null;
   created_at: Date;
 }

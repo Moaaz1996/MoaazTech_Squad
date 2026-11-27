@@ -3,6 +3,8 @@ import { createHmac } from 'node:crypto';
 import { after } from 'next/server';
 
 import { ResendEmailAdapter } from '@/channels/email/resend';
+import { TelegramBotApi } from '@/channels/telegram/bot-api';
+import { TelegramBotTransport } from '@/channels/telegram/transport';
 import { createJobHandlers } from '@/jobs/handlers';
 import { JobRunner, type JobHandlers, type RunnerOptions } from '@/jobs/runner';
 
@@ -32,6 +34,7 @@ import {
   type EngineOptions,
   type LivePublisher,
 } from '@/modules/chat';
+import { ChannelService, type TelegramTransport } from '@/modules/channels';
 import { CoordinatorService } from '@/modules/coordinator';
 import { DocumentService } from '@/modules/documents';
 import { KbService } from '@/modules/kb';
@@ -78,6 +81,7 @@ export interface Container {
   speech: SpeechService;
   reports: ReportService;
   scheduler: SchedulerService;
+  channels: ChannelService;
 }
 
 /** Background task runner: Next.js `after()` in the app; tracked and awaited in tests. */
@@ -96,8 +100,10 @@ export interface ContainerParts {
   gatewayLimits?: Partial<GatewayLimits>;
   live?: LivePublisher;
   schedule?: BackgroundScheduler;
-  /** Tests: fake channel adapters (e-mail) and runner timings. */
+  /** Tests: fake channel adapters (replace the ones built from the environment) and runner timings. */
   channelAdapters?: Partial<Record<ExternalChannel, ChannelAdapter>>;
+  /** Tests: Telegram transport (fake Bot API); null = Telegram not configured. Default from the environment. */
+  telegramTransport?: TelegramTransport | null;
   runnerOptions?: Partial<RunnerOptions>;
   /** Tests: run claimed jobs in this process even when JOB_HMAC_SECRET is set (no HTTP dispatch). */
   inProcessJobs?: boolean;
@@ -245,9 +251,23 @@ export function buildContainer(parts: ContainerParts): Container {
     },
     options: parts.runnerOptions,
   });
-  const adapters: Partial<Record<ExternalChannel, ChannelAdapter>> =
-    parts.channelAdapters ??
-    (env.RESEND_API_KEY && env.EMAIL_FROM
+  // ADR-012: Telegram Bot API transport (rate limits in Postgres, 429 retry_after) when the bot is configured.
+  const sleep = parts.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const telegramTransport: TelegramTransport | null =
+    parts.telegramTransport !== undefined
+      ? parts.telegramTransport
+      : env.TELEGRAM_BOT_TOKEN
+        ? new TelegramBotTransport({
+            api: new TelegramBotApi({ token: env.TELEGRAM_BOT_TOKEN, fetch: parts.fetch, upstreamOrigin }),
+            db,
+            clock,
+            sleep,
+          })
+        : null;
+  // The Telegram adapter needs services created below (reports for the report text); it is resolved lazily.
+  const channelsRef: { current?: ChannelService } = {};
+  const adapters: Partial<Record<ExternalChannel, ChannelAdapter>> = {
+    ...(env.RESEND_API_KEY && env.EMAIL_FROM
       ? {
           email: new ResendEmailAdapter({
             apiKey: env.RESEND_API_KEY,
@@ -256,7 +276,19 @@ export function buildContainer(parts: ContainerParts): Container {
             upstreamOrigin,
           }),
         }
-      : {});
+      : {}),
+    ...(telegramTransport
+      ? {
+          telegram: {
+            channel: 'telegram' as const,
+            capabilities: { maxTextLength: 4_096, supportsButtons: true },
+            send: (message, to) =>
+              (channelsRef.current as ChannelService).notificationAdapter().send(message, to),
+          } satisfies ChannelAdapter,
+        }
+      : {}),
+    ...parts.channelAdapters,
+  };
   const notifications = new NotificationService({
     db,
     clock,
@@ -301,6 +333,8 @@ export function buildContainer(parts: ContainerParts): Container {
     live,
     augmenter: retrieval,
     options: parts.engineOptions,
+    // US-043: replies to a Telegram message go back to Telegram.
+    onTurnFinished: async ({ accountId, turnId }) => channelsRef.current?.afterTurn(accountId, turnId),
   });
   const store = parts.objectStore === undefined ? objectStoreFromEnv(env, parts.fetch) : parts.objectStore;
   const documents = new DocumentService({ db, clock, store, gateway, notices, jobs });
@@ -412,6 +446,7 @@ export function buildContainer(parts: ContainerParts): Container {
       { name: 'trash', run: (a) => trash.purgeExpired(a) }, // RULE-008 / RULE-064
       { name: 'decided_proposals', run: (a) => kb.purgeDecidedProposals(a) }, // RULE-072
       { name: 'notifications', run: (a) => notifications.purgeOld(a) }, // RULE-072
+      { name: 'telegram', run: (a) => (channelsRef.current as ChannelService).purgeOld(a) }, // queue, codes, update ids
     ],
     hourlySteps: [{ name: 'proposal_expiry', run: (a) => kb.expireProposals(a) }], // RULE-024
   });
@@ -461,6 +496,27 @@ export function buildContainer(parts: ContainerParts): Container {
     proposals: (accountId, reportId) => kb.reportProposals(accountId, reportId),
     hardStopActive: (accountId) => usage.hardStopActive(accountId),
   });
+  // Slice 8: Telegram (US-041, US-043, US-045; ADR-012, ADR-015).
+  const channels = new ChannelService({
+    db,
+    clock,
+    keyring,
+    jobs,
+    transport: telegramTransport,
+    botUsername: env.TELEGRAM_BOT_USERNAME,
+    appUrl: env.NEXT_PUBLIC_APP_URL,
+    hashSalt: env.IP_HASH_SALT ?? DEV_HASH_SALT,
+    schedule,
+    activity: (tx, accountId, event, metadata) => auth.activity(tx, accountId, event, null, metadata),
+    notify: notifications.notify,
+    chat,
+    coordinator,
+    reports,
+    kb,
+    scheduler,
+    gateway,
+  });
+  channelsRef.current = channels;
   recurring.push(
     { name: 'daily_report', run: () => reports.materialiseDue() },
     { name: 'scheduled_tasks', run: () => scheduler.materialiseDue() },
@@ -477,6 +533,7 @@ export function buildContainer(parts: ContainerParts): Container {
       meetings,
       reports,
       scheduler,
+      channels,
     }),
   );
   return {
@@ -492,6 +549,7 @@ export function buildContainer(parts: ContainerParts): Container {
     speech,
     reports,
     scheduler,
+    channels,
     auth,
     notices,
     settings: new SettingsService({

@@ -82,6 +82,8 @@ export interface EngineDeps {
   live: LivePublisher;
   augmenter?: ReplyAugmenter;
   options?: Partial<EngineOptions>;
+  /** Called once a turn has finished (US-043: replies to a Telegram message are delivered back there). */
+  onTurnFinished?: (turn: { accountId: string; threadId: string; turnId: string }) => Promise<void>;
 }
 
 interface Reply {
@@ -183,6 +185,11 @@ export class TurnEngine {
       }
       if (outcome === 'yield') return { resumeTurnId: turn.id, more: true };
       await this.deps.live.publish(threadId, 'turn.status', { turnId: turn.id, status: 'done' });
+      if (this.deps.onTurnFinished) {
+        await this.deps.onTurnFinished({ accountId, threadId, turnId: turn.id }).catch(() => {
+          logger.warn({ event: 'chat.turn_finished_hook_failed', turnId: turn.id });
+        });
+      }
       await this.refreshSummary(accountId, threadId).catch(() => {
         logger.warn({ event: 'chat.summary_failed', threadId });
       });
@@ -252,6 +259,7 @@ export class TurnEngine {
         history,
         prompt: owner.content,
         question: owner.content,
+        channel: owner.channel,
       });
       await this.finishTurn(turn);
       return 'done';
@@ -270,6 +278,7 @@ export class TurnEngine {
           history,
           prompt: owner.content + stepInstruction('multi', others, language),
           question: owner.content,
+          channel: owner.channel,
         }),
       );
       if (r === 'yield') return 'yield';
@@ -295,6 +304,7 @@ export class TurnEngine {
             history,
             prompt: owner.content + stepInstruction('review', others, language),
             question: owner.content,
+            channel: owner.channel,
           }),
         );
         if (r === 'yield') return 'yield';
@@ -317,6 +327,7 @@ export class TurnEngine {
             history,
             prompt: owner.content + stepInstruction('consolidated', material, language),
             question: owner.content,
+            channel: owner.channel,
           }),
         );
         if (r === 'yield') return 'yield';
@@ -400,6 +411,8 @@ export class TurnEngine {
       prompt: string;
       /** The owner's question (retrieval query). */
       question?: string;
+      /** The owner message's channel (replies are stored with it). */
+      channel?: 'web' | 'telegram';
     },
   ): Promise<Reply> {
     const { db, live, gateway, agents } = this.deps;
@@ -423,6 +436,7 @@ export class TurnEngine {
         status: 'streaming',
         mode: step.mode,
         round: step.round,
+        channel: step.channel,
       });
     }
     const id = messageId;

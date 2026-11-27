@@ -531,7 +531,12 @@ export class KbService {
    * RULE-020 check; a conflict-flagged proposal needs `conflictResolution`. Accepting an instruction change
    * saves a new instruction version for the agent (RULE-048).
    */
-  async decide(accountId: string, id: string, input: ProposalDecisionInput): Promise<Proposal> {
+  async decide(
+    accountId: string,
+    id: string,
+    input: ProposalDecisionInput,
+    via: 'web' | 'telegram' = 'web',
+  ): Promise<Proposal> {
     const { db, clock } = this.deps;
     const now = clock.now();
     const current = await repo.findProposal(db, accountId, id);
@@ -544,7 +549,7 @@ export class KbService {
     if (current.status !== 'pending') throw new AppError('PROPOSAL_ALREADY_DECIDED');
 
     if (input.decision === 'reject' || input.conflictResolution?.action === 'discard') {
-      const row = await repo.decide(db, { accountId, id, status: 'rejected', now });
+      const row = await repo.decide(db, { accountId, id, status: 'rejected', now, via });
       if (!row) throw new AppError('PROPOSAL_ALREADY_DECIDED');
       return proposalToApi(row);
     }
@@ -553,7 +558,7 @@ export class KbService {
     if (current.kind === 'instruction_change') {
       const agentId = current.target_agent_id as string;
       await this.deps.previewInstructions(accountId, agentId, text);
-      const row = await repo.decide(db, { accountId, id, status: 'accepted', now });
+      const row = await repo.decide(db, { accountId, id, status: 'accepted', now, via });
       if (!row) throw new AppError('PROPOSAL_ALREADY_DECIDED');
       try {
         await this.deps.appendInstructions(accountId, agentId, text);
@@ -590,7 +595,7 @@ export class KbService {
       }
     }
     const row = await db.transaction(async (tx) => {
-      const decided = await repo.decide(tx, { accountId, id, status: 'accepted', now });
+      const decided = await repo.decide(tx, { accountId, id, status: 'accepted', now, via });
       if (!decided) throw new AppError('PROPOSAL_ALREADY_DECIDED');
       const kbId = await this.store(
         accountId,
@@ -622,6 +627,7 @@ export class KbService {
   async bulkDecide(
     accountId: string,
     input: BulkDecisionInput,
+    via: 'web' | 'telegram' = 'web',
   ): Promise<{ decided: string[]; alreadyDecided: string[]; needsResolution: string[] }> {
     const { db, clock } = this.deps;
     await repo.expireProposals(db, accountId, clock.now());
@@ -637,18 +643,23 @@ export class KbService {
         continue;
       }
       try {
-        await this.decide(accountId, row.id, {
-          decision: input.decision === 'accept_all' ? 'accept' : 'reject',
-        });
+        await this.decide(
+          accountId,
+          row.id,
+          { decision: input.decision === 'accept_all' ? 'accept' : 'reject' },
+          via,
+        );
         out.decided.push(row.id);
       } catch (error) {
         if (error instanceof AppError && error.code === 'KB_DUPLICATE_OR_CONFLICT') {
           const p = await repo.findProposal(db, accountId, row.id);
           if (p?.flag === 'duplicate') {
-            await this.decide(accountId, row.id, {
-              decision: 'accept',
-              conflictResolution: { action: 'keep_both' },
-            });
+            await this.decide(
+              accountId,
+              row.id,
+              { decision: 'accept', conflictResolution: { action: 'keep_both' } },
+              via,
+            );
             out.decided.push(row.id);
           } else out.needsResolution.push(row.id);
         } else if (

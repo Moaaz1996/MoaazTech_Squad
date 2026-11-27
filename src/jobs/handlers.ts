@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import type { TurnEngine } from '@/modules/chat';
+import type { ChannelService } from '@/modules/channels';
 import type { CoordinatorService } from '@/modules/coordinator';
 import type { DocumentService } from '@/modules/documents';
 import type { KbService } from '@/modules/kb';
@@ -27,6 +28,7 @@ export interface HandlerServices {
   meetings: MeetingService;
   reports: ReportService;
   scheduler: SchedulerService;
+  channels: ChannelService;
 }
 
 const MINUTE = 60_000;
@@ -62,6 +64,8 @@ const reminderPayload = z.object({
   minutes: z.number().int().min(0).max(1440).optional(),
 });
 const meetingPayload = z.object({ meetingId: z.uuid() });
+const inboundPayload = z.object({ inboundId: z.uuid() });
+const replyPayload = z.object({ messageId: z.uuid() });
 const chunkPayload = z.object({ meetingId: z.uuid(), seq: z.number().int().min(0).max(35) });
 
 /** A busy speech or AI provider: the job is retried with its kind's delays. */
@@ -75,8 +79,18 @@ async function retryWhenBusy(work: () => Promise<void>): Promise<void> {
 }
 
 export function createJobHandlers(services: HandlerServices): JobHandlers {
-  const { notifications, engine, documents, kb, retention, coordinator, meetings, reports, scheduler } =
-    services;
+  const {
+    notifications,
+    engine,
+    documents,
+    kb,
+    retention,
+    coordinator,
+    meetings,
+    reports,
+    scheduler,
+    channels,
+  } = services;
   return {
     'notification.deliver': {
       retryDelaysMs: DELIVERY_RETRY_DELAYS_MS,
@@ -214,6 +228,31 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
           lastAttempt: ctx.lastAttempt,
         });
         if (outcome.status === 'retry') throw new RetryableJobError(outcome.code);
+      },
+    },
+
+    // US-043 / ADR-012: a message or button press from the linked Telegram chat (taken once, never repeated).
+    'telegram.inbound': {
+      retryDelaysMs: [30_000],
+      alertWhenDead: false,
+      async run(ctx) {
+        await channels.processInbound(ctx.accountId, payload(inboundPayload, ctx).inboundId);
+      },
+    },
+    // US-043 / US-045: an agent reply delivered to Telegram, with the RULE-044 retry delays; after the last
+    // attempt the owner is told in-app that the answer is in the web thread.
+    'telegram.reply': {
+      retryDelaysMs: DELIVERY_RETRY_DELAYS_MS,
+      alertWhenDead: false,
+      async run(ctx) {
+        const { messageId } = payload(replyPayload, ctx);
+        const result = await channels.deliverReply(ctx.accountId, messageId);
+        if (result.status === 'ok') return;
+        if (result.status === 'retryable' && !ctx.lastAttempt) {
+          throw new RetryableJobError(result.code, result.retryAfterMs);
+        }
+        await channels.replyUndelivered(ctx.accountId, messageId);
+        throw new PermanentJobError(result.code);
       },
     },
 

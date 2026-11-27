@@ -42,12 +42,20 @@ export interface NotifyInput {
 
 export type Notify = (input: NotifyInput, tx?: Db) => Promise<string | null>;
 
-/** What a channel adapter receives (ADR-015). Bodies are in-app only: e-mails carry the title and a link. */
+/**
+ * What a channel adapter receives (ADR-015). E-mails carry the title and a link only (ADR-011); Telegram also
+ * shows the in-app body (the owner chose Telegram for this content, FR-045) and adds buttons by source.
+ */
 export interface RenderedNotification {
+  accountId: string;
   notificationId: string;
   deliveryId: string;
   type: NotificationType;
   title: string;
+  /** In-app body (reminder text, report summary, tracking report …). Not used by the e-mail adapter. */
+  body: string | null;
+  /** What the notification is about (reminder, daily_report, task_run …). */
+  source: { type: string; id: string } | null;
   /** Absolute link into the app, if any. */
   link: string | null;
   language: 'ar' | 'en';
@@ -290,10 +298,13 @@ export class NotificationService {
     const base = (this.deps.appUrl ?? '').replace(/\/+$/, '');
     const n = delivery.notification;
     return {
+      accountId: delivery.account_id,
       notificationId: n.id,
       deliveryId: delivery.id,
       type: n.type,
       title: n.title,
+      body: n.body,
+      source: n.source_type && n.source_id ? { type: n.source_type, id: n.source_id } : null,
       link: base ? `${base}/${language}${n.link ?? '/notifications'}` : null,
       language,
       footer: t.emailFooter.body,
