@@ -122,7 +122,7 @@ describe('nightly retention job (DEV-39, TD-026, RULE-072)', () => {
     expect((await app.db.query(`select 1 from public.thread where id = $1`, [thread!.id])).length).toBe(0);
   });
 
-  it('RULE-036 meeting audio is deleted 30 days after transcription unless kept', async () => {
+  it('US-035 TC-118 RULE-036 meeting audio is deleted 30 days after transcription unless kept', async () => {
     const meeting = async (keep: boolean) => {
       const [m] = await app.db.query<{ id: string }>(
         `insert into public.meeting (account_id, source, status, consent_confirmed_at, keep_audio, transcribed_at)

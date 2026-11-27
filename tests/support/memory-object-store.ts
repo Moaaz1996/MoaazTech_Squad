@@ -31,13 +31,28 @@ export class MemoryObjectStore implements ObjectStore {
     return this.objects.get(key) ?? null;
   }
 
-  async put(key: string, body: Uint8Array | string): Promise<void> {
+  readonly contentTypes = new Map<string, string>();
+
+  async put(key: string, body: Uint8Array | string, contentType?: string): Promise<void> {
+    if (contentType) this.contentTypes.set(key, contentType);
     this.objects.set(key, typeof body === 'string' ? new TextEncoder().encode(body) : body);
   }
 
   async delete(key: string): Promise<void> {
     this.deleted.push(key);
     this.objects.delete(key);
+  }
+
+  async list(prefix: string): Promise<string[]> {
+    return [...this.objects.keys()].filter((key) => key.startsWith(prefix)).sort();
+  }
+
+  async presignGet(
+    key: string,
+    options: { expiresInSeconds: number; now: Date; filename?: string },
+  ): Promise<string> {
+    const expires = new Date(options.now.getTime() + options.expiresInSeconds * 1000).toISOString();
+    return `https://storage.test/${key}?X-Amz-Expires=${options.expiresInSeconds}&expires=${encodeURIComponent(expires)}`;
   }
 
   reset(): void {

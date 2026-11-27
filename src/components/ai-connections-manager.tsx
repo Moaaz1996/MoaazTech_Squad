@@ -37,6 +37,8 @@ type Dialog =
   | { kind: 'reauth'; resolve: (token: string | null) => void };
 
 const KEY_PROVIDERS: Provider[] = ['anthropic', 'openai', 'google', 'groq', 'openai_compatible'];
+/** TD-036: only these providers offer speech-to-text (ADR-008), so only they are offered for purpose "speech". */
+const SPEECH_PROVIDERS: Provider[] = ['groq', 'openai', 'openai_compatible'];
 const field = 'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2';
 const primaryButton =
   'rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60';
@@ -65,6 +67,8 @@ export function AiConnectionsManager({
   const router = useRouter();
   const [acks, setAcks] = useState<string[]>(acknowledged);
   const [provider, setProvider] = useState<Provider>('anthropic');
+  const [purpose, setPurpose] = useState<Purpose>('chat');
+  const providerOptions = purpose === 'speech' ? SPEECH_PROVIDERS : KEY_PROVIDERS;
   const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [busy, setBusy] = useState(false);
@@ -262,7 +266,16 @@ export function AiConnectionsManager({
         <div className="mt-3 grid grid-cols-2 gap-3">
           <label className="text-sm font-medium">
             {t('purpose')}
-            <select name="purpose" className={field} defaultValue="chat">
+            <select
+              name="purpose"
+              className={field}
+              value={purpose}
+              onChange={(e) => {
+                const next = e.target.value as Purpose;
+                setPurpose(next);
+                if (next === 'speech' && !SPEECH_PROVIDERS.includes(provider)) setProvider('groq');
+              }}
+            >
               {(['chat', 'speech', 'embedding'] as const).map((p) => (
                 <option key={p} value={p}>
                   {t(`purpose_${p}`)}
@@ -289,7 +302,7 @@ export function AiConnectionsManager({
             value={provider}
             onChange={(e) => setProvider(e.target.value as Provider)}
           >
-            {KEY_PROVIDERS.map((p) => (
+            {providerOptions.map((p) => (
               <option key={p} value={p}>
                 {providers[p].displayName}
               </option>

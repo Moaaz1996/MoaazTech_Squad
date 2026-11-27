@@ -65,8 +65,11 @@ export const listTasksQuerySchema = z.strictObject({
 });
 
 const taskTitle = z.string().trim().min(1).max(300);
+/** DEV-59 (b) / DEV-88: who owns the task ("Sara"); free text, 1–200 characters. */
+const taskAssignee = z.string().trim().min(1).max(200);
 export const createTaskSchema = z.strictObject({
   title: taskTitle,
+  assignee: taskAssignee.nullable().optional(),
   dueAt: instant.optional(),
   priority: z.enum(TASK_PRIORITIES).default('medium'),
   status: z.enum(TASK_STATUSES).default('todo'),
@@ -76,6 +79,7 @@ export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 export const updateTaskSchema = z
   .strictObject({
     title: taskTitle.optional(),
+    assignee: taskAssignee.nullable().optional(),
     dueAt: instant.nullable().optional(),
     priority: z.enum(TASK_PRIORITIES).optional(),
     status: z.enum(TASK_STATUSES).optional(),

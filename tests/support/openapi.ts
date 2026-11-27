@@ -27,6 +27,43 @@ const spec = parse(
   components: { schemas: Record<string, Schema> };
 };
 
+/**
+ * Members added by phase 05 that the end-of-phase change request CR-005 adds to openapi.yaml (owner decision
+ * 2026-11-22: design deviations are collected into one CR). Listed here so responses are still checked against
+ * the contract plus exactly these additions; the contract test fails once openapi.yaml has them, so this list is
+ * removed when CR-005 is merged. openapi.yaml itself is not edited by phase 05.
+ */
+export const PENDING_CR_005: { schema: string; path: string[]; member: string; definition: Schema }[] = [
+  // DEV-88 (owner decision DEV-59 option b): who owns a task.
+  { schema: 'Task', path: [], member: 'assignee', definition: { type: ['string', 'null'] } },
+  {
+    schema: 'Agenda',
+    path: ['properties', 'items', 'items'],
+    member: 'assignee',
+    definition: { type: ['string', 'null'] },
+  },
+  // DEV-91 (TD-033): speech models are priced per audio minute.
+  {
+    schema: 'ModelPriceTable',
+    path: ['properties', 'items', 'items'],
+    member: 'microsUsdPerAudioMinute',
+    definition: { type: 'integer' },
+  },
+];
+/** DEV-23 / DEV-93: `agent_deleted` is an activity log event (owner decision OQ-5). */
+export const PENDING_CR_005_ACTIVITY_EVENTS = ['agent_deleted'];
+
+function applyPendingChanges(): void {
+  for (const change of PENDING_CR_005) {
+    let target = spec.components.schemas[change.schema]!;
+    for (const step of change.path) target = (target as Record<string, Schema>)[step]!;
+    target.properties = { ...target.properties, [change.member]: change.definition };
+  }
+  const event = spec.components.schemas.ActivityLogEntry!.properties!.event!;
+  event.enum = [...(event.enum ?? []), ...PENDING_CR_005_ACTIVITY_EVENTS];
+}
+applyPendingChanges();
+
 function resolve(schema: Schema): Schema {
   return schema.$ref ? spec.components.schemas[schema.$ref.split('/').pop()!]! : schema;
 }

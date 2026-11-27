@@ -25,7 +25,7 @@ import {
   type GatewayLimits,
   type ModelFactory,
 } from '@/modules/ai';
-import { AuthService, SupabaseAuthProvider, type AuthProvider } from '@/modules/auth';
+import { AuthService, SupabaseAuthProvider, seedAccountDefaults, type AuthProvider } from '@/modules/auth';
 import {
   ChatService,
   SupabaseBroadcastPublisher,
@@ -40,14 +40,20 @@ import { DocumentService } from '@/modules/documents';
 import { KbService } from '@/modules/kb';
 import { MeetingService } from '@/modules/meetings';
 import { NotificationService, type ChannelAdapter, type ExternalChannel } from '@/modules/notifications';
-import { RetentionService, TransferNoticeService, TrashService } from '@/modules/privacy';
+import {
+  ActivityLogService,
+  DataRightsService,
+  RetentionService,
+  TransferNoticeService,
+  TrashService,
+} from '@/modules/privacy';
 import { ReportService } from '@/modules/reports';
 import { RetrievalService } from '@/modules/retrieval';
 import { SchedulerService } from '@/modules/scheduler';
 import { SettingsService } from '@/modules/settings';
 import { SpeechService } from '@/modules/speech';
 import { TrainingService } from '@/modules/training';
-import { UsageAlerts } from '@/modules/usage';
+import { UsageAlerts, UsageService } from '@/modules/usage';
 import { WebSearch, searchProvidersFromEnv, type SearchProvider } from '@/modules/web';
 
 /**
@@ -75,7 +81,12 @@ export interface Container {
   jobs: JobRunner;
   notifications: NotificationService;
   usage: UsageAlerts;
+  /** Slice 9: usage dashboard and price table (API-024, API-025). */
+  usageStats: UsageService;
   retention: RetentionService;
+  /** Slice 9: export and delete everything (API-102..104), security activity log (API-105). */
+  dataRights: DataRightsService;
+  activityLog: ActivityLogService;
   coordinator: CoordinatorService;
   meetings: MeetingService;
   speech: SpeechService;
@@ -372,6 +383,7 @@ export function buildContainer(parts: ContainerParts): Container {
     upstreamOrigin,
     sleep: parts.sleep,
     onConnectionProblem: connectionProblem,
+    afterUsage: (accountId) => usage.afterAiUsage(accountId), // TD-033
   });
   const speech = new SpeechService({ speech: speechGateway, notices });
   const coordinator = new CoordinatorService({ db, clock, jobs, notify: notifications.notify, gateway });
@@ -406,6 +418,7 @@ export function buildContainer(parts: ContainerParts): Container {
           accountId,
           {
             title: t.title,
+            assignee: t.assignee,
             dueAt: t.dueAt ?? undefined,
             priority: 'medium',
             status: 'todo',
@@ -437,6 +450,15 @@ export function buildContainer(parts: ContainerParts): Container {
       meeting: (a, id) => meetings.restore(a, id),
     },
   });
+  const dataRights = new DataRightsService({
+    db,
+    clock,
+    store,
+    jobs,
+    notify: notifications.notify,
+    activity: (tx, accountId, event, metadata) => auth.activity(tx, accountId, event, null, metadata),
+    seedDefaults: seedAccountDefaults,
+  });
   const retention = new RetentionService({
     db,
     clock,
@@ -446,6 +468,7 @@ export function buildContainer(parts: ContainerParts): Container {
       { name: 'trash', run: (a) => trash.purgeExpired(a) }, // RULE-008 / RULE-064
       { name: 'decided_proposals', run: (a) => kb.purgeDecidedProposals(a) }, // RULE-072
       { name: 'notifications', run: (a) => notifications.purgeOld(a) }, // RULE-072
+      { name: 'exports', run: (a) => dataRights.expireExports(a) }, // RULE-063: 7 days
       { name: 'telegram', run: (a) => (channelsRef.current as ChannelService).purgeOld(a) }, // queue, codes, update ids
     ],
     hourlySteps: [{ name: 'proposal_expiry', run: (a) => kb.expireProposals(a) }], // RULE-024
@@ -534,6 +557,7 @@ export function buildContainer(parts: ContainerParts): Container {
       reports,
       scheduler,
       channels,
+      dataRights,
     }),
   );
   return {
@@ -543,7 +567,10 @@ export function buildContainer(parts: ContainerParts): Container {
     jobs,
     notifications,
     usage,
+    usageStats: new UsageService({ db, clock }),
     retention,
+    dataRights,
+    activityLog: new ActivityLogService({ db }),
     coordinator,
     meetings,
     speech,

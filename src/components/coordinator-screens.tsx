@@ -71,6 +71,11 @@ export function AgendaScreen({ agenda }: { agenda: AgendaView }) {
               </bdi>
               <span className="rounded bg-slate-100 px-2 py-0.5 text-xs">{t(`kind_${item.kind}`)}</span>
               <bdi className="min-w-0 flex-1 break-words">{item.title}</bdi>
+              {item.assignee ? (
+                <span className="rounded bg-blue-50 px-2 py-0.5 text-xs" data-testid="agenda-assignee">
+                  {t('assigneeShort', { name: item.assignee })}
+                </span>
+              ) : null}
               {item.overdue ? (
                 <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">
                   {t('overdue')}
@@ -234,6 +239,7 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
   const [title, setTitle] = useState('');
   const [due, setDue] = useState('');
   const [priority, setPriority] = useState<TaskView['priority']>('medium');
+  const [assignee, setAssignee] = useState('');
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const format = dateTimeFormat(locale, timeZone);
@@ -252,7 +258,12 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
     const dueAt = due ? localInputToIso(due, timeZone) : null;
     const res = await api<TaskView>(locale, '/tasks', {
       method: 'POST',
-      body: { title: title.trim(), priority, ...(dueAt ? { dueAt } : {}) },
+      body: {
+        title: title.trim(),
+        priority,
+        ...(dueAt ? { dueAt } : {}),
+        ...(assignee.trim() ? { assignee: assignee.trim() } : {}),
+      },
       headers: { 'Idempotency-Key': crypto.randomUUID() },
     });
     if (!res.ok) {
@@ -262,6 +273,7 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
     setTitle('');
     setDue('');
     setPriority('medium');
+    setAssignee('');
     await reload();
   }
 
@@ -332,6 +344,20 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
             ))}
           </select>
         </div>
+        <div className="sm:col-span-2">
+          <label htmlFor={`${ids}-assignee`} className="block text-sm font-medium">
+            {t('taskAssignee')}
+          </label>
+          <input
+            id={`${ids}-assignee`}
+            value={assignee}
+            dir="auto"
+            maxLength={200}
+            onChange={(e) => setAssignee(e.target.value)}
+            className={input}
+            data-testid="task-assignee"
+          />
+        </div>
         <div className="sm:col-span-4">
           <button type="submit" className={primary} data-testid="task-add">
             {t('taskAdd')}
@@ -369,6 +395,11 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
                 <span className="rounded bg-slate-100 px-2 py-0.5 text-xs">
                   {t(`priority_${task.priority}`)}
                 </span>
+                {task.assignee ? (
+                  <span className="rounded bg-blue-50 px-2 py-0.5 text-xs" data-testid="task-assignee-label">
+                    {t('assigneeShort', { name: task.assignee })}
+                  </span>
+                ) : null}
                 {task.overdue ? (
                   <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">
                     {t('overdue')}
@@ -392,6 +423,26 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
                     </option>
                   ))}
                 </select>
+                <label className="sr-only" htmlFor={`${ids}-assignee-${task.id}`}>
+                  {t('taskAssignee')}
+                </label>
+                <input
+                  id={`${ids}-assignee-${task.id}`}
+                  key={`${task.id}-${task.assignee ?? ''}`}
+                  defaultValue={task.assignee ?? ''}
+                  placeholder={t('taskAssignee')}
+                  dir="auto"
+                  maxLength={200}
+                  className="w-36 rounded-md border border-slate-300 px-2 py-1"
+                  data-testid="task-assignee-edit"
+                  onBlur={(e) => {
+                    const value = e.target.value.trim();
+                    if (value !== (task.assignee ?? '')) void update(task.id, { assignee: value || null });
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.currentTarget.blur();
+                  }}
+                />
                 <button type="button" className={secondary} onClick={() => void remove(task.id)}>
                   {t('delete')}
                 </button>

@@ -15,6 +15,8 @@ import {
   updateAgentSchema,
 } from '@/modules/agents';
 
+import { PENDING_CR_005 } from '../support/openapi';
+
 /**
  * Contract tests (project-structure.md §5): routes in src/app/api/v1 exist in openapi.yaml with the same
  * method, and Zod schemas / problem objects match the OpenAPI schemas. The contract is never edited to
@@ -79,6 +81,18 @@ describe('routes ↔ openapi.yaml', () => {
       const operation = spec.paths[op.path]?.[op.method.toLowerCase()];
       expect(operation, `${op.file} has no matching operation in openapi.yaml`).toBeDefined();
       expect(operation?.['x-id']).toMatch(/^API-\d{3}$/);
+    },
+  );
+});
+
+describe('pending change request CR-005 (tests/support/openapi.ts)', () => {
+  // Remove an entry from PENDING_CR_005 once CR-005 has added it to openapi.yaml.
+  it.each(PENDING_CR_005.map((c) => [`${c.schema}.${c.member}`, c] as const))(
+    '%s is not yet in openapi.yaml (listed for CR-005)',
+    (_name, change) => {
+      let target = spec.components.schemas[change.schema] as Record<string, unknown>;
+      for (const step of change.path) target = target[step] as Record<string, unknown>;
+      expect(Object.keys((target.properties as Record<string, unknown>) ?? {})).not.toContain(change.member);
     },
   );
 });

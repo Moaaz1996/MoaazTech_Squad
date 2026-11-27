@@ -77,7 +77,7 @@ export interface MeetingDeps {
   createTasks: (
     tx: Db,
     accountId: string,
-    tasks: { title: string; dueAt: string | null; sourceMeetingId: string }[],
+    tasks: { title: string; assignee: string | null; dueAt: string | null; sourceMeetingId: string }[],
   ) => Promise<string[]>;
   ownerZone: (accountId: string) => Promise<string>;
 }
@@ -581,6 +581,8 @@ export class MeetingService {
           // EC-041: mixed or unknown → the model detects the language and keeps both as spoken.
           language:
             meeting.language_hint === 'ar' || meeting.language_hint === 'en' ? meeting.language_hint : null,
+          jobKind: 'meeting_transcription',
+          durationSeconds: info.durationSeconds,
         });
         if (outcome.ok) {
           await repo.updateChunk(
@@ -837,7 +839,10 @@ export class MeetingService {
     return momToApi(row);
   }
 
-  /** API-090 (RULE-035, RULE-037): chosen action items become tasks (owner in the title, due 17:00 local). */
+  /**
+   * API-090 (RULE-035, RULE-037): chosen action items become tasks with their owner as the task's assignee
+   * (DEV-59 option b; before slice 9 the owner was added to the title) and a stated date due 17:00 local.
+   */
   async createTasksFromMom(accountId: string, id: string, indexes: number[]): Promise<{ ids: string[] }> {
     const { db } = this.deps;
     await this.live(accountId, id);
@@ -853,7 +858,6 @@ export class MeetingService {
     const zone = await this.deps.ownerZone(accountId);
     const tasks = unique.map((i) => {
       const item = items[i] as MomApi['actionItems'][number];
-      const title = item.owner ? `${item.text} (${item.owner})` : item.text;
       let dueAt: string | null = null;
       if (item.dueDate) {
         const [y, m, d] = item.dueDate.split('-').map(Number);
@@ -862,7 +866,12 @@ export class MeetingService {
           zone,
         ).toISOString();
       }
-      return { title: Array.from(title).slice(0, 300).join(''), dueAt, sourceMeetingId: id };
+      return {
+        title: Array.from(item.text).slice(0, 300).join(''),
+        assignee: item.owner ? Array.from(item.owner).slice(0, 200).join('') : null,
+        dueAt,
+        sourceMeetingId: id,
+      };
     });
     const ids = await db.transaction((tx) => this.deps.createTasks(tx, accountId, tasks));
     return { ids };

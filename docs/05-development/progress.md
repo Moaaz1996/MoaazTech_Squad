@@ -11,6 +11,7 @@
 | 0.7 | 2026-11-23 | developer | Slice 5 merged (PR #15); slice 6 (Coordinator, meetings, voice) in review |
 | 0.8 | 2026-11-26 | developer | Slice 6 merged (PR #16); slice 7 (daily report and scheduled tracking) in review |
 | 0.9 | 2026-11-27 | developer | Slice 7 merged (PR #17); slice 8 (Telegram) in review |
+| 1.0 | 2026-11-27 | developer | Slice 8 merged (PR #18); slice 9 (privacy, usage and completion) in review — **final slice, carries `gates/05-development.approved`** |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -68,6 +69,16 @@ and then sent by e-mail and shown in the app. Answers longer than Telegram allow
 1,000 characters with the disclaimer and a link to the full answer. A public privacy policy page (Arabic and English,
 draft for you to review) says what is processed and that Telegram data is never used to train AI. Strangers who
 message the bot get one short reply a day and nothing else.
+Slice 9 (the last one) adds a **Usage** page: what the AI cost this month (an estimate from the prices you enter), tokens and
+minutes of speech per agent, per model and per day, how many days you used the app each week, how many answers each agent
+gave and how you rated them, and how many items went into your Knowledge Base; there you set a monthly budget in dollars or
+tokens with an optional "hard stop", and the price list. Months follow your time zone, and speech-to-text now counts too.
+Under Settings → "Export my data or delete everything" you can download everything as one ZIP file (ready within minutes,
+the link works 7 days, no keys inside), or delete everything after entering your password, authenticator code and the
+phrase "DELETE EVERYTHING" / «احذف كل شيء»: all content, keys and the Telegram link are removed at once, nothing scheduled is
+sent afterwards, stored files are deleted right after, and you see the date by which backups are purged (30 days). A
+**Security activity** page lists sign-ins and sensitive changes, and one **Trash** page shows deleted items of every kind with
+Restore. Tasks now have an **owner** ("Sara"), filled from meeting minutes and editable. This slice completes phase 05.
 Merging a slice does
 > **not** approve phase 05; only the final slice (slice 9) carries the phase 05 approval file.
 
@@ -83,8 +94,8 @@ Merging a slice does
 | 5 · notifications (`phase/05-development-notifications`) | US-039, 040 | Merged (PR #15) | 574 unit / contract / integration (+53), 6 Supabase-stack checks, 65 e2e (51 desktop + 14 phone) | 97.2 % lines overall; modules notifications 95.1 %, usage 100 %, chat 97.0 %; `src/jobs` 93.5 % | No gate file; see §3e |
 | 6 · coordinator (`phase/05-development-coordinator`) | US-018, 032, 033, 034, 035, 036, 037, 038 | Merged (PR #16) | 659 unit / contract / integration (+85), 77 e2e (62 desktop + 15 phone) | 97.0 % lines overall; modules coordinator 97.5 %, meetings 94.7 %, speech 100 %, ai 97.0 %; `src/lib/audio` 94.6 %, `src/lib/time` 100 % | No gate file; see §3f |
 | 7 · reports-scheduler (`phase/05-development-reports-scheduler`) | US-026, 027, 028, 029, 030, 031 | Merged (PR #17) | 708 unit / contract / integration (+49), 85 e2e (70 desktop + 15 phone) | 96.9 % lines overall; modules reports 95.9 %, scheduler 96.3 %, coordinator 97.5 %, kb 96.7 %, chat 97.0 %; `src/lib/time` 98.8 %, `src/jobs` 92.4 % | No gate file; see §3g |
-| 8 · telegram (`phase/05-development-telegram`) | US-041, 043, 045 | In review | 768 unit / contract / integration (+60), 94 e2e (79 desktop + 15 phone) | 93.7 % statements / 96.4 % lines overall; modules channels 85.9 / 90.1, chat 94.4 / 97.1; `src/channels/telegram` 96.7 / 100 | No gate file; see §3h |
-| 9 · privacy-usage (**final, carries `gates/05-development.approved`**) | US-006, 049, 055, 056, 057 | Planned | | | |
+| 8 · telegram (`phase/05-development-telegram`) | US-041, 043, 045 | Merged (PR #18) | 768 unit / contract / integration (+60), 94 e2e (79 desktop + 15 phone) | 93.7 % statements / 96.4 % lines overall; modules channels 85.9 / 90.1, chat 94.4 / 97.1; `src/channels/telegram` 96.7 / 100 | No gate file; see §3h |
+| 9 · privacy-usage (**final, carries `gates/05-development.approved`**) | US-006, 049, 055, 056, 057 (+ DEV-59 b task assignee) | In review | 796 unit / contract / integration (+28), 102 e2e (86 desktop + 15 phone + 1 delete-everything) | 93.7 % statements / 96.4 % lines overall; modules usage 100 / 100, privacy 90.2 / 92.9, ai 93.9 / 96.9 | **Gate file**; see §3i, §3j |
 
 ## 2. Slice plan (all 55 v1 stories)
 
@@ -454,6 +465,90 @@ plays Telegram (`/__test/telegram/update` posts updates with the secret token; `
 | `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
 | Dependencies | None added (DEV-78) |
 
+## 3i. Slice 9 — privacy, usage and phase 05 completion (what was built)
+
+| Story | Delivered | Test cases (where tested) | Still to come |
+|---|---|---|---|
+| US-006 Control my AI spending | `modules/usage/dashboard.ts` UsageService; API-025 `PUT /usage/model-prices` replaces the owner's price table (US$ micro-units per million tokens; `connectionId` optional = every connection, a connection-specific price wins; speech models priced per audio minute, DEV-91); unknown connection or a model listed twice → `400` and nothing changes. The usage month is the owner's local month (TD-019, `modules/ai/metering.ts`), so budgets reset at local midnight on the 1st. Speech-to-text (voice input, meeting chunks) is metered in `ai_usage.audio_seconds` with its estimated cost and counts in USD budgets and the 80 % / 100 % alerts (TD-033, DEV-92). Usage page: cost meter with the budget bar, the hard-stop notice while it applies, budget form (US$ or tokens, hard stop) through API-010, price table form | TC-020, TC-021, TC-022 (slice 5, still green); usage.test.ts: API-025 replace/validation, TD-033 speech metered and alerts at 80 % and 100 % with hard stop, TD-019 month boundary in Riyadh and New York; e2e: budget with hard stop and a model price saved | — |
+| US-049 See usage and quality | API-024 `GET /usage/summary?month=YYYY-MM` exactly as UsageSummary: spent, % of budget, tokens, per agent (answers, ratings good / corrected, cost), days used per week (local dates with an owner message, weeks from Sunday), KB items promoted (proposals accepted in the month), web lookups. The page adds per-model and per-day tables and audio minutes (DEV-90). Arabic and English | TC-155 (integration: 4 days used, 7 good + 3 corrected, 1 KB item promoted, cost and contract check); e2e dashboard en/ar with axe | — |
+| US-055 Export all my data | API-102 (Idempotency-Key, 3 per day per account, `409 EXPORT_IN_PROGRESS` while one is queued or building) starts the `privacy.export` job at once: a ZIP of JSON files per area (account, settings, agents, threads, knowledge, documents, notes, tasks, reminders, meetings, reports, tracking, notifications, usage, activity log, privacy) plus original documents, extracted text, meeting transcripts and kept audio, and a manifest. Secret tables are excluded and secret / chat-id columns removed (RULE-050, RULE-063). Stored in R2 under `exports/<account>/`; API-103 gives a fresh presigned link valid until 7 days after it was ready, then `410 GONE`; the nightly job deletes expired exports. The owner is notified when it is ready or failed; `export_requested` and (once) `export_downloaded` are logged | TC-169 (every area in the file, day 7 ok / day 8 gone), TC-170 (no key, chat id or Telegram user id anywhere in the ZIP), "every data type is exported" (every table with `account_id` is in a section or excluded with a reason, and has rows in the file), in-progress / replay / rate limit / failure alert; e2e: export prepared and downloaded as a ZIP without the key | — |
+| US-056 Delete everything | API-104: re-authentication (API-007, `403 REAUTH_REQUIRED`) and the exact phrase "DELETE EVERYTHING" / «احذف كل شيء» (anything else `422 DELETE_CONFIRMATION_MISMATCH`). One transaction: account `deleting`, every account table emptied (`modules/privacy/account-data.ts` PURGE_ORDER: content, secrets, channel links, queued jobs and notifications, EC-036), other sessions signed out, defaults of a new owner seeded, receipt (`backupsPurgeBy` +30 days) and the `delete_everything` entry written (DEV-89). The `privacy.delete_everything` job (claimed while `deleting`) deletes every R2 object under the account's prefixes and makes the account active again. Page: re-authentication, then the phrase, then the receipt | TC-171 (wrong phrase / no re-auth → nothing deleted), TC-172 (**every table with `account_id` scanned: no owner rows left except the documented defaults, receipt, current session and the job; no object left in the fake R2**), TC-173 (reminder due in 5 minutes and tracking in 1 hour: no notification, e-mail, Telegram message or run in the next 2 hours); e2e (own Playwright project, last): wrong phrase refused, then everything removed and storage empty | Backups age out in 30 days (backup workflow in phase 09, ADR-018) |
+| US-057 See security activity | API-105 `GET /activity-log` (cursor, newest first, scalar metadata only, hashed IPs), page Settings → Security activity in ar/en; 365-day retention from slice 5 | TC-174 (integration: sign-in, key change, Telegram link with times, nested content never shown; real key and link events are also covered by the slice 1 and 8 tests), TC-188 (slice 5); e2e log with sign-ins, key and export | — |
+| DEV-59 (b) Task owner | Migration adds `task.assignee` (1–200 characters); API-074/075 accept `assignee` (null clears it), Task responses and Today agenda items carry it (DEV-88, CR-005); MoM action items set the assignee instead of adding "(Sara)" to the title; tasks created earlier keep their title. Task list shows "Owner: Sara" with inline editing; Today shows the owner | TC-122 updated (assignee from the minutes); usage.test.ts assignee create / edit / clear / 201 characters → 400 / agenda; e2e task with an owner | — |
+
+Also in slice 9: one **Trash page** for every item type (threads restore with API-039, the others with API-107; API-106/107
+were complete for all types since slice 6); **TD-036** AI settings offer only Groq, OpenAI and OpenAI-compatible for
+purpose "speech"; the storage port gains `list` and `presignGet` (R2 ListObjectsV2 and presigned GET); new header links Usage
+and Trash, and Settings links to usage, privacy, activity and Trash. TC-075 and TC-118 now carry their IDs on the tests that
+already proved them (RULE-070 context, RULE-036 audio purge).
+
+**Migration** `supabase/migrations/20261130000000_privacy_and_usage.sql`: `task.assignee`; `ai_usage.audio_seconds` and an index
+by time; `ops.model_price` with a surrogate key, nullable `connection_id` (unique per account, connection or "any", model),
+`micros_per_audio_minute` and a foreign key to the account; `export_job.size_bytes`, `error_code`, `downloaded_at` and a list
+index. New columns only; existing rows stay valid (usage rows written before keep their UTC month).
+
+**Contract check while CR-005 is open:** `tests/support/openapi.ts` lists the members phase 05 adds (`Task.assignee`,
+`Agenda.items[].assignee`, `ModelPriceTable.items[].microsUsdPerAudioMinute`, activity event `agent_deleted`) as
+`PENDING_CR_005`; responses are checked against openapi.yaml plus exactly these, and a contract test fails once openapi.yaml
+has them, so the list is removed when CR-005 is merged. openapi.yaml was not edited.
+
+**Checkpoint commit:** the work was interrupted by a usage limit; the coordinator committed and pushed the uncommitted files
+as `wip(privacy-usage): checkpoint before resuming slice 9` (faf713d). Later commits build on it; the PR is squash-merged.
+
+### Slice 9 test results (local, 2026-11-27)
+
+| Check | Result |
+|---|---|
+| `npm run lint` | Pass (ESLint 0 warnings, Prettier, i18n 1,131 keys in ar/en, Redocly valid) |
+| `npm run typecheck` | Pass |
+| `npm test` | 796 tests in 74 files pass. Coverage: statements 93.74 %, branches 81.78 %, functions 95.40 %, lines 96.38 %. Modules (statements / lines): usage 100 / 100, privacy 90.2 / 92.9, coordinator 94.1 / 97.7, meetings 91.3 / 94.6, ai 93.9 / 96.9, speech 93.8 / 100 (threshold 85 %); `src/lib/storage` 100 / 100, `src/lib/time` 98.1 / 98.9, `src/jobs` 91.5 / 93.2 |
+| `npm run build` | Pass (run by the e2e web server) |
+| `npm run test:e2e` | 102 pass, two consecutive runs (86 desktop + 15 phone at 360 px + 1 delete-everything project that runs last): usage dashboard en/ar, budget with hard stop, model price, task owner on the list, Trash restore of a task, export downloaded as a ZIP without the key, activity log en/ar, delete everything (wrong phrase refused; then all content, keys and stored files gone); axe 0 serious/critical |
+| `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
+| Dependencies | None added (the ZIP writer is `fflate`, already a dependency) |
+
+## 3j. Phase 05 final summary (all slices)
+
+Phase 05 delivered the 55 v1 stories in ten slices (PRs #9, #11–#18 and this one), the migrations
+`supabase/migrations/20261121000000` … `20261130000000`, 796 unit / contract / integration tests (PGlite with the real
+migrations, fakes only at the edges, no network), 6 Supabase-stack checks in CI, and 102 Playwright tests in Arabic and
+English on desktop and a 360 px phone.
+
+| Slice | Stories | Main result |
+|---|---|---|
+| 0 scaffold | — | Tooling, schema with RLS on every table, problem+json, i18n shell, health |
+| 1 foundation | US-001, 002, 003, 005, 050, 052 | Password + TOTP sign-in, lockout, idle timeout, re-auth, settings, AI keys and OpenRouter, transfer notices |
+| 2 agents | US-007, 008, 009, 010, 047 | 8 built-ins, custom agents, enable/disable, models per agent, instruction history |
+| 3 chat | US-004, 011–017, 051, 053, 054 | Threads, mentions and routing, streaming, discuss mode, disclaimers, answer language |
+| 4 knowledge | US-019–025, 046, 048 | Documents, Knowledge Base with scope and conflicts, retrieval, web lookups with sources, ratings and corrections |
+| 5 notifications | US-039, 040 | Job runner, notification centre, e-mail, retention jobs, budget and quota alerts, live replies |
+| 6 coordinator | US-018, 032–038 | Reminders, tasks, notes, Today, meetings with consent, transcripts and MoM, voice input |
+| 7 reports-scheduler | US-026–031 | Daily report with proposals, scheduled tracking in local time with retries |
+| 8 telegram | US-041, 043, 045 | Telegram linking, commands, chat, expert switch, reliable delivery, privacy page |
+| 9 privacy-usage | US-006, 049, 055, 056, 057 | Usage dashboard and budgets, export, delete everything, activity log, Trash page, task owner |
+
+**All 55 v1 stories** (status at the end of phase 05; "implemented" means code plus passing automated tests named with the
+story; the last column lists what is checked by hand or measured in phase 08):
+
+| Story | Status | Phase 08 / manual checks (TC) |
+|---|---|---|
+| US-001 … US-017 (except below) | Implemented | — |
+| US-004 Understand AI provider problems | Implemented | Real provider errors on staging (TD-020 Gemini stream) |
+| US-013 Send a message and see replies | Implemented | TC-175 first-token time (NFR-001) |
+| US-018 Speak instead of typing | Implemented | TC-180 voice accuracy (NFR-018, TD-037) |
+| US-019 … US-025 | Implemented | TC-179 tokens per reply (NFR-012, TD-018); TC-178 prompt-injection set (NFR-006); real-world files (TD-027) |
+| US-026 … US-031 | Implemented | — |
+| US-032 … US-034 | Implemented | TC-176 reminder timeliness (NFR-002) |
+| US-035 … US-038 | Implemented | 300 MB / 3-hour file on Vercel (TD-034), TC-117 browser closed mid-recording (TD-035), 2:50 warning (TD-038) |
+| US-039, US-040 | Implemented | — |
+| US-041, US-043, US-045 | Implemented | Real Telegram bot and clients (TD-044) |
+| US-046 … US-052 | Implemented | TC-177 accessibility audit (NFR-009) |
+| US-053 Disclaimers and sourced regulations | Implemented | **TC-165 manual** (regulation, issuer and date named) |
+| US-054 No personalised securities recommendations | Implemented | **TC-168 manual** (general finance education allowed) |
+| US-055 … US-057, US-006 | Implemented | — |
+
+(v2) US-042 and US-044 are not part of v1 (owner decision 2026-11-21).
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |
@@ -545,6 +640,20 @@ plays Telegram (`/__test/telegram/update` posts updates with the secret token; `
 | DEV-86 Telegram texts (slice 8) | — | Bot texts in the language of the owner's message (RULE-055 answer-language setting, UI language on a tie); replies in their own majority language; the generic reply to strangers in English and Arabic; "today" / "what's on today?" lists the agenda without an AI call | The bot cannot know a stranger's language; the agenda is exact data | — |
 | DEV-87 "Send today's report" from Telegram (slice 8) | API-062 sends on the daily-report channels | The `report.daily` job payload has an optional `channel: telegram`, which adds Telegram to that report's delivery whatever the preferences | US-043 scenario: "the daily report is delivered in Telegram" | — |
 | DEV-22 Instruction length errors (slice 2) | OpenAPI `maxLength: 8000` on `instructions` / `text` (a schema validator would answer 400) | Over 8,000 characters → `422 INSTRUCTIONS_TOO_LONG` as listed in the responses; characters counted as Unicode code points (Postgres `char_length`); text of only spaces → `400`; bodies over 64,000 characters → `400` | Matches the documented error code and the database check | Suggested CR (docs only): drop `maxLength` or note the 422 |
+| DEV-88 Task assignee (slice 9, owner decision DEV-59 option b) | Task has no owner field; RULE-035 "tasks with owners" | Column `task.assignee` (1–200 characters, migration `20261130000000`); `assignee` in TaskCreate (API-074), TaskUpdate (API-075, `null` clears), the Task response and the Today agenda items (API-076/078); MoM action items set it instead of "(Sara)" in the title; older tasks are unchanged | Owner decision 2026-11-23 (DEV-59 b) | **CR-005**: add `assignee` to Task, the task request bodies and Agenda items in openapi.yaml, and to `task` in data-model.md |
+| DEV-89 Delete everything steps (slice 9) | API-104 / sequence diagram: one transaction marks all content deleted; a job then hard-deletes rows and R2 objects and sets the account active | The transaction already **deletes every row** of the account (PURGE_ORDER; content, secrets, channel links, jobs, notifications, history), signs out the other sessions, re-creates the defaults of a new owner (settings in the current UI language, in-app notification choices, the 8 built-in agents), and writes the receipt and one `delete_everything` activity entry; the job deletes the R2 objects under the account prefixes and reactivates the account. The current session stays signed in. Any phrase other than the two exact phrases (after trimming spaces) is `422 DELETE_CONFIRMATION_MISMATCH`, also strings the schema's `enum` would refuse with `400` (as DEV-22) | Rows are gone at once, so no later query can show them and the job has less to do; an empty but working account matches "account.status = active (empty account)" | **CR-005** (docs only): sequence diagram and API-104 description; owner question OQ-14 (a) |
+| DEV-90 Dashboard detail (slice 9) | FR-052: per agent and per month; UsageSummary has perAgent, daysUsedPerWeek, kbItemsPromoted, searchCallsUsed | API-024 returns exactly UsageSummary. The Usage page (server-rendered from the same service) also shows cost and tokens **per model and per day** and audio minutes. "Days used" = local dates with at least one owner message (web or Telegram); weeks start on **Sunday**; "KB items promoted" = proposals accepted in the month; `percentOfBudget` rounded to 0.1; web lookups use the provider's (UTC) month | The brief asks for tokens/cost per agent, model and day; adding members to UsageSummary would change the contract | **CR-005** (optional): add `perModel`, `perDay`, `audioSeconds` to UsageSummary; owner question OQ-14 (b) |
+| DEV-91 Price table (slice 9) | ModelPriceTable items: `connectionId` optional, per-MTok prices; `ops.model_price` key (account, connection, model) | `connectionId` omitted = the price applies on every connection; a connection-specific price wins. New optional `microsUsdPerAudioMinute` for speech models (TD-033). `ops.model_price` gets a surrogate key, nullable `connection_id` with a unique (account, connection or "any", model) index and a foreign key to the account. An unknown connection, a model listed twice for the same connection or a negative price → `400`; nothing changes | Prices are usually per model, not per key; speech is billed per minute | **CR-005**: `microsUsdPerAudioMinute` in openapi.yaml; model_price in data-model.md |
+| DEV-92 Speech in usage and budgets (slice 9, TD-033) | `ai_usage` holds tokens | `ai_usage.audio_seconds` per transcription (rounded up; tokens 0; `job_kind` `voice_input` or `meeting_transcription`), cost from the per-minute price. It counts in a **USD** budget and its alerts; a **token** budget counts tokens only (audio has no token equivalent) | Speech must be visible and bounded by the budget | **CR-005**: data-model.md `ai_usage`; owner question OQ-14 (c) |
+| DEV-93 Usage month (slice 9, TD-019) | Sequence diagram "Budget alert": sum this month (owner zone) | Implemented: `usage_month` is the owner's local month when the row is written (`modules/ai/metering.ts`); alerts and the hard stop use the same month. Rows written before slice 9 keep their UTC month (not rewritten) | As designed; recorded because slices 5–8 used the UTC month | — |
+| DEV-94 Export details (slice 9) | API-102: "ZIP of JSON files (+ original documents and kept audio)"; API-103: "a fresh download link" | ZIP with one JSON file per area, `files/` with originals, extracted text, transcripts and kept audio, and `manifest.json` (counts, what is not included). The link is a presigned R2 GET valid until the export's 7 days end; the file goes from R2 to the browser. `export_downloaded` is logged once per export, when its first link is given (the app does not see the download itself). New columns `export_job.size_bytes`, `error_code`, `downloaded_at`; new notification templates "export ready" / "export failed" (system alerts). The 3-per-day limit counts every accepted request, also one answered `409` | No proxying of large files through a function; the activity log has one entry per export | **CR-005** (docs only): API-103 / data-model.md `export_job` |
+| DEV-95 Activity log contents (slice 9) | ActivityLogEntry `event` enum (13 values); `metadata` scalar values | API-105 also returns `agent_deleted` (DEV-23); metadata values that are not strings, numbers or booleans are left out of the response | The log already holds `agent_deleted` by owner decision OQ-5 | **CR-005**: add `agent_deleted` to the enum |
+| DEV-96 Storage port (slice 9) | ADR-006: R2 for uploads with presigned PUT | The port also lists keys by prefix (S3 ListObjectsV2, for delete everything) and presigns GETs (exports). The R2 API token therefore needs list and read permission on the bucket (TD-021) | RULE-062 / RULE-063 | **CR-005** (docs only): ADR-006 follow-up |
+
+> **Ready for CR-005 (end-of-phase design change request, written by the main session):** this table is the full list,
+> DEV-01 … DEV-96. Every row whose last column says "Suggested CR" or "CR-005" needs a phase 01–04 document update; rows
+> with "—" need none. Contract additions are also listed in `tests/support/openapi.ts` (`PENDING_CR_005`). Phase 06 starts
+> only after CR-005 is merged (condition in `gates/05-development.approved`).
 
 ## 5. Technical debt
 
@@ -568,9 +677,9 @@ plays Telegram (`/__test/telegram/update` posts updates with the secret token; `
 | TD-016 | A whole chat turn runs in one `after()` invocation (DEV-24); a discussion longer than 300 s would be cut (its replies are then kept as incomplete by the stale-turn check) | Medium | **Done in slice 5:** `chat.run_thread` jobs hand over between replies (DEV-46) |
 | TD-017 | The browser reads live text by polling API-040 (DEV-25); Realtime Broadcast is published but not yet subscribed to | Low | **Done in slice 5:** browser subscription, CSP origin, tested in the Supabase CI job; polling stays as the fallback |
 | TD-018 | Input tokens are estimated at 3.5 characters per token to trim context (NFR-012) | Low | Compare with provider-reported usage in `ai_usage` during phase 08 (TC-179) and tune |
-| TD-019 | `ai_usage.usage_month` is the UTC month | Low | Use the owner's time zone with the usage dashboard and budgets (slice 9). Slice 7: the hard stop that pauses tracking and the report summary uses the same month, so it lifts at 03:00 on the 1st in Riyadh |
+| TD-019 | `ai_usage.usage_month` is the UTC month | Low | Use the owner's time zone with the usage dashboard and budgets (slice 9). Slice 7: the hard stop that pauses tracking and the report summary uses the same month, so it lifts at 03:00 on the 1st in Riyadh **Done in slice 9:** the owner's local month (`modules/ai/metering.ts`, DEV-93) |
 | TD-020 | Google (Gemini) streaming has no recorded-format fake test; Anthropic Messages and Chat Completions formats are tested through the real adapters | Low | Add a Gemini stream fixture before phase 08, or check on staging |
-| TD-021 | R2 bucket CORS (app origin, PUT only) and an R2 API token limited to the bucket are not set up (ADR-006 follow-up); e2e uses a fake R2 | Medium (uploads fail on staging without it) | Phase 09 environment setup; the CSP already allows the R2 EU endpoint |
+| TD-021 | R2 bucket CORS (app origin, PUT only) and an R2 API token limited to the bucket are not set up (ADR-006 follow-up); e2e uses a fake R2 | Medium (uploads fail on staging without it) | Phase 09 environment setup; the CSP already allows the R2 EU endpoint Slice 9: the token also needs list permission (delete everything, DEV-96) |
 | TD-022 | Document extraction and KB-from-document run in `after()` (120 s / 300 s); a failed extraction becomes `failed` and the owner re-uploads | Medium | **Done in slice 5:** jobs with retries on storage errors |
 | TD-023 | Vision capability is decided from model ids (DEV-33) | Low | Use provider capability data (e.g. OpenRouter input modalities) when the model list carries it |
 | TD-024 | Duplicate check compares with trigram similarity across live items in scope; fine for 10,000 items (NFR-013) on paper | Low | Measure in phase 08 (TC-179) |
@@ -582,10 +691,10 @@ plays Telegram (`/__test/telegram/update` posts updates with the secret token; `
 | TD-030 | On Vercel, the tick waits up to 10 s for each API-109 call to be accepted and then drops the connection; that the run carries on after the caller disconnects is documented Vercel behaviour but not yet observed here (DEV-47) | Medium | Check on staging in phase 08 (a job longer than 10 s, e.g. a discussion); fallback if needed: a short acknowledgement before the work |
 | TD-031 | The Telegram channel has no adapter yet: Telegram can only be chosen with an active link, and a delivery without an adapter falls back to e-mail | Low | **Done in slice 8:** Telegram adapter and transport |
 | TD-032 | The tick runs every 15 s even when nothing is due (≈ 173,000 invocations a month, ADR-007's estimate) | Low | Watch Vercel usage in phase 09; skip the HTTP call in `ops.jobs_tick()` when nothing is due if needed |
-| TD-033 | Speech-to-text use (audio minutes) is not recorded in `ai_usage` (tokens only), so it is not in budgets | Low (Groq ~US$0.04–0.11 per audio hour, ADR-008) | Usage dashboard and budgets (slice 9): add audio seconds per call |
+| TD-033 | Speech-to-text use (audio minutes) is not recorded in `ai_usage` (tokens only), so it is not in budgets | Low (Groq ~US$0.04–0.11 per audio hour, ADR-008) | Usage dashboard and budgets (slice 9): add audio seconds per call **Done in slice 9:** `ai_usage.audio_seconds`, per-minute prices, USD budgets (DEV-92) |
 | TD-034 | `meeting.split` loads the uploaded file (≤ 300 MB) into the function's memory; the split itself is fast | Medium | Check a 300 MB / 3-hour file on Vercel staging in phase 08; if memory is tight, read by byte ranges (mediabunny URL source with a signed GET) |
 | TD-035 | The recorder uploads complete 5-minute chunks; if the browser is closed, up to the last 5 minutes are lost (the rest is kept and processed, EC-040) | Medium | Phase 08 (TC-117 manual); if needed, shorter chunks (1 minute) within the 36-chunk limit or a final partial upload on `pagehide` |
-| TD-036 | AI settings let the owner choose any provider for a speech connection; Anthropic, Google and OpenRouter have no speech-to-text, which is only explained when voice is used (DEV-57) | Low | Offer only Groq, OpenAI and OpenAI-compatible for purpose "speech" in the settings screen (slice 9) |
+| TD-036 | AI settings let the owner choose any provider for a speech connection; Anthropic, Google and OpenRouter have no speech-to-text, which is only explained when voice is used (DEV-57) | Low | Offer only Groq, OpenAI and OpenAI-compatible for purpose "speech" in the settings screen (slice 9) **Done in slice 9:** only Groq, OpenAI and OpenAI-compatible are offered for speech |
 | TD-037 | NFR-018 voice accuracy is not measured yet (fakes only) | Medium | Phase 08 TC-180 with the owner's 10 samples (method in §3f) |
 | TD-038 | The 2:50:00 warning and 3:00:00 stop are browser timers checked in code review only (e2e records seconds, not hours) | Low | Phase 08 manual check with a shortened limit build flag, or a clock-mocked Playwright test |
 | TD-039 | The daily report reads at most 400 messages (1,500 characters each, 60,000 in all) of the period for the summary | Low | Measure with real use in phase 08; summarise per conversation in parts if needed |
@@ -595,6 +704,38 @@ plays Telegram (`/__test/telegram/update` posts updates with the secret token; `
 | TD-043 | A message split into several parts that fails after the first part is sent again from the first part on retry (the owner may see a part twice) | Low | Record the parts already sent if it is seen in practice |
 | TD-044 | The real Telegram Bot API is exercised only through a fake (transport, e2e); rendering and right-to-left display are not yet checked on real clients | Medium | Staging bot in phase 08 (setWebhook with `secret_token` and `allowed_updates`, Android / iOS / desktop clients, an Arabic report) |
 | TD-045 | The privacy policy text is a draft and the bot description link is set by hand in @BotFather | Low | Owner review (OQ-12); bot description in phase 09 (README) |
+| TD-046 | The export ZIP is built in the job's memory (all JSON plus files) | Low (one owner; documents ≤ 25 MB, audio kept 30 days unless kept) | Measure with the owner's real data in phase 08; stream the ZIP by parts if it grows past a few hundred MB |
+| TD-047 | If storage keeps failing for all 10 attempts of the delete-everything job, the account becomes usable again with its rows gone but some files left in R2 (the owner gets the "task failed" alert; the receipt stays incomplete) | Low | Phase 08 staging check; phase 09 runbook: delete the account prefixes by hand |
+| TD-048 | TC-174 integration test writes the key and Telegram events through the activity writer; the real key and link flows log them in the slice 1 and slice 8 tests and the e2e log shows the real key event | Low | Phase 08 UAT: one pass through sign-in, key change and Telegram link on staging |
+
+### Technical debt at the end of phase 05 (every item closed or with a target)
+
+| ID | Final status | Target and reason |
+|---|---|---|
+| TD-001, 002, 003, 004, 008, 010, 011, 012, 013, 016, 017, 022, 025, 026, 031, 041 | Closed in slices 1–8 | — |
+| TD-019, TD-033, TD-036 | **Closed in slice 9** | — |
+| TD-005 | Deferred to **phase 06** | typescript-eslint ≥ 8.73.0 is two weeks old only after 2026-11-30 (dependency policy); dev-only advisory; before phase 08 as the owner decided |
+| TD-006 | Deferred to **phase 09** | npm 10 / npm 11 tooling note; documented in README; revisit when CI moves to Node 24 / npm 11 |
+| TD-007 | Deferred to **phase 09** | Problem `type` URI needs the production domain |
+| TD-009 | Deferred to **phase 08** | Provider policy links checked by the owner in the app (OQ-1); phase 07 reviews the texts |
+| TD-014 | Deferred to **phase 08** | Model-list pagination only matters if a provider lists more than 1,000 models; check with the owner's providers |
+| TD-015 | Deferred to **phase 08** | Playwright sign-in setup project with the full UAT suite |
+| TD-018 | Deferred to **phase 08** | Token estimate tuned against provider counts in TC-179 |
+| TD-020 | Deferred to **phase 08** | Gemini stream checked on staging (or a recorded fixture) |
+| TD-021 | Deferred to **phase 09** | R2 bucket CORS and a bucket-only token (read, write, list) in environment setup |
+| TD-023 | Deferred to **phase 08** | Vision capability from provider data where the owner's providers report it |
+| TD-024 | Deferred to **phase 08** | Duplicate check measured with 10,000 items (TC-179 run) |
+| TD-027 | Deferred to **phase 08** | The owner's sample files |
+| TD-028 | Deferred to **phase 08** | Own search key in settings only if the free quota is not enough during UAT (ADR-009) |
+| TD-029 | Deferred to **phase 09** | Quota constant reviewed against the providers' plans at release |
+| TD-030 | Deferred to **phase 08** | `after()` continuation observed on Vercel staging |
+| TD-032 | Deferred to **phase 09** | Tick cost watched in production usage |
+| TD-034, TD-035, TD-038 | Deferred to **phase 08** | Meeting limits on staging and browser checks (TC-117) |
+| TD-037 | Deferred to **phase 08** | TC-180 voice accuracy with the owner's samples |
+| TD-039, TD-040 | Deferred to **phase 08** | Daily report and tracking cost measured with real use |
+| TD-042, TD-043, TD-044 | Deferred to **phase 08** | Telegram on a staging bot and real clients |
+| TD-045 | Deferred to **phase 08** (text review) and **phase 09** (bot description) | Owner review (OQ-12) |
+| TD-046, TD-047, TD-048 | Deferred to **phase 08** | See the rows above |
 
 > **Owner decision (2026-11-21):** technical debt TD-001 to TD-008 is accepted for now. Each item must be fixed in the slice named in its plan, or before phase 08 at the latest.
 
@@ -622,10 +763,13 @@ plays Telegram (`/__test/telegram/update` posts updates with the secret token; `
 | OQ-12 | Please review the draft privacy policy page (`/en/privacy`, `/ar/privacy`; texts in `messages/*.json` `privacyPage`), in particular the contact line and the service providers, before release | ✅ Owner (2026-11-27): review during phase 08 |
 | OQ-13 | Telegram choices to confirm: (a) more than 4 agents or `@team` on Telegram → "please send this in the web app" (DEV-81); (b) a reminder with a clear time is saved at once on Telegram and confirmed, only ambiguous times ask first (DEV-82); (c) a tracking request for an expert agent from Telegram needs expert access on (DEV-85) | ✅ Owner (2026-11-27): **yes to all three**; DEV-78 (own Bot API client instead of grammY) also accepted |
 | OQ-11 | Slice 7 choices to confirm: (a) a day with only out-of-date knowledge items and nothing else sends **no** daily report (DEV-66); (b) "Send today's report now" with nothing to report shows a one-line report (DEV-67); (c) the daily report e-mail holds the title and a link, the report itself is in the app (DEV-68); (d) "@Legal track …" without a time proposes **08:00** on the card (DEV-75) | ✅ Owner (2026-11-26): **yes to all four**; deleting a tracking task permanently (DEV-77) also accepted |
+| OQ-14 | Slice 9 choices to confirm: (a) after "Delete everything" you stay signed in and the account starts again like a new one (default settings and the 8 built-in agents; DEV-89); (b) "days used" counts days on which you sent at least one message, in weeks from Sunday (DEV-90); (c) speech minutes count in a dollar budget but not in a token budget (DEV-92) | ✅ Owner (2026-11-27): **yes to all three** |
 
 ## 6. Dependency policy
 
 - Exact versions only (`.npmrc` `save-exact=true`); lockfile committed.
+- Slice 9 added no dependencies: the export ZIP is written with `fflate` (already used since slice 4, `zipSync`); R2
+  listing and presigned GETs use `aws4fetch` (slice 4). `package.json` and `package-lock.json` are unchanged.
 - Slice 8 added no dependencies: grammY (ADR-012) was not needed (DEV-78). The Telegram Bot API was checked with current
   documentation (Context7: `setWebhook` `secret_token` / `X-Telegram-Bot-Api-Secret-Token`, `allowed_updates`, HTML
   formatting, `ResponseParameters.retry_after`, `answerCallbackQuery`, `editMessageReplyMarkup`).

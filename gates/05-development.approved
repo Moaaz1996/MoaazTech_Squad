@@ -1,0 +1,12 @@
+# Gate file — this only counts as an approval once the PR is merged into main by the product owner.
+phase: 05-development
+status: approved-on-merge
+revision: 1
+deliverables:
+  - src/
+  - tests/
+  - docs/05-development/progress.md
+  - supabase/migrations/
+prepared_by: developer
+pull_request: (see PR "Phase 05 · Slice 9 — Privacy, usage and phase 05 completion")
+conditions: the end-of-phase design change request CR-005 (deviations DEV-01..DEV-96 in docs/05-development/progress.md §4) must be merged before phase 06 starts

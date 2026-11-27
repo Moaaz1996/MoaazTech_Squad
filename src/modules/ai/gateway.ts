@@ -9,6 +9,7 @@ import type { AiProvider } from '@/modules/privacy';
 
 import { createLanguageModel, type ModelFactory, type ModelHttp } from './language-models';
 import { fetchModels } from './models';
+import { insertUsage } from './metering';
 import * as repo from './repo';
 
 /**
@@ -166,10 +167,6 @@ function codeFor(failure: Failure): GatewayCode {
     default:
       return 'AI_BUSY';
   }
-}
-
-function usageMonth(now: Date): string {
-  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01`;
 }
 
 export class ModelGateway {
@@ -471,29 +468,25 @@ export class ModelGateway {
     if (tokensIn === 0 && tokensOut === 0) return;
     const [price] = await this.deps.db.query<{ i: string | number; o: string | number }>(
       `select input_micros_per_mtok as i, output_micros_per_mtok as o from ops.model_price
-       where account_id = $1 and connection_id = $2 and model_id = $3`,
+       where account_id = $1 and model_id = $3 and (connection_id = $2 or connection_id is null)
+       order by connection_id nulls last limit 1`,
       [request.accountId, connection.id, modelId],
     );
     const cost = price
       ? Math.round((tokensIn * Number(price.i) + tokensOut * Number(price.o)) / 1_000_000)
       : 0;
-    await this.deps.db.query(
-      `insert into public.ai_usage (account_id, agent_id, connection_id, job_kind, model_id, tokens_in, tokens_out,
-         cost_micros_usd, usage_month, created_at)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-      [
-        request.accountId,
-        request.agentId,
-        connection.id,
-        request.jobKind,
-        modelId,
-        tokensIn,
-        tokensOut,
-        cost,
-        usageMonth(this.deps.clock.now()),
-        this.deps.clock.now(),
-      ],
-    );
+    await insertUsage(this.deps.db, {
+      accountId: request.accountId,
+      agentId: request.agentId,
+      connectionId: connection.id,
+      jobKind: request.jobKind,
+      modelId,
+      tokensIn,
+      tokensOut,
+      audioSeconds: 0,
+      costMicros: cost,
+      now: this.deps.clock.now(),
+    });
     await this.deps
       .afterUsage?.(request.accountId)
       .catch(() => logger.warn({ event: 'ai.budget_check_failed' }));

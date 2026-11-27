@@ -1,0 +1,391 @@
+import { z } from 'zod';
+
+import { sqlState, type Db } from '@/lib/db/types';
+import { AppError } from '@/lib/errors';
+import type { JobQueue } from '@/lib/jobs';
+import { accountPrefixes, STORAGE_PREFIX, type ObjectStore } from '@/lib/storage/object-store';
+import type { Clock } from '@/lib/time/clock';
+import { DEFAULT_TIME_ZONE } from '@/lib/time/zones';
+import type { Notify } from '@/modules/notifications';
+
+import { purgeAccountData } from './account-data';
+import { buildExport } from './export';
+
+/**
+ * Data rights (US-055, US-056; FR-064, FR-065; RULE-062, RULE-063, EC-036; API-102..104).
+ *
+ * Export: one export at a time (EXPORT_IN_PROGRESS), built by the `privacy.export` job right away (well inside
+ * the 24 hours of RULE-063), stored in R2 and downloadable through a presigned link until 7 days after it was
+ * ready; then it is deleted and answers 410.
+ *
+ * Delete everything: after re-authentication (API-007) and the exact phrase, one transaction marks the account
+ * `deleting`, removes every row of the account (content, keys, channel links, queued jobs and notifications,
+ * EC-036), signs out the other sessions and records the receipt; the `privacy.delete_everything` job then
+ * deletes every stored object of the account and makes it active again, empty. Backups expire within 30 days.
+ */
+export type ActivityWriter = (
+  db: Db,
+  accountId: string,
+  event: 'export_requested' | 'export_downloaded' | 'delete_everything',
+  metadata: Record<string, string | number | boolean>,
+) => Promise<void>;
+
+export interface DataRightsDeps {
+  db: Db;
+  clock: Clock;
+  store: ObjectStore | null;
+  jobs: JobQueue;
+  notify: Notify;
+  activity: ActivityWriter;
+  /** Default settings, notification choices and built-in agents of a new owner (in the caller's transaction). */
+  seedDefaults: (tx: Db, accountId: string, uiLanguage: 'ar' | 'en') => Promise<void>;
+}
+
+/** openapi.yaml Export. */
+export interface ExportApi {
+  id: string;
+  status: 'queued' | 'building' | 'ready' | 'expired' | 'failed';
+  requestedAt: string;
+  readyAt: string | null;
+  downloadUrl: string | null;
+  expiresAt: string | null;
+}
+
+/** openapi.yaml DeletionReceipt. */
+export interface DeletionReceipt {
+  deletionId: string;
+  requestedAt: string;
+  backupsPurgeBy: string;
+}
+
+/** RULE-062 confirmation phrases (DeleteEverythingRequest). */
+export const DELETE_PHRASES = ['DELETE EVERYTHING', 'احذف كل شيء'] as const;
+
+/** Any string is accepted by the schema; a phrase that does not match is 422 DELETE_CONFIRMATION_MISMATCH. */
+export const deleteEverythingSchema = z.strictObject({ confirmationPhrase: z.string().max(200) });
+export const exportIdSchema = z.uuid();
+
+const MAX_LINK_SECONDS = 7 * 24 * 3600; // S3 presigned URLs: at most 7 days
+
+interface ExportRow {
+  id: string;
+  status: ExportApi['status'];
+  storage_key: string | null;
+  ready_at: Date | null;
+  expires_at: Date | null;
+  downloaded_at: Date | null;
+  created_at: Date;
+}
+
+const EXPORT_COLUMNS = `id, status, storage_key, ready_at, expires_at, downloaded_at, created_at`;
+
+function iso(value: Date | null): string | null {
+  return value ? new Date(value).toISOString() : null;
+}
+
+function exportToApi(row: ExportRow, downloadUrl: string | null = null): ExportApi {
+  return {
+    id: row.id,
+    status: row.status,
+    requestedAt: new Date(row.created_at).toISOString(),
+    readyAt: iso(row.ready_at),
+    downloadUrl,
+    expiresAt: iso(row.expires_at),
+  };
+}
+
+function normalisePhrase(value: string): string {
+  return value.normalize('NFC').trim().replace(/\s+/g, ' ');
+}
+
+export class DataRightsService {
+  constructor(private readonly deps: DataRightsDeps) {}
+
+  // --- Export (API-102, API-103) ------------------------------------------------------------------------
+
+  async requestExport(accountId: string): Promise<ExportApi> {
+    const { db, clock, jobs } = this.deps;
+    const now = clock.now();
+    let row: ExportRow;
+    let jobId: string | null = null;
+    try {
+      row = await db.transaction(async (tx) => {
+        const [created] = await tx.query<ExportRow>(
+          `insert into public.export_job (account_id, status, created_at, updated_at) values ($1, 'queued', $2, $2)
+           returning ${EXPORT_COLUMNS}`,
+          [accountId, now],
+        );
+        const inserted = created as ExportRow;
+        await this.deps.activity(tx, accountId, 'export_requested', {});
+        jobId = await jobs.enqueue(tx, {
+          accountId,
+          kind: 'privacy.export',
+          payload: { exportId: inserted.id },
+          dedupeKey: `export:${inserted.id}`,
+        });
+        return inserted;
+      });
+    } catch (error) {
+      if (sqlState(error) === '23505') throw new AppError('EXPORT_IN_PROGRESS');
+      throw error;
+    }
+    if (jobId) jobs.start(jobId);
+    return exportToApi(row);
+  }
+
+  private async findExport(accountId: string, id: string): Promise<ExportRow | undefined> {
+    const [row] = await this.deps.db.query<ExportRow>(
+      `select ${EXPORT_COLUMNS} from public.export_job where account_id = $1 and id = $2`,
+      [accountId, id],
+    );
+    return row;
+  }
+
+  /** API-103: status, and a fresh link while the export is ready (410 after its 7 days). */
+  async getExport(accountId: string, id: string): Promise<ExportApi> {
+    const { db, clock, store } = this.deps;
+    const row = await this.findExport(accountId, id);
+    if (!row) throw new AppError('NOT_FOUND');
+    const now = clock.now();
+    if (row.status === 'expired') throw new AppError('GONE');
+    if (row.status === 'ready' && row.expires_at && new Date(row.expires_at) <= now) {
+      await this.expireOne(accountId, row);
+      throw new AppError('GONE');
+    }
+    if (row.status !== 'ready' || !row.storage_key || !store || !row.expires_at) return exportToApi(row);
+    const seconds = Math.min(
+      MAX_LINK_SECONDS,
+      Math.floor((new Date(row.expires_at).getTime() - now.getTime()) / 1000),
+    );
+    const url = await store.presignGet(row.storage_key, {
+      expiresInSeconds: Math.max(1, seconds),
+      now,
+      filename: `moaaztech-squad-export-${new Date(row.created_at).toISOString().slice(0, 10)}.zip`,
+    });
+    if (!row.downloaded_at) {
+      // FR-067: the first download link of an export is logged once.
+      await db.transaction(async (tx) => {
+        const marked = await tx.query(
+          `update public.export_job set downloaded_at = $3 where account_id = $1 and id = $2 and downloaded_at is null
+           returning id`,
+          [accountId, id, now],
+        );
+        if (marked.length > 0) await this.deps.activity(tx, accountId, 'export_downloaded', {});
+      });
+    }
+    return exportToApi(row, url);
+  }
+
+  /** `privacy.export` job: builds, stores and announces the export. Idempotent: a ready export is left alone. */
+  async buildExport(accountId: string, exportId: string, lastAttempt: boolean): Promise<void> {
+    const { db, clock, store, notify } = this.deps;
+    const row = await this.findExport(accountId, exportId);
+    if (!row || row.status === 'ready' || row.status === 'expired' || row.status === 'failed') return;
+    if (!store) {
+      await this.failExport(accountId, exportId, 'STORAGE_NOT_CONFIGURED');
+      return;
+    }
+    await db.query(
+      `update public.export_job set status = 'building', updated_at = $3 where account_id = $1 and id = $2`,
+      [accountId, exportId, clock.now()],
+    );
+    try {
+      const [settings] = await db.query<{ time_zone: string }>(
+        `select time_zone from public.owner_settings where account_id = $1`,
+        [accountId],
+      );
+      const built = await buildExport(db, store, accountId, {
+        createdAt: clock.now(),
+        timeZone: settings?.time_zone ?? DEFAULT_TIME_ZONE,
+      });
+      const key = `${STORAGE_PREFIX.exports}${accountId}/${exportId}.zip`;
+      await store.put(key, built.zip, 'application/zip');
+      const now = clock.now();
+      await db.transaction(async (tx) => {
+        await tx.query(
+          `update public.export_job set status = 'ready', storage_key = $3, ready_at = $4, size_bytes = $5,
+             updated_at = $4 where account_id = $1 and id = $2`,
+          [accountId, exportId, key, now, built.zip.byteLength],
+        );
+        await notify(
+          {
+            accountId,
+            type: 'system_alert',
+            template: 'exportReady',
+            link: '/settings/privacy',
+            dedupeKey: `export_ready:${exportId}`,
+          },
+          tx,
+        );
+      });
+    } catch (error) {
+      if (lastAttempt) {
+        await this.failExport(accountId, exportId, 'EXPORT_FAILED');
+        return;
+      }
+      throw error;
+    }
+  }
+
+  private async failExport(accountId: string, exportId: string, code: string): Promise<void> {
+    const { db, clock, notify } = this.deps;
+    await db.query(
+      `update public.export_job set status = 'failed', error_code = $3, updated_at = $4 where account_id = $1 and id = $2`,
+      [accountId, exportId, code, clock.now()],
+    );
+    await notify({
+      accountId,
+      type: 'system_alert',
+      template: 'exportFailed',
+      link: '/settings/privacy',
+      dedupeKey: `export_failed:${exportId}`,
+    });
+  }
+
+  private async expireOne(accountId: string, row: ExportRow): Promise<void> {
+    if (row.storage_key && this.deps.store) await this.deps.store.delete(row.storage_key);
+    await this.deps.db.query(
+      `update public.export_job set status = 'expired', storage_key = null, updated_at = $3
+       where account_id = $1 and id = $2`,
+      [accountId, row.id, this.deps.clock.now()],
+    );
+  }
+
+  /** Nightly (RULE-063): exports past their 7 days are deleted from storage and marked expired. */
+  async expireExports(accountId: string): Promise<number> {
+    const rows = await this.deps.db.query<ExportRow>(
+      `select ${EXPORT_COLUMNS} from public.export_job
+       where account_id = $1 and status = 'ready' and expires_at <= $2`,
+      [accountId, this.deps.clock.now()],
+    );
+    for (const row of rows) await this.expireOne(accountId, row);
+    return rows.length;
+  }
+
+  async listExports(accountId: string, limit = 5): Promise<ExportApi[]> {
+    const rows = await this.deps.db.query<ExportRow>(
+      `select ${EXPORT_COLUMNS} from public.export_job where account_id = $1 order by created_at desc limit $2`,
+      [accountId, limit],
+    );
+    return rows.map((r) => exportToApi(r));
+  }
+
+  // --- Delete everything (API-104) ----------------------------------------------------------------------
+
+  async deleteEverything(
+    accountId: string,
+    sessionId: string,
+    phrase: string,
+    meta: { ipHash: string | null; userAgent: string | null },
+  ): Promise<DeletionReceipt> {
+    const { db, clock, jobs } = this.deps;
+    if (!(DELETE_PHRASES as readonly string[]).includes(normalisePhrase(phrase))) {
+      throw new AppError('DELETE_CONFIRMATION_MISMATCH');
+    }
+    const now = clock.now();
+    const { receipt, jobId } = await db.transaction(async (tx) => {
+      await tx.query(`update public.account set status = 'deleting', updated_at = $2 where id = $1`, [
+        accountId,
+        now,
+      ]);
+      const [settings] = await tx.query<{ ui_language: 'ar' | 'en' }>(
+        `select ui_language from public.owner_settings where account_id = $1`,
+        [accountId],
+      );
+      await purgeAccountData(tx, accountId, sessionId);
+      await this.deps.seedDefaults(tx, accountId, settings?.ui_language ?? 'ar');
+      const [request] = await tx.query<{ id: string; requested_at: Date; backups_purge_by: Date }>(
+        `insert into public.deletion_request (account_id, requested_at, created_at) values ($1, $2, $2)
+         returning id, requested_at, backups_purge_by`,
+        [accountId, now],
+      );
+      const deletion = request as { id: string; requested_at: Date; backups_purge_by: Date };
+      await tx.query(
+        `insert into public.activity_log (account_id, event, ip_hash, user_agent, metadata, created_at)
+         values ($1, 'delete_everything', $2, $3, '{}'::jsonb, $4)`,
+        [accountId, meta.ipHash, meta.userAgent, now],
+      );
+      const id = await jobs.enqueue(tx, {
+        accountId,
+        kind: 'privacy.delete_everything',
+        payload: { deletionId: deletion.id },
+        dedupeKey: `delete_everything:${deletion.id}`,
+        maxAttempts: 10,
+      });
+      return {
+        jobId: id,
+        receipt: {
+          deletionId: deletion.id,
+          requestedAt: new Date(deletion.requested_at).toISOString(),
+          backupsPurgeBy: new Date(deletion.backups_purge_by).toISOString(),
+        },
+      };
+    });
+    if (jobId) jobs.start(jobId);
+    return receipt;
+  }
+
+  /**
+   * `privacy.delete_everything` job: every object under the account's storage prefixes is deleted (documents,
+   * extracted text, meeting audio and transcripts, exports), then the account is active again, empty. Retried
+   * while storage fails; claimed even though the account is `deleting`.
+   */
+  async finishDeletion(accountId: string, deletionId: string, lastAttempt = false): Promise<void> {
+    const { db, clock, store } = this.deps;
+    const [request] = await db.query<{ completed_at: Date | null }>(
+      `select completed_at from public.deletion_request where account_id = $1 and id = $2`,
+      [accountId, deletionId],
+    );
+    if (!request || request.completed_at) return;
+    try {
+      if (store) {
+        for (const prefix of accountPrefixes(accountId)) {
+          for (const key of await store.list(prefix)) await store.delete(key);
+        }
+      }
+    } catch (error) {
+      if (!lastAttempt) throw error;
+      // Storage kept failing: the rows are gone already, so the account becomes usable again; the receipt stays
+      // incomplete and the runner alerts the owner (the job is dead). Objects can then only be found by prefix.
+      await db.query(`update public.account set status = 'active', updated_at = $2 where id = $1`, [
+        accountId,
+        clock.now(),
+      ]);
+      throw error;
+    }
+    const now = clock.now();
+    await db.transaction(async (tx) => {
+      await tx.query(
+        `update public.deletion_request set completed_at = $3 where account_id = $1 and id = $2`,
+        [accountId, deletionId, now],
+      );
+      await tx.query(`update public.account set status = 'active', updated_at = $2 where id = $1`, [
+        accountId,
+        now,
+      ]);
+    });
+  }
+
+  /** The latest deletion receipt (shown on the privacy page). */
+  async latestDeletion(
+    accountId: string,
+  ): Promise<(DeletionReceipt & { completedAt: string | null }) | null> {
+    const [row] = await this.deps.db.query<{
+      id: string;
+      requested_at: Date;
+      backups_purge_by: Date;
+      completed_at: Date | null;
+    }>(
+      `select id, requested_at, backups_purge_by, completed_at from public.deletion_request
+       where account_id = $1 order by requested_at desc limit 1`,
+      [accountId],
+    );
+    if (!row) return null;
+    return {
+      deletionId: row.id,
+      requestedAt: new Date(row.requested_at).toISOString(),
+      backupsPurgeBy: new Date(row.backups_purge_by).toISOString(),
+      completedAt: iso(row.completed_at),
+    };
+  }
+}

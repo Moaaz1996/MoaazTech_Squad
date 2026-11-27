@@ -59,7 +59,11 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [
-    { name: 'chromium-desktop', use: { ...devices['Desktop Chrome'], launchOptions: FAKE_MEDIA } },
+    {
+      name: 'chromium-desktop',
+      use: { ...devices['Desktop Chrome'], launchOptions: FAKE_MEDIA },
+      testIgnore: '**/99-delete-everything.spec.ts',
+    },
     {
       name: 'chromium-mobile-360',
       use: {
@@ -78,6 +82,13 @@ export default defineConfig({
         '**/12-voice-mobile.spec.ts',
       ],
       dependencies: ['chromium-desktop'],
+    },
+    {
+      // Slice 9: "delete everything" empties the shared account, so it runs after every other check.
+      name: 'chromium-delete-everything',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: '**/99-delete-everything.spec.ts',
+      dependencies: ['chromium-mobile-360'],
     },
   ],
   webServer: [

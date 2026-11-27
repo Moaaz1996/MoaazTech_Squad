@@ -1,0 +1,460 @@
+import { createHash, randomUUID } from 'node:crypto';
+
+import { strFromU8, unzipSync } from 'fflate';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { GET as listActivity } from '@/app/api/v1/activity-log/route';
+import { GET as listAgents } from '@/app/api/v1/agents/route';
+import { POST as deleteEverything } from '@/app/api/v1/privacy/delete-everything/route';
+import { GET as getExport } from '@/app/api/v1/privacy/exports/[exportId]/route';
+import { POST as requestExport } from '@/app/api/v1/privacy/exports/route';
+import { POST as createReminder } from '@/app/api/v1/reminders/route';
+import { setContainerForTests } from '@/app/_server/container';
+import { EXPORT_EXCLUDED, EXPORT_SECTIONS, KEPT_AFTER_DELETE, PURGE_ORDER } from '@/modules/privacy';
+
+import { contractErrors } from '../support/openapi';
+import { apiRequest, call, createTestApp, reauth, signInOwner, type TestApp } from './support/app';
+import { json, resetSlice7, tickAt } from './support/slice7';
+import {
+  KNOWN_CHAT_ID,
+  KNOWN_KEY,
+  KNOWN_TELEGRAM_USER,
+  accountTables,
+  countRows,
+  seedEveryArea,
+} from './support/slice9';
+
+/**
+ * Slice 9 privacy: US-055 export (API-102, API-103; TC-169, TC-170), US-056 delete everything (API-104;
+ * TC-171, TC-172, TC-173), US-057 activity log (API-105). The real container on PGlite, fake R2 in memory.
+ */
+
+const DAY = 86_400_000;
+
+type ExportBody = {
+  id: string;
+  status: string;
+  requestedAt: string;
+  readyAt: string | null;
+  downloadUrl: string | null;
+  expiresAt: string | null;
+};
+
+describe('US-055 export all my data (API-102, API-103)', () => {
+  let app: TestApp;
+  let cookie: string;
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    cookie = await signInOwner(app);
+  });
+  afterAll(async () => app.close());
+  beforeEach(async () => {
+    setContainerForTests(app.container);
+    await app.db.query(`delete from public.export_job`);
+    await app.db.query(`delete from ops.rate_limit_bucket`);
+    cookie = await signInOwner(app);
+  });
+
+  const post = (key: string | null = randomUUID()) =>
+    call(
+      requestExport,
+      apiRequest('POST', '/privacy/exports', { cookie, headers: key ? { 'idempotency-key': key } : {} }),
+    );
+  const get = (id: string) =>
+    call(getExport, apiRequest('GET', `/privacy/exports/${id}`, { cookie }), { exportId: id });
+
+  async function readyExport(): Promise<{ body: ExportBody; files: Record<string, Uint8Array> }> {
+    const res = await post();
+    expect(res.status).toBe(202);
+    const created = await json<ExportBody>(res);
+    expect(contractErrors('Export', created)).toEqual([]);
+    expect(created).toMatchObject({ status: 'queued', downloadUrl: null, readyAt: null });
+    await app.settle();
+    const ready = await get(created.id);
+    expect(ready.status).toBe(200);
+    const body = await json<ExportBody>(ready);
+    expect(contractErrors('Export', body)).toEqual([]);
+    const [row] = await app.db.query<{ storage_key: string }>(
+      `select storage_key from public.export_job where id = $1`,
+      [created.id],
+    );
+    const zip = await app.store.get(row!.storage_key);
+    return { body, files: unzipSync(zip!) };
+  }
+
+  it('US-055 TC-169 ready at once with every area; link valid 7 days, gone on day 8', async () => {
+    await seedEveryArea(app);
+    const { body, files } = await readyExport();
+    expect(body.status).toBe('ready');
+    expect(body.downloadUrl).toMatch(/^https:\/\/storage\.test\/exports\//);
+    expect(new Date(body.expiresAt!).getTime() - new Date(body.readyAt!).getTime()).toBe(7 * DAY);
+    // Ready within 24 hours (RULE-063): built by the job right after the request.
+    expect(new Date(body.readyAt!).getTime() - new Date(body.requestedAt).getTime()).toBeLessThan(DAY);
+    const sections = (name: string) => JSON.parse(strFromU8(files[name]!)) as Record<string, unknown[]>;
+    expect(sections('threads.json').thread).toHaveLength(1);
+    expect(sections('threads.json').message).toHaveLength(2);
+    expect(sections('knowledge.json').kb_item).toHaveLength(1);
+    expect(sections('documents.json').document).toHaveLength(1);
+    expect(sections('notes.json').note).toHaveLength(1);
+    expect(sections('tasks.json').task).toEqual([expect.objectContaining({ assignee: 'Sara' })]);
+    expect(sections('meetings.json').meeting).toHaveLength(1);
+    expect(sections('meetings.json').mom).toHaveLength(1);
+    expect(sections('settings.json').owner_settings).toHaveLength(1);
+    // Original files: the document, its extracted text, the meeting transcript and its kept audio.
+    const paths = Object.keys(files);
+    expect(paths.some((p) => /^files\/documents\/[^/]+\/contract\.pdf$/.test(p))).toBe(true);
+    expect(paths.some((p) => p.endsWith('/extracted-text.txt'))).toBe(true);
+    expect(paths.some((p) => /^files\/meetings\/[^/]+\/transcript\.txt$/.test(p))).toBe(true);
+    expect(paths.some((p) => /^files\/meetings\/[^/]+\/audio\/00\.wav$/.test(p))).toBe(true);
+    const manifest = JSON.parse(strFromU8(files['manifest.json']!)) as {
+      missingFiles: number;
+      files: number;
+    };
+    expect(manifest).toMatchObject({ missingFiles: 0, files: 4 });
+
+    // The owner is told; the request and the first download link are logged once (FR-067).
+    const [notice] = await app.db.query<{ title: string; link: string }>(
+      `select title, link from public.notification where dedupe_key = $1`,
+      [`export_ready:${body.id}`],
+    );
+    expect(notice?.title).toBe('Your data export is ready');
+    await get(body.id);
+    const events = await app.db.query<{ event: string }>(
+      `select event from public.activity_log where event in ('export_requested', 'export_downloaded') order by created_at`,
+    );
+    expect(events.map((e) => e.event)).toEqual(['export_requested', 'export_downloaded']);
+
+    // Day 7: the link still works; day 8: 410 and the file is deleted.
+    app.clock.advance(7 * DAY - 60_000);
+    cookie = await signInOwner(app);
+    expect((await get(body.id)).status).toBe(200);
+    app.clock.advance(DAY);
+    cookie = await signInOwner(app);
+    const gone = await get(body.id);
+    expect(gone.status).toBe(410);
+    expect(((await gone.json()) as { code: string }).code).toBe('GONE');
+    expect(
+      [...app.store.objects.keys()].some((k) => k.startsWith('exports/') && k.endsWith(`${body.id}.zip`)),
+    ).toBe(false);
+  });
+
+  it('US-055 every data type is exported: each account table is in a section or excluded with a reason', async () => {
+    const tables = await accountTables(app);
+    const exported = Object.values(EXPORT_SECTIONS).flatMap((parts) => parts.map((p) => p.table));
+    const excluded = Object.keys(EXPORT_EXCLUDED);
+    expect(tables.filter((t) => !exported.includes(t) && !excluded.includes(t))).toEqual([]);
+    expect(exported.filter((t) => excluded.includes(t))).toEqual([]);
+    // With data in every area, every exported table has rows in the file, as many as in the database.
+    await seedEveryArea(app);
+    const { files } = await readyExport();
+    const manifest = JSON.parse(strFromU8(files['manifest.json']!)) as { counts: Record<string, number> };
+    for (const table of exported) {
+      const name = table.split('.')[1]!;
+      // At least one row each; at most what the database holds now (the export adds a notification and a log entry).
+      expect(manifest.counts[name], table).toBeGreaterThan(0);
+      expect(manifest.counts[name], table).toBeLessThanOrEqual(await countRows(app, table));
+    }
+  });
+
+  it('US-055 TC-170 RULE-050 the export contains no API key and no channel credential', async () => {
+    await seedEveryArea(app);
+    const { files } = await readyExport();
+    const text = Object.entries(files)
+      .map(([, bytes]) => Buffer.from(bytes).toString('latin1'))
+      .join('\n');
+    const utf8 = Object.values(files)
+      .map((bytes) => strFromU8(bytes, true))
+      .join('\n');
+    for (const secret of [KNOWN_KEY, 'SECRETKEY', 'sk-valid', KNOWN_CHAT_ID, KNOWN_TELEGRAM_USER]) {
+      expect(text.includes(secret), secret).toBe(false);
+      expect(utf8.includes(secret), secret).toBe(false);
+    }
+    const settings = JSON.parse(strFromU8(files['settings.json']!)) as {
+      ai_connection: Record<string, unknown>[];
+      channel_link: Record<string, unknown>[];
+    };
+    expect(Object.keys(settings.ai_connection[0]!)).not.toContain('secret_id');
+    expect(Object.keys(settings.ai_connection[0]!)).not.toContain('key_last4');
+    expect(Object.keys(settings.channel_link[0]!)).not.toContain('chat_secret_id');
+    expect(utf8).not.toContain('ciphertext');
+  });
+
+  it('RULE-063 one export at a time; a replayed request returns the same export; 3 per day', async () => {
+    await app.db.query(`insert into public.export_job (account_id, status) values ($1, 'building')`, [
+      app.owner.accountId,
+    ]);
+    const busy = await post();
+    expect(busy.status).toBe(409);
+    expect(((await busy.json()) as { code: string }).code).toBe('EXPORT_IN_PROGRESS');
+    await app.db.query(`delete from public.export_job`);
+    await app.db.query(`delete from ops.rate_limit_bucket`);
+
+    const key = randomUUID();
+    const first = await json<ExportBody>(await post(key));
+    const replay = await json<ExportBody>(await post(key));
+    expect(replay.id).toBe(first.id);
+    await app.settle();
+    expect((await post()).status).toBe(202);
+    await app.settle();
+    expect((await post()).status).toBe(202);
+    await app.settle();
+    const limited = await post();
+    expect(limited.status).toBe(429);
+    expect((await post(null)).status).toBe(400); // Idempotency-Key required
+  });
+
+  it('API-103 unknown export → 404; a failing build ends failed with an alert', async () => {
+    expect((await get(randomUUID())).status).toBe(404);
+    const original = app.store.put.bind(app.store);
+    app.store.put = async () => {
+      throw new Error('STORAGE_PUT_FAILED_500');
+    };
+    try {
+      const created = await json<ExportBody>(await post());
+      for (let i = 0; i < 4; i += 1) {
+        await app.settle();
+        app.clock.advance(61 * 60_000);
+        await app.tick();
+      }
+      await app.settle();
+      cookie = await signInOwner(app); // hours later: the session timed out
+      expect((await json<ExportBody>(await get(created.id))).status).toBe('failed');
+      const [alert] = await app.db.query<{ n: number }>(
+        `select count(*)::int as n from public.notification where dedupe_key = $1`,
+        [`export_failed:${created.id}`],
+      );
+      expect(alert!.n).toBe(1);
+    } finally {
+      app.store.put = original;
+    }
+  });
+});
+
+describe('US-056 delete everything (API-104)', () => {
+  let app: TestApp;
+  let cookie: string;
+
+  beforeAll(async () => {
+    app = await createTestApp();
+  });
+  afterAll(async () => app.close());
+  beforeEach(async () => {
+    setContainerForTests(app.container);
+    await app.db.query(`delete from ops.rate_limit_bucket`);
+    cookie = await signInOwner(app);
+  });
+
+  const remove = (phrase: unknown, token: string | null) =>
+    call(
+      deleteEverything,
+      apiRequest('POST', '/privacy/delete-everything', {
+        cookie,
+        body: { confirmationPhrase: phrase },
+        headers: token ? { 'x-reauth-token': token } : {},
+      }),
+    );
+
+  /** The session of the signed-in cookie (its token is stored as a SHA-256 hash). */
+  async function sessionId(): Promise<string> {
+    const token = decodeURIComponent(cookie.split('=')[1]!);
+    const hash = createHash('sha256').update(token).digest('hex');
+    const [row] = await app.db.query<{ id: string }>(
+      `select id from ops.user_session where token_hash = $1`,
+      [hash],
+    );
+    return row!.id;
+  }
+
+  it('US-056 TC-171 a wrong phrase deletes nothing; without re-authentication nothing either', async () => {
+    await seedEveryArea(app);
+    const before = await countRows(app, 'public.thread');
+    const noToken = await remove('DELETE EVERYTHING', null);
+    expect(noToken.status).toBe(403);
+    expect(((await noToken.json()) as { code: string }).code).toBe('REAUTH_REQUIRED');
+    const wrong = await remove('delete everything please', await reauth(app, cookie));
+    expect(wrong.status).toBe(422);
+    expect(((await wrong.json()) as { code: string }).code).toBe('DELETE_CONFIRMATION_MISMATCH');
+    expect(await countRows(app, 'public.thread')).toBe(before);
+    expect(await countRows(app, 'secure.secret')).toBeGreaterThan(0);
+    const [account] = await app.db.query<{ status: string }>(`select status from public.account`);
+    expect(account!.status).toBe('active');
+  });
+
+  it('US-056 TC-172 RULE-062 no owner data is left in any table with account_id, nor in storage', async () => {
+    await seedEveryArea(app);
+    const tables = await accountTables(app);
+    // Every table that can hold account data is known to the purge (a new table must be added there).
+    expect(
+      tables.filter(
+        (t) =>
+          !(PURGE_ORDER as readonly string[]).includes(t) &&
+          t !== 'public.app_user' &&
+          t !== 'ops.user_session',
+      ),
+    ).toEqual([]);
+    // "Data in all areas": every table has rows before (so the check below means something).
+    const empty: string[] = [];
+    for (const t of tables) if ((await countRows(app, t)) === 0) empty.push(t);
+    expect(empty).toEqual([]);
+    expect(
+      [...app.store.objects.keys()].filter((k) => k.includes(app.owner.accountId)).length,
+    ).toBeGreaterThan(4);
+    const current = await sessionId();
+
+    const res = await remove('DELETE EVERYTHING', await reauth(app, cookie));
+    expect(res.status).toBe(202);
+    const receipt = await json<{ deletionId: string; requestedAt: string; backupsPurgeBy: string }>(res);
+    expect(contractErrors('DeletionReceipt', receipt)).toEqual([]);
+    expect(new Date(receipt.backupsPurgeBy).getTime() - new Date(receipt.requestedAt).getTime()).toBe(
+      30 * DAY,
+    );
+    await app.settle();
+
+    const leftovers: string[] = [];
+    for (const t of tables) {
+      if ((KEPT_AFTER_DELETE as readonly string[]).includes(t)) continue;
+      const n = await countRows(app, t);
+      if (n > 0) leftovers.push(`${t}: ${n}`);
+    }
+    expect(leftovers).toEqual([]);
+
+    // What stays is a new owner's defaults, the receipt and the current session; nothing of the owner's.
+    const a = app.owner.accountId;
+    expect(await countRows(app, 'public.app_user')).toBe(1);
+    expect(await app.db.query(`select id from ops.user_session where account_id = $1`, [a])).toEqual([
+      { id: current },
+    ]);
+    const agents = await app.db.query<{ is_builtin: boolean; current_version: number }>(
+      `select is_builtin, current_version from public.agent where account_id = $1`,
+      [a],
+    );
+    expect(agents).toHaveLength(8);
+    expect(agents.every((g) => g.is_builtin && g.current_version === 1)).toBe(true);
+    expect(await countRows(app, 'public.agent_instruction_version')).toBe(8);
+    const [settings] = await app.db.query<Record<string, unknown>>(
+      `select time_zone, budget_unit, light_model_id, telegram_expert_access, retention_days
+       from public.owner_settings where account_id = $1`,
+      [a],
+    );
+    expect(settings).toEqual({
+      time_zone: 'Asia/Riyadh',
+      budget_unit: null,
+      light_model_id: null,
+      telegram_expert_access: false,
+      retention_days: 365,
+    });
+    expect(await countRows(app, 'public.notification_preference')).toBe(4);
+    expect(await app.db.query(`select event from public.activity_log where account_id = $1`, [a])).toEqual([
+      { event: 'delete_everything' },
+    ]);
+    expect(await app.db.query(`select kind, status from ops.job where account_id = $1`, [a])).toEqual([
+      { kind: 'privacy.delete_everything', status: 'succeeded' },
+    ]);
+    const [request] = await app.db.query<{ id: string; completed_at: Date | null }>(
+      `select id, completed_at from public.deletion_request where account_id = $1`,
+      [a],
+    );
+    expect(request!.id).toBe(receipt.deletionId);
+    expect(request!.completed_at).not.toBeNull();
+    // Storage: nothing under any of the account's prefixes.
+    expect([...app.store.objects.keys()].filter((k) => k.includes(a))).toEqual([]);
+    const [account] = await app.db.query<{ status: string }>(
+      `select status from public.account where id = $1`,
+      [a],
+    );
+    expect(account!.status).toBe('active');
+
+    // The owner stays signed in and finds an empty account with the 8 built-in agents.
+    const list = await call(listAgents, apiRequest('GET', '/agents', { cookie }));
+    expect(list.status).toBe(200);
+    expect(((await list.json()) as unknown[]).length).toBe(8);
+  });
+
+  it('US-056 TC-173 EC-036 a reminder due in 5 minutes and a tracking task in 1 hour are never sent', async () => {
+    await resetSlice7(app);
+    await app.db.query(`update public.notification_preference set enabled = true where type = 'reminder'`);
+    const start = app.clock.now();
+    const reminder = await call(
+      createReminder,
+      apiRequest('POST', '/reminders', {
+        cookie,
+        body: { text: 'Pay the rent', dueAt: new Date(start.getTime() + 5 * 60_000).toISOString() },
+        headers: { 'idempotency-key': randomUUID() },
+      }),
+    );
+    expect(reminder.status).toBe(201);
+    const [legal] = await app.db.query<{ id: string }>(`select id from public.agent where slug = 'legal'`);
+    await app.db.query(
+      `insert into public.scheduled_task (account_id, agent_id, topic, frequency, local_time, next_run_at)
+       values ($1, $2, 'SAMA circulars', 'daily', '08:00', $3)`,
+      [app.owner.accountId, legal!.id, new Date(start.getTime() + 3600_000)],
+    );
+    expect(await countRows(app, 'ops.job')).toBeGreaterThan(0);
+
+    const res = await remove('احذف كل شيء', await reauth(app, cookie)); // the Arabic phrase works too
+    expect(res.status).toBe(202);
+    await app.settle();
+    app.email.reset();
+    app.telegram.reset();
+    for (const minutes of [5, 16, 61, 120]) {
+      await tickAt(app, new Date(start.getTime() + minutes * 60_000));
+    }
+    expect(await countRows(app, 'public.notification')).toBe(0);
+    expect(await countRows(app, 'public.task_run')).toBe(0);
+    expect(app.email.sent).toEqual([]);
+    expect(app.telegram.sent).toEqual([]);
+  });
+});
+
+describe('US-057 security activity log (API-105)', () => {
+  let app: TestApp;
+  let cookie: string;
+
+  beforeAll(async () => {
+    app = await createTestApp();
+  });
+  afterAll(async () => app.close());
+  beforeEach(() => setContainerForTests(app.container));
+
+  it('US-057 TC-174 sign-in, key change and Telegram link with times, newest first, no content', async () => {
+    cookie = await signInOwner(app);
+    app.clock.minutes(1);
+    await app.container.auth.activity(app.db, app.owner.accountId, 'key_added', null, {
+      provider: 'openai',
+      purpose: 'chat',
+      role: 'primary',
+    });
+    app.clock.minutes(1);
+    await app.container.auth.activity(app.db, app.owner.accountId, 'channel_linked', null, {
+      channel: 'telegram',
+    });
+    // Content must never reach the log, even if a caller passed nested data.
+    await app.db.query(
+      `insert into public.activity_log (account_id, event, metadata, created_at)
+       values ($1, 'settings_changed', '{"fields": "timeZone", "nested": {"text": "secret content"}}', $2)`,
+      [app.owner.accountId, new Date(app.clock.now().getTime() - 10 * 60_000)],
+    );
+    const res = await call(listActivity, apiRequest('GET', '/activity-log?limit=3', { cookie }));
+    expect(res.status).toBe(200);
+    const page = await json<{
+      items: { event: string; createdAt: string; metadata: object }[];
+      nextCursor: string | null;
+    }>(res);
+    for (const item of page.items) expect(contractErrors('ActivityLogEntry', item)).toEqual([]);
+    expect(page.items.map((i) => i.event)).toEqual(['channel_linked', 'key_added', 'sign_in']);
+    expect(page.items.every((i) => !Number.isNaN(Date.parse(i.createdAt)))).toBe(true);
+    expect(page.nextCursor).not.toBeNull();
+    const next = await json<{ items: { event: string; metadata: Record<string, unknown> }[] }>(
+      await call(
+        listActivity,
+        apiRequest('GET', `/activity-log?limit=3&cursor=${page.nextCursor}`, { cookie }),
+      ),
+    );
+    const changed = next.items.find((i) => i.event === 'settings_changed');
+    expect(changed?.metadata).toEqual({ fields: 'timeZone' });
+    expect(JSON.stringify(next)).not.toContain('secret content');
+    const bad = await call(listActivity, apiRequest('GET', '/activity-log?cursor=nope', { cookie }));
+    expect(bad.status).toBe(400);
+  });
+});

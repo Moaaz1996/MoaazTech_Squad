@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { addLocalDays, isoDate, localDayBounds, localParts, zoneOffsetMs, zonedToUtc } from './local';
+import {
+  addLocalDays,
+  isoDate,
+  localDayBounds,
+  localMonthBounds,
+  localMonthStart,
+  localParts,
+  zoneOffsetMs,
+  zonedToUtc,
+} from './local';
 
 describe('local time in the owner zone (US-052, RULE-030, RULE-032)', () => {
   it('reads the local date, time and weekday of an instant', () => {
@@ -48,5 +57,25 @@ describe('local time in the owner zone (US-052, RULE-030, RULE-032)', () => {
     const day = localDayBounds(new Date('2026-03-29T12:00:00Z'), 'Europe/Berlin');
     expect(day.date).toBe('2026-03-29');
     expect(day.end.getTime() - day.start.getTime()).toBe(23 * 3_600_000);
+  });
+});
+
+describe('usage months in the owner zone (TD-019, US-006, US-049)', () => {
+  it('TD-019 21:30 UTC on 31 October is already November in Riyadh, still October in New York', () => {
+    const instant = new Date('2026-10-31T21:30:00Z');
+    expect(localMonthStart(instant, 'Asia/Riyadh')).toBe('2026-11-01');
+    expect(localMonthStart(instant, 'America/New_York')).toBe('2026-10-01');
+    expect(localMonthStart(instant, 'UTC')).toBe('2026-10-01');
+  });
+
+  it('TD-019 month bounds are local midnights, also across a year end', () => {
+    expect(localMonthBounds('2026-11', 'Asia/Riyadh')).toEqual({
+      start: new Date('2026-10-31T21:00:00Z'),
+      end: new Date('2026-11-30T21:00:00Z'),
+    });
+    expect(localMonthBounds('2026-12', 'UTC')).toEqual({
+      start: new Date('2026-12-01T00:00:00Z'),
+      end: new Date('2027-01-01T00:00:00Z'),
+    });
   });
 });

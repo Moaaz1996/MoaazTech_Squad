@@ -203,6 +203,7 @@ export type TaskStatus = 'todo' | 'in_progress' | 'done';
 export interface TaskRow {
   id: string;
   title: string;
+  assignee: string | null;
   due_at: Date | null;
   priority: TaskPriority;
   status: TaskStatus;
@@ -212,13 +213,14 @@ export interface TaskRow {
   created_at: Date;
 }
 
-const TASK_COLUMNS = `id, title, due_at, priority, status, source_meeting_id, trashed_at, purge_at, created_at`;
+const TASK_COLUMNS = `id, title, assignee, due_at, priority, status, source_meeting_id, trashed_at, purge_at, created_at`;
 
 export async function insertTask(
   db: Db,
   t: {
     accountId: string;
     title: string;
+    assignee: string | null;
     dueAt: Date | null;
     priority: TaskPriority;
     status: TaskStatus;
@@ -227,9 +229,10 @@ export async function insertTask(
   },
 ): Promise<TaskRow> {
   const [row] = await db.query<TaskRow>(
-    `insert into public.task (account_id, title, due_at, priority, status, source_meeting_id, created_at, updated_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $7) returning ${TASK_COLUMNS}`,
-    [t.accountId, t.title, t.dueAt, t.priority, t.status, t.sourceMeetingId, t.now],
+    `insert into public.task (account_id, title, due_at, priority, status, source_meeting_id, assignee, created_at,
+       updated_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $8) returning ${TASK_COLUMNS}`,
+    [t.accountId, t.title, t.dueAt, t.priority, t.status, t.sourceMeetingId, t.assignee, t.now],
   );
   return row as TaskRow;
 }
@@ -261,7 +264,13 @@ export async function updateTask(
   db: Db,
   accountId: string,
   id: string,
-  set: { title?: string; dueAt?: Date | null; priority?: TaskPriority; status?: TaskStatus },
+  set: {
+    title?: string;
+    assignee?: string | null;
+    dueAt?: Date | null;
+    priority?: TaskPriority;
+    status?: TaskStatus;
+  },
   now: Date,
 ): Promise<TaskRow | undefined> {
   const [row] = await db.query<TaskRow>(
@@ -270,6 +279,7 @@ export async function updateTask(
        due_at = case when $4::boolean then $5::timestamptz else due_at end,
        priority = coalesce($6, priority),
        status = coalesce($7, status),
+       assignee = case when $9::boolean then $10::text else assignee end,
        updated_at = $8
      where account_id = $1 and id = $2 and trashed_at is null
      returning ${TASK_COLUMNS}`,
@@ -282,6 +292,8 @@ export async function updateTask(
       set.priority ?? null,
       set.status ?? null,
       now,
+      set.assignee !== undefined,
+      set.assignee ?? null,
     ],
   );
   return row;

@@ -340,7 +340,7 @@ describe('US-037 MoM saved and turned into tasks (API-089, API-090)', () => {
     return id;
   }
 
-  it('US-037 TC-122 three action items → three tasks with owner and due date where stated', async () => {
+  it('US-037 TC-122 DEV-59 three action items → three tasks with their assignee and due date where stated', async () => {
     const id = await readyMeeting();
     const res = await call(
       momTasks,
@@ -356,6 +356,7 @@ describe('US-037 MoM saved and turned into tasks (API-089, API-090)', () => {
     const tasks = (await (await call(listTasks, req('GET', '/tasks?limit=10'))).json()) as {
       items: {
         title: string;
+        assignee: string | null;
         dueAt: string | null;
         priority: string;
         status: string;
@@ -364,14 +365,17 @@ describe('US-037 MoM saved and turned into tasks (API-089, API-090)', () => {
     };
     const byTitle = Object.fromEntries(tasks.items.map((t) => [t.title, t]));
     // Due 17:00 in the owner's zone on the stated date.
-    expect(byTitle['Send the proposal (Sara)']).toMatchObject({
+    for (const task of tasks.items) expect(contractErrors('Task', task)).toEqual([]);
+    // DEV-59 (b): the action item's owner is the task's assignee; the title is the action item's text.
+    expect(byTitle['Send the proposal']).toMatchObject({
+      assignee: 'Sara',
       dueAt: '2026-12-01T14:00:00.000Z',
       priority: 'medium',
       status: 'todo',
       sourceMeetingId: id,
     });
-    expect(byTitle['Book the room']?.dueAt).toBeNull();
-    expect(byTitle['Share the minutes (Moaaz)']?.dueAt).toBeNull();
+    expect(byTitle['Book the room']).toMatchObject({ assignee: null, dueAt: null });
+    expect(byTitle['Share the minutes']).toMatchObject({ assignee: 'Moaaz', dueAt: null });
     const bad = await call(momTasks, req('POST', `/meetings/${id}/mom/tasks`, { actionItemIndexes: [7] }), {
       meetingId: id,
     });

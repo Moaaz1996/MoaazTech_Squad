@@ -22,6 +22,8 @@ export const JOB_KINDS = [
   'scheduled_task.run',
   'telegram.inbound',
   'telegram.reply',
+  'privacy.export',
+  'privacy.delete_everything',
 ] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 

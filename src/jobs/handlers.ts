@@ -7,7 +7,7 @@ import type { DocumentService } from '@/modules/documents';
 import type { KbService } from '@/modules/kb';
 import { RetryLater, type MeetingService } from '@/modules/meetings';
 import type { NotificationService } from '@/modules/notifications';
-import type { RetentionService } from '@/modules/privacy';
+import type { DataRightsService, RetentionService } from '@/modules/privacy';
 import { ReportRetry, reportJobPayloadSchema, type ReportService } from '@/modules/reports';
 import { taskRunPayloadSchema, type SchedulerService } from '@/modules/scheduler';
 
@@ -29,6 +29,7 @@ export interface HandlerServices {
   reports: ReportService;
   scheduler: SchedulerService;
   channels: ChannelService;
+  dataRights: DataRightsService;
 }
 
 const MINUTE = 60_000;
@@ -66,6 +67,8 @@ const reminderPayload = z.object({
 const meetingPayload = z.object({ meetingId: z.uuid() });
 const inboundPayload = z.object({ inboundId: z.uuid() });
 const replyPayload = z.object({ messageId: z.uuid() });
+const exportPayload = z.object({ exportId: z.uuid() });
+const deletionPayload = z.object({ deletionId: z.uuid() });
 const chunkPayload = z.object({ meetingId: z.uuid(), seq: z.number().int().min(0).max(35) });
 
 /** A busy speech or AI provider: the job is retried with its kind's delays. */
@@ -90,6 +93,7 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
     reports,
     scheduler,
     channels,
+    dataRights,
   } = services;
   return {
     'notification.deliver': {
@@ -253,6 +257,25 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
         }
         await channels.replyUndelivered(ctx.accountId, messageId);
         throw new PermanentJobError(result.code);
+      },
+    },
+
+    // US-055 (RULE-063): the export is built at once, retried on storage errors, failed with an alert at the end.
+    'privacy.export': {
+      retryDelaysMs: [MINUTE, 10 * MINUTE, 60 * MINUTE],
+      alertWhenDead: false,
+      async run(ctx) {
+        const { exportId } = payload(exportPayload, ctx);
+        await dataRights.buildExport(ctx.accountId, exportId, ctx.lastAttempt);
+      },
+    },
+
+    // US-056 (RULE-062): stored objects are deleted after the rows; retried while storage fails (10 attempts).
+    'privacy.delete_everything': {
+      retryDelaysMs: [MINUTE, 5 * MINUTE, 30 * MINUTE],
+      async run(ctx) {
+        const { deletionId } = payload(deletionPayload, ctx);
+        await dataRights.finishDeletion(ctx.accountId, deletionId, ctx.lastAttempt);
       },
     },
 

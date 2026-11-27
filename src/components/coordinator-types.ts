@@ -16,6 +16,7 @@ export interface ReminderView {
 export interface TaskView {
   id: string;
   title: string;
+  assignee: string | null;
   dueAt: string | null;
   priority: 'high' | 'medium' | 'low';
   status: 'todo' | 'in_progress' | 'done';
@@ -34,7 +35,14 @@ export interface NoteView {
 export interface AgendaView {
   date: string;
   timeZone: string;
-  items: { kind: 'task' | 'reminder'; id: string; title: string; at: string | null; overdue: boolean }[];
+  items: {
+    kind: 'task' | 'reminder';
+    id: string;
+    title: string;
+    assignee: string | null;
+    at: string | null;
+    overdue: boolean;
+  }[];
 }
 
 export interface Page<T> {

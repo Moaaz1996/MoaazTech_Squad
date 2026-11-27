@@ -2,3 +2,8 @@
 # package.json at commit 27c3833. It is not a secret. The setting now lives in redocly.yaml. Add entries here
 # only for reviewed false positives, one fingerprint per line, never for real secrets.
 27c383324665f13864c1bb29737a316059b67646:package.json:generic-api-key:18
+
+# Verified false positive (gitleaks rule generic-api-key), approved by the owner on 2026-11-27: a made-up test
+# value in tests/integration/support/slice9.ts at commit 6fcb77b, used by TC-170 to prove the export contains no
+# key. It is not a secret. Later commits build the value from parts.
+6fcb77b4704eb151f71ec9d36d7985d2db96ac30:tests/integration/support/slice9.ts:generic-api-key:16
