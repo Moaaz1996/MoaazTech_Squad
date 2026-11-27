@@ -4,6 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
+| Amended | CR-005 (2026-11-27), see the amendment at the end |
 | Deciders | The owner, solution-architect |
 | Related | FR-008, FR-012, NFR-001, RULE-004, EC-007, ADR-002, ADR-007 |
 
@@ -42,3 +43,18 @@ Realtime token from `API-044` (scoped to the owner's account channels; RLS on `r
 - Depends on Supabase Realtime free quotas (not re-verified; single user is far below typical limits).
 - Follow-ups:
 - Phase 05: measure delta latency (NFR-001).
+
+## Amendment (CR-005, 2026-11-27): Realtime token role and polling safety net
+
+Status stays **Accepted**. Phase 05 built this decision with the changes below (deviation numbers DEV-xx in
+`docs/05-development/progress.md` §4). The original decision text above is kept unchanged for the record.
+
+- **Token** (DEV-26): API-044 issues an HS256 JWT signed with the project's JWT secret (10 minutes, refreshed every
+  8 minutes) with role **`msq_realtime`**, which has no grants on application tables, so the token cannot read or write data
+  through the Data API. A Realtime policy (`app.realtime_topic_allowed(topic)`) lets it read Broadcast messages only on
+  `thread:<own thread>` and `notifications:<own account>`. Verified on the Supabase local stack in the `supabase` CI job.
+- **Fallback** (DEV-25): the runner also writes the partial reply into its message about every 150 ms. While subscribed,
+  the screen reads API-040 every 5 s as a safety net; if the subscription fails or Realtime is not configured, it polls every
+  0.7 s.
+
+Approval: owner decision OQ-7 (2026-11-22: "yes"); closed in slice 5 (PR #15).

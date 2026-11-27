@@ -4,6 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
+| Amended | CR-005 (2026-11-27), see the amendment at the end |
 | Deciders | The owner, solution-architect |
 | Related | FR-020..FR-024, FR-021, NFR-012, NFR-013, NFR-014, RULE-017, RULE-020, RULE-070, ADR-016, ADR-018 |
 
@@ -51,3 +52,22 @@ asks the light model only for near-matches (RULE-053).
 - Follow-ups:
 - Phase 05: migrations with the Supabase CLI; RLS policies tested; storage-size dashboard alert at 400 MB.
 - Phase 08: measure retrieval quality on the owner's real KB with and without embeddings.
+
+## Amendment (CR-005, 2026-11-27): Schema details as built (no change to the database choice)
+
+Status stays **Accepted**. Phase 05 built this decision with the changes below (deviation numbers DEV-xx in
+`docs/05-development/progress.md` §4). The original decision text above is kept unchanged for the record.
+
+- **pgvector is not installed** in v1 (DEV-03). This decision already made semantic search optional; it stays off, so no
+  `vector` columns or HNSW indexes exist. Retrieval is full-text (simple, Arabic, English) plus trigram, top 6 items in scope,
+  as decided. Adding pgvector later needs a new migration and the owner switching semantic search on.
+- **RULE-016 is enforced by a trigger, not security-definer functions** (DEV-35): a `before insert` trigger on `kb_item`
+  refuses any insert unless the transaction set `msq.kb_owner_action = on`, which only the `kb` module's owner-action path
+  does. Same guarantee with one code path.
+- **Mention suggestions** (RULE-005) are ranked in the app over the database-normalised names, not with a trigram index on
+  aliases (DEV-31), because trigram similarity alone does not suggest "Legal" for "@Lawyer" (TC-044).
+- `pg_cron` and `pg_net` are used from the jobs migration only where they exist; database tests run on PGlite and a Supabase
+  CLI CI job covers `pg_cron`, `pg_net`, Vault, Realtime and Auth (CR-004, CR-005).
+
+Approval: accepted by the owner when the slice PRs containing these changes were merged (slices 0, 3, 4, 5; owner decision
+2026-11-22 to collect design deviations in one end-of-phase CR).

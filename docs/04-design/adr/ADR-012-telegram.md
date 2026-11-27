@@ -4,6 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
+| Amended | CR-005 (2026-11-27), see the amendment at the end |
 | Deciders | The owner, solution-architect |
 | Related | FR-043, FR-045, FR-047, FR-048, NFR-002, NFR-019, RULE-002, RULE-042, RULE-043, RULE-045, EC-009, EC-054, EC-057 |
 
@@ -50,3 +51,28 @@ the terms (partly verified, see tech-options §4.12). Voice notes sent on Telegr
 - Phase 05 task: guarantee no Telegram data is used to train or develop AI models (provider no-training settings per RULE-061; no training/fine-tuning features).
 - Phase 05: staging bot and production bot are separate (two tokens).
 - Phase 09: set webhook with `secret_token`, `allowed_updates=["message","callback_query"]`.
+
+## Amendment (CR-005, 2026-11-27): Own Bot API client instead of grammY; Telegram behaviours
+
+Status stays **Accepted**. Phase 05 built this decision with the changes below (deviation numbers DEV-xx in
+`docs/05-development/progress.md` §4). The original decision text above is kept unchanged for the record.
+
+- **Changed decision** (DEV-78): no grammY. A small Bot API client of our own (`src/channels/telegram/bot-api.ts`:
+  `sendMessage`, `answerCallbackQuery`, `editMessageReplyMarkup` over `fetch`) and no new dependency. grammY's throttling and
+  retries keep state in memory per instance, which serverless instances do not share; the limits (≤ 1 message/s per chat,
+  ≤ 25/s overall, `retry_after`) are Postgres token buckets tested with a controllable clock. Webhook, secret token, linking
+  and limits are as decided above.
+- **Inbound** (DEV-79, DEV-80): messages from a linked chat are stored in `ops.channel_inbound` and processed by a
+  `telegram.inbound` job (payloads hold ids only). `/start <code>` and unlinked senders are handled in the webhook invocation
+  after the response, because a job belongs to an account and these updates have none yet.
+- **Behaviours** (**owner decision OQ-13, 2026-11-27**): more than 4 agents or `@team` → the bot asks the owner to send it in
+  the web app, and discuss mode is web only (DEV-81); a reminder with a clear time is saved at once and confirmed with its
+  interpretation, an ambiguous one is offered as buttons and nothing is saved until one is chosen (DEV-82); a tracking request
+  for an expert agent also needs expert access on (DEV-85).
+- **Notifications on Telegram** show the in-app body (reminder text, daily report or its summary line with numbered proposals
+  and a link, tracking report); e-mail stays title and link (DEV-83). "accept 1,3" refers to the latest daily report with
+  proposals; conflict-flagged proposals are decided on the web (DEV-84).
+- The privacy policy page (`/en/privacy`, `/ar/privacy`) is published as a draft for the owner's review (OQ-12).
+
+Approval: **owner decision 2026-11-27** (OQ-13: yes to DEV-81, DEV-82, DEV-85; "DEV-78 (own Bot API client instead of grammY)
+also accepted").

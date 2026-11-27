@@ -4,6 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
+| Amended | CR-005 (2026-11-27), see the amendment at the end |
 | Deciders | The owner, solution-architect |
 | Related | FR-017, FR-018, FR-019, FR-029, RULE-013, RULE-014, RULE-015, RULE-029, RULE-069 |
 
@@ -43,3 +44,14 @@ during a turn that includes web content (RULE-069). The owner can add their own 
 - Two more processors (they receive short queries only). Brave's free credit requires attribution on the about page.
 - Follow-ups:
 - Phase 05: usage counter per month; alert at 80 % of the free quota.
+
+## Amendment (CR-005, 2026-11-27): Query count for tracking runs; owner search key deferred
+
+Status stays **Accepted**. Phase 05 built this decision with the changes below (deviation numbers DEV-xx in
+`docs/05-development/progress.md` §4). The original decision text above is kept unchanged for the record.
+
+- Tracking runs plan **at most 3** queries (within RULE-015's 5) and report at most 10 new items (DEV-73).
+- "The owner can add their own search key in settings" is **not built** in phase 05 (TD-028); keys come from the environment.
+  It is built in phase 08 only if the free quota is not enough during UAT. The 80 % quota alert is built (TD-025).
+
+Approval: accepted by the owner with slices 7 and 9 (PRs #17 and #19); TD-028 target recorded in the phase 05 gate slice.

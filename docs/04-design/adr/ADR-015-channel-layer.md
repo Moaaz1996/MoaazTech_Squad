@@ -4,6 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
+| Amended | CR-005 (2026-11-27), see the amendment at the end |
 | Deciders | The owner, solution-architect |
 | Related | FR-040..FR-048, NFR-016, RULE-002, RULE-038, RULE-042..RULE-046, BR-040 |
 
@@ -46,3 +47,18 @@ WhatsApp/Teams adapters in v2 plug in with their own capability flags (`coordina
 - Small abstraction cost now.
 - Follow-ups:
 - v2 design: WhatsApp template catalogue and opt-in records.
+
+## Amendment (CR-005, 2026-11-27): Where the channel layer lives
+
+Status stays **Accepted**. Phase 05 built this decision with the changes below (deviation numbers DEV-xx in
+`docs/05-development/progress.md` §4). The original decision text above is kept unchanged for the record.
+
+- The `ChannelAdapter` interface, `NotificationService` and the in-app delivery are in `src/modules/notifications`; the
+  transports are in `src/channels/email` (Resend) and `src/channels/telegram` (own Bot API client). Deliveries are
+  `notification.deliver` jobs (retries 1, 4, 9 minutes, then the e-mail fallback).
+- Inbound Telegram messages go through `ChatService.sendFromChannel`, the same routing code as the web, and quick commands in
+  `src/modules/channels` (DEV-80). Agent replies to Telegram are `telegram.reply` jobs.
+- Alerts are de-duplicated with `notification.dedupe_key` (DEV-49); `CHANNEL_NOT_LINKED` marks a delivery without an adapter
+  or link.
+
+Approval: accepted by the owner with slices 5 and 8 (PRs #15 and #18).

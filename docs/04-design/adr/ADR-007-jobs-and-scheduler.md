@@ -4,6 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
+| Amended | CR-005 (2026-11-27), see the amendment at the end |
 | Deciders | The owner, solution-architect |
 | Related | FR-012, FR-025, FR-029, FR-030, FR-031, FR-033, FR-047, FR-064, FR-065, NFR-002, NFR-003, RULE-021, RULE-027, RULE-028, RULE-031, RULE-044, RULE-062 |
 
@@ -49,3 +50,25 @@ replies never wait for a tick. Long flows (discussion rounds, meeting chunks) ar
 - Each tick is one function invocation (≈ 173,000/month), well inside Vercel Hobby's 1 M.
 - Follow-ups:
 - Phase 05: test DST transitions with a zone that has DST (Europe/London) since Asia/Riyadh has none (TC-099, TC-100).
+
+## Amendment (CR-005, 2026-11-27): Job runner as built
+
+Status stays **Accepted**. Phase 05 built this decision with the changes below (deviation numbers DEV-xx in
+`docs/05-development/progress.md` §4). The original decision text above is kept unchanged for the record.
+
+- **Chat turns** (DEV-24, DEV-46): a turn is one `chat.run_thread` job that writes replies one after another; after about
+  200 s, between replies, it queues a follow-up job that resumes the same turn in a new invocation and skips replies that
+  exist (at least one reply per invocation). This replaces "a chain of jobs, one per step" for discussions; meeting chunks are
+  still one job each.
+- **Immediate start** (DEV-47): every job created by an owner request (chat turn, extraction, KB from a document,
+  notification delivery, export, delete everything) starts at once with `after()`, not only chat turns. The tick waits at
+  most 10 s for each API-109 call to be accepted; the run continues in its own invocation (TD-030: observe on staging).
+- **Recurring work** (DEV-48, DEV-65): the tick creates recurring jobs before claiming: `maintenance.nightly` (03:00 owner
+  time), `maintenance.hourly`, `report.daily` once the report time has passed, and `scheduled_task.run` when a task's
+  `next_run_at` is reached (then `next_run_at` moves on). Each is idempotent by `dedupe_key`; jobs exist only when due, so
+  changing a time or zone needs no queued job to be moved.
+- **Lock token** (DEV-45): API-109 receives the lock token in an HMAC-signed JSON body `{lockToken}`.
+- The table is `ops.job` (DEV-06). Kinds and retry delays are listed in architecture.md §6.1.
+
+Approval: accepted by the owner with slices 3 and 5 (PRs #13 and #15), owner decision 2026-11-22 to collect deviations in one
+end-of-phase CR.
