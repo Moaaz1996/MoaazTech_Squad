@@ -4,6 +4,7 @@
 |---|---|---|---|
 | 0.2 | 2026-11-21 | solution-architect | Accepted options (owner, 2026-11-21) |
 | 0.3 | 2026-11-21 | solution-architect | CR-004: ERD aligned with the slice 0 migration; later-slice features listed (§2.4) |
+| 0.4 | 2026-11-27 | solution-architect | CR-005: ERD and tables aligned with every phase 05 migration (`20261121000000` … `20261130000000`); `ops` schema drawn (§2.4); constraints, indexes, retention and seed data as built |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **Cloudflare R2** ([ADR-006](adr/ADR-006-file-storage.md));
@@ -29,6 +30,10 @@ the database stores their keys and checksums. Secrets are in a separate schema w
 | Schemas | `public` (app tables, not exposed to the browser: the Data API is restricted to nothing for `anon`), `secure` (secrets, no grants to client roles), `ops` (jobs, idempotency, rate limits) |
 
 ## 2. Entity-relationship diagrams
+
+The diagrams match the schema after all phase 05 migrations (checked column by column against the migrated database for
+CR-005). The audit columns `created_at` / `updated_at` (§1) are on most tables and are not drawn. Columns marked "CR-005"
+were added during phase 05; the deviation numbers (DEV-xx) are in `docs/05-development/progress.md` §4.
 
 ### 2.1 Account, agents, chat, documents, Knowledge Base
 
@@ -60,6 +65,7 @@ erDiagram
   account ||--o{ proposal : has
   proposal }o--o| kb_item : "creates or conflicts with"
   daily_report ||--o{ proposal : proposes
+  daily_report |o--o| notification : "delivered as"
 
   account {
     uuid id PK
@@ -155,6 +161,7 @@ erDiagram
     uuid id PK
     uuid account_id FK
     text title "max 80"
+    tsvector title_tsv "generated, thread search"
     text status "active archived"
     bool pinned
     uuid_array last_addressees
@@ -172,8 +179,9 @@ erDiagram
     uuid_array addressees
     bool discuss
     int current_round "1 to 3"
-    text status
+    text status "queued running stopping stopped completed failed; one running per thread"
     bool stop_requested
+    uuid retry_message_id FK "API-043 retry"
   }
   message {
     uuid id PK
@@ -187,9 +195,10 @@ erDiagram
     text status
     text mode "single multi review consolidated"
     int round
-    text system_code
+    text system_code "why a reply failed or is incomplete (DEV-28)"
     int tokens_in
     int tokens_out
+    tsvector tsv "generated, message search"
     timestamptz created_at
   }
   message_citation {
@@ -223,6 +232,9 @@ erDiagram
     text status
     text rejection_reason
     text no_text_reason "scanned_unreadable or model_cannot_read_images"
+    text purpose "context knowledge (CR-005, not returned)"
+    int page_count "CR-005"
+    timestamptz processing_started_at "CR-005"
     timestamptz trashed_at
     timestamptz purge_at
   }
@@ -233,7 +245,7 @@ erDiagram
     int chunk_no
     text content
     tsvector tsv
-    vector embedding "optional, later migration (knowledge slice)"
+    vector embedding "optional, not created in v1 (semantic search off)"
   }
   kb_item {
     uuid id PK
@@ -247,7 +259,7 @@ erDiagram
     date valid_until
     text content_hash
     tsvector tsv
-    vector embedding "optional, later migration (knowledge slice)"
+    vector embedding "optional, not created in v1 (semantic search off)"
     timestamptz trashed_at
     timestamptz purge_at
   }
@@ -278,8 +290,12 @@ erDiagram
     text status "pending accepted rejected expired"
     timestamptz expires_at
     timestamptz decided_at
-    text decided_via
+    text decided_via "web telegram"
     uuid resulting_kb_item_id FK
+    uuid_array agent_ids "CR-005: agents for scope agents"
+    text title "CR-005"
+    date valid_until "CR-005"
+    text source_ref "CR-005"
   }
   daily_report {
     uuid id PK
@@ -291,7 +307,8 @@ erDiagram
     bool ai_used
     text content
     text language
-    text status
+    text status "generated sent partially_sent, read from the notification's deliveries"
+    uuid notification_id FK "CR-005"
   }
 ```
 
@@ -321,8 +338,8 @@ erDiagram
     smallint_array weekdays
     smallint month_day "1 to 28"
     text_array channels
-    text status "active paused deleted"
-    text paused_reason
+    text status "active paused (deleted is not used: delete is permanent, DEV-77)"
+    text paused_reason "owner agent_disabled"
     timestamptz next_run_at
   }
   task_run {
@@ -333,9 +350,11 @@ erDiagram
     timestamptz scheduled_for
     int attempt "1 to 4"
     text status
-    text error_code
+    text error_code "failure or skip reason (DEV-74)"
     int new_items
     uuid notification_id FK
+    timestamptz finished_at "CR-005"
+    text report "CR-005, max 40000"
   }
   reported_item {
     uuid scheduled_task_id PK
@@ -346,7 +365,7 @@ erDiagram
   reminder {
     uuid id PK
     uuid account_id FK
-    text text
+    text text "max 500"
     timestamptz due_at
     text time_zone
     int_array advance_notices "15 60 1440"
@@ -354,12 +373,15 @@ erDiagram
     text status "scheduled delivered done cancelled"
     timestamptz snoozed_until
     bool resent
-    text created_via
+    text created_via "web telegram chat"
+    uuid source_message_id FK "CR-005"
+    timestamptz last_fired_at "CR-005"
   }
   task {
     uuid id PK
     uuid account_id FK
-    text title
+    text title "max 300"
+    text assignee "CR-005: who owns it, 1 to 200 chars (DEV-88)"
     timestamptz due_at
     text priority "high medium low"
     text status "todo in_progress done"
@@ -390,6 +412,14 @@ erDiagram
     timestamptz audio_delete_after
     text transcript_key "R2"
     text summary
+    timestamptz started_at "CR-005"
+    timestamptz ended_at "CR-005"
+    timestamptz last_chunk_at "CR-005, idle finish after 15 min"
+    text upload_key "CR-005, uploaded file until split"
+    text upload_mime "CR-005"
+    bigint upload_size_bytes "CR-005, max 300 MB"
+    text finish_reason "CR-005: stopped limit_reached upload_complete interrupted"
+    text failure_code "CR-005, not returned (DEV-58)"
     timestamptz trashed_at
     timestamptz purge_at
   }
@@ -402,6 +432,9 @@ erDiagram
     int duration_seconds "max 300"
     text status
     text transcript_text
+    bigint size_bytes "CR-005"
+    text mime_type "CR-005, read from the bytes"
+    text error_code "CR-005"
   }
   mom {
     uuid meeting_id PK
@@ -428,6 +461,7 @@ erDiagram
   account ||--o{ export_job : requests
   account ||--o{ deletion_request : requests
   account ||--o{ job : schedules
+  channel_link |o--o| thread : "saves Telegram messages in"
 
   notification {
     uuid id PK
@@ -439,6 +473,7 @@ erDiagram
     text source_type
     uuid source_id
     timestamptz read_at
+    text dedupe_key UK "CR-005: per account, one alert per event (DEV-49)"
   }
   notification_delivery {
     uuid id PK
@@ -464,8 +499,9 @@ erDiagram
     text external_user_id UK "per channel when active"
     uuid chat_secret_id FK "encrypted chat id"
     text display_name
-    text status "active unlinked"
+    text status "active unlinked; one active per account"
     timestamptz linked_at
+    uuid thread_id FK "CR-005: web thread for Telegram messages"
   }
   link_code {
     uuid id PK
@@ -494,8 +530,9 @@ erDiagram
     text model_id
     int tokens_in
     int tokens_out
+    int audio_seconds "CR-005: speech-to-text (DEV-92)"
     bigint cost_micros_usd
-    date usage_month
+    date usage_month "owner's local month (DEV-93)"
   }
   budget_alert {
     uuid account_id PK
@@ -506,7 +543,7 @@ erDiagram
   activity_log {
     uuid id PK
     uuid account_id FK
-    text event
+    text event "includes agent_deleted (CR-005)"
     text ip_hash
     text user_agent
     jsonb metadata "no content"
@@ -519,6 +556,9 @@ erDiagram
     text storage_key
     timestamptz ready_at
     timestamptz expires_at "7 days"
+    bigint size_bytes "CR-005"
+    text error_code "CR-005"
+    timestamptz downloaded_at "CR-005: first link given"
   }
   deletion_request {
     uuid id PK
@@ -530,7 +570,7 @@ erDiagram
   job {
     uuid id PK "table ops.job"
     uuid account_id FK
-    text kind
+    text kind "e.g. chat.run_thread, report.daily (architecture.md)"
     jsonb payload "ids only"
     timestamptz run_at
     text status "queued running succeeded failed cancelled dead"
@@ -543,13 +583,136 @@ erDiagram
   }
 ```
 
-Also in `ops` (not drawn): `idempotency_key (account_id, key, request_hash, status, response_status, response, expires_at)`, `rate_limit_bucket
-(key, tokens, refilled_at)`, `login_attempt (id, email_hash, ip_hash, succeeded, created_at)`, `user_session (id,
-account_id, user_id, last_activity_at, revoked_at)`, `mfa_recovery_code (id, user_id, code_hash, used_at)`, `model_price (account_id,
-connection_id, model_id, input_micros_per_mtok, output_micros_per_mtok)`, `oauth_pkce_state (state_hash, account_id, verifier_ciphertext,
-expires_at)`. The Realtime channel authorisation policies come in a later migration (§2.4).
+### 2.4 Operations schema (`ops`) and secrets
 
-### 2.4 Matches the initial migration; what comes later
+Tables in `ops` have row level security on and no grants to browser roles; only the server uses them. `secure.secret` is in §2.1.
+
+```mermaid
+erDiagram
+  account ||--o{ user_session : "signed in as"
+  user_session ||--o{ reauth_grant : "re-authenticated by"
+  user_session ||--o{ oauth_pkce_state : "binds"
+  account ||--o{ auth_challenge : "second factor"
+  account ||--o{ idempotency_key : stores
+  account ||--o{ model_price : prices
+  ai_connection ||--o| model_list_cache : caches
+  account ||--o{ web_search_usage : counts
+  channel_link ||--o{ channel_inbound : queues
+  channel_link ||--o{ channel_action : "pending buttons"
+
+  user_session {
+    uuid id PK
+    uuid account_id FK
+    uuid user_id
+    text token_hash UK "SHA-256 of the opaque cookie token (DEV-10)"
+    text ip_hash
+    text user_agent
+    timestamptz last_activity_at "60-minute idle timeout"
+    timestamptz revoked_at
+  }
+  reauth_grant {
+    text token_hash PK
+    uuid session_id FK
+    timestamptz expires_at "5 minutes"
+  }
+  auth_challenge {
+    uuid id PK
+    text token_hash UK
+    uuid account_id FK
+    uuid user_id
+    bytea provider_session "encrypted, between password and TOTP"
+    text enroll_factor_id
+    timestamptz expires_at
+    timestamptz used_at
+  }
+  auth_lockout {
+    text email_hash PK
+    timestamptz locked_until "15 minutes (RULE-066)"
+  }
+  login_attempt {
+    uuid id PK
+    text email_hash
+    text ip_hash
+    bool succeeded
+  }
+  mfa_recovery_code {
+    uuid id PK
+    uuid user_id UK "with code_hash"
+    text code_hash "scrypt"
+    timestamptz used_at
+  }
+  oauth_pkce_state {
+    text state_hash PK
+    uuid account_id FK
+    uuid session_id FK "bound to the session"
+    bytea verifier_ciphertext
+    text purpose
+    text role
+    timestamptz expires_at "10 minutes"
+  }
+  idempotency_key {
+    uuid account_id PK
+    uuid key PK
+    text request_hash
+    text status "in_progress completed"
+    int response_status
+    jsonb response
+    timestamptz expires_at "24 hours"
+  }
+  rate_limit_bucket {
+    text key PK
+    float tokens
+    timestamptz refilled_at
+  }
+  model_price {
+    uuid id PK "CR-005 surrogate key"
+    uuid account_id FK
+    uuid connection_id FK "null = every connection (DEV-91)"
+    text model_id "unique with account and connection or any"
+    bigint input_micros_per_mtok
+    bigint output_micros_per_mtok
+    bigint micros_per_audio_minute "CR-005, speech models"
+  }
+  model_list_cache {
+    uuid connection_id PK
+    uuid account_id FK
+    jsonb models "1 hour (DEV-17)"
+    timestamptz fetched_at
+  }
+  web_search_usage {
+    uuid account_id PK
+    date usage_month PK "provider's UTC month"
+    text provider PK "tavily brave"
+    int lookups
+    int failures
+  }
+  channel_inbound {
+    uuid id PK
+    uuid account_id FK
+    uuid link_id FK
+    text kind "message callback"
+    text text "queued Telegram text (DEV-79)"
+    text callback_id
+    text callback_data
+    bigint telegram_message_id
+  }
+  channel_action {
+    uuid id PK
+    uuid account_id FK
+    uuid link_id FK
+    text kind "reminder tracking"
+    jsonb payload "pending confirmation, 1 hour, single use"
+    timestamptz expires_at
+    timestamptz used_at
+  }
+```
+
+`ops.job` is drawn in §2.3. The `auth_challenge`, `auth_lockout`, `reauth_grant`, session columns and PKCE session binding
+come from migration `20261122000000` (DEV-14); `model_list_cache` from `20261123000000` (DEV-17); `web_search_usage` from
+`20261125000000` (DEV-38); `channel_inbound` and `channel_action` from `20261129000000` (DEV-79); the `model_price` changes
+from `20261130000000` (DEV-91).
+
+### 2.5 Migrations and what each one added
 
 The diagrams above match the slice 0 migration `supabase/migrations/20261121000000_initial_schema.sql` (CR-004). In particular:
 - every business table, including child tables, carries `account_id`;
@@ -559,14 +722,25 @@ The diagrams above match the slice 0 migration `supabase/migrations/202611210000
 - `kb_item.source_thread_id` is `on delete set null` (EC-035);
 - message attachments use the `message_document` join table.
 
-These parts of the design are **added by later slice migrations**, each with its own tests. They are not missing from the design:
+Phase 05 added the rest in one migration per slice (CR-005). Each migration only adds; existing rows stay valid.
 
-| Feature | Design reference | Added in |
+| Migration | Slice | Adds |
 |---|---|---|
-| pgvector `embedding` columns and HNSW indexes (optional semantic KB search) | ADR-003 ("optional"), §4 | Knowledge slice (slice 4), only when the owner turns semantic search on |
-| `pg_cron` + `pg_net` 15-second scheduler tick | ADR-007 | Jobs/notifications slice (slice 5) |
-| Realtime channel authorisation policies (`realtime.messages`) | ADR-017 | Chat slice (slice 3) |
-| Security-definer functions for KB writes (only owner actions insert `kb_item`, RULE-016) | §3 | Knowledge slice (slice 4) |
+| `20261121000000_initial_schema.sql` | 0 | 50 tables in `public`, `ops`, `secure`; `account_id` and composite foreign keys everywhere; RLS on every table; the rule constraints and triggers of §3 |
+| `20261122000000_auth_sessions_and_connections.sql` | 1 | `ops.auth_challenge`, `ops.auth_lockout`, `ops.reauth_grant`; session token hash, IP hash and user agent on `ops.user_session`; session binding of `ops.oauth_pkce_state`; deferrable unique `(account_id, purpose, role)` on `ai_connection` (DEV-14) |
+| `20261123000000_agents_model_cache.sql` | 2 | `ops.model_list_cache` (DEV-17) |
+| `20261123010000_kb_trash_on_agent_delete.sql` | 2 | RULE-017 checked for live KB items only; an item with no agent left comes back `shared` when restored from the Trash (DEV-20) |
+| `20261123020000_agent_deleted_activity.sql` | 2 | Activity event `agent_deleted` (DEV-23) |
+| `20261124000000_chat_turns_and_realtime.sql` | 3 | `chat_turn.retry_message_id`; one running turn per thread (unique index); role `msq_realtime` without table grants, `app.realtime_topic_allowed(topic)` and a read-only Broadcast policy on `realtime.messages` (where the Realtime schema exists; DEV-26) |
+| `20261125000000_knowledge.sql` | 4 | `document.purpose`, `page_count`, `processing_started_at`; proposal `agent_ids`, `title`, `valid_until`, `source_ref` with RULE-017 and instruction-target checks; trigram index on `kb_item.body`; the RULE-016 owner-action trigger on `kb_item` (DEV-35); `ops.web_search_usage` (DEV-38). pgvector is **not** added: semantic search stays off (DEV-03, ADR-003 "optional") |
+| `20261126000000_jobs_and_notifications.sql` | 5 | `notification.dedupe_key` (unique per account, DEV-49); retention, bounce and lock-expiry indexes; `ops.jobs_tick()` and the `pg_cron` 15-second schedule calling API-108 through `pg_net` with secrets from Supabase Vault (only where `pg_cron` and `pg_net` exist) |
+| `20261127000000_coordinator_and_meetings.sql` | 6 | Reminder `source_message_id`, `last_fired_at`, text ≤ 500; task title ≤ 300; meeting `started_at`, `ended_at`, `last_chunk_at`, `upload_key`, `upload_mime`, `upload_size_bytes` (≤ 300 MB), `finish_reason`, `failure_code`; chunk `size_bytes`, `mime_type`, `error_code`; task and note list, purge and trigram indexes (DEV-64) |
+| `20261128000000_reports_and_scheduler.sql` | 7 | `task_run.finished_at`, `report` (≤ 40,000); `daily_report.notification_id`; run-history, report and active-task indexes (DEV-71) |
+| `20261129000000_telegram.sql` | 8 | `channel_link.thread_id` (set null when the thread is purged); one active Telegram link per account; `ops.channel_inbound`, `ops.channel_action` (DEV-79) |
+| `20261130000000_privacy_and_usage.sql` | 9 | `task.assignee` (DEV-88); `ai_usage.audio_seconds` and a time index (DEV-92); `ops.model_price` surrogate key, nullable `connection_id`, `micros_per_audio_minute`, account foreign key (DEV-91); `export_job.size_bytes`, `error_code`, `downloaded_at` (DEV-94) |
+
+Database tests run every migration on PGlite with a small Supabase shim; a CI job also applies them to the Supabase CLI
+stack to test `pg_cron`, `pg_net`, Vault, Realtime and Auth (project-structure.md §5).
 
 ## 3. Constraints that enforce business rules
 
@@ -579,10 +753,10 @@ These parts of the design are **added by later slice migrations**, each with its
 | RULE-004 ≤ 3 rounds | `check (round between 1 and 3)`; `chat_turn.current_round between 1 and 3` |
 | RULE-008 / RULE-064 Trash 30 days | `purge_at = trashed_at + interval '30 days'` set by trigger; nightly purge job; `kb_item.source_thread_id` is `on delete set null` so accepted KB items survive thread deletion (EC-035) |
 | RULE-011 file limits, dedupe | `check (size_bytes between 1 and 26214400)`; `check (mime_type in (...))`; `unique (account_id, sha256)` |
-| RULE-017 KB scope | `check (scope in ('shared','agents'))`; trigger: `scope = 'agents'` requires ≥ 1 `kb_item_agent` row at commit (deferred); retrieval SQL filters `scope = 'shared' or exists (kb_item_agent where agent_id = $agent)` |
+| RULE-017 KB scope | `check (scope in ('shared','agents'))`; trigger: a **live** item with `scope = 'agents'` requires ≥ 1 `kb_item_agent` row at commit (deferred); a trashed item may keep `agents` with no agent left (agent deleted, DEV-20) and a trigger sets it `shared` when it leaves the Trash; retrieval SQL filters `scope = 'shared' or exists (kb_item_agent where agent_id = $agent)`; proposals with scope `agents` need ≥ 1 `agent_ids` |
 | RULE-019 stale | `stale` is computed at query time (`valid_until < local_today`), never stored, so it is always correct |
 | RULE-020 nothing stored until owner chooses | Duplicate/conflict checks run before insert; flagged items go to `proposal` (`flag in ('duplicate','conflict')`), not `kb_item` |
-| RULE-016 agents never write KB | Only the `kb` module's owner-action functions insert into `kb_item`; agent tool calls can only create `proposal` rows; the job role has no INSERT on `kb_item` outside these functions (security-definer functions, added in the knowledge slice migration, §2.4) |
+| RULE-016 agents never write KB | A `before insert` trigger on `kb_item` refuses any insert unless the transaction set `msq.kb_owner_action = on` (transaction-local), which only the `kb` module's owner-action path does (CR-005, DEV-35: one code path instead of security-definer functions; same guarantee whatever the caller). Agents have no tool that writes: chat knowledge reaches the KB through corrections, uploads and the daily report as `proposal` rows (DEV-37) |
 | RULE-024 proposals expire after 7 days | `expires_at = created_at + 7 days`; hourly job sets `status = 'expired'` where pending and past |
 | RULE-025 first decision wins | Decision = `update proposal set status=… where id=$1 and status='pending' returning *`; 0 rows → `PROPOSAL_ALREADY_DECIDED` |
 | RULE-021 one scheduled report per local day | `unique (account_id, report_date) where kind = 'scheduled'` |
@@ -605,10 +779,16 @@ These parts of the design are **added by later slice migrations**, each with its
 | RULE-050 secrets | `secure.secret` holds only ciphertext; no SELECT grant for `authenticated`/`anon`; `ai_connection.key_last4 char(4)` |
 | RULE-051 test before save | `ai_connection` insert only through the `ai` module after a passing test (`tested_at not null` check) |
 | RULE-054 alerts once per threshold | `budget_alert primary key (account_id, usage_month, threshold)` |
-| RULE-062 delete everything | `account.status = 'deleting'` blocks all writes (RLS check) and all job claims; `job` rows cancelled in the same transaction |
-| RULE-063 export expiry | `export_job.expires_at = ready_at + 7 days`; R2 lifecycle on `exports/` |
+| RULE-062 delete everything | One transaction sets `account.status = 'deleting'` (no job of the account is claimed while deleting) and deletes every row of the account in a fixed order (content, secrets, channel links, jobs, notifications, history), signs out the other sessions, re-creates a new owner's defaults and writes `deletion_request` and one `delete_everything` activity entry; the `privacy.delete_everything` job deletes the stored objects and sets the account `active` again (CR-005, DEV-89) |
+| RULE-063 export expiry | `export_job.expires_at = ready_at + 7 days` (trigger); one export queued or building per account (partial unique index); the nightly job deletes expired export files |
 | RULE-065/066 sessions and lockout | `user_session.last_activity_at` (idle check), `login_attempt` index on `(email_hash, created_at)` for the 15-minute window |
 | RULE-018 retention | Nightly job: notify 7 days before purge (`thread.last_message_at + retention_days - 7`), purge non-pinned threads after `retention_days` |
+| RULE-004 / EC-007 one turn at a time per thread (CR-005) | Partial unique index `chat_turn (thread_id) where status in ('running','stopping')` |
+| RULE-042 one active Telegram link (CR-005) | Partial unique indexes `channel_link (account_id, channel)` and `(channel, external_user_id)` where `status = 'active'` |
+| Alerts once (CR-005, DEV-49) | Partial unique index `notification (account_id, dedupe_key)` |
+| Task owner (CR-005, DEV-88) | `task.assignee` null or 1–200 characters |
+| Price table (CR-005, DEV-91) | Unique `ops.model_price (account_id, coalesce(connection_id, nil uuid), model_id)`; prices ≥ 0 |
+| Speech usage (CR-005, DEV-92) | `ai_usage.audio_seconds >= 0`; `usage_month` is the first day of a month |
 
 ## 4. Indexes
 
@@ -629,7 +809,13 @@ These parts of the design are **added by later slice migrations**, each with its
 | `channel_link` | `unique (channel, external_user_id) where status = 'active'` | Inbound lookup (v2: one bot, many accounts) |
 | `ai_usage` | `(account_id, usage_month, agent_id)` | Dashboard, budget |
 | `activity_log` | `(account_id, created_at desc)` | Log view |
-| `agent_alias` | `unique (account_id, alias_norm)`; GIN `alias_norm gin_trgm_ops` | Mention matching, suggestions (RULE-005) |
+| `agent_alias` | `unique (account_id, alias_norm)` | Mention matching. Suggestions (RULE-005) are ranked in the app over the database-normalised names (edit distance plus a prefix bonus; ≤ 20 agents × ≤ 12 names), not by a trigram index (CR-005, DEV-31) |
+| `kb_item` (CR-005) | GIN `body gin_trgm_ops` | Duplicate check, substring search |
+| `task`, `note` (CR-005) | List, purge and trigram indexes | Lists, search, Trash purge |
+| `chat_turn` (CR-005) | Unique `(thread_id) where status in ('running','stopping')` | One running turn per thread |
+| `notification` (CR-005) | Unique `(account_id, dedupe_key) where dedupe_key is not null` | One alert per event |
+| `ai_usage` (CR-005) | Index by time | Usage per day |
+| `export_job` (CR-005) | Unique `(account_id) where status in ('queued','building')`; list index | One export at a time |
 
 ## 5. Data retention and deletion
 
@@ -646,17 +832,19 @@ These parts of the design are **added by later slice migrations**, each with its
 | Notifications + deliveries | 90 days | Nightly job | RULE-072 (CR-003) |
 | Activity log | 365 days | Nightly job | FR-067, RULE-072 (CR-003) |
 | `ai_usage` | 24 months (counts only) | Nightly job | FR-052 |
+| Telegram queue and confirmations (`ops.channel_inbound`, `ops.channel_action`), old link codes and update ids | Until processed / 1 hour / short-lived | Nightly job (CR-005, DEV-79) | RULE-042 |
+| Model-list cache, challenges, OAuth states, re-auth grants, idle sessions | Until expired | Nightly job (CR-005) | — |
 | Jobs, idempotency keys, rate buckets, login attempts | 30 days / 24 h / 1 h / 30 days | Nightly job | — |
-| Exports | 7 days | R2 lifecycle + job | RULE-063 |
+| Exports | 7 days | Nightly job deletes expired export files | RULE-063 |
 | Backups | 30 days rolling | R2 lifecycle | RULE-062, NFR-014 |
-| Everything on "Delete everything" | Removed from active use immediately; rows and objects deleted by a job within minutes; backups age out within 30 days | `delete_everything` job | RULE-062 |
+| Everything on "Delete everything" | Rows deleted at once in the request's transaction; stored objects deleted by the `privacy.delete_everything` job within minutes; backups age out within 30 days (CR-005, DEV-89) | Request + job | RULE-062 |
 
 ## 6. PII and sensitivity classification
 
 | Class | Meaning | Examples (tables/fields) | Controls |
 |---|---|---|---|
 | **S — Secret** | Credentials that grant access | `secure.secret` (AI keys, OpenRouter key), Telegram chat id ciphertext, PKCE verifiers, TOTP factors (in Supabase Auth), recovery code hashes | Envelope encryption (AES-256-GCM, KEK outside DB); never logged/exported; `keyLast4` only |
-| **C — Confidential content** | The owner's own content, possibly employer/client confidential and third-party personal data (PDPL) | `message.content`, `thread.title/running_summary`, documents and text, `kb_item`, `proposal.text`, transcripts, audio, `mom`, `note`, `task.title`, `reminder.text`, `daily_report.content`, `scheduled_task.topic` | Encrypted at rest (provider), RLS, never in logs/analytics (NFR-008), sent only to the owner's chosen AI provider with the transfer notice (RULE-012), minimised context (RULE-070), exported on request, deleted per §5 |
+| **C — Confidential content** | The owner's own content, possibly employer/client confidential and third-party personal data (PDPL) | `message.content`, `thread.title/running_summary`, documents and text, `kb_item`, `proposal.text`, transcripts, audio, `mom`, `note`, `task.title`, `task.assignee` (names of people), `reminder.text`, `daily_report.content`, `scheduled_task.topic`, `task_run.report`, queued Telegram text (`ops.channel_inbound`), export ZIP files | Encrypted at rest (provider), RLS, never in logs/analytics (NFR-008), sent only to the owner's chosen AI provider with the transfer notice (RULE-012), minimised context (RULE-070), exported on request, deleted per §5 |
 | **P — Personal (owner identity)** | Identifies the owner | `app_user.email`, Telegram `display_name`, `external_user_id`, IP **hashes** (salted SHA-256), user agent (truncated) | Minimal storage; IPs never stored raw; email used only for notifications |
 | **O — Operational** | Counts and states without content | `ai_usage`, `job` (payload holds IDs only), `notification_delivery`, `task_run.error_code`, `activity_log.event` | May appear in logs/Sentry as IDs and codes |
 
@@ -674,9 +862,14 @@ Meeting participants' voices and names appear in **C** data; consent is recorded
 ## 8. Seed data
 
 - One `account`, one `app_user` (owner, created by a CLI seed script; no sign-up), default `owner_settings` (Asia/Riyadh,
-  21:00 report, 365-day retention, Telegram expert access **off** until the owner switches it on after reading the terms (RULE-043; owner decided experts are ON in v1)), default notification preferences (in-app on for all types).
-- The 8 built-in agents (FR-001) with English/Arabic names, aliases, role texts, version-1 instructions, protected safety
-  baseline keys, and disclaimers for Legal, Finance and HR (RULE-058).
+  21:00 report, 365-day retention, Telegram expert access **off** until the owner switches it on after reading the terms (RULE-043; owner decided experts are ON in v1)), default notification preferences (in-app on for all types). Minimum owner password: 8 characters (owner decision OQ-2, 2026-11-22).
+- The 8 built-in agents (FR-001) with English/Arabic names, aliases, role texts, version-1 instructions and disclaimers for
+  Legal, Finance and HR (RULE-058). CR-005 (DEV-19): no safety-baseline keys are stored; the protected baseline is computed in
+  code from the `disclaimer` column and the built-in Finance slug, and every agent gets the untrusted-content and mention rules,
+  so nothing the owner or an API can edit removes it (RULE-047).
+- CR-005 (DEV-21): these rows are created with the owner by `npm run owner:create` (and, idempotently by slug, on the first agent
+  listing of an account created earlier), not by `seed.sql`, which holds no owner data or secret. "Delete everything" re-creates
+  the same defaults (DEV-89).
 
 ## 9. Open questions
 
