@@ -56,11 +56,33 @@ describe('US-055 export all my data (API-102, API-103)', () => {
     cookie = await signInOwner(app);
   });
 
-  const post = (key: string | null = randomUUID()) =>
-    call(
+  // API-102 needs a re-authentication (CR-007 D-2, TD-058); one token is reused while it is valid.
+  let reauthToken: { token: string; cookie: string; at: number } | null = null;
+  async function freshReauth(): Promise<string> {
+    if (
+      !reauthToken ||
+      reauthToken.cookie !== cookie ||
+      app.clock.now().getTime() - reauthToken.at > 4 * 60_000
+    ) {
+      reauthToken = { token: await reauth(app, cookie), cookie, at: app.clock.now().getTime() };
+    }
+    return reauthToken.token;
+  }
+
+  const post = async (key: string | null = randomUUID(), token?: string | null) => {
+    const reauthHeader: Record<string, string> =
+      token === null ? {} : { 'x-reauth-token': token ?? (await freshReauth()) };
+    return call(
       requestExport,
-      apiRequest('POST', '/privacy/exports', { cookie, headers: key ? { 'idempotency-key': key } : {} }),
+      apiRequest('POST', '/privacy/exports', {
+        cookie,
+        headers: { ...(key ? { 'idempotency-key': key } : {}), ...reauthHeader },
+      }),
     );
+  };
+
+  /** Seconds a download link is valid for, read from the (fake) presigned URL. */
+  const linkSeconds = (url: string | null) => Number(new URL(url!).searchParams.get('X-Amz-Expires'));
   const get = (id: string) =>
     call(getExport, apiRequest('GET', `/privacy/exports/${id}`, { cookie }), { exportId: id });
 
@@ -137,6 +159,64 @@ describe('US-055 export all my data (API-102, API-103)', () => {
     expect(
       [...app.store.objects.keys()].some((k) => k.startsWith('exports/') && k.endsWith(`${body.id}.zip`)),
     ).toBe(false);
+  });
+
+  it('US-055 TC-203 RULE-063 TD-058 an export needs a recent re-authentication; a refusal does not count', async () => {
+    const exportsCount = async () =>
+      (await app.db.query(`select 1 from public.export_job where account_id = $1`, [app.owner.accountId]))
+        .length;
+    const requestedEvents = async () =>
+      (
+        await app.db.query(
+          `select 1 from public.activity_log where account_id = $1 and event = 'export_requested'`,
+          [app.owner.accountId],
+        )
+      ).length;
+    const eventsBefore = await requestedEvents();
+    // Refused without a token, with a wrong one, and with one from another session: no export, no limit used.
+    for (let i = 0; i < 4; i += 1) {
+      const refused = await post(randomUUID(), null);
+      expect(refused.status).toBe(403);
+      expect(((await refused.json()) as { code: string }).code).toBe('REAUTH_REQUIRED');
+    }
+    expect((await post(randomUUID(), 'not-a-real-token')).status).toBe(403);
+    const oldToken = await reauth(app, cookie);
+    cookie = await signInOwner(app);
+    expect((await post(randomUUID(), oldToken)).status).toBe(403);
+    // Expired after 5 minutes.
+    const token = await reauth(app, cookie);
+    app.clock.minutes(5);
+    expect((await post(randomUUID(), token)).status).toBe(403);
+    expect(await exportsCount()).toBe(0);
+    expect(await requestedEvents()).toBe(eventsBefore);
+
+    // The 3 exports of the day are all still available after the refusals.
+    for (let i = 0; i < 3; i += 1) {
+      expect((await post()).status).toBe(202);
+      await app.settle();
+    }
+    expect((await post()).status).toBe(429);
+  });
+
+  it('US-055 TC-204 RULE-063 TD-060 each download link is valid 15 minutes; a new one while the export exists', async () => {
+    const { body } = await readyExport();
+    expect(body.status).toBe('ready');
+    expect(linkSeconds(body.downloadUrl)).toBe(15 * 60);
+    // An hour later the old link has expired; asking again gives a new 15-minute link.
+    app.clock.minutes(60);
+    cookie = await signInOwner(app);
+    const again = await json<ExportBody>(await get(body.id));
+    expect(again.downloadUrl).not.toBe(body.downloadUrl);
+    expect(linkSeconds(again.downloadUrl)).toBe(15 * 60);
+    // Never beyond the export's own expiry (7 days after it was ready).
+    app.clock.advance(7 * DAY - 60 * 60_000 - 10 * 60_000); // 10 minutes before expiresAt
+    cookie = await signInOwner(app);
+    const last = await json<ExportBody>(await get(body.id));
+    expect(last.expiresAt).toBe(body.expiresAt);
+    expect(linkSeconds(last.downloadUrl)).toBe(10 * 60);
+    app.clock.minutes(10);
+    cookie = await signInOwner(app);
+    expect((await get(body.id)).status).toBe(410);
   });
 
   it('US-055 every data type is exported: each account table is in a section or excluded with a reason', async () => {

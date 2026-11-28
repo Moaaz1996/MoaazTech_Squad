@@ -4,7 +4,8 @@ import { jsonResponse, withApi } from '@/lib/http';
 import { parseWith } from '@/lib/validation';
 import { exportIdSchema } from '@/modules/privacy';
 
-// API-103 (US-055; FR-064; RULE-063): export status and a fresh download link until 7 days after it was ready.
+// API-103 (US-055; FR-064; RULE-063): export status and a fresh download link (valid 15 minutes, CR-007 D-3)
+// on every call until 7 days after the export was ready.
 export const dynamic = 'force-dynamic';
 
 type Ctx = { params: Promise<{ exportId: string }> };

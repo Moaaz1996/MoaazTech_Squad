@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
 import en from '../../messages/en.json' with { type: 'json' };
-import { upstreamOrigin } from './support/config';
+import { E2E, upstreamOrigin } from './support/config';
 import { currentCode, expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
 
 /**
@@ -58,7 +58,13 @@ test('US-041 TC-130 link Telegram from Settings with a one-time code; both sides
   const section = page.getByTestId('telegram-settings');
   await expect(section.getByRole('heading', { name: en.telegram.title, exact: true })).toBeVisible();
   await expect(page.locator('input[name="reminder:telegram"]')).toBeDisabled();
+  // CR-007 D-2 (TD-058, TC-201): the linking code needs the password and authenticator code first.
   await page.getByTestId('telegram-link-button').click();
+  const reauth = page.getByTestId('telegram-link-reauth');
+  await expect(reauth).toContainText(en.telegram.linkReauthHelp);
+  await reauth.getByLabel(en.telegram.password).fill(E2E.ownerPassword);
+  await reauth.getByLabel(en.telegram.code).fill(await currentCode(page));
+  await reauth.getByRole('button', { name: en.telegram.continue }).click();
   const code = (await page.getByTestId('telegram-code-value').textContent())!.trim();
   expect(code).toMatch(/^[A-Z0-9]{8}$/);
   await expect(section.getByRole('link', { name: en.telegram.openBot })).toHaveAttribute(
@@ -69,6 +75,9 @@ test('US-041 TC-130 link Telegram from Settings with a one-time code; both sides
   await tell(`/start ${code}`, 'Linked to MoaazTech Squad');
   await expect(page.getByTestId('telegram-link')).toContainText('@e2e_owner', { timeout: 15_000 });
   await expect(page.locator('input[name="reminder:telegram"]')).toBeEnabled();
+  // TC-202: the "Telegram linked" security alert is in the notification centre.
+  await page.goto('/en/notifications');
+  await expect(page.getByText(en.notificationTemplates.telegramLinked.title).first()).toBeVisible();
 });
 
 test('US-032 TC-103 a note sent on Telegram is in Notes', async () => {

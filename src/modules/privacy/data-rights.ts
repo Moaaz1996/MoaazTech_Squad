@@ -15,8 +15,9 @@ import { buildExport } from './export';
  * Data rights (US-055, US-056; FR-064, FR-065; RULE-062, RULE-063, EC-036; API-102..104).
  *
  * Export: one export at a time (EXPORT_IN_PROGRESS), built by the `privacy.export` job right away (well inside
- * the 24 hours of RULE-063), stored in R2 and downloadable through a presigned link until 7 days after it was
- * ready; then it is deleted and answers 410.
+ * the 24 hours of RULE-063), stored in R2 and kept until 7 days after it was ready; then it is deleted and
+ * answers 410. Each download link is a presigned GET valid 15 minutes (CR-007 D-3, TD-060); asking again while the
+ * export exists gives a new one. Requesting an export needs a re-authentication (CR-007 D-2, checked in the route).
  *
  * Delete everything: after re-authentication (API-007) and the exact phrase, one transaction marks the account
  * `deleting`, removes every row of the account (content, keys, channel links, queued jobs and notifications,
@@ -65,7 +66,8 @@ export const DELETE_PHRASES = ['DELETE EVERYTHING', 'احذف كل شيء'] as c
 export const deleteEverythingSchema = z.strictObject({ confirmationPhrase: z.string().max(200) });
 export const exportIdSchema = z.uuid();
 
-const MAX_LINK_SECONDS = 7 * 24 * 3600; // S3 presigned URLs: at most 7 days
+/** RULE-063 (CR-007 D-3, TD-060, SEC-011): a download link is valid 15 minutes, never beyond the export's expiry. */
+export const EXPORT_LINK_SECONDS = 15 * 60;
 
 interface ExportRow {
   id: string;
@@ -175,7 +177,7 @@ export class DataRightsService {
     }
     if (row.status !== 'ready' || !row.storage_key || !store || !row.expires_at) return exportToApi(row);
     const seconds = Math.min(
-      MAX_LINK_SECONDS,
+      EXPORT_LINK_SECONDS,
       Math.floor((new Date(row.expires_at).getTime() - now.getTime()) / 1000),
     );
     const url = await store.presignGet(row.storage_key, {
