@@ -10,6 +10,8 @@ info:
     Conventions: JSON UTF-8, camelCase; errors are RFC 9457 `application/problem+json` with a stable `code`; cursor pagination (`cursor`, `limit` ≤ 100); `Idempotency-Key` on creating POSTs; timestamps ISO-8601 UTC with the owner's IANA time zone stored separately; money as integer USD micro-units. State-changing cookie-authenticated requests must send `X-Requested-With: msq` and a same-origin `Origin`. See `api-documentation.md`.
 
     Changes after phase 04 approval require a change request. CR-005 (end of phase 05) aligned this contract with the system as built: changes are marked "CR-005" with the deviation number (DEV-xx) from `docs/05-development/progress.md` §4.
+
+    CR-007 (2026-11-28, owner decisions D-1..D-3 of the phase 07 security review) changes are marked "CR-007": the session cookie is `__Host-msq_session` and a session lasts at most 12 hours (cookieAuth), API-098 and API-102 need a re-authentication token, and API-103 download links are valid 15 minutes. These are planned behaviour: the code follows in phase 08 (TD-057, TD-058, TD-060) and phase 09 (TD-059).
 servers:
 - {url: 'https://msq-staging.vercel.app/api/v1', description: 'Staging (placeholder host, set in phase 09)'}
 - {url: 'https://msq.vercel.app/api/v1', description: 'Production (placeholder host, set in phase 09)'}
@@ -318,7 +320,7 @@ paths:
       x-rules: [RULE-062]
       x-rate-limit: 5/min per session
       x-idempotent: false
-      description: Needed by delete-everything (API-104), adding/removing AI keys (API-015, API-019) and unlinking channels (API-099). Failures count towards RULE-066.
+      description: Needed by delete-everything (API-104), adding/removing AI keys (API-015, API-019), OpenRouter connect (API-016) and unlinking channels (API-099); CR-007 (owner decision D-2, 2026-11-28) adds creating a Telegram linking code (API-098) and requesting an export (API-102), planned in TD-058 (phase 08). Failures count towards RULE-066.
       requestBody:
         required: true
         content:
@@ -5254,7 +5256,13 @@ paths:
       x-rules: [RULE-042]
       x-rate-limit: 5 per 10 min per session
       x-idempotent: false
-      description: A new code invalidates earlier unused codes. Stored as a hash.
+      description: >-
+        A new code invalidates earlier unused codes. Stored as a hash. CR-007 (owner decision D-2, 2026-11-28; SEC-006): requires a re-authentication
+        token from API-007 (valid 5 minutes); without a valid token → `403 REAUTH_REQUIRED` and no code is created. When the code is then used
+        (`/start <code>`, API-100), the owner gets a "Telegram linked" system alert in-app and by e-mail, whatever the notification choices (RULE-042).
+        Planned in TD-058 (phase 08); until then the code is created with the session alone.
+      parameters:
+      - {$ref: '#/components/parameters/ReauthToken'}
       responses:
         '201':
           description: Code and deep link
@@ -5267,7 +5275,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, REAUTH_REQUIRED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -5342,8 +5350,9 @@ paths:
       x-idempotent: false
       description: >-
         Verifies `X-Telegram-Bot-Api-Secret-Token` (constant-time). De-duplicates by `update_id`; group chats and bots are ignored; always `200` after
-        verification. Unlinked chats: one generic bilingual reply per 24 h, no AI call, nothing stored (RULE-042, EC-009). `/start <code>` links the chat.
-        CR-005 (DEV-80): messages from a linked chat are queued (`ops.channel_inbound`) and processed by a `telegram.inbound` job; `/start <code>` and
+        verification. Unlinked chats: one generic bilingual reply per 24 h, no AI call, nothing stored (RULE-042, EC-009). `/start <code>` links the chat;
+        CR-007 (owner decision D-2, 2026-11-28): a successful link also raises one "Telegram linked" system alert, in-app and by e-mail whatever the
+        notification choices (planned in TD-058, phase 08). CR-005 (DEV-80): messages from a linked chat are queued (`ops.channel_inbound`) and processed by a `telegram.inbound` job; `/start <code>` and
         unlinked senders are handled in the webhook invocation after the response, because jobs belong to an account. CR-005 (DEV-81, DEV-82, DEV-85; owner
         decision OQ-13, 2026-11-27): more than 4 agents or `@team` → the bot asks the owner to send it in the web app (discuss mode is web only); a reminder
         with a clear time is saved at once and confirmed with its interpretation, an ambiguous one is offered as buttons and nothing is saved until one is
@@ -5418,9 +5427,12 @@ paths:
         reminders, meetings, reports, tracking, notifications, usage, activity log, privacy), `files/` with original documents, extracted text, meeting
         transcripts and kept audio, and `manifest.json` (counts and what is not included). Excludes API keys and channel credentials: secret tables are left
         out and secret / chat-id columns removed (RULE-050, RULE-063). CR-005 (DEV-94): 3 per day per account, counting every accepted request including one
-        answered `409 EXPORT_IN_PROGRESS`; the owner gets a system alert when the export is ready or failed.
+        answered `409 EXPORT_IN_PROGRESS`; the owner gets a system alert when the export is ready or failed. CR-007 (owner decision D-2, 2026-11-28;
+        SEC-006): requires a re-authentication token from API-007 (valid 5 minutes); without a valid token → `403 REAUTH_REQUIRED`, no export is
+        started and nothing counts towards the daily limit. Planned in TD-058 (phase 08).
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
+      - {$ref: '#/components/parameters/ReauthToken'}
       responses:
         '202':
           description: Export job started
@@ -5433,7 +5445,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, REAUTH_REQUIRED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -5458,7 +5470,7 @@ paths:
     get:
       tags: [privacy]
       operationId: getExport
-      summary: Export status and a fresh download link (valid until 7 days after creation)
+      summary: Export status and a fresh download link (valid 15 minutes, while the export is available)
       x-id: API-103
       x-stories: [US-055]
       x-requirements: [FR-064]
@@ -5466,9 +5478,10 @@ paths:
       x-rate-limit: 120/min per session
       x-idempotent: false
       description: >-
-        CR-005 (DEV-94): `downloadUrl` is a fresh presigned storage GET valid until the export's `expiresAt` (7 days after it was ready); the file goes from
-        storage to the browser, not through the API. After `expiresAt` → `410 GONE`. `export_downloaded` is logged once per export, when its first link is
-        given.
+        CR-005 (DEV-94): `downloadUrl` is a fresh presigned storage GET; the file goes from storage to the browser, not through the API. After `expiresAt`
+        (7 days after the export was ready) → `410 GONE`. `export_downloaded` is logged once per export, when its first link is given. CR-007 (owner
+        decision D-3, 2026-11-28; SEC-011): each `downloadUrl` is valid **15 minutes** (or until `expiresAt`, if that is sooner); every call while the
+        export is ready gives a new link. Planned in TD-060 (phase 08); until then a link is valid until `expiresAt`.
       parameters:
       - name: exportId
         in: path
@@ -5821,9 +5834,12 @@ paths:
               schema: {$ref: '#/components/schemas/Problem'}
 components:
   securitySchemes:
-    cookieAuth: {type: apiKey, in: cookie, name: msq_session, description: 'HttpOnly, Secure, SameSite=Lax session cookie set by API-003/API-005 after Supabase Auth has
-        checked the password and the TOTP code (AAL2). The cookie holds an opaque random token for a server-side session (`ops.user_session`, only its SHA-256 hash is
-        stored); the provider session is signed out right after sign-in (CR-005, DEV-10). Idle timeout 60 min (RULE-065); revoking the row ends the session at once.'}
+    cookieAuth: {type: apiKey, in: cookie, name: __Host-msq_session, description: 'HttpOnly, Secure, SameSite=Lax session cookie with Path=/ and no Domain (the `__Host-`
+        prefix, so no sub-domain can set it), set by API-003/API-005 after Supabase Auth has checked the password and the TOTP code (AAL2). The cookie holds an opaque
+        random token for a server-side session (`ops.user_session`, only its SHA-256 hash is stored); the provider session is signed out right after sign-in (CR-005,
+        DEV-10). Idle timeout 60 min, and at most 12 hours after sign-in whatever the activity, then `401 UNAUTHENTICATED` and the owner signs in again with
+        password and TOTP (RULE-065); revoking the row ends the session at once. CR-007 (owner decisions D-1 and D-3, 2026-11-28): the name was `msq_session`
+        and there was no maximum lifetime; the 12-hour limit is planned in TD-057 (phase 08) and the rename in TD-059 (phase 09).'}
     telegramSecret: {type: apiKey, in: header, name: X-Telegram-Bot-Api-Secret-Token, description: Secret set with setWebhook; compared in constant time.}
     svixSignature: {type: apiKey, in: header, name: svix-signature, description: Email provider webhook signature (with svix-id and svix-timestamp headers).}
     internalHmac: {type: apiKey, in: header, name: X-MSQ-Signature, description: 'HMAC-SHA256(JOB_HMAC_SECRET, timestamp + ''.'' + body) with X-MSQ-Timestamp; skew
@@ -5955,6 +5971,7 @@ components:
           items: {type: string}
     Session:
       type: object
+      description: 'The session also ends 12 hours after sign-in whatever the activity (RULE-065, CR-007).'
       required: [user, idleTimeoutSeconds]
       properties:
         user: {$ref: '#/components/schemas/Me'}
