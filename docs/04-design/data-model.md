@@ -5,6 +5,7 @@
 | 0.2 | 2026-11-21 | solution-architect | Accepted options (owner, 2026-11-21) |
 | 0.3 | 2026-11-21 | solution-architect | CR-004: ERD aligned with the slice 0 migration; later-slice features listed (§2.4) |
 | 0.4 | 2026-11-27 | solution-architect | CR-005: ERD and tables aligned with every phase 05 migration (`20261121000000` … `20261130000000`); `ops` schema drawn (§2.4); constraints, indexes, retention and seed data as built |
+| 0.5 | 2026-11-28 | solution-architect | CR-007: phase 07 database protections (restrictive `aal2` policies, no new rows while an account is `deleting`, the deletion job's wait for running jobs) and the owner's session and export decisions (D-1..D-4) |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **Cloudflare R2** ([ADR-006](adr/ADR-006-file-storage.md));
@@ -20,14 +21,14 @@ the database stores their keys and checksums. Secrets are in a separate schema w
 | Topic | Convention |
 |---|---|
 | Keys | `id uuid primary key default gen_random_uuid()` (UUID v4; v7 when available). Natural keys only as unique constraints |
-| Tenancy | `account_id uuid not null references account(id) on delete cascade` on every business table; RLS policy `account_id = app.current_account()` for the `authenticated` role; server jobs use the service role and pass `account_id` explicitly |
+| Tenancy | `account_id uuid not null references account(id) on delete cascade` on every business table; RLS policy `account_id = app.current_account()` for the `authenticated` role, plus a **restrictive** policy `<table>_require_aal2` on every `public` table with RLS so `authenticated` access also needs a password + TOTP token (`aal2`) (phase 07, SEC-001; CR-007); server jobs use the service role and pass `account_id` explicitly |
 | Time | `timestamptz` (UTC) for instants; local schedules as `time` + `text` IANA zone; `date` for local calendar dates |
 | Soft delete / Trash | `trashed_at timestamptz null`, `purge_at timestamptz null` (RULE-064, 30 days); queries exclude trashed rows by default (partial indexes `where trashed_at is null`) |
 | Enums | Postgres `text` + `check (col in (...))` (easier to extend than enum types) |
 | Money | `bigint` USD micro-units (`*_micros_usd`) |
 | Text search | `tsvector` generated columns: `simple` (all text) + `arabic` and `english` configs; GIN indexes; `pg_trgm` GIN for fuzzy names |
 | Audit | `created_at default now()`, `updated_at` maintained by trigger |
-| Schemas | `public` (app tables, not exposed to the browser: the Data API is restricted to nothing for `anon`), `secure` (secrets, no grants to client roles), `ops` (jobs, idempotency, rate limits) |
+| Schemas | `public` (app tables, not exposed to the browser: the Data API is restricted to nothing for `anon`; in staging and production the Data API is switched off or exposes no schema, phase 09 checklist C-1 in `docs/07-security/security-review.md` §7), `secure` (secrets, no grants to client roles), `ops` (jobs, idempotency, rate limits) |
 
 ## 2. Entity-relationship diagrams
 
@@ -608,6 +609,7 @@ erDiagram
     text ip_hash
     text user_agent
     timestamptz last_activity_at "60-minute idle timeout"
+    timestamptz created_at "sign-in time, 12-hour maximum session (CR-007)"
     timestamptz revoked_at
   }
   reauth_grant {
@@ -738,6 +740,7 @@ Phase 05 added the rest in one migration per slice (CR-005). Each migration only
 | `20261128000000_reports_and_scheduler.sql` | 7 | `task_run.finished_at`, `report` (≤ 40,000); `daily_report.notification_id`; run-history, report and active-task indexes (DEV-71) |
 | `20261129000000_telegram.sql` | 8 | `channel_link.thread_id` (set null when the thread is purged); one active Telegram link per account; `ops.channel_inbound`, `ops.channel_action` (DEV-79) |
 | `20261130000000_privacy_and_usage.sql` | 9 | `task.assignee` (DEV-88); `ai_usage.audio_seconds` and a time index (DEV-92); `ops.model_price` surrogate key, nullable `connection_id`, `micros_per_audio_minute`, account foreign key (DEV-91); `export_job.size_bytes`, `error_code`, `downloaded_at` (DEV-94) |
+| `20261201000000_security_hardening.sql` | Phase 07 (CR-007) | SEC-001: a restrictive policy `<table>_require_aal2` (`as restrictive for all to authenticated`, `using` and `with check` `(select auth.jwt() ->> 'aal') = 'aal2'`) on every `public` table with RLS, created in a loop over the tables that exist when it runs. SEC-002 / TD-050: function `app.reject_write_while_deleting()` (`security definer`, empty `search_path`, no grants to client roles) and `before insert` triggers `<table>_not_while_deleting` on `notification`, `ai_usage`, `budget_alert`, `daily_report`, `proposal` and `ops.web_search_usage` (§3) |
 
 Database tests run every migration on PGlite with a small Supabase shim; a CI job also applies them to the Supabase CLI
 stack to test `pg_cron`, `pg_net`, Vault, Realtime and Auth (project-structure.md §5).
@@ -780,8 +783,10 @@ stack to test `pg_cron`, `pg_net`, Vault, Realtime and Auth (project-structure.m
 | RULE-051 test before save | `ai_connection` insert only through the `ai` module after a passing test (`tested_at not null` check) |
 | RULE-054 alerts once per threshold | `budget_alert primary key (account_id, usage_month, threshold)` |
 | RULE-062 delete everything | One transaction sets `account.status = 'deleting'` (no job of the account is claimed while deleting) and deletes every row of the account in a fixed order (content, secrets, channel links, jobs, notifications, history), signs out the other sessions, re-creates a new owner's defaults and writes `deletion_request` and one `delete_everything` activity entry; the `privacy.delete_everything` job deletes the stored objects and sets the account `active` again (CR-005, DEV-89) |
-| RULE-063 export expiry | `export_job.expires_at = ready_at + 7 days` (trigger); one export queued or building per account (partial unique index); the nightly job deletes expired export files |
-| RULE-065/066 sessions and lockout | `user_session.last_activity_at` (idle check), `login_attempt` index on `(email_hash, created_at)` for the 15-minute window |
+| RULE-062, EC-036: a job still running during the deletion leaves nothing behind (phase 07, SEC-002 / TD-050 / DEF-007; CR-007) | (1) Before the purge, the same transaction locks every `ops.job` row of the account (`select … for update`) and takes the latest `locked_until` of the jobs that are `running` (other than `privacy.delete_everything`). The `privacy.delete_everything` job is queued with `run_at` = that time, so storage is swept only after every such job has stopped: a run never outlives its 6-minute lock (functions stop at 300 s). The account therefore stays `deleting` for **up to about 6 minutes** when a job was running (new background work of the account waits), and is `active` again as soon as the sweep finishes. (2) Trigger function `app.reject_write_while_deleting()`: `before insert` on `notification`, `ai_usage`, `budget_alert`, `daily_report`, `proposal` and `ops.web_search_usage` raises `ACCOUNT_DELETING` (SQLSTATE `P0001`) while the row's account has `status = 'deleting'`. These are the tables a running job could still write that hang on the account alone; rows whose parent was purged are already refused by the composite foreign keys. The deletion itself writes nothing to these tables |
+| NFR-004, RULE-065 second factor enforced in the database (phase 07, SEC-001; CR-007) | Restrictive RLS policy `<table>_require_aal2` on every `public` table with RLS, for all commands to `authenticated`: `(select auth.jwt() ->> 'aal') = 'aal2'` in `using` and `with check`. AND-ed with the owner policy, so a password-only (AAL1) Supabase token reads and writes nothing even if the Data API is exposed; AAL2 behaviour unchanged. The server (database owner) and the Realtime role `msq_realtime` are not affected. A table added by a later migration needs the same policy |
+| RULE-063 export expiry | `export_job.expires_at = ready_at + 7 days` (trigger); one export queued or building per account (partial unique index); the nightly job deletes expired export files. Download links are presigned for 15 minutes, never beyond `expires_at` (CR-007; not stored, TD-060) |
+| RULE-065/066 sessions and lockout | `user_session.last_activity_at` (idle check), `login_attempt` index on `(email_hash, created_at)` for the 15-minute window. Maximum session length: a session whose `user_session.created_at` is 12 hours old or more is refused and revoked (CR-007, owner decision D-1; checked in the domain layer, no new column; TD-057) |
 | RULE-018 retention | Nightly job: notify 7 days before purge (`thread.last_message_at + retention_days - 7`), purge non-pinned threads after `retention_days` |
 | RULE-004 / EC-007 one turn at a time per thread (CR-005) | Partial unique index `chat_turn (thread_id) where status in ('running','stopping')` |
 | RULE-042 one active Telegram link (CR-005) | Partial unique indexes `channel_link (account_id, channel)` and `(channel, external_user_id)` where `status = 'active'` |
@@ -837,7 +842,7 @@ stack to test `pg_cron`, `pg_net`, Vault, Realtime and Auth (project-structure.m
 | Jobs, idempotency keys, rate buckets, login attempts | 30 days / 24 h / 1 h / 30 days | Nightly job | — |
 | Exports | 7 days | Nightly job deletes expired export files | RULE-063 |
 | Backups | 30 days rolling | R2 lifecycle | RULE-062, NFR-014 |
-| Everything on "Delete everything" | Rows deleted at once in the request's transaction; stored objects deleted by the `privacy.delete_everything` job within minutes; backups age out within 30 days (CR-005, DEV-89) | Request + job | RULE-062 |
+| Everything on "Delete everything" | Rows deleted at once in the request's transaction; stored objects deleted by the `privacy.delete_everything` job within minutes, at the earliest when every job that was running has stopped (up to about 6 minutes, phase 07 SEC-002; CR-007); backups age out within 30 days (CR-005, DEV-89) | Request + job | RULE-062 |
 
 ## 6. PII and sensitivity classification
 

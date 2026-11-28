@@ -86,12 +86,13 @@ flowchart LR
 **Alternative flows**
 - 2a. Wrong password → system shows a generic error and counts the failure.
 - 3a. Session idle for 60 minutes (P) → system signs the owner out; owner signs in again.
+- 3b. Session reaches 12 hours since sign-in, even while in use → system signs the owner out; owner signs in again with password and second factor (CR-007).
 
 **Exception flows**
 - E1. 5 failures within 15 minutes → sign-in locked for 15 minutes; email sent to the owner (EC-046).
 
 **Business rules applied**
-- RULE-065: single owner account, password + second factor, idle timeout 60 min (P).
+- RULE-065: single owner account, password + second factor, idle timeout 60 min (P), maximum session 12 h (CR-007).
 - RULE-066: 5 failures in 15 min → 15-min lockout + email (P).
 - RULE-072: security activity log entries kept 365 days (CR-003).
 
@@ -564,9 +565,9 @@ flowchart LR
 | Priority / frequency | Must / once per channel |
 
 **Main success flow**
-1. Owner chooses the channel; system shows a one-time code (valid 10 minutes (P), single use) and instructions.
+1. Owner chooses the channel and signs in again (password and second factor, CR-007); system shows a one-time code (valid 10 minutes (P), single use) and instructions.
 2. Owner sends the code from the Telegram account.
-3. System links the account and confirms on both sides.
+3. System links the account, confirms on both sides and sends the owner a "Telegram linked" security alert in-app and by email (CR-007).
 
 **Alternative flows**
 - 3a. Owner unlinks a channel → no further messages to or from it are processed.
@@ -574,9 +575,10 @@ flowchart LR
 **Exception flows**
 - E1. Code expired or reused → rejected; new code needed (EC-057).
 - E2. Message from an unlinked account → generic reply at most once per 24 h; no processing (EC-009).
+- E3. Re-authentication missing, wrong or older than 5 minutes → no code is created; owner signs in again (CR-007).
 
 **Business rules applied**
-- RULE-042: one-time code 10 min (P); unlinked accounts get no processing.
+- RULE-042: one-time code 10 min (P), created only after re-authentication; "Telegram linked" alert; unlinked accounts get no processing.
 
 ### UC-017 — Use the Coordinator on WhatsApp (Release: v2)
 > **Release: v2.** Moved out of v1 by owner decision on 2026-11-21 (WhatsApp policy risk not accepted for v1). Kept unchanged for the v2 analysis.
@@ -707,8 +709,9 @@ flowchart LR
 | Priority / frequency | Must / rare |
 
 **Main success flow (export)**
-1. Owner requests an export.
-2. System prepares all data except secrets and notifies the owner within 24 h (P) with a link valid 7 days (P).
+1. Owner requests an export and signs in again (password and second factor, CR-007).
+2. System prepares all data except secrets and notifies the owner within 24 h (P); the export stays available 7 days (P).
+3. Each time the owner clicks Download, system gives a fresh download link valid 15 minutes (CR-007).
 
 **Main success flow (delete everything)**
 1. Owner chooses "Delete everything", signs in again and types the confirmation phrase.

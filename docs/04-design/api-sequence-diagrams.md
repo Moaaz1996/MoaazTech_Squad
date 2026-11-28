@@ -4,6 +4,7 @@
 |---|---|---|---|
 | 0.2 | 2026-11-21 | solution-architect | Accepted options (owner, 2026-11-21) |
 | 0.3 | 2026-11-27 | solution-architect | CR-005: diagrams match phase 05 as built (job kinds, turn hand-over, one review round, Telegram processing, delete everything, recurring jobs) |
+| 0.4 | 2026-11-28 | solution-architect | CR-007: sign-in (12-hour maximum session), Telegram linking (re-authentication, "Telegram linked" alert), delete everything (wait for running jobs, no new rows while deleting) |
 
 One diagram per main flow plus the important failure paths. Each is labelled with `API-###`, `US-###` and the business
 rules it enforces. Participants: **W** = web app (browser), **A** = API route handlers, **J** = job runner, **DB** =
@@ -66,6 +67,7 @@ sequenceDiagram
     end
   end
   Note over W,A: Each later request updates last_activity_at, and after 60 idle minutes the API returns 401 SESSION_IDLE_TIMEOUT (RULE-065)
+  Note over W,A: CR-007 D-1 (TD-057) - 12 hours after sign-in the API returns 401 UNAUTHENTICATED however active the session is, and the owner signs in again with password and TOTP
 ```
 
 ## AI connection
@@ -526,7 +528,7 @@ sequenceDiagram
 
 ## Telegram linking
 
-API-098, API-100 · US-041 · RULE-042, EC-009, EC-057
+API-007, API-098, API-100 · US-041 · RULE-042, EC-009, EC-057 · CR-007 (owner decision D-2: re-authentication and the "Telegram linked" alert are built in phase 08, TD-058)
 
 ```mermaid
 sequenceDiagram
@@ -538,9 +540,15 @@ sequenceDiagram
   participant TG as Telegram
   actor X as Stranger
   O->>W: Settings, Link Telegram
-  W->>A: POST /channels/telegram/link-codes
-  A->>DB: Invalidate old codes, store hash of new 8-char code, expires in 10 min
-  A-->>W: code + deep link t.me/bot?start=CODE
+  W->>A: POST /auth/reauthenticate (password + TOTP)
+  A-->>W: reauthToken (5 min)
+  W->>A: POST /channels/telegram/link-codes (X-Reauth-Token)
+  alt token missing or expired (CR-007)
+    A-->>W: 403 REAUTH_REQUIRED, no code created
+  else ok
+    A->>DB: Invalidate old codes, store hash of new 8-char code, expires in 10 min
+    A-->>W: code + deep link t.me/bot?start=CODE
+  end
   O->>TG: Open link, Start
   TG->>A: POST /channels/telegram/webhook (secret token)
   A->>A: Verify secret token (constant time), dedupe update_id
@@ -550,6 +558,7 @@ sequenceDiagram
   alt claimed
     A->>DB: End earlier links of the account and of this Telegram user, insert channel_link (encrypted chat id), activity_log channel_linked
     A->>TG: "Linked to MoaazTech Squad"
+    A->>DB: Notification "Telegram linked" (system alert, in-app, e-mail forced whatever the choices, CR-007)
   else expired or used (EC-057)
     A->>TG: "Code expired or used. Create a new one in the web app." (at most 3 per sender and hour)
   end
@@ -735,12 +744,16 @@ sequenceDiagram
   else ok
     A->>DB: BEGIN
     A->>DB: account.status = deleting (no job of the account is claimed)
+    A->>DB: Lock every job row of the account, take the latest locked_until of running jobs (SEC-002, TD-050)
     A->>DB: Delete every row of the account in a fixed order, content, secrets, channel links, queued jobs and notifications, history (EC-036)
     A->>DB: Sign out the other sessions
     A->>DB: Re-create a new owner's defaults, settings, in-app notification choices, the 8 built-in agents
-    A->>DB: deletion_request (backups_purge_by = now + 30 days), activity_log delete_everything, privacy.delete_everything job
+    A->>DB: deletion_request (backups_purge_by = now + 30 days), activity_log delete_everything, privacy.delete_everything job with run_at = that locked_until
     A->>DB: COMMIT
     A-->>W: 202 receipt, this session stays signed in to the fresh account (OQ-14 a, CR-005)
+    opt a job of the account was still running
+      Note over J,DB: The account stays deleting until that job's lock has expired (up to about 6 minutes). The database refuses its inserts into notification, ai_usage, budget_alert, daily_report, proposal and ops.web_search_usage (ACCOUNT_DELETING trigger)
+    end
     J->>R2: List and delete all objects under the account prefixes
     Note over J,TG: Nothing is sent, reminders, jobs and the Telegram link are already gone
     J->>DB: account.status = active, deletion completed

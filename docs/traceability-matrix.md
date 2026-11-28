@@ -32,6 +32,10 @@ security), SEC-002 (TD-050), SEC-003 (TD-052), SEC-007 and SEC-008 fixed; SEC-00
 (12 cases, test "NFR-006 TC-178 RULE-069 prompt-injection test set", 0 successful actions); open items are tech debt TD-057..TD-062
 or proposed accepted risks (SEC-012, SEC-016, SEC-017).
 
+**CR-007 (2026-11-28)** recorded the owner's phase 07 security decisions D-1..D-4 in the phase 03 and 04 documents: new test
+cases TC-200..TC-205, the CR column for FR-043, FR-063 and FR-064, ADR-004/006/016 amendments, and the map in §8. No API-### or
+ADR-### ID was added or removed.
+
 Owner decision 2026-11-21: v1 channels are the web app and Telegram (plus in-app and email notifications). WhatsApp and
 Microsoft Teams items are marked **(v2)**; their tests are deferred and not part of v1 coverage.
 
@@ -81,7 +85,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-012 | FR-040 | RULE-038, RULE-072, EC-060 | UC-020 | US-039 | API-011, API-012 | ADR-002 | `modules/settings` (getPreferences, replacePreferences; daily report channels kept in step), `app/api/v1/settings/notification-preferences`, `components/notification-preferences.tsx`; delivery per type in `modules/notifications/service.ts` (slice 5) | TC-125, TC-126, TC-127, TC-191 | Not run | | |
 | BR-012 | FR-041 | RULE-038, RULE-044, RULE-072, EC-060 | UC-020 | US-039 | API-094, API-095, API-096 | ADR-013 | `modules/notifications` (centre list, read, read all, 90-day window and nightly purge), `app/api/v1/notifications/**`, `app/[locale]/(app)/notifications`, `components/notification-centre.tsx`, unread count in the header (slice 5) | TC-125, TC-126, TC-127, TC-191 | Not run | | |
 | BR-012 | FR-042 | RULE-046, EC-055 | UC-020 | US-040 | API-094, API-101 | ADR-011 | `channels/email/resend.ts` (EmailAdapter), `modules/notifications/service.ts` (verified address only, bounce alert), `app/api/v1/webhooks/email` (Svix), `lib/crypto/request-signature.ts` (slice 5) | TC-128, TC-129 | Not run | | |
-| BR-013 | FR-043 | RULE-042, EC-009, EC-057 | UC-016 | US-041 | API-097, API-098, API-099, API-100 | ADR-012 | `modules/channels` (one-time codes hashed, 10 min, single use; `/start <code>` linking with the chat id encrypted; unlink with re-auth; one generic reply per 24 h to unlinked senders), `app/api/v1/channels` (API-097..100: secret token in constant time, update_id de-duplication), `components/telegram-settings.tsx`, migration `20261129000000_telegram.sql` (slice 8) | TC-130, TC-131, TC-132, TC-133 | Not run |  |  |
+| BR-013 | FR-043 | RULE-042, EC-009, EC-057 | UC-016 | US-041 | API-097, API-098, API-099, API-100 | ADR-012, ADR-004 | `modules/channels` (one-time codes hashed, 10 min, single use; `/start <code>` linking with the chat id encrypted; unlink with re-auth; one generic reply per 24 h to unlinked senders), `app/api/v1/channels` (API-097..100: secret token in constant time, update_id de-duplication), `components/telegram-settings.tsx`, migration `20261129000000_telegram.sql` (slice 8) | TC-130, TC-131, TC-132, TC-133, TC-201, TC-202 | Not run |  | CR-007 |
 | BR-035, BR-040 | FR-044 (v2) | RULE-039, RULE-040, RULE-041 | UC-017 | US-042 | — (v2) | ADR-015, ADR-016 | | TC-134, TC-135, TC-136, TC-137, TC-138, TC-139 (deferred) | Deferred (v2) | | |
 | BR-013 | FR-045 | RULE-002, RULE-043, EC-054, RULE-003 | UC-018 | US-043 | API-009, API-010, API-100 | ADR-012 | `modules/channels` (inbound queue and `telegram.inbound` jobs, quick commands, chat routing through `ChatService.sendFromChannel`: RULE-002 Coordinator fallback, RULE-043 expert switch with redirect and 0 expert calls, replies back by `telegram.reply` jobs), expert switch with terms notice in `components/telegram-settings.tsx`, on-demand report in Telegram (slice 8) | TC-140, TC-141, TC-142, TC-182, TC-183, TC-193, TC-194 | Not run | DEF-005, DEF-009 | CR-005 |
 | BR-035, BR-040 | FR-046 (v2) | RULE-043 | UC-018 | US-044 | — (v2) | ADR-015, ADR-016 | | TC-143, TC-144 (deferred) | Deferred (v2) | | |
@@ -101,8 +105,8 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-017 | FR-060 | RULE-058, RULE-060, EC-059 | UC-004 | US-053 | API-040, API-041 | ADR-002 | `modules/agents/baseline.ts` `DISCLAIMERS`, `withDisclaimer` (slice 2); applied by code to every web answer in `modules/chat/engine.ts` (slice 3; Telegram in slice 8, scheduled reports in slice 7); RULE-060 sourcing via the baseline prompt (manual TC-165/166); protected `sources_rule` baseline and web lookups for regulation sources (slice 4); scheduled tracking reports and daily-report summaries end with the disclaimers (slice 7) | TC-163, TC-164, TC-165, TC-166 | Not run | | |
 | BR-017 | FR-061 | RULE-059, EC-042 | UC-004 | US-054 | API-041 | ADR-002 | `modules/agents/baseline.ts` `no_securities_advice` in the Finance system prompt (slice 2); verified in chat calls (slice 3; answer content is manual TC-167/168) | TC-167, TC-168 | Not run | | |
 | BR-017 | FR-062 | RULE-058, RULE-060, EC-059 | UC-004 | US-053 | API-041 | ADR-002 | `modules/chat/engine.ts` + `modules/agents/baseline.ts` (slice 3); protected `sources_rule` baseline and web lookups for regulation sources (slice 4) | TC-163, TC-164, TC-165, TC-166 | Not run | | |
-| BR-020 | FR-063 | RULE-065, RULE-066, EC-046 | UC-001 | US-001 | API-002, API-003, API-004, API-005, API-006, API-008 | ADR-004 | `modules/auth`, `app/api/v1/auth/*`, `app/api/v1/me`, `components/sign-in-flow.tsx`, `scripts/create-owner.ts` (slice 1); lockout e-mail sent by the `email.lockout` job (slice 5) | TC-001, TC-002, TC-003, TC-004, TC-005 | Not run | DEF-014 | CR-005 |
-| BR-018 | FR-064 | RULE-063 | UC-021 | US-055 | API-102, API-103 | ADR-006, ADR-007 | `modules/privacy/export.ts` (ZIP of JSON per area + original documents, extracted text, transcripts and kept audio; secret tables excluded, secret and chat-id columns removed), `modules/privacy/data-rights.ts` (one export at a time, `privacy.export` job, presigned link until 7 days after ready, nightly expiry, ready/failed alerts), `lib/storage/object-store.ts` `presignGet`, `app/api/v1/privacy/exports` (API-102, API-103), `components/privacy-centre.tsx`, `app/[locale]/(app)/settings/privacy` (slice 9) | TC-169, TC-170 | Not run | SEC-006, SEC-011 |  |
+| BR-020 | FR-063 | RULE-065, RULE-066, EC-046 | UC-001 | US-001 | API-002, API-003, API-004, API-005, API-006, API-008 | ADR-004 | `modules/auth`, `app/api/v1/auth/*`, `app/api/v1/me`, `components/sign-in-flow.tsx`, `scripts/create-owner.ts` (slice 1); lockout e-mail sent by the `email.lockout` job (slice 5) | TC-001, TC-002, TC-003, TC-004, TC-005, TC-200, TC-205 | Not run | DEF-014 | CR-005, CR-007 |
+| BR-018 | FR-064 | RULE-063 | UC-021 | US-055 | API-102, API-103 | ADR-006, ADR-007, ADR-004 | `modules/privacy/export.ts` (ZIP of JSON per area + original documents, extracted text, transcripts and kept audio; secret tables excluded, secret and chat-id columns removed), `modules/privacy/data-rights.ts` (one export at a time, `privacy.export` job, presigned link until 7 days after ready, nightly expiry, ready/failed alerts), `lib/storage/object-store.ts` `presignGet`, `app/api/v1/privacy/exports` (API-102, API-103), `components/privacy-centre.tsx`, `app/[locale]/(app)/settings/privacy` (slice 9) | TC-169, TC-170, TC-203, TC-204 | Not run | SEC-006, SEC-011 | CR-007 |
 | BR-018 | FR-065 | RULE-062, EC-036 | UC-021 | US-056 | API-007, API-104 | ADR-007 | `modules/privacy/data-rights.ts` (re-auth + exact phrase in ar/en; one transaction: account `deleting`, every account table purged in `modules/privacy/account-data.ts` PURGE_ORDER incl. secrets, channel links, queued jobs and notifications; other sessions signed out; defaults re-seeded; receipt with backups purge-by +30 days), `privacy.delete_everything` job deletes every R2 object under the account prefixes (`lib/storage/object-store.ts` `list`) and reactivates the account; job claim allowed while `deleting` (`jobs/repo.ts`), `app/api/v1/privacy/delete-everything` (API-104), `components/privacy-centre.tsx` (slice 9) | TC-171, TC-172, TC-173 | Not run | DEF-007, SEC-002 | CR-005 |
 | BR-018 | FR-066 | RULE-012, RULE-061 | UC-002, UC-007 | US-005 | API-013, API-022 | ADR-010 | `modules/privacy`, `app/_server/processors.ts` (slice 1) | TC-017, TC-018, TC-019 | Not run | | |
 | BR-018, BR-020 | FR-067 | RULE-072 | UC-001 | US-057 | API-002, API-003, API-005, API-105 | ADR-004, ADR-013 | `modules/auth` activity-log writes (slice 1); 365-day purge in the nightly job (`modules/privacy/retention.ts`, slice 5); log view API-105 slice 9 Slice 9: `modules/privacy/activity.ts` ActivityLogService, `app/api/v1/activity-log` (API-105), `app/[locale]/(app)/settings/activity`; `export_requested`, `export_downloaded`, `delete_everything` written by `modules/privacy/data-rights.ts`. | TC-174, TC-188 | Not run |  |  |
@@ -184,11 +188,11 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-035 | Meetings | FR-037 | TC-121, TC-122 | Not run |
 | RULE-036 | Meetings, privacy | FR-038 | TC-118 | Not run |
 | RULE-037 | Tasks | FR-034 | TC-111, TC-112, TC-198 | Not run |
-| RULE-038 | Notifications | FR-040, FR-041 | TC-110, TC-125, TC-126 | Not run |
+| RULE-038 | Notifications | FR-040, FR-041 | TC-110, TC-125, TC-126, TC-202 | Not run |
 | RULE-039 (v2) | WhatsApp (v2) | FR-044 | TC-135 (deferred) | Deferred (v2) |
 | RULE-040 (v2) | WhatsApp (v2) | FR-044 | TC-136, TC-137, TC-138 (deferred) | Deferred (v2) |
 | RULE-041 (v2) | WhatsApp (v2), cost | FR-044 | TC-139 (deferred) | Deferred (v2) |
-| RULE-042 | Channels, security | FR-043 | TC-130, TC-131, TC-132 | Not run |
+| RULE-042 | Channels, security | FR-043 | TC-130, TC-131, TC-132, TC-201, TC-202 | Not run |
 | RULE-043 | Telegram | FR-045, FR-046 | TC-140, TC-141, TC-183, TC-194 | Not run |
 | RULE-044 | Channels | FR-041, FR-047 | TC-145 | Not run |
 | RULE-045 | Channels | FR-047 | TC-146 | Not run |
@@ -209,9 +213,9 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-060 | All agents (esp. Legal) | FR-062 | TC-165, TC-166 | Not run |
 | RULE-061 | Privacy | FR-066 | TC-019 | Not run |
 | RULE-062 | Privacy | FR-065 | TC-171, TC-172, TC-173 | Not run |
-| RULE-063 | Privacy | FR-064 | TC-169 | Not run |
+| RULE-063 | Privacy | FR-064 | TC-169, TC-203, TC-204 | Not run |
 | RULE-064 | Privacy | FR-006 | TC-036, TC-073, TC-104 | Not run |
-| RULE-065 | Account | FR-063 | TC-001, TC-002, TC-003 | Not run |
+| RULE-065 | Account | FR-063 | TC-001, TC-002, TC-003, TC-200, TC-205 | Not run |
 | RULE-066 | Account | FR-063 | TC-004, TC-005 | Not run |
 | RULE-067 | Agent configuration | FR-002, FR-003 | TC-025, TC-026, TC-027, TC-030, TC-192 | Not run |
 | RULE-068 | Agent configuration | FR-003 | TC-028, TC-029 | Not run |
@@ -419,9 +423,9 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | ADR-001 | Frontend: Next.js (React) + TypeScript + Tailwind CSS + next-intl | Accepted (owner, 2026-11-21) | [ADR-001-frontend.md](04-design/adr/ADR-001-frontend.md) |
 | ADR-002 | Backend: Next.js Route Handlers as a modular monolith with a REST `/api/v1` contract | Accepted (owner, 2026-11-21) | [ADR-002-backend-api.md](04-design/adr/ADR-002-backend-api.md) |
 | ADR-003 | Database: Supabase Postgres; KB search = full-text + trigram, optional pgvector | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) | [ADR-003-database-and-kb-search.md](04-design/adr/ADR-003-database-and-kb-search.md) |
-| ADR-004 | Authentication: Supabase Auth (password + TOTP) behind our own sign-in API | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) | [ADR-004-auth.md](04-design/adr/ADR-004-auth.md) |
+| ADR-004 | Authentication: Supabase Auth (password + TOTP) behind our own sign-in API | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) and CR-007 (owner decisions D-1..D-3, 2026-11-28) | [ADR-004-auth.md](04-design/adr/ADR-004-auth.md) |
 | ADR-005 | Hosting: Vercel Hobby (fra1) + Supabase Free (Frankfurt); Azure Saudi Arabia East as the v2/residency path | Accepted (owner, 2026-11-21) | [ADR-005-hosting.md](04-design/adr/ADR-005-hosting.md) |
-| ADR-006 | File storage: Cloudflare R2 (EU jurisdiction), direct browser upload via signed URLs | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) | [ADR-006-file-storage.md](04-design/adr/ADR-006-file-storage.md) |
+| ADR-006 | File storage: Cloudflare R2 (EU jurisdiction), direct browser upload via signed URLs | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) and CR-007 (15-minute export links, 2026-11-28) | [ADR-006-file-storage.md](04-design/adr/ADR-006-file-storage.md) |
 | ADR-007 | Background jobs: Postgres job table driven by Supabase pg_cron ticks (every 15 s) | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) | [ADR-007-jobs-and-scheduler.md](04-design/adr/ADR-007-jobs-and-scheduler.md) |
 | ADR-008 | Speech-to-text: owner's own speech connection (Groq Whisper suggested), chunked audio; uploaded files split with mediabunny, not ffmpeg (CR-005) | Accepted (owner, 2026-11-21); amended by CR-005 (owner decision 2026-11-23) | [ADR-008-speech-to-text.md](04-design/adr/ADR-008-speech-to-text.md) |
 | ADR-009 | Web search: Tavily primary, Brave Search fallback, platform-built queries | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) | [ADR-009-web-search.md](04-design/adr/ADR-009-web-search.md) |
@@ -431,7 +435,7 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | ADR-013 | Observability: content-free structured logs, Sentry for errors, in-app operations views, uptime check | Accepted (owner, 2026-11-21) | [ADR-013-observability.md](04-design/adr/ADR-013-observability.md) |
 | ADR-014 | Secrets and encryption: application-level envelope encryption for keys and channel credentials | Accepted (owner, 2026-11-21) | [ADR-014-secrets-and-encryption.md](04-design/adr/ADR-014-secrets-and-encryption.md) |
 | ADR-015 | Channel layer: one ChannelAdapter interface for in-app, email and Telegram (WhatsApp/Teams in v2) | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) | [ADR-015-channel-layer.md](04-design/adr/ADR-015-channel-layer.md) |
-| ADR-016 | Tenancy-ready data model: account_id on every row, enforced by RLS and the domain layer | Accepted (owner, 2026-11-21) | [ADR-016-tenancy-ready-data-model.md](04-design/adr/ADR-016-tenancy-ready-data-model.md) |
+| ADR-016 | Tenancy-ready data model: account_id on every row, enforced by RLS and the domain layer | Accepted (owner, 2026-11-21); amended by CR-007 (restrictive `aal2` policies, 2026-11-28) | [ADR-016-tenancy-ready-data-model.md](04-design/adr/ADR-016-tenancy-ready-data-model.md) |
 | ADR-017 | Live replies: background turns stream tokens to the browser over Supabase Realtime Broadcast | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) | [ADR-017-realtime-streaming.md](04-design/adr/ADR-017-realtime-streaming.md) |
 | ADR-018 | Backups: nightly encrypted pg_dump to R2 via GitHub Actions, 30-day retention | Accepted (owner, 2026-11-21) | [ADR-018-backups.md](04-design/adr/ADR-018-backups.md) |
 
@@ -483,6 +487,28 @@ Phase 06 (code review, CR-005 §6.1 point 4): every one of TC-192..TC-199 now ha
   set, tokens per reply, voice accuracy). Staging checks listed as technical debt in
   [progress.md](05-development/progress.md) §5 (real Telegram bot, Vercel `after()`, R2 CORS, 300 MB meetings).
 - (v2) test cases TC-134..TC-139, TC-143, TC-144 are deferred with their stories.
+
+## 8. Change request CR-007 (phase 07 security decisions)
+
+[CR-007](change-requests/CR-007-security-decisions.md) records the owner's decisions of 2026-11-28
+([security review](07-security/security-review.md) §6.1). The behaviour of D-1..D-3 is built later; the test cases are
+automated with the fix that implements them.
+
+| Decision | IDs | Built in (TD) | Test cases |
+|---|---|---|---|
+| D-1 12-hour maximum session (SEC-005) | RULE-065, FR-063, UC-001, US-001, ADR-004, `cookieAuth`, API-003 | TD-057, phase 08 | TC-200 |
+| D-2 re-authentication before a linking code (SEC-006) | RULE-042, FR-043, UC-016, US-041, ADR-004, API-007, API-098 | TD-058, phase 08 | TC-130, TC-201 |
+| D-2 "Telegram linked" alert, in-app and forced e-mail | RULE-042, RULE-038, FR-043, US-041, API-100 | TD-058, phase 08 | TC-202 |
+| D-2 re-authentication before an export (SEC-006) | RULE-063, FR-064, UC-021, US-055, ADR-004, API-007, API-102 | TD-058, phase 08 | TC-203 |
+| D-3 export download links valid 15 minutes (SEC-011) | RULE-063, FR-064, UC-021, US-055, ADR-004, ADR-006, API-103 | TD-060, phase 08 | TC-169, TC-204 |
+| D-3 `__Host-msq_session` cookie (SEC-010) | RULE-065, US-001, ADR-004, `cookieAuth` | TD-059, phase 09 | TC-205 |
+| D-4 `aal2` restrictive policies (SEC-001) | NFR-004, RULE-065, ADR-016, data-model.md §1, §2.5, §3 | Built in phase 07 (PR #23) | Phase 07 tests "SEC-001 …" |
+| D-4 no new rows while `deleting`; deletion waits for running jobs (SEC-002, TD-050) | RULE-062, EC-036, data-model.md §3, §5, sequence diagram "Delete everything" | Built in phase 07 (PR #23) | TC-172 plus phase 07 tests "TD-050 DEF-007 RULE-062 …" |
+
+**CR-007 coverage re-check (2026-11-28):** every v1 FR has ≥ 1 US (66 / 66); every US has ≥ 1 FR (60 / 60); every v1 US has
+≥ 1 TC (55 / 55); every v1 RULE has ≥ 1 v1 TC (70 / 70); every v1 EC has ≥ 1 v1 TC (60 / 60); no v1 test points to a v2 item; no
+dangling IDs; 205 TCs (197 v1). OpenAPI: 109 operations, each with `x-id`, `x-stories`, `x-requirements` and `x-rules`; every
+API-### still maps to ≥ 1 US; Redocly lint clean.
 
 ## Coverage summary (filled in phase 08)
 | Metric | Count | Covered | % |
