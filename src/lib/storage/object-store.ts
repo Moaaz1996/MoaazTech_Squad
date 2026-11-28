@@ -24,8 +24,12 @@ export interface ObjectStore {
   put(key: string, body: Uint8Array | string, contentType: string): Promise<void>;
   /** Deleting a missing key is not an error. */
   delete(key: string): Promise<void>;
-  /** Keys under a prefix (all pages), for "delete everything" (RULE-062). */
-  list(prefix: string): Promise<string[]>;
+  /**
+   * Keys under a prefix (all pages), for "delete everything" (RULE-062). With `modifiedBefore`, only objects last
+   * written before that time (an object without a date is left out): the late sweep of TD-047 never touches files
+   * the owner stored after the deletion.
+   */
+  list(prefix: string, options?: { modifiedBefore?: Date }): Promise<string[]>;
   /**
    * Presigned GET for one key, valid `expiresInSeconds` (exports, RULE-063). `filename` sets the download name
    * (Content-Disposition of the response).
@@ -163,7 +167,7 @@ export class R2ObjectStore implements ObjectStore {
   }
 
   /** S3 ListObjectsV2, 1,000 keys per page, following continuation tokens. */
-  async list(prefix: string): Promise<string[]> {
+  async list(prefix: string, options: { modifiedBefore?: Date } = {}): Promise<string[]> {
     const keys: string[] = [];
     let token: string | null = null;
     do {
@@ -175,7 +179,16 @@ export class R2ObjectStore implements ObjectStore {
       const res = await this.fetchImpl(request);
       if (!res.ok) throw new Error(`STORAGE_LIST_FAILED_${res.status}`);
       const xml = await res.text();
-      for (const match of xml.matchAll(/<Key>([^<]*)<\/Key>/g)) keys.push(xmlText(match[1] ?? ''));
+      for (const [, entry = ''] of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
+        const key = /<Key>([^<]*)<\/Key>/.exec(entry)?.[1];
+        if (key === undefined) continue;
+        if (options.modifiedBefore) {
+          const modified = /<LastModified>([^<]*)<\/LastModified>/.exec(entry)?.[1];
+          const at = modified ? Date.parse(modified) : Number.NaN;
+          if (!(at < options.modifiedBefore.getTime())) continue;
+        }
+        keys.push(xmlText(key));
+      }
       const truncated = /<IsTruncated>true<\/IsTruncated>/.test(xml);
       const next = /<NextContinuationToken>([^<]*)<\/NextContinuationToken>/.exec(xml);
       token = truncated && next?.[1] ? xmlText(next[1]) : null;

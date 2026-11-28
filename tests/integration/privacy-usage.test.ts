@@ -541,6 +541,57 @@ describe('US-056 delete everything (API-104)', () => {
     expect(await countRows(app, 'public.notification')).toBe(0);
     expect(await countRows(app, 'public.daily_report')).toBe(0);
   });
+  it('TD-047 RULE-062 storage down for every attempt: the nightly sweep deletes the old files, never newer ones', async () => {
+    const a = app.owner.accountId;
+    const oldKey = `documents/${a}/before-deletion/contract.pdf`;
+    await app.store.put(oldKey, 'old owner file', 'application/pdf');
+    app.clock.minutes(1);
+    const realList = app.store.list.bind(app.store);
+    app.store.list = async () => {
+      throw new Error('STORAGE_LIST_FAILED_503');
+    };
+    let newKey = '';
+    try {
+      expect((await remove('DELETE EVERYTHING', await reauth(app, cookie))).status).toBe(202);
+      await app.settle();
+      for (let i = 0; i < 12; i++) {
+        app.clock.minutes(31);
+        await app.tick();
+      }
+      // All 10 attempts failed: the account is usable again (OQ-14), the receipt incomplete, the file still there.
+      const [account] = await app.db.query<{ status: string }>(
+        `select status from public.account where id = $1`,
+        [a],
+      );
+      expect(account!.status).toBe('active');
+      const pending = async () =>
+        (
+          await app.db.query<{ completed_at: Date | null }>(
+            `select completed_at from public.deletion_request where account_id = $1 order by requested_at desc limit 1`,
+            [a],
+          )
+        )[0]!.completed_at;
+      expect(await pending()).toBeNull();
+      expect(app.store.objects.has(oldKey)).toBe(true);
+
+      // The owner starts again and stores a new file; then storage works again and the nightly job runs.
+      app.clock.minutes(10);
+      newKey = `documents/${a}/after-deletion/new.pdf`;
+      await app.store.put(newKey, 'new owner file', 'application/pdf');
+      app.store.list = realList;
+      app.clock.minutes(60);
+      expect((await app.container.retention.nightly(a)).failed).toEqual([]);
+      expect(app.store.objects.has(oldKey)).toBe(false);
+      expect(app.store.objects.has(newKey)).toBe(true);
+      expect(await pending()).not.toBeNull();
+      // Done once: the next night leaves the new file alone.
+      await app.container.retention.nightly(a);
+      expect(app.store.objects.has(newKey)).toBe(true);
+    } finally {
+      app.store.list = realList;
+      if (newKey) await app.store.delete(newKey);
+    }
+  });
 });
 
 describe('US-057 security activity log (API-105)', () => {

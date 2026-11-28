@@ -75,7 +75,7 @@ export async function createTestApp(
   const live: TestApp['live'] = [];
   const sleeps: number[] = [];
   const pending = new Set<Promise<void>>();
-  const store = new MemoryObjectStore();
+  const store = new MemoryObjectStore(clock);
   const search = { tavily: new FakeSearch('tavily'), brave: new FakeSearch('brave') };
   const email = new FakeChannel('email');
   const telegram = new FakeChannel('telegram');

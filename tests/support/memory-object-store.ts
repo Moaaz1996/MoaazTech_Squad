@@ -1,8 +1,17 @@
 import type { ObjectStore, SignedUpload } from '@/lib/storage/object-store';
+import type { Clock } from '@/lib/time/clock';
 
 /** In-memory object storage with the R2 port's behaviour (tests only, no network). */
 export class MemoryObjectStore implements ObjectStore {
   readonly objects = new Map<string, Uint8Array>();
+  /** Last write time of each object (R2 LastModified), from the test clock when one is given. */
+  readonly modified = new Map<string, Date>();
+
+  constructor(private readonly clock?: Clock) {}
+
+  private touch(key: string): void {
+    this.modified.set(key, this.clock?.now() ?? new Date());
+  }
   readonly presigned: { key: string; contentType: string; contentLength: number }[] = [];
   readonly deleted: string[] = [];
 
@@ -21,6 +30,7 @@ export class MemoryObjectStore implements ObjectStore {
   /** What the browser does with the signed URL. */
   upload(key: string, bytes: Uint8Array): void {
     this.objects.set(key, bytes);
+    this.touch(key);
   }
 
   async exists(key: string): Promise<boolean> {
@@ -36,15 +46,21 @@ export class MemoryObjectStore implements ObjectStore {
   async put(key: string, body: Uint8Array | string, contentType?: string): Promise<void> {
     if (contentType) this.contentTypes.set(key, contentType);
     this.objects.set(key, typeof body === 'string' ? new TextEncoder().encode(body) : body);
+    this.touch(key);
   }
 
   async delete(key: string): Promise<void> {
     this.deleted.push(key);
     this.objects.delete(key);
+    this.modified.delete(key);
   }
 
-  async list(prefix: string): Promise<string[]> {
-    return [...this.objects.keys()].filter((key) => key.startsWith(prefix)).sort();
+  async list(prefix: string, options: { modifiedBefore?: Date } = {}): Promise<string[]> {
+    const before = options.modifiedBefore?.getTime();
+    return [...this.objects.keys()]
+      .filter((key) => key.startsWith(prefix))
+      .filter((key) => before === undefined || (this.modified.get(key)?.getTime() ?? Infinity) < before)
+      .sort();
   }
 
   async presignGet(
@@ -57,6 +73,7 @@ export class MemoryObjectStore implements ObjectStore {
 
   reset(): void {
     this.objects.clear();
+    this.modified.clear();
     this.presigned.length = 0;
     this.deleted.length = 0;
   }

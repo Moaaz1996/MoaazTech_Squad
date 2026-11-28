@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { sqlState, type Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
+import { logger } from '@/lib/logger';
 import type { JobQueue } from '@/lib/jobs';
 import { accountPrefixes, STORAGE_PREFIX, type ObjectStore } from '@/lib/storage/object-store';
 import type { Clock } from '@/lib/time/clock';
@@ -372,7 +373,8 @@ export class DataRightsService {
     } catch (error) {
       if (!lastAttempt) throw error;
       // Storage kept failing: the rows are gone already, so the account becomes usable again; the receipt stays
-      // incomplete and the runner alerts the owner (the job is dead). Objects can then only be found by prefix.
+      // incomplete and the runner alerts the owner (the job is dead). The nightly sweep (TD-047) deletes the files
+      // written before the deletion once storage works again.
       await db.query(`update public.account set status = 'active', updated_at = $2 where id = $1`, [
         accountId,
         clock.now(),
@@ -390,6 +392,37 @@ export class DataRightsService {
         now,
       ]);
     });
+  }
+
+  /**
+   * Nightly step (TD-047): a deletion whose job gave up because storage kept failing (the account is active again,
+   * the receipt incomplete) is swept again: every object under the account's prefixes written before the deletion
+   * was requested is deleted, never a file the owner stored afterwards; then the receipt is completed.
+   */
+  async sweepIncompleteDeletions(accountId: string): Promise<number> {
+    const { db, clock, store } = this.deps;
+    if (!store) return 0;
+    const open = await db.query<{ id: string; requested_at: Date }>(
+      `select d.id, d.requested_at from public.deletion_request d
+       join public.account a on a.id = d.account_id and a.status = 'active'
+       where d.account_id = $1 and d.completed_at is null
+         and not exists (select 1 from ops.job j where j.account_id = d.account_id
+                         and j.kind = 'privacy.delete_everything' and j.status in ('queued', 'running'))
+       order by d.requested_at`,
+      [accountId],
+    );
+    for (const request of open) {
+      const before = new Date(request.requested_at);
+      for (const prefix of accountPrefixes(accountId)) {
+        for (const key of await store.list(prefix, { modifiedBefore: before })) await store.delete(key);
+      }
+      await db.query(
+        `update public.deletion_request set completed_at = $3 where account_id = $1 and id = $2 and completed_at is null`,
+        [accountId, request.id, clock.now()],
+      );
+      logger.info({ event: 'privacy.deletion_swept_late', deletionId: request.id });
+    }
+    return open.length;
   }
 
   /** The latest deletion receipt (shown on the privacy page). */

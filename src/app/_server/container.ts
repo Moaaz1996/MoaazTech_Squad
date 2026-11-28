@@ -474,6 +474,7 @@ export function buildContainer(parts: ContainerParts): Container {
       { name: 'decided_proposals', run: (a) => kb.purgeDecidedProposals(a) }, // RULE-072
       { name: 'notifications', run: (a) => notifications.purgeOld(a) }, // RULE-072
       { name: 'exports', run: (a) => dataRights.expireExports(a) }, // RULE-063: 7 days
+      { name: 'deletion_sweep', run: (a) => dataRights.sweepIncompleteDeletions(a) }, // RULE-062, TD-047
       { name: 'telegram', run: (a) => (channelsRef.current as ChannelService).purgeOld(a) }, // queue, codes, update ids
     ],
     hourlySteps: [{ name: 'proposal_expiry', run: (a) => kb.expireProposals(a) }], // RULE-024
