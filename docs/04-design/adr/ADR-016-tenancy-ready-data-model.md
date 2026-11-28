@@ -4,6 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
+| Amended | CR-007 (2026-11-28), see the amendment at the end |
 | Deciders | The owner, solution-architect |
 | Related | BR-030..BR-039, FR-080..FR-094 (v2), FR-092, NFR-016, ADR-003, ADR-004 |
 
@@ -44,3 +45,14 @@ so packaging (FR-085) can copy instructions + selected KB items without threads.
 - Slight extra work in v1 (one more column, policies, tests).
 - Follow-ups:
 - Phase 07: RLS tests with two seeded accounts to prove isolation.
+
+## Amendment (CR-007, 2026-11-28): RLS also requires the second factor
+
+Status stays **Accepted**. The phase 07 security review fixed SEC-001 in migration
+`supabase/migrations/20261201000000_security_hardening.sql` (owner decision D-4: documented here and in
+[data-model.md](../data-model.md) §1 and §3). Every `public` table with row-level security has, besides its owner policy
+`account_id = app.current_account()`, a **restrictive** policy `<table>_require_aal2` for all commands to `authenticated`:
+`(select auth.jwt() ->> 'aal') = 'aal2'`. Restrictive policies are AND-ed with the permissive ones, so account isolation is
+unchanged and a password-only (AAL1) token sees and changes nothing, even where the Data API is exposed. The server connects as
+the database owner and the Realtime token uses the separate `msq_realtime` role, so neither is affected. A table added later
+needs the same policy (the migration creates them in a loop over the tables that exist when it runs).

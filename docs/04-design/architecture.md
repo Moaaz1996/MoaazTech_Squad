@@ -4,6 +4,7 @@
 |---|---|---|---|
 | 0.2 | 2026-11-21 | solution-architect | Accepted options: owner accepted all recommendations on 2026-11-21 ([tech-options.md §0.1](tech-options.md#01-owner-decisions-2026-11-21)); ADRs accepted |
 | 0.3 | 2026-11-27 | solution-architect | CR-005: aligned with phase 05 as built (job runner, turn hand-over, Realtime role, CSP, Supabase CI job, mediabunny, own Telegram Bot API client, e2e fake stack, secrets lint rule) |
+| 0.4 | 2026-11-28 | solution-architect | CR-007: phase 07 security decisions (12-hour maximum session, re-authentication for linking and export, `__Host-` cookie, 15-minute export links) and database protections (`aal2` policies, deletion wait and trigger) |
 
 ## 0. Plain-language summary (for the owner)
 
@@ -316,6 +317,13 @@ Telegram buttons (inline keyboard) are used for proposal accept/reject and remin
   (SHA-256 hash stored); the Supabase Auth session is signed out right after sign-in, so idle timeout and revocation live in
   one place.
   Idle timeout 60 min, lockout 5/15 min with email, recovery codes, re-auth for sensitive actions ([ADR-004](adr/ADR-004-auth.md)).
+  CR-007 (owner decisions D-1..D-3 of the phase 07 review, 2026-11-28): a session also ends **12 hours after sign-in**
+  (TD-057); re-authentication is also needed to **create a Telegram linking code** (API-098) and to **request an export**
+  (API-102), and a successful link sends a forced "Telegram linked" alert in-app and by e-mail (TD-058); the cookie is
+  **`__Host-msq_session`** (TD-059, phase 09); export download links are valid **15 minutes** (TD-060).
+- **Second factor in the database too** (phase 07, SEC-001; CR-007): every `public` table with RLS has a restrictive
+  `<table>_require_aal2` policy, so a password-only Supabase token reaches no data even if the Data API were exposed; the
+  Data API itself is switched off in staging and production (phase 09 checklist C-1). See [data-model.md](data-model.md) §3.
 - **Agents are system actors, not users:** they act only inside a turn or job. As built (CR-005, DEV-37, DEV-60,
   DEV-75), the only tool is the read-only `web_search`. Knowledge the agent may see is retrieved automatically for every
   reply (top 6 items in scope) instead of a `kb_search` tool. There are no `propose_*` tools: reminders and tracking tasks
@@ -396,7 +404,7 @@ the server; RLS as a second wall); (3) app ↔ external processors (owner keys, 
 
 **Controls:**
 - **OWASP ASVS level 2** target (NFR-004), verified in phase 07: V2 authentication (MFA, lockout), V3 sessions (HttpOnly,
-  idle timeout, revoke), V4 access control (account scoping + RLS), V5 validation (Zod), V6 cryptography (AES-256-GCM,
+  idle timeout, 12-hour absolute lifetime and `__Host-` cookie per CR-007, revoke), V4 access control (account scoping + RLS), V5 validation (Zod), V6 cryptography (AES-256-GCM,
   TLS 1.2+), V7 logging without sensitive data, V8 data protection (no-store), V12 files (type/size checks, no inline
   serving), V13 API (problem+json, rate limits), V14 configuration (security headers).
 - Security headers: strict CSP, HSTS, `X-Content-Type-Options`, `X-Frame-Options: DENY`,
@@ -409,7 +417,9 @@ the server; RLS as a second wall); (3) app ↔ external processors (owner keys, 
 - Encryption: in transit TLS everywhere; at rest by providers (Postgres disk, R2 SSE) + envelope encryption for secrets +
   `age` for backups.
 - Privacy (NFR-007): processor list in settings (API-013); transfer notice per provider (RULE-012); no-training settings
-  (RULE-061); export (RULE-063); delete everything (RULE-062); PDPL breach-notice readiness (72 h to SDAIA, Research §10): Sentry/uptime alerts + activity log support detection.
+  (RULE-061); export after re-authentication with 15-minute download links (RULE-063, CR-007); delete everything (RULE-062; a job
+  still running cannot leave a file or row behind: the storage sweep waits for running jobs' locks and a trigger refuses new
+  account rows while `deleting`, phase 07 SEC-002, CR-007); PDPL breach-notice readiness (72 h to SDAIA, Research §10): Sentry/uptime alerts + activity log support detection.
 - Supply chain: lockfile committed (every package at least two weeks old), `npm audit` + gitleaks in CI, CodeQL `actions` and `javascript-typescript` (added in phase 05).
 
 ## 10. v2 readiness (kept open, not built)

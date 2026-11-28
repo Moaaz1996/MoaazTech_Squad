@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
-| Amended | CR-005 (2026-11-27), see the amendment at the end |
+| Amended | CR-005 (2026-11-27), CR-007 (2026-11-28), see the amendments at the end |
 | Deciders | The owner, solution-architect |
 | Related | FR-014, FR-035, FR-038, FR-039, FR-064, NFR-013, RULE-011, RULE-034, RULE-036, RULE-062, ADR-008 |
 
@@ -59,3 +59,11 @@ Status stays **Accepted**. Phase 05 built this decision with the changes below (
 - Uploaded meeting files are deleted once they are split into chunks (DEV-55).
 
 Approval: accepted by the owner with slices 6 and 9 (PRs #16 and #19).
+
+## Amendment (CR-007, 2026-11-28): Export download links valid 15 minutes
+
+Status stays **Accepted**. Owner decision D-3 of the phase 07 security review (SEC-011, 2026-11-28): a presigned export link
+(API-103) is valid **15 minutes**, or until the export expires if that is sooner, instead of until the export expires. A leaked
+link (browser history, a forwarded URL) is then useless after 15 minutes. The export file itself is kept 7 days after it was
+ready and deleted by the nightly job, as before; every API-103 call while it is ready signs a new link. The CR-005 point
+"Exports (DEV-94)" above is replaced by this. Code: TD-060, phase 08.
