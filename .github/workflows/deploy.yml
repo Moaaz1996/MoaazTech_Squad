@@ -12,7 +12,12 @@
 # One-time setup (GitHub → Settings → Secrets and variables → Actions):
 #   Variables: DEPLOY_TARGET = vercel | azure   (leave unset to skip all deploys)
 #              SMOKE_URL_STAGING, SMOKE_URL_PRODUCTION      (optional health-check URLs)
-#   Vercel  — Secrets: VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID
+#   Vercel  — one Vercel project per environment, each deployed to its own production domain, so every
+#             environment has a stable public address (webhooks, job tick, OAuth callback) and its own settings:
+#             Secrets: VERCEL_TOKEN, VERCEL_ORG_ID,
+#                      VERCEL_PROJECT_ID             → the STAGING project (moaaztech-squad-staging)
+#                      VERCEL_PROJECT_ID_PRODUCTION  → the PRODUCTION project (moaaztech-squad), added in phase 09
+#             App settings live in each project's "Production" environment in the Vercel dashboard.
 #   Azure   — Secrets: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID (OIDC, no passwords;
 #             federated credential subject: repo:<owner>/<repo>:ref:refs/heads/main)
 #             Variables: AZURE_WEBAPP_NAME_STAGING, AZURE_WEBAPP_NAME_PRODUCTION
@@ -121,19 +126,26 @@ jobs:
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_PROJECT_ID_STAGING: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_PROJECT_ID_PRODUCTION: ${{ secrets.VERCEL_PROJECT_ID_PRODUCTION }}
         run: |
           set -euo pipefail
-          npm install --global vercel@65.9.0
+          # Each environment is its own Vercel project, deployed to that project's production domain.
           if [[ "$ENV_NAME" == production ]]; then
-            vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
-            vercel build --prod --token="$VERCEL_TOKEN"
-            vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN" | tee deploy-url.txt
+            export VERCEL_PROJECT_ID="$VERCEL_PROJECT_ID_PRODUCTION"
           else
-            vercel pull --yes --environment=preview --token="$VERCEL_TOKEN"
-            vercel build --token="$VERCEL_TOKEN"
-            vercel deploy --prebuilt --token="$VERCEL_TOKEN" | tee deploy-url.txt
+            export VERCEL_PROJECT_ID="$VERCEL_PROJECT_ID_STAGING"
           fi
+          if [[ -z "$VERCEL_PROJECT_ID" ]]; then
+            echo "::error::No Vercel project ID secret for $ENV_NAME"; exit 1
+          fi
+          if [[ "$ENV_NAME" == production && "$VERCEL_PROJECT_ID_PRODUCTION" == "$VERCEL_PROJECT_ID_STAGING" ]]; then
+            echo "::error::Production and staging must be different Vercel projects"; exit 1
+          fi
+          npm install --global vercel@65.9.0
+          vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+          vercel build --prod --token="$VERCEL_TOKEN"
+          vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN" | tee deploy-url.txt
           echo "Deployed ($ENV_NAME): $(tail -1 deploy-url.txt)" >> "$GITHUB_STEP_SUMMARY"
 
       # ---------- Azure App Service ----------
