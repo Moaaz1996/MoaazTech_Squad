@@ -405,6 +405,62 @@ describe('US-056 delete everything (API-104)', () => {
     expect(app.email.sent).toEqual([]);
     expect(app.telegram.sent).toEqual([]);
   });
+
+  it('TD-050 DEF-007 RULE-062 a job still running during the deletion leaves no file and no row behind', async () => {
+    await seedEveryArea(app);
+    const a = app.owner.accountId;
+    const start = app.clock.now();
+    // An export that was claimed a minute ago and is still building (its lock ends 5 minutes from now).
+    await app.db.query(
+      `insert into ops.job (account_id, kind, payload, run_at, status, lock_token, locked_until, attempts)
+       values ($1, 'privacy.export', '{}'::jsonb, $2, 'running', gen_random_uuid(), $3, 1)`,
+      [a, new Date(start.getTime() - 60_000), new Date(start.getTime() + 5 * 60_000)],
+    );
+
+    const res = await remove('DELETE EVERYTHING', await reauth(app, cookie));
+    expect(res.status).toBe(202);
+    await app.settle();
+
+    // The deletion waits for the running job: storage is not swept yet and the account stays `deleting`.
+    const status = async () =>
+      (await app.db.query<{ status: string }>(`select status from public.account where id = $1`, [a]))[0]!
+        .status;
+    expect(await status()).toBe('deleting');
+    const [job] = await app.db.query<{ status: string; run_at: Date }>(
+      `select status, run_at from ops.job where account_id = $1 and kind = 'privacy.delete_everything'`,
+      [a],
+    );
+    expect(job!.status).toBe('queued');
+    expect(new Date(job!.run_at).getTime()).toBe(start.getTime() + 5 * 60_000);
+
+    // Meanwhile the old job finishes its work: its stored file is written, its rows are refused.
+    await app.store.put(`exports/${a}/late-export.zip`, 'every owner record', 'application/zip');
+    await expect(
+      app.db.query(
+        `insert into public.notification (account_id, type, title) values ($1, 'system_alert', 'Export ready')`,
+        [a],
+      ),
+    ).rejects.toThrow(/ACCOUNT_DELETING/);
+    await expect(
+      app.db.query(
+        `insert into public.daily_report (account_id, report_date, kind, covers_from, covers_to, ai_used, content, language)
+         values ($1, date '2026-11-21', 'scheduled', $2, $2, true, 'summary of the purged conversations', 'en')`,
+        [a, start],
+      ),
+    ).rejects.toThrow(/ACCOUNT_DELETING/);
+
+    // After the lock has ended, the deletion job sweeps storage (the late file too) and reopens the account.
+    await tickAt(app, new Date(start.getTime() + 6 * 60_000));
+    expect([...app.store.objects.keys()].filter((k) => k.includes(a))).toEqual([]);
+    expect(await status()).toBe('active');
+    const [request] = await app.db.query<{ completed_at: Date | null }>(
+      `select completed_at from public.deletion_request where account_id = $1 order by requested_at desc limit 1`,
+      [a],
+    );
+    expect(request!.completed_at).not.toBeNull();
+    expect(await countRows(app, 'public.notification')).toBe(0);
+    expect(await countRows(app, 'public.daily_report')).toBe(0);
+  });
 });
 
 describe('US-057 security activity log (API-105)', () => {
