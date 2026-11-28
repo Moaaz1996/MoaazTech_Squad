@@ -5,6 +5,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { GET as listActivity } from '@/app/api/v1/activity-log/route';
 import { GET as listAgents } from '@/app/api/v1/agents/route';
+import { POST as createConnection } from '@/app/api/v1/ai/connections/route';
+import { POST as linkCodes } from '@/app/api/v1/channels/telegram/link-codes/route';
+import { POST as telegramWebhook } from '@/app/api/v1/channels/telegram/webhook/route';
+import { POST as acknowledgeTransfer } from '@/app/api/v1/privacy/data-transfer-acknowledgements/route';
 import { POST as deleteEverything } from '@/app/api/v1/privacy/delete-everything/route';
 import { GET as getExport } from '@/app/api/v1/privacy/exports/[exportId]/route';
 import { POST as requestExport } from '@/app/api/v1/privacy/exports/route';
@@ -12,6 +16,8 @@ import { POST as createReminder } from '@/app/api/v1/reminders/route';
 import { setContainerForTests } from '@/app/_server/container';
 import { EXPORT_EXCLUDED, EXPORT_SECTIONS, KEPT_AFTER_DELETE, PURGE_ORDER } from '@/modules/privacy';
 
+import { fakeKey } from '../support/fake-keys';
+import { FakeTelegramTransport } from '../support/fake-telegram';
 import { contractErrors } from '../support/openapi';
 import { apiRequest, call, createTestApp, reauth, signInOwner, type TestApp } from './support/app';
 import { json, resetSlice7, tickAt } from './support/slice7';
@@ -598,24 +604,73 @@ describe('US-057 security activity log (API-105)', () => {
   let app: TestApp;
   let cookie: string;
 
+  const tg = new FakeTelegramTransport();
+  const WEBHOOK_SECRET = 'tg-webhook-secret-test-only';
+
   beforeAll(async () => {
-    app = await createTestApp();
+    app = await createTestApp(
+      { TELEGRAM_WEBHOOK_SECRET: WEBHOOK_SECRET, TELEGRAM_BOT_USERNAME: 'MsqTestBot' },
+      { telegramTransport: tg },
+    );
   });
   afterAll(async () => app.close());
   beforeEach(() => setContainerForTests(app.container));
 
-  it('US-057 TC-174 sign-in, key change and Telegram link with times, newest first, no content', async () => {
+  it('US-057 TC-174 TD-048 sign-in, key change and Telegram link through the real flows, newest first, no content', async () => {
     cookie = await signInOwner(app);
     app.clock.minutes(1);
-    await app.container.auth.activity(app.db, app.owner.accountId, 'key_added', null, {
-      provider: 'openai',
-      purpose: 'chat',
-      role: 'primary',
-    });
+    // TD-048: the key is added through API-015 (re-authentication, provider test) …
+    await call(
+      acknowledgeTransfer,
+      apiRequest('POST', '/privacy/data-transfer-acknowledgements', {
+        cookie,
+        body: { provider: 'openai', noticeVersion: 1 },
+      }),
+    );
+    const key = await call(
+      createConnection,
+      apiRequest('POST', '/ai/connections', {
+        cookie,
+        body: {
+          purpose: 'chat',
+          role: 'primary',
+          provider: 'openai',
+          label: 'Main',
+          apiKey: fakeKey('tc174', 'a9F2'),
+        },
+        headers: { 'x-reauth-token': await reauth(app, cookie), 'idempotency-key': randomUUID() },
+      }),
+    );
+    expect(key.status).toBe(201);
     app.clock.minutes(1);
-    await app.container.auth.activity(app.db, app.owner.accountId, 'channel_linked', null, {
-      channel: 'telegram',
-    });
+    // … and Telegram is linked with a code (API-098) and /start <code> on the webhook (API-100).
+    const codeRes = await call(
+      linkCodes,
+      apiRequest('POST', '/channels/telegram/link-codes', {
+        cookie,
+        headers: { 'x-reauth-token': await reauth(app, cookie) },
+      }),
+    );
+    expect(codeRes.status).toBe(201);
+    const { code } = await json<{ code: string }>(codeRes);
+    const hook = await call(
+      telegramWebhook,
+      apiRequest('POST', '/channels/telegram/webhook', {
+        csrf: false,
+        headers: { 'x-telegram-bot-api-secret-token': WEBHOOK_SECRET },
+        body: {
+          update_id: 1,
+          message: {
+            message_id: 1,
+            from: { id: 555_174, is_bot: false, first_name: 'Owner', language_code: 'en' },
+            chat: { id: 555_174, type: 'private' },
+            text: `/start ${code}`,
+          },
+        },
+      }),
+    );
+    expect(hook.status).toBe(200);
+    await app.settle();
     // Content must never reach the log, even if a caller passed nested data.
     await app.db.query(
       `insert into public.activity_log (account_id, event, metadata, created_at)
