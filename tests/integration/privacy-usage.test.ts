@@ -14,7 +14,14 @@ import { GET as getExport } from '@/app/api/v1/privacy/exports/[exportId]/route'
 import { POST as requestExport } from '@/app/api/v1/privacy/exports/route';
 import { POST as createReminder } from '@/app/api/v1/reminders/route';
 import { setContainerForTests } from '@/app/_server/container';
-import { EXPORT_EXCLUDED, EXPORT_SECTIONS, KEPT_AFTER_DELETE, PURGE_ORDER } from '@/modules/privacy';
+import {
+  EXPORT_EXCLUDED,
+  EXPORT_MAX_BYTES,
+  EXPORT_SECTIONS,
+  KEPT_AFTER_DELETE,
+  PURGE_ORDER,
+  type DataRightsDeps,
+} from '@/modules/privacy';
 
 import { fakeKey } from '../support/fake-keys';
 import { FakeTelegramTransport } from '../support/fake-telegram';
@@ -288,6 +295,32 @@ describe('US-055 export all my data (API-102, API-103)', () => {
     const limited = await post();
     expect(limited.status).toBe(429);
     expect((await post(null)).status).toBe(400); // Idempotency-Key required
+  });
+
+  it('TD-046 RULE-063 an export over the size cap fails at once with a clear reason and alert', async () => {
+    expect(EXPORT_MAX_BYTES).toBe(512 * 1024 * 1024);
+    await seedEveryArea(app);
+    const deps = (app.container.dataRights as unknown as { deps: DataRightsDeps }).deps;
+    deps.exportMaxBytes = 1_000; // the seeded JSON and files are larger than this
+    try {
+      const created = await json<ExportBody>(await post());
+      await app.settle();
+      const [row] = await app.db.query<{ status: string; error_code: string; storage_key: string | null }>(
+        `select status, error_code, storage_key from public.export_job where id = $1`,
+        [created.id],
+      );
+      // Not retried: the same data would be too large again.
+      expect(row).toEqual({ status: 'failed', error_code: 'EXPORT_TOO_LARGE', storage_key: null });
+      const [alert] = await app.db.query<{ title: string; body: string }>(
+        `select title, body from public.notification where dedupe_key = $1`,
+        [`export_failed:${created.id}`],
+      );
+      expect(alert?.title).toBe('Your data export is too large to prepare');
+      expect(alert?.body).toContain('512 MB');
+      expect([...app.store.objects.keys()].some((k) => k.includes(created.id))).toBe(false);
+    } finally {
+      delete deps.exportMaxBytes;
+    }
   });
 
   it('API-103 unknown export → 404; a failing build ends failed with an alert', async () => {

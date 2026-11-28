@@ -115,15 +115,36 @@ async function rows(db: Db, accountId: string, part: Part): Promise<unknown[]> {
 
 const STORED = { level: 0 } as const; // documents and audio are already compressed or small
 
-/** Builds the export ZIP in memory (TD-046: fine for one owner's data; stream by parts if it grows large). */
+/**
+ * TD-046: the ZIP is built in the job's memory, so its content is capped at 512 MB (peak memory about twice that,
+ * well inside a 2 GB function). Above it the export fails at once with `EXPORT_TOO_LARGE` and an alert that says
+ * so; streaming the ZIP to storage by parts (multipart upload) is the follow-up if real data comes near it.
+ */
+export const EXPORT_MAX_BYTES = 512 * 1024 * 1024;
+
+export class ExportTooLargeError extends Error {
+  constructor() {
+    super('EXPORT_TOO_LARGE');
+    this.name = 'ExportTooLargeError';
+  }
+}
+
+/** Builds the export ZIP in memory, refusing more than `maxBytes` of content (TD-046). */
 export async function buildExport(
   db: Db,
   store: ObjectStore | null,
   accountId: string,
   meta: { createdAt: Date; timeZone: string },
+  maxBytes: number = EXPORT_MAX_BYTES,
 ): Promise<ExportFiles> {
   const entries: Zippable = {};
   const counts: Record<string, number> = {};
+  let total = 0;
+  const count = (bytes: Uint8Array): Uint8Array => {
+    total += bytes.byteLength;
+    if (total > maxBytes) throw new ExportTooLargeError();
+    return bytes;
+  };
   for (const [file, parts] of Object.entries(EXPORT_SECTIONS)) {
     const section: Record<string, unknown[]> = {};
     for (const part of parts) {
@@ -132,7 +153,7 @@ export async function buildExport(
       section[name] = list;
       counts[name] = list.length;
     }
-    entries[file] = strToU8(JSON.stringify(section, null, 2));
+    entries[file] = count(strToU8(JSON.stringify(section, null, 2)));
   }
 
   let files = 0;
@@ -144,7 +165,7 @@ export async function buildExport(
       missingFiles += 1;
       return;
     }
-    entries[path] = [bytes, STORED];
+    entries[path] = [count(bytes), STORED];
     files += 1;
   };
   const documents = await db.query<{

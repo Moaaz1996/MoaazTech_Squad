@@ -10,7 +10,7 @@ import { DEFAULT_TIME_ZONE } from '@/lib/time/zones';
 import type { Notify } from '@/modules/notifications';
 
 import { purgeAccountData } from './account-data';
-import { buildExport } from './export';
+import { buildExport, EXPORT_MAX_BYTES, ExportTooLargeError } from './export';
 
 /**
  * Data rights (US-055, US-056; FR-064, FR-065; RULE-062, RULE-063, EC-036; API-102..104).
@@ -41,6 +41,8 @@ export interface DataRightsDeps {
   activity: ActivityWriter;
   /** Default settings, notification choices and built-in agents of a new owner (in the caller's transaction). */
   seedDefaults: (tx: Db, accountId: string, uiLanguage: 'ar' | 'en') => Promise<void>;
+  /** Content cap of one export (TD-046); `EXPORT_MAX_BYTES` unless a test lowers it. */
+  exportMaxBytes?: number;
 }
 
 /** openapi.yaml Export. */
@@ -218,10 +220,13 @@ export class DataRightsService {
         `select time_zone from public.owner_settings where account_id = $1`,
         [accountId],
       );
-      const built = await buildExport(db, store, accountId, {
-        createdAt: clock.now(),
-        timeZone: settings?.time_zone ?? DEFAULT_TIME_ZONE,
-      });
+      const built = await buildExport(
+        db,
+        store,
+        accountId,
+        { createdAt: clock.now(), timeZone: settings?.time_zone ?? DEFAULT_TIME_ZONE },
+        this.deps.exportMaxBytes ?? EXPORT_MAX_BYTES,
+      );
       const key = `${STORAGE_PREFIX.exports}${accountId}/${exportId}.zip`;
       await store.put(key, built.zip, 'application/zip');
       const now = clock.now();
@@ -243,6 +248,11 @@ export class DataRightsService {
         );
       });
     } catch (error) {
+      // TD-046: too large is final (the same data would be too large again), so it is not retried.
+      if (error instanceof ExportTooLargeError) {
+        await this.failExport(accountId, exportId, 'EXPORT_TOO_LARGE');
+        return;
+      }
       if (lastAttempt) {
         await this.failExport(accountId, exportId, 'EXPORT_FAILED');
         return;
@@ -251,7 +261,11 @@ export class DataRightsService {
     }
   }
 
-  private async failExport(accountId: string, exportId: string, code: string): Promise<void> {
+  private async failExport(
+    accountId: string,
+    exportId: string,
+    code: 'STORAGE_NOT_CONFIGURED' | 'EXPORT_FAILED' | 'EXPORT_TOO_LARGE',
+  ): Promise<void> {
     const { db, clock, notify } = this.deps;
     await db.query(
       `update public.export_job set status = 'failed', error_code = $3, updated_at = $4 where account_id = $1 and id = $2`,
@@ -260,7 +274,8 @@ export class DataRightsService {
     await notify({
       accountId,
       type: 'system_alert',
-      template: 'exportFailed',
+      template: code === 'EXPORT_TOO_LARGE' ? 'exportTooLarge' : 'exportFailed',
+      params: { maxMb: Math.round(EXPORT_MAX_BYTES / (1024 * 1024)) },
       link: '/settings/privacy',
       dedupeKey: `export_failed:${exportId}`,
     });

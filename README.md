@@ -108,15 +108,17 @@ curl -sS "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
 
 Also set the bot's description (@BotFather → Edit Description) to include the privacy policy link
 `$NEXT_PUBLIC_APP_URL/en/privacy` (Telegram requires a privacy policy for bots). The owner links the bot in Settings
-with a one-time code (10 minutes, single use); expert agents on Telegram stay off until switched on there.
+with a one-time code (10 minutes, single use; creating it asks for the password and authenticator code, and a
+successful link sends a "Telegram linked" alert in the app and by e-mail); expert agents on Telegram stay off until switched on there.
 
 ### Usage, export and delete everything
 
 The Usage page (`/usage`) shows estimated AI cost, tokens and speech minutes per agent, model and day in the owner's
 time zone, with the monthly budget (alerts at 80 % and 100 %, optional hard stop) and the price table the estimate uses
 (blank until the owner enters prices). Settings → "Export my data or delete everything" (`/settings/privacy`) builds a
-ZIP export in the background (link valid 7 days, no keys or channel credentials) and offers "Delete everything" after
-re-authentication and the exact phrase; stored files are then deleted by the `privacy.delete_everything` job. Both
+ZIP export in the background after re-authentication (kept 7 days, each download link valid 15 minutes, no keys or
+channel credentials, at most 512 MB of content: TD-046) and offers "Delete everything" after re-authentication and
+the exact phrase; stored files are then deleted by the `privacy.delete_everything` job. Both
 need object storage (`R2_*`); the R2 API token must allow read, write and **list** on the bucket. Backups expire within
 30 days (backup workflow in phase 09, ADR-018). Security activity is at `/settings/activity`, the Trash at `/trash`.
 

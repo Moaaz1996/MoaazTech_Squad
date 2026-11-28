@@ -647,6 +647,10 @@
     "exportFailed": {
       "title": "Your data export could not be prepared",
       "body": "Please request it again later."
+    },
+    "exportTooLarge": {
+      "title": "Your data export is too large to prepare",
+      "body": "Exports are limited to {maxMb} MB of content for now. Move old meeting audio or documents to the Trash and request it again, or ask for a larger export to be enabled."
     }
   },
   "notifications": {
