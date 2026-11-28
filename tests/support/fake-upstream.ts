@@ -228,7 +228,7 @@ function chatCompletionsStream(model: string, question: string): Response {
   });
   events.push(
     chunk({}, 'stop'),
-    `data: ${JSON.stringify({ id: 'chatcmpl-fake', object: 'chat.completion.chunk', created: 1, model, choices: [], usage: { prompt_tokens: 120, completion_tokens: 30, total_tokens: 150 } })}\n\n`,
+    `data: ${JSON.stringify({ id: 'chatcmpl-fake', object: 'chat.completion.chunk', created: 1, model, choices: [], usage: { prompt_tokens: 120, completion_tokens: 30, total_tokens: 150, ...(question.includes('[[cost]]') ? { cost: 0.000345 } : {}) } })}\n\n`,
     'data: [DONE]\n\n',
   );
   return sse(events);

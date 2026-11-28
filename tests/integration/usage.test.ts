@@ -154,18 +154,123 @@ describe('US-049 dashboard (API-024)', () => {
     const corrected = body.perAgent.reduce((n, p) => n + p.ratingsCorrected, 0);
     expect([good, corrected]).toEqual([7, 3]);
 
-    // The page view adds per-model and per-day figures (owner's zone).
-    const page = await app.container.usageStats.dashboard(a);
-    expect(page.perModel.map((m) => [m.modelId, m.spentMicrosUsd])).toEqual([
-      ['main-1', 15000],
-      ['light-1', 500],
+    // CR-005 §6.1 point 1: API-024 carries the per-model, per-day and audio figures the Usage page shows.
+    const figures = body as unknown as {
+      audioSeconds: number;
+      perModel: { modelId: string; tokensIn: number; tokensOut: number; spentMicrosUsd: number }[];
+      perDay: { date: string; tokensIn: number; spentMicrosUsd: number }[];
+    };
+    expect(figures.audioSeconds).toBe(0);
+    expect(figures.perModel).toEqual([
+      { modelId: 'main-1', tokensIn: 1400, tokensOut: 600, audioSeconds: 0, spentMicrosUsd: 15000 },
+      { modelId: 'light-1', tokensIn: 200, tokensOut: 50, audioSeconds: 0, spentMicrosUsd: 500 },
     ]);
-    expect(page.perDay.map((d) => d.date)).toEqual(['2026-11-23', '2026-11-25']);
+    expect(figures.perDay).toEqual([
+      { date: '2026-11-23', tokensIn: 1000, tokensOut: 500, audioSeconds: 0, spentMicrosUsd: 12000 },
+      { date: '2026-11-25', tokensIn: 600, tokensOut: 150, audioSeconds: 0, spentMicrosUsd: 3500 },
+    ]);
+    // The page view and the API agree.
+    const page = await app.container.usageStats.dashboard(a);
+    expect(page.perModel).toEqual(figures.perModel);
+    expect(page.perDay).toEqual(figures.perDay);
     // Another month is empty; a malformed month is refused.
     expect(await json<{ spentMicrosUsd: number }>(await summary('?month=2026-10'))).toMatchObject({
       spentMicrosUsd: 0,
     });
     expect((await summary('?month=2026-13')).status).toBe(400);
+  });
+});
+
+describe('DEF-006 provider-reported cost (OpenRouter usage.cost) in ai_usage and USD budgets', () => {
+  const ask = () =>
+    app.container.gateway.stream({
+      accountId: app.owner.accountId,
+      agentId: null,
+      jobKind: 'chat_reply',
+      preferred: null,
+      system: 'You are a test.',
+      messages: [{ role: 'user', content: 'hello' }],
+    });
+  const costs = async () =>
+    (
+      await app.db.query<{ cost_micros_usd: string | number }>(
+        `select cost_micros_usd from public.ai_usage order by created_at, id`,
+      )
+    ).map((r) => Number(r.cost_micros_usd));
+  const alertTitles = async () =>
+    (
+      await app.db.query<{ title: string }>(
+        `select title from public.notification where type = 'system_alert' order by created_at, title`,
+      )
+    ).map((n) => n.title);
+
+  const put = (body: unknown) => call(putPrices, apiRequest('PUT', '/usage/model-prices', { cookie, body }));
+
+  beforeEach(async () => {
+    await app.db.query(`delete from public.ai_usage`);
+    await connectAi(app);
+  });
+
+  it('DEF-006 RULE-054 TC-020 with no price table, the 80 % and 100 % USD alerts fire from the reported cost alone', async () => {
+    await app.db.query(
+      `update public.owner_settings set budget_unit = 'usd', budget_amount = 20000000, budget_hard_stop = false
+       where account_id = $1`,
+      [app.owner.accountId],
+    );
+    expect(await app.db.query(`select 1 from ops.model_price`)).toHaveLength(0);
+    app.models.use({ chunks: ['Hi.'], costUsd: 15.99 });
+    expect((await ask()).status).toBe('complete');
+    expect(await costs()).toEqual([15_990_000]);
+    expect(await alertTitles()).toEqual([]);
+    app.models.use({ chunks: ['Hi.'], costUsd: 0.01 });
+    await ask();
+    expect(await alertTitles()).toEqual(['80 % of your monthly AI budget used']);
+    app.models.use({ chunks: ['Hi.'], costUsd: 4 });
+    await ask();
+    expect((await costs()).sort((a, b) => a - b)).toEqual([10_000, 4_000_000, 15_990_000]);
+    expect(await alertTitles()).toEqual(['80 % of your monthly AI budget used', 'Monthly AI budget reached']);
+  });
+
+  it('DEF-006 the owner price table wins over a reported cost; no price and no reported cost stays 0', async () => {
+    await put({
+      items: [{ modelId: 'main-1', inputMicrosUsdPerMTok: 1_000_000, outputMicrosUsdPerMTok: 2_000_000 }],
+    });
+    // 100 tokens in, 20 out (fake default): 100 × 1 + 20 × 2 = 140 micro-units, not the reported US$5.
+    app.models.use({ chunks: ['Hi.'], costUsd: 5 });
+    await ask();
+    expect(await costs()).toEqual([140]);
+    // No price for the model and nothing reported: 0, as before.
+    await put({ items: [] });
+    app.models.use({ chunks: ['Hi.'] });
+    await ask();
+    expect((await costs()).sort((a, b) => a - b)).toEqual([0, 140]);
+  });
+});
+
+describe('DEF-003 API-024 per-day figures', () => {
+  it('DEF-003 grouped per local day; a row metered before a time zone change stays inside its month', async () => {
+    setNow(app, '2026-11-26T15:00:00Z');
+    const a = app.owner.accountId;
+    // 00:30 on 1 November in Riyadh (usage month November), then the owner moves to London (still 31 October).
+    await app.db.query(
+      `insert into public.ai_usage (account_id, job_kind, model_id, tokens_in, tokens_out, cost_micros_usd, usage_month,
+         created_at)
+       values ($1, 'chat_reply', 'main-1', 10, 5, 100, '2026-11-01', '2026-10-31T21:30:00Z'),
+              ($1, 'chat_reply', 'main-1', 20, 5, 200, '2026-11-01', '2026-11-10T09:00:00Z'),
+              ($1, 'chat_reply', 'main-1', 30, 5, 300, '2026-11-01', '2026-11-10T10:00:00Z')`,
+      [a],
+    );
+    await app.db.query(`update public.owner_settings set time_zone = 'Europe/London' where account_id = $1`, [
+      a,
+    ]);
+    cookie = await signInOwner(app);
+    const body = await json<{ perDay: { date: string; tokensIn: number; spentMicrosUsd: number }[] }>(
+      await summary('?month=2026-11'),
+    );
+    expect(body.perDay.map((d) => [d.date, d.tokensIn, d.spentMicrosUsd])).toEqual([
+      ['2026-11-01', 10, 100],
+      ['2026-11-10', 50, 500],
+    ]);
   });
 });
 
@@ -222,7 +327,7 @@ describe('US-006 price table (API-025) and speech in usage (TD-033, TD-019)', ()
     expect((await app.container.usageStats.prices(app.owner.accountId)).items).toHaveLength(1);
   });
 
-  it('TD-033 RULE-054 a voice message is metered in audio seconds, priced per minute and counts in a USD budget', async () => {
+  it('TC-195 TD-033 RULE-054 a voice message is metered in audio seconds, priced per minute and counts in a USD budget', async () => {
     await speechConnection();
     await put({
       items: [
@@ -263,6 +368,49 @@ describe('US-006 price table (API-025) and speech in usage (TD-033, TD-019)', ()
     const page = await app.container.usageStats.dashboard(app.owner.accountId);
     expect(page).toMatchObject({ audioSeconds: 5, hardStopActive: true });
     expect(page.perModel[0]).toMatchObject({ modelId: 'whisper-large-v3', audioSeconds: 5 });
+    // CR-005 §6.1 point 1: the API shows the same audio figures.
+    cookie = await signInOwner(app);
+    const api = await json<Record<string, unknown>>(await summary());
+    expect(contractErrors('UsageSummary', api)).toEqual([]);
+    expect(api).toMatchObject({
+      audioSeconds: 5,
+      perModel: [{ modelId: 'whisper-large-v3', audioSeconds: 5, spentMicrosUsd: 100 }],
+    });
+  });
+
+  it('TC-195 RULE-054 a token budget does not count speech: no alert, no hard stop', async () => {
+    await speechConnection();
+    await put({
+      items: [
+        {
+          modelId: 'whisper-large-v3',
+          inputMicrosUsdPerMTok: 0,
+          outputMicrosUsdPerMTok: 0,
+          microsUsdPerAudioMinute: 1_200,
+        },
+      ],
+    });
+    // A 1-token budget would be reached by any token use; speech uses none.
+    await app.db.query(
+      `update public.owner_settings set budget_unit = 'tokens', budget_amount = 1, budget_hard_stop = true
+       where account_id = $1`,
+      [app.owner.accountId],
+    );
+    await app.container.speech.transcribeVoice(app.owner.accountId, {
+      audio: wavBytes(4),
+      mimeType: 'audio/wav',
+      languageHint: 'en',
+    });
+    const [row] = await app.db.query<{ audio_seconds: number; tokens_in: number; tokens_out: number }>(
+      `select audio_seconds, tokens_in, tokens_out from public.ai_usage`,
+    );
+    expect(row).toMatchObject({ audio_seconds: 5, tokens_in: 0, tokens_out: 0 });
+    expect(await app.db.query(`select threshold from public.budget_alert`)).toEqual([]);
+    expect(await app.container.usage.hardStopActive(app.owner.accountId)).toBe(false);
+    expect(await app.container.usageStats.dashboard(app.owner.accountId)).toMatchObject({
+      percentOfBudget: 0,
+      hardStopActive: false,
+    });
   });
 
   it('TD-019 usage at 00:30 on 1 December in Riyadh (21:30 UTC on 30 November) counts in December', async () => {
@@ -295,7 +443,7 @@ describe('US-006 price table (API-025) and speech in usage (TD-033, TD-019)', ()
 });
 
 describe('DEV-59 (b) task assignee (API-074, API-075, agenda)', () => {
-  it('US-034 DEV-59 a task has an assignee, editable and shown on the list and the agenda', async () => {
+  it('US-034 TC-198 DEV-59 a task has an assignee, editable and shown on the list and the agenda', async () => {
     const now = app.clock.now();
     const created = await call(
       createTask,

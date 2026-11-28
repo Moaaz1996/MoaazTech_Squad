@@ -7,7 +7,7 @@ import { logger } from '@/lib/logger';
 import type { Clock } from '@/lib/time/clock';
 import type { AiProvider } from '@/modules/privacy';
 
-import { createLanguageModel, type ModelFactory, type ModelHttp } from './language-models';
+import { createLanguageModel, REPORTED_COST_KEY, type ModelFactory, type ModelHttp } from './language-models';
 import { fetchModels } from './models';
 import { insertUsage } from './metering';
 import * as repo from './repo';
@@ -119,6 +119,19 @@ interface AttemptOutcome {
   retryAfterMs?: number;
   tokensIn?: number;
   tokensOut?: number;
+  /** Cost the provider reported for this attempt, in USD micro-units (DEF-006; OpenRouter). */
+  reportedCostMicros?: number;
+}
+
+/** Sum of provider-reported costs in step metadata, in USD micro-units; null when none was reported. */
+function reportedCostMicros(metadata: unknown): number | null {
+  if (!metadata || typeof metadata !== 'object') return null;
+  let total: number | null = null;
+  for (const entry of Object.values(metadata as Record<string, unknown>)) {
+    const usd = (entry as Record<string, unknown> | null)?.[REPORTED_COST_KEY];
+    if (typeof usd === 'number' && Number.isFinite(usd) && usd >= 0) total = (total ?? 0) + usd * 1_000_000;
+  }
+  return total;
 }
 
 interface Candidate {
@@ -410,6 +423,7 @@ export class ModelGateway {
     let text = '';
     let error: unknown = null;
     let usage: { inputTokens?: number; outputTokens?: number } | null = null;
+    let reported: number | null = null;
     try {
       const model = this.modelFactory(
         { provider: connection.provider as AiProvider, apiKey, baseUrl: connection.base_url, modelId },
@@ -436,6 +450,9 @@ export class ModelGateway {
           break;
         } else if (part.type === 'abort') {
           break;
+        } else if (part.type === 'finish-step') {
+          const cost = reportedCostMicros(part.providerMetadata);
+          if (cost !== null) reported = (reported ?? 0) + cost;
         } else if (part.type === 'finish') {
           usage = part.totalUsage;
         }
@@ -449,14 +466,19 @@ export class ModelGateway {
 
     const tokensIn = usage?.inputTokens ?? (text ? estimateTokens(request.system) : 0);
     const tokensOut = usage?.outputTokens ?? estimateTokens(text);
-    if (reason === 'stop') return { kind: 'stopped', text, tokensIn, tokensOut };
-    if (!error && reason === null && usage) return { kind: 'complete', text, tokensIn, tokensOut };
-    if (text.length > 0) return { kind: 'partial', text, tokensIn, tokensOut }; // EC-017
+    const metered = { tokensIn, tokensOut, ...(reported === null ? {} : { reportedCostMicros: reported }) };
+    if (reason === 'stop') return { kind: 'stopped', text, ...metered };
+    if (!error && reason === null && usage) return { kind: 'complete', text, ...metered };
+    if (text.length > 0) return { kind: 'partial', text, ...metered }; // EC-017
     const classified = error ? classifyError(error) : { failure: 'retryable' as const };
     return { kind: 'failed', text: '', ...classified, tokensIn: 0, tokensOut: 0 };
   }
 
-  /** ai_usage row per provider response that produced tokens (cost from the owner's price table). */
+  /**
+   * ai_usage row per provider response that produced tokens. Cost order (DEF-006): the owner's price table
+   * (a connection-specific price, then one for every connection) wins; without a price, the cost the provider
+   * reported (OpenRouter); otherwise 0.
+   */
   private async meter(
     request: GatewayRequest,
     connection: repo.ConnectionRow,
@@ -474,7 +496,7 @@ export class ModelGateway {
     );
     const cost = price
       ? Math.round((tokensIn * Number(price.i) + tokensOut * Number(price.o)) / 1_000_000)
-      : 0;
+      : Math.round(outcome.reportedCostMicros ?? 0);
     await insertUsage(this.deps.db, {
       accountId: request.accountId,
       agentId: request.agentId,

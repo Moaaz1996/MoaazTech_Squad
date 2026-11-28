@@ -22,6 +22,8 @@ export interface Script {
   /** Delay before each chunk. */
   delayMs?: number;
   usage?: { input: number; output: number };
+  /** Cost the provider reports for the call, in USD (as OpenRouter's `usage.cost`; DEF-006). */
+  costUsd?: number;
   /** Ask for these tool calls (no text) and end the step with finish reason tool-calls. */
   toolCalls?: { toolName: string; input: unknown }[];
 }
@@ -178,6 +180,9 @@ export class FakeModels {
               controller.enqueue({
                 type: 'finish',
                 finishReason: { unified: 'stop', raw: undefined },
+                ...(script.costUsd === undefined
+                  ? {}
+                  : { providerMetadata: { openrouter: { reportedCostUsd: script.costUsd } } }),
                 usage: {
                   inputTokens: {
                     total: usage.input,

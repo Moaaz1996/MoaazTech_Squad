@@ -419,7 +419,7 @@ erDiagram
     text upload_mime "CR-005"
     bigint upload_size_bytes "CR-005, max 300 MB"
     text finish_reason "CR-005: stopped limit_reached upload_complete interrupted"
-    text failure_code "CR-005, not returned (DEV-58)"
+    text failure_code "CR-005 (DEV-58), returned as failureCode since phase 06"
     timestamptz trashed_at
     timestamptz purge_at
   }

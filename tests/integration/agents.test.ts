@@ -574,7 +574,7 @@ describe('API-030 OQ-5 private KB items when deleting a custom agent', () => {
     expect(await app.container.agents.privateKbItemCount(app.owner.accountId, agent.id)).toBe(2);
   });
 
-  it('OQ-5 "trash" (the default) moves private items to the Trash and logs the count and choice', async () => {
+  it('TC-192 OQ-5 "trash" (the default) moves private items to the Trash and logs the count and choice', async () => {
     const agent = (await (await create(newAgent())).json()) as Agent;
     const item = await addKb('Campaign rules', [agent.id]);
     expect((await del(agent.id, { kbItems: 'trash' })).status).toBe(204);
@@ -582,7 +582,7 @@ describe('API-030 OQ-5 private KB items when deleting a custom agent', () => {
     expect((await activity()).map((a) => a.metadata)).toEqual([{ kbItems: 1, choice: 'trash' }]);
   });
 
-  it('OQ-5 "transfer" makes private items private to another agent, even a disabled one; nothing goes to the Trash', async () => {
+  it('TC-192 OQ-5 "transfer" makes private items private to another agent, even a disabled one; nothing goes to the Trash', async () => {
     const agent = (await (await create(newAgent())).json()) as Agent;
     const ux = await bySlug('ux');
     await patch(ux.id, { enabled: false });
@@ -606,7 +606,7 @@ describe('API-030 OQ-5 private KB items when deleting a custom agent', () => {
     expect(await linksOf(item2)).toEqual([b2.id]);
   });
 
-  it('OQ-5 an invalid transfer target is 422 KB_TRANSFER_TARGET_INVALID and nothing changes', async () => {
+  it('TC-192 OQ-5 an invalid transfer target is 422 KB_TRANSFER_TARGET_INVALID and nothing changes', async () => {
     const agent = (await (await create(newAgent())).json()) as Agent;
     const item = await addKb('Campaign rules', [agent.id]);
     const otherAccount = (

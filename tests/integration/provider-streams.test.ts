@@ -80,6 +80,24 @@ describe('provider streams through the AI SDK adapters', () => {
     expect(calls.some((c) => c.method === 'POST' && new URL(c.url).pathname === path)).toBe(true);
   });
 
+  it('DEF-006 OpenRouter usage.cost in the last stream chunk is metered when the owner has no price', async () => {
+    await app.db.query(`delete from public.ai_usage`);
+    await app.db.query(`delete from ops.model_price`);
+    await connect('openrouter', 'sk-valid-stream');
+    expect((await ask('hello [[cost]]')).status).toBe('complete');
+    // A provider without a reported cost (Groq here) stays 0 without a price.
+    await app.db.query(`delete from public.ai_connection`);
+    await connect('groq', 'sk-valid-stream');
+    expect((await ask('hello [[cost]]')).status).toBe('complete');
+    const rows = await app.db.query<{ cost_micros_usd: string | number; tokens_in: number }>(
+      `select cost_micros_usd, tokens_in from public.ai_usage order by cost_micros_usd desc`,
+    );
+    expect(rows.map((r) => [Number(r.cost_micros_usd), r.tokens_in])).toEqual([
+      [345, 120],
+      [0, 120],
+    ]);
+  });
+
   it.each(['anthropic', 'openai'])(
     'US-004 EC-017 %s: a dropped stream keeps the text as incomplete',
     async (provider) => {

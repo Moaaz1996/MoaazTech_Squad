@@ -58,6 +58,7 @@ interface MeetingView {
   consentConfirmedAt: string;
   keepAudio: boolean;
   audioDeleteAfter: string | null;
+  failureCode: string | null;
   durationSeconds: number | null;
   chunks?: { seq: number; status: string }[];
   transcript?: string | null;
@@ -202,7 +203,9 @@ describe('US-035 consent and recording (API-083..086)', () => {
 
   it('US-036 TC-119/US-037 TC-121 chunks are transcribed; stop → transcript, summary and a MoM draft', async () => {
     const id = await startRecording('en');
-    expect((await recordChunk(id, 0, wavBytes(4))).status).toBe(202);
+    const completed = await recordChunk(id, 0, wavBytes(4));
+    expect(completed.status).toBe(202);
+    expect(contractErrors('MeetingChunk', await completed.json())).toEqual([]);
     expect((await recordChunk(id, 1, wavBytes(4))).status).toBe(202);
     await app.settle();
     expect(transcriptions.map((t) => t.language)).toEqual(['en', 'en']);
@@ -306,6 +309,7 @@ describe('US-035 consent and recording (API-083..086)', () => {
     const meeting = await get(id);
     expect(meeting.chunks).toHaveLength(36);
     expect(meeting.status).toBe('ready');
+    expect(meeting.failureCode).toBeNull();
     expect(meeting.durationSeconds).toBeLessThanOrEqual(10_800);
   });
 
@@ -327,6 +331,8 @@ describe('US-035 consent and recording (API-083..086)', () => {
     await app.settle();
     const meeting = await get(id);
     expect(meeting.status).toBe('failed');
+    // CR-005 §6.1 point 2 (DEV-58): the API names the reason.
+    expect(meeting.failureCode).toBe('SPEECH_NOT_RECOGNISED');
     expect(meeting.mom).toBeNull();
   });
 });
@@ -487,6 +493,7 @@ describe('US-038 uploaded recordings (RULE-071, RULE-034, EC-061)', () => {
     await app.db.query(`delete from public.notification`);
     const long = await uploadAndFinish(3.5 * 3600);
     expect(long.status).toBe('failed');
+    expect(long.failureCode).toBe('MEETING_LIMIT_REACHED');
     const [alert] = await app.db.query<{ title: string }>(`select title from public.notification`);
     expect(alert?.title).toBe('Meeting audio refused: max 3 hours per meeting');
   });
@@ -613,11 +620,35 @@ describe('US-036 failure paths: busy services, long meetings, unreadable files',
     await runRetries(4, 16 * MINUTE);
     const meeting = await get(id);
     expect(meeting.status).toBe('failed');
+    expect(meeting.failureCode).toBe('AI_BUSY');
     expect(meeting.transcript).toMatch(/budget/);
     const titles = (await app.db.query<{ title: string }>(`select title from public.notification`)).map(
       (n) => n.title,
     );
     expect(titles).toContain('Meeting summary could not be written');
+  });
+
+  it('DEF-002 a run that died while summarising is taken over once its lock has expired', async () => {
+    const id = await startRecording('en');
+    await recordChunk(id, 0, wavBytes(3));
+    await app.settle();
+    // As if a finalize run had been stopped mid-way: 'summarising' with no live run.
+    // `updated_at` is set by a trigger from the database clock, so the trigger is paused to back-date it.
+    const freeze = async (minutesAgo: number) => {
+      await app.db.query(`alter table public.meeting disable trigger user`);
+      await app.db.query(
+        `update public.meeting set status = 'summarising', ended_at = now(),
+           updated_at = now() - make_interval(mins => $2) where id = $1`,
+        [id, minutesAgo],
+      );
+      await app.db.query(`alter table public.meeting enable trigger user`);
+    };
+    await freeze(1);
+    await app.container.meetings.finalize(app.owner.accountId, id, false);
+    expect((await get(id)).status).toBe('summarising'); // a run may still be working on it
+    await freeze(7);
+    await app.container.meetings.finalize(app.owner.accountId, id, false);
+    expect(await get(id)).toMatchObject({ status: 'ready', failureCode: null });
   });
 
   it('US-036 a long meeting is summarised in parts first (each call within its input limit)', async () => {
@@ -648,7 +679,40 @@ describe('US-036 failure paths: busy services, long meetings, unreadable files',
     );
     expect(chunk).toEqual({ status: 'failed', error_code: 'AI_BUSY' });
     await finishRecording(id);
-    expect((await get(id)).status).toBe('failed');
+    // DEF-001: no chunk was transcribed, so the reason is the chunks' own (busy), not "no speech found".
+    expect(await get(id)).toMatchObject({ status: 'failed', failureCode: 'AI_BUSY' });
+  });
+
+  it('DEF-002 a storage error while summarising puts the meeting back for the retry; the last attempt fails it', async () => {
+    const realPut = app.store.put.bind(app.store);
+    let failures = 1;
+    app.store.put = async (key, body, type) => {
+      if (key.startsWith('meeting-text/') && failures-- > 0) throw new Error('storage down');
+      return realPut(key, body, type);
+    };
+    try {
+      const id = await startRecording('en');
+      await recordChunk(id, 0, wavBytes(3));
+      await finishRecording(id);
+      expect((await get(id)).status).toBe('transcribing'); // not stuck in 'summarising'
+      await runRetries(1, 2 * MINUTE);
+      expect(await get(id)).toMatchObject({ status: 'ready', failureCode: null });
+
+      // Storage keeps failing: after the last attempt the meeting is failed with a reason and an alert.
+      failures = 100;
+      await app.db.query(`delete from public.notification`);
+      const other = await startRecording('en');
+      await recordChunk(other, 0, wavBytes(3));
+      await finishRecording(other);
+      await runRetries(4, 16 * MINUTE);
+      expect(await get(other)).toMatchObject({ status: 'failed', failureCode: 'INTERNAL_ERROR' });
+      const titles = (await app.db.query<{ title: string }>(`select title from public.notification`)).map(
+        (n) => n.title,
+      );
+      expect(titles).toContain('Meeting summary could not be written');
+    } finally {
+      app.store.put = realPut;
+    }
   });
 
   it('US-038 an upload that is not audio is refused with a reason; out of credit falls back to the backup', async () => {
@@ -666,7 +730,7 @@ describe('US-036 failure paths: busy services, long meetings, unreadable files',
       meetingId: body.meeting.id,
     });
     await app.settle();
-    expect((await get(body.meeting.id)).status).toBe('failed');
+    expect(await get(body.meeting.id)).toMatchObject({ status: 'failed', failureCode: 'FILE_UNREADABLE' });
     const titles = (await app.db.query<{ title: string }>(`select title from public.notification`)).map(
       (n) => n.title,
     );

@@ -182,6 +182,7 @@ describe('sign-in with password and TOTP (API-002, API-003)', () => {
     };
     const first = await useCode();
     expect(first.status).toBe(200);
+    expect(contractErrors('Session', await first.clone().json())).toEqual([]);
     cookieFrom(first);
     const second = await useCode();
     expect(second.status).toBe(401);

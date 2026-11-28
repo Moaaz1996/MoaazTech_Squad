@@ -64,6 +64,11 @@ export interface UsageSummary {
   daysUsedPerWeek: { weekStart: string; days: number }[];
   kbItemsPromoted: number;
   searchCallsUsed: number;
+  /** Speech-to-text audio of the month (the page shows it in minutes; CR-005 §6.1 point 1, DEV-90). */
+  audioSeconds: number;
+  perModel: ({ modelId: string } & Breakdown)[];
+  /** Local dates (owner's zone) with metered AI use. */
+  perDay: ({ date: string } & Breakdown)[];
 }
 
 interface Breakdown {
@@ -73,17 +78,14 @@ interface Breakdown {
   spentMicrosUsd: number;
 }
 
-/** The dashboard page: the API-024 summary plus breakdowns per agent, model and day (DEV-90). */
+/** The dashboard page: the API-024 summary plus agent names and the hard-stop state. */
 export interface UsageDashboard extends UsageSummary {
   timeZone: string;
-  audioSeconds: number;
   hardStopActive: boolean;
   agents: ({ agentId: string; nameEn: string; nameAr: string; messages: number } & Breakdown & {
       ratingsGood: number;
       ratingsCorrected: number;
     })[];
-  perModel: ({ modelId: string } & Breakdown)[];
-  perDay: ({ date: string } & Breakdown)[];
 }
 
 export interface PriceItem {
@@ -129,6 +131,9 @@ export class UsageService {
       daysUsedPerWeek: d.daysUsedPerWeek,
       kbItemsPromoted: d.kbItemsPromoted,
       searchCallsUsed: d.searchCallsUsed,
+      audioSeconds: d.audioSeconds,
+      perModel: d.perModel,
+      perDay: d.perDay,
     };
   }
 
@@ -145,7 +150,7 @@ export class UsageService {
         repo.monthTotals(db, accountId, monthDate),
         repo.totalsByAgent(db, accountId, monthDate),
         repo.totalsByModel(db, accountId, monthDate),
-        repo.usageTimes(db, accountId, monthDate),
+        repo.totalsByLocalDay(db, accountId, monthDate, zone),
         repo.agentActivity(db, accountId, start, end),
         repo.ownerMessageTimes(db, accountId, start, end),
         repo.promoted(db, accountId, start, end),
@@ -188,9 +193,13 @@ export class UsageService {
       weeks.set(week, (weeks.get(week) ?? 0) + (days.has(isoDate(date)) ? 1 : 0));
     }
 
+    // A row is in the month by its stored usage month (the owner's zone when it was metered); if the zone
+    // changed since, its local date can fall just outside the month and is counted on the nearest day (DEF-003).
+    const firstDay = `${month}-01`;
+    const lastDay = isoDate(addLocalDays({ year, month: mon + 1, day: 1 }, -1));
     const perDay = new Map<string, Breakdown>();
     for (const row of times) {
-      const date = isoDate(localParts(row.at, zone));
+      const date = row.date < firstDay ? firstDay : row.date > lastDay ? lastDay : row.date;
       const day = perDay.get(date) ?? { tokensIn: 0, tokensOut: 0, audioSeconds: 0, spentMicrosUsd: 0 };
       day.tokensIn += row.tokensIn;
       day.tokensOut += row.tokensOut;
