@@ -94,6 +94,27 @@ function exportToApi(row: ExportRow, downloadUrl: string | null = null): ExportA
   };
 }
 
+/**
+ * TD-050 / DEF-007: when the latest lock of the account's running jobs ends. Such a job may still write a file
+ * or a row after the purge; a run never outlives its lock (lock 6 minutes, functions stop at 300 s), so the
+ * deletion job waits for that time before sweeping storage, and the account stays `deleting` until then (the
+ * database refuses the account-only rows such a job could still create, migration 20261201000000). Every job
+ * row of the account is locked first, so a claim racing with this transaction is seen after it commits.
+ */
+async function runningJobsEnd(tx: Db, accountId: string): Promise<Date | null> {
+  const rows = await tx.query<{ status: string; kind: string; locked_until: Date | null }>(
+    `select status, kind, locked_until from ops.job where account_id = $1 for update`,
+    [accountId],
+  );
+  let latest: Date | null = null;
+  for (const row of rows) {
+    if (row.status !== 'running' || row.kind === 'privacy.delete_everything' || !row.locked_until) continue;
+    const until = new Date(row.locked_until);
+    if (!latest || until > latest) latest = until;
+  }
+  return latest;
+}
+
 function normalisePhrase(value: string): string {
   return value.normalize('NFC').trim().replace(/\s+/g, ' ');
 }
@@ -292,6 +313,7 @@ export class DataRightsService {
         `select ui_language from public.owner_settings where account_id = $1`,
         [accountId],
       );
+      const sweepAfter = await runningJobsEnd(tx, accountId);
       await purgeAccountData(tx, accountId, sessionId);
       await this.deps.seedDefaults(tx, accountId, settings?.ui_language ?? 'ar');
       const [request] = await tx.query<{ id: string; requested_at: Date; backups_purge_by: Date }>(
@@ -311,6 +333,8 @@ export class DataRightsService {
         payload: { deletionId: deletion.id },
         dedupeKey: `delete_everything:${deletion.id}`,
         maxAttempts: 10,
+        // TD-050: storage is swept only once every job that was running has stopped (its lock expired).
+        ...(sweepAfter && sweepAfter > now ? { runAt: sweepAfter } : {}),
       });
       return {
         jobId: id,

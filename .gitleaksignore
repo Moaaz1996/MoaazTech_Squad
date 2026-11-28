@@ -7,3 +7,8 @@
 # value in tests/integration/support/slice9.ts at commit 6fcb77b, used by TC-170 to prove the export contains no
 # key. It is not a secret. Later commits build the value from parts.
 6fcb77b4704eb151f71ec9d36d7985d2db96ac30:tests/integration/support/slice9.ts:generic-api-key:16
+
+# Verified false positive (gitleaks rule generic-api-key), approved by the owner on 2026-11-28: the made-up key
+# 'sk-valid-primary-a9F2' in the phase 07 prompt-injection test set at commit 17d6596 (the same fake key the AI-connection
+# fixtures store). It is not a secret. Fake keys now come from tests/support/fake-keys.ts, built from parts.
+17d6596a4fea0f5f225568f880202a5928b6e706:tests/integration/answers-with-sources.test.ts:generic-api-key:523

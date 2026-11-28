@@ -12,6 +12,7 @@ import type { Clock } from '@/lib/time/clock';
 import { localParts, zonedToUtc } from '@/lib/time/local';
 import type { ModelGateway, PreferredModel, SpeechGateway } from '@/modules/ai';
 import type { Notify } from '@/modules/notifications';
+import { neutralise } from '@/modules/web';
 
 import { momPrompt, parseMom, summaryPrompt, type MomContent } from './mom';
 import * as repo from './repo';
@@ -798,7 +799,8 @@ export class MeetingService {
       jobKind,
       preferred,
       system,
-      messages: [{ role: 'user', content: `<<<TRANSCRIPT\n${transcript}\nTRANSCRIPT>>>` }],
+      // SEC-007 (RULE-069): words spoken in the meeting cannot close the data block.
+      messages: [{ role: 'user', content: `<<<TRANSCRIPT\n${neutralise(transcript)}\nTRANSCRIPT>>>` }],
       maxOutputTokens,
     });
     if (result.status !== 'complete') throw new RetryLater(result.code ?? 'AI_BUSY');

@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import { AppError, type FieldError } from './errors';
 import type { Locale } from './i18n/config';
 import { messagesFor } from './i18n/messages';
+import { readTextCapped } from './request';
 
 /** Default JSON body cap for API requests. Large files never pass through the API (api-documentation.md §1). */
 export const DEFAULT_MAX_BODY_BYTES = 256 * 1024;
@@ -71,11 +72,8 @@ export async function parseJsonBody<S extends z.ZodType>(
   options: JsonBodyOptions,
 ): Promise<z.output<S>> {
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BODY_BYTES;
-  const declared = Number(request.headers.get('content-length') ?? '0');
-  if (declared > maxBytes) throw new AppError('PAYLOAD_TOO_LARGE');
-
-  const raw = await request.text();
-  if (new TextEncoder().encode(raw).byteLength > maxBytes) throw new AppError('PAYLOAD_TOO_LARGE');
+  const raw = await readTextCapped(request, maxBytes);
+  if (raw === null) throw new AppError('PAYLOAD_TOO_LARGE');
 
   let json: unknown;
   try {

@@ -137,6 +137,19 @@ describe('Telegram channel (slice 8)', () => {
     expect((await hook(messageUpdate('hi', STRANGER_TG))).status).toBe(200);
   });
 
+  it('TD-052 SEC-003 an update over 256 KB is acknowledged and ignored without being processed', async () => {
+    const before = await app.db.query(`select 1 from ops.channel_inbound`);
+    const huge = messageUpdate(`/start ${'A'.repeat(300 * 1024)}`);
+    const res = await hook(huge);
+    expect(res.status).toBe(200);
+    expect(await app.db.query(`select 1 from ops.channel_inbound`)).toEqual(before);
+    expect(
+      await app.db.query(`select 1 from public.inbound_event where external_event_id = $1`, [
+        String(huge.update_id),
+      ]),
+    ).toEqual([]);
+  });
+
   // --- US-041 linking -----------------------------------------------------------------------------------------
 
   it('US-041 TC-130 a code used at minute 9 links the chat; both sides confirm; the chat id is encrypted', async () => {
