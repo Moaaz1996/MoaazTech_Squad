@@ -360,9 +360,13 @@ export function buildContainer(parts: ContainerParts): Container {
       const text = correctedInstructions(await agents.currentInstructions(accountId, agentId), correction);
       if (charCount(text) > MAX_INSTRUCTION_CHARS) throw new AppError('INSTRUCTIONS_TOO_LONG');
     },
-    appendInstructions: async (accountId, agentId, correction) => {
-      const text = correctedInstructions(await agents.currentInstructions(accountId, agentId), correction);
-      await agents.saveInstructions(accountId, agentId, text);
+    appendInstructions: async (accountId, agentId, correction, tx) => {
+      await agents.appendCorrection(
+        accountId,
+        agentId,
+        (current) => correctedInstructions(current, correction),
+        tx,
+      );
     },
   });
   const chat = new ChatService({

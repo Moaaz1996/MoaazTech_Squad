@@ -19,6 +19,7 @@ import { GET as listTrash } from '@/app/api/v1/trash/route';
 import { setContainerForTests } from '@/app/_server/container';
 import { createKeyring } from '@/lib/crypto/envelope';
 import { storeSecret } from '@/lib/crypto/secrets';
+import type { KbDeps } from '@/modules/kb';
 
 import { contractErrors, contractErrorsForArray } from '../support/openapi';
 import { apiRequest, call, createTestApp, signInOwner, type TestApp } from './support/app';
@@ -523,6 +524,46 @@ describe('US-048 rate and correct answers (API-045, API-057, API-058)', () => {
     );
     expect(versions).toHaveLength(before + 1);
     expect(versions[0]!.text).toMatch(/Correction from the owner:\nAlways list your assumptions first\.$/);
+  });
+
+  it('TD-056 DEF-015 accepting an instruction change and saving the version are one transaction', async () => {
+    const { messageId } = await agentMessage('business-analyst');
+    const ba = await agentId('business-analyst');
+    const versions = async () =>
+      (
+        await app.db.query<{ n: number }>(
+          `select count(*)::int as n from public.agent_instruction_version where agent_id = $1`,
+          [ba],
+        )
+      )[0]!.n;
+    const before = await versions();
+    const res = await rate(messageId, {
+      rating: 'needs_correction',
+      correction: 'Always state the scope first.',
+      target: 'instruction_change',
+    });
+    const { proposalId } = (await res.json()) as { proposalId: string };
+    // The process stops right after the version was written (before anything else runs): nothing is kept.
+    const deps = (app.container.kb as unknown as { deps: KbDeps }).deps;
+    const realAppend = deps.appendInstructions;
+    deps.appendInstructions = async (...args) => {
+      await realAppend(...args);
+      throw new Error('PROCESS_STOPPED');
+    };
+    try {
+      expect((await decision(proposalId, { decision: 'accept' })).status).toBe(500);
+    } finally {
+      deps.appendInstructions = realAppend;
+    }
+    expect(await versions()).toBe(before);
+    const [row] = await app.db.query<{ status: string; decided_at: Date | null }>(
+      `select status, decided_at from public.proposal where id = $1`,
+      [proposalId],
+    );
+    expect(row).toEqual({ status: 'pending', decided_at: null });
+    // Accepted again later: exactly one new version.
+    expect((await decision(proposalId, { decision: 'accept' })).status).toBe(200);
+    expect(await versions()).toBe(before + 1);
   });
 
   it('US-048 RULE-047 an instruction correction that would exceed 8,000 characters stays pending', async () => {
