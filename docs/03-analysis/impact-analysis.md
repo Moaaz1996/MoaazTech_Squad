@@ -35,7 +35,7 @@ Probability and impact: 1 (low) – 3 (high). Score = probability × impact.
 | R-10 | Arabic (Gulf/Saudi) voice transcription quality is poor | 2 | 2 | 4 | Transcript always editable before sending (RULE-010); accuracy test (NFR-018, TC-180); choose service in phase 04 with Arabic tests | solution-architect |
 | R-11 | v1 scope is too large for the timeline (meetings, scheduling, training, Telegram) | 2 | 2 | 4 | Scope reduced to one messaging channel (owner decision 2026-11-21); build order in PRD §10; Should items deferrable (FR-004, FR-024, FR-039, FR-052, FR-056, FR-067); owner can move items to v1.x | Owner |
 | R-12 | KB becomes stale or contradictory (changing regulations) (Research RK10) | 2 | 2 | 4 | Valid-until and stale flags (RULE-019); duplicate/conflict checks (RULE-020); tracking tasks for SAMA/CMA | Owner |
-| R-13 | Unauthorised access to the owner account or bots | 1 | 3 | 3 | Second factor, lockout, idle timeout (RULE-065, RULE-066); one-time linking codes (RULE-042); activity log (FR-067) | security-reviewer |
+| R-13 | Unauthorised access to the owner account or bots | 1 | 3 | 3 | Second factor, lockout, idle timeout and 12-hour maximum session (RULE-065, RULE-066); one-time linking codes created only after re-authentication, with a "Telegram linked" alert (RULE-042, CR-007); activity log (FR-067) | security-reviewer |
 | R-14 | Proposed defaults (P) do not match the owner's real needs | 2 | 1 | 2 | All (P) values listed for owner decision before merge; values are settings where practical | Owner |
 | R-15 | v2 commercial demand is unproven (Brief A3, Research RK8) | 2 | 3 | 6 | v2 only after the owner's go decision; buyer interviews before building payments (Research §7.3) | Owner |
 

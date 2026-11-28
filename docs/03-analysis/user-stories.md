@@ -51,6 +51,15 @@ Scenario: Idle timeout (RULE-065)
   When there is no activity for 60 minutes
   Then the session ends and the owner must sign in again
 
+Scenario: Maximum session length (RULE-065, CR-007)
+  Given the owner signed in 12 hours ago and has been active all the time
+  When the owner makes the next request
+  Then the session ends and the owner must sign in again with password and second factor
+
+Scenario: Session cookie cannot be planted by another sub-domain (RULE-065, CR-007)
+  When the owner signs in
+  Then the session cookie is named "__Host-msq_session" and is Secure, HttpOnly, Path=/ and has no Domain
+
 Scenario: Lockout after repeated failures (RULE-066, EC-046)
   Given 4 failed sign-in attempts in the last 15 minutes
   When a 5th wrong password is entered
@@ -1069,8 +1078,15 @@ Scenario: Bounce (EC-055)
 
 ```gherkin
 Scenario: Link with a code (RULE-042)
+  Given I signed in again with my password and second factor
   When I send the code shown in the web app to the Telegram bot within 10 minutes
   Then my Telegram account is linked and both sides confirm
+  And I get a "Telegram linked" alert in-app and by email, even if email is off for system alerts (CR-007)
+
+Scenario: A code needs re-authentication (RULE-042, CR-007)
+  Given I have not signed in again in the last 5 minutes
+  When I ask for a linking code
+  Then no code is created and I am asked for my password and second factor
 
 Scenario: Expired or reused code (EC-057)
   When I send a code after 10 minutes or a second time
@@ -1402,9 +1418,21 @@ Scenario: General finance allowed
 
 ```gherkin
 Scenario: Export ready within 24 hours (RULE-063)
+  Given I signed in again with my password and second factor
   When I request an export
-  Then within 24 hours I get a link to a machine-readable file with threads, KB, documents, notes, tasks, meetings and settings
-  And the link expires after 7 days
+  Then within 24 hours I can download a machine-readable file with threads, KB, documents, notes, tasks, meetings and settings
+  And the export stays available for 7 days
+
+Scenario: Export needs re-authentication (RULE-063, CR-007)
+  Given I have not signed in again in the last 5 minutes
+  When I request an export
+  Then no export is started and I am asked for my password and second factor
+
+Scenario: Download links are short-lived (RULE-063, CR-007)
+  Given my export is ready
+  When I use a download link more than 15 minutes after it was given
+  Then it no longer works
+  And clicking Download again gives a new link while the export is available
 
 Scenario: No secrets in export
   Then the export contains no API keys or channel credentials
