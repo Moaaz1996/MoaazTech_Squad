@@ -176,7 +176,8 @@ describe('row-level security (ADR-016)', () => {
     const changed = await asUser(
       db,
       a.userId,
-      (tx) => tx.query(`update public.owner_settings set retention_days = 30 where account_id = $1`, [a.accountId]),
+      (tx) =>
+        tx.query(`update public.owner_settings set retention_days = 30 where account_id = $1`, [a.accountId]),
       'aal1',
     );
     expect(changed.affectedRows ?? 0).toBe(0);
@@ -203,7 +204,8 @@ describe('row-level security (ADR-016)', () => {
       `insert into public.ai_usage (account_id, job_kind, model_id, usage_month) values ($1, 'chat', 'm', date '2026-11-01')`,
       `insert into ops.web_search_usage (account_id, usage_month, provider, lookups, failures) values ($1, date '2026-11-01', 'tavily', 1, 0)`,
     ];
-    for (const sql of writes) await expect(db.query(sql, [d.accountId]), sql).rejects.toThrow(/ACCOUNT_DELETING/);
+    for (const sql of writes)
+      await expect(db.query(sql, [d.accountId]), sql).rejects.toThrow(/ACCOUNT_DELETING/);
     // Once the account is active again, the same writes work.
     await db.query(`update public.account set status = 'active' where id = $1`, [d.accountId]);
     for (const sql of writes) await db.query(sql, [d.accountId]);

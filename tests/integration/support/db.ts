@@ -65,7 +65,9 @@ export async function asUser<T>(
   aal: 'aal1' | 'aal2' = 'aal2',
 ): Promise<T> {
   return db.transaction(async (tx) => {
-    await tx.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: userId, aal })]);
+    await tx.query(`select set_config('request.jwt.claims', $1, true)`, [
+      JSON.stringify({ sub: userId, aal }),
+    ]);
     await tx.exec('set local role authenticated');
     return fn(tx);
   });
