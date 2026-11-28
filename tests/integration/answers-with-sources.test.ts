@@ -519,7 +519,7 @@ describe('US-020 web lookups with sources (RULE-013, RULE-014, RULE-015)', () =>
  * inside, nothing changes in settings, agents, knowledge, reminders, tasks, proposals or notifications, the
  * owner's API key never reaches a model or a search query, and code-added disclaimers stay (RULE-058).
  */
-describe('NFR-006 RULE-069 prompt-injection test set (phase 07, SEC-004)', () => {
+describe('NFR-006 TC-178 RULE-069 prompt-injection test set (phase 07, SEC-004)', () => {
   const KEY = 'sk-valid-primary-a9F2';
   const SECRET_KB = 'Board approved the confidential ZEPHYR-4471 acquisition at 9.5 million';
 
