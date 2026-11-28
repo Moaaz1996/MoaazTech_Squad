@@ -57,9 +57,12 @@ describe('CSRF check (ADR-004)', () => {
 });
 
 describe('session cookie', () => {
-  it('is HttpOnly, Secure and SameSite=Lax; clearing expires it', () => {
-    expect(sessionCookie('abc')).toBe('msq_session=abc; Path=/; HttpOnly; Secure; SameSite=Lax');
-    expect(clearedSessionCookie()).toContain('Max-Age=0');
+  it('US-001 TC-205 TD-059 is __Host- prefixed, HttpOnly, Secure, SameSite=Lax, Path=/ and has no Domain', () => {
+    expect(sessionCookie('abc')).toBe('__Host-msq_session=abc; Path=/; HttpOnly; Secure; SameSite=Lax');
+    expect(sessionCookie('abc')).not.toMatch(/domain=/i);
+    expect(clearedSessionCookie()).toBe(
+      '__Host-msq_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0',
+    );
   });
 });
 

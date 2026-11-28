@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { sqlState, type Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
+import { logger } from '@/lib/logger';
 import type { JobQueue } from '@/lib/jobs';
 import { accountPrefixes, STORAGE_PREFIX, type ObjectStore } from '@/lib/storage/object-store';
 import type { Clock } from '@/lib/time/clock';
@@ -9,14 +10,15 @@ import { DEFAULT_TIME_ZONE } from '@/lib/time/zones';
 import type { Notify } from '@/modules/notifications';
 
 import { purgeAccountData } from './account-data';
-import { buildExport } from './export';
+import { buildExport, EXPORT_MAX_BYTES, ExportTooLargeError } from './export';
 
 /**
  * Data rights (US-055, US-056; FR-064, FR-065; RULE-062, RULE-063, EC-036; API-102..104).
  *
  * Export: one export at a time (EXPORT_IN_PROGRESS), built by the `privacy.export` job right away (well inside
- * the 24 hours of RULE-063), stored in R2 and downloadable through a presigned link until 7 days after it was
- * ready; then it is deleted and answers 410.
+ * the 24 hours of RULE-063), stored in R2 and kept until 7 days after it was ready; then it is deleted and
+ * answers 410. Each download link is a presigned GET valid 15 minutes (CR-007 D-3, TD-060); asking again while the
+ * export exists gives a new one. Requesting an export needs a re-authentication (CR-007 D-2, checked in the route).
  *
  * Delete everything: after re-authentication (API-007) and the exact phrase, one transaction marks the account
  * `deleting`, removes every row of the account (content, keys, channel links, queued jobs and notifications,
@@ -39,6 +41,8 @@ export interface DataRightsDeps {
   activity: ActivityWriter;
   /** Default settings, notification choices and built-in agents of a new owner (in the caller's transaction). */
   seedDefaults: (tx: Db, accountId: string, uiLanguage: 'ar' | 'en') => Promise<void>;
+  /** Content cap of one export (TD-046); `EXPORT_MAX_BYTES` unless a test lowers it. */
+  exportMaxBytes?: number;
 }
 
 /** openapi.yaml Export. */
@@ -65,7 +69,8 @@ export const DELETE_PHRASES = ['DELETE EVERYTHING', 'احذف كل شيء'] as c
 export const deleteEverythingSchema = z.strictObject({ confirmationPhrase: z.string().max(200) });
 export const exportIdSchema = z.uuid();
 
-const MAX_LINK_SECONDS = 7 * 24 * 3600; // S3 presigned URLs: at most 7 days
+/** RULE-063 (CR-007 D-3, TD-060, SEC-011): a download link is valid 15 minutes, never beyond the export's expiry. */
+export const EXPORT_LINK_SECONDS = 15 * 60;
 
 interface ExportRow {
   id: string;
@@ -175,7 +180,7 @@ export class DataRightsService {
     }
     if (row.status !== 'ready' || !row.storage_key || !store || !row.expires_at) return exportToApi(row);
     const seconds = Math.min(
-      MAX_LINK_SECONDS,
+      EXPORT_LINK_SECONDS,
       Math.floor((new Date(row.expires_at).getTime() - now.getTime()) / 1000),
     );
     const url = await store.presignGet(row.storage_key, {
@@ -215,10 +220,13 @@ export class DataRightsService {
         `select time_zone from public.owner_settings where account_id = $1`,
         [accountId],
       );
-      const built = await buildExport(db, store, accountId, {
-        createdAt: clock.now(),
-        timeZone: settings?.time_zone ?? DEFAULT_TIME_ZONE,
-      });
+      const built = await buildExport(
+        db,
+        store,
+        accountId,
+        { createdAt: clock.now(), timeZone: settings?.time_zone ?? DEFAULT_TIME_ZONE },
+        this.deps.exportMaxBytes ?? EXPORT_MAX_BYTES,
+      );
       const key = `${STORAGE_PREFIX.exports}${accountId}/${exportId}.zip`;
       await store.put(key, built.zip, 'application/zip');
       const now = clock.now();
@@ -240,6 +248,11 @@ export class DataRightsService {
         );
       });
     } catch (error) {
+      // TD-046: too large is final (the same data would be too large again), so it is not retried.
+      if (error instanceof ExportTooLargeError) {
+        await this.failExport(accountId, exportId, 'EXPORT_TOO_LARGE');
+        return;
+      }
       if (lastAttempt) {
         await this.failExport(accountId, exportId, 'EXPORT_FAILED');
         return;
@@ -248,7 +261,11 @@ export class DataRightsService {
     }
   }
 
-  private async failExport(accountId: string, exportId: string, code: string): Promise<void> {
+  private async failExport(
+    accountId: string,
+    exportId: string,
+    code: 'STORAGE_NOT_CONFIGURED' | 'EXPORT_FAILED' | 'EXPORT_TOO_LARGE',
+  ): Promise<void> {
     const { db, clock, notify } = this.deps;
     await db.query(
       `update public.export_job set status = 'failed', error_code = $3, updated_at = $4 where account_id = $1 and id = $2`,
@@ -257,7 +274,8 @@ export class DataRightsService {
     await notify({
       accountId,
       type: 'system_alert',
-      template: 'exportFailed',
+      template: code === 'EXPORT_TOO_LARGE' ? 'exportTooLarge' : 'exportFailed',
+      params: { maxMb: Math.round(EXPORT_MAX_BYTES / (1024 * 1024)) },
       link: '/settings/privacy',
       dedupeKey: `export_failed:${exportId}`,
     });
@@ -370,7 +388,8 @@ export class DataRightsService {
     } catch (error) {
       if (!lastAttempt) throw error;
       // Storage kept failing: the rows are gone already, so the account becomes usable again; the receipt stays
-      // incomplete and the runner alerts the owner (the job is dead). Objects can then only be found by prefix.
+      // incomplete and the runner alerts the owner (the job is dead). The nightly sweep (TD-047) deletes the files
+      // written before the deletion once storage works again.
       await db.query(`update public.account set status = 'active', updated_at = $2 where id = $1`, [
         accountId,
         clock.now(),
@@ -388,6 +407,37 @@ export class DataRightsService {
         now,
       ]);
     });
+  }
+
+  /**
+   * Nightly step (TD-047): a deletion whose job gave up because storage kept failing (the account is active again,
+   * the receipt incomplete) is swept again: every object under the account's prefixes written before the deletion
+   * was requested is deleted, never a file the owner stored afterwards; then the receipt is completed.
+   */
+  async sweepIncompleteDeletions(accountId: string): Promise<number> {
+    const { db, clock, store } = this.deps;
+    if (!store) return 0;
+    const open = await db.query<{ id: string; requested_at: Date }>(
+      `select d.id, d.requested_at from public.deletion_request d
+       join public.account a on a.id = d.account_id and a.status = 'active'
+       where d.account_id = $1 and d.completed_at is null
+         and not exists (select 1 from ops.job j where j.account_id = d.account_id
+                         and j.kind = 'privacy.delete_everything' and j.status in ('queued', 'running'))
+       order by d.requested_at`,
+      [accountId],
+    );
+    for (const request of open) {
+      const before = new Date(request.requested_at);
+      for (const prefix of accountPrefixes(accountId)) {
+        for (const key of await store.list(prefix, { modifiedBefore: before })) await store.delete(key);
+      }
+      await db.query(
+        `update public.deletion_request set completed_at = $3 where account_id = $1 and id = $2 and completed_at is null`,
+        [accountId, request.id, clock.now()],
+      );
+      logger.info({ event: 'privacy.deletion_swept_late', deletionId: request.id });
+    }
+    return open.length;
   }
 
   /** The latest deletion receipt (shown on the privacy page). */

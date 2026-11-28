@@ -34,6 +34,8 @@ export const serverEnvSchema = z.object({
   // Connections per server instance (small: serverless + transaction pooler). 1 for the e2e PGlite server.
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(20).default(3),
   SESSION_IDLE_MINUTES: z.coerce.number().int().positive().default(60), // RULE-065
+  // RULE-065 (CR-007 D-1, TD-057): maximum session length from sign-in. Keep 12 outside tests.
+  SESSION_MAX_HOURS: z.coerce.number().int().positive().default(12),
   R2_ACCOUNT_ID: optionalString,
   R2_ACCESS_KEY_ID: optionalString,
   R2_SECRET_ACCESS_KEY: optionalString,
@@ -60,6 +62,9 @@ export const serverEnvSchema = z.object({
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
+
+/** RULE-065: the absolute session lifetime on any deployment is at most this many hours. */
+export const SESSION_MAX_HOURS_CAP = 12;
 
 /** Variables every deployed environment (Vercel preview or production) must set. */
 export const DEPLOYMENT_REQUIRED = [
@@ -94,6 +99,9 @@ export function parseServerEnv(source: Record<string, string | undefined>): Serv
     const missing = DEPLOYMENT_REQUIRED.filter((name) => env[name] === undefined);
     if (env.E2E_FAKES || env.E2E_FAKE_UPSTREAM_ORIGIN) missing.push('E2E_FAKES' as never);
     if (missing.length > 0) throw new EnvError([...missing].sort());
+    // RULE-065 (CR-007 D-1): on a deployment the 12-hour maximum may only be lowered, never raised.
+    // Tests raise it to run whole days on a test clock; they never set VERCEL_ENV.
+    if (env.SESSION_MAX_HOURS > SESSION_MAX_HOURS_CAP) throw new EnvError(['SESSION_MAX_HOURS']);
   }
   return env;
 }

@@ -550,6 +550,51 @@ story; the last column lists what is checked by hand or measured in phase 08):
 
 (v2) US-042 and US-044 are not part of v1 (owner decision 2026-11-21).
 
+## 3k. Phase 08 fixes (`fix/phase08-security-and-td`, 2026-11-28)
+
+Developer fixes targeted to phase 08, in their own PR (no gate file), built against CR-007 (owner decisions D-1..D-3) and
+the phase 06 / phase 07 follow-ups. Every fix has tests named after its TC / TD ID, written before the code.
+
+| Item | Result | Tests |
+|---|---|---|
+| TD-057 (D-1, SEC-005) | Session ends 12 hours after sign-in (`user_session.created_at`; no migration) → `401 UNAUTHENTICATED`, revoked. `SESSION_MAX_HOURS` (default 12) mirrors `SESSION_IDLE_MINUTES`; four suites that run days on the test clock with one session raise both | TC-200 |
+| TD-058 (D-2, SEC-006) | API-098 and API-102 need `X-Reauth-Token` (same `assertRecentReauth` and `403 REAUTH_REQUIRED` as API-015/016/019/099/104). The export check runs before the idempotency record and the 3-per-day limit, so a refusal does not count (owner decision). A successful `/start <code>` raises one "Telegram linked" system alert in the same transaction, in-app and always by e-mail (`forceChannels`). Settings asks for password + code first (`components/reauth-form.tsx`, Arabic and English) | TC-201, TC-202, TC-203; e2e 14, 15 |
+| TD-060 (D-3, SEC-011) | Download links valid 15 minutes (`EXPORT_LINK_SECONDS`), never beyond `expiresAt`; every API-103 call gives a new one | TC-204; e2e 15 |
+| TD-059 (D-3, SEC-010) | Done now (trivial and safe): `__Host-msq_session`, Secure, `Path=/`, no `Domain`; a session under the old name signs in again. Chromium accepts the prefix on `http://127.0.0.1` (e2e 02) | TC-205 |
+| Contract | "Planned in TD-0xx" notes removed from `openapi.yaml` and `api-documentation.md` (version row 0.5); `architecture.md` cookie note; `project-structure.md` lists `SESSION_MAX_HOURS`. No path, schema or error code changed | contract tests unchanged |
+| TD-051 (DEF-008) | Last attempt of `meeting.split` fails the meeting with `PROCESSING_FAILED` and a "could not be processed" alert | "TD-051 DEF-008 …" |
+| TD-055 (DEF-012) | Meeting page shows the reason for the `failureCode`; "could not be transcribed" alert when no chunk was transcribed | "TD-055 DEF-012 …" (unit + integration) |
+| TD-056 (DEF-015) | Proposal decision and instruction version in one transaction | "TD-056 DEF-015 …" |
+| TD-047 | Nightly `deletion_sweep` for deletions whose job gave up: deletes only objects older than the request (R2 `LastModified`), then completes the receipt | "TD-047 …", object-store unit test |
+| TD-048 | TC-174 through API-015 and API-098 / API-100 | TC-174 |
+| TD-046 | 512 MB content cap with `EXPORT_TOO_LARGE` and a clear alert (streaming = R2 multipart upload, left as follow-up) | "TD-046 …" |
+| TD-015 | Playwright `setup` project (`tests/e2e/auth.setup.ts`) signs in once after the sign-in specs; later specs share that session (10 sign-ins per minute per IP) | e2e `setup` |
+| TD-005 | Left open: `date -u` 2026-11-28T20:07Z is before 2026-11-30T17:07Z (dev-only) | — |
+
+Not in scope here (need staging, real services or the owner's samples; left for the QA phase): TD-009, 011, 014, 018, 020,
+023, 024, 027, 028, 030, 034, 035, 037, 038, 039, 040, 042, 043, 044, 045.
+
+**Owner decisions on the phase 08 fixes (2026-11-28):**
+- `SESSION_MAX_HOURS`: option (a). On any Vercel deployment a value above 12 stops the app at start-up, so it can only be lowered (`src/lib/env.ts`, `SESSION_MAX_HOURS_CAP`; tested in `src/lib/env.test.ts`).
+- TD-046: the 512 MB export cap is accepted for v1; streaming is not needed.
+- The small phase 04 document edits made on this fix branch (`project-structure.md`, `architecture.md`, `openapi.yaml` and `api-documentation.md` notes) will be recorded in the next change request.
+
+**Deviation notes (no design change):** `SESSION_MAX_HOURS` is a new environment variable (default 12; keep 12 in staging
+and production). The "Telegram linked" and three meeting / export alert texts are new notification templates under the
+existing `system_alert` type. `EXPORT_TOO_LARGE` and `PROCESSING_FAILED` are new stored failure reasons
+(`export_job.error_code`, `meeting.failure_code`), not API error codes.
+
+### Phase 08 fixes test results (local, 2026-11-28)
+
+| Check | Result |
+|---|---|
+| `npm run lint` (ESLint, Prettier, i18n 1,155 keys in ar and en, OpenAPI lint) | Pass |
+| `npm run typecheck` | Pass |
+| `npm test` (unit, contract, integration on PGlite) | **841 passed**, 75 files (was 796 + phase 06/07 additions; +13 here: TC-200..TC-205 and the TD regression tests) |
+| Coverage | 93.95 % statements, 82.32 % branches, 95.35 % functions, **96.58 % lines**; modules auth 98.8 %, privacy 95.4 %, meetings 94.9 %, kb 97.4 %, agents 98.0 %, channels 90.1 % lines; thresholds met |
+| `npm run build` | Pass |
+| `npm run test:e2e` (twice, after TD-015) | **103 passed** both runs (4.2 min, 4.0 min): 1 setup + 86 desktop (sign-in and desktop projects) + 15 phone + 1 delete-everything; no retries |
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |
@@ -670,7 +715,7 @@ story; the last column lists what is checked by hand or measured in phase 08):
 | TD-002 | CSP allows `'unsafe-inline'` scripts/styles; no Supabase/R2/Sentry origins yet | Medium | Nonce-based CSP via `src/proxy.ts`; add origins as integrations land (slices 3–5). Slice 3 added no browser origin (the chat screen calls only its own API; Realtime is published server-side), so the nonce and the Realtime origin come with the browser subscription in slice 5. Slice 4 added the R2 EU endpoint (`https://*.r2.cloudflarestorage.com`) to `connect-src` for direct uploads. **Done in slice 5:** per-request nonce in `src/proxy.ts`, no `'unsafe-inline'` scripts, Supabase https + wss origins; `style-src 'unsafe-inline'` remains (style attributes cannot carry a nonce; no script can run through it); no Sentry origin (not in the browser) |
 | TD-003 | System font stack; no self-hosted Arabic/Latin font | Low (visual) | **Done in slice 1**: IBM Plex Sans Arabic (SIL OFL 1.1, Arabic + Latin) self-hosted via `@fontsource/ibm-plex-sans-arabic` |
 | TD-004 | E2E tests run locally but not in `ci.yml` | Medium | **Done in slice 1, accepted by the owner (2026-11-22)**: `e2e` job in `ci.yml` installs Chromium and runs the suite against the local fake stack; full suite in phase 08 |
-| TD-005 | Dev-only advisory GHSA-g3hv-75wg-m249 (minimatch, moderate) via typescript-eslint 8.72.1 | Low (dev tooling, lint globs only) | Upgrade to typescript-eslint ≥ 8.73.0 once it is two weeks old (after 2026-11-30). Phase 06 (2026-11-27): still 11 days old, re-targeted to phase 07. **Phase 07 (2026-11-28T01:06Z, `date -u`; 8.73.0 published 2026-11-16T17:07:26Z): still 12 days old, re-targeted to phase 08** (allowed from 2026-11-30T17:07Z; SEC-015) |
+| TD-005 | Dev-only advisory GHSA-g3hv-75wg-m249 (minimatch, moderate) via typescript-eslint 8.72.1 | Low (dev tooling, lint globs only) | Upgrade to typescript-eslint ≥ 8.73.0 once it is two weeks old (after 2026-11-30). Phase 06 (2026-11-27): still 11 days old, re-targeted to phase 07. **Phase 07 (2026-11-28T01:06Z, `date -u`; 8.73.0 published 2026-11-16T17:07:26Z): still 12 days old, re-targeted to phase 08** (allowed from 2026-11-30T17:07Z; SEC-015) **Phase 08 fixes (2026-11-28T20:07Z, `date -u`): still before 2026-11-30T17:07Z, left open** (dev-only; upgrade on or after that time) |
 | TD-006 | npm 10 crashes (`edgesOut`) building a fresh tree for the vitest 5 peer set; the lockfile was generated with npm 11.6.2 and `--before=2026-11-07`. `npm ci` (npm 10, as in CI) works | Low | Use `npm install --before=<date>` (npm 11) when changing dependencies; documented in README |
 | TD-007 | Problem `type` base URI is `https://msq.example/problems/` (contract example) | Low | Confirm the domain in phase 09 |
 | TD-008 | Owner time zone in next-intl is the seed default (Asia/Riyadh) until settings load per request | Low | **Done in slice 1**: `src/app/_server/i18n-request.ts` uses the signed-in owner's zone |
@@ -680,7 +725,7 @@ story; the last column lists what is checked by hand or measured in phase 08):
 | TD-012 | "Only `ai`/`channels` may reveal secrets" is a convention, not a lint rule | Low | **Done in slice 2**: `no-restricted-imports` on `@/lib/crypto/secrets` everywhere in `src/` except `src/modules/ai`, `src/channels` and `src/lib/crypto` |
 | TD-013 | TC-031 and TC-032 are proven up to the stored assignment (`modelFor`, settings `lightModel`), not yet by an AI call | Low | **Slice 3 part done**: TC-031 (the agent's model is the model called and metered) and the light model used for thread summaries. **Done in slice 7:** TC-032 (the daily report call uses the light model) and TC-031 for scheduled reports (the agent's model) |
 | TD-014 | Model lists read one page (up to 1,000 models for Anthropic/Gemini); expired cache rows are only replaced on the next request | Low | **Purge done in slice 5** (nightly housekeeping); pagination remains: follow it if a provider lists more |
-| TD-015 | E2E specs from `05-agents` on reuse one saved owner session because the sign-in endpoint allows 10 attempts per minute per IP | Low | A Playwright setup project for sign-in in phase 08 |
+| TD-015 | E2E specs from `05-agents` on reuse one saved owner session because the sign-in endpoint allows 10 attempts per minute per IP | Low | A Playwright setup project for sign-in in phase 08 **Phase 08 fixes:** see §3k |
 | TD-016 | A whole chat turn runs in one `after()` invocation (DEV-24); a discussion longer than 300 s would be cut (its replies are then kept as incomplete by the stale-turn check) | Medium | **Done in slice 5:** `chat.run_thread` jobs hand over between replies (DEV-46) |
 | TD-017 | The browser reads live text by polling API-040 (DEV-25); Realtime Broadcast is published but not yet subscribed to | Low | **Done in slice 5:** browser subscription, CSP origin, tested in the Supabase CI job; polling stays as the fallback |
 | TD-018 | Input tokens are estimated at 3.5 characters per token to trim context (NFR-012) | Low | Compare with provider-reported usage in `ai_usage` during phase 08 (TC-179) and tune |
@@ -711,21 +756,21 @@ story; the last column lists what is checked by hand or measured in phase 08):
 | TD-043 | A message split into several parts that fails after the first part is sent again from the first part on retry (the owner may see a part twice) | Low | Record the parts already sent if it is seen in practice |
 | TD-044 | The real Telegram Bot API is exercised only through a fake (transport, e2e); rendering and right-to-left display are not yet checked on real clients | Medium | Staging bot in phase 08 (setWebhook with `secret_token` and `allowed_updates`, Android / iOS / desktop clients, an Arabic report) |
 | TD-045 | The privacy policy text is a draft and the bot description link is set by hand in @BotFather | Low | Owner review (OQ-12); bot description in phase 09 (README) |
-| TD-046 | The export ZIP is built in the job's memory (all JSON plus files) | Low (one owner; documents ≤ 25 MB, audio kept 30 days unless kept) | Measure with the owner's real data in phase 08; stream the ZIP by parts if it grows past a few hundred MB |
-| TD-047 | If storage keeps failing for all 10 attempts of the delete-everything job, the account becomes usable again with its rows gone but some files left in R2 (the owner gets the "task failed" alert; the receipt stays incomplete) | Low | Phase 08 staging check; phase 09 runbook: delete the account prefixes by hand |
-| TD-048 | TC-174 integration test writes the key and Telegram events through the activity writer; the real key and link flows log them in the slice 1 and slice 8 tests and the e2e log shows the real key event | Low | Phase 08 UAT: one pass through sign-in, key change and Telegram link on staging |
+| TD-046 | The export ZIP is built in the job's memory (all JSON plus files) | Low (one owner; documents ≤ 25 MB, audio kept 30 days unless kept) | Measure with the owner's real data in phase 08; stream the ZIP by parts if it grows past a few hundred MB **Phase 08 fixes:** content capped at 512 MB (`EXPORT_MAX_BYTES`); above it the export fails at once with `EXPORT_TOO_LARGE` and an alert naming the limit (no retry). Streaming (R2 multipart upload) stays the follow-up if real data comes near the cap |
+| TD-047 | If storage keeps failing for all 10 attempts of the delete-everything job, the account becomes usable again with its rows gone but some files left in R2 (the owner gets the "task failed" alert; the receipt stays incomplete) | Low | Phase 08 staging check; phase 09 runbook: delete the account prefixes by hand **Closed in the phase 08 fixes:** a nightly retention step (`deletion_sweep`) sweeps each incomplete deletion once storage works, deleting only objects last modified before the deletion was requested (R2 `LastModified`), then completes the receipt; files stored after the deletion are never touched. Regression test "TD-047 …" |
+| TD-048 | TC-174 integration test writes the key and Telegram events through the activity writer; the real key and link flows log them in the slice 1 and slice 8 tests and the e2e log shows the real key event | Low | Phase 08 UAT: one pass through sign-in, key change and Telegram link on staging **Closed in the phase 08 fixes:** TC-174 adds the key through API-015 and links Telegram through API-098 + `/start <code>` (API-100); the staging UAT pass stays with the QA phase |
 | TD-049 | DEF-006 (phase 06): the cost OpenRouter reports for a call was not used; without a price table every call cost 0, so a USD budget never alerted (RULE-054) | Medium | **Closed in phase 06** (owner decision 2026-11-27): the gateway meters OpenRouter's reported cost when the owner has no price; the owner's price table wins (DEV-97) |
 | TD-050 | DEF-007 (phase 06): "Delete everything" while a job is running (a chat turn, a meeting summary, an export) can let that job write a row or a stored file after the purge | Medium | Phase 07 review and phase 08 staging check; if seen, make long jobs re-check `account.status` before each write and have the deletion job wait for running jobs. **Owner accepted this plan on 2026-11-27** (phase 07 review, fixed by phase 08 at the latest) **Closed in phase 07 (SEC-002):** the deletion job is scheduled after the latest lock of the account's running jobs (storage swept after they stopped, account `deleting` meanwhile) and the database refuses account-only rows while `deleting` (migration `20261201000000_security_hardening.sql`); regression test "TD-050 DEF-007 RULE-062 …" |
-| TD-051 | DEF-008 (phase 06): if `meeting.split` dies (all attempts), the meeting stays `transcribing` (the generic dead-job alert is sent) | Low | Phase 08: fail the meeting with a reason when the split job dies |
+| TD-051 | DEF-008 (phase 06): if `meeting.split` dies (all attempts), the meeting stays `transcribing` (the generic dead-job alert is sent) | Low | Phase 08: fail the meeting with a reason when the split job dies **Closed in the phase 08 fixes:** the last attempt of `meeting.split` fails the meeting with `PROCESSING_FAILED` and a "could not be processed" alert. Regression test "TD-051 DEF-008 …" |
 | TD-052 | DEF-009 (phase 06): the Telegram webhook reads the whole body before its 256 KB check (the platform's request limit bounds it) | Low | Phase 07: read with a size cap. **Closed in phase 07 (SEC-003):** `readTextCapped` in both webhooks, internal calls and every JSON body |
 | TD-053 | DEF-010 (phase 06): the browser repeats server limits (`MAX_MESSAGE_CHARS`, `MAX_AGENTS_WITHOUT_CONFIRMATION`, `MAX_FILES`, `MAX_FILE_BYTES` in `src/components`) | Low | Share one constants file the browser may import, when those screens are next changed |
 | TD-054 | DEF-011 (phase 06): the chat safety net (`sweepChatQueues`, `closeStaleTurns`) and the new stale-summary check use the database clock, the rest of the job runner the injected clock | Low | Acceptable in production (one clock); align if a test needs it |
-| TD-055 | DEF-012 (phase 06): the meeting page shows "failed" without the new `failureCode` reason, and the alert for a meeting where no chunk was transcribed still says "no speech" | Low | Phase 08 UI pass: show the reason on the meeting page |
-| TD-056 | DEF-015 (phase 06): accepting an instruction-change proposal marks it accepted, then appends the version; a failure reverts it to pending, but a process stopped between the two leaves it accepted without the new version | Low | Phase 08: do both in one transaction (the agents module takes the caller's transaction) |
-| TD-057 | SEC-005 (phase 07): sessions have an idle timeout (60 min) but no absolute lifetime (ASVS 3.3.2 L2: 12 h) | Medium | Owner decision D-1 (security-review.md §6), then a CR to RULE-065 / ADR-004 and the fix in phase 08 |
-| TD-058 | SEC-006 (phase 07): linking a Telegram account (API-098) and exporting all data (API-102) need no re-authentication | Medium | Owner decision D-2, CR to openapi.yaml / ADR-004, fix in phase 08 (plus a "Telegram linked" notification) |
-| TD-059 | SEC-010 (phase 07): session cookie without the `__Host-` prefix | Low | Owner decision D-3, CR to openapi.yaml `securitySchemes`; rename in phase 09 before the first production sign-in |
-| TD-060 | SEC-011 (phase 07): export download links are valid until the export expires (up to 7 days) | Low | Owner decision D-3, CR to API-103 text; 15-minute links in phase 08 |
+| TD-055 | DEF-012 (phase 06): the meeting page shows "failed" without the new `failureCode` reason, and the alert for a meeting where no chunk was transcribed still says "no speech" | Low | Phase 08 UI pass: show the reason on the meeting page **Closed in the phase 08 fixes:** the meeting page shows the reason for each `failureCode` (Arabic and English, unknown codes shown as the code); a meeting where no chunk was transcribed gets a "could not be transcribed" alert. Tests "TD-055 DEF-012 …" |
+| TD-056 | DEF-015 (phase 06): accepting an instruction-change proposal marks it accepted, then appends the version; a failure reverts it to pending, but a process stopped between the two leaves it accepted without the new version | Low | Phase 08: do both in one transaction (the agents module takes the caller's transaction) **Closed in the phase 08 fixes:** the decision and the new version are one transaction (`AgentService.appendCorrection` takes the caller's transaction). Regression test "TD-056 DEF-015 …" |
+| TD-057 | SEC-005 (phase 07): sessions have an idle timeout (60 min) but no absolute lifetime (ASVS 3.3.2 L2: 12 h) | Medium | Owner decision D-1 (security-review.md §6), then a CR to RULE-065 / ADR-004 and the fix in phase 08 **Closed in the phase 08 fixes** (CR-007 D-1): 12 hours from `user_session.created_at` → `401 UNAUTHENTICATED`, session revoked; `SESSION_MAX_HOURS` (default 12) like `SESSION_IDLE_MINUTES`. TC-200 |
+| TD-058 | SEC-006 (phase 07): linking a Telegram account (API-098) and exporting all data (API-102) need no re-authentication | Medium | Owner decision D-2, CR to openapi.yaml / ADR-004, fix in phase 08 (plus a "Telegram linked" notification) **Closed in the phase 08 fixes** (CR-007 D-2): API-098 and API-102 need `X-Reauth-Token` (a refused export does not count towards 3 per day); "Telegram linked" alert in-app and always by e-mail; Settings asks for password and code first. TC-201, TC-202, TC-203 |
+| TD-059 | SEC-010 (phase 07): session cookie without the `__Host-` prefix | Low | Owner decision D-3, CR to openapi.yaml `securitySchemes`; rename in phase 09 before the first production sign-in **Closed early in the phase 08 fixes** (CR-007 D-3; trivial and safe): `__Host-msq_session` (Secure, `Path=/`, no `Domain`); a session under the old name signs in again. TC-205 |
+| TD-060 | SEC-011 (phase 07): export download links are valid until the export expires (up to 7 days) | Low | Owner decision D-3, CR to API-103 text; 15-minute links in phase 08 **Closed in the phase 08 fixes** (CR-007 D-3): each link valid 15 minutes, never beyond `expiresAt`; a new one on every request while the export exists. TC-204 |
 | TD-061 | SEC-013 / SEC-014 (phase 07): `actions/checkout` without `persist-credentials: false`; CodeQL and dependency review skipped on the private repo (no SAST in CI) | Low | Phase 09 (workflows): `persist-credentials: false`; GHAS or a pinned Semgrep job |
 | TD-062 | SEC-009 (phase 07): Supabase Auth and the Data API are reachable with the public publishable key, outside the app's lockout | Medium | Phase 09 configuration checklist C-1..C-4 in `docs/07-security/security-review.md` §7 (Data API off, Auth rate limits, sign-ups off, password protection) |
 
@@ -735,12 +780,12 @@ story; the last column lists what is checked by hand or measured in phase 08):
 |---|---|---|
 | TD-001, 002, 003, 004, 008, 010, 011, 012, 013, 016, 017, 022, 025, 026, 031, 041 | Closed in slices 1–8 | — |
 | TD-019, TD-033, TD-036 | **Closed in slice 9** | — |
-| TD-005 | Deferred to **phase 06**, then **phase 07**, then **re-targeted to phase 08** (phase 07 check on 2026-11-28T01:06Z: 8.73.0 is 12 days old; allowed from 2026-11-30T17:07Z) | typescript-eslint 8.73.0 was published 2026-11-16T17:07Z (`npm view typescript-eslint time`), so it is two weeks old only from 2026-11-30T17:07Z; on 2026-11-27 it was 11 days old. Upgrade in phase 07 (on or after 2026-12-01), still before phase 08 as the owner decided |
+| TD-005 | Deferred to **phase 06**, then **phase 07**, then **re-targeted to phase 08** (phase 07 check on 2026-11-28T01:06Z: 8.73.0 is 12 days old; allowed from 2026-11-30T17:07Z); **still open after the phase 08 fixes** (2026-11-28T20:07Z) | typescript-eslint 8.73.0 was published 2026-11-16T17:07Z (`npm view typescript-eslint time`), so it is two weeks old only from 2026-11-30T17:07Z; on 2026-11-27 it was 11 days old. Upgrade in phase 07 (on or after 2026-12-01), still before phase 08 as the owner decided |
 | TD-006 | Deferred to **phase 09** | npm 10 / npm 11 tooling note; documented in README; revisit when CI moves to Node 24 / npm 11 |
 | TD-007 | Deferred to **phase 09** | Problem `type` URI needs the production domain |
 | TD-009 | Deferred to **phase 08** | Provider policy links checked by the owner in the app (OQ-1); phase 07 reviews the texts |
 | TD-014 | Deferred to **phase 08** | Model-list pagination only matters if a provider lists more than 1,000 models; check with the owner's providers |
-| TD-015 | Deferred to **phase 08** | Playwright sign-in setup project with the full UAT suite |
+| TD-015 | **Closed in the phase 08 fixes** | Playwright `setup` project (§3k) |
 | TD-018 | Deferred to **phase 08** | Token estimate tuned against provider counts in TC-179 |
 | TD-020 | Deferred to **phase 08** | Gemini stream checked on staging (or a recorded fixture) |
 | TD-021 | Deferred to **phase 09** | R2 bucket CORS and a bucket-only token (read, write, list) in environment setup |
@@ -756,13 +801,14 @@ story; the last column lists what is checked by hand or measured in phase 08):
 | TD-039, TD-040 | Deferred to **phase 08** | Daily report and tracking cost measured with real use |
 | TD-042, TD-043, TD-044 | Deferred to **phase 08** | Telegram on a staging bot and real clients |
 | TD-045 | Deferred to **phase 08** (text review) and **phase 09** (bot description) | Owner review (OQ-12) |
-| TD-046, TD-047, TD-048 | Deferred to **phase 08** | See the rows above |
+| TD-046, TD-047, TD-048 | **Closed in the phase 08 fixes** (TD-046 with a 512 MB cap; streaming is a follow-up) | See the rows above and §3k |
 | TD-049 | Logged and **closed in phase 06** | Fixed in the phase 06 PR (DEF-006, DEV-97) |
-| TD-051, TD-055, TD-056 | Logged in **phase 06** (code review), target **phase 08** | See the rows above and `docs/06-code-review/code-review-report.md` |
+| TD-051, TD-055, TD-056 | Logged in **phase 06** (code review), **closed in the phase 08 fixes** | See the rows above and `docs/06-code-review/code-review-report.md` |
 | TD-052 | Logged in **phase 06**, **closed in phase 07** | SEC-003: bodies read with a size cap |
 | TD-050 | Logged in **phase 06**, **closed in phase 07** | SEC-002: deletion waits for running jobs; database fence while `deleting` |
-| TD-057, TD-058, TD-060 | Logged in **phase 07** (security review), target **phase 08** after the owner's decisions D-1..D-3 and a CR | `docs/07-security/security-review.md` §6 |
-| TD-059, TD-061, TD-062 | Logged in **phase 07**, target **phase 09** | Cookie rename with the CR; CI hardening; Supabase configuration checklist |
+| TD-057, TD-058, TD-060 | Logged in **phase 07** (security review), **closed in the phase 08 fixes** (CR-007) | `docs/07-security/security-review.md` §6 |
+| TD-059 | Logged in **phase 07**, target phase 09, **closed early in the phase 08 fixes** | `__Host-msq_session` (§3k) |
+| TD-061, TD-062 | Logged in **phase 07**, target **phase 09** | CI hardening; Supabase configuration checklist |
 | TD-053, TD-054 | Logged in **phase 06**, no phase target | Low; fixed when the code is next changed |
 
 > **Owner decision (2026-11-21):** technical debt TD-001 to TD-008 is accepted for now. Each item must be fixed in the slice named in its plan, or before phase 08 at the latest.

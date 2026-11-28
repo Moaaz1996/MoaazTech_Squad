@@ -107,6 +107,14 @@ export class RetryLater extends Error {
   }
 }
 
+/** The alert for each reason a recording is refused or cannot be processed (EC-061, TD-051). */
+const REFUSAL_TEMPLATES = {
+  FILE_TOO_LARGE: 'meetingTooLarge',
+  MEETING_LIMIT_REACHED: 'meetingTooLong',
+  FILE_UNREADABLE: 'meetingUnreadable',
+  PROCESSING_FAILED: 'meetingProcessingFailed',
+} as const;
+
 /** `meeting.failure_code` holds at most 64 characters (DEF-004). */
 function failureCodeOf(code: string): string {
   return code.slice(0, 64);
@@ -445,12 +453,26 @@ export class MeetingService {
    * pieces of at most 5 minutes, stores them as chunks and queues their transcription. A file that breaks a
    * limit is refused and the owner is told which one.
    */
-  async split(accountId: string, meetingId: string): Promise<void> {
+  async split(accountId: string, meetingId: string, lastAttempt = false): Promise<void> {
+    const row = await repo.findMeeting(this.deps.db, accountId, meetingId);
+    if (!row || row.trashed_at || row.status !== 'transcribing' || !row.upload_key) return;
+    try {
+      await this.splitUpload(row, row.upload_key);
+    } catch (error) {
+      // TD-051 (DEF-008): storage kept failing on every attempt. Fail the meeting with a reason and tell the
+      // owner, instead of leaving it `transcribing` for ever; earlier attempts are retried by the job policy.
+      if (!lastAttempt) throw error;
+      logger.error({ event: 'meetings.split_failed', meetingId, errorType: (error as Error)?.name });
+      await this.refuse(row, 'PROCESSING_FAILED');
+    }
+  }
+
+  private async splitUpload(row: repo.MeetingRow, uploadKey: string): Promise<void> {
     const { db, clock, jobs } = this.deps;
     const store = this.requireStore();
-    const row = await repo.findMeeting(db, accountId, meetingId);
-    if (!row || row.trashed_at || row.status !== 'transcribing' || !row.upload_key) return;
-    const bytes = await store.get(row.upload_key);
+    const accountId = row.account_id;
+    const meetingId = row.id;
+    const bytes = await store.get(uploadKey);
     if (!bytes) return this.refuse(row, 'FILE_UNREADABLE');
     if (bytes.byteLength > MAX_MEETING_UPLOAD_BYTES) return this.refuse(row, 'FILE_TOO_LARGE');
     let duration: number;
@@ -520,13 +542,13 @@ export class MeetingService {
       return queued;
     });
     // The original is not kept once it is in chunks (the chunks are the audio, RULE-036).
-    await store.delete(row.upload_key).catch(() => undefined);
+    await store.delete(uploadKey).catch(() => undefined);
     for (const id of ids) jobs.start(id);
   }
 
   private async refuse(
     row: repo.MeetingRow,
-    code: 'FILE_TOO_LARGE' | 'MEETING_LIMIT_REACHED' | 'FILE_UNREADABLE',
+    code: 'FILE_TOO_LARGE' | 'MEETING_LIMIT_REACHED' | 'FILE_UNREADABLE' | 'PROCESSING_FAILED',
   ) {
     const { db, clock, notify } = this.deps;
     await repo.updateMeeting(
@@ -540,12 +562,7 @@ export class MeetingService {
     await notify({
       accountId: row.account_id,
       type: 'system_alert',
-      template:
-        code === 'FILE_TOO_LARGE'
-          ? 'meetingTooLarge'
-          : code === 'MEETING_LIMIT_REACHED'
-            ? 'meetingTooLong'
-            : 'meetingUnreadable',
+      template: REFUSAL_TEMPLATES[code],
       link: `/meetings/${row.id}`,
       source: { type: 'meeting', id: row.id },
       dedupeKey: `meeting:${row.id}:refused`,
@@ -705,7 +722,8 @@ export class MeetingService {
         { status: 'failed', failureCode: failureCodeOf(chunkFailure ?? 'SPEECH_NOT_RECOGNISED') },
         now,
       );
-      await this.notifyDone(meeting, 'meetingNoSpeech');
+      // TD-055 (DEF-012): "no speech" only when the audio was transcribed and held no words.
+      await this.notifyDone(meeting, chunkFailure ? 'meetingTranscriptionFailed' : 'meetingNoSpeech');
       return;
     }
     // EC-041 / RULE-035: MoM in the meeting's main language (the hint when the owner chose one).
@@ -770,7 +788,7 @@ export class MeetingService {
 
   private async notifyDone(
     meeting: repo.MeetingRow,
-    template: 'meetingReady' | 'meetingNoSpeech' | 'meetingSummaryFailed',
+    template: 'meetingReady' | 'meetingNoSpeech' | 'meetingTranscriptionFailed' | 'meetingSummaryFailed',
   ) {
     await this.deps.notify({
       accountId: meeting.account_id,

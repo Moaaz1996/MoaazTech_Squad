@@ -9,6 +9,7 @@ import { Link } from '@/lib/i18n/navigation';
 
 import { api } from './api-client';
 import { FormMessage } from './form-message';
+import { grantUsable, ReauthForm, type ReauthGrant } from './reauth-form';
 
 /** API ChannelLink. */
 export interface ChannelLinkView {
@@ -26,7 +27,8 @@ const secondaryButton = 'rounded-md border border-slate-300 bg-white px-4 py-2 f
 
 /**
  * Telegram on the settings page (US-041, US-043; RULE-042, RULE-043): link with a one-time code (10 minutes,
- * single use) and see the link confirmed here once the bot has it; unlink after re-authentication; the expert
+ * single use; the code needs a re-authentication first, CR-007 D-2) and see the link confirmed here once the bot
+ * has it; unlink after re-authentication; the expert
  * access switch (off by default) with a short terms notice the owner confirms before switching it on.
  */
 export function TelegramSettings({
@@ -47,6 +49,8 @@ export function TelegramSettings({
   const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [reauth, setReauth] = useState<ChannelLinkView | null>(null);
+  const [linkReauth, setLinkReauth] = useState(false);
+  const [grant, setGrant] = useState<ReauthGrant | null>(null);
   const [experts, setExperts] = useState(expertAccess);
   const [termsRead, setTermsRead] = useState(false);
   const link = links[0];
@@ -71,17 +75,29 @@ export function TelegramSettings({
     return () => clearInterval(timer);
   }, [code, locale, router, t]);
 
-  async function createCode() {
-    setBusy(true);
+  /** API-098 with a re-authentication (CR-007 D-2): asks for password and code unless a recent one is usable. */
+  async function createCode(withGrant: ReauthGrant | null = grant) {
     setMessage(null);
+    if (!grantUsable(withGrant)) {
+      setGrant(null);
+      return setLinkReauth(true);
+    }
+    setBusy(true);
     const res = await api<{ code: string; deepLink: string; expiresAt: string }>(
       locale,
       '/channels/telegram/link-codes',
-      { method: 'POST' },
+      { method: 'POST', headers: { 'X-Reauth-Token': withGrant.token } },
     );
     setBusy(false);
-    if (res.ok) setCode(res.data);
-    else setMessage({ kind: 'error', text: res.problem.title });
+    if (res.ok) {
+      setLinkReauth(false);
+      return setCode(res.data);
+    }
+    if (res.problem.code === 'REAUTH_REQUIRED') {
+      setGrant(null);
+      setLinkReauth(true);
+    }
+    setMessage({ kind: 'error', text: res.problem.title });
   }
 
   async function unlink(e: FormEvent<HTMLFormElement>, target: ChannelLinkView) {
@@ -144,12 +160,30 @@ export function TelegramSettings({
           <button
             type="button"
             className={primaryButton}
-            disabled={busy}
+            disabled={busy || linkReauth}
             onClick={() => void createCode()}
             data-testid="telegram-link-button"
           >
             {code ? t('newCode') : t('link')}
           </button>
+          {linkReauth ? (
+            <ReauthForm
+              testId="telegram-link-reauth"
+              labels={{
+                title: t('reauthTitle'),
+                help: t('linkReauthHelp'),
+                password: t('password'),
+                code: t('code'),
+                submit: t('continue'),
+                cancel: t('cancel'),
+              }}
+              onGranted={async (granted) => {
+                setGrant(granted);
+                await createCode(granted);
+              }}
+              onCancel={() => setLinkReauth(false)}
+            />
+          ) : null}
           {code ? (
             <div className="mt-3 rounded-md border border-brand-700 bg-white p-3" data-testid="telegram-code">
               <p className="text-sm">{t('codeHelp')}</p>

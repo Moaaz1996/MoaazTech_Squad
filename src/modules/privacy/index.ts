@@ -20,4 +20,4 @@ export {
   type ExportApi,
 } from './data-rights';
 export { KEPT_AFTER_DELETE, PURGE_ORDER } from './account-data';
-export { EXPORT_EXCLUDED, EXPORT_SECTIONS } from './export';
+export { EXPORT_EXCLUDED, EXPORT_MAX_BYTES, EXPORT_SECTIONS } from './export';

@@ -229,6 +229,7 @@ export function buildContainer(parts: ContainerParts): Container {
     provider: parts.authProvider,
     hashSalt: env.IP_HASH_SALT ?? DEV_HASH_SALT, // required on deployments (env.ts DEPLOYMENT_REQUIRED)
     idleMinutes: env.SESSION_IDLE_MINUTES,
+    maxSessionHours: env.SESSION_MAX_HOURS,
   });
   const notices = new TransferNoticeService({ db, clock, currentNoticeVersion: env.TRANSFER_NOTICE_VERSION });
   const upstreamOrigin = e2eUpstreamOrigin(env);
@@ -359,9 +360,13 @@ export function buildContainer(parts: ContainerParts): Container {
       const text = correctedInstructions(await agents.currentInstructions(accountId, agentId), correction);
       if (charCount(text) > MAX_INSTRUCTION_CHARS) throw new AppError('INSTRUCTIONS_TOO_LONG');
     },
-    appendInstructions: async (accountId, agentId, correction) => {
-      const text = correctedInstructions(await agents.currentInstructions(accountId, agentId), correction);
-      await agents.saveInstructions(accountId, agentId, text);
+    appendInstructions: async (accountId, agentId, correction, tx) => {
+      await agents.appendCorrection(
+        accountId,
+        agentId,
+        (current) => correctedInstructions(current, correction),
+        tx,
+      );
     },
   });
   const chat = new ChatService({
@@ -469,6 +474,7 @@ export function buildContainer(parts: ContainerParts): Container {
       { name: 'decided_proposals', run: (a) => kb.purgeDecidedProposals(a) }, // RULE-072
       { name: 'notifications', run: (a) => notifications.purgeOld(a) }, // RULE-072
       { name: 'exports', run: (a) => dataRights.expireExports(a) }, // RULE-063: 7 days
+      { name: 'deletion_sweep', run: (a) => dataRights.sweepIncompleteDeletions(a) }, // RULE-062, TD-047
       { name: 'telegram', run: (a) => (channelsRef.current as ChannelService).purgeOld(a) }, // queue, codes, update ids
     ],
     hourlySteps: [{ name: 'proposal_expiry', run: (a) => kb.expireProposals(a) }], // RULE-024

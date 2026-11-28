@@ -5,13 +5,26 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { GET as listActivity } from '@/app/api/v1/activity-log/route';
 import { GET as listAgents } from '@/app/api/v1/agents/route';
+import { POST as createConnection } from '@/app/api/v1/ai/connections/route';
+import { POST as linkCodes } from '@/app/api/v1/channels/telegram/link-codes/route';
+import { POST as telegramWebhook } from '@/app/api/v1/channels/telegram/webhook/route';
+import { POST as acknowledgeTransfer } from '@/app/api/v1/privacy/data-transfer-acknowledgements/route';
 import { POST as deleteEverything } from '@/app/api/v1/privacy/delete-everything/route';
 import { GET as getExport } from '@/app/api/v1/privacy/exports/[exportId]/route';
 import { POST as requestExport } from '@/app/api/v1/privacy/exports/route';
 import { POST as createReminder } from '@/app/api/v1/reminders/route';
 import { setContainerForTests } from '@/app/_server/container';
-import { EXPORT_EXCLUDED, EXPORT_SECTIONS, KEPT_AFTER_DELETE, PURGE_ORDER } from '@/modules/privacy';
+import {
+  EXPORT_EXCLUDED,
+  EXPORT_MAX_BYTES,
+  EXPORT_SECTIONS,
+  KEPT_AFTER_DELETE,
+  PURGE_ORDER,
+  type DataRightsDeps,
+} from '@/modules/privacy';
 
+import { fakeKey } from '../support/fake-keys';
+import { FakeTelegramTransport } from '../support/fake-telegram';
 import { contractErrors } from '../support/openapi';
 import { apiRequest, call, createTestApp, reauth, signInOwner, type TestApp } from './support/app';
 import { json, resetSlice7, tickAt } from './support/slice7';
@@ -56,11 +69,33 @@ describe('US-055 export all my data (API-102, API-103)', () => {
     cookie = await signInOwner(app);
   });
 
-  const post = (key: string | null = randomUUID()) =>
-    call(
+  // API-102 needs a re-authentication (CR-007 D-2, TD-058); one token is reused while it is valid.
+  let reauthToken: { token: string; cookie: string; at: number } | null = null;
+  async function freshReauth(): Promise<string> {
+    if (
+      !reauthToken ||
+      reauthToken.cookie !== cookie ||
+      app.clock.now().getTime() - reauthToken.at > 4 * 60_000
+    ) {
+      reauthToken = { token: await reauth(app, cookie), cookie, at: app.clock.now().getTime() };
+    }
+    return reauthToken.token;
+  }
+
+  const post = async (key: string | null = randomUUID(), token?: string | null) => {
+    const reauthHeader: Record<string, string> =
+      token === null ? {} : { 'x-reauth-token': token ?? (await freshReauth()) };
+    return call(
       requestExport,
-      apiRequest('POST', '/privacy/exports', { cookie, headers: key ? { 'idempotency-key': key } : {} }),
+      apiRequest('POST', '/privacy/exports', {
+        cookie,
+        headers: { ...(key ? { 'idempotency-key': key } : {}), ...reauthHeader },
+      }),
     );
+  };
+
+  /** Seconds a download link is valid for, read from the (fake) presigned URL. */
+  const linkSeconds = (url: string | null) => Number(new URL(url!).searchParams.get('X-Amz-Expires'));
   const get = (id: string) =>
     call(getExport, apiRequest('GET', `/privacy/exports/${id}`, { cookie }), { exportId: id });
 
@@ -139,6 +174,64 @@ describe('US-055 export all my data (API-102, API-103)', () => {
     ).toBe(false);
   });
 
+  it('US-055 TC-203 RULE-063 TD-058 an export needs a recent re-authentication; a refusal does not count', async () => {
+    const exportsCount = async () =>
+      (await app.db.query(`select 1 from public.export_job where account_id = $1`, [app.owner.accountId]))
+        .length;
+    const requestedEvents = async () =>
+      (
+        await app.db.query(
+          `select 1 from public.activity_log where account_id = $1 and event = 'export_requested'`,
+          [app.owner.accountId],
+        )
+      ).length;
+    const eventsBefore = await requestedEvents();
+    // Refused without a token, with a wrong one, and with one from another session: no export, no limit used.
+    for (let i = 0; i < 4; i += 1) {
+      const refused = await post(randomUUID(), null);
+      expect(refused.status).toBe(403);
+      expect(((await refused.json()) as { code: string }).code).toBe('REAUTH_REQUIRED');
+    }
+    expect((await post(randomUUID(), 'not-a-real-token')).status).toBe(403);
+    const oldToken = await reauth(app, cookie);
+    cookie = await signInOwner(app);
+    expect((await post(randomUUID(), oldToken)).status).toBe(403);
+    // Expired after 5 minutes.
+    const token = await reauth(app, cookie);
+    app.clock.minutes(5);
+    expect((await post(randomUUID(), token)).status).toBe(403);
+    expect(await exportsCount()).toBe(0);
+    expect(await requestedEvents()).toBe(eventsBefore);
+
+    // The 3 exports of the day are all still available after the refusals.
+    for (let i = 0; i < 3; i += 1) {
+      expect((await post()).status).toBe(202);
+      await app.settle();
+    }
+    expect((await post()).status).toBe(429);
+  });
+
+  it('US-055 TC-204 RULE-063 TD-060 each download link is valid 15 minutes; a new one while the export exists', async () => {
+    const { body } = await readyExport();
+    expect(body.status).toBe('ready');
+    expect(linkSeconds(body.downloadUrl)).toBe(15 * 60);
+    // An hour later the old link has expired; asking again gives a new 15-minute link.
+    app.clock.minutes(60);
+    cookie = await signInOwner(app);
+    const again = await json<ExportBody>(await get(body.id));
+    expect(again.downloadUrl).not.toBe(body.downloadUrl);
+    expect(linkSeconds(again.downloadUrl)).toBe(15 * 60);
+    // Never beyond the export's own expiry (7 days after it was ready).
+    app.clock.advance(7 * DAY - 60 * 60_000 - 10 * 60_000); // 10 minutes before expiresAt
+    cookie = await signInOwner(app);
+    const last = await json<ExportBody>(await get(body.id));
+    expect(last.expiresAt).toBe(body.expiresAt);
+    expect(linkSeconds(last.downloadUrl)).toBe(10 * 60);
+    app.clock.minutes(10);
+    cookie = await signInOwner(app);
+    expect((await get(body.id)).status).toBe(410);
+  });
+
   it('US-055 every data type is exported: each account table is in a section or excluded with a reason', async () => {
     const tables = await accountTables(app);
     const exported = Object.values(EXPORT_SECTIONS).flatMap((parts) => parts.map((p) => p.table));
@@ -202,6 +295,32 @@ describe('US-055 export all my data (API-102, API-103)', () => {
     const limited = await post();
     expect(limited.status).toBe(429);
     expect((await post(null)).status).toBe(400); // Idempotency-Key required
+  });
+
+  it('TD-046 RULE-063 an export over the size cap fails at once with a clear reason and alert', async () => {
+    expect(EXPORT_MAX_BYTES).toBe(512 * 1024 * 1024);
+    await seedEveryArea(app);
+    const deps = (app.container.dataRights as unknown as { deps: DataRightsDeps }).deps;
+    deps.exportMaxBytes = 1_000; // the seeded JSON and files are larger than this
+    try {
+      const created = await json<ExportBody>(await post());
+      await app.settle();
+      const [row] = await app.db.query<{ status: string; error_code: string; storage_key: string | null }>(
+        `select status, error_code, storage_key from public.export_job where id = $1`,
+        [created.id],
+      );
+      // Not retried: the same data would be too large again.
+      expect(row).toEqual({ status: 'failed', error_code: 'EXPORT_TOO_LARGE', storage_key: null });
+      const [alert] = await app.db.query<{ title: string; body: string }>(
+        `select title, body from public.notification where dedupe_key = $1`,
+        [`export_failed:${created.id}`],
+      );
+      expect(alert?.title).toBe('Your data export is too large to prepare');
+      expect(alert?.body).toContain('512 MB');
+      expect([...app.store.objects.keys()].some((k) => k.includes(created.id))).toBe(false);
+    } finally {
+      delete deps.exportMaxBytes;
+    }
   });
 
   it('API-103 unknown export → 404; a failing build ends failed with an alert', async () => {
@@ -461,30 +580,130 @@ describe('US-056 delete everything (API-104)', () => {
     expect(await countRows(app, 'public.notification')).toBe(0);
     expect(await countRows(app, 'public.daily_report')).toBe(0);
   });
+  it('TD-047 RULE-062 storage down for every attempt: the nightly sweep deletes the old files, never newer ones', async () => {
+    const a = app.owner.accountId;
+    const oldKey = `documents/${a}/before-deletion/contract.pdf`;
+    await app.store.put(oldKey, 'old owner file', 'application/pdf');
+    app.clock.minutes(1);
+    const realList = app.store.list.bind(app.store);
+    app.store.list = async () => {
+      throw new Error('STORAGE_LIST_FAILED_503');
+    };
+    let newKey = '';
+    try {
+      expect((await remove('DELETE EVERYTHING', await reauth(app, cookie))).status).toBe(202);
+      await app.settle();
+      for (let i = 0; i < 12; i++) {
+        app.clock.minutes(31);
+        await app.tick();
+      }
+      // All 10 attempts failed: the account is usable again (OQ-14), the receipt incomplete, the file still there.
+      const [account] = await app.db.query<{ status: string }>(
+        `select status from public.account where id = $1`,
+        [a],
+      );
+      expect(account!.status).toBe('active');
+      const pending = async () =>
+        (
+          await app.db.query<{ completed_at: Date | null }>(
+            `select completed_at from public.deletion_request where account_id = $1 order by requested_at desc limit 1`,
+            [a],
+          )
+        )[0]!.completed_at;
+      expect(await pending()).toBeNull();
+      expect(app.store.objects.has(oldKey)).toBe(true);
+
+      // The owner starts again and stores a new file; then storage works again and the nightly job runs.
+      app.clock.minutes(10);
+      newKey = `documents/${a}/after-deletion/new.pdf`;
+      await app.store.put(newKey, 'new owner file', 'application/pdf');
+      app.store.list = realList;
+      app.clock.minutes(60);
+      expect((await app.container.retention.nightly(a)).failed).toEqual([]);
+      expect(app.store.objects.has(oldKey)).toBe(false);
+      expect(app.store.objects.has(newKey)).toBe(true);
+      expect(await pending()).not.toBeNull();
+      // Done once: the next night leaves the new file alone.
+      await app.container.retention.nightly(a);
+      expect(app.store.objects.has(newKey)).toBe(true);
+    } finally {
+      app.store.list = realList;
+      if (newKey) await app.store.delete(newKey);
+    }
+  });
 });
 
 describe('US-057 security activity log (API-105)', () => {
   let app: TestApp;
   let cookie: string;
 
+  const tg = new FakeTelegramTransport();
+  const WEBHOOK_SECRET = 'tg-webhook-secret-test-only';
+
   beforeAll(async () => {
-    app = await createTestApp();
+    app = await createTestApp(
+      { TELEGRAM_WEBHOOK_SECRET: WEBHOOK_SECRET, TELEGRAM_BOT_USERNAME: 'MsqTestBot' },
+      { telegramTransport: tg },
+    );
   });
   afterAll(async () => app.close());
   beforeEach(() => setContainerForTests(app.container));
 
-  it('US-057 TC-174 sign-in, key change and Telegram link with times, newest first, no content', async () => {
+  it('US-057 TC-174 TD-048 sign-in, key change and Telegram link through the real flows, newest first, no content', async () => {
     cookie = await signInOwner(app);
     app.clock.minutes(1);
-    await app.container.auth.activity(app.db, app.owner.accountId, 'key_added', null, {
-      provider: 'openai',
-      purpose: 'chat',
-      role: 'primary',
-    });
+    // TD-048: the key is added through API-015 (re-authentication, provider test) …
+    await call(
+      acknowledgeTransfer,
+      apiRequest('POST', '/privacy/data-transfer-acknowledgements', {
+        cookie,
+        body: { provider: 'openai', noticeVersion: 1 },
+      }),
+    );
+    const key = await call(
+      createConnection,
+      apiRequest('POST', '/ai/connections', {
+        cookie,
+        body: {
+          purpose: 'chat',
+          role: 'primary',
+          provider: 'openai',
+          label: 'Main',
+          apiKey: fakeKey('tc174', 'a9F2'),
+        },
+        headers: { 'x-reauth-token': await reauth(app, cookie), 'idempotency-key': randomUUID() },
+      }),
+    );
+    expect(key.status).toBe(201);
     app.clock.minutes(1);
-    await app.container.auth.activity(app.db, app.owner.accountId, 'channel_linked', null, {
-      channel: 'telegram',
-    });
+    // … and Telegram is linked with a code (API-098) and /start <code> on the webhook (API-100).
+    const codeRes = await call(
+      linkCodes,
+      apiRequest('POST', '/channels/telegram/link-codes', {
+        cookie,
+        headers: { 'x-reauth-token': await reauth(app, cookie) },
+      }),
+    );
+    expect(codeRes.status).toBe(201);
+    const { code } = await json<{ code: string }>(codeRes);
+    const hook = await call(
+      telegramWebhook,
+      apiRequest('POST', '/channels/telegram/webhook', {
+        csrf: false,
+        headers: { 'x-telegram-bot-api-secret-token': WEBHOOK_SECRET },
+        body: {
+          update_id: 1,
+          message: {
+            message_id: 1,
+            from: { id: 555_174, is_bot: false, first_name: 'Owner', language_code: 'en' },
+            chat: { id: 555_174, type: 'private' },
+            text: `/start ${code}`,
+          },
+        },
+      }),
+    );
+    expect(hook.status).toBe(200);
+    await app.settle();
     // Content must never reach the log, even if a caller passed nested data.
     await app.db.query(
       `insert into public.activity_log (account_id, event, metadata, created_at)

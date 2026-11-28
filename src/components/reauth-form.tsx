@@ -1,0 +1,105 @@
+'use client';
+
+import { useLocale } from 'next-intl';
+import { useId, useState, type FormEvent } from 'react';
+
+import type { Locale } from '@/lib/i18n/config';
+
+import { api } from './api-client';
+import { FormMessage } from './form-message';
+
+const field = 'mt-1 block w-full max-w-xs rounded-md border border-slate-300 px-3 py-2';
+const primaryButton =
+  'rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60';
+const secondaryButton = 'rounded-md border border-slate-300 bg-white px-4 py-2 font-medium hover:bg-slate-50';
+
+/** A re-authentication token from API-007 and when it stops working (5 minutes). */
+export interface ReauthGrant {
+  token: string;
+  expiresAt: number;
+}
+
+/** True while a grant from this page can still be sent (with a 30-second margin for the request itself). */
+export function grantUsable(grant: ReauthGrant | null): grant is ReauthGrant {
+  return grant !== null && grant.expiresAt - Date.now() > 30_000;
+}
+
+/**
+ * Password and authenticator code before a sensitive action (API-007; ADR-004; CR-007 D-2: creating a Telegram
+ * linking code, requesting an export). Texts come from the caller's namespace so each screen says what the
+ * confirmation is for, in Arabic and English.
+ */
+export function ReauthForm({
+  labels,
+  onGranted,
+  onCancel,
+  testId,
+}: {
+  labels: { title: string; help: string; password: string; code: string; submit: string; cancel: string };
+  onGranted: (grant: ReauthGrant) => void | Promise<void>;
+  onCancel: () => void;
+  testId: string;
+}) {
+  const locale = useLocale() as Locale;
+  const ids = useId();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    const form = new FormData(e.currentTarget);
+    setBusy(true);
+    const res = await api<{ reauthToken: string; expiresAt: string }>(locale, '/auth/reauthenticate', {
+      method: 'POST',
+      body: { password: form.get('password'), code: String(form.get('code') ?? '').trim() },
+    });
+    if (!res.ok) {
+      setBusy(false);
+      return setError(res.problem.title);
+    }
+    await onGranted({ token: res.data.reauthToken, expiresAt: new Date(res.data.expiresAt).getTime() });
+    setBusy(false);
+  }
+
+  return (
+    <form
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={`${ids}-title`}
+      onSubmit={(e) => void onSubmit(e)}
+      className="mt-4 max-w-lg rounded-md border-2 border-brand-600 bg-white p-4"
+      data-testid={testId}
+    >
+      <h3 id={`${ids}-title`} className="font-semibold">
+        {labels.title}
+      </h3>
+      <p className="mt-1 text-sm text-slate-700">{labels.help}</p>
+      <label className="mt-3 block text-sm font-medium">
+        {labels.password}
+        <input name="password" type="password" autoComplete="current-password" required className={field} />
+      </label>
+      <label className="mt-3 block text-sm font-medium">
+        {labels.code}
+        <input
+          name="code"
+          autoComplete="one-time-code"
+          inputMode="numeric"
+          pattern="[0-9]{6}"
+          required
+          className={field}
+          dir="ltr"
+        />
+      </label>
+      <div className="mt-4 flex flex-wrap gap-3">
+        <button type="submit" className={primaryButton} disabled={busy}>
+          {labels.submit}
+        </button>
+        <button type="button" className={secondaryButton} onClick={onCancel}>
+          {labels.cancel}
+        </button>
+      </div>
+      {error ? <FormMessage kind="error">{error}</FormMessage> : null}
+    </form>
+  );
+}

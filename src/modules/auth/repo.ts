@@ -206,11 +206,13 @@ export async function insertSession(
 export interface SessionRow extends UserRow {
   session_id: string;
   last_activity_at: Date;
+  /** Sign-in time: the 12-hour maximum lifetime counts from here (RULE-065, CR-007 D-1). */
+  created_at: Date;
 }
 
 export async function findLiveSession(db: Db, tokenHash: string): Promise<SessionRow | undefined> {
   const [row] = await db.query<SessionRow>(
-    `select s.id as session_id, s.last_activity_at, u.id, u.account_id, u.email, u.role
+    `select s.id as session_id, s.last_activity_at, s.created_at, u.id, u.account_id, u.email, u.role
      from ops.user_session s join public.app_user u on u.id = s.user_id
      where s.token_hash = $1 and s.revoked_at is null`,
     [tokenHash],

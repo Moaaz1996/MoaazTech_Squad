@@ -184,11 +184,12 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
         await meetings.idleCheck(ctx.accountId, payload(meetingPayload, ctx).meetingId);
       },
     },
-    // FR-039 / RULE-071: an uploaded file is checked and cut into 5-minute chunks.
+    // FR-039 / RULE-071: an uploaded file is checked and cut into 5-minute chunks; the last attempt fails the
+    // meeting with a reason instead of leaving it `transcribing` (TD-051).
     'meeting.split': {
       retryDelaysMs: [30_000, 2 * MINUTE],
       async run(ctx) {
-        await meetings.split(ctx.accountId, payload(meetingPayload, ctx).meetingId);
+        await meetings.split(ctx.accountId, payload(meetingPayload, ctx).meetingId, ctx.lastAttempt);
       },
     },
     // ADR-008: one chunk to the speech provider; busy → retried up to 3 times, then the chunk is failed.

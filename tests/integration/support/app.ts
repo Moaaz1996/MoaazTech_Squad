@@ -8,6 +8,7 @@ import {
   type Container,
   type ContainerParts,
 } from '@/app/_server/container';
+import { SESSION_COOKIE } from '@/lib/cookies';
 import { createKeyring } from '@/lib/crypto/envelope';
 import type { Db } from '@/lib/db/types';
 import type { LiveEvent, LivePublisher } from '@/modules/chat';
@@ -74,7 +75,7 @@ export async function createTestApp(
   const live: TestApp['live'] = [];
   const sleeps: number[] = [];
   const pending = new Set<Promise<void>>();
-  const store = new MemoryObjectStore();
+  const store = new MemoryObjectStore(clock);
   const search = { tavily: new FakeSearch('tavily'), brave: new FakeSearch('brave') };
   const email = new FakeChannel('email');
   const telegram = new FakeChannel('telegram');
@@ -211,7 +212,8 @@ export function call(
 export function cookieFrom(response: Response): string {
   const setCookie = response.headers.get('set-cookie') ?? '';
   const pair = setCookie.split(';')[0] ?? '';
-  if (!pair.startsWith('msq_session=') || pair === 'msq_session=') throw new Error('no session cookie');
+  if (!pair.startsWith(`${SESSION_COOKIE}=`) || pair === `${SESSION_COOKIE}=`)
+    throw new Error('no session cookie');
   return pair;
 }
 

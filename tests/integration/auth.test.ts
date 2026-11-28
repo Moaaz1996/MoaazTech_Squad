@@ -97,7 +97,9 @@ describe('first sign-in: TOTP enrolment (API-004, API-005)', () => {
     expect(body.recoveryCodes).toHaveLength(10);
     for (const c of body.recoveryCodes) expect(c).toMatch(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
     const cookie = ok.headers.get('set-cookie') ?? '';
-    expect(cookie).toMatch(/^msq_session=[^;]+; Path=\/; HttpOnly; Secure; SameSite=Lax$/);
+    // TC-205 TD-059: `__Host-` prefix, Secure, Path=/ and no Domain (CR-007 D-3).
+    expect(cookie).toMatch(/^__Host-msq_session=[^;]+; Path=\/; HttpOnly; Secure; SameSite=Lax$/);
+    expect(cookie).not.toMatch(/domain=/i);
 
     const stored = await app.db.query<{ code_hash: string }>(
       `select code_hash from ops.mfa_recovery_code where user_id = $1`,
@@ -217,7 +219,7 @@ describe('lockout (RULE-066, EC-046)', () => {
 
   it('US-001 TC-005 four failures do not lock; the correct password and code still sign in', async () => {
     for (let i = 0; i < 4; i += 1) expect((await startSignIn('wrong')).status).toBe(401);
-    await expect(signInOwner(app)).resolves.toMatch(/^msq_session=/);
+    await expect(signInOwner(app)).resolves.toMatch(/^__Host-msq_session=/);
   });
 
   it('US-001 TC-004 the 5th failure in 15 minutes locks sign-in for 15 minutes and queues the lockout e-mail', async () => {
@@ -241,7 +243,7 @@ describe('lockout (RULE-066, EC-046)', () => {
     expect(await activityEvents()).toContain('lockout');
 
     app.clock.minutes(15);
-    await expect(signInOwner(app)).resolves.toMatch(/^msq_session=/);
+    await expect(signInOwner(app)).resolves.toMatch(/^__Host-msq_session=/);
   });
 
   it('US-001 RULE-066 wrong second-factor codes count towards the lockout', async () => {
@@ -279,6 +281,28 @@ describe('sessions (RULE-065)', () => {
     expect(
       ((await (await call(me, apiRequest('GET', '/me', { cookie }))).json()) as { code: string }).code,
     ).toBe('UNAUTHENTICATED');
+  });
+
+  it('US-001 TC-200 RULE-065 TD-057 a session in daily use ends 12 hours after sign-in (401 UNAUTHENTICATED)', async () => {
+    const cookie = await signInOwner(app);
+    // Used every 30 minutes, so the 60-minute idle timeout never applies.
+    for (let i = 0; i < 23; i += 1) {
+      app.clock.minutes(30);
+      expect((await call(me, apiRequest('GET', '/me', { cookie }))).status).toBe(200);
+    }
+    app.clock.minutes(29); // 11:59 after sign-in
+    expect((await call(me, apiRequest('GET', '/me', { cookie }))).status).toBe(200);
+    app.clock.minutes(1); // exactly 12:00
+    const res = await call(me, apiRequest('GET', '/me', { cookie }));
+    expect(res.status).toBe(401);
+    expect(((await res.json()) as { code: string }).code).toBe('UNAUTHENTICATED');
+    const [row] = await app.db.query<{ revoked_at: Date | null }>(
+      `select revoked_at from ops.user_session order by created_at desc limit 1`,
+    );
+    expect(row?.revoked_at).not.toBeNull();
+    // A new sign-in (password and second factor) gives a fresh 12 hours.
+    const fresh = await signInOwner(app);
+    expect((await call(me, apiRequest('GET', '/me', { cookie: fresh }))).status).toBe(200);
   });
 
   it('requests without a session are UNAUTHENTICATED', async () => {

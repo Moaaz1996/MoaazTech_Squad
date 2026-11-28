@@ -47,7 +47,7 @@ const FAKE_MEDIA = { args: ['--use-fake-ui-for-media-stream', '--use-fake-device
 
 export default defineConfig({
   testDir: 'tests/e2e',
-  testMatch: '**/*.spec.ts',
+  testMatch: ['**/*.spec.ts', '**/*.setup.ts'],
   // One shared database and owner: run serially, in file order.
   fullyParallel: false,
   workers: 1,
@@ -60,9 +60,35 @@ export default defineConfig({
   },
   projects: [
     {
+      // Public pages and the sign-in specs: the first sign-in enrols TOTP, so these run before anything else.
+      name: 'chromium-sign-in',
+      use: { ...devices['Desktop Chrome'], launchOptions: FAKE_MEDIA },
+      testMatch: [
+        '**/01-public.spec.ts',
+        '**/02-sign-in.spec.ts',
+        '**/03-settings.spec.ts',
+        '**/04-ai-connections.spec.ts',
+      ],
+    },
+    {
+      // TD-015: signs the owner in once and saves the session for the specs below (tests/e2e/auth.setup.ts).
+      name: 'setup',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: '**/auth.setup.ts',
+      dependencies: ['chromium-sign-in'],
+    },
+    {
       name: 'chromium-desktop',
       use: { ...devices['Desktop Chrome'], launchOptions: FAKE_MEDIA },
-      testIgnore: '**/99-delete-everything.spec.ts',
+      testIgnore: [
+        '**/01-public.spec.ts',
+        '**/02-sign-in.spec.ts',
+        '**/03-settings.spec.ts',
+        '**/04-ai-connections.spec.ts',
+        '**/99-delete-everything.spec.ts',
+        '**/auth.setup.ts',
+      ],
+      dependencies: ['setup'],
     },
     {
       name: 'chromium-mobile-360',

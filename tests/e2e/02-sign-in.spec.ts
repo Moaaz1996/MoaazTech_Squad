@@ -16,8 +16,10 @@ test('US-001 TC-001 first sign-in enrols TOTP, shows 10 recovery codes once and 
   expect(result.recoveryCodes).toHaveLength(10);
   for (const code of result.recoveryCodes) expect(code).toMatch(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(en.shell.welcomeTitle);
-  const cookie = (await page.context().cookies()).find((c) => c.name === 'msq_session');
-  expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Lax' });
+  // TC-205 TD-059: the browser accepted the `__Host-` cookie (Secure, Path=/, host-only).
+  const cookie = (await page.context().cookies()).find((c) => c.name === '__Host-msq_session');
+  expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Lax', path: '/' });
+  expect(cookie?.domain).toBe('127.0.0.1');
 });
 
 test('US-001 TC-001 later sign-ins ask for the 6-digit code; sign-out ends the session', async ({ page }) => {

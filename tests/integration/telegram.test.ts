@@ -86,8 +86,23 @@ describe('Telegram channel (slice 8)', () => {
       },
     });
 
+  /** API-098 needs a re-authentication (CR-007 D-2, TD-058); one token is reused while it is valid. */
+  let reauthToken: { token: string; at: number } | null = null;
+  async function freshReauth(): Promise<string> {
+    if (!reauthToken || app.clock.now().getTime() - reauthToken.at > 4 * 60_000) {
+      reauthToken = { token: await reauth(app, cookie), at: app.clock.now().getTime() };
+    }
+    return reauthToken.token;
+  }
+
   async function newCode(): Promise<{ code: string; deepLink: string; expiresAt: string }> {
-    const res = await call(linkCodes, apiRequest('POST', '/channels/telegram/link-codes', { cookie }));
+    const res = await call(
+      linkCodes,
+      apiRequest('POST', '/channels/telegram/link-codes', {
+        cookie,
+        headers: { 'x-reauth-token': await freshReauth() },
+      }),
+    );
     expect(res.status).toBe(201);
     return json(res);
   }
@@ -126,6 +141,79 @@ describe('Telegram channel (slice 8)', () => {
     await app.db.query(`update public.owner_settings set telegram_expert_access = false, ui_language = 'en'`);
     tg.reset();
     cookie = await signInOwner(app); // tests move the clock past the idle timeout
+    reauthToken = null;
+  });
+
+  // --- CR-007 D-2 (TD-058): re-authentication before linking, "Telegram linked" alert --------------------------
+
+  it('US-041 TC-201 RULE-042 TD-058 a linking code needs a recent re-authentication (403 REAUTH_REQUIRED)', async () => {
+    const codes = async () =>
+      (await app.db.query(`select 1 from public.link_code where account_id = $1`, [app.owner.accountId]))
+        .length;
+    const without = await call(linkCodes, apiRequest('POST', '/channels/telegram/link-codes', { cookie }));
+    expect(without.status).toBe(403);
+    expect(((await without.json()) as { code: string }).code).toBe('REAUTH_REQUIRED');
+    const wrong = await call(
+      linkCodes,
+      apiRequest('POST', '/channels/telegram/link-codes', {
+        cookie,
+        headers: { 'x-reauth-token': 'not-a-real-token' },
+      }),
+    );
+    expect(wrong.status).toBe(403);
+    expect(await codes()).toBe(0);
+
+    // A token is valid 5 minutes, for this session only.
+    const token = await reauth(app, cookie);
+    app.clock.minutes(5);
+    const late = await call(
+      linkCodes,
+      apiRequest('POST', '/channels/telegram/link-codes', { cookie, headers: { 'x-reauth-token': token } }),
+    );
+    expect(((await late.json()) as { code: string }).code).toBe('REAUTH_REQUIRED');
+    cookie = await signInOwner(app);
+    const otherSession = await call(
+      linkCodes,
+      apiRequest('POST', '/channels/telegram/link-codes', { cookie, headers: { 'x-reauth-token': token } }),
+    );
+    expect(otherSession.status).toBe(403);
+    expect(await codes()).toBe(0);
+
+    const ok = await newCode();
+    expect(ok.code).toMatch(/^[A-Z0-9]{8}$/);
+    expect(await codes()).toBe(1);
+  });
+
+  it('US-041 TC-202 RULE-042 TD-058 a successful link raises one "Telegram linked" alert, in-app and always by e-mail', async () => {
+    // E-mail switched off for system alerts: the security alert is e-mailed all the same (like the lockout).
+    await app.db.query(
+      `update public.notification_preference set enabled = (channel = 'in_app') where account_id = $1`,
+      [app.owner.accountId],
+    );
+    const alerts = () =>
+      app.db.query<{ id: string; type: string; title: string; channels: string[] }>(
+        `select n.id, n.type, n.title,
+                array(select d.channel from public.notification_delivery d
+                      where d.notification_id = n.id order by d.channel) as channels
+         from public.notification n where n.account_id = $1 and n.source_type = 'channel_link'`,
+        [app.owner.accountId],
+      );
+    const before = (await alerts()).length;
+    const { code } = await newCode();
+    await say('/start WRONG123'); // a wrong code links nothing and raises nothing
+    expect(await alerts()).toHaveLength(before);
+    await say(`/start ${code}`);
+    await app.settle();
+    const after = await alerts();
+    expect(after).toHaveLength(before + 1);
+    const alert = after[after.length - 1]!;
+    expect(alert.type).toBe('system_alert');
+    expect(alert.title).toBe('Telegram linked to your account');
+    expect(alert.channels).toEqual(['email', 'in_app']);
+    // The same code cannot be used again, so no second alert.
+    await say(`/start ${code}`, 888_004);
+    await app.settle();
+    expect(await alerts()).toHaveLength(before + 1);
   });
 
   // --- API-100 security -------------------------------------------------------------------------------------
@@ -553,14 +641,20 @@ describe('Telegram channel (slice 8)', () => {
       await app.tick();
     }
     const deliveries = await app.db.query<{ channel: string; status: string; attempts: number }>(
-      `select channel, status, attempts from public.notification_delivery order by channel`,
+      `select d.channel, d.status, d.attempts from public.notification_delivery d
+       join public.notification n on n.id = d.notification_id
+       where n.source_type = 'reminder' order by d.channel`,
     );
     expect(deliveries).toEqual([
       { channel: 'email', status: 'sent', attempts: 1 },
       { channel: 'in_app', status: 'sent', attempts: 1 },
       { channel: 'telegram', status: 'fallback_used', attempts: 4 },
     ]);
-    expect(app.email.sent.map((s) => s.message.title)).toEqual(['Reminder: Pay rent']);
+    // Besides the reminder's fallback, only the "Telegram linked" security alert (TD-058) was e-mailed.
+    expect(app.email.sent.map((s) => s.message.title).sort()).toEqual([
+      'Reminder: Pay rent',
+      'Telegram linked to your account',
+    ]);
   });
 
   it('a long tracking report on Telegram is summarised with a link (RULE-045)', async () => {
@@ -747,7 +841,10 @@ describe('Telegram channel (slice 8)', () => {
       const otherCookie = await signInOwner(other);
       const res = await call(
         linkCodes,
-        apiRequest('POST', '/channels/telegram/link-codes', { cookie: otherCookie }),
+        apiRequest('POST', '/channels/telegram/link-codes', {
+          cookie: otherCookie,
+          headers: { 'x-reauth-token': await reauth(other, otherCookie) },
+        }),
       );
       expect(res.status).toBe(503);
     } finally {

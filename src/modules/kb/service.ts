@@ -78,8 +78,11 @@ export interface KbDeps {
   /** TD-022: knowledge from a document runs as a `kb.from_document` job. */
   jobs: JobQueue;
   documentSections: (accountId: string, documentId: string) => Promise<DocumentSections | null>;
-  /** Saves a new instruction version for an agent (RULE-048 instruction corrections). */
-  appendInstructions: (accountId: string, agentId: string, correction: string) => Promise<void>;
+  /**
+   * Saves a new instruction version for an agent (RULE-048 instruction corrections), inside `tx` (TD-056: the
+   * proposal is accepted in the same transaction).
+   */
+  appendInstructions: (accountId: string, agentId: string, correction: string, tx: Db) => Promise<void>;
   /** Checks the new instruction text before a correction is accepted (throws INSTRUCTIONS_TOO_LONG). */
   previewInstructions: (accountId: string, agentId: string, correction: string) => Promise<void>;
 }
@@ -558,17 +561,13 @@ export class KbService {
     if (current.kind === 'instruction_change') {
       const agentId = current.target_agent_id as string;
       await this.deps.previewInstructions(accountId, agentId, text);
-      const row = await repo.decide(db, { accountId, id, status: 'accepted', now, via });
-      if (!row) throw new AppError('PROPOSAL_ALREADY_DECIDED');
-      try {
-        await this.deps.appendInstructions(accountId, agentId, text);
-      } catch (error) {
-        await db.query(
-          `update public.proposal set status = 'pending', decided_at = null, decided_via = null where id = $1`,
-          [id],
-        );
-        throw error;
-      }
+      // TD-056 (DEF-015): the decision and the new version are one transaction; a failure keeps neither.
+      const row = await db.transaction(async (tx) => {
+        const decided = await repo.decide(tx, { accountId, id, status: 'accepted', now, via });
+        if (!decided) throw new AppError('PROPOSAL_ALREADY_DECIDED');
+        await this.deps.appendInstructions(accountId, agentId, text, tx);
+        return decided;
+      });
       return proposalToApi(row);
     }
 

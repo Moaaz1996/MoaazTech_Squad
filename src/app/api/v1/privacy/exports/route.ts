@@ -5,11 +5,14 @@ import { readIdempotencyKey, requestHash, withIdempotency } from '@/lib/idempote
 import { enforceRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 
 // API-102 (US-055; FR-064; RULE-063, RULE-050): request a full export (ZIP of JSON and files, no secrets).
+// CR-007 D-2 (TD-058, SEC-006): needs X-Reauth-Token from API-007. A refusal (403 REAUTH_REQUIRED) is checked
+// before the idempotency record and the daily limit, so it starts nothing and does not count (owner decision).
 export const dynamic = 'force-dynamic';
 
 export const POST = withApi('POST /api/v1/privacy/exports', async (request) => {
   const user = await requireOwner(request);
   const c = container();
+  await c.auth.assertRecentReauth(user, request.headers.get('x-reauth-token'));
   const key = readIdempotencyKey(request);
   const result = await withIdempotency(
     c.db,

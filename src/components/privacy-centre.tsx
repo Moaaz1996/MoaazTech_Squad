@@ -7,6 +7,7 @@ import { intlLocaleOf, type Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
 import { FormMessage } from './form-message';
+import { grantUsable, ReauthForm, type ReauthGrant } from './reauth-form';
 
 const field = 'mt-1 block w-full max-w-xs rounded-md border border-slate-300 px-3 py-2';
 const primaryButton =
@@ -34,7 +35,8 @@ type DeleteStep = 'closed' | 'reauth' | 'phrase' | 'done';
 
 /**
  * US-055 export (API-102, API-103; RULE-063) and US-056 delete everything (API-007, API-104; RULE-062):
- * the export is prepared in the background and stays downloadable for 7 days; deleting everything needs the
+ * requesting an export needs the password and authenticator code (CR-007 D-2); the export is prepared in the
+ * background and kept 7 days, and each Download asks for a new 15-minute link (CR-007 D-3); deleting everything needs the
  * password and authenticator code, then the exact phrase, and shows when backups will be purged.
  */
 export function PrivacyCentre({
@@ -58,6 +60,8 @@ export function PrivacyCentre({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<ReceiptView | null>(lastReceipt);
   const [busy, setBusy] = useState(false);
+  const [exportReauth, setExportReauth] = useState(false);
+  const [exportGrant, setExportGrant] = useState<ReauthGrant | null>(null);
   const format = new Intl.DateTimeFormat(intlLocaleOf(locale), {
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -77,15 +81,27 @@ export function PrivacyCentre({
     return () => clearInterval(timer);
   }, [pending, locale]);
 
-  async function requestExport() {
+  /** API-102 with a re-authentication (CR-007 D-2): asks for password and code unless a recent one is usable. */
+  async function requestExport(grant: ReauthGrant | null = exportGrant) {
     setExportMessage(null);
+    if (!grantUsable(grant)) {
+      setExportGrant(null);
+      return setExportReauth(true);
+    }
     setBusy(true);
     const res = await api<ExportView>(locale, '/privacy/exports', {
       method: 'POST',
-      headers: { 'Idempotency-Key': crypto.randomUUID() },
+      headers: { 'Idempotency-Key': crypto.randomUUID(), 'X-Reauth-Token': grant.token },
     });
     setBusy(false);
-    if (!res.ok) return setExportMessage({ kind: 'error', text: res.problem.title });
+    if (!res.ok) {
+      if (res.problem.code === 'REAUTH_REQUIRED') {
+        setExportGrant(null);
+        setExportReauth(true);
+      }
+      return setExportMessage({ kind: 'error', text: res.problem.title });
+    }
+    setExportReauth(false);
     setExports((list) => [res.data, ...list]);
     setExportMessage({ kind: 'success', text: t('exportRequested') });
   }
@@ -156,11 +172,29 @@ export function PrivacyCentre({
           type="button"
           className={`mt-4 ${primaryButton}`}
           onClick={() => void requestExport()}
-          disabled={busy || Boolean(pending)}
+          disabled={busy || exportReauth || Boolean(pending)}
           data-testid="export-request"
         >
           {t('exportButton')}
         </button>
+        {exportReauth ? (
+          <ReauthForm
+            testId="export-reauth"
+            labels={{
+              title: t('reauthTitle'),
+              help: t('exportReauthHelp'),
+              password: t('password'),
+              code: t('code'),
+              submit: t('continue'),
+              cancel: t('cancel'),
+            }}
+            onGranted={async (granted) => {
+              setExportGrant(granted);
+              await requestExport(granted);
+            }}
+            onCancel={() => setExportReauth(false)}
+          />
+        ) : null}
         {exportMessage ? <FormMessage kind={exportMessage.kind}>{exportMessage.text}</FormMessage> : null}
         {exports.length > 0 ? (
           <ul className="mt-4 space-y-2" data-testid="export-list">

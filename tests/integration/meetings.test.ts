@@ -99,7 +99,7 @@ async function addConnection(purpose: 'chat' | 'speech', provider: string, key: 
 }
 
 beforeAll(async () => {
-  app = await createTestApp({ SESSION_IDLE_MINUTES: '200000' });
+  app = await createTestApp({ SESSION_IDLE_MINUTES: '200000', SESSION_MAX_HOURS: '200000' });
   cookie = await signInOwner(app);
 });
 afterAll(async () => {
@@ -506,6 +506,38 @@ describe('US-038 uploaded recordings (RULE-071, RULE-034, EC-061)', () => {
     expect(problem).toMatchObject({ code: 'FILE_TOO_LARGE', detail: 'Max 300 MB per audio file.' });
   });
 
+  it('TD-051 DEF-008 a split job that dies (storage down on every attempt) fails the meeting with a reason', async () => {
+    await app.db.query(`delete from public.notification`);
+    const realGet = app.store.get.bind(app.store);
+    app.store.get = async (key) => {
+      if (key.includes('/original.')) throw new Error('STORAGE_GET_FAILED_500');
+      return realGet(key);
+    };
+    try {
+      const first = await uploadAndFinish(60);
+      expect(first.status).toBe('transcribing'); // the first attempt failed; the job retries
+      for (let i = 0; i < 6; i++) {
+        app.clock.advance(3 * 60_000);
+        await app.tick();
+        await app.settle();
+      }
+      const meeting = await get(first.id);
+      expect(meeting).toMatchObject({ status: 'failed', failureCode: 'PROCESSING_FAILED' });
+      const titles = (await app.db.query<{ title: string }>(`select title from public.notification`)).map(
+        (n) => n.title,
+      );
+      expect(titles).toEqual(['Meeting recording could not be processed']);
+      // The job ended handled (no generic "background task failed" alert on top) and nothing is left to retry.
+      const jobs = await app.db.query<{ status: string }>(
+        `select status from ops.job where kind = 'meeting.split' and payload->>'meetingId' = $1`,
+        [first.id],
+      );
+      expect(jobs.map((j) => j.status)).toEqual(['succeeded']);
+    } finally {
+      app.store.get = realGet;
+    }
+  });
+
   it('US-038 TC-185 each file names the one limit it breaks (EC-061)', async () => {
     const big = (await upload(7200, 320 * 1024 * 1024)).res;
     expect(((await big.json()) as { detail: string }).detail).toMatch(/300 MB/);
@@ -681,6 +713,13 @@ describe('US-036 failure paths: busy services, long meetings, unreadable files',
     await finishRecording(id);
     // DEF-001: no chunk was transcribed, so the reason is the chunks' own (busy), not "no speech found".
     expect(await get(id)).toMatchObject({ status: 'failed', failureCode: 'AI_BUSY' });
+    // TD-055 DEF-012: and the alert says the recording could not be transcribed, not "no speech".
+    const titles = (
+      await app.db.query<{ title: string }>(`select title from public.notification where source_id = $1`, [
+        id,
+      ])
+    ).map((n) => n.title);
+    expect(titles).toEqual(['Meeting recording could not be transcribed']);
   });
 
   it('DEF-002 a storage error while summarising puts the meeting back for the retry; the last attempt fails it', async () => {

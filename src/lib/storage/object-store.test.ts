@@ -87,6 +87,21 @@ describe('ADR-006 R2 object storage', () => {
     expect(seen[1]?.searchParams.get('continuation-token')).toBe('t-2');
   });
 
+  it('TD-047 lists only objects last modified before a time; an entry without a date is kept', async () => {
+    const xml = `<ListBucketResult>
+      <Contents><Key>documents/a/old</Key><LastModified>2026-11-21T08:59:59.000Z</LastModified></Contents>
+      <Contents><Key>documents/a/same</Key><LastModified>2026-11-21T09:00:00.000Z</LastModified></Contents>
+      <Contents><Key>documents/a/new</Key><LastModified>2026-11-21T10:00:00.000Z</LastModified></Contents>
+      <Contents><Key>documents/a/undated</Key></Contents>
+      <IsTruncated>false</IsTruncated></ListBucketResult>`;
+    const fakeFetch = (async () => new Response(xml)) as unknown as typeof fetch;
+    const store = new R2ObjectStore({ ...config, fetch: fakeFetch });
+    expect(await store.list('documents/a/', { modifiedBefore: new Date('2026-11-21T09:00:00Z') })).toEqual([
+      'documents/a/old',
+    ]);
+    expect(await store.list('documents/a/')).toHaveLength(4);
+  });
+
   it('US-055 presigns a GET with an expiry and a safe download name', async () => {
     const store = new R2ObjectStore(config);
     const url = new URL(

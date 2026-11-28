@@ -320,7 +320,7 @@ Telegram buttons (inline keyboard) are used for proposal accept/reject and remin
   CR-007 (owner decisions D-1..D-3 of the phase 07 review, 2026-11-28): a session also ends **12 hours after sign-in**
   (TD-057); re-authentication is also needed to **create a Telegram linking code** (API-098) and to **request an export**
   (API-102), and a successful link sends a forced "Telegram linked" alert in-app and by e-mail (TD-058); the cookie is
-  **`__Host-msq_session`** (TD-059, phase 09); export download links are valid **15 minutes** (TD-060).
+  **`__Host-msq_session`** (TD-059, built with the phase 08 fixes); export download links are valid **15 minutes** (TD-060).
 - **Second factor in the database too** (phase 07, SEC-001; CR-007): every `public` table with RLS has a restrictive
   `<table>_require_aal2` policy, so a password-only Supabase token reaches no data even if the Data API were exposed; the
   Data API itself is switched off in staging and production (phase 09 checklist C-1). See [data-model.md](data-model.md) §3.

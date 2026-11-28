@@ -466,8 +466,9 @@ export class AgentService {
     accountId: string,
     agentId: string,
     source: (tx: Db) => Promise<{ text: string; restoredFrom: number | null }>,
+    outer?: Db,
   ): Promise<InstructionVersion> {
-    return this.deps.db.transaction(async (tx) => {
+    return (outer ?? this.deps.db).transaction(async (tx) => {
       const agent = await repo.findAgent(tx, accountId, agentId, { forUpdate: true });
       if (!agent) throw new AppError('NOT_FOUND');
       const { text, restoredFrom } = await source(tx);
@@ -483,6 +484,31 @@ export class AgentService {
   async saveInstructions(accountId: string, agentId: string, text: string): Promise<InstructionVersion> {
     assertInstructions(text, 'text');
     return this.appendVersion(accountId, agentId, async () => ({ text, restoredFrom: null }));
+  }
+
+  /**
+   * RULE-048 instruction correction: a new version made from the current text (read under the agent's row lock)
+   * and `correct`, inside the caller's transaction when one is given (TD-056: the proposal is accepted in the same
+   * transaction, so a process stopped half-way keeps neither).
+   */
+  async appendCorrection(
+    accountId: string,
+    agentId: string,
+    correct: (current: string) => string,
+    tx?: Db,
+  ): Promise<InstructionVersion> {
+    return this.appendVersion(
+      accountId,
+      agentId,
+      async (inner) => {
+        const current = await repo.currentVersion(inner, accountId, agentId);
+        if (!current) throw new AppError('NOT_FOUND');
+        const text = correct(current.text);
+        assertInstructions(text, 'text');
+        return { text, restoredFrom: null };
+      },
+      tx,
+    );
   }
 
   /** Restoring copies an earlier version into a new current version (TC-149). */

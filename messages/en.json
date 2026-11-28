@@ -528,6 +528,10 @@
       "title": "Sign-in locked for 15 minutes after 5 failed attempts",
       "body": "If this was not you, change your password after the lock ends."
     },
+    "telegramLinked": {
+      "title": "Telegram linked to your account",
+      "body": "The Telegram account {account} can now use MoaazTech Squad. If this was not you, unlink it in Settings now and change your password."
+    },
     "emailBounced": {
       "title": "E-mail notification not delivered",
       "body": "Your e-mail provider rejected a notification. Check your e-mail address."
@@ -588,6 +592,14 @@
       "title": "No speech found in the meeting recording",
       "body": "Nothing could be transcribed. Check the microphone and try again."
     },
+    "meetingTranscriptionFailed": {
+      "title": "Meeting recording could not be transcribed",
+      "body": "The speech-to-text service did not transcribe any part of the recording. The reason is shown on the meeting page."
+    },
+    "meetingProcessingFailed": {
+      "title": "Meeting recording could not be processed",
+      "body": "The uploaded file could not be read from storage after several tries. Upload it again."
+    },
     "meetingSummaryFailed": {
       "title": "Meeting summary could not be written",
       "body": "The transcript is ready. The AI service did not answer; you can write the minutes yourself."
@@ -635,6 +647,10 @@
     "exportFailed": {
       "title": "Your data export could not be prepared",
       "body": "Please request it again later."
+    },
+    "exportTooLarge": {
+      "title": "Your data export is too large to prepare",
+      "body": "Exports are limited to {maxMb} MB of content for now. Move old meeting audio or documents to the Trash and request it again, or ask for a larger export to be enabled."
     }
   },
   "notifications": {
@@ -805,6 +821,19 @@
     "audioRule": "Audio is deleted 30 days after the transcript unless you keep it.",
     "processing": "Processing. This page updates by itself.",
     "failed": "Processing failed. See the notification centre for the reason.",
+    "failedReason": "Reason: {reason}",
+    "failure_FILE_TOO_LARGE": "the file is larger than 300 MB.",
+    "failure_MEETING_LIMIT_REACHED": "the recording is longer than 3 hours.",
+    "failure_FILE_UNREADABLE": "the audio could not be read (allowed: MP3, M4A, WAV, OGG, WEBM).",
+    "failure_SPEECH_NOT_RECOGNISED": "no speech was found in the recording.",
+    "failure_PROCESSING_FAILED": "the uploaded file could not be read from storage. Upload it again.",
+    "failure_AI_BUSY": "the AI service was busy every time it was tried.",
+    "failure_AI_KEY_INVALID": "the AI key was rejected. Update it in AI settings.",
+    "failure_AI_OUT_OF_CREDIT": "the AI provider account is out of credit.",
+    "failure_AI_REJECTED": "the speech-to-text service rejected the audio.",
+    "failure_NO_SPEECH_CONNECTION": "no speech-to-text connection is set up in AI settings.",
+    "failure_AUDIO_MISSING": "a part of the audio was missing in storage.",
+    "failure_other": "an unexpected error ({code}).",
     "summary": "Summary",
     "mom": "Minutes of Meeting",
     "mom_draft": "Draft",
@@ -1096,9 +1125,11 @@
     "unlinked": "Telegram is unlinked. Messages from that account are no longer processed.",
     "reauthTitle": "Confirm it is you",
     "reauthHelp": "Enter your password and the 6-digit code from your authenticator app to unlink Telegram.",
+    "linkReauthHelp": "Enter your password and the 6-digit code from your authenticator app to create a linking code.",
     "password": "Password",
     "code": "Authenticator code",
     "cancel": "Cancel",
+    "continue": "Continue",
     "expertsTitle": "Expert agents on Telegram",
     "expertsStateOn": "On: you can @mention expert agents (Legal, Finance, HR …) on Telegram.",
     "expertsStateOff": "Off: Telegram is Coordinator-only; expert questions are answered in this app.",
@@ -1203,11 +1234,12 @@
     "title": "Privacy and data",
     "intro": "Keep a copy of everything, or remove all of it for good.",
     "exportTitle": "Export my data",
-    "exportIntro": "A ZIP file with your conversations, knowledge, documents, notes, tasks, reminders, meetings and minutes, reports, tracking, settings and usage (JSON files and the original documents and kept audio). Keys and channel credentials are never included. It is ready within 24 hours; the link works for 7 days.",
+    "exportIntro": "A ZIP file with your conversations, knowledge, documents, notes, tasks, reminders, meetings and minutes, reports, tracking, settings and usage (JSON files and the original documents and kept audio). Keys and channel credentials are never included. It is ready within 24 hours and kept for 7 days; each download link works for 15 minutes, and Download gives a new one.",
     "exportButton": "Request an export",
+    "exportReauthHelp": "Enter your password and the code from your authenticator app to export all your data.",
     "exportRequested": "Export requested. You will be notified when it is ready.",
     "exportRequestedAt": "Requested",
-    "exportExpires": "Link valid until",
+    "exportExpires": "Available until",
     "exportDownload": "Download",
     "exportStatus_queued": "Waiting",
     "exportStatus_building": "Being prepared",

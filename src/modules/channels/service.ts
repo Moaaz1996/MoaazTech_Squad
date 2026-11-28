@@ -137,7 +137,10 @@ export class ChannelService {
     return (await repo.listLinks(this.deps.db, accountId)).map(linkToApi);
   }
 
-  /** API-098: a new code invalidates the earlier unused ones; only its hash is stored (RULE-042). */
+  /**
+   * API-098: a new code invalidates the earlier unused ones; only its hash is stored (RULE-042). The route checks
+   * the re-authentication first (CR-007 D-2, TD-058).
+   */
   async createLinkCode(accountId: string): Promise<{ code: string; deepLink: string; expiresAt: string }> {
     const { db, clock, botUsername, transport } = this.deps;
     if (!transport || !botUsername) {
@@ -274,14 +277,30 @@ export class ChannelService {
       }
       const secretId = await storeSecret(tx, keyring, accountId, who.chatId);
       const display = who.from.username ? `@${who.from.username}` : (who.from.first_name ?? null);
-      await repo.insertLink(tx, {
+      const displayName = display ? display.slice(0, 100) : null;
+      const row = await repo.insertLink(tx, {
         accountId,
         externalUserId: who.userId,
         chatSecretId: secretId,
-        displayName: display ? display.slice(0, 100) : null,
+        displayName,
         now,
       });
       await this.deps.activity(tx, accountId, 'channel_linked', { channel: 'telegram' });
+      // RULE-042 (CR-007 D-2, TD-058, SEC-006): a security alert, in-app and always by e-mail whatever the
+      // notification choices (like the lockout alert, RULE-066). Same transaction: no link without its alert.
+      await this.deps.notify(
+        {
+          accountId,
+          type: 'system_alert',
+          template: 'telegramLinked',
+          params: { account: displayName ?? `#${who.userId.slice(-4)}` },
+          link: '/settings',
+          source: { type: 'channel_link', id: row.id },
+          dedupeKey: `telegram_linked:${row.id}`,
+          forceChannels: ['email'],
+        },
+        tx,
+      );
       return accountId;
     });
     if (linked) {

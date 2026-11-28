@@ -29,6 +29,11 @@ export interface AuthDeps {
   hashSalt: string;
   /** RULE-065, default 60. */
   idleMinutes: number;
+  /**
+   * RULE-065 (CR-007 D-1, TD-057, SEC-005): a session ends this many hours after sign-in whatever the activity
+   * (default 12); the owner signs in again with password and second factor. Answered `401 UNAUTHENTICATED`.
+   */
+  maxSessionHours?: number;
 }
 
 export interface SignInChallenge {
@@ -247,14 +252,18 @@ export class AuthService {
     };
   }
 
-  // --- Every authenticated request (RULE-065) -----------------------------------------------------------
+  // --- Every authenticated request (RULE-065: 60-minute idle and 12-hour maximum) ---------------------
 
   async authenticate(token: string | undefined): Promise<SessionUser> {
     if (!token) throw new AppError('UNAUTHENTICATED');
-    const { db, clock, idleMinutes } = this.deps;
+    const { db, clock, idleMinutes, maxSessionHours = 12 } = this.deps;
     const row = await repo.findLiveSession(db, sha256Hex(token));
     if (!row) throw new AppError('UNAUTHENTICATED');
     const now = clock.now();
+    if (now.getTime() - new Date(row.created_at).getTime() >= maxSessionHours * 3_600_000) {
+      await repo.revokeSession(db, row.session_id, now);
+      throw new AppError('UNAUTHENTICATED');
+    }
     const idleMs = now.getTime() - new Date(row.last_activity_at).getTime();
     if (idleMs >= idleMinutes * 60 * 1000) {
       await repo.revokeSession(db, row.session_id, now);

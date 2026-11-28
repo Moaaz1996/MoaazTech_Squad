@@ -2,7 +2,8 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
 import ar from '../../messages/ar.json' with { type: 'json' };
 import en from '../../messages/en.json' with { type: 'json' };
-import { expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
+import { E2E } from './support/config';
+import { currentCode, expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
 
 /**
  * Slice 9 against the fake stack: the usage dashboard with the cost meter, budget and price table (US-006,
@@ -99,11 +100,19 @@ test('RULE-064 the Trash lists every item type and restores a task', async () =>
   await expect(page.getByTestId('task-list')).toContainText('Prepare the budget slides');
 });
 
-test('US-055 TC-169 an export is prepared and downloaded as a ZIP; no key is inside', async () => {
+test('US-055 TC-169 TC-203 TC-204 an export needs password and code, then is downloaded as a ZIP; no key inside', async () => {
   await page.goto('/en/settings/privacy');
   await expect(page.getByRole('heading', { level: 1, name: en.privacyCentre.title })).toBeVisible();
   await expectNoSeriousA11yViolations(page);
+  // CR-007 D-2 (TD-058): the export starts only after the password and authenticator code.
   await page.getByTestId('export-request').click();
+  const reauth = page.getByTestId('export-reauth');
+  await expect(reauth).toContainText(en.privacyCentre.exportReauthHelp);
+  await expectNoSeriousA11yViolations(page);
+  await reauth.getByLabel(en.privacyCentre.password).fill(E2E.ownerPassword);
+  await reauth.getByLabel(en.privacyCentre.code).fill(await currentCode(page));
+  await reauth.getByRole('button', { name: en.privacyCentre.continue }).click();
+  await expect(reauth).toBeHidden();
   await expect(page.getByRole('status').filter({ hasText: en.privacyCentre.exportRequested })).toBeVisible();
   await expect(page.getByTestId('export-status').first()).toHaveText(en.privacyCentre.exportStatus_ready, {
     timeout: 30_000,
@@ -112,6 +121,8 @@ test('US-055 TC-169 an export is prepared and downloaded as a ZIP; no key is ins
     page.waitForRequest((r) => r.url().includes('/r2/') && r.url().includes('/exports/')),
     page.getByTestId('export-download').first().click(),
   ]);
+  // CR-007 D-3 (TD-060): the link is valid 15 minutes.
+  expect(new URL(request.url()).searchParams.get('X-Amz-Expires')).toBe('900');
   const zip = await page.request.get(request.url());
   expect(zip.ok()).toBe(true);
   const bytes = await zip.body();
