@@ -38,3 +38,27 @@ export function readCookie(request: Request, name: string): string | undefined {
 export function appOrigin(request: Request, configuredUrl: string | undefined): string {
   return configuredUrl ? new URL(configuredUrl).origin : new URL(request.url).origin;
 }
+
+/**
+ * Reads a request body as UTF-8 text, at most `maxBytes` bytes (SEC-003, TD-052). Returns null as soon as the
+ * declared or actual size passes the cap, without reading the rest of the stream into memory.
+ */
+export async function readTextCapped(request: Request, maxBytes: number): Promise<string | null> {
+  const declared = Number(request.headers.get('content-length') ?? '');
+  if (Number.isFinite(declared) && declared > maxBytes) return null;
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    parts.push(value);
+  }
+  return new TextDecoder('utf-8').decode(Buffer.concat(parts));
+}

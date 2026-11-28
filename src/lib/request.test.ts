@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { clearedSessionCookie, sessionCookie } from './cookies';
 import { assertCsrf } from './csrf';
-import { appOrigin, clientIp, readCookie, userAgent } from './request';
+import { appOrigin, clientIp, readCookie, readTextCapped, userAgent } from './request';
 
 const req = (headers: Record<string, string>, method = 'GET', url = 'https://app.test/api/v1/x') =>
   new Request(url, { method, headers });
@@ -60,5 +60,63 @@ describe('session cookie', () => {
   it('is HttpOnly, Secure and SameSite=Lax; clearing expires it', () => {
     expect(sessionCookie('abc')).toBe('msq_session=abc; Path=/; HttpOnly; Secure; SameSite=Lax');
     expect(clearedSessionCookie()).toContain('Max-Age=0');
+  });
+});
+
+describe('readTextCapped (SEC-003, TD-052)', () => {
+  const streamed = (chunks: string[], onPull?: () => void) =>
+    new Request('https://app.test/x', {
+      method: 'POST',
+      body: new ReadableStream<Uint8Array>({
+        pull(controller) {
+          onPull?.();
+          const next = chunks.shift();
+          if (next === undefined) controller.close();
+          else controller.enqueue(new TextEncoder().encode(next));
+        },
+      }),
+      duplex: 'half',
+    } as RequestInit);
+
+  it('reads a body within the cap, including multi-byte text split across chunks', async () => {
+    const arabic = new TextEncoder().encode('مرحبا');
+    const req = new Request('https://app.test/x', {
+      method: 'POST',
+      body: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(arabic.slice(0, 3));
+          controller.enqueue(arabic.slice(3));
+          controller.close();
+        },
+      }),
+      duplex: 'half',
+    } as RequestInit);
+    expect(await readTextCapped(req, 64)).toBe('مرحبا');
+    expect(
+      await readTextCapped(new Request('https://app.test/x', { method: 'POST', body: '{"a":1}' }), 7),
+    ).toBe('{"a":1}');
+    expect(await readTextCapped(new Request('https://app.test/x'), 10)).toBe('');
+  });
+
+  it('refuses a declared length over the cap without reading the body', async () => {
+    const declared = new Request('https://app.test/x', {
+      method: 'POST',
+      body: 'x'.repeat(1000),
+      headers: { 'content-length': '1000' },
+    });
+    expect(await readTextCapped(declared, 100)).toBeNull();
+    expect(declared.bodyUsed).toBe(false);
+  });
+
+  it('stops reading as soon as a streamed body without a length passes the cap', async () => {
+    let pulls = 0;
+    const chunks = Array.from({ length: 1000 }, () => 'y'.repeat(1024));
+    expect(
+      await readTextCapped(
+        streamed(chunks, () => (pulls += 1)),
+        4096,
+      ),
+    ).toBeNull();
+    expect(pulls).toBeLessThan(10);
   });
 });
