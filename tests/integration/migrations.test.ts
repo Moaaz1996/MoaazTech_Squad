@@ -159,6 +159,56 @@ describe('row-level security (ADR-016)', () => {
     );
   });
 
+  it('SEC-001 a password-only (aal1) token reads and writes nothing, even in its own account', async () => {
+    await insertThread(a.accountId);
+    const seen = await asUser(db, a.userId, (tx) => tx.query('select id from public.thread'), 'aal1');
+    expect(seen.rows).toEqual([]);
+    const account = await asUser(db, a.userId, (tx) => tx.query('select id from public.account'), 'aal1');
+    expect(account.rows).toEqual([]);
+    await expect(
+      asUser(
+        db,
+        a.userId,
+        (tx) => tx.query(`insert into public.note (account_id, body) values ($1, 'x')`, [a.accountId]),
+        'aal1',
+      ),
+    ).rejects.toThrow(/row-level security/);
+    const changed = await asUser(
+      db,
+      a.userId,
+      (tx) => tx.query(`update public.owner_settings set retention_days = 30 where account_id = $1`, [a.accountId]),
+      'aal1',
+    );
+    expect(changed.affectedRows ?? 0).toBe(0);
+    // The same user after the second factor (aal2) sees the account's rows.
+    const full = await asUser(db, a.userId, (tx) => tx.query('select id from public.thread'));
+    expect(full.rows.length).toBeGreaterThan(0);
+  });
+
+  it('SEC-001 every public table with row-level security requires aal2 for the authenticated role', async () => {
+    const missing = await db.query<{ relname: string }>(
+      `select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       where c.relkind = 'r' and n.nspname = 'public' and c.relrowsecurity
+         and not exists (select 1 from pg_policy p where p.polrelid = c.oid and not p.polpermissive
+                         and p.polname = c.relname || '_require_aal2')`,
+    );
+    expect(missing.rows).toEqual([]);
+  });
+
+  it('TD-050 RULE-062 while an account is being deleted, account-only rows a running job could leave are refused', async () => {
+    const d = await seedAccount(db, 'Account D', 'owner-d@example.test');
+    await db.query(`update public.account set status = 'deleting' where id = $1`, [d.accountId]);
+    const writes = [
+      `insert into public.notification (account_id, type, title, body) values ($1, 'system_alert', 't', 'b')`,
+      `insert into public.ai_usage (account_id, job_kind, model_id, usage_month) values ($1, 'chat', 'm', date '2026-11-01')`,
+      `insert into ops.web_search_usage (account_id, usage_month, provider, lookups, failures) values ($1, date '2026-11-01', 'tavily', 1, 0)`,
+    ];
+    for (const sql of writes) await expect(db.query(sql, [d.accountId]), sql).rejects.toThrow(/ACCOUNT_DELETING/);
+    // Once the account is active again, the same writes work.
+    await db.query(`update public.account set status = 'active' where id = $1`, [d.accountId]);
+    for (const sql of writes) await db.query(sql, [d.accountId]);
+  });
+
   it('RULE-062 an account being deleted accepts no writes', async () => {
     const c = await seedAccount(db, 'Account C', 'owner-c@example.test');
     await db.query(`update public.account set status = 'deleting' where id = $1`, [c.accountId]);

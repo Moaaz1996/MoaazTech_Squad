@@ -27,6 +27,17 @@ as $$
 $$;
 grant execute on function auth.uid() to anon, authenticated, service_role;
 
+-- Same contract as Supabase's auth.jwt(): all claims of the request JWT (e.g. `aal`, SEC-001).
+create function auth.jwt() returns jsonb
+language sql stable
+as $$
+  select coalesce(
+    nullif(current_setting('request.jwt.claim', true), ''),
+    nullif(current_setting('request.jwt.claims', true), '')
+  )::jsonb
+$$;
+grant execute on function auth.jwt() to anon, authenticated, service_role;
+
 -- Supabase Realtime (ADR-017): the table Broadcast authorisation policies are written on, and the function
 -- returning the topic being joined (Realtime sets it per connection; tests set `realtime.topic`).
 create schema if not exists realtime;
