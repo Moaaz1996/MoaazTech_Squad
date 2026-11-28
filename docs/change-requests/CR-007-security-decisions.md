@@ -40,10 +40,10 @@ and phase 04 documents change only through a CR; the phase 07 branch may only ad
 | D-4 data-model documentation | SEC-001 (High, fixed), SEC-002 (Medium, fixed; TD-050, DEF-007) | data-model.md has no `aal2` policies, no deleting-state trigger and no deletion wait |
 
 ## 2. Why it matters (evidence)
-- `docs/07-security/security-review.md` (branch `phase/07-security`, PR #23) §4 SEC-001, SEC-002, SEC-005, SEC-006, SEC-010,
+- `docs/07-security/security-review.md` (phase 07 PR #23, squash-merged to `main`) §4 SEC-001, SEC-002, SEC-005, SEC-006, SEC-010,
   SEC-011; §6 and §6.1 (owner decisions, 2026-11-28); verdict "Ready with conditions: CR-007 documents D-1..D-4".
 - `supabase/migrations/20261201000000_security_hardening.sql` and `src/modules/privacy/data-rights.ts` (`runningJobsEnd`,
-  `deleteEverything`, `finishDeletion`) on that branch: the data-model text below was written from them.
+  `deleteEverything`, `finishDeletion`) on `main` (from PR #23): the data-model text below was written from them.
 - `docs/05-development/progress.md` TD-057..TD-060 (phase 07 branch): the code for D-1..D-3 waits for this CR.
 
 ## 3. Proposed change
@@ -88,12 +88,16 @@ FR-043 (it is a system alert with forced e-mail, like the lockout e-mail of RULE
 | `gates/03-analysis.approved` | `revision` 3 → 4 (`# CR-003, CR-005, CR-007`) |
 | `gates/04-design.approved` | `revision` 4 → 5 (`# CR-004, CR-005, CR-006, CR-007`) |
 
-### 3.4 Design choices made while writing this CR (for the owner to confirm by merging)
-- An expired 12-hour session is answered `401 UNAUTHENTICATED`, the code every endpoint already returns. No new error code is
+### 3.4 Design choices made while writing this CR (confirmed by the owner on 2026-11-28)
+The owner confirmed all three choices below on 2026-11-28.
+
+- **Confirmed:** an expired 12-hour session is answered `401 UNAUTHENTICATED`, the code every endpoint already returns. No new error code is
   added, so the contract and the error list stay unchanged.
-- Requiring `X-Reauth-Token` on API-098 and API-102 is a contract change for those two endpoints. The only client is the app's own
+- **Confirmed:** the change stays in `/api/v1`. Requiring `X-Reauth-Token` on API-098 and API-102 is a contract change for those two endpoints. The only client is the app's own
   web UI, which is changed in the same phase 08 work (TD-058), so it stays in `/api/v1` and `openapi.yaml` keeps version 0.2.0.
-- A refused export request (`403 REAUTH_REQUIRED`) does not count towards the 3 exports per day.
+- **Confirmed:** a refused export request (`403 REAUTH_REQUIRED`) does not count towards the 3 exports per day. API-102 states this
+  in `openapi.yaml` and `api-documentation.md`; RULE-063 and FR-064 do not set the daily limit (it is an API rate limit, CR-005
+  DEV-94), so they need no change for it.
 
 ## 4. Impact
 | Area | Impact |
@@ -114,4 +118,4 @@ FR-043 (it is a system alert with forced e-mail, like the lockout e-mail of RULE
 ## 6. Decision (owner)
 The owner approved D-1, D-2, D-3 and D-4 on 2026-11-28 (`security-review.md` §6.1, PR #23). Merging this CR PR records them in
 the approved documents. Gate files bumped: `gates/03-analysis.approved` revision 4, `gates/04-design.approved` revision 5.
-Merge together with, or right after, the phase 07 PR #23 (this CR refers to its report and migration).
+The phase 07 PR #23 (the report and migration this CR refers to) is merged to `main`; this branch includes it.
