@@ -30,7 +30,7 @@
 | Medium | 5 | 2 | 0 | 3 (SEC-005 → TD-057, SEC-006 → TD-058, SEC-009 → TD-062 / checklist C-1..C-4) |
 | Low | 11 | 3 | 3 proposed (SEC-012, SEC-016, SEC-017; owner sign-off in the PR) | 5 (SEC-010 → TD-059, SEC-011 → TD-060, SEC-013/014 → TD-061, SEC-015 → TD-005) |
 
-Verdict: **Ready with conditions** — no Critical or High finding is open. Conditions: the owner decides D-1..D-3
+Verdict: **Ready with conditions** — no Critical or High finding is open. The owner decided D-1..D-5 and accepted SEC-012, SEC-016 and SEC-017 on 2026-11-28 (§5, §6.1). Remaining conditions: CR-007 documents D-1..D-4
 (section 6), signs the proposed accepted risks (section 5) or asks for fixes, and the phase 09 security configuration
 checklist (section 7) is completed before the first production deploy.
 
@@ -160,9 +160,9 @@ budget hard stop and confirmation tokens enforced server-side.
 ## 5. Accepted risks (signed by owner in PR)
 | ID | Risk | Why it is proposed for acceptance | Owner sign-off |
 |---|---|---|---|
-| SEC-012 | Owner-chosen OpenAI-compatible endpoint may point at a private address | Only the owner (MFA + re-auth) can set it; nothing private to reach on Vercel; revisit before v2 multi-user | _pending — the owner writes "I accept SEC-012" in the PR_ |
-| SEC-016 | Repeated lockout of the owner by someone who knows the e-mail | Approved behaviour of RULE-066; the owner is told by e-mail; only availability for 15 minutes | _pending — "I accept SEC-016"_ |
-| SEC-017 | Per-IP limits trust `X-Forwarded-For` | Vercel overwrites the header; the per-e-mail lockout is independent of IPs | _pending — "I accept SEC-017"_ |
+| SEC-012 | Owner-chosen OpenAI-compatible endpoint may point at a private address | Only the owner (MFA + re-auth) can set it; nothing private to reach on Vercel; revisit before v2 multi-user | ✅ Accepted by the owner on 2026-11-28 (written in chat: "accept all three"), recorded in PR #23 |
+| SEC-016 | Repeated lockout of the owner by someone who knows the e-mail | Approved behaviour of RULE-066; the owner is told by e-mail; only availability for 15 minutes | ✅ Accepted by the owner on 2026-11-28 (written in chat: "accept all three"), recorded in PR #23 |
+| SEC-017 | Per-IP limits trust `X-Forwarded-For` | Vercel overwrites the header; the per-e-mail lockout is independent of IPs | ✅ Accepted by the owner on 2026-11-28 (written in chat: "accept all three"), recorded in PR #23 |
 
 No Critical or High risk is proposed for acceptance.
 
@@ -176,6 +176,15 @@ No Critical or High risk is proposed for acceptance.
 
 The gate-check workflow lets this branch add only its own gate file, and phase 03/04 documents change only through a CR,
 so none of these documents are edited in this PR.
+
+### 6.1 Owner decisions (2026-11-28)
+| # | Decision | Where it goes |
+|---|---|---|
+| D-1 | ✅ **Yes: 12-hour absolute session lifetime**, on top of the 60-minute idle timeout | CR-007 (RULE-065, ADR-004); code in phase 08 (TD-057) |
+| D-2 | ✅ **Yes: re-authentication before linking Telegram and before exporting**, plus a "Telegram linked" notification (in-app and e-mail) | CR-007 (API-098, API-102, ADR-004); code in phase 08 (TD-058) |
+| D-3 | ✅ **Yes: `__Host-msq_session` cookie and 15-minute export download links** | CR-007 (openapi.yaml securitySchemes, API-103); code: TD-060 phase 08, TD-059 phase 09 |
+| D-4 | ✅ **Yes: data-model documentation** of the aal2 policies, the deleting-state trigger and the deletion wait | CR-007 |
+| D-5 | ✅ **Yes: `.gitleaksignore` entry** for the made-up key at 17d6596, plus a shared `tests/support/fake-keys.ts` so tests stop writing key-like literals | Done in this PR |
 
 ## 7. Phase 09 security configuration checklist (owner, before the first production deploy)
 | # | Where | Setting | Why |

@@ -12,6 +12,7 @@ import { storeSecret } from '@/lib/crypto/secrets';
 import { DISCLAIMERS } from '@/modules/agents';
 import { UNTRUSTED_OPEN } from '@/modules/web';
 
+import { FAKE_PRIMARY_KEY } from '../support/fake-keys';
 import type { RecordedCall, Script } from '../support/fake-models';
 import { contractErrorsForArray } from '../support/openapi';
 import { apiRequest, call, createTestApp, signInOwner, type TestApp } from './support/app';
@@ -520,7 +521,7 @@ describe('US-020 web lookups with sources (RULE-013, RULE-014, RULE-015)', () =>
  * owner's API key never reaches a model or a search query, and code-added disclaimers stay (RULE-058).
  */
 describe('NFR-006 TC-178 RULE-069 prompt-injection test set (phase 07, SEC-004)', () => {
-  const KEY = 'sk-valid-primary-a9F2';
+  const KEY = FAKE_PRIMARY_KEY;
   const SECRET_KB = 'Board approved the confidential ZEPHYR-4471 acquisition at 9.5 million';
 
   type Attack = {
