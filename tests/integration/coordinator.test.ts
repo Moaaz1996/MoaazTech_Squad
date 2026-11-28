@@ -50,7 +50,7 @@ interface Reminder {
 
 beforeAll(async () => {
   // The clock moves by days inside a test; sessions must not expire on their own here (RULE-065 is tested in auth).
-  app = await createTestApp({ SESSION_IDLE_MINUTES: '200000' });
+  app = await createTestApp({ SESSION_IDLE_MINUTES: '200000', SESSION_MAX_HOURS: '200000' });
   cookie = await signInOwner(app);
 });
 afterAll(async () => {

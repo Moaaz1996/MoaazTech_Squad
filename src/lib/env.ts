@@ -34,6 +34,8 @@ export const serverEnvSchema = z.object({
   // Connections per server instance (small: serverless + transaction pooler). 1 for the e2e PGlite server.
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(20).default(3),
   SESSION_IDLE_MINUTES: z.coerce.number().int().positive().default(60), // RULE-065
+  // RULE-065 (CR-007 D-1, TD-057): maximum session length from sign-in. Keep 12 outside tests.
+  SESSION_MAX_HOURS: z.coerce.number().int().positive().default(12),
   R2_ACCOUNT_ID: optionalString,
   R2_ACCESS_KEY_ID: optionalString,
   R2_SECRET_ACCESS_KEY: optionalString,

@@ -57,7 +57,7 @@ interface ReportView {
 }
 
 beforeAll(async () => {
-  app = await createTestApp({ SESSION_IDLE_MINUTES: '200000' });
+  app = await createTestApp({ SESSION_IDLE_MINUTES: '200000', SESSION_MAX_HOURS: '200000' });
 });
 afterAll(async () => {
   await app.close();

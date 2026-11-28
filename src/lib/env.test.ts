@@ -8,6 +8,7 @@ describe('server environment (fail fast)', () => {
   it('applies defaults when optional variables are not set', () => {
     const env = parseServerEnv({});
     expect(env.SESSION_IDLE_MINUTES).toBe(60); // RULE-065
+    expect(env.SESSION_MAX_HOURS).toBe(12); // RULE-065 (CR-007 D-1, TD-057)
     expect(env.NODE_ENV).toBe('development');
     expect(env.DATABASE_URL).toBeUndefined();
   });
@@ -19,9 +20,11 @@ describe('server environment (fail fast)', () => {
       APP_KEK_VERSION: '2',
       NEXT_PUBLIC_APP_URL: 'https://msq.test',
       SESSION_IDLE_MINUTES: '30',
+      SESSION_MAX_HOURS: '8',
     });
     expect(env.APP_KEK_VERSION).toBe(2);
     expect(env.SESSION_IDLE_MINUTES).toBe(30);
+    expect(env.SESSION_MAX_HOURS).toBe(8);
   });
 
   it('treats empty strings as not set', () => {

@@ -167,6 +167,7 @@ gitleaks already run. **No workflow is changed in phase 04.** (Slice 0 added `ja
 | `DATABASE_POOL_MAX` | Vercel | Maximum connections in the app's pool per instance (CR-005) |
 | `LOG_LEVEL` | Vercel | Logger level (CR-005) |
 | `SESSION_IDLE_MINUTES` | Vercel | 60 (RULE-065) |
+| `SESSION_MAX_HOURS` | Vercel | 12 (RULE-065, CR-007 D-1; TD-057). Tests may raise it; keep 12 in staging and production |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_BACKUP_BUCKET` | Vercel (secret), GitHub (backup) | Object storage |
 | `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `EMAIL_FROM` | Vercel (secret) | Email sending and bounce webhook |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_BOT_USERNAME` | Vercel (secret) | Telegram bot (different per environment) |

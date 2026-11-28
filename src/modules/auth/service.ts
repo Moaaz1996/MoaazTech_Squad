@@ -17,11 +17,6 @@ export const LOCKOUT_DURATION_MS = 15 * 60 * 1000;
 export const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 /** API-007: re-authentication is valid 5 minutes. */
 export const REAUTH_TTL_MS = 5 * 60 * 1000;
-/**
- * RULE-065 (CR-007 D-1, TD-057, SEC-005): a session ends 12 hours after sign-in whatever the activity; the owner
- * signs in again with password and second factor. Answered `401 UNAUTHENTICATED` (no new error code).
- */
-export const SESSION_MAX_LIFETIME_MS = 12 * 60 * 60 * 1000;
 /** Avoid a write on every request: last activity is refreshed at most every 30 s. */
 const TOUCH_INTERVAL_MS = 30 * 1000;
 
@@ -34,6 +29,11 @@ export interface AuthDeps {
   hashSalt: string;
   /** RULE-065, default 60. */
   idleMinutes: number;
+  /**
+   * RULE-065 (CR-007 D-1, TD-057, SEC-005): a session ends this many hours after sign-in whatever the activity
+   * (default 12); the owner signs in again with password and second factor. Answered `401 UNAUTHENTICATED`.
+   */
+  maxSessionHours?: number;
 }
 
 export interface SignInChallenge {
@@ -256,11 +256,11 @@ export class AuthService {
 
   async authenticate(token: string | undefined): Promise<SessionUser> {
     if (!token) throw new AppError('UNAUTHENTICATED');
-    const { db, clock, idleMinutes } = this.deps;
+    const { db, clock, idleMinutes, maxSessionHours = 12 } = this.deps;
     const row = await repo.findLiveSession(db, sha256Hex(token));
     if (!row) throw new AppError('UNAUTHENTICATED');
     const now = clock.now();
-    if (now.getTime() - new Date(row.created_at).getTime() >= SESSION_MAX_LIFETIME_MS) {
+    if (now.getTime() - new Date(row.created_at).getTime() >= maxSessionHours * 3_600_000) {
       await repo.revokeSession(db, row.session_id, now);
       throw new AppError('UNAUTHENTICATED');
     }

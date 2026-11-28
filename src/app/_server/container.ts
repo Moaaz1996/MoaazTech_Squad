@@ -229,6 +229,7 @@ export function buildContainer(parts: ContainerParts): Container {
     provider: parts.authProvider,
     hashSalt: env.IP_HASH_SALT ?? DEV_HASH_SALT, // required on deployments (env.ts DEPLOYMENT_REQUIRED)
     idleMinutes: env.SESSION_IDLE_MINUTES,
+    maxSessionHours: env.SESSION_MAX_HOURS,
   });
   const notices = new TransferNoticeService({ db, clock, currentNoticeVersion: env.TRANSFER_NOTICE_VERSION });
   const upstreamOrigin = e2eUpstreamOrigin(env);
