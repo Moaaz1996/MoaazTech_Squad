@@ -8,6 +8,7 @@ import {
   type Container,
   type ContainerParts,
 } from '@/app/_server/container';
+import { SESSION_COOKIE } from '@/lib/cookies';
 import { createKeyring } from '@/lib/crypto/envelope';
 import type { Db } from '@/lib/db/types';
 import type { LiveEvent, LivePublisher } from '@/modules/chat';
@@ -211,7 +212,8 @@ export function call(
 export function cookieFrom(response: Response): string {
   const setCookie = response.headers.get('set-cookie') ?? '';
   const pair = setCookie.split(';')[0] ?? '';
-  if (!pair.startsWith('msq_session=') || pair === 'msq_session=') throw new Error('no session cookie');
+  if (!pair.startsWith(`${SESSION_COOKIE}=`) || pair === `${SESSION_COOKIE}=`)
+    throw new Error('no session cookie');
   return pair;
 }
 
