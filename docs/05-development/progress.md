@@ -588,7 +588,7 @@ existing `system_alert` type. `EXPORT_TOO_LARGE` and `PROCESSING_FAILED` are new
 | `npm test` (unit, contract, integration on PGlite) | **841 passed**, 75 files (was 796 + phase 06/07 additions; +13 here: TC-200..TC-205 and the TD regression tests) |
 | Coverage | 93.95 % statements, 82.32 % branches, 95.35 % functions, **96.58 % lines**; modules auth 98.8 %, privacy 95.4 %, meetings 94.9 %, kb 97.4 %, agents 98.0 %, channels 90.1 % lines; thresholds met |
 | `npm run build` | Pass |
-| `npm run test:e2e` (twice, after TD-015) | **103 passed** both runs (4.2 min, 4.0 min): 1 setup + 87 desktop + 14 phone + 1 delete-everything; no retries |
+| `npm run test:e2e` (twice, after TD-015) | **103 passed** both runs (4.2 min, 4.0 min): 1 setup + 86 desktop (sign-in and desktop projects) + 15 phone + 1 delete-everything; no retries |
 
 ## 4. Deviations from design
 
