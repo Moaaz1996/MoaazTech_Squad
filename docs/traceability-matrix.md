@@ -26,6 +26,10 @@ added or removed.
 extended API-024 and the Meeting schema (API-087/088) per CR-005 §6.1 points 1 and 2. DEF-006 (OpenRouter reported cost
 in USD budgets, FR-056) was fixed in phase 06 by owner decision (DEV-97).
 
+**CR-007 (2026-11-28)** recorded the owner's phase 07 security decisions D-1..D-4 in the phase 03 and 04 documents: new test
+cases TC-200..TC-205, the CR column for FR-043, FR-063 and FR-064, ADR-004/006/016 amendments, and the map in §8. No API-### or
+ADR-### ID was added or removed.
+
 Owner decision 2026-11-21: v1 channels are the web app and Telegram (plus in-app and email notifications). WhatsApp and
 Microsoft Teams items are marked **(v2)**; their tests are deferred and not part of v1 coverage.
 
@@ -413,9 +417,9 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | ADR-001 | Frontend: Next.js (React) + TypeScript + Tailwind CSS + next-intl | Accepted (owner, 2026-11-21) | [ADR-001-frontend.md](04-design/adr/ADR-001-frontend.md) |
 | ADR-002 | Backend: Next.js Route Handlers as a modular monolith with a REST `/api/v1` contract | Accepted (owner, 2026-11-21) | [ADR-002-backend-api.md](04-design/adr/ADR-002-backend-api.md) |
 | ADR-003 | Database: Supabase Postgres; KB search = full-text + trigram, optional pgvector | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) | [ADR-003-database-and-kb-search.md](04-design/adr/ADR-003-database-and-kb-search.md) |
-| ADR-004 | Authentication: Supabase Auth (password + TOTP) behind our own sign-in API | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) | [ADR-004-auth.md](04-design/adr/ADR-004-auth.md) |
+| ADR-004 | Authentication: Supabase Auth (password + TOTP) behind our own sign-in API | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) and CR-007 (owner decisions D-1..D-3, 2026-11-28) | [ADR-004-auth.md](04-design/adr/ADR-004-auth.md) |
 | ADR-005 | Hosting: Vercel Hobby (fra1) + Supabase Free (Frankfurt); Azure Saudi Arabia East as the v2/residency path | Accepted (owner, 2026-11-21) | [ADR-005-hosting.md](04-design/adr/ADR-005-hosting.md) |
-| ADR-006 | File storage: Cloudflare R2 (EU jurisdiction), direct browser upload via signed URLs | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) | [ADR-006-file-storage.md](04-design/adr/ADR-006-file-storage.md) |
+| ADR-006 | File storage: Cloudflare R2 (EU jurisdiction), direct browser upload via signed URLs | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) and CR-007 (15-minute export links, 2026-11-28) | [ADR-006-file-storage.md](04-design/adr/ADR-006-file-storage.md) |
 | ADR-007 | Background jobs: Postgres job table driven by Supabase pg_cron ticks (every 15 s) | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) | [ADR-007-jobs-and-scheduler.md](04-design/adr/ADR-007-jobs-and-scheduler.md) |
 | ADR-008 | Speech-to-text: owner's own speech connection (Groq Whisper suggested), chunked audio; uploaded files split with mediabunny, not ffmpeg (CR-005) | Accepted (owner, 2026-11-21); amended by CR-005 (owner decision 2026-11-23) | [ADR-008-speech-to-text.md](04-design/adr/ADR-008-speech-to-text.md) |
 | ADR-009 | Web search: Tavily primary, Brave Search fallback, platform-built queries | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) | [ADR-009-web-search.md](04-design/adr/ADR-009-web-search.md) |
@@ -425,7 +429,7 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | ADR-013 | Observability: content-free structured logs, Sentry for errors, in-app operations views, uptime check | Accepted (owner, 2026-11-21) | [ADR-013-observability.md](04-design/adr/ADR-013-observability.md) |
 | ADR-014 | Secrets and encryption: application-level envelope encryption for keys and channel credentials | Accepted (owner, 2026-11-21) | [ADR-014-secrets-and-encryption.md](04-design/adr/ADR-014-secrets-and-encryption.md) |
 | ADR-015 | Channel layer: one ChannelAdapter interface for in-app, email and Telegram (WhatsApp/Teams in v2) | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) | [ADR-015-channel-layer.md](04-design/adr/ADR-015-channel-layer.md) |
-| ADR-016 | Tenancy-ready data model: account_id on every row, enforced by RLS and the domain layer | Accepted (owner, 2026-11-21) | [ADR-016-tenancy-ready-data-model.md](04-design/adr/ADR-016-tenancy-ready-data-model.md) |
+| ADR-016 | Tenancy-ready data model: account_id on every row, enforced by RLS and the domain layer | Accepted (owner, 2026-11-21); amended by CR-007 (restrictive `aal2` policies, 2026-11-28) | [ADR-016-tenancy-ready-data-model.md](04-design/adr/ADR-016-tenancy-ready-data-model.md) |
 | ADR-017 | Live replies: background turns stream tokens to the browser over Supabase Realtime Broadcast | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) | [ADR-017-realtime-streaming.md](04-design/adr/ADR-017-realtime-streaming.md) |
 | ADR-018 | Backups: nightly encrypted pg_dump to R2 via GitHub Actions, 30-day retention | Accepted (owner, 2026-11-21) | [ADR-018-backups.md](04-design/adr/ADR-018-backups.md) |
 
@@ -477,6 +481,28 @@ Phase 06 (code review, CR-005 §6.1 point 4): every one of TC-192..TC-199 now ha
   set, tokens per reply, voice accuracy). Staging checks listed as technical debt in
   [progress.md](05-development/progress.md) §5 (real Telegram bot, Vercel `after()`, R2 CORS, 300 MB meetings).
 - (v2) test cases TC-134..TC-139, TC-143, TC-144 are deferred with their stories.
+
+## 8. Change request CR-007 (phase 07 security decisions)
+
+[CR-007](change-requests/CR-007-security-decisions.md) records the owner's decisions of 2026-11-28
+([security review](07-security/security-review.md) §6.1). The behaviour of D-1..D-3 is built later; the test cases are
+automated with the fix that implements them.
+
+| Decision | IDs | Built in (TD) | Test cases |
+|---|---|---|---|
+| D-1 12-hour maximum session (SEC-005) | RULE-065, FR-063, UC-001, US-001, ADR-004, `cookieAuth`, API-003 | TD-057, phase 08 | TC-200 |
+| D-2 re-authentication before a linking code (SEC-006) | RULE-042, FR-043, UC-016, US-041, ADR-004, API-007, API-098 | TD-058, phase 08 | TC-130, TC-201 |
+| D-2 "Telegram linked" alert, in-app and forced e-mail | RULE-042, RULE-038, FR-043, US-041, API-100 | TD-058, phase 08 | TC-202 |
+| D-2 re-authentication before an export (SEC-006) | RULE-063, FR-064, UC-021, US-055, ADR-004, API-007, API-102 | TD-058, phase 08 | TC-203 |
+| D-3 export download links valid 15 minutes (SEC-011) | RULE-063, FR-064, UC-021, US-055, ADR-004, ADR-006, API-103 | TD-060, phase 08 | TC-169, TC-204 |
+| D-3 `__Host-msq_session` cookie (SEC-010) | RULE-065, US-001, ADR-004, `cookieAuth` | TD-059, phase 09 | TC-205 |
+| D-4 `aal2` restrictive policies (SEC-001) | NFR-004, RULE-065, ADR-016, data-model.md §1, §2.5, §3 | Built in phase 07 (PR #23) | Phase 07 tests "SEC-001 …" |
+| D-4 no new rows while `deleting`; deletion waits for running jobs (SEC-002, TD-050) | RULE-062, EC-036, data-model.md §3, §5, sequence diagram "Delete everything" | Built in phase 07 (PR #23) | TC-172 plus phase 07 tests "TD-050 DEF-007 RULE-062 …" |
+
+**CR-007 coverage re-check (2026-11-28):** every v1 FR has ≥ 1 US (66 / 66); every US has ≥ 1 FR (60 / 60); every v1 US has
+≥ 1 TC (55 / 55); every v1 RULE has ≥ 1 v1 TC (70 / 70); every v1 EC has ≥ 1 v1 TC (60 / 60); no v1 test points to a v2 item; no
+dangling IDs; 205 TCs (197 v1). OpenAPI: 109 operations, each with `x-id`, `x-stories`, `x-requirements` and `x-rules`; every
+API-### still maps to ≥ 1 US; Redocly lint clean.
 
 ## Coverage summary (filled in phase 08)
 | Metric | Count | Covered | % |
