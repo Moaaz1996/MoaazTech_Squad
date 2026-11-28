@@ -528,6 +528,10 @@
       "title": "Sign-in locked for 15 minutes after 5 failed attempts",
       "body": "If this was not you, change your password after the lock ends."
     },
+    "telegramLinked": {
+      "title": "Telegram linked to your account",
+      "body": "The Telegram account {account} can now use MoaazTech Squad. If this was not you, unlink it in Settings now and change your password."
+    },
     "emailBounced": {
       "title": "E-mail notification not delivered",
       "body": "Your e-mail provider rejected a notification. Check your e-mail address."
