@@ -8,6 +8,17 @@
  */
 export const R2_ORIGIN = 'https://*.r2.cloudflarestorage.com';
 
+/**
+ * SEC-008: the browser only ever talks to the app's own R2 account (EU jurisdiction endpoint, ADR-006). With the
+ * account id known, only that host is allowed, so a script could not send data to another R2 bucket; without
+ * it (local development) the generic R2 pattern stays.
+ */
+export function r2Origin(accountId: string | undefined): string {
+  return accountId && /^[0-9a-f]{32}$/iu.test(accountId)
+    ? `https://${accountId.toLowerCase()}.eu.r2.cloudflarestorage.com`
+    : R2_ORIGIN;
+}
+
 export function supabaseOrigins(url: string | undefined): string[] {
   if (!url) return [];
   try {
@@ -23,11 +34,12 @@ export function contentSecurityPolicy(options: {
   nonce: string;
   dev: boolean;
   supabaseUrl?: string;
+  r2AccountId?: string;
   extraConnect?: string[];
 }): string {
   const connect = [
     "'self'",
-    R2_ORIGIN,
+    r2Origin(options.r2AccountId),
     ...supabaseOrigins(options.supabaseUrl),
     ...(options.extraConnect ?? []),
     ...(options.dev ? ['ws:'] : []),
