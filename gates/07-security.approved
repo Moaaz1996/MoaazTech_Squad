@@ -1,0 +1,13 @@
+# Gate file — this only counts as an approval once the PR is merged into main by the product owner.
+phase: 07-security
+status: approved-on-merge
+revision: 1
+deliverables:
+  - docs/07-security/security-review.md
+  - fix commits for SEC-001 (High), SEC-002 (TD-050 / DEF-007), SEC-003 (TD-052), SEC-007, SEC-008 (src/, supabase/migrations/20261201000000_security_hardening.sql, tests/)
+  - NFR-006 / TC-178 prompt-injection test set, 12 cases (SEC-004, tests/integration/answers-with-sources.test.ts)
+  - docs/traceability-matrix.md (SEC column)
+  - docs/05-development/progress.md (TD-050 and TD-052 closed, TD-005 re-targeted to phase 08, TD-057..TD-062)
+prepared_by: security-reviewer
+pull_request: https://github.com/Moaaz1996/MoaazTech_Squad/pull/23
+conditions: no Critical or High finding remains open (the one High, SEC-001, is fixed in this PR); Medium SEC-005, SEC-006 (owner decisions D-1, D-2, then CR, fix in phase 08) and SEC-009 (phase 09 configuration checklist C-1..C-4) are tech debt TD-057, TD-058, TD-062; Low SEC-012, SEC-016, SEC-017 are accepted risks only with the owner's written sign-off in the PR; the phase 09 security configuration checklist (security-review.md §7) is completed before the first production deploy

@@ -54,10 +54,20 @@ export async function seedAccount(db: PGlite, name: string, email: string): Prom
   return { accountId, userId };
 }
 
-/** Runs `fn` inside a transaction as the `authenticated` role with the given user's JWT `sub`. */
-export async function asUser<T>(db: PGlite, userId: string, fn: (tx: TxLike) => Promise<T>): Promise<T> {
+/**
+ * Runs `fn` inside a transaction as the `authenticated` role with the given user's JWT `sub` and assurance
+ * level (`aal2` = password + TOTP, the only level the policies accept, SEC-001).
+ */
+export async function asUser<T>(
+  db: PGlite,
+  userId: string,
+  fn: (tx: TxLike) => Promise<T>,
+  aal: 'aal1' | 'aal2' = 'aal2',
+): Promise<T> {
   return db.transaction(async (tx) => {
-    await tx.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: userId })]);
+    await tx.query(`select set_config('request.jwt.claims', $1, true)`, [
+      JSON.stringify({ sub: userId, aal }),
+    ]);
     await tx.exec('set local role authenticated');
     return fn(tx);
   });

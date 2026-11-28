@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { API_CSP, contentSecurityPolicy, supabaseOrigins } from './csp';
+import { API_CSP, contentSecurityPolicy, R2_ORIGIN, r2Origin, supabaseOrigins } from './csp';
 
 describe('TD-002 nonce-based Content Security Policy', () => {
   it('allows only nonce scripts (no unsafe-inline) and the origins the browser uses', () => {
@@ -16,6 +16,14 @@ describe('TD-002 nonce-based Content Security Policy', () => {
     );
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).toContain('upgrade-insecure-requests');
+  });
+
+  it("SEC-008 with the R2 account id, only that account's EU endpoint is allowed", () => {
+    const id = '0123456789abcdef0123456789ABCDEF';
+    const csp = contentSecurityPolicy({ nonce: 'n', dev: false, r2AccountId: id });
+    expect(csp).toContain(`connect-src 'self' https://${id.toLowerCase()}.eu.r2.cloudflarestorage.com`);
+    expect(csp).not.toContain('*.r2.cloudflarestorage.com');
+    expect(r2Origin('not-an-account; script-src *')).toBe(R2_ORIGIN);
   });
 
   it('development adds eval for React debugging and ws: for hot reload, never in production', () => {
