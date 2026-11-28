@@ -8,6 +8,7 @@ import { Link, useRouter } from '@/lib/i18n/navigation';
 
 import { api } from './api-client';
 import { dateTimeFormat } from './coordinator-types';
+import { meetingFailureKey } from './meeting-failure';
 import { recorderMimeType } from './voice-input';
 
 /** Shapes from openapi.yaml (Meeting, Mom). */
@@ -36,6 +37,8 @@ export interface MeetingView {
   consentConfirmedAt: string;
   keepAudio: boolean;
   audioDeleteAfter: string | null;
+  /** Why processing failed (only when `status` is failed; TD-055). */
+  failureCode?: string | null;
   chunks?: { seq: number; status: string }[];
   transcript?: string | null;
   summary?: string | null;
@@ -668,9 +671,16 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
         </p>
       ) : null}
       {meeting.status === 'failed' ? (
-        <p role="alert" className="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-800">
-          {t('failed')}
-        </p>
+        <div role="alert" className="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-800">
+          <p>{t('failed')}</p>
+          <p className="mt-1" data-testid="meeting-failure-reason">
+            {t('failedReason', {
+              reason: t(meetingFailureKey(meeting.failureCode ?? null), {
+                code: meeting.failureCode ?? '—',
+              }),
+            })}
+          </p>
+        </div>
       ) : null}
 
       {meeting.summary ? (
