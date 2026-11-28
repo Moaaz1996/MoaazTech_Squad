@@ -63,6 +63,9 @@ export const serverEnvSchema = z.object({
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
 
+/** RULE-065: the absolute session lifetime on any deployment is at most this many hours. */
+export const SESSION_MAX_HOURS_CAP = 12;
+
 /** Variables every deployed environment (Vercel preview or production) must set. */
 export const DEPLOYMENT_REQUIRED = [
   'NEXT_PUBLIC_APP_URL',
@@ -96,6 +99,9 @@ export function parseServerEnv(source: Record<string, string | undefined>): Serv
     const missing = DEPLOYMENT_REQUIRED.filter((name) => env[name] === undefined);
     if (env.E2E_FAKES || env.E2E_FAKE_UPSTREAM_ORIGIN) missing.push('E2E_FAKES' as never);
     if (missing.length > 0) throw new EnvError([...missing].sort());
+    // RULE-065 (CR-007 D-1): on a deployment the 12-hour maximum may only be lowered, never raised.
+    // Tests raise it to run whole days on a test clock; they never set VERCEL_ENV.
+    if (env.SESSION_MAX_HOURS > SESSION_MAX_HOURS_CAP) throw new EnvError(['SESSION_MAX_HOURS']);
   }
   return env;
 }

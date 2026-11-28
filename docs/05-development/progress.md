@@ -574,6 +574,11 @@ the phase 06 / phase 07 follow-ups. Every fix has tests named after its TC / TD 
 Not in scope here (need staging, real services or the owner's samples; left for the QA phase): TD-009, 011, 014, 018, 020,
 023, 024, 027, 028, 030, 034, 035, 037, 038, 039, 040, 042, 043, 044, 045.
 
+**Owner decisions on the phase 08 fixes (2026-11-28):**
+- `SESSION_MAX_HOURS`: option (a). On any Vercel deployment a value above 12 stops the app at start-up, so it can only be lowered (`src/lib/env.ts`, `SESSION_MAX_HOURS_CAP`; tested in `src/lib/env.test.ts`).
+- TD-046: the 512 MB export cap is accepted for v1; streaming is not needed.
+- The small phase 04 document edits made on this fix branch (`project-structure.md`, `architecture.md`, `openapi.yaml` and `api-documentation.md` notes) will be recorded in the next change request.
+
 **Deviation notes (no design change):** `SESSION_MAX_HOURS` is a new environment variable (default 12; keep 12 in staging
 and production). The "Telegram linked" and three meeting / export alert texts are new notification templates under the
 existing `system_alert` type. `EXPORT_TOO_LARGE` and `PROCESSING_FAILED` are new stored failure reasons

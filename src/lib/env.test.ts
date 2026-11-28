@@ -85,5 +85,14 @@ describe('deployment environment', () => {
     expect(
       e2eUpstreamOrigin(parseServerEnv({ E2E_FAKE_UPSTREAM_ORIGIN: 'http://127.0.0.1:9' })),
     ).toBeUndefined();
+
+    // RULE-065 TC-200 (owner decision 2026-11-28): on a deployment SESSION_MAX_HOURS can only be lowered.
+    expect(parseServerEnv({ ...full, SESSION_MAX_HOURS: '12' }).SESSION_MAX_HOURS).toBe(12);
+    expect(parseServerEnv({ ...full, SESSION_MAX_HOURS: '4' }).SESSION_MAX_HOURS).toBe(4);
+    expect(() => parseServerEnv({ ...full, SESSION_MAX_HOURS: '13' })).toThrowError(
+      expect.objectContaining({ invalidNames: ['SESSION_MAX_HOURS'] }),
+    );
+    // Outside a deployment (tests on a test clock) a larger value is still allowed.
+    expect(parseServerEnv({ SESSION_MAX_HOURS: '200000' }).SESSION_MAX_HOURS).toBe(200000);
   });
 });
