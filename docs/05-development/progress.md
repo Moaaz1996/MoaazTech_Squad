@@ -595,6 +595,69 @@ existing `system_alert` type. `EXPORT_TOO_LARGE` and `PROCESSING_FAILED` are new
 | `npm run build` | Pass |
 | `npm run test:e2e` (twice, after TD-015) | **103 passed** both runs (4.2 min, 4.0 min): 1 setup + 86 desktop (sign-in and desktop projects) + 15 phone + 1 delete-everything; no retries |
 
+## 3l. Phase 08 staging defect DEF-017 (`fix/vercel-db-hang`, 2026-11-29)
+
+**Symptom (staging, Vercel fra1 + Supabase eu-central-1 through Supavisor transaction mode, port 6543):** every page that
+needs the owner session hung until Vercel stopped the function (504 / "Task timed out after 300 seconds"). The public
+pages, `POST /api/v1/auth/mfa/verify`, `GET /api/v1/health` and the job tick were fast. `pg_stat_activity` showed the
+session lookup `active` / `ClientRead` for 60–75 s with `xact_start = query_start`. `report.daily` died with
+`LOCK_EXPIRED` after 3 attempts.
+
+**Root cause (high confidence).** postgres.js 4 (pinned 4.1.0) pipelines up to `max_pipeline` = 100 queries on one
+connection by default. Its README (section "Connection poolers") says Supavisor before 2.10 hangs on pipelined
+queries in transaction mode: the queries are sent but no answer ever comes back. Nothing set `max_pipeline`,
+`query_timeout` or `queue_timeout`, so a stuck query waited until the platform killed the function.
+- Signed-in pages run several queries at the same moment: the layout and the page both look up the session, then each
+  runs `Promise.all`, and several requests share one Fluid instance with a pool of 3. Once there were more queries
+  than connections, postgres.js put the next one on a busy connection.
+- With `prepare: false`, a query with a text parameter is first described (Parse/Describe/Flush) and only then
+  run. That is the half-finished exchange the server showed in `ClientRead`.
+- Health, tick and sign-in run their queries one at a time, so they never pipelined.
+- `report.daily` runs `Promise.all` over four queries. It hung the same way until the function was stopped, and its
+  lock then expired.
+- The e2e run (PGlite, pool of 1) pipelines too, but PGlite answers pipelined queries, so the tests passed.
+- Reproduced locally with a real PostgreSQL 16 and a wire-protocol proxy: the old settings sent 15–27 pipelined queries
+  during 8 concurrent page renders, the new settings send none.
+- No transaction in the session path waits on another pooled query, on network calls or on `after()`. The session
+  lookup and touch are single statements.
+
+**Fix.**
+- `src/lib/db/client.ts`:
+  - `max_pipeline: 1`, so a connection only ever has one query in flight.
+  - Limits in `DEFAULT_DB_TIMEOUTS`: connect 5 s, idle 10 s, max lifetime 5 min, waiting for a connection 10 s, query
+    20 s, cancel 2 s.
+  - `statement_timeout` (15 s) and `idle_in_transaction_session_timeout` (10 s) are startup parameters for direct and
+    session connections. Supavisor does not pass startup parameters to the database (Supavisor docs), so each
+    transaction also sets both with `set_config(..., true)`, which is safe in transaction mode.
+  - Time-outs and lost connections become `503 SERVICE_UNAVAILABLE` (`toDbError`) instead of a hang.
+  - `prepare: false` is kept.
+- Jobs:
+  - A run that outlives `runTimeoutMs` (270 s, under the 300 s limit) is recorded as `RUN_TIMEOUT`, then retried or
+    dead with an alert. It no longer expires silently as `LOCK_EXPIRED`.
+  - An `AppError` code such as `SERVICE_UNAVAILABLE` is kept as the job's error code.
+  - API-109 also registers its run with `after()`, so the run goes on to the end after the tick stops waiting at
+    10 s (TD-030).
+  - `vercel.json` sets `maxDuration` for the tick (60 s), job run, chat turn and retry routes (300 s, the Hobby
+    maximum with Fluid Compute).
+- Works with both pooler ports. Transaction mode (6543) stays the recommended `DATABASE_URL` on Vercel. Session mode
+  (5432) also works, but holds one database connection per pooled client connection
+  (`project-structure.md` §env, README).
+
+**Tests (named `DEF-017 …`).**
+- `tests/integration/db-pooler.test.ts` runs the real postgres.js client through `tests/support/pg-wire-proxy.ts`, a
+  proxy that counts pipelined queries and can stall like a frozen pooler. It covers:
+  - a control showing that the defaults pipeline;
+  - 8 concurrent authenticated page renders, which never pipeline and all finish;
+  - the session lookup, which is a single query outside any transaction;
+  - a stalled pooler, which gives `SERVICE_UNAVAILABLE` in under 5 s and then recovers;
+  - a full queue, which gives `SERVICE_UNAVAILABLE`;
+  - the time limits each transaction sets.
+- The proxy tests run on PGlite in CI. With `MSQ_TEST_POSTGRES_URL` set they run against a real Postgres with the
+  production pool of 3 (checked locally on PostgreSQL 16). With `max_pipeline` removed, the concurrency test fails on
+  both.
+- `src/lib/db/client.test.ts` covers error mapping, transaction limits and the production options.
+  `tests/integration/background-jobs.test.ts` covers `RUN_TIMEOUT`, `SERVICE_UNAVAILABLE` and `withRunTimeout`.
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |
@@ -740,7 +803,7 @@ existing `system_alert` type. `EXPORT_TOO_LARGE` and `PROCESSING_FAILED` are new
 | TD-027 | Extraction is tested with generated PDF / Office files, not real-world ones (scans, large spreadsheets, right-to-left PDFs) | Medium | Owner's sample files in phase 08 |
 | TD-028 | ADR-009 "the owner can add their own search key in settings" is not built; keys come from the environment | Low | Usage / settings slice (9) if the free quota is not enough |
 | TD-029 | The free web search quota is a constant (1,000 lookups per service and month, ADR-009 / tech-options.md) | Low | Read the real quota from the provider or settings if plans change (slice 9) |
-| TD-030 | On Vercel, the tick waits up to 10 s for each API-109 call to be accepted and then drops the connection; that the run carries on after the caller disconnects is documented Vercel behaviour but not yet observed here (DEV-47) | Medium | Check on staging in phase 08 (a job longer than 10 s, e.g. a discussion); fallback if needed: a short acknowledgement before the work |
+| TD-030 | On Vercel, the tick waits up to 10 s for each API-109 call to be accepted and then drops the connection; that the run carries on after the caller disconnects is documented Vercel behaviour but not yet observed here (DEV-47) | Medium | Check on staging in phase 08 (a job longer than 10 s, e.g. a discussion); fallback if needed: a short acknowledgement before the work. **DEF-017 (2026-11-29):** API-109 also registers the run with `after()`; runs past 270 s end as `RUN_TIMEOUT`; staging check still to do |
 | TD-031 | The Telegram channel has no adapter yet: Telegram can only be chosen with an active link, and a delivery without an adapter falls back to e-mail | Low | **Done in slice 8:** Telegram adapter and transport |
 | TD-032 | The tick runs every 15 s even when nothing is due (≈ 173,000 invocations a month, ADR-007's estimate) | Low | Watch Vercel usage in phase 09; skip the HTTP call in `ops.jobs_tick()` when nothing is due if needed |
 | TD-033 | Speech-to-text use (audio minutes) is not recorded in `ai_usage` (tokens only), so it is not in budgets | Low (Groq ~US$0.04–0.11 per audio hour, ADR-008) | Usage dashboard and budgets (slice 9): add audio seconds per call **Done in slice 9:** `ai_usage.audio_seconds`, per-minute prices, USD budgets (DEV-92) |

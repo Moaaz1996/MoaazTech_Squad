@@ -26,6 +26,10 @@ added or removed.
 extended API-024 and the Meeting schema (API-087/088) per CR-005 §6.1 points 1 and 2. DEF-006 (OpenRouter reported cost
 in USD budgets, FR-056) was fixed in phase 06 by owner decision (DEV-97).
 
+**Phase 08 staging defect (2026-11-29):** DEF-017. On Vercel, signed-in pages hung because postgres.js pipelined
+queries through Supavisor transaction mode. Fixed in `src/lib/db/client.ts`; regression tests "DEF-017 …"
+([05-development/progress.md](05-development/progress.md) §3l).
+
 **Phase 07 (security review, 2026-11-28)** filled the SEC column with SEC-001..SEC-017 from
 [07-security/security-review.md](07-security/security-review.md): SEC-001 (High, second factor enforced in row-level
 security), SEC-002 (TD-050), SEC-003 (TD-052), SEC-007 and SEC-008 fixed; SEC-004 adds the NFR-006 injection set
