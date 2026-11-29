@@ -90,6 +90,11 @@ export interface RunnerOptions {
   runBudgetMs: number;
   /** Chat turns with no heartbeat for this long are taken over by the sweep (seconds). */
   chatStaleSeconds: number;
+  /**
+   * DEF-017: a run still going after this long is recorded as failed (`RUN_TIMEOUT`, retried or dead) while
+   * the function can still write it, instead of being killed at 300 s and expiring silently (LOCK_EXPIRED).
+   */
+  runTimeoutMs: number;
 }
 
 export const DEFAULT_RUNNER_OPTIONS: RunnerOptions = {
@@ -97,6 +102,7 @@ export const DEFAULT_RUNNER_OPTIONS: RunnerOptions = {
   lockMs: 6 * 60_000,
   runBudgetMs: 200_000,
   chatStaleSeconds: 360,
+  runTimeoutMs: 270_000,
 };
 
 export class JobRunner implements JobQueue {
@@ -176,7 +182,7 @@ export class JobRunner implements JobQueue {
       },
     };
     try {
-      await handler.run(ctx);
+      await withRunTimeout(handler.run(ctx), this.options.runTimeoutMs);
       await repo.finish(db, jobId, lockToken, 'succeeded', null, clock.now());
       logger.info({
         event: 'jobs.succeeded',
@@ -187,7 +193,7 @@ export class JobRunner implements JobQueue {
       return { jobId, status: 'succeeded', nextRunAt: null };
     } catch (error) {
       const code =
-        error instanceof RetryableJobError || error instanceof PermanentJobError
+        error instanceof RetryableJobError || error instanceof PermanentJobError || error instanceof AppError
           ? error.code
           : 'INTERNAL_ERROR';
       logger.warn({
@@ -222,6 +228,19 @@ export class JobRunner implements JobQueue {
     logger.error({ event: 'jobs.dead', jobId: job.id, kind: job.kind, code: job.code });
     if (job.kind === 'notification.deliver') return; // the delivery fallback is the alert (RULE-044)
     await this.deps.onDead?.(job).catch(() => undefined);
+  }
+}
+
+/** Rejects with RetryableJobError('RUN_TIMEOUT') when `work` takes longer than `ms`. */
+export async function withRunTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new RetryableJobError('RUN_TIMEOUT')), ms);
+  });
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 

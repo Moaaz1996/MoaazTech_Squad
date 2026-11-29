@@ -1,3 +1,4 @@
+import { after } from 'next/server';
 import { z } from 'zod';
 
 import { container } from '@/app/_server/container';
@@ -23,5 +24,16 @@ export const POST = withApi<Ctx>('POST /api/v1/internal/jobs/{jobId}/run', async
     // validated below
   }
   const { lockToken } = parseWith(bodySchema, json, ctx.locale);
-  return jsonResponse(await container().jobs.run(jobId, lockToken));
+  // TD-030 / DEF-017: the tick stops waiting after 10 s and disconnects. The run is also registered with
+  // `after()` (waitUntil on Vercel), so it carries on to the end within maxDuration even if the platform
+  // cancels requests on disconnect. Its outcome is recorded by the runner either way.
+  const run = container().jobs.run(jobId, lockToken);
+  try {
+    after(() => run.then(noop, noop));
+  } catch {
+    // Outside a request scope (tests): nothing to keep alive.
+  }
+  return jsonResponse(await run);
 });
+
+function noop(): void {}
