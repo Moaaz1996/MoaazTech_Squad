@@ -9,6 +9,7 @@ import { Link, useRouter } from '@/lib/i18n/navigation';
 import { api } from './api-client';
 import type { PageView, ThreadView } from './chat-types';
 import { FormMessage } from './form-message';
+import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
 
 type Tab = 'active' | 'archived' | 'trashed';
 
@@ -119,6 +120,7 @@ export function ThreadList() {
       </div>
 
       <form
+        {...nonCredentialFormProps}
         role="search"
         className="mt-4 flex flex-wrap gap-2"
         onSubmit={(e) => {
@@ -131,6 +133,7 @@ export function ThreadList() {
           {t('search')}
         </label>
         <input
+          {...nonCredentialInputProps}
           id="thread-search"
           type="search"
           value={query}

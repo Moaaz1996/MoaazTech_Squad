@@ -18,6 +18,7 @@ import {
 } from './coordinator-types';
 import { ReminderConfirm, type ParsedReminder } from './reminder-confirm';
 import { MicButton } from './voice-input';
+import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
 
 const input = 'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2';
 const primary =
@@ -132,6 +133,7 @@ export function RemindersScreen({ initial, timeZone }: { initial: Page<ReminderV
         {t('remindersTitle')}
       </h2>
       <form
+        {...nonCredentialFormProps}
         className="mt-3 rounded-lg border border-slate-200 bg-white p-4"
         onSubmit={(e) => {
           e.preventDefault();
@@ -142,6 +144,7 @@ export function RemindersScreen({ initial, timeZone }: { initial: Page<ReminderV
           {t('reminderInput')}
         </label>
         <input
+          {...nonCredentialInputProps}
           id={`${ids}-nl`}
           value={text}
           dir="auto"
@@ -293,6 +296,7 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
         {t('tasksTitle')}
       </h2>
       <form
+        {...nonCredentialFormProps}
         className="mt-3 grid gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-4"
         onSubmit={(e) => {
           e.preventDefault();
@@ -305,6 +309,7 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
             {t('taskTitle')}
           </label>
           <input
+            {...nonCredentialInputProps}
             id={`${ids}-title`}
             value={title}
             dir="auto"
@@ -319,6 +324,7 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
             {t('taskDue')}
           </label>
           <input
+            {...nonCredentialInputProps}
             id={`${ids}-due`}
             type="datetime-local"
             value={due}
@@ -332,6 +338,7 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
             {t('taskPriority')}
           </label>
           <select
+            {...nonCredentialInputProps}
             id={`${ids}-priority`}
             value={priority}
             onChange={(e) => setPriority(e.target.value as TaskView['priority'])}
@@ -349,6 +356,7 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
             {t('taskAssignee')}
           </label>
           <input
+            {...nonCredentialInputProps}
             id={`${ids}-assignee`}
             value={assignee}
             dir="auto"
@@ -371,6 +379,7 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
       </form>
       <label className="mt-4 flex items-center gap-2 text-sm">
         <input
+          {...nonCredentialInputProps}
           type="checkbox"
           checked={overdueOnly}
           onChange={(e) => {
@@ -412,6 +421,7 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
                   {t('taskStatus')}
                 </label>
                 <select
+                  {...nonCredentialInputProps}
                   id={`${ids}-status-${task.id}`}
                   value={task.status}
                   onChange={(e) => void update(task.id, { status: e.target.value })}
@@ -427,6 +437,7 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
                   {t('taskAssignee')}
                 </label>
                 <input
+                  {...nonCredentialInputProps}
                   id={`${ids}-assignee-${task.id}`}
                   key={`${task.id}-${task.assignee ?? ''}`}
                   defaultValue={task.assignee ?? ''}
@@ -516,6 +527,7 @@ export function NotesScreen({ initial, timeZone }: { initial: Page<NoteView>; ti
         {t('notesTitle')}
       </h2>
       <form
+        {...nonCredentialFormProps}
         className="mt-3 rounded-lg border border-slate-200 bg-white p-4"
         onSubmit={(e) => {
           e.preventDefault();
@@ -526,6 +538,7 @@ export function NotesScreen({ initial, timeZone }: { initial: Page<NoteView>; ti
           {t('noteNew')}
         </label>
         <textarea
+          {...nonCredentialInputProps}
           id={`${ids}-body`}
           value={body}
           dir="auto"
@@ -549,6 +562,7 @@ export function NotesScreen({ initial, timeZone }: { initial: Page<NoteView>; ti
         </div>
       </form>
       <form
+        {...nonCredentialFormProps}
         role="search"
         className="mt-4 flex flex-wrap items-end gap-2"
         onSubmit={(e) => {
@@ -561,6 +575,7 @@ export function NotesScreen({ initial, timeZone }: { initial: Page<NoteView>; ti
             {t('noteSearch')}
           </label>
           <input
+            {...nonCredentialInputProps}
             id={`${ids}-q`}
             type="search"
             value={query}
@@ -592,6 +607,7 @@ export function NotesScreen({ initial, timeZone }: { initial: Page<NoteView>; ti
                     {t('noteEdit')}
                   </label>
                   <textarea
+                    {...nonCredentialInputProps}
                     id={`${ids}-edit`}
                     value={editing.body}
                     dir="auto"

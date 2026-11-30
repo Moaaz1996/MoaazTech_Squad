@@ -8,6 +8,7 @@ import { Link } from '@/lib/i18n/navigation';
 
 import { api } from './api-client';
 import { FormMessage } from './form-message';
+import { nonCredentialInputProps } from './form-fields';
 
 export interface NotificationView {
   id: string;
@@ -104,6 +105,7 @@ export function NotificationCentre({ initial, timeZone }: { initial: PageView; t
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <label className="flex items-center gap-2">
             <input
+              {...nonCredentialInputProps}
               type="checkbox"
               checked={unreadOnly}
               onChange={(e) => void toggleUnread(e.target.checked)}

@@ -6,6 +6,7 @@ import { useId, useState } from 'react';
 import { intlLocaleOf, type Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
+import { nonCredentialInputProps } from './form-fields';
 
 /** API-069 ParseReminderResponse. */
 export interface ParsedReminder {
@@ -91,6 +92,7 @@ export function ReminderConfirm({
         {t('reminderText')}
       </label>
       <input
+        {...nonCredentialInputProps}
         id={`${ids}-text`}
         value={text}
         dir="auto"
@@ -121,6 +123,7 @@ export function ReminderConfirm({
                 <li key={o}>
                   <label className="flex items-center gap-2 text-sm">
                     <input
+                      {...nonCredentialInputProps}
                       type="radio"
                       name={`${ids}-when`}
                       value={o}
@@ -141,6 +144,7 @@ export function ReminderConfirm({
           {NOTICES.map((n) => (
             <label key={n} className="flex items-center gap-1">
               <input
+                {...nonCredentialInputProps}
                 type="checkbox"
                 checked={notices.includes(n)}
                 onChange={(e) =>

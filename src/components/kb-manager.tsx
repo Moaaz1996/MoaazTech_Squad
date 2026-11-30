@@ -7,6 +7,7 @@ import type { Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
 import { FormMessage } from './form-message';
+import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
 
 export interface KbAgentChoice {
   id: string;
@@ -189,7 +190,8 @@ export function KbManager({ agents }: { agents: KbAgentChoice[] }) {
         <div className="mt-1 flex flex-wrap gap-3">
           {agents.map((a) => (
             <label key={a.id} className="flex items-center gap-1 text-sm">
-              <input type="checkbox" name={name} value={a.id} /> {locale === 'ar' ? a.nameAr : a.nameEn}
+              <input {...nonCredentialInputProps} type="checkbox" name={name} value={a.id} />{' '}
+              {locale === 'ar' ? a.nameAr : a.nameEn}
             </label>
           ))}
         </div>
@@ -207,6 +209,7 @@ export function KbManager({ agents }: { agents: KbAgentChoice[] }) {
       {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
 
       <form
+        {...nonCredentialFormProps}
         ref={form}
         className="mt-4 rounded-lg border border-slate-200 bg-white p-4"
         aria-labelledby={`${ids}-add`}
@@ -231,6 +234,7 @@ export function KbManager({ agents }: { agents: KbAgentChoice[] }) {
           {t('titleLabel')}
         </label>
         <input
+          {...nonCredentialInputProps}
           id={`${ids}-title`}
           name="title"
           maxLength={200}
@@ -241,6 +245,7 @@ export function KbManager({ agents }: { agents: KbAgentChoice[] }) {
           {t('bodyLabel')}
         </label>
         <textarea
+          {...nonCredentialInputProps}
           id={`${ids}-body`}
           name="body"
           required
@@ -256,6 +261,7 @@ export function KbManager({ agents }: { agents: KbAgentChoice[] }) {
               {t('scopeLabel')}
             </label>
             <select
+              {...nonCredentialInputProps}
               id={`${ids}-scope`}
               value={scope}
               onChange={(e) => setScope(e.target.value as 'shared' | 'agents')}
@@ -270,6 +276,7 @@ export function KbManager({ agents }: { agents: KbAgentChoice[] }) {
               {t('validUntilLabel')}
             </label>
             <input
+              {...nonCredentialInputProps}
               id={`${ids}-valid`}
               name="validUntil"
               type="date"
@@ -281,6 +288,7 @@ export function KbManager({ agents }: { agents: KbAgentChoice[] }) {
               {t('sourceLabel')}
             </label>
             <input
+              {...nonCredentialInputProps}
               id={`${ids}-source`}
               name="sourceRef"
               maxLength={500}
@@ -344,6 +352,7 @@ export function KbManager({ agents }: { agents: KbAgentChoice[] }) {
           {t('itemsTitle')}
         </h2>
         <form
+          {...nonCredentialFormProps}
           role="search"
           className="mt-2 flex flex-wrap items-end gap-2"
           onSubmit={(e) => {
@@ -361,6 +370,7 @@ export function KbManager({ agents }: { agents: KbAgentChoice[] }) {
               {t('searchLabel')}
             </label>
             <input
+              {...nonCredentialInputProps}
               id={`${ids}-q`}
               name="q"
               type="search"
@@ -374,6 +384,7 @@ export function KbManager({ agents }: { agents: KbAgentChoice[] }) {
               {t('scopeLabel')}
             </label>
             <select
+              {...nonCredentialInputProps}
               id={`${ids}-fscope`}
               name="scope"
               className="mt-1 rounded-md border border-slate-300 px-3 py-2"
@@ -384,7 +395,7 @@ export function KbManager({ agents }: { agents: KbAgentChoice[] }) {
             </select>
           </div>
           <label className="flex items-center gap-1 pb-2 text-sm">
-            <input type="checkbox" name="stale" /> {t('staleOnly')}
+            <input {...nonCredentialInputProps} type="checkbox" name="stale" /> {t('staleOnly')}
           </label>
           <button type="submit" className="rounded-md border border-slate-300 bg-white px-4 py-2 font-medium">
             {t('searchButton')}
@@ -396,6 +407,7 @@ export function KbManager({ agents }: { agents: KbAgentChoice[] }) {
             <li key={item.id} className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
               {editing === item.id ? (
                 <form
+                  {...nonCredentialFormProps}
                   onSubmit={(e) => {
                     e.preventDefault();
                     void saveEdit(item.id, new FormData(e.currentTarget));
@@ -405,6 +417,7 @@ export function KbManager({ agents }: { agents: KbAgentChoice[] }) {
                     {t('bodyLabel')}
                   </label>
                   <textarea
+                    {...nonCredentialInputProps}
                     id={`edit-${item.id}`}
                     name="body"
                     defaultValue={item.body}
@@ -416,6 +429,7 @@ export function KbManager({ agents }: { agents: KbAgentChoice[] }) {
                     {t('validUntilLabel')}
                   </label>
                   <input
+                    {...nonCredentialInputProps}
                     id={`edit-valid-${item.id}`}
                     name="validUntil"
                     type="date"

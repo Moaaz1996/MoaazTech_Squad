@@ -14,6 +14,7 @@ import { isReminderRequest, ReminderConfirm, type ParsedReminder } from './remin
 import { TrackingConfirm } from './tracking-confirm';
 import { useUploadNotice, type UploadNoticeInfo } from './upload-notice';
 import { MicButton } from './voice-input';
+import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
 
 interface Attachment {
   key: string;
@@ -206,6 +207,7 @@ export function ChatComposer({
   const listId = `${ids}-mentions`;
   return (
     <form
+      {...nonCredentialFormProps}
       className="mt-4 rounded-lg border border-slate-200 bg-white p-3"
       onSubmit={(e) => {
         e.preventDefault();
@@ -217,6 +219,7 @@ export function ChatComposer({
       </label>
       <div className="relative">
         <textarea
+          {...nonCredentialInputProps}
           id={`${ids}-text`}
           ref={box}
           value={text}
@@ -344,6 +347,7 @@ export function ChatComposer({
       <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-start gap-2 text-sm">
           <input
+            {...nonCredentialInputProps}
             id={`${ids}-discuss-box`}
             type="checkbox"
             checked={discuss}
@@ -362,6 +366,7 @@ export function ChatComposer({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <input
+            {...nonCredentialInputProps}
             ref={fileInput}
             id={`${ids}-files`}
             type="file"

@@ -8,6 +8,7 @@ import type { Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
 import { FormMessage } from './form-message';
+import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
 
 interface SettingsView {
   uiLanguage: Locale;
@@ -58,13 +59,19 @@ export function SettingsForm({
   }
 
   return (
-    <form onSubmit={onSubmit}>
+    <form {...nonCredentialFormProps} onSubmit={onSubmit}>
       <h1 className="text-2xl font-bold">{t('title')}</h1>
 
       <label className="mt-6 block text-sm font-medium" htmlFor="uiLanguage">
         {t('language')}
       </label>
-      <select id="uiLanguage" name="uiLanguage" defaultValue={initial.uiLanguage} className={field}>
+      <select
+        {...nonCredentialInputProps}
+        id="uiLanguage"
+        name="uiLanguage"
+        defaultValue={initial.uiLanguage}
+        className={field}
+      >
         <option value="ar" lang="ar">
           العربية
         </option>
@@ -76,7 +83,14 @@ export function SettingsForm({
       <label className="mt-4 block text-sm font-medium" htmlFor="timeZone">
         {t('timeZone')}
       </label>
-      <select id="timeZone" name="timeZone" defaultValue={initial.timeZone} className={field} dir="ltr">
+      <select
+        {...nonCredentialInputProps}
+        id="timeZone"
+        name="timeZone"
+        defaultValue={initial.timeZone}
+        className={field}
+        dir="ltr"
+      >
         {zones.map((zone) => (
           <option key={zone} value={zone}>
             {zone}
@@ -94,6 +108,7 @@ export function SettingsForm({
         {t('reportTime')}
       </label>
       <input
+        {...nonCredentialInputProps}
         id="reportTime"
         name="reportTime"
         type="time"
@@ -103,7 +118,12 @@ export function SettingsForm({
         required
       />
       <label className="mt-3 flex items-center gap-2 text-sm">
-        <input type="checkbox" name="reportEnabled" defaultChecked={initial.dailyReport.enabled} />
+        <input
+          {...nonCredentialInputProps}
+          type="checkbox"
+          name="reportEnabled"
+          defaultChecked={initial.dailyReport.enabled}
+        />
         {t('reportEnabled')}
       </label>
 
