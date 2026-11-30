@@ -5,6 +5,7 @@ import { useId } from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
 import { MAX_MONTH_DAY, scheduleProblem, type Frequency } from '@/lib/time/schedule';
+import { nonCredentialInputProps } from './form-fields';
 
 /** Agents a tracking task can belong to (enabled ones, RULE-068). */
 export interface TrackingAgent {
@@ -78,6 +79,7 @@ export function TrackingFields({
           {t('agent')}
         </label>
         <select
+          {...nonCredentialInputProps}
           id={`${ids}-agent`}
           value={draft.agentId}
           onChange={(e) => set({ agentId: e.target.value })}
@@ -99,6 +101,7 @@ export function TrackingFields({
           {t('topic')}
         </label>
         <input
+          {...nonCredentialInputProps}
           id={`${ids}-topic`}
           value={draft.topic}
           maxLength={300}
@@ -113,6 +116,7 @@ export function TrackingFields({
           {t('frequency')}
         </label>
         <select
+          {...nonCredentialInputProps}
           id={`${ids}-freq`}
           value={draft.frequency}
           onChange={(e) => set({ frequency: e.target.value as Frequency })}
@@ -131,6 +135,7 @@ export function TrackingFields({
           {t('time')}
         </label>
         <input
+          {...nonCredentialInputProps}
           id={`${ids}-time`}
           type="time"
           value={draft.localTime}
@@ -150,6 +155,7 @@ export function TrackingFields({
             {[0, 1, 2, 3, 4, 5, 6].map((d) => (
               <label key={d} className="flex items-center gap-1">
                 <input
+                  {...nonCredentialInputProps}
                   type="checkbox"
                   checked={draft.weekdays.includes(d)}
                   onChange={(e) =>
@@ -172,6 +178,7 @@ export function TrackingFields({
             {t('monthDay')}
           </label>
           <input
+            {...nonCredentialInputProps}
             id={`${ids}-day`}
             type="number"
             min={1}
@@ -188,11 +195,17 @@ export function TrackingFields({
         <div className="mt-1 flex flex-wrap gap-3 text-sm">
           <span>{t('inAppAlways')}</span>
           <label className="flex items-center gap-1">
-            <input type="checkbox" checked={draft.email} onChange={(e) => set({ email: e.target.checked })} />
+            <input
+              {...nonCredentialInputProps}
+              type="checkbox"
+              checked={draft.email}
+              onChange={(e) => set({ email: e.target.checked })}
+            />
             {t('email')}
           </label>
           <label className="flex items-center gap-1">
             <input
+              {...nonCredentialInputProps}
               type="checkbox"
               checked={draft.telegram}
               disabled={!telegramLinked}

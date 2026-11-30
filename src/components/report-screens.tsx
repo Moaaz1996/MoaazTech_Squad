@@ -9,6 +9,7 @@ import { Link } from '@/lib/i18n/navigation';
 import { api } from './api-client';
 import { FormMessage } from './form-message';
 import { MessageText } from './message-text';
+import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
 
 /** API DailyReport and Proposal (openapi.yaml). */
 export interface ReportView {
@@ -351,6 +352,7 @@ function ProposalItem({
       </p>
       {editing ? (
         <form
+          {...nonCredentialFormProps}
           className="mt-2"
           onSubmit={(e) => {
             e.preventDefault();
@@ -366,6 +368,7 @@ function ProposalItem({
             {t('textLabel')}
           </label>
           <textarea
+            {...nonCredentialInputProps}
             id={`${ids}-text`}
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -380,6 +383,7 @@ function ProposalItem({
               {(['shared', 'agents'] as const).map((s) => (
                 <label key={s} className="flex items-center gap-1">
                   <input
+                    {...nonCredentialInputProps}
                     type="radio"
                     name={`${ids}-scope`}
                     value={s}
@@ -398,6 +402,7 @@ function ProposalItem({
                 {agents.map((a) => (
                   <label key={a.id} className="flex items-center gap-1">
                     <input
+                      {...nonCredentialInputProps}
                       type="checkbox"
                       checked={chosen.includes(a.id)}
                       onChange={(e) =>
@@ -472,12 +477,17 @@ function ReportSettingsForm({ initial }: { initial: ReportSettingsView }) {
 
   return (
     <form
+      {...nonCredentialFormProps}
       className="mt-10 max-w-xl"
       aria-labelledby={`${ids}-settings`}
       onSubmit={async (e) => {
         e.preventDefault();
         const form = new FormData(e.currentTarget);
-        const channels = ['in_app', ...(['email', 'telegram'] as const).filter((c) => form.get(c) === 'on')];
+        // DEF-018: the e-mail channel box is named "inbox" so browsers never take it for an e-mail address field.
+        const channels = [
+          'in_app',
+          ...(['email', 'telegram'] as const).filter((c) => form.get(c === 'email' ? 'inbox' : c) === 'on'),
+        ];
         const res = await api(locale, '/settings', {
           method: 'PATCH',
           body: {
@@ -494,12 +504,14 @@ function ReportSettingsForm({ initial }: { initial: ReportSettingsView }) {
         {t('settingsTitle')}
       </h2>
       <label className="mt-3 flex items-center gap-2 text-sm">
-        <input type="checkbox" name="enabled" defaultChecked={initial.enabled} /> {t('enabled')}
+        <input {...nonCredentialInputProps} type="checkbox" name="enabled" defaultChecked={initial.enabled} />{' '}
+        {t('enabled')}
       </label>
       <label htmlFor={`${ids}-time`} className="mt-3 block text-sm font-medium">
         {t('time')}
       </label>
       <input
+        {...nonCredentialInputProps}
         id={`${ids}-time`}
         name="time"
         type="time"
@@ -515,11 +527,17 @@ function ReportSettingsForm({ initial }: { initial: ReportSettingsView }) {
         <legend className="text-sm font-medium">{t('channels')}</legend>
         <p className="mt-1 text-sm">{t('inAppAlways')}</p>
         <label className="mt-1 flex items-center gap-2 text-sm">
-          <input type="checkbox" name="email" defaultChecked={initial.channels.includes('email')} />{' '}
+          <input
+            {...nonCredentialInputProps}
+            type="checkbox"
+            name="inbox"
+            defaultChecked={initial.channels.includes('email')}
+          />{' '}
           {t('email')}
         </label>
         <label className="mt-1 flex items-center gap-2 text-sm">
           <input
+            {...nonCredentialInputProps}
             type="checkbox"
             name="telegram"
             disabled={!initial.telegramLinked}

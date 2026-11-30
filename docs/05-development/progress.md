@@ -658,6 +658,61 @@ queries in transaction mode: the queries are sent but no answer ever comes back.
 - `src/lib/db/client.test.ts` covers error mapping, transaction limits and the production options.
   `tests/integration/background-jobs.test.ts` covers `RUN_TIMEOUT`, `SERVICE_UNAVAILABLE` and `withRunTimeout`.
 
+## 3m. Phase 08 staging defects DEF-018 and DEF-019 (`fix/no-autofill`, 2026-11-30)
+
+### DEF-018: the browser auto-filled the e-mail and the saved password outside sign-in (fixed)
+
+**Symptom (staging, seen by the owner).** On Settings → AI connections, the browser and password managers filled the
+owner's e-mail into "Label (optional)" and the saved sign-in password, shown as dots, into "API key".
+
+**Cause.**
+- The API-key field was `type="password"`. Browsers treat any password field as a login field. Chrome, Edge and Safari
+  ignore `autocomplete="off"` there (MDN, "Turning off form autocompletion"), so they filled the saved password.
+- They took the text field just before it ("Label") to be the username, so it got the e-mail.
+- No other field or form told password managers to stay away.
+
+**Fix.**
+- `src/components/form-fields.ts` holds the shared props:
+  - `nonCredentialInputProps`: `autoComplete="off"` plus the ignore hints `data-1p-ignore`, `data-lpignore="true"`,
+    `data-bwignore` and `data-form-type="other"`.
+  - `nonCredentialFormProps`: the same set, for forms.
+  - `secretInputProps`, for API keys: `type="text"`, so no browser sees a login field, offers the saved password or
+    offers to save the key. The characters are masked with `-webkit-text-security: disc`, which Chrome/Edge,
+    Safari and Firefox 114+ support (MDN browser-compat-data 8.1.11). It also turns off autocomplete, spell check,
+    auto-capitalise and auto-correct, and the app never gives the field a value.
+  - `new-password` was not used: browsers then suggest a generated password and offer to save the key.
+- All 100 non-credential fields (inputs, textareas and selects in 25 files) spread these props. So do the 25 forms
+  that hold no credential field, and the API-key field uses `secretInputProps`.
+- The 12 credential fields keep their autocomplete, so password managers still work there:
+  - sign-in: e-mail `username`, password `current-password`;
+  - TOTP, recovery and enrolment codes: `one-time-code`;
+  - `ReauthForm` and the re-authentication dialogs in AI connections, the privacy centre and Telegram:
+    `current-password` and `one-time-code`.
+- Field names containing "email" were renamed to "inbox", so browser heuristics do not read them as e-mail
+  fields. These are the e-mail channel checkboxes in the daily-report settings and the notification preferences.
+  The API payloads did not change.
+
+**Tests (named `DEF-018 …`).**
+- `src/components/form-fields.test.ts` reads the code of every `.tsx` file in `src/` without running it. It fails
+  when:
+  - a non-credential field lacks the props, sets its own `autoComplete` or uses `type="password"`;
+  - a non-credential field's name or id looks like e-mail, user, login or password;
+  - a form without a credential field lacks the form props;
+  - a credential autocomplete appears outside the 12 allow-listed fields, or one of those fields is gone.
+
+  It also renders the props and checks the HTML attributes.
+- `tests/e2e/16-no-autofill.spec.ts`:
+  - checks that "Label" and "API key" on AI connections carry the attributes, that the key is a masked text field
+    with no value, and that the page has no password or username field;
+  - visits 18 signed-in pages in English and Arabic and checks every field and form;
+  - checks that sign-in keeps `username` and `current-password`.
+
+### DEF-019: DEV-30 default model (fixed in §3n)
+
+The owner reported a QA bug related to DEV-30, the default model (§4: an agent without an assigned model uses the
+first model its connection lists). Following the owner's instruction, it is recorded separately and not fixed in this
+change. It was then written up and fixed together with the AI-limit defects: see §3n (PR #31).
+
 ## 3n. Phase 08 staging defects DEF-019..DEF-022 (`fix/ai-limits-and-models`, 2026-11-30)
 
 Owner-approved fix (2026-11-30) for what staging showed with the owner's Groq free-tier key. DEF-018 is the

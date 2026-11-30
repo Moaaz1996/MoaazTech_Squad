@@ -46,11 +46,11 @@ test('US-039 TC-126 preferences: in-app always on without a control; e-mail chos
   await expect(table.getByText(en.notifications.alwaysOn)).toHaveCount(4);
   // Telegram needs a linked account (slice 8): disabled.
   await expect(table.locator('input[name="reminder:telegram"]')).toBeDisabled();
-  await table.locator('input[name="system_alert:email"]').check();
+  await table.locator('input[name="system_alert:inbox"]').check();
   await page.getByRole('button', { name: en.notifications.prefsSave }).click();
   await expect(page.getByText(en.notifications.prefsSaved)).toBeVisible();
   await page.reload();
-  await expect(table.locator('input[name="system_alert:email"]')).toBeChecked();
+  await expect(table.locator('input[name="system_alert:inbox"]')).toBeChecked();
   await expectNoSeriousA11yViolations(page);
 });
 

@@ -9,6 +9,7 @@ import { api } from './api-client';
 import type { ChatConnectionView } from './agent-types';
 import { FormMessage } from './form-message';
 import { ModelPicker, type ModelValue } from './model-picker';
+import { nonCredentialFormProps } from './form-fields';
 
 /** US-010 / RULE-053: the light model for simple internal jobs (API-010 `lightModel`). */
 export function LightModelForm({
@@ -30,7 +31,12 @@ export function LightModelForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="mt-10" aria-labelledby="light-model-title">
+    <form
+      {...nonCredentialFormProps}
+      onSubmit={onSubmit}
+      className="mt-10"
+      aria-labelledby="light-model-title"
+    >
       <h2 id="light-model-title" className="text-xl font-semibold">
         {t('lightModelTitle')}
       </h2>

@@ -23,6 +23,7 @@ import { FormMessage } from './form-message';
 import { RatingControls, SourcesList } from './message-extras';
 import { MessageText } from './message-text';
 import type { UploadNoticeInfo } from './upload-notice';
+import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
 
 /** ~85 reads a minute while replies run, within API-040's 120/min (fallback when live updates fail). */
 const POLL_MS = 700;
@@ -336,6 +337,7 @@ export function ThreadViewScreen({
       <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
         {renaming ? (
           <form
+            {...nonCredentialFormProps}
             className="flex flex-wrap items-center gap-2"
             onSubmit={(e) => {
               e.preventDefault();
@@ -347,6 +349,7 @@ export function ThreadViewScreen({
               {t('renameLabel')}
             </label>
             <input
+              {...nonCredentialInputProps}
               id="thread-rename"
               name="title"
               defaultValue={thread.title}
@@ -614,6 +617,7 @@ export function ThreadViewScreen({
       >
         {picker ? (
           <form
+            {...nonCredentialFormProps}
             className="p-5"
             onSubmit={(e) => {
               e.preventDefault();
@@ -632,6 +636,7 @@ export function ThreadViewScreen({
                 .map((a) => (
                   <div key={a.id} className="flex items-start gap-2 text-sm">
                     <input
+                      {...nonCredentialInputProps}
                       id={`pick-${a.id}`}
                       type="checkbox"
                       className="mt-1"

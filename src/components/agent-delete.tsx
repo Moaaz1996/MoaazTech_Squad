@@ -8,6 +8,7 @@ import type { Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
 import { FormMessage } from './form-message';
+import { nonCredentialInputProps } from './form-fields';
 
 export interface TransferTarget {
   id: string;
@@ -66,6 +67,7 @@ export function AgentDelete({
               </legend>
               <label className="mt-2 flex items-center gap-2 text-sm">
                 <input
+                  {...nonCredentialInputProps}
                   type="radio"
                   name="kbItems"
                   value="trash"
@@ -76,6 +78,7 @@ export function AgentDelete({
               </label>
               <label className="mt-2 flex items-center gap-2 text-sm">
                 <input
+                  {...nonCredentialInputProps}
                   type="radio"
                   name="kbItems"
                   value="transfer"
@@ -91,6 +94,7 @@ export function AgentDelete({
                     {t('deleteKbTarget')}
                   </label>
                   <select
+                    {...nonCredentialInputProps}
                     id="transfer-target"
                     className="mt-1 block w-full max-w-sm rounded-md border border-slate-300 px-3 py-2"
                     value={target}

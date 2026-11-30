@@ -11,6 +11,7 @@ import { ACCEPT, MAX_FILES, precheck, uploadFile, type DocumentView } from './fi
 import { FormMessage } from './form-message';
 import type { KbAgentChoice } from './kb-manager';
 import { useUploadNotice, type UploadNoticeInfo } from './upload-notice';
+import { nonCredentialInputProps } from './form-fields';
 
 interface TrashView {
   type: string;
@@ -137,6 +138,7 @@ export function DocumentsManager({
               {t('scopeLabel')}
             </label>
             <select
+              {...nonCredentialInputProps}
               id={`${ids}-scope`}
               value={scope}
               onChange={(e) => setScope(e.target.value as 'shared' | 'agents')}
@@ -153,6 +155,7 @@ export function DocumentsManager({
                 {agents.map((a) => (
                   <label key={a.id} className="flex items-center gap-1 text-sm">
                     <input
+                      {...nonCredentialInputProps}
                       type="checkbox"
                       checked={agentIds.includes(a.id)}
                       onChange={(e) =>
@@ -172,6 +175,7 @@ export function DocumentsManager({
           <label className="cursor-pointer rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 focus-within:outline">
             {t('uploadKnowledge')}
             <input
+              {...nonCredentialInputProps}
               type="file"
               multiple
               accept={ACCEPT}
@@ -187,6 +191,7 @@ export function DocumentsManager({
           <label className="cursor-pointer rounded-md border border-slate-300 bg-white px-4 py-2 font-medium hover:bg-slate-50 focus-within:outline">
             {t('uploadOnly')}
             <input
+              {...nonCredentialInputProps}
               type="file"
               multiple
               accept={ACCEPT}

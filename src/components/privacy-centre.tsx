@@ -8,6 +8,7 @@ import { intlLocaleOf, type Locale } from '@/lib/i18n/config';
 import { api } from './api-client';
 import { FormMessage } from './form-message';
 import { grantUsable, ReauthForm, type ReauthGrant } from './reauth-form';
+import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
 
 const field = 'mt-1 block w-full max-w-xs rounded-md border border-slate-300 px-3 py-2';
 const primaryButton =
@@ -302,7 +303,12 @@ export function PrivacyCentre({
           </form>
         ) : null}
         {step === 'phrase' ? (
-          <form onSubmit={onDelete} className="mt-4" aria-labelledby={`${ids}-phrase`}>
+          <form
+            {...nonCredentialFormProps}
+            onSubmit={onDelete}
+            className="mt-4"
+            aria-labelledby={`${ids}-phrase`}
+          >
             <h3 id={`${ids}-phrase`} className="font-semibold">
               {t('phraseTitle')}
             </h3>
@@ -312,8 +318,8 @@ export function PrivacyCentre({
             <label className="mt-3 block text-sm font-medium">
               {t('phraseLabel')}
               <input
+                {...nonCredentialInputProps}
                 name="phrase"
-                autoComplete="off"
                 required
                 className={field}
                 data-testid="delete-phrase"

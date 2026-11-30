@@ -14,6 +14,7 @@ import {
   type TrackingAgent,
   type TrackingDraft,
 } from './tracking-form';
+import { nonCredentialFormProps } from './form-fields';
 
 /** API ScheduledTask and TaskRun (openapi.yaml). */
 export interface TaskView {
@@ -167,6 +168,7 @@ export function TrackingScreen({
       <p className="mt-1 text-slate-700">{t('intro')}</p>
 
       <form
+        {...nonCredentialFormProps}
         className="mt-6 rounded-lg border border-slate-200 bg-white p-4"
         aria-labelledby={`${ids}-new`}
         onSubmit={(e) => {
