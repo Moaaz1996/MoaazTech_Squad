@@ -2,7 +2,7 @@ import type { ToolSet } from 'ai';
 
 import type { Db } from '@/lib/db/types';
 import type { Clock } from '@/lib/time/clock';
-import { estimateTokens, type ModelGateway, type PreferredModel } from '@/modules/ai';
+import { estimateTokens, type ContextBudget, type ModelGateway, type PreferredModel } from '@/modules/ai';
 import { KB_TOP_K, orQuery } from '@/modules/kb';
 import { webSearchTool, wrapUntrusted, type LookupLog, type WebSearch } from '@/modules/web';
 
@@ -43,6 +43,12 @@ export interface PrepareArgs {
   threadId: string;
   question: string;
   preferred: PreferredModel | null;
+  /**
+   * DEF-022: the reply's context budget and the room left for knowledge (KB and document excerpts) after the
+   * system prompt and the question. Without them the fixed ADR-010 budgets apply.
+   */
+  budget?: ContextBudget;
+  knowledgeRoomTokens?: number;
 }
 
 interface KbHit {
@@ -104,7 +110,12 @@ export class RetrievalService {
   constructor(private readonly deps: RetrievalDeps) {}
 
   /** RULE-017: shared items and items assigned to this agent only; live items only (RULE-064). */
-  async searchKb(accountId: string, agentId: string, question: string): Promise<KbHit[]> {
+  async searchKb(
+    accountId: string,
+    agentId: string,
+    question: string,
+    budget: number = KB_TOKEN_BUDGET,
+  ): Promise<KbHit[]> {
     const q = orQuery(question);
     if (!q) return [];
     const rows = await this.deps.db.query<KbHit>(
@@ -122,15 +133,21 @@ export class RetrievalService {
        limit $6`,
       [accountId, agentId, q, question.slice(0, 500), this.deps.clock.now(), KB_TOP_K],
     );
+    // Best-ranked first: lower-ranked items are the ones left out when the budget is used.
     let used = 0;
     return rows.filter((r) => {
       used += estimateTokens(r.body) + 20;
-      return used <= KB_TOKEN_BUDGET;
+      return used <= budget;
     });
   }
 
   /** Excerpts of ready documents attached to this thread, best matches first, within the budget. */
-  async documentExcerpts(accountId: string, threadId: string, question: string): Promise<ChunkHit[]> {
+  async documentExcerpts(
+    accountId: string,
+    threadId: string,
+    question: string,
+    budget: number = DOCUMENT_TOKEN_BUDGET,
+  ): Promise<ChunkHit[]> {
     const q = orQuery(question) ?? 'xx';
     const rows = await this.deps.db.query<ChunkHit>(
       `with q as (select to_tsquery('simple', $3) || to_tsquery('english', $3) || to_tsquery('arabic', $3) as tsq),
@@ -150,8 +167,8 @@ export class RetrievalService {
     const kept: ChunkHit[] = [];
     for (const r of rows) {
       const size = estimateTokens(r.content);
-      if (used + size > DOCUMENT_TOKEN_BUDGET) {
-        const room = DOCUMENT_TOKEN_BUDGET - used;
+      if (used + size > budget) {
+        const room = budget - used;
         if (room > 200 && kept.length === 0)
           kept.push({ ...r, content: r.content.slice(0, Math.floor(room * 3.5)) });
         break;
@@ -174,10 +191,14 @@ export class RetrievalService {
   }
 
   async prepare(args: PrepareArgs): Promise<ReplyContext> {
-    const { accountId, agentId, threadId, question } = args;
+    const { accountId, agentId, threadId, question, budget } = args;
+    // DEF-022: KB first, then documents, each within its share and within the room left in the request.
+    const room = Math.max(0, args.knowledgeRoomTokens ?? Number.POSITIVE_INFINITY);
+    const kbBudget = Math.min(budget?.kbTokens ?? KB_TOKEN_BUDGET, Math.floor(room * 0.6));
+    const documentBudget = Math.min(budget?.documentTokens ?? DOCUMENT_TOKEN_BUDGET, Math.floor(room * 0.4));
     const [kb, chunks, unread] = await Promise.all([
-      this.searchKb(accountId, agentId, question),
-      this.documentExcerpts(accountId, threadId, question),
+      this.searchKb(accountId, agentId, question, kbBudget),
+      this.documentExcerpts(accountId, threadId, question, documentBudget),
       this.unreadDocuments(accountId, threadId),
     ]);
 
@@ -192,6 +213,8 @@ export class RetrievalService {
           accountId,
           privateTexts: [...kb.map((k) => `${k.title ?? ''} ${k.body}`), ...chunks.map((c) => c.content)],
           ownerText: question,
+          budgetTokens: budget?.webTokens,
+          maxLookups: budget?.maxLookups,
         });
         tools = made.tools;
         log = made.log;
@@ -226,14 +249,14 @@ export class RetrievalService {
     }
     lines.push(
       tools
-        ? 'You may call web_search (at most 5 times) for current or regulatory information; cite results as [W n].'
+        ? `You may call web_search (at most ${Math.min(5, budget?.maxLookups ?? 5)} times) for current or regulatory information; cite results as [W n].`
         : 'Web lookups are not available for this answer: mark statements about current facts or regulations as unverified.',
     );
 
     return {
       block: lines.join('\n'),
       tools,
-      maxSteps: tools ? MAX_STEPS_WITH_WEB : undefined,
+      maxSteps: tools ? Math.min(MAX_STEPS_WITH_WEB, (budget?.maxLookups ?? 5) + 1) : undefined,
       finish: (language) => {
         const citations: CitationInput[] = [
           ...kb.map((k) => ({

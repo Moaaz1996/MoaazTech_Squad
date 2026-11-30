@@ -601,18 +601,127 @@ describe('US-004 AI provider problems (RULE-052, ModelGateway)', () => {
     expect(row!.status).toBe('out_of_credit');
   });
 
-  it('US-004 TC-014 EC-016 rate limit: at most 3 retries within 60 seconds, then "agent busy"', async () => {
-    await addConnection();
+  it('US-004 TC-014 EC-016 DEF-021 rate limit: at most 3 retries within 60 seconds, then "rate limited"', async () => {
+    const conn = await addConnection();
     const thread = await newThread();
     app.models.use({ status: 429 });
     const start = app.clock.now().getTime();
     await send(thread, { content: '@BA hi' });
     await app.settle();
     const [, reply] = await messages(thread);
-    expect(reply).toMatchObject({ status: 'failed', systemCode: 'AI_BUSY' });
+    // DEF-021: the reason is shown as a rate limit (was the generic "agent busy").
+    expect(reply).toMatchObject({ status: 'failed', systemCode: 'AI_RATE_LIMITED' });
     expect(app.models.calls).toHaveLength(4); // first attempt + 3 retries
     expect(app.sleeps).toHaveLength(3);
     expect(app.clock.now().getTime() - start).toBeLessThan(60_000);
+    const [row] = await app.db.query<{ status: string }>(
+      `select status from public.ai_connection where id = $1`,
+      [conn],
+    );
+    expect(row!.status).toBe('active');
+  });
+
+  it('DEF-021 a Groq free-tier 429 that links the billing page is a rate limit: the connection stays active', async () => {
+    const conn = await addConnection('primary', 'groq', ['openai/gpt-oss-120b']);
+    await app.db.query(`delete from public.notification where link = '/settings/ai'`);
+    const thread = await newThread();
+    app.models.use({
+      status: 429,
+      retryAfterSeconds: 45,
+      responseBody: JSON.stringify({
+        error: {
+          message:
+            'Rate limit reached for model `qwen/qwen3-32b` in organization `org_x` service tier `on_demand` on tokens per day (TPD): Limit 500000, Used 499000, Requested 2000. Please try again in 2m52.8s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing',
+          type: 'tokens',
+          code: 'rate_limit_exceeded',
+        },
+      }),
+    });
+    await send(thread, { content: '@BA hi' });
+    await app.settle();
+    const [, reply] = await messages(thread);
+    expect(reply).toMatchObject({ status: 'failed', systemCode: 'AI_RATE_LIMITED' });
+    const [row] = await app.db.query<{ status: string }>(
+      `select status from public.ai_connection where id = $1`,
+      [conn],
+    );
+    expect(row!.status).toBe('active');
+    const alerts = await app.db.query(`select 1 from public.notification where link = '/settings/ai'`);
+    expect(alerts).toHaveLength(0); // no "out of credit" alert
+  });
+
+  it('DEF-020 a request too large for the model limit (413) is not retried unchanged and says so', async () => {
+    await addConnection('primary', 'groq', ['openai/gpt-oss-120b']);
+    const thread = await newThread();
+    app.models.use({
+      status: 413,
+      responseBody: JSON.stringify({
+        error: {
+          message:
+            'Request too large for model `openai/gpt-oss-120b` in organization `org_x` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Requested 11234, please reduce your message size and try again.',
+          type: 'tokens',
+          code: 'rate_limit_exceeded',
+        },
+      }),
+    });
+    await send(thread, { content: '@BA hi' });
+    await app.settle();
+    const [, reply] = await messages(thread);
+    expect(reply).toMatchObject({ status: 'failed', systemCode: 'AI_REQUEST_TOO_LARGE' });
+    expect(app.models.calls).toHaveLength(1);
+  });
+
+  it('DEF-021 a connection wrongly marked out of credit recovers on the next successful call', async () => {
+    const conn = await addConnection();
+    await app.db.query(`update public.ai_connection set status = 'out_of_credit' where id = $1`, [conn]);
+    const thread = await newThread();
+    await send(thread, { content: '@BA hi' });
+    await app.settle();
+    const [, reply] = await messages(thread);
+    expect(reply).toMatchObject({ status: 'complete' });
+    const [row] = await app.db.query<{ status: string }>(
+      `select status from public.ai_connection where id = $1`,
+      [conn],
+    );
+    expect(row!.status).toBe('active');
+  });
+
+  it('DEF-021 a parked out-of-credit connection that still has no credit gets one call only and stays parked', async () => {
+    const conn = await addConnection();
+    await app.db.query(`update public.ai_connection set status = 'out_of_credit' where id = $1`, [conn]);
+    const thread = await newThread();
+    app.models.use({ status: 402 });
+    await send(thread, { content: '@BA hi' });
+    await app.settle();
+    const [, reply] = await messages(thread);
+    expect(reply).toMatchObject({ status: 'failed', systemCode: 'AI_OUT_OF_CREDIT' });
+    expect(app.models.calls).toHaveLength(1);
+    const [row] = await app.db.query<{ status: string }>(
+      `select status from public.ai_connection where id = $1`,
+      [conn],
+    );
+    expect(row!.status).toBe('out_of_credit');
+  });
+
+  it('DEF-019 with no agent model, a Groq connection uses a tool-capable chat model, not the first listed', async () => {
+    await addConnection('primary', 'groq', [
+      'allam-2-7b',
+      'canopylabs/orpheus-arabic-saudi',
+      'canopylabs/orpheus-v1-english',
+      'meta-llama/llama-prompt-guard-2-22m',
+      'meta-llama/llama-prompt-guard-2-86m',
+      'openai/gpt-oss-120b',
+      'openai/gpt-oss-20b',
+      'openai/gpt-oss-safeguard-20b',
+      'qwen/qwen3.8-27b',
+      'whisper-large-v3',
+      'whisper-large-v3-turbo',
+    ]);
+    const thread = await newThread();
+    await send(thread, { content: '@BA hi' });
+    await app.settle();
+    expect(app.models.calls.map((c) => c.target.modelId)).toEqual(['openai/gpt-oss-120b']);
+    expect(app.models.calls[0]!.target.provider).toBe('groq');
   });
 
   it('US-004 RULE-052 retries never go past 60 seconds (a long Retry-After ends them early)', async () => {

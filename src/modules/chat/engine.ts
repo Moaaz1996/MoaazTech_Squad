@@ -4,7 +4,7 @@ import type { Db } from '@/lib/db/types';
 import { logger } from '@/lib/logger';
 import { answerLanguage, type Language } from '@/lib/text-direction';
 import { withDisclaimer, type AgentService } from '@/modules/agents';
-import { estimateTokens, type GatewayResult, type ModelGateway } from '@/modules/ai';
+import { estimateTokens, type ContextBudget, type GatewayResult, type ModelGateway } from '@/modules/ai';
 
 import type { LivePublisher } from './live';
 import { withoutMentionsText } from './routing';
@@ -44,6 +44,8 @@ export const DISCUSSION_EXCERPT_CHARS = 1_500;
 export const SUMMARY_MAX_CHARS = 2_400;
 /** Output cap per reply, set explicitly so every provider and model behaves the same. */
 export const REPLY_MAX_OUTPUT_TOKENS = 4_096;
+/** DEF-022: room kept for tool definitions and tool-call messages when web_search is offered. */
+export const TOOL_OVERHEAD_TOKENS = 300;
 
 /** A source shown under an answer (API Citation; RULE-014, FR-021). */
 export interface CitationInput {
@@ -67,6 +69,8 @@ export interface ReplyAugmenter {
     threadId: string;
     question: string;
     preferred: { connectionId: string; modelId: string } | null;
+    budget?: ContextBudget;
+    knowledgeRoomTokens?: number;
   }): Promise<{
     block: string;
     tools?: ToolSet;
@@ -387,12 +391,16 @@ export class TurnEngine {
     return messages;
   }
 
-  /** Drops the oldest history until system + history + prompt fit the input cap (NFR-012). */
-  private fit(system: string, history: ModelMessage[], prompt: string): ModelMessage[] {
+  /**
+   * Drops the oldest history until system + history + prompt fit the input cap (NFR-012), or the model's
+   * smaller context budget minus the room reserved for web results (DEF-022).
+   */
+  private fit(system: string, history: ModelMessage[], prompt: string, cap?: number): ModelMessage[] {
+    const limit = Math.min(this.options.inputTokenCap, cap ?? this.options.inputTokenCap);
     const size = (m: ModelMessage) => estimateTokens(typeof m.content === 'string' ? m.content : '');
     const kept = [...history];
     let total = estimateTokens(system) + estimateTokens(prompt) + kept.reduce((n, m) => n + size(m), 0);
-    for (let first = kept[0]; first && total > this.options.inputTokenCap; first = kept[0]) {
+    for (let first = kept[0]; first && total > limit; first = kept[0]) {
       total -= size(first);
       kept.shift();
     }
@@ -468,8 +476,13 @@ export class TurnEngine {
         : null;
     let result: GatewayResult;
     let context: Awaited<ReturnType<ReplyAugmenter['prepare']>> | null = null;
+    let inputCap: number | undefined;
+    let outputCap = REPLY_MAX_OUTPUT_TOKENS;
     try {
       const system = await agents.systemPrompt(accountId, agent.id, step.language);
+      // DEF-022: one input budget for the whole request (system, history, question, knowledge, web results).
+      const budget = await gateway.contextBudget(accountId, preferred);
+      const webReserve = budget.webTokens + TOOL_OVERHEAD_TOKENS;
       context = this.deps.augmenter
         ? await this.deps.augmenter.prepare({
             accountId,
@@ -477,16 +490,21 @@ export class TurnEngine {
             threadId: turn.thread_id,
             question: withoutMentionsText(step.question ?? step.prompt),
             preferred,
+            budget,
+            knowledgeRoomTokens:
+              budget.inputTokens - estimateTokens(system) - estimateTokens(step.prompt) - webReserve,
           })
         : null;
+      inputCap = budget.inputTokens - (context?.tools ? webReserve : 0);
+      outputCap = Math.min(REPLY_MAX_OUTPUT_TOKENS, budget.maxOutputTokens);
       result = await gateway.stream({
         accountId,
         agentId: agent.id,
         jobKind: 'chat_reply',
         preferred,
         system,
-        messages: this.fit(system, step.history, step.prompt + (context?.block ?? '')),
-        maxOutputTokens: REPLY_MAX_OUTPUT_TOKENS,
+        messages: this.fit(system, step.history, step.prompt + (context?.block ?? ''), inputCap),
+        maxOutputTokens: outputCap,
         tools: context?.tools,
         maxSteps: context?.maxSteps,
         signal: controller.signal,

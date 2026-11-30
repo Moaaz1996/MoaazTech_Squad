@@ -7,6 +7,7 @@ import type { AiProvider } from '@/modules/privacy';
 
 import { baseUrlFor } from './language-models';
 import { audioMinutePrice, insertUsage } from './metering';
+import { classifyProviderError } from './provider-errors';
 import * as repo from './repo';
 
 /**
@@ -260,17 +261,17 @@ export class SpeechGateway {
         duration: typeof body.duration === 'number' && Number.isFinite(body.duration) ? body.duration : null,
       };
     }
-    const text = (await res.text().catch(() => '')).toLowerCase();
-    if (res.status === 401 || res.status === 403) return { kind: 'key_invalid' };
-    if (res.status === 402 || (res.status === 429 && /insufficient_quota|credit|billing/.test(text))) {
-      return { kind: 'no_credit' };
-    }
-    if (res.status === 429 || res.status === 408 || res.status >= 500) {
-      const retryAfter = Number(res.headers.get('retry-after'));
-      return {
-        kind: 'retry',
-        retryAfterMs: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : undefined,
-      };
+    // DEF-021: shared classification; a Groq rate limit whose message links the billing page is not "no credit".
+    const body = await res.text().catch(() => '');
+    const headers: Record<string, string> = {};
+    res.headers.forEach((value, name) => {
+      headers[name] = value;
+    });
+    const classified = classifyProviderError({ status: res.status, body, headers });
+    if (classified.failure === 'key_invalid') return { kind: 'key_invalid' };
+    if (classified.failure === 'no_credit') return { kind: 'no_credit' };
+    if (classified.failure === 'rate_limited' || classified.failure === 'retryable') {
+      return { kind: 'retry', retryAfterMs: classified.retryAfterMs };
     }
     return { kind: 'rejected' };
   }

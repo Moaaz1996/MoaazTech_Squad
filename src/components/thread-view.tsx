@@ -481,7 +481,9 @@ export function ThreadViewScreen({
                       {t('retry')}
                     </button>
                   ) : null}
-                  {m.systemCode === 'AI_KEY_INVALID' || m.systemCode === 'AI_OUT_OF_CREDIT' ? (
+                  {m.systemCode === 'AI_KEY_INVALID' ||
+                  m.systemCode === 'AI_OUT_OF_CREDIT' ||
+                  m.systemCode === 'AI_REQUEST_TOO_LARGE' ? (
                     <Link href="/settings/ai" className="text-brand-700 underline">
                       {t('aiSettingsLink')}
                     </Link>

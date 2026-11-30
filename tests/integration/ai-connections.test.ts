@@ -13,6 +13,7 @@ import { GET as listConnections, POST as createConnection } from '@/app/api/v1/a
 import { POST as acknowledge } from '@/app/api/v1/privacy/data-transfer-acknowledgements/route';
 import { setContainerForTests } from '@/app/_server/container';
 
+import { fakeKey } from '../support/fake-keys';
 import { contractErrors, contractErrorsForArray } from '../support/openapi';
 import { apiRequest, call, createTestApp, reauth, signInOwner, type TestApp } from './support/app';
 
@@ -365,6 +366,22 @@ describe('manage connections (API-018, API-019, API-020)', () => {
         await app.db.query<{ status: string }>(`select status from public.ai_connection where id = $1`, [id])
       )[0]?.status,
     ).toBe('active');
+  });
+
+  it('DEF-021 "Test now" sets a connection wrongly marked out of credit back to active', async () => {
+    const id = await connect('anthropic', 'primary', fakeKey('a', '0005'));
+    await app.db.query(`update public.ai_connection set status = 'out_of_credit' where id = $1`, [id]);
+    const ok = await (
+      await call(testConnection, apiRequest('POST', `/ai/connections/${id}/test`, { cookie }), {
+        connectionId: id,
+      })
+    ).json();
+    expect(ok).toEqual({ ok: true, errorCode: null, providerMessage: null });
+    const [row] = await app.db.query<{ status: string }>(
+      `select status from public.ai_connection where id = $1`,
+      [id],
+    );
+    expect(row!.status).toBe('active');
   });
 });
 

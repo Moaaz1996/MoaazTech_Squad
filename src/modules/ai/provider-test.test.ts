@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { createFakeFetch, type UpstreamCall } from '../../../tests/support/fake-upstream';
-import { endpointFor, providerMessage, testApiKey } from './provider-test';
+import { classifyFailure, endpointFor, providerMessage, testApiKey } from './provider-test';
 import { authUrl, challengeFor, createVerifier, exchangeCode } from './openrouter';
 
 function respond(status: number, body: unknown): typeof fetch {
@@ -112,5 +112,19 @@ describe('OpenRouter PKCE (US-003)', () => {
       upstreamOrigin: 'http://127.0.0.1:9',
     });
     expect(calls[0]?.url).toBe('http://127.0.0.1:9/openrouter/api/v1/auth/keys');
+  });
+
+  it('DEF-021 a Groq rate limit that links the billing page is AI_RATE_LIMITED, never AI_OUT_OF_CREDIT', () => {
+    const body = {
+      error: {
+        message:
+          'Rate limit reached for model `x` on requests per day (RPD): Limit 1000, Used 1000, Requested 1. Please try again in 1m26.4s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing',
+        type: 'requests',
+        code: 'rate_limit_exceeded',
+      },
+    };
+    expect(classifyFailure(429, body)).toBe('AI_RATE_LIMITED');
+    expect(classifyFailure(429, { error: { code: 'insufficient_quota' } })).toBe('AI_OUT_OF_CREDIT');
+    expect(classifyFailure(503, {})).toBe('AI_TIMEOUT');
   });
 });

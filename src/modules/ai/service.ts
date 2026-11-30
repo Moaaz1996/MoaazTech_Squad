@@ -7,6 +7,7 @@ import type { Clock } from '@/lib/time/clock';
 import type { AuthService, RequestMeta, SessionUser } from '@/modules/auth';
 import { PROVIDER_INFO, type AiProvider, type TransferNoticeService } from '@/modules/privacy';
 
+import { chatModels, toolSupport } from './model-catalog';
 import { fetchModels, type ModelInfo } from './models';
 import * as openrouter from './openrouter';
 import { testApiKey, type TestErrorCode } from './provider-test';
@@ -242,8 +243,16 @@ export class AiConnectionService {
     if (!current) throw new AppError('NOT_FOUND');
     const now = clock.now();
     const cached = await repo.readModelCache(db, user.accountId, connectionId);
+    // DEF-019: model pickers for chat connections offer chat models only, with known tool support.
+    const forPurpose = (items: ModelInfo[]): ModelInfo[] =>
+      current.purpose === 'chat'
+        ? chatModels(items).map((m) => ({
+            ...m,
+            supportsTools: toolSupport(current.provider as AiProvider, m),
+          }))
+        : items;
     if (cached && now.getTime() - cached.fetchedAt.getTime() < MODEL_CACHE_TTL_MS) {
-      return (cached.models as { items: ModelInfo[] }).items;
+      return forPurpose((cached.models as { items: ModelInfo[] }).items);
     }
     const apiKey = await revealSecret(db, keyring, user.accountId, current.secret_id);
     const result = await fetchModels(
@@ -261,7 +270,7 @@ export class AiConnectionService {
       models: { items: result.models },
       fetchedAt: now,
     });
-    return result.models;
+    return forPurpose(result.models);
   }
 
   // --- API-016 ------------------------------------------------------------------------------------------

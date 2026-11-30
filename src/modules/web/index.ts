@@ -14,6 +14,8 @@ export {
 } from './search';
 export {
   MAX_LOOKUPS_PER_REPLY,
+  WEB_EXTRACT_CHARS,
+  WEB_TOKEN_BUDGET,
   webSearchTool,
   type LookupLog,
   type WebSource,

@@ -7,25 +7,41 @@ import { logger } from '@/lib/logger';
 import type { Clock } from '@/lib/time/clock';
 import type { AiProvider } from '@/modules/privacy';
 
+import { contextBudget, type ContextBudget } from './context-budget';
 import { createLanguageModel, REPORTED_COST_KEY, type ModelFactory, type ModelHttp } from './language-models';
-import { fetchModels } from './models';
 import { insertUsage } from './metering';
+import { chatModels, pickDefaultModel, toolSupport } from './model-catalog';
+import { fetchModels, type ModelInfo } from './models';
+import { classifyProviderError, type ProviderFailure } from './provider-errors';
 import * as repo from './repo';
 
 /**
  * ModelGateway (ADR-010): the one place AI calls are made. It resolves the connection and model, streams the
  * reply, applies the RULE-052 call policy and meters every call into `ai_usage`.
  *
- * Call policy (RULE-052, EC-014..EC-017):
+ * Call policy (RULE-052, EC-014..EC-017; error classes in provider-errors.ts):
  *  - invalid or revoked key (401/403) → the connection is marked `invalid`, no retry; later calls skip it;
- *  - out of credit (402, quota 429) → marked `out_of_credit`, no retry;
- *  - rate limit (429), timeout, network or server error → up to 3 retries with jittered back-off, all within
- *    60 seconds of the first attempt; then "busy";
+ *  - out of credit (explicit billing errors only: 402, `insufficient_quota`, "credit balance is too low") →
+ *    marked `out_of_credit`, no retry;
+ *  - rate limit (429 RPM/RPD/TPM/TPD) → `AI_RATE_LIMITED` with the provider's wait; retried within the
+ *    60-second window when the wait fits, never marks the connection (DEF-021);
+ *  - request too large for the model's limit (413, "Request too large", context length) →
+ *    `AI_REQUEST_TOO_LARGE`, not retried unchanged (DEF-020);
+ *  - timeout, network or server error → up to 3 retries with jittered back-off, all within 60 seconds of the
+ *    first attempt; then "busy";
  *  - after the first connection fails, the backup chat connection (if any) is tried once (with its retries);
+ *  - a connection marked `out_of_credit` is skipped while another connection can answer; when none can, it
+ *    gets one attempt, and a success sets it back to `active` (DEF-021 recovery);
  *  - a stream that stops after some text keeps the text and ends `incomplete` (no retry, the owner can retry).
  */
 export type GatewayCode =
-  'AI_KEY_INVALID' | 'AI_OUT_OF_CREDIT' | 'AI_BUSY' | 'AI_REPLY_INCOMPLETE' | 'NO_AI_CONNECTION';
+  | 'AI_KEY_INVALID'
+  | 'AI_OUT_OF_CREDIT'
+  | 'AI_RATE_LIMITED'
+  | 'AI_REQUEST_TOO_LARGE'
+  | 'AI_BUSY'
+  | 'AI_REPLY_INCOMPLETE'
+  | 'NO_AI_CONNECTION';
 
 export type GatewayStatus = 'complete' | 'incomplete' | 'stopped' | 'failed';
 
@@ -58,8 +74,10 @@ export interface GatewayRequest {
 export interface ResolvedModel {
   provider: AiProvider;
   modelId: string;
-  /** From the provider's model list when it says so; null when unknown. */
+  /** From the provider's model list or documented model families (model-catalog); null when unknown. */
   supportsTools: boolean | null;
+  /** Context window from the provider's model list; null when unknown. */
+  contextWindow: number | null;
 }
 
 export interface GatewayResult {
@@ -73,6 +91,8 @@ export interface GatewayResult {
   attempts: number;
   tokensIn: number;
   tokensOut: number;
+  /** AI_RATE_LIMITED: how long the provider asked to wait, in seconds; otherwise null. */
+  retryAfterSeconds: number | null;
 }
 
 export interface GatewayLimits {
@@ -110,7 +130,7 @@ export interface GatewayDeps {
   ) => Promise<void>;
 }
 
-type Failure = 'key_invalid' | 'no_credit' | 'retryable' | 'rejected';
+type Failure = ProviderFailure;
 
 interface AttemptOutcome {
   kind: 'complete' | 'partial' | 'stopped' | 'failed';
@@ -146,40 +166,48 @@ export function estimateTokens(text: string): number {
   return Math.ceil(text.length / 3.5);
 }
 
-function quotaBody(body: string | undefined): boolean {
-  const raw = (body ?? '').toLowerCase();
-  return raw.includes('insufficient_quota') || raw.includes('credit') || raw.includes('billing');
-}
-
-/** Maps a provider error to the RULE-052 failure class. */
+/** Maps a provider error to the RULE-052 failure class (DEF-020, DEF-021: provider-errors.ts). */
 export function classifyError(error: unknown): { failure: Failure; retryAfterMs?: number } {
   if (APICallError.isInstance(error)) {
-    const status = error.statusCode;
-    const retryAfter = Number(error.responseHeaders?.['retry-after']);
-    const retryAfterMs = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : undefined;
-    if (status === 401 || status === 403) return { failure: 'key_invalid' };
-    if (status === 402) return { failure: 'no_credit' };
-    if (status === 429)
-      return quotaBody(error.responseBody)
-        ? { failure: 'no_credit' }
-        : { failure: 'retryable', retryAfterMs };
-    if (status === undefined || status === 408 || status >= 500)
-      return { failure: 'retryable', retryAfterMs };
-    return { failure: 'rejected' };
+    return classifyProviderError({
+      status: error.statusCode,
+      body: error.responseBody,
+      headers: error.responseHeaders,
+    });
   }
-  // Network errors, timeouts, broken streams.
+  if (error instanceof Error) {
+    // Network errors, timeouts, broken streams; a provider error object may arrive inside the stream.
+    return classifyProviderError({ status: undefined, body: { message: error.message } });
+  }
+  if (typeof error === 'object' && error !== null) {
+    // OpenAI-compatible streams pass the provider's `error` object through unchanged.
+    return classifyProviderError({ status: undefined, body: error });
+  }
   return { failure: 'retryable' };
 }
 
-function codeFor(failure: Failure): GatewayCode {
+export function codeFor(failure: Failure): GatewayCode {
   switch (failure) {
     case 'key_invalid':
       return 'AI_KEY_INVALID';
     case 'no_credit':
       return 'AI_OUT_OF_CREDIT';
+    case 'rate_limited':
+      return 'AI_RATE_LIMITED';
+    case 'too_large':
+      return 'AI_REQUEST_TOO_LARGE';
     default:
       return 'AI_BUSY';
   }
+}
+
+/** Failures worth another attempt on the same connection (within the RULE-052 window). */
+function retryable(failure: Failure | undefined): boolean {
+  return failure === 'retryable' || failure === 'rate_limited';
+}
+
+interface CachedModels {
+  items?: ModelInfo[];
 }
 
 export class ModelGateway {
@@ -229,9 +257,14 @@ export class ModelGateway {
    * exists. Reads the cached model list (fetching it once if needed).
    */
   async resolveModel(accountId: string, preferred: PreferredModel | null): Promise<ResolvedModel | null> {
-    for (const candidate of await this.candidates(accountId, preferred)) {
+    const all = await this.candidates(accountId, preferred);
+    // A connection parked as out of credit is used only when no active one can answer (stream() order).
+    const ordered = [
+      ...all.filter((c) => c.connection.status === 'active'),
+      ...all.filter((c) => c.connection.status === 'out_of_credit'),
+    ];
+    for (const candidate of ordered) {
       const { connection } = candidate;
-      if (connection.status !== 'active') continue;
       let modelId = candidate.modelId;
       if (!modelId) {
         const apiKey = await revealSecret(this.deps.db, this.deps.keyring, accountId, connection.secret_id);
@@ -239,17 +272,27 @@ export class ModelGateway {
         if (typeof model !== 'string') continue;
         modelId = model;
       }
-      const cached = await repo.readModelCache(this.deps.db, accountId, connection.id);
-      const items = (
-        cached?.models as { items?: { id: string; supportsTools?: boolean | null }[] } | undefined
-      )?.items;
+      const info = await this.cachedModel(connection, modelId);
+      const provider = connection.provider as AiProvider;
       return {
-        provider: connection.provider as AiProvider,
+        provider,
         modelId,
-        supportsTools: items?.find((m) => m.id === modelId)?.supportsTools ?? null,
+        supportsTools: toolSupport(provider, { id: modelId, supportsTools: info?.supportsTools ?? null }),
+        contextWindow: info?.contextWindow ?? null,
       };
     }
     return null;
+  }
+
+  /** DEF-022: the context budget for the model a request would use first (NFR-012 default when unknown). */
+  async contextBudget(accountId: string, preferred: PreferredModel | null): Promise<ContextBudget> {
+    const model = await this.resolveModel(accountId, preferred).catch(() => null);
+    return contextBudget(model);
+  }
+
+  private async cachedModel(conn: repo.ConnectionRow, modelId: string): Promise<ModelInfo | undefined> {
+    const cached = await repo.readModelCache(this.deps.db, conn.account_id, conn.id);
+    return (cached?.models as CachedModels | undefined)?.items?.find((m) => m.id === modelId);
   }
 
   private async candidates(accountId: string, preferred: PreferredModel | null): Promise<Candidate[]> {
@@ -269,14 +312,21 @@ export class ModelGateway {
     return other ? [first, { connection: other, modelId: null }] : [first];
   }
 
-  /** The connection's default model: the first model its provider lists (cached list, API-021). */
+  /**
+   * The connection's default model (DEF-019, replaces DEV-30's "first model listed"): a chat model that
+   * supports tool calling, chosen by model-catalog.ts from the cached list (API-021).
+   */
   private async defaultModel(
     conn: repo.ConnectionRow,
     apiKey: string,
   ): Promise<string | { failure: Failure }> {
+    const provider = conn.provider as AiProvider;
     const cached = await repo.readModelCache(this.deps.db, conn.account_id, conn.id);
-    const items = (cached?.models as { items?: { id: string }[] } | undefined)?.items;
-    if (items && items[0]) return items[0].id;
+    const items = (cached?.models as CachedModels | undefined)?.items;
+    if (items && chatModels(items).length > 0) {
+      const picked = pickDefaultModel(provider, items);
+      if (picked) return picked.id;
+    }
     const result = await fetchModels(
       { provider: conn.provider as AiProvider, apiKey, baseUrl: conn.base_url },
       this.http(),
@@ -296,7 +346,7 @@ export class ModelGateway {
       models: { items: result.models },
       fetchedAt: this.deps.clock.now(),
     });
-    const id = result.models[0]?.id;
+    const id = pickDefaultModel(provider, result.models)?.id;
     return id ?? { failure: 'rejected' };
   }
 
@@ -312,17 +362,23 @@ export class ModelGateway {
       attempts: 0,
       tokensIn: 0,
       tokensOut: 0,
+      retryAfterSeconds: null,
     };
     const candidates = await this.candidates(request.accountId, request.preferred);
-    let firstCode: GatewayCode | null = null;
+    // Codes per candidate, in candidate order: the first connection's problem is the one reported (TC-016).
+    const codes = new Map<Candidate, { code: GatewayCode; retryAfterMs?: number }>();
+    // EC-014: a connection marked invalid stops until the owner fixes it. DEF-021: a connection marked out of
+    // credit is parked: tried last, once, so a wrong mark (or new credit) recovers on the next success.
+    const active = candidates.filter((c) => c.connection.status === 'active');
+    const parked = candidates.filter((c) => c.connection.status === 'out_of_credit');
+    for (const c of candidates) {
+      if (c.connection.status === 'invalid') codes.set(c, { code: 'AI_KEY_INVALID' });
+      if (c.connection.status === 'out_of_credit') codes.set(c, { code: 'AI_OUT_OF_CREDIT' });
+    }
 
-    for (const [index, candidate] of candidates.entries()) {
+    for (const candidate of [...active, ...parked]) {
       const { connection } = candidate;
-      if (connection.status !== 'active') {
-        // EC-014 / EC-015: calls on a connection marked invalid or out of credit stop until the owner fixes it.
-        firstCode ??= connection.status === 'invalid' ? 'AI_KEY_INVALID' : 'AI_OUT_OF_CREDIT';
-        continue;
-      }
+      const probe = connection.status === 'out_of_credit';
       const apiKey = await revealSecret(
         this.deps.db,
         this.deps.keyring,
@@ -331,26 +387,46 @@ export class ModelGateway {
       );
       const model = candidate.modelId ?? (await this.defaultModel(connection, apiKey));
       if (typeof model !== 'string') {
-        await this.markConnection(connection, model.failure);
-        firstCode ??= codeFor(model.failure);
+        if (!probe) await this.markConnection(connection, model.failure);
+        if (!probe || model.failure !== 'retryable') codes.set(candidate, { code: codeFor(model.failure) });
         continue;
       }
       result.connectionId = connection.id;
       result.modelId = model;
-      result.usedBackup = index > 0;
+      result.usedBackup = candidate !== candidates[0];
 
-      const outcome = await this.withRetries(request, connection, model, apiKey, result);
+      const outcome = await this.withRetries(
+        request,
+        connection,
+        model,
+        apiKey,
+        result,
+        probe ? 0 : undefined,
+      );
+      if (probe && (outcome.kind === 'complete' || outcome.kind === 'partial'))
+        await this.recover(connection);
       if (outcome.kind === 'complete')
         return { ...result, status: 'complete', text: outcome.text, code: null };
       if (outcome.kind === 'stopped') return { ...result, status: 'stopped', text: outcome.text, code: null };
       if (outcome.kind === 'partial') {
         return { ...result, status: 'incomplete', text: outcome.text, code: 'AI_REPLY_INCOMPLETE' };
       }
-      await this.markConnection(connection, outcome.failure ?? 'retryable');
-      firstCode ??= codeFor(outcome.failure ?? 'retryable');
+      const failure = outcome.failure ?? 'retryable';
+      if (!probe) await this.markConnection(connection, failure);
+      codes.set(candidate, { code: codeFor(failure), retryAfterMs: outcome.retryAfterMs });
       if (request.signal?.aborted) return { ...result, status: 'stopped', text: '', code: null };
     }
-    return { ...result, status: 'failed', text: '', code: firstCode ?? 'NO_AI_CONNECTION' };
+    const first = candidates.map((c) => codes.get(c)).find((c) => c !== undefined);
+    const code = first?.code ?? 'NO_AI_CONNECTION';
+    const retryAfterSeconds =
+      code === 'AI_RATE_LIMITED' && first?.retryAfterMs ? Math.ceil(first.retryAfterMs / 1000) : null;
+    return { ...result, status: 'failed', text: '', code, retryAfterSeconds };
+  }
+
+  /** DEF-021: a parked (out of credit) connection that answered is active again. */
+  private async recover(connection: repo.ConnectionRow): Promise<void> {
+    await repo.setStatus(this.deps.db, connection.account_id, connection.id, 'active', null);
+    logger.info({ event: 'ai.connection_recovered', connectionId: connection.id });
   }
 
   private async markConnection(connection: repo.ConnectionRow, failure: Failure): Promise<void> {
@@ -375,10 +451,11 @@ export class ModelGateway {
     modelId: string,
     apiKey: string,
     result: GatewayResult,
+    maxRetries = this.limits.maxRetries,
   ): Promise<AttemptOutcome> {
     const started = this.deps.clock.now().getTime();
     let outcome: AttemptOutcome = { kind: 'failed', text: '', failure: 'retryable' };
-    for (let retry = 0; retry <= this.limits.maxRetries; retry++) {
+    for (let retry = 0; retry <= maxRetries; retry++) {
       if (retry > 0) {
         const backoff = this.limits.baseDelayMs * 2 ** (retry - 1) * (0.5 + this.random() * 0.5);
         const delay = Math.max(backoff, outcome.retryAfterMs ?? 0);
@@ -392,7 +469,8 @@ export class ModelGateway {
       await this.meter(request, connection, modelId, outcome);
       result.tokensIn += outcome.tokensIn ?? 0;
       result.tokensOut += outcome.tokensOut ?? 0;
-      if (outcome.kind !== 'failed' || outcome.failure !== 'retryable') return outcome;
+      // DEF-020: a request too large for the model's limit is never resent unchanged.
+      if (outcome.kind !== 'failed' || !retryable(outcome.failure)) return outcome;
     }
     return outcome;
   }
@@ -424,6 +502,12 @@ export class ModelGateway {
     let error: unknown = null;
     let usage: { inputTokens?: number; outputTokens?: number } | null = null;
     let reported: number | null = null;
+    // DEF-022: the reply length asked for stays within the model's budget (free-tier per-minute limits count it).
+    const info = await this.cachedModel(connection, modelId);
+    const cap = contextBudget({
+      provider: connection.provider as AiProvider,
+      contextWindow: info?.contextWindow ?? null,
+    }).maxOutputTokens;
     try {
       const model = this.modelFactory(
         { provider: connection.provider as AiProvider, apiKey, baseUrl: connection.base_url, modelId },
@@ -434,7 +518,7 @@ export class ModelGateway {
         model,
         system: request.system,
         messages: request.messages,
-        maxOutputTokens: request.maxOutputTokens,
+        maxOutputTokens: Math.min(request.maxOutputTokens ?? cap, cap),
         ...(request.tools ? { tools: request.tools, stopWhen: stepCountIs(request.maxSteps ?? 1) } : {}),
         maxRetries: 0, // the RULE-052 policy above owns retries
         abortSignal: controller.signal,
