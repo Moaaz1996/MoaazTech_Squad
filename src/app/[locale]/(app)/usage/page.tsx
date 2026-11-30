@@ -5,6 +5,7 @@ import { currentUser } from '@/app/_server/session';
 import { BudgetForm, PriceTableForm } from '@/components/usage-forms';
 import { intlLocaleOf, isLocale, type Locale } from '@/lib/i18n/config';
 import { usageQuerySchema } from '@/modules/usage';
+import { nonCredentialFormProps, nonCredentialInputProps } from '@/components/form-fields';
 
 /** US-006 cost meter, budget and prices; US-049 dashboard (FR-052, FR-056): counts and estimates only. */
 export default async function UsagePage({
@@ -49,10 +50,11 @@ export default async function UsagePage({
   return (
     <>
       <h1 className="text-2xl font-bold">{t('title')}</h1>
-      <form method="get" className="mt-4 flex flex-wrap items-end gap-3">
+      <form {...nonCredentialFormProps} method="get" className="mt-4 flex flex-wrap items-end gap-3">
         <label className="text-sm font-medium">
           {t('month')}
           <input
+            {...nonCredentialInputProps}
             type="month"
             name="month"
             defaultValue={d.month}

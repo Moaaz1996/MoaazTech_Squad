@@ -8,6 +8,7 @@ import { Link } from '@/lib/i18n/navigation';
 
 import { api } from './api-client';
 import type { CitationView } from './chat-types';
+import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
 
 /** "Sources used" under an answer (FR-021, RULE-014): KB items, documents and web pages with access dates. */
 export function SourcesList({ citations }: { citations: CitationView[] }) {
@@ -146,6 +147,7 @@ export function RatingControls({
       >
         {open ? (
           <form
+            {...nonCredentialFormProps}
             className="p-5 text-sm"
             onSubmit={(e) => {
               e.preventDefault();
@@ -166,6 +168,7 @@ export function RatingControls({
               {t('correctionLabel')}
             </label>
             <textarea
+              {...nonCredentialInputProps}
               id={`${ids}-text`}
               name="correction"
               rows={4}
@@ -177,19 +180,29 @@ export function RatingControls({
             <fieldset className="mt-3">
               <legend className="font-medium">{t('correctionTarget')}</legend>
               <label className="mt-1 flex items-center gap-2">
-                <input type="radio" name="target" value="kb_item" defaultChecked /> {t('targetKb')}
+                <input
+                  {...nonCredentialInputProps}
+                  type="radio"
+                  name="target"
+                  value="kb_item"
+                  defaultChecked
+                />{' '}
+                {t('targetKb')}
               </label>
               <label className="mt-1 flex items-center gap-2">
-                <input type="radio" name="target" value="instruction_change" /> {t('targetInstruction')}
+                <input {...nonCredentialInputProps} type="radio" name="target" value="instruction_change" />{' '}
+                {t('targetInstruction')}
               </label>
             </fieldset>
             <fieldset className="mt-3">
               <legend className="font-medium">{t('correctionScope')}</legend>
               <label className="mt-1 flex items-center gap-2">
-                <input type="radio" name="scope" value="agent" defaultChecked /> {t('scopeAgent')}
+                <input {...nonCredentialInputProps} type="radio" name="scope" value="agent" defaultChecked />{' '}
+                {t('scopeAgent')}
               </label>
               <label className="mt-1 flex items-center gap-2">
-                <input type="radio" name="scope" value="shared" /> {t('scopeShared')}
+                <input {...nonCredentialInputProps} type="radio" name="scope" value="shared" />{' '}
+                {t('scopeShared')}
               </label>
             </fieldset>
             <div className="mt-5 flex flex-wrap justify-end gap-2">

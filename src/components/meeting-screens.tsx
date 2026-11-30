@@ -10,6 +10,7 @@ import { api } from './api-client';
 import { dateTimeFormat } from './coordinator-types';
 import { meetingFailureKey } from './meeting-failure';
 import { recorderMimeType } from './voice-input';
+import { nonCredentialInputProps } from './form-fields';
 
 /** Shapes from openapi.yaml (Meeting, Mom). */
 export interface MomView {
@@ -77,6 +78,7 @@ function Consent({ checked, onChange }: { checked: boolean; onChange: (v: boolea
   return (
     <div className="mt-3 flex items-start gap-2 rounded-md bg-amber-50 p-3 text-sm">
       <input
+        {...nonCredentialInputProps}
         id={id}
         type="checkbox"
         checked={checked}
@@ -100,7 +102,13 @@ function LanguagePick({ value, onChange }: { value: string; onChange: (v: string
       <label htmlFor={id} className="block text-sm font-medium">
         {t('language')}
       </label>
-      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className={input}>
+      <select
+        {...nonCredentialInputProps}
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={input}
+      >
         {(['auto', 'ar', 'en', 'mixed'] as const).map((l) => (
           <option key={l} value={l}>
             {t(`language_${l}`)}
@@ -316,6 +324,7 @@ function Recorder() {
             {t('meetingTitle')}
           </label>
           <input
+            {...nonCredentialInputProps}
             id={`${ids}-title`}
             value={title}
             dir="auto"
@@ -473,6 +482,7 @@ function Uploader() {
             {t('file')}
           </label>
           <input
+            {...nonCredentialInputProps}
             id={`${ids}-file`}
             type="file"
             accept={AUDIO_ACCEPT}
@@ -650,6 +660,7 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
       </p>
       <label className="mt-3 flex items-center gap-2 text-sm">
         <input
+          {...nonCredentialInputProps}
           type="checkbox"
           checked={meeting.keepAudio}
           onChange={(e) => void keepAudio(e.target.checked)}
@@ -710,6 +721,7 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
                 {t('momTitle')}
               </label>
               <input
+                {...nonCredentialInputProps}
                 id={`${ids}-mt`}
                 value={mom.title}
                 maxLength={200}
@@ -723,6 +735,7 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
                   {t(`mom_${field}`)}
                 </label>
                 <textarea
+                  {...nonCredentialInputProps}
                   id={`${ids}-${field}`}
                   rows={Math.max(2, mom[field].length)}
                   value={lines(mom[field])}
@@ -738,6 +751,7 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
                 {mom.actionItems.map((item, i) => (
                   <li key={i} className="flex flex-wrap items-center gap-2 text-sm">
                     <input
+                      {...nonCredentialInputProps}
                       type="checkbox"
                       aria-label={t('selectItem', { n: i + 1 })}
                       checked={selected.includes(i)}

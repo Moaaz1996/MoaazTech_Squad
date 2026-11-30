@@ -7,6 +7,7 @@ import type { Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
 import type { ChatConnectionView } from './agent-types';
+import { nonCredentialInputProps } from './form-fields';
 
 interface ModelInfo {
   id: string;
@@ -73,6 +74,7 @@ export function ModelPicker({
           {t('connection')}
         </label>
         <select
+          {...nonCredentialInputProps}
           id={`${idPrefix}-connection`}
           className={field}
           value={connectionId}
@@ -97,6 +99,7 @@ export function ModelPicker({
             {t('chooseModel')}
           </label>
           <select
+            {...nonCredentialInputProps}
             id={`${idPrefix}-model`}
             className={field}
             dir="ltr"

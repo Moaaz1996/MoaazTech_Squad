@@ -17,6 +17,7 @@ import {
 } from './agent-types';
 import { FormMessage } from './form-message';
 import { ModelPicker, type ModelValue } from './model-picker';
+import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
 
 const field = 'mt-1 block w-full max-w-md rounded-md border border-slate-300 px-3 py-2';
 
@@ -79,7 +80,7 @@ export function AgentForm({
   }
 
   return (
-    <form onSubmit={onSubmit} aria-labelledby="agent-form-title">
+    <form {...nonCredentialFormProps} onSubmit={onSubmit} aria-labelledby="agent-form-title">
       <h2 id="agent-form-title" className="sr-only">
         {creating ? t('new') : t('saveDetails')}
       </h2>
@@ -89,6 +90,7 @@ export function AgentForm({
             {t('nameEn')}
           </label>
           <input
+            {...nonCredentialInputProps}
             id="nameEn"
             name="nameEn"
             className={field}
@@ -104,6 +106,7 @@ export function AgentForm({
             {t('nameAr')}
           </label>
           <input
+            {...nonCredentialInputProps}
             id="nameAr"
             name="nameAr"
             className={field}
@@ -119,6 +122,7 @@ export function AgentForm({
             {t('roleEn')}
           </label>
           <textarea
+            {...nonCredentialInputProps}
             id="roleEn"
             name="roleEn"
             className={field}
@@ -135,6 +139,7 @@ export function AgentForm({
             {t('roleAr')}
           </label>
           <textarea
+            {...nonCredentialInputProps}
             id="roleAr"
             name="roleAr"
             className={field}
@@ -152,6 +157,7 @@ export function AgentForm({
         {t('aliases')}
       </label>
       <input
+        {...nonCredentialInputProps}
         id="aliases"
         name="aliases"
         className={field}
@@ -170,6 +176,7 @@ export function AgentForm({
             {t('instructions')}
           </label>
           <textarea
+            {...nonCredentialInputProps}
             id="instructions"
             name="instructions"
             className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2"
@@ -208,7 +215,12 @@ export function AgentForm({
         <p className="mt-4 text-sm text-slate-700">{t('coordinator')}</p>
       ) : (
         <label className="mt-4 flex items-center gap-2 text-sm">
-          <input type="checkbox" name="enabled" defaultChecked={agent?.enabled ?? true} />
+          <input
+            {...nonCredentialInputProps}
+            type="checkbox"
+            name="enabled"
+            defaultChecked={agent?.enabled ?? true}
+          />
           {t('enabledField')}
         </label>
       )}

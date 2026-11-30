@@ -10,6 +10,7 @@ import { Link } from '@/lib/i18n/navigation';
 import { api } from './api-client';
 import { FormMessage } from './form-message';
 import { grantUsable, ReauthForm, type ReauthGrant } from './reauth-form';
+import { nonCredentialInputProps } from './form-fields';
 
 /** API ChannelLink. */
 export interface ChannelLinkView {
@@ -278,7 +279,12 @@ export function TelegramSettings({
               </Link>
             </p>
             <label className="mt-2 flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={termsRead} onChange={(e) => setTermsRead(e.target.checked)} />
+              <input
+                {...nonCredentialInputProps}
+                type="checkbox"
+                checked={termsRead}
+                onChange={(e) => setTermsRead(e.target.checked)}
+              />
               {t('termsRead')}
             </label>
             <button

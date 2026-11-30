@@ -10,6 +10,7 @@ import { Link } from '@/lib/i18n/navigation';
 import { api } from './api-client';
 import { charCount, MAX_INSTRUCTION_CHARS } from './agent-types';
 import { FormMessage } from './form-message';
+import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
 
 /** US-047: edit instructions and style; every save is a new version (API-032, RULE-047). */
 export function InstructionsEditor({
@@ -45,7 +46,7 @@ export function InstructionsEditor({
   }
 
   return (
-    <form onSubmit={onSubmit} aria-labelledby="instructions-title">
+    <form {...nonCredentialFormProps} onSubmit={onSubmit} aria-labelledby="instructions-title">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 id="instructions-title" className="text-xl font-semibold">
           {t('instructions')}
@@ -63,6 +64,7 @@ export function InstructionsEditor({
         {t('instructions')}
       </label>
       <textarea
+        {...nonCredentialInputProps}
         id="instruction-text"
         name="text"
         className="mt-2 block w-full rounded-md border border-slate-300 px-3 py-2"

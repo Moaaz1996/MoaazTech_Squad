@@ -8,9 +8,13 @@ import type { Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
 import { FormMessage } from './form-message';
+import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
 
 const TYPES = ['reminder', 'daily_report', 'scheduled_report', 'system_alert'] as const;
 const EXTERNAL = ['email', 'telegram'] as const;
+/** DEF-018: checkbox names never contain "email", so browsers never take them for an e-mail address field. */
+const fieldName = (type: string, channel: (typeof EXTERNAL)[number]) =>
+  `${type}:${channel === 'email' ? 'inbox' : channel}`;
 
 export interface PreferenceItem {
   type: (typeof TYPES)[number];
@@ -44,7 +48,7 @@ export function NotificationPreferencesForm({
     const form = new FormData(e.currentTarget);
     const items: PreferenceItem[] = TYPES.flatMap((type) => [
       { type, channel: 'in_app' as const, enabled: true },
-      ...EXTERNAL.map((channel) => ({ type, channel, enabled: form.get(`${type}:${channel}`) === 'on' })),
+      ...EXTERNAL.map((channel) => ({ type, channel, enabled: form.get(fieldName(type, channel)) === 'on' })),
     ]);
     setBusy(true);
     const res = await api(locale, '/settings/notification-preferences', { method: 'PUT', body: { items } });
@@ -55,7 +59,7 @@ export function NotificationPreferencesForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="mt-10" aria-labelledby="prefs-title">
+    <form {...nonCredentialFormProps} onSubmit={onSubmit} className="mt-10" aria-labelledby="prefs-title">
       <h2 id="prefs-title" className="text-xl font-bold">
         {t('prefsTitle')}
       </h2>
@@ -91,8 +95,9 @@ export function NotificationPreferencesForm({
                   return (
                     <td key={channel} className="px-2 py-2">
                       <input
+                        {...nonCredentialInputProps}
                         type="checkbox"
-                        name={`${type}:${channel}`}
+                        name={fieldName(type, channel)}
                         defaultChecked={on.has(`${type}:${channel}`) && !disabled}
                         disabled={disabled}
                         aria-label={`${t(`type_${type}`)} · ${t(`channel_${channel}`)}`}

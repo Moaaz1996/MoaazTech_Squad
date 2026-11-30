@@ -8,6 +8,7 @@ import type { Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
 import { FormMessage } from './form-message';
+import { nonCredentialFormProps, nonCredentialInputProps, secretInputProps } from './form-fields';
 
 type Provider = 'anthropic' | 'openai' | 'google' | 'openrouter' | 'groq' | 'openai_compatible';
 type Purpose = 'chat' | 'speech' | 'embedding';
@@ -258,6 +259,7 @@ export function AiConnectionsManager({
       </section>
 
       <form
+        {...nonCredentialFormProps}
         ref={formRef}
         onSubmit={onAddKey}
         className="mt-8 max-w-lg rounded-md border border-slate-200 bg-white p-4"
@@ -267,6 +269,7 @@ export function AiConnectionsManager({
           <label className="text-sm font-medium">
             {t('purpose')}
             <select
+              {...nonCredentialInputProps}
               name="purpose"
               className={field}
               value={purpose}
@@ -285,7 +288,7 @@ export function AiConnectionsManager({
           </label>
           <label className="text-sm font-medium">
             {t('role')}
-            <select name="role" className={field} defaultValue="primary">
+            <select {...nonCredentialInputProps} name="role" className={field} defaultValue="primary">
               {(['primary', 'backup'] as const).map((r) => (
                 <option key={r} value={r}>
                   {t(`role_${r}`)}
@@ -297,6 +300,7 @@ export function AiConnectionsManager({
         <label className="mt-3 block text-sm font-medium">
           {t('provider')}
           <select
+            {...nonCredentialInputProps}
             name="provider"
             className={field}
             value={provider}
@@ -312,24 +316,24 @@ export function AiConnectionsManager({
         {provider === 'openai_compatible' ? (
           <label className="mt-3 block text-sm font-medium">
             {t('baseUrl')}
-            <input name="baseUrl" type="url" required className={field} dir="ltr" placeholder="https://" />
+            <input
+              {...nonCredentialInputProps}
+              name="baseUrl"
+              type="url"
+              required
+              className={field}
+              dir="ltr"
+              placeholder="https://"
+            />
           </label>
         ) : null}
         <label className="mt-3 block text-sm font-medium">
           {t('label')}
-          <input name="label" maxLength={60} className={field} />
+          <input {...nonCredentialInputProps} name="label" maxLength={60} className={field} />
         </label>
         <label className="mt-3 block text-sm font-medium">
           {t('apiKey')}
-          <input
-            name="apiKey"
-            type="password"
-            autoComplete="off"
-            required
-            minLength={8}
-            className={field}
-            dir="ltr"
-          />
+          <input {...secretInputProps} name="apiKey" required minLength={8} className={field} dir="ltr" />
         </label>
         <div className="mt-4 flex flex-wrap gap-3">
           <button type="submit" className={primaryButton} disabled={busy}>

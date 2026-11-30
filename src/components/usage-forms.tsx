@@ -8,6 +8,7 @@ import type { Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
 import { FormMessage } from './form-message';
+import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
 
 const field = 'mt-1 block w-full max-w-xs rounded-md border border-slate-300 px-3 py-2';
 const primaryButton =
@@ -69,6 +70,7 @@ export function BudgetForm({ initial }: { initial: BudgetView | null }) {
 
   return (
     <form
+      {...nonCredentialFormProps}
       onSubmit={onSubmit}
       className="mt-8 rounded-lg border border-slate-200 bg-white p-4"
       aria-labelledby={`${ids}-t`}
@@ -81,6 +83,7 @@ export function BudgetForm({ initial }: { initial: BudgetView | null }) {
         {t('budgetUnit')}
       </label>
       <select
+        {...nonCredentialInputProps}
         id={`${ids}-unit`}
         className={field}
         value={unit}
@@ -95,6 +98,7 @@ export function BudgetForm({ initial }: { initial: BudgetView | null }) {
         <label className="mt-3 block text-sm font-medium">
           {t('budgetAmountUsd')}
           <input
+            {...nonCredentialInputProps}
             name="amount"
             inputMode="decimal"
             dir="ltr"
@@ -108,6 +112,7 @@ export function BudgetForm({ initial }: { initial: BudgetView | null }) {
         <label className="mt-3 block text-sm font-medium">
           {t('budgetAmountTokens')}
           <input
+            {...nonCredentialInputProps}
             name="tokens"
             inputMode="numeric"
             dir="ltr"
@@ -120,6 +125,7 @@ export function BudgetForm({ initial }: { initial: BudgetView | null }) {
       {unit !== 'none' ? (
         <div className="mt-3 flex items-start gap-2 text-sm">
           <input
+            {...nonCredentialInputProps}
             id={`${ids}-hardstop`}
             type="checkbox"
             name="hardStop"
@@ -236,6 +242,7 @@ export function PriceTableForm({
 
   return (
     <form
+      {...nonCredentialFormProps}
       onSubmit={onSubmit}
       className="mt-8 rounded-lg border border-slate-200 bg-white p-4"
       aria-labelledby={`${ids}-t`}
@@ -251,6 +258,7 @@ export function PriceTableForm({
             <label className="text-sm font-medium sm:col-span-2">
               {t('priceModel')}
               <input
+                {...nonCredentialInputProps}
                 value={row.modelId}
                 dir="ltr"
                 maxLength={200}
@@ -262,6 +270,7 @@ export function PriceTableForm({
             <label className="text-sm font-medium">
               {t('priceInput')}
               <input
+                {...nonCredentialInputProps}
                 value={row.input}
                 dir="ltr"
                 inputMode="decimal"
@@ -273,6 +282,7 @@ export function PriceTableForm({
             <label className="text-sm font-medium">
               {t('priceOutput')}
               <input
+                {...nonCredentialInputProps}
                 value={row.output}
                 dir="ltr"
                 inputMode="decimal"
@@ -284,6 +294,7 @@ export function PriceTableForm({
             <label className="text-sm font-medium">
               {t('priceAudio')}
               <input
+                {...nonCredentialInputProps}
                 value={row.audio}
                 dir="ltr"
                 inputMode="decimal"
@@ -294,6 +305,7 @@ export function PriceTableForm({
             <label className="text-sm font-medium sm:col-span-4">
               {t('priceConnection')}
               <select
+                {...nonCredentialInputProps}
                 value={row.connectionId}
                 onChange={(e) => change(row.key, { connectionId: e.target.value })}
                 className="mt-1 block w-full max-w-sm rounded-md border border-slate-300 px-2 py-1"
