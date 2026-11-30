@@ -2,6 +2,10 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "regions": ["fra1"],
   "functions": {
-    "src/app/api/v1/health/route.ts": { "maxDuration": 10 }
+    "src/app/api/v1/health/route.ts": { "maxDuration": 10 },
+    "src/app/api/v1/internal/jobs/tick/route.ts": { "maxDuration": 60 },
+    "src/app/api/v1/internal/jobs/*/run/route.ts": { "maxDuration": 300 },
+    "src/app/api/v1/threads/*/messages/route.ts": { "maxDuration": 300 },
+    "src/app/api/v1/messages/*/retry/route.ts": { "maxDuration": 300 }
   }
 }

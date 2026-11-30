@@ -41,10 +41,12 @@ describe('postgres.js adapter (Db port)', () => {
   it('sends parameterised queries and runs transactions through begin()', async () => {
     const { postgresDb } = await import('./client');
     const calls: { text: string; params: unknown[]; tx: boolean }[] = [];
-    const makeUnsafe = (tx: boolean) => async (text: string, params: unknown[]) => {
-      calls.push({ text, params, tx });
-      return [{ ok: 1 }];
-    };
+    const makeUnsafe =
+      (tx: boolean) =>
+      async (text: string, params: unknown[] = []) => {
+        calls.push({ text, params, tx });
+        return [{ ok: 1 }];
+      };
     const fakeSql = {
       unsafe: makeUnsafe(false),
       begin: async (fn: (tx: unknown) => Promise<unknown>) => fn({ unsafe: makeUnsafe(true) }),
@@ -60,6 +62,11 @@ describe('postgres.js adapter (Db port)', () => {
     expect(calls).toEqual([
       { text: 'select $1', params: [5], tx: false },
       { text: 'select 1', params: [], tx: false },
+      {
+        text: "select set_config('statement_timeout', '15000ms', true), set_config('idle_in_transaction_session_timeout', '10000ms', true)",
+        params: [],
+        tx: true,
+      },
       { text: 'update t set a = $1', params: [1], tx: true },
       { text: 'select 2', params: [], tx: true },
     ]);
@@ -73,6 +80,65 @@ describe('postgres.js adapter (Db port)', () => {
     const db = getDb();
     expect(getDb()).toBe(db);
     await getSql().end({ timeout: 0 });
+  });
+});
+
+describe('DEF-017 time limits', () => {
+  it('DEF-017 maps time-outs and lost connections to SERVICE_UNAVAILABLE, other errors unchanged', async () => {
+    const { toDbError } = await import('./client');
+    for (const code of [
+      'QUERY_TIMEOUT',
+      'QUEUE_TIMEOUT',
+      'CONNECT_TIMEOUT',
+      'CONNECTION_DESTROYED',
+      '57014',
+      '25P03',
+    ]) {
+      const mapped = toDbError(Object.assign(new Error(code), { code }));
+      expect(mapped).toMatchObject({ code: 'SERVICE_UNAVAILABLE', status: 503 });
+    }
+    const unique = Object.assign(new Error('duplicate'), { code: '23505' });
+    expect(toDbError(unique)).toBe(unique);
+    const plain = new Error('boom');
+    expect(toDbError(plain)).toBe(plain);
+    const { AppError } = await import('../errors');
+    const app = new AppError('NOT_FOUND');
+    expect(toDbError(app)).toBe(app);
+  });
+
+  it('DEF-017 a failing query or transaction rejects with the mapped error', async () => {
+    const { postgresDb } = await import('./client');
+    const timeout = () => Promise.reject(Object.assign(new Error('t'), { code: 'QUERY_TIMEOUT' }));
+    const db = postgresDb({ unsafe: timeout, begin: timeout } as never);
+    await expect(db.query('select 1')).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    await expect(db.transaction(async () => 1)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+  });
+
+  it('DEF-017 refuses a time limit that is not a whole number of milliseconds', async () => {
+    const { postgresDb } = await import('./client');
+    const fakeSql = {
+      unsafe: async () => [],
+      begin: async (fn: (tx: unknown) => Promise<unknown>) => fn({ unsafe: async () => [] }),
+    };
+    const db = postgresDb(fakeSql as never, { statementMs: 1.5 });
+    await expect(db.transaction(async () => 1)).rejects.toThrow(TypeError);
+  });
+
+  it('DEF-017 the production client never pipelines and has every time limit set', async () => {
+    const { createSqlClient, DEFAULT_DB_TIMEOUTS } = await import('./client');
+    const sql = createSqlClient('postgresql://user:pass@127.0.0.1:1/db');
+    const options = (sql as unknown as { options: Record<string, unknown> }).options;
+    expect(options).toMatchObject({
+      prepare: false,
+      max: 3,
+      max_pipeline: 1,
+      query_timeout: DEFAULT_DB_TIMEOUTS.querySeconds,
+      queue_timeout: DEFAULT_DB_TIMEOUTS.queueSeconds,
+      connect_timeout: DEFAULT_DB_TIMEOUTS.connectSeconds,
+      idle_timeout: DEFAULT_DB_TIMEOUTS.idleSeconds,
+      max_lifetime: DEFAULT_DB_TIMEOUTS.maxLifetimeSeconds,
+    });
+    await sql.end({ timeout: 0 });
   });
 });
 

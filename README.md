@@ -48,6 +48,15 @@ Playwright suite (`e2e` job) and the Supabase services checks (`supabase` job: S
 - Optional full local stack: `npx supabase start` then `npx supabase db reset` (needs Docker and access to Supabase's
   image registry). Set `DATABASE_URL` in `.env.local` to the local connection string.
 - `GET /api/v1/health` answers `200` when the database is reachable and `503` problem+json otherwise.
+- **`DATABASE_URL` on Vercel:** use the Supabase pooler in **transaction mode (port 6543)**, the recommended mode for
+  serverless. Session mode (port 5432) also works, but each pooled connection holds a database connection while the
+  instance lives. The client (`src/lib/db/client.ts`) works in both modes:
+  - It never pipelines queries (`max_pipeline: 1`; Supavisor transaction mode hangs on pipelined queries, DEF-017) and
+    keeps `prepare: false`.
+  - It limits connecting, waiting for a connection and each query. A database that does not answer gives a fast
+    `503 SERVICE_UNAVAILABLE` instead of a page that hangs.
+  - Each transaction sets a local `statement_timeout` and `idle_in_transaction_session_timeout`. The pooler does not
+    pass startup parameters on.
 
 ### First owner
 

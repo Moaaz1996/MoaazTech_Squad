@@ -7,6 +7,8 @@ import { GET as listMessages, POST as sendMessage } from '@/app/api/v1/threads/[
 import { setContainerForTests } from '@/app/_server/container';
 import { createKeyring } from '@/lib/crypto/envelope';
 import { storeSecret } from '@/lib/crypto/secrets';
+import { AppError } from '@/lib/errors';
+import { JobRunner, withRunTimeout, type JobHandlers } from '@/jobs/runner';
 
 import { apiRequest, call, createTestApp, signInOwner, type TestApp } from './support/app';
 
@@ -303,5 +305,66 @@ describe('TD-016 chat turns as jobs', () => {
     await app.db.query(`update public.agent set model_connection_id = null, model_id = null`);
     await app.db.query(`delete from public.thread`);
     await app.db.query(`delete from public.ai_connection`);
+  });
+});
+
+describe('DEF-017 a job that cannot finish fails clearly (no silent LOCK_EXPIRED)', () => {
+  const runnerWith = (handlers: JobHandlers) =>
+    new JobRunner({
+      db: app.db,
+      clock: app.clock,
+      handlers,
+      dispatch: () => undefined,
+      start: () => undefined,
+      options: { runTimeoutMs: 50 },
+    });
+
+  it('DEF-017 a run that outlives its time limit is recorded as RUN_TIMEOUT and retried, then dead', async () => {
+    const never = new Promise<void>(() => undefined);
+    const runner = runnerWith({ 'report.daily': { retryDelaysMs: [0], run: () => never } });
+    const id = await runner.enqueue(app.db, {
+      accountId: app.owner.accountId,
+      kind: 'report.daily',
+      maxAttempts: 2,
+    });
+    const first = await runner.runNow(id!);
+    expect(first?.status).toBe('retry_scheduled');
+    const [row] = await app.db.query<{ status: string; last_error_code: string }>(
+      `select status, last_error_code from ops.job where id = $1`,
+      [id],
+    );
+    expect(row).toEqual({ status: 'queued', last_error_code: 'RUN_TIMEOUT' });
+    const second = await runner.runNow(id!);
+    expect(second?.status).toBe('failed');
+    const [dead] = await app.db.query<{ status: string; last_error_code: string }>(
+      `select status, last_error_code from ops.job where id = $1`,
+      [id],
+    );
+    expect(dead).toEqual({ status: 'dead', last_error_code: 'RUN_TIMEOUT' });
+  });
+
+  it('DEF-017 a database that does not answer is recorded as SERVICE_UNAVAILABLE', async () => {
+    const runner = runnerWith({
+      'report.daily': {
+        retryDelaysMs: [0],
+        run: () => Promise.reject(new AppError('SERVICE_UNAVAILABLE')),
+      },
+    });
+    const id = await runner.enqueue(app.db, {
+      accountId: app.owner.accountId,
+      kind: 'report.daily',
+      maxAttempts: 2,
+    });
+    expect((await runner.runNow(id!))?.status).toBe('retry_scheduled');
+    const [row] = await app.db.query<{ last_error_code: string }>(
+      `select last_error_code from ops.job where id = $1`,
+      [id],
+    );
+    expect(row?.last_error_code).toBe('SERVICE_UNAVAILABLE');
+  });
+
+  it('DEF-017 withRunTimeout passes results through and clears its timer', async () => {
+    await expect(withRunTimeout(Promise.resolve(7), 1000)).resolves.toBe(7);
+    await expect(withRunTimeout(Promise.reject(new Error('x')), 1000)).rejects.toThrow('x');
   });
 });

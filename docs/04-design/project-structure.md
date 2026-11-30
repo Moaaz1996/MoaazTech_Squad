@@ -160,11 +160,11 @@ gitleaks already run. **No workflow is changed in phase 04.** (Slice 0 added `ja
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Vercel | Public key for Realtime subscription (data API locked down by RLS/grants) |
 | `SUPABASE_SECRET_KEY` | Vercel (secret) | Server-side service access |
 | `SUPABASE_JWT_SECRET` | Vercel (secret) | Signing short-lived Realtime tokens (API-044); or the project's JWT signing key per current Supabase docs |
-| `DATABASE_URL` | Vercel (secret), GitHub (backup job) | Pooled Postgres connection (transaction mode) |
+| `DATABASE_URL` | Vercel (secret), GitHub (backup job) | Pooled Postgres connection. **Recommended on Vercel: the Supabase pooler in transaction mode (port 6543).** Session mode (port 5432) also works but holds one database connection per client connection. The client never pipelines (`max_pipeline: 1`, DEF-017), keeps `prepare: false`, and sets its own time limits (`src/lib/db/client.ts`) |
 | `DIRECT_DATABASE_URL` | Local/CI only | Direct connection for migrations |
 | `APP_KEK` / `APP_KEK_VERSION` | Vercel (secret) | Key-encryption key for envelope encryption (ADR-014) |
 | `JOB_HMAC_SECRET` | Vercel (secret) + Supabase Vault (`msq_job_hmac_secret`, with `msq_app_url`) | Signs scheduler tick/run calls |
-| `DATABASE_POOL_MAX` | Vercel | Maximum connections in the app's pool per instance (CR-005) |
+| `DATABASE_POOL_MAX` | Vercel | Maximum connections in the app's pool per instance (CR-005; default 3). Keep it small: each Fluid instance has its own pool |
 | `LOG_LEVEL` | Vercel | Logger level (CR-005) |
 | `SESSION_IDLE_MINUTES` | Vercel | 60 (RULE-065) |
 | `SESSION_MAX_HOURS` | Vercel | 12 (RULE-065, CR-007 D-1; TD-057). On any Vercel deployment a value above 12 stops the app at start-up (owner decision 2026-11-28); it can only be lowered. Tests may raise it locally |
