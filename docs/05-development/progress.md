@@ -658,6 +658,67 @@ queries in transaction mode: the queries are sent but no answer ever comes back.
 - `src/lib/db/client.test.ts` covers error mapping, transaction limits and the production options.
   `tests/integration/background-jobs.test.ts` covers `RUN_TIMEOUT`, `SERVICE_UNAVAILABLE` and `withRunTimeout`.
 
+## 3n. Phase 08 staging defects DEF-019..DEF-022 (`fix/ai-limits-and-models`, 2026-11-30)
+
+Owner-approved fix (2026-11-30) for what staging showed with the owner's Groq free-tier key. DEF-018 is the
+autofill fix (`fix/no-autofill`, PR #30). DEF-019 was recorded there as "DEV-30 default-model bug, not fixed, QA to
+write up"; it is **fixed here**.
+
+| DEF | What staging showed | Cause | Fix | Tests |
+|-----|---------------------|-------|-----|-------|
+| DEF-019 | No agent model set: DEV-30 used **allam-2-7b** (first in Groq's list), which cannot call tools, so Legal & Compliance failed. The model pickers listed speech-to-text, text-to-speech and guard/safety models | DEV-30 rule "first model listed"; no chat filter | `modules/ai/model-catalog.ts`: chat models only (capability data where the provider gives it, OpenRouter `architecture.output_modalities` and Gemini `supportedGenerationMethods`; otherwise documented id patterns: whisper, transcribe, tts, orpheus, playai, embed, rerank, guard, safety, moderation, image/video/music, realtime/audio). New default rule (see DEV-98). Tool support is known from the provider or documented model families (ALLaM and Gemma: no tools), so the web tool is not offered to a model known to lack it. Settings → AI shows a notice when enabled agents or the light model have no model, naming the default model | `model-catalog.test.ts` (staging list), "DEF-019 …" in `chat.test.ts`, `model-gateway.test.ts`, `provider-streams.test.ts`, e2e `05-agents.spec.ts` |
+| DEF-020 | Legal on `openai/gpt-oss-120b`: the web search ran, then the model call failed and the chat said "The agent is busy" (`AI_BUSY`) | Groq answers 413 / `rate_limit_exceeded` "Request too large … tokens per minute" when one request is larger than the free tier's per-minute limit; the gateway called every 413 "rejected" = busy | New code **`AI_REQUEST_TOO_LARGE`** (413, "Request too large", context-length errors from every provider); never resent unchanged (the backup connection, a different model, is still tried) | `provider-errors.test.ts`, "DEF-020 …" in `chat.test.ts` |
+| DEF-021 | Qwen: "Your AI provider credit is used up" and the connection became `out_of_credit`; all chat stopped | Any 429 whose body contained "credit" or "billing" was "no credit". Groq's rate-limit messages end with "Upgrade to Dev Tier today at …/settings/billing" | One classifier for chat, speech and the key test (`modules/ai/provider-errors.ts`, table below). Rate limits → **`AI_RATE_LIMITED`**, retried inside the RULE-052 60-second window when the provider's wait fits, never change the connection status and never alert. Only explicit billing errors are `AI_OUT_OF_CREDIT`. Recovery: a connection marked `out_of_credit` is skipped while another connection can answer; when none can, it gets **one** attempt and a success sets it back to `active` (see DEV-99). "Test now" (API-020) also sets it back to `active` | `provider-errors.test.ts` (recorded bodies), `provider-test.test.ts`, "DEF-021 …" in `chat.test.ts`, `ai-connections.test.ts`, `model-gateway.test.ts` |
+| DEF-022 | The request (instructions + KB + up to 5 lookups × 5 results, resent at every tool step) was larger than the free tier allows | Fixed budgets sized for NFR-012 (8,000) only; web text per reply unbounded except per snippet | Per-request context budget (`modules/ai/context-budget.ts`, table below), used by the chat engine (history trimmed to fit), retrieval (KB and document shares, lower-ranked items dropped first) and the web tool (400-character extracts, a total web-text budget per reply, lower-ranked results dropped first and not cited, fewer lookups on small budgets). The gateway also caps the requested reply length per model | `context-budget.test.ts`, `web/tool.test.ts`, "DEF-022 …" in `answers-with-sources.test.ts` |
+
+**Error classification (RULE-052; sources: each provider's error documentation, checked with Context7 on 2026-11-30).**
+
+| Provider | `AI_KEY_INVALID` (marks `invalid`) | `AI_OUT_OF_CREDIT` (marks `out_of_credit`) | `AI_RATE_LIMITED` (no mark, wait respected) | `AI_REQUEST_TOO_LARGE` (no retry) | `AI_BUSY` (retried) |
+|----------|-----|-----|-----|-----|-----|
+| Groq | 401, 403 | 402, `insufficient_quota` | 429 `rate_limit_exceeded` (RPM/RPD/TPM/TPD; `retry-after` or "try again in …"), even with the billing link | 413; 429 "Request too large … reduce your message size" | 408, 498 (flex capacity), 5xx, network |
+| OpenAI | 401, 403 | 429 `insufficient_quota`; 402 | 429 `rate_limit_exceeded` (`retry-after-ms` / `retry-after`) | 429 "Request too large … TPM"; 400 `context_length_exceeded`; 413 | 408, 5xx, network |
+| Anthropic | 401, 403 | 402 `billing_error`; 400 "credit balance is too low" | 429 `rate_limit_error` (`retry-after`) | 413 `request_too_large`; 400 "prompt is too long" | 529 `overloaded_error`, 5xx |
+| Gemini | 401, 403, 400 `API_KEY_INVALID` | 402 (prepay credit depleted) | 429 `RESOURCE_EXHAUSTED` incl. the free tier's daily quota ("plan and billing details" in the text), `RetryInfo.retryDelay` | 400 "input token count … exceeds the maximum" | 500, 503, 504 |
+| OpenRouter | 401; 403 unless moderation | 402 insufficient credits | 429 incl. `free-models-per-day` | 413; context-length messages | 408, 502, 503 |
+| OpenAI-compatible | as OpenAI | as OpenAI | as OpenAI | as OpenAI | as OpenAI |
+
+Other 4xx (and OpenRouter 403 moderation/guardrail) are "rejected": shown as `AI_BUSY`, not retried. An error object
+inside a 200 stream is classified by its body the same way.
+
+**Context budget (DEF-022, NFR-012).** Estimated tokens (3.5 characters per token). Shares: web and KB 25 % of the
+input budget, documents 20 %, each capped at the earlier fixed budget. A model context window from the provider's list
+tightens the budget (output ≤ ¼ of the window; input ≤ window − output − 256).
+
+| Provider | Input (whole request) | Reply cap | Web text per reply | KB | Documents | Lookups |
+|----------|-----------------------|-----------|--------------------|----|-----------|---------|
+| groq | 4,000 | 2,048 | 1,000 | 1,000 | 800 | 2 |
+| openai_compatible (unknown limits) | 6,000 | 4,096 | 1,500 | 1,500 | 1,200 | 3 |
+| openai, anthropic, google, openrouter | 8,000 (NFR-012) | 4,096 | 1,500 | 2,000 | 1,500 | 5 (RULE-015) |
+
+When web search is offered, the history is trimmed to leave the web budget plus 300 tokens for tool calls. Each web
+result is an extract of at most 400 characters. A Groq web answer with 6 long KB items and 2 lookups measured under
+4,000 estimated input tokens at its last step (test "DEF-022 NFR-012 on Groq …"). No owner setting was added: it would
+change API-010 (contract), so it is proposed for the next CR (open question OQ-15).
+
+**Chat UI.** A failed reply names the reason in Arabic and English: rate limited (try again in a minute, or later if
+the daily limit is used up), request too large (try a smaller model or shorter context, link to AI settings), credit
+used up, invalid key, or busy. Retry stays available. Meetings, daily reports and tracking show the two new reasons
+too. Telegram uses the same texts.
+
+**Not done here (contract).** "Try again in N seconds" with the exact wait needs a new `Message.retryAfterSeconds`
+field in `openapi.yaml`; the contract tests refuse fields not in the contract, so the message says "in a minute" and
+the field is proposed for the next CR (OQ-15). The gateway already returns the wait (`GatewayResult.retryAfterSeconds`).
+
+### DEF-019..DEF-022 test results (local, 2026-11-30)
+
+| Check | Result |
+|-------|--------|
+| `npm run lint` (ESLint, Prettier, i18n 1,169 keys ar/en, OpenAPI) | Pass |
+| `npm run typecheck` | Pass |
+| `npm test` | 80 files, **884 tests passed** (was 854); coverage statements 94.06 %, branches 82.77 %, functions 95.28 %, lines 96.62 % |
+| `npm run build` | Pass |
+| `npm run test:e2e` | **103 passed** |
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |
@@ -690,7 +751,7 @@ queries in transaction mode: the queries are sent but no answer ever comes back.
 | DEV-27 Discuss rounds (slice 3) | RULE-004: "up to 2 further rounds", ≤ 3 rounds in total; the sequence diagram loops up to 2 review rounds then consolidates | Round 1 answers, **one** review round (round 2), then the consolidated answer by the first-mentioned agent as round 3 | Keeps the consolidated answer inside the 3-round limit (`message.round` and `chat_turn.current_round` are 1..3) and costs n + n + 1 calls instead of 3n + 1 | Owner decision OQ-6 |
 | DEV-28 Failed replies (slice 3) | Sequence diagram: a separate system message with `AI_BUSY` / `AI_KEY_INVALID` / `AI_OUT_OF_CREDIT` | The agent's reply itself is stored with status `failed` (or `incomplete`) and `systemCode` set; the screen shows the localised explanation, Retry (API-043) and, for key and credit problems, a link to AI settings | One message per agent keeps Retry on the reply it fixes | Suggested CR (docs only) |
 | DEV-29 API-041 problem members (slice 3) | Problem members documented: `confirmToken`, `agents` | Also `count` (CONFIRMATION_REQUIRED), `notices` (NO_VALID_ADDRESSEE: the RoutingNotice list with suggestions), `maxLength` and `length` (MESSAGE_TOO_LONG). Picker `agentIds` naming an unknown agent → `404`; only disabled ones → `422 NO_VALID_ADDRESSEE` | `Problem` allows extra members; the screen needs them to show the notices and the count | Suggested CR (docs only) |
-| DEV-30 Default model (slice 3) | "Default (primary chat connection)" in the UI; no stored default model | An agent without an assigned model uses the first model its connection lists (API-021 list, cached 1 hour); the backup connection does the same unless the agent's model is on it | Needed to make a call; the owner can assign a model per agent (US-010) | Suggested CR (docs only) |
+| DEV-30 Default model (slice 3) | "Default (primary chat connection)" in the UI; no stored default model | An agent without an assigned model uses the first model its connection lists (API-021 list, cached 1 hour); the backup connection does the same unless the agent's model is on it. **Replaced by DEV-98 (DEF-019, 2026-11-30)** | Needed to make a call; the owner can assign a model per agent (US-010) | Suggested CR (docs only) |
 | DEV-31 Mention suggestions (slice 3) | data-model.md: trigram index on `agent_alias.alias_norm` for RULE-005 suggestions | Suggestions are ranked in the app over the database-normalised names: edit distance plus a prefix / first-letter bonus, enabled agents only, ≤ 3 | Trigram similarity alone does not suggest Legal for "@Lawyer" (TC-044); the list is ≤ 20 agents × ≤ 12 names | — |
 | DEV-32 API-107 (plan clarification, slice 3) | Slice plan: "API-106/107 (threads)" | API-106 lists trashed threads; API-107 is not implemented yet because its `itemType` enum has no `thread` (threads are restored with API-039). API-107 arrives with the first item type it restores (KB items, slice 4) | Implementing it for threads would drift from the contract | — |
 | DEV-33 Image capability (slice 4) | RULE-073: "the connected model can read images"; no capability field in ModelInfo or the model lists | Decided from provider and model id (`documents/vision.ts`: Claude 3+, GPT-4o/4.1/5, o-series, Gemini, names with vision/VL/llava/pixtral/llama-4/gemma-3); unknown models count as unable, so the image is stored as `MODEL_CANNOT_READ_IMAGES` | Providers do not report the capability consistently; the unknown case falls back to the safe outcome | Suggested CR (docs only); TD-023 |
@@ -759,6 +820,9 @@ queries in transaction mode: the queries are sent but no answer ever comes back.
 | DEV-95 Activity log contents (slice 9) | ActivityLogEntry `event` enum (13 values); `metadata` scalar values | API-105 also returns `agent_deleted` (DEV-23); metadata values that are not strings, numbers or booleans are left out of the response | The log already holds `agent_deleted` by owner decision OQ-5 | **CR-005**: add `agent_deleted` to the enum |
 | DEV-96 Storage port (slice 9) | ADR-006: R2 for uploads with presigned PUT | The port also lists keys by prefix (S3 ListObjectsV2, for delete everything) and presigns GETs (exports). The R2 API token therefore needs list and read permission on the bucket (TD-021) | RULE-062 / RULE-063 | **CR-005** (docs only): ADR-006 follow-up |
 | DEV-97 Provider-reported AI cost (phase 06, DEF-006, owner decision 2026-11-27) | ADR-010 §Metering: the estimated cost comes from the owner-editable price table | `ai_usage.cost_micros_usd` order: the owner's price for the model (connection-specific, then any connection) wins; without a price, the cost the provider reports (OpenRouter `usage.cost`, USD, from the final stream chunk); otherwise 0. No stored field changes. USD budgets (RULE-054) now alert for OpenRouter use with no price table | RULE-054 / FR-056 | **ADR-010 amendment** (docs only) in the next change request; api-documentation.md API-025 already names reported cost |
+| DEV-98 Default model rule (phase 08, DEF-019, owner approval 2026-11-30) | DEV-30: the first model the connection lists | No agent or light model set → a **chat** model that **supports tool calling**: (1) the first of the provider's documented general-purpose models the list contains (Groq: `openai/gpt-oss-120b`, `llama-3.3-70b-versatile`, `openai/gpt-oss-20b`, Kimi K2, `qwen/qwen3-32b`, Llama 4, `llama-3.1-8b-instant`; OpenAI: `gpt-4.1-mini`, `gpt-4o-mini`, …; Anthropic: Sonnet, then Haiku, then Opus; Gemini: `gemini-2.5-flash`, …); (2) else a model the provider reports with tool support (OpenRouter); (3) else the chat model with the largest context window not known to lack tools; (4) else the first chat model; never a speech, TTS, embedding, image or guard model. API-021 lists only chat models for chat connections, with `supportsTools` filled where known | ALLaM (first in Groq's list) cannot call tools; Legal failed on staging | **Next CR**: API-021 description (DEV-30 sentence), ADR-010 |
+| DEV-99 Out-of-credit recovery (phase 08, DEF-021, owner approval 2026-11-30) | EC-015: calls on a connection out of credit stop until the owner fixes it | A connection marked `out_of_credit` is skipped while another connection can answer. When none can, it gets **one** attempt (no retries; billing errors are refused before any generation); success sets it back to `active`, failure keeps it parked with no second alert. "Test now" sets it back to `active` as before | A wrong mark (or new credit) must not stop all chat until the owner notices | **Next CR**: EC-015 / RULE-052 wording |
+| DEV-100 Provider limits (phase 08, DEF-020, DEF-021, DEF-022) | RULE-052: 429 = rate limit or quota; systemCode values AI_KEY_INVALID, AI_OUT_OF_CREDIT, AI_BUSY, AI_REPLY_INCOMPLETE, NO_AI_CONNECTION; NFR-012 fixed 8,000-token cap | New reply codes `AI_RATE_LIMITED` and `AI_REQUEST_TOO_LARGE` (Message.systemCode is a free string; its description lists the old values); classification table in §3n; per-provider context budget ≤ NFR-012 (§3n); TC-014 now expects `AI_RATE_LIMITED` instead of "agent busy" | Free tiers (Groq) limit tokens per minute and per day | **Next CR**: openapi Message.systemCode description, RULE-052, TC-014 wording; proposed `Message.retryAfterSeconds` and an owner budget setting (OQ-15) |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
@@ -901,6 +965,7 @@ queries in transaction mode: the queries are sent but no answer ever comes back.
 | OQ-13 | Telegram choices to confirm: (a) more than 4 agents or `@team` on Telegram → "please send this in the web app" (DEV-81); (b) a reminder with a clear time is saved at once on Telegram and confirmed, only ambiguous times ask first (DEV-82); (c) a tracking request for an expert agent from Telegram needs expert access on (DEV-85) | ✅ Owner (2026-11-27): **yes to all three**; DEV-78 (own Bot API client instead of grammY) also accepted |
 | OQ-11 | Slice 7 choices to confirm: (a) a day with only out-of-date knowledge items and nothing else sends **no** daily report (DEV-66); (b) "Send today's report now" with nothing to report shows a one-line report (DEV-67); (c) the daily report e-mail holds the title and a link, the report itself is in the app (DEV-68); (d) "@Legal track …" without a time proposes **08:00** on the card (DEV-75) | ✅ Owner (2026-11-26): **yes to all four**; deleting a tracking task permanently (DEV-77) also accepted |
 | OQ-14 | Slice 9 choices to confirm: (a) after "Delete everything" you stay signed in and the account starts again like a new one (default settings and the 8 built-in agents; DEV-89); (b) "days used" counts days on which you sent at least one message, in weeks from Sunday (DEV-90); (c) speech minutes count in a dollar budget but not in a token budget (DEV-92) | ✅ Owner (2026-11-27): **yes to all three** |
+| OQ-15 | AI provider limits (DEF-021, DEF-022): (a) should the chat show the exact wait ("try again in 45 seconds")? That needs a new `retryAfterSeconds` field on chat messages in the API contract (next CR); today it says "in a minute". (b) Do you want a setting for the per-request size (for example "small" for free tiers, "normal" up to 8,000 tokens), or are the automatic per-provider budgets in §3n enough? | Open |
 
 ## 6. Dependency policy
 
