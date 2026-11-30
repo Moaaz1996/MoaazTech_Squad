@@ -75,6 +75,10 @@ export function parseModels(provider: AiProvider, body: unknown): ModelInfo[] {
       models = records(root.data).flatMap((m) => {
         const id = str(m.id);
         if (!id) return [];
+        // DEF-019: models that do not answer with text (image, audio, embeddings) are not chat models.
+        const architecture = (m.architecture ?? {}) as Record<string, unknown>;
+        const outputs = Array.isArray(architecture.output_modalities) ? architecture.output_modalities : null;
+        if (outputs && !outputs.includes('text')) return [];
         const params = Array.isArray(m.supported_parameters) ? m.supported_parameters : null;
         return [
           {

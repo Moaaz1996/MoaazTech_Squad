@@ -75,13 +75,14 @@ describe('ModelGateway', () => {
     expect(models.calls).toHaveLength(0);
   });
 
-  it('US-010 the default model comes from the provider list (fetched once, then cached)', async () => {
+  it('US-010 DEF-019 the default model comes from the provider list (fetched once, then cached)', async () => {
     await connection('sk-valid-gw');
     const first = await gateway().stream(request());
+    // Neither listed model is known to support tools: the larger context window wins, not the first name.
     expect(first).toMatchObject({
       status: 'complete',
-      modelId: 'fast-model-1',
-      text: 'Reply from fast-model-1.',
+      modelId: 'smart-model-2',
+      text: 'Reply from smart-model-2.',
     });
     await gateway().stream(request());
     expect(upstream.filter((c) => c.url.includes('/models'))).toHaveLength(1);
@@ -171,9 +172,10 @@ describe('ModelGateway', () => {
     expect(classifyError(api(402)).failure).toBe('no_credit');
     expect(classifyError(api(429, 'insufficient_quota')).failure).toBe('no_credit');
     expect(classifyError(api(429, '', { 'retry-after': '7' }))).toEqual({
-      failure: 'retryable',
+      failure: 'rate_limited', // DEF-021: a rate limit, never "out of credit"
       retryAfterMs: 7000,
     });
+    expect(classifyError(api(413)).failure).toBe('too_large'); // DEF-020
     expect(classifyError(api(503)).failure).toBe('retryable');
     expect(classifyError(api(undefined)).failure).toBe('retryable');
     expect(classifyError(api(400)).failure).toBe('rejected');

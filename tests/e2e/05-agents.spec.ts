@@ -149,6 +149,9 @@ test('US-047 TC-149 save new instructions, see the differences and restore versi
 
 test('US-010 TC-032 RULE-053 the light model is chosen on the AI settings page', async () => {
   await open('/en/settings/ai');
+  // DEF-019: a notice names what runs on the automatic default model while no light model is set.
+  const notice = page.getByTestId('default-model-notice');
+  await expect(notice).toContainText(en.agents.defaultModelNoticeLight);
   await page.locator('#light-model-connection').selectOption({ label: 'Main (primary)' });
   await page.locator('#light-model-model').selectOption({ label: 'Fast Model 1' });
   await page.getByRole('button', { name: en.agents.lightModelSave }).click();

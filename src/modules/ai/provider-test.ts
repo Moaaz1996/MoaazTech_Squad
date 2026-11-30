@@ -1,5 +1,7 @@
 import type { AiProvider } from '@/modules/privacy';
 
+import { classifyProviderError } from './provider-errors';
+
 /**
  * Key test before saving (RULE-051) and on demand (API-020): a minimal, free request (model list or key
  * info), never a generation. The key is sent only to the chosen provider and never logged or echoed.
@@ -85,18 +87,6 @@ export function providerMessage(body: unknown, apiKey: string): string | null {
   return text.slice(0, MAX_MESSAGE);
 }
 
-function looksLikeNoCredit(body: unknown): boolean {
-  const raw = JSON.stringify(body ?? '').toLowerCase();
-  return raw.includes('insufficient_quota') || raw.includes('credit') || raw.includes('billing');
-}
-
-function looksLikeBadKey(body: unknown): boolean {
-  const raw = JSON.stringify(body ?? '').toLowerCase();
-  return (
-    raw.includes('api key') || raw.includes('api_key') || raw.includes('invalid') || raw.includes('unauthor')
-  );
-}
-
 export async function testApiKey(input: KeyTestInput, http: ProviderHttp): Promise<KeyTestResult> {
   const endpoint = endpointFor(input, http.upstreamOrigin);
   let res: Response;
@@ -130,12 +120,21 @@ export async function testApiKey(input: KeyTestInput, http: ProviderHttp): Promi
   return { ok: false, errorCode: classifyFailure(res.status, body), providerMessage: message };
 }
 
-/** Maps a failed provider response (status ≥ 400) to an error code (RULE-051, RULE-052). */
+/**
+ * Maps a failed provider response (status ≥ 400) to an error code (RULE-051, RULE-052). DEF-021: the shared
+ * classifier, so a rate limit whose message links a billing page (Groq) is never "out of credit".
+ */
 export function classifyFailure(status: number, body: unknown): TestErrorCode {
-  if (status === 401 || status === 403) return 'AI_KEY_REJECTED';
-  if (status === 402) return 'AI_OUT_OF_CREDIT';
-  if (status === 429) return looksLikeNoCredit(body) ? 'AI_OUT_OF_CREDIT' : 'AI_RATE_LIMITED';
-  if (status === 400 && looksLikeBadKey(body)) return 'AI_KEY_REJECTED'; // e.g. Gemini "API key not valid"
-  if (status >= 400 && status < 500) return 'AI_KEY_REJECTED';
-  return 'AI_TIMEOUT';
+  const { failure } = classifyProviderError({ status, body });
+  switch (failure) {
+    case 'no_credit':
+      return 'AI_OUT_OF_CREDIT';
+    case 'rate_limited':
+      return 'AI_RATE_LIMITED';
+    case 'retryable':
+      return 'AI_TIMEOUT';
+    default:
+      // A rejected key, or any other refusal of the key test (bad base URL, unknown route).
+      return 'AI_KEY_REJECTED';
+  }
 }

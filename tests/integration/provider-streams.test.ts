@@ -70,13 +70,16 @@ describe('provider streams through the AI SDK adapters', () => {
   ])('US-013 %s streams a complete reply with usage', async (provider, baseUrl, path) => {
     await connect(provider, 'sk-valid-stream', baseUrl);
     const result = await ask('@BA hello there');
+    // DEF-019: the default is a tool-capable chat model: OpenRouter reports tools for fast-model-1; the other
+    // lists say nothing about tools, so the model with the largest context window is used.
+    const model = provider === 'openrouter' ? 'fast-model-1' : 'smart-model-2';
     expect(result).toMatchObject({
       status: 'complete',
-      modelId: 'fast-model-1',
+      modelId: model,
       tokensIn: 120,
       tokensOut: 30,
     });
-    expect(result.text).toBe('Answer from fast-model-1: hello there. Done.');
+    expect(result.text).toBe(`Answer from ${model}: hello there. Done.`);
     expect(calls.some((c) => c.method === 'POST' && new URL(c.url).pathname === path)).toBe(true);
   });
 
@@ -104,7 +107,7 @@ describe('provider streams through the AI SDK adapters', () => {
       await connect(provider, 'sk-valid-stream');
       const result = await ask(`please [[cut]] ${provider}`);
       expect(result).toMatchObject({ status: 'incomplete', code: 'AI_REPLY_INCOMPLETE' });
-      expect(result.text).toBe(`Answer from fast-model-1: please  ${provider}`);
+      expect(result.text).toBe(`Answer from smart-model-2: please  ${provider}`); // DEF-019 default
       const again = await ask(`please [[cut]] ${provider}`);
       expect(again.status).toBe('complete');
     },

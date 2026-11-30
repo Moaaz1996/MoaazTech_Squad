@@ -24,6 +24,14 @@ export {
   updateConnectionSchema,
   type CreateConnectionInput,
 } from './schemas';
+export { contextBudget, NFR012_INPUT_TOKENS, type ContextBudget } from './context-budget';
+export { chatModels, isChatModel, pickDefaultModel, toolSupport } from './model-catalog';
+export {
+  classifyProviderError,
+  type ClassifiedError,
+  type ProviderErrorInput,
+  type ProviderFailure,
+} from './provider-errors';
 export {
   DEFAULT_LIMITS,
   ModelGateway,

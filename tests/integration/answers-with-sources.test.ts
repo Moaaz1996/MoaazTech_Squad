@@ -10,6 +10,7 @@ import { setContainerForTests } from '@/app/_server/container';
 import { createKeyring } from '@/lib/crypto/envelope';
 import { storeSecret } from '@/lib/crypto/secrets';
 import { DISCLAIMERS } from '@/modules/agents';
+import { estimateTokens } from '@/modules/ai';
 import { UNTRUSTED_OPEN } from '@/modules/web';
 
 import { FAKE_PRIMARY_KEY } from '../support/fake-keys';
@@ -379,6 +380,42 @@ describe('US-020 web lookups with sources (RULE-013, RULE-014, RULE-015)', () =>
     expect(tool).toContain('LOOKUP_LIMIT');
     const [reply] = await replies(thread);
     expect(reply!.content).toContain('No web source was found');
+  });
+
+  it('DEF-022 NFR-012 on Groq the whole web answer stays within the free-tier budget (2 lookups, short extracts)', async () => {
+    await app.db.query(`update public.ai_connection set provider = 'groq'`);
+    await app.db.query(
+      `insert into public.data_transfer_ack (account_id, provider, notice_version) values ($1, 'groq', 1)
+       on conflict do nothing`,
+      [app.owner.accountId],
+    );
+    for (let i = 0; i < 6; i++) {
+      await kbItem({
+        title: `Regulation ${i}`,
+        body: `Outsourcing regulation ${i}: ${Array.from({ length: 120 }, () => randomUUID().slice(0, 8)).join(' ')}`,
+        scope: 'shared',
+      });
+    }
+    const saved = app.search.tavily.results;
+    app.search.tavily.results = Array.from({ length: 5 }, (_, i) => ({
+      title: `Result ${i + 1}`,
+      url: `https://example.test/${i + 1}`,
+      snippet: 'page text '.repeat(60),
+    }));
+    try {
+      app.models.use(searchThenAnswer(['q1', 'q2', 'q3', 'q4', 'q5'], 'Done [W1].'));
+      const thread = await newThread();
+      await ask(thread, '@Legal what are the outsourcing regulations?');
+      expect(app.search.tavily.queries).toHaveLength(2); // DEF-022: 2 lookups on a 4,000-token budget
+      const last = app.models.calls.at(-1)!;
+      const size =
+        estimateTokens(last.system) + last.messages.reduce((n, m) => n + estimateTokens(m.text), 0);
+      expect(size).toBeLessThanOrEqual(4_000);
+      const [reply] = await replies(thread);
+      expect(reply!.citations.filter((c) => c.kind === 'web').length).toBeGreaterThan(0);
+    } finally {
+      app.search.tavily.results = saved;
+    }
   });
 
   it('US-020 TC-067 RULE-013 queries never carry document or KB text', async () => {
