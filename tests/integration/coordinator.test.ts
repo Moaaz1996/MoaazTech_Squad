@@ -196,7 +196,7 @@ describe('US-033 reminders in natural language (API-069, API-070)', () => {
     expect(parsed.inPast).toBe(true);
   });
 
-  it('US-033 the light model reads what the parser cannot; no chat connection → 409 NO_AI_CONNECTION', async () => {
+  it('US-033 DEF-025 the light model reads what the parser cannot; no chat connection → 409 NO_AI_CONNECTION', async () => {
     const res = await post(parse, '/reminders/parse', {
       text: 'remind me about the budget after the holiday',
     });
@@ -226,11 +226,11 @@ describe('US-033 reminders in natural language (API-069, API-070)', () => {
       ambiguous: true,
     });
     expect(app.models.calls[0]?.system).toMatch(/Asia\/Riyadh/);
-    // DEF-024: room for a reasoning model's hidden reasoning before the JSON (200 was all used up on staging).
+    // DEF-025: room for a reasoning model's hidden reasoning before the JSON (200 was all used up on staging).
     expect(app.models.calls[0]?.maxOutputTokens).toBeGreaterThanOrEqual(1000);
   });
 
-  it('DEF-024 "3 mins from now" is read without the light model; an empty model reply is not an error', async () => {
+  it('DEF-024 DEF-025 "3 mins from now" is read without the light model; an empty model reply is not an error', async () => {
     const res = await post(parse, '/reminders/parse', { text: 'Test email from MoaazTech 3 mins from now' });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { text: string; dueAt: string; ambiguous: boolean; inPast: boolean };
