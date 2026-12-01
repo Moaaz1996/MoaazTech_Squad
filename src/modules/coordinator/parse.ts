@@ -54,39 +54,197 @@ function find(text: string, pattern: RegExp): RegExpExecArray | null {
   return pattern.exec(text);
 }
 
-function unitMs(unit: string): number {
-  if (/^(m|min|mins|minute|minutes|دقيقة|دقائق|دقيقه)$/u.test(unit)) return 60_000;
-  if (/^(h|hr|hrs|hour|hours|ساعة|ساعات|ساعه)$/u.test(unit)) return 3_600_000;
-  return 86_400_000;
+type RelativeUnit = 'minute' | 'hour' | 'day' | 'week';
+
+interface Relative {
+  amount: number;
+  unit: RelativeUnit;
+  removal: Removal;
 }
 
-/** "in 2 hours", "in 30 minutes", "in an hour", "بعد ساعتين", "بعد 10 دقائق", "بعد يوم". */
-function relative(text: string): { ms: number; removal: Removal } | null {
-  const en = /\b(?:in|after)\s+(an?|half an|\d{1,4})\s*(hours?|hrs?|h|minutes?|mins?|m|days?)\b/iu.exec(text);
+const MINUTE_MS = 60_000;
+const UNIT_MINUTES: Record<RelativeUnit, number> = { minute: 1, hour: 60, day: 1440, week: 10_080 };
+
+/** Alternation of phrases, longest first, with any run of spaces allowed between words. */
+function alternation(words: string[]): string {
+  return [...words]
+    .sort((x, y) => y.length - x.length)
+    .map((w) => w.replace(/\./g, '\\.').replace(/ /g, '\\s+'))
+    .join('|');
+}
+
+function lookup(table: Record<string, number>, raw: string): number | undefined {
+  return table[raw.toLowerCase().replace(/\s+/g, ' ')];
+}
+
+function at(m: RegExpExecArray): Removal {
+  return { start: m.index, end: m.index + m[0].length };
+}
+
+// English -------------------------------------------------------------------------------------------------------
+const EN_NUMBERS: Record<string, number> = {
+  a: 1,
+  an: 1,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  fifteen: 15,
+  twenty: 20,
+  'twenty-five': 25,
+  'twenty five': 25,
+  thirty: 30,
+  forty: 40,
+  'forty-five': 45,
+  'forty five': 45,
+  fifty: 50,
+  sixty: 60,
+  ninety: 90,
+  'a couple of': 2,
+  'half an': 0.5,
+  'half a': 0.5,
+  'a quarter of an': 0.25,
+  'quarter of an': 0.25,
+};
+const EN_NUM = `\\d{1,4}(?:\\.\\d{1,2})?|${alternation(Object.keys(EN_NUMBERS))}`;
+const EN_UNIT = 'minutes|minute|mins|min|m|hours|hour|hrs|hr|h|days|day|weeks|week|wks|wk';
+
+function enUnit(raw: string): RelativeUnit {
+  const u = raw.toLowerCase();
+  if (u.startsWith('m')) return 'minute';
+  if (u.startsWith('h')) return 'hour';
+  if (u.startsWith('d')) return 'day';
+  return 'week';
+}
+
+// Arabic --------------------------------------------------------------------------------------------------------
+const AR_NUMBERS: Record<string, number> = {
+  واحد: 1,
+  واحدة: 1,
+  اثنين: 2,
+  إثنين: 2,
+  اثنتين: 2,
+  اتنين: 2,
+  ثلاث: 3,
+  ثلاثة: 3,
+  تلات: 3,
+  تلاتة: 3,
+  أربع: 4,
+  اربع: 4,
+  أربعة: 4,
+  اربعة: 4,
+  خمس: 5,
+  خمسة: 5,
+  ست: 6,
+  ستة: 6,
+  سبع: 7,
+  سبعة: 7,
+  ثمان: 8,
+  ثماني: 8,
+  ثمانية: 8,
+  تمن: 8,
+  تمانية: 8,
+  تسع: 9,
+  تسعة: 9,
+  عشر: 10,
+  عشرة: 10,
+  'خمس عشرة': 15,
+  'خمسة عشر': 15,
+  'خمس عشر': 15,
+  عشرين: 20,
+  'خمس وعشرين': 25,
+  'خمسة وعشرين': 25,
+  ثلاثين: 30,
+  تلاتين: 30,
+  أربعين: 40,
+  اربعين: 40,
+  'خمس وأربعين': 45,
+  'خمسة وأربعين': 45,
+  'خمس واربعين': 45,
+  'خمسة واربعين': 45,
+  خمسين: 50,
+  ستين: 60,
+};
+const AR_UNITS: [string, RelativeUnit][] = [
+  ['دقيقة|دقيقه|دقائق|دقايق', 'minute'],
+  ['ساعة|ساعه|ساعات', 'hour'],
+  ['يوم|أيام|ايام', 'day'],
+  ['أسبوع|اسبوع|أسابيع|اسابيع', 'week'],
+];
+const AR_UNIT = AR_UNITS.map(([w]) => w).join('|');
+/** Phrases that carry their own amount: parts of an hour and duals (longest first). */
+const AR_FIXED: [string, number, RelativeUnit][] = [
+  ['ساعتين ونص|ساعتين ونصف|ساعتان ونصف', 150, 'minute'],
+  ['ساعة إلا ربع|ساعة الا ربع|ساعه إلا ربع|ساعه الا ربع', 45, 'minute'],
+  ['ساعة وربع|ساعه وربع', 75, 'minute'],
+  ['ساعة ونص|ساعة ونصف|ساعه ونص|ساعه ونصف', 90, 'minute'],
+  ['ربع ساعة|ربع ساعه', 15, 'minute'],
+  ['نص ساعة|نصف ساعة|نص ساعه|نصف ساعه', 30, 'minute'],
+  ['دقيقتين|دقيقتان', 2, 'minute'],
+  ['ساعتين|ساعتان', 2, 'hour'],
+  ['يومين|يومان', 2, 'day'],
+  ['أسبوعين|اسبوعين|أسبوعان', 2, 'week'],
+];
+
+function arUnit(raw: string): RelativeUnit {
+  return AR_UNITS.find(([w]) => new RegExp(`^(?:${w})$`, 'u').test(raw))?.[1] ?? 'day';
+}
+
+/**
+ * Delays (DEF-024): "in 2 hours", "3 mins from now", "after 20 minutes", "in five minutes", "in half an hour",
+ * "an hour and a half from now", «بعد 10 دقائق», «بعد خمس دقائق», «بعد ربع ساعة», «بعد نص ساعة», «بعد ساعتين»,
+ * «بعد ساعة ونص», «بعد يوم», «بعد أسبوع». Digits are already Western (normaliseInput).
+ */
+function relative(text: string): Relative | null {
+  const hourAndHalf =
+    /\b(?:in|after)\s+(?:an?|one)\s+hour\s+and\s+a\s+half\b|\b(?:an?|one)\s+hour\s+and\s+a\s+half\s+from\s+now\b/iu.exec(
+      text,
+    );
+  if (hourAndHalf) return { amount: 90, unit: 'minute', removal: at(hourAndHalf) };
+  const en =
+    new RegExp(`\\b(?:in|after)\\s+(${EN_NUM})\\s*(${EN_UNIT})\\b`, 'iu').exec(text) ??
+    new RegExp(`\\b(${EN_NUM})\\s*(${EN_UNIT})\\s+from\\s+now\\b`, 'iu').exec(text);
   if (en) {
-    const raw = (en[1] ?? '').toLowerCase();
-    const unit = (en[2] ?? '').toLowerCase();
-    const n = raw === 'half an' ? 0.5 : raw === 'a' || raw === 'an' ? 1 : Number(raw);
-    return { ms: n * unitMs(unit), removal: { start: en.index, end: en.index + en[0].length } };
+    const raw = en[1] ?? '';
+    return { amount: lookup(EN_NUMBERS, raw) ?? Number(raw), unit: enUnit(en[2] ?? ''), removal: at(en) };
   }
-  const arDual = new RegExp(`${AB}بعد\\s+(ساعتين|يومين|دقيقتين)${AE}`, 'u').exec(text);
-  if (arDual) {
-    const w = arDual[1] ?? '';
-    const ms = w === 'ساعتين' ? 7_200_000 : w === 'يومين' ? 172_800_000 : 120_000;
-    return { ms, removal: { start: arDual.index, end: arDual.index + arDual[0].length } };
+
+  for (const [words, amount, unit] of AR_FIXED) {
+    const m = new RegExp(`${AB}بعد\\s+(?:${words.replace(/ /g, '\\s+')})${AE}`, 'u').exec(text);
+    if (m) return { amount, unit, removal: at(m) };
   }
-  const arHalf = new RegExp(`${AB}بعد\\s+(?:نصف|نص)\\s+ساعة${AE}`, 'u').exec(text);
-  if (arHalf)
-    return { ms: 1_800_000, removal: { start: arHalf.index, end: arHalf.index + arHalf[0].length } };
   const ar = new RegExp(
-    `${AB}بعد\\s+(\\d{1,4})?\\s*(دقيقة|دقائق|دقيقه|ساعة|ساعات|ساعه|يوم|أيام|ايام)${AE}`,
+    `${AB}بعد\\s+(?:(\\d{1,4}|${alternation(Object.keys(AR_NUMBERS))})\\s*)?(${AR_UNIT})${AE}`,
     'u',
   ).exec(text);
   if (ar) {
-    const n = ar[1] ? Number(ar[1]) : 1;
-    return { ms: n * unitMs(ar[2] ?? ''), removal: { start: ar.index, end: ar.index + ar[0].length } };
+    const amount = ar[1] ? (lookup(AR_NUMBERS, ar[1]) ?? Number(ar[1])) : 1;
+    return { amount, unit: arUnit(ar[2] ?? ''), removal: at(ar) };
   }
   return null;
+}
+
+/**
+ * When a delay ends. Minutes and hours are elapsed time from now (whole minutes; the seconds of "now" are
+ * dropped). Whole days and weeks keep the local wall-clock time in the owner's zone, so "in 2 days" at 12:00
+ * stays 12:00 across a daylight-saving change.
+ */
+function relativeInstant(rel: Relative, now: Date, zone: string): Date {
+  const start = Math.floor(now.getTime() / MINUTE_MS) * MINUTE_MS;
+  const days = rel.unit === 'day' ? rel.amount : rel.unit === 'week' ? rel.amount * 7 : null;
+  if (days !== null && Number.isInteger(days)) {
+    const p = localParts(new Date(start), zone);
+    return zonedToUtc({ ...addLocalDays(p, days), hour: p.hour, minute: p.minute }, zone);
+  }
+  return new Date(start + Math.round(rel.amount * UNIT_MINUTES[rel.unit]) * MINUTE_MS);
 }
 
 interface DatePart {
@@ -235,7 +393,7 @@ export function parseReminderText(input: string, now: Date, zone: string): Parse
   if (rel) {
     return {
       text: cleanText(text, [rel.removal]) || text,
-      at: new Date(Math.floor((now.getTime() + rel.ms) / 60_000) * 60_000),
+      at: relativeInstant(rel, now, zone),
       ambiguous: false,
       alternatives: [],
       relative: true,

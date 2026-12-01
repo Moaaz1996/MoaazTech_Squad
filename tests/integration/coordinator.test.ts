@@ -226,6 +226,40 @@ describe('US-033 reminders in natural language (API-069, API-070)', () => {
       ambiguous: true,
     });
     expect(app.models.calls[0]?.system).toMatch(/Asia\/Riyadh/);
+    // DEF-024: room for a reasoning model's hidden reasoning before the JSON (200 was all used up on staging).
+    expect(app.models.calls[0]?.maxOutputTokens).toBeGreaterThanOrEqual(1000);
+  });
+
+  it('DEF-024 "3 mins from now" is read without the light model; an empty model reply is not an error', async () => {
+    const res = await post(parse, '/reminders/parse', { text: 'Test email from MoaazTech 3 mins from now' });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { text: string; dueAt: string; ambiguous: boolean; inPast: boolean };
+    expect(body).toMatchObject({ text: 'Test email from MoaazTech', ambiguous: false, inPast: false });
+    expect(Date.parse(body.dueAt) - app.clock.now().getTime()).toBeLessThanOrEqual(3 * MINUTE);
+    expect(Date.parse(body.dueAt) - app.clock.now().getTime()).toBeGreaterThan(2 * MINUTE);
+    const ar = (await (
+      await post(parse, '/reminders/parse', { text: 'ذكرني بعد ربع ساعة بالاتصال' })
+    ).json()) as {
+      text: string;
+      dueAt: string;
+    };
+    expect(ar.text).toBe('الاتصال');
+    expect(Date.parse(ar.dueAt) - app.clock.now().getTime()).toBeGreaterThan(14 * MINUTE);
+    expect(app.models.calls).toHaveLength(0);
+
+    // A light model that spends its whole reply on reasoning (no JSON): "no time found", nothing saved.
+    const secretId = await storeSecret(app.db, keyring, app.owner.accountId, 'sk-valid-a9F2');
+    await app.db.query(
+      `insert into public.ai_connection (account_id, purpose, role, provider, key_last4, secret_id, status, tested_at)
+       values ($1, 'chat', 'primary', 'openai', 'a9F2', $2, 'active', now())`,
+      [app.owner.accountId, secretId],
+    );
+    app.models.use({ chunks: [''], usage: { input: 195, output: 1024 } });
+    const none = (await (
+      await post(parse, '/reminders/parse', { text: 'remind me about the budget after the holiday' })
+    ).json()) as { dueAt: string | null; ambiguous: boolean };
+    expect(none).toMatchObject({ dueAt: null, ambiguous: true });
+    expect(app.models.calls).toHaveLength(1);
   });
 
   it('US-033 Telegram as a reminder channel needs an active link (422 CHANNEL_NOT_LINKED)', async () => {

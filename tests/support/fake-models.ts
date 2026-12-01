@@ -37,6 +37,8 @@ export interface RecordedCall {
   images: number;
   /** Names of the tools offered to the model. */
   tools: string[];
+  /** Reply length asked for (after the gateway's per-provider cap). */
+  maxOutputTokens: number | undefined;
 }
 
 type Chooser = (target: ModelTarget, call: RecordedCall, index: number) => Script;
@@ -107,6 +109,7 @@ export class FakeModels {
           messages: [],
           images: 0,
           tools: (options.tools ?? []).map((t) => t.name),
+          maxOutputTokens: options.maxOutputTokens,
         };
         for (const m of options.prompt) {
           if (m.role === 'system') call.system += m.content;
