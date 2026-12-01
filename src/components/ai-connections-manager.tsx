@@ -9,6 +9,8 @@ import type { Locale } from '@/lib/i18n/config';
 import { api } from './api-client';
 import { FormMessage } from './form-message';
 import { nonCredentialFormProps, nonCredentialInputProps, secretInputProps } from './form-fields';
+import { toSubmittedCode } from './one-time-code';
+import { OneTimeCodeInput } from './one-time-code-input';
 
 type Provider = 'anthropic' | 'openai' | 'google' | 'openrouter' | 'groq' | 'openai_compatible';
 type Purpose = 'chat' | 'speech' | 'embedding';
@@ -74,6 +76,12 @@ export function AiConnectionsManager({
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [busy, setBusy] = useState(false);
   const reauthToken = useRef<{ token: string; until: number } | null>(null);
+  // Re-authentication dialog: a wrong password or code keeps it open with the reason and an empty, focused code
+  // field (DEF-023); six digits submit it by themselves (ENH-002), once.
+  const [reauthBusy, setReauthBusy] = useState(false);
+  const [reauthError, setReauthError] = useState<string | null>(null);
+  const [reauthAttempt, setReauthAttempt] = useState(0);
+  const reauthInFlight = useRef(false);
   /** Re-renders the server page with fresh connections and processors. */
   const load = async () => router.refresh();
 
@@ -186,16 +194,31 @@ export function AiConnectionsManager({
 
   async function onReauthSubmit(e: FormEvent<HTMLFormElement>, resolve: (token: string | null) => void) {
     e.preventDefault();
+    if (reauthInFlight.current) return;
+    reauthInFlight.current = true;
     const form = new FormData(e.currentTarget);
-    const res = await api<{ reauthToken: string }>(locale, '/auth/reauthenticate', {
-      method: 'POST',
-      body: { password: form.get('password'), code: String(form.get('code') ?? '').trim() },
-    });
-    if (!res.ok) {
-      setMessage({ kind: 'error', text: res.problem.title });
-      return resolve(null);
+    setReauthBusy(true);
+    setReauthError(null);
+    try {
+      const res = await api<{ reauthToken: string }>(locale, '/auth/reauthenticate', {
+        method: 'POST',
+        body: { password: form.get('password'), code: toSubmittedCode(String(form.get('otp') ?? '')) },
+      });
+      if (!res.ok) {
+        setReauthError(res.problem.title);
+        setReauthAttempt((n) => n + 1);
+        return;
+      }
+      resolve(res.data.reauthToken);
+    } finally {
+      reauthInFlight.current = false;
+      setReauthBusy(false);
     }
-    resolve(res.data.reauthToken);
+  }
+
+  function cancelReauth(resolve: (token: string | null) => void) {
+    setReauthError(null);
+    resolve(null);
   }
 
   const formRef = useRef<HTMLFormElement>(null);
@@ -408,24 +431,22 @@ export function AiConnectionsManager({
           </label>
           <label className="mt-3 block text-sm font-medium">
             {tc('code')}
-            <input
-              name="code"
-              autoComplete="one-time-code"
-              inputMode="numeric"
-              pattern="[0-9]{6}"
-              required
+            <OneTimeCodeInput
+              key={reauthAttempt}
+              busy={reauthBusy}
+              focusOnMount={reauthAttempt > 0}
               className={field}
-              dir="ltr"
             />
           </label>
           <div className="mt-4 flex gap-3">
-            <button type="submit" className={primaryButton}>
+            <button type="submit" className={primaryButton} disabled={reauthBusy}>
               {t('reauthSubmit')}
             </button>
-            <button type="button" className={secondaryButton} onClick={() => dialog.resolve(null)}>
+            <button type="button" className={secondaryButton} onClick={() => cancelReauth(dialog.resolve)}>
               {t('cancel')}
             </button>
           </div>
+          {reauthError ? <FormMessage kind="error">{reauthError}</FormMessage> : null}
         </form>
       ) : null}
 

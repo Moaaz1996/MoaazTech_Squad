@@ -25,12 +25,12 @@ export async function signIn(
   await page.locator('#password').fill(E2E.ownerPassword);
   await page.locator('form button[type=submit]').click();
   const enrol = page.getByTestId('totp-secret');
-  const code = page.locator('#code');
+  const code = page.locator('#mfa-code');
   await expect(enrol.or(code)).toBeVisible();
   if (await enrol.isVisible()) {
     const secret = (await enrol.textContent())!.trim();
+    // ENH-002: six digits submit the code by themselves (no click).
     await page.locator('#enroll-code').fill(totp(secret, new Date()));
-    await page.locator('form button[type=submit]').click();
     const list = page.getByTestId('recovery-codes');
     await expect(list).toBeVisible();
     const recoveryCodes = (await list.locator('li').allTextContents()).map((s) => s.trim());
@@ -38,8 +38,7 @@ export async function signIn(
     await expect(page).toHaveURL(/\/en$/);
     return { enrolled: true, recoveryCodes };
   }
-  await code.fill(await currentCode(page));
-  await page.locator('form button[type=submit]').click();
+  await code.fill(await currentCode(page)); // ENH-002: submitted automatically at six digits
   await expect(page).toHaveURL(/\/en$/);
   return { enrolled: false, recoveryCodes: [] };
 }

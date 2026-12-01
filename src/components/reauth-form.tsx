@@ -1,12 +1,14 @@
 'use client';
 
 import { useLocale } from 'next-intl';
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
 import { FormMessage } from './form-message';
+import { toSubmittedCode } from './one-time-code';
+import { OneTimeCodeInput } from './one-time-code-input';
 
 const field = 'mt-1 block w-full max-w-xs rounded-md border border-slate-300 px-3 py-2';
 const primaryButton =
@@ -27,7 +29,8 @@ export function grantUsable(grant: ReauthGrant | null): grant is ReauthGrant {
 /**
  * Password and authenticator code before a sensitive action (API-007; ADR-004; CR-007 D-2: creating a Telegram
  * linking code, requesting an export). Texts come from the caller's namespace so each screen says what the
- * confirmation is for, in Arabic and English.
+ * confirmation is for, in Arabic and English. The code field submits the form by itself at six digits once the
+ * password is filled (ENH-002); a wrong code clears and refocuses it (DEF-023).
  */
 export function ReauthForm({
   labels,
@@ -44,22 +47,31 @@ export function ReauthForm({
   const ids = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const inFlight = useRef(false);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (inFlight.current) return;
+    inFlight.current = true;
     setError(null);
     const form = new FormData(e.currentTarget);
     setBusy(true);
-    const res = await api<{ reauthToken: string; expiresAt: string }>(locale, '/auth/reauthenticate', {
-      method: 'POST',
-      body: { password: form.get('password'), code: String(form.get('code') ?? '').trim() },
-    });
-    if (!res.ok) {
+    try {
+      const res = await api<{ reauthToken: string; expiresAt: string }>(locale, '/auth/reauthenticate', {
+        method: 'POST',
+        body: { password: form.get('password'), code: toSubmittedCode(String(form.get('otp') ?? '')) },
+      });
+      if (!res.ok) {
+        setError(res.problem.title);
+        setAttempt((n) => n + 1);
+        return;
+      }
+      await onGranted({ token: res.data.reauthToken, expiresAt: new Date(res.data.expiresAt).getTime() });
+    } finally {
+      inFlight.current = false;
       setBusy(false);
-      return setError(res.problem.title);
     }
-    await onGranted({ token: res.data.reauthToken, expiresAt: new Date(res.data.expiresAt).getTime() });
-    setBusy(false);
   }
 
   return (
@@ -81,15 +93,7 @@ export function ReauthForm({
       </label>
       <label className="mt-3 block text-sm font-medium">
         {labels.code}
-        <input
-          name="code"
-          autoComplete="one-time-code"
-          inputMode="numeric"
-          pattern="[0-9]{6}"
-          required
-          className={field}
-          dir="ltr"
-        />
+        <OneTimeCodeInput key={attempt} busy={busy} focusOnMount={attempt > 0} className={field} />
       </label>
       <div className="mt-4 flex flex-wrap gap-3">
         <button type="submit" className={primaryButton} disabled={busy}>

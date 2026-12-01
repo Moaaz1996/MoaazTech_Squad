@@ -9,6 +9,8 @@ import { Link } from '@/lib/i18n/navigation';
 
 import { api } from './api-client';
 import { FormMessage } from './form-message';
+import { toSubmittedCode } from './one-time-code';
+import { OneTimeCodeInput } from './one-time-code-input';
 import { grantUsable, ReauthForm, type ReauthGrant } from './reauth-form';
 import { nonCredentialInputProps } from './form-fields';
 
@@ -49,6 +51,7 @@ export function TelegramSettings({
   const [code, setCode] = useState<{ code: string; deepLink: string; expiresAt: string } | null>(null);
   const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reauthAttempt, setReauthAttempt] = useState(0);
   const [reauth, setReauth] = useState<ChannelLinkView | null>(null);
   const [linkReauth, setLinkReauth] = useState(false);
   const [grant, setGrant] = useState<ReauthGrant | null>(null);
@@ -103,14 +106,16 @@ export function TelegramSettings({
 
   async function unlink(e: FormEvent<HTMLFormElement>, target: ChannelLinkView) {
     e.preventDefault();
+    if (busy) return; // ENH-002: no second submit while the first is running
     const form = new FormData(e.currentTarget);
     setBusy(true);
     const auth = await api<{ reauthToken: string }>(locale, '/auth/reauthenticate', {
       method: 'POST',
-      body: { password: form.get('password'), code: String(form.get('code') ?? '').trim() },
+      body: { password: form.get('password'), code: toSubmittedCode(String(form.get('otp') ?? '')) },
     });
     if (!auth.ok) {
       setBusy(false);
+      setReauthAttempt((n) => n + 1); // DEF-023: the code field is cleared and focused again
       return setMessage({ kind: 'error', text: auth.problem.title });
     }
     const res = await api(locale, `/channels/${target.id}`, {
@@ -235,14 +240,11 @@ export function TelegramSettings({
           </label>
           <label className="mt-3 block text-sm font-medium">
             {t('code')}
-            <input
-              name="code"
-              autoComplete="one-time-code"
-              inputMode="numeric"
-              pattern="[0-9]{6}"
-              required
+            <OneTimeCodeInput
+              key={reauthAttempt}
+              busy={busy}
+              focusOnMount={reauthAttempt > 0}
               className={field}
-              dir="ltr"
             />
           </label>
           <div className="mt-4 flex gap-3">
