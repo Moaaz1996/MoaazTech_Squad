@@ -103,6 +103,10 @@ at least one passing `TC`.
 
 ## 5. How to start or continue work
 
+**Continuing an existing product?** Read the handover file of the current phase first, then `docs/05-development/progress.md`.
+For phase 08 and later that is `docs/08-qa-uat/staging-status.md`: the live state of staging (services connected,
+settings by name, pending decisions, next steps). Keep it current as you work; never put secret values in it.
+
 Use the `/phase` skill (`.claude/skills/phase/SKILL.md`):
 
 - `/phase status` shows which gates are approved and what's next.
