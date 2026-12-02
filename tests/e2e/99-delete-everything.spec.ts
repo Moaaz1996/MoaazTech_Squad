@@ -23,8 +23,7 @@ test('US-056 TC-171 TC-172 delete everything: wrong phrase refused, then everyth
   await page.goto('/en/settings/privacy');
   await page.getByTestId('delete-start').click();
   await page.getByLabel(en.privacyCentre.password).fill(E2E.ownerPassword);
-  await page.getByLabel(en.privacyCentre.code).fill(await currentCode(page));
-  await page.getByTestId('delete-reauth').click();
+  await page.getByLabel(en.privacyCentre.code).fill(await currentCode(page)); // ENH-002: submits itself
   await page.getByTestId('delete-phrase').fill('DELETE EVERYTHING NOW');
   await page.getByTestId('delete-confirm').click();
   await expect(page.getByText(en.errors.DELETE_CONFIRMATION_MISMATCH)).toBeVisible();
@@ -34,8 +33,7 @@ test('US-056 TC-171 TC-172 delete everything: wrong phrase refused, then everyth
   await page.goto('/en/settings/privacy');
   await page.getByTestId('delete-start').click();
   await page.getByLabel(en.privacyCentre.password).fill(E2E.ownerPassword);
-  await page.getByLabel(en.privacyCentre.code).fill(await currentCode(page));
-  await page.getByTestId('delete-reauth').click();
+  await page.getByLabel(en.privacyCentre.code).fill(await currentCode(page)); // ENH-002: submits itself
   await page.getByTestId('delete-phrase').fill('DELETE EVERYTHING');
   await page.getByTestId('delete-confirm').click();
   await expect(page.getByTestId('delete-receipt')).toContainText('Backups will be purged by');

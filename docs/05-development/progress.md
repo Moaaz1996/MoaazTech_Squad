@@ -774,6 +774,46 @@ the field is proposed for the next CR (OQ-15). The gateway already returns the w
 | `npm run build` | Pass |
 | `npm run test:e2e` | **103 passed** |
 
+## 3o. Phase 08 staging items DEF-023..DEF-025 and ENH-002 (`fix/totp-and-reminders`, 2026-12-01)
+
+Reported by the owner on staging on 2026-12-01.
+
+| ID | What staging showed | Cause | Fix | Tests |
+|----|---------------------|-------|-----|-------|
+| DEF-023 | Sign-in step 2 ("Enter your verification code"): the browser put part of the owner's saved password into the code field | `SignInFlow` rendered each step's `<form>` in the same place without a `key`. The password `<input>` (step 1) and the code `<input>` (step 2) were both the 4th child of their form, so React **re-used the same DOM element**: it only changed `type` (password → text), `id`, `name` and `autocomplete`. The field was uncontrolled, so it kept the password the browser had filled, now visible as text. The `autocomplete="one-time-code"` already on the field could not help (it was the password field) | Each sign-in step is its own keyed form (`password`, `code`, `enroll`), so the code step gets a fresh form and field with no password input; only step 1 keeps `username` / `current-password`. Every TOTP / recovery code field (sign-in step 2, enrolment confirm, `ReauthForm`, the AI connections, privacy centre and Telegram re-authentication dialogs) is the shared `OneTimeCodeInput` (`src/components/one-time-code-input.tsx`): controlled `type="text"`, `autocomplete="one-time-code"`, `inputmode="numeric"` (text in recovery mode), `pattern`, `maxlength`, `name="otp"`, ids `mfa-code` / `recovery-code` / `enroll-code`, plus the password-manager ignore hints (they do not affect the system's one-time-code suggestion). A wrong code shows the reason and the field is cleared and focused again. The AI connections dialog now stays open on a wrong password or code (it used to close with the error) | `form-fields.test.ts` (DEF-018 guard extended: every code field is `OneTimeCodeInput`, keyed sign-in forms, no password in the code step, rendered attributes), `one-time-code.test.ts`, e2e `17-one-time-code.spec.ts` ("DEF-023 step 2 starts with an empty one-time-code text field…"), `02-sign-in.spec.ts`, `16-no-autofill.spec.ts` |
+| ENH-002 | Owner request: verify automatically after 6 digits | — | Owner-approved enhancement (2026-12-01), see below and DEV-101 | `one-time-code.test.ts`, e2e `17-one-time-code.spec.ts`; the e2e re-authentication flows (04, 11, 14, 15, 99) no longer click |
+| DEF-024 | Coordinator → Reminders: "Test email from MoaazTech 3 mins from now" → "No time found; add a time like 'tomorrow at 9'" | The rule-based parser knew only "in/after N unit" with digits and a few Arabic forms; "N mins from now", word numbers and «بعد ربع ساعة» were missing | `modules/coordinator/parse.ts` reads delays in English and Arabic (Western or Arabic-Indic digits, word numbers): "in N minutes/mins/min/hours/hrs/hr/days/weeks", "N … from now", "after N …", "in five minutes", "in a couple of hours", "in half an hour", "in a quarter of an hour", "an hour and a half from now", "in 1.5 hours"; «بعد N دقيقة/دقائق/دقايق/ساعة/ساعات/يوم/أيام/أسبوع», «بعد خمس/عشر/عشرين دقيقة», «بعد ثلاث ساعات», «بعد ربع ساعة», «بعد نص/نصف ساعة», «بعد ساعة ونص/وربع/إلا ربع», «بعد دقيقتين/ساعتين/يومين/أسبوعين». Minutes and hours are elapsed time from now (seconds dropped); days and weeks keep the owner's local wall-clock time across a DST change. The time phrase is removed from the reminder text; «بعد غد» stays "the day after tomorrow" | "DEF-024 …" in `parse.test.ts` (each pattern, DST and time-zone safety) and `tests/integration/coordinator.test.ts` |
+| DEF-025 | The light-model fallback (RULE-053) did not rescue DEF-024 | It **did run** (staging `ai_usage`: three `reminder_parse` calls on `openai/gpt-oss-20b`, 2026-12-01 21:48–21:49 UTC) but asked for 200 output tokens. `gpt-oss-20b` is a reasoning model: every call ended at exactly 200 output tokens, used by hidden reasoning, with no JSON in the answer; the service then returned "no time" without logging anything | The request asks for 1,024 output tokens (`REMINDER_PARSE_MAX_OUTPUT_TOKENS`; still through `ModelGateway`, capped per provider by the DEF-022 budget, metered and subject to the RULE-052 error handling and budgets as before); the prompt asks for brief thinking and the JSON only; failures are logged as `coordinator.parse_model_failed` (status, code, model) and `coordinator.parse_model_no_json` (model, tokens out), never with the reminder text | "US-033 DEF-025 …" and "DEF-024 DEF-025 …" in `tests/integration/coordinator.test.ts` (`FakeModels` records `maxOutputTokens`) |
+
+**ENH-002 — automatic verification after 6 digits (owner request and approval, 2026-12-01; UI behaviour of US-001).**
+- On every TOTP field above, when the value becomes exactly six digits (typed or pasted; spaces removed, Arabic-Indic
+  and Persian digits turned into Western digits), the form is submitted once with `requestSubmit()`, so the form's
+  own handler, the rate limits (API-002/003 10 a minute, API-007 5 a minute) and the lockout (RULE-066, 5 failures in
+  15 minutes) apply unchanged. It never fires on partial input, a longer value, a value it already sent, while a
+  request is running (field read-only, button disabled, a second submit ignored), or while the form is otherwise
+  invalid (a re-authentication form without the password: the owner presses the button after filling it).
+- A wrong code shows the reason, and the field is cleared and focused for the next try.
+- Recovery codes are never sent automatically. Sign-in step 2 accepts a pasted recovery code (button), and "Use a
+  recovery code instead" switches to a manual recovery-code field (letters, sent as `XXXX-XXXX`).
+- Arabic and English texts; the field is `dir="ltr"` inside RTL pages.
+
+**Per-reminder delivery channels (checked, not changed).** The reminder confirmation card does not let the owner pick
+channels for one reminder: it sends no `channels`, so the server uses the owner's channel choice for the
+*reminder* notification type (Settings → Notifications; in-app always on, RULE-038, EC-060). This matches FR-040 /
+RULE-038 ("per notification type") and US-033 ("delivered … on my chosen channels and in-app"); no FR or US asks
+for a per-reminder choice. API-070 already accepts an optional `channels` list (Telegram needs an active link), so a
+per-reminder choice on the card would be a small UI addition if the owner wants it (not added).
+
+### DEF-023..DEF-025 test results (local, 2026-12-01)
+
+| Check | Result |
+|-------|--------|
+| `npm run lint` (ESLint, Prettier, i18n 1,173 keys ar/en, OpenAPI) | Pass |
+| `npm run typecheck` | Pass |
+| `npm test` | 82 files, **910 tests passed** (was 884); coverage statements 94.10 %, branches 82.96 %, functions 95.30 %, lines 96.63 % |
+| `npm run build` | Pass |
+| `npm run test:e2e` | **111 passed** (new: 4 in `17-one-time-code.spec.ts`; the re-authentication flows now verify by auto-submit) |
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |
@@ -878,6 +918,7 @@ the field is proposed for the next CR (OQ-15). The gateway already returns the w
 | DEV-98 Default model rule (phase 08, DEF-019, owner approval 2026-11-30) | DEV-30: the first model the connection lists | No agent or light model set → a **chat** model that **supports tool calling**: (1) the first of the provider's documented general-purpose models the list contains (Groq: `openai/gpt-oss-120b`, `llama-3.3-70b-versatile`, `openai/gpt-oss-20b`, Kimi K2, `qwen/qwen3-32b`, Llama 4, `llama-3.1-8b-instant`; OpenAI: `gpt-4.1-mini`, `gpt-4o-mini`, …; Anthropic: Sonnet, then Haiku, then Opus; Gemini: `gemini-2.5-flash`, …); (2) else a model the provider reports with tool support (OpenRouter); (3) else the chat model with the largest context window not known to lack tools; (4) else the first chat model; never a speech, TTS, embedding, image or guard model. API-021 lists only chat models for chat connections, with `supportsTools` filled where known | ALLaM (first in Groq's list) cannot call tools; Legal failed on staging | **Next CR**: API-021 description (DEV-30 sentence), ADR-010 |
 | DEV-99 Out-of-credit recovery (phase 08, DEF-021, owner approval 2026-11-30) | EC-015: calls on a connection out of credit stop until the owner fixes it | A connection marked `out_of_credit` is skipped while another connection can answer. When none can, it gets **one** attempt (no retries; billing errors are refused before any generation); success sets it back to `active`, failure keeps it parked with no second alert. "Test now" sets it back to `active` as before | A wrong mark (or new credit) must not stop all chat until the owner notices | **Next CR**: EC-015 / RULE-052 wording |
 | DEV-100 Provider limits (phase 08, DEF-020, DEF-021, DEF-022) | RULE-052: 429 = rate limit or quota; systemCode values AI_KEY_INVALID, AI_OUT_OF_CREDIT, AI_BUSY, AI_REPLY_INCOMPLETE, NO_AI_CONNECTION; NFR-012 fixed 8,000-token cap | New reply codes `AI_RATE_LIMITED` and `AI_REQUEST_TOO_LARGE` (Message.systemCode is a free string; its description lists the old values); classification table in §3n; per-provider context budget ≤ NFR-012 (§3n); TC-014 now expects `AI_RATE_LIMITED` instead of "agent busy" | Free tiers (Groq) limit tokens per minute and per day | **Next CR**: openapi Message.systemCode description, RULE-052, TC-014 wording; proposed `Message.retryAfterSeconds` and an owner budget setting (OQ-15) |
+| DEV-101 Automatic verification at 6 digits (phase 08, ENH-002, owner request and approval 2026-12-01) | US-001 / UC-001: the owner types the code and presses the button; the code step takes a TOTP or recovery code in one field | Six digits submit the code by themselves (sign-in, enrolment, every re-authentication); a separate "Use a recovery code instead" mode, manual; a wrong code clears and refocuses the field; the AI connections re-authentication dialog stays open on a wrong code (DEF-023 / ENH-002, §3o) | Owner request after staging use | **Next CR (CR-008)**: US-001 / UC-001 wording of the second step (UI behaviour), TC-001 wording |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;

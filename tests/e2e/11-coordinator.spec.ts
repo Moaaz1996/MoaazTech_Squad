@@ -65,8 +65,7 @@ test('US-018 setup: a Groq speech connection (backup) is added in AI settings', 
   const reauth = page.getByRole('dialog', { name: en.aiSettings.reauthTitle });
   await expect(reauth).toBeVisible();
   await reauth.locator('input[name=password]').fill(E2E.ownerPassword);
-  await reauth.locator('input[name=code]').fill(await currentCode(page));
-  await reauth.getByRole('button', { name: en.aiSettings.reauthSubmit }).click();
+  await reauth.locator('input[name=otp]').fill(await currentCode(page)); // ENH-002: submits itself
   await expect(page.getByRole('status')).toHaveText(en.aiSettings.saved);
   await expect(page.getByTestId('connection-list')).toContainText('Groq');
 });

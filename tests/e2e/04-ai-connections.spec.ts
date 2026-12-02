@@ -12,8 +12,8 @@ async function reauthIfAsked(page: Page) {
   const dialog = page.getByRole('dialog', { name: en.aiSettings.reauthTitle });
   await expect(dialog).toBeVisible();
   await dialog.locator('input[name=password]').fill(E2E.ownerPassword);
-  await dialog.locator('input[name=code]').fill(await currentCode(page));
-  await dialog.getByRole('button', { name: en.aiSettings.reauthSubmit }).click();
+  // ENH-002: the dialog submits itself once the password is filled and the code has six digits.
+  await dialog.locator('input[name=otp]').fill(await currentCode(page));
 }
 
 test('US-002 TC-008 RULE-049 only "API key" and "Connect OpenRouter" are offered', async ({ page }) => {

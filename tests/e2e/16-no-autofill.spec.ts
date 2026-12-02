@@ -114,7 +114,7 @@ for (const locale of ['en', 'ar'] as const) {
         // Re-authentication fields (privacy centre) are credentials: password and TOTP code only.
         const credential =
           (f.type === 'password' && f.autocomplete === 'current-password') ||
-          (f.name === 'code' && f.autocomplete === 'one-time-code');
+          (f.name === 'otp' && f.autocomplete === 'one-time-code' && f.type === 'text');
         if (credential) continue;
         if (f.autocomplete !== 'off') problems.push(`${label} autocomplete=${f.autocomplete}`);
         for (const [k, v] of Object.entries(IGNORE_HINTS))

@@ -7,6 +7,8 @@ import { intlLocaleOf, type Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
 import { FormMessage } from './form-message';
+import { toSubmittedCode } from './one-time-code';
+import { OneTimeCodeInput } from './one-time-code-input';
 import { grantUsable, ReauthForm, type ReauthGrant } from './reauth-form';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
 
@@ -61,6 +63,7 @@ export function PrivacyCentre({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<ReceiptView | null>(lastReceipt);
   const [busy, setBusy] = useState(false);
+  const [reauthAttempt, setReauthAttempt] = useState(0);
   const [exportReauth, setExportReauth] = useState(false);
   const [exportGrant, setExportGrant] = useState<ReauthGrant | null>(null);
   const format = new Intl.DateTimeFormat(intlLocaleOf(locale), {
@@ -123,15 +126,19 @@ export function PrivacyCentre({
 
   async function onReauth(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (busy) return; // ENH-002: no second submit while the first is running
     setDeleteError(null);
     const form = new FormData(e.currentTarget);
     setBusy(true);
     const res = await api<{ reauthToken: string }>(locale, '/auth/reauthenticate', {
       method: 'POST',
-      body: { password: form.get('password'), code: String(form.get('code') ?? '').trim() },
+      body: { password: form.get('password'), code: toSubmittedCode(String(form.get('otp') ?? '')) },
     });
     setBusy(false);
-    if (!res.ok) return setDeleteError(res.problem.title);
+    if (!res.ok) {
+      setReauthAttempt((n) => n + 1); // DEF-023: the code field is cleared and focused again
+      return setDeleteError(res.problem.title);
+    }
     setReauthToken(res.data.reauthToken);
     setStep('phrase');
   }
@@ -282,14 +289,11 @@ export function PrivacyCentre({
             </label>
             <label className="mt-3 block text-sm font-medium">
               {t('code')}
-              <input
-                name="code"
-                autoComplete="one-time-code"
-                inputMode="numeric"
-                pattern="[0-9]{6}"
-                required
+              <OneTimeCodeInput
+                key={reauthAttempt}
+                busy={busy}
+                focusOnMount={reauthAttempt > 0}
                 className={field}
-                dir="ltr"
               />
             </label>
             <div className="mt-4 flex flex-wrap gap-3">

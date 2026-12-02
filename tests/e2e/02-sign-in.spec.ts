@@ -1,3 +1,6 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { expect, test } from '@playwright/test';
 
 import en from '../../messages/en.json' with { type: 'json' };
@@ -15,6 +18,10 @@ test('US-001 TC-001 first sign-in enrols TOTP, shows 10 recovery codes once and 
   expect(result.enrolled).toBe(true);
   expect(result.recoveryCodes).toHaveLength(10);
   for (const code of result.recoveryCodes) expect(code).toMatch(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+  // DEF-023 / ENH-002 (17-one-time-code.spec.ts) signs in once with a recovery code from this run.
+  const saved = path.join('test-results', '.auth', 'recovery-codes.json');
+  mkdirSync(path.dirname(saved), { recursive: true });
+  writeFileSync(saved, JSON.stringify(result.recoveryCodes.slice(-2)));
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(en.shell.welcomeTitle);
   // TC-205 TD-059: the browser accepted the `__Host-` cookie (Secure, Path=/, host-only).
   const cookie = (await page.context().cookies()).find((c) => c.name === '__Host-msq_session');
@@ -31,15 +38,19 @@ test('US-001 TC-001 later sign-ins ask for the 6-digit code; sign-out ends the s
   await expect(page).toHaveURL(/\/en\/sign-in$/);
 });
 
-test('US-001 a wrong code is refused with a clear message', async ({ page }) => {
+test('US-001 DEF-023 a wrong code is refused with a clear message; the field is cleared and focused', async ({
+  page,
+}) => {
   await page.goto('/en/sign-in');
   await page.locator('#email').fill(E2E.ownerEmail);
   await page.locator('#password').fill(E2E.ownerPassword);
   await page.locator('form button[type=submit]').click();
   const good = await currentCode(page);
-  await page.locator('#code').fill(good === '000000' ? '111111' : '000000');
-  await page.locator('form button[type=submit]').click();
+  const field = page.locator('#mfa-code');
+  await field.fill(good === '000000' ? '111111' : '000000'); // ENH-002: submitted at six digits
   await expect(page.getByRole('alert').filter({ hasText: en.errors.MFA_CODE_INVALID })).toBeVisible();
+  await expect(field).toHaveValue('');
+  await expect(field).toBeFocused();
 });
 
 test('US-001 a wrong password shows the same message as an unknown e-mail', async ({ page }) => {
