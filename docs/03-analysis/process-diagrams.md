@@ -322,6 +322,8 @@ flowchart TD
 ---
 
 ## P-07 AI call with provider error handling — To-be
+CR-008 (2026-12-03): rate limits and too-large requests are separate outcomes (RULE-052, EC-016, EC-064), and a connection marked out of credit gets one attempt when no other connection can answer (EC-015).
+
 ```mermaid
 flowchart TD
   subgraph Platform
@@ -333,14 +335,20 @@ flowchart TD
   subgraph Platform_Handling["Platform error handling RULE-052"]
     RES -- Success --> OK([Reply delivered])
     RES -- "Invalid or revoked key" --> STOPK[Stop calls on this connection; alert owner]
-    RES -- "Out of credit" --> CR[Alert owner; no retry]
-    RES -- "Rate limit or timeout" --> RTR{"Retries left? 3 within 60 s (P)"}
+    RES -- "Out of credit (explicit billing error)" --> CR[Alert owner once; no retry; mark out of credit]
+    RES -- "Rate limit" --> RL{"Retries left within 60 s and provider wait fits?"}
+    RL -- Yes --> CALL
+    RL -- No --> RLM[Tell owner: rate limited; connection stays active, no alert]
+    RES -- "Request too large" --> BIG[Tell owner: request too large; not resent unchanged]
+    RES -- "Timeout or overload" --> RTR{"Retries left? 3 within 60 s (P)"}
     RTR -- Yes --> CALL
     RTR -- No --> BUSY[Tell owner agent is busy]
     RES -- "Stopped part-way" --> PART([Keep partial text marked incomplete + Retry])
     STOPK --> BK{"Backup connection configured? (P)"}
     CR --> BK
     BUSY --> BK
+    RLM --> BK
+    BIG --> BK
     BK -- Yes --> CALL2[Retry once on backup connection]
     BK -- No --> FAIL([Owner sees reason and how to fix])
     CALL2 --> OK

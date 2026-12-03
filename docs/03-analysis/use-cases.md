@@ -81,12 +81,14 @@ flowchart LR
 **Main success flow**
 1. Owner enters email and password.
 2. System verifies the password and asks for the second factor.
-3. Owner enters the second factor; system signs the owner in and records the event.
+3. Owner enters the second factor in a one-time-code field; as soon as six digits are entered (typed or pasted; Arabic-Indic digits accepted) the code is sent by itself, without pressing the button. System signs the owner in and records the event (CR-008, owner approval 2026-12-01; the same field and behaviour apply to every re-authentication, API-007).
 
 **Alternative flows**
 - 2a. Wrong password → system shows a generic error and counts the failure.
 - 3a. Session idle for 60 minutes (P) → system signs the owner out; owner signs in again.
 - 3b. Session reaches 12 hours since sign-in, even while in use → system signs the owner out; owner signs in again with password and second factor (CR-007).
+- 3c. Owner has no phone → owner chooses "Use a recovery code instead", types the recovery code and presses the button (recovery codes are never sent by themselves) (CR-008).
+- 3d. Wrong code → the reason is shown, the field is cleared and focused for the next try; the failure counts towards RULE-066 (CR-008).
 
 **Exception flows**
 - E1. 5 failures within 15 minutes → sign-in locked for 15 minutes; email sent to the owner (EC-046).
@@ -105,7 +107,7 @@ flowchart LR
 | Trigger | Setup wizard or Settings → AI connection |
 | Postconditions (success) | Connection saved (encrypted), tested, notice acknowledged; agents can answer |
 | Postconditions (failure) | Nothing saved; reason shown |
-| Related | FR-016, FR-053, FR-054, FR-055, FR-056, FR-066, FR-004, RULE-012, RULE-049..RULE-054, RULE-061, EC-014..EC-017, EC-049, US-002..US-006, US-010 |
+| Related | FR-016, FR-053, FR-054, FR-055, FR-056, FR-066, FR-004, RULE-012, RULE-049..RULE-054, RULE-061, EC-014..EC-017, EC-049, EC-064, US-002..US-006, US-010 |
 | Priority / frequency | Must / once, then rarely |
 
 **Main success flow**
@@ -122,7 +124,7 @@ flowchart LR
 
 **Exception flows**
 - E1. Test call fails (invalid key, no credit) → provider's reason shown; nothing saved (RULE-051).
-- E2. Later, during use: invalid/revoked key, no credit, rate limit, timeout → handled per RULE-052 (EC-014..EC-017).
+- E2. Later, during use: invalid/revoked key, no credit, rate limit, request too large, timeout → handled per RULE-052 (EC-014..EC-017, EC-064; CR-008).
 - E3. Budget reaches 80 % / 100 % → alert; pause scheduled AI work only if hard stop is on (EC-049).
 
 **Business rules applied**
@@ -479,7 +481,7 @@ flowchart LR
 
 **Main success flow**
 1. Owner states what and when.
-2. Coordinator resolves the time in the owner's time zone; if ambiguous, it states its interpretation and asks.
+2. Coordinator resolves the time in the owner's time zone, including relative delays in English and Arabic ("in 3 mins", «بعد ربع ساعة»; RULE-032, CR-008); if ambiguous, it states its interpretation and asks.
 3. Owner confirms; reminder saved with optional advance notices (15 min / 1 h / 1 day (P)).
 4. At due time, reminder delivered on the chosen channels (in-app always).
 5. Owner marks done or snoozes (10 min / 1 h / tomorrow 09:00 (P)).
