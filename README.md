@@ -130,8 +130,51 @@ time zone, with the monthly budget (alerts at 80 % and 100 %, optional hard stop
 ZIP export in the background after re-authentication (kept 7 days, each download link valid 15 minutes, no keys or
 channel credentials, at most 512 MB of content: TD-046) and offers "Delete everything" after re-authentication and
 the exact phrase; stored files are then deleted by the `privacy.delete_everything` job. Both
-need object storage (`R2_*`); the R2 API token must allow read, write and **list** on the bucket. Backups expire within
+need object storage (`R2_*`, or Supabase Storage, below); the R2 API token must allow read, write and **list** on the bucket. Backups expire within
 30 days (backup workflow in phase 09, ADR-018). Security activity is at `/settings/activity`, the Trash at `/trash`.
+
+### Supabase Storage (alternative to Cloudflare R2)
+
+Owner decision 2026-12-03 (CR-008): object storage can be **Supabase Storage** instead of Cloudflare R2, which needs a
+payment card. Set `STORAGE_PROVIDER=supabase`; the default `r2` keeps the R2 setup. The app uses Supabase Storage's
+**S3 protocol** on the project's direct storage host `https://<project-ref>.storage.supabase.co/storage/v1/s3`
+(derived from `NEXT_PUBLIC_SUPABASE_URL`; path-style, SigV4). The browser gets presigned `PUT` URLs (one key, exact
+length and type, 10 minutes for documents and chunks, 60 minutes for an uploaded meeting file, as with R2) and 15-minute
+presigned export download links; the server re-checks size, hash and file type after each upload, as before. The page
+CSP allows only that storage origin (SEC-008).
+
+**In the Supabase dashboard** (staging project `gsfiovkwqhikushiflss`; the production project gets its own):
+1. **Storage → Files → New bucket**: name `msq-staging` (production: `msq-prod`), **Public bucket: off**. Optional:
+   "Restrict file size" 50 MB (the Free plan maximum). Leave "Allowed MIME types" empty (meeting chunks are
+   `application/octet-stream`; the server checks the real type).
+2. Only when backups are set up (phase 09): a second **private** bucket `msq-staging-backups` (production
+   `msq-prod-backups`).
+3. **Storage → Settings → S3 Connection**: "Enable connection via S3 protocol" **on**. The endpoint shown there must be
+   `https://gsfiovkwqhikushiflss.storage.supabase.co/storage/v1/s3` and the region `eu-central-1`.
+4. **Storage → Settings → S3 Access Keys → New access key** (description e.g. `msq app`): copy the **Access key ID**
+   and **Secret access key** into the password manager right away (the secret is shown once). Never put them in a
+   `NEXT_PUBLIC_` variable.
+5. **CORS:** nothing to set. Supabase has no CORS setting for Storage (the S3 `PutBucketCors` call is not supported);
+   its API gateway answers browser requests from any origin. The presigned signature is what authorises an upload.
+   Check it once with the staging smoke test below.
+6. Do **not** add Storage policies (RLS) for these buckets: only the server's S3 keys use them.
+
+**In Vercel** (staging project → Settings → Environment Variables, Production environment), names only:
+`STORAGE_PROVIDER` = `supabase`, `SUPABASE_STORAGE_S3_ACCESS_KEY_ID`, `SUPABASE_STORAGE_S3_SECRET_ACCESS_KEY`,
+`SUPABASE_STORAGE_BUCKET` = `msq-staging`; optional `SUPABASE_STORAGE_REGION` (default `eu-central-1`) and
+`SUPABASE_STORAGE_BACKUP_BUCKET` (phase 09). `NEXT_PUBLIC_SUPABASE_URL` must be the project's
+`https://<ref>.supabase.co` address. Then redeploy (Actions → Deploy → Run workflow). A deployment with
+`STORAGE_PROVIDER=supabase` and a missing setting stops at start-up and names the missing variable (never its value).
+
+**Staging smoke test** (owner, after the redeploy): upload a small PDF in a chat, record a short meeting, request an
+export and open its download link. In the browser's developer tools a failed upload shows either a CORS error (tell
+the developer) or `403 SignatureDoesNotMatch` (check the region and keys).
+
+**Limits on the Supabase Free plan** (TD-064): 1 GB in all and at most **50 MB per file**. Documents (≤ 25 MB) and
+recorded meetings (5-minute chunks) fit; an uploaded meeting file or an export larger than 50 MB is refused by
+Supabase. **Key scope** (TD-063): Supabase S3 access keys cannot be limited to one bucket; they reach every bucket of
+the project and bypass Storage policies, so they stay server-only, one project per environment, and are revoked and
+re-created in the dashboard if ever exposed.
 
 ### Supabase services checks
 
@@ -144,7 +187,8 @@ SUPABASE_API_URL=$API_URL SUPABASE_DB_URL=$DB_URL SUPABASE_PUBLISHABLE_KEY=$PUBL
 
 ### E2E tests
 
-`npm run test:e2e` builds the app and starts a local fake stack (`tests/e2e/support/fake-stack.ts`): the real migrations
+`npm run test:e2e` builds the app and starts a local fake stack (`tests/e2e/support/fake-stack.ts`; object storage on
+the R2 adapter, or on the Supabase Storage adapter with `E2E_STORAGE_PROVIDER=supabase npm run test:e2e`): the real migrations
 on PGlite served over TCP, a fake Supabase Auth and fake AI provider endpoints (including a fake speech-to-text
 endpoint), a fake Resend API, and a signed job tick every second (standing in for pg_cron). Chromium runs with its fake
 microphone (`--use-fake-device-for-media-stream`) for the voice and meeting recorder tests. No network or real keys are used; the
@@ -170,12 +214,13 @@ npm ci && npm audit --omit=dev --audit-level=high
 Never commit `.env` files, keys or tokens. Variable names are listed in [`.env.example`](.env.example); values live in
 Vercel and GitHub environment secrets. The owner's AI and speech keys are entered in the app and stored encrypted.
 
-Uploads need Cloudflare R2 (`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`; EU jurisdiction
-bucket with a CORS rule allowing `PUT` from the app origin). Without them the upload endpoints answer `503`. Web lookups
+Uploads need object storage: Cloudflare R2 (`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`; EU jurisdiction
+bucket with a CORS rule allowing `PUT` from the app origin), or Supabase Storage with `STORAGE_PROVIDER=supabase` (see
+"Supabase Storage" above). Without them the upload endpoints answer `503`. Web lookups
 use `TAVILY_API_KEY` and, as a fallback, `BRAVE_SEARCH_API_KEY`; without either, agents answer without lookups and mark
 current or regulatory statements as unverified. The e2e suite uses local fakes for both.
 
 Voice input and meetings use the owner's own **speech connection** (AI settings → purpose "Speech", Groq or OpenAI; ADR-008),
-stored encrypted like the chat keys. Meeting audio goes to the same R2 bucket (`meeting-audio/`, deleted 30 days after the
+stored encrypted like the chat keys. Meeting audio goes to the same storage bucket (`meeting-audio/`, deleted 30 days after the
 transcript unless kept) and transcripts to `meeting-text/`. Uploaded recordings are split into 5-minute chunks in plain
 TypeScript (`mediabunny`, no ffmpeg binary).

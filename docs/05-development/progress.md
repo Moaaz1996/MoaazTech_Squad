@@ -814,6 +814,78 @@ per-reminder choice on the card would be a small UI addition if the owner wants 
 | `npm run build` | Pass |
 | `npm run test:e2e` | **111 passed** (new: 4 in `17-one-time-code.spec.ts`; the re-authentication flows now verify by auto-submit) |
 
+## 3p. Supabase Storage as an alternative to Cloudflare R2 (`feat/supabase-storage`, 2026-12-03)
+
+**Why.** Cloudflare R2 (ADR-006) needs a payment card. On 2026-12-03 the owner chose **Supabase Storage** (no card,
+same Supabase project) for object storage. The design change is recorded in **CR-008** (ADR-006 alternative); this
+branch only adds the code, tests and setup notes. R2 stays the default and keeps working unchanged.
+
+**What Supabase Storage supports (checked 2026-12-03 in the Supabase docs and the storage server source).**
+
+| Need | Supabase S3 protocol | Source |
+|---|---|---|
+| PutObject, GetObject, HeadObject, DeleteObject | Supported | [S3 compatibility](https://supabase.com/docs/guides/storage/s3/compatibility) |
+| ListObjectsV2 with `prefix`, `continuation-token`, `LastModified` | Supported | same page |
+| SigV4 **presigned URLs** (query parameters) for browser PUT and GET | Supported ("Storage supports presigning a URL using query parameters … AWS Signature Version 4"); expiry up to 7 days; signed `content-length` and `content-type` are part of the check | same page; `supabase/storage` `src/storage/protocols/s3/signature-v4.ts` (`checkExpiration`, `constructCanonicalHeaders`) |
+| Endpoint, region, addressing | `https://<ref>.storage.supabase.co/storage/v1/s3`, project region (`eu-central-1`), `forcePathStyle` | [S3 authentication](https://supabase.com/docs/guides/storage/s3/authentication) |
+| Access keys | Generated in Storage settings, **server-only, full access to every bucket, bypass RLS**; no bucket-scoped key | same page |
+| Bucket CORS (`PutBucketCors`), lifecycle rules, versioning | **Not supported** | S3 compatibility page |
+| CORS for browser requests | No dashboard setting; the API gateway (Kong `cors` plugin on `storage-v1`) answers any origin; the storage server leaves CORS to the gateway | `supabase/storage` `src/app.ts`; `supabase/supabase` `docker/volumes/api/kong.yml` |
+| File size | Free plan: global limit at most **50 MB** per file; 1 GB storage | [Limits](https://supabase.com/docs/guides/storage/uploads/file-limits) |
+| Native signed upload URLs (`createSignedUploadUrl`) | Fixed validity of **2 hours**, not configurable | [JS reference](https://supabase.com/docs/reference/javascript/file-buckets-createsigneduploadurl) |
+
+**Approach chosen.** Everything through the **S3 protocol**, including presigned PUT and GET: it keeps the exact
+guarantees of the R2 design (one key, exact length and type signed, our own expiry: 10 minutes for documents and
+meeting chunks, 60 minutes for an uploaded meeting file, 15 minutes for export links), keeps one code path for both
+providers, and needs no new dependency. The native signed upload URLs were **not** used: their 2-hour validity cannot
+be shortened and they do not sign the length.
+
+**What was built.**
+- `src/lib/storage/object-store.ts`: the S3 code is now `S3CompatibleObjectStore` (endpoint, region, bucket, keys);
+  `R2ObjectStore` is a thin subclass (same EU endpoint, region `auto`, behaviour unchanged).
+- `src/lib/storage/supabase-storage.ts`: `SupabaseObjectStore` on `https://<ref>.storage.supabase.co/storage/v1/s3`
+  (path-style, SigV4, the project region). `src/lib/storage/supabase-endpoint.ts` derives the endpoint and the
+  browser origin from `NEXT_PUBLIC_SUPABASE_URL` (hosted `https://<20-char ref>.supabase.co`, or a loopback `http://`
+  origin for the local CLI and the e2e fake stack); anything else gives no endpoint, never a guess.
+- `src/lib/storage/from-env.ts`: `STORAGE_PROVIDER` = `r2` (default) | `supabase` chooses the store; not configured
+  → no store, the upload, meeting and export endpoints answer `503` as before.
+- `src/lib/env.ts`: new names `STORAGE_PROVIDER`, `SUPABASE_STORAGE_S3_ACCESS_KEY_ID`,
+  `SUPABASE_STORAGE_S3_SECRET_ACCESS_KEY`, `SUPABASE_STORAGE_BUCKET`, `SUPABASE_STORAGE_BACKUP_BUCKET`,
+  `SUPABASE_STORAGE_REGION` (default `eu-central-1`). Bucket names follow the S3 rules; the backup bucket must differ
+  from the live one. On a deployment with `STORAGE_PROVIDER=supabase` the keys and bucket are required and
+  `NEXT_PUBLIC_SUPABASE_URL` must be a hosted project address; errors name the variables, never the values.
+- `src/lib/csp.ts`, `src/proxy.ts` (SEC-008): with Supabase, `connect-src` has exactly the project's storage origin
+  (`https://<ref>.storage.supabase.co`) and no R2 origin; nothing (never a wildcard) if it cannot be derived.
+- Processors list (NFR-007, API-013): with Supabase, files are listed as **Supabase Storage** (EU, Frankfurt) instead
+  of Cloudflare R2 (new message keys `processors.supabaseStorage.*`, Arabic and English).
+- Tests: `tests/support/fake-s3.ts`, an in-process S3 fake that **verifies SigV4** (header and presigned, access key,
+  region, expiry, signed length and type) and serves ListObjectsV2 pages with `LastModified`;
+  `src/lib/storage/supabase-storage.test.ts`, `from-env.test.ts`, new cases in `env.test.ts`, `csp.test.ts` and
+  `settings/service.test.ts`; `tests/integration/storage-supabase.test.ts` runs the document upload (US-019 TC-059,
+  TC-060), meeting recording (US-035/036), export link (US-055, 15 minutes) and delete everything (US-056 TC-172, paged
+  listing) flows through the real container on the Supabase adapter. The e2e fake stack also serves
+  `/storage/v1/s3/…`; `E2E_STORAGE_PROVIDER=supabase npm run test:e2e` runs the whole browser suite on the Supabase
+  adapter (CI keeps the R2 default).
+- `README.md` "Supabase Storage" (owner steps in the Supabase dashboard and Vercel, names only), `.env.example`.
+
+**API contract.** Unchanged: upload URLs stay opaque strings; `SignedUpload` (`uploadUrl`, `headers`, `expiresAt`) and
+the export `downloadUrl` keep their shape and expiries. No openapi.yaml change.
+
+**Deviation.** DEV-102 (§4).
+
+**Technical debt.** TD-063 (key scope), TD-064 (Free plan limits), TD-065 (checked against a fake only), TD-066 (no
+lifecycle rules) (§5).
+
+### Supabase Storage test results (local, 2026-12-03)
+
+| Check | Result |
+|-------|--------|
+| `npm run lint` (ESLint, Prettier, i18n, OpenAPI) | Pass |
+| `npm run typecheck` | Pass |
+| `npm test` | 85 files, **931 tests passed** (was 910 on main); coverage statements 94.17 %, branches 83.23 %, functions 95.32 %, lines 96.69 % |
+| `npm run build` | Pass |
+| `E2E_STORAGE_PROVIDER=supabase npm run test:e2e` | **111 passed** (the whole browser suite on the Supabase adapter: uploads, meetings, export download, delete everything). The first run found one R2-specific request matcher in `15-usage-privacy.spec.ts` (export download); it now accepts either storage path. CI runs the same suite on the R2 default |
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |
@@ -919,6 +991,7 @@ per-reminder choice on the card would be a small UI addition if the owner wants 
 | DEV-99 Out-of-credit recovery (phase 08, DEF-021, owner approval 2026-11-30) | EC-015: calls on a connection out of credit stop until the owner fixes it | A connection marked `out_of_credit` is skipped while another connection can answer. When none can, it gets **one** attempt (no retries; billing errors are refused before any generation); success sets it back to `active`, failure keeps it parked with no second alert. "Test now" sets it back to `active` as before | A wrong mark (or new credit) must not stop all chat until the owner notices | **Next CR**: EC-015 / RULE-052 wording |
 | DEV-100 Provider limits (phase 08, DEF-020, DEF-021, DEF-022) | RULE-052: 429 = rate limit or quota; systemCode values AI_KEY_INVALID, AI_OUT_OF_CREDIT, AI_BUSY, AI_REPLY_INCOMPLETE, NO_AI_CONNECTION; NFR-012 fixed 8,000-token cap | New reply codes `AI_RATE_LIMITED` and `AI_REQUEST_TOO_LARGE` (Message.systemCode is a free string; its description lists the old values); classification table in §3n; per-provider context budget ≤ NFR-012 (§3n); TC-014 now expects `AI_RATE_LIMITED` instead of "agent busy" | Free tiers (Groq) limit tokens per minute and per day | **Next CR**: openapi Message.systemCode description, RULE-052, TC-014 wording; proposed `Message.retryAfterSeconds` and an owner budget setting (OQ-15) |
 | DEV-101 Automatic verification at 6 digits (phase 08, ENH-002, owner request and approval 2026-12-01) | US-001 / UC-001: the owner types the code and presses the button; the code step takes a TOTP or recovery code in one field | Six digits submit the code by themselves (sign-in, enrolment, every re-authentication); a separate "Use a recovery code instead" mode, manual; a wrong code clears and refocuses the field; the AI connections re-authentication dialog stays open on a wrong code (DEF-023 / ENH-002, §3o) | Owner request after staging use | **Next CR (CR-008)**: US-001 / UC-001 wording of the second step (UI behaviour), TC-001 wording |
+| DEV-102 Supabase Storage as an alternative to R2 (phase 08, owner decision 2026-12-03) | ADR-006: Cloudflare R2 (EU jurisdiction) for documents, meeting audio and exports | `STORAGE_PROVIDER` = `r2` (default) or `supabase`: Supabase Storage through its S3 protocol on the same port, presigned PUT/GET with the same guarantees and expiries; CSP origin `https://<ref>.storage.supabase.co`; new env names (§3p). Free plan: 1 GB, 50 MB per file (TD-064) | R2 needs a payment card; the owner wants free tiers without a card | **CR-008**: ADR-006 alternative, project-structure.md §7 env names, architecture.md storage and CSP, NFR-007 processor list, NFR-013 / RULE-071 / export cap on the Free plan |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
@@ -996,6 +1069,10 @@ per-reminder choice on the card would be a small UI addition if the owner wants 
 | TD-060 | SEC-011 (phase 07): export download links are valid until the export expires (up to 7 days) | Low | Owner decision D-3, CR to API-103 text; 15-minute links in phase 08 **Closed in the phase 08 fixes** (CR-007 D-3): each link valid 15 minutes, never beyond `expiresAt`; a new one on every request while the export exists. TC-204 |
 | TD-061 | SEC-013 / SEC-014 (phase 07): `actions/checkout` without `persist-credentials: false`; CodeQL and dependency review skipped on the private repo (no SAST in CI) | Low | Phase 09 (workflows): `persist-credentials: false`; GHAS or a pinned Semgrep job |
 | TD-062 | SEC-009 (phase 07): Supabase Auth and the Data API are reachable with the public publishable key, outside the app's lockout | Medium | Phase 09 configuration checklist C-1..C-4 in `docs/07-security/security-review.md` §7 (Data API off, Auth rate limits, sign-ups off, password protection) |
+| TD-063 | CR-008: Supabase Storage S3 access keys cannot be scoped to one bucket; they reach every bucket of the project and bypass Storage policies (R2's token was bucket-scoped) | Medium | Mitigation now: server-only variables (never `NEXT_PUBLIC_`), only in Vercel; one Supabase project per environment; no other buckets in the project; revoke and re-create in the dashboard if exposed. Phase 09: rotation in the runbook; revisit if Supabase adds scoped keys |
+| TD-064 | CR-008: Supabase Free plan limits: 1 GB in all (NFR-013 says 5 GB) and at most 50 MB per file. Uploaded meeting files (RULE-071 up to 300 MB) and exports (cap 512 MB, TD-046) above 50 MB are refused by Supabase; documents (25 MB) and recorded chunks fit | Medium | CR-008 decision: accept for staging, or lower the limits when `STORAGE_PROVIDER=supabase`; production decision in phase 09 (Pro plan, R2, or lower limits) |
+| TD-065 | CR-008: the Supabase adapter is tested against a SigV4-checking fake only; presigned PUT with signed length and type, CORS on the storage host and `LastModified` in listings are not yet seen on the real service | Medium | Phase 08: owner smoke test on staging (README "Supabase Storage") and the QA run |
+| TD-066 | CR-008: Supabase Storage has no lifecycle rules, so ADR-006's bucket rules ("exports/ after 7 days", "backups/ after 30 days") cannot be set there | Low | Exports are already deleted by the nightly job (RULE-063). Phase 09: the backup workflow deletes backups older than 30 days itself |
 
 ### Technical debt at the end of phase 05 (every item closed or with a target)
 
@@ -1032,6 +1109,7 @@ per-reminder choice on the card would be a small UI addition if the owner wants 
 | TD-057, TD-058, TD-060 | Logged in **phase 07** (security review), **closed in the phase 08 fixes** (CR-007) | `docs/07-security/security-review.md` §6 |
 | TD-059 | Logged in **phase 07**, target phase 09, **closed early in the phase 08 fixes** | `__Host-msq_session` (§3k) |
 | TD-061, TD-062 | Logged in **phase 07**, target **phase 09** | CI hardening; Supabase configuration checklist |
+| TD-063..TD-066 | Logged in **phase 08** (CR-008, Supabase Storage), targets phase 08 / 09 | §3p |
 | TD-053, TD-054 | Logged in **phase 06**, no phase target | Low; fixed when the code is next changed |
 
 > **Owner decision (2026-11-21):** technical debt TD-001 to TD-008 is accepted for now. Each item must be fixed in the slice named in its plan, or before phase 08 at the latest.
