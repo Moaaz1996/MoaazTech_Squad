@@ -5,6 +5,7 @@
 | 0.2 | 2026-11-21 | solution-architect | Accepted options: owner accepted all recommendations on 2026-11-21 ([tech-options.md §0.1](tech-options.md#01-owner-decisions-2026-11-21)); ADRs accepted |
 | 0.3 | 2026-11-27 | solution-architect | CR-005: aligned with phase 05 as built (job runner, turn hand-over, Realtime role, CSP, Supabase CI job, mediabunny, own Telegram Bot API client, e2e fake stack, secrets lint rule) |
 | 0.4 | 2026-11-28 | solution-architect | CR-007: phase 07 security decisions (12-hour maximum session, re-authentication for linking and export, `__Host-` cookie, 15-minute export links) and database protections (`aal2` policies, deletion wait and trigger) |
+| 0.5 | 2026-12-03 | solution-architect | CR-008: phase 08 changes. One Vercel project per environment; staging migrations by hand until phase 09; Supabase Storage as an alternative to R2 (`STORAGE_PROVIDER`); database client settings and job run-time limit (DEF-017); AI provider error classes and per-provider budgets; the `__Host-msq_session` note (phase 08 edit, PR #25) |
 
 ## 0. Plain-language summary (for the owner)
 
@@ -13,7 +14,7 @@ the server stores it, works out which agents you mentioned, and starts a backgro
 step builds a short, focused prompt (your agent's instructions, a few relevant Knowledge Base items, the last messages,
 and any document parts that matter). It sends the prompt to **your own AI provider** and streams the answer back to your
 screen as it is written. Everything is kept in a database (Supabase) in Frankfurt; files and meeting audio are kept in
-Cloudflare R2. A built-in clock in the database "ticks" every 15 seconds so reminders, the daily report and tracking tasks
+Cloudflare R2 or, where you chose no payment card, in Supabase Storage in the same Frankfurt project (CR-008). A built-in clock in the database "ticks" every 15 seconds so reminders, the daily report and tracking tasks
 run on time even when you are not using the app. Telegram and email are "channels" plugged into one common notification
 service, so WhatsApp and Teams can be added in v2 without changing the agents. Keys are encrypted twice, logs never
 contain your content, and you can export or delete everything.
@@ -27,7 +28,7 @@ contain your content, and you can export or delete everything.
 | Database & KB search | Supabase Postgres (Free, Frankfurt); full-text (Arabic + English) + trigram; optional pgvector | [ADR-003](adr/ADR-003-database-and-kb-search.md) |
 | Auth | Supabase Auth, password + TOTP, sign-up disabled, own lockout/idle/re-auth logic | [ADR-004](adr/ADR-004-auth.md) |
 | Hosting | Vercel Hobby (`fra1`) + Supabase Free (`eu-central-1`); Azure Saudi Arabia East = v2/residency path | [ADR-005](adr/ADR-005-hosting.md) |
-| File storage | Cloudflare R2 (EU jurisdiction), signed direct uploads | [ADR-006](adr/ADR-006-file-storage.md) |
+| File storage | Cloudflare R2 (EU jurisdiction), signed direct uploads; **or Supabase Storage** (private buckets, `eu-central-1`) chosen per environment with `STORAGE_PROVIDER` (CR-008) | [ADR-006](adr/ADR-006-file-storage.md) |
 | Background jobs / scheduler | Postgres `ops.job` table + `pg_cron` tick every 15 s → job runner endpoints; jobs created by a request start at once with `after()` (CR-005, §6.1) | [ADR-007](adr/ADR-007-jobs-and-scheduler.md) |
 | Speech-to-text | Owner's speech connection (Groq Whisper suggested), 5-minute chunks; uploaded files split in TypeScript with `mediabunny`, no ffmpeg (CR-005) | [ADR-008](adr/ADR-008-speech-to-text.md) |
 | Web search | Tavily, Brave fallback, platform-built ≤ 200-char queries | [ADR-009](adr/ADR-009-web-search.md) |
@@ -106,7 +107,7 @@ flowchart TB
     cron[pg_cron + pg_net<br/>tick every 15 s]
   end
 
-  r2[(Cloudflare R2, EU<br/>documents, audio, exports, backups)]
+  r2[(Object storage, EU<br/>Cloudflare R2 or Supabase Storage<br/>documents, audio, exports)]
   ext[(AI, speech, search, email,<br/>Telegram, Sentry)]
 
   ui -->|HTTPS JSON, cookie| api
@@ -154,10 +155,19 @@ flowchart TB
 | Env | Purpose | URL | Data | Deploy trigger |
 |---|---|---|---|---|
 | dev | Local development and tests | `localhost:3000`; database tests run on PGlite (in-process Postgres 17) with a test-only Supabase shim, and the Supabase CLI stack (Docker) is optional locally and used in the `supabase` CI job for `pg_cron`, `pg_net`, Vault, Realtime and Auth (CR-004, CR-005); end-to-end tests run against the **e2e fake stack** (§6.3); object storage is faked in memory (no MinIO) | Seed data only (8 agents, fake owner) | — |
-| staging | Owner UAT (phase 08), integration with real providers | Vercel preview/staging domain (e.g. `msq-staging.vercel.app`, set in phase 09) | Separate Supabase free project, separate R2 bucket, **separate Telegram bot**, owner's test AI key; synthetic data only, no confidential documents | Merge to `main` (preview per PR) |
-| production | Live owner use | Owner domain (TQ-4) or `msq.vercel.app` | Real data | Owner-only manual workflow, version typed twice, refuses unless gates 01–08 are on `main` (CLAUDE.md §2.8) |
+| staging | Owner UAT (phase 08), integration with real providers | Its own Vercel project **`moaaztech-squad-staging`**, fixed address `https://moaaztech-squad-staging.vercel.app` (CR-008, PR #26) | Separate Supabase free project (`eu-central-1`), separate file storage (R2 bucket or private Supabase Storage buckets in the staging project, CR-008), **separate Telegram bot**, owner's test AI key; synthetic data only, no confidential documents | Every merge to `main`, or by hand (Actions → Deploy, `staging`); GitHub secret `VERCEL_PROJECT_ID`. **Database migrations applied by hand with owner approval until phase 09** |
+| production | Live owner use | Its own Vercel project **`moaaztech-squad`**, created in phase 09; owner domain (TQ-4) or its `.vercel.app` address | Real data; its own Supabase project and file storage | Owner-only manual workflow, version typed twice, refuses unless gates 01–08 are on `main` (CLAUDE.md §2.8); GitHub secret `VERCEL_PROJECT_ID_PRODUCTION` (phase 09); refuses if it equals the staging project id. Phase 09 adds the migration step to the pipeline |
 
 Secrets per environment live in Vercel environment variables (and GitHub environment secrets for workflows), never in the repo.
+
+**CR-008 (owner decision 2026-11-28, PR #26):** staging and production are **two Vercel projects**, each deployed as that
+project's production deployment to a fixed address with its own environment variables; Vercel preview deployments are not
+used (they changed address on every deploy and sat behind a Vercel login, so webhooks, the job tick and the OpenRouter
+callback could not reach them). Neither project has a Git connection; `.github/workflows/deploy.yml` deploys both
+([ADR-005](adr/ADR-005-hosting.md) amendment). **Database migrations:** the pipeline does not run them yet; new files in
+`supabase/migrations/` are applied to staging by hand with owner approval and recorded in
+`docs/08-qa-uat/staging-status.md`, until **phase 09** adds a migration step ([ADR-007](adr/ADR-007-jobs-and-scheduler.md)
+amendment).
 
 ## 5. Deployment topology
 
@@ -166,7 +176,7 @@ flowchart LR
   subgraph EU["EU (Frankfurt)"]
     v[Vercel functions fra1<br/>+ global CDN for static files]
     s[(Supabase eu-central-1<br/>Postgres, Auth, Realtime, cron)]
-    r[(R2 EU jurisdiction)]
+    r[(Object storage EU<br/>R2 or Supabase Storage)]
   end
   gh[GitHub Actions<br/>CI, nightly backup]
   b[(Owner browser, KSA)]
@@ -227,6 +237,13 @@ Full diagrams: [api-sequence-diagrams.md](api-sequence-diagrams.md).
   safety net if that is cut.
 - **Outcome:** success; retryable error → back to `queued` with the kind's retry delay; permanent error → `failed`; out of
   attempts → `dead` and one owner alert ("A background task failed"), except kinds that alert themselves.
+- **Run-time limit (CR-008, DEF-017):** a run still going after 270 s is recorded as `RUN_TIMEOUT` and retried or marked
+  dead like any retryable error (it no longer expires silently as `LOCK_EXPIRED`); API-109 registers its run with `after()`.
+  `vercel.json` sets `maxDuration`: tick 60 s; job run, chat turn and retry 300 s; health 10 s.
+- **Database client (CR-008, DEF-017):** postgres.js with `max_pipeline: 1` (Supavisor transaction mode does not answer
+  pipelined queries), `prepare: false`, bounded connect / queue / query / idle waits and per-transaction
+  `statement_timeout` and `idle_in_transaction_session_timeout`; a time-out becomes `503 SERVICE_UNAVAILABLE`
+  ([ADR-003](adr/ADR-003-database-and-kb-search.md) amendment).
 - **Job kinds and retry delays:**
 
 | Kind | Work | Retries |
@@ -400,7 +417,7 @@ Telegram buttons (inline keyboard) are used for proposal accept/reject and remin
 
 **Trust boundaries:** (1) browser ↔ app (TLS, cookie session, CSRF header, CSP); (2) app ↔ database (service role only on
 the server; RLS as a second wall); (3) app ↔ external processors (owner keys, minimised data, transfer notice);
-(4) inbound webhooks (signature/secret verification first); (5) scheduler → app (HMAC + timestamp); (6) browser ↔ R2 (short-lived signed URLs bound to one key).
+(4) inbound webhooks (signature/secret verification first); (5) scheduler → app (HMAC + timestamp); (6) browser ↔ object storage, R2 or Supabase Storage (short-lived signed URLs bound to one key; CR-008).
 
 **Controls:**
 - **OWASP ASVS level 2** target (NFR-004), verified in phase 07: V2 authentication (MFA, lockout), V3 sessions (HttpOnly,
@@ -411,10 +428,10 @@ the server; RLS as a second wall); (3) app ↔ external processors (owner keys, 
   `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` allowing microphone for self only, no
   `X-Powered-By`. **CSP as built (CR-005, TD-002):** a new nonce per request in `src/proxy.ts`
   (`script-src 'self' 'nonce-…' 'strict-dynamic'`, no `'unsafe-inline'` scripts); `connect-src` allows only the app, the
-  R2 EU endpoint and the Supabase project (https and wss); `frame-ancestors 'none'`, `object-src 'none'`; API responses get `default-src 'none'`. The one exception is
+  object-storage origin in use (the R2 EU endpoint, or the Supabase Storage origin when `STORAGE_PROVIDER=supabase`, CR-008) and the Supabase project (https and wss); `frame-ancestors 'none'`, `object-src 'none'`; API responses get `default-src 'none'`. The one exception is
   `style-src 'unsafe-inline'` (style attributes cannot carry a nonce; no script can run through it). Sentry is not loaded in
   the browser, so there is no Sentry origin.
-- Encryption: in transit TLS everywhere; at rest by providers (Postgres disk, R2 SSE) + envelope encryption for secrets +
+- Encryption: in transit TLS everywhere; at rest by providers (Postgres disk, R2 SSE or Supabase Storage) + envelope encryption for secrets +
   `age` for backups.
 - Privacy (NFR-007): processor list in settings (API-013); transfer notice per provider (RULE-012); no-training settings
   (RULE-061); export after re-authentication with 15-minute download links (RULE-063, CR-007); delete everything (RULE-062; a job
@@ -442,7 +459,7 @@ the server; RLS as a second wall); (3) app ↔ external processors (owner keys, 
 |---|---|---|
 | Vercel Hobby | US$0 | US$0 |
 | Supabase Free | US$0 | US$0 |
-| Cloudflare R2 (≤ 10 GB) | US$0 | US$0 |
+| Cloudflare R2 (≤ 10 GB; needs a payment card) **or** Supabase Storage (Free: 1 GB, 50 MB per file, CR-008) | US$0 | US$0 |
 | Resend (≤ 100/day) | US$0 | US$0 |
 | Tavily + Brave (≤ ~2,000 calls) | US$0 | US$0–4 |
 | Sentry free | US$0 | US$0 |
@@ -466,3 +483,4 @@ NFR-011 cap (owner decision 2026-11-21): **US$10/month for the platform, excludi
 | AR-7 | Token use above NFR-012 in discussions | Owner AI cost | Earlier replies summarised for later rounds; cap check; dashboard per agent |
 | AR-8 | Single developer-agent knowledge of Supabase specifics | Delays | Use Supabase CLI migrations and official docs (Context7) |
 | AQ-1 | CodeQL language list must add `javascript-typescript` when code exists (phase 05) | — | ✅ Done in slice 0 |
+| AR-9 | Supabase Storage Free (CR-008): 50 MB per file, 1 GB in total, no lifecycle rules, project-wide S3 keys | Meeting files over 50 MB, exports over 50 MB and more than 1 GB of files cannot be stored; backups need another destination | Owner decisions listed in CR-008 §7; R2 stays available with `STORAGE_PROVIDER=r2`; keys server-only and per environment |

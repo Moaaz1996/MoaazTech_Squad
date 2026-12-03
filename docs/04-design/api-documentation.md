@@ -6,6 +6,7 @@
 | 0.3 | 2026-11-27 | solution-architect | CR-005: aligned with phase 05 as built (DEV-xx in `docs/05-development/progress.md` §4) |
 | 0.4 | 2026-11-28 | solution-architect | CR-007: owner's phase 07 security decisions (`__Host-msq_session`, 12-hour maximum session, re-authentication for API-098 and API-102, "Telegram linked" alert, 15-minute export links). Planned behaviour: code in phase 08 (TD-057, TD-058, TD-060) and phase 09 (TD-059) |
 | 0.5 | 2026-11-28 | developer | Phase 08 fixes: the CR-007 behaviour is built (TD-057, TD-058, TD-059, TD-060), so the "planned" notes are removed; no contract change |
+| 0.6 | 2026-12-03 | solution-architect | CR-008: records the 0.5 edit; reply codes `AI_RATE_LIMITED` and `AI_REQUEST_TOO_LARGE` and the out-of-credit recovery (DEV-99, DEV-100); default model of API-021 (DEV-98); relative reminder times in API-069 (DEF-024); staging base URL. Descriptions only: no path, schema, field or HTTP error code added |
 
 The machine-readable contract is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, 109 operations, lints clean with Redocly).
 This document explains the conventions and gives one section per endpoint for humans. Each endpoint has a stable
@@ -19,7 +20,7 @@ architecture is in [architecture.md](architecture.md); flows are in [api-sequenc
 
 | Topic | Convention |
 |---|---|
-| Base URL | `/api/v1` on the app's domain (staging and production hosts set in phase 09) |
+| Base URL | `/api/v1` on the app's domain. Staging: `https://moaaztech-squad-staging.vercel.app/api/v1` (its own Vercel project, CR-008); production host set in phase 09 |
 | Format | JSON, UTF-8, `camelCase` fields; `multipart/form-data` only for voice upload (API-093). Large files never pass through the API: the browser uploads straight to object storage with a signed URL (API-046, API-083, API-084) |
 | Auth | **Cookie session** (`__Host-msq_session`, HttpOnly, Secure, SameSite=Lax, `Path=/`, no `Domain`; CR-007, renamed from `msq_session` in the phase 08 fixes, TD-059) created after password **and** TOTP (API-002 → API-003). The cookie holds an opaque random token for a server-side session (`ops.user_session`, SHA-256 hash stored); the Supabase Auth session is signed out right after sign-in (CR-005, DEV-10). Idle timeout 60 minutes (RULE-065) → `401 SESSION_IDLE_TIMEOUT`. Maximum session length 12 hours from sign-in, whatever the activity (RULE-065, CR-007; TD-057) → `401 UNAUTHENTICATED`, then sign in again with password and TOTP. Telegram links are not sessions and are not affected. No bearer tokens are given to the browser except the read-only Realtime token (API-044) |
 | CSRF | Every non-GET cookie request must send `X-Requested-With: msq` and an `Origin` equal to the app origin; otherwise `403 CSRF_CHECK_FAILED` |
@@ -92,7 +93,7 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 423 | `AUTH_LOCKED` | Sign-in locked for 15 minutes after 5 failures | RULE-066 |
 | 428 | `TRANSFER_NOTICE_REQUIRED` | Data-transfer notice for this provider not yet acknowledged | RULE-012 |
 | 429 | `RATE_LIMITED` | Too many requests (`Retry-After` header) | — |
-| 429 | `AI_RATE_LIMITED` | Provider busy: after retries (speech endpoint), or during the key test / model list (DEV-11, DEV-16) | RULE-051, RULE-052 |
+| 429 | `AI_RATE_LIMITED` | Provider busy or rate-limited: after retries (speech endpoint, with `retryAfterSeconds`), or during the key test / model list (DEV-11, DEV-16). CR-008: a rate limit is classified by the shared provider classifier, so a rate-limit message that links the provider's billing page is never `AI_OUT_OF_CREDIT` | RULE-051, RULE-052 |
 | 500 | `INTERNAL_ERROR` | Unexpected error (reference `requestId`) | — |
 | 503 | `SERVICE_UNAVAILABLE` | Database or dependency unavailable; also an AI provider that did not answer the key test or model list (DEV-11, DEV-16) | — |
 
@@ -101,8 +102,10 @@ Codes delivered inside system messages, notifications or the notification centre
 | code | Meaning | Rule / EC |
 |---|---|---|
 | `AI_KEY_INVALID` | Key invalid or revoked: calls to that connection stop; owner alerted; backup used if configured | RULE-052, EC-014 |
-| `AI_OUT_OF_CREDIT` | Provider credit used up: owner alerted; no retry; backup used if configured | RULE-052, EC-015 |
-| `AI_BUSY` | Rate limit/timeout after 3 retries within 60 s: 'agent is busy' | RULE-052, EC-016 |
+| `AI_OUT_OF_CREDIT` | Provider credit used up (explicit billing error only, CR-008): owner alerted once; no retry; backup used if configured. The connection is skipped while another can answer; when none can it gets one attempt and a success sets it back to active (DEV-99) | RULE-052, EC-015 |
+| `AI_RATE_LIMITED` | CR-008 (DEV-100): provider rate limit (requests or tokens per minute or day) still hit after retries inside 60 s that respect the provider's wait: "rate limited, try again in a minute" (or later when a daily limit is used up). Connection status unchanged, no alert. Reply `systemCode`, meeting `failureCode`, tracking-run `errorCode` | RULE-052, EC-016 |
+| `AI_REQUEST_TOO_LARGE` | CR-008 (DEV-100): the request is larger than the provider allows (per request, per minute or the model's context): not resent unchanged; backup connection tried; "request too large" with a link to AI settings | RULE-052, EC-064 |
+| `AI_BUSY` | Time-out, overload or server error after 3 retries within 60 s, or another refusal: 'agent is busy' (CR-008: rate limits now use `AI_RATE_LIMITED`) | RULE-052 |
 | `AI_REPLY_INCOMPLETE` | Reply stopped part-way: partial text kept, marked incomplete, retry offered (API-043) | RULE-052, EC-017 |
 | `NO_AI_CONNECTION` | No usable chat connection when the reply runs (reply `systemCode`, tracking run `errorCode`) | RULE-049 |
 | `AGENT_NOT_FOUND / AGENT_DISABLED` | Routing notices with up to 3 suggestions | RULE-005, EC-002, EC-003 |
@@ -474,7 +477,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
-**Validation & business rules:** Models from the provider's free model-list call, cached for 1 hour per connection in the database (`ops.model_list_cache`, shared by all serverless instances; CR-005 DEV-17). CR-005 (DEV-16): the provider outcomes are those of the key test (DEV-11): `422 AI_KEY_REJECTED` also marks the connection `invalid` (RULE-052), `422 AI_OUT_OF_CREDIT`, `429 AI_RATE_LIMITED`, `503 SERVICE_UNAVAILABLE` (provider did not answer). CR-005 (DEV-30): an agent without an assigned model uses the first model this list returns for its connection.  
+**Validation & business rules:** Models from the provider's free model-list call, cached for 1 hour per connection in the database (`ops.model_list_cache`, shared by all serverless instances; CR-005 DEV-17). CR-005 (DEV-16): the provider outcomes are those of the key test (DEV-11): `422 AI_KEY_REJECTED` also marks the connection `invalid` (RULE-052), `422 AI_OUT_OF_CREDIT`, `429 AI_RATE_LIMITED`, `503 SERVICE_UNAVAILABLE` (provider did not answer). CR-008 (DEV-98, replaces DEV-30): for a chat connection the list holds chat models only (speech, text-to-speech, embedding, image and safety models are left out) with `supportsTools` where known; an agent or light model without an assigned model uses a tool-capable chat model chosen by capability (the provider's preferred general-purpose model first; ADR-010 CR-008 amendment), never simply the first model listed.  
 **Responses:** `200` Models. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `422 AI_KEY_REJECTED`, `422 AI_OUT_OF_CREDIT`, `429 AI_RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.  
 **Side effects:** None.  
 
@@ -1365,7 +1368,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 30/min per session |
 
 **Request:** JSON `ParseReminderRequest`: `text`* (`*` = required).  
-**Validation & business rules:** Deterministic date parser first; light model only if needed (RULE-053). Ambiguous input returns `ambiguous: true` and the interpretation to confirm (RULE-032). Relative times resolve in the owner's zone. CR-005 (DEV-62): a time without a date offers the next time the clock shows it first; a date without a time is ambiguous at 09:00; hours 1–6 without AM/PM are read as afternoon first, 7–11 as morning first, with the other reading as an alternative; "tonight" / «الليلة» means PM; "next Monday" is the coming Monday. CR-005 (DEV-60; owner decision 2026-11-23): in chat, "remind me …" / «ذكرني …» at the start of a message opens this confirmation card instead of sending; no AI tool creates reminders.  
+**Validation & business rules:** Deterministic date parser first; light model only if needed (RULE-053). Ambiguous input returns `ambiguous: true` and the interpretation to confirm (RULE-032). Relative times resolve in the owner's zone. CR-005 (DEV-62): a time without a date offers the next time the clock shows it first; a date without a time is ambiguous at 09:00; hours 1–6 without AM/PM are read as afternoon first, 7–11 as morning first, with the other reading as an alternative; "tonight" / «الليلة» means PM; "next Monday" is the coming Monday. CR-005 (DEV-60; owner decision 2026-11-23): in chat, "remind me …" / «ذكرني …» at the start of a message opens this confirmation card instead of sending; no AI tool creates reminders. CR-008 (DEF-024, DEF-025): relative delays in English and Arabic are read by the deterministic parser (`src/modules/coordinator/parse.ts`; phrase families in RULE-032: "in N minutes / hours / days / weeks", "N … from now", "after N …", number words, half and quarter hours, «بعد …» including dual forms, Western or Arabic-Indic digits); minutes and hours count from now, days and weeks keep the owner's local clock time across DST; the time phrase is removed from the text; «بعد غد» stays "the day after tomorrow". The light-model fallback asks for up to 1,024 output tokens and logs failures without the text.  
 **Responses:** `200` Interpretation. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `409 NO_AI_CONNECTION`.  
 **Side effects:** None.  
 **Sequence diagram:** [api-sequence-diagrams.md#reminder-delivery](api-sequence-diagrams.md#reminder-delivery)

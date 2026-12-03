@@ -5,6 +5,7 @@
 | 0.2 | 2026-11-21 | solution-architect | Accepted options (owner, 2026-11-21): applies from phase 05 |
 | 0.3 | 2026-11-21 | solution-architect | CR-004: npm instead of pnpm; PGlite for schema/RLS tests (matches slice 0) |
 | 0.4 | 2026-11-27 | solution-architect | CR-005: layout, lint rules, test stacks (Supabase CI job, e2e fake stack) and environment variables as built in phase 05 |
+| 0.5 | 2026-12-03 | solution-architect | CR-008: records the phase 08 edits (`SESSION_MAX_HOURS` cap, PR #25; `DATABASE_URL` mode and `DATABASE_POOL_MAX` default, PR #28); deploy workflow with one Vercel project per environment (PR #26); manual staging migrations until phase 09; `STORAGE_PROVIDER` and Supabase Storage settings (per PR `feat/supabase-storage`) |
 
 > **Plain language:** where each kind of file goes, the coding rules the developer agent must follow, how branches and
 > tests work, and which settings (by name only) the app needs. No real secret values appear in this repository.
@@ -147,6 +148,20 @@ The existing `.github/workflows/ci.yml` is stack-agnostic:
   (as in CI) installs from the lockfile without problems. Exact versions only (`.npmrc` `save-exact=true`).
 - `repo-hygiene` keeps failing on committed `.env` files; only `.env.example` is allowed.
 
+**Deploy workflow (`.github/workflows/deploy.yml`; CR-008, owner decision 2026-11-28, PR #26).** `DEPLOY_TARGET=vercel`.
+Staging and production are **separate Vercel projects**, each deployed with `vercel deploy --prebuilt --prod` to its own
+fixed address:
+- **Staging:** project id in the GitHub secret **`VERCEL_PROJECT_ID`** (the staging project `moaaztech-squad-staging`);
+  deployed on every merge to `main` and by hand (Run workflow, environment `staging`), then the smoke test calls
+  `SMOKE_URL_STAGING` (`/api/v1/health`).
+- **Production:** project id in **`VERCEL_PROJECT_ID_PRODUCTION`**, **added in phase 09** with the production project
+  `moaaztech-squad`; owner-only manual run, gates 01–08 on `main`, version typed twice; the run refuses if both project ids
+  are equal. Smoke test `SMOKE_URL_PRODUCTION`.
+- Shared: `VERCEL_TOKEN`, `VERCEL_ORG_ID` (team id). The projects have no Git connection.
+- **Database migrations are not part of the pipeline yet.** Until phase 09 adds a migration step, every new file in
+  `supabase/migrations/` is applied to staging by hand with owner approval and recorded in
+  `docs/08-qa-uat/staging-status.md` (ADR-007 amendment, CR-008).
+
 **Security workflow (`.github/workflows/security.yml`) note for phase 05:** add `javascript-typescript` to the CodeQL
 `matrix.language` list once TypeScript code exists (CodeQL fails if a listed language has no code). `npm audit` and
 gitleaks already run. **No workflow is changed in phase 04.** (Slice 0 added `javascript-typescript` to the CodeQL list.)
@@ -168,12 +183,16 @@ gitleaks already run. **No workflow is changed in phase 04.** (Slice 0 added `ja
 | `LOG_LEVEL` | Vercel | Logger level (CR-005) |
 | `SESSION_IDLE_MINUTES` | Vercel | 60 (RULE-065) |
 | `SESSION_MAX_HOURS` | Vercel | 12 (RULE-065, CR-007 D-1; TD-057). On any Vercel deployment a value above 12 stops the app at start-up (owner decision 2026-11-28); it can only be lowered. Tests may raise it locally |
-| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_BACKUP_BUCKET` | Vercel (secret), GitHub (backup) | Object storage |
+| `STORAGE_PROVIDER` | Vercel | `r2` or `supabase`: which object store the storage port uses (CR-008, ADR-006 amendment). Name, default and validation per PR `feat/supabase-storage` |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_BACKUP_BUCKET` | Vercel (secret), GitHub (backup) | Object storage when `STORAGE_PROVIDER=r2`. `R2_ACCOUNT_ID` also narrows the CSP (SEC-008) |
+| Supabase Storage S3 access key id and secret, S3 endpoint and region, bucket names (exact names per PR `feat/supabase-storage`) | Vercel (secret) | Object storage when `STORAGE_PROVIDER=supabase`: private buckets in the environment's own Supabase project. The S3 keys are project-wide and bypass RLS, so they are server-only and different per environment (CR-008) |
 | `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `EMAIL_FROM` | Vercel (secret) | Email sending and bounce webhook |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_BOT_USERNAME` | Vercel (secret) | Telegram bot (different per environment) |
 | `TAVILY_API_KEY`, `BRAVE_SEARCH_API_KEY` | Vercel (secret) | Web search (an owner key in settings is not built; TD-028) |
 | `OPENROUTER_CALLBACK_URL` | Vercel | PKCE callback URL |
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | Vercel | Error reporting |
+| `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` (staging project), `VERCEL_PROJECT_ID_PRODUCTION` (phase 09) | GitHub Actions secrets | Deploy workflow, one Vercel project per environment (CR-008, PR #26) |
+| `DEPLOY_TARGET`, `SMOKE_URL_STAGING`, `SMOKE_URL_PRODUCTION` | GitHub Actions variables | Deploy target (`vercel`) and smoke-test URLs |
 | `IP_HASH_SALT` | Vercel (secret) | Salt for hashing IPs in logs/activity log |
 | `TRANSFER_NOTICE_VERSION` | Vercel | Current notice version (RULE-012) |
 | `BACKUP_AGE_RECIPIENT` | GitHub (backup job) | Owner's public `age` key for encrypting backups |

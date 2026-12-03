@@ -41,3 +41,11 @@ A restore drill is part of phase 09 (RTO measured).
 - Self-managed; a failed backup must alert (workflow failure email from GitHub).
 - Follow-ups:
 - Phase 09: add `backup.yml` workflow and restore runbook; this phase changes no workflows.
+
+## Note (CR-008, 2026-12-03): Backup destination when R2 is not used
+
+Status stays **Accepted** for deployments that use R2. CR-008 adds Supabase Storage as an alternative file store
+(ADR-006 amendment) because R2 needs a payment card. This ADR's destination (a separate R2 bucket with a 30-day lifecycle
+rule) is then not available, and Supabase Storage has no lifecycle rules and a 1 GB Free-plan quota. The backup destination for
+an environment without R2 is **open**: it is decided by the owner before the backup job is built in phase 09 (CR-008 §7).
+Nightly backups are not running yet (phase 09), so nothing changes today.

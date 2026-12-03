@@ -4,9 +4,9 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
-| Amended | CR-005 (2026-11-27), CR-007 (2026-11-28), see the amendments at the end |
+| Amended | CR-005 (2026-11-27), CR-007 (2026-11-28), CR-008 (2026-12-03), see the amendments at the end |
 | Deciders | The owner, solution-architect |
-| Related | FR-063, FR-067, RULE-065, RULE-066, BR-020, NFR-004, ADR-002; CR-007: FR-043, FR-064, RULE-042, RULE-063, API-098, API-102, API-103 |
+| Related | FR-063, FR-067, RULE-065, RULE-066, BR-020, NFR-004, ADR-002; CR-007: FR-043, FR-064, RULE-042, RULE-063, API-098, API-102, API-103; CR-008: NFR-021, US-001, UC-001, TC-001, TC-210, TC-211 |
 
 ## Context
 Single owner account, no sign-up page (BR-020), password + second factor (RULE-065), lockout after 5 failures in 15 minutes
@@ -96,3 +96,40 @@ Contract: `openapi.yaml` (`cookieAuth`, API-007, API-098, API-100, API-102, API-
 behaviour above and mark it as planned in these TD items until the code follows.
 
 Approval: owner decisions D-1, D-2 and D-3 on 2026-11-28, recorded in PR #23 and documented by CR-007.
+
+## Amendment (CR-008, 2026-12-03): CR-007 built; one-time-code field with automatic verification; no autofill outside credential fields
+
+Status stays **Accepted**. The original decision and the earlier amendments are kept unchanged for the record; where they
+differ, this amendment wins.
+
+- **CR-007 is built** (phase 08 fixes, PR #25, merged 2026-11-28): the 12-hour maximum session (TD-057), re-authentication
+  for API-098 and API-102 with the "Telegram linked" alert (TD-058), `__Host-msq_session` (TD-059, built in phase 08, earlier
+  than the phase 09 target above) and 15-minute export links (TD-060). The "planned" notes in `openapi.yaml` and
+  `api-documentation.md` were removed in that PR. The maximum is read from `SESSION_MAX_HOURS` (default 12); **on any Vercel
+  deployment a value above 12 stops the app at start-up**, so it can only be lowered (owner decision 2026-11-28, option a;
+  `src/lib/env.ts`, `SESSION_MAX_HOURS_CAP`). Tests may raise it locally.
+- **One-time-code field (DEF-023, PR #33):** each sign-in step (`password`, `code`, `enroll`) is its own keyed form, so the code
+  step never re-uses the password input and never shows a saved password. Every TOTP and recovery code field (sign-in step 2,
+  enrolment, `ReauthForm` and the re-authentication dialogs) is the shared `OneTimeCodeInput`
+  (`src/components/one-time-code-input.tsx`): a controlled `type="text"` field with `autocomplete="one-time-code"`,
+  `inputmode="numeric"`, `pattern` and `maxlength`, `dir="ltr"` inside right-to-left pages. No requirement changed for DEF-023;
+  it is recorded here because it fixes how this decision is presented.
+- **Automatic verification after six digits (ENH-002, DEV-101; owner request and approval 2026-12-01):** when a TOTP field holds
+  exactly six digits (typed or pasted; spaces removed; Arabic-Indic and Persian digits turned into Western digits) the form is
+  submitted once with `requestSubmit()`. The form's own handler, the rate limits (API-002/003 10 per minute, API-007 5 per
+  minute) and the lockout (RULE-066) apply unchanged. It never fires on partial input, on a value already sent, while a request
+  is running, or while the form is otherwise invalid (a re-authentication form without the password). A wrong code shows the
+  reason and the field is cleared and focused. **Recovery codes are never sent automatically**: "Use a recovery code instead"
+  switches to a manual field sent with the button. US-001, UC-001 (steps 3, 3c, 3d), FR-063, TC-001 and TC-211 say this.
+- **No autofill outside credential fields (DEF-018, NFR-021; owner instruction 2026-11-30, PR #30):** only the 12 credential
+  fields carry a credential autocomplete (sign-in `username` / `current-password`; one-time and recovery codes
+  `one-time-code`; re-authentication `current-password` and `one-time-code`). Every other field and form spreads the shared
+  no-autofill props (`src/components/form-fields.ts`: `autoComplete="off"` plus the password-manager ignore hints). API keys use
+  `secretInputProps`: a masked `type="text"` field, so no browser treats it as a password field, offers the saved password or
+  offers to save the key. A guard test (`src/components/form-fields.test.ts`) fails the build when a field breaks this rule;
+  e2e `16-no-autofill.spec.ts` checks the pages in Arabic and English (TC-210).
+
+Contract: no change. API-002, API-003 and API-007 are called exactly as before.
+
+Approval: `SESSION_MAX_HOURS` cap by the owner on 2026-11-28; ENH-002 by the owner on 2026-12-01; DEF-018 by owner instruction
+on 2026-11-30; the PRs #25, #30 and #33 were merged by the owner.
