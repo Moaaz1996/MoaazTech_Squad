@@ -9,7 +9,8 @@
  *   - Knowledge Base fixtures until the KB slice exists: POST /__test/kb-item?slug=<agent> adds an item only
  *     that agent can see; GET /__test/kb-summary?slug=<agent> counts its items and the trashed ones;
  *   - GET /__test/broadcasts?topic=thread:<id> counts the Realtime Broadcast messages the app published;
- *   - object storage (R2 S3 API) under /r2/… for presigned browser uploads, and Tavily / Brave search;
+ *   - object storage (S3 API) under /r2/… or /storage/v1/s3/… (Supabase Storage, CR-008) for presigned browser
+ *     uploads, and Tavily / Brave search;
  *   - the Resend e-mail API (POST /emails; GET /__test/emails lists the subjects sent);
  *   - pg_cron: every second a signed tick (API-108, JOB_HMAC_SECRET) is posted to the app, like the 15 s
  *     pg_cron job on Supabase.
@@ -149,7 +150,10 @@ async function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL) {
   return send(res, 404, {});
 }
 
-/** Fake R2 (S3 API) for browser uploads with presigned URLs: PUT, GET, DELETE and CORS, bytes kept as-is. */
+/**
+ * Fake S3 API (R2, or Supabase Storage's S3 protocol with CR-008) for browser uploads with presigned URLs: PUT, GET,
+ * DELETE and CORS, bytes kept as-is.
+ */
 const objects = new Map<string, Buffer>();
 
 async function handleStorage(req: IncomingMessage, res: ServerResponse, url: URL) {
@@ -293,7 +297,10 @@ async function main() {
         return send(res, 200, r.rows[0] ?? { items: 0, trashed: 0 });
       }
       if (url.pathname.startsWith('/auth/v1/')) return await handleAuth(req, res, url);
-      if (url.pathname.startsWith('/r2/')) return await handleStorage(req, res, url);
+      // R2 (default) or Supabase Storage's S3 path (CR-008, E2E_STORAGE_PROVIDER=supabase): same fake.
+      if (url.pathname.startsWith('/r2/') || url.pathname.startsWith('/storage/v1/s3/')) {
+        return await handleStorage(req, res, url);
+      }
       if (url.pathname === '/openrouter/auth') {
         // Simulates the owner approving on OpenRouter: back to the callback with a code.
         const callback = new URL(url.searchParams.get('callback_url') ?? '');

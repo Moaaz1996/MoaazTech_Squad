@@ -208,6 +208,12 @@
       "dataReceived": "Uploaded documents, meeting audio, exports",
       "country": "EU jurisdiction"
     },
+    "supabaseStorage": {
+      "name": "Supabase Storage",
+      "purpose": "File and audio storage",
+      "dataReceived": "Uploaded documents, meeting audio, exports",
+      "country": "EU (Frankfurt, Germany)"
+    },
     "resend": {
       "name": "Resend",
       "purpose": "Email notifications",

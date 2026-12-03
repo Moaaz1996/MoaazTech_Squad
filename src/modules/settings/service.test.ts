@@ -58,4 +58,18 @@ describe('settings mapping', () => {
       }).map((p) => p.key),
     ).toEqual(['supabase', 'vercel', 'r2', 'sentry', 'telegram', 'tavily', 'brave']);
   });
+
+  it('NFR-007 CR-008 with Supabase Storage chosen, files are listed under Supabase Storage, not R2', () => {
+    expect(
+      configuredProcessors({
+        STORAGE_PROVIDER: 'supabase',
+        SUPABASE_STORAGE_BUCKET: 'msq',
+        R2_BUCKET: 'b',
+      }).map((p) => p.key),
+    ).toEqual(['supabase', 'vercel', 'supabaseStorage']);
+    expect(configuredProcessors({ STORAGE_PROVIDER: 'supabase' }).map((p) => p.key)).toEqual([
+      'supabase',
+      'vercel',
+    ]);
+  });
 });

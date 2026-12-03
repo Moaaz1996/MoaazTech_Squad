@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { API_CSP, contentSecurityPolicy, R2_ORIGIN, r2Origin, supabaseOrigins } from './csp';
+import { API_CSP, contentSecurityPolicy, R2_ORIGIN, r2Origin, storageOrigins, supabaseOrigins } from './csp';
 
 describe('TD-002 nonce-based Content Security Policy', () => {
   it('allows only nonce scripts (no unsafe-inline) and the origins the browser uses', () => {
@@ -41,5 +41,41 @@ describe('TD-002 nonce-based Content Security Policy', () => {
     expect(supabaseOrigins('not a url')).toEqual([]);
     expect(supabaseOrigins(undefined)).toEqual([]);
     expect(API_CSP).toContain("default-src 'none'");
+  });
+
+  it('SEC-008 CR-008 with Supabase Storage, only the project storage origin is allowed, no R2 and no wildcard', () => {
+    const csp = contentSecurityPolicy({
+      nonce: 'n',
+      dev: false,
+      supabaseUrl: 'https://gsfiovkwqhikushiflss.supabase.co',
+      storageProvider: 'supabase',
+      r2AccountId: '0123456789abcdef0123456789abcdef',
+    });
+    const connect = csp.split('; ').find((d) => d.startsWith('connect-src'));
+    expect(connect).toBe(
+      "connect-src 'self' https://gsfiovkwqhikushiflss.storage.supabase.co https://gsfiovkwqhikushiflss.supabase.co wss://gsfiovkwqhikushiflss.supabase.co",
+    );
+    expect(csp).not.toContain('r2.cloudflarestorage.com');
+    expect(connect).not.toContain('*');
+  });
+
+  it('SEC-008 CR-008 a project URL the storage host cannot be derived from adds no storage origin at all', () => {
+    for (const supabaseUrl of ['https://db.example.com', 'not a url', undefined]) {
+      const connect = contentSecurityPolicy({
+        nonce: 'n',
+        dev: false,
+        supabaseUrl,
+        storageProvider: 'supabase',
+      })
+        .split('; ')
+        .find((d) => d.startsWith('connect-src'))!;
+      expect(connect).not.toContain('storage.supabase.co');
+      expect(connect).not.toContain('r2.cloudflarestorage.com');
+      expect(connect).not.toContain('*');
+    }
+    expect(storageOrigins({ provider: 'supabase', supabaseUrl: 'http://127.0.0.1:54321' })).toEqual([
+      'http://127.0.0.1:54321',
+    ]);
+    expect(storageOrigins({ provider: 'r2', r2AccountId: undefined })).toEqual([R2_ORIGIN]);
   });
 });

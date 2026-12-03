@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { fakeKey } from '../../tests/support/fake-keys';
+
 import { EnvError, parseServerEnv, resetServerEnvCache, serverEnv } from './env';
 
 describe('server environment (fail fast)', () => {
@@ -94,5 +96,60 @@ describe('deployment environment', () => {
     );
     // Outside a deployment (tests on a test clock) a larger value is still allowed.
     expect(parseServerEnv({ SESSION_MAX_HOURS: '200000' }).SESSION_MAX_HOURS).toBe(200000);
+  });
+
+  it('CR-008 storage provider: R2 by default; Supabase Storage needs its S3 keys, bucket and a hosted project URL', () => {
+    const full = {
+      VERCEL_ENV: 'production',
+      NEXT_PUBLIC_APP_URL: 'https://msq.test',
+      NEXT_PUBLIC_SUPABASE_URL: 'https://gsfiovkwqhikushiflss.supabase.co',
+      SUPABASE_SECRET_KEY: 'sb_secret_x',
+      DATABASE_URL: 'postgres://u:p@h/db',
+      APP_KEK: Buffer.alloc(32, 1).toString('base64'),
+      IP_HASH_SALT: 'a-long-enough-salt',
+    };
+    // Default R2: today's behaviour (storage optional; uploads answer 503 without it).
+    expect(parseServerEnv(full).STORAGE_PROVIDER).toBe('r2');
+    expect(parseServerEnv({}).SUPABASE_STORAGE_REGION).toBe('eu-central-1');
+    expect(() => parseServerEnv({ STORAGE_PROVIDER: 's3' })).toThrowError(
+      expect.objectContaining({ invalidNames: ['STORAGE_PROVIDER'] }),
+    );
+    // Supabase on a deployment: every setting by name, never a value.
+    expect(() => parseServerEnv({ ...full, STORAGE_PROVIDER: 'supabase' })).toThrowError(
+      expect.objectContaining({
+        invalidNames: [
+          'SUPABASE_STORAGE_BUCKET',
+          'SUPABASE_STORAGE_S3_ACCESS_KEY_ID',
+          'SUPABASE_STORAGE_S3_SECRET_ACCESS_KEY',
+        ],
+      }),
+    );
+    const supabase = {
+      ...full,
+      STORAGE_PROVIDER: 'supabase',
+      SUPABASE_STORAGE_S3_ACCESS_KEY_ID: 'f2b1c0de0123456789abcdef01234567',
+      SUPABASE_STORAGE_S3_SECRET_ACCESS_KEY: fakeKey('s3', 'secret'),
+      SUPABASE_STORAGE_BUCKET: 'msq-staging',
+    };
+    expect(parseServerEnv(supabase)).toMatchObject({
+      STORAGE_PROVIDER: 'supabase',
+      SUPABASE_STORAGE_BUCKET: 'msq-staging',
+    });
+    // The storage host is derived from the project URL: a custom or malformed one is refused, not guessed.
+    expect(() =>
+      parseServerEnv({ ...supabase, NEXT_PUBLIC_SUPABASE_URL: 'https://db.example.com' }),
+    ).toThrowError(expect.objectContaining({ invalidNames: ['NEXT_PUBLIC_SUPABASE_URL'] }));
+    // Bucket names follow the S3 rules; the backup bucket is a different one.
+    expect(() => parseServerEnv({ ...supabase, SUPABASE_STORAGE_BUCKET: 'Bad Bucket' })).toThrowError(
+      expect.objectContaining({ invalidNames: ['SUPABASE_STORAGE_BUCKET'] }),
+    );
+    expect(() => parseServerEnv({ ...supabase, SUPABASE_STORAGE_BACKUP_BUCKET: 'msq-staging' })).toThrowError(
+      expect.objectContaining({ invalidNames: ['SUPABASE_STORAGE_BACKUP_BUCKET'] }),
+    );
+    expect(() => parseServerEnv({ ...supabase, SUPABASE_STORAGE_REGION: 'eu central' })).toThrowError(
+      expect.objectContaining({ invalidNames: ['SUPABASE_STORAGE_REGION'] }),
+    );
+    // Locally (no VERCEL_ENV) the keys may be missing: the app then runs without storage, as with R2.
+    expect(parseServerEnv({ STORAGE_PROVIDER: 'supabase' }).SUPABASE_STORAGE_BUCKET).toBeUndefined();
   });
 });
