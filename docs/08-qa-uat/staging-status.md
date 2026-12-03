@@ -5,7 +5,7 @@
 > service is connected, a setting is added, a decision is made or a phase 08 step finishes.
 > **Never put secret values here.** Only names, places and non-secret identifiers.
 
-Last updated: 2026-12-01
+Last updated: 2026-12-03
 
 ## 1. Where the project is
 | Item | State |
@@ -13,7 +13,7 @@ Last updated: 2026-12-01
 | Phases 01–07 | Approved (gate files on `main`; 03 rev 4, 04 rev 5) |
 | Phase 08 (QA & UAT) | **In progress.** Staging is live; services are being connected one by one |
 | Phase 08 PR (`phase/08-qa-uat`, carries `gates/08-qa-uat.approved`) | Not opened yet. The QA agent (`.claude/agents/qa-engineer.md`) has not started |
-| Last merged PR | #31 (AI provider limits, error reasons, chat-only model list) |
+| Last merged PR | #33 (verification-code autofill, auto-verify after 6 digits, relative reminder times) |
 
 ## 2. Staging environment
 | Item | Value |
@@ -40,7 +40,7 @@ Last updated: 2026-12-01
 |---|---|
 | GitHub → Actions **secrets** | `VERCEL_TOKEN`, `VERCEL_ORG_ID` (= team id `team_mkgRf5AniPHBV1WKgFi0RRbb`), `VERCEL_PROJECT_ID` (= the **staging** project) |
 | GitHub → Actions **variables** | `DEPLOY_TARGET` = `vercel`, `SMOKE_URL_STAGING` |
-| Vercel → staging project → Environment Variables (**Production** environment) | `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `SUPABASE_JWT_SECRET`, `DATABASE_URL` (Supavisor; 6543 transaction mode recommended, 5432 session mode also works), `APP_KEK`, `APP_KEK_VERSION`=1, `JOB_HMAC_SECRET`, `IP_HASH_SALT`, `TAVILY_API_KEY` |
+| Vercel → staging project → Environment Variables (**Production** environment) | `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `SUPABASE_JWT_SECRET`, `DATABASE_URL` (Supavisor; 6543 transaction mode recommended, 5432 session mode also works), `APP_KEK`, `APP_KEK_VERSION`=1, `JOB_HMAC_SECRET`, `IP_HASH_SALT`, `TAVILY_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_BOT_USERNAME`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `EMAIL_FROM` (`MoaazTech Squad <onboarding@resend.dev>`) |
 | Supabase → Vault | `msq_app_url`, `msq_job_hmac_secret` (= same value as `JOB_HMAC_SECRET`) |
 | In the app (encrypted, per account) | Groq **chat** (primary, active) and Groq **speech** (active). Agents Legal & BA on `openai/gpt-oss-120b`; light model `openai/gpt-oss-20b`. Monthly AI budget not set (free tier) |
 
@@ -53,9 +53,9 @@ The owner keeps all secret values in a password manager (database password, `APP
 | Vercel | Hosting | ✅ Connected | |
 | Groq (free) | Agents' AI and voice | ✅ Connected | Free-tier limits; per-provider request budget (DEF-022). Signed up via Google/GitHub (Groq blocks outlook.com e-mails) |
 | Tavily (free plan, no card) | Web search | ✅ Connected | Free monthly quota; app alerts at 80 % |
-| **Telegram bot** | Telegram channel | ⏳ **Next** | Create with @BotFather; settings `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_BOT_USERNAME`; set the webhook (README) |
-| **Resend** | E-mail alerts | ⏳ To do | Settings `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `EMAIL_FROM`; bounce webhook |
-| **File storage** | Documents and meeting uploads | ⏳ **Decision pending** | (a) Cloudflare R2 = approved design (ADR-006), free ≤ 10 GB but needs a card; (b) Supabase Storage = no card, 1 GB, needs a short CR + small code change (S3-compatible endpoint, CSP origin). Owner prefers no card |
+| Telegram (test bot) | Telegram channel | ✅ Connected 2026-12-01 | A separate **test bot** for staging (display name "MoaazTech (Test)"). The owner's **`MoaazTech_bot`** is reserved, unused, for production in phase 09. Webhook registered; description has the privacy link; owner's account linked; expert access off. The first webhook secret appeared in a screenshot and was rotated |
+| Resend (free, no domain) | E-mail alerts | ✅ Connected 2026-12-01 | Sends from `onboarding@resend.dev` to the owner's own address only; bounce/complaint webhook to `/api/v1/webhooks/email`. A test reminder e-mail was received. Reminders reach e-mail only if ticked in Settings → Notifications |
+| File storage | Documents and meeting uploads, export | ⏳ **In progress.** Owner chose **(b) Supabase Storage** on 2026-12-03 (no card, 1 GB, same project) | Code: branch `feat/supabase-storage` (provider switch, R2 kept). Design: CR-008. After both merge, the owner creates the private buckets and S3 keys and adds the settings (README) |
 | Brave Search | Backup web search | Optional, skipped | |
 | Sentry | Error monitoring | Phase 09 (owner decision in CR-005 §6.1) | |
 | OpenRouter | Alternative AI | Not connected (owner does not want to add credit). Its data policy was set: no training, no free-endpoint training | |
@@ -79,18 +79,23 @@ The owner keeps all secret values in a password manager (database password, `APP
   - daily report ran successfully on 2026-11-30 and 2026-12-01
   - nightly maintenance
 
+- Also fixed:
+  - DEF-023: verification-code autofill (PR #33)
+  - ENH-002: auto-verify after 6 digits (PR #33)
+  - DEF-024/025: relative reminder times and the light-model parse fallback (PR #33)
+- Connected Telegram (test bot) and Resend; test e-mail received.
+
 **Next steps (in order)**
-1. Connect **Telegram**.
-2. Connect **Resend**.
-3. Owner decides **file storage** (a or b). If (b), a CR plus a fix PR first.
-4. Start the **QA agent** (phase 08):
+1. Merge **CR-008** and the **Supabase Storage** PR.
+2. Owner sets up Supabase Storage (buckets, S3 keys, Vercel settings), then a deploy, then an upload test.
+3. Start the **QA agent** (phase 08):
    - test plan
    - the full automated suite against staging
    - the phase 08 TD items (see `docs/05-development/progress.md` §5, targets "phase 08")
    - the owner's real samples (voice, meetings, files)
    - `test-report.md` and `uat-signoff.md`
-5. Owner runs **UAT** and reviews the privacy policy text and the provider policy links.
-6. Phase 08 PR, then phase 09.
+4. Owner runs **UAT** and reviews the privacy policy text and the provider policy links.
+5. Phase 08 PR, then phase 09.
 
 ## 6. Decisions and items waiting for a change request
 These go into the next CR (to be numbered **CR-008**):
@@ -101,7 +106,9 @@ These go into the next CR (to be numbered **CR-008**):
 - DEV-98 (default-model rule, replaces DEV-30), DEV-99, DEV-100, OQ-15 (exact retry wait field, budget setting): see progress.md §3n.
 - Two Vercel projects per environment (PR #26; ADR-005 wording).
 - Staging migrations applied by hand until phase 09 (ADR-007 / deploy pipeline).
-- File storage, if the owner chooses Supabase Storage (ADR-006).
+- File storage: Supabase Storage as an alternative to R2 (ADR-006, owner decision 2026-12-03).
+- ENH-002 / DEV-101 (auto-verify, one-time-code field), DEF-018 rule (no autofill outside credentials), DEF-024 (relative reminder times).
+- **CR-008 is being written** on branch `cr/008-phase08-changes`.
 
 ## 7. Backlog
 `docs/backlog/v2-backlog.md`:
