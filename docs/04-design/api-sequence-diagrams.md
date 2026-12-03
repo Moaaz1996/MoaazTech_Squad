@@ -238,7 +238,7 @@ sequenceDiagram
   participant N as NotificationService
   J->>GW: stream(agent request)
   opt primary is marked out_of_credit (EC-015, CR-008)
-    Note over GW,B: Skipped while the backup can answer; if none can, one attempt; success sets it back to active
+    Note over GW,B: Skipped while the backup can answer. If none can, one attempt, and a success sets it back to active
   end
   GW->>P: Request
   alt 401 invalid or revoked key (EC-014)
@@ -253,10 +253,10 @@ sequenceDiagram
     loop up to 3 retries within 60 s, waiting as the provider asks when it fits
       GW->>P: Retry
     end
-    Note over GW,DB: Status unchanged, no alert; failure code AI_RATE_LIMITED
+    Note over GW,DB: Status unchanged, no alert, failure code AI_RATE_LIMITED
   else 413 or request too large (EC-064, CR-008)
     P-->>GW: 413
-    Note over GW,P: Not resent unchanged; failure code AI_REQUEST_TOO_LARGE
+    Note over GW,P: Not resent unchanged, failure code AI_REQUEST_TOO_LARGE
   else timeout, overload or 5xx
     loop up to 3 retries within 60 s, jittered back-off
       GW->>P: Retry
