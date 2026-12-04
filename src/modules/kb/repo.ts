@@ -232,6 +232,61 @@ export async function candidates(
   );
 }
 
+/**
+ * DEF-029 (owner decision 2026-12-04, DEV-103): a live item with exactly this content (normalised hash) that was
+ * already stored from the same uploaded file (`source_ref` = its file name) in the same scope, and for scope
+ * `agents` for exactly the same agents. Re-adding that file skips such sections instead of proposing duplicates.
+ */
+export async function storedFromUpload(
+  db: Db,
+  args: { accountId: string; hash: string; scope: Scope; agentIds: string[]; sourceRef: string },
+): Promise<boolean> {
+  const rows = await db.query<{ id: string }>(
+    `select k.id from public.kb_item k
+     where k.account_id = $1 and k.content_hash = $2 and k.scope = $3 and k.trashed_at is null
+       and k.source_type = 'upload' and k.source_ref = $4
+       and ($3 = 'shared' or coalesce(
+             (select array_agg(ka.agent_id::text order by ka.agent_id::text) from public.kb_item_agent ka
+              where ka.kb_item_id = k.id), '{}') = $5::text[])
+     limit 1`,
+    [args.accountId, args.hash, args.scope, args.sourceRef, sortedIds(args.agentIds)],
+  );
+  return rows.length > 0;
+}
+
+/** Agent ids as a sorted, de-duplicated text array (the DEF-029 comparison key). */
+export function sortedIds(ids: readonly string[]): string[] {
+  return [...new Set(ids.map((id) => id.toLowerCase()))].sort();
+}
+
+/**
+ * DEF-029: serialises "add to knowledge" requests for one document, scope and set of agents until the end of
+ * the caller's transaction (transaction-scoped, so it is safe through the transaction-mode pooler).
+ */
+export async function lockFromDocument(tx: Db, key: string): Promise<void> {
+  await tx.query(`select pg_advisory_xact_lock(hashtext($1))`, [key]);
+}
+
+/**
+ * DEF-029: a `kb.from_document` job for the same document, scope and agents that is still queued (including a
+ * retry or a hand-over waiting to run) or running.
+ */
+export async function activeFromDocumentJob(
+  db: Db,
+  args: { accountId: string; documentId: string; scope: Scope; agentIds: string[] },
+): Promise<string | null> {
+  const rows = await db.query<{ id: string }>(
+    `select j.id from ops.job j
+     where j.account_id = $1 and j.kind = 'kb.from_document' and j.status in ('queued', 'running')
+       and j.payload->>'documentId' = $2 and j.payload->>'scope' = $3
+       and coalesce((select array_agg(lower(x) order by lower(x))
+                     from jsonb_array_elements_text(coalesce(j.payload->'agentIds', '[]'::jsonb)) x), '{}') = $4::text[]
+     order by j.created_at limit 1`,
+    [args.accountId, args.documentId, args.scope, sortedIds(args.agentIds)],
+  );
+  return rows[0]?.id ?? null;
+}
+
 export async function validAgentIds(db: Db, accountId: string, ids: string[]): Promise<string[]> {
   if (ids.length === 0) return [];
   const rows = await db.query<{ id: string }>(

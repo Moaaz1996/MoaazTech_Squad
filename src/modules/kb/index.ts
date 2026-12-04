@@ -1,4 +1,5 @@
 export {
+  FROM_DOCUMENT_ATTEMPTS,
   KbService,
   kbToApi,
   type DocumentSections,

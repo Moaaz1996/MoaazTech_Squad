@@ -50,6 +50,8 @@ times in English and Arabic (`modules/coordinator/parse.ts`). DEF-025 (US-033, R
 ran out of output tokens on a reasoning model; it now asks for 1,024 and logs failures. Regression tests "DEF-023 …"
 to "DEF-025 …" and "ENH-002 …" ([05-development/progress.md](05-development/progress.md) §3o).
 
+**Phase 08 staging item (2026-12-04):** DEF-029 (US-046, FR-049, API-056; RULE-016, RULE-020; TD-016 pattern): "Add to knowledge" created several `kb.from_document` jobs for one document and a long document ran past the run timeout. Now one active job per document, scope and agents (advisory-locked check in `modules/kb` `fromDocument`; the button in `components/documents-manager.tsx` is disabled while in flight), the job hands over between sections (`fromSection`, `jobs/handlers.ts`), and sections already stored from the same file are skipped (owner decision, DEV-103, next CR for RULE-020). Regression tests "DEF-029 …" in `tests/integration/kb-from-document-jobs.test.ts` and `tests/e2e/09-knowledge.spec.ts` ([05-development/progress.md](05-development/progress.md) §3q).
+
 **Phase 07 (security review, 2026-11-28)** filled the SEC column with SEC-001..SEC-017 from
 [07-security/security-review.md](07-security/security-review.md): SEC-001 (High, second factor enforced in row-level
 security), SEC-002 (TD-050), SEC-003 (TD-052), SEC-007 and SEC-008 fixed; SEC-004 adds the NFR-006 injection set
