@@ -76,3 +76,12 @@ Status stays **Accepted**. Phase 05 built this decision with the changes below (
 
 Approval: **owner decision 2026-11-27** (OQ-13: yes to DEV-81, DEV-82, DEV-85; "DEV-78 (own Bot API client instead of grammY)
 also accepted").
+
+## Amendment (CR-009, 2026-12-04): Knowledge question buttons
+
+Status stays **Accepted**. When an agent's reply on Telegram comes with an in-chat knowledge question (RULE-078), the bot sends
+the question after the reply with three inline buttons (Keep old · Use new · Keep both). Presses arrive as `callback_query`
+updates through the same webhook (API-100) and `telegram.inbound` job, and are recorded in `ops.channel_action` with the new
+kind `kb_question`, valid as long as the question (7 days, RULE-024) instead of 1 hour. The first decision on any channel wins
+(RULE-025); the buttons are removed after a decision. To be built after CR-009 is merged; see
+[ADR-019](ADR-019-knowledge-files-and-attachments.md).
