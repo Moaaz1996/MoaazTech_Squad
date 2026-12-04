@@ -7,8 +7,9 @@
 | 0.4 | 2026-11-28 | solution-architect | CR-007: owner's phase 07 security decisions (`__Host-msq_session`, 12-hour maximum session, re-authentication for API-098 and API-102, "Telegram linked" alert, 15-minute export links). Planned behaviour: code in phase 08 (TD-057, TD-058, TD-060) and phase 09 (TD-059) |
 | 0.5 | 2026-11-28 | developer | Phase 08 fixes: the CR-007 behaviour is built (TD-057, TD-058, TD-059, TD-060), so the "planned" notes are removed; no contract change |
 | 0.6 | 2026-12-03 | solution-architect | CR-008: records the 0.5 edit; reply codes `AI_RATE_LIMITED` and `AI_REQUEST_TOO_LARGE` and the out-of-credit recovery (DEV-99, DEV-100); default model of API-021 (DEV-98); relative reminder times in API-069 (DEF-024); staging base URL. Descriptions only: no path, schema, field or HTTP error code added |
+| 0.7 | 2026-12-04 | solution-architect (CR-009) | Knowledge files and chat attachments: API-110, API-111 (agent access per knowledge file), API-112 (answer an in-chat knowledge question); `409 DOCUMENT_NAME_EXISTS` with Replace (API-046 `replaceDocumentId`, API-107 `replace=true`); "upload only" removed; API-038, 039, 041, 046, 049, 050, 054, 056, 057, 058, 107 updated. **To be built** after the CR is merged; contract 0.3.0, 112 operations |
 
-The machine-readable contract is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, 109 operations, lints clean with Redocly).
+The machine-readable contract is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, 112 operations since CR-009, lints clean with Redocly).
 This document explains the conventions and gives one section per endpoint for humans. Each endpoint has a stable
 `API-###` ID, links to user stories (`US-###`), requirements (`FR-###`) and business rules (`RULE-###`). The
 architecture is in [architecture.md](architecture.md); flows are in [api-sequence-diagrams.md](api-sequence-diagrams.md).
@@ -60,6 +61,7 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 409 | `AGENT_NAME_TAKEN` | Name or alias already used by another agent | RULE-006, RULE-067 |
 | 409 | `KB_DUPLICATE_OR_CONFLICT` | Possible duplicate or conflict: choose keep both / replace / discard | RULE-020 |
 | 409 | `PROPOSAL_ALREADY_DECIDED` | Another decision was recorded first | RULE-025 |
+| 409 | `DOCUMENT_NAME_EXISTS` | A live knowledge file already has this name (NFC, trimmed, case-insensitive); `existingDocument` names it; ask Replace or Cancel (CR-009, to be built; added to the error catalogue with the code) | RULE-077 |
 | 409 | `EXPORT_IN_PROGRESS` | An export is already being built | RULE-063 |
 | 409 | `NO_AI_CONNECTION` | No active chat connection; connect AI first | RULE-049 |
 | 409 | `NO_SPEECH_CONNECTION` | No usable speech connection: none configured, key rejected, out of credit, or a provider without speech-to-text; `detail` says what to fix (DEV-57) | RULE-049 |
@@ -601,16 +603,16 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-012, US-022 |
+| Stories | US-012, US-022, US-060, US-061 (CR-009) |
 | Requirements | FR-006, FR-020 |
-| Rules | RULE-064, RULE-017 |
+| Rules | RULE-064, RULE-017, RULE-075, RULE-077 (CR-009) |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | No |
 | Rate limit | 120/min per session |
 
-**Request:** No body.  
-**Validation & business rules:** Restores a KB item, document, note, task or meeting within 30 days; after that `410 GONE` (RULE-064). Threads are restored with API-039 (CR-005, DEV-32). CR-005 (DEV-20): a KB item scoped to agents that no longer has any agent comes back **shared** (a database trigger sets this whatever code restores it), because RULE-017 knows only shared or named agents; the owner can assign it again.  
-**Responses:** `204` Restored. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `410 GONE`.  
+**Request:** No body. Query `replace` (boolean, documents only, CR-009).  
+**Validation & business rules:** Restores a KB item, document, note, task or meeting within 30 days; after that `410 GONE` (RULE-064). Threads are restored with API-039 (CR-005, DEV-32). CR-005 (DEV-20): a KB item scoped to agents that no longer has any agent comes back **shared** (a database trigger sets this whatever code restores it), because RULE-017 knows only shared or named agents; the owner can assign it again. CR-009: a knowledge file whose name is now held by a live knowledge file → `409 DOCUMENT_NAME_EXISTS` with `existingDocument`; with `replace=true` the live file (file only) moves to the Trash and this one is restored (RULE-077, EC-071). A chat attachment cannot be restored alone → `409 CONFLICT` (RULE-075). A KB item taken from a file comes back with the file's current access (RULE-076).  
+**Responses:** `204` Restored. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `410 GONE`, `409 CONFLICT` and `409 DOCUMENT_NAME_EXISTS` (CR-009).  
 **Side effects:** None.  
 
 
@@ -853,7 +855,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
-**Validation & business rules:** KB items accepted from the thread are kept (EC-035).  
+**Validation & business rules:** KB items accepted from the thread are kept (EC-035). CR-009 (RULE-075, EC-066): the thread's chat attachments move to the Trash with it in the same transaction; when the thread is purged their rows, extracted text and stored objects are deleted.  
 **Responses:** `204` Moved to Trash. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
 **Side effects:** Sets `trashed_at`, `purge_at = now + 30 days`; running replies stop; the nightly maintenance job purges it after 30 days (CR-005, DEV-39, DEV-48).  
 
@@ -861,14 +863,15 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-012 |
+| Stories | US-012, US-061 (CR-009) |
 | Requirements | FR-006 |
-| Rules | RULE-008 |
+| Rules | RULE-008, RULE-075 (CR-009) |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | No |
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
+**Validation & business rules:** CR-009 (RULE-075, EC-066): the thread's chat attachments come back with it.  
 **Responses:** `200` Restored. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `410 GONE`.  
 **Side effects:** None.  
 
@@ -899,7 +902,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 30/min per session |
 
 **Request:** JSON `SendMessageRequest`: `content`*, `agentIds`, `documentIds`, `discuss`, `confirmToken` (`*` = required).  
-**Validation & business rules:** Validation: ≥ 1 non-space character besides mentions, ≤ 20,000 characters (RULE-009); ≤ 10 `documentIds` (RULE-011). Routing: mentions are parsed case-insensitively against names and aliases (RULE-006); unknown/disabled mentions cause no AI call and are returned in `notices` with ≤ 3 suggestions (RULE-005); each agent replies once. No mention → previous addressees of the thread; new thread with no mention and no `agentIds` → `422 ROUTING_PICKER_REQUIRED`, nothing stored, 0 AI calls (RULE-002). More than 4 addressees or `@team` without a valid `confirmToken` → `409 CONFIRMATION_REQUIRED` with a `confirmToken` (valid 5 min) and the agent list; nothing is sent (RULE-003). `discuss: true` with ≥ 2 addressees runs ≤ 2 review rounds plus a consolidated answer by the first-mentioned agent (RULE-004). If replies are still running, the message is queued and processed after them (EC-007). CR-005 (DEV-29): `409 CONFIRMATION_REQUIRED` also carries `count`; `422 NO_VALID_ADDRESSEE` carries `notices`; `422 MESSAGE_TOO_LONG` carries `maxLength` and `length` (code points). Picker `agentIds` naming an unknown agent → `404 NOT_FOUND`; naming only disabled agents → `422 NO_VALID_ADDRESSEE`. CR-005 (DEV-27; owner decision OQ-6): `discuss: true` runs round 1, one review round (round 2) and the consolidated answer by the first-mentioned agent (round 3). CR-005 (DEV-24, DEV-46, DEV-47): the turn runs as `chat.run_thread` jobs started at once after the response (one running turn per thread). CR-005 (DEV-28): a reply that fails is stored on the agent's own message with status `failed` (or `incomplete`) and `systemCode`, so Retry (API-043) acts on that message.  
+**Validation & business rules:** Validation: ≥ 1 non-space character besides mentions, ≤ 20,000 characters (RULE-009); ≤ 10 `documentIds` (RULE-011). Routing: mentions are parsed case-insensitively against names and aliases (RULE-006); unknown/disabled mentions cause no AI call and are returned in `notices` with ≤ 3 suggestions (RULE-005); each agent replies once. No mention → previous addressees of the thread; new thread with no mention and no `agentIds` → `422 ROUTING_PICKER_REQUIRED`, nothing stored, 0 AI calls (RULE-002). More than 4 addressees or `@team` without a valid `confirmToken` → `409 CONFIRMATION_REQUIRED` with a `confirmToken` (valid 5 min) and the agent list; nothing is sent (RULE-003). `discuss: true` with ≥ 2 addressees runs ≤ 2 review rounds plus a consolidated answer by the first-mentioned agent (RULE-004). If replies are still running, the message is queued and processed after them (EC-007). CR-005 (DEV-29): `409 CONFIRMATION_REQUIRED` also carries `count`; `422 NO_VALID_ADDRESSEE` carries `notices`; `422 MESSAGE_TOO_LONG` carries `maxLength` and `length` (code points). Picker `agentIds` naming an unknown agent → `404 NOT_FOUND`; naming only disabled agents → `422 NO_VALID_ADDRESSEE`. CR-005 (DEV-27; owner decision OQ-6): `discuss: true` runs round 1, one review round (round 2) and the consolidated answer by the first-mentioned agent (round 3). CR-005 (DEV-24, DEV-46, DEV-47): the turn runs as `chat.run_thread` jobs started at once after the response (one running turn per thread). CR-005 (DEV-28): a reply that fails is stored on the agent's own message with status `failed` (or `incomplete`) and `systemCode`, so Retry (API-043) acts on that message. CR-009 (RULE-074): every `documentIds` entry must be a chat attachment of this thread (`purpose = context`, same `threadId`), else `400 VALIDATION_FAILED`; knowledge files are never attached. After the reply, when the owner's text repeats or contradicts a KB item the replying agent may use, one knowledge question is added to that reply (`Message.knowledgeQuestions`, RULE-078, decision D-8); others wait on the Suggestions tab. No question when the check cannot run (EC-079), about another agent's private items (RULE-017) or about file text (RULE-069).  
 **Responses:** `202` Message stored; replies start and stream over Realtime. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `422 MESSAGE_EMPTY`, `422 MESSAGE_TOO_LONG`, `422 ROUTING_PICKER_REQUIRED`, `422 NO_VALID_ADDRESSEE`, `409 CONFIRMATION_REQUIRED`, `422 TOO_MANY_FILES`, `409 NO_AI_CONNECTION`, `428 TRANSFER_NOTICE_REQUIRED`, `409 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED`.  
 **Side effects:** Creates `message` (owner) and `chat_turn`; enqueues a `chat.run_thread` job and starts it at once after the response (`after()`); a long turn hands over to a follow-up job in a new invocation after ~200 s, skipping replies it already has (CR-005, DEV-24, DEV-46, DEV-47); replies stream on Realtime channel `thread:{threadId}`.  
 **Sequence diagram:** [api-sequence-diagrams.md#chat-mention-routing](api-sequence-diagrams.md#chat-mention-routing)
@@ -981,17 +984,17 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-019, US-046 |
+| Stories | US-019, US-046, US-058, US-060, US-061 (CR-009) |
 | Requirements | FR-014, FR-016, FR-049 |
-| Rules | RULE-011, RULE-012, RULE-073 |
+| Rules | RULE-011, RULE-012, RULE-073, RULE-074, RULE-076, RULE-077 (CR-009) |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (`Idempotency-Key`) |
 | Rate limit | 30/min per session |
 
-**Request:** JSON `UploadUrlRequest`: `filename`*, `mimeType`*, `sizeBytes`*, `sha256`*, `purpose`* (`*` = required).  
-**Validation & business rules:** Types: PDF, DOCX, XLSX, PPTX, TXT, MD, CSV, PNG, JPG; ≤ 25 MB (RULE-011). Same `sha256` already stored → existing document returned, no upload (EC-023). The first upload ever needs the transfer notice acknowledged (RULE-012).  
-**Responses:** `200` Identical file already stored; reused; `201` Upload slot created. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `422 FILE_TOO_LARGE`, `422 FILE_TYPE_NOT_ALLOWED`, `428 TRANSFER_NOTICE_REQUIRED`, `409 IDEMPOTENCY_KEY_REUSED`.  
-**Side effects:** Creates `document` with status `awaiting_upload`; presigned PUT URL valid 10 minutes.  
+**Request:** JSON `UploadUrlRequest`: `filename`*, `mimeType`*, `sizeBytes`*, `sha256`*, `purpose`*, `threadId` (CR-009), `replaceDocumentId` (CR-009), `access` (CR-009) (`*` = required).  
+**Validation & business rules:** Types: PDF, DOCX, XLSX, PPTX, TXT, MD, CSV, PNG, JPG; ≤ 25 MB (RULE-011). Same `sha256` already stored → existing document returned, no upload (EC-023). The first upload ever needs the transfer notice acknowledged (RULE-012). CR-009: `purpose = context` is a **chat attachment** and needs `threadId` (any name; an identical file is reused only within that thread, EC-067). `purpose = knowledge` is a **knowledge file** with `access` (default all agents, RULE-076). There is no stored-only upload. If a live knowledge file already has the name (NFC, trimmed, case-insensitive) → `409 DOCUMENT_NAME_EXISTS` with `existingDocument` and nothing is created (EC-068), unless `replaceDocumentId` names that file (RULE-077). The check runs under a per-account lock, so of two simultaneous uploads exactly one gets the name (EC-072). Files in the Trash hold no name.  
+**Responses:** `200` Identical file already stored; reused; `201` Upload slot created. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `422 FILE_TOO_LARGE`, `422 FILE_TYPE_NOT_ALLOWED`, `428 TRANSFER_NOTICE_REQUIRED`, `409 IDEMPOTENCY_KEY_REUSED`, `409 DOCUMENT_NAME_EXISTS` (CR-009).  
+**Side effects:** Creates `document` with status `awaiting_upload`; presigned PUT URL valid 10 minutes. CR-009: a replacement is recorded as pending; when the new file is `ready` or `no_text`, a `document.replace` job moves the old **file only** to the Trash and re-links its KB items and pending proposals to the new file with the same access; sections then go through `kb.from_document` (unchanged sections skipped, changed and new ones checked, EC-078). Rejected, failed or not uploaded within 1 hour → the old file is unchanged (EC-069).  
 **Sequence diagram:** [api-sequence-diagrams.md#document-upload-kb-indexing](api-sequence-diagrams.md#document-upload-kb-indexing)
 
 #### API-047 — Confirm the upload finished; starts checks and text extraction — `POST /documents/{documentId}/complete`
@@ -1030,14 +1033,15 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-019, US-046 |
+| Stories | US-019, US-046, US-058 (CR-009) |
 | Requirements | FR-014, FR-049 |
 | Rules | — |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (safe read) |
 | Rate limit | 120/min per session |
 
-**Request:** No body.  
+**Request:** Query `purpose` (`knowledge` default, or `context`), `threadId` (required with `context`), `cursor`, `limit` (CR-009).  
+**Validation & business rules:** CR-009 (FR-095): the Files tab of the Knowledge page lists knowledge files with their access and number of items; chat attachments are listed only per thread.  
 **Responses:** `200` Page of documents. **Errors:** `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -1045,17 +1049,51 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-019 |
+| Stories | US-019, US-058, US-061 (CR-009) |
 | Requirements | FR-014 |
-| Rules | RULE-064 |
+| Rules | RULE-064, RULE-075 (CR-009) |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (same result) |
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
-**Responses:** `204` Moved to Trash. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Validation & business rules:** CR-009 (RULE-064, EC-073): a knowledge file moves to the Trash **alone**; the KB items taken from it stay in use; after 30 days the file row, text and object are deleted and the items stay (`sourceDocumentId` becomes null). A chat attachment cannot be deleted alone (RULE-075) → `409 CONFLICT`.  
+**Responses:** `204` Moved to Trash. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 CONFLICT` (CR-009).  
 **Side effects:** None.  
 
+
+#### API-110 — Which agents may use a knowledge file (CR-009) — `GET /documents/{documentId}/access`
+
+| Field | Value |
+|---|---|
+| Stories | US-059 |
+| Requirements | FR-096 |
+| Rules | RULE-076 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (safe read) |
+| Rate limit | 120/min per session |
+
+**Request:** No body.  
+**Validation & business rules:** CR-009, to be built. Knowledge files only (a chat attachment → `404 NOT_FOUND`); works for a file in the Trash.  
+**Responses:** `200` `KnowledgeAccess` (`scope`, `agentIds`). **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** None.  
+
+#### API-111 — Change which agents may use a knowledge file and every item taken from it (CR-009) — `PUT /documents/{documentId}/access`
+
+| Field | Value |
+|---|---|
+| Stories | US-059 |
+| Requirements | FR-096, FR-020 |
+| Rules | RULE-076, RULE-017, RULE-067 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (same result) |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `KnowledgeAccess`: `scope`* (`shared` \| `agents`), `agentIds` (1–20, required with `agents`) (`*` = required).  
+**Validation & business rules:** CR-009, to be built. In one transaction sets the file's access and the scope and agents of every KB item taken from the file (live or in the Trash) and of its pending proposals (RULE-076); agents see it from their next answer. A change while the file is still being added applies to the items still to come (EC-074). Unknown or deleted agents, or `agents` with none → `400 VALIDATION_FAILED`.  
+**Responses:** `200` `KnowledgeAccessResult` (`access`, `kbItemsUpdated`, `proposalsUpdated`). **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Side effects:** Activity log entry; no AI call.  
+**Sequence diagram:** [api-sequence-diagrams.md#knowledge-file-access-change-cr-009](api-sequence-diagrams.md#knowledge-file-access-change-cr-009)
 
 ### 3.11 Knowledge Base and proposals
 
@@ -1113,13 +1151,14 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 |---|---|
 | Stories | US-022 |
 | Requirements | FR-020, FR-024 |
-| Rules | RULE-017, RULE-019 |
+| Rules | RULE-017, RULE-019, RULE-076 (CR-009) |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | No |
 | Rate limit | 120/min per session |
 
 **Request:** JSON `UpdateKbItemRequest`: `title`, `body`, `scope`, `agentIds`, `validUntil` (`*` = required).  
-**Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**Validation & business rules:** CR-009 (RULE-076, decision D-5): for an item taken from a knowledge file, `scope` and `agentIds` follow the file and are changed with API-111; sending them → `409 CONFLICT`. Text and valid-until stay editable.  
+**Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 CONFLICT` (CR-009).  
 **Side effects:** None.  
 
 #### API-055 — Move a KB item to Trash; agents stop using it immediately — `DELETE /kb/items/{kbItemId}`
@@ -1148,8 +1187,8 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Idempotent | Yes (`Idempotency-Key`) |
 | Rate limit | 120/min per session |
 
-**Request:** JSON `KbFromDocumentRequest`: `documentId`*, `scope`*, `agentIds`, `validUntil` (`*` = required).  
-**Validation & business rules:** The document must be `ready`. Sections become KB items with the given scope; sections flagged duplicate/conflict become proposals waiting for the owner's choice (RULE-020).  
+**Request:** JSON `KbFromDocumentRequest`: `documentId`*, `scope` (ignored since CR-009), `agentIds`, `validUntil` (`*` = required).  
+**Validation & business rules:** The document must be `ready`. Sections become KB items with the given scope; sections flagged duplicate/conflict become proposals waiting for the owner's choice (RULE-020). CR-009 (FR-049, RULE-074): this now runs by itself when a knowledge file is ready; the call stays for files the migration marked "not added to knowledge yet" (decision D-1) and for retries. The file's access applies (RULE-076); `scope` and `agentIds` are ignored. A chat attachment → `409 CONFLICT`. Sections whose text is already an item from the same file are skipped (RULE-020, DEV-103).  
 **Responses:** `202` Indexing started. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 CONFLICT`, `409 IDEMPOTENCY_KEY_REUSED`.  
 **Side effects:** Enqueues a `kb.from_document` job (its id is the returned `jobId`) and starts it at once (CR-005, DEV-36, DEV-47).  
 **Sequence diagram:** [api-sequence-diagrams.md#document-upload-kb-indexing](api-sequence-diagrams.md#document-upload-kb-indexing)
@@ -1166,7 +1205,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
-**Validation & business rules:** Decided proposals are deleted 90 days after the decision; KB items created from them stay (RULE-072, EC-063, CR-003).  
+**Validation & business rules:** Decided proposals are deleted 90 days after the decision; KB items created from them stay (RULE-072, EC-063, CR-003). CR-009 (FR-095): this is the **Suggestions** tab of the Knowledge page; it also lists knowledge-file sections (`origin = upload`) and unanswered in-chat questions (`origin = chat`, RULE-078, EC-076).  
 **Responses:** `200` Page of proposals. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -1182,10 +1221,27 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** JSON `ProposalDecisionRequest`: `decision`*, `editedText`, `scope`, `agentIds`, `conflictResolution` (`*` = required).  
-**Validation & business rules:** Implemented as a conditional update `WHERE status = 'pending'`; if 0 rows change → `409 PROPOSAL_ALREADY_DECIDED` (RULE-025, EC-045). Conflict-flagged proposals need `conflictResolution` (RULE-020). CR-005 (DEV-40; owner decision OQ-8, 2026-11-23): accepting an `instruction_change` proposal adds the correction (or the owner's edited text) to the end of the agent's current instructions under "Correction from the owner:" as a new instruction version; if the result is over 8,000 characters → `422 INSTRUCTIONS_TOO_LONG` and the proposal stays pending.  
+**Validation & business rules:** Implemented as a conditional update `WHERE status = 'pending'`; if 0 rows change → `409 PROPOSAL_ALREADY_DECIDED` (RULE-025, EC-045). Conflict-flagged proposals need `conflictResolution` (RULE-020). CR-005 (DEV-40; owner decision OQ-8, 2026-11-23): accepting an `instruction_change` proposal adds the correction (or the owner's edited text) to the end of the agent's current instructions under "Correction from the owner:" as a new instruction version; if the result is over 8,000 characters → `422 INSTRUCTIONS_TOO_LONG` and the proposal stays pending. CR-009: a proposal from a knowledge file keeps the file's access and `sourceDocumentId` on the created item (RULE-076); an in-chat question decided here has the same effect as API-112.  
 **Responses:** `200` Decided. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 PROPOSAL_ALREADY_DECIDED`, `410 PROPOSAL_EXPIRED`, `409 KB_DUPLICATE_OR_CONFLICT`, `422 INSTRUCTIONS_TOO_LONG`.  
 **Side effects:** Accept creates a `kb_item` (or a new instruction version for `instruction_change`).  
 **Sequence diagram:** [api-sequence-diagrams.md#kb-proposal-decision](api-sequence-diagrams.md#kb-proposal-decision)
+
+#### API-112 — Answer an agent's in-chat knowledge question (CR-009) — `POST /kb/proposals/{proposalId}/answer`
+
+| Field | Value |
+|---|---|
+| Stories | US-062 |
+| Requirements | FR-099, FR-023 |
+| Rules | RULE-078, RULE-016, RULE-020, RULE-024, RULE-025 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `KnowledgeAnswerRequest`: `choice`* (`keep_old` \| `use_new` \| `keep_both`) (`*` = required).  
+**Validation & business rules:** CR-009, to be built. Only proposals with `origin = chat` (others → `409 CONFLICT`; use API-058). `keep_old`: nothing stored, proposal rejected. `use_new`: the new statement is stored with the access of the compared item and that item moves to the Trash. `keep_both`: the new statement is stored beside the old item. Conditional update `WHERE status = 'pending'`: already decided on any channel → `409 PROPOSAL_ALREADY_DECIDED` (RULE-025, EC-077); after 7 days → `410 PROPOSAL_EXPIRED` (RULE-024, EC-076). Telegram buttons call the same service with `decidedVia = telegram`.  
+**Responses:** `200` `Proposal` (with `choice`). **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 PROPOSAL_ALREADY_DECIDED`, `409 CONFLICT`, `410 PROPOSAL_EXPIRED`.  
+**Side effects:** Creates a `kb_item` (`sourceType = chat`) for `use_new` / `keep_both`; for `use_new` the old item moves to the Trash; the chat card and any Telegram buttons are updated.  
+**Sequence diagram:** [api-sequence-diagrams.md#in-chat-knowledge-question-cr-009](api-sequence-diagrams.md#in-chat-knowledge-question-cr-009)
 
 #### API-059 — Accept all or reject all pending proposals (e.g. of one daily report) — `POST /kb/proposals/bulk-decision`
 
@@ -1970,26 +2026,26 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | API-036 | GET | `/threads/{threadId}` | US-011 |
 | API-037 | PATCH | `/threads/{threadId}` | US-011, US-024 |
 | API-038 | DELETE | `/threads/{threadId}` | US-012 |
-| API-039 | POST | `/threads/{threadId}/restore` | US-012 |
+| API-039 | POST | `/threads/{threadId}/restore` | US-012, US-061 |
 | API-040 | GET | `/threads/{threadId}/messages` | US-013, US-023, US-053 |
 | API-041 | POST | `/threads/{threadId}/messages` | US-013, US-014, US-015, US-016, US-017, US-019, US-020, US-023, US-051, US-053, US-054, US-028, US-021 |
 | API-042 | POST | `/threads/{threadId}/turns/{turnId}/stop` | US-013, US-017 |
 | API-043 | POST | `/messages/{messageId}/retry` | US-004 |
 | API-044 | POST | `/realtime/token` | US-013 |
 | API-045 | PUT | `/messages/{messageId}/rating` | US-048 |
-| API-046 | POST | `/documents/upload-url` | US-019, US-046 |
+| API-046 | POST | `/documents/upload-url` | US-019, US-046, US-058, US-060, US-061 |
 | API-047 | POST | `/documents/{documentId}/complete` | US-019, US-046 |
 | API-048 | GET | `/documents/{documentId}` | US-019 |
-| API-049 | GET | `/documents` | US-019, US-046 |
-| API-050 | DELETE | `/documents/{documentId}` | US-019 |
+| API-049 | GET | `/documents` | US-019, US-046, US-058 |
+| API-050 | DELETE | `/documents/{documentId}` | US-019, US-058, US-061 |
 | API-051 | GET | `/kb/items` | US-022 |
 | API-052 | POST | `/kb/items` | US-022, US-025 |
 | API-053 | GET | `/kb/items/{kbItemId}` | US-022 |
-| API-054 | PATCH | `/kb/items/{kbItemId}` | US-022 |
+| API-054 | PATCH | `/kb/items/{kbItemId}` | US-022, US-059 |
 | API-055 | DELETE | `/kb/items/{kbItemId}` | US-022 |
-| API-056 | POST | `/kb/items/from-document` | US-046, US-019 |
-| API-057 | GET | `/kb/proposals` | US-027, US-048 |
-| API-058 | POST | `/kb/proposals/{proposalId}/decision` | US-027, US-048, US-025 |
+| API-056 | POST | `/kb/items/from-document` | US-046, US-019, US-058 |
+| API-057 | GET | `/kb/proposals` | US-027, US-048, US-058, US-062 |
+| API-058 | POST | `/kb/proposals/{proposalId}/decision` | US-027, US-048, US-025, US-062 |
 | API-059 | POST | `/kb/proposals/bulk-decision` | US-027 |
 | API-060 | GET | `/daily-reports` | US-026 |
 | API-061 | GET | `/daily-reports/{reportId}` | US-026, US-027 |
@@ -2038,6 +2094,9 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | API-104 | POST | `/privacy/delete-everything` | US-056 |
 | API-105 | GET | `/activity-log` | US-057 |
 | API-106 | GET | `/trash` | US-012 |
-| API-107 | POST | `/trash/{itemType}/{itemId}/restore` | US-012, US-022 |
+| API-107 | POST | `/trash/{itemType}/{itemId}/restore` | US-012, US-022, US-060, US-061 |
 | API-108 | POST | `/internal/jobs/tick` | US-026, US-029, US-031, US-033 |
 | API-109 | POST | `/internal/jobs/{jobId}/run` | US-026, US-029, US-031, US-033, US-045, US-021 |
+| API-110 | GET | `/documents/{documentId}/access` | US-059 (CR-009) |
+| API-111 | PUT | `/documents/{documentId}/access` | US-059 (CR-009) |
+| API-112 | POST | `/kb/proposals/{proposalId}/answer` | US-062 (CR-009) |

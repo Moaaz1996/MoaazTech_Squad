@@ -5,6 +5,7 @@
 | 0.2 | 2026-11-21 | solution-architect | Accepted options (owner, 2026-11-21) |
 | 0.3 | 2026-11-27 | solution-architect | CR-005: diagrams match phase 05 as built (job kinds, turn hand-over, one review round, Telegram processing, delete everything, recurring jobs) |
 | 0.4 | 2026-11-28 | solution-architect | CR-007: sign-in (12-hour maximum session), Telegram linking (re-authentication, "Telegram linked" alert), delete everything (wait for running jobs, no new rows while deleting) |
+| 0.5 | 2026-12-04 | solution-architect (CR-009) | Three new flows, to be built: knowledge-file upload with Replace or Cancel, knowledge-file access change, in-chat knowledge question (web and Telegram); note on the document upload flow |
 
 One diagram per main flow plus the important failure paths. Each is labelled with `API-###`, `US-###` and the business
 rules it enforces. Participants: **W** = web app (browser), **A** = API route handlers, **J** = job runner, **DB** =
@@ -285,6 +286,10 @@ sequenceDiagram
 ## Document upload, KB indexing
 
 API-046, API-047, API-048, API-056, API-052 · US-019, US-046, US-022, US-025 · RULE-011, RULE-012, RULE-016, RULE-017, RULE-020
+
+> **CR-009 (to be built):** the optional "owner adds it to the Knowledge Base" step below runs **by itself** for a knowledge
+> file (`purpose = knowledge`) with the file's access; a chat attachment (`purpose = context`, with `threadId`) is never added.
+> The name check and Replace are in [Knowledge file upload with Replace or Cancel](#knowledge-file-upload-with-replace-or-cancel-cr-009).
 
 ```mermaid
 sequenceDiagram
@@ -842,4 +847,118 @@ sequenceDiagram
   end
   Note over DB: Jobs whose lock expired (crash or timeout) are claimed again by a later tick. Account status deleting blocks all claims.
   Note over T,H: Jobs created by an owner request also start at once with after() in that request, the tick is the safety net (CR-005)
+```
+
+## Knowledge file upload with Replace or Cancel (CR-009)
+
+API-046, API-047, API-056, API-107 · US-058, US-060 · RULE-074, RULE-076, RULE-077, RULE-020, RULE-064 · EC-068, EC-069, EC-070, EC-072, EC-078 · to be built
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor O as Owner
+  participant W as Web app
+  participant A as API
+  participant DB as Database
+  participant R2 as Object storage
+  participant J as Job runner
+  O->>W: Knowledge, Files, Add knowledge file (access: all or chosen agents)
+  W->>A: POST /documents/upload-url (purpose knowledge, filename, sha256, access)
+  A->>DB: Per-account advisory lock, look for a live knowledge file with the same name (NFC, trimmed, case-insensitive)
+  alt name held and no replaceDocumentId (EC-068, EC-072)
+    A-->>W: 409 DOCUMENT_NAME_EXISTS with existingDocument
+    W->>O: "name already exists. Replace or Cancel?"
+    alt Cancel
+      Note over W,DB: Nothing uploaded, nothing changed
+    else Replace
+      W->>A: POST /documents/upload-url (same, replaceDocumentId = existing id)
+      A->>DB: New document awaiting_upload, replacesDocumentId set
+      A-->>W: 201 signed PUT URL
+    end
+  else name free (files in the Trash hold no name)
+    A->>DB: New document awaiting_upload with access
+    A-->>W: 201 signed PUT URL
+  end
+  W->>R2: PUT file
+  W->>A: POST /documents/{id}/complete
+  A-->>W: 202, document.extract job
+  J->>R2: GET file, check, extract text
+  alt rejected, failed, or not uploaded within 1 hour (EC-069)
+    J->>DB: New file rejected or expired, old file and its items unchanged
+  else ready or no_text (EC-070)
+    opt replacement
+      J->>DB: document.replace job, old file only to the Trash, its kb_item and pending proposals re-linked to the new file with the same access
+    end
+    opt ready
+      J->>DB: kb.from_document with the file's access, sections identical to items from this file skipped (DEV-103), changed and new ones checked (EC-078)
+      J->>DB: New items, or proposals for duplicates and conflicts (RULE-020)
+    end
+  end
+```
+
+## Knowledge file access change (CR-009)
+
+API-110, API-111 · US-059 · RULE-076, RULE-017, RULE-067 · EC-074, EC-075 · to be built
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor O as Owner
+  participant W as Web app
+  participant A as API
+  participant DB as Database
+  participant J as Job runner
+  O->>W: Files tab, file, Agents, choose HR and Legal
+  W->>A: PUT /documents/{id}/access (scope agents, agentIds)
+  A->>A: Validate 1 to 20 existing agents, knowledge file only
+  A->>DB: One transaction, set document access and document_agent rows
+  A->>DB: Same transaction, every kb_item with source_document_id = id (live or in the Trash) and its pending proposals get the same scope and agents
+  A-->>W: 200 access, kbItemsUpdated, proposalsUpdated
+  opt the file is still being added (EC-074)
+    J->>DB: kb.from_document reads the file's access for each new section, so later items get the new access
+  end
+  Note over A,DB: The next answer of every agent uses the new access (RULE-017 retrieval filter)
+```
+
+## In-chat knowledge question (CR-009)
+
+API-041, API-112, API-058, API-100 · US-062 · RULE-078, RULE-016, RULE-017, RULE-020, RULE-024, RULE-025, RULE-069 · EC-076, EC-077, EC-079 · to be built
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor O as Owner
+  participant W as Web app or Telegram
+  participant A as API
+  participant J as Job runner
+  participant DB as Database
+  participant GW as ModelGateway
+  participant TG as Telegram
+  O->>W: "@Finance VAT is now 5% for us"
+  W->>A: POST /threads/{id}/messages (or Telegram webhook)
+  A-->>W: 202
+  J->>GW: Agent reply (as today)
+  J->>DB: Store reply
+  J->>DB: Duplicate and conflict check of the owner's statements against items Finance may use only (RULE-017), never file text (RULE-069)
+  alt check cannot run (EC-079)
+    J->>DB: Proposal origin chat, pending, no question shown
+  else repeat or contradiction found
+    J->>GW: Light model confirms conflict
+    J->>DB: Proposal origin chat, flag, related item, source and answer message, expires in 7 days
+    J->>W: Reply shows one question with Keep old, Use new, Keep both (others wait on Suggestions)
+    opt owner on Telegram
+      J->>TG: Question with three inline buttons (channel_action kind kb_question)
+    end
+  end
+  O->>W: Use new
+  W->>A: POST /kb/proposals/{id}/answer (choice use_new) or Telegram callback
+  A->>DB: UPDATE proposal SET status accepted, choice WHERE status pending
+  alt 0 rows (EC-077)
+    A-->>W: 409 PROPOSAL_ALREADY_DECIDED, Telegram buttons removed
+  else expired (EC-076)
+    A-->>W: 410 PROPOSAL_EXPIRED
+  else decided
+    A->>DB: Insert kb_item source chat with the related item's access, old item to the Trash (use_new only)
+    A-->>W: 200 proposal with choice, card and Telegram message updated
+  end
 ```
