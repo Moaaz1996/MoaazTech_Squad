@@ -30,13 +30,14 @@
 > 7. **Staging and production are two separate Vercel projects**, each with a fixed address.
 > 8. **Database changes on staging are applied by hand (with your approval) until phase 09** adds them to the deploy pipeline.
 > 9. **Files can be stored in Supabase Storage instead of Cloudflare R2** (your decision on 2026-12-03, because R2 needs a payment
->    card). The code for this comes in a separate PR (`feat/supabase-storage`).
+>    card). The code for this is PR #36 (`feat/supabase-storage`). **Update 2026-12-04:** you enabled Cloudflare R2 after all, so
+>    **staging uses R2** as originally designed (uploads and the data export verified). Supabase Storage stays as a fallback
+>    option that is switched on only by a setting.
 > 10. **The database connection and background-job time limits** that fixed the hanging pages (DEF-017).
 >
-> **What I need from you** (section 7): Supabase Storage's free plan stores at most **50 MB per file and 1 GB in total**. That is
-> less than what we agreed for meeting uploads (300 MB) and total storage (5 GB), and it has no automatic clean-up for backups.
-> Please confirm how to handle these limits, and that you accept the shared storage keys (one key opens every storage bucket of
-> the project). The two optional AI features of open question OQ-15 stay **not built**; they are written down in section 6 for later.
+> **What this means for section 7:** the Supabase Storage limits (50 MB per file, 1 GB in total, shared keys) apply only if an
+> environment is ever switched to Supabase Storage. Since staging runs on R2, nothing needs deciding now: D-1, D-2 and D-4 are
+> decided if and when Supabase Storage is switched on, and D-3 (backups) and D-5 (production storage) are decided in phase 09. The two optional AI features of open question OQ-15 stay **not built**; they are written down in section 6 for later.
 
 ## 1. What is wrong or missing
 
@@ -214,7 +215,10 @@ If the owner wants either, it is raised as a new CR with the proposal above.
 
 ## 7. Decisions needed (owner)
 
-These are **not** decided by this CR. The documents above mark them as open.
+These are **not** decided by this CR. The documents above mark them as open. **Since 2026-12-04 staging uses Cloudflare R2**
+(owner enabled R2; uploads and the export verified), so D-1, D-2 and D-4 apply only to an environment switched to Supabase
+Storage and are decided then; D-3 and D-5 are decided in phase 09. The storage PR (#36) already enforces a configurable per-file
+limit (`STORAGE_MAX_FILE_MB`, 50 MB by default with Supabase) with a clear refusal, so switching does not break silently.
 
 | # | Decision | Options | Proposed |
 |---|---|---|---|
@@ -227,6 +231,7 @@ These are **not** decided by this CR. The documents above mark them as open.
 ## 8. Decision (owner)
 
 Items 1, 2, 4–8 and 10 were approved by the owner on the dates in §1 and are merged. Item 9 is the owner's decision of 2026-12-03;
-its code arrives in PR `feat/supabase-storage`. OQ-15 is deferred (§6). D-1..D-5 (§7) are open. Merging this CR PR records the
+its code is PR #36 (`feat/supabase-storage`). On 2026-12-04 the owner enabled Cloudflare R2, and staging uses R2 (ADR-006 as
+designed); Supabase Storage is kept as a fallback (DEV-102). OQ-15 is deferred (§6). D-1..D-5 (§7) are open as described there. Merging this CR PR records the
 approved items in the approved documents. Gate files bumped: `gates/03-analysis.approved` revision 5, `gates/04-design.approved`
 revision 6.
