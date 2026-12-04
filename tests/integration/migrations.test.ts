@@ -366,15 +366,16 @@ describe('business rules enforced by the database (data-model.md §3)', () => {
   it('RULE-011 file size, type and duplicate checks', async () => {
     const insert = (sha: string, mime: string, size: number) =>
       db.query(
-        `insert into public.document (account_id, sha256, filename, mime_type, size_bytes, storage_key)
-         values ($1, $2, 'f', $3, $4, 'k')`,
+        `insert into public.document (account_id, sha256, filename, mime_type, size_bytes, storage_key, purpose)
+         values ($1, $2, 'f', $3, $4, 'k', 'knowledge')`,
         [a.accountId, sha, mime, size],
       );
     const sha = 'a'.repeat(64);
     await expect(insert(sha, 'application/pdf', 26214401)).rejects.toThrow(/check constraint/);
     await expect(insert(sha, 'application/zip', 10)).rejects.toThrow(/check constraint/);
     await insert(sha, 'application/pdf', 26214400);
-    await expect(insert(sha, 'application/pdf', 10)).rejects.toThrow(/document_sha256_uk/);
+    // CR-009 (RULE-011, EC-067): identical knowledge files once per account.
+    await expect(insert(sha, 'application/pdf', 10)).rejects.toThrow(/document_knowledge_sha256_uk/);
   });
 
   it('RULE-017 a KB item scoped to agents needs at least one agent', async () => {
