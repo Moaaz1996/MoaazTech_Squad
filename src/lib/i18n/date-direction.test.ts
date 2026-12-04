@@ -1,22 +1,64 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
 /**
  * DEF-028: an Arabic date from Intl.DateTimeFormat carries right-to-left marks and the Arabic comma; forcing it
- * into `<bdi dir="ltr">` scrambles it ("0408:45 ،2026/12/"). Localized dates use `<bdi>` (automatic direction);
- * `dir="ltr"` stays for ISO dates, clocks and codes only.
+ * into `<bdi dir="ltr">` scrambles it ("0408:45 ،2026/12/"). Localized dates use `<bdi>` (automatic direction).
+ *
+ * `dir="ltr"` is allowed only for content that is never a localized date: codes, names typed in Latin script, key
+ * endings, clocks, ISO dates (YYYY-MM-DD) and plain US$ amounts. Every `<bdi dir="ltr">` must be in this list, so a
+ * new one (whatever its variable is called) is reviewed here before it can force a date left-to-right.
  */
-const COMPONENTS = join(process.cwd(), 'src/components');
-const FORCED_LTR_LOCALIZED = /<bdi dir="ltr"[^>]*>\s*\{\s*(format\.format|formatted\[|time\(|date\.format)/;
+const ALLOWED_LTR = new Set([
+  'components/ai-connections-manager.tsx: …{c.keyLast4}',
+  'components/chat-composer.tsx: @{option.insert}',
+  "components/chat-composer.tsx: {t('charCount', { count: length, max: MAX_MESSAGE_CHARS })}",
+  'components/coordinator-screens.tsx: {agenda.date}',
+  'components/default-model-notice.tsx: {defaultModel}',
+  'components/meeting-screens.tsx: 3:00:00',
+  'components/meeting-screens.tsx: {clock(elapsed)}',
+  'components/meeting-screens.tsx: {clock(meeting.durationSeconds * 1000)}',
+  'components/meeting-screens.tsx: {item.dueDate}',
+  'components/message-extras.tsx: [{label}]',
+  'components/report-screens.tsx: {r.reportDate}',
+  'components/sign-in-flow.tsx: {secret}',
+  'components/telegram-settings.tsx: {code.code}',
+  "components/telegram-settings.tsx: {link.displayName ?? t('noName')}",
+  'components/voice-input.tsx: 5:00',
+  'components/voice-input.tsx: {clock}',
+  'app/[locale]/(app)/usage/page.tsx: {usd(d.spentMicrosUsd)}',
+  'app/[locale]/(app)/usage/page.tsx: {w.weekStart}',
+  'app/[locale]/(app)/usage/page.tsx: {usd(a.spentMicrosUsd)}',
+  'app/[locale]/(app)/usage/page.tsx: {m.modelId}',
+  'app/[locale]/(app)/usage/page.tsx: {usd(m.spentMicrosUsd)}',
+  'app/[locale]/(app)/usage/page.tsx: {day.date}',
+  'app/[locale]/(app)/usage/page.tsx: {usd(day.spentMicrosUsd)}',
+  "app/[locale]/(app)/settings/activity/page.tsx: {entry.userAgent ?? '—'}",
+]);
+
+const SRC = join(process.cwd(), 'src');
+
+function tsxFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? tsxFiles(join(dir, e.name)) : e.name.endsWith('.tsx') ? [join(dir, e.name)] : [],
+  );
+}
+
+function forcedLtr(): string[] {
+  return ['components', 'app'].flatMap((root) =>
+    tsxFiles(join(SRC, root)).flatMap((file) =>
+      [...readFileSync(file, 'utf8').matchAll(/<bdi dir="ltr"[^>]*>([\s\S]*?)<\/bdi>/g)].map(
+        (m) => `${relative(SRC, file)}: ${(m[1] ?? '').split(/\s+/).filter(Boolean).join(' ')}`,
+      ),
+    ),
+  );
+}
 
 describe('DEF-028 localized dates keep their own direction', () => {
-  it('DEF-028 no component forces a formatted date into left-to-right', () => {
-    const offenders = readdirSync(COMPONENTS)
-      .filter((f) => f.endsWith('.tsx'))
-      .filter((f) => FORCED_LTR_LOCALIZED.test(readFileSync(join(COMPONENTS, f), 'utf8')));
-    expect(offenders).toEqual([]);
+  it('DEF-028 every left-to-right <bdi> is a reviewed non-date (codes, clocks, ISO dates)', () => {
+    expect(forcedLtr().filter((entry) => !ALLOWED_LTR.has(entry))).toEqual([]);
   });
 
   it('DEF-028 the Arabic date format carries right-to-left marks (why dir="ltr" breaks it)', () => {

@@ -99,7 +99,7 @@ export function SettingsForm({
       </select>
       <p className="mt-2 text-sm text-slate-700">
         {t('nowInZone')}:{' '}
-        <bdi dir="ltr" data-testid="now-in-zone">
+        <bdi data-testid="now-in-zone">
           {now}
         </bdi>
       </p>
