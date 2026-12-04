@@ -49,10 +49,12 @@ const lockoutPayload = z.object({ userId: z.uuid() });
 const threadPayload = z.object({ threadId: z.uuid(), resumeTurnId: z.uuid().nullish() });
 const documentPayload = z.object({ documentId: z.uuid() });
 const replacePayload = z.object({ documentId: z.uuid(), replacesDocumentId: z.uuid() });
+const copyPayload = z.object({ documentId: z.uuid(), sourceDocumentId: z.uuid() });
 const kbPayload = z.object({
   documentId: z.uuid(),
-  scope: z.enum(['shared', 'agents']),
-  agentIds: z.array(z.uuid()).max(20),
+  // Jobs queued before CR-009 carry the access they were started with; the file's current access applies now.
+  scope: z.enum(['shared', 'agents']).optional(),
+  agentIds: z.array(z.uuid()).max(20).optional(),
   validUntil: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -163,6 +165,15 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
       async run(ctx) {
         const { documentId } = payload(replacePayload, ctx);
         await documents.endReplacement(ctx.accountId, documentId);
+      },
+    },
+
+    // CR-009 migration (data-model.md §2.6 step 1): a per-conversation copy of a chat file gets its own objects.
+    'document.copy_object': {
+      retryDelaysMs: [MINUTE, 10 * MINUTE],
+      async run(ctx) {
+        const { documentId, sourceDocumentId } = payload(copyPayload, ctx);
+        await documents.copyObject(ctx.accountId, documentId, sourceDocumentId);
       },
     },
 

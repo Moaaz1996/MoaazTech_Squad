@@ -22,6 +22,8 @@ import { apiRequest, call, createTestApp, signInOwner, type TestApp } from './su
  */
 let app: TestApp;
 let cookie: string;
+/** CR-009 (RULE-074): chat attachments (`context`) belong to a conversation. */
+let threadId: string;
 const keyring = createKeyring(Buffer.alloc(32, 7).toString('base64'), 1);
 
 const MIME = {
@@ -57,6 +59,12 @@ beforeEach(async () => {
   app.models.reset();
   app.store.reset();
   await app.db.query(`delete from public.document`);
+  await app.db.query(`delete from public.thread`);
+  threadId = randomUUID();
+  await app.db.query(`insert into public.thread (id, account_id, title) values ($1, $2, 'Files')`, [
+    threadId,
+    app.owner.accountId,
+  ]);
   await app.db.query(`delete from ops.idempotency_key`);
   await app.db.query(`delete from ops.rate_limit_bucket`);
   await app.db.query(`delete from public.ai_connection`);
@@ -89,7 +97,8 @@ async function addConnection(models: string[], ack = true): Promise<void> {
   }
 }
 
-async function requestUpload(body: Record<string, unknown>, key = randomUUID()): Promise<Response> {
+async function requestUpload(input: Record<string, unknown>, key = randomUUID()): Promise<Response> {
+  const body = input.purpose === 'context' && !('threadId' in input) ? { ...input, threadId } : input;
   return call(
     uploadUrl,
     apiRequest('POST', '/documents/upload-url', { cookie, body, headers: { 'idempotency-key': key } }),
@@ -302,7 +311,7 @@ describe('US-019 upload documents (API-046, API-047, API-048)', () => {
 
   it('US-019 TC-062 EC-023 the same file uploaded again is reused, not stored twice', async () => {
     const bytes = files.pdf('Same file');
-    const first = await upload('one.pdf', MIME.pdf, bytes);
+    const first = await upload('one.pdf', MIME.pdf, bytes, 'knowledge');
     const objects = app.store.objects.size;
     const presigned = app.store.presigned.length;
     const res = await requestUpload({
@@ -320,15 +329,41 @@ describe('US-019 upload documents (API-046, API-047, API-048)', () => {
     };
     expect(body).toMatchObject({ duplicate: true, upload: null });
     expect(body.document.id).toBe(first.id);
-    const [stored] = await app.db.query<{ purpose: string }>(
-      `select purpose from public.document where id = $1`,
-      [first.id],
-    );
-    expect(stored!.purpose).toBe('knowledge');
+    expect(body.document.filename).toBe('one.pdf'); // OQ-20: the existing file keeps its name
     expect(app.store.objects.size).toBe(objects);
     expect(app.store.presigned.length).toBe(presigned);
     const [count] = await app.db.query<{ n: number }>(`select count(*)::int as n from public.document`);
     expect(count!.n).toBe(1);
+  });
+
+  it('US-061 TC-217 EC-067 RULE-011 the same bytes as a chat attachment are stored separately; reused only in that chat', async () => {
+    const bytes = files.pdf('Shared bytes');
+    const knowledge = await upload('one.pdf', MIME.pdf, bytes, 'knowledge');
+    const attached = await upload('one.pdf', MIME.pdf, bytes, 'context');
+    expect(attached.id).not.toBe(knowledge.id);
+    const again = await requestUpload({
+      filename: 'again.pdf',
+      mimeType: MIME.pdf,
+      sizeBytes: bytes.byteLength,
+      sha256: files.sha256(bytes),
+      purpose: 'context',
+    });
+    expect(again.status).toBe(200);
+    expect(((await again.json()) as { document: Doc }).document.id).toBe(attached.id);
+    const otherThread = randomUUID();
+    await app.db.query(`insert into public.thread (id, account_id, title) values ($1, $2, 'Other')`, [
+      otherThread,
+      app.owner.accountId,
+    ]);
+    const elsewhere = await requestUpload({
+      filename: 'again.pdf',
+      mimeType: MIME.pdf,
+      sizeBytes: bytes.byteLength,
+      sha256: files.sha256(bytes),
+      purpose: 'context',
+      threadId: otherThread,
+    });
+    expect(elsewhere.status).toBe(201);
   });
 
   it('US-019 an unfinished upload of the same bytes gets a fresh slot; complete needs the file', async () => {
@@ -453,7 +488,7 @@ describe('US-019 RULE-073 image text only with a vision-capable model', () => {
 
 describe('US-019 RULE-064 document list and Trash (API-049, API-050, API-106, API-107)', () => {
   it('US-019 a trashed document leaves the list, is restorable for 30 days, then deleted with its files', async () => {
-    const doc = await upload('keep.txt', MIME.txt, files.text('Keep me'));
+    const doc = await upload('keep.txt', MIME.txt, files.text('Keep me'), 'knowledge');
     const list = async () =>
       (
         (await (await call(listDocuments, apiRequest('GET', '/documents?limit=10', { cookie }))).json()) as {

@@ -130,7 +130,8 @@ describe('US-055 export all my data (API-102, API-103)', () => {
     expect(sections('threads.json').thread).toHaveLength(1);
     expect(sections('threads.json').message).toHaveLength(2);
     expect(sections('knowledge.json').kb_item).toHaveLength(1);
-    expect(sections('documents.json').document).toHaveLength(1);
+    expect(sections('documents.json').document).toHaveLength(2); // a chat attachment and a knowledge file (CR-009)
+    expect(sections('documents.json').document_agent).toHaveLength(1);
     expect(sections('notes.json').note).toHaveLength(1);
     expect(sections('tasks.json').task).toEqual([expect.objectContaining({ assignee: 'Sara' })]);
     expect(sections('meetings.json').meeting).toHaveLength(1);
@@ -139,6 +140,7 @@ describe('US-055 export all my data (API-102, API-103)', () => {
     // Original files: the document, its extracted text, the meeting transcript and its kept audio.
     const paths = Object.keys(files);
     expect(paths.some((p) => /^files\/documents\/[^/]+\/contract\.pdf$/.test(p))).toBe(true);
+    expect(paths.some((p) => /^files\/documents\/[^/]+\/policy\.pdf$/.test(p))).toBe(true);
     expect(paths.some((p) => p.endsWith('/extracted-text.txt'))).toBe(true);
     expect(paths.some((p) => /^files\/meetings\/[^/]+\/transcript\.txt$/.test(p))).toBe(true);
     expect(paths.some((p) => /^files\/meetings\/[^/]+\/audio\/00\.wav$/.test(p))).toBe(true);
@@ -146,7 +148,7 @@ describe('US-055 export all my data (API-102, API-103)', () => {
       missingFiles: number;
       files: number;
     };
-    expect(manifest).toMatchObject({ missingFiles: 0, files: 4 });
+    expect(manifest).toMatchObject({ missingFiles: 0, files: 5 });
 
     // The owner is told; the request and the first download link are logged once (FR-067).
     const [notice] = await app.db.query<{ title: string; link: string }>(

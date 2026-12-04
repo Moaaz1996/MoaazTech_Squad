@@ -165,9 +165,9 @@ export async function seedEveryArea(app: TestApp): Promise<void> {
   await store.put(docKey, 'PDF-BYTES-OF-THE-CONTRACT', 'application/pdf');
   await store.put(textKey, 'Extracted contract text', 'text/plain');
   await db.query(
-    `insert into public.document (id, account_id, sha256, filename, mime_type, size_bytes, storage_key, text_key, status)
-     values ($1, $2, $3, 'contract.pdf', 'application/pdf', 25, $4, $5, 'ready')`,
-    [docId, a, 'a'.repeat(64), docKey, textKey],
+    `insert into public.document (id, account_id, sha256, filename, mime_type, size_bytes, storage_key, text_key, status, thread_id)
+     values ($1, $2, $3, 'contract.pdf', 'application/pdf', 25, $4, $5, 'ready', $6)`,
+    [docId, a, 'a'.repeat(64), docKey, textKey, threadId],
   );
   await db.query(
     `insert into public.document_chunk (account_id, document_id, chunk_no, content) values ($1, $2, 0, 'Extracted')`,
@@ -181,6 +181,22 @@ export async function seedEveryArea(app: TestApp): Promise<void> {
     `insert into public.message_citation (account_id, message_id, kind, document_id) values ($1, $2, 'document', $3)`,
     [a, reply!.id, docId],
   );
+
+  // CR-009 (RULE-076): a knowledge file only Legal may use.
+  const fileId = randomUUID();
+  await store.put(`documents/${a}/${fileId}`, 'PDF-BYTES-OF-THE-POLICY', 'application/pdf');
+  await db.transaction(async (tx) => {
+    await tx.query(
+      `insert into public.document (id, account_id, sha256, filename, mime_type, size_bytes, storage_key, status,
+         purpose, access_scope)
+       values ($1, $2, $3, 'policy.pdf', 'application/pdf', 25, $4, 'ready', 'knowledge', 'agents')`,
+      [fileId, a, 'b'.repeat(64), `documents/${a}/${fileId}`],
+    );
+    await tx.query(
+      `insert into public.document_agent (account_id, document_id, agent_id) values ($1, $2, $3)`,
+      [a, fileId, legal],
+    );
+  });
 
   // Knowledge: an item for Legal and a decided proposal.
   const kbId = randomUUID();

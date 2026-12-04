@@ -65,14 +65,13 @@ export const listKbQuerySchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
-export const kbFromDocumentSchema = z
-  .strictObject({
-    documentId: z.uuid(),
-    scope: z.enum(['shared', 'agents']),
-    agentIds: agentIds.optional(),
-    validUntil: isoDate.optional(),
-  })
-  .refine(scoped, scopeMessage);
+/** API-056. CR-009 (RULE-076): `scope` and `agentIds` are accepted but ignored; the file's access applies. */
+export const kbFromDocumentSchema = z.strictObject({
+  documentId: z.uuid(),
+  scope: z.enum(['shared', 'agents']).optional(),
+  agentIds: agentIds.optional(),
+  validUntil: isoDate.optional(),
+});
 
 export const listProposalsQuerySchema = z.strictObject({
   status: z.enum(['pending', 'accepted', 'rejected', 'expired']).default('pending'),

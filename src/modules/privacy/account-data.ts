@@ -42,6 +42,7 @@ export const PURGE_ORDER = [
   'public.kb_item_agent',
   'public.kb_item',
   'public.document_chunk',
+  'public.document_agent',
   'public.document',
   'public.chat_turn',
   'public.message',

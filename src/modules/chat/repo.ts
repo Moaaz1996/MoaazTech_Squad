@@ -160,21 +160,97 @@ export async function updateThread(
   );
 }
 
+/**
+ * RULE-008 / RULE-075: the thread and its chat attachments move to (or out of) the Trash together, in the
+ * caller's transaction; an attachment never moves alone (a database trigger checks it).
+ */
 export async function setTrashed(db: Db, accountId: string, id: string, at: Date | null): Promise<void> {
   await db.query(`update public.thread set trashed_at = $3 where account_id = $1 and id = $2`, [
     accountId,
     id,
     at,
   ]);
+  await db.query(
+    `update public.document set trashed_at = $3
+     where account_id = $1 and thread_id = $2 and purpose = 'context' and trashed_at is distinct from $3`,
+    [accountId, id, at],
+  );
 }
 
-/** RULE-008: threads 30 days in the Trash are deleted permanently (KB items keep, EC-035). */
-export async function purgeExpiredThreads(db: Db, accountId: string, now: Date): Promise<number> {
-  const rows = await db.query(
-    `delete from public.thread where account_id = $1 and trashed_at is not null and purge_at <= $2 returning id`,
-    [accountId, now],
+/** Stored objects of attachments deleted with their conversation (RULE-075). */
+export interface AttachmentKeys {
+  storage_key: string;
+  text_key: string | null;
+}
+
+/**
+ * RULE-075: deletes the chat attachments of the given threads (database rows; the caller deletes their stored
+ * objects) and returns their storage keys. Chunks and message links cascade.
+ */
+async function deleteAttachments(db: Db, accountId: string, threadIds: string[]): Promise<AttachmentKeys[]> {
+  if (threadIds.length === 0) return [];
+  return db.query<AttachmentKeys>(
+    `delete from public.document
+     where account_id = $1 and purpose = 'context' and thread_id = any($2::uuid[])
+     returning storage_key, text_key`,
+    [accountId, threadIds],
   );
-  return rows.length;
+}
+
+/**
+ * RULE-008: threads 30 days in the Trash are deleted permanently (KB items keep, EC-035), with their chat
+ * attachments (RULE-075). Returns the attachments' storage keys.
+ */
+export async function purgeExpiredThreads(
+  db: Db,
+  accountId: string,
+  now: Date,
+): Promise<{ threads: number; attachments: AttachmentKeys[] }> {
+  return db.transaction(async (tx) => {
+    const due = await tx.query<{ id: string }>(
+      `select id from public.thread where account_id = $1 and trashed_at is not null and purge_at <= $2
+       for update`,
+      [accountId, now],
+    );
+    const ids = due.map((r) => r.id);
+    const attachments = await deleteAttachments(tx, accountId, ids);
+    if (ids.length > 0) {
+      await tx.query(`delete from public.thread where account_id = $1 and id = any($2::uuid[])`, [
+        accountId,
+        ids,
+      ]);
+    }
+    return { threads: ids.length, attachments };
+  });
+}
+
+/**
+ * RULE-018: threads idle longer than the retention period (not pinned, not in the Trash) are deleted with their
+ * chat attachments (RULE-075, TC-219). Returns how many threads and the attachments' storage keys.
+ */
+export async function purgeRetainedThreads(
+  db: Db,
+  accountId: string,
+  args: { now: Date; days: number },
+): Promise<{ threads: number; attachments: AttachmentKeys[] }> {
+  return db.transaction(async (tx) => {
+    const due = await tx.query<{ id: string }>(
+      `select id from public.thread
+       where account_id = $1 and trashed_at is null and not pinned
+         and coalesce(last_message_at, created_at) <= $2::timestamptz - make_interval(days => $3)
+       for update`,
+      [accountId, args.now, args.days],
+    );
+    const ids = due.map((r) => r.id);
+    const attachments = await deleteAttachments(tx, accountId, ids);
+    if (ids.length > 0) {
+      await tx.query(`delete from public.thread where account_id = $1 and id = any($2::uuid[])`, [
+        accountId,
+        ids,
+      ]);
+    }
+    return { threads: ids.length, attachments };
+  });
 }
 
 export async function touchThread(
@@ -298,19 +374,19 @@ export async function insertMessage(
   return one(rows).id;
 }
 
+/** RULE-074: only live chat attachments of this conversation can be attached to its messages. */
 export async function linkDocuments(
   db: Db,
-  accountId: string,
-  messageId: string,
-  documentIds: string[],
+  args: { accountId: string; threadId: string; messageId: string; documentIds: string[] },
 ): Promise<number> {
-  if (documentIds.length === 0) return 0;
+  if (args.documentIds.length === 0) return 0;
   const rows = await db.query(
     `insert into public.message_document (account_id, message_id, document_id)
      select $1, $2, d.id from public.document d
      where d.account_id = $1 and d.id = any($3::uuid[]) and d.trashed_at is null
+       and d.purpose = 'context' and d.thread_id = $4
      returning document_id`,
-    [accountId, messageId, documentIds],
+    [args.accountId, args.messageId, args.documentIds, args.threadId],
   );
   return rows.length;
 }
