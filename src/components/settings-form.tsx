@@ -98,10 +98,7 @@ export function SettingsForm({
         ))}
       </select>
       <p className="mt-2 text-sm text-slate-700">
-        {t('nowInZone')}:{' '}
-        <bdi data-testid="now-in-zone">
-          {now}
-        </bdi>
+        {t('nowInZone')}: <bdi data-testid="now-in-zone">{now}</bdi>
       </p>
 
       <label className="mt-4 block text-sm font-medium" htmlFor="reportTime">
