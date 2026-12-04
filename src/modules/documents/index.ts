@@ -1,6 +1,9 @@
 export {
   DocumentService,
+  FAILED_REPLACEMENT_VISIBLE_MS,
+  REPLACE_WAIT_MS,
   UPLOAD_URL_TTL_SECONDS,
+  documentNameKey,
   documentToApi,
   type DocumentApi,
   type DocumentDeps,
@@ -21,4 +24,10 @@ export {
   type RejectionReason,
 } from './extract';
 export { canReadImages, IMAGE_TEXT_PROMPT, NO_TEXT_MARKER } from './vision';
-export { documentIdSchema, listDocumentsQuerySchema, uploadUrlSchema, type UploadUrlInput } from './schemas';
+export {
+  documentIdSchema,
+  listDocumentsQuerySchema,
+  restoreQuerySchema,
+  uploadUrlSchema,
+  type UploadUrlInput,
+} from './schemas';

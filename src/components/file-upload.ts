@@ -39,7 +39,14 @@ export interface DocumentView {
 }
 
 export type UploadResult =
-  { ok: true; document: DocumentView; duplicate: boolean } | { ok: false; code: string; title: string };
+  | { ok: true; document: DocumentView; duplicate: boolean }
+  | {
+      ok: false;
+      code: string;
+      title: string;
+      /** DOCUMENT_NAME_EXISTS (ENH-005): the live document with the same name, to offer Replace or Cancel. */
+      existing?: { id: string; filename: string };
+    };
 
 export function mimeFor(name: string): string | null {
   const ext = /\.([^.]+)$/u.exec(name)?.[1]?.toLowerCase();
@@ -80,6 +87,8 @@ export async function uploadFile(
   locale: Locale,
   file: File,
   purpose: 'context' | 'knowledge',
+  /** ENH-005: the owner chose Replace for the live document with the same name. */
+  replaceDocumentId?: string,
 ): Promise<UploadResult> {
   const mimeType = mimeFor(file.name);
   if (!mimeType) return { ok: false, code: 'FILE_TYPE_NOT_ALLOWED', title: '' };
@@ -90,7 +99,14 @@ export async function uploadFile(
   }>(locale, '/documents/upload-url', {
     method: 'POST',
     headers: { 'Idempotency-Key': crypto.randomUUID() },
-    body: { filename: file.name, mimeType, sizeBytes: file.size, sha256: await sha256Hex(file), purpose },
+    body: {
+      filename: file.name,
+      mimeType,
+      sizeBytes: file.size,
+      sha256: await sha256Hex(file),
+      purpose,
+      ...(replaceDocumentId ? { replaceDocumentId } : {}),
+    },
   });
   if (!start.ok) return fail(start.problem);
   if (!start.data.upload) return { ok: true, document: start.data.document, duplicate: true };
@@ -111,5 +127,10 @@ export async function uploadFile(
 }
 
 function fail(problem: Problem): UploadResult {
-  return { ok: false, code: problem.code, title: problem.title };
+  return {
+    ok: false,
+    code: problem.code,
+    title: problem.title,
+    ...(problem.existingDocument ? { existing: problem.existingDocument } : {}),
+  };
 }

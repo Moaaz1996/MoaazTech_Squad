@@ -926,6 +926,110 @@ DEF-026 made the failing step visible on staging; DEF-027 is the export failure 
 
 DEF-029 local checks (2026-12-04): `npm run lint` passed (ESLint, Prettier, i18n 1179 keys, OpenAPI); `npm run typecheck` passed; `npm test` 89 files, 953 tests passed (statements 94.2 %, branches 83.35 %, functions 95.36 %, lines 96.7 %); `npm run build` passed; `npm run test:e2e -- --trace off` 112 passed.
 
+## 3r. Owner enhancement ENH-005: one knowledge file per file name, with Replace or Cancel (`feat/unique-document-names`, PR #41, 2026-12-04)
+
+**Problem.** The owner could upload a second knowledge file with the same name (for example `BA_SKILL.md` again
+with new content), and both stayed live.
+
+**Owner decisions (2026-12-04).**
+- "I don't want to add a duplicate file name to the same storage." Ask **Replace or Cancel**; **the Trash does not
+  block** a name.
+- **Clarified the same day (knowledge model):**
+  - Deleting or replacing a file removes **only the file**; its Knowledge Base items stay. `main` already behaves
+    this way for delete.
+  - After 30 days in the Trash the file is purged from the database and storage, which is unchanged.
+  - **Knowledge only grows:** new information is added; duplicates and conflicts become RULE-020 proposals;
+    identical text from the same file is skipped silently (DEF-029 / DEV-103).
+  - **Chat attachments are for that chat only**, so unique names apply to knowledge files only. Keeping
+    attachments out of the library and knowledge is ENH-006; removing the Documents page "Upload only" button is
+    ENH-008.
+  - A replacement that ends as "no text extracted" still completes the replace.
+
+**Design (DEV-104).** The approved `openapi.yaml` and `api-documentation.md` are unchanged; the additions wait for
+the next CR.
+- **Same name.**
+  - A file name is unique per account among live (not trashed) documents with `purpose = 'knowledge'`.
+  - Chat attachments (`context`, also the Documents page "Upload only" button for now) may use any name; they
+    neither are refused nor block a knowledge file.
+  - The comparison key is NFC-normalised, trimmed and lower-cased (`documents.documentNameKey`), so `ba_skill.md`
+    = `BA_SKILL.md`. It is compared in the application, because `lower()` in Postgres depends on the collation.
+- **Upload start (API-046).**
+  - After the type, size and transfer-notice checks and before any upload URL, a knowledge upload whose name is
+    held answers **409 `DOCUMENT_NAME_EXISTS`** with `existingDocument: { id, filename }` and a localized
+    `detail`.
+  - The identical file (same SHA-256) is still reused (EC-023) and claims no new name.
+  - One exception: an identical **attachment** uploaded again **as knowledge** becomes a knowledge file, so its
+    name is checked. The same applies to a stored copy coming back from the Trash, which keeps its own name.
+- **Replace.**
+  - The request is repeated with `replaceDocumentId` = the holder's id. It must be the live knowledge file with
+    that name in the same account; anything else is **409 `CONFLICT`**.
+  - The new file uploads and is extracted as usual, and a `document.replace` job (payload: the two ids) waits for
+    it. While it uploads, the old file holds the name.
+  - **In the same transaction that marks the new file `ready` or `no_text`**, every other live knowledge file
+    with the name moves to the Trash (RULE-064, restorable 30 days), and the job is cancelled.
+  - **Only the file moves; its Knowledge Base items stay live.** When the new file is added as knowledge,
+    `kb.from_document` runs normally:
+    - unchanged sections are exact duplicates of live items from the same file name, so the DEF-029 skip leaves
+      them silently;
+    - changed sections go through the RULE-020 check and are stored or become proposals.
+- **Failed, rejected or expired replacement.**
+  - The old file is untouched.
+  - A rejected or failed new file stays visible for a minute (the owner sees why), then its `document.replace`
+    job moves it to the Trash.
+  - An upload that never finishes moves to the Trash when the job falls due after one hour (`REPLACE_WAIT_MS`,
+    longer than the 10-minute upload URL plus extraction with its retries).
+- **Restore (API-107).**
+  - Restoring a knowledge file whose name is now held answers the same 409.
+  - `?replace=true` moves the live file to the Trash and restores, in one transaction; knowledge is untouched.
+  - Attachments restore as before.
+- **Concurrency.**
+  - Every check-and-claim of a name (upload start, restore, the end of a replacement) runs in a transaction that
+    holds `pg_advisory_xact_lock(hashtext('document.name:' || account || ':' || key))`. That is safe through the
+    Supavisor transaction-mode pooler (the DEF-029 pattern).
+  - **No migration** and no unique index.
+  - Proven on a real Postgres (PGlite runs one transaction at a time): without the lock, 7 of 8 concurrent
+    uploads of one name succeeded; with it, exactly one does.
+- **Web UI.** A dialog in Arabic and English, "‹name› already exists. Replace or Cancel?"
+  (`components/name-conflict-dialog.tsx`), on the Documents page for uploads and restores and on the Trash page
+  for restores. Cancel changes nothing.
+- **Entry points (checked).**
+  - Documents are created only by API-046. Its callers are the Documents page ("Upload as knowledge" checked;
+    "Upload only" is `context`) and chat attachments (`context`, exempt).
+  - Telegram accepts text only (ADR-012), meeting audio is stored as meeting chunks, and the data export writes
+    its own ZIP; none of them create documents.
+
+**Tests.** "ENH-005 …" in `tests/integration/document-names.test.ts` (17):
+- the name key;
+- 409 with the existing id for the same name in any case and NFC/NFD form, with no upload URL issued;
+- the identical file is still reused;
+- a trashed name does not block;
+- concurrent same-name uploads: one succeeds;
+- `replaceDocumentId` of another account, another name, an unknown id or a trashed file is refused;
+- chat attachments may share names with each other and with a knowledge file;
+- an attachment uploaded again as knowledge is reused when its name is free and gets 409 (then Replace) when it is
+  taken;
+- Replace keeps the old file until the new one is ready, then only the old file goes to the Trash, its items stay
+  live and the new file holds the name;
+- **1 changed and 3 unchanged sections**: after "add to knowledge" of the new version there are still 4 live
+  items, no new items for the unchanged sections, the changed one is a `duplicate` proposal against the old
+  section, and the old items are live;
+- a rejected new upload leaves the old file and its knowledge untouched and is cleared away a minute later;
+- a "no text extracted" replacement completes the replace;
+- a never-uploaded replacement expires and the old file stays;
+- Replace with a stored copy from the Trash finishes at once;
+- restore into a taken name is 409; with replace only the live file goes to the Trash;
+- restore without conflict is unchanged, and attachments never conflict;
+- a restore and an upload at the same time: one succeeds.
+
+Other test files:
+- `tests/supabase/document-names.test.ts` (2, real Postgres, run by the `supabase` CI job): 8 concurrent uploads of
+  one name in different cases, exactly one succeeds; a restore and 3 uploads at once, exactly one succeeds.
+- E2E `tests/e2e/18-document-names.spec.ts` (3): upload as knowledge, same name, dialog; Cancel keeps one file;
+  Replace leaves one live file (the new one) and the old one in the Trash; in English and Arabic. A chat attachment
+  may reuse a knowledge file's name.
+
+ENH-005 local checks (2026-12-04, after the owner's clarification): lint and typecheck pass; `npm test` 970 passed (90 files); build passes; e2e `--trace off` 115 passed; `tests/supabase/document-names.test.ts` 2 passed on a local Postgres 16 with the migrations.
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |
@@ -1033,6 +1137,7 @@ DEF-029 local checks (2026-12-04): `npm run lint` passed (ESLint, Prettier, i18n
 | DEV-101 Automatic verification at 6 digits (phase 08, ENH-002, owner request and approval 2026-12-01) | US-001 / UC-001: the owner types the code and presses the button; the code step takes a TOTP or recovery code in one field | Six digits submit the code by themselves (sign-in, enrolment, every re-authentication); a separate "Use a recovery code instead" mode, manual; a wrong code clears and refocuses the field; the AI connections re-authentication dialog stays open on a wrong code (DEF-023 / ENH-002, §3o) | Owner request after staging use | **Next CR (CR-008)**: US-001 / UC-001 wording of the second step (UI behaviour), TC-001 wording |
 | DEV-102 Supabase Storage as an alternative to R2 (phase 08, owner decision 2026-12-03) | ADR-006: Cloudflare R2 (EU jurisdiction) for documents, meeting audio and exports | `STORAGE_PROVIDER` = `r2` (default) or `supabase`: Supabase Storage through its S3 protocol on the same port, presigned PUT/GET with the same guarantees and expiries; CSP origin `https://<ref>.storage.supabase.co`; new env names (§3p). Free plan: 1 GB, 50 MB per file (TD-064) | R2 needs a payment card; the owner wants free tiers without a card | **CR-008**: ADR-006 alternative, project-structure.md §7 env names, architecture.md storage and CSP, NFR-007 processor list, NFR-013 / RULE-071 / export cap on the Free plan |
 | DEV-103 Re-adding a file as knowledge (phase 08, DEF-029, owner decision 2026-12-04) | RULE-020 / US-046 (TC-148): every document section with a duplicate or conflict becomes a flagged proposal | A section whose exact content (content hash) is already a live KB item stored from the **same uploaded file** (`source_type = 'upload'`, same `source_ref` file name) in the same scope, and for scope `agents` for the same agents, is skipped silently (no item, no proposal). Near-duplicates, duplicates from other sources or files, other scopes and conflicts still become proposals | Re-uploading or re-adding a file must not fill the inbox with proposals for parts that are already stored (81 on staging) | **Next CR**: RULE-020 and US-046 wording (re-added files), TC-148 note |
+| DEV-104 One knowledge file per file name, Replace or Cancel (phase 08, ENH-005, owner decisions 2026-12-04) | FR-014 / US-019 (API-046): any file may be uploaded; only an identical file (EC-023) is reused. US-012 / US-022 (API-107): a document is restored as it was | A file name is unique per account among live knowledge files (`purpose = 'knowledge'`; NFC, trimmed, case-insensitive); chat attachments are exempt. API-046 answers 409 `DOCUMENT_NAME_EXISTS` (`existingDocument: { id, filename }`) and takes an optional `replaceDocumentId`; the replaced file (only the file, its Knowledge Base items stay) goes to the Trash when the new one is ready or has no text. API-107 answers the same 409 for a knowledge file and takes `?replace=true`. New job kind `document.replace` (§3r) | Owner request: no duplicate knowledge file names; knowledge only grows | **Next CR**: openapi.yaml / api-documentation.md API-046 (409 problem, `replaceDocumentId`) and API-107 (409 problem, `replace` query flag), error code list; a new business rule for unique knowledge file names (Trash does not hold a name; attachments exempt; Replace moves only the file); US-019 / US-012 / US-022 and US-046 wording; new TCs for the 409, Replace, Cancel and restore cases; data-model.md job kinds |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;

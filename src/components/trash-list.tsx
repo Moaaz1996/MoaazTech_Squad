@@ -7,6 +7,7 @@ import { intlLocaleOf, type Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
 import { FormMessage } from './form-message';
+import { useNameConflict } from './name-conflict-dialog';
 
 export interface TrashItemView {
   type: 'thread' | 'kb_item' | 'document' | 'note' | 'task' | 'meeting';
@@ -34,12 +35,21 @@ export function TrashList({
   const [items, setItems] = useState(initial);
   const [cursor, setCursor] = useState(initialCursor);
   const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const conflict = useNameConflict();
+  const tc = useTranslations('nameConflict');
   const format = new Intl.DateTimeFormat(intlLocaleOf(locale), { dateStyle: 'medium', timeZone });
 
   async function restore(item: TrashItemView) {
     const path =
       item.type === 'thread' ? `/threads/${item.id}/restore` : `/trash/${item.type}/${item.id}/restore`;
-    const res = await api(locale, path, { method: 'POST' });
+    let res = await api(locale, path, { method: 'POST' });
+    // ENH-005: a document whose name is now used by a live document; Replace moves that one to the Trash.
+    if (!res.ok && res.problem.code === 'DOCUMENT_NAME_EXISTS' && res.problem.existingDocument) {
+      if (!(await conflict.ask(res.problem.existingDocument.filename, 'restore'))) {
+        return setMessage({ kind: 'success', text: tc('cancelled') });
+      }
+      res = await api(locale, `${path}?replace=true`, { method: 'POST' });
+    }
     if (!res.ok) return setMessage({ kind: 'error', text: res.problem.title });
     setItems((list) => list.filter((i) => !(i.id === item.id && i.type === item.type)));
     setMessage({ kind: 'success', text: t('restored', { title: item.title || t(`type_${item.type}`) }) });
@@ -96,6 +106,7 @@ export function TrashList({
           {t('more')}
         </button>
       ) : null}
+      {conflict.dialog}
     </>
   );
 }

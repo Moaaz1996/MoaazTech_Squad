@@ -444,7 +444,7 @@ export function buildContainer(parts: ContainerParts): Container {
     ],
     restore: {
       kb_item: (a, id) => kb.restore(a, id),
-      document: (a, id) => documents.restore(a, id),
+      document: (a, id, options) => documents.restore(a, id, options),
       note: (a, id) => coordinator.restoreNote(a, id),
       task: (a, id) => coordinator.restoreTask(a, id),
       meeting: (a, id) => meetings.restore(a, id),
