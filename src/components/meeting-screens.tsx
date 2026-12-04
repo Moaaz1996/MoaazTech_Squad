@@ -546,9 +546,7 @@ export function MeetingsScreen({
               </Link>
               <span className="rounded bg-slate-100 px-2 py-0.5 text-xs">{t(`status_${m.status}`)}</span>
               {m.startedAt ? (
-                <bdi dir="ltr" className="text-sm text-slate-600">
-                  {format.format(new Date(m.startedAt))}
-                </bdi>
+                <bdi className="text-sm text-slate-600">{format.format(new Date(m.startedAt))}</bdi>
               ) : null}
             </li>
           ))}
@@ -645,7 +643,7 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
         {meeting.startedAt ? (
           <>
             {' · '}
-            <bdi dir="ltr">{format.format(new Date(meeting.startedAt))}</bdi>
+            <bdi>{format.format(new Date(meeting.startedAt))}</bdi>
           </>
         ) : null}
         {meeting.durationSeconds ? (
@@ -656,7 +654,7 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
         ) : null}
       </p>
       <p className="mt-1 text-xs text-slate-600">
-        {t('consentStored')} <bdi dir="ltr">{format.format(new Date(meeting.consentConfirmedAt))}</bdi>
+        {t('consentStored')} <bdi>{format.format(new Date(meeting.consentConfirmedAt))}</bdi>
       </p>
       <label className="mt-3 flex items-center gap-2 text-sm">
         <input
@@ -670,7 +668,7 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
       <p className="text-xs text-slate-600">
         {meeting.audioDeleteAfter ? (
           <>
-            {t('audioDeletedOn')} <bdi dir="ltr">{format.format(new Date(meeting.audioDeleteAfter))}</bdi>
+            {t('audioDeletedOn')} <bdi>{format.format(new Date(meeting.audioDeleteAfter))}</bdi>
           </>
         ) : (
           t('audioRule')

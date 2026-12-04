@@ -130,7 +130,7 @@ export function ReminderConfirm({
                       checked={choice === o}
                       onChange={() => setChoice(o)}
                     />
-                    <bdi dir="ltr">{format.format(new Date(o))}</bdi>
+                    <bdi>{format.format(new Date(o))}</bdi>
                   </label>
                 </li>
               ))}

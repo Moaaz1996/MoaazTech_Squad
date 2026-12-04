@@ -63,7 +63,7 @@ export function AgendaScreen({ agenda }: { agenda: AgendaView }) {
         >
           {agenda.items.map((item) => (
             <li key={`${item.kind}-${item.id}`} className="flex flex-wrap items-center gap-3 px-4 py-3">
-              <bdi dir="ltr" className="w-28 shrink-0 font-mono text-sm">
+              <bdi className="w-28 shrink-0 font-mono text-sm">
                 {item.at
                   ? item.overdue
                     ? date.format(new Date(item.at))
@@ -196,7 +196,7 @@ export function RemindersScreen({ initial, timeZone }: { initial: Page<ReminderV
                 <span className="rounded bg-slate-100 px-2 py-0.5 text-xs">{t(`status_${r.status}`)}</span>
               </div>
               <p className="mt-1 text-sm text-slate-700">
-                <bdi dir="ltr">{format.format(new Date(r.snoozedUntil ?? r.dueAt))}</bdi>
+                <bdi>{format.format(new Date(r.snoozedUntil ?? r.dueAt))}</bdi>
                 {r.snoozedUntil ? ` · ${t('snoozed')}` : null}
               </p>
               {r.status === 'scheduled' || r.status === 'delivered' ? (
@@ -416,7 +416,7 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
                 ) : null}
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-                {task.dueAt ? <bdi dir="ltr">{format.format(new Date(task.dueAt))}</bdi> : null}
+                {task.dueAt ? <bdi>{format.format(new Date(task.dueAt))}</bdi> : null}
                 <label className="sr-only" htmlFor={`${ids}-status-${task.id}`}>
                   {t('taskStatus')}
                 </label>
@@ -630,7 +630,7 @@ export function NotesScreen({ initial, timeZone }: { initial: Page<NoteView>; ti
                     {note.body}
                   </p>
                   <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                    <bdi dir="ltr">{format.format(new Date(note.createdAt))}</bdi>
+                    <bdi>{format.format(new Date(note.createdAt))}</bdi>
                     <span>· {t(`via_${note.createdVia}`)}</span>
                     <button
                       type="button"

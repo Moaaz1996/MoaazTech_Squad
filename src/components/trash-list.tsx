@@ -73,7 +73,7 @@ export function TrashList({
               <span className="rounded bg-slate-100 px-2 py-0.5 text-xs">{t(`type_${item.type}`)}</span>
               <bdi className="min-w-0 flex-1 break-words font-medium">{item.title || '—'}</bdi>
               <span className="text-sm text-slate-700">
-                {t('purgeOn')} <bdi dir="ltr">{format.format(new Date(item.purgeAt))}</bdi>
+                {t('purgeOn')} <bdi>{format.format(new Date(item.purgeAt))}</bdi>
               </span>
               <button
                 type="button"

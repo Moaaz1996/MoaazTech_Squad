@@ -142,7 +142,7 @@ export function NotificationCentre({ initial, timeZone }: { initial: PageView; t
                       {unread ? (
                         <span className="me-2 font-semibold text-brand-700">{t('unread')}</span>
                       ) : null}
-                      {t(`type_${n.type}`)} · <bdi dir="ltr">{format.format(new Date(n.createdAt))}</bdi>
+                      {t(`type_${n.type}`)} · <bdi>{format.format(new Date(n.createdAt))}</bdi>
                     </p>
                     <p className="mt-1 font-semibold break-words">{n.title}</p>
                     {n.body ? <p className="mt-1 text-sm break-words text-slate-800">{n.body}</p> : null}
