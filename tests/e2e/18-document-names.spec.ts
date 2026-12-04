@@ -38,8 +38,8 @@ for (const [lang, m] of [
 ] as const) {
   test(`ENH-005 the same file name asks Replace or Cancel; Cancel keeps one, Replace keeps the new one (${lang})`, async () => {
     const name = `ENH-005 ${lang} skill.md`;
-    await page.goto(`/${lang}/documents`);
-    await expect(page.getByRole('heading', { name: m.documents.title, level: 1 })).toBeVisible();
+    await page.goto(`/${lang}/knowledge`);
+    await expect(page.getByRole('heading', { name: m.knowledge.title, level: 1 })).toBeVisible();
 
     await uploadKnowledge(name, `First version (${lang}).`);
     await expect(rows(name).getByTestId('file-status')).toHaveAttribute('data-status', 'ready');
@@ -67,9 +67,9 @@ for (const [lang, m] of [
   });
 }
 
-test('ENH-005 a chat attachment may use the name of a knowledge file', async () => {
+test('US-061 TC-216 ENH-005 a chat attachment may use the name of a knowledge file', async () => {
   const name = 'ENH-005 chat notes.md';
-  await page.goto('/en/documents');
+  await page.goto('/en/knowledge');
   await uploadKnowledge(name, 'Stored first as knowledge.');
   await expect(rows(name).getByTestId('file-status')).toHaveAttribute('data-status', 'ready');
   await page.goto('/en/chat');

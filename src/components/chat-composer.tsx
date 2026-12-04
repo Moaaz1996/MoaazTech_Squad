@@ -32,11 +32,14 @@ interface Attachment {
  * Tab inserts, Escape closes; Ctrl+Enter sends.
  */
 export function ChatComposer({
+  threadId,
   agents,
   busy,
   onSend,
   uploadNotice,
 }: {
+  /** CR-009 (RULE-074): files attached here are chat attachments of this conversation. */
+  threadId: string;
   agents: ChatAgent[];
   busy: boolean;
   onSend: (content: string, discuss: boolean, documentIds: string[]) => Promise<boolean>;
@@ -97,7 +100,7 @@ export function ChatComposer({
       added
         .filter((a) => a.item.status === 'uploading')
         .map(async ({ file, item }) => {
-          const result = await uploadFile(locale, file, 'context');
+          const result = await uploadFile(locale, file, { purpose: 'context', threadId });
           if (result.ok) {
             patch(item.key, {
               status: result.document.status,

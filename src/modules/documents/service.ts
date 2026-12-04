@@ -23,8 +23,14 @@ import {
   type RejectionReason,
 } from './extract';
 import * as repo from './repo';
-import type { UploadUrlInput } from './schemas';
+import type { KnowledgeAccessInput, ListDocumentsQuery, UploadUrlInput } from './schemas';
 import { IMAGE_TEXT_PROMPT, NO_TEXT_MARKER, canReadImages } from './vision';
+
+/** API KnowledgeAccess (CR-009, RULE-076). `agentIds` is empty only for a file whose agents were deleted (D-9). */
+export interface KnowledgeAccess {
+  scope: repo.AccessScope;
+  agentIds?: string[];
+}
 
 /** API Document. */
 export interface DocumentApi {
@@ -37,7 +43,30 @@ export interface DocumentApi {
   rejectionReason: RejectionReason | null;
   noTextReason: 'SCANNED_UNREADABLE' | 'MODEL_CANNOT_READ_IMAGES' | null;
   pageCount: number | null;
+  /** CR-009: context = chat attachment, knowledge = knowledge file. */
+  purpose: repo.Purpose;
+  threadId: string | null;
+  /** CR-009: knowledge files only. */
+  access?: KnowledgeAccess;
+  kbItemCount?: number;
   createdAt: string;
+}
+
+/** API KnowledgeAccessResult (API-111). */
+export interface KnowledgeAccessResult {
+  documentId: string;
+  access: KnowledgeAccess;
+  kbItemsUpdated: number;
+  proposalsUpdated: number;
+}
+
+/** What the Knowledge Base needs to take knowledge from a file (API-056, RULE-076). */
+export interface KnowledgeSource {
+  filename: string;
+  purpose: repo.Purpose;
+  ready: boolean;
+  sections: string[];
+  access: { scope: repo.AccessScope; agentIds: string[] };
 }
 
 export interface UploadUrlResult {
@@ -60,6 +89,11 @@ export interface DocumentDeps {
   jobs: JobQueue;
   /** CR-008: the object store's per-file limit (null: none, only the 25 MB of RULE-011). */
   storageMaxFileBytes?: number | null;
+  /**
+   * CR-009 (FR-049, RULE-074): a knowledge file that became ready is added to knowledge by itself (the
+   * Knowledge Base's API-056 job). Failures are logged; the Files tab offers "Add to knowledge" again.
+   */
+  onKnowledgeReady?: (accountId: string, documentId: string) => Promise<unknown>;
 }
 
 /**
@@ -82,6 +116,14 @@ export function documentNameKey(filename: string): string {
 const FINAL_OK: ReadonlySet<repo.DocumentStatus> = new Set(['ready', 'no_text']);
 const IN_PROGRESS: ReadonlySet<repo.DocumentStatus> = new Set(['awaiting_upload', 'processing']);
 
+/** RULE-075 (OQ-16, OQ-17): a chat attachment goes to and from the Trash only with its conversation. */
+function attachmentWithThread(): AppError {
+  return new AppError('CONFLICT', {
+    rule: 'RULE-075',
+    detail: 'A chat attachment is deleted and restored with its conversation.',
+  });
+}
+
 function nameExists(holder: { id: string; filename: string }): AppError {
   return new AppError('DOCUMENT_NAME_EXISTS', {
     localizedDetail: { key: 'documentNameExists', params: { name: holder.filename } },
@@ -97,7 +139,14 @@ export const UPLOAD_URL_TTL_SECONDS = 600;
 /** Image text is read by the model with a small output cap. */
 const IMAGE_TEXT_MAX_TOKENS = 2_000;
 
+function accessToApi(row: Pick<repo.DocumentRow, 'access_scope' | 'agent_ids'>): KnowledgeAccess {
+  return row.access_scope === 'shared'
+    ? { scope: 'shared' }
+    : { scope: 'agents', agentIds: [...(row.agent_ids ?? [])] };
+}
+
 export function documentToApi(row: repo.DocumentRow): DocumentApi {
+  const knowledge = row.purpose === 'knowledge';
   return {
     id: row.id,
     filename: row.filename,
@@ -110,6 +159,9 @@ export function documentToApi(row: repo.DocumentRow): DocumentApi {
       ? (row.no_text_reason.toUpperCase() as 'SCANNED_UNREADABLE' | 'MODEL_CANNOT_READ_IMAGES')
       : null,
     pageCount: row.page_count,
+    purpose: row.purpose,
+    threadId: row.thread_id ?? null,
+    ...(knowledge ? { access: accessToApi(row), kbItemCount: Number(row.kb_item_count ?? 0) } : {}),
     createdAt: new Date(row.created_at).toISOString(),
   };
 }
@@ -159,9 +211,12 @@ export class DocumentService {
     });
   }
 
-  /** API-046 (RULE-011, EC-023): validate, reuse an identical file, or create an upload slot. */
+  /**
+   * API-046 (RULE-011, EC-023): validate, reuse an identical file, or create an upload slot. CR-009 (RULE-074):
+   * a chat attachment belongs to its conversation and may have any name; a knowledge file has a unique name
+   * (RULE-077) and an agent access (RULE-076).
+   */
   async createUploadUrl(accountId: string, input: UploadUrlInput): Promise<UploadUrlResult> {
-    const { db } = this.deps;
     if (!typeAllowed(input.filename, input.mimeType)) {
       throw new AppError('FILE_TYPE_NOT_ALLOWED', {
         detail: 'Allowed: PDF, DOCX, XLSX, PPTX, TXT, MD, CSV, PNG, JPG.',
@@ -179,52 +234,44 @@ export class DocumentService {
     }
     await this.assertNotice(accountId);
     this.requireStore();
-
-    const existing = await repo.findBySha(db, accountId, input.sha256);
-    const unfinished = existing && (existing.status === 'awaiting_upload' || existing.status === 'failed');
-    const becomesKnowledge = input.purpose === 'knowledge' && existing?.purpose !== 'knowledge';
-    if (existing && !unfinished && !existing.trashed_at && !becomesKnowledge) {
-      // EC-023: the identical live copy is reused as it is. No name is claimed, so ENH-005 has nothing to check.
-      return { status: 200, body: { document: documentToApi(existing), duplicate: true, upload: null } };
+    const { row, reused } =
+      input.purpose === 'context'
+        ? await this.attachmentSlot(accountId, input, input.threadId as string)
+        : await this.knowledgeSlot(accountId, input);
+    if (reused) {
+      return { status: 200, body: { document: documentToApi(row), duplicate: true, upload: null } };
     }
+    const upload = await this.signedUpload(row, input.mimeType, input.sizeBytes);
+    return {
+      status: 201,
+      body: { document: documentToApi(row), duplicate: false, upload: this.uploadApi(upload) },
+    };
+  }
 
-    // ENH-005: the name and purpose this upload makes live. A stored copy reused through EC-023 (from the Trash,
-    // or a chat attachment now uploaded as knowledge) keeps its own name; a new or reopened upload takes the
-    // name it was sent with. Only knowledge files claim a name.
-    const reusable = existing && !unfinished;
-    const name = reusable ? existing.filename : input.filename;
-    const claims = reusable
-      ? becomesKnowledge || existing.purpose === 'knowledge'
-      : input.purpose === 'knowledge';
-    const { row, reused } = await db.transaction(async (tx) => {
-      await repo.lockName(tx, this.nameLockKey(accountId, name));
-      const now = this.deps.clock.now();
-      const holder = claims ? await this.holderOf(tx, accountId, name, existing?.id ?? null) : null;
-      if (input.replaceDocumentId !== undefined) {
-        // The document to replace must be the live document that holds this name in this account.
-        if (holder?.id !== input.replaceDocumentId) {
-          throw new AppError('CONFLICT', {
-            detail: 'The document to replace is no longer live with this name.',
-          });
-        }
-      } else if (holder) throw nameExists(holder);
-
-      if (reusable) {
-        // EC-023: the stored copy is reused (back from the Trash, or now as knowledge). Its file is already
-        // checked, so a replacement finishes at once.
-        await repo.setTrashed(tx, accountId, existing.id, null);
-        if (input.purpose === 'knowledge' && existing.purpose !== 'knowledge') {
-          await repo.update(tx, accountId, existing.id, { purpose: 'knowledge' });
-        }
-        if (holder) await this.retire(tx, accountId, [holder], now);
-        return { row: (await repo.find(tx, accountId, existing.id)) as repo.DocumentRow, reused: true };
-      }
-
+  /**
+   * RULE-074 / EC-065 / EC-067: a chat attachment of one live conversation, any name. An identical file is reused
+   * only within the same conversation.
+   */
+  private async attachmentSlot(
+    accountId: string,
+    input: UploadUrlInput,
+    threadId: string,
+  ): Promise<{ row: repo.DocumentRow; reused: boolean }> {
+    const { db } = this.deps;
+    if (!(await repo.liveThreadExists(db, accountId, threadId))) {
+      throw new AppError('VALIDATION_FAILED', {
+        fieldErrors: [{ field: 'threadId', message: 'Unknown conversation.' }],
+      });
+    }
+    const existing = await repo.findAttachmentBySha(db, accountId, threadId, input.sha256);
+    if (existing && existing.status !== 'awaiting_upload' && existing.status !== 'failed') {
+      return { row: existing, reused: true };
+    }
+    return db.transaction(async (tx) => {
       let id: string;
       if (existing) {
-        // An earlier upload of the same bytes never finished: a fresh slot for the same document.
-        await repo.cancelReplaceJobs(tx, accountId, existing.id, now);
-        await repo.reopen(tx, accountId, existing.id, { ...input, purpose: input.purpose });
+        // An earlier upload of the same bytes in this conversation never finished: a fresh slot for it.
+        await repo.reopen(tx, accountId, existing.id, input);
         id = existing.id;
       } else {
         id = randomUUID();
@@ -236,9 +283,100 @@ export class DocumentService {
           mimeType: input.mimeType,
           sizeBytes: input.sizeBytes,
           storageKey: `${STORAGE_PREFIX.documents}${accountId}/${id}`,
-          purpose: input.purpose,
+          purpose: 'context',
+          threadId,
         });
       }
+      return { row: (await repo.find(tx, accountId, id)) as repo.DocumentRow, reused: false };
+    });
+  }
+
+  /** RULE-076: the access a new knowledge file gets (default all agents); agents must exist (TC-220). */
+  private async checkedAccess(
+    db: Db,
+    accountId: string,
+    access: KnowledgeAccessInput | undefined,
+  ): Promise<{ scope: repo.AccessScope; agentIds: string[] }> {
+    if (!access || access.scope === 'shared') return { scope: 'shared', agentIds: [] };
+    const wanted = [...new Set(access.agentIds ?? [])];
+    const valid = await repo.validAgentIds(db, accountId, wanted);
+    if (wanted.length === 0 || valid.length !== wanted.length) {
+      throw new AppError('VALIDATION_FAILED', {
+        rule: 'RULE-076',
+        fieldErrors: [{ field: 'access.agentIds', message: 'Unknown agent.' }],
+      });
+    }
+    return { scope: 'agents', agentIds: valid };
+  }
+
+  /**
+   * RULE-077 (ENH-005, CR-009 §3.5): a knowledge file. The same bytes as a knowledge file of the account are reused
+   * under that file's name and access (EC-023, OQ-20); a new name must be free among live knowledge files, unless
+   * the owner chose Replace. A replacement keeps the old file's access (D-4).
+   */
+  private async knowledgeSlot(
+    accountId: string,
+    input: UploadUrlInput,
+  ): Promise<{ row: repo.DocumentRow; reused: boolean }> {
+    const { db } = this.deps;
+    const existing = await repo.findKnowledgeBySha(db, accountId, input.sha256);
+    const unfinished = existing && (existing.status === 'awaiting_upload' || existing.status === 'failed');
+    if (existing && !unfinished && !existing.trashed_at) {
+      // EC-023: the identical live copy is reused as it is. No name is claimed, so ENH-005 has nothing to check.
+      return { row: existing, reused: true };
+    }
+    const access = await this.checkedAccess(db, accountId, input.access);
+    // A stored copy reused from the Trash keeps its own name; a new or reopened upload takes the name it was sent with.
+    const reusable = existing && !unfinished;
+    const name = reusable ? existing.filename : input.filename;
+    return db.transaction(async (tx) => {
+      await repo.lockName(tx, this.nameLockKey(accountId, name));
+      const now = this.deps.clock.now();
+      const holder = await this.holderOf(tx, accountId, name, existing?.id ?? null);
+      if (input.replaceDocumentId !== undefined) {
+        // The document to replace must be the live knowledge file that holds this name in this account.
+        if (holder?.id !== input.replaceDocumentId) {
+          throw new AppError('CONFLICT', {
+            detail: 'The document to replace is no longer live with this name.',
+          });
+        }
+      } else if (holder) throw nameExists(holder);
+
+      if (reusable) {
+        // EC-023: the stored copy comes back from the Trash; its file is already checked, so a replacement
+        // finishes at once.
+        await repo.setTrashed(tx, accountId, existing.id, null);
+        if (holder) await this.replaceWith(tx, accountId, [holder], existing.id, now);
+        return { row: (await repo.find(tx, accountId, existing.id)) as repo.DocumentRow, reused: true };
+      }
+
+      let id: string;
+      if (existing) {
+        // An earlier upload of the same bytes never finished: a fresh slot for the same document.
+        await repo.cancelReplaceJobs(tx, accountId, existing.id, now);
+        await repo.reopen(tx, accountId, existing.id, input);
+        id = existing.id;
+      } else {
+        id = randomUUID();
+        await repo.insert(tx, {
+          id,
+          accountId,
+          sha256: input.sha256,
+          filename: input.filename,
+          mimeType: input.mimeType,
+          sizeBytes: input.sizeBytes,
+          storageKey: `${STORAGE_PREFIX.documents}${accountId}/${id}`,
+          purpose: 'knowledge',
+          threadId: null,
+        });
+      }
+      // D-4: a replacement shows the old file's access from the start (copied again when it completes).
+      await repo.setAccess(
+        tx,
+        accountId,
+        id,
+        holder ? { scope: holder.access_scope, agentIds: holder.agent_ids } : access,
+      );
       if (holder) {
         // ENH-005: the old document stays until this one is ready; the job ends the replacement if it never is.
         await this.deps.jobs.enqueue(tx, {
@@ -251,14 +389,6 @@ export class DocumentService {
       }
       return { row: (await repo.find(tx, accountId, id)) as repo.DocumentRow, reused: false };
     });
-    if (reused) {
-      return { status: 200, body: { document: documentToApi(row), duplicate: true, upload: null } };
-    }
-    const upload = await this.signedUpload(row, input.mimeType, input.sizeBytes);
-    return {
-      status: 201,
-      body: { document: documentToApi(row), duplicate: false, upload: this.uploadApi(upload) },
-    };
   }
 
   // --- ENH-005: one live document per file name ---------------------------------------------------------------
@@ -268,44 +398,50 @@ export class DocumentService {
   }
 
   /**
-   * The live document that holds `filename` (same normalised name), other than `selfId`. A replacement that is
-   * still waiting for its file does not hold the name; the document it replaces does.
+   * The live knowledge file that holds `filename` (same normalised name), other than `selfId`. A replacement
+   * that is still waiting for its file does not hold the name; the document it replaces does. Chat attachments
+   * never hold a name (RULE-074, EC-065).
    */
   private async holderOf(
     db: Db,
     accountId: string,
     filename: string,
     selfId: string | null,
-  ): Promise<repo.LiveName | null> {
+  ): Promise<repo.DocumentRow | null> {
     const key = documentNameKey(filename);
     const rows = await repo.liveNames(db, accountId);
-    return (
-      rows.find(
-        (r) =>
-          r.id !== selfId &&
-          r.purpose === 'knowledge' &&
-          !r.pending_replacement &&
-          documentNameKey(r.filename) === key,
-      ) ?? null
+    const holder = rows.find(
+      (r) =>
+        r.id !== selfId &&
+        r.purpose === 'knowledge' &&
+        !r.pending_replacement &&
+        documentNameKey(r.filename) === key,
     );
+    return holder ? ((await repo.find(db, accountId, holder.id)) ?? null) : null;
   }
 
   /**
-   * ENH-005: documents replaced by another one go to the Trash (RULE-064, restorable for 30 days), in the
-   * caller's transaction. Only the file: the Knowledge Base items added from it stay live (owner, 2026-12-04:
-   * knowledge only grows; the new file's sections go through DEF-029 / RULE-020 when it is added as knowledge).
+   * ENH-005 / RULE-077 (CR-009 §3.5): knowledge files replaced by `byId` go to the Trash (RULE-064, restorable for
+   * 30 days), in the caller's transaction. Only the files: their knowledge items (live or in the Trash) and pending
+   * suggestions stay and are linked to `byId`, which takes the access of the file it replaces (D-4), so a Replace
+   * never changes which agents see the knowledge.
    */
-  private async retire(tx: Db, accountId: string, docs: { id: string }[], now: Date) {
-    for (const doc of docs) {
+  private async replaceWith(tx: Db, accountId: string, docs: { id: string }[], byId: string, now: Date) {
+    for (const [i, doc] of docs.entries()) {
+      const old = await repo.find(tx, accountId, doc.id);
+      if (old && i === 0) {
+        await repo.setAccess(tx, accountId, byId, { scope: old.access_scope, agentIds: old.agent_ids });
+      }
       await repo.setTrashed(tx, accountId, doc.id, now);
       await repo.cancelReplaceJobs(tx, accountId, doc.id, now);
+      await repo.relinkKnowledge(tx, accountId, doc.id, byId);
     }
   }
 
   /**
    * Sets a document's final status after extraction. For a replacement (ENH-005), in the same transaction: a
    * ready (or no-text) file moves every other live knowledge file with its name to the Trash (their Knowledge
-   * Base items stay); a failed or rejected file
+   * Base items stay and are linked to the new file, RULE-077); a failed or rejected file
    * leaves the old document untouched and is cleared away a minute later by its `document.replace` job.
    */
   private async settle(accountId: string, id: string, values: Parameters<typeof repo.update>[3]) {
@@ -351,7 +487,7 @@ export class DocumentService {
         documentNameKey(r.filename) === key &&
         !(r.pending_replacement && IN_PROGRESS.has(r.status)),
     );
-    await this.retire(tx, accountId, replaced, now);
+    await this.replaceWith(tx, accountId, replaced, id, now);
     await repo.cancelReplaceJobs(tx, accountId, id, now);
   }
 
@@ -454,6 +590,7 @@ export class DocumentService {
       await this.requireStore().put(textKey, outcome.text, 'text/plain; charset=utf-8');
       await repo.replaceChunks(db, accountId, id, chunkText(outcome.text));
       await this.settle(accountId, id, { status: 'ready', textKey, pageCount: outcome.pageCount });
+      await this.knowledgeReady(accountId, id);
     } else if (outcome.status === 'no_text') {
       await repo.replaceChunks(db, accountId, id, []);
       await this.settle(accountId, id, {
@@ -469,6 +606,22 @@ export class DocumentService {
         .catch(() => undefined);
     } else {
       await this.settle(accountId, id, { status: 'failed' });
+    }
+  }
+
+  /** CR-009 (FR-049): a ready knowledge file is added to knowledge without another click (US-058, TC-214). */
+  private async knowledgeReady(accountId: string, id: string): Promise<void> {
+    const { onKnowledgeReady } = this.deps;
+    const row = await repo.find(this.deps.db, accountId, id);
+    if (!onKnowledgeReady || !row || row.purpose !== 'knowledge' || row.trashed_at) return;
+    try {
+      await onKnowledgeReady(accountId, id);
+    } catch (error) {
+      logger.warn({
+        event: 'documents.knowledge_add_failed',
+        documentId: id,
+        errorType: error instanceof AppError ? error.code : (error as Error).name,
+      });
     }
   }
 
@@ -528,11 +681,16 @@ export class DocumentService {
     return documentToApi(row);
   }
 
-  /** API-049: live documents, newest first. */
-  async list(accountId: string, query: { cursor?: string; limit: number }) {
+  /**
+   * API-049: live documents, newest first. CR-009 (FR-095, RULE-074): the Files tab lists knowledge files only;
+   * the attachments of one conversation are listed with `purpose = context` and its `threadId`.
+   */
+  async list(accountId: string, query: ListDocumentsQuery) {
     await this.purgeExpired(accountId);
     const rows = await repo.list(this.deps.db, {
       accountId,
+      purpose: query.purpose,
+      threadId: query.purpose === 'context' ? (query.threadId ?? null) : null,
       after: pageCursor(query.cursor),
       limit: query.limit + 1,
     });
@@ -544,23 +702,29 @@ export class DocumentService {
     };
   }
 
-  /** API-050: to the Trash; agents stop using it at once (RULE-064). */
+  /**
+   * API-050: a knowledge file goes to the Trash alone; the knowledge taken from it stays in use (RULE-064,
+   * EC-073). A chat attachment leaves only with its conversation (RULE-075, OQ-16): 409.
+   */
   async trash(accountId: string, id: string): Promise<void> {
     const { db, clock } = this.deps;
     const row = await repo.find(db, accountId, id);
     if (!row || row.trashed_at) throw new AppError('NOT_FOUND');
+    if (row.purpose === 'context') throw attachmentWithThread();
     await repo.setTrashed(db, accountId, id, clock.now());
   }
 
   /**
-   * API-107 for documents: within 30 days, else 410. ENH-005: a knowledge file whose name is now held by a live
-   * knowledge file answers 409 DOCUMENT_NAME_EXISTS; with `replace` the live one goes to the Trash (its
-   * Knowledge Base items stay) and the restore happens, in one transaction.
+   * API-107 for documents: within 30 days, else 410. ENH-005 / RULE-077: a knowledge file whose name is now held
+   * by a live knowledge file answers 409 DOCUMENT_NAME_EXISTS; with `replace` the live one goes to the Trash (file
+   * only), its knowledge is linked to the restored file and keeps its agents, in one transaction (EC-071). A chat
+   * attachment comes back only with its conversation (RULE-075): 409.
    */
   async restore(accountId: string, id: string, options: { replace?: boolean } = {}): Promise<void> {
     const { db, clock } = this.deps;
     const row = await repo.find(db, accountId, id);
     if (!row || !row.trashed_at) throw new AppError('NOT_FOUND');
+    if (row.purpose === 'context') throw attachmentWithThread();
     if (row.purge_at && new Date(row.purge_at) <= clock.now()) {
       await this.purgeExpired(accountId);
       throw new AppError('GONE');
@@ -569,15 +733,70 @@ export class DocumentService {
       await repo.lockName(tx, this.nameLockKey(accountId, row.filename));
       const current = await repo.find(tx, accountId, id);
       if (!current?.trashed_at) throw new AppError('NOT_FOUND');
-      // Only a knowledge file claims its name back (chat attachments may share names).
-      const holder =
-        current.purpose === 'knowledge' ? await this.holderOf(tx, accountId, row.filename, id) : null;
-      if (holder) {
-        if (!options.replace) throw nameExists(holder);
-        await this.retire(tx, accountId, [holder], clock.now());
-      }
+      const holder = await this.holderOf(tx, accountId, row.filename, id);
+      if (holder && !options.replace) throw nameExists(holder);
       await repo.setTrashed(tx, accountId, id, null);
+      if (holder) await this.replaceWith(tx, accountId, [holder], id, clock.now());
     });
+  }
+
+  // --- CR-009: agent access per knowledge file (API-110, API-111; RULE-076) ------------------------------------
+
+  private async knowledgeFile(accountId: string, id: string): Promise<repo.DocumentRow> {
+    const row = await repo.find(this.deps.db, accountId, id);
+    if (!row || row.purpose !== 'knowledge') throw new AppError('NOT_FOUND');
+    if (row.purge_at && new Date(row.purge_at) <= this.deps.clock.now()) throw new AppError('NOT_FOUND');
+    return row;
+  }
+
+  /** API-110: which agents may use a knowledge file (also in the Trash). A chat attachment: 404. */
+  async getAccess(accountId: string, id: string): Promise<KnowledgeAccess> {
+    return accessToApi(await this.knowledgeFile(accountId, id));
+  }
+
+  /**
+   * API-111 (RULE-076, EC-074): sets the access of a knowledge file and, in the same transaction, of every item
+   * taken from it (live or in the Trash) and of its pending suggestions; items still to come read it when they
+   * are stored.
+   */
+  async setAccess(
+    accountId: string,
+    id: string,
+    input: KnowledgeAccessInput,
+  ): Promise<KnowledgeAccessResult> {
+    const { db } = this.deps;
+    await this.knowledgeFile(accountId, id);
+    const access = await this.checkedAccess(db, accountId, input);
+    await db.transaction((tx) => repo.setAccess(tx, accountId, id, access));
+    const row = (await repo.find(db, accountId, id)) as repo.DocumentRow;
+    const followers = await repo.accessFollowers(db, accountId, id);
+    return {
+      documentId: id,
+      access: accessToApi(row),
+      kbItemsUpdated: followers.items,
+      proposalsUpdated: followers.proposals,
+    };
+  }
+
+  /**
+   * Job `document.copy_object` (CR-009 migration, data-model.md §2.6 backfill step 1): a chat file used in more
+   * than one conversation got one copy per further conversation; its stored file and text are copied here so
+   * an object key is never shared. Idempotent: an object already copied is left as it is.
+   */
+  async copyObject(accountId: string, id: string, sourceId: string): Promise<void> {
+    const store = this.requireStore();
+    const copy = await repo.find(this.deps.db, accountId, id);
+    const source = await repo.find(this.deps.db, accountId, sourceId);
+    if (!copy || !source) return;
+    const pairs: [string | null, string | null, string][] = [
+      [source.storage_key, copy.storage_key, copy.mime_type],
+      [source.text_key, copy.text_key, 'text/plain; charset=utf-8'],
+    ];
+    for (const [from, to, contentType] of pairs) {
+      if (!from || !to || (await store.exists(to))) continue;
+      const bytes = await store.get(from);
+      if (bytes) await store.put(to, bytes, contentType);
+    }
   }
 
   /** RULE-064: permanent delete after 30 days in the Trash, stored file and extracted text included. */
@@ -590,17 +809,29 @@ export class DocumentService {
     }
   }
 
-  /** Sections of a ready document for API-056 (Knowledge Base from a document). */
-  async sections(
-    accountId: string,
-    id: string,
-  ): Promise<{ filename: string; ready: boolean; sections: string[] } | null> {
+  /**
+   * A knowledge file's sections and current access for API-056 (RULE-076, EC-074); null when it is not a live
+   * document of the account.
+   */
+  async knowledgeSource(accountId: string, id: string): Promise<KnowledgeSource | null> {
     const row = await repo.find(this.deps.db, accountId, id);
     if (!row || row.trashed_at) return null;
     return {
       filename: row.filename,
+      purpose: row.purpose,
       ready: row.status === 'ready',
       sections: row.status === 'ready' ? await repo.chunks(this.deps.db, accountId, id) : [],
+      access: { scope: row.access_scope, agentIds: [...(row.agent_ids ?? [])] },
     };
+  }
+
+  /** The current access of a knowledge file (live or in the Trash), or null when there is no such file. */
+  async knowledgeAccess(
+    accountId: string,
+    id: string,
+  ): Promise<{ scope: repo.AccessScope; agentIds: string[] } | null> {
+    const row = await repo.find(this.deps.db, accountId, id);
+    if (!row || row.purpose !== 'knowledge') return null;
+    return { scope: row.access_scope, agentIds: [...(row.agent_ids ?? [])] };
   }
 }

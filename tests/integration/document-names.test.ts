@@ -28,6 +28,8 @@ import { apiRequest, call, createTestApp, signInOwner, type TestApp } from './su
  */
 let app: TestApp;
 let cookie: string;
+/** CR-009 (RULE-074): chat attachments (`context`) belong to a conversation. */
+let threadId: string;
 const keyring = createKeyring(Buffer.alloc(32, 7).toString('base64'), 1);
 const MD = 'text/markdown';
 
@@ -65,6 +67,12 @@ beforeEach(async () => {
   await app.db.query(`delete from public.proposal`);
   await app.db.query(`delete from public.kb_item`);
   await app.db.query(`delete from public.document`);
+  await app.db.query(`delete from public.thread`);
+  threadId = randomUUID();
+  await app.db.query(`insert into public.thread (id, account_id, title) values ($1, $2, 'Files')`, [
+    threadId,
+    app.owner.accountId,
+  ]);
   await app.db.query(`delete from ops.job`);
   await app.db.query(`delete from ops.idempotency_key`);
   await app.db.query(`delete from ops.rate_limit_bucket`);
@@ -99,6 +107,7 @@ function start(
         sizeBytes: bytes.byteLength,
         sha256: files.sha256(bytes),
         purpose: extra.purpose ?? 'knowledge',
+        ...(extra.purpose === 'context' ? { threadId } : {}),
         ...(extra.replaceDocumentId ? { replaceDocumentId: extra.replaceDocumentId } : {}),
       },
     }),
@@ -147,8 +156,15 @@ const docs = () =>
   );
 const live = async () => (await docs()).filter((d) => !d.trashed);
 const kbRows = () =>
-  app.db.query<{ body: string; source_ref: string; trashed: boolean; trashed_at: Date | null }>(
-    `select body, source_ref, trashed_at is not null as trashed, trashed_at from public.kb_item order by body`,
+  app.db.query<{
+    body: string;
+    source_ref: string;
+    source_document_id: string | null;
+    trashed: boolean;
+    trashed_at: Date | null;
+  }>(
+    `select body, source_ref, source_document_id, trashed_at is not null as trashed, trashed_at from public.kb_item
+     order by body`,
   );
 
 function restore(id: string, replace = false): Promise<Response> {
@@ -241,8 +257,8 @@ describe('ENH-005 one live document per file name (API-046)', () => {
     );
     const foreign = randomUUID();
     await app.db.query(
-      `insert into public.document (id, account_id, sha256, filename, mime_type, size_bytes, storage_key, status)
-       values ($1, $2, $3, 'mine.md', 'text/markdown', 4, 'documents/x', 'ready')`,
+      `insert into public.document (id, account_id, sha256, filename, mime_type, size_bytes, storage_key, status, purpose)
+       values ($1, $2, $3, 'mine.md', 'text/markdown', 4, 'documents/x', 'ready', 'knowledge')`,
       [foreign, account!.id, 'f'.repeat(64)],
     );
     for (const replaceDocumentId of [foreign, other, randomUUID()]) {
@@ -271,21 +287,22 @@ describe('ENH-005 one live document per file name (API-046)', () => {
     expect(solo).not.toBe(k2);
   });
 
-  it('ENH-005 EC-023 an attachment uploaded again as knowledge is reused, but only if its name is free', async () => {
+  it('US-061 TC-217 EC-067 an attachment uploaded again as knowledge is a separate knowledge file', async () => {
     const bytes = files.text('attachment bytes');
     const attached = await upload('memo.md', bytes, { purpose: 'context' });
-    // Same bytes as knowledge, name free: reused and now a knowledge file (as before ENH-005).
+    // CR-009 (RULE-011, RULE-074): reuse stays within one kind of file.
     const res = await start('memo.md', bytes);
-    expect(res.status).toBe(200);
-    expect(((await res.json()) as StartBody).document.id).toBe(attached);
-    // Another attachment whose name a knowledge file already has: 409, and Replace makes it the knowledge file.
-    const other = files.text('second attachment bytes');
-    const second = await upload('MEMO.md', other, { purpose: 'context' });
-    await expectNameExists(await start('MEMO.md', other), { id: attached, filename: 'memo.md' });
-    const replaced = await start('MEMO.md', other, { replaceDocumentId: attached });
-    expect(replaced.status).toBe(200);
-    expect(((await replaced.json()) as StartBody).document.id).toBe(second);
-    expect((await docs()).find((d) => d.id === attached)).toMatchObject({ trashed: true });
+    expect(res.status).toBe(201);
+    const knowledge = ((await res.json()) as StartBody).document.id;
+    expect(knowledge).not.toBe(attached);
+    const kinds = await app.db.query<{ id: string; purpose: string }>(
+      `select id, purpose from public.document where id in ($1, $2)`,
+      [attached, knowledge],
+    );
+    expect(Object.fromEntries(kinds.map((k) => [k.id, k.purpose]))).toEqual({
+      [attached]: 'context',
+      [knowledge]: 'knowledge',
+    });
   });
 });
 
@@ -307,8 +324,13 @@ describe('ENH-005 Replace (API-046 replaceDocumentId)', () => {
     const after = await docs();
     expect(after.find((d) => d.id === old)).toMatchObject({ trashed: true });
     expect(after.find((d) => d.id === body.document.id)).toMatchObject({ trashed: false, status: 'ready' });
-    // Knowledge only grows: the items added from the old file stay live.
-    expect(await kbRows()).toEqual([expect.objectContaining({ source_ref: 'policy.md', trashed: false })]);
+    // Knowledge only grows: the items added from the old file stay live and now belong to the new file
+    // (CR-009 RULE-077, D-4); the new file's changed section is added by itself (RULE-074, RULE-020).
+    const items = await kbRows();
+    expect(items).toContainEqual(
+      expect.objectContaining({ body: 'Annual leave is thirty working days.', trashed: false }),
+    );
+    expect(items.every((i) => i.source_document_id === body.document.id && !i.trashed)).toBe(true);
     // The replacement job is done; the new file now holds the name.
     const jobs = await app.db.query<{ status: string }>(
       `select status from ops.job where kind = 'document.replace'`,
@@ -421,7 +443,12 @@ describe('ENH-005 restore from the Trash (API-107)', () => {
     expect(ok.status).toBe(204);
     expect(await live()).toEqual([expect.objectContaining({ id: a, filename: 'notes.md' })]);
     expect((await docs()).find((d) => d.id === b)).toMatchObject({ trashed: true });
-    expect(await kbRows()).toEqual([expect.objectContaining({ source_ref: 'Notes.md', trashed: false })]);
+    // Knowledge only grows: the live file's items stay and now belong to the restored file (CR-009 RULE-077).
+    const items = await kbRows();
+    expect(items).toContainEqual(
+      expect.objectContaining({ body: 'New notes about receipts.', trashed: false }),
+    );
+    expect(items.every((i) => i.source_document_id === a && !i.trashed)).toBe(true);
   });
 
   it('ENH-005 restore without a conflict works as before; replace=true is harmless; attachments never conflict', async () => {
@@ -429,9 +456,13 @@ describe('ENH-005 restore from the Trash (API-107)', () => {
     await trash(a);
     expect((await restore(a, true)).status).toBe(204);
     expect(await live()).toEqual([expect.objectContaining({ id: a })]);
+    // A chat attachment holds no name and never moves to or from the Trash alone (CR-009 RULE-075).
     const attached = await upload('alone.md', files.text('attachment'), { purpose: 'context' });
-    await trash(attached);
-    expect((await restore(attached)).status).toBe(204);
+    const del = await call(trashDocument, apiRequest('DELETE', `/documents/${attached}`, { cookie }), {
+      documentId: attached,
+    });
+    expect(del.status).toBe(409);
+    expect((await live()).map((d) => d.id)).toEqual(expect.arrayContaining([a, attached]));
   });
 
   it('ENH-005 an upload and a restore of the same name at the same time: only one succeeds', async () => {

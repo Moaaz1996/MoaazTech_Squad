@@ -11,6 +11,7 @@ export const JOB_KINDS = [
   'chat.run_thread',
   'document.extract',
   'document.replace',
+  'document.copy_object',
   'kb.from_document',
   'maintenance.nightly',
   'maintenance.hourly',

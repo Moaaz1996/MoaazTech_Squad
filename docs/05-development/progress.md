@@ -1030,6 +1030,90 @@ Other test files:
 
 ENH-005 local checks (2026-12-04, after the owner's clarification): lint and typecheck pass; `npm test` 970 passed (90 files); build passes; e2e `--trace off` 115 passed; `tests/supabase/document-names.test.ts` 2 passed on a local Postgres 16 with the migrations.
 
+## 3s. CR-009 part 1: knowledge files, agent access per file, chat attachments (`feat/knowledge-files-access`, 2026-12-04)
+
+**Scope.** CR-009 (PR #42, gates 03 rev 6 and 04 rev 7) items 1–6 and the migration: knowledge files and chat attachments
+are two kinds of file (RULE-074, RULE-075), one Knowledge page (FR-095), agent access per knowledge file (RULE-076,
+FR-096, API-110/111), Replace keeps the file's access (RULE-077, D-4) and deleting a file keeps its knowledge (RULE-064,
+EC-073). **Not in this PR:** the in-chat knowledge question (RULE-078, FR-099, US-062, API-112; part 2).
+
+**Migration `20261204000000_knowledge_files_and_attachments.sql` (data-model.md §2.6).** Applied to staging **by hand by
+the owner after the merge** (D-10); not applied by any agent.
+- `document.thread_id` (composite FK to `thread`, `on delete cascade`), `document.access_scope` and the table
+  `document_agent` (RLS like `kb_item_agent`, restrictive aal2 policy, composite FKs); `kb_item.source_document_id` and
+  `proposal.source_document_id` (`on delete set null (source_document_id)`: purging a file keeps its items).
+- Triggers: an item from a file takes the file's scope and agents on insert or relink; a direct change of its scope or
+  agents is refused (`KB_ACCESS_FOLLOWS_FILE`, D-5); a change of the file's access is applied in the same transaction
+  to every item from it (live or in the Trash) and to its pending suggestions (`app.sync_document_access`); a knowledge
+  file for chosen agents needs at least one (deferred check, `DOCUMENT_ACCESS_REQUIRES_AGENTS`), except when its last
+  agent was deleted (D-9, DEV-107); a chat attachment moves to or from the Trash only with its conversation
+  (`ATTACHMENT_FOLLOWS_THREAD`).
+- Constraints: `(purpose = 'context') = (thread_id is not null)`; the duplicate index per kind (knowledge per account,
+  attachments per conversation; EC-067).
+- **Backfill (D-1..D-3)**, in this order: context files attached to no message become knowledge files (D-1, "not added
+  to knowledge yet"); two live knowledge files with the same normalised name stop the migration with a list (D-3);
+  each other context file belongs to the conversation of its first message; each further conversation gets its own
+  copy (row, text chunks, message links; the stored objects are copied by a one-off `document.copy_object` job); an
+  attachment is in the Trash exactly when its conversation is; **every knowledge file becomes "Business Analyst only"**
+  (one `document_agent` row for the account's built-in `business-analyst`, D-2); items and suggestions from an upload are
+  linked to the knowledge file of that name when exactly one matches (a live one first) and then follow its access; the
+  rest stay unlinked and are listed in a `NOTICE`. The backfill function is dropped at the end (running it again would
+  reset every file's access).
+- **Expected on staging** (owner's count, 2026-12-04): 5 knowledge files and 24 knowledge items; the 5 files become
+  Business Analyst only; the items linked to them become Business Analyst only too; items not linked keep their access.
+  Item and file counts do not change; only the access of linked items does.
+
+**Server.**
+- API-046: `purpose = context` needs a live `threadId` (any name; reused only within that conversation); `purpose =
+  knowledge` takes `access` (default all agents) and, for a replacement, gets the old file's access (D-4); there is no
+  stored-only upload. API-049 lists knowledge files by default (with `access` and `kbItemCount`) or one
+  conversation's attachments. API-050 / API-107 on an attachment: `409 CONFLICT` (RULE-075, OQ-16); the Trash lists
+  knowledge files only (OQ-17).
+- A knowledge file is added to knowledge by itself when it becomes ready (`DocumentService` → `KbService.fromDocument`;
+  one job per file; failures are logged and the owner can retry with "Add to knowledge"). API-056 refuses an
+  attachment (`409`, RULE-074) and ignores a `scope` sent by an old client; the file decides. The file's access is read
+  again for every section, so a change while adding applies to what is still to come (EC-074).
+- API-110 / API-111 (`app/api/v1/documents/[documentId]/access`): read and change a knowledge file's access; one
+  transaction for the file, its items and its pending suggestions; `400` for no agent or an unknown agent, `404` for an
+  attachment.
+- API-054: a file item's scope or agents → `409 CONFLICT` (RULE-076); other fields still editable. Items not from a file
+  keep their own access.
+- Replace (RULE-077): the replacement gets the old file's access and the old file's items and pending suggestions are
+  relinked to it; restore with `?replace=true` relinks the live file's items into the restored file (DEV-105).
+- Deleting a custom agent (RULE-067, EC-075, D-9): **transfer** gives the receiving agent to every file whose only agent
+  was the deleted one (its items follow); **Trash** trashes the items as before and leaves the file "choose agents"
+  (no agent; adds nothing until the owner chooses, DEV-107).
+- Chat: deleting or restoring a conversation moves its attachments with it; the 30-day purge and the retention purge
+  (RULE-018) delete the attachment rows **and their stored files**.
+- Same-file skip (DEF-029, TC-241): a section already stored from the file **or waiting as a suggestion from the file**
+  is skipped, so the automatic add and a later "Add to knowledge" never double a suggestion.
+- Privacy: `document_agent` is in the export (`documents.json`) and in "delete everything".
+
+**Web.** One menu item «المعرفة | Knowledge» (the Documents item is gone) with the tabs Files («الملفات»), Knowledge
+items («المعلومات») and Suggestions («المقترحات»): `/knowledge`, `/knowledge/items`, `/knowledge/suggestions`; `/documents`
+and `/kb` redirect (DEV-110). One "Add knowledge file" action with the shared access picker
+(`components/access-picker.tsx`: all agents or chosen agents, at least one); the Replace or Cancel dialog is kept. Each
+file shows its agents, its number of items and, when it has none yet, "Not added to knowledge yet" with "Add to
+knowledge" (DEV-106); "Change agents" opens the same picker; delete keeps the items. Items show their file and say the
+access follows it; other items edit their access with the same picker. The chat composer sends the conversation id
+with each attachment. Arabic and English strings; dates in `<bdi>` without `dir="ltr"`.
+
+**Tests.**
+- `tests/integration/knowledge-files.test.ts` (15): TC-214, TC-220 (upload and API-111), TC-232, TC-215 (twice),
+  TC-216, TC-217, TC-218/219, TC-219 retention, TC-221, TC-222, TC-223, TC-224, TC-226.
+- `tests/integration/knowledge-files-migration.test.ts` (2): TC-240 (the whole backfill on old-shape data) and the D-3
+  stop.
+- `tests/supabase/knowledge-files.test.ts` (5, real Postgres): the access triggers, concurrent access changes, the purge
+  that keeps items (`on delete set null (column)`), the attachment rules.
+- Updated for CR-009: `documents.test.ts` (attachments carry a conversation; TC-217), `document-names.test.ts`
+  (attachments are never reused as knowledge; items are relinked on Replace and restore; an attachment cannot be
+  deleted alone), `kb-from-document-jobs.test.ts` (one job per file; access follows the file), `knowledge.test.ts`
+  (TC-147 with a file for HR), `answers-with-sources.test.ts`, `privacy-usage.test.ts`, `storage-supabase.test.ts`,
+  `migrations.test.ts`; `src/components/form-fields.test.ts`: the field-count floors of the scan (113 / 100 → 111 / 98)
+  because three screens' scope selects and agent boxes became one shared picker (every field is still checked).
+- E2E: `09-knowledge.spec.ts` (TC-213, TC-215, TC-220, TC-221, TC-232, the Arabic tabs), `18-document-names.spec.ts`
+  (Knowledge page; TC-216), `13`, `14`, `16` (new paths).
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |
@@ -1138,6 +1222,12 @@ ENH-005 local checks (2026-12-04, after the owner's clarification): lint and typ
 | DEV-102 Supabase Storage as an alternative to R2 (phase 08, owner decision 2026-12-03) | ADR-006: Cloudflare R2 (EU jurisdiction) for documents, meeting audio and exports | `STORAGE_PROVIDER` = `r2` (default) or `supabase`: Supabase Storage through its S3 protocol on the same port, presigned PUT/GET with the same guarantees and expiries; CSP origin `https://<ref>.storage.supabase.co`; new env names (§3p). Free plan: 1 GB, 50 MB per file (TD-064) | R2 needs a payment card; the owner wants free tiers without a card | **CR-008**: ADR-006 alternative, project-structure.md §7 env names, architecture.md storage and CSP, NFR-007 processor list, NFR-013 / RULE-071 / export cap on the Free plan |
 | DEV-103 Re-adding a file as knowledge (phase 08, DEF-029, owner decision 2026-12-04) | RULE-020 / US-046 (TC-148): every document section with a duplicate or conflict becomes a flagged proposal | A section whose exact content (content hash) is already a live KB item stored from the **same uploaded file** (`source_type = 'upload'`, same `source_ref` file name) in the same scope, and for scope `agents` for the same agents, is skipped silently (no item, no proposal). Near-duplicates, duplicates from other sources or files, other scopes and conflicts still become proposals | Re-uploading or re-adding a file must not fill the inbox with proposals for parts that are already stored (81 on staging) | **Next CR**: RULE-020 and US-046 wording (re-added files), TC-148 note |
 | DEV-104 One knowledge file per file name, Replace or Cancel (phase 08, ENH-005, owner decisions 2026-12-04) | FR-014 / US-019 (API-046): any file may be uploaded; only an identical file (EC-023) is reused. US-012 / US-022 (API-107): a document is restored as it was | A file name is unique per account among live knowledge files (`purpose = 'knowledge'`; NFC, trimmed, case-insensitive); chat attachments are exempt. API-046 answers 409 `DOCUMENT_NAME_EXISTS` (`existingDocument: { id, filename }`) and takes an optional `replaceDocumentId`; the replaced file (only the file, its Knowledge Base items stay) goes to the Trash when the new one is ready or has no text. API-107 answers the same 409 for a knowledge file and takes `?replace=true`. New job kind `document.replace` (§3r) | Owner request: no duplicate knowledge file names; knowledge only grows | **Next CR**: openapi.yaml / api-documentation.md API-046 (409 problem, `replaceDocumentId`) and API-107 (409 problem, `replace` query flag), error code list; a new business rule for unique knowledge file names (Trash does not hold a name; attachments exempt; Replace moves only the file); US-019 / US-012 / US-022 and US-046 wording; new TCs for the 409, Replace, Cancel and restore cases; data-model.md job kinds |
+| DEV-105 Restore with Replace relinks into the restored file (CR-009 part 1) | RULE-077: "Replace moves the live file (file only) to the Trash and links its items to the restored file"; the access of the restored file is not stated | The restored file takes the live file's access (as a replacement keeps the old access, D-4) and the live file's items and pending suggestions are linked to it | One access per name, so the relinked items keep the agents they had | **Owner to confirm** (§5a OQ-22); BRD RULE-077 wording in the next CR |
+| DEV-106 "Not added to knowledge yet" (CR-009 part 1) | D-1 and US-058 name the state; data-model §2.6 has no column for it | Derived: a ready knowledge file with no live knowledge item shows "Not added to knowledge yet" and the "Add to knowledge" button (API-056) | No schema change; also covers a file whose automatic add failed or whose items were all deleted | — |
+| DEV-107 A file whose only agent was deleted (D-9, EC-075) | RULE-076: a knowledge file is for all agents or ≥ 1 chosen agent | `access_scope = 'agents'` with no `document_agent` row is allowed only after the last agent was deleted (the deferred check skips a removed row whose agent no longer exists). The file shows "Choose agents"; API-056, the add job, accepting its suggestions and restoring its items answer `409 CONFLICT` until the owner chooses | D-9 (a): the file never becomes shared by itself | — |
+| DEV-108 Backfill details (CR-009 part 1) | data-model §2.6 backfill steps | Also: an attachment trashed alone while its conversation is live comes back with the conversation (RULE-075); the migration stops with `CR009_BUSINESS_ANALYST_MISSING` if an account with knowledge files has no built-in Business Analyst; the backfill function is dropped after use | Attachments follow their conversation; D-2 needs the Business Analyst | — |
+| DEV-109 Old `kb.from_document` jobs and requests (CR-009 part 1) | API-056 `scope` optional and ignored | Queued jobs created before the migration (with `scope`/`agentIds` in the payload) run with the file's access; the payload is now `{ documentId, validUntil?, fromSection? }` | The file decides (RULE-076) | — |
+| DEV-110 Knowledge page routes (CR-009 part 1) | FR-095 names the tabs, not the addresses | `/knowledge` (Files), `/knowledge/items`, `/knowledge/suggestions`; `/documents` and `/kb` redirect; links to "/kb#proposals" go to `/knowledge/suggestions` | Each tab has its own address (back button, links from reports and messages) | — |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
@@ -1286,6 +1376,7 @@ ENH-005 local checks (2026-12-04, after the owner's clarification): lint and typ
 | OQ-11 | Slice 7 choices to confirm: (a) a day with only out-of-date knowledge items and nothing else sends **no** daily report (DEV-66); (b) "Send today's report now" with nothing to report shows a one-line report (DEV-67); (c) the daily report e-mail holds the title and a link, the report itself is in the app (DEV-68); (d) "@Legal track …" without a time proposes **08:00** on the card (DEV-75) | ✅ Owner (2026-11-26): **yes to all four**; deleting a tracking task permanently (DEV-77) also accepted |
 | OQ-14 | Slice 9 choices to confirm: (a) after "Delete everything" you stay signed in and the account starts again like a new one (default settings and the 8 built-in agents; DEV-89); (b) "days used" counts days on which you sent at least one message, in weeks from Sunday (DEV-90); (c) speech minutes count in a dollar budget but not in a token budget (DEV-92) | ✅ Owner (2026-11-27): **yes to all three** |
 | OQ-15 | AI provider limits (DEF-021, DEF-022): (a) should the chat show the exact wait ("try again in 45 seconds")? That needs a new `retryAfterSeconds` field on chat messages in the API contract (next CR); today it says "in a minute". (b) Do you want a setting for the per-request size (for example "small" for free tiers, "normal" up to 8,000 tokens), or are the automatic per-provider budgets in §3n enough? | Open |
+| OQ-22 | (CR-009 part 1, DEV-105) When you restore a knowledge file from the Trash and choose Replace, the live file with that name goes to the Trash and its knowledge items now belong to the restored file. Which agents should the restored file have: the ones of the live file it replaces (so the items keep their agents), or the ones it had before it was deleted? | Proposed (built): the live file's agents, like a replacement upload (D-4) |
 
 ## 6. Dependency policy
 

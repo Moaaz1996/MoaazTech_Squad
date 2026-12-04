@@ -26,6 +26,8 @@ export interface KbItem {
   scope: repo.Scope;
   agentIds: string[];
   sourceType: repo.SourceType;
+  /** CR-009: the knowledge file the item was taken from (its access follows the file, RULE-076). */
+  sourceDocumentId: string | null;
   sourceRef: string | null;
   validUntil: string | null;
   stale: boolean;
@@ -54,6 +56,7 @@ export interface Proposal {
   relatedKbItemId: string | null;
   status: repo.ProposalStatus;
   origin: repo.ProposalOrigin;
+  sourceDocumentId: string | null;
   expiresAt: string;
   decidedAt: string | null;
   decidedVia: 'web' | 'telegram' | null;
@@ -64,11 +67,19 @@ export interface Page<T> {
   nextCursor: string | null;
 }
 
-/** A document's sections for API-056, provided by the documents module. */
+/** A knowledge file's access (RULE-076), provided by the documents module. */
+export interface FileAccess {
+  scope: repo.Scope;
+  agentIds: string[];
+}
+
+/** A document's sections and access for API-056, provided by the documents module. */
 export interface DocumentSections {
   filename: string;
+  purpose: 'context' | 'knowledge';
   ready: boolean;
   sections: string[];
+  access: FileAccess;
 }
 
 export interface KbDeps {
@@ -78,6 +89,8 @@ export interface KbDeps {
   /** TD-022: knowledge from a document runs as a `kb.from_document` job. */
   jobs: JobQueue;
   documentSections: (accountId: string, documentId: string) => Promise<DocumentSections | null>;
+  /** CR-009: the current access of a knowledge file (live or in the Trash), null when there is none. */
+  documentAccess: (accountId: string, documentId: string) => Promise<FileAccess | null>;
   /**
    * Saves a new instruction version for an agent (RULE-048 instruction corrections), inside `tx` (TD-056: the
    * proposal is accepted in the same transaction).
@@ -99,6 +112,25 @@ export const FROM_DOCUMENT_ATTEMPTS = 2;
 
 const iso = (d: Date | string | null): string | null => (d === null ? null : new Date(d).toISOString());
 
+/** D-9 / EC-075: a file whose only agent was deleted waits for the owner to choose agents. */
+const needsAgents = (access: FileAccess) => access.scope === 'agents' && access.agentIds.length === 0;
+
+/** RULE-076 (D-5): the access of an item taken from a file is changed on the file (API-111). */
+function followsFile(): AppError {
+  return new AppError('CONFLICT', {
+    rule: 'RULE-076',
+    detail: "This item's agents follow its knowledge file. Change the file's agents instead.",
+  });
+}
+
+/** D-9 / EC-075: nothing from a file is used until the owner chooses its agents again. */
+function chooseAgents(): AppError {
+  return new AppError('CONFLICT', {
+    rule: 'RULE-076',
+    detail: "This knowledge file's agent was deleted. Choose its agents first.",
+  });
+}
+
 function pageCursor(cursor: string | undefined): { at: string; id: string } | null {
   if (cursor === undefined) return null;
   const { at, id } = decodeCursor(cursor);
@@ -118,6 +150,7 @@ export function kbToApi(row: repo.KbRow): KbItem {
     scope: row.scope,
     agentIds: row.agent_ids,
     sourceType: row.source_type,
+    sourceDocumentId: row.source_document_id ?? null,
     sourceRef: row.source_ref,
     validUntil: row.valid_until === null ? null : String(row.valid_until).slice(0, 10),
     stale: row.stale,
@@ -140,6 +173,7 @@ function proposalToApi(row: repo.ProposalRow): Proposal {
     relatedKbItemId: row.related_kb_item_id,
     status: row.status,
     origin: row.origin,
+    sourceDocumentId: row.source_document_id ?? null,
     expiresAt: new Date(row.expires_at).toISOString(),
     decidedAt: iso(row.decided_at),
     decidedVia: row.decided_via,
@@ -333,6 +367,9 @@ export class KbService {
     const { db, clock } = this.deps;
     const current = await repo.find(db, accountId, id, clock.now());
     if (!current || current.trashed_at) throw new AppError('NOT_FOUND');
+    if (current.source_document_id && (patch.scope !== undefined || patch.agentIds !== undefined)) {
+      throw followsFile(); // TC-222
+    }
     const scope = patch.scope ?? current.scope;
     const agentIds =
       patch.agentIds !== undefined || patch.scope !== undefined
@@ -359,7 +396,11 @@ export class KbService {
     await repo.setTrashed(db, accountId, id, clock.now());
   }
 
-  /** API-107 for kb_item: back from the Trash within 30 days; an item with no agent left comes back shared. */
+  /**
+   * API-107 for kb_item: back from the Trash within 30 days; an item with no agent left comes back shared. An
+   * item taken from a knowledge file comes back with the file's current access (RULE-076); while that file waits
+   * for the owner to choose agents (D-9) it stays in the Trash (409).
+   */
   async restore(accountId: string, id: string): Promise<void> {
     const { db, clock } = this.deps;
     const current = await repo.find(db, accountId, id, clock.now());
@@ -367,6 +408,10 @@ export class KbService {
     if (current.purge_at && new Date(current.purge_at) <= clock.now()) {
       await repo.purgeExpired(db, accountId, clock.now());
       throw new AppError('GONE');
+    }
+    if (current.source_document_id) {
+      const access = await this.deps.documentAccess(accountId, current.source_document_id);
+      if (access && needsAgents(access)) throw chooseAgents();
     }
     await repo.setTrashed(db, accountId, id, null);
   }
@@ -389,38 +434,38 @@ export class KbService {
   // --- Knowledge from a document (API-056, FR-049) -----------------------------------------------------------
 
   /**
-   * Starts turning a ready document into KB items. Sections without duplicates or conflicts are stored (the
-   * owner chose to upload them as knowledge, RULE-016); flagged sections become proposals with the flag
-   * (nothing stored until the owner chooses, RULE-020).
+   * Starts turning a ready knowledge file into KB items. Sections without duplicates or conflicts are stored
+   * (the owner added the file as knowledge, RULE-016); flagged sections become suggestions with the flag
+   * (nothing stored until the owner chooses, RULE-020). CR-009: it runs by itself when a knowledge file is ready
+   * (FR-049); the file's access applies (RULE-076) and the request's `scope` / `agentIds` are ignored. A chat
+   * attachment is never knowledge (RULE-074, TC-215): 409.
    *
-   * DEF-029: one active job per document, scope and agents. A second request while a job for the same document,
-   * scope and agents is queued or running returns that job's id (same 202 response) instead of starting
-   * another. The check and the insert run under a transaction-scoped advisory lock, so concurrent requests
-   * cannot both enqueue.
+   * DEF-029: one active job per file. A second request while a job for the same file is queued or running
+   * returns that job's id (same 202 response) instead of starting another. The check and the insert run under a
+   * transaction-scoped advisory lock, so concurrent requests cannot both enqueue.
    */
   async fromDocument(accountId: string, input: KbFromDocumentInput): Promise<{ jobId: string }> {
     const { db, jobs } = this.deps;
-    const agentIds = repo.sortedIds(await this.agentIds(accountId, input.scope, input.agentIds));
     const doc = await this.deps.documentSections(accountId, input.documentId);
     if (!doc) throw new AppError('NOT_FOUND');
+    if (doc.purpose !== 'knowledge') {
+      throw new AppError('CONFLICT', {
+        rule: 'RULE-074',
+        detail: 'A chat attachment is used in its conversation only and never becomes knowledge.',
+      });
+    }
     if (!doc.ready) throw new AppError('CONFLICT', { detail: 'The document has no extracted text yet.' });
-    const key = ['kb.from_document', accountId, input.documentId, input.scope, ...agentIds].join(':');
+    if (needsAgents(doc.access)) throw chooseAgents();
+    const key = ['kb.from_document', accountId, input.documentId].join(':');
     const { jobId, created } = await db.transaction(async (tx) => {
       await repo.lockFromDocument(tx, key);
-      const running = await repo.activeFromDocumentJob(tx, {
-        accountId,
-        documentId: input.documentId,
-        scope: input.scope,
-        agentIds,
-      });
+      const running = await repo.activeFromDocumentJob(tx, { accountId, documentId: input.documentId });
       if (running) return { jobId: running, created: false };
       const id = await jobs.enqueue(tx, {
         accountId,
         kind: 'kb.from_document',
         payload: {
           documentId: input.documentId,
-          scope: input.scope,
-          agentIds,
           ...(input.validUntil ? { validUntil: input.validUntil } : {}),
         },
         maxAttempts: FROM_DOCUMENT_ATTEMPTS,
@@ -438,17 +483,24 @@ export class KbService {
    * DEF-029 (TD-016 pattern): sections are processed from `fromSection`, at least one per run; once `deadline`
    * (a performance.now() time) has passed, the run stops between sections and returns the index of the next
    * one, which the handler hands over to a new job. `nextSection` is null when every section is done.
+   * CR-009 (EC-074): the file's access is read again for every section, so a change while adding applies to
+   * everything still to come; a file in the Trash, or waiting for its agents (D-9), adds nothing more.
    */
   async runFromDocument(
     accountId: string,
-    input: KbFromDocumentInput & { agentIds: string[]; fromSection?: number },
+    input: { documentId: string; validUntil?: string; fromSection?: number },
     options: { deadline?: number } = {},
   ): Promise<{ nextSection: number | null }> {
-    const doc = await this.deps.documentSections(accountId, input.documentId);
-    if (!doc?.ready) return { nextSection: null }; // trashed or deleted meanwhile: nothing to index
-    const total = doc.sections.length;
+    const first = await this.deps.documentSections(accountId, input.documentId);
+    if (!first?.ready || first.purpose !== 'knowledge') return { nextSection: null };
+    const total = first.sections.length;
     for (let i = input.fromSection ?? 0; i < total; i += 1) {
-      await this.indexSection(accountId, doc, input, i);
+      const doc =
+        i === (input.fromSection ?? 0)
+          ? first
+          : await this.deps.documentSections(accountId, input.documentId);
+      if (!doc?.ready || needsAgents(doc.access)) return { nextSection: null }; // trashed, deleted or no agents
+      await this.indexSection(accountId, input.documentId, doc, input.validUntil ?? null, i);
       const next = i + 1;
       if (next < total && options.deadline !== undefined && performance.now() >= options.deadline) {
         return { nextSection: next };
@@ -459,8 +511,9 @@ export class KbService {
 
   private async indexSection(
     accountId: string,
+    documentId: string,
     doc: DocumentSections,
-    input: KbFromDocumentInput & { agentIds: string[] },
+    validUntil: string | null,
     i: number,
   ): Promise<void> {
     const total = doc.sections.length;
@@ -470,17 +523,20 @@ export class KbService {
     const title = Array.from(total > 1 ? `${doc.filename} (${i + 1}/${total})` : doc.filename)
       .slice(0, 200)
       .join('');
-    // DEF-029 / DEV-103: a part already stored from this same file (same scope and agents) is skipped
-    // silently; everything else keeps RULE-020 (duplicates from other sources and conflicts become proposals).
-    const alreadyStored = await repo.storedFromUpload(this.deps.db, {
+    const { scope, agentIds } = doc.access;
+    // DEF-029 / DEV-103: a part already taken from this same file (or the file it replaced) is skipped silently;
+    // everything else keeps RULE-020 (duplicates from other sources and conflicts become suggestions).
+    const alreadyStored = await repo.storedFromFile(this.deps.db, {
       accountId,
       hash: contentHash(body),
-      scope: input.scope,
-      agentIds: input.agentIds,
+      documentId,
+      scope,
+      agentIds,
       sourceRef: doc.filename,
+      body,
     });
     if (alreadyStored) return;
-    const candidates = await this.check(accountId, { body, scope: input.scope, agentIds: input.agentIds });
+    const candidates = await this.check(accountId, { body, scope, agentIds });
     const first = candidates[0];
     if (first) {
       await repo.insertProposal(this.deps.db, {
@@ -489,12 +545,13 @@ export class KbService {
         origin: 'upload',
         text: body,
         title,
-        scope: input.scope,
-        agentIds: input.agentIds,
+        scope,
+        agentIds,
         targetAgentId: null,
         sourceThreadId: null,
         sourceRef: doc.filename,
-        validUntil: input.validUntil ?? null,
+        sourceDocumentId: documentId,
+        validUntil,
         flag: first.flag,
         relatedKbItemId: first.kbItemId,
         now: this.deps.clock.now(),
@@ -504,12 +561,13 @@ export class KbService {
     await this.store(accountId, {
       title,
       body,
-      scope: input.scope,
-      agentIds: input.agentIds,
+      scope,
+      agentIds,
       sourceType: 'upload',
       sourceRef: doc.filename,
       sourceThreadId: null,
-      validUntil: input.validUntil ?? null,
+      sourceDocumentId: documentId,
+      validUntil,
       resolution: null,
     });
   }
@@ -616,8 +674,15 @@ export class KbService {
       return proposalToApi(row);
     }
 
-    const scope = input.scope ?? current.scope ?? 'shared';
-    const agentIds = await this.agentIds(accountId, scope, input.agentIds ?? current.agent_ids);
+    // CR-009 (RULE-076): a suggestion from a knowledge file keeps the file's access and its link.
+    const fileAccess = current.source_document_id
+      ? await this.deps.documentAccess(accountId, current.source_document_id)
+      : null;
+    if (fileAccess && needsAgents(fileAccess)) throw chooseAgents();
+    const scope = fileAccess ? fileAccess.scope : (input.scope ?? current.scope ?? 'shared');
+    const agentIds = fileAccess
+      ? fileAccess.agentIds
+      : await this.agentIds(accountId, scope, input.agentIds ?? current.agent_ids);
     const resolution = input.conflictResolution ?? null;
     if (!resolution) {
       if (current.flag === 'conflict') {
@@ -651,6 +716,7 @@ export class KbService {
           sourceType: SOURCE_FOR_ORIGIN[current.origin],
           sourceRef: current.source_ref,
           sourceThreadId: current.source_thread_id,
+          sourceDocumentId: fileAccess ? current.source_document_id : null,
           validUntil: current.valid_until,
           resolution,
         },

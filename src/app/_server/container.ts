@@ -343,13 +343,25 @@ export function buildContainer(parts: ContainerParts): Container {
       : parts.objectStore;
   // CR-008: the store's per-file limit (50 MB on Supabase Storage Free unless STORAGE_MAX_FILE_MB says otherwise).
   const storageMaxFileBytes = storageMaxFileBytesFor(env);
-  const documents = new DocumentService({ db, clock, store, gateway, notices, jobs, storageMaxFileBytes });
-  const kb = new KbService({
+  const documents: DocumentService = new DocumentService({
+    db,
+    clock,
+    store,
+    gateway,
+    notices,
+    jobs,
+    storageMaxFileBytes,
+    // CR-009 (FR-049): a ready knowledge file is added to knowledge by itself.
+    onKnowledgeReady: (accountId: string, documentId: string): Promise<unknown> =>
+      kb.fromDocument(accountId, { documentId }),
+  });
+  const kb: KbService = new KbService({
     db,
     clock,
     gateway,
     jobs,
-    documentSections: (accountId, id) => documents.sections(accountId, id),
+    documentSections: (accountId, id) => documents.knowledgeSource(accountId, id),
+    documentAccess: (accountId, id) => documents.knowledgeAccess(accountId, id),
     previewInstructions: async (accountId, agentId, correction) => {
       const text = correctedInstructions(await agents.currentInstructions(accountId, agentId), correction);
       if (charCount(text) > MAX_INSTRUCTION_CHARS) throw new AppError('INSTRUCTIONS_TOO_LONG');
@@ -372,6 +384,9 @@ export function buildContainer(parts: ContainerParts): Container {
     realtimeJwtSecret: env.SUPABASE_JWT_SECRET,
     jobs,
     notify: notifications.notify,
+    deleteObjects: async (keys) => {
+      for (const key of keys) await store?.delete(key).catch(() => undefined);
+    },
   });
   const connectionProblem = gatewayAlert(notifications, clock);
   const speechGateway = new SpeechGateway({

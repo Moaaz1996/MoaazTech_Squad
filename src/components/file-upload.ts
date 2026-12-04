@@ -36,7 +36,26 @@ export interface DocumentView {
   noTextReason: string | null;
   pageCount: number | null;
   createdAt: string;
+  /** CR-009 (RULE-074): a knowledge file, or a chat attachment of `threadId`. */
+  purpose?: 'context' | 'knowledge';
+  threadId?: string | null;
+  /** Knowledge files only (RULE-076): which agents may use its items. */
+  access?: KnowledgeAccessView;
+  /** Knowledge files only: live knowledge items taken from the file. */
+  kbItemCount?: number;
+  replacesDocumentId?: string | null;
 }
+
+/** RULE-076: all agents (`shared`), or the chosen agents. An `agents` file with no agent waits for a choice (D-9). */
+export interface KnowledgeAccessView {
+  scope: 'shared' | 'agents';
+  agentIds?: string[];
+}
+
+/** CR-009: where an upload goes. A chat attachment belongs to its conversation; there is no stored-only upload. */
+export type UploadTarget =
+  | { purpose: 'context'; threadId: string }
+  | { purpose: 'knowledge'; access: KnowledgeAccessView; replaceDocumentId?: string };
 
 export type UploadResult =
   | { ok: true; document: DocumentView; duplicate: boolean }
@@ -83,13 +102,7 @@ export async function waitForDocument(
   return null;
 }
 
-export async function uploadFile(
-  locale: Locale,
-  file: File,
-  purpose: 'context' | 'knowledge',
-  /** ENH-005: the owner chose Replace for the live document with the same name. */
-  replaceDocumentId?: string,
-): Promise<UploadResult> {
+export async function uploadFile(locale: Locale, file: File, target: UploadTarget): Promise<UploadResult> {
   const mimeType = mimeFor(file.name);
   if (!mimeType) return { ok: false, code: 'FILE_TYPE_NOT_ALLOWED', title: '' };
   const start = await api<{
@@ -104,8 +117,14 @@ export async function uploadFile(
       mimeType,
       sizeBytes: file.size,
       sha256: await sha256Hex(file),
-      purpose,
-      ...(replaceDocumentId ? { replaceDocumentId } : {}),
+      ...(target.purpose === 'context'
+        ? { purpose: 'context', threadId: target.threadId }
+        : {
+            purpose: 'knowledge',
+            access: target.access,
+            // ENH-005: the owner chose Replace for the live knowledge file with the same name.
+            ...(target.replaceDocumentId ? { replaceDocumentId: target.replaceDocumentId } : {}),
+          }),
     },
   });
   if (!start.ok) return fail(start.problem);

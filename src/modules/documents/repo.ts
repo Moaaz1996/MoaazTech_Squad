@@ -1,8 +1,9 @@
 import type { Db } from '@/lib/db/types';
-import { one } from '@/lib/db/types';
 
 export type DocumentStatus = 'awaiting_upload' | 'processing' | 'ready' | 'no_text' | 'rejected' | 'failed';
 export type NoTextReason = 'scanned_unreadable' | 'model_cannot_read_images';
+export type Purpose = 'context' | 'knowledge';
+export type AccessScope = 'shared' | 'agents';
 
 export interface DocumentRow {
   id: string;
@@ -16,30 +17,70 @@ export interface DocumentRow {
   status: DocumentStatus;
   rejection_reason: string | null;
   no_text_reason: NoTextReason | null;
-  purpose: 'context' | 'knowledge';
+  purpose: Purpose;
+  /** CR-009 (RULE-074): the conversation of a chat attachment; null for a knowledge file. */
+  thread_id: string | null;
+  /** CR-009 (RULE-076): the access of a knowledge file and its agents (sorted). */
+  access_scope: AccessScope;
+  agent_ids: string[];
+  /** CR-009: live knowledge items taken from this file. */
+  kb_item_count: number | string;
   page_count: number | null;
   trashed_at: Date | null;
   purge_at: Date | null;
   created_at: Date;
 }
 
-const COLUMNS = `id, account_id, sha256, filename, mime_type, size_bytes, storage_key, text_key, status,
-  rejection_reason, no_text_reason, purpose, page_count, trashed_at, purge_at, created_at`;
+const COLUMNS = `d.id, d.account_id, d.sha256, d.filename, d.mime_type, d.size_bytes, d.storage_key, d.text_key,
+  d.status, d.rejection_reason, d.no_text_reason, d.purpose, d.thread_id, d.access_scope,
+  array(select da.agent_id from public.document_agent da where da.document_id = d.id order by da.agent_id) as agent_ids,
+  (select count(*) from public.kb_item k where k.source_document_id = d.id and k.trashed_at is null) as kb_item_count,
+  d.page_count, d.trashed_at, d.purge_at, d.created_at`;
 
 export async function find(db: Db, accountId: string, id: string): Promise<DocumentRow | undefined> {
   const [row] = await db.query<DocumentRow>(
-    `select ${COLUMNS} from public.document where account_id = $1 and id = $2`,
+    `select ${COLUMNS} from public.document d where d.account_id = $1 and d.id = $2`,
     [accountId, id],
   );
   return row;
 }
 
-export async function findBySha(db: Db, accountId: string, sha256: string): Promise<DocumentRow | undefined> {
+/** RULE-011 / EC-067 (CR-009): an identical knowledge file of the account. */
+export async function findKnowledgeBySha(
+  db: Db,
+  accountId: string,
+  sha256: string,
+): Promise<DocumentRow | undefined> {
   const [row] = await db.query<DocumentRow>(
-    `select ${COLUMNS} from public.document where account_id = $1 and sha256 = $2`,
+    `select ${COLUMNS} from public.document d
+     where d.account_id = $1 and d.sha256 = $2 and d.purpose = 'knowledge'`,
     [accountId, sha256],
   );
   return row;
+}
+
+/** RULE-011 / EC-067 (CR-009): an identical chat attachment of the same conversation. */
+export async function findAttachmentBySha(
+  db: Db,
+  accountId: string,
+  threadId: string,
+  sha256: string,
+): Promise<DocumentRow | undefined> {
+  const [row] = await db.query<DocumentRow>(
+    `select ${COLUMNS} from public.document d
+     where d.account_id = $1 and d.thread_id = $2 and d.sha256 = $3 and d.purpose = 'context'`,
+    [accountId, threadId, sha256],
+  );
+  return row;
+}
+
+/** RULE-074: the conversation a chat attachment is uploaded to must be live. */
+export async function liveThreadExists(db: Db, accountId: string, threadId: string): Promise<boolean> {
+  const rows = await db.query(
+    `select 1 from public.thread where account_id = $1 and id = $2 and trashed_at is null`,
+    [accountId, threadId],
+  );
+  return rows.length > 0;
 }
 
 export async function insert(
@@ -52,24 +93,25 @@ export async function insert(
     mimeType: string;
     sizeBytes: number;
     storageKey: string;
-    purpose: 'context' | 'knowledge';
+    purpose: Purpose;
+    threadId: string | null;
   },
-): Promise<DocumentRow> {
-  return one(
-    await db.query<DocumentRow>(
-      `insert into public.document (id, account_id, sha256, filename, mime_type, size_bytes, storage_key, purpose)
-       values ($1, $2, $3, $4, $5, $6, $7, $8) returning ${COLUMNS}`,
-      [
-        args.id,
-        args.accountId,
-        args.sha256,
-        args.filename,
-        args.mimeType,
-        args.sizeBytes,
-        args.storageKey,
-        args.purpose,
-      ],
-    ),
+): Promise<void> {
+  await db.query(
+    `insert into public.document (id, account_id, sha256, filename, mime_type, size_bytes, storage_key, purpose,
+       thread_id)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [
+      args.id,
+      args.accountId,
+      args.sha256,
+      args.filename,
+      args.mimeType,
+      args.sizeBytes,
+      args.storageKey,
+      args.purpose,
+      args.threadId,
+    ],
   );
 }
 
@@ -77,13 +119,13 @@ export async function reopen(
   db: Db,
   accountId: string,
   id: string,
-  values: { filename: string; mimeType: string; sizeBytes: number; purpose: 'context' | 'knowledge' },
+  values: { filename: string; mimeType: string; sizeBytes: number },
 ): Promise<void> {
   await db.query(
-    `update public.document set filename = $3, mime_type = $4, size_bytes = $5, purpose = $6,
+    `update public.document set filename = $3, mime_type = $4, size_bytes = $5,
        status = 'awaiting_upload', rejection_reason = null, no_text_reason = null, trashed_at = null
      where account_id = $1 and id = $2`,
-    [accountId, id, values.filename, values.mimeType, values.sizeBytes, values.purpose],
+    [accountId, id, values.filename, values.mimeType, values.sizeBytes],
   );
 }
 
@@ -97,7 +139,6 @@ export async function update(
     noTextReason?: NoTextReason | null;
     textKey?: string | null;
     pageCount?: number | null;
-    purpose?: 'context' | 'knowledge';
     processingStartedAt?: Date | null;
   },
 ): Promise<void> {
@@ -112,7 +153,6 @@ export async function update(
   if (values.noTextReason !== undefined) add('no_text_reason', values.noTextReason);
   if (values.textKey !== undefined) add('text_key', values.textKey);
   if (values.pageCount !== undefined) add('page_count', values.pageCount);
-  if (values.purpose !== undefined) add('purpose', values.purpose);
   if (values.processingStartedAt !== undefined) add('processing_started_at', values.processingStartedAt);
   if (sets.length === 0) return;
   await db.query(`update public.document set ${sets.join(', ')} where account_id = $1 and id = $2`, params);
@@ -141,20 +181,106 @@ export async function chunks(db: Db, accountId: string, id: string): Promise<str
   return rows.map((r) => r.content);
 }
 
+/** API-049 (CR-009): live knowledge files, or the attachments of one conversation; newest first. */
 export async function list(
   db: Db,
-  args: { accountId: string; after: { at: string; id: string } | null; limit: number },
+  args: {
+    accountId: string;
+    purpose: Purpose;
+    threadId: string | null;
+    after: { at: string; id: string } | null;
+    limit: number;
+  },
 ): Promise<DocumentRow[]> {
   return db.query<DocumentRow>(
-    `select ${COLUMNS} from public.document
-     where account_id = $1 and trashed_at is null
-       and ($2::timestamptz is null or (created_at, id) < ($2::timestamptz, $3::uuid))
-     order by created_at desc, id desc limit $4`,
-    [args.accountId, args.after?.at ?? null, args.after?.id ?? null, args.limit],
+    `select ${COLUMNS} from public.document d
+     where d.account_id = $1 and d.trashed_at is null and d.purpose = $5
+       and ($6::uuid is null or d.thread_id = $6)
+       and ($2::timestamptz is null or (d.created_at, d.id) < ($2::timestamptz, $3::uuid))
+     order by d.created_at desc, d.id desc limit $4`,
+    [args.accountId, args.after?.at ?? null, args.after?.id ?? null, args.limit, args.purpose, args.threadId],
+  );
+}
+
+// --- CR-009: agent access per knowledge file (RULE-076) -----------------------------------------------------
+
+/** Existing agents of the account among `ids`. */
+export async function validAgentIds(db: Db, accountId: string, ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const rows = await db.query<{ id: string }>(
+    `select id from public.agent where account_id = $1 and id = any($2::uuid[])`,
+    [accountId, [...new Set(ids)]],
+  );
+  return rows.map((r) => r.id);
+}
+
+/**
+ * Sets a file's access. The database copies it to every item taken from the file and to its pending
+ * suggestions in the same transaction (trigger app.sync_document_access).
+ */
+export async function setAccess(
+  tx: Db,
+  accountId: string,
+  id: string,
+  access: { scope: AccessScope; agentIds: string[] },
+): Promise<void> {
+  const agentIds = access.scope === 'agents' ? [...new Set(access.agentIds)] : [];
+  await tx.query(
+    `delete from public.document_agent
+     where account_id = $1 and document_id = $2 and not (agent_id = any($3::uuid[]))`,
+    [accountId, id, agentIds],
+  );
+  await tx.query(
+    `insert into public.document_agent (document_id, agent_id, account_id)
+     select $2, a.id, $1 from public.agent a where a.account_id = $1 and a.id = any($3::uuid[])
+     on conflict do nothing`,
+    [accountId, id, agentIds],
+  );
+  await tx.query(`update public.document set access_scope = $3 where account_id = $1 and id = $2`, [
+    accountId,
+    id,
+    access.scope,
+  ]);
+}
+
+/** How many items (live or in the Trash) and pending suggestions follow the file's access. */
+export async function accessFollowers(
+  db: Db,
+  accountId: string,
+  id: string,
+): Promise<{ items: number; proposals: number }> {
+  const [row] = await db.query<{ items: number | string; proposals: number | string }>(
+    `select (select count(*) from public.kb_item where account_id = $1 and source_document_id = $2) as items,
+            (select count(*) from public.proposal where account_id = $1 and source_document_id = $2
+               and kind = 'kb_item' and status = 'pending') as proposals`,
+    [accountId, id],
+  );
+  return { items: Number(row?.items ?? 0), proposals: Number(row?.proposals ?? 0) };
+}
+
+/**
+ * RULE-077 (CR-009 §3.5): the knowledge of a replaced file stays and is linked to the file that took its name
+ * (items live or in the Trash, and pending suggestions). Items then follow the new file's access.
+ */
+export async function relinkKnowledge(
+  tx: Db,
+  accountId: string,
+  fromId: string,
+  toId: string,
+): Promise<void> {
+  await tx.query(
+    `update public.kb_item set source_document_id = $3 where account_id = $1 and source_document_id = $2`,
+    [accountId, fromId, toId],
+  );
+  await tx.query(
+    `update public.proposal set source_document_id = $3
+     where account_id = $1 and source_document_id = $2 and status = 'pending'`,
+    [accountId, fromId, toId],
   );
 }
 
 export async function setTrashed(db: Db, accountId: string, id: string, at: Date | null): Promise<void> {
+  // RULE-075: chat attachments move only with their conversation (a database trigger refuses it otherwise).
   await db.query(`update public.document set trashed_at = $3 where account_id = $1 and id = $2`, [
     accountId,
     id,
@@ -192,7 +318,7 @@ export interface LiveName {
   id: string;
   filename: string;
   status: DocumentStatus;
-  purpose: 'context' | 'knowledge';
+  purpose: Purpose;
   /** A replacement upload whose `document.replace` job is still queued or running. */
   pending_replacement: boolean;
 }

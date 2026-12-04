@@ -677,13 +677,33 @@ describe('US-048 rate and correct answers (API-045, API-057, API-058)', () => {
 });
 
 describe('US-046 knowledge from an uploaded document (API-056)', () => {
-  async function readyDocument(text: string, name = 'HR policy.txt'): Promise<string> {
+  /** A ready knowledge file; `agentIds` makes it a file for those agents only (CR-009 RULE-076). */
+  async function readyDocument(
+    text: string,
+    name = 'HR policy.txt',
+    agentIds: string[] = [],
+  ): Promise<string> {
     const id = randomUUID();
-    await app.db.query(
-      `insert into public.document (id, account_id, sha256, filename, mime_type, size_bytes, storage_key, status, purpose)
-       values ($1, $2, $3, $4, 'text/plain', 10, 'documents/x', 'ready', 'knowledge')`,
-      [id, app.owner.accountId, randomUUID().replace(/-/g, '').padEnd(64, '0'), name],
-    );
+    await app.db.transaction(async (tx) => {
+      await tx.query(
+        `insert into public.document (id, account_id, sha256, filename, mime_type, size_bytes, storage_key, status,
+           purpose, access_scope)
+         values ($1, $2, $3, $4, 'text/plain', 10, 'documents/x', 'ready', 'knowledge', $5)`,
+        [
+          id,
+          app.owner.accountId,
+          randomUUID().replace(/-/g, '').padEnd(64, '0'),
+          name,
+          agentIds.length > 0 ? 'agents' : 'shared',
+        ],
+      );
+      for (const agent of agentIds) {
+        await tx.query(
+          `insert into public.document_agent (account_id, document_id, agent_id) values ($1, $2, $3)`,
+          [app.owner.accountId, id, agent],
+        );
+      }
+    });
     await app.db.query(
       `insert into public.document_chunk (account_id, document_id, chunk_no, content) values ($1, $2, 0, $3)`,
       [app.owner.accountId, id, text],
@@ -702,10 +722,10 @@ describe('US-046 knowledge from an uploaded document (API-056)', () => {
     );
   }
 
-  it('US-046 TC-147 knowledge for HR only becomes HR-scoped KB items', async () => {
+  it('US-046 TC-147 US-059 TC-220 a knowledge file for HR only becomes HR-scoped KB items', async () => {
     const hr = await agentId('hr');
-    const documentId = await readyDocument('Annual leave is 30 working days.');
-    const res = await index({ documentId, scope: 'agents', agentIds: [hr], validUntil: '2027-12-31' });
+    const documentId = await readyDocument('Annual leave is 30 working days.', 'HR policy.txt', [hr]);
+    const res = await index({ documentId, validUntil: '2027-12-31' });
     expect(res.status).toBe(202);
     const accepted = await res.json();
     expect(contractErrors('JobAccepted', accepted)).toEqual([]);

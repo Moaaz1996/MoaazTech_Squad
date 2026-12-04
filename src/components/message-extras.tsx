@@ -133,7 +133,7 @@ export function RatingControls({
         <span role="status" className={note.kind === 'error' ? 'text-red-800' : 'text-slate-700'}>
           {note.text}{' '}
           {note.proposal ? (
-            <Link href="/kb#proposals" className="text-brand-700 underline">
+            <Link href="/knowledge/suggestions" className="text-brand-700 underline">
               {t('openProposals')}
             </Link>
           ) : null}

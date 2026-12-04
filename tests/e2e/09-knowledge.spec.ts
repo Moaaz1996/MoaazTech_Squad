@@ -5,8 +5,9 @@ import en from '../../messages/en.json' with { type: 'json' };
 import { expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
 
 /**
- * Slice 4 knowledge (US-019, US-020, US-022, US-023, US-025, US-046, US-048) against the fake stack: uploads go
- * to a fake R2 with presigned URLs, web lookups to a fake Tavily, replies come from the fake AI provider.
+ * Slice 4 knowledge (US-019, US-020, US-022, US-023, US-025, US-046, US-048) and the CR-009 Knowledge page
+ * (US-058, US-059, US-061) against the fake stack: uploads go to a fake R2 with presigned URLs, web lookups to a
+ * fake Tavily, replies come from the fake AI provider.
  */
 test.describe.configure({ mode: 'serial' });
 
@@ -39,9 +40,34 @@ async function addKbItem(body: string) {
   await page.getByRole('button', { name: en.kb.add, exact: true }).click();
 }
 
-test('US-022 US-025 TC-078 TC-079 add an item; a conflicting one stores nothing until the owner chooses', async () => {
+test('US-058 TC-213 one Knowledge menu item, three tabs, one upload action; old links redirect', async () => {
+  await page.goto('/en');
+  const nav = page.getByRole('navigation', { name: en.nav.label });
+  await expect(nav.getByRole('link', { name: en.nav.knowledge, exact: true })).toHaveCount(1);
+  await expect(nav.getByRole('link', { name: 'Documents', exact: true })).toHaveCount(0);
+  await nav.getByRole('link', { name: en.nav.knowledge, exact: true }).click();
+  await expect(page).toHaveURL(/\/en\/knowledge$/);
+  await expect(page.getByRole('heading', { name: en.knowledge.title, level: 1 })).toBeVisible();
+  const tabs = page.getByRole('navigation', { name: en.knowledge.tabsLabel });
+  for (const name of [en.knowledge.tabFiles, en.knowledge.tabItems, en.knowledge.tabSuggestions]) {
+    await expect(tabs.getByRole('link', { name, exact: true })).toBeVisible();
+  }
+  await expect(tabs.getByRole('link', { name: en.knowledge.tabFiles })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await expect(page.getByTestId('upload-knowledge')).toHaveCount(1);
+  await expect(page.getByText('Upload only')).toHaveCount(0);
+  await expectNoSeriousA11yViolations(page);
+  await page.goto('/en/documents');
+  await expect(page).toHaveURL(/\/en\/knowledge$/);
   await page.goto('/en/kb');
-  await expect(page.getByRole('heading', { name: en.kb.title, level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(/\/en\/knowledge\/items$/);
+});
+
+test('US-022 US-025 TC-078 TC-079 add an item; a conflicting one stores nothing until the owner chooses', async () => {
+  await page.goto('/en/knowledge/items');
+  await expect(page.getByRole('heading', { name: en.knowledge.title, level: 1 })).toBeVisible();
   await addKbItem('VAT in KSA is 15%');
   await expect(page.getByText(en.kb.added)).toBeVisible();
   await expect(page.getByTestId('kb-items')).toContainText('VAT in KSA is 15%');
@@ -93,6 +119,9 @@ test('US-019 TC-058 a file attached in the composer is uploaded, checked and use
   await expect(sources).toContainText(en.chat.sourceDocument);
   await expect(sources).toContainText('contract.txt');
   await expect(page.getByTestId('attachments')).toHaveCount(0);
+  // US-061 TC-215 (RULE-074): a chat attachment is not a knowledge file.
+  await page.goto('/en/knowledge');
+  await expect(page.getByTestId('documents')).not.toContainText('contract.txt');
 });
 
 test('US-019 TC-187 TC-059 an image without a vision model is "no text extracted"; wrong types are refused', async () => {
@@ -129,51 +158,77 @@ test('US-048 TC-152 TC-153 rate Good, then a correction becomes a proposal that 
   await page.getByRole('button', { name: en.chat.correctionSubmit }).click();
   await expect(rating.getByRole('status')).toContainText(en.chat.correctionSaved);
 
-  await page.goto('/en/kb');
+  await page.goto('/en/knowledge/items');
+  await expect(page.getByTestId('kb-items')).not.toContainText('Zakat on business assets');
+  await page.goto('/en/knowledge/suggestions');
   const proposals = page.getByTestId('proposals');
   await expect(proposals).toContainText('Zakat on business assets is 2.5% per lunar year');
-  await expect(page.getByTestId('kb-items')).not.toContainText('Zakat on business assets');
   await proposals.getByRole('button', { name: en.kb.accept }).first().click();
   await expect(page.getByText(en.kb.proposalAccepted)).toBeVisible();
+  await page.goto('/en/knowledge/items');
   await expect(page.getByTestId('kb-items')).toContainText('Zakat on business assets is 2.5% per lunar year');
 });
 
-test('US-046 TC-147 upload knowledge for HR only; documents go to the Trash and come back', async () => {
-  await page.goto('/en/documents');
-  await expect(page.getByRole('heading', { name: en.documents.title, level: 1 })).toBeVisible();
-  await page.getByLabel(en.documents.scopeLabel).selectOption('agents');
+test('US-046 TC-147 US-059 TC-220 a knowledge file for HR only becomes HR items by itself; the file goes to the Trash and comes back', async () => {
+  await page.goto('/en/knowledge');
+  await page.getByRole('radio', { name: en.access.chosenAgents }).check();
   await page.getByRole('checkbox', { name: 'HR' }).check();
   await page.getByTestId('upload-knowledge').setInputFiles({
     name: 'HR policy.txt',
     mimeType: 'text/plain',
     buffer: Buffer.from('Annual leave for employees is thirty working days.'),
   });
-  await expect(page.getByText(en.documents.addToKbStarted)).toBeVisible();
-  const docs = page.getByTestId('documents');
-  await expect(docs).toContainText('HR policy.txt');
-  await expect(docs.getByTestId('file-status').first()).toHaveAttribute('data-status', 'ready');
+  await expect(page.getByText(en.knowledgeFiles.addStarted)).toBeVisible();
+  const file = page.getByTestId('documents').locator('li', { hasText: 'HR policy.txt' });
+  await expect(file.getByTestId('file-status')).toHaveAttribute('data-status', 'ready');
+  await expect(file.getByTestId('file-access')).toContainText('HR');
+  await page.reload();
+  await expect(file.getByTestId('file-items')).toHaveText('1 knowledge item');
   await expectNoSeriousA11yViolations(page);
 
-  await page.goto('/en/kb');
+  await page.goto('/en/knowledge/items');
   const item = page.getByTestId('kb-items').locator('li', { hasText: 'Annual leave for employees' });
   await expect(item).toContainText('HR');
+  await expect(item.getByTestId('item-file')).toContainText('HR policy.txt');
 
-  await page.goto('/en/documents');
+  // US-058 TC-232: deleting the file keeps its knowledge.
+  await page.goto('/en/knowledge');
   page.once('dialog', (d) => void d.accept());
-  await page
-    .getByTestId('documents')
-    .locator('li', { hasText: 'HR policy.txt' })
-    .getByRole('button', { name: en.documents.delete })
-    .click();
+  await file.getByRole('button', { name: en.knowledgeFiles.delete }).click();
   await expect(page.getByTestId('documents-trash')).toContainText('HR policy.txt');
-  await page.getByTestId('documents-trash').getByRole('button', { name: en.documents.restore }).click();
+  await page.goto('/en/knowledge/items');
+  await expect(page.getByTestId('kb-items')).toContainText('Annual leave for employees');
+  await page.goto('/en/knowledge');
+  await page.getByTestId('documents-trash').getByRole('button', { name: en.knowledgeFiles.restore }).click();
   await expect(page.getByTestId('documents')).toContainText('HR policy.txt');
 });
 
+test('US-059 TC-221 changing the agents of a file changes its items', async () => {
+  await page.goto('/en/knowledge');
+  const file = page.getByTestId('documents').locator('li', { hasText: 'HR policy.txt' });
+  await file.getByTestId('change-access').click();
+  const picker = file.getByTestId('file-access-picker');
+  await picker.getByRole('checkbox', { name: 'Legal' }).check();
+  await file.getByTestId('save-access').click();
+  await expect(page.getByText('Agents changed for 1 item.')).toBeVisible();
+  await expect(file.getByTestId('file-access')).toContainText('Legal');
+  await page.goto('/en/knowledge/items');
+  await expect(
+    page.getByTestId('kb-items').locator('li', { hasText: 'Annual leave for employees' }),
+  ).toContainText('Legal');
+});
+
 test('DEF-029 US-046 "Add to knowledge" is disabled while its request is in flight: a double click sends one request', async () => {
-  await page.goto('/en/documents');
-  await page.getByLabel(en.documents.scopeLabel).selectOption('agents');
-  await page.getByRole('checkbox', { name: 'HR' }).check();
+  // A file with no knowledge items shows "Not added to knowledge yet" and the button (API-056).
+  await page.goto('/en/knowledge/items');
+  page.once('dialog', (d) => void d.accept());
+  await page
+    .getByTestId('kb-items')
+    .locator('li', { hasText: 'Annual leave for employees' })
+    .getByRole('button', { name: en.kb.delete })
+    .click();
+  await expect(page.getByTestId('kb-items')).not.toContainText('Annual leave for employees');
+  await page.goto('/en/knowledge');
   let requests = 0;
   let release: () => void = () => undefined;
   const gate = new Promise<void>((resolve) => (release = resolve));
@@ -182,21 +237,20 @@ test('DEF-029 US-046 "Add to knowledge" is disabled while its request is in flig
     await gate;
     await route.continue();
   });
-  const button = page
-    .getByTestId('documents')
-    .locator('li', { hasText: 'HR policy.txt' })
-    .getByRole('button', { name: en.documents.addToKb });
+  const file = page.getByTestId('documents').locator('li', { hasText: 'HR policy.txt' });
+  await expect(file).toContainText(en.knowledgeFiles.notAddedYet);
+  const button = file.getByRole('button', { name: en.knowledgeFiles.addToKnowledge });
   await button.dblclick();
   await expect(button).toBeDisabled();
   release();
-  await expect(page.getByText(en.documents.addToKbStarted)).toBeVisible();
+  await expect(page.getByText(en.knowledgeFiles.addStarted)).toBeVisible();
   await expect(button).toBeEnabled();
   expect(requests).toBe(1);
   await page.unroute('**/api/v1/kb/items/from-document');
 });
 
 test('US-022 TC-073 a deleted KB item goes to the Trash and can be restored', async () => {
-  await page.goto('/en/kb');
+  await page.goto('/en/knowledge/items');
   const item = page.getByTestId('kb-items').locator('li', { hasText: 'VAT in KSA is 15%' });
   page.once('dialog', (d) => void d.accept());
   await item.getByRole('button', { name: en.kb.delete }).click();
@@ -206,12 +260,16 @@ test('US-022 TC-073 a deleted KB item goes to the Trash and can be restored', as
   await expect(page.getByTestId('kb-items')).toContainText('VAT in KSA is 15%');
 });
 
-test('US-050 the Knowledge Base and Documents pages in Arabic (RTL)', async () => {
-  await page.goto('/ar/kb');
-  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-  await expect(page.getByRole('heading', { name: ar.kb.title, level: 1 })).toBeVisible();
-  await expectNoSeriousA11yViolations(page);
-  await page.goto('/ar/documents');
-  await expect(page.getByRole('heading', { name: ar.documents.title, level: 1 })).toBeVisible();
-  await expectNoSeriousA11yViolations(page);
+test('US-050 US-058 the Knowledge page and its tabs in Arabic (RTL)', async () => {
+  for (const [path, tab] of [
+    ['/ar/knowledge', ar.knowledge.tabFiles],
+    ['/ar/knowledge/items', ar.knowledge.tabItems],
+    ['/ar/knowledge/suggestions', ar.knowledge.tabSuggestions],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.getByRole('heading', { name: ar.knowledge.title, level: 1 })).toBeVisible();
+    await expect(page.getByRole('link', { name: tab, exact: true })).toHaveAttribute('aria-current', 'page');
+    await expectNoSeriousA11yViolations(page);
+  }
 });

@@ -72,7 +72,7 @@ export class TrashService {
            where account_id = $1 and trashed_at is not null
          union all
          select 'document', id, filename, trashed_at, purge_at from public.document
-           where account_id = $1 and trashed_at is not null
+           where account_id = $1 and trashed_at is not null and purpose = 'knowledge'
          union all
          select 'note', id, left(body, 80), trashed_at, purge_at from public.note
            where account_id = $1 and trashed_at is not null

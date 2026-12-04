@@ -118,6 +118,16 @@ const kbRows = () =>
   app.db.query<{ title: string; body: string; source_ref: string }>(
     `select title, body, source_ref from public.kb_item where trashed_at is null order by title`,
   );
+/** What a Replace does (ENH-005, CR-009 RULE-077): the old file goes to the Trash, its items follow the new one. */
+async function relink(from: string, to: string): Promise<void> {
+  await app.db.transaction(async (tx) => {
+    await tx.query(`update public.document set trashed_at = now() where id = $1`, [from]);
+    await tx.query(`update public.kb_item set source_document_id = $2 where source_document_id = $1`, [
+      from,
+      to,
+    ]);
+  });
+}
 const proposalCount = async () =>
   Number((await app.db.query<{ n: number }>(`select count(*)::int as n from public.proposal`))[0]!.n);
 
@@ -151,16 +161,18 @@ describe('DEF-029 one add-to-knowledge job per document, scope and agents (API-0
     expect(await proposalCount()).toBe(0);
   });
 
-  it('DEF-029 another scope or other agents is a separate job; the agents compare as a set', async () => {
+  it('US-059 CR-009 one job per file: a scope sent with the request is ignored (the file decides, RULE-076)', async () => {
     const [hr, finance] = [await agentId('hr'), await agentId('finance')];
     const documentId = await readyDocument(SECTIONS.slice(0, 1));
     const hold = holdStarts();
     const shared = await accepted({ documentId, scope: 'shared' });
-    const both = await accepted({ documentId, scope: 'agents', agentIds: [hr, finance] });
-    expect(await accepted({ documentId, scope: 'agents', agentIds: [finance, hr] })).toBe(both);
-    const hrOnly = await accepted({ documentId, scope: 'agents', agentIds: [hr] });
-    expect(new Set([shared, both, hrOnly]).size).toBe(3);
+    expect(await accepted({ documentId, scope: 'agents', agentIds: [hr, finance] })).toBe(shared);
+    expect(await accepted({ documentId })).toBe(shared);
     await hold.release();
+    const [item] = await app.db.query<{ scope: string; source_document_id: string }>(
+      `select scope, source_document_id from public.kb_item`,
+    );
+    expect(item).toEqual({ scope: 'shared', source_document_id: documentId });
   });
 
   it('DEF-029 once the job has finished, adding the document again starts a new job', async () => {
@@ -215,9 +227,11 @@ describe('DEF-029 / DEV-103 re-adding a file skips the parts already stored from
     await app.settle();
     const before = await kbRows();
     expect(before).toHaveLength(3);
-    // The same document again, and the same file uploaded again as a new document.
+    // The same document again, and the same file uploaded again as its replacement (RULE-077: the old file's
+    // items are linked to the new file).
     await accepted({ documentId, scope: 'agents', agentIds: [hr] });
     const again = await readyDocument(SECTIONS.slice(0, 3));
+    await relink(documentId, again);
     await accepted({ documentId: again, scope: 'agents', agentIds: [hr] });
     await app.settle();
     expect(await kbRows()).toEqual(before);
@@ -229,6 +243,7 @@ describe('DEF-029 / DEV-103 re-adding a file skips the parts already stored from
     await accepted({ documentId: first, scope: 'shared' });
     await app.settle();
     const updated = await readyDocument(SECTIONS.slice(0, 3));
+    await relink(first, updated);
     await accepted({ documentId: updated, scope: 'shared' });
     await app.settle();
     expect((await kbRows()).map((r) => r.body).sort()).toEqual(SECTIONS.slice(0, 3).sort());
@@ -263,14 +278,19 @@ describe('DEF-029 / DEV-103 re-adding a file skips the parts already stored from
     expect(proposals.map((p) => p.related_kb_item_id)).toContain(manualId);
   });
 
-  it('DEF-029 RULE-020 the same file in another scope is not skipped: it becomes a proposal', async () => {
+  it('US-059 TC-241 RULE-076 after an access change the same file re-added is still skipped: its items follow the file', async () => {
     const hr = await agentId('hr');
     const documentId = await readyDocument(SECTIONS.slice(0, 1));
-    await accepted({ documentId, scope: 'agents', agentIds: [hr] });
+    await accepted({ documentId });
     await app.settle();
-    await accepted({ documentId, scope: 'shared' });
+    await app.container.documents.setAccess(app.owner.accountId, documentId, {
+      scope: 'agents',
+      agentIds: [hr],
+    });
+    await accepted({ documentId });
     await app.settle();
-    expect(await kbRows()).toHaveLength(1);
-    expect(await proposalCount()).toBe(1);
+    const items = await app.db.query<{ id: string; scope: string }>(`select id, scope from public.kb_item`);
+    expect(items).toEqual([expect.objectContaining({ scope: 'agents' })]);
+    expect(await proposalCount()).toBe(0);
   });
 });

@@ -14,6 +14,8 @@ export interface KbRow {
   source_type: SourceType;
   source_ref: string | null;
   source_thread_id: string | null;
+  /** CR-009 (RULE-076): the knowledge file the item was taken from; null after the file is purged. */
+  source_document_id: string | null;
   valid_until: string | Date | null;
   stale: boolean;
   trashed_at: Date | null;
@@ -26,7 +28,7 @@ export interface KbRow {
 const kbColumns = (now: string) => `k.id, k.account_id, k.title, k.body, k.scope,
   coalesce((select array_agg(ka.agent_id order by ka.agent_id) from public.kb_item_agent ka where ka.kb_item_id = k.id), '{}')
     as agent_ids,
-  k.source_type, k.source_ref, k.source_thread_id, to_char(k.valid_until, 'YYYY-MM-DD') as valid_until,
+  k.source_type, k.source_ref, k.source_thread_id, k.source_document_id, to_char(k.valid_until, 'YYYY-MM-DD') as valid_until,
   coalesce(k.valid_until < (${now}::timestamptz at time zone coalesce(
     (select s.time_zone from public.owner_settings s where s.account_id = k.account_id), 'Asia/Riyadh'))::date, false)
     as stale,
@@ -104,6 +106,8 @@ export interface InsertArgs {
   sourceType: SourceType;
   sourceRef: string | null;
   sourceThreadId: string | null;
+  /** CR-009: an item taken from a knowledge file gets the file's access from the database (RULE-076). */
+  sourceDocumentId?: string | null;
   validUntil: string | null;
   contentHash: string;
 }
@@ -113,8 +117,8 @@ export async function insert(tx: Db, args: InsertArgs): Promise<string> {
   const row = one(
     await tx.query<{ id: string }>(
       `insert into public.kb_item (account_id, title, body, scope, source_type, source_ref, source_thread_id,
-         valid_until, content_hash)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
+         valid_until, content_hash, source_document_id)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id`,
       [
         args.accountId,
         args.title,
@@ -125,10 +129,14 @@ export async function insert(tx: Db, args: InsertArgs): Promise<string> {
         args.sourceThreadId,
         args.validUntil,
         args.contentHash,
+        args.sourceDocumentId ?? null,
       ],
     ),
   );
-  await setAgents(tx, args.accountId, row.id, args.scope === 'agents' ? args.agentIds : []);
+  // The file's agents are copied by the database (trigger app.kb_item_file_agents, D-5).
+  if (!args.sourceDocumentId) {
+    await setAgents(tx, args.accountId, row.id, args.scope === 'agents' ? args.agentIds : []);
+  }
   return row.id;
 }
 
@@ -233,23 +241,45 @@ export async function candidates(
 }
 
 /**
- * DEF-029 (owner decision 2026-12-04, DEV-103): a live item with exactly this content (normalised hash) that was
- * already stored from the same uploaded file (`source_ref` = its file name) in the same scope, and for scope
- * `agents` for exactly the same agents. Re-adding that file skips such sections instead of proposing duplicates.
+ * DEF-029 / DEV-103 (RULE-020 as changed by CR-009): a live item with exactly this content (normalised hash)
+ * already taken from the same knowledge file (or from the file it replaced: its items were linked to this one,
+ * RULE-077). Items stored before CR-009 that could not be linked to a file are matched by its name in the same
+ * scope (and the same agents), as before. Adding such a section again is skipped silently.
  */
-export async function storedFromUpload(
+export async function storedFromFile(
   db: Db,
-  args: { accountId: string; hash: string; scope: Scope; agentIds: string[]; sourceRef: string },
+  args: {
+    accountId: string;
+    hash: string;
+    documentId: string;
+    scope: Scope;
+    agentIds: string[];
+    sourceRef: string;
+    /** The section text: a suggestion from this same file still waiting for the owner also counts (TC-241). */
+    body: string;
+  },
 ): Promise<boolean> {
   const rows = await db.query<{ id: string }>(
-    `select k.id from public.kb_item k
-     where k.account_id = $1 and k.content_hash = $2 and k.scope = $3 and k.trashed_at is null
-       and k.source_type = 'upload' and k.source_ref = $4
-       and ($3 = 'shared' or coalesce(
-             (select array_agg(ka.agent_id::text order by ka.agent_id::text) from public.kb_item_agent ka
-              where ka.kb_item_id = k.id), '{}') = $5::text[])
+    `select p.id from public.proposal p
+     where p.account_id = $1 and p.source_document_id = $3 and p.status = 'pending' and p.text = $7
+     union all
+     select k.id from public.kb_item k
+     where k.account_id = $1 and k.content_hash = $2 and k.trashed_at is null
+       and (k.source_document_id = $3
+            or (k.source_document_id is null and k.source_type = 'upload' and k.source_ref = $5 and k.scope = $4
+                and ($4 = 'shared' or coalesce(
+                      (select array_agg(ka.agent_id::text order by ka.agent_id::text) from public.kb_item_agent ka
+                       where ka.kb_item_id = k.id), '{}') = $6::text[])))
      limit 1`,
-    [args.accountId, args.hash, args.scope, args.sourceRef, sortedIds(args.agentIds)],
+    [
+      args.accountId,
+      args.hash,
+      args.documentId,
+      args.scope,
+      args.sourceRef,
+      sortedIds(args.agentIds),
+      args.body,
+    ],
   );
   return rows.length > 0;
 }
@@ -268,21 +298,20 @@ export async function lockFromDocument(tx: Db, key: string): Promise<void> {
 }
 
 /**
- * DEF-029: a `kb.from_document` job for the same document, scope and agents that is still queued (including a
- * retry or a hand-over waiting to run) or running.
+ * DEF-029: a `kb.from_document` job for the same document that is still queued (including a retry or a
+ * hand-over waiting to run) or running. CR-009: one per file, whatever access it had when it was started (the
+ * file's current access is read for every section, RULE-076).
  */
 export async function activeFromDocumentJob(
   db: Db,
-  args: { accountId: string; documentId: string; scope: Scope; agentIds: string[] },
+  args: { accountId: string; documentId: string },
 ): Promise<string | null> {
   const rows = await db.query<{ id: string }>(
     `select j.id from ops.job j
      where j.account_id = $1 and j.kind = 'kb.from_document' and j.status in ('queued', 'running')
-       and j.payload->>'documentId' = $2 and j.payload->>'scope' = $3
-       and coalesce((select array_agg(lower(x) order by lower(x))
-                     from jsonb_array_elements_text(coalesce(j.payload->'agentIds', '[]'::jsonb)) x), '{}') = $4::text[]
+       and j.payload->>'documentId' = $2
      order by j.created_at limit 1`,
-    [args.accountId, args.documentId, args.scope, sortedIds(args.agentIds)],
+    [args.accountId, args.documentId],
   );
   return rows[0]?.id ?? null;
 }
@@ -317,6 +346,8 @@ export interface ProposalRow {
   target_agent_id: string | null;
   source_thread_id: string | null;
   source_ref: string | null;
+  /** CR-009: the knowledge file the suggested section came from. */
+  source_document_id: string | null;
   valid_until: string | null;
   flag: Flag;
   related_kb_item_id: string | null;
@@ -329,7 +360,7 @@ export interface ProposalRow {
 }
 
 const PROPOSAL_COLUMNS = `id, account_id, kind, origin, daily_report_id, number, text, title, scope, agent_ids,
-  target_agent_id, source_thread_id, source_ref, to_char(valid_until, 'YYYY-MM-DD') as valid_until, flag,
+  target_agent_id, source_thread_id, source_ref, source_document_id, to_char(valid_until, 'YYYY-MM-DD') as valid_until, flag,
   related_kb_item_id, status, expires_at, decided_at, decided_via, resulting_kb_item_id, created_at`;
 
 export interface InsertProposalArgs {
@@ -343,6 +374,8 @@ export interface InsertProposalArgs {
   targetAgentId: string | null;
   sourceThreadId: string | null;
   sourceRef: string | null;
+  /** CR-009: the knowledge file the section came from (it keeps the file's access, RULE-076). */
+  sourceDocumentId?: string | null;
   validUntil: string | null;
   flag: Flag;
   relatedKbItemId: string | null;
@@ -360,8 +393,8 @@ export async function insertProposal(db: Db, a: InsertProposalArgs): Promise<str
     await db.query<{ id: string }>(
       `insert into public.proposal (account_id, kind, origin, text, title, scope, agent_ids, target_agent_id,
          source_thread_id, source_ref, valid_until, flag, related_kb_item_id, created_at, expires_at,
-         daily_report_id, number)
-       values ($1, $2, $3, $4, $5, $6, $7::uuid[], $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) returning id`,
+         daily_report_id, number, source_document_id)
+       values ($1, $2, $3, $4, $5, $6, $7::uuid[], $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) returning id`,
       [
         a.accountId,
         a.kind,
@@ -380,6 +413,7 @@ export async function insertProposal(db: Db, a: InsertProposalArgs): Promise<str
         new Date(a.now.getTime() + PROPOSAL_TTL_MS),
         a.dailyReportId ?? null,
         a.number ?? null,
+        a.sourceDocumentId ?? null,
       ],
     ),
   ).id;

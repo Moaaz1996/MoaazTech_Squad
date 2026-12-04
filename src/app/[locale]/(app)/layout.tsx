@@ -68,13 +68,8 @@ export default async function AppLayout({
                 </Link>
               </li>
               <li>
-                <Link href="/kb" className="hover:underline">
+                <Link href="/knowledge" className="hover:underline" data-testid="nav-knowledge">
                   {t('nav.knowledge')}
-                </Link>
-              </li>
-              <li>
-                <Link href="/documents" className="hover:underline">
-                  {t('nav.documents')}
                 </Link>
               </li>
               <li>

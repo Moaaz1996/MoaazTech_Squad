@@ -44,7 +44,10 @@ export const EXPORT_SECTIONS: Record<string, Part[]> = {
     { table: 'public.kb_item_agent' },
     { table: 'public.proposal' },
   ],
-  'documents.json': [{ table: 'public.document', omit: ['storage_key', 'text_key'] }],
+  'documents.json': [
+    { table: 'public.document', omit: ['storage_key', 'text_key'] },
+    { table: 'public.document_agent' },
+  ],
   'notes.json': [{ table: 'public.note' }],
   'tasks.json': [{ table: 'public.task' }],
   'reminders.json': [{ table: 'public.reminder' }],

@@ -126,11 +126,12 @@ async function documentUpload(bytes: Uint8Array, sent = bytes) {
   const res = await call(
     uploadUrl,
     req('POST', '/documents/upload-url', {
-      filename: 'notes.txt',
+      // A unique name per upload: knowledge-file names are unique (RULE-077).
+      filename: `notes-${files.sha256(bytes).slice(0, 8)}.txt`,
       mimeType: 'text/plain',
       sizeBytes: bytes.byteLength,
       sha256: files.sha256(bytes),
-      purpose: 'context',
+      purpose: 'knowledge',
     }),
   );
   expect(res.status).toBe(201);
@@ -272,7 +273,7 @@ describe('CR-008 Supabase Storage: per-file limit (50 MB on the Free plan)', () 
         mimeType: 'application/pdf',
         sizeBytes: 25 * MB + 1,
         sha256: 'a'.repeat(64),
-        purpose: 'context',
+        purpose: 'knowledge',
       }),
     );
     expect(res.status).toBe(422);
@@ -299,7 +300,7 @@ describe('CR-008 Supabase Storage: per-file limit (50 MB on the Free plan)', () 
               mimeType: 'application/pdf',
               sizeBytes: 10 * MB + 1,
               sha256: 'b'.repeat(64),
-              purpose: 'context',
+              purpose: 'knowledge',
             },
             headers: { 'idempotency-key': randomUUID(), 'accept-language': language },
           }),

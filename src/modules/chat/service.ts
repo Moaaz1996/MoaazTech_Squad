@@ -101,6 +101,8 @@ export interface ChatDeps {
   jobs: JobQueue;
   /** NotificationService (US-039): the RULE-018 purge notice. */
   notify?: Notify;
+  /** CR-009 (RULE-075): deletes the stored objects of chat attachments purged with their conversation. */
+  deleteObjects?: (keys: string[]) => Promise<void>;
 }
 
 const iso = (d: Date | string | null): string | null => (d === null ? null : new Date(d).toISOString());
@@ -202,7 +204,7 @@ export class ChatService {
   ): Promise<Page<Thread>> {
     const { db, clock } = this.deps;
     const now = clock.now();
-    await repo.purgeExpiredThreads(db, accountId, now);
+    await this.purgeExpired(accountId);
     const rows = await repo.listThreads(db, {
       accountId,
       status: query.status,
@@ -267,10 +269,10 @@ export class ChatService {
     const thread = await repo.findThread(db, accountId, id);
     if (!thread || !thread.trashed_at) throw new AppError('NOT_FOUND');
     if (thread.purge_at && new Date(thread.purge_at) <= clock.now()) {
-      await repo.purgeExpiredThreads(db, accountId, clock.now());
+      await this.purgeExpired(accountId);
       throw new AppError('GONE');
     }
-    await repo.setTrashed(db, accountId, id, null);
+    await db.transaction((tx) => repo.setTrashed(tx, accountId, id, null)); // with its attachments (RULE-075)
     return this.getThread(accountId, id, locale);
   }
 
@@ -305,7 +307,18 @@ export class ChatService {
   }
 
   async purgeTrash(accountId: string): Promise<void> {
-    await repo.purgeExpiredThreads(this.deps.db, accountId, this.deps.clock.now());
+    await this.purgeExpired(accountId);
+  }
+
+  /** RULE-008 / RULE-075: expired threads and their attachments, from the database and from file storage. */
+  private async purgeExpired(accountId: string): Promise<void> {
+    const { attachments } = await repo.purgeExpiredThreads(this.deps.db, accountId, this.deps.clock.now());
+    await this.deleteAttachmentObjects(attachments);
+  }
+
+  private async deleteAttachmentObjects(attachments: repo.AttachmentKeys[]): Promise<void> {
+    const keys = attachments.flatMap((a) => (a.text_key ? [a.storage_key, a.text_key] : [a.storage_key]));
+    if (keys.length > 0) await this.deps.deleteObjects?.(keys).catch(() => undefined);
   }
 
   /**
@@ -321,13 +334,9 @@ export class ChatService {
       [accountId],
     );
     if (!settings) return { noticed: 0, purged: 0 };
-    const purged = await db.query(
-      `delete from public.thread
-       where account_id = $1 and trashed_at is null and not pinned
-         and coalesce(last_message_at, created_at) <= $2::timestamptz - make_interval(days => $3)
-       returning id`,
-      [accountId, now, settings.retention_days],
-    );
+    // RULE-018 with RULE-075 (TC-219): the thread's chat attachments go with it, files included.
+    const purged = await repo.purgeRetainedThreads(db, accountId, { now, days: settings.retention_days });
+    await this.deleteAttachmentObjects(purged.attachments);
     const due = await db.query<{ id: string; title: string | null }>(
       `select t.id, t.title from public.thread t
        where t.account_id = $1 and t.trashed_at is null and not t.pinned
@@ -347,7 +356,7 @@ export class ChatService {
       });
       if (id) noticed += 1;
     }
-    return { noticed, purged: purged.length };
+    return { noticed, purged: purged.threads };
   }
 
   // --- Messages (API-040, API-041) ----------------------------------------------------------------------------
@@ -478,8 +487,14 @@ export class ChatService {
         round: null,
         channel: options.channel,
       });
-      if ((await repo.linkDocuments(tx, accountId, messageId, documentIds)) !== documentIds.length) {
-        throw new AppError('NOT_FOUND');
+      // CR-009 (RULE-074): only this conversation's chat attachments; knowledge files are never attached.
+      if (
+        (await repo.linkDocuments(tx, { accountId, threadId, messageId, documentIds })) !== documentIds.length
+      ) {
+        throw new AppError('VALIDATION_FAILED', {
+          rule: 'RULE-074',
+          fieldErrors: [{ field: 'documentIds', message: 'Attach files uploaded in this conversation.' }],
+        });
       }
       const turn = await repo.insertTurn(tx, {
         accountId,

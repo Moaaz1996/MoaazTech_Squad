@@ -562,6 +562,7 @@ export function ThreadViewScreen({
       ) : null}
 
       <ChatComposer
+        threadId={thread.id}
         agents={agents}
         busy={busy}
         uploadNotice={uploadNotice}

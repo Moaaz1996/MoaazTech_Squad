@@ -7,6 +7,8 @@ export {
   documentToApi,
   type DocumentApi,
   type DocumentDeps,
+  type KnowledgeAccess,
+  type KnowledgeAccessResult,
   type UploadUrlResult,
 } from './service';
 export {
@@ -26,8 +28,11 @@ export {
 export { canReadImages, IMAGE_TEXT_PROMPT, NO_TEXT_MARKER } from './vision';
 export {
   documentIdSchema,
+  knowledgeAccessSchema,
   listDocumentsQuerySchema,
   restoreQuerySchema,
   uploadUrlSchema,
+  type KnowledgeAccessInput,
+  type ListDocumentsQuery,
   type UploadUrlInput,
 } from './schemas';

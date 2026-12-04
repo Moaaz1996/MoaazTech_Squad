@@ -299,13 +299,28 @@ export async function transferPrivateKbItems(
   agentId: string,
   targetId: string,
 ): Promise<number> {
-  const rows = await db.query<{ id: string }>(
-    `insert into public.kb_item_agent (account_id, kb_item_id, agent_id)
-     select $1, k.id, $3 from public.kb_item k where ${ONLY_THIS_AGENT}
-     returning kb_item_id as id`,
+  const [counted] = await db.query<{ n: number | string }>(
+    `select count(*)::int as n from public.kb_item k where ${ONLY_THIS_AGENT}`,
+    [accountId, agentId],
+  );
+  // CR-009 (EC-075, D-9): a knowledge file whose only agent this is now belongs to the receiving agent; its items
+  // (live or in the Trash) and pending suggestions follow the file in the same transaction (RULE-076).
+  await db.query(
+    `insert into public.document_agent (account_id, document_id, agent_id)
+     select $1, d.id, $3 from public.document d
+     where d.account_id = $1 and d.purpose = 'knowledge' and d.access_scope = 'agents'
+       and exists (select 1 from public.document_agent da where da.document_id = d.id and da.agent_id = $2)
+       and not exists (select 1 from public.document_agent da where da.document_id = d.id and da.agent_id <> $2)
+     on conflict do nothing`,
     [accountId, agentId, targetId],
   );
-  return rows.length;
+  // Items not taken from a file keep their own access (D-5).
+  await db.query(
+    `insert into public.kb_item_agent (account_id, kb_item_id, agent_id)
+     select $1, k.id, $3 from public.kb_item k where ${ONLY_THIS_AGENT} and k.source_document_id is null`,
+    [accountId, agentId, targetId],
+  );
+  return Number(counted?.n ?? 0);
 }
 
 // --- Instruction versions (RULE-047) -------------------------------------------------------------------
