@@ -147,8 +147,9 @@ const nonCredential = fields.filter((f) => !f.credential);
 
 describe('DEF-018 no auto-fill outside credential fields', () => {
   it('DEF-018 finds the fields of every screen (sanity check on the scan)', () => {
-    expect(fields.length).toBeGreaterThanOrEqual(113);
-    expect(nonCredential.length).toBeGreaterThanOrEqual(100);
+    // CR-009: the scope selects and agent checkboxes of three screens became one shared access picker.
+    expect(fields.length).toBeGreaterThanOrEqual(111);
+    expect(nonCredential.length).toBeGreaterThanOrEqual(98);
     expect(forms.length).toBeGreaterThanOrEqual(30);
   });
 

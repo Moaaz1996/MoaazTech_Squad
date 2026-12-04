@@ -115,7 +115,7 @@ test('US-043 TC-142 and US-027 TC-088: today\'s report on Telegram, then "accept
   const report = await tell("send today's report", 'Reply "accept 1,3"');
   expect(report).toContain('E2E proposal one');
   await tell('accept 1,3', 'Accepted: 1, 3.');
-  await page.goto('/en/kb');
+  await page.goto('/en/knowledge/items');
   await expect(page.getByTestId('kb-items')).toContainText('invoices are paid within 30 days');
 });
 

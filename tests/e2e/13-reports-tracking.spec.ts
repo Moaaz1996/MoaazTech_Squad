@@ -49,7 +49,7 @@ test('US-027 TC-086 accept proposal 2 after editing its text and scope', async (
   await p2.getByRole('button', { name: en.reports.acceptEdited }).click();
   await expect(page.getByRole('status').filter({ hasText: en.reports.acceptedMsg })).toBeVisible();
   await expect(page.getByTestId('proposal-2')).toContainText(en.reports.pstatus_accepted);
-  await page.goto('/en/kb');
+  await page.goto('/en/knowledge/items');
   await expect(page.getByTestId('kb-items')).toContainText('The office opens at 8:30');
 });
 
@@ -61,7 +61,7 @@ test('US-027 TC-087 reject all: the other proposals are rejected and nothing els
   await expect(page.getByTestId('proposal-1')).toContainText(en.reports.pstatus_rejected);
   await expect(page.getByTestId('proposal-3')).toContainText(en.reports.pstatus_rejected);
   await expect(page.getByTestId('proposal-2')).toContainText(en.reports.pstatus_accepted);
-  await page.goto('/en/kb');
+  await page.goto('/en/knowledge/items');
   await expect(page.getByTestId('kb-items')).not.toContainText('E2E proposal one');
 });
 

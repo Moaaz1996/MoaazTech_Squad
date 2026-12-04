@@ -295,7 +295,7 @@ function ReportDetail({
         {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
         {conflict ? (
           <p className="mt-1 text-sm">
-            <Link href="/kb#proposals" className="text-brand-700 underline">
+            <Link href="/knowledge/suggestions" className="text-brand-700 underline">
               {t('openKb')}
             </Link>
           </p>
