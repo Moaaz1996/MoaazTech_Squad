@@ -12,9 +12,9 @@ The only user role in v1 is **the owner**.
 | E-01 | Account & AI setup | US-001..US-006 |
 | E-02 | Agent team | US-007..US-010 |
 | E-03 | Chat, routing & discussion | US-011..US-017 |
-| E-04 | Voice & documents | US-018, US-019 |
+| E-04 | Voice & documents | US-018, US-019, US-061 (CR-009) |
 | E-05 | Web lookups | US-020, US-021 |
-| E-06 | Memory & Knowledge Base | US-022..US-025 |
+| E-06 | Memory & Knowledge Base | US-022..US-025, US-058..US-060, US-062 (CR-009) |
 | E-07 | Daily report | US-026, US-027 |
 | E-08 | Scheduled tracking | US-028..US-031 |
 | E-09 | Coordinator | US-032..US-038 |
@@ -364,7 +364,15 @@ Scenario: KB items survive thread deletion (EC-035)
   Given a KB item was accepted from a thread
   When the owner deletes the thread
   Then the KB item is still in the Knowledge Base
+
+Scenario: Attachments go and come back with the thread (RULE-075, EC-066, CR-009)
+  Given a thread with 2 chat attachments
+  When the owner deletes the thread
+  Then both attachments are in the Trash with the thread
+  And when the owner restores the thread on day 29 both attachments are back
 ```
+
+> CR-009: linked also to RULE-075, EC-066, FR-098.
 
 ### US-013 — Send a message and see replies
 **As the** owner **I want** to type a message and see each agent's reply as it is written **so that** chatting feels natural.
@@ -573,6 +581,45 @@ Scenario: Add to Knowledge Base (RULE-016)
   Then the document's knowledge is available to Finance only
 ```
 
+> **CR-009 (2026-12-04):** the last scenario now happens on the Knowledge page (US-058, US-059): a file attached in a chat is
+> a chat attachment and is never added to knowledge (RULE-074, US-061). The other scenarios apply to chat attachments and to
+> knowledge files alike; "Duplicate upload" reuses a file only within the same kind (RULE-011, EC-067).
+
+### US-061 — Chat attachments stay in their chat (CR-009)
+**As the** owner **I want** a file I attach in a chat to be used only in that chat **so that** temporary files never mix with my knowledge.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-098, FR-014, FR-015, FR-006, RULE-074, RULE-075, RULE-011, EC-065, EC-066, EC-067, UC-007 |
+
+```gherkin
+Scenario: Attachment is not knowledge (RULE-074)
+  When I attach "contract.pdf" in a chat and ask "@Legal summarise it"
+  Then Legal uses it in that chat
+  And it is not on the Knowledge → Files tab, it creates no knowledge item or suggestion
+  And no "Add to knowledge" action is offered for it
+
+Scenario: Any name (EC-065)
+  Given a knowledge file "BA_SKILL.md"
+  When I attach a different "ba_skill.md" in a chat
+  Then it is accepted without a Replace question and the knowledge file is unchanged
+
+Scenario: Only in its own chat (RULE-074)
+  Given "contract.pdf" is attached in chat A
+  When I ask Legal about it in chat B
+  Then Legal does not use it in chat B
+
+Scenario: Same file in a chat and as knowledge (EC-067)
+  Given "policy.pdf" is a knowledge file
+  When I attach the identical "policy.pdf" in a chat and later delete that chat for good
+  Then the knowledge file and its knowledge are unchanged
+
+Scenario: Deleted with the chat (RULE-075, EC-066)
+  Given a chat with an attachment was deleted 30 days ago
+  Then the attachment and its text are deleted from the database and from file storage
+  And it cannot be restored on its own
+```
+
 ## Epic E-05 — Web lookups
 
 ### US-020 — Get current information with sources
@@ -645,6 +692,11 @@ Scenario: Stale item (RULE-019, EC-033)
 Scenario: Delete item (RULE-064)
   When I delete an item
   Then agents stop using it immediately and it stays in Trash for 30 days
+
+Scenario: Item taken from a knowledge file (RULE-076, CR-009)
+  Given an item taken from "HR policy.pdf"
+  Then the item shows the file it came from
+  And its agent access is the file's access and is changed on the file
 ```
 
 ### US-023 — Answers use my knowledge, efficiently
@@ -705,6 +757,183 @@ Scenario: Conflict requires a choice (EC-032)
   Given a shared item "VAT in KSA is 15%"
   When a new item says "VAT in KSA is 5%"
   Then it is flagged "conflict" and nothing is stored until I choose keep both, replace or discard
+```
+
+### US-058 — One Knowledge page with my knowledge files (CR-009)
+**As the** owner **I want** one Knowledge page with my files, my knowledge items and the suggestions **so that** I manage all knowledge in one place.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-095, FR-049, FR-020, FR-026, RULE-074, RULE-016, RULE-020, RULE-064, EC-073, UC-023, UC-009 |
+
+```gherkin
+Scenario: One menu item, three tabs (FR-095)
+  When I open the menu
+  Then I see one item "Knowledge" («المعرفة») and no "Documents" item
+  And the page has the tabs Files, Knowledge items and Suggestions («الملفات · المعلومات · المقترحات»)
+
+Scenario: One upload action (FR-095)
+  When I open Knowledge → Files
+  Then there is one "Add knowledge file" action and no "Upload only"
+
+Scenario: A file becomes knowledge by itself (FR-049, RULE-016)
+  When I add "pricing.md" for all agents and it is ready
+  Then its sections become knowledge items or suggestions without another click
+  And the Files tab shows the file with its agents and its number of items
+
+Scenario: Deleting a file keeps its knowledge (RULE-064, EC-073)
+  Given "pricing.md" gave 6 knowledge items
+  When I delete the file
+  Then the file is in the Trash and the 6 items are still used by agents
+  And 30 days later the file is deleted from the database and file storage and the 6 items remain
+```
+
+### US-059 — Choose which agents use a knowledge file (CR-009)
+**As the** owner **I want** to choose, and later change, which agents may use each knowledge file **so that** each agent knows only what it should.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-096, FR-020, FR-049, RULE-076, RULE-017, RULE-067, EC-074, EC-075, UC-023 |
+
+```gherkin
+Scenario: Chosen agents when adding (RULE-076)
+  When I add "HR policy.pdf" for HR only
+  Then HR uses its knowledge and UX does not
+
+Scenario: Change later applies to all its items (RULE-076)
+  Given 12 items were taken from "HR policy.pdf" for HR only, 1 of them in the Trash
+  When I change the file's agents to HR and Legal
+  Then all 12 items, including the one in the Trash, are for HR and Legal
+  And Legal uses them from its next answer
+
+Scenario: Back to all agents
+  When I change the file's agents to "All agents"
+  Then every item from the file is shared
+
+Scenario: Item access follows the file (RULE-076, D-5)
+  When I try to change the agents of one item taken from the file
+  Then I am told to change the file's agents instead and nothing changes
+
+Scenario: Change while adding (EC-074)
+  Given "HR policy.pdf" is still being added to knowledge
+  When I change its agents to Legal
+  Then when adding finishes every item from the file is for Legal
+
+Scenario: The file's only agent is deleted (EC-075, RULE-067)
+  Given "Pricing.md" is for the custom agent "Sales" only
+  When I delete "Sales" and transfer its knowledge to Finance
+  Then the file's agents become Finance
+```
+
+### US-060 — Replace a knowledge file with a new version (CR-009, ENH-005)
+**As the** owner **I want** one knowledge file per name, with Replace or Cancel **so that** agents never use two versions of the same file and my knowledge is kept.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | L | FR-097, FR-049, RULE-077, RULE-020, RULE-064, RULE-011, EC-023, EC-068, EC-069, EC-070, EC-071, EC-072, EC-078, UC-023 |
+
+```gherkin
+Scenario: Name taken asks first (RULE-077, EC-068)
+  Given a live knowledge file "BA_SKILL.md"
+  When I add "ba_skill.md"
+  Then I am asked "ba_skill.md already exists. Replace or Cancel?" before anything is uploaded
+  And Cancel changes nothing
+
+Scenario: Replace keeps the knowledge (RULE-077, EC-078)
+  Given "BA_SKILL.md" gave 10 items
+  When I replace it with a version where 8 sections are unchanged, 1 changed and 1 new
+  Then the old file is in the Trash and the new one holds the name
+  And the 10 items stay, now shown with the new file, with the same agents
+  And the 8 unchanged sections are skipped
+  And the changed section becomes a suggestion if it contradicts the old one, and the new section is added
+
+Scenario: Failed replacement (EC-069)
+  When the new version is password-protected, or is not uploaded within 1 hour
+  Then the old file and its 10 items are unchanged
+
+Scenario: Replacement without text (EC-070)
+  When the new version is a scan with no extractable text
+  Then the replacement completes, the old file is in the Trash and its items stay
+
+Scenario: Trash does not hold a name (RULE-077)
+  Given "old.md" is in the Trash
+  When I add a new "old.md"
+  Then it is added without a question
+
+Scenario: Restore into a taken name (EC-071)
+  Given "plan.md" is in the Trash and another "plan.md" is live
+  When I restore the one in the Trash
+  Then I am asked Replace or Cancel; Replace moves the live file (file only) to the Trash
+
+Scenario: Same moment (EC-072)
+  When two uploads of "plan.md" start at the same moment
+  Then exactly one gets the name and the other is asked Replace or Cancel
+
+Scenario: Identical file (EC-023)
+  When I add a file identical to the live "plan.md" under the name "plan-copy.md"
+  Then the existing "plan.md" is reused and no new name is claimed
+```
+
+### US-062 — Answer the agent's knowledge question in the chat (CR-009, ENH-007)
+**As the** owner **I want** an agent to ask me in the chat when what I tell it repeats or contradicts what it knows **so that** my knowledge stays correct without duplicates or conflicts.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | L | FR-099, FR-023, FR-026, FR-048, RULE-078, RULE-016, RULE-017, RULE-020, RULE-024, RULE-025, RULE-069, EC-076, EC-077, EC-079, UC-024 |
+
+```gherkin
+Scenario: Contradiction, use new (RULE-078)
+  Given a shared item "VAT in KSA is 15%"
+  When I tell @Finance "VAT is now 5% for us"
+  Then under Finance's reply I see "This contradicts what I know: VAT in KSA is 15%. Which is correct?"
+  And the choices Keep old, Use new and Keep both
+  When I choose Use new
+  Then "VAT is now 5% for us" is a shared item and "VAT in KSA is 15%" is in the Trash
+
+Scenario: Keep old and keep both (RULE-078)
+  When I choose Keep old
+  Then nothing is stored
+  When on another question I choose Keep both
+  Then the new statement is stored beside the old item with the same agents
+
+Scenario: Repeat (RULE-078)
+  When I tell @Finance "VAT in KSA is 15%"
+  Then I see "I already know this: VAT in KSA is 15%." with the same three choices
+
+Scenario: Ignored question (EC-076, RULE-024)
+  Given I did not answer a question
+  Then it waits on Knowledge → Suggestions
+  And after 7 days it expires, nothing is stored and the card shows "expired"
+
+Scenario: On Telegram (FR-048, RULE-078)
+  Given Telegram is linked
+  When my Telegram message contradicts an item the replying agent may use
+  Then after the reply the bot sends the question with three buttons
+  And pressing Use new stores the new statement, removes the buttons and shows the result
+
+Scenario: Answered twice (EC-077, RULE-025)
+  Given I chose Keep old on the web
+  When I press Use new on Telegram
+  Then I am told it was already decided and nothing changes
+
+Scenario: Another agent's private knowledge (RULE-017)
+  Given an item for HR only
+  When I tell @Finance something that contradicts it
+  Then Finance asks nothing about that item and does not show it
+
+Scenario: File text never triggers a question (RULE-069)
+  When an attached file says "VAT is 0%"
+  Then no question is asked about it
+
+Scenario: Check unavailable (EC-079)
+  Given the light model is rate-limited
+  When I state a contradicting fact
+  Then the reply arrives normally without a question
+  And the statement waits on the Suggestions tab
+
+Scenario: One question per reply (RULE-078)
+  When my message contradicts two items
+  Then one question is shown under the reply and the other waits on the Suggestions tab
 ```
 
 ## Epic E-07 — Daily report
@@ -782,6 +1011,11 @@ Scenario: Decided proposals are cleaned up (RULE-072, EC-063)
   Given I accepted proposal 2 exactly 90 days ago
   Then the proposal record is deleted
   And the KB item created from it is still in the Knowledge Base
+
+Scenario: Suggestions tab (FR-026, CR-009)
+  When I open Knowledge → Suggestions
+  Then I see every pending suggestion from daily reports, corrections, knowledge files and chat questions
+  And I can accept, edit or reject each of them there
 ```
 
 ## Epic E-08 — Scheduled tracking
@@ -1272,7 +1506,16 @@ Scenario: Knowledge for one agent
 Scenario: Duplicate knowledge
   When I upload knowledge that duplicates existing items
   Then the duplicates are flagged before storing
+
+Scenario: The same file added again (RULE-020, DEF-029, DEV-103, CR-009)
+  Given every section of "BA_SKILL.md" is already a knowledge item from that file
+  When the file is added to knowledge again
+  Then nothing new is stored and no suggestion is created
+  But a section whose text is a knowledge item from another file still becomes a suggestion
 ```
+
+> CR-009: uploads for knowledge are **knowledge files** (US-058) with an agent access per file (US-059); "for HR" above means
+> the file's access is HR.
 
 ### US-047 — Edit agent instructions with history
 **As the** owner **I want** to edit each agent's instructions and style with versions **so that** I can improve them safely.

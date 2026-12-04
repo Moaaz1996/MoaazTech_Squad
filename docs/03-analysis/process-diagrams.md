@@ -15,6 +15,9 @@ Mermaid flowcharts. Each `subgraph` is a swimlane (actor or system). Decision ed
 | P-07 | AI call with provider error handling | — (new capability) | ✅ |
 | P-08 | Training by rating and correction | — (new capability) | ✅ |
 | P-09 | Delete everything | — (new capability) | ✅ |
+| P-10 | Add or replace a knowledge file (CR-009) | — (changed capability) | ✅ |
+| P-11 | Chat attachment lifecycle (CR-009) | — (changed capability) | ✅ |
+| P-12 | Knowledge question in chat, web and Telegram (CR-009) | — (new capability) | ✅ |
 
 ---
 
@@ -398,3 +401,107 @@ flowchart TD
     BKP --> DONE([Confirmation shown; nothing is sent afterwards])
   end
 ```
+
+---
+
+## P-10 Add or replace a knowledge file — To-be (CR-009)
+Owner decisions of 2026-12-04 (RULE-074, RULE-076, RULE-077, RULE-020, RULE-064; ENH-005, DEV-103, DEV-104).
+
+```mermaid
+flowchart TD
+  subgraph Owner
+    S(["Knowledge → Files: Add knowledge file"]) --> PICK["Pick files and agent access: all agents or chosen agents (RULE-076)"]
+    ASK{"Replace or Cancel?"}
+  end
+  subgraph Platform
+    PICK --> CHK{"Type, size and count OK? RULE-011"}
+    CHK -- No --> REJ(["Refused with the reason"])
+    CHK -- Yes --> SAME{"Identical to a live knowledge file? EC-023"}
+    SAME -- Yes --> REUSE(["Existing file reused under its name"])
+    SAME -- No --> NAME{"Name held by a live knowledge file? NFC, ignore case, RULE-077"}
+    NAME -- No --> UP["Upload and extract text"]
+    NAME -- Yes --> ASK
+    ASK -- Cancel --> NOCH(["Nothing changes"])
+    ASK -- Replace --> UPR["Upload and extract the new version; old file keeps the name meanwhile"]
+    UPR --> OKR{"New version ready or no text within 1 hour?"}
+    OKR -- "No: rejected, failed or expired (EC-069)" --> KEEP(["Old file and its knowledge unchanged"])
+    OKR -- "Yes (also no text, EC-070)" --> SWAP["In one step: old FILE to Trash; its items stay, linked to the new version, same access (D-4)"]
+    SWAP --> SEC
+    UP --> TXT{"Text found?"}
+    TXT -- No --> NT(["Stored as no text; owner told; no items"])
+    TXT -- Yes --> SEC["For each section, one job per file, handing over between sections"]
+    SEC --> SKIP{"Same text already an item from this file? DEV-103"}
+    SKIP -- Yes --> SK(["Skipped silently"])
+    SKIP -- No --> DUP{"Repeat or contradiction? RULE-020"}
+    DUP -- Yes --> SUG(["Suggestion waits on the Suggestions tab"])
+    DUP -- No --> ITEM(["Knowledge item with the file's agent access"])
+  end
+```
+
+Changing a file's agents later applies to every item from the file, live or in the Trash, and to its pending suggestions
+(RULE-076). Deleting the file moves only the file to the Trash; its items stay (RULE-064).
+
+---
+
+## P-11 Chat attachment lifecycle — To-be (CR-009)
+RULE-074, RULE-075, RULE-008, RULE-018.
+
+```mermaid
+flowchart TD
+  subgraph Owner
+    A(["Attach a file in a chat"]) --> SEND["Send the message"]
+    DEL{"Delete the conversation?"}
+    RES{"Restore it within 30 days?"}
+  end
+  subgraph Platform
+    A --> CH{"Checks RULE-011; identical file already in THIS conversation?"}
+    CH -- "Identical here" --> RU["Reuse that attachment"]
+    CH -- "New here (any name, EC-065)" --> ST["Store as an attachment of this conversation; never knowledge, not on the Files tab"]
+    SEND --> CTX["Addressed agents use it as context in this conversation only"]
+    CTX --> DEL
+    DEL -- No --> RET{"Retention period over? RULE-018"}
+    RET -- Yes --> GONE
+    RET -- No --> CTX
+    DEL -- Yes --> TR["Conversation and its attachments to the Trash together"]
+    TR --> RES
+    RES -- Yes --> BACK["Conversation and attachments restored together"]
+    BACK --> CTX
+    RES -- "No: 30 days passed" --> GONE(["Conversation, attachments and their text deleted from the database and file storage"])
+  end
+```
+
+---
+
+## P-12 Knowledge question in chat (web and Telegram) — To-be (CR-009)
+RULE-078, RULE-016, RULE-020, RULE-024, RULE-025, RULE-043; ENH-007.
+
+```mermaid
+flowchart TD
+  subgraph Owner
+    M(["Writes in a chat, e.g. VAT is now 5% for us"])
+    CHOOSE{"Keep old, Use new or Keep both?"}
+  end
+  subgraph Agent
+    M --> REP["Replies as usual; marks the owner's statement as knowledge"]
+  end
+  subgraph Platform
+    REP --> CHK{"Check possible? light model RULE-053"}
+    CHK -- "No (EC-079)" --> PEND
+    CHK -- Yes --> FOUND{"Repeats or contradicts an item this agent may use? RULE-020"}
+    FOUND -- No --> DR(["No question; daily-report candidate as today, D-6"])
+    FOUND -- Yes --> FIRST{"First question in this reply?"}
+    FIRST -- No --> PEND
+    FIRST -- Yes --> Q["Question card under the reply; on Telegram a message with 3 buttons"]
+    Q --> CHOOSE
+    Q -- "Not answered" --> PEND["Pending on the Suggestions tab"]
+    PEND --> EXP{"Decided within 7 days? RULE-024"}
+    EXP -- No --> EXPD(["Expired; nothing stored; old item unchanged"])
+    EXP -- Yes --> CHOOSE
+    CHOOSE --> WIN{"First decision? RULE-025"}
+    WIN -- No --> AD(["Already decided"])
+    WIN -- "Keep old" --> KO(["Nothing stored"])
+    WIN -- "Use new" --> UN(["New statement stored with the old item's access; old item to Trash"])
+    WIN -- "Keep both" --> KB(["New statement stored beside the old item"])
+  end
+```
+

@@ -2,6 +2,8 @@
 
 > Each use case lists the business rules it applies, with a one-line summary of the rule. The full rule text is in
 > [BRD §6](BRD.md#6-business-rules); edge cases are in [BRD §7](BRD.md#7-edge-cases). **(P)** = proposed default, **confirmed by the owner on 2026-11-21**.
+> **CR-009 (2026-12-04):** UC-007 now covers chat attachments only; knowledge files are managed in the new UC-023; the new
+> UC-024 is the in-chat knowledge question; UC-009 and UC-018 updated.
 
 ## 1. Actors
 | Actor | Type (primary/secondary/system) | Description |
@@ -49,10 +51,15 @@ flowchart LR
     UC020((UC-020 Set preferences))
     UC021((UC-021 Export or delete everything))
     UC022((UC-022 Review usage and quality))
+    UC023((UC-023 Manage knowledge files))
+    UC024((UC-024 Answer a knowledge question in chat))
   end
   owner --- UC001 & UC002 & UC003 & UC004 & UC005 & UC006 & UC007
   owner --- UC009 & UC010 & UC011 & UC013 & UC014 & UC015 & UC016
   owner --- UC017 & UC018 & UC019 & UC020 & UC021 & UC022
+  owner --- UC023 & UC024
+  UC024 -. extends .-> UC004
+  UC023 -. includes .-> UC009
   UC004 -. includes .-> UC008
   UC005 -. extends .-> UC004
   sched --- UC010 & UC012 & UC013
@@ -280,6 +287,9 @@ flowchart LR
 - RULE-010: ≤ 5 min (P); transcript editable; nothing sent without confirmation.
 
 ### UC-007 — Upload a document as context
+> CR-009: a file attached in a chat is a **chat attachment** of that conversation only (RULE-074, RULE-075). Knowledge files
+> are added on the Knowledge page (UC-023).
+
 | Field | Value |
 |---|---|
 | Primary actor | Owner |
@@ -287,18 +297,23 @@ flowchart LR
 | Trigger | Owner attaches files to a message |
 | Postconditions (success) | Documents stored, text extracted, available to the thread's agents |
 | Postconditions (failure) | Rejected files not stored; reason shown |
-| Related | FR-014, FR-015, FR-016, RULE-011, RULE-012, RULE-016, RULE-017, RULE-069, EC-019..EC-023, US-019, US-005 |
+| Related | FR-014, FR-015, FR-016, FR-098, RULE-011, RULE-012, RULE-016, RULE-017, RULE-069, RULE-074, RULE-075, EC-019..EC-023, EC-065..EC-067, US-019, US-005, US-061 |
 | Priority / frequency | Must / several times a week |
 
 **Main success flow**
 1. Owner attaches up to 10 files (P) of allowed types, each ≤ 25 MB (P).
 2. If this is the first upload, the system shows the data-transfer notice and the owner acknowledges it.
 3. System extracts text and shows each file as ready.
-4. Owner sends the message; addressed agents use the documents as context.
-5. Optionally the owner chooses "Add to Knowledge Base" (shared or specific agents).
+4. Owner sends the message; addressed agents use the documents as context, in this conversation only.
+5. ~~Optionally the owner chooses "Add to Knowledge Base" (shared or specific agents).~~ Removed by CR-009: an attachment never
+   becomes knowledge; to make a file knowledge the owner adds it on the Knowledge page (UC-023).
 
 **Alternative flows**
-- 3a. File identical to an earlier upload → existing copy reused (EC-023).
+- 3a. File identical to an earlier attachment **of this conversation** → existing copy reused (EC-023). An identical file in
+  another conversation or among the knowledge files is stored separately (EC-067, CR-009).
+- 3d. File has the same name as a knowledge file → accepted, no question (EC-065, CR-009).
+- 6a. The owner deletes the conversation → its attachments go to the Trash with it, come back if it is restored, and are deleted
+  for good with it after 30 days (EC-066, RULE-075, CR-009).
 - 3b. No text could be extracted → owner told before use (EC-022).
 - 3c. PNG/JPG image while the connected model cannot read images → stored as "no text extracted", reason shown (EC-062).
 
@@ -313,6 +328,7 @@ flowchart LR
 - RULE-012: data-transfer notice before first upload.
 - RULE-016 / RULE-017: KB only by owner action; scope shared or per agent.
 - RULE-069: file content is information, not instructions.
+- RULE-074 / RULE-075: chat attachments are for this conversation only and share its lifecycle (CR-009).
 
 ### UC-008 — Web lookup with cited sources
 | Field | Value |
@@ -350,11 +366,15 @@ flowchart LR
 | Trigger | Owner opens Knowledge Base, uploads knowledge or adds an item |
 | Postconditions (success) | KB contains the owner-approved items with scope, source, dates |
 | Postconditions (failure) | Item not stored; reason shown |
-| Related | FR-020..FR-024, FR-049, RULE-016..RULE-020, RULE-064, EC-031..EC-033, EC-035, EC-056, US-022..US-025, US-046 |
+| Related | FR-020..FR-024, FR-049, FR-095, RULE-016..RULE-020, RULE-064, RULE-076, EC-031..EC-033, EC-035, EC-056, US-022..US-025, US-046, US-058 |
 | Priority / frequency | Must / weekly |
+
+> CR-009: the owner works on one **Knowledge** page with the tabs **Files** (UC-023), **Knowledge items** (this use case) and
+> **Suggestions** (UC-010, UC-019, UC-024).
 
 **Main success flow**
 1. Owner adds an item (text or uploaded document) and chooses scope (shared or agents), source and optional "valid until".
+   (CR-009: a document is added as a knowledge file in UC-023; its items take the file's agent access.)
 2. System checks for duplicates and conflicts in the same scope.
 3. No issues → item stored and available to agents in scope immediately.
 
@@ -363,6 +383,7 @@ flowchart LR
 - 2b. Conflict → owner chooses keep both / replace / discard (EC-032).
 - 3a. Owner edits or deletes an item → deleted items leave agent use at once, Trash 30 days (P).
 - 3b. Item passes "valid until" → marked stale; agents tell the owner when they use it (EC-033).
+- 3c. Item taken from a knowledge file → it shows the file; its agent access is changed on the file, not on the item (RULE-076, CR-009).
 
 **Business rules applied**
 - RULE-016: only owner actions add KB items.
@@ -638,6 +659,8 @@ flowchart LR
   Coordinator performs it, confirming ambiguous times (FR-048).
 - 1b. Message from an unlinked Telegram account → one generic reply per 24 h; no processing (EC-009).
 - 3a. Reply longer than the channel limit → summary ≤ 1,000 chars (P) + link (EC-044).
+- 3b. The owner's message repeats or contradicts a KB item the replying agent may use → after the reply the bot sends the
+  knowledge question with the buttons Keep old / Use new / Keep both (UC-024, RULE-078, CR-009).
 
 **Exception flows**
 - E1. Expert access off → expert question or mention redirected to the web app; no expert call (EC-054).
@@ -741,3 +764,87 @@ flowchart LR
 
 **Business rules applied**
 - RULE-054: budget alerts (P).
+
+### UC-023 — Manage knowledge files
+> CR-009 (owner decisions 2026-12-04; unique names: ENH-005, DEV-104).
+
+| Field | Value |
+|---|---|
+| Primary actor | Owner |
+| Preconditions | Signed in; data-transfer notice acknowledged (or shown now) |
+| Trigger | Owner opens Knowledge → Files and chooses "Add knowledge file", changes a file's agents, deletes or restores a file |
+| Postconditions (success) | The file is stored; its sections are knowledge items (or suggestions) for the agents the file allows; names stay unique among live knowledge files |
+| Postconditions (failure) | Nothing changes for existing files and their knowledge; reason shown |
+| Related | FR-049, FR-095, FR-096, FR-097, FR-014, RULE-011, RULE-016, RULE-017, RULE-020, RULE-064, RULE-074, RULE-076, RULE-077, EC-020..EC-023, EC-068..EC-075, EC-078, US-058, US-059, US-060, US-046 |
+| Priority / frequency | Must / weekly |
+
+**Main success flow (add)**
+1. Owner chooses "Add knowledge file", picks up to 10 files and the agent access (all agents, or chosen agents).
+2. System checks type, size and name. No live knowledge file has the name.
+3. System uploads and extracts the text, then adds the sections to knowledge with the file's access: new sections become items;
+   repeats and contradictions become suggestions (RULE-020).
+4. The file is listed on the Files tab with its status, access and number of items.
+
+**Alternative flows**
+- 2a. The name is taken by a live knowledge file (any letter case, Unicode form) → "‹name› already exists. Replace or Cancel?"
+  (EC-068). Cancel → nothing changes.
+- 2b. Replace → the new version is uploaded and checked; when it is ready, the old file only moves to the Trash, its items stay,
+  linked to the new version, with the same access (RULE-077). Unchanged sections are skipped; changed and new sections are
+  checked (EC-078). No text in the new version → the replacement still completes (EC-070).
+- 2c. The replacement is rejected, fails or is not uploaded within 1 hour → the old file and its knowledge stay (EC-069).
+- 2d. Identical file (same content) as a live knowledge file → reused under its existing name (EC-023).
+- 2e. Two requests claim one name at the same moment → one succeeds; the other gets the Replace or Cancel question (EC-072).
+- 5a. Owner changes the file's agents → every item from the file, live or in the Trash, and its pending suggestions get the
+  new access; agents see it from their next answer (RULE-076). During adding, the final access wins (EC-074).
+- 5b. Owner deletes the file → only the file moves to the Trash; its items stay in use (RULE-064). After 30 days the file is
+  deleted from the database and storage; the items stay without a file (EC-073).
+- 5c. Owner restores a file whose name is now taken → Replace or Cancel (EC-071).
+- 5d. The only agent of a file is deleted → items per RULE-067; the file follows the transfer or asks to choose agents (EC-075).
+
+**Exception flows**
+- E1. Too large, unsupported, corrupt or password-protected → rejected with reason (EC-020, EC-021).
+- E2. No text extracted (scan, image without an image-capable model) → stored, owner told, no items (EC-022, EC-062).
+
+**Business rules applied**
+- RULE-074: knowledge files vs chat attachments. RULE-076: agent access per file. RULE-077: unique names, Replace or Cancel.
+- RULE-020: repeats and contradictions decided by the owner; same-file sections skipped. RULE-064: deleting a file keeps its knowledge.
+- RULE-011: limits and identical-file reuse. RULE-016: knowledge only by owner action.
+
+### UC-024 — Answer a knowledge question in chat
+> CR-009 (owner decision 2026-12-04; ENH-007).
+
+| Field | Value |
+|---|---|
+| Primary actor | Owner |
+| Secondary actors | Agent; Telegram |
+| Preconditions | Signed in (web) or Telegram linked; the replying agent may use at least one KB item |
+| Trigger | The owner's message states something that repeats or contradicts a KB item the replying agent may use |
+| Postconditions (success) | The owner's choice is applied: old kept, new stored and old in the Trash, or both stored |
+| Postconditions (failure) | Nothing stored; the KB is unchanged |
+| Related | FR-099, FR-023, FR-026, FR-048, RULE-078, RULE-016, RULE-020, RULE-024, RULE-025, RULE-043, RULE-069, EC-076, EC-077, EC-079, US-062 |
+| Priority / frequency | Must / weekly |
+
+**Main success flow**
+1. Owner writes in a chat, e.g. "VAT is now 5% for us".
+2. The agent replies as usual and marks the statement as knowledge.
+3. System checks it against the KB items this agent may use (RULE-020). It contradicts "VAT is 15%".
+4. Under the reply the owner sees: "This contradicts what I know: VAT is 15%. Which is correct?" with **Keep old**, **Use new**,
+   **Keep both**.
+5. Owner chooses **Use new** → "VAT is 5%" is stored with the old item's agent access; "VAT is 15%" moves to the Trash.
+
+**Alternative flows**
+- 3a. The statement repeats an item → "I already know this: X." with the same three choices.
+- 3b. The statement repeats and contradicts nothing → no question; it stays a daily-report candidate (CR-009 D-6).
+- 3c. The check cannot run → no question; the statement waits on the Suggestions tab (EC-079).
+- 4a. On Telegram → the question is sent after the reply with three inline buttons; a press decides it and the buttons are removed.
+- 4b. A second repeat or contradiction in the same reply → waits on the Suggestions tab without a card (one question per reply).
+- 5a. **Keep old** → nothing stored. **Keep both** → the new statement is stored beside the old item.
+- 5b. The owner does not answer → the question waits on the Suggestions tab; after 7 days it expires and nothing is stored (EC-076).
+
+**Exception flows**
+- E1. Already decided elsewhere (web, Suggestions tab or Telegram) → "already decided" (EC-077).
+- E2. The repeat or contradiction comes from a file or web page text, not the owner's message → no question (RULE-069).
+
+**Business rules applied**
+- RULE-078: the in-chat question, choices and fallback. RULE-016: nothing stored without the owner's choice.
+- RULE-020: duplicate and conflict check. RULE-024: 7-day expiry. RULE-025: first decision wins. RULE-043: Telegram expert access.
