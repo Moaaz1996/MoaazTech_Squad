@@ -170,6 +170,31 @@ test('US-046 TC-147 upload knowledge for HR only; documents go to the Trash and 
   await expect(page.getByTestId('documents')).toContainText('HR policy.txt');
 });
 
+test('DEF-029 US-046 "Add to knowledge" is disabled while its request is in flight: a double click sends one request', async () => {
+  await page.goto('/en/documents');
+  await page.getByLabel(en.documents.scopeLabel).selectOption('agents');
+  await page.getByRole('checkbox', { name: 'HR' }).check();
+  let requests = 0;
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/v1/kb/items/from-document', async (route) => {
+    requests += 1;
+    await gate;
+    await route.continue();
+  });
+  const button = page
+    .getByTestId('documents')
+    .locator('li', { hasText: 'HR policy.txt' })
+    .getByRole('button', { name: en.documents.addToKb });
+  await button.dblclick();
+  await expect(button).toBeDisabled();
+  release();
+  await expect(page.getByText(en.documents.addToKbStarted)).toBeVisible();
+  await expect(button).toBeEnabled();
+  expect(requests).toBe(1);
+  await page.unroute('**/api/v1/kb/items/from-document');
+});
+
 test('US-022 TC-073 a deleted KB item goes to the Trash and can be restored', async () => {
   await page.goto('/en/kb');
   const item = page.getByTestId('kb-items').locator('li', { hasText: 'VAT in KSA is 15%' });
