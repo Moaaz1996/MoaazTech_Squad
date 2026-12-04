@@ -33,7 +33,8 @@ describe('ADR-006 R2 object storage', () => {
   it('gets, puts and deletes with signed requests; a missing object is null', async () => {
     const calls: { method: string; url: string; auth: string | null }[] = [];
     const objects = new Map<string, Uint8Array>();
-    const fakeFetch = (async (input: Request) => {
+    const fakeFetch = (async (url: string, init: RequestInit) => {
+      const input = new Request(url, init);
       calls.push({ method: input.method, url: input.url, auth: input.headers.get('authorization') });
       const key = new URL(input.url).pathname;
       if (input.method === 'PUT') objects.set(key, new Uint8Array(await input.arrayBuffer()));
@@ -56,6 +57,24 @@ describe('ADR-006 R2 object storage', () => {
     expect(calls.every((c) => c.auth?.startsWith('AWS4-HMAC-SHA256'))).toBe(true);
   });
 
+  it('DEF-027 sends the body with its length as URL plus init, not as a Request object', async () => {
+    const seen: { input: unknown; init: RequestInit | undefined }[] = [];
+    const fakeFetch = (async (input: unknown, init?: RequestInit) => {
+      seen.push({ input, init });
+      return new Response('', { status: 200 });
+    }) as unknown as typeof fetch;
+    const store = new R2ObjectStore({ ...config, fetch: fakeFetch });
+    const zip = new Uint8Array(1000);
+    await store.put('exports/a/e.zip', zip, 'application/zip');
+    const [call] = seen;
+    expect(typeof call?.input).toBe('string');
+    expect(call?.init?.method).toBe('PUT');
+    expect(call?.init?.body).toBe(zip);
+    const headers = new Headers(call?.init?.headers);
+    expect(headers.get('authorization')).toMatch(/^AWS4-HMAC-SHA256 /);
+    expect(headers.get('content-type')).toBe('application/zip');
+  });
+
   it('reports storage failures', async () => {
     const failing = (async () => new Response('', { status: 500 })) as unknown as typeof fetch;
     const store = new R2ObjectStore({ ...config, fetch: failing });
@@ -72,8 +91,8 @@ describe('ADR-006 R2 object storage', () => {
       `<ListBucketResult><Contents><Key>documents/a/1</Key></Contents><Contents><Key>documents/a/R&amp;D.pdf</Key></Contents><IsTruncated>true</IsTruncated><NextContinuationToken>t-2</NextContinuationToken></ListBucketResult>`,
       `<ListBucketResult><Contents><Key>documents/a/3</Key></Contents><IsTruncated>false</IsTruncated></ListBucketResult>`,
     ];
-    const fakeFetch = (async (input: Request) => {
-      seen.push(new URL(input.url));
+    const fakeFetch = (async (url: string) => {
+      seen.push(new URL(url));
       return new Response(pages[seen.length - 1] ?? '');
     }) as unknown as typeof fetch;
     const store = new R2ObjectStore({ ...config, fetch: fakeFetch });

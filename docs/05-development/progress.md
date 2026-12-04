@@ -814,13 +814,15 @@ per-reminder choice on the card would be a small UI addition if the owner wants 
 | `npm run build` | Pass |
 | `npm run test:e2e` | **111 passed** (new: 4 in `17-one-time-code.spec.ts`; the re-authentication flows now verify by auto-submit) |
 
-## 3q. Phase 08 staging item DEF-026 (`fix/job-failure-reason`, 2026-12-04)
+## 3q. Phase 08 staging items DEF-026 (`fix/job-failure-reason`) and DEF-027 (`fix/storage-put-length`), 2026-12-04
 
 | ID | Problem on staging | Cause | Fix | Tests |
 |----|--------------------|-------|-----|-------|
 | DEF-026 | The first data export on staging with Cloudflare R2 (2026-12-04 04:59 UTC) failed three times; the log only said `jobs.failed`, `code: INTERNAL_ERROR`, `errorType: Error`, so the failing step could not be found | The runner logged the error class, never its message. Storage failures are plain errors whose message is a code with the HTTP status (`STORAGE_GET_FAILED_403`, `STORAGE_PUT_FAILED_…`) | `jobs.failed` now carries `reason` when the message is an internal code (`^[A-Z][A-Z0-9_]{2,63}$`); any other message is left out because it could hold file names, keys or content (`jobs/runner.ts` `failureReason`) | "DEF-026 …" in `src/jobs/runner.test.ts` |
 
-The export failure itself is diagnosed with this log on staging; its fix follows separately if it is in the code.
+| DEF-027 | With DEF-026 the staging log showed `reason: STORAGE_PUT_FAILED_411` for the export: Cloudflare R2 refused the server-side PUT of the ZIP (411 Length Required). Uploaded meeting files would fail the same way when `meeting.split` stores the pieces | The R2 client passed the signed `Request` object to `fetch`. Next.js's patched `fetch` rebuilds a `Request` input around its body **stream**, so the bytes went out chunked without `Content-Length`. Plain Node keeps the length, which is why the unit tests did not see it; browser uploads use presigned URLs and were not affected | The signed request is sent as URL plus init with the original bytes (`R2ObjectStore.signedFetch`, used by get, head, put, delete and list), so `fetch` knows the length. Reproduced locally: a rebuilt `Request` goes out `transfer-encoding: chunked`; URL plus init goes out `content-length: 1000` | "DEF-027 …" in `src/lib/storage/object-store.test.ts` |
+
+DEF-026 made the failing step visible on staging; DEF-027 is the export failure it revealed.
 
 ## 4. Deviations from design
 
