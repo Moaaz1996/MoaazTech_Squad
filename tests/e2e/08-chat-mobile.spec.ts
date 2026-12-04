@@ -27,10 +27,12 @@ test('US-019 US-048 TC-181 attach a file and rate the reply without horizontal s
   await page.goto('/en/chat');
   await page.getByRole('button', { name: en.chat.newThread }).click();
   await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
+  // This spec runs on desktop and on the phone layout; ENH-005 allows one live document per file name.
+  const stamp = Date.now();
   await page.getByTestId('attach-input').setInputFiles({
-    name: 'phone-notes-with-a-rather-long-file-name.txt',
+    name: `phone-notes-with-a-rather-long-file-name-${stamp}.txt`,
     mimeType: 'text/plain',
-    buffer: Buffer.from(`Phone notes ${Date.now()}: meeting moved to Thursday.`),
+    buffer: Buffer.from(`Phone notes ${stamp}: meeting moved to Thursday.`),
   });
   await expect(page.getByTestId('attachments').getByTestId('file-status')).toHaveAttribute(
     'data-status',

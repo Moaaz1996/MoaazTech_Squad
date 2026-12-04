@@ -126,7 +126,8 @@ async function documentUpload(bytes: Uint8Array, sent = bytes) {
   const res = await call(
     uploadUrl,
     req('POST', '/documents/upload-url', {
-      filename: 'notes.txt',
+      // ENH-005: one live document per file name, so each upload here has its own name.
+      filename: `notes-${randomUUID()}.txt`,
       mimeType: 'text/plain',
       sizeBytes: bytes.byteLength,
       sha256: files.sha256(bytes),

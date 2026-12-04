@@ -66,3 +66,21 @@ for (const [lang, m] of [
     await expect(page.getByTestId('documents-trash').locator('li', { hasText: name })).toHaveCount(1);
   });
 }
+
+test('ENH-005 the chat composer has no dialog: a taken file name is refused with a message', async () => {
+  const name = 'ENH-005 chat notes.md';
+  await page.goto('/en/documents');
+  await uploadOnly(name, 'Stored first.');
+  await expect(rows(name).getByTestId('file-status')).toHaveAttribute('data-status', 'ready');
+  await page.goto('/en/chat');
+  await page.getByRole('button', { name: en.chat.newThread }).click();
+  await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
+  await page.getByTestId('attach-input').setInputFiles({
+    name,
+    mimeType: 'text/markdown',
+    buffer: Buffer.from('Attached later, other content.'),
+  });
+  const status = page.getByTestId('attachments').getByTestId('file-status');
+  await expect(status).toHaveAttribute('data-status', 'rejected');
+  await expect(status).toContainText(en.files.reject_DOCUMENT_NAME_EXISTS);
+});
