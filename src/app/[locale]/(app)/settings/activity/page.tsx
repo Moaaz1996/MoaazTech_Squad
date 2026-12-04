@@ -78,7 +78,7 @@ export default async function ActivityPage({
               {page.items.map((entry) => (
                 <tr key={entry.id} className="border-b border-slate-100">
                   <td className="px-2 py-2">
-                    <bdi dir="ltr">{format.format(new Date(entry.createdAt))}</bdi>
+                    <bdi>{format.format(new Date(entry.createdAt))}</bdi>
                   </td>
                   <td className="px-2 py-2" data-event={entry.event}>
                     {KNOWN_EVENTS.has(entry.event) ? t(`event_${entry.event}`) : entry.event}

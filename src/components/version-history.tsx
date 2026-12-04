@@ -93,7 +93,7 @@ export function VersionHistory({
                 <span className="font-medium">{t('versionLabel', { version: v.versionNo })}</span>
                 {isCurrent(v) ? <span className="ms-2 text-xs text-green-900">({t('current')})</span> : null}
                 <span className="block text-xs text-slate-600">
-                  <bdi dir="ltr">{formatted[v.id] ?? v.createdAt}</bdi>
+                  <bdi>{formatted[v.id] ?? v.createdAt}</bdi>
                   {v.restoredFromVersion ? ` · ${t('restoredFrom', { version: v.restoredFromVersion })}` : ''}
                 </span>
               </button>

@@ -212,7 +212,7 @@ export function PrivacyCentre({
                 className="flex flex-wrap items-center gap-3 rounded-md border border-slate-200 p-3 text-sm"
               >
                 <span>
-                  {t('exportRequestedAt')} <bdi dir="ltr">{format.format(new Date(e.requestedAt))}</bdi>
+                  {t('exportRequestedAt')} <bdi>{format.format(new Date(e.requestedAt))}</bdi>
                 </span>
                 <span className="rounded bg-slate-100 px-2 py-0.5 text-xs" data-testid="export-status">
                   {t(`exportStatus_${e.status}`)}
@@ -220,7 +220,7 @@ export function PrivacyCentre({
                 {e.status === 'ready' && e.expiresAt ? (
                   <>
                     <span>
-                      {t('exportExpires')} <bdi dir="ltr">{format.format(new Date(e.expiresAt))}</bdi>
+                      {t('exportExpires')} <bdi>{format.format(new Date(e.expiresAt))}</bdi>
                     </span>
                     <button
                       type="button"
