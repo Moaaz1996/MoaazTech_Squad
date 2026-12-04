@@ -936,9 +936,18 @@ Scenario: Check unavailable (EC-079)
   Then the reply arrives normally without a question
   And the statement waits on the Suggestions tab
 
-Scenario: One question per reply (RULE-078)
-  When my message contradicts two items
-  Then one question is shown under the reply and the other waits on the Suggestions tab
+Scenario: All clashes in one card (RULE-078, D-8)
+  When my message contradicts three items
+  Then one card under the reply lists all three, each with its own Keep old, Use new and Keep both
+  And I can decide each line differently
+
+Scenario: More than 5 clashes (RULE-078, D-8)
+  When my message contradicts seven items
+  Then the card lists 5 and says 2 more wait on the Suggestions tab
+
+Scenario: Same card on Telegram (RULE-078)
+  When I send that message on Telegram
+  Then one message lists the clashes with one row of three buttons per line
 ```
 
 ## Epic E-07 — Daily report

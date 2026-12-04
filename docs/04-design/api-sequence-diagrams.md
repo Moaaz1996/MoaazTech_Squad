@@ -945,9 +945,9 @@ sequenceDiagram
   else repeat or contradiction found
     J->>GW: Light model confirms conflict
     J->>DB: Proposal origin chat, flag, related item, source and answer message, expires in 7 days
-    J->>W: Reply shows one question with Keep old, Use new, Keep both (others wait on Suggestions)
+    J->>W: Reply shows one card, one line per clash (up to 5), each with Keep old, Use new, Keep both (more wait on Suggestions)
     opt owner on Telegram
-      J->>TG: Question with three inline buttons (channel_action kind kb_question)
+      J->>TG: One message, one row of three inline buttons per line (channel_action kind kb_question)
     end
   end
   O->>W: Use new

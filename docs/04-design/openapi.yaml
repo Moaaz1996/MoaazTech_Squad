@@ -6736,9 +6736,13 @@ components:
           enum: [good, needs_correction, null]
         knowledgeQuestions:
           type: array
-          maxItems: 1
+          maxItems: 5
           items: {$ref: '#/components/schemas/KnowledgeQuestion'}
-          description: 'CR-009 (RULE-078): the knowledge question shown under this agent reply, if any'
+          description: 'CR-009 (RULE-078, D-8): the lines of the knowledge card shown under this agent reply, up to 5, each answered on its own'
+        moreKnowledgeQuestions:
+          type: integer
+          minimum: 0
+          description: 'CR-009 (RULE-078, D-8): further questions of this reply waiting on the Suggestions tab'
         createdAt: {type: string, format: date-time}
     SendMessageRequest:
       type: object

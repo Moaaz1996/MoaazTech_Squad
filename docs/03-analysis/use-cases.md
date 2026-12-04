@@ -836,8 +836,8 @@ flowchart LR
 - 3a. The statement repeats an item → "I already know this: X." with the same three choices.
 - 3b. The statement repeats and contradicts nothing → no question; it stays a daily-report candidate (CR-009 D-6).
 - 3c. The check cannot run → no question; the statement waits on the Suggestions tab (EC-079).
-- 4a. On Telegram → the question is sent after the reply with three inline buttons; a press decides it and the buttons are removed.
-- 4b. A second repeat or contradiction in the same reply → waits on the Suggestions tab without a card (one question per reply).
+- 4a. On Telegram → the card is sent after the reply as one message with one row of three inline buttons per line; a press decides that line and its buttons are removed.
+- 4b. Several repeats or contradictions in the same reply → all listed in the one card, one line each (D-8); more than 5 → the first 5 are listed and the card says how many wait on the Suggestions tab.
 - 5a. **Keep old** → nothing stored. **Keep both** → the new statement is stored beside the old item.
 - 5b. The owner does not answer → the question waits on the Suggestions tab; after 7 days it expires and nothing is stored (EC-076).
 

@@ -7,7 +7,7 @@
 | Date | 2026-12-04 |
 | Affects approved phase(s) | 03, 04 |
 | Priority | High (the knowledge model is used in every answer; PR #41 (ENH-005) and the next knowledge fixes need the approved documents to say what the owner decided before the QA agent tests against them) |
-| Status | Proposed (the owner's decisions are dated 2026-12-04; they take effect when this PR is merged. D-1..D-7, D-9 and D-10 answered 2026-12-04 (§8); OQ-16..OQ-20 accepted 2026-12-04; D-8 still needs the owner's answer) |
+| Status | Proposed (the owner's decisions are dated 2026-12-04; they take effect when this PR is merged. D-1..D-10 answered and OQ-16..OQ-20 accepted on 2026-12-04, §8) |
 
 > **Plain language summary for the owner**
 >
@@ -208,14 +208,16 @@ of 2026-12-04 kept all of that and changed three things. PR #41 was revised to t
    the file). Source `chat`, with the thread as source.
 5. **Ignored.** The proposal stays **pending on the Suggestions tab**; it expires after **7 days** (RULE-024) and nothing is
    stored. The card in the chat shows the current state (waiting, decided with the choice, expired).
-6. **Telegram.** The question is sent as its own message right after the agent's reply, with the three inline buttons. A press
-   decides it (first decision wins, RULE-025), the buttons are removed and the message is edited to show the result. A press
+6. **Telegram.** The card is sent as one message right after the agent's reply, with one row of three inline buttons per line. A
+   press decides that line (first decision wins, RULE-025), that line's buttons are removed and the message is edited to show the result. A press
    after a decision elsewhere answers "already decided". With Telegram expert access off only the Coordinator answers, so only
    the Coordinator can ask (RULE-043).
 7. **New information that repeats nothing** is **not** stored from chat by this CR: it stays a candidate for the daily report as
    today (RULE-016, RULE-022). Decision D-6.
-8. **Limits.** At most **one** question per agent reply (D-8); any further candidates of that reply become pending suggestions
-   without a card. If the check cannot run (light model unavailable or rate-limited), the reply is sent normally and the
+8. **Limits.** All repeats and contradictions of one agent reply go in **one card**, one line each with its own three choices,
+   **up to 5** (D-8, owner decision 2026-12-04); more than 5 → the rest become pending suggestions and the card says how many.
+   No "apply to all" choice: each change to knowledge is decided on its own line. On Telegram the card is one message with one
+   row of buttons per line. If the check cannot run (light model unavailable or rate-limited), the reply is sent normally and the
    statement becomes a pending suggestion that is checked when the owner decides (EC-079).
 
 ### 3.7 Data-model change (designed here, not applied)
@@ -243,7 +245,7 @@ The migration is written by the developer after this CR is merged and **applied 
 | Design / API / data model | New ADR-019; amendments to ADR-003, ADR-006, ADR-012; 3 new endpoints (API-110..API-112, total 112); additive schema members (all optional, so today's responses stay valid); one new error code `DOCUMENT_NAME_EXISTS`; `openapi.yaml` 0.2.0 → 0.3.0; one planned migration |
 | Code already written | **None changed in this PR.** DEV-103 is on `main` (PR #40). ENH-005 is on `main` as §3.5 says (PR #41, merged). Everything else in §3 is to build |
 | Code to write after merge | Knowledge page (tabs, one upload, access picker, Replace dialog, Suggestions tab), chat attachments with `threadId` and their lifecycle, the migration and its backfill, API-110..API-112, relinking on Replace, the knowledge-statement output and the question card, Telegram buttons; tests named with the new TC ids |
-| Schedule / cost | Medium build (about one phase 08 slice). Running cost: one light-model check per knowledge statement (at most one per reply), same order as today's duplicate check. Storage: an identical file used as both a chat attachment and a knowledge file is stored twice |
+| Schedule / cost | Medium build (about one phase 08 slice). Running cost: one light-model check per knowledge statement (at most 5 per reply), same order as today's duplicate check. Storage: an identical file used as both a chat attachment and a knowledge file is stored twice |
 
 ## 5. Affected IDs
 
@@ -287,7 +289,7 @@ changed schemas); every Mermaid diagram in the changed documents parsed with Mer
 | D-5 | **Access of one item taken from a file** | (a) Set only by the file (an item's own access cannot be changed, `409`); (b) editable per item, overwritten at the next file access change | (a): one place decides |
 | D-6 | **New information told in chat that repeats nothing** | (a) Stays a candidate for the daily report (today's behaviour); (b) the agent asks "Save this to knowledge?" with Save / Not now; (c) stored at once | (a) for now; (b) can follow in a later CR |
 | D-7 | **Button wording** | "Keep old · Use new · Keep both" / «أبقِ القديم · استخدم الجديد · احتفظ بالاثنين», or your wording | As proposed until you change it (texts are in the language files) |
-| D-8 | **Questions per answer** | 1, or up to 3 | 1; any further ones wait on the Suggestions tab |
+| D-8 | **Questions per answer** | 1, or up to 3, or all in one card | **Owner: all in one card, up to 5**; any further ones wait on the Suggestions tab |
 | D-9 | **When a custom agent that is the only agent of a knowledge file is deleted** | (a) Its items follow RULE-067 (Trash or transfer); on transfer the file's access becomes the receiving agent; on Trash the file shows "choose agents" and adds no new items until you choose; (b) the file becomes "All agents" | (a): a file never becomes shared by itself (RULE-067) |
 | D-10 | **Apply the database change to staging** | Approve the migration when the developer's PR is merged (applied by hand, as with earlier migrations) | Approve at that time |
 
@@ -308,7 +310,7 @@ Owner answers to §7 (2026-12-04):
 | D-5 | Accepted: (a) |
 | D-6 | Accepted: (a) |
 | D-7 | Accepted as proposed |
-| D-8 | **Open**: the owner asked for more explanation |
+| D-8 | **All clashes of a reply in one card, up to 5**, one line each with its own choices; the rest on the Suggestions tab; the same on Telegram (one message, one row of buttons per line) |
 | D-9 | Accepted: (a) |
 | D-10 | Accepted |
 
