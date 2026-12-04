@@ -868,6 +868,30 @@ be shortened and they do not sign the length.
   adapter (CI keeps the R2 default).
 - `README.md` "Supabase Storage" (owner steps in the Supabase dashboard and Vercel, names only), `.env.example`.
 
+**Per-file limit (added 2026-12-04, CR-008 input).** Supabase Free accepts at most 50 MB per file, so the app enforces
+the store's limit itself instead of letting an upload fail half-way:
+- `STORAGE_MAX_FILE_MB` (`src/lib/storage/limits.ts`, validated in `env.ts`, 25 to 512,000): default **50** with
+  `STORAGE_PROVIDER=supabase`, no limit of its own with R2 (today's limits stay: documents 25 MB, uploaded meeting
+  files 300 MB, export content 512 MB). The binding limit is always the lower of the app limit and the store limit.
+- **Uploaded meeting files** (API-083): the original is stored whole before `meeting.split` cuts it into ≤ 20 MB
+  pieces, so the limit applies to it. Over the limit → `422 FILE_TOO_LARGE` with `maxBytes` and a detail in the
+  request's language that names the limit and suggests the in-app recorder or a shorter file ("The audio file is too
+  large. The limit is 50 MB per file. …" / «الملف الصوتي كبير جدًا. الحد الأقصى 50 ميغابايت لكل ملف. …»). No meeting
+  row and no upload URL are created. The meeting screen shows the detail.
+- **Recorder chunks** are at most 5 MB (`MAX_CHUNK_BYTES`, API-085 schema), well under any allowed limit (≥ 25 MB).
+- **Documents** (API-046): 25 MB is below 50 MB, so nothing changes; a store limit below 25 MB cannot be configured,
+  and the service still refuses with the localized limit if one is ever given (defence in depth, tested).
+- **Exports**: the content cap (TD-046) is lowered to the store limit, and the finished ZIP is checked against it
+  before it is stored. Over it → the export fails at once with `EXPORT_TOO_LARGE` (not retried) and the "too large to
+  prepare" alert names the effective limit in MB; no partial file is stored. Splitting the ZIP into parts was not
+  done (a clear refusal was preferred for now).
+- Localized details: `AppError` takes `localizedDetail` (catalog `problemDetails.*`, Arabic and English); the problem's
+  `detail` stays a plain string, so the API contract is unchanged. Unchanged R2 messages ("Max 25 MB per file.",
+  "Max 300 MB per audio file.") stay as they were.
+- Tests: `limits.test.ts`, `env.test.ts`, `errors.test.ts`, and four cases in `tests/integration/storage-supabase.test.ts`
+  (51 MB meeting upload refused in English and Arabic with nothing created, exactly 50 MB accepted, documents keep
+  25 MB, a lowered document limit, an export over the limit fails with the alert and nothing stored).
+
 **API contract.** Unchanged: upload URLs stay opaque strings; `SignedUpload` (`uploadUrl`, `headers`, `expiresAt`) and
 the export `downloadUrl` keep their shape and expiries. No openapi.yaml change.
 
@@ -876,15 +900,15 @@ the export `downloadUrl` keep their shape and expiries. No openapi.yaml change.
 **Technical debt.** TD-063 (key scope), TD-064 (Free plan limits), TD-065 (checked against a fake only), TD-066 (no
 lifecycle rules) (§5).
 
-### Supabase Storage test results (local, 2026-12-03)
+### Supabase Storage test results (local, 2026-12-03; re-run 2026-12-04)
 
 | Check | Result |
 |-------|--------|
 | `npm run lint` (ESLint, Prettier, i18n, OpenAPI) | Pass |
 | `npm run typecheck` | Pass |
-| `npm test` | 85 files, **931 tests passed** (was 910 on main); coverage statements 94.17 %, branches 83.23 %, functions 95.32 %, lines 96.69 % |
+| `npm test` | 86 files, **938 tests passed** (was 910 on main; 931 before the per-file limit); coverage statements 94.17 %, branches 83.27 %, functions 95.34 %, lines 96.69 % |
 | `npm run build` | Pass |
-| `E2E_STORAGE_PROVIDER=supabase npm run test:e2e` | **111 passed** (the whole browser suite on the Supabase adapter: uploads, meetings, export download, delete everything). The first run found one R2-specific request matcher in `15-usage-privacy.spec.ts` (export download); it now accepts either storage path. CI runs the same suite on the R2 default |
+| `E2E_STORAGE_PROVIDER=supabase npm run test:e2e` | **111 passed** (again after the per-file limit, 2026-12-04) (the whole browser suite on the Supabase adapter: uploads, meetings, export download, delete everything). The first run found one R2-specific request matcher in `15-usage-privacy.spec.ts` (export download); it now accepts either storage path. CI runs the same suite on the R2 default |
 
 ## 4. Deviations from design
 
@@ -1070,7 +1094,7 @@ lifecycle rules) (§5).
 | TD-061 | SEC-013 / SEC-014 (phase 07): `actions/checkout` without `persist-credentials: false`; CodeQL and dependency review skipped on the private repo (no SAST in CI) | Low | Phase 09 (workflows): `persist-credentials: false`; GHAS or a pinned Semgrep job |
 | TD-062 | SEC-009 (phase 07): Supabase Auth and the Data API are reachable with the public publishable key, outside the app's lockout | Medium | Phase 09 configuration checklist C-1..C-4 in `docs/07-security/security-review.md` §7 (Data API off, Auth rate limits, sign-ups off, password protection) |
 | TD-063 | CR-008: Supabase Storage S3 access keys cannot be scoped to one bucket; they reach every bucket of the project and bypass Storage policies (R2's token was bucket-scoped) | Medium | Mitigation now: server-only variables (never `NEXT_PUBLIC_`), only in Vercel; one Supabase project per environment; no other buckets in the project; revoke and re-create in the dashboard if exposed. Phase 09: rotation in the runbook; revisit if Supabase adds scoped keys |
-| TD-064 | CR-008: Supabase Free plan limits: 1 GB in all (NFR-013 says 5 GB) and at most 50 MB per file. Uploaded meeting files (RULE-071 up to 300 MB) and exports (cap 512 MB, TD-046) above 50 MB are refused by Supabase; documents (25 MB) and recorded chunks fit | Medium | CR-008 decision: accept for staging, or lower the limits when `STORAGE_PROVIDER=supabase`; production decision in phase 09 (Pro plan, R2, or lower limits) |
+| TD-064 | CR-008: Supabase Free plan limits: 1 GB in all (NFR-013 says 5 GB) and at most 50 MB per file. Documents (25 MB) and recorder chunks (5 MB) fit; uploaded meeting files (RULE-071 up to 300 MB) and exports (cap 512 MB, TD-046) above 50 MB cannot be stored | Medium | **Per-file part handled (2026-12-04):** `STORAGE_MAX_FILE_MB` (default 50 with Supabase) refuses oversize meeting uploads before any upload URL, with an Arabic/English message naming the limit, and fails oversize exports at once with `EXPORT_TOO_LARGE` (§3p). Still open: the 1 GB total (no quota check; Supabase refuses writes when full) and the CR-008 owner decisions D-1/D-2 (accept on staging; production in phase 09: Pro plan, R2, or the lower limits) |
 | TD-065 | CR-008: the Supabase adapter is tested against a SigV4-checking fake only; presigned PUT with signed length and type, CORS on the storage host and `LastModified` in listings are not yet seen on the real service | Medium | Phase 08: owner smoke test on staging (README "Supabase Storage") and the QA run |
 | TD-066 | CR-008: Supabase Storage has no lifecycle rules, so ADR-006's bucket rules ("exports/ after 7 days", "backups/ after 30 days") cannot be set there | Low | Exports are already deleted by the nightly job (RULE-063). Phase 09: the backup workflow deletes backups older than 30 days itself |
 

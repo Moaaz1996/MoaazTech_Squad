@@ -17,6 +17,8 @@ import { POST as requestExport } from '@/app/api/v1/privacy/exports/route';
 import { setContainerForTests } from '@/app/_server/container';
 import { createKeyring } from '@/lib/crypto/envelope';
 import { storeSecret } from '@/lib/crypto/secrets';
+import { MB } from '@/lib/storage/limits';
+import type { DataRightsDeps } from '@/modules/privacy';
 import { accountPrefixes } from '@/lib/storage/object-store';
 import { SupabaseObjectStore } from '@/lib/storage/supabase-storage';
 
@@ -62,7 +64,11 @@ beforeAll(async () => {
     bucket: 'msq-staging',
     fetch: fake.fetch,
   });
-  app = await createTestApp({ SESSION_IDLE_MINUTES: '200000', SESSION_MAX_HOURS: '200000' }, { objectStore });
+  // STORAGE_PROVIDER=supabase: the per-file limit defaults to the Free plan's 50 MB (CR-008).
+  app = await createTestApp(
+    { SESSION_IDLE_MINUTES: '200000', SESSION_MAX_HOURS: '200000', STORAGE_PROVIDER: 'supabase' },
+    { objectStore },
+  );
   now = () => app.clock.now();
   cookie = await signInOwner(app);
   await addConnection('chat', 'openai', fakeKey('chat', 'a9F2'));
@@ -219,6 +225,131 @@ describe('CR-008 Supabase Storage: meeting recording (US-035, US-036)', () => {
     expect([...fake.objects.keys()].some((k) => k.startsWith(`meeting-text/${app.owner.accountId}/`))).toBe(
       true,
     );
+  });
+});
+
+describe('CR-008 Supabase Storage: per-file limit (50 MB on the Free plan)', () => {
+  const meetingUpload = (sizeBytes: number, language = 'en') =>
+    call(
+      createMeeting,
+      apiRequest('POST', '/meetings', {
+        cookie,
+        body: { source: 'uploaded', consentConfirmed: true, file: { mimeType: 'audio/wav', sizeBytes } },
+        headers: { 'idempotency-key': randomUUID(), 'accept-language': language },
+      }),
+    );
+
+  it('US-038 RULE-071 an uploaded meeting file over 50 MB is refused before any upload URL, naming the limit', async () => {
+    const before = await app.db.query(`select id from public.meeting`);
+    const over = await meetingUpload(50 * MB + 1);
+    expect(over.status).toBe(422);
+    const problem = (await over.json()) as { code: string; detail: string; maxBytes: number };
+    expect(contractErrors('Problem', problem)).toEqual([]);
+    expect(problem).toMatchObject({
+      code: 'FILE_TOO_LARGE',
+      maxBytes: 50 * MB,
+      detail:
+        'The audio file is too large. The limit is 50 MB per file. Record the meeting with the in-app recorder, or upload a shorter file.',
+    });
+    const arabic = (await (await meetingUpload(300 * MB, 'ar')).json()) as { detail: string };
+    expect(arabic.detail).toBe(
+      'الملف الصوتي كبير جدًا. الحد الأقصى 50 ميغابايت لكل ملف. سجّل الاجتماع بمسجّل التطبيق، أو ارفع ملفًا أقصر.',
+    );
+    // Nothing was created and no upload slot was signed.
+    expect(await app.db.query(`select id from public.meeting`)).toEqual(before);
+    // Exactly 50 MB is accepted, with a presigned PUT for exactly that length.
+    const ok = await meetingUpload(50 * MB);
+    expect(ok.status).toBe(201);
+    const { upload } = (await ok.json()) as { upload: { uploadUrl: string } };
+    expect(new URL(upload.uploadUrl).origin).toBe(STORAGE_ORIGIN);
+  });
+
+  it('US-019 RULE-011 documents keep their 25 MB limit (below the storage limit)', async () => {
+    const res = await call(
+      uploadUrl,
+      req('POST', '/documents/upload-url', {
+        filename: 'big.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: 25 * MB + 1,
+        sha256: 'a'.repeat(64),
+        purpose: 'context',
+      }),
+    );
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({
+      code: 'FILE_TOO_LARGE',
+      detail: 'Max 25 MB per file.',
+      maxBytes: 25 * MB,
+    });
+  });
+
+  it('US-019 a store limit below 25 MB (defence in depth) refuses documents with that limit, in the request language', async () => {
+    const deps = (app.container.documents as unknown as { deps: { storageMaxFileBytes?: number | null } })
+      .deps;
+    const limit = deps.storageMaxFileBytes;
+    deps.storageMaxFileBytes = 10 * MB;
+    try {
+      const ask = (language: string) =>
+        call(
+          uploadUrl,
+          apiRequest('POST', '/documents/upload-url', {
+            cookie,
+            body: {
+              filename: 'a.pdf',
+              mimeType: 'application/pdf',
+              sizeBytes: 10 * MB + 1,
+              sha256: 'b'.repeat(64),
+              purpose: 'context',
+            },
+            headers: { 'idempotency-key': randomUUID(), 'accept-language': language },
+          }),
+        );
+      expect(await (await ask('en')).json()).toMatchObject({
+        code: 'FILE_TOO_LARGE',
+        maxBytes: 10 * MB,
+        detail: 'The file is too large. The limit is 10 MB per file.',
+      });
+      expect(((await (await ask('ar')).json()) as { detail: string }).detail).toBe(
+        'الملف كبير جدًا. الحد الأقصى 10 ميغابايت لكل ملف.',
+      );
+    } finally {
+      deps.storageMaxFileBytes = limit;
+    }
+  });
+
+  it('US-055 TD-046 an export larger than the storage limit fails with EXPORT_TOO_LARGE and an alert naming it; nothing is stored', async () => {
+    const deps = (app.container.dataRights as unknown as { deps: DataRightsDeps }).deps;
+    const limit = deps.storageMaxFileBytes;
+    expect(limit).toBe(50 * MB);
+    // A 3 MB document; the store's limit is lowered to 2 MB for this test (the same rule as 50 MB).
+    const big = files.text('x'.repeat(3 * MB));
+    const { id: docId } = await documentUpload(big);
+    expect(await documentStatus(docId)).toMatchObject({ status: 'ready' });
+    deps.storageMaxFileBytes = 2 * MB;
+    try {
+      const res = await call(
+        requestExport,
+        req('POST', '/privacy/exports', undefined, { 'x-reauth-token': await reauth(app, cookie) }),
+      );
+      expect(res.status).toBe(202);
+      const { id } = (await res.json()) as { id: string };
+      await app.settle();
+      const [row] = await app.db.query<{ status: string; error_code: string; storage_key: string | null }>(
+        `select status, error_code, storage_key from public.export_job where id = $1`,
+        [id],
+      );
+      expect(row).toEqual({ status: 'failed', error_code: 'EXPORT_TOO_LARGE', storage_key: null });
+      const [alert] = await app.db.query<{ body: string }>(
+        `select body from public.notification where dedupe_key = $1`,
+        [`export_failed:${id}`],
+      );
+      expect(alert?.body).toContain('2 MB');
+      expect([...fake.objects.keys()].some((k) => k.includes(id))).toBe(false);
+    } finally {
+      deps.storageMaxFileBytes = limit;
+      await app.db.query(`delete from public.export_job`);
+      await app.db.query(`delete from ops.rate_limit_bucket`);
+    }
   });
 });
 

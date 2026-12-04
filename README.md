@@ -161,8 +161,8 @@ CSP allows only that storage origin (SEC-008).
 
 **In Vercel** (staging project → Settings → Environment Variables, Production environment), names only:
 `STORAGE_PROVIDER` = `supabase`, `SUPABASE_STORAGE_S3_ACCESS_KEY_ID`, `SUPABASE_STORAGE_S3_SECRET_ACCESS_KEY`,
-`SUPABASE_STORAGE_BUCKET` = `msq-staging`; optional `SUPABASE_STORAGE_REGION` (default `eu-central-1`) and
-`SUPABASE_STORAGE_BACKUP_BUCKET` (phase 09). `NEXT_PUBLIC_SUPABASE_URL` must be the project's
+`SUPABASE_STORAGE_BUCKET` = `msq-staging`; optional `SUPABASE_STORAGE_REGION` (default `eu-central-1`),
+`STORAGE_MAX_FILE_MB` (default 50, see the limits below) and `SUPABASE_STORAGE_BACKUP_BUCKET` (phase 09). `NEXT_PUBLIC_SUPABASE_URL` must be the project's
 `https://<ref>.supabase.co` address. Then redeploy (Actions → Deploy → Run workflow). A deployment with
 `STORAGE_PROVIDER=supabase` and a missing setting stops at start-up and names the missing variable (never its value).
 
@@ -170,9 +170,13 @@ CSP allows only that storage origin (SEC-008).
 export and open its download link. In the browser's developer tools a failed upload shows either a CORS error (tell
 the developer) or `403 SignatureDoesNotMatch` (check the region and keys).
 
-**Limits on the Supabase Free plan** (TD-064): 1 GB in all and at most **50 MB per file**. Documents (≤ 25 MB) and
-recorded meetings (5-minute chunks) fit; an uploaded meeting file or an export larger than 50 MB is refused by
-Supabase. **Key scope** (TD-063): Supabase S3 access keys cannot be limited to one bucket; they reach every bucket of
+**Limits on the Supabase Free plan** (TD-064): 1 GB in all and at most **50 MB per file**. The app enforces the
+per-file limit itself (`STORAGE_MAX_FILE_MB`, default **50** with `STORAGE_PROVIDER=supabase`, none with R2; at least
+25): an uploaded meeting file over the limit is refused **before** it is uploaded, with an Arabic or English message
+that names the limit and suggests the in-app recorder or a shorter file; an export whose file would be over the limit
+fails at once with "too large to prepare" and an alert naming the limit (no file is stored). Documents (≤ 25 MB) and
+recorded meetings (5-minute chunks of at most 5 MB) always fit. On a paid Supabase plan, raise the global file size
+limit in the dashboard and set `STORAGE_MAX_FILE_MB` to the same value. **Key scope** (TD-063): Supabase S3 access keys cannot be limited to one bucket; they reach every bucket of
 the project and bypass Storage policies, so they stay server-only, one project per environment, and are revoked and
 re-created in the dashboard if ever exposed.
 

@@ -149,6 +149,13 @@ describe('deployment environment', () => {
     expect(() => parseServerEnv({ ...supabase, SUPABASE_STORAGE_REGION: 'eu central' })).toThrowError(
       expect.objectContaining({ invalidNames: ['SUPABASE_STORAGE_REGION'] }),
     );
+    // Per-file limit (MB): a whole number from 25 (documents always fit).
+    expect(parseServerEnv({ ...supabase, STORAGE_MAX_FILE_MB: '5120' }).STORAGE_MAX_FILE_MB).toBe(5120);
+    for (const bad of ['24', '0', '1.5', 'lots']) {
+      expect(() => parseServerEnv({ STORAGE_MAX_FILE_MB: bad })).toThrowError(
+        expect.objectContaining({ invalidNames: ['STORAGE_MAX_FILE_MB'] }),
+      );
+    }
     // Locally (no VERCEL_ENV) the keys may be missing: the app then runs without storage, as with R2.
     expect(parseServerEnv({ STORAGE_PROVIDER: 'supabase' }).SUPABASE_STORAGE_BUCKET).toBeUndefined();
   });

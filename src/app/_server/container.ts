@@ -16,6 +16,7 @@ import { AppError } from '@/lib/errors';
 import { signedHeaders } from '@/lib/crypto/request-signature';
 import { logger } from '@/lib/logger';
 import { objectStoreFromEnv } from '@/lib/storage/from-env';
+import { storageMaxFileBytes as storageMaxFileBytesFor } from '@/lib/storage/limits';
 import type { ObjectStore } from '@/lib/storage/object-store';
 import { systemClock, type Clock } from '@/lib/time/clock';
 import { AgentService, MAX_INSTRUCTION_CHARS, charCount } from '@/modules/agents';
@@ -340,7 +341,9 @@ export function buildContainer(parts: ContainerParts): Container {
     parts.objectStore === undefined
       ? objectStoreFromEnv(env, parts.fetch, e2eUpstreamOrigin(env))
       : parts.objectStore;
-  const documents = new DocumentService({ db, clock, store, gateway, notices, jobs });
+  // CR-008: the store's per-file limit (50 MB on Supabase Storage Free unless STORAGE_MAX_FILE_MB says otherwise).
+  const storageMaxFileBytes = storageMaxFileBytesFor(env);
+  const documents = new DocumentService({ db, clock, store, gateway, notices, jobs, storageMaxFileBytes });
   const kb = new KbService({
     db,
     clock,
@@ -394,6 +397,7 @@ export function buildContainer(parts: ContainerParts): Container {
     db,
     clock,
     store,
+    storageMaxFileBytes,
     jobs,
     speech: speechGateway,
     assertSpeechReady: (accountId) => speech.assertReady(accountId),
@@ -450,6 +454,7 @@ export function buildContainer(parts: ContainerParts): Container {
     db,
     clock,
     store,
+    storageMaxFileBytes,
     jobs,
     notify: notifications.notify,
     activity: (tx, accountId, event, metadata) => auth.activity(tx, accountId, event, null, metadata),

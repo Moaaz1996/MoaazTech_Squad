@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { STORAGE_MAX_FILE_MB_MIN } from './storage/limits';
 import { supabaseProjectRef } from './storage/supabase-endpoint';
 
 /**
@@ -55,6 +56,9 @@ export const serverEnvSchema = z.object({
   SUPABASE_STORAGE_S3_SECRET_ACCESS_KEY: optionalString,
   SUPABASE_STORAGE_BUCKET: bucketName.optional(),
   SUPABASE_STORAGE_BACKUP_BUCKET: bucketName.optional(),
+  // CR-008: per-file limit of the object store in MB (default 50 with Supabase Storage Free, none with R2).
+  // At least 25 so documents (25 MB) and recorder chunks (5 MB) always fit.
+  STORAGE_MAX_FILE_MB: z.coerce.number().int().min(STORAGE_MAX_FILE_MB_MIN).max(512_000).optional(),
   SUPABASE_STORAGE_REGION: z
     .string()
     .regex(/^(?:[a-z]{2}(?:-[a-z]+)+-\d|local)$/u, { message: 'must be a region such as eu-central-1' })

@@ -131,3 +131,25 @@ describe('problemResponse', () => {
     expect(res.headers.get('retry-after')).toBe('30');
   });
 });
+
+describe('CR-008 localized problem detail', () => {
+  it('writes the detail in the request language with the limit filled in; the shape stays a string', () => {
+    const error = new AppError('FILE_TOO_LARGE', {
+      detail: 'ignored when a localized detail is given',
+      localizedDetail: { key: 'meetingFileTooLarge', params: { maxMb: 50 } },
+      extensions: { maxBytes: 50 * 1024 * 1024 },
+    });
+    const en = toProblem(error, { locale: 'en' });
+    expect(en.detail).toBe(
+      'The audio file is too large. The limit is 50 MB per file. Record the meeting with the in-app recorder, or upload a shorter file.',
+    );
+    expect(en.maxBytes).toBe(50 * 1024 * 1024);
+    const ar = toProblem(error, { locale: 'ar' });
+    expect(ar.detail).toContain('50 ميغابايت');
+    expect(
+      toProblem(new AppError('FILE_TOO_LARGE', { localizedDetail: { key: 'fileTooLarge' } }), {
+        locale: 'en',
+      }).detail,
+    ).toBe('The file is too large. The limit is {maxMb} MB per file.');
+  });
+});

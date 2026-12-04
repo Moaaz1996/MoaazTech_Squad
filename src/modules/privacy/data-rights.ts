@@ -11,6 +11,7 @@ import type { Notify } from '@/modules/notifications';
 
 import { purgeAccountData } from './account-data';
 import { buildExport, EXPORT_MAX_BYTES, ExportTooLargeError } from './export';
+import { effectiveMaxBytes, toMb } from '@/lib/storage/limits';
 
 /**
  * Data rights (US-055, US-056; FR-064, FR-065; RULE-062, RULE-063, EC-036; API-102..104).
@@ -43,6 +44,8 @@ export interface DataRightsDeps {
   seedDefaults: (tx: Db, accountId: string, uiLanguage: 'ar' | 'en') => Promise<void>;
   /** Content cap of one export (TD-046); `EXPORT_MAX_BYTES` unless a test lowers it. */
   exportMaxBytes?: number;
+  /** CR-008: the object store's per-file limit (null: none). The export ZIP is one stored file. */
+  storageMaxFileBytes?: number | null;
 }
 
 /** openapi.yaml Export. */
@@ -225,8 +228,14 @@ export class DataRightsService {
         store,
         accountId,
         { createdAt: clock.now(), timeZone: settings?.time_zone ?? DEFAULT_TIME_ZONE },
-        this.deps.exportMaxBytes ?? EXPORT_MAX_BYTES,
+        this.exportLimit(),
       );
+      // CR-008: the ZIP is stored as one file; above the store's per-file limit it fails clearly instead of
+      // leaving a partial or broken file.
+      const storageLimit = this.deps.storageMaxFileBytes;
+      if (typeof storageLimit === 'number' && built.zip.byteLength > storageLimit) {
+        throw new ExportTooLargeError();
+      }
       const key = `${STORAGE_PREFIX.exports}${accountId}/${exportId}.zip`;
       await store.put(key, built.zip, 'application/zip');
       const now = clock.now();
@@ -261,6 +270,11 @@ export class DataRightsService {
     }
   }
 
+  /** TD-046 content cap, lowered to the store's per-file limit (CR-008). */
+  private exportLimit(): number {
+    return effectiveMaxBytes(this.deps.exportMaxBytes ?? EXPORT_MAX_BYTES, this.deps.storageMaxFileBytes);
+  }
+
   private async failExport(
     accountId: string,
     exportId: string,
@@ -275,7 +289,8 @@ export class DataRightsService {
       accountId,
       type: 'system_alert',
       template: code === 'EXPORT_TOO_LARGE' ? 'exportTooLarge' : 'exportFailed',
-      params: { maxMb: Math.round(EXPORT_MAX_BYTES / (1024 * 1024)) },
+      // The configured limit (512 MB, or the store's per-file limit when lower), named in the alert.
+      params: { maxMb: toMb(effectiveMaxBytes(EXPORT_MAX_BYTES, this.deps.storageMaxFileBytes)) },
       link: '/settings/privacy',
       dedupeKey: `export_failed:${exportId}`,
     });

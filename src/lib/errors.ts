@@ -28,11 +28,18 @@ export interface Problem {
   [extension: string]: unknown;
 }
 
+export type ProblemDetailKey = keyof ReturnType<typeof messagesFor>['problemDetails'];
+
 export interface AppErrorOptions {
   /** Business rule behind the error; defaults to the rule registered for the code. */
   rule?: string;
   /** Safe, non-content detail for the client. Never include user content, secrets or stack traces. */
   detail?: string;
+  /**
+   * A detail from the message catalog (`problemDetails.<key>`), written in the request's language with `{name}`
+   * placeholders filled from `params` (CR-008: the storage limit in MB). Takes precedence over `detail`.
+   */
+  localizedDetail?: { key: ProblemDetailKey; params?: Record<string, string | number> };
   fieldErrors?: FieldError[];
   retryAfterSeconds?: number;
   /** Extra problem members documented in openapi.yaml (e.g. confirmToken, agents, candidates). */
@@ -46,6 +53,7 @@ export class AppError extends Error {
   readonly status: number;
   readonly rule: string | undefined;
   readonly detail: string | undefined;
+  readonly localizedDetail: AppErrorOptions['localizedDetail'];
   readonly fieldErrors: FieldError[] | undefined;
   readonly retryAfterSeconds: number | undefined;
   readonly extensions: Record<string, unknown> | undefined;
@@ -58,6 +66,7 @@ export class AppError extends Error {
     this.status = definition.status;
     this.rule = options.rule ?? definition.rule;
     this.detail = options.detail;
+    this.localizedDetail = options.localizedDetail;
     this.fieldErrors = options.fieldErrors;
     this.retryAfterSeconds = options.retryAfterSeconds;
     this.extensions = options.extensions;
@@ -91,7 +100,13 @@ export function toProblem(error: unknown, context: ProblemContext): Problem {
     status: appError.status,
     code: appError.code,
   };
-  if (appError.detail !== undefined) problem.detail = appError.detail;
+  if (appError.localizedDetail !== undefined) {
+    const { key, params = {} } = appError.localizedDetail;
+    problem.detail = messagesFor(context.locale).problemDetails[key].replace(
+      /\{(\w+)\}/g,
+      (match, name: string) => (params[name] === undefined ? match : String(params[name])),
+    );
+  } else if (appError.detail !== undefined) problem.detail = appError.detail;
   if (context.instance !== undefined) problem.instance = context.instance;
   if (appError.rule !== undefined) problem.rule = appError.rule;
   if (context.requestId !== undefined) problem.requestId = context.requestId;
