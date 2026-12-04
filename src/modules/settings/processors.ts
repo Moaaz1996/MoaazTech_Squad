@@ -4,7 +4,7 @@
  * Text is resolved from the message catalogs (`processors.*`) so it is localised.
  */
 export type ProcessorKey =
-  'supabase' | 'vercel' | 'r2' | 'resend' | 'sentry' | 'telegram' | 'tavily' | 'brave';
+  'supabase' | 'vercel' | 'r2' | 'supabaseStorage' | 'resend' | 'sentry' | 'telegram' | 'tavily' | 'brave';
 
 export interface ProcessorConfig {
   key: ProcessorKey;
@@ -14,7 +14,9 @@ export interface ProcessorConfig {
 }
 
 export function configuredProcessors(env: {
+  STORAGE_PROVIDER?: string;
   R2_BUCKET?: string;
+  SUPABASE_STORAGE_BUCKET?: string;
   RESEND_API_KEY?: string;
   SENTRY_DSN?: string;
   TELEGRAM_BOT_TOKEN?: string;
@@ -24,7 +26,12 @@ export function configuredProcessors(env: {
   return [
     { key: 'supabase', enabled: true },
     { key: 'vercel', enabled: true },
-    { key: 'r2', enabled: Boolean(env.R2_BUCKET) },
+    // CR-008: only the storage provider in use is listed.
+    { key: 'r2', enabled: env.STORAGE_PROVIDER !== 'supabase' && Boolean(env.R2_BUCKET) },
+    {
+      key: 'supabaseStorage',
+      enabled: env.STORAGE_PROVIDER === 'supabase' && Boolean(env.SUPABASE_STORAGE_BUCKET),
+    },
     { key: 'resend', enabled: Boolean(env.RESEND_API_KEY) },
     { key: 'sentry', enabled: Boolean(env.SENTRY_DSN) },
     { key: 'telegram', enabled: Boolean(env.TELEGRAM_BOT_TOKEN) },

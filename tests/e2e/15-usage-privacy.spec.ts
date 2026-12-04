@@ -117,7 +117,8 @@ test('US-055 TC-169 TC-203 TC-204 an export needs password and code, then is dow
     timeout: 30_000,
   });
   const [request] = await Promise.all([
-    page.waitForRequest((r) => r.url().includes('/r2/') && r.url().includes('/exports/')),
+    // The fake storage path: R2 (/r2/) or Supabase Storage's S3 path (/storage/v1/s3/, CR-008).
+    page.waitForRequest((r) => /\/(?:r2|storage\/v1\/s3)\//.test(r.url()) && r.url().includes('/exports/')),
     page.getByTestId('export-download').first().click(),
   ]);
   // CR-007 D-3 (TD-060): the link is valid 15 minutes.

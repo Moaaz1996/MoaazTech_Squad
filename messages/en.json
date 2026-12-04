@@ -71,6 +71,10 @@
     "INTERNAL_ERROR": "Something went wrong on our side. Please try again.",
     "SERVICE_UNAVAILABLE": "The service is temporarily unavailable. Please try again soon."
   },
+  "problemDetails": {
+    "fileTooLarge": "The file is too large. The limit is {maxMb} MB per file.",
+    "meetingFileTooLarge": "The audio file is too large. The limit is {maxMb} MB per file. Record the meeting with the in-app recorder, or upload a shorter file."
+  },
   "validation": {
     "required": "This field is required.",
     "invalidType": "This value has the wrong type.",
@@ -207,6 +211,12 @@
       "purpose": "File and audio storage",
       "dataReceived": "Uploaded documents, meeting audio, exports",
       "country": "EU jurisdiction"
+    },
+    "supabaseStorage": {
+      "name": "Supabase Storage",
+      "purpose": "File and audio storage",
+      "dataReceived": "Uploaded documents, meeting audio, exports",
+      "country": "EU (Frankfurt, Germany)"
     },
     "resend": {
       "name": "Resend",

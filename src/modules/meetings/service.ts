@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { AudioUnreadableError, probeAudio, splitAudio } from '@/lib/audio/media';
 import type { Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
+import { effectiveMaxBytes, toMb } from '@/lib/storage/limits';
 import type { JobQueue } from '@/lib/jobs';
 import { logger } from '@/lib/logger';
 import { decodeCursor, encodeCursor } from '@/lib/pagination';
@@ -69,6 +70,8 @@ export interface MeetingDeps {
   db: Db;
   clock: Clock;
   store: ObjectStore | null;
+  /** CR-008: the object store's per-file limit (null: none, only the 300 MB of RULE-071). */
+  storageMaxFileBytes?: number | null;
   jobs: JobQueue;
   speech: Pick<SpeechGateway, 'transcribe'>;
   /** RULE-012 / 409 NO_SPEECH_CONNECTION before anything is recorded or uploaded. */
@@ -222,11 +225,16 @@ export class MeetingService {
       if (!(MEETING_AUDIO_TYPES as readonly string[]).includes(input.file.mimeType)) {
         throw new AppError('FILE_TYPE_NOT_ALLOWED', { detail: 'Allowed: MP3, M4A, WAV, OGG, WEBM.' });
       }
-      // RULE-071 / EC-061: the message names the limit that was exceeded.
-      if (input.file.sizeBytes > MAX_MEETING_UPLOAD_BYTES) {
+      // RULE-071 / EC-061: the message names the limit that was exceeded. The original file is stored whole before
+      // `meeting.split` cuts it into ≤ 20 MB pieces, so the store's per-file limit (CR-008) applies to it; it is
+      // refused here, before any upload URL. Recorder chunks (≤ 5 MB, MAX_CHUNK_BYTES) always fit.
+      const maxBytes = effectiveMaxBytes(MAX_MEETING_UPLOAD_BYTES, this.deps.storageMaxFileBytes);
+      if (input.file.sizeBytes > maxBytes) {
         throw new AppError('FILE_TOO_LARGE', {
-          detail: 'Max 300 MB per audio file.',
-          extensions: { maxBytes: MAX_MEETING_UPLOAD_BYTES },
+          ...(maxBytes < MAX_MEETING_UPLOAD_BYTES
+            ? { localizedDetail: { key: 'meetingFileTooLarge', params: { maxMb: toMb(maxBytes) } } }
+            : { detail: 'Max 300 MB per audio file.' }),
+          extensions: { maxBytes },
         });
       }
     }

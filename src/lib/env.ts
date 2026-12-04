@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+import { STORAGE_MAX_FILE_MB_MIN } from './storage/limits';
+import { supabaseProjectRef } from './storage/supabase-endpoint';
+
 /**
  * Server environment, validated once and failing fast on malformed values (project-structure.md §2, §7).
  * Variables used by later slices are optional here and become required in the slice that uses them.
@@ -11,6 +14,11 @@ const optionalUrl = z.url().optional();
 const base64Key32 = z
   .string()
   .refine((value) => Buffer.from(value, 'base64').byteLength === 32, { message: 'must be 32 bytes, base64' });
+
+/** S3 bucket naming rules (lower case, digits, dots and hyphens, 3–63 characters). */
+const bucketName = z
+  .string()
+  .regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/u, { message: 'must be a valid bucket name' });
 
 export const serverEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -41,6 +49,20 @@ export const serverEnvSchema = z.object({
   R2_SECRET_ACCESS_KEY: optionalString,
   R2_BUCKET: optionalString,
   R2_BACKUP_BUCKET: optionalString,
+  // CR-008 (owner decision 2026-12-03): object storage provider. 'r2' keeps ADR-006; 'supabase' uses Supabase
+  // Storage's S3 protocol on the same project (endpoint derived from NEXT_PUBLIC_SUPABASE_URL).
+  STORAGE_PROVIDER: z.enum(['r2', 'supabase']).default('r2'),
+  SUPABASE_STORAGE_S3_ACCESS_KEY_ID: optionalString,
+  SUPABASE_STORAGE_S3_SECRET_ACCESS_KEY: optionalString,
+  SUPABASE_STORAGE_BUCKET: bucketName.optional(),
+  SUPABASE_STORAGE_BACKUP_BUCKET: bucketName.optional(),
+  // CR-008: per-file limit of the object store in MB (default 50 with Supabase Storage Free, none with R2).
+  // At least 25 so documents (25 MB) and recorder chunks (5 MB) always fit.
+  STORAGE_MAX_FILE_MB: z.coerce.number().int().min(STORAGE_MAX_FILE_MB_MIN).max(512_000).optional(),
+  SUPABASE_STORAGE_REGION: z
+    .string()
+    .regex(/^(?:[a-z]{2}(?:-[a-z]+)+-\d|local)$/u, { message: 'must be a region such as eu-central-1' })
+    .default('eu-central-1'),
   RESEND_API_KEY: optionalString,
   RESEND_WEBHOOK_SECRET: optionalString,
   EMAIL_FROM: optionalString,
@@ -65,6 +87,13 @@ export type ServerEnv = z.infer<typeof serverEnvSchema>;
 
 /** RULE-065: the absolute session lifetime on any deployment is at most this many hours. */
 export const SESSION_MAX_HOURS_CAP = 12;
+
+/** CR-008: what a deployment using Supabase Storage must set (names only). */
+export const SUPABASE_STORAGE_REQUIRED = [
+  'SUPABASE_STORAGE_S3_ACCESS_KEY_ID',
+  'SUPABASE_STORAGE_S3_SECRET_ACCESS_KEY',
+  'SUPABASE_STORAGE_BUCKET',
+] as const satisfies readonly (keyof ServerEnv)[];
 
 /** Variables every deployed environment (Vercel preview or production) must set. */
 export const DEPLOYMENT_REQUIRED = [
@@ -98,10 +127,24 @@ export function parseServerEnv(source: Record<string, string | undefined>): Serv
   if (env.VERCEL_ENV) {
     const missing = DEPLOYMENT_REQUIRED.filter((name) => env[name] === undefined);
     if (env.E2E_FAKES || env.E2E_FAKE_UPSTREAM_ORIGIN) missing.push('E2E_FAKES' as never);
-    if (missing.length > 0) throw new EnvError([...missing].sort());
+    if (env.STORAGE_PROVIDER === 'supabase') {
+      missing.push(...(SUPABASE_STORAGE_REQUIRED.filter((name) => env[name] === undefined) as never[]));
+      // The storage host is derived from the hosted project URL (https://<ref>.supabase.co); never guessed.
+      if (env.NEXT_PUBLIC_SUPABASE_URL && !supabaseProjectRef(env.NEXT_PUBLIC_SUPABASE_URL)) {
+        missing.push('NEXT_PUBLIC_SUPABASE_URL' as never);
+      }
+    }
+    if (missing.length > 0) throw new EnvError([...new Set(missing)].sort());
     // RULE-065 (CR-007 D-1): on a deployment the 12-hour maximum may only be lowered, never raised.
     // Tests raise it to run whole days on a test clock; they never set VERCEL_ENV.
     if (env.SESSION_MAX_HOURS > SESSION_MAX_HOURS_CAP) throw new EnvError(['SESSION_MAX_HOURS']);
+  }
+  // CR-008: backups never share the live bucket.
+  if (
+    env.SUPABASE_STORAGE_BACKUP_BUCKET &&
+    env.SUPABASE_STORAGE_BACKUP_BUCKET === env.SUPABASE_STORAGE_BUCKET
+  ) {
+    throw new EnvError(['SUPABASE_STORAGE_BACKUP_BUCKET']);
   }
   return env;
 }

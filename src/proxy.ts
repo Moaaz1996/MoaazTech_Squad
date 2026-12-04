@@ -19,6 +19,7 @@ export default function proxy(request: NextRequest): NextResponse {
     dev: process.env.NODE_ENV !== 'production',
     supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
     r2AccountId: process.env.R2_ACCOUNT_ID,
+    storageProvider: process.env.STORAGE_PROVIDER,
     extraConnect: e2eOrigins(),
   });
   const headers = new Headers(request.headers);

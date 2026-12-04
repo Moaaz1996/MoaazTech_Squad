@@ -64,6 +64,18 @@ function xmlText(value: string): string {
     .replace(/&amp;/g, '&');
 }
 
+/** Any S3-compatible service reached with path-style URLs (`<endpoint>/<bucket>/<key>`) and SigV4. */
+export interface S3CompatibleConfig {
+  /** Origin plus any path prefix, without the bucket (e.g. `https://<ref>.storage.supabase.co/storage/v1/s3`). */
+  endpoint: string;
+  /** SigV4 signing region (`auto` for R2, the project region for Supabase). */
+  region: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  bucket: string;
+  fetch?: typeof fetch;
+}
+
 export interface R2Config {
   accountId: string;
   accessKeyId: string;
@@ -87,26 +99,25 @@ function encodeKey(key: string): string {
 }
 
 /**
- * Cloudflare R2 over its S3 API, EU jurisdiction endpoint (ADR-006), signed with AWS Signature V4 (aws4fetch).
- * Objects are private; the browser only ever gets short-lived presigned PUT URLs.
+ * The storage port over the S3 API, signed with AWS Signature V4 (aws4fetch), path-style addressing. Objects are
+ * private; the browser only ever gets short-lived presigned PUT (one key, exact length and type) and GET URLs.
+ * Used by Cloudflare R2 and by Supabase Storage's S3 protocol (same operations: PutObject, GetObject, HeadObject,
+ * DeleteObject, ListObjectsV2, SigV4 query presigning).
  */
-export class R2ObjectStore implements ObjectStore {
+export class S3CompatibleObjectStore implements ObjectStore {
   private readonly client: AwsClient;
   private readonly base: string;
   private readonly fetchImpl: typeof fetch;
 
-  constructor(config: R2Config) {
+  constructor(config: S3CompatibleConfig) {
     this.client = new AwsClient({
       accessKeyId: config.accessKeyId,
       secretAccessKey: config.secretAccessKey,
       service: 's3',
-      region: 'auto',
+      region: config.region,
       retries: 0,
     });
-    const origin = config.endpointOverride
-      ? `${config.endpointOverride.replace(/\/+$/, '')}/r2`
-      : `https://${config.accountId}.eu.r2.cloudflarestorage.com`;
-    this.base = `${origin}/${encodeURIComponent(config.bucket)}`;
+    this.base = `${config.endpoint.replace(/\/+$/, '')}/${encodeURIComponent(config.bucket)}`;
     this.fetchImpl = config.fetch ?? fetch;
   }
 
@@ -220,5 +231,21 @@ export class R2ObjectStore implements ObjectStore {
       aws: { signQuery: true, datetime: amzDate(options.now) },
     });
     return signed.url;
+  }
+}
+
+/** Cloudflare R2 over its S3 API, EU jurisdiction endpoint (ADR-006). */
+export class R2ObjectStore extends S3CompatibleObjectStore {
+  constructor(config: R2Config) {
+    super({
+      endpoint: config.endpointOverride
+        ? `${config.endpointOverride.replace(/\/+$/, '')}/r2`
+        : `https://${config.accountId}.eu.r2.cloudflarestorage.com`,
+      region: 'auto',
+      accessKeyId: config.accessKeyId,
+      secretAccessKey: config.secretAccessKey,
+      bucket: config.bucket,
+      fetch: config.fetch,
+    });
   }
 }

@@ -15,7 +15,9 @@ import { e2eUpstreamOrigin, serverEnv, type ServerEnv } from '@/lib/env';
 import { AppError } from '@/lib/errors';
 import { signedHeaders } from '@/lib/crypto/request-signature';
 import { logger } from '@/lib/logger';
-import { R2ObjectStore, type ObjectStore } from '@/lib/storage/object-store';
+import { objectStoreFromEnv } from '@/lib/storage/from-env';
+import { storageMaxFileBytes as storageMaxFileBytesFor } from '@/lib/storage/limits';
+import type { ObjectStore } from '@/lib/storage/object-store';
 import { systemClock, type Clock } from '@/lib/time/clock';
 import { AgentService, MAX_INSTRUCTION_CHARS, charCount } from '@/modules/agents';
 import {
@@ -119,7 +121,7 @@ export interface ContainerParts {
   /** Tests: run claimed jobs in this process even when JOB_HMAC_SECRET is set (no HTTP dispatch). */
   inProcessJobs?: boolean;
   engineOptions?: Partial<EngineOptions>;
-  /** Tests: in-memory object storage (null = not configured); default R2 from the environment. */
+  /** Tests: in-memory object storage (null = not configured); default from the environment (STORAGE_PROVIDER). */
   objectStore?: ObjectStore | null;
   /** Tests: fake search services and a shorter lookup time limit. */
   searchProviders?: SearchProvider[];
@@ -173,19 +175,6 @@ function confirmKey(env: ServerEnv): Buffer {
 }
 
 const DEV_HASH_SALT = 'msq-local-development-salt';
-
-/** R2 from the environment (ADR-006); the e2e fake endpoint only when E2E fakes are enabled. */
-function objectStoreFromEnv(env: ServerEnv, fetchImpl: typeof fetch): ObjectStore | null {
-  if (!env.R2_ACCOUNT_ID || !env.R2_ACCESS_KEY_ID || !env.R2_SECRET_ACCESS_KEY || !env.R2_BUCKET) return null;
-  return new R2ObjectStore({
-    accountId: env.R2_ACCOUNT_ID,
-    accessKeyId: env.R2_ACCESS_KEY_ID,
-    secretAccessKey: env.R2_SECRET_ACCESS_KEY,
-    bucket: env.R2_BUCKET,
-    endpointOverride: e2eUpstreamOrigin(env),
-    fetch: fetchImpl,
-  });
-}
 
 /** Provider names shown in alerts. */
 const PROVIDER_LABELS: Record<string, string> = {
@@ -348,8 +337,13 @@ export function buildContainer(parts: ContainerParts): Container {
     // US-043: replies to a Telegram message go back to Telegram.
     onTurnFinished: async ({ accountId, turnId }) => channelsRef.current?.afterTurn(accountId, turnId),
   });
-  const store = parts.objectStore === undefined ? objectStoreFromEnv(env, parts.fetch) : parts.objectStore;
-  const documents = new DocumentService({ db, clock, store, gateway, notices, jobs });
+  const store =
+    parts.objectStore === undefined
+      ? objectStoreFromEnv(env, parts.fetch, e2eUpstreamOrigin(env))
+      : parts.objectStore;
+  // CR-008: the store's per-file limit (50 MB on Supabase Storage Free unless STORAGE_MAX_FILE_MB says otherwise).
+  const storageMaxFileBytes = storageMaxFileBytesFor(env);
+  const documents = new DocumentService({ db, clock, store, gateway, notices, jobs, storageMaxFileBytes });
   const kb = new KbService({
     db,
     clock,
@@ -403,6 +397,7 @@ export function buildContainer(parts: ContainerParts): Container {
     db,
     clock,
     store,
+    storageMaxFileBytes,
     jobs,
     speech: speechGateway,
     assertSpeechReady: (accountId) => speech.assertReady(accountId),
@@ -459,6 +454,7 @@ export function buildContainer(parts: ContainerParts): Container {
     db,
     clock,
     store,
+    storageMaxFileBytes,
     jobs,
     notify: notifications.notify,
     activity: (tx, accountId, event, metadata) => auth.activity(tx, accountId, event, null, metadata),

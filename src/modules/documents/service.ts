@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import type { Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
+import { effectiveMaxBytes, toMb } from '@/lib/storage/limits';
 import type { JobQueue } from '@/lib/jobs';
 import { logger } from '@/lib/logger';
 import { decodeCursor, encodeCursor } from '@/lib/pagination';
@@ -57,6 +58,8 @@ export interface DocumentDeps {
   notices: TransferNoticeService;
   /** TD-022: extraction runs as a `document.extract` job (retries on storage errors). */
   jobs: JobQueue;
+  /** CR-008: the object store's per-file limit (null: none, only the 25 MB of RULE-011). */
+  storageMaxFileBytes?: number | null;
 }
 
 /** Extraction attempts: storage read errors are retried (30 s, then 2 min) before the upload fails. */
@@ -137,10 +140,14 @@ export class DocumentService {
         detail: 'Allowed: PDF, DOCX, XLSX, PPTX, TXT, MD, CSV, PNG, JPG.',
       });
     }
-    if (input.sizeBytes > MAX_DOCUMENT_BYTES) {
+    // RULE-011, and the store's per-file limit (CR-008) when it is lower; refused before any upload URL.
+    const maxBytes = effectiveMaxBytes(MAX_DOCUMENT_BYTES, this.deps.storageMaxFileBytes);
+    if (input.sizeBytes > maxBytes) {
       throw new AppError('FILE_TOO_LARGE', {
-        detail: 'Max 25 MB per file.',
-        extensions: { maxBytes: MAX_DOCUMENT_BYTES },
+        ...(maxBytes < MAX_DOCUMENT_BYTES
+          ? { localizedDetail: { key: 'fileTooLarge', params: { maxMb: toMb(maxBytes) } } }
+          : { detail: 'Max 25 MB per file.' }),
+        extensions: { maxBytes },
       });
     }
     await this.assertNotice(accountId);

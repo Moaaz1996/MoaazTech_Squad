@@ -42,7 +42,7 @@ export interface TestApp {
   models: FakeModels;
   /** Live events published by the turn runner. */
   live: { threadId: string; event: LiveEvent; payload: Record<string, unknown> }[];
-  /** In-memory object storage (R2 port). */
+  /** In-memory object storage (storage port); unused when a test passes its own `objectStore`. */
   store: MemoryObjectStore;
   /** Fake search services (Tavily first, Brave fallback); lookup limit 300 ms instead of 20 s. */
   search: { tavily: FakeSearch; brave: FakeSearch };
@@ -64,7 +64,9 @@ export interface TestApp {
  */
 export async function createTestApp(
   envOverrides: Record<string, string> = {},
-  parts: Partial<Pick<ContainerParts, 'runnerOptions' | 'engineOptions' | 'telegramTransport'>> = {},
+  parts: Partial<
+    Pick<ContainerParts, 'runnerOptions' | 'engineOptions' | 'telegramTransport' | 'objectStore'>
+  > = {},
 ): Promise<TestApp> {
   const pg = await createMigratedDb();
   const db = pgliteDb(pg);
