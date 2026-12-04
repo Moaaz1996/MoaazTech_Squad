@@ -4,6 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
+| Amended | CR-008 (2026-12-03), see the amendment at the end |
 | Deciders | The owner, solution-architect |
 | Related | NFR-001, NFR-003, NFR-007, NFR-011, BR-018, ADR-003, ADR-006, ADR-007 |
 
@@ -49,3 +50,27 @@ workflow refuses without gates 01–08). Vercel Hobby is for personal, non-comme
 - **Owner decision (2026-11-21):** EU region for v1; Azure Saudi Arabia East is the v2 path, or earlier if KSA residency becomes required. Platform cost cap US$10/month, excluding the owner's own AI and speech-to-text usage (NFR-011).
 - Re-evaluate at v2 kick-off: Azure Saudi Arabia East (if GA) vs Vercel Pro + Supabase Pro.
 - Phase 09: domain, DNS, Vercel project settings, environment secrets.
+
+## Amendment (CR-008, 2026-12-03): One Vercel project per environment
+
+Status stays **Accepted**. The decision text above said staging runs on "Vercel preview deployments". On staging (phase 08)
+every preview deployment got a new random address and sat behind a Vercel login, so the Telegram webhook, the Resend bounce
+webhook, the Supabase job tick and the OpenRouter callback could not reach the app. **Owner decision 2026-11-28 ("two
+projects"), PR #26:** staging and production are **separate Vercel projects**, each deployed as that project's production
+deployment to its own fixed address, with its own environment variables and its own Supabase project.
+
+| Environment | Vercel project | GitHub Actions secret | Deployed |
+|---|---|---|---|
+| Staging | `moaaztech-squad-staging` (address `moaaztech-squad-staging.vercel.app`) | `VERCEL_PROJECT_ID` | Automatically on every merge to `main`, and by hand (Actions → Deploy, environment `staging`) |
+| Production | `moaaztech-squad`, **created in phase 09** | `VERCEL_PROJECT_ID_PRODUCTION`, **added in phase 09** | Only when the owner runs the workflow by hand; refuses unless gates 01–08 are on `main` (CLAUDE.md §2.8) |
+
+- Both projects use team `VERCEL_ORG_ID`, the token `VERCEL_TOKEN` and region `fra1`; neither has a Git connection (deploys go
+  only through `.github/workflows/deploy.yml`, `DEPLOY_TARGET=vercel`).
+- **Safety check:** the production deploy refuses to run if `VERCEL_PROJECT_ID_PRODUCTION` equals `VERCEL_PROJECT_ID`, so
+  staging and production can never be mixed up.
+- The smoke test after a staging deploy calls `SMOKE_URL_STAGING` (`/api/v1/health`).
+- A changed Vercel environment variable takes effect only after a new deployment (run the workflow by hand).
+- Staging data stays synthetic (architecture.md §4). Security checklist C-7 in the phase 07 report ("production and preview
+  use different values") now reads "the staging and production **projects** use different values".
+
+Cost: unchanged (two Hobby projects, US$0). Approval: owner decision 2026-11-28, PR #26 merged by the owner.

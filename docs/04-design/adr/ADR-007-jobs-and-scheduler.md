@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
-| Amended | CR-005 (2026-11-27), see the amendment at the end |
+| Amended | CR-005 (2026-11-27), CR-008 (2026-12-03), see the amendments at the end |
 | Deciders | The owner, solution-architect |
 | Related | FR-012, FR-025, FR-029, FR-030, FR-031, FR-033, FR-047, FR-064, FR-065, NFR-002, NFR-003, RULE-021, RULE-027, RULE-028, RULE-031, RULE-044, RULE-062 |
 
@@ -72,3 +72,25 @@ Status stays **Accepted**. Phase 05 built this decision with the changes below (
 
 Approval: accepted by the owner with slices 3 and 5 (PRs #13 and #15), owner decision 2026-11-22 to collect deviations in one
 end-of-phase CR.
+
+## Amendment (CR-008, 2026-12-03): Run-time limit, function durations and database migrations on staging
+
+Status stays **Accepted**. Recorded from the phase 08 staging work; the original decision and the CR-005 amendment are kept.
+
+- **Run-time limit (DEF-017, PR #28):** a job run that is still going after `runTimeoutMs` (**270 s**, under the 300 s
+  function limit) is recorded as failed with the code **`RUN_TIMEOUT`**, then retried or marked dead with an alert under the
+  job kind's retry policy. Before, it expired silently as `LOCK_EXPIRED` when the platform stopped the function. An `AppError`
+  code such as `SERVICE_UNAVAILABLE` is kept as the job's error code (`src/jobs/runner.ts`, `withRunTimeout`).
+- **Run continues after the tick stops waiting (TD-030):** the tick still waits at most 10 s for each API-109 call to be
+  accepted; API-109 registers its run with `after()`, so the run goes on to the end in its own invocation.
+- **Function durations (`vercel.json`, `maxDuration`):** health 10 s; job tick 60 s; job run, chat turn (`POST
+  /threads/{id}/messages`) and retry 300 s (the Hobby maximum with Fluid Compute). Region `fra1`.
+- **Database migrations on staging are applied by hand until phase 09.** The deploy pipeline does not run migrations yet. The
+  13 migrations on `main` were applied to the staging Supabase project on 2026-11-28, one by one, with owner approval; every new
+  file in `supabase/migrations/` must be applied to staging by hand with owner approval and recorded in
+  `docs/08-qa-uat/staging-status.md`. **Target: phase 09** adds a migration step to the deploy pipeline (staging on merge,
+  production in the owner-only workflow, `DIRECT_DATABASE_URL` as a GitHub environment secret) before the first production
+  deploy. The Supabase GitHub integration stays off (owner decision: the pipeline owns database changes).
+
+Approval: PR #28 merged by the owner on 2026-11-30; manual staging migrations approved by the owner on 2026-11-28
+(`staging-status.md` §2).

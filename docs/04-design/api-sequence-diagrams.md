@@ -9,7 +9,7 @@
 One diagram per main flow plus the important failure paths. Each is labelled with `API-###`, `US-###` and the business
 rules it enforces. Participants: **W** = web app (browser), **A** = API route handlers, **J** = job runner, **DB** =
 Postgres (Supabase), **RT** = Supabase Realtime, **GW** = ModelGateway, **AI** = owner's AI provider, **R2** = object
-storage, **TG** = Telegram, **M** = email provider.
+storage (Cloudflare R2, or Supabase Storage when `STORAGE_PROVIDER=supabase`, CR-008; same calls), **TG** = Telegram, **M** = email provider.
 
 > **Plain language:** these pictures show, step by step, who talks to whom when something happens: for example what
 > happens between pressing "send" and seeing two agents answer, or what happens at 21:00 when the daily report is due.
@@ -221,7 +221,10 @@ sequenceDiagram
 
 ## AI provider failure, backup
 
-API-041 (turn steps), API-043 · US-004 · RULE-052, EC-014, EC-015, EC-016, EC-017
+API-041 (turn steps), API-043 · US-004 · RULE-052, EC-014, EC-015, EC-016, EC-017, EC-064
+
+CR-008 (DEV-99, DEV-100): explicit billing errors only mean out of credit; rate limits and too-large requests are separate
+classes (ADR-010 CR-008 amendment), and a connection marked out of credit gets one attempt when no other connection can answer.
 
 ```mermaid
 sequenceDiagram
@@ -234,16 +237,27 @@ sequenceDiagram
   participant RT as Realtime
   participant N as NotificationService
   J->>GW: stream(agent request)
+  opt primary is marked out_of_credit (EC-015, CR-008)
+    Note over GW,B: Skipped while the backup can answer. If none can, one attempt, and a success sets it back to active
+  end
   GW->>P: Request
   alt 401 invalid or revoked key (EC-014)
     P-->>GW: 401
     GW->>DB: ai_connection.status = invalid (stop using it)
     GW->>N: System alert "AI key invalid, update it"
-  else 402 or quota, out of credit (EC-015)
+  else 402 or explicit billing error, out of credit (EC-015)
     P-->>GW: 402
     GW->>DB: status = out_of_credit
     GW->>N: System alert "AI provider credit is used up" (no retry)
-  else 429 or timeout (EC-016)
+  else 429 rate limit, even with a billing link (EC-016, CR-008)
+    loop up to 3 retries within 60 s, waiting as the provider asks when it fits
+      GW->>P: Retry
+    end
+    Note over GW,DB: Status unchanged, no alert, failure code AI_RATE_LIMITED
+  else 413 or request too large (EC-064, CR-008)
+    P-->>GW: 413
+    Note over GW,P: Not resent unchanged, failure code AI_REQUEST_TOO_LARGE
+  else timeout, overload or 5xx
     loop up to 3 retries within 60 s, jittered back-off
       GW->>P: Retry
     end
@@ -262,7 +276,7 @@ sequenceDiagram
     end
   end
   alt still failing
-    J->>DB: Agent's own reply saved as failed with systemCode AI_BUSY, AI_KEY_INVALID or AI_OUT_OF_CREDIT (CR-005)
+    J->>DB: Agent's own reply saved as failed with systemCode AI_BUSY, AI_RATE_LIMITED, AI_REQUEST_TOO_LARGE, AI_KEY_INVALID or AI_OUT_OF_CREDIT (CR-005, CR-008)
     J-)RT: Show the explanation, Retry and a link to AI settings on that reply
   end
   Note over J,DB: Owner can press Retry on an incomplete reply, which calls POST /messages/{id}/retry (API-043)

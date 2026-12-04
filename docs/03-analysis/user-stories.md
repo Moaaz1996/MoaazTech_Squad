@@ -42,6 +42,18 @@ Scenario: Successful sign-in with second factor
   When the owner enters the correct password and a valid second factor
   Then the owner is signed in and the sign-in is recorded
 
+Scenario: The code is sent by itself after six digits (CR-008, ENH-002)
+  Given the owner entered the correct password
+  When the owner types or pastes six digits into the one-time-code field
+  Then the code is verified without pressing the button, exactly once
+  And the code field starts empty and never shows the saved password (DEF-023)
+  And a wrong code shows the reason and clears the field for the next try
+
+Scenario: Recovery code needs the button (CR-008)
+  Given the owner chose "Use a recovery code instead"
+  When the owner types a recovery code
+  Then nothing is sent until the owner presses the button
+
 Scenario: No sign-up page exists (RULE-065)
   When anyone opens the sign-up address
   Then no registration form is offered
@@ -117,7 +129,7 @@ Scenario: Owner cancels on OpenRouter
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | M | FR-055, RULE-052, EC-014, EC-015, EC-016, EC-017, UC-002 |
+| Must | M | FR-055, RULE-052, EC-014, EC-015, EC-016, EC-017, EC-064, UC-002 |
 
 ```gherkin
 Scenario: Invalid or revoked key (EC-014)
@@ -129,10 +141,22 @@ Scenario: Out of credit (EC-015)
   When the provider reports no credit
   Then the owner is alerted and no retry is made
 
-Scenario: Rate limited (EC-016)
-  When the provider rate-limits the request
-  Then the platform retries up to 3 times within 60 seconds
-  And if still failing the owner sees "agent is busy, try again later"
+Scenario: A connection marked out of credit recovers (EC-015, CR-008)
+  Given the only chat connection is marked out of credit
+  When the owner asks a question
+  Then the connection gets one attempt
+  And if it succeeds the connection is active again and no second alert is sent
+
+Scenario: Rate limited (EC-016, CR-008)
+  When the provider rate-limits the request, even with a message that links its billing page
+  Then the platform retries up to 3 times within 60 seconds, waiting as the provider asks when that fits
+  And if still failing the owner sees "rate limited, try again in a minute"
+  And the connection stays active and no alert is sent
+
+Scenario: Request too large (EC-064, CR-008)
+  When the provider answers that the request is too large
+  Then the same request is not sent again to that connection
+  And the owner sees "request too large" with a pointer to AI settings
 
 Scenario: Reply stops part-way (EC-017)
   When the provider times out after part of a reply
@@ -282,6 +306,12 @@ Scenario: Delete a custom agent with private knowledge (RULE-067, RULE-017; CR-0
 Scenario: Model per agent
   When the owner assigns model X to Legal
   Then Legal's next answer is produced with model X
+
+Scenario: Default model when none is assigned (CR-008, DEF-019)
+  Given Legal has no assigned model and the connection lists speech, safety and chat models
+  When Legal answers
+  Then a chat model that can use tools is used, chosen by capability, not the first in the list
+  And the model choices list chat models only
 
 Scenario: Light model for simple jobs (RULE-053)
   Given a light model is selected
@@ -885,6 +915,10 @@ Scenario: Reminder delivered on time
 Scenario: Ambiguous time (RULE-032, EC-038)
   When I say "remind me at 5 to send the report"
   Then the Coordinator asks "Today at 17:00?" and saves only after I confirm
+
+Scenario: Relative delay in English or Arabic (RULE-032, CR-008)
+  When I say "Test email 3 mins from now" or «ذكرني بعد ربع ساعة»
+  Then the card shows a time 3 minutes (or 15 minutes) from now and the reminder text without the time phrase
 
 Scenario: Past time (RULE-030, EC-037)
   When I set a reminder for yesterday

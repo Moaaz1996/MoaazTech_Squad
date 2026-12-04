@@ -12,8 +12,10 @@ info:
     Changes after phase 04 approval require a change request. CR-005 (end of phase 05) aligned this contract with the system as built: changes are marked "CR-005" with the deviation number (DEV-xx) from `docs/05-development/progress.md` §4.
 
     CR-007 (2026-11-28, owner decisions D-1..D-3 of the phase 07 security review) changes are marked "CR-007": the session cookie is `__Host-msq_session` and a session lasts at most 12 hours (cookieAuth), API-098 and API-102 need a re-authentication token, and API-103 download links are valid 15 minutes. Built in the phase 08 fixes (TD-057, TD-058, TD-059, TD-060); this text describes current behaviour.
+
+    CR-008 (2026-12-03, owner-approved phase 08 changes) changes descriptions only, marked "CR-008": the default model of API-021 (DEV-98), the reply codes `AI_RATE_LIMITED` and `AI_REQUEST_TOO_LARGE` in `Message.systemCode`, `Meeting.failureCode` and tracking-run `errorCode` (DEV-100), relative reminder times in API-069 (DEF-024), and the staging server address (one Vercel project per environment). No path, schema, field or HTTP error code is added; the version stays 0.2.0.
 servers:
-- {url: 'https://msq-staging.vercel.app/api/v1', description: 'Staging (placeholder host, set in phase 09)'}
+- {url: 'https://moaaztech-squad-staging.vercel.app/api/v1', description: 'Staging (Vercel project moaaztech-squad-staging, CR-008)'}
 - {url: 'https://msq.vercel.app/api/v1', description: 'Production (placeholder host, set in phase 09)'}
 security:
 - cookieAuth: []
@@ -1024,8 +1026,10 @@ paths:
       description: >-
         Models from the provider's free model-list call, cached for 1 hour per connection in the database (`ops.model_list_cache`, shared by all serverless
         instances; CR-005 DEV-17). CR-005 (DEV-16): the provider outcomes are those of the key test (DEV-11): `422 AI_KEY_REJECTED` also marks the connection
-        `invalid` (RULE-052), `422 AI_OUT_OF_CREDIT`, `429 AI_RATE_LIMITED`, `503 SERVICE_UNAVAILABLE` (provider did not answer). CR-005 (DEV-30): an agent
-        without an assigned model uses the first model this list returns for its connection.
+        `invalid` (RULE-052), `422 AI_OUT_OF_CREDIT`, `429 AI_RATE_LIMITED`, `503 SERVICE_UNAVAILABLE` (provider did not answer). CR-008 (DEV-98, replaces DEV-30): for a chat
+        connection the list holds chat models only (no speech, text-to-speech, embedding, image or safety models), with `supportsTools` filled where known; an
+        agent or light model without an assigned model uses a tool-capable chat model chosen by capability (the provider's preferred general-purpose model
+        first), never simply the first model listed.
       parameters:
       - name: connectionId
         in: query
@@ -3740,7 +3744,10 @@ paths:
         (RULE-032). Relative times resolve in the owner's zone. CR-005 (DEV-62): a time without a date offers the next time the clock shows it first; a date
         without a time is ambiguous at 09:00; hours 1–6 without AM/PM are read as afternoon first, 7–11 as morning first, with the other reading as an
         alternative; "tonight" / «الليلة» means PM; "next Monday" is the coming Monday. CR-005 (DEV-60; owner decision 2026-11-23): in chat, "remind me …" /
-        «ذكرني …» at the start of a message opens this confirmation card instead of sending; no AI tool creates reminders.
+        «ذكرني …» at the start of a message opens this confirmation card instead of sending; no AI tool creates reminders. CR-008 (DEF-024, DEF-025): relative
+        delays in English and Arabic ("in 3 mins", "3 mins from now", "in half an hour", «بعد ربع ساعة», «بعد ساعتين», Western or Arabic-Indic digits and
+        number words; RULE-032) are read by the deterministic parser; minutes and hours count from now, days and weeks keep the local clock time; the time
+        phrase is removed from the text. The light-model fallback asks for up to 1,024 output tokens.
       requestBody:
         required: true
         content:
@@ -6474,7 +6481,7 @@ components:
           - {type: 'null'}
         systemCode:
           type: [string, 'null']
-          description: 'Why a reply failed or is incomplete: AI_KEY_INVALID, AI_OUT_OF_CREDIT, AI_BUSY, AI_REPLY_INCOMPLETE, NO_AI_CONNECTION. Set on the agent''s own reply (status failed or incomplete), not on a separate system message (CR-005, DEV-28)'
+          description: 'Why a reply failed or is incomplete: AI_KEY_INVALID, AI_OUT_OF_CREDIT, AI_RATE_LIMITED (provider rate limit after retries, CR-008), AI_REQUEST_TOO_LARGE (request larger than the provider allows; not resent, CR-008), AI_BUSY, AI_REPLY_INCOMPLETE, NO_AI_CONNECTION. Set on the agent''s own reply (status failed or incomplete), not on a separate system message (CR-005, DEV-28)'
         citations:
           type: array
           items: {$ref: '#/components/schemas/Citation'}
@@ -6927,7 +6934,7 @@ components:
         attempt: {type: integer, minimum: 1, maximum: 4}
         errorCode:
           type: [string, 'null']
-          description: 'Failures (status retrying or failed): AI_BUSY, AI_KEY_INVALID, AI_OUT_OF_CREDIT, AI_REPLY_INCOMPLETE, NO_AI_CONNECTION, WEB_UNAVAILABLE, WEB_NOT_CONFIGURED, INTERNAL_ERROR. Skips (status skipped): MISSED (more than 24 h late; no catch-up), TASK_PAUSED, AGENT_DISABLED, BUDGET_HARD_STOP (CR-005, DEV-74)'
+          description: 'Failures (status retrying or failed): AI_BUSY, AI_KEY_INVALID, AI_OUT_OF_CREDIT, AI_RATE_LIMITED, AI_REQUEST_TOO_LARGE (CR-008), AI_REPLY_INCOMPLETE, NO_AI_CONNECTION, WEB_UNAVAILABLE, WEB_NOT_CONFIGURED, INTERNAL_ERROR. Skips (status skipped): MISSED (more than 24 h late; no catch-up), TASK_PAUSED, AGENT_DISABLED, BUDGET_HARD_STOP (CR-005, DEV-74)'
         newItems: {type: integer}
         finishedAt:
           type: [string, 'null']
@@ -7215,8 +7222,8 @@ components:
           maxLength: 64
           description: >-
             Phase 06 (CR-005 §6.1 point 2, DEV-58): why a `failed` meeting failed; null for every other status. Known values: FILE_TOO_LARGE (over 300 MB),
-            MEETING_LIMIT_REACHED (over 3 hours), FILE_UNREADABLE, SPEECH_NOT_RECOGNISED (no speech found), or the AI problem code that stopped the summary
-            and MoM (for example AI_BUSY, AI_REPLY_INCOMPLETE, NO_AI_CONNECTION); the transcript is kept in that case.
+            MEETING_LIMIT_REACHED (over 3 hours), FILE_UNREADABLE, SPEECH_NOT_RECOGNISED (no speech found), PROCESSING_FAILED (the split job gave up, TD-051, CR-008), or the AI problem code that stopped the summary
+            and MoM (for example AI_BUSY, AI_RATE_LIMITED, AI_REQUEST_TOO_LARGE (CR-008), AI_REPLY_INCOMPLETE, NO_AI_CONNECTION); the transcript is kept in that case.
         chunks:
           type: array
           items: {$ref: '#/components/schemas/MeetingChunk'}

@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
-| Amended | CR-005 (2026-11-27), CR-006 (2026-11-27), see the amendments at the end |
+| Amended | CR-005 (2026-11-27), CR-006 (2026-11-27), CR-008 (2026-12-03), see the amendments at the end |
 | Deciders | The owner, solution-architect |
 | Related | FR-004, FR-012, FR-021, FR-053..FR-056, FR-066, NFR-005, NFR-006, NFR-012, NFR-016, RULE-049..RULE-054, RULE-061, RULE-069, RULE-070 |
 
@@ -101,3 +101,74 @@ The cost stored in `ai_usage.cost_micros_usd` for each call is now chosen in thi
 
 No stored fields changed. Budget alerts at 80 % and 100 % and the hard stop (RULE-054) now work with no price table for
 OpenRouter connections. Direct provider keys that report no cost still need a price-table entry for a dollar budget.
+
+## Amendment (CR-008, 2026-12-03): Default model, provider error classes, out-of-credit recovery and per-provider budgets
+
+Status stays **Accepted**. Staging with the owner's Groq free-tier key showed four defects (DEF-019..DEF-022,
+`docs/05-development/progress.md` §3n). The owner approved the fix on 2026-11-30 (PR #31). Where the text above or the CR-005
+amendment differs, this amendment wins.
+
+**1. Default model (DEV-98, replaces DEV-30).** Model lists (API-021) for chat connections hold **chat models only**: models
+are dropped by the provider's capability data (OpenRouter `architecture.output_modalities`, Gemini
+`supportedGenerationMethods`) or, where the provider gives none, by documented id patterns (speech-to-text, text-to-speech,
+embedding, rerank, guard / safety / moderation, image, video, music, realtime / audio). `ModelInfo.supportsTools` is filled
+where known. When an agent or the light model has no model, the gateway uses a **chat model that supports tool calling**,
+chosen in this order (`src/modules/ai/model-catalog.ts`):
+1. the first of the provider's documented general-purpose tool-capable models that the list contains (Groq:
+   `openai/gpt-oss-120b`, `llama-3.3-70b-versatile`, `openai/gpt-oss-20b`, Kimi K2, `qwen/qwen3-32b`, Llama 4,
+   `llama-3.1-8b-instant`; OpenAI: `gpt-4.1-mini`, `gpt-4o-mini`, …; Anthropic: Sonnet, then Haiku, then Opus; Gemini:
+   `gemini-2.5-flash`, …);
+2. otherwise a model the provider reports as supporting tools (OpenRouter `supported_parameters`);
+3. otherwise the chat model with the largest context window not known to lack tools;
+4. otherwise the first chat model; never a non-chat model.
+The web tool is not offered to a model known to lack tools (ALLaM, Gemma). Settings → AI shows a notice naming the default
+model when enabled agents or the light model have none. FR-004, US-010, TC-208.
+
+**2. Provider error classes (DEV-100; RULE-052).** One classifier for chat, speech and the key test
+(`src/modules/ai/provider-errors.ts`, from each provider's documented error shapes, checked 2026-11-30):
+
+| Class (gateway code) | Examples | What the app does |
+|---|---|---|
+| Key invalid (`AI_KEY_INVALID`) | 401; 403 except OpenRouter moderation; Gemini 400 `API_KEY_INVALID` | Connection marked `invalid`, owner alerted, no retry (EC-014) |
+| Out of credit (`AI_OUT_OF_CREDIT`) | 402; OpenAI 429 `insufficient_quota`; Anthropic `billing_error` / "credit balance is too low"; OpenRouter insufficient credits | Connection marked `out_of_credit`, owner alerted once, no retry (EC-015). **Only explicit billing errors**: the word "billing" alone (Groq links its billing page in rate-limit messages) is not enough |
+| **Rate limited (`AI_RATE_LIMITED`, new reply code)** | 429 `rate_limit_exceeded` (requests or tokens per minute or day), Gemini `RESOURCE_EXHAUSTED`, OpenRouter `free-models-per-day` | Retried inside the RULE-052 60-second window when the provider's wait (`retry-after-ms`, `retry-after`, Gemini `RetryInfo`, "try again in …") fits; **never changes the connection status, never alerts**; then the reply fails with `AI_RATE_LIMITED` (EC-016) |
+| **Request too large (`AI_REQUEST_TOO_LARGE`, new reply code)** | 413; 429 "Request too large … tokens per minute"; 400 `context_length_exceeded` / "prompt is too long" / "input token count … exceeds" | **Never resent unchanged** to the same connection; the backup connection (another model) is still tried; then the reply fails with `AI_REQUEST_TOO_LARGE` (EC-064) |
+| Busy (`AI_BUSY`) | 408, Groq 498, 5xx, Anthropic 529, network errors | Retried within 60 s as before |
+| Rejected (shown as `AI_BUSY`, not retried) | Other 4xx, OpenRouter 403 moderation / guardrail | Not retried |
+
+An error object inside a 200 stream is classified by its body the same way. The two new codes are **reply codes**
+(`Message.systemCode`, `Meeting.failureCode`, tracking-run `errorCode`, notification texts in Arabic and English), not new HTTP
+error codes: `systemCode` and the other two are free strings in the contract, so only their descriptions list the new values.
+The HTTP code `429 AI_RATE_LIMITED` already exists (key test, model list, speech endpoint) and is unchanged. The key test keeps
+its four outcomes (`ConnectionTestResult.errorCode`); a too-large answer there counts as a rejected key test.
+
+**3. Out-of-credit recovery (DEV-99, EC-015).** A connection marked `out_of_credit` is skipped while another connection can
+answer. When none can, it gets **one** attempt (no retries; billing errors are refused before any generation): a success sets it
+back to `active`, a failure keeps it parked with no second alert. "Test now" (API-020) also sets a passing connection back to
+`active`, as before. A wrong mark, or credit the owner has added, therefore no longer stops all chat until the owner notices.
+
+**4. Per-provider context budget (DEF-022, NFR-012).** The "Context budget" paragraph above is tightened per provider
+(`src/modules/ai/context-budget.ts`); all values are estimated tokens (3.5 characters per token), always at or under NFR-012's
+8,000:
+
+| Provider | Whole request input | Reply cap | Web text per reply | KB | Documents | Web lookups |
+|---|---|---|---|---|---|---|
+| `groq` | 4,000 | 2,048 | 1,000 | 1,000 | 800 | 2 |
+| `openai_compatible` (unknown limits) | 6,000 | 4,096 | 1,500 | 1,500 | 1,200 | 3 |
+| `openai`, `anthropic`, `google`, `openrouter` | 8,000 | 4,096 | 1,500 | 2,000 | 1,500 | 5 (RULE-015) |
+
+A context window from the provider's model list tightens it further (reply ≤ ¼ of the window; input ≤ window − reply − 256).
+The chat engine trims history to fit, retrieval drops lower-ranked KB and document items first, and the web tool uses
+400-character extracts with a total web budget per reply (lower-ranked results dropped and not cited, fewer lookups on small
+budgets). The budget is the whole request, resent at every tool step, not only the first prompt. TC-209.
+
+**5. Light-model reminder parsing (DEF-025, RULE-053).** The light-model fallback of API-069 asks for 1,024 output tokens
+(`REMINDER_PARSE_MAX_OUTPUT_TOKENS`, still capped by the budget above), because reasoning models used the earlier 200 on hidden
+reasoning and returned no JSON. Failures are logged as `coordinator.parse_model_failed` / `coordinator.parse_model_no_json`
+without the reminder text. No requirement changes.
+
+**Deferred (OQ-15, not built, not in the contract):** (a) an exact "try again in N seconds" field on chat messages (the gateway
+already knows the wait, `GatewayResult.retryAfterSeconds`; today the message says "in a minute"), and (b) an owner setting for
+the per-request size. See CR-008 §6.
+
+Approval: owner approval of the fix on 2026-11-30, PR #31 merged by the owner.

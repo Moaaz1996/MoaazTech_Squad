@@ -6,10 +6,14 @@
 | 0.3 | 2026-11-21 | solution-architect | CR-004: ERD aligned with the slice 0 migration; later-slice features listed (§2.4) |
 | 0.4 | 2026-11-27 | solution-architect | CR-005: ERD and tables aligned with every phase 05 migration (`20261121000000` … `20261130000000`); `ops` schema drawn (§2.4); constraints, indexes, retention and seed data as built |
 | 0.5 | 2026-11-28 | solution-architect | CR-007: phase 07 database protections (restrictive `aal2` policies, no new rows while an account is `deleting`, the deletion job's wait for running jobs) and the owner's session and export decisions (D-1..D-4) |
+| 0.6 | 2026-12-03 | solution-architect | CR-008: object storage may be Supabase Storage instead of R2 (`STORAGE_PROVIDER`); storage notes and retention table; no table or column change |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
-(documents, extracted document text, audio, exports, backups) live in **Cloudflare R2** ([ADR-006](adr/ADR-006-file-storage.md));
-the database stores their keys and checksums. Secrets are in a separate schema with envelope encryption
+(documents, extracted document text, audio, exports, backups) live in **object storage**: **Cloudflare R2**, or **Supabase
+Storage** (private buckets in the environment's own Supabase project, `eu-central-1`) when `STORAGE_PROVIDER=supabase`
+([ADR-006](adr/ADR-006-file-storage.md), CR-008 amendment); the database stores their keys and checksums. The `storage_key`
+columns hold the same object keys with either provider; Supabase Storage's own `storage` schema is not read or written by
+the app's tables (the app reaches it through the storage port only). Secrets are in a separate schema with envelope encryption
 ([ADR-014](adr/ADR-014-secrets-and-encryption.md)). Every business table carries `account_id` for v2 tenancy
 ([ADR-016](adr/ADR-016-tenancy-ready-data-model.md)).
 
@@ -229,7 +233,7 @@ erDiagram
     text mime_type
     bigint size_bytes "max 25 MB"
     text storage_key
-    text text_key "extracted text in R2"
+    text text_key "extracted text in object storage"
     text status
     text rejection_reason
     text no_text_reason "scanned_unreadable or model_cannot_read_images"
@@ -411,7 +415,7 @@ erDiagram
     bool keep_audio
     timestamptz transcribed_at
     timestamptz audio_delete_after
-    text transcript_key "R2"
+    text transcript_key "object storage"
     text summary
     timestamptz started_at "CR-005"
     timestamptz ended_at "CR-005"
@@ -841,7 +845,7 @@ stack to test `pg_cron`, `pg_net`, Vault, Realtime and Auth (project-structure.m
 | Model-list cache, challenges, OAuth states, re-auth grants, idle sessions | Until expired | Nightly job (CR-005) | — |
 | Jobs, idempotency keys, rate buckets, login attempts | 30 days / 24 h / 1 h / 30 days | Nightly job | — |
 | Exports | 7 days | Nightly job deletes expired export files | RULE-063 |
-| Backups | 30 days rolling | R2 lifecycle | RULE-062, NFR-014 |
+| Backups | 30 days rolling | R2 lifecycle (destination without R2 open until phase 09, CR-008) | RULE-062, NFR-014 |
 | Everything on "Delete everything" | Rows deleted at once in the request's transaction; stored objects deleted by the `privacy.delete_everything` job within minutes, at the earliest when every job that was running has stopped (up to about 6 minutes, phase 07 SEC-002; CR-007); backups age out within 30 days (CR-005, DEV-89) | Request + job | RULE-062 |
 
 ## 6. PII and sensitivity classification
