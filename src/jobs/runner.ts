@@ -203,6 +203,7 @@ export class JobRunner implements JobQueue {
         code,
         attempt: job.attempts,
         errorType: errorName(error),
+        reason: failureReason(error),
       });
       if (error instanceof PermanentJobError) {
         await repo.finish(db, jobId, lockToken, 'failed', code, clock.now());
@@ -246,4 +247,14 @@ export async function withRunTimeout<T>(work: Promise<T>, ms: number): Promise<T
 
 function errorName(error: unknown): string {
   return error instanceof Error ? error.name : typeof error;
+}
+
+const SAFE_REASON = /^[A-Z][A-Z0-9_]{2,63}$/;
+
+/**
+ * DEF-026: the reason of an unexpected failure, logged only when the message is an internal code such as
+ * `STORAGE_PUT_FAILED_403`. Any other message is left out: it could hold file names, keys or user content.
+ */
+export function failureReason(error: unknown): string | undefined {
+  return error instanceof Error && SAFE_REASON.test(error.message) ? error.message : undefined;
 }
