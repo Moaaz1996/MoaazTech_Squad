@@ -14,9 +14,9 @@ import { MutableClock } from '../support/mutable-clock';
 
 /**
  * ENH-005 on a real Postgres (PGlite runs one transaction at a time, so it cannot show a race): concurrent
- * uploads and restores of one file name through a pool of real connections. The transaction-scoped advisory
- * lock on the normalised name must let exactly one of them claim it. Needs only SUPABASE_DB_URL (a database
- * with this repository's migrations).
+ * uploads and restores of one knowledge file name through a pool of real connections. The transaction-scoped
+ * advisory lock on the normalised name must let exactly one of them claim it. Needs only SUPABASE_DB_URL (a
+ * database with this repository's migrations).
  */
 const url = process.env.SUPABASE_DB_URL;
 if (!url) throw new Error('SUPABASE_DB_URL is not set (run supabase status -o env)');
@@ -52,7 +52,7 @@ function input(filename: string, text: string) {
     mimeType: 'text/markdown',
     sizeBytes: bytes.byteLength,
     sha256: createHash('sha256').update(bytes).digest('hex'),
-    purpose: 'context' as const,
+    purpose: 'knowledge' as const,
   };
 }
 

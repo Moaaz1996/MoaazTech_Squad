@@ -343,19 +343,7 @@ export function buildContainer(parts: ContainerParts): Container {
       : parts.objectStore;
   // CR-008: the store's per-file limit (50 MB on Supabase Storage Free unless STORAGE_MAX_FILE_MB says otherwise).
   const storageMaxFileBytes = storageMaxFileBytesFor(env);
-  const documents = new DocumentService({
-    db,
-    clock,
-    store,
-    gateway,
-    notices,
-    jobs,
-    storageMaxFileBytes,
-    // ENH-005: a replaced document's knowledge goes to the Trash with it (same transaction).
-    trashUploadKnowledge: async (tx, accountId, filename, at) => {
-      await kb.trashFromUpload(tx, accountId, filename, at);
-    },
-  });
+  const documents = new DocumentService({ db, clock, store, gateway, notices, jobs, storageMaxFileBytes });
   const kb = new KbService({
     db,
     clock,

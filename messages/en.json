@@ -454,8 +454,7 @@
     "reject_FILE_TOO_LARGE": "Max 25 MB per file.",
     "reject_FILE_UNREADABLE": "The file is damaged or can't be read.",
     "reject_FILE_PASSWORD_PROTECTED": "The file is password-protected.",
-    "reject_SERVICE_UNAVAILABLE": "The upload did not finish. Please try again.",
-    "reject_DOCUMENT_NAME_EXISTS": "A document with this name already exists. To replace it, upload it on the Documents page."
+    "reject_SERVICE_UNAVAILABLE": "The upload did not finish. Please try again."
   },
   "uploadNotice": {
     "title": "Before your first upload",
@@ -547,12 +546,12 @@
   "nameConflict": {
     "title": "This file name is already used",
     "body": "“{name}” already exists. Replace or Cancel?",
-    "replaceHint": "Replace moves the existing document and the knowledge added from it to the Trash (restorable for 30 days) once the new file is ready.",
-    "restoreHint": "Replace moves the existing document and the knowledge added from it to the Trash (restorable for 30 days), then restores this one.",
+    "replaceHint": "Replace moves the existing file to the Trash (restorable for 30 days) once the new file is ready. Knowledge already added from it stays.",
+    "restoreHint": "Replace moves the existing file to the Trash (restorable for 30 days), then restores this one. Knowledge already added stays.",
     "replace": "Replace",
     "cancel": "Cancel",
     "cancelled": "Nothing was changed.",
-    "replaced": "Replaced. The old document is in the Trash."
+    "replaced": "Replaced. The old file is in the Trash."
   },
   "notificationTemplates": {
     "purgeNotice": {

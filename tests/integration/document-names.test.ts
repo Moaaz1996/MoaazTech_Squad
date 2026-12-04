@@ -18,11 +18,13 @@ import { contractErrors } from '../support/openapi';
 import { apiRequest, call, createTestApp, signInOwner, type TestApp } from './support/app';
 
 /**
- * ENH-005 (owner decision 2026-12-04, DEV-104): one live document per file name (case-insensitive, NFC,
- * trimmed); a second upload with the name gets 409 DOCUMENT_NAME_EXISTS and the owner chooses Replace or
- * Cancel. Replace keeps the old document until the new one is ready, then moves it and the knowledge stored
- * from it to the Trash in one transaction. The Trash does not hold names; restoring into a taken name is the
- * same 409, with `?replace=true`. US-019 / US-046 / US-012 (API-046, API-047, API-050, API-056, API-107).
+ * ENH-005 (owner decisions 2026-12-04, DEV-104): one live knowledge file per file name (case-insensitive, NFC,
+ * trimmed); a second upload as knowledge with the name gets 409 DOCUMENT_NAME_EXISTS and the owner chooses
+ * Replace or Cancel. Replace keeps the old file until the new one is ready, then moves only the old file to the
+ * Trash: knowledge only grows, so its Knowledge Base items stay and the new file's sections go through DEF-029
+ * (unchanged parts skipped) and RULE-020 (changed parts proposed). Chat attachments (`context`) may use any
+ * name. The Trash does not hold names; restoring into a taken name is the same 409, with `?replace=true`.
+ * US-019 / US-046 / US-012 (API-046, API-047, API-050, API-056, API-107).
  */
 let app: TestApp;
 let cookie: string;
@@ -96,7 +98,7 @@ function start(
         mimeType: MD,
         sizeBytes: bytes.byteLength,
         sha256: files.sha256(bytes),
-        purpose: extra.purpose ?? 'context',
+        purpose: extra.purpose ?? 'knowledge',
         ...(extra.replaceDocumentId ? { replaceDocumentId: extra.replaceDocumentId } : {}),
       },
     }),
@@ -256,42 +258,58 @@ describe('ENH-005 one live document per file name (API-046)', () => {
     await app.db.query(`delete from public.document where account_id = $1`, [account!.id]);
     await app.db.query(`delete from public.account where id = $1`, [account!.id]);
   });
+
+  it('ENH-005 chat attachments (context) may use any name: not refused, not blocking', async () => {
+    const knowledge = await upload('shared-name.md', files.text('knowledge version'));
+    const a = await upload('SHARED-NAME.md', files.text('attachment one'), { purpose: 'context' });
+    const b = await upload('shared-name.md', files.text('attachment two'), { purpose: 'context' });
+    expect(new Set([knowledge, a, b]).size).toBe(3);
+    expect(await live()).toHaveLength(3);
+    // An attachment does not hold the name for a knowledge file either.
+    const solo = await upload('only-attached.md', files.text('attached first'), { purpose: 'context' });
+    const k2 = await upload('only-attached.md', files.text('knowledge later'));
+    expect(solo).not.toBe(k2);
+  });
+
+  it('ENH-005 EC-023 an attachment uploaded again as knowledge is reused, but only if its name is free', async () => {
+    const bytes = files.text('attachment bytes');
+    const attached = await upload('memo.md', bytes, { purpose: 'context' });
+    // Same bytes as knowledge, name free: reused and now a knowledge file (as before ENH-005).
+    const res = await start('memo.md', bytes);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as StartBody).document.id).toBe(attached);
+    // Another attachment whose name a knowledge file already has: 409, and Replace makes it the knowledge file.
+    const other = files.text('second attachment bytes');
+    const second = await upload('MEMO.md', other, { purpose: 'context' });
+    await expectNameExists(await start('MEMO.md', other), { id: attached, filename: 'memo.md' });
+    const replaced = await start('MEMO.md', other, { replaceDocumentId: attached });
+    expect(replaced.status).toBe(200);
+    expect(((await replaced.json()) as StartBody).document.id).toBe(second);
+    expect((await docs()).find((d) => d.id === attached)).toMatchObject({ trashed: true });
+  });
 });
 
 describe('ENH-005 Replace (API-046 replaceDocumentId)', () => {
-  it('ENH-005 the old document stays until the new one is ready, then it and its knowledge go to the Trash together', async () => {
-    const oldBytes = files.text('Annual leave is thirty working days.');
-    const old = await upload('policy.md', oldBytes, { purpose: 'knowledge' });
+  it('ENH-005 the old file stays until the new one is ready, then only the file goes to the Trash; its knowledge stays', async () => {
+    const old = await upload('policy.md', files.text('Annual leave is thirty working days.'));
     await addToKnowledge(old);
     expect(await kbRows()).toEqual([expect.objectContaining({ source_ref: 'policy.md', trashed: false })]);
-    // An item from another file is not touched.
-    await upload('other.md', files.text('Remote work needs approval.'), { purpose: 'knowledge' });
-    await addToKnowledge((await live()).find((d) => d.filename === 'other.md')!.id);
 
     const newBytes = files.text('Annual leave is twenty-five working days.');
     const res = await start('Policy.md', newBytes, { replaceDocumentId: old });
     expect(res.status).toBe(201);
     const body = (await res.json()) as StartBody;
-    // Uploading: both are live, the old one still holds the name and its knowledge.
+    // Uploading: both are live, the old one still holds the name.
     expect((await live()).map((d) => d.id)).toEqual(expect.arrayContaining([old, body.document.id]));
     await expectNameExists(await start('policy.md', files.text('third')), { id: old, filename: 'policy.md' });
-    expect((await kbRows()).every((r) => !r.trashed)).toBe(true);
 
     await finish(body, newBytes);
     const after = await docs();
     expect(after.find((d) => d.id === old)).toMatchObject({ trashed: true });
     expect(after.find((d) => d.id === body.document.id)).toMatchObject({ trashed: false, status: 'ready' });
-    const items = await kbRows();
-    const policy = items.find((r) => r.source_ref === 'policy.md')!;
-    expect(policy.trashed).toBe(true);
-    expect(items.find((r) => r.source_ref === 'other.md')).toMatchObject({ trashed: false });
-    // One transaction: the document and its items have the same Trash time.
-    const [doc] = await app.db.query<{ trashed_at: Date }>(
-      `select trashed_at from public.document where id = $1`,
-      [old],
-    );
-    expect(new Date(policy.trashed_at!).toISOString()).toBe(new Date(doc!.trashed_at).toISOString());
-    // The replacement job is done; the new document now holds the name.
+    // Knowledge only grows: the items added from the old file stay live.
+    expect(await kbRows()).toEqual([expect.objectContaining({ source_ref: 'policy.md', trashed: false })]);
+    // The replacement job is done; the new file now holds the name.
     const jobs = await app.db.query<{ status: string }>(
       `select status from ops.job where kind = 'document.replace'`,
     );
@@ -306,37 +324,34 @@ describe('ENH-005 Replace (API-046 replaceDocumentId)', () => {
     expect(list.items.filter((d) => documentNameKey(d.filename) === 'policy.md')).toHaveLength(1);
   });
 
-  it('ENH-005 the replaced knowledge is trashed in the same transaction as the document (rolled back together)', async () => {
-    const old = await upload('atomic.md', files.text('Probation lasts ninety days.'), {
-      purpose: 'knowledge',
-    });
+  it('ENH-005 DEF-029 RULE-020 a new version with 1 changed and 3 unchanged sections: unchanged skipped, changed proposed, old items stay', async () => {
+    const sections = [0, 1, 2, 3].map(section);
+    const old = await upload('handbook.md', files.text(sections.join('\n\n')));
     await addToKnowledge(old);
-    // A failing Knowledge Base update makes the whole replacement roll back: nothing is trashed.
-    await app.db.query(`create or replace function public.enh005_fail() returns trigger language plpgsql as
-      $$ begin raise exception 'ENH005_TEST'; end $$`);
-    await app.db.query(`create trigger enh005_fail before update of trashed_at on public.kb_item
-      for each row execute function public.enh005_fail()`);
-    try {
-      const bytes = files.text('Probation lasts sixty days.');
-      const body = (await (await start('atomic.md', bytes, { replaceDocumentId: old })).json()) as StartBody;
-      app.store.upload(app.store.presigned.at(-1)!.key, bytes);
-      await call(completeUpload, apiRequest('POST', `/documents/${body.document.id}/complete`, { cookie }), {
-        documentId: body.document.id,
-      });
-      await app.settle();
-      expect((await docs()).find((d) => d.id === old)).toMatchObject({ trashed: false });
-      expect((await kbRows()).every((r) => !r.trashed)).toBe(true);
-      expect((await docs()).find((d) => d.id === body.document.id)).toMatchObject({ status: 'processing' });
-    } finally {
-      await app.db.query(`drop trigger enh005_fail on public.kb_item`);
-      await app.db.query(`drop function public.enh005_fail()`);
-    }
+    const before = await kbRows();
+    expect(before).toHaveLength(4);
+    // Section 2 changes its first words; sections 0, 1 and 3 are identical.
+    const changed = sections[2]!.replace(/^(\S+ \S+ \S+)/u, 'revised wording here');
+    expect(changed).not.toBe(sections[2]);
+    const next = [sections[0], sections[1], changed, sections[3]].join('\n\n');
+    const fresh = await upload('handbook.md', files.text(next), { replaceDocumentId: old });
+    expect((await docs()).find((d) => d.id === old)).toMatchObject({ trashed: true });
+    await addToKnowledge(fresh);
+
+    const after = await kbRows();
+    // No new items for the unchanged sections (DEF-029 skip); the old items are all still live.
+    expect(after).toHaveLength(4);
+    expect(after.every((r) => !r.trashed)).toBe(true);
+    // The changed section is a near-duplicate of the old section 2: a proposal for the owner (RULE-020).
+    const proposals = await app.db.query<{ text: string; flag: string; related: string }>(
+      `select p.text, p.flag, k.body as related from public.proposal p
+       join public.kb_item k on k.id = p.related_kb_item_id`,
+    );
+    expect(proposals).toEqual([{ text: changed, flag: 'duplicate', related: sections[2] }]);
   });
 
-  it('ENH-005 a rejected new upload leaves the old document and its knowledge untouched', async () => {
-    const old = await upload('contract.md', files.text('Payment within thirty days.'), {
-      purpose: 'knowledge',
-    });
+  it('ENH-005 a rejected new upload leaves the old file and its knowledge untouched', async () => {
+    const old = await upload('contract.md', files.text('Payment within thirty days.'));
     await addToKnowledge(old);
     const declared = files.text('Payment within sixty days.');
     const body = (await (
@@ -345,7 +360,6 @@ describe('ENH-005 Replace (API-046 replaceDocumentId)', () => {
     await finish(body, files.text('tampered bytes')); // hash mismatch: rejected
     expect((await docs()).find((d) => d.id === body.document.id)).toMatchObject({ status: 'rejected' });
     expect((await docs()).find((d) => d.id === old)).toMatchObject({ trashed: false, status: 'ready' });
-    expect((await kbRows()).every((r) => !r.trashed)).toBe(true);
     // A minute later the failed upload is cleared away (to the Trash); the old one keeps the name.
     app.clock.advance(FAILED_REPLACEMENT_VISIBLE_MS + 1_000);
     await app.tick();
@@ -354,7 +368,16 @@ describe('ENH-005 Replace (API-046 replaceDocumentId)', () => {
     expect((await kbRows()).every((r) => !r.trashed)).toBe(true);
   });
 
-  it('ENH-005 a replacement that is never uploaded expires; the old document stays', async () => {
+  it('ENH-005 a replacement that ends as "no text extracted" still completes the replace', async () => {
+    const old = await upload('scan.md', files.text('Typed text version.'));
+    const blank = files.text('   ');
+    const body = (await (await start('scan.md', blank, { replaceDocumentId: old })).json()) as StartBody;
+    await finish(body, blank);
+    expect((await docs()).find((d) => d.id === body.document.id)).toMatchObject({ status: 'no_text' });
+    expect((await docs()).find((d) => d.id === old)).toMatchObject({ trashed: true });
+  });
+
+  it('ENH-005 a replacement that is never uploaded expires; the old file stays', async () => {
     const old = await upload('report.md', files.text('Q3 report'));
     const res = await start('report.md', files.text('Q4 report'), { replaceDocumentId: old });
     const body = (await res.json()) as StartBody;
@@ -367,27 +390,6 @@ describe('ENH-005 Replace (API-046 replaceDocumentId)', () => {
       id: old,
       filename: 'report.md',
     });
-  });
-
-  it('ENH-005 DEF-029 replacing a file "as knowledge" adds its sections; they are not skipped as already stored', async () => {
-    const section = 'Laptops are returned to the IT desk on the final day.';
-    const old = await upload('it.md', files.text(section), { purpose: 'knowledge' });
-    await addToKnowledge(old);
-    expect((await kbRows()).filter((r) => !r.trashed).map((r) => r.body)).toEqual([section]);
-    // The new file has the same section (same content hash, same file name) plus a new one.
-    const added = 'Phones are returned to the IT desk as well.';
-    const fresh = await upload('it.md', files.text(`${section}\n\n${added}`), {
-      purpose: 'knowledge',
-      replaceDocumentId: old,
-    });
-    await addToKnowledge(fresh);
-    const items = await kbRows();
-    expect(items.filter((r) => r.trashed).map((r) => r.body)).toEqual([section]);
-    const kept = items.filter((r) => !r.trashed).map((r) => r.body);
-    expect(kept.join('\n')).toContain(section);
-    expect(kept.join('\n')).toContain(added);
-    const [proposals] = await app.db.query<{ n: number }>(`select count(*)::int as n from public.proposal`);
-    expect(proposals!.n).toBe(0);
   });
 
   it('ENH-005 EC-023 replacing with a stored copy from the Trash finishes at once', async () => {
@@ -407,12 +409,10 @@ describe('ENH-005 Replace (API-046 replaceDocumentId)', () => {
 });
 
 describe('ENH-005 restore from the Trash (API-107)', () => {
-  it('ENH-005 restoring into a name now taken is refused with 409; with replace the live one goes to the Trash with its knowledge', async () => {
-    const a = await upload('notes.md', files.text('Old notes about travel expenses.'), {
-      purpose: 'knowledge',
-    });
+  it('ENH-005 restoring into a name now taken is refused with 409; with replace only the live file goes to the Trash', async () => {
+    const a = await upload('notes.md', files.text('Old notes about travel expenses.'));
     await trash(a);
-    const b = await upload('Notes.md', files.text('New notes about receipts.'), { purpose: 'knowledge' });
+    const b = await upload('Notes.md', files.text('New notes about receipts.'));
     await addToKnowledge(b);
     await expectNameExists(await restore(a), { id: b, filename: 'Notes.md' });
     expect((await docs()).find((d) => d.id === a)).toMatchObject({ trashed: true });
@@ -421,14 +421,17 @@ describe('ENH-005 restore from the Trash (API-107)', () => {
     expect(ok.status).toBe(204);
     expect(await live()).toEqual([expect.objectContaining({ id: a, filename: 'notes.md' })]);
     expect((await docs()).find((d) => d.id === b)).toMatchObject({ trashed: true });
-    expect(await kbRows()).toEqual([expect.objectContaining({ source_ref: 'Notes.md', trashed: true })]);
+    expect(await kbRows()).toEqual([expect.objectContaining({ source_ref: 'Notes.md', trashed: false })]);
   });
 
-  it('ENH-005 restore without a conflict works as before; replace=true is harmless', async () => {
+  it('ENH-005 restore without a conflict works as before; replace=true is harmless; attachments never conflict', async () => {
     const a = await upload('alone.md', files.text('alone'));
     await trash(a);
     expect((await restore(a, true)).status).toBe(204);
     expect(await live()).toEqual([expect.objectContaining({ id: a })]);
+    const attached = await upload('alone.md', files.text('attachment'), { purpose: 'context' });
+    await trash(attached);
+    expect((await restore(attached)).status).toBe(204);
   });
 
   it('ENH-005 an upload and a restore of the same name at the same time: only one succeeds', async () => {
@@ -439,3 +442,19 @@ describe('ENH-005 restore from the Trash (API-107)', () => {
     expect(await live()).toHaveLength(1);
   });
 });
+
+/** About 1,500 characters of letters-only words unique to section `n`, so each is its own extracted chunk. */
+function section(n: number): string {
+  let seed = 7919 * (n + 1);
+  const letters = 'abcdefghijklmnopqrstuvwxyz';
+  const words: string[] = [];
+  while (words.join(' ').length < 1_500) {
+    let word = '';
+    for (let i = 0; i < 6; i += 1) {
+      seed = (seed * 48_271) % 2_147_483_647;
+      word += letters[seed % 26];
+    }
+    words.push(word);
+  }
+  return words.join(' ');
+}

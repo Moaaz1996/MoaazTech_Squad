@@ -192,6 +192,7 @@ export interface LiveName {
   id: string;
   filename: string;
   status: DocumentStatus;
+  purpose: 'context' | 'knowledge';
   /** A replacement upload whose `document.replace` job is still queued or running. */
   pending_replacement: boolean;
 }
@@ -199,7 +200,7 @@ export interface LiveName {
 /** Live (not trashed) documents of the account, oldest first; the caller compares the normalised names. */
 export async function liveNames(db: Db, accountId: string): Promise<LiveName[]> {
   return db.query<LiveName>(
-    `select d.id, d.filename, d.status,
+    `select d.id, d.filename, d.status, d.purpose,
             exists (select 1 from ops.job j
                     where j.account_id = d.account_id and j.kind = $2 and j.status in ('queued', 'running')
                       and j.payload->>'documentId' = d.id::text) as pending_replacement

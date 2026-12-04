@@ -187,25 +187,6 @@ export async function setTrashed(db: Db, accountId: string, id: string, at: Date
   return rows.length;
 }
 
-/**
- * ENH-005: the live items stored from an uploaded file (`source_type = 'upload'`, `source_ref` = its file name,
- * as DEF-029 / DEV-103 match them, because `kb_item` has no document id) move to the Trash.
- */
-export async function trashFromUpload(
-  db: Db,
-  accountId: string,
-  filename: string,
-  at: Date,
-): Promise<number> {
-  const rows = await db.query<{ id: string }>(
-    `update public.kb_item set trashed_at = $3
-     where account_id = $1 and trashed_at is null and source_type = 'upload' and source_ref = $2
-     returning id`,
-    [accountId, filename, at],
-  );
-  return rows.length;
-}
-
 /** RULE-064: permanently deletes items whose 30 days in the Trash have passed. */
 export async function purgeExpired(db: Db, accountId: string, now: Date): Promise<number> {
   const rows = await db.query<{ id: string }>(

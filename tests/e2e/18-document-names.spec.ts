@@ -5,9 +5,9 @@ import en from '../../messages/en.json' with { type: 'json' };
 import { expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
 
 /**
- * ENH-005 (owner decision 2026-12-04): one live document per file name. A second upload with the name asks
- * "Replace or Cancel?"; Cancel keeps the existing document, Replace leaves one live document (the new one)
- * and puts the old one in the Trash. In English and Arabic.
+ * ENH-005 (owner decisions 2026-12-04): one live knowledge file per file name. A second upload as knowledge
+ * with the name asks "Replace or Cancel?"; Cancel keeps the existing file, Replace leaves one live file (the new
+ * one) and puts the old one in the Trash. In English and Arabic. Chat attachments may use any name.
  */
 test.describe.configure({ mode: 'serial' });
 
@@ -22,8 +22,8 @@ test.afterAll(async () => {
   await context.close();
 });
 
-async function uploadOnly(name: string, text: string): Promise<void> {
-  await page.getByTestId('upload-only').setInputFiles({
+async function uploadKnowledge(name: string, text: string): Promise<void> {
+  await page.getByTestId('upload-knowledge').setInputFiles({
     name,
     mimeType: 'text/markdown',
     buffer: Buffer.from(text),
@@ -41,11 +41,11 @@ for (const [lang, m] of [
     await page.goto(`/${lang}/documents`);
     await expect(page.getByRole('heading', { name: m.documents.title, level: 1 })).toBeVisible();
 
-    await uploadOnly(name, `First version (${lang}).`);
+    await uploadKnowledge(name, `First version (${lang}).`);
     await expect(rows(name).getByTestId('file-status')).toHaveAttribute('data-status', 'ready');
 
     // Same name, other content: the dialog; Cancel changes nothing.
-    await uploadOnly(name, `Second version (${lang}).`);
+    await uploadKnowledge(name, `Second version (${lang}).`);
     const dialog = page.getByTestId('name-conflict');
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('heading', { name: m.nameConflict.title })).toBeVisible();
@@ -57,7 +57,7 @@ for (const [lang, m] of [
     await expect(rows(name)).toHaveCount(1);
 
     // Again, and Replace: one live document (the new one), the old one in the Trash.
-    await uploadOnly(name, `Second version (${lang}).`);
+    await uploadKnowledge(name, `Second version (${lang}).`);
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: m.nameConflict.replace }).click();
     await expect(page.getByText(m.nameConflict.replaced)).toBeVisible();
@@ -67,10 +67,10 @@ for (const [lang, m] of [
   });
 }
 
-test('ENH-005 the chat composer has no dialog: a taken file name is refused with a message', async () => {
+test('ENH-005 a chat attachment may use the name of a knowledge file', async () => {
   const name = 'ENH-005 chat notes.md';
   await page.goto('/en/documents');
-  await uploadOnly(name, 'Stored first.');
+  await uploadKnowledge(name, 'Stored first as knowledge.');
   await expect(rows(name).getByTestId('file-status')).toHaveAttribute('data-status', 'ready');
   await page.goto('/en/chat');
   await page.getByRole('button', { name: en.chat.newThread }).click();
@@ -80,7 +80,8 @@ test('ENH-005 the chat composer has no dialog: a taken file name is refused with
     mimeType: 'text/markdown',
     buffer: Buffer.from('Attached later, other content.'),
   });
-  const status = page.getByTestId('attachments').getByTestId('file-status');
-  await expect(status).toHaveAttribute('data-status', 'rejected');
-  await expect(status).toContainText(en.files.reject_DOCUMENT_NAME_EXISTS);
+  await expect(page.getByTestId('attachments').getByTestId('file-status')).toHaveAttribute(
+    'data-status',
+    'ready',
+  );
 });

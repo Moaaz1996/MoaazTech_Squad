@@ -60,11 +60,6 @@ export interface DocumentDeps {
   jobs: JobQueue;
   /** CR-008: the object store's per-file limit (null: none, only the 25 MB of RULE-011). */
   storageMaxFileBytes?: number | null;
-  /**
-   * ENH-005: moves the Knowledge Base items stored from an uploaded file (`source_type = 'upload'`,
-   * `source_ref` = its file name, as in DEF-029 / DEV-103) to the Trash, inside the caller's transaction.
-   */
-  trashUploadKnowledge?: (tx: Db, accountId: string, filename: string, at: Date) => Promise<void>;
 }
 
 /**
@@ -77,7 +72,8 @@ export const FAILED_REPLACEMENT_VISIBLE_MS = 60_000;
 
 /**
  * ENH-005: the key that makes two document names "the same": Unicode NFC, trimmed, case-insensitive
- * (`ba_skill.md` = `BA_SKILL.md`).
+ * (`ba_skill.md` = `BA_SKILL.md`). Names are unique among live knowledge files (`purpose = 'knowledge'`) only;
+ * chat attachments (`context`) may use any name (owner, 2026-12-04).
  */
 export function documentNameKey(filename: string): string {
   return filename.normalize('NFC').trim().toLowerCase();
@@ -186,22 +182,24 @@ export class DocumentService {
 
     const existing = await repo.findBySha(db, accountId, input.sha256);
     const unfinished = existing && (existing.status === 'awaiting_upload' || existing.status === 'failed');
-    if (existing && !unfinished && !existing.trashed_at) {
-      // EC-023: the identical live copy is reused. No name is claimed, so ENH-005 has nothing to check.
-      if (input.purpose === 'knowledge' && existing.purpose !== 'knowledge') {
-        await repo.update(db, accountId, existing.id, { purpose: 'knowledge' });
-      }
-      const row = (await repo.find(db, accountId, existing.id)) as repo.DocumentRow;
-      return { status: 200, body: { document: documentToApi(row), duplicate: true, upload: null } };
+    const becomesKnowledge = input.purpose === 'knowledge' && existing?.purpose !== 'knowledge';
+    if (existing && !unfinished && !existing.trashed_at && !becomesKnowledge) {
+      // EC-023: the identical live copy is reused as it is. No name is claimed, so ENH-005 has nothing to check.
+      return { status: 200, body: { document: documentToApi(existing), duplicate: true, upload: null } };
     }
 
-    // ENH-005: the name this upload makes live. A stored copy that comes back from the Trash (EC-023) keeps its
-    // own name; a new or reopened upload takes the name it was sent with.
-    const name = existing && !unfinished ? existing.filename : input.filename;
+    // ENH-005: the name and purpose this upload makes live. A stored copy reused through EC-023 (from the Trash,
+    // or a chat attachment now uploaded as knowledge) keeps its own name; a new or reopened upload takes the
+    // name it was sent with. Only knowledge files claim a name.
+    const reusable = existing && !unfinished;
+    const name = reusable ? existing.filename : input.filename;
+    const claims = reusable
+      ? becomesKnowledge || existing.purpose === 'knowledge'
+      : input.purpose === 'knowledge';
     const { row, reused } = await db.transaction(async (tx) => {
       await repo.lockName(tx, this.nameLockKey(accountId, name));
       const now = this.deps.clock.now();
-      const holder = await this.holderOf(tx, accountId, name, existing?.id ?? null);
+      const holder = claims ? await this.holderOf(tx, accountId, name, existing?.id ?? null) : null;
       if (input.replaceDocumentId !== undefined) {
         // The document to replace must be the live document that holds this name in this account.
         if (holder?.id !== input.replaceDocumentId) {
@@ -211,9 +209,9 @@ export class DocumentService {
         }
       } else if (holder) throw nameExists(holder);
 
-      if (existing && !unfinished) {
-        // EC-023: the stored copy comes back from the Trash. Its file is already checked, so a replacement
-        // finishes at once.
+      if (reusable) {
+        // EC-023: the stored copy is reused (back from the Trash, or now as knowledge). Its file is already
+        // checked, so a replacement finishes at once.
         await repo.setTrashed(tx, accountId, existing.id, null);
         if (input.purpose === 'knowledge' && existing.purpose !== 'knowledge') {
           await repo.update(tx, accountId, existing.id, { purpose: 'knowledge' });
@@ -282,27 +280,32 @@ export class DocumentService {
     const key = documentNameKey(filename);
     const rows = await repo.liveNames(db, accountId);
     return (
-      rows.find((r) => r.id !== selfId && !r.pending_replacement && documentNameKey(r.filename) === key) ??
-      null
+      rows.find(
+        (r) =>
+          r.id !== selfId &&
+          r.purpose === 'knowledge' &&
+          !r.pending_replacement &&
+          documentNameKey(r.filename) === key,
+      ) ?? null
     );
   }
 
   /**
-   * ENH-005: documents replaced by another one go to the Trash (RULE-064, restorable for 30 days) together with
-   * the Knowledge Base items stored from them, in the caller's transaction.
+   * ENH-005: documents replaced by another one go to the Trash (RULE-064, restorable for 30 days), in the
+   * caller's transaction. Only the file: the Knowledge Base items added from it stay live (owner, 2026-12-04:
+   * knowledge only grows; the new file's sections go through DEF-029 / RULE-020 when it is added as knowledge).
    */
-  private async retire(tx: Db, accountId: string, docs: { id: string; filename: string }[], now: Date) {
+  private async retire(tx: Db, accountId: string, docs: { id: string }[], now: Date) {
     for (const doc of docs) {
       await repo.setTrashed(tx, accountId, doc.id, now);
       await repo.cancelReplaceJobs(tx, accountId, doc.id, now);
-      await this.deps.trashUploadKnowledge?.(tx, accountId, doc.filename, now);
     }
   }
 
   /**
    * Sets a document's final status after extraction. For a replacement (ENH-005), in the same transaction: a
-   * ready (or no-text) file moves every other live document with its name to the Trash with their knowledge,
-   * so the old items are gone before the owner can add the new file as knowledge; a failed or rejected file
+   * ready (or no-text) file moves every other live knowledge file with its name to the Trash (their Knowledge
+   * Base items stay); a failed or rejected file
    * leaves the old document untouched and is cleared away a minute later by its `document.replace` job.
    */
   private async settle(accountId: string, id: string, values: Parameters<typeof repo.update>[3]) {
@@ -344,6 +347,7 @@ export class DocumentService {
     const replaced = live.filter(
       (r) =>
         r.id !== id &&
+        r.purpose === 'knowledge' &&
         documentNameKey(r.filename) === key &&
         !(r.pending_replacement && IN_PROGRESS.has(r.status)),
     );
@@ -549,9 +553,9 @@ export class DocumentService {
   }
 
   /**
-   * API-107 for documents: within 30 days, else 410. ENH-005: a document whose name is now held by a live
-   * document answers 409 DOCUMENT_NAME_EXISTS; with `replace` the live one goes to the Trash with its knowledge
-   * and the restore happens, in one transaction.
+   * API-107 for documents: within 30 days, else 410. ENH-005: a knowledge file whose name is now held by a live
+   * knowledge file answers 409 DOCUMENT_NAME_EXISTS; with `replace` the live one goes to the Trash (its
+   * Knowledge Base items stay) and the restore happens, in one transaction.
    */
   async restore(accountId: string, id: string, options: { replace?: boolean } = {}): Promise<void> {
     const { db, clock } = this.deps;
@@ -565,7 +569,9 @@ export class DocumentService {
       await repo.lockName(tx, this.nameLockKey(accountId, row.filename));
       const current = await repo.find(tx, accountId, id);
       if (!current?.trashed_at) throw new AppError('NOT_FOUND');
-      const holder = await this.holderOf(tx, accountId, row.filename, id);
+      // Only a knowledge file claims its name back (chat attachments may share names).
+      const holder =
+        current.purpose === 'knowledge' ? await this.holderOf(tx, accountId, row.filename, id) : null;
       if (holder) {
         if (!options.replace) throw nameExists(holder);
         await this.retire(tx, accountId, [holder], clock.now());
