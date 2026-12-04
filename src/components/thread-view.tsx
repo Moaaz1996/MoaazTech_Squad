@@ -433,7 +433,7 @@ export function ThreadViewScreen({
                 {!owner && role(m.agent?.agentId) ? <span> · {role(m.agent?.agentId)}</span> : null}
                 <span>
                   {' · '}
-                  <bdi dir="ltr">{time(m.createdAt)}</bdi>
+                  <bdi>{time(m.createdAt)}</bdi>
                 </span>
                 {m.mode === 'review' ? <span> · {t('modeReview')}</span> : null}
                 {m.mode === 'consolidated' ? <span> · {t('modeConsolidated')}</span> : null}

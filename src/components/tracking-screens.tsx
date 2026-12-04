@@ -305,8 +305,7 @@ function TaskItem({
           <ul className="mt-2 space-y-1" data-testid="tracking-runs">
             {runs.map((r) => (
               <li key={r.id} className="text-slate-800">
-                <bdi dir="ltr">{when(r.scheduledFor)}</bdi> · {t(`run_${r.status}`)} ·{' '}
-                {t('attempt', { n: r.attempt })}
+                <bdi>{when(r.scheduledFor)}</bdi> · {t(`run_${r.status}`)} · {t('attempt', { n: r.attempt })}
                 {r.status === 'succeeded' ? ` · ${t('newItems', { count: r.newItems ?? 0 })}` : ''}
                 {r.status !== 'succeeded' && r.errorCode ? ` · ${reason(r.errorCode)}` : ''}
               </li>
