@@ -790,8 +790,8 @@ with the owner's approval (CR-009 D-10), like earlier migrations, until phase 09
 2. Attachments of trashed threads get the thread's `trashed_at` and `purge_at`.
 3. `context` documents attached to no message become `knowledge` files as decided in CR-009 **D-1** (proposed: shown as "not added
    to knowledge yet").
-4. `access_scope` of each knowledge file comes from its items (CR-009 **D-2**: all items the same → that access; else `shared`
-   and listed for the owner).
+4. `access_scope` of each existing knowledge file is `agents` with one `document_agent` row, the **Business Analyst** (CR-009
+   **D-2**, owner decision 2026-12-04); the items linked in step 5 follow it (D-5).
 5. `kb_item.source_document_id` is set where `source_type = 'upload'` and `source_ref` equals the name of exactly one knowledge
    file (live preferred); otherwise it stays null and the item is listed. Proposals are linked the same way.
 6. Two live knowledge files with the same name stop the migration with a list (CR-009 **D-3**, proposed (a)).
@@ -946,4 +946,4 @@ Meeting participants' voices and names appear in **C** data; consent is recorded
 | DQ-1 | Activity log retention (not set in phase 03) | ✅ 365 days (RULE-072, CR-003, merged) |
 | DQ-2 | Keep decided proposals for audit | ✅ 90 days (RULE-072, CR-003) |
 | DQ-3 | Notification history retention | ✅ 90 days (RULE-072, CR-003) |
-| DQ-4 | Backfill choices for CR-009 (stored-only files, access of existing files, duplicate names) | Open: CR-009 D-1, D-2, D-3 (proposed answers there) |
+| DQ-4 | Backfill choices for CR-009 (stored-only files, access of existing files, duplicate names) | Answered 2026-12-04: CR-009 D-1 (a), D-2 Business Analyst only, D-3 (a) |

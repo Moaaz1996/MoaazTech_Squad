@@ -7,7 +7,7 @@
 | Date | 2026-12-04 |
 | Affects approved phase(s) | 03, 04 |
 | Priority | High (the knowledge model is used in every answer; PR #41 (ENH-005) and the next knowledge fixes need the approved documents to say what the owner decided before the QA agent tests against them) |
-| Status | Proposed (the owner's decisions are dated 2026-12-04; they take effect when this PR is merged. The open points in §6 and the decisions in §7 still need answers) |
+| Status | Proposed (the owner's decisions are dated 2026-12-04; they take effect when this PR is merged. D-1..D-7, D-9 and D-10 answered 2026-12-04 (§8); D-8 and the open points in §6 still need the owner's answer) |
 
 > **Plain language summary for the owner**
 >
@@ -61,7 +61,7 @@ built or being built without a CR (DEV-103, DEV-104). Under gate rule 7 the appr
 | 3 | Agent access per knowledge file, changeable later, applied to all its items; link from KB item to source file | 2026-12-04 | RULE-017: scope per KB item; API-056 takes a scope per request; `kb_item.source_ref` = file name | No (data-model change designed here) |
 | 4 | Deleting a knowledge file deletes only the file; its items stay; purge after 30 days from DB and R2 | 2026-12-04 ("the code already behaves this way") | RULE-064: "Deleting a single item (… document …) removes it … from agent use immediately" | Yes (wording only) |
 | 5 | Knowledge only grows; duplicates and contradictions decided by the owner; same text from the same file skipped | 2026-12-04; DEV-103 approved 2026-12-04 | RULE-020 / US-046 / TC-148: every duplicate section becomes a proposal | Same-file skip: yes (PR #40, DEF-029) |
-| 6 | Unique knowledge-file names, Replace or Cancel on upload and restore (ENH-005) | 2026-12-04 | FR-014 / US-019: any name; only an identical file is reused (EC-023); API-046 / API-107 without a name check | PR #41 (open, being revised, see §3.5) |
+| 6 | Unique knowledge-file names, Replace or Cancel on upload and restore (ENH-005) | 2026-12-04 | FR-014 / US-019: any name; only an identical file is reused (EC-023); API-046 / API-107 without a name check | PR #41 (revised to §3.5, merged 2026-12-04) |
 | 7 | The agent asks in the chat about duplicates and contradictions (ENH-007), Keep old / Use new / Keep both, Telegram buttons, pending fallback | 2026-12-04 | RULE-016 / RULE-020: knowledge told in chat reaches the KB only as daily-report or correction proposals | No |
 | 8 | Earlier phase 08 deviations not in a CR: DEV-103 (DEF-029) and DEV-104 (ENH-005) | DEV-103: 2026-12-04; DEV-104: 2026-12-04 | progress.md §4 says "next CR" for both | DEV-103 yes (PR #40); DEV-104 PR #41 |
 
@@ -173,12 +173,13 @@ data export) stay in `docs/backlog/v2-backlog.md` as **Proposed**. ENH-001 (agen
 | `gates/03-analysis.approved` | `revision` 5 → **6** (`# CR-003, CR-005, CR-007, CR-008, CR-009`) |
 | `gates/04-design.approved` | `revision` 6 → **7** (`# CR-004, CR-005, CR-006, CR-007, CR-008, CR-009`); deliverables list adds `ADR-019` |
 
-### 3.5 Item 6 in detail: unique names, and what PR #41 must change
+### 3.5 Item 6 in detail: unique names, and what PR #41 changed
 
 PR #41 built the name check, the advisory lock, the 409 and the dialog (progress.md §3r on its branch). The owner's decisions
-of 2026-12-04 keep all of that and change three things. Another agent is revising PR #41; this CR is the target it is reviewed against.
+of 2026-12-04 kept all of that and changed three things. PR #41 was revised to the right-hand column below and merged on
+2026-12-04 (squash commit da679bf), so `main` already behaves as this table says.
 
-| Point | PR #41 as read (b4e96fa) | CR-009 (approved on merge) |
+| Point | PR #41 first version (b4e96fa) | CR-009, as PR #41 was merged |
 |---|---|---|
 | Which files hold a name | Every live document, whatever its purpose | **Live knowledge files only.** Chat attachments never hold or check a name (RULE-074, EC-065) |
 | Chat composer with a taken name | Refused: "upload it on the Documents page" | **Accepted.** The attachment may have any name |
@@ -232,7 +233,7 @@ The migration is written by the developer after this CR is merged and **applied 
 | Drop `document_sha256_uk (account_id, sha256)`; add unique `(account_id, sha256) where purpose = 'knowledge'` and unique `(account_id, thread_id, sha256) where purpose = 'context'` | RULE-011 as changed, EC-067 |
 | `ops.channel_action.kind` adds `kb_question` | Telegram buttons (item 7) |
 | No unique index on names | The application lock of PR #41 stays (lower-casing in SQL depends on the collation) |
-| **Backfill** (same migration): `context` documents attached to messages get the `thread_id` of the first such message (a document attached in two threads is copied per extra thread: new row, same object key is **not** shared, the object is copied by a one-off job); `context` documents attached to no message become `knowledge` (D-1); attachments of trashed threads get the thread's `trashed_at`; `kb_item.source_document_id` from `source_type = 'upload'` + `source_ref` = file name when exactly one knowledge file has that name (live preferred), else left null and listed; `access_scope` from the file's items (D-2) | Existing staging data |
+| **Backfill** (same migration): `context` documents attached to messages get the `thread_id` of the first such message (a document attached in two threads is copied per extra thread: new row, same object key is **not** shared, the object is copied by a one-off job); `context` documents attached to no message become `knowledge` (D-1); attachments of trashed threads get the thread's `trashed_at`; `kb_item.source_document_id` from `source_type = 'upload'` + `source_ref` = file name when exactly one knowledge file has that name (live preferred), else left null and listed; `access_scope` = **Business Analyst only** for every existing knowledge file (D-2, owner decision) | Existing staging data |
 
 ## 4. Impact
 
@@ -240,7 +241,7 @@ The migration is written by the developer after this CR is merged and **applied 
 |---|---|
 | Requirements / stories / tests | 1 BR, 5 RULEs, 15 ECs, 5 FRs, 2 UCs, 5 stories, 29 TCs **new**; RULE-008, RULE-011, RULE-017, RULE-020, RULE-064; FR-006, FR-014, FR-015, FR-020, FR-023, FR-026, FR-049; UC-007, UC-009, UC-018; US-012, US-019, US-022, US-027, US-046; TC-062, TC-063, TC-148 changed. 3 new process diagrams |
 | Design / API / data model | New ADR-019; amendments to ADR-003, ADR-006, ADR-012; 3 new endpoints (API-110..API-112, total 112); additive schema members (all optional, so today's responses stay valid); one new error code `DOCUMENT_NAME_EXISTS`; `openapi.yaml` 0.2.0 → 0.3.0; one planned migration |
-| Code already written | **None changed in this PR.** DEV-103 is on `main` (PR #40). PR #41 is being revised to §3.5. Everything else in §3 is to build |
+| Code already written | **None changed in this PR.** DEV-103 is on `main` (PR #40). ENH-005 is on `main` as §3.5 says (PR #41, merged). Everything else in §3 is to build |
 | Code to write after merge | Knowledge page (tabs, one upload, access picker, Replace dialog, Suggestions tab), chat attachments with `threadId` and their lifecycle, the migration and its backfill, API-110..API-112, relinking on Replace, the knowledge-statement output and the question card, Telegram buttons; tests named with the new TC ids |
 | Schedule / cost | Medium build (about one phase 08 slice). Running cost: one light-model check per knowledge statement (at most one per reply), same order as today's duplicate check. Storage: an identical file used as both a chat attachment and a knowledge file is stored twice |
 
@@ -280,7 +281,7 @@ changed schemas); every Mermaid diagram in the changed documents parsed with Mer
 | # | Decision | Options | Proposed |
 |---|---|---|---|
 | D-1 | **Files uploaded with "Upload only" before this change** (stored, never added to knowledge, not attached to a chat) | (a) They become knowledge files marked "not added to knowledge yet", with an "Add to knowledge" button; (b) they become knowledge files and are added at once; (c) they move to the Trash | (a): nothing is added to knowledge without your action |
-| D-2 | **Agent access of existing knowledge files** | (a) Taken from the file's items when they all have the same access; otherwise "All agents" with a note to check; (b) "All agents" for every file; (c) you set each one | (a) |
+| D-2 | **Agent access of existing knowledge files** | (a) Taken from the file's items when they all have the same access; otherwise "All agents" with a note to check; (b) "All agents" for every file; (c) you set each one; (d) **Business Analyst only** for every existing file | **Owner: (d)**. On staging today all 5 knowledge files and their 24 items are already Business Analyst only, so nothing an agent sees changes |
 | D-3 | **Two live knowledge files with the same name today** (possible on staging before PR #41) | (a) The migration stops and lists them; you keep one per name (Replace or delete) and it runs again; (b) the newest keeps the name, older ones go to the Trash (files only) | (a) |
 | D-4 | **Agent access of a replacement** | (a) The new version keeps the old file's access; change it afterwards if needed; (b) the access chosen in the upload form applies to the new version and to all items carried over | (a): a Replace never changes which agents see the knowledge |
 | D-5 | **Access of one item taken from a file** | (a) Set only by the file (an item's own access cannot be changed, `409`); (b) editable per item, overwritten at the next file access change | (a): one place decides |
@@ -293,6 +294,27 @@ changed schemas); every Mermaid diagram in the changed documents parsed with Mer
 ## 8. Decision (owner)
 
 Items 1–7 are the owner's decisions of 2026-12-04; item 8 records DEV-103 (approved 2026-12-04, merged in PR #40) and DEV-104
-(ENH-005, PR #41, approved 2026-12-04 and revised to §3.5). The open points in §6 carry the proposed answers above unless the
-owner says otherwise; D-1..D-10 (§7) are open. Merging this CR PR records the decided items in the approved documents. Gate
-files bumped: `gates/03-analysis.approved` revision 6, `gates/04-design.approved` revision 7.
+(ENH-005, PR #41, revised to §3.5 and merged 2026-12-04). Merging this CR PR records the decided items in the approved
+documents. Gate files bumped: `gates/03-analysis.approved` revision 6, `gates/04-design.approved` revision 7.
+
+Owner answers to §7 (2026-12-04):
+
+| # | Answer |
+|---|---|
+| D-1 | Accepted: (a) |
+| D-2 | **Business Analyst only** for every existing knowledge file (new option (d)); its items follow (D-5) |
+| D-3 | Accepted: (a) |
+| D-4 | Accepted: (a) |
+| D-5 | Accepted: (a) |
+| D-6 | Accepted: (a) |
+| D-7 | Accepted as proposed |
+| D-8 | **Open**: the owner asked for more explanation |
+| D-9 | Accepted: (a) |
+| D-10 | Accepted |
+
+Added by the owner on 2026-12-04: **knowledge items not taken from a file also have per-agent access, like files**: all agents,
+or chosen agents (at least 1), set when the item is added and changeable at any time by adding or removing agents (RULE-017,
+RULE-076, FR-020). This is already how items work (API-056, API-057); the Knowledge items tab shows the same access picker as the
+Files tab.
+
+The open points in §6 carry the proposed answers above unless the owner says otherwise.

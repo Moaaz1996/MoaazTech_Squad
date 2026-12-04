@@ -814,6 +814,11 @@ Scenario: Item access follows the file (RULE-076, D-5)
   When I try to change the agents of one item taken from the file
   Then I am told to change the file's agents instead and nothing changes
 
+Scenario: Items not taken from a file have their own access (RULE-017, owner decision 2026-12-04)
+  Given I added the item "Our VAT number is 123" myself, for Finance only
+  When I change its agents to Finance and Legal with the same picker as a file
+  Then Finance and Legal use it from their next answer and no other agent does
+
 Scenario: Change while adding (EC-074)
   Given "HR policy.pdf" is still being added to knowledge
   When I change its agents to Legal
