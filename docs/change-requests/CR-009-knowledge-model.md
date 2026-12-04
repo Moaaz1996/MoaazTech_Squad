@@ -149,7 +149,7 @@ data export) stay in `docs/backlog/v2-backlog.md` as **Proposed**. ENH-001 (agen
 | `process-diagrams.md` | **P-10, P-11, P-12** (new) | — | Add or replace a knowledge file; chat attachment lifecycle; in-chat knowledge question (web and Telegram) | 1, 6, 7 |
 | `user-stories.md` | US-012, US-019, US-022, US-027, US-046; epic table | — | New scenarios (attachments with the thread; attachments not knowledge; items from a file; Suggestions tab; same-file skip) | 1–5 |
 | `user-stories.md` | **US-058..US-062** (new) | — | Knowledge page; agent access per file; replace a file (unique names); chat attachments stay in their chat; answer the agent's question in chat | 1–7 |
-| `test-cases.md` | TC-062, TC-063, TC-148 updated; **TC-213..TC-241** added | — | Every new rule, edge case and story covered (positive, negative, boundary) | 1–7 |
+| `test-cases.md` | TC-062, TC-063, TC-148 updated; **TC-213..TC-242** added | — | Every new rule, edge case and story covered (positive, negative, boundary) | 1–7 |
 
 ### 3.3 Phase 04 (design)
 
@@ -247,7 +247,7 @@ The migration is written by the developer after this CR is merged and **applied 
 ## 5. Affected IDs
 
 - **New:** BR-041; RULE-074, RULE-075, RULE-076, RULE-077, RULE-078; EC-065 … EC-079; FR-095, FR-096, FR-097, FR-098, FR-099;
-  UC-023, UC-024; US-058, US-059, US-060, US-061, US-062; TC-213 … TC-241; API-110, API-111, API-112; ADR-019; P-10, P-11, P-12;
+  UC-023, UC-024; US-058, US-059, US-060, US-061, US-062; TC-213 … TC-242; API-110, API-111, API-112; ADR-019; P-10, P-11, P-12;
   R-16; AR-10.
 - **Changed:** RULE-008, RULE-011, RULE-017, RULE-020, RULE-064; FR-006, FR-014, FR-015, FR-020, FR-023, FR-026, FR-049;
   UC-007, UC-009, UC-018; US-012, US-019, US-022, US-027, US-046; TC-062, TC-063, TC-148.
