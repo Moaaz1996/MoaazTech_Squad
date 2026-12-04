@@ -261,7 +261,9 @@ The migration is written by the developer after this CR is merged and **applied 
 **Validation done for this PR:** `npm run lint` (ESLint, Prettier, i18n, Redocly lint of `openapi.yaml`); the contract tests
 `tests/contract` (the new error code is written after the `Codes:` list with the marker "CR-009 (when built)", because the
 contract test accepts only codes the code base defines; PR #41 defines `DOCUMENT_NAME_EXISTS`, and the PR that builds CR-009
-moves it into the list); phase 03 coverage re-check in `docs/traceability-matrix.md` §10.
+moves it into the list); `tests/integration` documents, knowledge, from-document jobs and chat suites (responses still match the
+changed schemas); every Mermaid diagram in the changed documents parsed with Mermaid 11; phase 03 coverage re-check in
+`docs/traceability-matrix.md` §10 (FR↔US 71/71, US↔FR 65/65, v1 US↔TC 60/60, RULE 75/75, EC 76/76, 242 TCs).
 
 ## 6. Open points
 
