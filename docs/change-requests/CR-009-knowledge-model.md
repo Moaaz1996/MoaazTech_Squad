@@ -7,7 +7,7 @@
 | Date | 2026-12-04 |
 | Affects approved phase(s) | 03, 04 |
 | Priority | High (the knowledge model is used in every answer; PR #41 (ENH-005) and the next knowledge fixes need the approved documents to say what the owner decided before the QA agent tests against them) |
-| Status | Proposed (the owner's decisions are dated 2026-12-04; they take effect when this PR is merged. D-1..D-7, D-9 and D-10 answered 2026-12-04 (§8); D-8 and the open points in §6 still need the owner's answer) |
+| Status | Proposed (the owner's decisions are dated 2026-12-04; they take effect when this PR is merged. D-1..D-7, D-9 and D-10 answered 2026-12-04 (§8); OQ-16..OQ-20 accepted 2026-12-04; D-8 still needs the owner's answer) |
 
 > **Plain language summary for the owner**
 >
@@ -317,4 +317,4 @@ or chosen agents (at least 1), set when the item is added and changeable at any 
 RULE-076, FR-020). This is already how items work (API-056, API-057); the Knowledge items tab shows the same access picker as the
 Files tab.
 
-The open points in §6 carry the proposed answers above unless the owner says otherwise.
+The open points OQ-16..OQ-20 in §6 were accepted by the owner as proposed (2026-12-04).
