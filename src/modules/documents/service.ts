@@ -62,6 +62,33 @@ export interface DocumentDeps {
   storageMaxFileBytes?: number | null;
 }
 
+/**
+ * ENH-005: how long a replacement upload may take (upload URL, completion and extraction with its retries)
+ * before the `document.replace` job gives up on it; the old document then stays.
+ */
+export const REPLACE_WAIT_MS = 60 * 60_000;
+/** ENH-005: a failed or rejected replacement stays visible this long (the owner sees why), then goes to the Trash. */
+export const FAILED_REPLACEMENT_VISIBLE_MS = 60_000;
+
+/**
+ * ENH-005: the key that makes two document names "the same": Unicode NFC, trimmed, case-insensitive
+ * (`ba_skill.md` = `BA_SKILL.md`). Names are unique among live knowledge files (`purpose = 'knowledge'`) only;
+ * chat attachments (`context`) may use any name (owner, 2026-12-04).
+ */
+export function documentNameKey(filename: string): string {
+  return filename.normalize('NFC').trim().toLowerCase();
+}
+
+const FINAL_OK: ReadonlySet<repo.DocumentStatus> = new Set(['ready', 'no_text']);
+const IN_PROGRESS: ReadonlySet<repo.DocumentStatus> = new Set(['awaiting_upload', 'processing']);
+
+function nameExists(holder: { id: string; filename: string }): AppError {
+  return new AppError('DOCUMENT_NAME_EXISTS', {
+    localizedDetail: { key: 'documentNameExists', params: { name: holder.filename } },
+    extensions: { existingDocument: { id: holder.id, filename: holder.filename } },
+  });
+}
+
 /** Extraction attempts: storage read errors are retried (30 s, then 2 min) before the upload fails. */
 export const EXTRACT_MAX_ATTEMPTS = 3;
 
@@ -154,42 +181,207 @@ export class DocumentService {
     this.requireStore();
 
     const existing = await repo.findBySha(db, accountId, input.sha256);
-    if (existing) {
-      if (existing.status === 'awaiting_upload' || existing.status === 'failed') {
-        // An earlier upload of the same bytes never finished: a fresh slot for the same document.
-        await repo.reopen(db, accountId, existing.id, { ...input, purpose: input.purpose });
-        const row = (await repo.find(db, accountId, existing.id)) as repo.DocumentRow;
-        const upload = await this.signedUpload(row, input.mimeType, input.sizeBytes);
-        return {
-          status: 201,
-          body: { document: documentToApi(row), duplicate: false, upload: this.uploadApi(upload) },
-        };
-      }
-      // EC-023: the stored copy is reused (and comes back from the Trash if it was there).
-      if (existing.trashed_at) await repo.setTrashed(db, accountId, existing.id, null);
-      if (input.purpose === 'knowledge' && existing.purpose !== 'knowledge') {
-        await repo.update(db, accountId, existing.id, { purpose: 'knowledge' });
-      }
-      const row = (await repo.find(db, accountId, existing.id)) as repo.DocumentRow;
-      return { status: 200, body: { document: documentToApi(row), duplicate: true, upload: null } };
+    const unfinished = existing && (existing.status === 'awaiting_upload' || existing.status === 'failed');
+    const becomesKnowledge = input.purpose === 'knowledge' && existing?.purpose !== 'knowledge';
+    if (existing && !unfinished && !existing.trashed_at && !becomesKnowledge) {
+      // EC-023: the identical live copy is reused as it is. No name is claimed, so ENH-005 has nothing to check.
+      return { status: 200, body: { document: documentToApi(existing), duplicate: true, upload: null } };
     }
 
-    const id = randomUUID();
-    const row = await repo.insert(db, {
-      id,
-      accountId,
-      sha256: input.sha256,
-      filename: input.filename,
-      mimeType: input.mimeType,
-      sizeBytes: input.sizeBytes,
-      storageKey: `${STORAGE_PREFIX.documents}${accountId}/${id}`,
-      purpose: input.purpose,
+    // ENH-005: the name and purpose this upload makes live. A stored copy reused through EC-023 (from the Trash,
+    // or a chat attachment now uploaded as knowledge) keeps its own name; a new or reopened upload takes the
+    // name it was sent with. Only knowledge files claim a name.
+    const reusable = existing && !unfinished;
+    const name = reusable ? existing.filename : input.filename;
+    const claims = reusable
+      ? becomesKnowledge || existing.purpose === 'knowledge'
+      : input.purpose === 'knowledge';
+    const { row, reused } = await db.transaction(async (tx) => {
+      await repo.lockName(tx, this.nameLockKey(accountId, name));
+      const now = this.deps.clock.now();
+      const holder = claims ? await this.holderOf(tx, accountId, name, existing?.id ?? null) : null;
+      if (input.replaceDocumentId !== undefined) {
+        // The document to replace must be the live document that holds this name in this account.
+        if (holder?.id !== input.replaceDocumentId) {
+          throw new AppError('CONFLICT', {
+            detail: 'The document to replace is no longer live with this name.',
+          });
+        }
+      } else if (holder) throw nameExists(holder);
+
+      if (reusable) {
+        // EC-023: the stored copy is reused (back from the Trash, or now as knowledge). Its file is already
+        // checked, so a replacement finishes at once.
+        await repo.setTrashed(tx, accountId, existing.id, null);
+        if (input.purpose === 'knowledge' && existing.purpose !== 'knowledge') {
+          await repo.update(tx, accountId, existing.id, { purpose: 'knowledge' });
+        }
+        if (holder) await this.retire(tx, accountId, [holder], now);
+        return { row: (await repo.find(tx, accountId, existing.id)) as repo.DocumentRow, reused: true };
+      }
+
+      let id: string;
+      if (existing) {
+        // An earlier upload of the same bytes never finished: a fresh slot for the same document.
+        await repo.cancelReplaceJobs(tx, accountId, existing.id, now);
+        await repo.reopen(tx, accountId, existing.id, { ...input, purpose: input.purpose });
+        id = existing.id;
+      } else {
+        id = randomUUID();
+        await repo.insert(tx, {
+          id,
+          accountId,
+          sha256: input.sha256,
+          filename: input.filename,
+          mimeType: input.mimeType,
+          sizeBytes: input.sizeBytes,
+          storageKey: `${STORAGE_PREFIX.documents}${accountId}/${id}`,
+          purpose: input.purpose,
+        });
+      }
+      if (holder) {
+        // ENH-005: the old document stays until this one is ready; the job ends the replacement if it never is.
+        await this.deps.jobs.enqueue(tx, {
+          accountId,
+          kind: 'document.replace',
+          payload: { documentId: id, replacesDocumentId: holder.id },
+          runAt: new Date(now.getTime() + REPLACE_WAIT_MS),
+          maxAttempts: 3,
+        });
+      }
+      return { row: (await repo.find(tx, accountId, id)) as repo.DocumentRow, reused: false };
     });
+    if (reused) {
+      return { status: 200, body: { document: documentToApi(row), duplicate: true, upload: null } };
+    }
     const upload = await this.signedUpload(row, input.mimeType, input.sizeBytes);
     return {
       status: 201,
       body: { document: documentToApi(row), duplicate: false, upload: this.uploadApi(upload) },
     };
+  }
+
+  // --- ENH-005: one live document per file name ---------------------------------------------------------------
+
+  private nameLockKey(accountId: string, filename: string): string {
+    return `document.name:${accountId}:${documentNameKey(filename)}`;
+  }
+
+  /**
+   * The live document that holds `filename` (same normalised name), other than `selfId`. A replacement that is
+   * still waiting for its file does not hold the name; the document it replaces does.
+   */
+  private async holderOf(
+    db: Db,
+    accountId: string,
+    filename: string,
+    selfId: string | null,
+  ): Promise<repo.LiveName | null> {
+    const key = documentNameKey(filename);
+    const rows = await repo.liveNames(db, accountId);
+    return (
+      rows.find(
+        (r) =>
+          r.id !== selfId &&
+          r.purpose === 'knowledge' &&
+          !r.pending_replacement &&
+          documentNameKey(r.filename) === key,
+      ) ?? null
+    );
+  }
+
+  /**
+   * ENH-005: documents replaced by another one go to the Trash (RULE-064, restorable for 30 days), in the
+   * caller's transaction. Only the file: the Knowledge Base items added from it stay live (owner, 2026-12-04:
+   * knowledge only grows; the new file's sections go through DEF-029 / RULE-020 when it is added as knowledge).
+   */
+  private async retire(tx: Db, accountId: string, docs: { id: string }[], now: Date) {
+    for (const doc of docs) {
+      await repo.setTrashed(tx, accountId, doc.id, now);
+      await repo.cancelReplaceJobs(tx, accountId, doc.id, now);
+    }
+  }
+
+  /**
+   * Sets a document's final status after extraction. For a replacement (ENH-005), in the same transaction: a
+   * ready (or no-text) file moves every other live knowledge file with its name to the Trash (their Knowledge
+   * Base items stay); a failed or rejected file
+   * leaves the old document untouched and is cleared away a minute later by its `document.replace` job.
+   */
+  private async settle(accountId: string, id: string, values: Parameters<typeof repo.update>[3]) {
+    const { db, clock } = this.deps;
+    const row = await repo.find(db, accountId, id);
+    if (!row) return;
+    await db.transaction(async (tx) => {
+      await repo.lockName(tx, this.nameLockKey(accountId, row.filename));
+      await repo.update(tx, accountId, id, values);
+      const status = values.status;
+      if (status === undefined || row.trashed_at) return;
+      const now = clock.now();
+      const live = await repo.liveNames(tx, accountId);
+      const self = live.find((r) => r.id === id);
+      if (!self?.pending_replacement) return;
+      if (FINAL_OK.has(status)) {
+        await this.finishReplacement(tx, accountId, row.filename, id, live, now);
+      } else {
+        await repo.rescheduleReplaceJobs(tx, {
+          accountId,
+          documentId: id,
+          at: new Date(now.getTime() + FAILED_REPLACEMENT_VISIBLE_MS),
+          now,
+        });
+      }
+    });
+  }
+
+  private async finishReplacement(
+    tx: Db,
+    accountId: string,
+    filename: string,
+    id: string,
+    live: repo.LiveName[],
+    now: Date,
+  ): Promise<void> {
+    const key = documentNameKey(filename);
+    // Another replacement still uploading is left alone; whichever finishes last holds the name.
+    const replaced = live.filter(
+      (r) =>
+        r.id !== id &&
+        r.purpose === 'knowledge' &&
+        documentNameKey(r.filename) === key &&
+        !(r.pending_replacement && IN_PROGRESS.has(r.status)),
+    );
+    await this.retire(tx, accountId, replaced, now);
+    await repo.cancelReplaceJobs(tx, accountId, id, now);
+  }
+
+  /**
+   * Job `document.replace` (ENH-005), due when the replacement window has passed (or a minute after the new
+   * file failed): a ready new file finishes the replacement if that has not happened yet; otherwise the new
+   * upload never became usable, so it goes to the Trash and the old document stays as it is.
+   */
+  async endReplacement(accountId: string, id: string): Promise<void> {
+    const { db, clock } = this.deps;
+    const row = await repo.find(db, accountId, id);
+    if (!row || row.trashed_at) return;
+    await db.transaction(async (tx) => {
+      await repo.lockName(tx, this.nameLockKey(accountId, row.filename));
+      const current = await repo.find(tx, accountId, id);
+      if (!current || current.trashed_at) return;
+      const now = clock.now();
+      if (FINAL_OK.has(current.status)) {
+        await this.finishReplacement(
+          tx,
+          accountId,
+          current.filename,
+          id,
+          await repo.liveNames(tx, accountId),
+          now,
+        );
+      } else {
+        await repo.setTrashed(tx, accountId, id, now);
+      }
+    });
   }
 
   private uploadApi(upload: SignedUpload) {
@@ -239,7 +431,7 @@ export class DocumentService {
       if (!lastAttempt) throw error;
     }
     if (!bytes) {
-      await repo.update(this.deps.db, accountId, id, { status: 'failed' });
+      await this.settle(accountId, id, { status: 'failed' });
       return;
     }
     await this.process(accountId, id, bytes);
@@ -261,22 +453,22 @@ export class DocumentService {
       const textKey = `${STORAGE_PREFIX.docText}${accountId}/${id}.txt`;
       await this.requireStore().put(textKey, outcome.text, 'text/plain; charset=utf-8');
       await repo.replaceChunks(db, accountId, id, chunkText(outcome.text));
-      await repo.update(db, accountId, id, { status: 'ready', textKey, pageCount: outcome.pageCount });
+      await this.settle(accountId, id, { status: 'ready', textKey, pageCount: outcome.pageCount });
     } else if (outcome.status === 'no_text') {
       await repo.replaceChunks(db, accountId, id, []);
-      await repo.update(db, accountId, id, {
+      await this.settle(accountId, id, {
         status: 'no_text',
         noTextReason: outcome.reason,
         pageCount: outcome.pageCount,
       });
     } else if (outcome.status === 'rejected') {
-      await repo.update(db, accountId, id, { status: 'rejected', rejectionReason: outcome.reason });
+      await this.settle(accountId, id, { status: 'rejected', rejectionReason: outcome.reason });
       // Rejected bytes are not kept.
       await this.requireStore()
         .delete(row.storage_key)
         .catch(() => undefined);
     } else {
-      await repo.update(db, accountId, id, { status: 'failed' });
+      await this.settle(accountId, id, { status: 'failed' });
     }
   }
 
@@ -360,8 +552,12 @@ export class DocumentService {
     await repo.setTrashed(db, accountId, id, clock.now());
   }
 
-  /** API-107 for documents: within 30 days, else 410. */
-  async restore(accountId: string, id: string): Promise<void> {
+  /**
+   * API-107 for documents: within 30 days, else 410. ENH-005: a knowledge file whose name is now held by a live
+   * knowledge file answers 409 DOCUMENT_NAME_EXISTS; with `replace` the live one goes to the Trash (its
+   * Knowledge Base items stay) and the restore happens, in one transaction.
+   */
+  async restore(accountId: string, id: string, options: { replace?: boolean } = {}): Promise<void> {
     const { db, clock } = this.deps;
     const row = await repo.find(db, accountId, id);
     if (!row || !row.trashed_at) throw new AppError('NOT_FOUND');
@@ -369,7 +565,19 @@ export class DocumentService {
       await this.purgeExpired(accountId);
       throw new AppError('GONE');
     }
-    await repo.setTrashed(db, accountId, id, null);
+    await db.transaction(async (tx) => {
+      await repo.lockName(tx, this.nameLockKey(accountId, row.filename));
+      const current = await repo.find(tx, accountId, id);
+      if (!current?.trashed_at) throw new AppError('NOT_FOUND');
+      // Only a knowledge file claims its name back (chat attachments may share names).
+      const holder =
+        current.purpose === 'knowledge' ? await this.holderOf(tx, accountId, row.filename, id) : null;
+      if (holder) {
+        if (!options.replace) throw nameExists(holder);
+        await this.retire(tx, accountId, [holder], clock.now());
+      }
+      await repo.setTrashed(tx, accountId, id, null);
+    });
   }
 
   /** RULE-064: permanent delete after 30 days in the Trash, stored file and extracted text included. */

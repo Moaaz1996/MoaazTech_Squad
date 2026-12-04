@@ -19,6 +19,8 @@ export interface Problem {
   notices?: { code: string; mention: string; suggestions?: { agentId: string; name: string }[] }[];
   /** KB_DUPLICATE_OR_CONFLICT (RULE-020): the existing items the new one duplicates or contradicts. */
   candidates?: { kbItemId: string; flag: 'duplicate' | 'conflict'; excerpt: string }[];
+  /** DOCUMENT_NAME_EXISTS (ENH-005): the live document that already has the file name. */
+  existingDocument?: { id: string; filename: string };
 }
 
 export type ApiResult<T> =
@@ -59,6 +61,7 @@ export async function api<T>(
       count: problem.count,
       notices: problem.notices,
       candidates: problem.candidates,
+      existingDocument: problem.existingDocument,
     },
   };
 }

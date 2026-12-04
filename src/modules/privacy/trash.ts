@@ -18,12 +18,19 @@ export interface TrashItem {
   purgeAt: string;
 }
 
+/** ENH-005: `replace` lets a restored document take back its name from the live document that holds it. */
+export interface RestoreOptions {
+  replace?: boolean;
+}
+
 export interface TrashDeps {
   db: Db;
   clock: Clock;
   /** Permanent deletes of expired items (each module deletes its own rows and files). */
   purge: ((accountId: string) => Promise<void>)[];
-  restore: Partial<Record<RestorableType, (accountId: string, id: string) => Promise<void>>>;
+  restore: Partial<
+    Record<RestorableType, (accountId: string, id: string, options: RestoreOptions) => Promise<void>>
+  >;
 }
 
 export class TrashService {
@@ -95,9 +102,14 @@ export class TrashService {
   }
 
   /** API-107. A type without a restore function answers 404. */
-  async restore(accountId: string, type: RestorableType, id: string): Promise<void> {
+  async restore(
+    accountId: string,
+    type: RestorableType,
+    id: string,
+    options: RestoreOptions = {},
+  ): Promise<void> {
     const restore = this.deps.restore[type];
     if (!restore) throw new AppError('NOT_FOUND');
-    await restore(accountId, id);
+    await restore(accountId, id, options);
   }
 }

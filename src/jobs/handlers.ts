@@ -48,6 +48,7 @@ const deliverPayload = z.object({ deliveryId: z.uuid() });
 const lockoutPayload = z.object({ userId: z.uuid() });
 const threadPayload = z.object({ threadId: z.uuid(), resumeTurnId: z.uuid().nullish() });
 const documentPayload = z.object({ documentId: z.uuid() });
+const replacePayload = z.object({ documentId: z.uuid(), replacesDocumentId: z.uuid() });
 const kbPayload = z.object({
   documentId: z.uuid(),
   scope: z.enum(['shared', 'agents']),
@@ -153,6 +154,15 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
       async run(ctx) {
         const { documentId } = payload(documentPayload, ctx);
         await documents.extract(ctx.accountId, documentId, ctx.lastAttempt);
+      },
+    },
+
+    // ENH-005: ends a replacement upload that did not finish (the old document stays), or finishes one that did.
+    'document.replace': {
+      retryDelaysMs: [MINUTE],
+      async run(ctx) {
+        const { documentId } = payload(replacePayload, ctx);
+        await documents.endReplacement(ctx.accountId, documentId);
       },
     },
 

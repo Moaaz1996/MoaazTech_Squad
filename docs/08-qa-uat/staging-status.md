@@ -89,6 +89,7 @@ The owner keeps all secret values in a password manager (database password, `APP
   - DEF-026: failed background jobs now log a safe reason code (PR #37)
   - DEF-027: R2 refused server-side saves (411, missing length) because Next.js rebuilt the request as a stream (PR #38)
   - DEF-028: Arabic dates shown in the wrong order on 12 screens (PR #39)
+  - ENH-005 (owner request): one knowledge file per file name, with Replace or Cancel; replacing moves only the file, knowledge stays; chat attachments exempt (PR #41; no migration)
 
 **Open items found on staging (to look at)**
 - One document's "add to knowledge" jobs all ended with `RUN_TIMEOUT` (2026-12-04 05:04 UTC; document `d30ee5c1…`); the other documents worked. Suspected free-tier AI limits on a large text. Not yet investigated.
@@ -117,6 +118,7 @@ These go into the next CR (to be numbered **CR-008**):
 - Staging migrations applied by hand until phase 09 (ADR-007 / deploy pipeline).
 - File storage: staging uses Cloudflare R2 as designed (ADR-006); Supabase Storage added as a fallback option (DEV-102). The Supabase Free-plan limits (D-1, D-2) apply only if it is ever switched on; backups (D-3) and the production storage choice (D-5) are phase 09 decisions.
 - ENH-002 / DEV-101 (auto-verify, one-time-code field), DEF-018 rule (no autofill outside credentials), DEF-024 (relative reminder times).
+- ENH-005 / DEV-104 (unique knowledge file names; API-046 409 and `replaceDocumentId`, API-107 `?replace=true`, a new business rule): see progress.md §3r.
 - **CR-008 is being written** on branch `cr/008-phase08-changes`.
 
 ## 7. Backlog
@@ -125,6 +127,8 @@ These go into the next CR (to be numbered **CR-008**):
 - **ENH-001:** agent confidentiality rule (owner wants it soon; needs a CR)
 - **ENH-003:** cancel a pending data export (button appears after 3 minutes)
 - **ENH-004:** readable copies in the data export (PDF for notes, minutes, reports and chats; CSV for reminders, tasks and usage; an index page)
+- **ENH-005:** one knowledge file per file name, Replace or Cancel (built in PR #41, needs CR)
+- **Owner knowledge model (2026-12-04):** deleting or replacing a file removes only the file; knowledge only grows (duplicates and conflicts become proposals); chat attachments belong to their chat only (ENH-006, later PR); the Documents page "Upload only" button is to be removed (ENH-008, later PR)
 
 ## 8. Notes for the next session
 - **Tools:** the GitHub MCP tools are retired. Use `gh api` REST for PRs and CI (`gh` porcelain like `gh pr` fails).

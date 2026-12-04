@@ -10,6 +10,7 @@ import { FileStatus } from './file-status';
 import { ACCEPT, MAX_FILES, precheck, uploadFile, type DocumentView } from './file-upload';
 import { FormMessage } from './form-message';
 import type { KbAgentChoice } from './kb-manager';
+import { useNameConflict } from './name-conflict-dialog';
 import { useUploadNotice, type UploadNoticeInfo } from './upload-notice';
 import { nonCredentialInputProps } from './form-fields';
 
@@ -37,6 +38,8 @@ export function DocumentsManager({
   const format = useFormatter();
   const ids = useId();
   const notice = useUploadNotice(uploadNotice);
+  const conflict = useNameConflict();
+  const tc = useTranslations('nameConflict');
   const [docs, setDocs] = useState<DocumentView[]>([]);
   const [trash, setTrash] = useState<TrashView[]>([]);
   const [busy, setBusy] = useState(false);
@@ -99,13 +102,25 @@ export function DocumentsManager({
     if (!(await notice.ensure())) return;
     setBusy(true);
     const problems: string[] = [];
+    const notes: string[] = [];
     for (const file of picked) {
       const pre = precheck(file);
       if (pre) {
         problems.push(`${file.name}: ${tf(`reject_${pre}`)}`);
         continue;
       }
-      const result = await uploadFile(locale, file, purpose);
+      let result = await uploadFile(locale, file, purpose);
+      // ENH-005: one live document per file name; the owner chooses Replace or Cancel.
+      if (!result.ok && result.code === 'DOCUMENT_NAME_EXISTS' && result.existing) {
+        if (!(await conflict.ask(result.existing.filename, 'upload'))) {
+          notes.push(`${file.name}: ${tc('cancelled')}`);
+          continue;
+        }
+        result = await uploadFile(locale, file, purpose, result.existing.id);
+        if (result.ok && (result.document.status === 'ready' || result.document.status === 'no_text')) {
+          notes.push(`${file.name}: ${tc('replaced')}`);
+        }
+      }
       if (!result.ok) {
         problems.push(
           `${file.name}: ${tf.has(`reject_${result.code}`) ? tf(`reject_${result.code}`) : result.title}`,
@@ -115,7 +130,8 @@ export function DocumentsManager({
       if (purpose === 'knowledge' && result.document.status === 'ready') await addToKb(result.document.id);
     }
     setBusy(false);
-    if (problems.length) setMessage({ kind: 'error', text: problems.join(' · ') });
+    if (problems.length) setMessage({ kind: 'error', text: [...problems, ...notes].join(' · ') });
+    else if (notes.length) setMessage({ kind: 'success', text: notes.join(' · ') });
     await load();
   }
 
@@ -127,7 +143,15 @@ export function DocumentsManager({
   }
 
   async function restore(id: string) {
-    const res = await api(locale, `/trash/document/${id}/restore`, { method: 'POST' });
+    let res = await api(locale, `/trash/document/${id}/restore`, { method: 'POST' });
+    // ENH-005: the name is now used by a live document; Replace moves that one to the Trash.
+    if (!res.ok && res.problem.code === 'DOCUMENT_NAME_EXISTS' && res.problem.existingDocument) {
+      if (!(await conflict.ask(res.problem.existingDocument.filename, 'restore'))) {
+        setMessage({ kind: 'success', text: tc('cancelled') });
+        return;
+      }
+      res = await api(locale, `/trash/document/${id}/restore?replace=true`, { method: 'POST' });
+    }
     setMessage(
       res.ok ? { kind: 'success', text: t('restored') } : { kind: 'error', text: res.problem.title },
     );
@@ -298,6 +322,7 @@ export function DocumentsManager({
         </ul>
       </section>
       {notice.dialog}
+      {conflict.dialog}
     </section>
   );
 }
