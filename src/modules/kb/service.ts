@@ -94,6 +94,8 @@ export const DECIDED_PROPOSAL_DAYS = 90;
 const MAX_JUDGED = 3;
 /** Trigram similarity at or above this is a possible duplicate without asking a model. */
 const DUPLICATE_SIMILARITY = 0.8;
+/** Attempts per `kb.from_document` run: the first try and one retry, both from the same section (DEF-029). */
+export const FROM_DOCUMENT_ATTEMPTS = 2;
 
 const iso = (d: Date | string | null): string | null => (d === null ? null : new Date(d).toISOString());
 
@@ -390,83 +392,126 @@ export class KbService {
    * Starts turning a ready document into KB items. Sections without duplicates or conflicts are stored (the
    * owner chose to upload them as knowledge, RULE-016); flagged sections become proposals with the flag
    * (nothing stored until the owner chooses, RULE-020).
+   *
+   * DEF-029: one active job per document, scope and agents. A second request while a job for the same document,
+   * scope and agents is queued or running returns that job's id (same 202 response) instead of starting
+   * another. The check and the insert run under a transaction-scoped advisory lock, so concurrent requests
+   * cannot both enqueue.
    */
   async fromDocument(accountId: string, input: KbFromDocumentInput): Promise<{ jobId: string }> {
     const { db, jobs } = this.deps;
-    const agentIds = await this.agentIds(accountId, input.scope, input.agentIds);
+    const agentIds = repo.sortedIds(await this.agentIds(accountId, input.scope, input.agentIds));
     const doc = await this.deps.documentSections(accountId, input.documentId);
     if (!doc) throw new AppError('NOT_FOUND');
     if (!doc.ready) throw new AppError('CONFLICT', { detail: 'The document has no extracted text yet.' });
-    const jobId = await jobs.enqueue(db, {
-      accountId,
-      kind: 'kb.from_document',
-      payload: {
+    const key = ['kb.from_document', accountId, input.documentId, input.scope, ...agentIds].join(':');
+    const { jobId, created } = await db.transaction(async (tx) => {
+      await repo.lockFromDocument(tx, key);
+      const running = await repo.activeFromDocumentJob(tx, {
+        accountId,
         documentId: input.documentId,
         scope: input.scope,
         agentIds,
-        ...(input.validUntil ? { validUntil: input.validUntil } : {}),
-      },
-      maxAttempts: 2,
+      });
+      if (running) return { jobId: running, created: false };
+      const id = await jobs.enqueue(tx, {
+        accountId,
+        kind: 'kb.from_document',
+        payload: {
+          documentId: input.documentId,
+          scope: input.scope,
+          agentIds,
+          ...(input.validUntil ? { validUntil: input.validUntil } : {}),
+        },
+        maxAttempts: FROM_DOCUMENT_ATTEMPTS,
+      });
+      if (!id) throw new AppError('CONFLICT');
+      return { jobId: id, created: true };
     });
-    if (!jobId) throw new AppError('CONFLICT');
-    jobs.start(jobId);
+    if (created) jobs.start(jobId);
     return { jobId };
   }
 
-  /** Job `kb.from_document`: the payload was validated when the job was created (API-056). */
+  /**
+   * Job `kb.from_document`: the payload was validated when the job was created (API-056).
+   *
+   * DEF-029 (TD-016 pattern): sections are processed from `fromSection`, at least one per run; once `deadline`
+   * (a performance.now() time) has passed, the run stops between sections and returns the index of the next
+   * one, which the handler hands over to a new job. `nextSection` is null when every section is done.
+   */
   async runFromDocument(
     accountId: string,
-    input: KbFromDocumentInput & { agentIds: string[] },
-  ): Promise<void> {
+    input: KbFromDocumentInput & { agentIds: string[]; fromSection?: number },
+    options: { deadline?: number } = {},
+  ): Promise<{ nextSection: number | null }> {
     const doc = await this.deps.documentSections(accountId, input.documentId);
-    if (!doc?.ready) return; // trashed or deleted meanwhile: nothing to index
-    await this.indexSections(accountId, doc, input);
+    if (!doc?.ready) return { nextSection: null }; // trashed or deleted meanwhile: nothing to index
+    const total = doc.sections.length;
+    for (let i = input.fromSection ?? 0; i < total; i += 1) {
+      await this.indexSection(accountId, doc, input, i);
+      const next = i + 1;
+      if (next < total && options.deadline !== undefined && performance.now() >= options.deadline) {
+        return { nextSection: next };
+      }
+    }
+    return { nextSection: null };
   }
 
-  private async indexSections(
+  private async indexSection(
     accountId: string,
     doc: DocumentSections,
     input: KbFromDocumentInput & { agentIds: string[] },
+    i: number,
   ): Promise<void> {
-    const many = doc.sections.length > 1;
-    for (const [i, section] of doc.sections.entries()) {
-      const body = Array.from(section).slice(0, 8_000).join('');
-      const title = Array.from(many ? `${doc.filename} (${i + 1}/${doc.sections.length})` : doc.filename)
-        .slice(0, 200)
-        .join('');
-      const candidates = await this.check(accountId, { body, scope: input.scope, agentIds: input.agentIds });
-      const first = candidates[0];
-      if (first) {
-        await repo.insertProposal(this.deps.db, {
-          accountId,
-          kind: 'kb_item',
-          origin: 'upload',
-          text: body,
-          title,
-          scope: input.scope,
-          agentIds: input.agentIds,
-          targetAgentId: null,
-          sourceThreadId: null,
-          sourceRef: doc.filename,
-          validUntil: input.validUntil ?? null,
-          flag: first.flag,
-          relatedKbItemId: first.kbItemId,
-          now: this.deps.clock.now(),
-        });
-        continue;
-      }
-      await this.store(accountId, {
+    const total = doc.sections.length;
+    const body = Array.from(doc.sections[i] ?? '')
+      .slice(0, 8_000)
+      .join('');
+    const title = Array.from(total > 1 ? `${doc.filename} (${i + 1}/${total})` : doc.filename)
+      .slice(0, 200)
+      .join('');
+    // DEF-029 / DEV-103: a part already stored from this same file (same scope and agents) is skipped
+    // silently; everything else keeps RULE-020 (duplicates from other sources and conflicts become proposals).
+    const alreadyStored = await repo.storedFromUpload(this.deps.db, {
+      accountId,
+      hash: contentHash(body),
+      scope: input.scope,
+      agentIds: input.agentIds,
+      sourceRef: doc.filename,
+    });
+    if (alreadyStored) return;
+    const candidates = await this.check(accountId, { body, scope: input.scope, agentIds: input.agentIds });
+    const first = candidates[0];
+    if (first) {
+      await repo.insertProposal(this.deps.db, {
+        accountId,
+        kind: 'kb_item',
+        origin: 'upload',
+        text: body,
         title,
-        body,
         scope: input.scope,
         agentIds: input.agentIds,
-        sourceType: 'upload',
-        sourceRef: doc.filename,
+        targetAgentId: null,
         sourceThreadId: null,
+        sourceRef: doc.filename,
         validUntil: input.validUntil ?? null,
-        resolution: null,
+        flag: first.flag,
+        relatedKbItemId: first.kbItemId,
+        now: this.deps.clock.now(),
       });
+      return;
     }
+    await this.store(accountId, {
+      title,
+      body,
+      scope: input.scope,
+      agentIds: input.agentIds,
+      sourceType: 'upload',
+      sourceRef: doc.filename,
+      sourceThreadId: null,
+      validUntil: input.validUntil ?? null,
+      resolution: null,
+    });
   }
 
   // --- Proposals (API-057..059) ------------------------------------------------------------------------------

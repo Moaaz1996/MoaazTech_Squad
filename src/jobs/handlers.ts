@@ -4,7 +4,7 @@ import type { TurnEngine } from '@/modules/chat';
 import type { ChannelService } from '@/modules/channels';
 import type { CoordinatorService } from '@/modules/coordinator';
 import type { DocumentService } from '@/modules/documents';
-import type { KbService } from '@/modules/kb';
+import { FROM_DOCUMENT_ATTEMPTS, type KbService } from '@/modules/kb';
 import { RetryLater, type MeetingService } from '@/modules/meetings';
 import type { NotificationService } from '@/modules/notifications';
 import type { DataRightsService, RetentionService } from '@/modules/privacy';
@@ -56,6 +56,8 @@ const kbPayload = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
+  /** DEF-029: the first section this run indexes (0 for a new request; set by a hand-over). */
+  fromSection: z.number().int().min(0).max(100_000).default(0),
 });
 
 const reminderPayload = z.object({
@@ -154,10 +156,23 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
       },
     },
 
+    // DEF-029 (TD-016 pattern): sections are indexed until the run budget is used, then the rest is handed over
+    // to a new job from the next section; a retry restarts from this run's `fromSection`.
     'kb.from_document': {
       retryDelaysMs: [30_000],
       async run(ctx) {
-        await kb.runFromDocument(ctx.accountId, payload(kbPayload, ctx));
+        const input = payload(kbPayload, ctx);
+        const { nextSection } = await kb.runFromDocument(ctx.accountId, input, { deadline: ctx.deadline });
+        if (nextSection !== null) {
+          await ctx.followUp({
+            accountId: ctx.accountId,
+            kind: 'kb.from_document',
+            payload: { ...input, fromSection: nextSection },
+            maxAttempts: FROM_DOCUMENT_ATTEMPTS,
+            // A repeated run (expired lock) hands over the same part only once.
+            dedupeKey: `kb.from_document:${ctx.jobId}:${nextSection}`,
+          });
+        }
       },
     },
 

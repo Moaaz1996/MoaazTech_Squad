@@ -1,7 +1,7 @@
 'use client';
 
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
 
@@ -43,6 +43,10 @@ export function DocumentsManager({
   const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [scope, setScope] = useState<'shared' | 'agents'>('shared');
   const [agentIds, setAgentIds] = useState<string[]>([]);
+  // DEF-029: documents whose "add to knowledge" request is in flight. The ref blocks a second click before
+  // React re-renders; the state disables the button.
+  const adding = useRef(new Set<string>());
+  const [addingIds, setAddingIds] = useState<ReadonlySet<string>>(new Set());
 
   const load = useCallback(
     () =>
@@ -65,15 +69,23 @@ export function DocumentsManager({
       setMessage({ kind: 'error', text: t('chooseAgent') });
       return false;
     }
-    const res = await api(locale, '/kb/items/from-document', {
-      method: 'POST',
-      headers: { 'Idempotency-Key': crypto.randomUUID() },
-      body: { documentId: id, scope, ...(scope === 'agents' ? { agentIds } : {}) },
-    });
-    setMessage(
-      res.ok ? { kind: 'success', text: t('addToKbStarted') } : { kind: 'error', text: res.problem.title },
-    );
-    return res.ok;
+    if (adding.current.has(id)) return false;
+    adding.current.add(id);
+    setAddingIds(new Set(adding.current));
+    try {
+      const res = await api(locale, '/kb/items/from-document', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': crypto.randomUUID() },
+        body: { documentId: id, scope, ...(scope === 'agents' ? { agentIds } : {}) },
+      });
+      setMessage(
+        res.ok ? { kind: 'success', text: t('addToKbStarted') } : { kind: 'error', text: res.problem.title },
+      );
+      return res.ok;
+    } finally {
+      adding.current.delete(id);
+      setAddingIds(new Set(adding.current));
+    }
   }
 
   async function upload(files: FileList | null, purpose: 'context' | 'knowledge') {
@@ -238,7 +250,10 @@ export function DocumentsManager({
                   <button
                     type="button"
                     onClick={() => void addToKb(d.id)}
-                    className="rounded-md border border-slate-300 px-2 py-0.5"
+                    disabled={addingIds.has(d.id)}
+                    aria-busy={addingIds.has(d.id)}
+                    data-testid="add-to-kb"
+                    className="rounded-md border border-slate-300 px-2 py-0.5 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {t('addToKb')}
                   </button>
