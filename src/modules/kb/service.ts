@@ -386,6 +386,14 @@ export class KbService {
     await repo.purgeExpired(this.deps.db, accountId, this.deps.clock.now());
   }
 
+  /**
+   * ENH-005: when a document is replaced, the items stored from it go to the Trash with it (restorable for 30
+   * days, RULE-064), inside the caller's transaction.
+   */
+  async trashFromUpload(tx: Db, accountId: string, filename: string, at: Date): Promise<number> {
+    return repo.trashFromUpload(tx, accountId, filename, at);
+  }
+
   // --- Knowledge from a document (API-056, FR-049) -----------------------------------------------------------
 
   /**

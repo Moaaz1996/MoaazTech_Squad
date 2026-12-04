@@ -10,6 +10,7 @@ export const JOB_KINDS = [
   'email.lockout',
   'chat.run_thread',
   'document.extract',
+  'document.replace',
   'kb.from_document',
   'maintenance.nightly',
   'maintenance.hourly',

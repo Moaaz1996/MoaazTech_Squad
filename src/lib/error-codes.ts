@@ -18,6 +18,8 @@ export const ERROR_DEFINITIONS = {
   CONFIRMATION_REQUIRED: { status: 409, rule: 'RULE-003' },
   TURN_NOT_RUNNING: { status: 409, rule: 'RULE-004' },
   AGENT_NAME_TAKEN: { status: 409, rule: 'RULE-006' },
+  /** ENH-005 (DEV-104, next CR): a live document already has this file name. */
+  DOCUMENT_NAME_EXISTS: { status: 409 },
   KB_DUPLICATE_OR_CONFLICT: { status: 409, rule: 'RULE-020' },
   PROPOSAL_ALREADY_DECIDED: { status: 409, rule: 'RULE-025' },
   EXPORT_IN_PROGRESS: { status: 409, rule: 'RULE-063' },

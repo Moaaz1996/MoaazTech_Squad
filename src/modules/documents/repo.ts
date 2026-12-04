@@ -174,3 +174,64 @@ export async function purgeExpired(
     [accountId, now],
   );
 }
+
+// --- ENH-005: one live document per file name ------------------------------------------------------------------
+
+/** Job kind that waits for a replacement upload (ENH-005); its payload names the new document. */
+export const REPLACE_JOB_KIND = 'document.replace';
+
+/**
+ * ENH-005: serialises every check-and-claim of one file name in one account (upload start, restore, the end of
+ * a replacement). Transaction-scoped, so it is safe through the transaction-mode pooler (as in DEF-029).
+ */
+export async function lockName(tx: Db, key: string): Promise<void> {
+  await tx.query(`select pg_advisory_xact_lock(hashtext($1))`, [key]);
+}
+
+export interface LiveName {
+  id: string;
+  filename: string;
+  status: DocumentStatus;
+  /** A replacement upload whose `document.replace` job is still queued or running. */
+  pending_replacement: boolean;
+}
+
+/** Live (not trashed) documents of the account, oldest first; the caller compares the normalised names. */
+export async function liveNames(db: Db, accountId: string): Promise<LiveName[]> {
+  return db.query<LiveName>(
+    `select d.id, d.filename, d.status,
+            exists (select 1 from ops.job j
+                    where j.account_id = d.account_id and j.kind = $2 and j.status in ('queued', 'running')
+                      and j.payload->>'documentId' = d.id::text) as pending_replacement
+     from public.document d
+     where d.account_id = $1 and d.trashed_at is null
+     order by d.created_at, d.id`,
+    [accountId, REPLACE_JOB_KIND],
+  );
+}
+
+/** Queued replacement jobs of a document that are no longer needed (finished, or superseded). */
+export async function cancelReplaceJobs(
+  db: Db,
+  accountId: string,
+  documentId: string,
+  now: Date,
+): Promise<void> {
+  await db.query(
+    `update ops.job set status = 'cancelled', updated_at = $4
+     where account_id = $1 and kind = $2 and status = 'queued' and payload->>'documentId' = $3`,
+    [accountId, REPLACE_JOB_KIND, documentId, now],
+  );
+}
+
+/** A failed replacement is cleared away soon, once the owner has had time to see why it failed. */
+export async function rescheduleReplaceJobs(
+  db: Db,
+  args: { accountId: string; documentId: string; at: Date; now: Date },
+): Promise<void> {
+  await db.query(
+    `update ops.job set run_at = least(run_at, $4), updated_at = $5
+     where account_id = $1 and kind = $2 and status = 'queued' and payload->>'documentId' = $3`,
+    [args.accountId, REPLACE_JOB_KIND, args.documentId, args.at, args.now],
+  );
+}
