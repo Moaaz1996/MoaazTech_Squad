@@ -814,6 +814,14 @@ per-reminder choice on the card would be a small UI addition if the owner wants 
 | `npm run build` | Pass |
 | `npm run test:e2e` | **111 passed** (new: 4 in `17-one-time-code.spec.ts`; the re-authentication flows now verify by auto-submit) |
 
+## 3q. Phase 08 staging item DEF-026 (`fix/job-failure-reason`, 2026-12-04)
+
+| ID | Problem on staging | Cause | Fix | Tests |
+|----|--------------------|-------|-----|-------|
+| DEF-026 | The first data export on staging with Cloudflare R2 (2026-12-04 04:59 UTC) failed three times; the log only said `jobs.failed`, `code: INTERNAL_ERROR`, `errorType: Error`, so the failing step could not be found | The runner logged the error class, never its message. Storage failures are plain errors whose message is a code with the HTTP status (`STORAGE_GET_FAILED_403`, `STORAGE_PUT_FAILED_…`) | `jobs.failed` now carries `reason` when the message is an internal code (`^[A-Z][A-Z0-9_]{2,63}$`); any other message is left out because it could hold file names, keys or content (`jobs/runner.ts` `failureReason`) | "DEF-026 …" in `src/jobs/runner.test.ts` |
+
+The export failure itself is diagnosed with this log on staging; its fix follows separately if it is in the code.
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |
