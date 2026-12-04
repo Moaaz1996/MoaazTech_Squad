@@ -132,9 +132,17 @@ export class R2ObjectStore implements ObjectStore {
     };
   }
 
+  /**
+   * DEF-027: the signed request is sent as URL plus init, never as a `Request` object. Next.js rebuilds a
+   * `Request` input around its body stream, which drops the length; R2 then refuses the PUT with 411.
+   */
+  private async signedFetch(url: string, init: RequestInit): Promise<Response> {
+    const signed = await this.client.sign(url, init);
+    return this.fetchImpl(signed.url, { method: signed.method, headers: signed.headers, body: init.body });
+  }
+
   private async send(key: string, init: RequestInit): Promise<Response> {
-    const request = await this.client.sign(this.url(key), init);
-    return this.fetchImpl(request);
+    return this.signedFetch(this.url(key), init);
   }
 
   async get(key: string): Promise<Uint8Array | null> {
@@ -175,8 +183,7 @@ export class R2ObjectStore implements ObjectStore {
       url.searchParams.set('list-type', '2');
       url.searchParams.set('prefix', prefix);
       if (token) url.searchParams.set('continuation-token', token);
-      const request = await this.client.sign(url.toString(), { method: 'GET' });
-      const res = await this.fetchImpl(request);
+      const res = await this.signedFetch(url.toString(), { method: 'GET' });
       if (!res.ok) throw new Error(`STORAGE_LIST_FAILED_${res.status}`);
       const xml = await res.text();
       for (const [, entry = ''] of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
