@@ -7,6 +7,7 @@
 | 0.4 | 2026-11-27 | solution-architect | CR-005: ERD and tables aligned with every phase 05 migration (`20261121000000` … `20261130000000`); `ops` schema drawn (§2.4); constraints, indexes, retention and seed data as built |
 | 0.5 | 2026-11-28 | solution-architect | CR-007: phase 07 database protections (restrictive `aal2` policies, no new rows while an account is `deleting`, the deletion job's wait for running jobs) and the owner's session and export decisions (D-1..D-4) |
 | 0.6 | 2026-12-03 | solution-architect | CR-008: object storage may be Supabase Storage instead of R2 (`STORAGE_PROVIDER`); storage notes and retention table; no table or column change |
+| 0.7 | 2026-12-04 | solution-architect (CR-009) | Knowledge files and chat attachments: `document.thread_id`, `document.access_scope` + `document_agent`, `kb_item.source_document_id`, proposal columns for files and in-chat questions, per-kind duplicate indexes, backfill (§2.6). **Designed, not applied**: the migration is written after CR-009 is merged and applied to staging by hand with the owner's approval |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **object storage**: **Cloudflare R2**, or **Supabase
@@ -61,6 +62,11 @@ erDiagram
   message ||--o| answer_rating : "rated by"
   message ||--o{ message_document : attaches
   document ||--o{ message_document : "attached to"
+  thread |o--o{ document : "owns attachments (CR-009)"
+  document ||--o{ document_agent : "access (CR-009)"
+  agent ||--o{ document_agent : "may use file"
+  document |o--o{ kb_item : "source of (CR-009)"
+  message |o--o{ proposal : "question in chat (CR-009)"
   thread |o--o{ kb_item : "source of (EC-035)"
   account ||--o{ document : has
   document ||--o{ document_chunk : "split into"
@@ -238,6 +244,8 @@ erDiagram
     text rejection_reason
     text no_text_reason "scanned_unreadable or model_cannot_read_images"
     text purpose "context knowledge (CR-005, not returned)"
+    uuid thread_id FK "CR-009: set for context (chat attachment) only"
+    text access_scope "CR-009: shared agents (knowledge files)"
     int page_count "CR-005"
     timestamptz processing_started_at "CR-005"
     timestamptz trashed_at
@@ -261,6 +269,7 @@ erDiagram
     text source_type
     text source_ref
     uuid source_thread_id FK "set null on thread delete (EC-035)"
+    uuid source_document_id FK "CR-009: set null on file purge"
     date valid_until
     text content_hash
     tsvector tsv
@@ -270,6 +279,11 @@ erDiagram
   }
   kb_item_agent {
     uuid kb_item_id PK
+    uuid agent_id PK
+    uuid account_id FK
+  }
+  document_agent {
+    uuid document_id PK
     uuid agent_id PK
     uuid account_id FK
   }
@@ -283,7 +297,7 @@ erDiagram
     uuid id PK
     uuid account_id FK
     text kind "kb_item instruction_change"
-    text origin "daily_report correction upload"
+    text origin "daily_report correction upload chat"
     uuid daily_report_id FK
     int number
     text text
@@ -301,6 +315,10 @@ erDiagram
     text title "CR-005"
     date valid_until "CR-005"
     text source_ref "CR-005"
+    uuid source_document_id FK "CR-009"
+    uuid source_message_id FK "CR-009"
+    uuid answer_message_id FK "CR-009"
+    text choice "CR-009: keep_old use_new keep_both"
   }
   daily_report {
     uuid id PK
@@ -746,7 +764,39 @@ Phase 05 added the rest in one migration per slice (CR-005). Each migration only
 | `20261130000000_privacy_and_usage.sql` | 9 | `task.assignee` (DEV-88); `ai_usage.audio_seconds` and a time index (DEV-92); `ops.model_price` surrogate key, nullable `connection_id`, `micros_per_audio_minute`, account foreign key (DEV-91); `export_job.size_bytes`, `error_code`, `downloaded_at` (DEV-94) |
 | `20261201000000_security_hardening.sql` | Phase 07 (CR-007) | SEC-001: a restrictive policy `<table>_require_aal2` (`as restrictive for all to authenticated`, `using` and `with check` `(select auth.jwt() ->> 'aal') = 'aal2'`) on every `public` table with RLS, created in a loop over the tables that exist when it runs. SEC-002 / TD-050: function `app.reject_write_while_deleting()` (`security definer`, empty `search_path`, no grants to client roles) and `before insert` triggers `<table>_not_while_deleting` on `notification`, `ai_usage`, `budget_alert`, `daily_report`, `proposal` and `ops.web_search_usage` (§3) |
 
-Database tests run every migration on PGlite with a small Supabase shim; a CI job also applies them to the Supabase CLI
+### 2.6 Knowledge files and chat attachments (CR-009, designed, not applied)
+
+One migration (name chosen by the developer, after `20261201000000`) makes the changes below. It is applied to staging by hand
+with the owner's approval (CR-009 D-10), like earlier migrations, until phase 09 adds the pipeline step. Rationale:
+[ADR-019](adr/ADR-019-knowledge-files-and-attachments.md).
+
+| Change | Detail | Rule |
+|---|---|---|
+| `document.thread_id uuid null` | Composite foreign key `(thread_id, account_id)` → `thread`, `on delete cascade` (purging the thread purges its attachment rows; the purge job deletes their objects first, §5). `check ((purpose = 'context') = (thread_id is not null))` | RULE-074, RULE-075 |
+| Attachments follow the thread's Trash | The thread Trash/restore path sets and clears `trashed_at`/`purge_at` of the thread's documents in the same transaction; a `before update` trigger refuses trashing or restoring a `context` document whose thread is not changing with it (`409 CONFLICT` in the API) | RULE-075 |
+| `document.access_scope text not null default 'shared'` | `check (access_scope in ('shared','agents'))`; meaningful for `purpose = 'knowledge'` | RULE-076 |
+| Table `document_agent (document_id, agent_id, account_id)` | Primary key `(document_id, agent_id)`; composite foreign keys with `account_id`, `on delete cascade`; RLS and the `aal2` policy like `kb_item_agent`; deferred trigger: a **live** knowledge file with `access_scope = 'agents'` needs ≥ 1 row (same pattern as RULE-017) | RULE-076 |
+| `kb_item.source_document_id uuid null` | Composite foreign key → `document`, `on delete set null` (the file purge leaves the items, RULE-064); index `(source_document_id)`. Trigger: an item with `source_document_id` gets its scope and `kb_item_agent` rows from the file; a direct scope change of such an item is refused | RULE-064, RULE-076 |
+| `proposal.source_document_id`, `source_message_id`, `answer_message_id`, `choice` | `source_document_id` → `document` (`on delete set null`); `source_message_id` (owner's statement) and `answer_message_id` (the reply that shows the question) → `message`, `on delete set null`; `choice text null check (choice in ('keep_old','use_new','keep_both'))`, set only with `status = 'accepted'` or `'rejected'` for `origin = 'chat'` | RULE-078 |
+| `proposal.origin` adds `chat`; `kb_item.source_type` adds `chat` | Check constraints widened | RULE-078 |
+| Duplicate indexes per kind | Drop `document_sha256_uk (account_id, sha256)`; add unique `(account_id, sha256) where purpose = 'knowledge'` and unique `(account_id, thread_id, sha256) where purpose = 'context'` | RULE-011, EC-067 |
+| `ops.channel_action.kind` adds `kb_question` | Telegram buttons for a question; expires with the proposal (7 days) instead of 1 hour | RULE-078, EC-077 |
+| Job kind `document.replace` | Payload ids only: `{ oldDocumentId, newDocumentId }` (§2.3 `ops.job`) | RULE-077 |
+| Names | **No** unique index on knowledge-file names: uniqueness (NFC, trimmed, case-insensitive) is checked in the app under a per-account advisory lock (PR #41 approach), because lower-casing in SQL depends on the collation | RULE-077 |
+
+**Backfill** (same migration, staging only):
+1. `context` documents attached to messages get the `thread_id` of the first such message's thread. A document attached in more
+   than one thread gets one new row per further thread; the object is copied by a one-off job (an object key is never shared).
+2. Attachments of trashed threads get the thread's `trashed_at` and `purge_at`.
+3. `context` documents attached to no message become `knowledge` files as decided in CR-009 **D-1** (proposed: shown as "not added
+   to knowledge yet").
+4. `access_scope` of each existing knowledge file is `agents` with one `document_agent` row, the **Business Analyst** (CR-009
+   **D-2**, owner decision 2026-12-04); the items linked in step 5 follow it (D-5).
+5. `kb_item.source_document_id` is set where `source_type = 'upload'` and `source_ref` equals the name of exactly one knowledge
+   file (live preferred); otherwise it stays null and the item is listed. Proposals are linked the same way.
+6. Two live knowledge files with the same name stop the migration with a list (CR-009 **D-3**, proposed (a)).
+
+ with a small Supabase shim; a CI job also applies them to the Supabase CLI
 stack to test `pg_cron`, `pg_net`, Vault, Realtime and Auth (project-structure.md §5).
 
 ## 3. Constraints that enforce business rules
@@ -762,7 +812,11 @@ stack to test `pg_cron`, `pg_net`, Vault, Realtime and Auth (project-structure.m
 | RULE-011 file limits, dedupe | `check (size_bytes between 1 and 26214400)`; `check (mime_type in (...))`; `unique (account_id, sha256)` |
 | RULE-017 KB scope | `check (scope in ('shared','agents'))`; trigger: a **live** item with `scope = 'agents'` requires ≥ 1 `kb_item_agent` row at commit (deferred); a trashed item may keep `agents` with no agent left (agent deleted, DEV-20) and a trigger sets it `shared` when it leaves the Trash; retrieval SQL filters `scope = 'shared' or exists (kb_item_agent where agent_id = $agent)`; proposals with scope `agents` need ≥ 1 `agent_ids` |
 | RULE-019 stale | `stale` is computed at query time (`valid_until < local_today`), never stored, so it is always correct |
-| RULE-020 nothing stored until owner chooses | Duplicate/conflict checks run before insert; flagged items go to `proposal` (`flag in ('duplicate','conflict')`), not `kb_item` |
+| RULE-020 nothing stored until owner chooses | Duplicate/conflict checks run before insert; flagged items go to `proposal` (`flag in ('duplicate','conflict')`), not `kb_item`. CR-009: a section whose `content_hash` matches a live item with the same `source_document_id` (or the replaced file's id) is skipped (DEV-103) |
+| RULE-074 / RULE-075 chat attachments (CR-009) | `check ((purpose = 'context') = (thread_id is not null))`; thread cascade; trigger refuses trashing/restoring an attachment alone (§2.6) |
+| RULE-076 agent access per knowledge file (CR-009) | `document.access_scope` + `document_agent`; trigger copies the file's access to items with `source_document_id` and refuses item-level changes (§2.6) |
+| RULE-077 unique knowledge-file names (CR-009) | App check under a per-account advisory lock; no database index (§2.6) |
+| RULE-078 in-chat question (CR-009) | `proposal` with `origin = 'chat'`; first decision wins with the same `status = 'pending'` update as RULE-025; expiry as RULE-024 |
 | RULE-016 agents never write KB | A `before insert` trigger on `kb_item` refuses any insert unless the transaction set `msq.kb_owner_action = on` (transaction-local), which only the `kb` module's owner-action path does (CR-005, DEV-35: one code path instead of security-definer functions; same guarantee whatever the caller). Agents have no tool that writes: chat knowledge reaches the KB through corrections, uploads and the daily report as `proposal` rows (DEV-37) |
 | RULE-024 proposals expire after 7 days | `expires_at = created_at + 7 days`; hourly job sets `status = 'expired'` where pending and past |
 | RULE-025 first decision wins | Decision = `update proposal set status=… where id=$1 and status='pending' returning *`; 0 rows → `PROPOSAL_ALREADY_DECIDED` |
@@ -807,7 +861,9 @@ stack to test `pg_cron`, `pg_net`, Vault, Realtime and Auth (project-structure.m
 | `message` | `(thread_id, created_at desc)`; GIN `tsv` (generated from `content`, `simple` + `arabic` + `english`) | Paging, search (FR-005) |
 | `kb_item` | GIN `tsv`; GIN `title gin_trgm_ops`; `(account_id, content_hash)`; HNSW `embedding vector_cosine_ops` (only when semantic search on; later migration, §2.4); `(account_id, valid_until)` | Retrieval, duplicate check, stale list |
 | `kb_item_agent` | `(agent_id, kb_item_id)` | Scope filter |
-| `document` | `unique (account_id, sha256)` | Dedupe |
+| `document` | `unique (account_id, sha256)` (CR-009: replaced by unique `(account_id, sha256) where purpose = 'knowledge'` and unique `(account_id, thread_id, sha256) where purpose = 'context'`; index `(thread_id)`) | Dedupe per kind |
+| `kb_item` (CR-009) | `(source_document_id)` | Items of a file, access change, replace |
+| `document_agent` (CR-009) | `(agent_id, document_id)` | Access filter |
 | `document_chunk` | `(document_id, chunk_no)`; GIN `tsv`; HNSW `embedding` (optional; later migration, §2.4) | Document retrieval |
 | `proposal` | `(account_id, status, expires_at)`; `(daily_report_id, number)` | Inbox, expiry, "accept 2" commands |
 | `job` | `(status, run_at) where status = 'queued'`; `unique (dedupe_key) where dedupe_key is not null` | Tick claim |
@@ -835,6 +891,9 @@ stack to test `pg_cron`, `pg_net`, Vault, Realtime and Auth (project-structure.m
 | KB items | Until the owner deletes them | Owner (Trash 30 days) | RULE-016 |
 | Proposals | Pending ≤ 7 days; decided proposals kept 90 days for audit, then removed | Hourly/nightly jobs | RULE-024, RULE-072 (CR-003), EC-063: the KB item stays |
 | Documents (file + extracted text) | Until deleted by the owner; text follows the file | Owner (Trash 30 days) | RULE-064 |
+| Knowledge files (CR-009) | Until deleted by the owner; after 30 days in the Trash the row, text and object are deleted; the KB items taken from it stay (`source_document_id` set null) | Nightly purge job | RULE-064, EC-073 |
+| Chat attachments (CR-009) | As long as their conversation; trashed and restored with it; deleted (row, text, object) when the conversation is purged (Trash, retention or "Delete everything") | Nightly purge / retention job | RULE-075, EC-066 |
+| In-chat questions (CR-009) | As proposals: pending ≤ 7 days, decided kept 90 days | Hourly/nightly jobs | RULE-078, RULE-024, RULE-072 |
 | Meeting audio | 30 days after transcription unless "keep audio" | Daily purge job | RULE-036 |
 | Transcripts, summaries, MoM | Like daily memory (365 days default) | Retention job | RULE-036, RULE-018 |
 | Daily reports | Like daily memory | Retention job | RULE-018 |
@@ -887,3 +946,4 @@ Meeting participants' voices and names appear in **C** data; consent is recorded
 | DQ-1 | Activity log retention (not set in phase 03) | ✅ 365 days (RULE-072, CR-003, merged) |
 | DQ-2 | Keep decided proposals for audit | ✅ 90 days (RULE-072, CR-003) |
 | DQ-3 | Notification history retention | ✅ 90 days (RULE-072, CR-003) |
+| DQ-4 | Backfill choices for CR-009 (stored-only files, access of existing files, duplicate names) | Answered 2026-12-04: CR-009 D-1 (a), D-2 Business Analyst only, D-3 (a) |

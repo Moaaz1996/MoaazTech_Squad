@@ -6,6 +6,7 @@
 | 0.3 | 2026-11-27 | solution-architect | CR-005: aligned with phase 05 as built (job runner, turn hand-over, Realtime role, CSP, Supabase CI job, mediabunny, own Telegram Bot API client, e2e fake stack, secrets lint rule) |
 | 0.4 | 2026-11-28 | solution-architect | CR-007: phase 07 security decisions (12-hour maximum session, re-authentication for linking and export, `__Host-` cookie, 15-minute export links) and database protections (`aal2` policies, deletion wait and trigger) |
 | 0.5 | 2026-12-03 | solution-architect | CR-008: phase 08 changes. One Vercel project per environment; staging migrations by hand until phase 09; Supabase Storage as an alternative to R2 (`STORAGE_PROVIDER`); database client settings and job run-time limit (DEF-017); AI provider error classes and per-provider budgets; the `__Host-msq_session` note (phase 08 edit, PR #25) |
+| 0.6 | 2026-12-04 | solution-architect | CR-009: knowledge files and chat attachments ([ADR-019](adr/ADR-019-knowledge-files-and-attachments.md)); module responsibilities, job kind `document.replace`, risk AR-10. To be built after the CR is merged |
 
 ## 0. Plain-language summary (for the owner)
 
@@ -18,6 +19,11 @@ Cloudflare R2 or, where you chose no payment card, in Supabase Storage in the sa
 run on time even when you are not using the app. Telegram and email are "channels" plugged into one common notification
 service, so WhatsApp and Teams can be added in v2 without changing the agents. Keys are encrypted twice, logs never
 contain your content, and you can export or delete everything.
+
+**CR-009 (2026-12-04, to be built):** files are of two kinds. A **knowledge file**, added on the Knowledge page, becomes
+knowledge for the agents you choose for that file; deleting it keeps the knowledge. A **chat attachment** is used only in its
+conversation and is deleted with it. When you tell an agent something that repeats or contradicts what it knows, it asks you in
+the same chat (also on Telegram, with buttons) which is correct.
 
 ## 1. Summary of decisions
 
@@ -136,8 +142,8 @@ flowchart TB
 | `chat` (ConversationService) | Threads, mention parsing, routing, confirmation, turns, discuss rounds, streaming, stop, queue, summaries, auto-titles | `thread`, `message`, `chat_turn`, `message_citation` | API-034..044 |
 | `retrieval` | KB/document search (FTS + trigram + optional vectors), context budget | `kb_item`, `document_chunk` | (internal) |
 | `web` | `web_search` tool, query guard (RULE-013), untrusted wrapping, citations, monthly counter | `message_citation`, `ops.web_search_usage` | (internal) |
-| `documents` | Upload slots, checks, extraction (PDF, DOCX, XLSX, PPTX, TXT/MD/CSV; images only when a vision-capable model is connected, else "no text" (RULE-073, CR-003)), dedupe | `document`, `document_chunk` | API-046..050 |
-| `kb` | KB CRUD, duplicate/conflict checks, proposals, decisions, expiry | `kb_item`, `kb_item_agent`, `proposal` | API-051..059 |
+| `documents` | Upload slots, checks, extraction (PDF, DOCX, XLSX, PPTX, TXT/MD/CSV; images only when a vision-capable model is connected, else "no text" (RULE-073, CR-003)), dedupe. CR-009: knowledge files vs chat attachments, unique knowledge-file names with Replace, file access | `document`, `document_chunk`, `document_agent` (CR-009) | API-046..050, API-110/111 (CR-009) |
+| `kb` | KB CRUD, duplicate/conflict checks, proposals, decisions, expiry. CR-009: items follow their file's access; in-chat knowledge questions (`origin = chat`) | `kb_item`, `kb_item_agent`, `proposal` | API-051..059, API-112 (CR-009) |
 | `training` | Ratings, corrections → proposals | `answer_rating`, `proposal` | API-045, API-058 |
 | `reports` | Daily report build (0 AI calls on quiet days), proposals, delivery | `daily_report` | API-060..062 |
 | `scheduler` | Tracking tasks, runs, retries, only-new items, DST/zone math | `scheduled_task`, `task_run`, `reported_item` | API-063..067 |
@@ -250,7 +256,9 @@ Full diagrams: [api-sequence-diagrams.md](api-sequence-diagrams.md).
 |---|---|---|
 | `chat.run_thread` | A chat turn (all agents and rounds), handing over after ~200 s | 5 s, 30 s |
 | `document.extract` | Check the upload, extract text, chunk | 30 s, 2 min |
-| `kb.from_document` | KB items or flagged proposals from a document (API-056) | 30 s |
+| `kb.from_document` | KB items or flagged proposals from a document (API-056); CR-009: started by itself when a knowledge file is ready, with the file's access | 30 s |
+| `document.replace` (CR-009) | Move the replaced knowledge file to the Trash and re-link its items and pending proposals to the new file (RULE-077) | 30 s, 2 min |
+| `kb.chat_check` (CR-009) | Duplicate and conflict check of the owner's chat statements after a reply; creates the in-chat question (RULE-078). May run inside `chat.run_thread` instead; the developer chooses | 30 s |
 | `notification.deliver` | One delivery to e-mail or Telegram (RULE-044); then fallback | 1, 4, 9 min |
 | `email.lockout` | Lockout alert, always e-mailed (RULE-066) | 1 min |
 | `reminder.fire` | Advance notice, due delivery, the single re-send | 30 s, 2 min |
@@ -483,4 +491,5 @@ NFR-011 cap (owner decision 2026-11-21): **US$10/month for the platform, excludi
 | AR-7 | Token use above NFR-012 in discussions | Owner AI cost | Earlier replies summarised for later rounds; cap check; dashboard per agent |
 | AR-8 | Single developer-agent knowledge of Supabase specifics | Delays | Use Supabase CLI migrations and official docs (Context7) |
 | AQ-1 | CodeQL language list must add `javascript-typescript` when code exists (phase 05) | — | ✅ Done in slice 0 |
+| AR-10 | CR-009 migration backfill on staging (attachments without a thread, items linked to files only by name, duplicate names) | Wrong links or a stopped migration | Backfill rules D-1..D-3; the migration stops and lists conflicts instead of guessing; applied by hand with the owner's approval; one extra light-model call per chat turn only when the owner states something (RULE-078) |
 | AR-9 | Supabase Storage Free (CR-008): 50 MB per file, 1 GB in total, no lifecycle rules, project-wide S3 keys | Meeting files over 50 MB, exports over 50 MB and more than 1 GB of files cannot be stored; backups need another destination | Owner decisions listed in CR-008 §7; R2 stays available with `STORAGE_PROVIDER=r2`; keys server-only and per environment |

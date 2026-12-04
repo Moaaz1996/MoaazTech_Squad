@@ -121,3 +121,11 @@ whether the owner accepts the lower limits for staging and for production is lis
 environment's own project, S3 access keys kept server-side and different per environment, and the storage origin in the CSP.
 
 Approval: owner decision 2026-12-03, given in the phase 08 session: option (b) of `docs/08-qa-uat/staging-status.md` §4 "File storage" (that file is updated with the storage PR).
+
+## Amendment (CR-009, 2026-12-04): Purge of chat attachments and knowledge files
+
+Status stays **Accepted**. Object keys and providers are unchanged. Chat attachments (and their extracted-text objects) are
+deleted from storage when their conversation is purged (30 days in the Trash, retention, or "Delete everything"; RULE-075).
+A knowledge file in the Trash is deleted from storage after 30 days; its KB items stay in the database (RULE-064). A thread
+attachment shared by two threads before CR-009 is copied to a new key per thread by the backfill job, so an object key is never
+shared. See [ADR-019](ADR-019-knowledge-files-and-attachments.md).

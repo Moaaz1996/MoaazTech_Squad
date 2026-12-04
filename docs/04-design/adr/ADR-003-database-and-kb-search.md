@@ -92,3 +92,12 @@ owner on 2026-11-30) makes these client settings part of the design:
   pooler) and `src/lib/db/client.test.ts`, named "DEF-017 …".
 
 No table, column or query changes. Approval: PR #28, merged by the owner on 2026-11-30.
+
+## Amendment (CR-009, 2026-12-04): Knowledge files, chat attachments and their search
+
+Status stays **Accepted**. The database and search choice is unchanged. Retrieval keeps filtering KB items by
+`kb_item.scope` / `kb_item_agent` (RULE-017); for items taken from a knowledge file these now mirror the file's access
+(`document.access_scope`, `document_agent`, RULE-076). Document chunks searched for a chat are only the chat attachments of
+that thread (`document.thread_id`, RULE-074); knowledge files reach agents only through their KB items. Duplicate reuse is per
+kind (two partial unique indexes instead of `document_sha256_uk`). Design: `data-model.md` §2.6 and
+[ADR-019](ADR-019-knowledge-files-and-attachments.md). To be built after CR-009 is merged.

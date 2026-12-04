@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: MoaazTech Squad API
-  version: 0.2.0
+  version: 0.3.0
   license: {name: Proprietary, identifier: LicenseRef-Proprietary}
   description: |-
     Source of truth for the v1 API contract (phase 04). Every operation has `x-id` (API-###) and `x-stories` (US-###), plus `x-requirements` (FR-###), `x-rules` (RULE-###), `x-rate-limit` and `x-idempotent`.
@@ -14,6 +14,8 @@ info:
     CR-007 (2026-11-28, owner decisions D-1..D-3 of the phase 07 security review) changes are marked "CR-007": the session cookie is `__Host-msq_session` and a session lasts at most 12 hours (cookieAuth), API-098 and API-102 need a re-authentication token, and API-103 download links are valid 15 minutes. Built in the phase 08 fixes (TD-057, TD-058, TD-059, TD-060); this text describes current behaviour.
 
     CR-008 (2026-12-03, owner-approved phase 08 changes) changes descriptions only, marked "CR-008": the default model of API-021 (DEV-98), the reply codes `AI_RATE_LIMITED` and `AI_REQUEST_TOO_LARGE` in `Message.systemCode`, `Meeting.failureCode` and tracking-run `errorCode` (DEV-100), relative reminder times in API-069 (DEF-024), and the staging server address (one Vercel project per environment). No path, schema, field or HTTP error code is added; the version stays 0.2.0.
+
+    CR-009 (2026-12-04, owner decisions on the knowledge model) changes are marked "CR-009" and describe behaviour **to be built** after the CR is merged: knowledge files and chat attachments (RULE-074, RULE-075), agent access per knowledge file (API-110, API-111, RULE-076), unique knowledge-file names with Replace or Cancel (`409 DOCUMENT_NAME_EXISTS` on API-046 and API-107, RULE-077), and the in-chat knowledge question (API-112, RULE-078). New members are optional so responses of the current build stay valid; the code `DOCUMENT_NAME_EXISTS` is listed after "CR-009 (when built)" until it is added to the error catalogue. Version 0.3.0.
 servers:
 - {url: 'https://moaaztech-squad-staging.vercel.app/api/v1', description: 'Staging (Vercel project moaaztech-squad-staging, CR-008)'}
 - {url: 'https://msq.vercel.app/api/v1', description: 'Production (placeholder host, set in phase 09)'}
@@ -1955,7 +1957,7 @@ paths:
       x-rules: [RULE-008, RULE-064]
       x-rate-limit: 120/min per session
       x-idempotent: false
-      description: KB items accepted from the thread are kept (EC-035).
+      description: KB items accepted from the thread are kept (EC-035). CR-009 (RULE-075, EC-066) the thread's chat attachments move to the Trash with it in the same transaction and are purged with it.
       parameters:
       - name: threadId
         in: path
@@ -1996,11 +1998,12 @@ paths:
       operationId: restoreThread
       summary: Restore a thread from Trash
       x-id: API-039
-      x-stories: [US-012]
-      x-requirements: [FR-006]
-      x-rules: [RULE-008]
+      x-stories: [US-012, US-061]
+      x-requirements: [FR-006, FR-098]
+      x-rules: [RULE-008, RULE-075]
       x-rate-limit: 120/min per session
       x-idempotent: false
+      description: CR-009 (RULE-075, EC-066) restores the thread's chat attachments with it.
       parameters:
       - name: threadId
         in: path
@@ -2122,7 +2125,10 @@ paths:
         agents → `422 NO_VALID_ADDRESSEE`. CR-005 (DEV-27; owner decision OQ-6): `discuss: true` runs round 1, one review round (round 2) and the consolidated
         answer by the first-mentioned agent (round 3). CR-005 (DEV-24, DEV-46, DEV-47): the turn runs as `chat.run_thread` jobs started at once after the
         response (one running turn per thread). CR-005 (DEV-28): a reply that fails is stored on the agent's own message with status `failed` (or
-        `incomplete`) and `systemCode`, so Retry (API-043) acts on that message.
+        `incomplete`) and `systemCode`, so Retry (API-043) acts on that message. CR-009 (RULE-074): every `documentIds` entry must be a chat attachment
+        of this thread (uploaded with `purpose = context` and this `threadId`), else `400 VALIDATION_FAILED`; knowledge files are never attached. After the
+        reply, when the owner's text repeats or contradicts a KB item the replying agent may use, a knowledge question is added to that reply
+        (`Message.knowledgeQuestions`, at most 1, RULE-078) and answered with API-112.
       parameters:
       - name: threadId
         in: path
@@ -2412,13 +2418,17 @@ paths:
       operationId: createDocumentUpload
       summary: Validate a file and get a signed upload URL (or reuse an identical file)
       x-id: API-046
-      x-stories: [US-019, US-046]
-      x-requirements: [FR-014, FR-016, FR-049]
-      x-rules: [RULE-011, RULE-012, RULE-073]
+      x-stories: [US-019, US-046, US-058, US-060, US-061]
+      x-requirements: [FR-014, FR-016, FR-049, FR-095, FR-097, FR-098]
+      x-rules: [RULE-011, RULE-012, RULE-073, RULE-074, RULE-076, RULE-077]
       x-rate-limit: 30/min per session
       x-idempotent: true
       description: 'Types: PDF, DOCX, XLSX, PPTX, TXT, MD, CSV, PNG, JPG; ≤ 25 MB (RULE-011). Same `sha256` already stored → existing document returned, no upload
-        (EC-023). The first upload ever needs the transfer notice acknowledged (RULE-012).'
+        (EC-023). The first upload ever needs the transfer notice acknowledged (RULE-012). CR-009: `purpose = context` is a chat attachment and needs `threadId`
+        (any name; reuse only within that thread); `purpose = knowledge` is a knowledge file with optional `access` (default all agents, RULE-076). There is no
+        stored-only upload. A knowledge file whose name (NFC, trimmed, case-insensitive) is held by a live knowledge file → `409 DOCUMENT_NAME_EXISTS` with
+        `existingDocument`, nothing created, unless `replaceDocumentId` names that file (RULE-077); the old file moves to the Trash (file only) when the new
+        one is ready or has no text; a replacement not uploaded within 1 hour expires and changes nothing (EC-069).'
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
       requestBody:
@@ -2453,7 +2463,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. Codes: IDEMPOTENCY_KEY_REUSED'
+          description: 'Problem details. Codes: IDEMPOTENCY_KEY_REUSED; CR-009 (when built): DOCUMENT_NAME_EXISTS'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -2585,11 +2595,13 @@ paths:
       operationId: trashDocument
       summary: Move a document to Trash; stops agent use immediately
       x-id: API-050
-      x-stories: [US-019]
-      x-requirements: [FR-014]
-      x-rules: [RULE-064]
+      x-stories: [US-019, US-058, US-061]
+      x-requirements: [FR-014, FR-095, FR-098]
+      x-rules: [RULE-064, RULE-075]
       x-rate-limit: 120/min per session
       x-idempotent: false
+      description: CR-009 (RULE-064, EC-073) a knowledge file moves to the Trash alone; the KB items taken from it stay in use and are kept when the file is
+        purged after 30 days. A chat attachment cannot be deleted alone (RULE-075) → `409 CONFLICT`; it goes with its thread (API-038).
       parameters:
       - name: documentId
         in: path
@@ -2597,6 +2609,119 @@ paths:
         schema: {type: string, format: uuid}
       responses:
         '204': {description: Moved to Trash}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /documents/{documentId}/access:
+    get:
+      tags: [documents]
+      operationId: getKnowledgeAccess
+      summary: Which agents may use a knowledge file (CR-009)
+      x-id: API-110
+      x-stories: [US-059]
+      x-requirements: [FR-096]
+      x-rules: [RULE-076]
+      x-rate-limit: 120/min per session
+      x-idempotent: false
+      description: CR-009, to be built. Knowledge files only; a chat attachment → `404 NOT_FOUND`. Works for a file in the Trash too.
+      parameters:
+      - name: documentId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Access of the file
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KnowledgeAccess'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+    put:
+      tags: [documents]
+      operationId: setKnowledgeAccess
+      summary: Change which agents may use a knowledge file and every item taken from it (CR-009)
+      x-id: API-111
+      x-stories: [US-059]
+      x-requirements: [FR-096, FR-020]
+      x-rules: [RULE-076, RULE-017, RULE-067]
+      x-rate-limit: 120/min per session
+      x-idempotent: true
+      description: >-
+        CR-009, to be built. Sets the file's access (`shared`, or `agents` with 1–20 existing agent ids) and, in one transaction, the scope and agents of
+        every KB item taken from the file (live or in the Trash) and of its pending proposals (RULE-076). Agents see the change from their next answer. A
+        change while the file is still being added is applied to the items still to come (EC-074). Unknown or deleted agents, or `agents` with no agent →
+        `400 VALIDATION_FAILED`. A chat attachment → `404 NOT_FOUND`.
+      parameters:
+      - name: documentId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/KnowledgeAccess'}
+      responses:
+        '200':
+          description: Access changed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KnowledgeAccessResult'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
         '401':
           description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
           content:
@@ -2630,12 +2755,27 @@ paths:
       operationId: listDocuments
       summary: List documents
       x-id: API-049
-      x-stories: [US-019, US-046]
-      x-requirements: [FR-014, FR-049]
-      x-rules: []
+      x-stories: [US-019, US-046, US-058]
+      x-requirements: [FR-014, FR-049, FR-095]
+      x-rules: [RULE-074]
       x-rate-limit: 120/min per session
       x-idempotent: false
+      description: CR-009 (FR-095) the Files tab of the Knowledge page lists knowledge files (`purpose = knowledge`, the default); `purpose = context` with
+        `threadId` lists the chat attachments of one thread.
       parameters:
+      - name: purpose
+        in: query
+        required: false
+        description: CR-009
+        schema:
+          type: string
+          enum: [knowledge, context]
+          default: knowledge
+      - name: threadId
+        in: query
+        required: false
+        description: 'CR-009: required with purpose = context'
+        schema: {type: string, format: uuid}
       - {$ref: '#/components/parameters/Cursor'}
       - {$ref: '#/components/parameters/Limit'}
       responses:
@@ -2850,11 +2990,13 @@ paths:
       operationId: updateKbItem
       summary: Edit a KB item (text, scope, valid-until)
       x-id: API-054
-      x-stories: [US-022]
-      x-requirements: [FR-020, FR-024]
-      x-rules: [RULE-017, RULE-019]
+      x-stories: [US-022, US-059]
+      x-requirements: [FR-020, FR-024, FR-096]
+      x-rules: [RULE-017, RULE-019, RULE-076]
       x-rate-limit: 120/min per session
       x-idempotent: false
+      description: CR-009 (RULE-076, decision D-5) the scope and agents of an item taken from a knowledge file (`sourceDocumentId` set) follow the file and are
+        changed with API-111; changing them here → `409 CONFLICT`. Its text and valid-until can still be edited.
       parameters:
       - name: kbItemId
         in: path
@@ -2888,6 +3030,11 @@ paths:
               schema: {$ref: '#/components/schemas/Problem'}
         '404':
           description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -2953,13 +3100,15 @@ paths:
       operationId: createKbItemsFromDocument
       summary: Turn an uploaded knowledge document into KB items
       x-id: API-056
-      x-stories: [US-046, US-019]
-      x-requirements: [FR-049, FR-015]
-      x-rules: [RULE-016, RULE-017, RULE-020]
+      x-stories: [US-046, US-019, US-058]
+      x-requirements: [FR-049, FR-015, FR-095]
+      x-rules: [RULE-016, RULE-017, RULE-020, RULE-074, RULE-076]
       x-rate-limit: 120/min per session
       x-idempotent: true
       description: The document must be `ready`. Sections become KB items with the given scope; sections flagged duplicate/conflict become proposals waiting for the
-        owner's choice (RULE-020).
+        owner's choice (RULE-020). CR-009 (FR-049, RULE-074) this runs by itself when a knowledge file is ready; the call remains for files the migration marked
+        "not added to knowledge yet" (decision D-1) and for retries. The file's access (RULE-076) is used and `scope`/`agentIds` are ignored; a chat
+        attachment → `409 CONFLICT`. Sections whose text is already an item from the same file are skipped (RULE-020, DEV-103).
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
       requestBody:
@@ -3016,12 +3165,14 @@ paths:
       operationId: listProposals
       summary: Proposals inbox (from daily reports and corrections)
       x-id: API-057
-      x-stories: [US-027, US-048]
-      x-requirements: [FR-026, FR-051]
-      x-rules: [RULE-024, RULE-072]
+      x-stories: [US-027, US-048, US-058, US-062]
+      x-requirements: [FR-026, FR-051, FR-095, FR-099]
+      x-rules: [RULE-024, RULE-072, RULE-078]
       x-rate-limit: 120/min per session
       x-idempotent: false
-      description: Decided proposals are deleted 90 days after the decision; KB items created from them stay (RULE-072, EC-063, CR-003).
+      description: Decided proposals are deleted 90 days after the decision; KB items created from them stay (RULE-072, EC-063, CR-003). CR-009 (FR-095) this
+        is the Suggestions tab of the Knowledge page; it also lists knowledge-file sections (`origin = upload`) and unanswered in-chat questions
+        (`origin = chat`, RULE-078, EC-076).
       parameters:
       - name: status
         in: query
@@ -3078,16 +3229,18 @@ paths:
       operationId: decideProposal
       summary: Accept (optionally edited) or reject a proposal; first decision wins
       x-id: API-058
-      x-stories: [US-027, US-048, US-025]
-      x-requirements: [FR-026, FR-051, FR-023]
-      x-rules: [RULE-016, RULE-020, RULE-024, RULE-025, RULE-048]
+      x-stories: [US-027, US-048, US-025, US-062]
+      x-requirements: [FR-026, FR-051, FR-023, FR-099]
+      x-rules: [RULE-016, RULE-020, RULE-024, RULE-025, RULE-048, RULE-078]
       x-rate-limit: 120/min per session
       x-idempotent: false
       description: >-
         Implemented as a conditional update `WHERE status = 'pending'`; if 0 rows change → `409 PROPOSAL_ALREADY_DECIDED` (RULE-025, EC-045). Conflict-flagged
         proposals need `conflictResolution` (RULE-020). CR-005 (DEV-40; owner decision OQ-8, 2026-11-23): accepting an `instruction_change` proposal adds the
         correction (or the owner's edited text) to the end of the agent's current instructions under "Correction from the owner:" as a new instruction
-        version; if the result is over 8,000 characters → `422 INSTRUCTIONS_TOO_LONG` and the proposal stays pending.
+        version; if the result is over 8,000 characters → `422 INSTRUCTIONS_TOO_LONG` and the proposal stays pending. CR-009: a proposal from a knowledge
+        file keeps the file's access and its `sourceDocumentId` on the created item (RULE-076); an in-chat question can also be decided here (the Suggestions
+        tab), with the same effect as API-112.
       parameters:
       - name: proposalId
         in: path
@@ -3136,6 +3289,80 @@ paths:
               schema: {$ref: '#/components/schemas/Problem'}
         '422':
           description: 'Problem details. Codes: INSTRUCTIONS_TOO_LONG'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /kb/proposals/{proposalId}/answer:
+    post:
+      tags: [kb]
+      operationId: answerKnowledgeQuestion
+      summary: Answer an agent's in-chat knowledge question — keep old, use new or keep both (CR-009)
+      x-id: API-112
+      x-stories: [US-062]
+      x-requirements: [FR-099, FR-023]
+      x-rules: [RULE-078, RULE-016, RULE-020, RULE-024, RULE-025]
+      x-rate-limit: 120/min per session
+      x-idempotent: false
+      description: >-
+        CR-009, to be built. Only for proposals with `origin = chat`; others → `409 CONFLICT` (use API-058). `keep_old`: nothing stored, proposal rejected.
+        `use_new`: the new statement is stored with the access of the compared item and that item moves to the Trash. `keep_both`: the new statement is
+        stored beside the old item. Conditional update `WHERE status = 'pending'`; already decided on any channel → `409 PROPOSAL_ALREADY_DECIDED` (RULE-025,
+        EC-077); after 7 days → `410 PROPOSAL_EXPIRED` (RULE-024, EC-076). The Telegram buttons use the same service (`decidedVia = telegram`).
+      parameters:
+      - name: proposalId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/KnowledgeAnswerRequest'}
+      responses:
+        '200':
+          description: Decided
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Proposal'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: PROPOSAL_ALREADY_DECIDED, CONFLICT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '410':
+          description: 'Problem details. Codes: PROPOSAL_EXPIRED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -5691,16 +5918,24 @@ paths:
       operationId: restoreTrashItem
       summary: Restore a KB item, document, note, task or meeting from Trash
       x-id: API-107
-      x-stories: [US-012, US-022]
-      x-requirements: [FR-006, FR-020]
-      x-rules: [RULE-064, RULE-017]
+      x-stories: [US-012, US-022, US-060, US-061]
+      x-requirements: [FR-006, FR-020, FR-097, FR-098]
+      x-rules: [RULE-064, RULE-017, RULE-075, RULE-077]
       x-rate-limit: 120/min per session
       x-idempotent: false
       description: >-
         Restores a KB item, document, note, task or meeting within 30 days; after that `410 GONE` (RULE-064). Threads are restored with API-039 (CR-005,
         DEV-32). CR-005 (DEV-20): a KB item scoped to agents that no longer has any agent comes back **shared** (a database trigger sets this whatever code
-        restores it), because RULE-017 knows only shared or named agents; the owner can assign it again.
+        restores it), because RULE-017 knows only shared or named agents; the owner can assign it again. CR-009: a knowledge file whose name is held by a
+        live knowledge file → `409 DOCUMENT_NAME_EXISTS` with `existingDocument`, unless `replace=true`, which moves the live file (file only) to the Trash
+        (RULE-077, EC-071). A chat attachment cannot be restored alone → `409 CONFLICT` (RULE-075). A KB item taken from a file comes back with the file's
+        current access (RULE-076).
       parameters:
+      - name: replace
+        in: query
+        required: false
+        description: 'CR-009: documents only; replace the live knowledge file holding the same name'
+        schema: {type: boolean, default: false}
       - name: itemType
         in: path
         required: true
@@ -5725,6 +5960,11 @@ paths:
               schema: {$ref: '#/components/schemas/Problem'}
         '404':
           description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT; CR-009 (when built): DOCUMENT_NAME_EXISTS'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -5917,6 +6157,9 @@ components:
           items: {$ref: '#/components/schemas/KbCandidate'}
           description: KB_DUPLICATE_OR_CONFLICT only
         retryAfterSeconds: {type: integer}
+        existingDocument:
+          $ref: '#/components/schemas/Document'
+          description: 'CR-009: DOCUMENT_NAME_EXISTS only: the live knowledge file holding the name'
       additionalProperties: true
     Health:
       type: object
@@ -6491,6 +6734,15 @@ components:
         rating:
           type: [string, 'null']
           enum: [good, needs_correction, null]
+        knowledgeQuestions:
+          type: array
+          maxItems: 5
+          items: {$ref: '#/components/schemas/KnowledgeQuestion'}
+          description: 'CR-009 (RULE-078, D-8): the lines of the knowledge card shown under this agent reply, up to 5, each answered on its own'
+        moreKnowledgeQuestions:
+          type: integer
+          minimum: 0
+          description: 'CR-009 (RULE-078, D-8): further questions of this reply waiting on the Suggestions tab'
         createdAt: {type: string, format: date-time}
     SendMessageRequest:
       type: object
@@ -6595,6 +6847,16 @@ components:
         purpose:
           type: string
           enum: [context, knowledge]
+          description: 'CR-009: context = chat attachment (needs threadId); knowledge = knowledge file'
+        threadId:
+          type: string
+          format: uuid
+          description: 'CR-009: the conversation a chat attachment belongs to (purpose = context only, required then)'
+        replaceDocumentId:
+          type: string
+          format: uuid
+          description: 'CR-009: the live knowledge file with the same name that this upload replaces (RULE-077)'
+        access: {$ref: '#/components/schemas/KnowledgeAccess'}
     SignedUpload:
       type: object
       required: [uploadUrl, expiresAt]
@@ -6635,7 +6897,70 @@ components:
           description: Set when status = no_text (RULE-073)
         pageCount:
           type: [integer, 'null']
+        purpose:
+          type: string
+          enum: [context, knowledge]
+          description: 'CR-009: context = chat attachment, knowledge = knowledge file'
+        threadId:
+          type: [string, 'null']
+          format: uuid
+          description: 'CR-009: chat attachments only'
+        access: {$ref: '#/components/schemas/KnowledgeAccess'}
+        kbItemCount: {type: integer, minimum: 0, description: 'CR-009: knowledge items taken from this file'}
+        replacesDocumentId:
+          type: [string, 'null']
+          format: uuid
+          description: 'CR-009: set while this upload is a pending replacement'
         createdAt: {type: string, format: date-time}
+    KnowledgeAccess:
+      type: object
+      description: CR-009 (RULE-076) agent access of a knowledge file
+      required: [scope]
+      properties:
+        scope:
+          type: string
+          enum: [shared, agents]
+        agentIds:
+          type: array
+          items: {type: string, format: uuid}
+          minItems: 1
+          maxItems: 20
+    KnowledgeAccessResult:
+      type: object
+      description: CR-009
+      required: [documentId, access, kbItemsUpdated, proposalsUpdated]
+      properties:
+        documentId: {type: string, format: uuid}
+        access: {$ref: '#/components/schemas/KnowledgeAccess'}
+        kbItemsUpdated: {type: integer, minimum: 0}
+        proposalsUpdated: {type: integer, minimum: 0}
+    KnowledgeQuestion:
+      type: object
+      description: CR-009 (RULE-078) an in-chat question about a repeat or a contradiction
+      required: [proposalId, flag, existingText, newText, status, expiresAt]
+      properties:
+        proposalId: {type: string, format: uuid}
+        flag:
+          type: string
+          enum: [duplicate, conflict]
+        relatedKbItemId: {type: string, format: uuid}
+        existingText: {type: string, maxLength: 8000}
+        newText: {type: string, maxLength: 8000}
+        status:
+          type: string
+          enum: [pending, accepted, rejected, expired]
+        choice:
+          type: [string, 'null']
+          enum: [keep_old, use_new, keep_both, null]
+        expiresAt: {type: string, format: date-time}
+    KnowledgeAnswerRequest:
+      type: object
+      description: CR-009 (RULE-078)
+      required: [choice]
+      properties:
+        choice:
+          type: string
+          enum: [keep_old, use_new, keep_both]
     KbCandidate:
       type: object
       required: [kbItemId, flag, excerpt]
@@ -6662,7 +6987,12 @@ components:
           items: {type: string, format: uuid}
         sourceType:
           type: string
-          enum: [manual, daily_report, upload, correction]
+          enum: [manual, daily_report, upload, correction, chat]
+          description: 'CR-009 adds chat (an answer to an in-chat question)'
+        sourceDocumentId:
+          type: [string, 'null']
+          format: uuid
+          description: 'CR-009: the knowledge file the item was taken from; null after the file is purged'
         sourceRef:
           type: [string, 'null']
           maxLength: 500
@@ -6713,12 +7043,13 @@ components:
           format: date
     KbFromDocumentRequest:
       type: object
-      required: [documentId, scope]
+      required: [documentId]
       properties:
         documentId: {type: string, format: uuid}
         scope:
           type: string
           enum: [shared, agents]
+          description: 'CR-009: ignored; the file''s access applies (RULE-076)'
         agentIds:
           type: array
           items: {type: string, format: uuid}
@@ -6766,7 +7097,20 @@ components:
           enum: [pending, accepted, rejected, expired]
         origin:
           type: string
-          enum: [daily_report, correction, upload]
+          enum: [daily_report, correction, upload, chat]
+          description: 'CR-009 adds chat (in-chat knowledge question, RULE-078)'
+        sourceDocumentId:
+          type: [string, 'null']
+          format: uuid
+          description: 'CR-009: the knowledge file the section came from'
+        sourceMessageId:
+          type: [string, 'null']
+          format: uuid
+          description: 'CR-009: the owner message with the statement (origin = chat)'
+        choice:
+          type: [string, 'null']
+          enum: [keep_old, use_new, keep_both, null]
+          description: 'CR-009: the answer to an in-chat question'
         expiresAt: {type: string, format: date-time}
         decidedAt:
           type: [string, 'null']
