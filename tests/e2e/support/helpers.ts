@@ -43,14 +43,36 @@ export async function signIn(
   return { enrolled: false, recoveryCodes: [] };
 }
 
+/**
+ * NFR-009: no serious or critical axe violation. CR-011 TC-245: the page is checked in the light AND the dark
+ * theme (the theme is switched on the open page only, as the appearance control does; nothing is saved), with
+ * reduced motion emulated meanwhile so no colour transition or entry animation is caught half-way.
+ */
 export async function expectNoSeriousA11yViolations(page: Page) {
   // After a client-side navigation Next.js applies the page metadata (title) asynchronously.
   await expect(page).toHaveTitle(/MoaazTech Squad/);
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  const blocking = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
-  expect(blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+  const original = await page.evaluate(() => document.documentElement.dataset.theme ?? null);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  try {
+    for (const theme of ['light', 'dark'] as const) {
+      await page.evaluate((t) => {
+        document.documentElement.dataset.theme = t;
+      }, theme);
+      const results = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .analyze();
+      const blocking = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+      expect(
+        blocking.map((v) => `${theme} ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),
+      ).toEqual([]);
+    }
+  } finally {
+    await page.evaluate((t) => {
+      if (t === null) delete document.documentElement.dataset.theme;
+      else document.documentElement.dataset.theme = t;
+    }, original);
+    await page.emulateMedia({ reducedMotion: null });
+  }
 }
 
 /** Saved owner session for this run (test-results is emptied at the start of every run). */
