@@ -1,4 +1,5 @@
 import type { Db } from '@/lib/db/types';
+import type { UiTheme } from '@/lib/theme';
 
 export interface SettingsRow {
   ui_language: 'ar' | 'en';
@@ -16,11 +17,13 @@ export interface SettingsRow {
   budget_amount: unknown;
   budget_hard_stop: boolean;
   semantic_kb_search: boolean;
+  /** CR-011 FR-100. */
+  ui_theme: UiTheme;
 }
 
 const COLUMNS = `ui_language, report_language, answer_language, time_zone, to_char(daily_report_time, 'HH24:MI') as daily_report_time,
   daily_report_enabled, daily_report_channels, retention_days, telegram_expert_access, light_model_connection_id,
-  light_model_id, budget_unit, budget_amount, budget_hard_stop, semantic_kb_search`;
+  light_model_id, budget_unit, budget_amount, budget_hard_stop, semantic_kb_search, ui_theme`;
 
 export async function getSettings(db: Db, accountId: string): Promise<SettingsRow | undefined> {
   const [row] = await db.query<SettingsRow>(
@@ -46,7 +49,8 @@ export type SettingsColumn =
   | 'budget_unit'
   | 'budget_amount'
   | 'budget_hard_stop'
-  | 'semantic_kb_search';
+  | 'semantic_kb_search'
+  | 'ui_theme';
 
 const ALLOWED = new Set<SettingsColumn>([
   'ui_language',
@@ -64,6 +68,7 @@ const ALLOWED = new Set<SettingsColumn>([
   'budget_amount',
   'budget_hard_stop',
   'semantic_kb_search',
+  'ui_theme',
 ]);
 
 export async function updateSettings(

@@ -1,6 +1,7 @@
 import type { Db } from '@/lib/db/types';
 import { toNumber } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
+import type { UiTheme } from '@/lib/theme';
 
 import * as repo from './repo';
 import {
@@ -27,6 +28,7 @@ export interface Settings {
     hardStop: boolean;
   } | null;
   semanticKbSearch: boolean;
+  uiTheme: UiTheme;
 }
 
 export function toApi(row: repo.SettingsRow): Settings {
@@ -57,6 +59,7 @@ export function toApi(row: repo.SettingsRow): Settings {
         }
       : null,
     semanticKbSearch: row.semantic_kb_search,
+    uiTheme: row.ui_theme,
   };
 }
 
@@ -96,6 +99,7 @@ export class SettingsService {
     if (patch.retentionDays !== undefined) values.retention_days = patch.retentionDays;
     if (patch.telegramExpertAccess !== undefined) values.telegram_expert_access = patch.telegramExpertAccess;
     if (patch.semanticKbSearch !== undefined) values.semantic_kb_search = patch.semanticKbSearch;
+    if (patch.uiTheme !== undefined) values.ui_theme = patch.uiTheme;
     if (patch.lightModel !== undefined) {
       if (
         patch.lightModel &&

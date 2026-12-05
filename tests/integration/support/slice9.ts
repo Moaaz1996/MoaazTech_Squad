@@ -77,6 +77,9 @@ export async function seedEveryArea(app: TestApp): Promise<void> {
   const connId = await connectAi(app);
   const legal = await agentId(app, 'legal');
 
+  // CR-011 FR-100: a chosen appearance, exported and reset to `auto` by "delete everything".
+  await db.query(`update public.owner_settings set ui_theme = 'dark' where account_id = $1`, [a]);
+
   // Keys: replace the connection's secret by the known key; a speech connection; a Telegram link with its chat id.
   const keySecret = await storeSecret(db, keyring, a, KNOWN_KEY);
   await db.query(`update public.ai_connection set secret_id = $2 where id = $1`, [connId, keySecret]);
