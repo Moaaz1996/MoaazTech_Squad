@@ -63,6 +63,13 @@ test('US-064 FR-101 TC-247 the side menu folds to icons with names and tooltips,
   const collapse = page.getByRole('button', { name: en.nav.collapse });
   await expect(collapse).toHaveAttribute('aria-expanded', 'true');
   expect(await width(sideMenu(page))).toBe(240);
+  // The wordmark fits next to the logo and the button (not cut off).
+  expect(
+    await page
+      .getByTestId('logo')
+      .locator('[dir=ltr]')
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
   for (const key of DESTINATIONS) {
     await expect(
       menuNav(page).getByRole('link', { name: en.nav[key], exact: key !== 'notifications' }),
@@ -290,7 +297,7 @@ test('US-064 FR-101 TC-248 on a 390 px phone the menu is a drawer: focus inside,
   const page = await context.newPage();
   await page.goto('/en/agents');
 
-  const button = page.getByRole('button', { name: en.nav.openMenu });
+  const button = page.getByRole('button', { name: en.nav.openMenu, exact: true });
   const drawer = page.getByRole('dialog', { name: en.nav.drawerLabel });
   await expect(button).toHaveAttribute('aria-expanded', 'false');
   await expect(menuNav(page)).toBeHidden(); // closed: not visible and not reachable
@@ -357,7 +364,7 @@ test('US-064 FR-101 TC-248 on a 390 px phone the menu is a drawer: focus inside,
 
   // In Arabic the drawer comes from the right (inline start).
   await page.goto('/ar/agents');
-  await page.getByRole('button', { name: ar.nav.openMenu }).click();
+  await page.getByRole('button', { name: ar.nav.openMenu, exact: true }).click();
   const arDrawer = page.getByRole('dialog', { name: ar.nav.drawerLabel });
   await expect(arDrawer).toBeVisible();
   await expect

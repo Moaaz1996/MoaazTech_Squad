@@ -149,9 +149,11 @@ export function ProfileMenu({
         >
           <div role="none" className="flex items-center gap-2.5 px-2 pt-1 pb-2">
             <Avatar initial={initialOf(name)} />
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-semibold">{name}</span>
-              <span className="block text-xs text-mute">{t('profileMenu.role')}</span>
+            <span className="flex min-w-0 flex-col items-start">
+              <span dir="ltr" className="max-w-full truncate text-sm font-semibold">
+                {name}
+              </span>
+              <span className="text-xs text-mute">{t('profileMenu.role')}</span>
             </span>
           </div>
           <div role="separator" className="my-1 h-px bg-line" />
@@ -268,9 +270,12 @@ export function ProfileMenu({
           className="flex w-full items-center gap-2.5 rounded-[14px] border border-line bg-bg p-2 text-start transition-[border-color,background-color] duration-200 hover:border-accent aria-expanded:border-accent menu-collapsed:justify-center menu-collapsed:gap-0 menu-collapsed:border-transparent menu-collapsed:bg-transparent"
         >
           <Avatar initial={initialOf(name)} />
-          <span className={`${MENU_LABEL} flex flex-col leading-tight`}>
-            <span className="truncate text-sm font-semibold text-ink">{name}</span>
-            <span className="truncate text-xs text-mute">{t('profileMenu.role')}</span>
+          <span className={`${MENU_LABEL} flex flex-col items-start leading-tight`}>
+            {/* The e-mail is left to right in both languages; it is cut at its end when long. */}
+            <span dir="ltr" className="max-w-full truncate text-sm font-semibold text-ink">
+              {name}
+            </span>
+            <span className="max-w-full truncate text-xs text-mute">{t('profileMenu.role')}</span>
           </span>
           <Icon
             name="chevronUp"

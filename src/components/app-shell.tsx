@@ -69,8 +69,18 @@ export function AppShell({
     if (!drawerOpen) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    drawer.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+    // The drawer turns visible as its slide starts (a hidden element cannot take focus): try on each frame.
+    let frame = 0;
+    let tries = 0;
+    const focusFirst = () => {
+      const first = drawer.current?.querySelector<HTMLElement>(FOCUSABLE);
+      first?.focus();
+      if (first && document.activeElement !== first && ++tries < 10)
+        frame = requestAnimationFrame(focusFirst);
+    };
+    focusFirst();
     return () => {
+      cancelAnimationFrame(frame);
       document.body.style.overflow = previous;
     };
   }, [drawerOpen]);
@@ -163,15 +173,15 @@ export function AppShell({
               : 'max-lg:invisible max-lg:ltr:-translate-x-full max-lg:rtl:translate-x-full'
           }`}
         >
-          <div className="relative flex items-center gap-2 px-1 pb-4 menu-collapsed:justify-center menu-collapsed:px-0">
+          <div className="relative flex items-center gap-1 px-0.5 pb-4 menu-collapsed:justify-center menu-collapsed:px-0">
             <Link
               href="/"
-              className="flex min-w-0 items-center gap-2.5 rounded-control"
+              className="flex min-w-0 items-center gap-2 rounded-control"
               data-testid="logo"
               onClick={onNavigate}
             >
               <LogoMark size={40} />
-              <Wordmark className={`${MENU_LABEL} text-base`} />
+              <Wordmark className={`${MENU_LABEL} text-sm`} />
             </Link>
             <button
               type="button"
