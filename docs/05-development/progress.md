@@ -1291,6 +1291,12 @@ no image) and violet links.
 
 **Deviations.** DEV-117..DEV-123 (§4). **Tech debt.** TD-069 (§5).
 
+## 3w. Phase 08 CI item DEF-030 (`fix/DEF-030-concurrent-file-access`), 2026-12-05
+
+| ID | Problem | Cause | Fix | Tests |
+|----|---------|-------|-----|-------|
+| DEF-030 | The CI `supabase` job on main (run after PR #48, commit cea59b5) failed once in "US-059 EC-074 concurrent access changes leave every item exactly like the file": after six access changes to one knowledge file at the same moment, the items' agents differed from the file's agents. The same test had passed on PR #43, #48 and earlier main runs | `documents.setAccess` (API-111) ran its delete and insert on `document_agent` in a transaction without locking the file. In READ COMMITTED two such transactions interleave, and the `app.sync_document_access` trigger of one of them can copy a mix of both choices to the items (EC-074, RULE-076) | `repo.setAccess` first locks the file row (`select … for update`), so concurrent changes run one after another and the last one wins for the file and its items alike | `tests/supabase/knowledge-files.test.ts` "US-059 EC-074 DEF-030 …" now runs the burst 10 rounds and checks every change succeeds and every item equals the file; integration `knowledge-files.test.ts` and `document-names.test.ts` pass |
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |

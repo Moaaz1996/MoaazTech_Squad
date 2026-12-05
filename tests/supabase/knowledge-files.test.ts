@@ -156,7 +156,7 @@ describe('US-059 RULE-076 a knowledge file decides which agents use its items (r
     ]);
   });
 
-  it('US-059 EC-074 concurrent access changes leave every item exactly like the file', async () => {
+  it('US-059 EC-074 DEF-030 concurrent access changes leave every item exactly like the file', async () => {
     const id = await knowledgeFile([agents.hr!]);
     for (let i = 0; i < 5; i += 1) await fileItem(id, `item ${i}`);
     const choices = [
@@ -167,14 +167,20 @@ describe('US-059 RULE-076 a knowledge file decides which agents use its items (r
       [agents.ux!],
       [agents.legal!, agents.ux!],
     ];
-    await Promise.allSettled(
-      choices.map((agentIds) => documents.setAccess(account, id, { scope: 'agents', agentIds })),
-    );
-    const file = await documents.getAccess(account, id);
-    const expected = [...file.agentIds!].sort();
-    const items = await itemAccess(id);
-    expect(items).toHaveLength(5);
-    expect(items.every((i) => i.scope === 'agents' && i.agents.join() === expected.join())).toBe(true);
+    // DEF-030: the race showed up only now and then, so the same burst runs several rounds.
+    for (let round = 0; round < 10; round += 1) {
+      const results = await Promise.allSettled(
+        choices.map((agentIds) => documents.setAccess(account, id, { scope: 'agents', agentIds })),
+      );
+      expect(results.every((r) => r.status === 'fulfilled')).toBe(true);
+      const file = await documents.getAccess(account, id);
+      const expected = [...file.agentIds!].sort();
+      const items = await itemAccess(id);
+      expect(items).toHaveLength(5);
+      expect(items.map((i) => `${i.scope}:${i.agents.join()}`)).toEqual(
+        Array(5).fill(`agents:${expected.join()}`),
+      );
+    }
   });
 
   it('US-058 TC-232 RULE-064 deleting a file for good keeps its items, unlinked and with their access', async () => {

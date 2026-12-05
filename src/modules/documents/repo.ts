@@ -225,6 +225,12 @@ export async function setAccess(
   access: { scope: AccessScope; agentIds: string[] },
 ): Promise<void> {
   const agentIds = access.scope === 'agents' ? [...new Set(access.agentIds)] : [];
+  // DEF-030 (EC-074): lock the file first so concurrent access changes run one after another. Without it two
+  // transactions interleave their delete/insert on document_agent and the items can end up unlike the file.
+  await tx.query(`select 1 from public.document where account_id = $1 and id = $2 for update`, [
+    accountId,
+    id,
+  ]);
   await tx.query(
     `delete from public.document_agent
      where account_id = $1 and document_id = $2 and not (agent_id = any($3::uuid[]))`,
