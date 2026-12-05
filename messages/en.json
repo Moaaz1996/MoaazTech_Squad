@@ -104,7 +104,12 @@
     "reports": "Daily report",
     "tracking": "Tracking",
     "usage": "Usage",
-    "trash": "Trash"
+    "trash": "Trash",
+    "collapse": "Collapse menu",
+    "expand": "Expand menu",
+    "openMenu": "Menu",
+    "closeMenu": "Close menu",
+    "drawerLabel": "Menu"
   },
   "signIn": {
     "title": "Sign in",
@@ -1399,5 +1404,14 @@
     "chooseAgent": "Choose at least one agent.",
     "needsAgents": "Choose agents (no agent yet)",
     "chooseAgentsAction": "Choose agents"
+  },
+  "profileMenu": {
+    "label": "Account menu",
+    "role": "Account owner",
+    "profile": "Profile",
+    "security": "Security & sessions",
+    "appearance": "Appearance",
+    "language": "Language",
+    "signOut": "Sign out"
   }
 }

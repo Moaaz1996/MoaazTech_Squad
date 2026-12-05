@@ -1297,6 +1297,76 @@ no image) and violet links.
 |----|---------|-------|-----|-------|
 | DEF-030 | The CI `supabase` job on main (run after PR #48, commit cea59b5) failed once in "US-059 EC-074 concurrent access changes leave every item exactly like the file": after six access changes to one knowledge file at the same moment, the items' agents differed from the file's agents. The same test had passed on PR #43, #48 and earlier main runs | `documents.setAccess` (API-111) ran its delete and insert on `document_agent` in a transaction without locking the file. In READ COMMITTED two such transactions interleave, and the `app.sync_document_access` trigger of one of them can copy a mix of both choices to the items (EC-074, RULE-076) | `repo.setAccess` first locks the file row (`select … for update`), so concurrent changes run one after another and the last one wins for the file and its items alike | `tests/supabase/knowledge-files.test.ts` "US-059 EC-074 DEF-030 …" now runs the burst 10 rounds and checks every change succeeds and every item equals the file; integration `knowledge-files.test.ts` and `document-names.test.ts` pass |
 
+## 3x. CR-011 part 2: app shell and menus (`feat/app-shell-menus`, 2026-12-05)
+
+**Scope.** CR-011 build PR 2 of 3 ([CR-011](../change-requests/CR-011-night-studio-design.md) §4; design-system.md
+§7 Layout and navigation, §5 motion, §8 components): the signed-in app shell, the folding side menu, the profile menu
+and the phone drawer (FR-101, US-064). No other behaviour changes; no migration; no API change (the Appearance entry
+uses API-010 from PR 1). Restyling every screen with the tokens is PR 3.
+
+**Side menu (≥ 1024 px, `components/app-shell.tsx`).** Replaces the former header (horizontal links, language links and
+the sign-out button). Logo and wordmark, then every former destination with an inline SVG icon (`components/ui/icons.tsx`,
+no icon library), in the former order: Home, Chat, Coordinator, Daily report, Tracking, Meetings, Knowledge, Agents,
+Usage, Trash, Notifications (unread count as before), Settings, AI connections (`components/nav-items.ts`, DEV-124). The
+current page has `aria-current="page"`, the accent-soft background and a gradient marker on the inline-start edge
+(longest matching destination; `/kb` and `/documents` count as Knowledge). The shell keeps the `banner` landmark, the
+skip link and the footer; logical properties only (RTL first).
+
+**Collapse / expand.** The button next to the logo is named «طيّ القائمة» / «فتح القائمة» (Collapse / Expand menu) with
+`aria-expanded`. Folded: 76 px, icons only; each link keeps its text (the label fades to opacity 0 and width 0, so the
+accessible name stays) and shows a **Tooltip** on hover and keyboard focus (`components/ui/tooltip.tsx`: drawn in
+`document.body` with fixed position so the scrolling menu cannot clip it, hidden with Esc, never linked with
+`aria-describedby` since it repeats the name). Width transition 300 ms on `grid-template-columns`, labels fade; new
+Tailwind variant `menu-collapsed:` in `globals.css`. The choice is saved per device in the cookie `msq_sidebar`
+(`collapsed` | `expanded`, `Path=/`, `SameSite=Lax`, one year, `Secure` on HTTPS, not HttpOnly) by
+`lib/sidebar.ts`, and read on the server in `app/[locale]/(app)/layout.tsx` with the async `cookies()` of Next.js 16
+(checked with Context7), so a folded menu is already folded in the server-rendered page.
+
+**Profile menu (`components/profile-menu.tsx`).** At the bottom of the side menu: avatar initial (`components/ui/avatar.tsx`),
+the owner's e-mail (no name is stored, DEV-125) and «مالك الحساب» / "Account owner"; folded: avatar only, with a tooltip.
+`aria-haspopup="menu"`, `aria-expanded`. The popover (`role="menu"`, 180 ms `animate-popover-in`) holds, in order:
+1. Profile → Settings (`/settings`), 2. Security & sessions → Security activity (`/settings/activity`) (DEV-125),
+3. Appearance Light / Dark / Auto, 4. Language العربية / English, 5. Sign out (API-006, as before). Appearance and Language
+are `group`s of `menuitemradio` items drawn as the segmented control (`MenuSegmented` in `ui/segmented-control.tsx`,
+DEV-126). Appearance shares its logic with the Settings section through `components/use-appearance.ts` (applies at once,
+saves with API-010, a failed save puts the last saved choice back, a quick second choice wins) and the two controls follow
+each other on the same page. Language keeps the existing switch logic (a link to the same page in the other locale).
+Keyboard: ArrowDown / ArrowUp move through every item and wrap, Home / End, Left / Right inside a choice (mirrored in
+RTL), Enter / Space activate, ArrowDown / ArrowUp on the button open on the first / last item; Esc and a click outside
+close it and focus returns to the button; Tab closes it. The Settings page keeps its Appearance section.
+
+**Drawer (< 1024 px).** A top bar with a menu button (`aria-expanded`, `aria-controls`) and the logo opens the same menu
+as a drawer from the inline-start side (`role="dialog"`, `aria-modal`, so every destination exists once in the page):
+focus moves to the first item and is trapped; Esc, a tap on the backdrop or choosing a destination (or a profile entry)
+closes it and focus returns to the menu button; body scroll is locked while it is open; crossing 1024 px closes it. A
+closed drawer is `visibility: hidden` (out of the tab order and the accessibility tree). The profile entry sits at the
+bottom of the drawer. Reduced motion: the global rule of PR 1 cuts every transition.
+
+**Removed.** `components/sign-out-button.tsx` (replaced by `use-sign-out.ts` in the profile menu). `LanguageSwitch` stays
+for the sign-in and privacy pages.
+
+**Tests.**
+- Unit: `src/lib/sidebar.test.ts` (parse: only `collapsed` / `expanded`, anything else expanded; serialise: one year,
+  `Path=/`, `SameSite=Lax`, `Secure` on request, never HttpOnly, never an unknown value; round trip),
+  `src/components/nav-items.test.ts` (every former destination once; current-page matching incl. aliases).
+- E2E `tests/e2e/20-app-shell.spec.ts`: **TC-247** (1280 px: collapse → 76 px, icons only, every link still named,
+  `aria-expanded=false`, tooltips on keyboard focus and hover, Esc hides it; cookie attributes; axe in light and dark while
+  folded; still folded after reload already in the server HTML; another browser context unaffected; expand back),
+  **TC-248** (profile menu opened with the keyboard: five entries in order, roles and names, arrow keys / Home / End and
+  wrap, axe in light and dark with the menu open, Esc and an outside click close and return focus; Dark from the menu
+  applies at once and is saved (API-009), the Settings section follows; Arabic from the menu keeps the page and turns RTL,
+  Left moves forward in RTL, axe with the Arabic menu open; back to English) and the **390 px drawer** (closed menu hidden,
+  no horizontal scroll; opens with focus inside, `aria-modal`, scroll lock, profile entry at the bottom; focus trapped
+  forwards and backwards; axe with the drawer open; Esc, a choice and the backdrop close it and focus returns to the menu
+  button; in Arabic it comes from the right; Esc in the profile menu closes only the menu).
+- Updated: `02-sign-in.spec.ts` signs out through the profile menu (by role and name); `support/helpers.ts`
+  `signedInContext` takes an optional screen size; `expectNoSeriousA11yViolations` now waits for colour transitions that
+  started before reduced motion was emulated (a running transition keeps its duration), so axe never checks a half-way
+  colour (seen once on the active menu item). Every existing axe check (`expectNoSeriousA11yViolations`, light and
+  dark) now runs with the new shell on every page.
+
+**Deviations.** DEV-124..DEV-126 (§4). **Tech debt.** none new.
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |
@@ -1424,6 +1494,9 @@ no image) and violet links.
 | DEV-121 Theme after a client navigation (CR-011 part 1) | ADR-020: the server renders `data-theme`; the profile menu sets it on the client when changed | A small client component (`ThemeSync`, no inline script) re-applies the owner's theme in the signed-in shell and Auto on the sign-in page | Next.js keeps the root layout across client navigations (sign-in → home, sign-out → sign-in), so the server value would stay stale until a reload | — |
 | DEV-122 Web app manifest (CR-011 part 1) | design-system.md §9.1: Android/PWA icons 192, 512, maskable 512 | `app/manifest.ts` lists them with `display: browser` (the app keeps opening in the browser as today) | Home-screen icons (TC-249) need a manifest; no installable-app behaviour added | — |
 | DEV-123 Message motion on load (CR-011 part 1) | design-system.md §5: message-in on a **new** message | Every message in the list uses `animate-message-in`, so the messages of an opened thread also fade in once (280 ms) | Telling new from loaded messages needs state the list does not keep; PR 3 restyles the chat and can limit it | PR 3 |
+| DEV-124 Side menu items (CR-011 part 2) | design-system.md §7.1: items Chats (with unread count), Knowledge, Coordinator, Reports, Agents, Settings | Every destination of the former header stays in the menu (Home, Chat, Coordinator, Daily report, Tracking, Meetings, Knowledge, Agents, Usage, Trash, Notifications, Settings, AI connections); the unread count is on Notifications, as before | Nothing that exists today may become unreachable; the app counts unread notifications, not unread chats | Next CR: design-system.md §7.1 item list (the owner may want a shorter list or a "More" group) |
+| DEV-125 Profile entries (CR-011 part 2) | design-system.md §7.3: owner name; Profile "existing account screen (name, e-mail)"; Security & sessions "second factor, sessions, activity" | The button shows the e-mail (no name is stored); Profile opens Settings; Security & sessions opens Security activity (`/settings/activity`) | No account or session-list screen exists and CR-011 adds no screens; these are the closest existing ones | Next CR: design-system.md §7.3 wording |
+| DEV-126 Choices inside the profile menu (CR-011 part 2) | design-system.md §7.3: Appearance as a segmented control; Language "saves `uiLanguage`, as today" | Appearance and Language are groups of `menuitemradio` items drawn like the segmented control (an ARIA menu may only own menu items); Language is the existing switch (a link to the same page in the other locale), which does not save `uiLanguage` today either (that stays in Settings) | Valid menu semantics for screen readers and axe; no behaviour change | — |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;

@@ -1,0 +1,26 @@
+/**
+ * CR-011 avatar (design-system.md §8): a letter on the brand gradient inside a gradient ring. Decorative: the
+ * owner's name or e-mail is always written next to it or given by the button that holds it.
+ */
+export function Avatar({ initial, size = 'md' }: { initial: string; size?: 'sm' | 'md' }) {
+  const box = size === 'sm' ? 'size-7 text-xs' : 'size-8 text-sm';
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-block shrink-0 rounded-[12px] bg-brand-gradient p-0.5"
+      data-testid="avatar"
+    >
+      <span
+        className={`grid place-items-center rounded-[10px] border-2 border-surface bg-brand-gradient-strong font-display font-semibold text-white ${box}`}
+      >
+        {initial}
+      </span>
+    </span>
+  );
+}
+
+/** The first letter of a name or e-mail, upper case; `?` when there is none. */
+export function initialOf(nameOrEmail: string): string {
+  const first = Array.from(nameOrEmail.trim())[0];
+  return first ? first.toLocaleUpperCase() : '?';
+}

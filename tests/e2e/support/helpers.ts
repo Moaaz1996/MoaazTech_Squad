@@ -62,6 +62,16 @@ export async function expectNoSeriousA11yViolations(page: Page) {
       await expect
         .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme))
         .toBe(theme);
+      // A colour transition that started before reduced motion was emulated keeps its full duration (changing
+      // transition-duration does not shorten a running transition): let it end, so no half-way colour is checked.
+      await page.evaluate(() =>
+        Promise.all(
+          document
+            .getAnimations()
+            .filter((a) => a instanceof CSSTransition)
+            .map((a) => a.finished.catch(() => undefined)),
+        ),
+      );
       const results = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
         .analyze();
@@ -86,10 +96,14 @@ const OWNER_STATE = path.join('test-results', '.auth', 'owner.json');
  * A browser context signed in as the owner, reusing this run's saved session when it is still valid. The
  * sign-in endpoint allows 10 attempts per minute per IP (API-002), so later spec files share one session.
  */
-export async function signedInContext(browser: Browser): Promise<BrowserContext> {
-  // Keep the project's device settings (the phone project uses a 360 px viewport).
+export async function signedInContext(
+  browser: Browser,
+  override?: { viewport: { width: number; height: number }; isMobile?: boolean; hasTouch?: boolean },
+): Promise<BrowserContext> {
+  // Keep the project's device settings (the phone project uses a 360 px viewport) unless a test asks for another
+  // screen (CR-011 TC-248: a 390 px phone from the desktop project).
   const { viewport, isMobile, hasTouch } = test.info().project.use;
-  const device = { viewport, isMobile, hasTouch };
+  const device = override ?? { viewport, isMobile, hasTouch };
   if (existsSync(OWNER_STATE)) {
     const context = await browser.newContext({ ...device, storageState: OWNER_STATE });
     const probe = await context.newPage();

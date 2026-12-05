@@ -32,7 +32,12 @@ test('US-001 TC-001 first sign-in enrols TOTP, shows 10 recovery codes once and 
 test('US-001 TC-001 later sign-ins ask for the 6-digit code; sign-out ends the session', async ({ page }) => {
   const result = await signIn(page);
   expect(result.enrolled).toBe(false);
-  await page.getByRole('button', { name: en.nav.signOut }).click();
+  // CR-011 FR-101: sign-out lives in the profile menu at the bottom of the side menu.
+  await page.getByRole('button', { name: /Account owner/ }).click();
+  await page
+    .getByRole('menu', { name: en.profileMenu.label })
+    .getByRole('menuitem', { name: en.profileMenu.signOut })
+    .click();
   await expect(page).toHaveURL(/\/en\/sign-in$/);
   await page.goto('/en/settings');
   await expect(page).toHaveURL(/\/en\/sign-in$/);
