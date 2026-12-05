@@ -13,7 +13,8 @@ import { OneTimeCodeInput } from './one-time-code-input';
 const field = 'mt-1 block w-full max-w-xs rounded-md border border-slate-300 px-3 py-2';
 const primaryButton =
   'rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60';
-const secondaryButton = 'rounded-md border border-slate-300 bg-white px-4 py-2 font-medium hover:bg-slate-50';
+const secondaryButton =
+  'rounded-md border border-slate-300 bg-surface px-4 py-2 font-medium hover:bg-slate-50';
 
 /** A re-authentication token from API-007 and when it stops working (5 minutes). */
 export interface ReauthGrant {
@@ -80,7 +81,7 @@ export function ReauthForm({
       aria-modal="true"
       aria-labelledby={`${ids}-title`}
       onSubmit={(e) => void onSubmit(e)}
-      className="mt-4 max-w-lg rounded-md border-2 border-brand-600 bg-white p-4"
+      className="mt-4 max-w-lg rounded-md border-2 border-brand-600 bg-surface p-4"
       data-testid={testId}
     >
       <h3 id={`${ids}-title`} className="font-semibold">

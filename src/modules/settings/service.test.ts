@@ -20,6 +20,7 @@ const row = {
   budget_amount: null,
   budget_hard_stop: false,
   semantic_kb_search: false,
+  ui_theme: 'auto' as const,
 };
 
 describe('settings mapping', () => {
@@ -44,6 +45,17 @@ describe('settings mapping', () => {
     expect(settingsPatchSchema.safeParse({}).success).toBe(false);
     expect(settingsPatchSchema.safeParse({ timeZone: 'Asia/Dubai' }).success).toBe(true);
     expect(settingsPatchSchema.safeParse({ timeZone: 'Nowhere/City' }).success).toBe(false);
+  });
+
+  it('TC-243 FR-100 uiTheme maps from ui_theme and the patch accepts only light, dark or auto', () => {
+    expect(toApi(row).uiTheme).toBe('auto');
+    expect(toApi({ ...row, ui_theme: 'dark' }).uiTheme).toBe('dark');
+    for (const uiTheme of ['light', 'dark', 'auto']) {
+      expect(settingsPatchSchema.safeParse({ uiTheme }).success).toBe(true);
+    }
+    for (const uiTheme of ['Dark', 'system', '', null, 1]) {
+      expect(settingsPatchSchema.safeParse({ uiTheme }).success).toBe(false);
+    }
   });
 
   it('NFR-007 processors come from configuration', () => {

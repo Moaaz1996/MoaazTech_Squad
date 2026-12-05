@@ -60,7 +60,7 @@ export function useUploadNotice(initial: UploadNoticeInfo | null): {
           open?.(false);
           setOpen(null);
         }}
-        className="max-w-md rounded-lg p-0 backdrop:bg-slate-900/40"
+        className="max-w-md rounded-lg p-0 backdrop:bg-black/50"
         data-testid="upload-notice"
       >
         {notice && open ? (
@@ -74,12 +74,12 @@ export function useUploadNotice(initial: UploadNoticeInfo | null): {
                 href={notice.policyUrl}
                 target="_blank"
                 rel="noreferrer noopener"
-                className="mt-2 inline-block text-sm text-brand-700 underline"
+                className="mt-2 inline-block text-sm text-accent underline"
               >
                 {t('policy')}
               </a>
             ) : null}
-            {error ? <p className="mt-2 text-sm text-red-800">{error}</p> : null}
+            {error ? <p className="mt-2 text-sm text-err">{error}</p> : null}
             <div className="mt-5 flex flex-wrap justify-end gap-2">
               <button
                 type="button"

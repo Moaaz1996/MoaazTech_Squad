@@ -331,7 +331,7 @@ export function ThreadViewScreen({
 
   return (
     <section aria-labelledby="thread-title" className="flex flex-col">
-      <Link href="/chat" className="text-sm text-brand-700 underline">
+      <Link href="/chat" className="text-sm text-accent underline">
         {t('backToList')}
       </Link>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
@@ -381,21 +381,21 @@ export function ThreadViewScreen({
           <button
             type="button"
             onClick={() => setRenaming(true)}
-            className="rounded-md border border-slate-300 bg-white px-3 py-1 hover:bg-slate-50"
+            className="rounded-md border border-slate-300 bg-surface px-3 py-1 hover:bg-slate-50"
           >
             {t('rename')}
           </button>
           <button
             type="button"
             onClick={() => void patchThread({ status: thread.status === 'archived' ? 'active' : 'archived' })}
-            className="rounded-md border border-slate-300 bg-white px-3 py-1 hover:bg-slate-50"
+            className="rounded-md border border-slate-300 bg-surface px-3 py-1 hover:bg-slate-50"
           >
             {thread.status === 'archived' ? t('unarchive') : t('archive')}
           </button>
           <button
             type="button"
             onClick={() => void trash()}
-            className="rounded-md border border-red-300 bg-white px-3 py-1 text-red-800 hover:bg-red-50"
+            className="rounded-md border border-red-300 bg-surface px-3 py-1 text-err hover:bg-red-50"
           >
             {t('delete')}
           </button>
@@ -406,7 +406,7 @@ export function ThreadViewScreen({
         <button
           type="button"
           onClick={() => void loadEarlier()}
-          className="mt-4 self-center text-sm text-brand-700 underline"
+          className="mt-4 self-center text-sm text-accent underline"
         >
           {t('loadEarlier')}
         </button>
@@ -419,8 +419,8 @@ export function ThreadViewScreen({
           return (
             <li
               key={m.id}
-              className={`max-w-full rounded-lg border p-3 sm:max-w-[85%] ${
-                owner ? 'self-end border-brand-600/30 bg-blue-50' : 'self-start border-slate-200 bg-white'
+              className={`max-w-full animate-message-in rounded-lg border p-3 sm:max-w-[85%] ${
+                owner ? 'self-end border-brand-600/30 bg-blue-50' : 'self-start border-slate-200 bg-surface'
               }`}
               data-testid={owner ? 'owner-message' : 'agent-message'}
               data-status={m.status}
@@ -468,7 +468,7 @@ export function ThreadViewScreen({
               {!owner && (m.status === 'incomplete' || m.status === 'stopped' || failed) ? (
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                   <span
-                    className={`rounded-full px-2 py-0.5 font-medium ${failed ? 'bg-red-100 text-red-900' : 'bg-amber-100 text-amber-900'}`}
+                    className={`rounded-full px-2 py-0.5 font-medium ${failed ? 'bg-red-100 text-err' : 'bg-amber-100 text-warn'}`}
                     data-testid="message-status"
                   >
                     {m.status === 'incomplete'
@@ -494,7 +494,7 @@ export function ThreadViewScreen({
                   {m.systemCode === 'AI_KEY_INVALID' ||
                   m.systemCode === 'AI_OUT_OF_CREDIT' ||
                   m.systemCode === 'AI_REQUEST_TOO_LARGE' ? (
-                    <Link href="/settings/ai" className="text-brand-700 underline">
+                    <Link href="/settings/ai" className="text-accent underline">
                       {t('aiSettingsLink')}
                     </Link>
                   ) : null}
@@ -510,7 +510,7 @@ export function ThreadViewScreen({
           {notices.map((n, i) => {
             const target = n.suggestions?.[0];
             return (
-              <li key={i} className="rounded-md bg-amber-50 p-3 text-sm text-amber-950">
+              <li key={i} className="rounded-md bg-amber-50 p-3 text-sm text-warn">
                 {n.code === 'AGENT_DISABLED' ? (
                   <>
                     {t('disabled', { mention: n.mention })}{' '}
@@ -518,7 +518,7 @@ export function ThreadViewScreen({
                       <button
                         type="button"
                         onClick={() => void enable(target.agentId, target.name)}
-                        className="ms-2 rounded-md border border-amber-400 bg-white px-2 py-0.5 hover:bg-amber-100"
+                        className="ms-2 rounded-md border border-amber-400 bg-surface px-2 py-0.5 hover:bg-amber-100"
                       >
                         {t('enableAgent', { name: target.name })}
                       </button>
@@ -561,7 +561,7 @@ export function ThreadViewScreen({
         <button
           type="button"
           onClick={() => void stop()}
-          className="mt-3 self-start rounded-md border border-red-300 bg-white px-4 py-2 font-semibold text-red-800 hover:bg-red-50"
+          className="mt-3 self-start rounded-md border border-red-300 bg-surface px-4 py-2 font-semibold text-err hover:bg-red-50"
           data-testid="stop"
         >
           {Object.values(pending).some((p) => p.stop) ? t('stopping') : t('stop')}
@@ -582,7 +582,7 @@ export function ThreadViewScreen({
         ref={confirmDialog}
         aria-labelledby="confirm-title"
         onCancel={() => setConfirm(null)}
-        className="max-w-md rounded-lg p-0 backdrop:bg-slate-900/40"
+        className="max-w-md rounded-lg p-0 backdrop:bg-black/50"
       >
         {confirm ? (
           <div className="p-5">
@@ -621,7 +621,7 @@ export function ThreadViewScreen({
         ref={pickerDialog}
         aria-labelledby="picker-title"
         onCancel={() => setPicker(null)}
-        className="max-w-md rounded-lg p-0 backdrop:bg-slate-900/40"
+        className="max-w-md rounded-lg p-0 backdrop:bg-black/50"
       >
         {picker ? (
           <form

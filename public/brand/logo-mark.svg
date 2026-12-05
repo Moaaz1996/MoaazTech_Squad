@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="MoaazTech Squad">
+  <defs>
+    <linearGradient id="msq-g" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6d4aff"/><stop offset=".55" stop-color="#c04aff"/><stop offset="1" stop-color="#ff5fa2"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="18" fill="url(#msq-g)"/>
+  <g transform="rotate(-20 32 34)"><path d="M6 34A26 10 0 0 1 58 34" fill="none" stroke="#fff" stroke-opacity=".38" stroke-width="2.2"/></g>
+  <circle cx="36" cy="25" r="8" fill="none" stroke="#fff" stroke-width="5.5"/>
+  <path d="M29.5 29.5C23 36 20.5 44 23.5 52" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/>
+  <g transform="rotate(-20 32 34)">
+    <path d="M58 34A26 10 0 0 1 6 34" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="2.4"/>
+    <circle cx="58" cy="34" r="4" fill="#fff"/><circle cx="19" cy="42.7" r="4" fill="#fff"/>
+  </g>
+  <path d="M13.5 16l1.68 4.32 4.32 1.68-4.32 1.68L13.5 28l-1.68-4.32-4.32-1.68 4.32-1.68z" fill="#fff"/>
+</svg>

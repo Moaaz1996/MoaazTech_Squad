@@ -54,7 +54,7 @@ export function InstructionsEditor({
         <p className="text-sm text-slate-700">
           <span data-testid="current-version">{t('currentVersion', { version: currentVersion })}</span>
           {' · '}
-          <Link href={`/agents/${agentId}/versions`} className="text-brand-700 underline">
+          <Link href={`/agents/${agentId}/versions`} className="text-accent underline">
             {t('history')}
           </Link>
         </p>
@@ -78,7 +78,7 @@ export function InstructionsEditor({
       <p
         id="instruction-count"
         aria-live="polite"
-        className={tooLong ? 'mt-1 text-sm text-red-800' : 'mt-1 text-sm text-slate-700'}
+        className={tooLong ? 'mt-1 text-sm text-err' : 'mt-1 text-sm text-slate-700'}
       >
         {tooLong
           ? t('tooLong', { max: MAX_INSTRUCTION_CHARS })

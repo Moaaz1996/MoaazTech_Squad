@@ -44,7 +44,7 @@ export function SourcesList({ citations }: { citations: CitationView[] }) {
                   href={c.url}
                   target="_blank"
                   rel="noreferrer noopener"
-                  className="break-all text-brand-700 underline"
+                  className="break-all text-accent underline"
                 >
                   <bdi>{c.title}</bdi>
                 </a>
@@ -58,9 +58,7 @@ export function SourcesList({ citations }: { citations: CitationView[] }) {
                 </span>
               ) : null}
               {c.stale ? (
-                <span className="rounded bg-amber-100 px-1 font-medium text-amber-950">
-                  {t('staleSource')}
-                </span>
+                <span className="rounded bg-amber-100 px-1 font-medium text-warn">{t('staleSource')}</span>
               ) : null}
             </li>
           );
@@ -117,7 +115,7 @@ export function RatingControls({
         type="button"
         aria-pressed={rating === 'good'}
         onClick={() => void save({ rating: 'good' })}
-        className={`rounded-md border px-2 py-0.5 ${rating === 'good' ? 'border-green-700 bg-green-100 text-green-900' : 'border-slate-300 hover:bg-slate-50'}`}
+        className={`rounded-md border px-2 py-0.5 ${rating === 'good' ? 'border-green-700 bg-green-100 text-ok' : 'border-slate-300 hover:bg-slate-50'}`}
       >
         {t('rateGood')}
       </button>
@@ -125,15 +123,15 @@ export function RatingControls({
         type="button"
         aria-pressed={rating === 'needs_correction'}
         onClick={() => setOpen(true)}
-        className={`rounded-md border px-2 py-0.5 ${rating === 'needs_correction' ? 'border-amber-700 bg-amber-100 text-amber-950' : 'border-slate-300 hover:bg-slate-50'}`}
+        className={`rounded-md border px-2 py-0.5 ${rating === 'needs_correction' ? 'border-amber-700 bg-amber-100 text-warn' : 'border-slate-300 hover:bg-slate-50'}`}
       >
         {t('rateNeedsCorrection')}
       </button>
       {note ? (
-        <span role="status" className={note.kind === 'error' ? 'text-red-800' : 'text-slate-700'}>
+        <span role="status" className={note.kind === 'error' ? 'text-err' : 'text-slate-700'}>
           {note.text}{' '}
           {note.proposal ? (
-            <Link href="/knowledge/suggestions" className="text-brand-700 underline">
+            <Link href="/knowledge/suggestions" className="text-accent underline">
               {t('openProposals')}
             </Link>
           ) : null}
@@ -143,7 +141,7 @@ export function RatingControls({
         ref={dialog}
         aria-labelledby={`${ids}-title`}
         onCancel={() => setOpen(false)}
-        className="w-full max-w-md rounded-lg p-0 backdrop:bg-slate-900/40"
+        className="w-full max-w-md rounded-lg p-0 backdrop:bg-black/50"
       >
         {open ? (
           <form
@@ -272,7 +270,7 @@ export function KnowledgeQuestions({
   return (
     <section
       aria-labelledby={id}
-      className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm"
+      className="mt-3 animate-card-in rounded-md border border-amber-300 bg-amber-50 p-3 text-sm"
       data-testid="knowledge-card"
     >
       <h3 id={id} className="font-semibold text-slate-900">
@@ -300,7 +298,7 @@ export function KnowledgeQuestions({
                     className={`rounded-md px-3 py-1 font-medium disabled:opacity-60 ${
                       choice === 'use_new'
                         ? 'bg-brand-700 text-white hover:bg-brand-600'
-                        : 'border border-slate-300 bg-white hover:bg-slate-50'
+                        : 'border border-slate-300 bg-surface hover:bg-slate-50'
                     }`}
                   >
                     {t(key)}
@@ -318,7 +316,7 @@ export function KnowledgeQuestions({
                 {t('knowledgeExpired')}
               </p>
             ) : q.choice ? (
-              <p className="mt-1 text-xs font-medium text-green-900" data-testid="knowledge-state">
+              <p className="mt-1 text-xs font-medium text-ok" data-testid="knowledge-state">
                 {t('knowledgeChoice', { choice: label(q.choice) })}
               </p>
             ) : null}
@@ -328,16 +326,13 @@ export function KnowledgeQuestions({
       {more > 0 ? (
         <p className="mt-3 text-xs text-slate-800" data-testid="knowledge-more">
           {t('knowledgeMore', { count: more })}{' '}
-          <Link href="/knowledge/suggestions" className="text-brand-700 underline">
+          <Link href="/knowledge/suggestions" className="text-accent underline">
             {t('knowledgeMoreLink')}
           </Link>
         </p>
       ) : null}
       {note ? (
-        <p
-          role="status"
-          className={`mt-2 text-xs ${note.kind === 'error' ? 'text-red-800' : 'text-slate-700'}`}
-        >
+        <p role="status" className={`mt-2 text-xs ${note.kind === 'error' ? 'text-err' : 'text-slate-700'}`}>
           {note.text}
         </p>
       ) : null}

@@ -138,7 +138,7 @@ export function ReportScreen({
         <button
           type="button"
           onClick={() => void loadList()}
-          className="rounded-md border border-slate-300 bg-white px-4 py-2 font-medium hover:bg-slate-50"
+          className="rounded-md border border-slate-300 bg-surface px-4 py-2 font-medium hover:bg-slate-50"
         >
           {t('refresh')}
         </button>
@@ -161,7 +161,7 @@ export function ReportScreen({
                   className={`w-full rounded-md border px-3 py-2 text-start text-sm ${
                     chosen === r.id
                       ? 'border-brand-700 bg-slate-50'
-                      : 'border-slate-200 bg-white hover:bg-slate-50'
+                      : 'border-slate-200 bg-surface hover:bg-slate-50'
                   }`}
                 >
                   <bdi dir="ltr" className="font-medium">
@@ -261,7 +261,7 @@ function ReportDetail({
         {t(`kind_${report.kind}`)} · {t(`status_${report.status}`)} · {t('delivered', { channels })}
       </p>
       <div
-        className="mt-2 rounded-lg border border-slate-200 bg-white p-4 text-sm"
+        className="mt-2 rounded-lg border border-slate-200 bg-surface p-4 text-sm"
         lang={report.language}
         data-testid="report-content"
       >
@@ -278,7 +278,7 @@ function ReportDetail({
             <button
               type="button"
               onClick={() => void bulk('accept_all')}
-              className="rounded-md border border-brand-700 px-3 py-1 font-medium text-brand-700"
+              className="rounded-md border border-brand-700 px-3 py-1 font-medium text-accent"
             >
               {t('acceptAll')}
             </button>
@@ -295,7 +295,7 @@ function ReportDetail({
         {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
         {conflict ? (
           <p className="mt-1 text-sm">
-            <Link href="/knowledge/suggestions" className="text-brand-700 underline">
+            <Link href="/knowledge/suggestions" className="text-accent underline">
               {t('openKb')}
             </Link>
           </p>
@@ -338,16 +338,14 @@ function ProposalItem({
 
   return (
     <li
-      className="rounded-lg border border-slate-200 bg-white p-3 text-sm"
+      className="rounded-lg border border-slate-200 bg-surface p-3 text-sm"
       data-testid={`proposal-${p.number ?? 0}`}
     >
       <p className="text-xs text-slate-700">
         <span className="font-semibold">{p.number}.</span> {t(`pstatus_${p.status}`)}
         {p.status === 'pending' ? ` · ${t('expires', { date: expires })}` : ''}
         {p.flag !== 'none' ? (
-          <span className="ms-2 rounded bg-amber-100 px-1 font-medium text-amber-950">
-            {t(`flag_${p.flag}`)}
-          </span>
+          <span className="ms-2 rounded bg-amber-100 px-1 font-medium text-warn">{t(`flag_${p.flag}`)}</span>
         ) : null}
       </p>
       {editing ? (

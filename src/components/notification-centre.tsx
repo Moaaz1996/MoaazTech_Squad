@@ -134,20 +134,18 @@ export function NotificationCentre({ initial, timeZone }: { initial: PageView; t
               <li
                 key={n.id}
                 data-testid="notification"
-                className={`rounded-md border p-4 ${unread ? 'border-brand-600 bg-blue-50' : 'border-slate-200 bg-white'}`}
+                className={`rounded-md border p-4 ${unread ? 'border-brand-600 bg-blue-50' : 'border-slate-200 bg-surface'}`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="text-xs text-slate-700">
-                      {unread ? (
-                        <span className="me-2 font-semibold text-brand-700">{t('unread')}</span>
-                      ) : null}
+                      {unread ? <span className="me-2 font-semibold text-accent">{t('unread')}</span> : null}
                       {t(`type_${n.type}`)} · <bdi>{format.format(new Date(n.createdAt))}</bdi>
                     </p>
                     <p className="mt-1 font-semibold break-words">{n.title}</p>
                     {n.body ? <p className="mt-1 text-sm break-words text-slate-800">{n.body}</p> : null}
                     {n.link ? (
-                      <Link href={n.link} className="mt-1 inline-block text-sm text-brand-700 underline">
+                      <Link href={n.link} className="mt-1 inline-block text-sm text-accent underline">
                         {t('open')}
                       </Link>
                     ) : null}
@@ -164,7 +162,7 @@ export function NotificationCentre({ initial, timeZone }: { initial: PageView; t
                   ) : null}
                 </div>
                 {failures.length > 0 ? (
-                  <ul className="mt-2 space-y-1 text-sm text-red-800" data-testid="delivery-failures">
+                  <ul className="mt-2 space-y-1 text-sm text-err" data-testid="delivery-failures">
                     {failures.map((d) => (
                       <li key={d.channel}>
                         {t('deliveryFailed', { channel: t(`channel_${d.channel}`) })}{' '}

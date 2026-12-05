@@ -19,7 +19,7 @@ export default async function NewAgentPage({ params }: { params: Promise<{ local
   ]);
   return (
     <>
-      <Link href="/agents" className="text-sm text-brand-700 underline">
+      <Link href="/agents" className="text-sm text-accent underline">
         {t('backToList')}
       </Link>
       <h1 className="mt-2 mb-6 text-2xl font-bold">{t('new')}</h1>

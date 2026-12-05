@@ -17,6 +17,10 @@ export interface ResendConfig {
 
 const ORIGIN = 'https://api.resend.com';
 
+/** design-system.md §2 light values (mail clients ignore CSS variables and dark themes vary). */
+const INK = '#16152b';
+const ACCENT = '#6d4aff';
+
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
@@ -28,10 +32,15 @@ export function renderEmail(message: RenderedNotification): { subject: string; t
     .filter((line, i, all) => line !== '' || (i > 0 && all[i - 1] !== ''))
     .join('\n')
     .trim();
+  // CR-011 D-6: the text wordmark (always left to right, no image) and the violet accent of the design system.
   const html =
-    `<!doctype html><html lang="${message.language}" dir="${dir}"><body style="font-family:sans-serif">` +
+    `<!doctype html><html lang="${message.language}" dir="${dir}"><body style="font-family:sans-serif;color:${INK}">` +
+    `<p dir="ltr" style="margin:0 0 16px;font-size:18px;font-weight:700;color:${INK}">MoaazTech ` +
+    `<span style="color:${ACCENT}">Squad</span></p>` +
     `<p style="font-size:16px"><strong>${escapeHtml(message.title)}</strong></p>` +
-    (link ? `<p><a href="${escapeHtml(link)}">${escapeHtml(message.openLabel)}</a></p>` : '') +
+    (link
+      ? `<p><a href="${escapeHtml(link)}" style="color:${ACCENT};font-weight:600">${escapeHtml(message.openLabel)}</a></p>`
+      : '') +
     `<p style="color:#555;font-size:12px">${escapeHtml(message.footer)}</p></body></html>`;
   return { subject: message.title, text, html };
 }

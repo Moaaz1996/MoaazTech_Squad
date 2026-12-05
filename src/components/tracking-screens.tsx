@@ -169,7 +169,7 @@ export function TrackingScreen({
 
       <form
         {...nonCredentialFormProps}
-        className="mt-6 rounded-lg border border-slate-200 bg-white p-4"
+        className="mt-6 rounded-lg border border-slate-200 bg-surface p-4"
         aria-labelledby={`${ids}-new`}
         onSubmit={(e) => {
           e.preventDefault();
@@ -253,7 +253,7 @@ function TaskItem({
     code ? t('reasonLabel', { reason: REASONS.has(code) ? t(`reason_${code}`) : code }) : '';
 
   return (
-    <li className="rounded-lg border border-slate-200 bg-white p-3 text-sm" data-testid="tracking-item">
+    <li className="rounded-lg border border-slate-200 bg-surface p-3 text-sm" data-testid="tracking-item">
       <p className="font-medium" dir="auto">
         {task.topic}
       </p>
@@ -293,7 +293,7 @@ function TaskItem({
         <button
           type="button"
           onClick={onDelete}
-          className="rounded-md border border-red-300 px-3 py-1 text-red-800"
+          className="rounded-md border border-red-300 px-3 py-1 text-err"
         >
           {t('delete')}
         </button>

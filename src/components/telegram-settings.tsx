@@ -26,7 +26,8 @@ export interface ChannelLinkView {
 const field = 'mt-1 block w-full max-w-xs rounded-md border border-slate-300 px-3 py-2';
 const primaryButton =
   'rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60';
-const secondaryButton = 'rounded-md border border-slate-300 bg-white px-4 py-2 font-medium hover:bg-slate-50';
+const secondaryButton =
+  'rounded-md border border-slate-300 bg-surface px-4 py-2 font-medium hover:bg-slate-50';
 
 /**
  * Telegram on the settings page (US-041, US-043; RULE-042, RULE-043): link with a one-time code (10 minutes,
@@ -147,10 +148,10 @@ export function TelegramSettings({
       </h2>
       <p className="mt-1 text-sm text-slate-700">{t('intro')}</p>
 
-      {!configured ? <p className="mt-3 text-sm text-amber-900">{t('notConfigured')}</p> : null}
+      {!configured ? <p className="mt-3 text-sm text-warn">{t('notConfigured')}</p> : null}
 
       {link ? (
-        <div className="mt-3 rounded-md border border-slate-200 bg-white p-3" data-testid="telegram-link">
+        <div className="mt-3 rounded-md border border-slate-200 bg-surface p-3" data-testid="telegram-link">
           <p className="text-sm">
             {t('linkedAs')}{' '}
             <bdi dir="ltr" className="font-semibold">
@@ -191,7 +192,10 @@ export function TelegramSettings({
             />
           ) : null}
           {code ? (
-            <div className="mt-3 rounded-md border border-brand-700 bg-white p-3" data-testid="telegram-code">
+            <div
+              className="mt-3 rounded-md border border-brand-700 bg-surface p-3"
+              data-testid="telegram-code"
+            >
               <p className="text-sm">{t('codeHelp')}</p>
               <p className="mt-2 text-2xl font-bold tracking-widest">
                 <bdi dir="ltr" data-testid="telegram-code-value">
@@ -203,7 +207,7 @@ export function TelegramSettings({
                   href={code.deepLink}
                   target="_blank"
                   rel="noreferrer noopener"
-                  className="font-medium text-brand-700 underline"
+                  className="font-medium text-accent underline"
                 >
                   {t('openBot')}
                 </a>
@@ -222,7 +226,7 @@ export function TelegramSettings({
           aria-modal="true"
           aria-labelledby={`${ids}-reauth`}
           onSubmit={(e) => void unlink(e, reauth)}
-          className="mt-4 max-w-lg rounded-md border-2 border-brand-600 bg-white p-4"
+          className="mt-4 max-w-lg rounded-md border-2 border-brand-600 bg-surface p-4"
         >
           <h3 id={`${ids}-reauth`} className="font-semibold">
             {t('reauthTitle')}
@@ -273,10 +277,10 @@ export function TelegramSettings({
             {t('expertsTurnOff')}
           </button>
         ) : (
-          <div className="mt-2 rounded-md border border-slate-200 bg-white p-3">
+          <div className="mt-2 rounded-md border border-slate-200 bg-surface p-3">
             <p className="text-sm text-slate-700">{t('terms')}</p>
             <p className="mt-1 text-sm">
-              <Link href="/privacy" className="text-brand-700 underline">
+              <Link href="/privacy" className="text-accent underline">
                 {t('privacyLink')}
               </Link>
             </p>

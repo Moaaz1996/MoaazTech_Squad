@@ -4,8 +4,11 @@ import type { ReactNode } from 'react';
 
 import { container } from '@/app/_server/container';
 import { currentUser } from '@/app/_server/session';
+import { themeForRequest } from '@/app/_server/theme';
 import { LanguageSwitch } from '@/components/language-switch';
 import { SignOutButton } from '@/components/sign-out-button';
+import { ThemeSync } from '@/components/theme-sync';
+import { Logo } from '@/components/ui/logo';
 import { Link } from '@/lib/i18n/navigation';
 
 /** Signed-in shell (US-001): every page in this group needs a live session (RULE-065). */
@@ -22,19 +25,25 @@ export default async function AppLayout({
   if (!user) redirect(`/${locale}/sign-in`);
   const t = await getTranslations();
   // US-039: unread count next to the notification centre link.
-  const unread = await container().notifications.unreadCount(user.accountId);
+  const [unread, theme] = await Promise.all([
+    container().notifications.unreadCount(user.accountId),
+    themeForRequest(),
+  ]);
 
   return (
     <>
+      <ThemeSync theme={theme} />
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-4 focus:rounded-md focus:bg-white focus:px-4 focus:py-2"
+        className="sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-4 focus:rounded-md focus:bg-surface focus:px-4 focus:py-2"
       >
         {t('shell.skipToContent')}
       </a>
-      <header className="border-b border-slate-200 bg-white" aria-label={t('shell.headerLabel')}>
+      <header className="border-b border-slate-200 bg-surface" aria-label={t('shell.headerLabel')}>
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-3">
-          <p className="text-lg font-bold text-brand-700">{t('app.name')}</p>
+          <Link href="/" className="rounded-control">
+            <Logo size={40} />
+          </Link>
           <nav aria-label={t('nav.label')}>
             <ul className="flex flex-wrap items-center gap-4 text-sm font-medium">
               <li>
@@ -119,7 +128,7 @@ export default async function AppLayout({
       <main id="main" className="mx-auto max-w-5xl px-4 py-8">
         {children}
       </main>
-      <footer className="mx-auto max-w-5xl px-4 pb-8 text-sm text-slate-600">{t('shell.footer')}</footer>
+      <footer className="mx-auto max-w-5xl px-4 pb-8 text-sm text-mute">{t('shell.footer')}</footer>
     </>
   );
 }

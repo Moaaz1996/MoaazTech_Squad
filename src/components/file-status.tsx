@@ -17,11 +17,11 @@ export function FileStatus({
   const t = useTranslations('files');
   const tone =
     status === 'ready'
-      ? 'bg-green-100 text-green-900'
+      ? 'bg-green-100 text-ok'
       : status === 'rejected' || status === 'failed'
-        ? 'bg-red-100 text-red-900'
+        ? 'bg-red-100 text-err'
         : status === 'no_text'
-          ? 'bg-amber-100 text-amber-950'
+          ? 'bg-amber-100 text-warn'
           : 'bg-slate-100 text-slate-800';
   const reason =
     status === 'no_text' && noTextReason && t.has(`noText_${noTextReason}`)

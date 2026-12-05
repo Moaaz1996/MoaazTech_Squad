@@ -2,6 +2,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
 import { currentUser } from '@/app/_server/session';
+import { AppearanceSetting } from '@/components/appearance-setting';
 import { NotificationPreferencesForm } from '@/components/notification-preferences';
 import { SettingsForm } from '@/components/settings-form';
 import { TelegramSettings } from '@/components/telegram-settings';
@@ -10,7 +11,7 @@ import { Link } from '@/lib/i18n/navigation';
 import { formatDateTime, supportedTimeZones } from '@/lib/time/zones';
 
 /**
- * US-050, US-052: language, time zone, daily report time; US-039: channels per notification type; US-041 /
+ * US-050, US-052: language, time zone, daily report time; US-063: appearance (CR-011); US-039: channels per notification type; US-041 /
  * US-043: Telegram link and expert access.
  */
 export default async function SettingsPage({ params }: { params: Promise<{ locale: string }> }) {
@@ -33,6 +34,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
         zones={supportedTimeZones()}
         now={formatDateTime(c.clock.now(), locale, settings.timeZone)}
       />
+      <AppearanceSetting initial={settings.uiTheme} />
       <NotificationPreferencesForm
         initial={prefs.items}
         telegramLinked={channels.telegramLinked}
@@ -49,22 +51,22 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
         </h2>
         <ul className="mt-3 list-inside list-disc space-y-1">
           <li>
-            <Link href="/usage" className="text-brand-700 underline">
+            <Link href="/usage" className="text-accent underline">
               {t('linkUsage')}
             </Link>
           </li>
           <li>
-            <Link href="/settings/privacy" className="text-brand-700 underline">
+            <Link href="/settings/privacy" className="text-accent underline">
               {t('linkPrivacy')}
             </Link>
           </li>
           <li>
-            <Link href="/settings/activity" className="text-brand-700 underline">
+            <Link href="/settings/activity" className="text-accent underline">
               {t('linkActivity')}
             </Link>
           </li>
           <li>
-            <Link href="/trash" className="text-brand-700 underline">
+            <Link href="/trash" className="text-accent underline">
               {t('linkTrash')}
             </Link>
           </li>

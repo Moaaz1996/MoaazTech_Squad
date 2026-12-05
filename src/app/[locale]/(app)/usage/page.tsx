@@ -64,14 +64,17 @@ export default async function UsagePage({
         </label>
         <button
           type="submit"
-          className="rounded-md border border-slate-300 bg-white px-4 py-2 hover:bg-slate-50"
+          className="rounded-md border border-slate-300 bg-surface px-4 py-2 hover:bg-slate-50"
         >
           {t('show')}
         </button>
         <p className="text-sm text-slate-700">{t('zoneNote', { zone: d.timeZone })}</p>
       </form>
 
-      <section aria-labelledby="meter-title" className="mt-6 rounded-lg border border-slate-200 bg-white p-4">
+      <section
+        aria-labelledby="meter-title"
+        className="mt-6 rounded-lg border border-slate-200 bg-surface p-4"
+      >
         <h2 id="meter-title" className="text-lg font-semibold">
           {t('meterTitle')}
         </h2>
@@ -98,7 +101,7 @@ export default async function UsagePage({
           </div>
         ) : null}
         {d.hardStopActive ? (
-          <p className="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-800" role="status">
+          <p className="mt-3 rounded-md bg-red-50 p-3 text-sm text-err" role="status">
             {t('hardStopActive')}
           </p>
         ) : null}
@@ -127,14 +130,14 @@ export default async function UsagePage({
           {t('qualityTitle')}
         </h2>
         <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-          <div className="rounded-lg border border-slate-200 bg-white p-3">
+          <div className="rounded-lg border border-slate-200 bg-surface p-3">
             <dt className="text-slate-700">{t('kbPromoted')}</dt>
             <dd className="text-xl font-bold" data-testid="usage-kb-promoted">
               {numbers.format(d.kbItemsPromoted)}
             </dd>
           </div>
           {d.daysUsedPerWeek.map((w) => (
-            <div key={w.weekStart} className="rounded-lg border border-slate-200 bg-white p-3">
+            <div key={w.weekStart} className="rounded-lg border border-slate-200 bg-surface p-3">
               <dt className="text-slate-700">
                 {t('weekOf')} <bdi dir="ltr">{w.weekStart}</bdi>
               </dt>

@@ -87,11 +87,11 @@ export function VersionHistory({
                 className={
                   v.id === selected
                     ? 'w-full rounded-md border border-brand-700 bg-blue-50 px-3 py-2 text-start'
-                    : 'w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-start hover:bg-slate-50'
+                    : 'w-full rounded-md border border-slate-200 bg-surface px-3 py-2 text-start hover:bg-slate-50'
                 }
               >
                 <span className="font-medium">{t('versionLabel', { version: v.versionNo })}</span>
-                {isCurrent(v) ? <span className="ms-2 text-xs text-green-900">({t('current')})</span> : null}
+                {isCurrent(v) ? <span className="ms-2 text-xs text-ok">({t('current')})</span> : null}
                 <span className="block text-xs text-slate-600">
                   <bdi>{formatted[v.id] ?? v.createdAt}</bdi>
                   {v.restoredFromVersion ? ` · ${t('restoredFrom', { version: v.restoredFromVersion })}` : ''}
@@ -104,7 +104,7 @@ export function VersionHistory({
           <button
             type="button"
             onClick={() => void loadMore()}
-            className="mt-3 text-sm text-brand-700 underline"
+            className="mt-3 text-sm text-accent underline"
           >
             {t('loadMore')}
           </button>
@@ -118,7 +118,7 @@ export function VersionHistory({
           </h2>
           {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
           <pre
-            className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap rounded-md border border-slate-200 bg-white p-3 text-sm"
+            className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap rounded-md border border-slate-200 bg-surface p-3 text-sm"
             dir="auto"
             data-testid="version-text"
           >
@@ -129,7 +129,7 @@ export function VersionHistory({
             <p className="mt-1 text-sm text-slate-700">{t('noChanges')}</p>
           ) : (
             <ul
-              className="mt-2 rounded-md border border-slate-200 bg-white p-3 text-sm"
+              className="mt-2 rounded-md border border-slate-200 bg-surface p-3 text-sm"
               data-testid="version-diff"
             >
               {diff.map((line, i) => (
@@ -138,9 +138,9 @@ export function VersionHistory({
                   dir="auto"
                   className={
                     line.kind === 'added'
-                      ? 'bg-green-50 text-green-900'
+                      ? 'bg-green-50 text-ok'
                       : line.kind === 'removed'
-                        ? 'bg-red-50 text-red-900 line-through'
+                        ? 'bg-red-50 text-err line-through'
                         : 'text-slate-700'
                   }
                 >

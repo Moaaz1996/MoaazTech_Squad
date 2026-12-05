@@ -76,4 +76,12 @@ describe('US-040 EmailAdapter (Resend, ADR-011)', () => {
     expect(mail.html).toContain('dir="rtl"');
     expect(mail.text).toBe('تنبيه\n\nFooter text.');
   });
+
+  it('CR-011 D-6 NFR-022 the header shows the text wordmark left to right and links use the violet accent', () => {
+    const mail = renderEmail({ ...message, language: 'ar', title: 'تنبيه' });
+    expect(mail.html).toContain('<p dir="ltr"');
+    expect(mail.html).toMatch(/MoaazTech <span style="color:#6d4aff">Squad<\/span>/);
+    expect(mail.html).toMatch(/<a href="[^"]+" style="color:#6d4aff;font-weight:600">/);
+    expect(mail.html).not.toContain('<img');
+  });
 });

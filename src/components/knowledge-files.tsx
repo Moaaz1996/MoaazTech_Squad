@@ -213,7 +213,7 @@ export function KnowledgeFiles({
       <p className="text-sm text-slate-700">{t('intro')}</p>
       {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
 
-      <div className="mt-4 rounded-lg border border-slate-200 bg-white p-4">
+      <div className="mt-4 rounded-lg border border-slate-200 bg-surface p-4">
         <h3 className="text-lg font-semibold">{t('addTitle')}</h3>
         <AccessPicker agents={agents} value={access} onChange={setAccess} testId="upload-access" />
         <div className="mt-3">
@@ -252,7 +252,7 @@ export function KnowledgeFiles({
             const notYet = d.status === 'ready' && (d.kbItemCount ?? 0) === 0;
             const needsAgents = d.access?.scope === 'agents' && (d.access.agentIds?.length ?? 0) === 0;
             return (
-              <li key={d.id} className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+              <li key={d.id} className="rounded-lg border border-slate-200 bg-surface p-3 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <bdi className="min-w-0 break-all font-medium">{d.filename}</bdi>
                   <FileStatus
@@ -264,11 +264,11 @@ export function KnowledgeFiles({
                 <p className="mt-1 flex flex-wrap gap-2 text-xs text-slate-700">
                   <bdi>{format.dateTime(new Date(d.createdAt), { dateStyle: 'medium' })}</bdi>
                   {d.pageCount ? <span>{t('pages', { count: d.pageCount })}</span> : null}
-                  <span data-testid="file-access" className={needsAgents ? 'font-medium text-amber-900' : ''}>
+                  <span data-testid="file-access" className={needsAgents ? 'font-medium text-warn' : ''}>
                     {t('usedBy', { agents: accessLabel(d.access) })}
                   </span>
                   <span data-testid="file-items">{t('itemCount', { count: d.kbItemCount ?? 0 })}</span>
-                  {notYet ? <span className="font-medium text-amber-900">{t('notAddedYet')}</span> : null}
+                  {notYet ? <span className="font-medium text-warn">{t('notAddedYet')}</span> : null}
                 </p>
                 {editing?.id === d.id ? (
                   <div className="mt-2 rounded-md bg-slate-50 p-2">
@@ -327,7 +327,7 @@ export function KnowledgeFiles({
                   <button
                     type="button"
                     onClick={() => void remove(d.id)}
-                    className="rounded-md border border-red-300 px-2 py-0.5 text-red-800"
+                    className="rounded-md border border-red-300 px-2 py-0.5 text-err"
                   >
                     {t('delete')}
                   </button>
@@ -347,7 +347,7 @@ export function KnowledgeFiles({
           {trash.map((x) => (
             <li
               key={x.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-3 text-sm"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-surface p-3 text-sm"
             >
               <bdi className="min-w-0 break-all">{x.title}</bdi>
               <span className="text-xs text-slate-700">

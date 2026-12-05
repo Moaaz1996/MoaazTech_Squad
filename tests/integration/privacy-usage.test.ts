@@ -136,7 +136,7 @@ describe('US-055 export all my data (API-102, API-103)', () => {
     expect(sections('tasks.json').task).toEqual([expect.objectContaining({ assignee: 'Sara' })]);
     expect(sections('meetings.json').meeting).toHaveLength(1);
     expect(sections('meetings.json').mom).toHaveLength(1);
-    expect(sections('settings.json').owner_settings).toHaveLength(1);
+    expect(sections('settings.json').owner_settings).toEqual([expect.objectContaining({ ui_theme: 'dark' })]); // TC-243 FR-100
     // Original files: the document, its extracted text, the meeting transcript and its kept audio.
     const paths = Object.keys(files);
     expect(paths.some((p) => /^files\/documents\/[^/]+\/contract\.pdf$/.test(p))).toBe(true);
@@ -454,7 +454,7 @@ describe('US-056 delete everything (API-104)', () => {
     expect(agents.every((g) => g.is_builtin && g.current_version === 1)).toBe(true);
     expect(await countRows(app, 'public.agent_instruction_version')).toBe(8);
     const [settings] = await app.db.query<Record<string, unknown>>(
-      `select time_zone, budget_unit, light_model_id, telegram_expert_access, retention_days
+      `select time_zone, budget_unit, light_model_id, telegram_expert_access, retention_days, ui_theme
        from public.owner_settings where account_id = $1`,
       [a],
     );
@@ -464,6 +464,7 @@ describe('US-056 delete everything (API-104)', () => {
       light_model_id: null,
       telegram_expert_access: false,
       retention_days: 365,
+      ui_theme: 'auto', // CR-011 TC-243: reset with the other settings
     });
     expect(await countRows(app, 'public.notification_preference')).toBe(4);
     expect(await app.db.query(`select event from public.activity_log where account_id = $1`, [a])).toEqual([

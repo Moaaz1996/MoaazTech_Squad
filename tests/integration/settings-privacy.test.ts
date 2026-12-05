@@ -49,6 +49,7 @@ describe('settings (API-009, API-010)', () => {
       lightModel: null,
       budget: null,
       semanticKbSearch: false,
+      uiTheme: 'auto',
     });
   });
 
@@ -142,6 +143,34 @@ describe('settings (API-009, API-010)', () => {
       modelId: 'claude-small',
     });
     expect((await patch({ lightModel: null })).status).toBe(200);
+  });
+
+  it('US-063 TC-243 FR-100 the appearance is saved, returned by API-009 and logged by field name; default auto', async () => {
+    const res = await patch({ uiTheme: 'dark' });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { uiTheme: string };
+    expect(contractErrors('Settings', body)).toEqual([]);
+    expect(body.uiTheme).toBe('dark');
+    const read = await call(getSettings, apiRequest('GET', '/settings', { cookie }));
+    expect(((await read.json()) as { uiTheme: string }).uiTheme).toBe('dark');
+    // The test clock is fixed, so entries share one time: look for this change by its field name.
+    const log = await app.db.query(
+      `select 1 from public.activity_log where event = 'settings_changed' and metadata->>'fields' = 'uiTheme'`,
+    );
+    expect(log).toHaveLength(1);
+    for (const uiTheme of ['light', 'auto']) {
+      expect(((await (await patch({ uiTheme })).json()) as { uiTheme: string }).uiTheme).toBe(uiTheme);
+    }
+  });
+
+  it('US-063 TC-243 FR-100 an appearance other than light, dark or auto is refused with 400', async () => {
+    for (const uiTheme of ['Dark', 'system', '', null]) {
+      const res = await patch({ uiTheme });
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { errors: { field: string }[] }).errors[0]?.field).toBe('uiTheme');
+    }
+    const [row] = await app.db.query<{ ui_theme: string }>(`select ui_theme from public.owner_settings`);
+    expect(row!.ui_theme).toBe('auto');
   });
 
   it('an empty patch and unknown fields are refused', async () => {

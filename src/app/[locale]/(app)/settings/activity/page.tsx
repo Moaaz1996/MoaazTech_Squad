@@ -95,7 +95,7 @@ export default async function ActivityPage({
       {page.nextCursor ? (
         <Link
           href={`/settings/activity?cursor=${page.nextCursor}`}
-          className="mt-4 inline-block rounded-md border border-slate-300 bg-white px-4 py-2 hover:bg-slate-50"
+          className="mt-4 inline-block rounded-md border border-slate-300 bg-surface px-4 py-2 hover:bg-slate-50"
         >
           {t('older')}
         </Link>

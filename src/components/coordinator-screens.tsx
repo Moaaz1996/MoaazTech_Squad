@@ -24,7 +24,7 @@ const input = 'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2';
 const primary =
   'rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60';
 const secondary =
-  'rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-slate-50';
+  'rounded-md border border-slate-300 bg-surface px-3 py-1.5 text-sm font-medium hover:bg-slate-50';
 
 /** `datetime-local` value (owner's zone) → ISO instant, DST-safe. */
 function localInputToIso(value: string, timeZone: string): string | null {
@@ -58,7 +58,7 @@ export function AgendaScreen({ agenda }: { agenda: AgendaView }) {
         <p className="mt-3 text-slate-700">{t('todayEmpty')}</p>
       ) : (
         <ol
-          className="mt-3 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white"
+          className="mt-3 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-surface"
           data-testid="agenda"
         >
           {agenda.items.map((item) => (
@@ -78,7 +78,7 @@ export function AgendaScreen({ agenda }: { agenda: AgendaView }) {
                 </span>
               ) : null}
               {item.overdue ? (
-                <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">
+                <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-err">
                   {t('overdue')}
                 </span>
               ) : null}
@@ -134,7 +134,7 @@ export function RemindersScreen({ initial, timeZone }: { initial: Page<ReminderV
       </h2>
       <form
         {...nonCredentialFormProps}
-        className="mt-3 rounded-lg border border-slate-200 bg-white p-4"
+        className="mt-3 rounded-lg border border-slate-200 bg-surface p-4"
         onSubmit={(e) => {
           e.preventDefault();
           void interpret();
@@ -174,12 +174,12 @@ export function RemindersScreen({ initial, timeZone }: { initial: Page<ReminderV
           />
         ) : null}
         {message ? (
-          <p role="status" className="mt-2 text-sm text-green-800">
+          <p role="status" className="mt-2 text-sm text-ok">
             {message}
           </p>
         ) : null}
         {error ? (
-          <p role="alert" className="mt-2 text-sm text-red-800">
+          <p role="alert" className="mt-2 text-sm text-err">
             {error}
           </p>
         ) : null}
@@ -190,7 +190,7 @@ export function RemindersScreen({ initial, timeZone }: { initial: Page<ReminderV
       ) : (
         <ul className="mt-4 space-y-2" data-testid="reminder-list">
           {items.map((r) => (
-            <li key={r.id} className="rounded-lg border border-slate-200 bg-white p-3">
+            <li key={r.id} className="rounded-lg border border-slate-200 bg-surface p-3">
               <div className="flex flex-wrap items-center gap-2">
                 <bdi className="min-w-0 flex-1 break-words font-medium">{r.text}</bdi>
                 <span className="rounded bg-slate-100 px-2 py-0.5 text-xs">{t(`status_${r.status}`)}</span>
@@ -297,7 +297,7 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
       </h2>
       <form
         {...nonCredentialFormProps}
-        className="mt-3 grid gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-4"
+        className="mt-3 grid gap-3 rounded-lg border border-slate-200 bg-surface p-4 sm:grid-cols-4"
         onSubmit={(e) => {
           e.preventDefault();
           void add();
@@ -371,7 +371,7 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
             {t('taskAdd')}
           </button>
           {error ? (
-            <p role="alert" className="mt-2 text-sm text-red-800">
+            <p role="alert" className="mt-2 text-sm text-err">
               {error}
             </p>
           ) : null}
@@ -394,7 +394,7 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
       ) : (
         <ul className="mt-3 space-y-2" data-testid="task-list">
           {items.map((task) => (
-            <li key={task.id} className="rounded-lg border border-slate-200 bg-white p-3">
+            <li key={task.id} className="rounded-lg border border-slate-200 bg-surface p-3">
               <div className="flex flex-wrap items-center gap-2">
                 <bdi
                   className={`min-w-0 flex-1 break-words font-medium ${task.status === 'done' ? 'line-through' : ''}`}
@@ -410,7 +410,7 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
                   </span>
                 ) : null}
                 {task.overdue ? (
-                  <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">
+                  <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-err">
                     {t('overdue')}
                   </span>
                 ) : null}
@@ -528,7 +528,7 @@ export function NotesScreen({ initial, timeZone }: { initial: Page<NoteView>; ti
       </h2>
       <form
         {...nonCredentialFormProps}
-        className="mt-3 rounded-lg border border-slate-200 bg-white p-4"
+        className="mt-3 rounded-lg border border-slate-200 bg-surface p-4"
         onSubmit={(e) => {
           e.preventDefault();
           void add();
@@ -591,7 +591,7 @@ export function NotesScreen({ initial, timeZone }: { initial: Page<NoteView>; ti
         </button>
       </form>
       {message ? (
-        <p role="status" className="mt-2 text-sm text-green-800">
+        <p role="status" className="mt-2 text-sm text-ok">
           {message}
         </p>
       ) : null}
@@ -600,7 +600,7 @@ export function NotesScreen({ initial, timeZone }: { initial: Page<NoteView>; ti
       ) : (
         <ul className="mt-3 space-y-2" data-testid="note-list">
           {items.map((note) => (
-            <li key={note.id} className="rounded-lg border border-slate-200 bg-white p-3">
+            <li key={note.id} className="rounded-lg border border-slate-200 bg-surface p-3">
               {editing?.id === note.id ? (
                 <>
                   <label htmlFor={`${ids}-edit`} className="sr-only">

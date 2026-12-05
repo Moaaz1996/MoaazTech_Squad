@@ -146,6 +146,14 @@
     "linkActivity": "Security activity",
     "linkTrash": "Trash"
   },
+  "appearance": {
+    "title": "Appearance",
+    "hint": "Light, dark, or Auto to follow your device. Saved for every device where you sign in.",
+    "light": "Light",
+    "dark": "Dark",
+    "auto": "Auto",
+    "saved": "Appearance saved."
+  },
   "aiSettings": {
     "title": "AI connections",
     "intro": "Agents use your own AI provider account. Connect with an API key or with OpenRouter.",

@@ -63,7 +63,7 @@ export function AgentList({ agents }: { agents: AgentView[] }) {
           return (
             <li
               key={agent.id}
-              className="rounded-lg border border-slate-200 bg-white p-4"
+              className="rounded-lg border border-slate-200 bg-surface p-4"
               data-slug={agent.slug}
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -71,7 +71,7 @@ export function AgentList({ agents }: { agents: AgentView[] }) {
                 <span
                   className={
                     agent.enabled
-                      ? 'rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-900'
+                      ? 'rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-ok'
                       : 'rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-800'
                   }
                 >
@@ -93,7 +93,7 @@ export function AgentList({ agents }: { agents: AgentView[] }) {
               <div className="mt-3 flex flex-wrap items-center gap-3">
                 <Link
                   href={`/agents/${agent.id}`}
-                  className="text-sm font-medium text-brand-700 underline"
+                  className="text-sm font-medium text-accent underline"
                   aria-label={`${t('edit')}: ${name}`}
                 >
                   {t('edit')}

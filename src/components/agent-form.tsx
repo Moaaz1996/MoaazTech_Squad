@@ -190,7 +190,7 @@ export function AgentForm({
           />
           <p
             id="instructions-count"
-            className={tooLong ? 'mt-1 text-sm text-red-800' : 'mt-1 text-sm text-slate-700'}
+            className={tooLong ? 'mt-1 text-sm text-err' : 'mt-1 text-sm text-slate-700'}
           >
             {tooLong
               ? t('tooLong', { max: MAX_INSTRUCTION_CHARS })

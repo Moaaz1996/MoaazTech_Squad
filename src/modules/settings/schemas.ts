@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { UI_THEMES } from '@/lib/theme';
 import { isValidTimeZone } from '@/lib/time/zones';
 
 const channel = z.enum(['in_app', 'email', 'telegram']);
@@ -55,6 +56,7 @@ export const settingsPatchSchema = z
     lightModel: modelRefSchema.nullable().optional(),
     budget: budgetSchema.nullable().optional(),
     semanticKbSearch: z.boolean().optional(),
+    uiTheme: z.enum(UI_THEMES).optional(), // CR-011 FR-100
   })
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one setting' });
 
