@@ -500,7 +500,14 @@ export function buildContainer(parts: ContainerParts): Container {
       { name: 'deletion_sweep', run: (a) => dataRights.sweepIncompleteDeletions(a) }, // RULE-062, TD-047
       { name: 'telegram', run: (a) => (channelsRef.current as ChannelService).purgeOld(a) }, // queue, codes, update ids
     ],
-    hourlySteps: [{ name: 'proposal_expiry', run: (a) => kb.expireProposals(a) }], // RULE-024
+    hourlySteps: [
+      { name: 'proposal_expiry', run: (a) => kb.expireProposals(a) }, // RULE-024
+      // TD-067: open Telegram knowledge cards show their expired lines (after the expiry above).
+      {
+        name: 'telegram_kb_cards',
+        run: (a) => (channelsRef.current as ChannelService).expireKnowledgeCards(a),
+      },
+    ],
   });
   // Slice 7: scheduled tracking (US-028..US-031) and the daily report (US-026, US-027).
   const scheduler = new SchedulerService({

@@ -1176,6 +1176,33 @@ Suggestions tab shows the three choices for chat questions. Arabic and English s
 
 **Deviations.** DEV-111..DEV-116 (§4). **Tech debt.** TD-067, TD-068 (§5).
 
+## 3u. Knowledge small fixes (`fix/knowledge-small-fixes`, 2026-12-05)
+
+**Scope.** Two follow-ups of CR-009 part 2 (§3t), no migration, no contract change. Closes TD-067 and TD-068 and
+resolves DEV-116.
+- **TD-068 / DEV-116 (US-062).** On the Suggestions tab a chat question (`origin = chat`, flag duplicate or conflict)
+  quotes the existing item ("Already in knowledge: …" / «موجود في المعرفة: …») next to the owner's statement ("You
+  said: …" / «قلتَ: …»), so the owner decides there with both texts, as on the chat card. The page reads each compared
+  item once with API-053 (`GET /kb/items/{relatedKbItemId}`; `relatedKbItemId` is already in the API-057 list); an
+  item no longer in the knowledge base (for example moved to the Trash) shows "The existing item is no longer in the
+  knowledge base." (`components/kb-manager.tsx`, strings in `messages/ar.json` and `messages/en.json`).
+- **TD-067 (RULE-024, RULE-078).** The hourly maintenance job has a new step `telegram_kb_cards` after
+  `proposal_expiry`: each open Telegram knowledge card with a line that expired and is not shown as expired yet is
+  edited once (`ChannelService.expireKnowledgeCards`): expired lines show "Expired: nothing was stored." (the same text
+  as a press on an expired line and the web card) and lose their buttons; decided lines are shown as they were. The
+  card's `channel_action` payload records the lines shown as expired (`expiredShown`, also set by every other card
+  edit), so a run with nothing new makes no edit. At most 20 cards per run (the rest wait for the next hour; the
+  transport keeps Telegram's per-chat rate). A retryable failure (rate limit, network) fails the step and the job
+  retries it (5 minutes); a permanent one (the message was deleted in Telegram) is logged and not tried again.
+
+**Tests.**
+- `tests/integration/knowledge-chat-question.test.ts`: "US-062 TC-235 RULE-024 TD-067 the hourly job shows expired
+  lines on the Telegram card at once, only once" (no edit before day 7; one edit on day 7 keeping the decided line;
+  none the hour after) and "US-062 TC-235 TD-067 a failed card edit is retried by the job; a permanent failure is not
+  retried". The fake Telegram transport can fail edits (`tests/support/fake-telegram.ts`).
+- E2E `09-knowledge.spec.ts`: "US-062 TC-235 TD-068 a chat question on the Suggestions tab quotes the existing item next
+  to the statement" (both texts, accessibility check, Keep old).
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |
@@ -1295,7 +1322,7 @@ Suggestions tab shows the three choices for chat questions. Arabic and English s
 | DEV-113 Telegram card job (CR-009 part 2) | ADR-012 amendment: one message right after the reply | New job kind `telegram.kb_question` (dedupe per reply, retried while the reply is still being delivered); button data `kq:<card id>:<line><o\|n\|b>` on one `channel_action` per card | The card must follow the reply and fit Telegram's 64-byte limit | data-model.md job kinds (next CR) |
 | DEV-114 EC-079 retry (CR-009 part 2) | EC-079: the statement becomes a pending suggestion | One retry after 30 s first; then each non-question sentence that has candidates becomes a pending suggestion with flag `none` (no card) | A short rate limit should not lose the question | — |
 | DEV-115 API-041 description says "at most 1" (CR-009 part 2) | openapi API-041 text: "knowledgeQuestions, at most 1"; `Message.knowledgeQuestions` `maxItems: 5`; D-8: up to 5 | Built as D-8 and the schema: up to 5 | Documents disagree; the owner decision wins | **Next CR**: API-041 description |
-| DEV-116 Suggestions tab for chat questions (CR-009 part 2) | US-062: the question waits on the Suggestions tab | The tab shows the owner's statement, the flag and the three choices; the existing item's text is shown on the chat card, not on the tab | Smallest change to the existing list | — |
+| DEV-116 Suggestions tab for chat questions (CR-009 part 2) | US-062: the question waits on the Suggestions tab | The tab shows the owner's statement, the flag and the three choices; the existing item's text is shown on the chat card, not on the tab | Smallest change to the existing list | **Resolved** by `fix/knowledge-small-fixes` (§3u, TD-068): the tab now quotes the existing item next to the statement, as US-062 describes; no deviation remains |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
@@ -1377,8 +1404,8 @@ Suggestions tab shows the three choices for chat questions. Arabic and English s
 | TD-064 | CR-008: Supabase Free plan limits: 1 GB in all (NFR-013 says 5 GB) and at most 50 MB per file. Documents (25 MB) and recorder chunks (5 MB) fit; uploaded meeting files (RULE-071 up to 300 MB) and exports (cap 512 MB, TD-046) above 50 MB cannot be stored | Medium | **Per-file part handled (2026-12-04):** `STORAGE_MAX_FILE_MB` (default 50 with Supabase) refuses oversize meeting uploads before any upload URL, with an Arabic/English message naming the limit, and fails oversize exports at once with `EXPORT_TOO_LARGE` (§3p). Still open: the 1 GB total (no quota check; Supabase refuses writes when full) and the CR-008 owner decisions D-1/D-2 (accept on staging; production in phase 09: Pro plan, R2, or the lower limits) |
 | TD-065 | CR-008: the Supabase adapter is tested against a SigV4-checking fake only; presigned PUT with signed length and type, CORS on the storage host and `LastModified` in listings are not yet seen on the real service | Medium | Phase 08: owner smoke test on staging (README "Supabase Storage") and the QA run |
 | TD-066 | CR-008: Supabase Storage has no lifecycle rules, so ADR-006's bucket rules ("exports/ after 7 days", "backups/ after 30 days") cannot be set there | Low | Exports are already deleted by the nightly job (RULE-063). Phase 09: the backup workflow deletes backups older than 30 days itself |
-| TD-067 | CR-009 part 2: a Telegram knowledge card is not edited when its questions expire; expired lines show "expired" only when the card is next edited (a press or a decision), and a press on an expired line answers "expired" | Low | Edit open cards from the hourly expiry job if the owner wants it |
-| TD-068 | CR-009 part 2: the Suggestions tab does not quote the existing item's text for a chat question (the chat card does) | Low | Next Knowledge page change |
+| TD-067 | CR-009 part 2: a Telegram knowledge card is not edited when its questions expire; expired lines show "expired" only when the card is next edited (a press or a decision), and a press on an expired line answers "expired" | Low | Edit open cards from the hourly expiry job if the owner wants it **Closed by `fix/knowledge-small-fixes`** (§3u): the hourly job edits each open card once when lines expire (expired text, no buttons; decided lines unchanged); retried by the job on retryable failures |
+| TD-068 | CR-009 part 2: the Suggestions tab does not quote the existing item's text for a chat question (the chat card does) | Low | Next Knowledge page change **Closed by `fix/knowledge-small-fixes`** (§3u): the tab quotes the existing item (API-053) next to the statement; DEV-116 resolved |
 
 ### Technical debt at the end of phase 05 (every item closed or with a target)
 

@@ -114,6 +114,26 @@ test('US-062 TC-233 a contradiction in chat is asked under the reply; Keep old a
   await expect(page.getByTestId('kb-items').locator('li', { hasText: 'VAT in KSA' })).toHaveCount(1);
 });
 
+test('US-062 TC-235 TD-068 a chat question on the Suggestions tab quotes the existing item next to the statement', async () => {
+  await newThread();
+  await send('@Finance VAT in KSA is 5%.');
+  await expect(lastReply()).toHaveAttribute('data-status', 'complete');
+  await expect(lastReply().getByTestId('knowledge-card')).toBeVisible();
+  await page.goto('/en/knowledge/suggestions');
+  const row = page.getByTestId('proposals').locator('li', { hasText: 'VAT in KSA is 5%.' });
+  await expect(row).toHaveCount(1);
+  await expect(row.getByTestId('question-existing')).toHaveText(
+    en.kb.questionExisting.replace('{existing}', 'VAT in KSA is 15%'),
+  );
+  await expect(row.getByTestId('question-new')).toHaveText(
+    en.kb.questionYouSaid.replace('{new}', 'VAT in KSA is 5%.'),
+  );
+  await expectNoSeriousA11yViolations(page);
+  await row.getByRole('button', { name: en.kb.keepOld, exact: true }).click();
+  await expect(page.getByText(en.kb.proposalRejected)).toBeVisible();
+  await expect(row).toHaveCount(0);
+});
+
 test('US-020 TC-064 a web-based answer shows the source with link and access date', async () => {
   await newThread();
   await send('@Legal [[web]] latest SAMA circular on outsourcing');

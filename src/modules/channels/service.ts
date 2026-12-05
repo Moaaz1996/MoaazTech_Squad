@@ -106,6 +106,8 @@ export const ACTION_TTL_MS = 60 * 60_000;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** Replies to wrong codes per Telegram user and hour (brute-force and spam guard). */
 const WRONG_CODE_REPLIES = { limit: 3, windowSeconds: 3600 };
+/** TD-067: cards edited per hourly run at most (the rest wait for the next run; Telegram ≤ 1 message/s per chat). */
+const EXPIRY_EDITS_PER_RUN = 20;
 
 function linkToApi(row: repo.LinkRow): ChannelLinkApi {
   return {
@@ -1009,6 +1011,7 @@ export class ChannelService {
     lang: Lang;
     expiresAt: Date;
     ids: string[];
+    expiredIds: string[];
   } | null> {
     const card = (await this.deps.kb.cards(accountId, [messageId])).get(messageId);
     if (!card || card.questions.length === 0) return null;
@@ -1021,7 +1024,13 @@ export class ChannelService {
       link: this.link(lang, '/knowledge/suggestions'),
     });
     const expiresAt = new Date(Math.max(...card.questions.map((q) => Date.parse(q.expiresAt))));
-    return { ...rendered, lang, expiresAt, ids: card.questions.map((q) => q.proposalId) };
+    return {
+      ...rendered,
+      lang,
+      expiresAt,
+      ids: card.questions.map((q) => q.proposalId),
+      expiredIds: card.questions.filter((q) => q.status === 'expired').map((q) => q.proposalId),
+    };
   }
 
   /**
@@ -1069,16 +1078,70 @@ export class ChannelService {
 
   /** After a decision on any channel: the Telegram card shows the result and the line loses its buttons. */
   async refreshKnowledgeCard(accountId: string, messageId: string): Promise<void> {
+    const action = this.deps.transport
+      ? await repo.cardForMessage(this.deps.db, accountId, messageId)
+      : undefined;
+    if (!action) return;
+    const result = await this.editCard(accountId, action);
+    if (result && result.status !== 'ok')
+      logger.warn({ event: 'telegram.card_edit_failed', code: result.code });
+  }
+
+  /**
+   * TD-067 (RULE-024): the hourly job edits each open card whose questions expired since it was last shown, so
+   * those lines say "expired" and lose their buttons without waiting for a press. One edit per card per run;
+   * a card whose expired lines are already shown is not edited again. Decided lines are shown as they are.
+   * A retryable failure (rate limit, network) stops the run and is retried by the job; a permanent one (the
+   * message was deleted in Telegram) is logged and not tried again.
+   */
+  async expireKnowledgeCards(accountId: string): Promise<{ edited: number }> {
+    const { db, clock, transport } = this.deps;
+    if (!transport) return { edited: 0 };
+    let edited = 0;
+    for (const action of await repo.cardsWithNewlyExpiredLines(
+      db,
+      accountId,
+      clock.now(),
+      EXPIRY_EDITS_PER_RUN,
+    )) {
+      const result = await this.editCard(accountId, action);
+      if (!result) {
+        // Unlinked, or no line left to show: nothing can be edited, so the card is not looked at again.
+        await repo.markCardExpiredShown(db, accountId, action.id, action.payload.proposalIds);
+        continue;
+      }
+      if (result.status === 'ok') {
+        edited += 1;
+        continue;
+      }
+      logger.warn({ event: 'telegram.card_expiry_edit_failed', code: result.code, status: result.status });
+      if (result.status === 'retryable') {
+        throw new Error(`telegram card edit failed: ${result.code}`);
+      }
+      await repo.markCardExpiredShown(db, accountId, action.id, action.payload.proposalIds);
+    }
+    return { edited };
+  }
+
+  /**
+   * Re-renders a card and edits its Telegram message; on success records the lines it shows as expired (TD-067).
+   * Null when there is nothing to edit (Telegram unlinked, no message id, no line left).
+   */
+  private async editCard(accountId: string, action: repo.KnowledgeCardAction): Promise<SendResult | null> {
     const { db, transport } = this.deps;
-    const action = transport ? await repo.cardForMessage(db, accountId, messageId) : undefined;
-    if (!transport || !action || !action.payload.telegramMessageId) return;
+    if (!transport || !action.payload.telegramMessageId) return null;
     const link = await repo.findLink(db, accountId, action.link_id);
-    if (!link || link.status !== 'active') return;
+    if (!link || link.status !== 'active') return null;
     const chatId = await this.chatId(link);
     const settings = await repo.settings(db, accountId);
-    if (!chatId || !settings) return;
-    const card = await this.renderCard(accountId, action.id, messageId, settings.uiLanguage);
-    if (!card) return;
+    if (!chatId || !settings) return null;
+    const card = await this.renderCard(
+      accountId,
+      action.id,
+      action.payload.answerMessageId,
+      settings.uiLanguage,
+    );
+    if (!card) return null;
     const result = await transport.edit({
       chatId,
       messageId: action.payload.telegramMessageId,
@@ -1086,7 +1149,8 @@ export class ChannelService {
       language: card.lang,
       buttons: card.buttons,
     });
-    if (result.status !== 'ok') logger.warn({ event: 'telegram.card_edit_failed', code: result.code });
+    if (result.status === 'ok') await repo.markCardExpiredShown(db, accountId, action.id, card.expiredIds);
+    return result;
   }
 
   /** RULE-045 with the light model (RULE-053); null when it cannot (the text is then cut by code). */

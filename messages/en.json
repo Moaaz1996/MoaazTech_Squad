@@ -534,7 +534,10 @@
     "origin_chat": "From a chat question",
     "keepOld": "Keep old",
     "useNew": "Use new",
-    "questionKeepBoth": "Keep both"
+    "questionKeepBoth": "Keep both",
+    "questionExisting": "Already in knowledge: {existing}",
+    "questionYouSaid": "You said: {new}",
+    "questionExistingGone": "The existing item is no longer in the knowledge base."
   },
   "nameConflict": {
     "title": "This file name is already used",

@@ -104,9 +104,15 @@ export class FakeTelegramTransport implements TelegramTransport {
   /** Messages edited (CR-009 knowledge card), in order. */
   readonly edited: (SentTelegram & { messageId: number })[] = [];
   private script: SendResult[] = [];
+  private editScript: SendResult[] = [];
 
   fail(times: number, result: SendResult = { status: 'retryable', code: 'DELIVERY_FAILED' }): void {
     for (let i = 0; i < times; i++) this.script.push(result);
+  }
+
+  /** The next `times` edits fail with `result` (nothing is recorded in `edited`). */
+  failEdits(times: number, result: SendResult = { status: 'retryable', code: 'DELIVERY_FAILED' }): void {
+    for (let i = 0; i < times; i++) this.editScript.push(result);
   }
 
   reset(): void {
@@ -115,6 +121,7 @@ export class FakeTelegramTransport implements TelegramTransport {
     this.cleared.length = 0;
     this.edited.length = 0;
     this.script = [];
+    this.editScript = [];
   }
 
   last(): SentTelegram | undefined {
@@ -142,6 +149,8 @@ export class FakeTelegramTransport implements TelegramTransport {
   }
 
   async edit(message: TelegramOutgoing & { messageId: number }): Promise<SendResult> {
+    const scripted = this.editScript.shift();
+    if (scripted) return scripted;
     this.edited.push({
       chatId: message.chatId,
       text: message.text,
