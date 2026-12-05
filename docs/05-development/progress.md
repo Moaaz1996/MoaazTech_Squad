@@ -1360,7 +1360,9 @@ for the sign-in and privacy pages.
   forwards and backwards; axe with the drawer open; Esc, a choice and the backdrop close it and focus returns to the menu
   button; in Arabic it comes from the right; Esc in the profile menu closes only the menu).
 - Updated: `02-sign-in.spec.ts` signs out through the profile menu (by role and name); `support/helpers.ts`
-  `signedInContext` takes an optional screen size. Every existing axe check (`expectNoSeriousA11yViolations`, light and
+  `signedInContext` takes an optional screen size; `expectNoSeriousA11yViolations` now waits for colour transitions that
+  started before reduced motion was emulated (a running transition keeps its duration), so axe never checks a half-way
+  colour (seen once on the active menu item). Every existing axe check (`expectNoSeriousA11yViolations`, light and
   dark) now runs with the new shell on every page.
 
 **Deviations.** DEV-124..DEV-126 (§4). **Tech debt.** none new.

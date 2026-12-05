@@ -62,6 +62,16 @@ export async function expectNoSeriousA11yViolations(page: Page) {
       await expect
         .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme))
         .toBe(theme);
+      // A colour transition that started before reduced motion was emulated keeps its full duration (changing
+      // transition-duration does not shorten a running transition): let it end, so no half-way colour is checked.
+      await page.evaluate(() =>
+        Promise.all(
+          document
+            .getAnimations()
+            .filter((a) => a instanceof CSSTransition)
+            .map((a) => a.finished.catch(() => undefined)),
+        ),
+      );
       const results = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
         .analyze();
