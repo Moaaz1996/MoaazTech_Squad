@@ -6,9 +6,11 @@ import type { Locale } from '@/lib/i18n/config';
 import { decodeCursor, encodeCursor } from '@/lib/pagination';
 import type { Clock } from '@/lib/time/clock';
 import type { ModelGateway } from '@/modules/ai';
+import type { KnowledgeCard, KnowledgeQuestion } from '@/modules/kb';
 import type { TransferNoticeService } from '@/modules/privacy';
 
-import { MAX_AGENTS_WITHOUT_CONFIRMATION, route } from './routing';
+import type { LivePublisher } from './live';
+import { MAX_AGENTS_WITHOUT_CONFIRMATION, route, withoutMentionsText } from './routing';
 import * as repo from './repo';
 import { MAX_DOCUMENTS, MAX_MESSAGE_CHARS, THREAD_TITLE_MAX, type SendMessageInput } from './schemas';
 import { signConfirmToken, signRealtimeToken, verifyConfirmToken } from './tokens';
@@ -58,7 +60,21 @@ export interface Message {
   citations: Citation[];
   documentIds: string[];
   rating: 'good' | 'needs_correction' | null;
+  /** CR-009 (RULE-078, D-8): the knowledge card under an agent reply, up to 5 lines. */
+  knowledgeQuestions?: KnowledgeQuestion[];
+  /** CR-009: further questions of this reply waiting on the Suggestions tab. */
+  moreKnowledgeQuestions?: number;
   createdAt: string;
+}
+
+/** A finished turn's owner message and replies, for the knowledge check (CR-009, RULE-078). */
+export interface TurnForCheck {
+  threadId: string;
+  messageId: string;
+  channel: 'web' | 'telegram';
+  /** The owner's own words, without mentions (RULE-069: attachments are never part of it). */
+  text: string;
+  replies: { messageId: string; agentId: string }[];
 }
 
 export interface ChatTurn {
@@ -103,6 +119,10 @@ export interface ChatDeps {
   notify?: Notify;
   /** CR-009 (RULE-075): deletes the stored objects of chat attachments purged with their conversation. */
   deleteObjects?: (keys: string[]) => Promise<void>;
+  /** CR-009 (RULE-078): the knowledge cards of agent replies (kb module). */
+  knowledgeCards?: (accountId: string, messageIds: string[]) => Promise<Map<string, KnowledgeCard>>;
+  /** Live events (ADR-017): the card under a reply changed. */
+  live?: LivePublisher;
 }
 
 const iso = (d: Date | string | null): string | null => (d === null ? null : new Date(d).toISOString());
@@ -376,7 +396,10 @@ export class ChatService {
       limit: query.limit + 1,
     });
     const agents = await this.agentMap(accountId);
-    const items = rows.slice(0, query.limit).map((r) => this.messageToApi(r, agents, locale));
+    const items = await this.withCards(
+      accountId,
+      rows.slice(0, query.limit).map((r) => this.messageToApi(r, agents, locale)),
+    );
     const last = rows.length > query.limit ? rows[query.limit - 1] : undefined;
     return {
       items,
@@ -658,6 +681,42 @@ export class ChatService {
         { channel: 'telegram' },
       ),
     };
+  }
+
+  /** CR-009 (RULE-078): agent replies with questions carry their card (Message.knowledgeQuestions). */
+  private async withCards(accountId: string, messages: Message[]): Promise<Message[]> {
+    const ids = messages.filter((m) => m.authorType === 'agent').map((m) => m.id);
+    if (!this.deps.knowledgeCards || ids.length === 0) return messages;
+    const cards = await this.deps.knowledgeCards(accountId, ids);
+    return messages.map((m) => {
+      const card = cards.get(m.id);
+      return card ? { ...m, knowledgeQuestions: card.questions, moreKnowledgeQuestions: card.more } : m;
+    });
+  }
+
+  /**
+   * CR-009 (RULE-078): the owner message of a finished turn and its finished replies (one per agent, in order),
+   * for the knowledge check. Null when there is nothing to check.
+   */
+  async turnForCheck(accountId: string, turnId: string): Promise<TurnForCheck | null> {
+    const { db } = this.deps;
+    const turn = await repo.findTurn(db, accountId, turnId);
+    if (!turn?.owner_message_id) return null;
+    const owner = await repo.findMessage(db, accountId, turn.owner_message_id);
+    if (!owner || owner.author_type !== 'owner') return null;
+    const replies = await repo.checkableReplies(db, accountId, turn.id, turn.retry_message_id);
+    return {
+      threadId: turn.thread_id,
+      messageId: owner.id,
+      channel: owner.channel,
+      text: withoutMentionsText(owner.content),
+      replies: replies.map((r) => ({ messageId: r.id, agentId: r.agent_id })),
+    };
+  }
+
+  /** Tells an open conversation that the knowledge card under a reply appeared or changed (best effort). */
+  async publishKnowledge(threadId: string, messageId: string): Promise<void> {
+    await this.deps.live?.publish(threadId, 'message.knowledge', { messageId });
   }
 
   /** Agent replies of a finished turn whose owner message came from Telegram (to deliver them there). */

@@ -26,4 +26,9 @@ export interface TelegramTransport {
   answerCallback(callbackId: string, text?: string): Promise<void>;
   /** Removes the buttons of a message once its choice was made. Failures are ignored. */
   clearButtons(chatId: string, messageId: number): Promise<void>;
+  /**
+   * CR-009 (RULE-078): replaces the text and buttons of a message the bot sent (editMessageText); `buttons`
+   * empty removes them. Only the first 4,096-character part is kept.
+   */
+  edit(message: TelegramOutgoing & { messageId: number }): Promise<SendResult>;
 }

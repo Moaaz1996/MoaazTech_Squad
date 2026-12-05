@@ -2,7 +2,7 @@ import type { Db } from '@/lib/db/types';
 import { one } from '@/lib/db/types';
 
 export type Scope = 'shared' | 'agents';
-export type SourceType = 'manual' | 'daily_report' | 'upload' | 'correction';
+export type SourceType = 'manual' | 'daily_report' | 'upload' | 'correction' | 'chat';
 
 export interface KbRow {
   id: string;
@@ -328,7 +328,9 @@ export async function validAgentIds(db: Db, accountId: string, ids: string[]): P
 // --- Proposals ---------------------------------------------------------------------------------------------
 
 export type ProposalStatus = 'pending' | 'accepted' | 'rejected' | 'expired';
-export type ProposalOrigin = 'daily_report' | 'correction' | 'upload';
+export type ProposalOrigin = 'daily_report' | 'correction' | 'upload' | 'chat';
+/** CR-009 (RULE-078): the owner's answer to an in-chat knowledge question. */
+export type Choice = 'keep_old' | 'use_new' | 'keep_both';
 export type ProposalKind = 'kb_item' | 'instruction_change';
 export type Flag = 'none' | 'duplicate' | 'conflict';
 
@@ -348,6 +350,10 @@ export interface ProposalRow {
   source_ref: string | null;
   /** CR-009: the knowledge file the suggested section came from. */
   source_document_id: string | null;
+  /** CR-009 (RULE-078): the owner's message with the statement, and the agent reply that shows the question. */
+  source_message_id: string | null;
+  answer_message_id: string | null;
+  choice: Choice | null;
   valid_until: string | null;
   flag: Flag;
   related_kb_item_id: string | null;
@@ -360,7 +366,8 @@ export interface ProposalRow {
 }
 
 const PROPOSAL_COLUMNS = `id, account_id, kind, origin, daily_report_id, number, text, title, scope, agent_ids,
-  target_agent_id, source_thread_id, source_ref, source_document_id, to_char(valid_until, 'YYYY-MM-DD') as valid_until, flag,
+  target_agent_id, source_thread_id, source_ref, source_document_id, source_message_id, answer_message_id, choice,
+  to_char(valid_until, 'YYYY-MM-DD') as valid_until, flag,
   related_kb_item_id, status, expires_at, decided_at, decided_via, resulting_kb_item_id, created_at`;
 
 export interface InsertProposalArgs {
@@ -376,6 +383,9 @@ export interface InsertProposalArgs {
   sourceRef: string | null;
   /** CR-009: the knowledge file the section came from (it keeps the file's access, RULE-076). */
   sourceDocumentId?: string | null;
+  /** CR-009 (RULE-078): in-chat questions (origin `chat`). */
+  sourceMessageId?: string | null;
+  answerMessageId?: string | null;
   validUntil: string | null;
   flag: Flag;
   relatedKbItemId: string | null;
@@ -393,8 +403,9 @@ export async function insertProposal(db: Db, a: InsertProposalArgs): Promise<str
     await db.query<{ id: string }>(
       `insert into public.proposal (account_id, kind, origin, text, title, scope, agent_ids, target_agent_id,
          source_thread_id, source_ref, valid_until, flag, related_kb_item_id, created_at, expires_at,
-         daily_report_id, number, source_document_id)
-       values ($1, $2, $3, $4, $5, $6, $7::uuid[], $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) returning id`,
+         daily_report_id, number, source_document_id, source_message_id, answer_message_id)
+       values ($1, $2, $3, $4, $5, $6, $7::uuid[], $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+       returning id`,
       [
         a.accountId,
         a.kind,
@@ -414,6 +425,8 @@ export async function insertProposal(db: Db, a: InsertProposalArgs): Promise<str
         a.dailyReportId ?? null,
         a.number ?? null,
         a.sourceDocumentId ?? null,
+        a.sourceMessageId ?? null,
+        a.answerMessageId ?? null,
       ],
     ),
   ).id;
@@ -471,13 +484,15 @@ export async function decide(
     now: Date;
     /** Where the owner decided (RULE-025: the first decision wins on any channel). */
     via?: 'web' | 'telegram';
+    /** CR-009 (RULE-078): the answer to an in-chat question. */
+    choice?: Choice | null;
   },
 ): Promise<ProposalRow | undefined> {
   const [row] = await tx.query<ProposalRow>(
-    `update public.proposal set status = $3, decided_at = $4, decided_via = $5
+    `update public.proposal set status = $3, decided_at = $4, decided_via = $5, choice = $6
      where account_id = $1 and id = $2 and status = 'pending' and expires_at > $4
      returning ${PROPOSAL_COLUMNS}`,
-    [args.accountId, args.id, args.status, args.now, args.via ?? 'web'],
+    [args.accountId, args.id, args.status, args.now, args.via ?? 'web', args.choice ?? null],
   );
   return row;
 }
@@ -539,4 +554,73 @@ export async function reportProposals(db: Db, accountId: string, reportId: strin
      where account_id = $1 and daily_report_id = $2 order by number, created_at`,
     [accountId, reportId],
   );
+}
+
+// --- In-chat knowledge questions (CR-009, RULE-078) ------------------------------------------------------------
+
+/** A question line of a reply's card: the proposal and the text of the item it was compared with. */
+export interface QuestionRow extends ProposalRow {
+  existing_text: string | null;
+}
+
+/**
+ * The questions shown under these agent replies, in the order they were asked (oldest first). The text of the
+ * compared item is read even when it is in the Trash (Use new moved it there).
+ */
+export async function questionsFor(db: Db, accountId: string, messageIds: string[]): Promise<QuestionRow[]> {
+  if (messageIds.length === 0) return [];
+  return db.query<QuestionRow>(
+    `select p.id, p.account_id, p.kind, p.origin, p.daily_report_id, p.number, p.text, p.title, p.scope,
+            p.agent_ids, p.target_agent_id, p.source_thread_id, p.source_ref, p.source_document_id,
+            p.source_message_id, p.answer_message_id, p.choice, to_char(p.valid_until, 'YYYY-MM-DD') as valid_until,
+            p.flag, p.related_kb_item_id, p.status, p.expires_at, p.decided_at, p.decided_via,
+            p.resulting_kb_item_id, p.created_at, k.body as existing_text
+     from public.proposal p
+     left join public.kb_item k on k.id = p.related_kb_item_id and k.account_id = p.account_id
+     where p.account_id = $1 and p.origin = 'chat' and p.answer_message_id = any($2::uuid[])
+     order by p.created_at, p.id`,
+    [accountId, messageIds],
+  );
+}
+
+/**
+ * OQ-19 (CR-009): whether a text repeats an in-chat question still waiting for the owner (same text, or at least
+ * `minSimilarity` similar), so the daily report does not propose it again.
+ */
+export async function askedInChat(
+  db: Db,
+  accountId: string,
+  text: string,
+  minSimilarity: number,
+): Promise<boolean> {
+  const rows = await db.query<{ id: string }>(
+    `select p.id from public.proposal p
+     where p.account_id = $1 and p.origin = 'chat' and p.status = 'pending'
+       and (p.text = $2 or extensions.similarity(p.text, $2) >= $3)
+     limit 1`,
+    [accountId, text, minSimilarity],
+  );
+  return rows.length > 0;
+}
+
+/** Whether the owner's message was already checked (a repeated `kb.chat_check` run does nothing). */
+export async function messageChecked(db: Db, accountId: string, messageId: string): Promise<boolean> {
+  const rows = await db.query<{ id: string }>(
+    `select id from public.proposal where account_id = $1 and origin = 'chat' and source_message_id = $2 limit 1`,
+    [accountId, messageId],
+  );
+  return rows.length > 0;
+}
+
+/** Whether any live item exists that one of these agents may use (RULE-017): no item, nothing to check. */
+export async function anyItemFor(db: Db, accountId: string, agentIds: string[]): Promise<boolean> {
+  const rows = await db.query<{ id: string }>(
+    `select k.id from public.kb_item k
+     where k.account_id = $1 and k.trashed_at is null
+       and (k.scope = 'shared'
+            or exists (select 1 from public.kb_item_agent ka where ka.kb_item_id = k.id and ka.agent_id = any($2::uuid[])))
+     limit 1`,
+    [accountId, agentIds],
+  );
+  return rows.length > 0;
 }

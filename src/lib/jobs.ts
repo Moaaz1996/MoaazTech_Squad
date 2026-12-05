@@ -13,6 +13,7 @@ export const JOB_KINDS = [
   'document.replace',
   'document.copy_object',
   'kb.from_document',
+  'kb.chat_check',
   'maintenance.nightly',
   'maintenance.hourly',
   'reminder.fire',
@@ -24,6 +25,7 @@ export const JOB_KINDS = [
   'scheduled_task.run',
   'telegram.inbound',
   'telegram.reply',
+  'telegram.kb_question',
   'privacy.export',
   'privacy.delete_everything',
 ] as const;

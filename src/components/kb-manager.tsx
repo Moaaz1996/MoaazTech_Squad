@@ -67,6 +67,12 @@ type Pending =
  * taken from a knowledge file shows its file and follows the file's agents (RULE-076); other items keep their
  * own access, edited with the same picker (RULE-017).
  */
+const QUESTION_CHOICE_KEY = {
+  keep_old: 'keepOld',
+  use_new: 'useNew',
+  keep_both: 'questionKeepBoth',
+} as const;
+
 export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'items' | 'suggestions' }) {
   const t = useTranslations('kb');
   const locale = useLocale() as Locale;
@@ -153,6 +159,20 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
       return;
     }
     setMessage({ kind: 'error', text: problem.title });
+  }
+
+  /** CR-009 (API-112, RULE-078): an in-chat question answered on the Suggestions tab. */
+  async function answer(id: string, choice: 'keep_old' | 'use_new' | 'keep_both') {
+    const res = await api<ProposalView>(locale, `/kb/proposals/${id}/answer`, {
+      method: 'POST',
+      body: { choice },
+    });
+    setMessage(
+      res.ok
+        ? { kind: 'success', text: choice === 'keep_old' ? t('proposalRejected') : t('proposalAccepted') }
+        : { kind: 'error', text: res.problem.title },
+    );
+    await load();
   }
 
   function resolve(action: 'keep_both' | 'replace' | 'discard') {
@@ -323,22 +343,41 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
                 <p className="mt-1 whitespace-pre-wrap break-words" dir="auto">
                   {p.text}
                 </p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void decide(p.id, { decision: 'accept' })}
-                    className="rounded-md bg-brand-700 px-3 py-1 font-semibold text-white"
-                  >
-                    {t('accept')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void decide(p.id, { decision: 'reject' })}
-                    className="rounded-md border border-slate-300 px-3 py-1"
-                  >
-                    {t('reject')}
-                  </button>
-                </div>
+                {p.origin === 'chat' && p.flag !== 'none' ? (
+                  <div className="mt-2 flex flex-wrap gap-2" data-testid="question-choices">
+                    {(['keep_old', 'use_new', 'keep_both'] as const).map((choice) => (
+                      <button
+                        key={choice}
+                        type="button"
+                        onClick={() => void answer(p.id, choice)}
+                        className={
+                          choice === 'use_new'
+                            ? 'rounded-md bg-brand-700 px-3 py-1 font-semibold text-white'
+                            : 'rounded-md border border-slate-300 px-3 py-1'
+                        }
+                      >
+                        {t(QUESTION_CHOICE_KEY[choice])}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void decide(p.id, { decision: 'accept' })}
+                      className="rounded-md bg-brand-700 px-3 py-1 font-semibold text-white"
+                    >
+                      {t('accept')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void decide(p.id, { decision: 'reject' })}
+                      className="rounded-md border border-slate-300 px-3 py-1"
+                    >
+                      {t('reject')}
+                    </button>
+                  </div>
+                )}
               </li>
             ))}
           </ul>

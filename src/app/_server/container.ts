@@ -334,8 +334,12 @@ export function buildContainer(parts: ContainerParts): Container {
     live,
     augmenter: retrieval,
     options: parts.engineOptions,
-    // US-043: replies to a Telegram message go back to Telegram.
-    onTurnFinished: async ({ accountId, turnId }) => channelsRef.current?.afterTurn(accountId, turnId),
+    // US-043: replies to a Telegram message go back to Telegram. CR-009 (RULE-078): then the owner's statements
+    // are checked in the background (`kb.chat_check`), so the answer is never held up.
+    onTurnFinished: async ({ accountId, turnId }) => {
+      await channelsRef.current?.afterTurn(accountId, turnId);
+      await kb.afterTurn(accountId, turnId);
+    },
   });
   const store =
     parts.objectStore === undefined
@@ -374,6 +378,12 @@ export function buildContainer(parts: ContainerParts): Container {
         tx,
       );
     },
+    // CR-009 (RULE-078): a decided question updates the card under its reply and its Telegram message.
+    onChatDecision: async (accountId, { answerMessageId, threadId }) => {
+      if (!answerMessageId) return;
+      if (threadId) await chat.publishKnowledge(threadId, answerMessageId);
+      await channelsRef.current?.refreshKnowledgeCard(accountId, answerMessageId);
+    },
   });
   const chat = new ChatService({
     db,
@@ -387,6 +397,8 @@ export function buildContainer(parts: ContainerParts): Container {
     deleteObjects: async (keys) => {
       for (const key of keys) await store?.delete(key).catch(() => undefined);
     },
+    knowledgeCards: (accountId, messageIds) => kb.cards(accountId, messageIds),
+    live,
   });
   const connectionProblem = gatewayAlert(notifications, clock);
   const speechGateway = new SpeechGateway({
@@ -534,6 +546,7 @@ export function buildContainer(parts: ContainerParts): Container {
       });
     },
     proposals: (accountId, reportId) => kb.reportProposals(accountId, reportId),
+    askedInChat: (accountId, texts) => kb.askedInChat(accountId, texts),
     hardStopActive: (accountId) => usage.hardStopActive(accountId),
   });
   // Slice 8: Telegram (US-041, US-043, US-045; ADR-012, ADR-015).
@@ -566,6 +579,7 @@ export function buildContainer(parts: ContainerParts): Container {
     createJobHandlers({
       notifications,
       engine,
+      chat,
       documents,
       kb,
       retention,

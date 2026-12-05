@@ -431,7 +431,20 @@
     "scopeShared": "كل الوكلاء",
     "correctionSubmit": "إرسال",
     "correctionSaved": "حُفظ كمقترح. لن يُطبَّق إلا بعد أن تقبله.",
-    "openProposals": "فتح المقترحات"
+    "openProposals": "فتح المقترحات",
+    "knowledgeTitle": "أسئلة عن المعرفة",
+    "knowledgeConflict": "هذا يتعارض مع ما أعرفه: {existing}. أيّهما الصحيح؟",
+    "knowledgeDuplicate": "أعرف هذا مسبقًا: {existing}.",
+    "knowledgeYouSaid": "قلتَ: {new}",
+    "keepOld": "أبقِ القديم",
+    "useNew": "استخدم الجديد",
+    "keepBoth": "احتفظ بالاثنين",
+    "knowledgeChoice": "اخترت: {choice}",
+    "knowledgeExpired": "انتهت مدته: لم يُحفظ شيء.",
+    "knowledgeWaits": "ينتظر اختيارك حتى <bdi>{date}</bdi>",
+    "knowledgeMore": "{count, plural, one {سؤال آخر ينتظر} two {سؤالان آخران ينتظران} few {# أسئلة أخرى تنتظر} many {# سؤالًا آخر ينتظر} other {# سؤال آخر ينتظر}} في تبويب المقترحات.",
+    "knowledgeMoreLink": "افتح المقترحات",
+    "knowledgeSaved": "تم الحفظ: {choice}."
   },
   "files": {
     "attach": "إرفاق ملفات",
@@ -517,7 +530,11 @@
     "purgeOn": "يُحذف نهائيًا في <bdi>{date}</bdi>",
     "proposalsIntro": "معرفة تنتظر قرارك: لا يُحفظ شيء حتى توافق عليه.",
     "accessFollowsFile": "هذه المعلومة مأخوذة من ملف معرفة. لتغيير الوكلاء الذين يستخدمونها، غيّر وكلاء الملف في تبويب الملفات.",
-    "fromFile": "من الملف <bdi>{name}</bdi>"
+    "fromFile": "من الملف <bdi>{name}</bdi>",
+    "origin_chat": "من سؤال في محادثة",
+    "keepOld": "أبقِ القديم",
+    "useNew": "استخدم الجديد",
+    "questionKeepBoth": "احتفظ بالاثنين"
   },
   "nameConflict": {
     "title": "اسم الملف مستخدم بالفعل",
@@ -1122,7 +1139,19 @@
     "reminderNotOpen": "هذا التذكير منجز أو ملغى بالفعل.",
     "open": "افتح في التطبيق: {link}",
     "failed": "حدث خطأ. حاول مرة أخرى بعد قليل.",
-    "listJoin": "، "
+    "listJoin": "، ",
+    "kqTitle": "أسئلة عن المعرفة",
+    "kqConflict": "هذا يتعارض مع ما أعرفه: {existing}. أيّهما الصحيح؟",
+    "kqDuplicate": "أعرف هذا مسبقًا: {existing}.",
+    "kqYouSaid": "قلتَ: {new}",
+    "kqKeepOld": "أبقِ القديم",
+    "kqUseNew": "استخدم الجديد",
+    "kqKeepBoth": "احتفظ بالاثنين",
+    "kqDecided": "اخترت: {choice}",
+    "kqExpired": "انتهت مدته: لم يُحفظ شيء.",
+    "kqMore": "{count} أخرى تنتظر في تبويب المقترحات: {link}",
+    "kqSaved": "تم: {choice}.",
+    "kqAlreadyDecided": "تم اتخاذ القرار في هذا السؤال مسبقًا."
   },
   "telegram": {
     "title": "تيليجرام",

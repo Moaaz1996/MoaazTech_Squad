@@ -114,13 +114,14 @@ export function list(lang: Lang, items: (string | number)[]): string {
   return items.map(String).join(text(lang, 'listJoin'));
 }
 
-const CALLBACK = /^(rm|pp|pr|ca):([0-9a-f-]{36}):([a-z0-9]{1,4})$/u;
+const CALLBACK = /^(rm|pp|pr|ca|kq):([0-9a-f-]{36}):([a-z0-9]{1,4})$/u;
 
 export type Callback =
   | { kind: 'rm'; id: string; choice: string }
   | { kind: 'pp'; id: string; choice: string }
   | { kind: 'pr'; id: string; choice: string }
-  | { kind: 'ca'; id: string; choice: string };
+  | { kind: 'ca'; id: string; choice: string }
+  | { kind: 'kq'; id: string; choice: string };
 
 /** Button data: "<kind>:<uuid>:<choice>" (≤ 64 bytes, Telegram's limit). */
 export function callbackData(kind: Callback['kind'], id: string, choice: string): string {
@@ -131,4 +132,82 @@ export function parseCallback(data: string | null): Callback | null {
   const m = CALLBACK.exec(data ?? '');
   if (!m) return null;
   return { kind: m[1] as Callback['kind'], id: m[2] as string, choice: m[3] as string };
+}
+
+// --- Knowledge questions (CR-009, RULE-078, D-8) ----------------------------------------------------------------
+
+export type KnowledgeChoice = 'keep_old' | 'use_new' | 'keep_both';
+
+/** Button choice letters (callback data `kq:<card id>:<line><o|n|b>`, ≤ 42 bytes). */
+const CHOICE_LETTER: Record<KnowledgeChoice, string> = { keep_old: 'o', use_new: 'n', keep_both: 'b' };
+const CHOICE_KEY: Record<KnowledgeChoice, BotKey> = {
+  keep_old: 'kqKeepOld',
+  use_new: 'kqUseNew',
+  keep_both: 'kqKeepBoth',
+};
+/** Quoted texts in a card line are shortened so a card of 5 lines stays one Telegram message. */
+const QUOTE_CHARS = 300;
+
+export interface CardLine {
+  flag: 'duplicate' | 'conflict';
+  existingText: string;
+  newText: string;
+  status: 'pending' | 'accepted' | 'rejected' | 'expired';
+  choice: KnowledgeChoice | null;
+}
+
+/** "1o" → line 0, keep_old; null for anything else. */
+export function parseLineChoice(value: string): { line: number; choice: KnowledgeChoice } | null {
+  const m = /^([0-4])([onb])$/u.exec(value);
+  if (!m) return null;
+  const choice = (Object.keys(CHOICE_LETTER) as KnowledgeChoice[]).find((c) => CHOICE_LETTER[c] === m[2]);
+  return choice ? { line: Number(m[1]), choice } : null;
+}
+
+export function choiceLabel(lang: Lang, choice: KnowledgeChoice): string {
+  return text(lang, CHOICE_KEY[choice]);
+}
+
+/**
+ * RULE-078 (D-8) on Telegram: one message with every line of a reply's card; one row of three buttons per open
+ * line; a decided line shows the choice, an expired one says so; more than 5 → how many wait on Suggestions.
+ */
+export function knowledgeCard(args: {
+  lang: Lang;
+  cardId: string;
+  lines: CardLine[];
+  more: number;
+  link: string;
+}): { text: string; buttons: { text: string; data: string }[][] } {
+  const { lang, cardId, lines, more, link } = args;
+  const quote = (value: string) => clipText(value.replace(/\s+/gu, ' '), QUOTE_CHARS);
+  const body = lines.map((l, i) => {
+    const ask = text(lang, l.flag === 'conflict' ? 'kqConflict' : 'kqDuplicate', {
+      existing: quote(l.existingText),
+    });
+    const state =
+      l.status === 'expired'
+        ? text(lang, 'kqExpired')
+        : l.choice && l.status !== 'pending'
+          ? text(lang, 'kqDecided', { choice: choiceLabel(lang, l.choice) })
+          : null;
+    return [`${i + 1}. ${ask}`, text(lang, 'kqYouSaid', { new: quote(l.newText) }), state]
+      .filter(Boolean)
+      .join('\n');
+  });
+  const tail = more > 0 ? text(lang, 'kqMore', { count: more, link }) : '';
+  const buttons = lines.flatMap((l, i) =>
+    l.status === 'pending'
+      ? [
+          (Object.keys(CHOICE_LETTER) as KnowledgeChoice[]).map((c) => ({
+            text: `${i + 1} · ${choiceLabel(lang, c)}`,
+            data: callbackData('kq', cardId, `${i}${CHOICE_LETTER[c]}`),
+          })),
+        ]
+      : [],
+  );
+  return {
+    text: [`**${text(lang, 'kqTitle')}**`, ...body, tail].filter(Boolean).join('\n\n'),
+    buttons,
+  };
 }

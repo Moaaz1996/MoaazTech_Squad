@@ -101,6 +101,8 @@ export class FakeTelegramTransport implements TelegramTransport {
   readonly sent: SentTelegram[] = [];
   readonly answered: { id: string; text?: string }[] = [];
   readonly cleared: { chatId: string; messageId: number }[] = [];
+  /** Messages edited (CR-009 knowledge card), in order. */
+  readonly edited: (SentTelegram & { messageId: number })[] = [];
   private script: SendResult[] = [];
 
   fail(times: number, result: SendResult = { status: 'retryable', code: 'DELIVERY_FAILED' }): void {
@@ -111,6 +113,7 @@ export class FakeTelegramTransport implements TelegramTransport {
     this.sent.length = 0;
     this.answered.length = 0;
     this.cleared.length = 0;
+    this.edited.length = 0;
     this.script = [];
   }
 
@@ -136,5 +139,16 @@ export class FakeTelegramTransport implements TelegramTransport {
 
   async clearButtons(chatId: string, messageId: number): Promise<void> {
     this.cleared.push({ chatId, messageId });
+  }
+
+  async edit(message: TelegramOutgoing & { messageId: number }): Promise<SendResult> {
+    this.edited.push({
+      chatId: message.chatId,
+      text: message.text,
+      language: message.language,
+      buttons: message.buttons ?? [],
+      messageId: message.messageId,
+    });
+    return { status: 'ok' };
   }
 }

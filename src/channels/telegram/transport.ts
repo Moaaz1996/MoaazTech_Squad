@@ -111,6 +111,46 @@ export class TelegramBotTransport implements TelegramTransport {
     return { status: 'ok', providerMessageId: lastId === null ? undefined : `tg_${lastId}` };
   }
 
+  async edit(message: TelegramOutgoing & { messageId: number }): Promise<SendResult> {
+    const [part = ''] = renderParts(message.text, message.language);
+    const markup = {
+      inline_keyboard: (message.buttons ?? []).map((row) =>
+        row.map((b) => ({ text: b.text, callback_data: b.data })),
+      ),
+    };
+    const budget = { waited: 0 };
+    let plain = false;
+    for (;;) {
+      const pending = await this.slot(message.chatId, budget);
+      if (pending !== null) return { status: 'retryable', code: 'RATE_LIMITED', retryAfterMs: pending };
+      const result = await this.deps.api.call<unknown>('editMessageText', {
+        chat_id: message.chatId,
+        message_id: message.messageId,
+        text: plain ? htmlToPlain(part) : part,
+        ...(plain ? {} : { parse_mode: 'HTML' }),
+        link_preview_options: { is_disabled: true },
+        reply_markup: markup,
+      });
+      if (result.ok) return { status: 'ok' };
+      if (result.kind === 'rate_limited') {
+        if (budget.waited + result.retryAfterMs > this.maxWaitMs) {
+          return { status: 'retryable', code: 'RATE_LIMITED', retryAfterMs: result.retryAfterMs };
+        }
+        budget.waited += result.retryAfterMs;
+        await this.deps.sleep(result.retryAfterMs);
+        continue;
+      }
+      if (result.kind === 'retryable') return { status: 'retryable', code: result.code };
+      // The same text and buttons again: nothing to change.
+      if (/not modified/i.test(result.description)) return { status: 'ok' };
+      if (!plain && /parse entities|can't find end/i.test(result.description)) {
+        plain = true;
+        continue;
+      }
+      return { status: 'permanent', code: result.code };
+    }
+  }
+
   async answerCallback(callbackId: string, text?: string): Promise<void> {
     await this.deps.api.call('answerCallbackQuery', {
       callback_query_id: callbackId,

@@ -675,6 +675,28 @@ export async function deleteCitations(db: Db, accountId: string, messageId: stri
  * Agent replies a turn already has (TD-016: a continuation skips them). Replies left `streaming` by an
  * invocation that ended are kept as incomplete first (EC-017), so they are never asked twice.
  */
+/**
+ * CR-009 (RULE-078): finished replies of a turn (complete or incomplete, with text) in the order they were
+ * written, the first of each agent; for a retry, the retried reply.
+ */
+export async function checkableReplies(
+  db: Db,
+  accountId: string,
+  turnId: string,
+  retryMessageId: string | null,
+): Promise<{ id: string; agent_id: string }[]> {
+  return db.query<{ id: string; agent_id: string }>(
+    `select id, agent_id from (
+       select distinct on (m.agent_id) m.id, m.agent_id, m.created_at from public.message m
+       where m.account_id = $1 and (m.turn_id = $2 or m.id = $3) and m.author_type = 'agent'
+         and m.agent_id is not null and m.status in ('complete', 'incomplete') and m.content <> ''
+       order by m.agent_id, m.created_at, m.id
+     ) r
+     order by created_at, id`,
+    [accountId, turnId, retryMessageId],
+  );
+}
+
 export async function turnReplies(
   db: Db,
   accountId: string,

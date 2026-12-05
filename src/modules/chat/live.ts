@@ -2,10 +2,11 @@ import { logger } from '@/lib/logger';
 
 /**
  * Live reply events (ADR-017): `thread:{threadId}` topic, events `message.delta` {messageId, agentId, text},
- * `message.completed` {messageId, status} and `turn.status` {turnId, status}. Publishing is best effort: a
+ * `message.completed` {messageId, status}, `turn.status` {turnId, status} and `message.knowledge` {messageId}
+ * (CR-009: the knowledge card under a reply appeared or changed, RULE-078). Publishing is best effort: a
  * failed publish never fails a reply; the browser also reloads messages from API-040.
  */
-export type LiveEvent = 'message.delta' | 'message.completed' | 'turn.status';
+export type LiveEvent = 'message.delta' | 'message.completed' | 'turn.status' | 'message.knowledge';
 
 export interface LivePublisher {
   publish(threadId: string, event: LiveEvent, payload: Record<string, unknown>): Promise<void>;

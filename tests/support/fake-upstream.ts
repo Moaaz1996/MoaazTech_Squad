@@ -119,8 +119,22 @@ export const FAKE_REPORT_JSON = JSON.stringify({
 /** Search plan of a tracking run (slice 7). */
 export const FAKE_PLAN_JSON = JSON.stringify({ queries: ['SAMA outsourcing circular'] });
 
-/** Marker for prompts that need a fixed JSON answer (MoM, daily report, tracking plan). */
+/**
+ * CR-009 statements of an owner message (RULE-078): every sentence that is not a question, without @mentions,
+ * as the light model would list them.
+ */
+export function fakeStatementsJson(message: string): string {
+  const statements = message
+    .replace(/@\S+/gu, '')
+    .split(/(?<=[.!?؟])\s+|\n+/u)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0 && !/[?؟]$/u.test(s));
+  return JSON.stringify({ statements });
+}
+
+/** Marker for prompts that need a fixed JSON answer (MoM, daily report, tracking plan, CR-009 statements). */
 function jsonMarker(body: string | null): string | null {
+  if (body?.includes('You read one message the owner wrote')) return `[[statements]]${lastUserText(body)}`;
   if (body?.includes('Minutes of Meeting')) return '[[mom]]';
   if (body?.includes("owner's daily report")) return '[[report]]';
   if (body?.includes('You plan web searches')) return '[[plan]]';
@@ -141,6 +155,9 @@ export function fakeReply(
     .replace(/\[\[\w+\]\]/gu, '')
     .trim()
     .slice(0, 60);
+  if (question.startsWith('[[statements]]')) {
+    return { pieces: [fakeStatementsJson(question.slice('[[statements]]'.length))], delayMs: 10, cut: false };
+  }
   if (question.includes('[[mom]]')) return { pieces: [FAKE_MOM_JSON], delayMs: 10, cut: false };
   if (question.includes('[[report]]')) return { pieces: [FAKE_REPORT_JSON], delayMs: 10, cut: false };
   if (question.includes('[[plan]]')) return { pieces: [FAKE_PLAN_JSON], delayMs: 10, cut: false };

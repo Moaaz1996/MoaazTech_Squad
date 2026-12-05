@@ -90,6 +90,11 @@ export const proposalDecisionSchema = z
   })
   .refine((v) => v.scope !== 'agents' || v.agentIds === undefined || v.agentIds.length > 0, scopeMessage);
 
+/** API-112 (CR-009, RULE-078): the answer to an in-chat knowledge question. */
+export const knowledgeAnswerSchema = z.strictObject({
+  choice: z.enum(['keep_old', 'use_new', 'keep_both']),
+});
+
 export const bulkDecisionSchema = z.strictObject({
   decision: z.enum(['accept_all', 'reject_all']),
   dailyReportId: z.uuid().optional(),
@@ -104,3 +109,4 @@ export type KbFromDocumentInput = z.infer<typeof kbFromDocumentSchema>;
 export type ListProposalsQuery = z.infer<typeof listProposalsQuerySchema>;
 export type ProposalDecisionInput = z.infer<typeof proposalDecisionSchema>;
 export type BulkDecisionInput = z.infer<typeof bulkDecisionSchema>;
+export type KnowledgeAnswerInput = z.infer<typeof knowledgeAnswerSchema>;

@@ -1114,6 +1114,68 @@ with each attachment. Arabic and English strings; dates in `<bdi>` without `dir=
 - E2E: `09-knowledge.spec.ts` (TC-213, TC-215, TC-220, TC-221, TC-232, the Arabic tabs), `18-document-names.spec.ts`
   (Knowledge page; TC-216), `13`, `14`, `16` (new paths).
 
+## 3t. CR-009 part 2: the in-chat knowledge question (`feat/knowledge-chat-question`, 2026-12-05)
+
+**Scope.** CR-009 item 7 (owner decision D-8, ENH-007): RULE-078, FR-099, US-062, API-112, TC-233..TC-239 and TC-242.
+After an agent reply is stored (the reply is never delayed or changed), the owner's own statements in their message are
+checked with the RULE-020 check against the items the replying agent may use (RULE-017). Repeats and contradictions of
+one reply are asked in **one card** under the reply, one line each, up to 5, each with Keep old / Use new / Keep both
+(«أبقِ القديم · استخدم الجديد · احتفظ بالاثنين»); no "apply to all".
+
+**Migration `20261205000000_knowledge_chat_question.sql` (data-model.md §2.6).** Additive only, no existing row changes:
+`proposal.origin` and `kb_item.source_type` accept `chat`; `proposal.source_message_id` (the owner's message) and
+`proposal.answer_message_id` (the reply that shows the question), composite FKs to `message (id, account_id)` with
+`on delete set null` on that column only; `proposal.choice` (`keep_old`, `use_new`, `keep_both`; only on a decided chat
+proposal, `proposal_choice_check`); two partial indexes; `ops.channel_action.kind` accepts `kb_question`.
+**Not applied to staging**: it waits for the owner's approval after the merge (D-10).
+
+**Server.**
+- Job `kb.chat_check` (after every finished turn, dedupe per turn, 2 attempts): reads the owner's message without its
+  @mentions and the replies of the turn (one per agent); skips when nothing could be repeated (no item for these agents)
+  or the message holds only questions. The light model (RULE-053, job kind `kb_chat_statements`) lists the stated facts as
+  JSON; a statement is kept only if most of its words are the owner's own words in that message (RULE-069: file and web
+  text never count). Each statement runs the RULE-020 check against each replying agent's items (shared + its own; at
+  most 5 candidates and 3 model calls). Every repeat or contradiction becomes a pending proposal `origin = chat`, linked
+  to the owner's message and to the first reply whose agent may use the item, with the access of the compared item
+  (copied: an item from a knowledge file gives the file's current access; the new item is not linked to the file),
+  contradictions first. New information that repeats nothing is left for the daily report (D-6); nothing is stored
+  (RULE-016). The reply gets a `message.knowledge` live event, so the open chat shows the card.
+- **EC-079.** If the light model cannot answer, the job tries once more after 30 s; on the last attempt each
+  non-question sentence that has candidates becomes a pending suggestion with flag `none` and no card; it is checked
+  when the owner decides it (API-058 runs RULE-020 then).
+- API-041: `Message.knowledgeQuestions` (first 5 lines, in order) and `moreKnowledgeQuestions` (pending lines beyond 5).
+  A line past its 7 days shows `expired` at once.
+- API-112 `POST /kb/proposals/{id}/answer` (`KbService.answer`, also used by Telegram): `keep_old` rejects and stores
+  nothing; `use_new` stores the statement (`source_type = chat`, the conversation as source) and moves the compared item
+  to the Trash; `keep_both` stores it beside the old one. Conditional update `where status = 'pending'` (RULE-025,
+  first decision wins on any channel): `409 PROPOSAL_ALREADY_DECIDED`; after 7 days `410 PROPOSAL_EXPIRED`; a proposal that
+  is not a chat question `409 CONFLICT`. API-058 on a chat question maps to the same choices.
+- **Telegram.** Job `telegram.kb_question` sends one message right after the reply was delivered (retried while the
+  reply job is still waiting), one row of 3 inline buttons per pending line (`kq:<card id>:<line><o|n|b>`, 42 bytes),
+  stored as one `channel_action` of kind `kb_question` valid as long as its questions. A press decides that line; the
+  message is edited (`editMessageText`) to show the choice and drop that line's buttons; a second press answers
+  "already decided", an expired line "expired". A decision on the web edits the Telegram message too. With expert access
+  off only the Coordinator answers on Telegram, so only it asks (RULE-043). Pending chat questions are not repeated in the
+  daily report (OQ-19).
+
+**Web.** `KnowledgeQuestions` card under agent replies (`components/message-extras.tsx`): each line quotes the item and
+the owner's statement, its three buttons, and "Waiting for your choice until <date>" (`<bdi>`); a decided line shows the
+choice, an expired line "Expired: nothing was stored"; "N more questions wait on the Suggestions tab" with a link. The
+Suggestions tab shows the three choices for chat questions. Arabic and English strings.
+
+**Tests.**
+- `tests/integration/knowledge-chat-question.test.ts` (16): TC-233 (Keep old, Use new with the Trash, Keep both with
+  the access copy), TC-234, D-6, TC-235 (web and Telegram), TC-236, TC-237 (web twice at once; web then Telegram),
+  TC-238 (web and Telegram), TC-239, TC-242 (two lines decided one by one; 7 clashes = 5 lines + 2 more; text not from
+  the owner), API-112 errors and API-058 on a chat question. Contract checks for Message, KnowledgeQuestion, Proposal.
+- Unit: `src/modules/kb/chat-statements.test.ts` (statement parsing, RULE-069 guard), `src/modules/channels/compose.test.ts`
+  (the Telegram card and its button data).
+- `tests/supabase/knowledge-chat-question.test.ts` (4, real Postgres): the migration's constraints and FKs.
+- E2E: `09-knowledge.spec.ts` "US-062 TC-233 …" (card under the reply, Keep old, nothing stored); the fake provider
+  lists the statements of a message (`tests/support/fake-upstream.ts`).
+
+**Deviations.** DEV-111..DEV-116 (§4). **Tech debt.** TD-067, TD-068 (§5).
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |
@@ -1222,12 +1284,18 @@ with each attachment. Arabic and English strings; dates in `<bdi>` without `dir=
 | DEV-102 Supabase Storage as an alternative to R2 (phase 08, owner decision 2026-12-03) | ADR-006: Cloudflare R2 (EU jurisdiction) for documents, meeting audio and exports | `STORAGE_PROVIDER` = `r2` (default) or `supabase`: Supabase Storage through its S3 protocol on the same port, presigned PUT/GET with the same guarantees and expiries; CSP origin `https://<ref>.storage.supabase.co`; new env names (§3p). Free plan: 1 GB, 50 MB per file (TD-064) | R2 needs a payment card; the owner wants free tiers without a card | **CR-008**: ADR-006 alternative, project-structure.md §7 env names, architecture.md storage and CSP, NFR-007 processor list, NFR-013 / RULE-071 / export cap on the Free plan |
 | DEV-103 Re-adding a file as knowledge (phase 08, DEF-029, owner decision 2026-12-04) | RULE-020 / US-046 (TC-148): every document section with a duplicate or conflict becomes a flagged proposal | A section whose exact content (content hash) is already a live KB item stored from the **same uploaded file** (`source_type = 'upload'`, same `source_ref` file name) in the same scope, and for scope `agents` for the same agents, is skipped silently (no item, no proposal). Near-duplicates, duplicates from other sources or files, other scopes and conflicts still become proposals | Re-uploading or re-adding a file must not fill the inbox with proposals for parts that are already stored (81 on staging) | **Next CR**: RULE-020 and US-046 wording (re-added files), TC-148 note |
 | DEV-104 One knowledge file per file name, Replace or Cancel (phase 08, ENH-005, owner decisions 2026-12-04) | FR-014 / US-019 (API-046): any file may be uploaded; only an identical file (EC-023) is reused. US-012 / US-022 (API-107): a document is restored as it was | A file name is unique per account among live knowledge files (`purpose = 'knowledge'`; NFC, trimmed, case-insensitive); chat attachments are exempt. API-046 answers 409 `DOCUMENT_NAME_EXISTS` (`existingDocument: { id, filename }`) and takes an optional `replaceDocumentId`; the replaced file (only the file, its Knowledge Base items stay) goes to the Trash when the new one is ready or has no text. API-107 answers the same 409 for a knowledge file and takes `?replace=true`. New job kind `document.replace` (§3r) | Owner request: no duplicate knowledge file names; knowledge only grows | **Next CR**: openapi.yaml / api-documentation.md API-046 (409 problem, `replaceDocumentId`) and API-107 (409 problem, `replace` query flag), error code list; a new business rule for unique knowledge file names (Trash does not hold a name; attachments exempt; Replace moves only the file); US-019 / US-012 / US-022 and US-046 wording; new TCs for the 409, Replace, Cancel and restore cases; data-model.md job kinds |
-| DEV-105 Restore with Replace relinks into the restored file (CR-009 part 1) | RULE-077: "Replace moves the live file (file only) to the Trash and links its items to the restored file"; the access of the restored file is not stated | The restored file takes the live file's access (as a replacement keeps the old access, D-4) and the live file's items and pending suggestions are linked to it | One access per name, so the relinked items keep the agents they had | **Owner to confirm** (§5a OQ-22); BRD RULE-077 wording in the next CR |
+| DEV-105 Restore with Replace relinks into the restored file (CR-009 part 1) | RULE-077: "Replace moves the live file (file only) to the Trash and links its items to the restored file"; the access of the restored file is not stated | The restored file takes the live file's access (as a replacement keeps the old access, D-4) and the live file's items and pending suggestions are linked to it | One access per name, so the relinked items keep the agents they had | ✅ Owner (2026-12-04, OQ-22): **keep as built**; BRD RULE-077 wording in the next CR |
 | DEV-106 "Not added to knowledge yet" (CR-009 part 1) | D-1 and US-058 name the state; data-model §2.6 has no column for it | Derived: a ready knowledge file with no live knowledge item shows "Not added to knowledge yet" and the "Add to knowledge" button (API-056) | No schema change; also covers a file whose automatic add failed or whose items were all deleted | — |
 | DEV-107 A file whose only agent was deleted (D-9, EC-075) | RULE-076: a knowledge file is for all agents or ≥ 1 chosen agent | `access_scope = 'agents'` with no `document_agent` row is allowed only after the last agent was deleted (the deferred check skips a removed row whose agent no longer exists). The file shows "Choose agents"; API-056, the add job, accepting its suggestions and restoring its items answer `409 CONFLICT` until the owner chooses | D-9 (a): the file never becomes shared by itself | — |
 | DEV-108 Backfill details (CR-009 part 1) | data-model §2.6 backfill steps | Also: an attachment trashed alone while its conversation is live comes back with the conversation (RULE-075); the migration stops with `CR009_BUSINESS_ANALYST_MISSING` if an account with knowledge files has no built-in Business Analyst; the backfill function is dropped after use | Attachments follow their conversation; D-2 needs the Business Analyst | — |
 | DEV-109 Old `kb.from_document` jobs and requests (CR-009 part 1) | API-056 `scope` optional and ignored | Queued jobs created before the migration (with `scope`/`agentIds` in the payload) run with the file's access; the payload is now `{ documentId, validUntil?, fromSection? }` | The file decides (RULE-076) | — |
 | DEV-110 Knowledge page routes (CR-009 part 1) | FR-095 names the tabs, not the addresses | `/knowledge` (Files), `/knowledge/items`, `/knowledge/suggestions`; `/documents` and `/kb` redirect; links to "/kb#proposals" go to `/knowledge/suggestions` | Each tab has its own address (back button, links from reports and messages) | — |
+| DEV-111 Statements found after the turn (CR-009 part 2) | CR-009 §3.6.1: the replying agent recognises the owner's statement while answering | The light model lists the statements in job `kb.chat_check` after the turn (RULE-053); a statement counts only if most of its words are the owner's own words in that message (RULE-069) | Never delays or changes the reply (D-8); works the same for every agent and provider | — |
+| DEV-112 One check per turn (CR-009 part 2) | D-8: one card per reply | A turn with several replying agents is checked once; each line goes to the first reply whose agent may use the item, so the same question is never asked twice | No duplicate proposals for one statement and item | — |
+| DEV-113 Telegram card job (CR-009 part 2) | ADR-012 amendment: one message right after the reply | New job kind `telegram.kb_question` (dedupe per reply, retried while the reply is still being delivered); button data `kq:<card id>:<line><o\|n\|b>` on one `channel_action` per card | The card must follow the reply and fit Telegram's 64-byte limit | data-model.md job kinds (next CR) |
+| DEV-114 EC-079 retry (CR-009 part 2) | EC-079: the statement becomes a pending suggestion | One retry after 30 s first; then each non-question sentence that has candidates becomes a pending suggestion with flag `none` (no card) | A short rate limit should not lose the question | — |
+| DEV-115 API-041 description says "at most 1" (CR-009 part 2) | openapi API-041 text: "knowledgeQuestions, at most 1"; `Message.knowledgeQuestions` `maxItems: 5`; D-8: up to 5 | Built as D-8 and the schema: up to 5 | Documents disagree; the owner decision wins | **Next CR**: API-041 description |
+| DEV-116 Suggestions tab for chat questions (CR-009 part 2) | US-062: the question waits on the Suggestions tab | The tab shows the owner's statement, the flag and the three choices; the existing item's text is shown on the chat card, not on the tab | Smallest change to the existing list | — |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
@@ -1309,6 +1377,8 @@ with each attachment. Arabic and English strings; dates in `<bdi>` without `dir=
 | TD-064 | CR-008: Supabase Free plan limits: 1 GB in all (NFR-013 says 5 GB) and at most 50 MB per file. Documents (25 MB) and recorder chunks (5 MB) fit; uploaded meeting files (RULE-071 up to 300 MB) and exports (cap 512 MB, TD-046) above 50 MB cannot be stored | Medium | **Per-file part handled (2026-12-04):** `STORAGE_MAX_FILE_MB` (default 50 with Supabase) refuses oversize meeting uploads before any upload URL, with an Arabic/English message naming the limit, and fails oversize exports at once with `EXPORT_TOO_LARGE` (§3p). Still open: the 1 GB total (no quota check; Supabase refuses writes when full) and the CR-008 owner decisions D-1/D-2 (accept on staging; production in phase 09: Pro plan, R2, or the lower limits) |
 | TD-065 | CR-008: the Supabase adapter is tested against a SigV4-checking fake only; presigned PUT with signed length and type, CORS on the storage host and `LastModified` in listings are not yet seen on the real service | Medium | Phase 08: owner smoke test on staging (README "Supabase Storage") and the QA run |
 | TD-066 | CR-008: Supabase Storage has no lifecycle rules, so ADR-006's bucket rules ("exports/ after 7 days", "backups/ after 30 days") cannot be set there | Low | Exports are already deleted by the nightly job (RULE-063). Phase 09: the backup workflow deletes backups older than 30 days itself |
+| TD-067 | CR-009 part 2: a Telegram knowledge card is not edited when its questions expire; expired lines show "expired" only when the card is next edited (a press or a decision), and a press on an expired line answers "expired" | Low | Edit open cards from the hourly expiry job if the owner wants it |
+| TD-068 | CR-009 part 2: the Suggestions tab does not quote the existing item's text for a chat question (the chat card does) | Low | Next Knowledge page change |
 
 ### Technical debt at the end of phase 05 (every item closed or with a target)
 
@@ -1376,7 +1446,7 @@ with each attachment. Arabic and English strings; dates in `<bdi>` without `dir=
 | OQ-11 | Slice 7 choices to confirm: (a) a day with only out-of-date knowledge items and nothing else sends **no** daily report (DEV-66); (b) "Send today's report now" with nothing to report shows a one-line report (DEV-67); (c) the daily report e-mail holds the title and a link, the report itself is in the app (DEV-68); (d) "@Legal track …" without a time proposes **08:00** on the card (DEV-75) | ✅ Owner (2026-11-26): **yes to all four**; deleting a tracking task permanently (DEV-77) also accepted |
 | OQ-14 | Slice 9 choices to confirm: (a) after "Delete everything" you stay signed in and the account starts again like a new one (default settings and the 8 built-in agents; DEV-89); (b) "days used" counts days on which you sent at least one message, in weeks from Sunday (DEV-90); (c) speech minutes count in a dollar budget but not in a token budget (DEV-92) | ✅ Owner (2026-11-27): **yes to all three** |
 | OQ-15 | AI provider limits (DEF-021, DEF-022): (a) should the chat show the exact wait ("try again in 45 seconds")? That needs a new `retryAfterSeconds` field on chat messages in the API contract (next CR); today it says "in a minute". (b) Do you want a setting for the per-request size (for example "small" for free tiers, "normal" up to 8,000 tokens), or are the automatic per-provider budgets in §3n enough? | Open |
-| OQ-22 | (CR-009 part 1, DEV-105) When you restore a knowledge file from the Trash and choose Replace, the live file with that name goes to the Trash and its knowledge items now belong to the restored file. Which agents should the restored file have: the ones of the live file it replaces (so the items keep their agents), or the ones it had before it was deleted? | Proposed (built): the live file's agents, like a replacement upload (D-4) |
+| OQ-22 | (CR-009 part 1, DEV-105) When you restore a knowledge file from the Trash and choose Replace, the live file with that name goes to the Trash and its knowledge items now belong to the restored file. Which agents should the restored file have: the ones of the live file it replaces (so the items keep their agents), or the ones it had before it was deleted? | ✅ Owner (2026-12-04): **keep as built** (the live file's agents; DEV-105 approved) |
 
 ## 6. Dependency policy
 

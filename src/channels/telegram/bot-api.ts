@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /**
  * Minimal Telegram Bot API client (ADR-012): JSON POST to `https://api.telegram.org/bot<token>/<method>`.
- * Only the methods the app uses (sendMessage, answerCallbackQuery, editMessageReplyMarkup). Answers are
+ * Only the methods the app uses (sendMessage, answerCallbackQuery, editMessageReplyMarkup, editMessageText). Answers are
  * classified for RULE-044: 429 → rate limited with `parameters.retry_after`; 5xx, timeouts and network errors →
  * retryable; 403 (the owner blocked the bot) and other 4xx → permanent. The token is part of the URL, so URLs
  * and raw errors are never logged or returned.
