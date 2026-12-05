@@ -45,19 +45,23 @@ export async function signIn(
 
 /**
  * NFR-009: no serious or critical axe violation. CR-011 TC-245: the page is checked in the light AND the dark
- * theme (the theme is switched on the open page only, as the appearance control does; nothing is saved), with
- * reduced motion emulated meanwhile so no colour transition or entry animation is caught half-way.
+ * theme. The theme is set to Auto on the open page only (nothing is saved) and the device scheme is emulated, so a
+ * re-render that re-applies the owner's saved Auto (ThemeSync) cannot switch it half-way. Reduced motion is emulated
+ * meanwhile so no colour transition or entry animation is caught half-way.
  */
 export async function expectNoSeriousA11yViolations(page: Page) {
   // After a client-side navigation Next.js applies the page metadata (title) asynchronously.
   await expect(page).toHaveTitle(/MoaazTech Squad/);
   const original = await page.evaluate(() => document.documentElement.dataset.theme ?? null);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
   try {
     for (const theme of ['light', 'dark'] as const) {
-      await page.evaluate((t) => {
-        document.documentElement.dataset.theme = t;
-      }, theme);
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+      await page.evaluate(() => {
+        document.documentElement.dataset.theme = 'auto';
+      });
+      await expect
+        .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme))
+        .toBe(theme);
       const results = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
         .analyze();
@@ -71,7 +75,7 @@ export async function expectNoSeriousA11yViolations(page: Page) {
       if (t === null) delete document.documentElement.dataset.theme;
       else document.documentElement.dataset.theme = t;
     }, original);
-    await page.emulateMedia({ reducedMotion: null });
+    await page.emulateMedia({ colorScheme: null, reducedMotion: null });
   }
 }
 
