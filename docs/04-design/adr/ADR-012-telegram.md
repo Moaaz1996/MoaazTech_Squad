@@ -80,8 +80,10 @@ also accepted").
 ## Amendment (CR-009, 2026-12-04): Knowledge question buttons
 
 Status stays **Accepted**. When an agent's reply on Telegram comes with an in-chat knowledge question (RULE-078), the bot sends
-the question after the reply with three inline buttons (Keep old · Use new · Keep both). Presses arrive as `callback_query`
+the question after the reply with three inline buttons (Keep old · Use new · Keep both). CR-010: as built (PR #44), all questions
+of one reply go in one message with one row of three buttons per line, up to 5 (CR-009 D-8), sent by the job
+`telegram.kb_question` with callback data `kq:<card>:<line><o|n|b>` (DEV-113). Presses arrive as `callback_query`
 updates through the same webhook (API-100) and `telegram.inbound` job, and are recorded in `ops.channel_action` with the new
 kind `kb_question`, valid as long as the question (7 days, RULE-024) instead of 1 hour. The first decision on any channel wins
-(RULE-025); the buttons are removed after a decision. To be built after CR-009 is merged; see
+(RULE-025); the buttons are removed after a decision. Built in PR #44; see
 [ADR-019](ADR-019-knowledge-files-and-attachments.md).

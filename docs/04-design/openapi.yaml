@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: MoaazTech Squad API
-  version: 0.3.0
+  version: 0.3.1
   license: {name: Proprietary, identifier: LicenseRef-Proprietary}
   description: |-
     Source of truth for the v1 API contract (phase 04). Every operation has `x-id` (API-###) and `x-stories` (US-###), plus `x-requirements` (FR-###), `x-rules` (RULE-###), `x-rate-limit` and `x-idempotent`.
@@ -15,7 +15,9 @@ info:
 
     CR-008 (2026-12-03, owner-approved phase 08 changes) changes descriptions only, marked "CR-008": the default model of API-021 (DEV-98), the reply codes `AI_RATE_LIMITED` and `AI_REQUEST_TOO_LARGE` in `Message.systemCode`, `Meeting.failureCode` and tracking-run `errorCode` (DEV-100), relative reminder times in API-069 (DEF-024), and the staging server address (one Vercel project per environment). No path, schema, field or HTTP error code is added; the version stays 0.2.0.
 
-    CR-009 (2026-12-04, owner decisions on the knowledge model) changes are marked "CR-009" and describe behaviour **to be built** after the CR is merged: knowledge files and chat attachments (RULE-074, RULE-075), agent access per knowledge file (API-110, API-111, RULE-076), unique knowledge-file names with Replace or Cancel (`409 DOCUMENT_NAME_EXISTS` on API-046 and API-107, RULE-077), and the in-chat knowledge question (API-112, RULE-078). New members are optional so responses of the current build stay valid; the code `DOCUMENT_NAME_EXISTS` is listed after "CR-009 (when built)" until it is added to the error catalogue. Version 0.3.0.
+    CR-009 (2026-12-04, owner decisions on the knowledge model) changes are marked "CR-009" and describe behaviour built after the CR was merged (PR #41, #43, #44): knowledge files and chat attachments (RULE-074, RULE-075), agent access per knowledge file (API-110, API-111, RULE-076), unique knowledge-file names with Replace or Cancel (`409 DOCUMENT_NAME_EXISTS` on API-046 and API-107, RULE-077), and the in-chat knowledge question (API-112, RULE-078). New members are optional so responses of the current build stay valid; the code `DOCUMENT_NAME_EXISTS` is listed after "CR-009 (when built)" until it is added to the error catalogue. Version 0.3.0.
+
+    CR-010 (2026-12-05) aligns descriptions with CR-009 as built, marked "CR-010" with the deviation number from `docs/05-development/progress.md` §4: API-041 knowledge card up to 5 lines (DEV-115), statements found after the reply (DEV-111, DEV-112), `DOCUMENT_NAME_EXISTS` listed with the other codes. No schema change.
 servers:
 - {url: 'https://moaaztech-squad-staging.vercel.app/api/v1', description: 'Staging (Vercel project moaaztech-squad-staging, CR-008)'}
 - {url: 'https://msq.vercel.app/api/v1', description: 'Production (placeholder host, set in phase 09)'}
@@ -2128,7 +2130,9 @@ paths:
         `incomplete`) and `systemCode`, so Retry (API-043) acts on that message. CR-009 (RULE-074): every `documentIds` entry must be a chat attachment
         of this thread (uploaded with `purpose = context` and this `threadId`), else `400 VALIDATION_FAILED`; knowledge files are never attached. After the
         reply, when the owner's text repeats or contradicts a KB item the replying agent may use, a knowledge question is added to that reply
-        (`Message.knowledgeQuestions`, at most 1, RULE-078) and answered with API-112.
+        (`Message.knowledgeQuestions`: one card per reply with one line per repeat or contradiction, up to 5, further ones counted in
+        `moreKnowledgeQuestions` and left on the Suggestions tab; RULE-078, CR-009 D-8, CR-010 DEV-115) and answered with API-112. CR-010
+        (DEV-111, DEV-112): the statements are found after the reply by job `kb.chat_check`, once per turn.
       parameters:
       - name: threadId
         in: path
@@ -2463,7 +2467,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. Codes: IDEMPOTENCY_KEY_REUSED; CR-009 (when built): DOCUMENT_NAME_EXISTS'
+          description: 'Problem details. Codes: IDEMPOTENCY_KEY_REUSED, DOCUMENT_NAME_EXISTS'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -2652,7 +2656,7 @@ paths:
       x-rules: [RULE-076]
       x-rate-limit: 120/min per session
       x-idempotent: false
-      description: CR-009, to be built. Knowledge files only; a chat attachment → `404 NOT_FOUND`. Works for a file in the Trash too.
+      description: CR-009 (built, PR #43). Knowledge files only; a chat attachment → `404 NOT_FOUND`. Works for a file in the Trash too.
       parameters:
       - name: documentId
         in: path
@@ -2697,7 +2701,7 @@ paths:
       x-rate-limit: 120/min per session
       x-idempotent: true
       description: >-
-        CR-009, to be built. Sets the file's access (`shared`, or `agents` with 1–20 existing agent ids) and, in one transaction, the scope and agents of
+        CR-009 (built, PR #43). Sets the file's access (`shared`, or `agents` with 1–20 existing agent ids) and, in one transaction, the scope and agents of
         every KB item taken from the file (live or in the Trash) and of its pending proposals (RULE-076). Agents see the change from their next answer. A
         change while the file is still being added is applied to the items still to come (EC-074). Unknown or deleted agents, or `agents` with no agent →
         `400 VALIDATION_FAILED`. A chat attachment → `404 NOT_FOUND`.
@@ -3316,7 +3320,7 @@ paths:
       x-rate-limit: 120/min per session
       x-idempotent: false
       description: >-
-        CR-009, to be built. Only for proposals with `origin = chat`; others → `409 CONFLICT` (use API-058). `keep_old`: nothing stored, proposal rejected.
+        CR-009 (built, PR #44). Only for proposals with `origin = chat`; others → `409 CONFLICT` (use API-058). `keep_old`: nothing stored, proposal rejected.
         `use_new`: the new statement is stored with the access of the compared item and that item moves to the Trash. `keep_both`: the new statement is
         stored beside the old item. Conditional update `WHERE status = 'pending'`; already decided on any channel → `409 PROPOSAL_ALREADY_DECIDED` (RULE-025,
         EC-077); after 7 days → `410 PROPOSAL_EXPIRED` (RULE-024, EC-076). The Telegram buttons use the same service (`decidedVia = telegram`).
@@ -5964,7 +5968,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. Codes: CONFLICT; CR-009 (when built): DOCUMENT_NAME_EXISTS'
+          description: 'Problem details. Codes: CONFLICT, DOCUMENT_NAME_EXISTS'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}

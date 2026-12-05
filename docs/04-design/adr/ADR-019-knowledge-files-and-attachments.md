@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed (CR-009, 2026-12-04)**; accepted when the owner merges CR-009 |
+| Status | **Accepted** (CR-009 merged 2026-12-04; built in PR #41, #43, #44; CR-010 records the build deviations DEV-105..DEV-116) |
 | Date | 2026-12-04 |
 | Deciders | The owner, solution-architect |
 | Related | CR-009; BR-041; RULE-011, RULE-016, RULE-017, RULE-020, RULE-064, RULE-074..RULE-078; FR-095..FR-099; ADR-003, ADR-006, ADR-012; DEV-103, DEV-104 (PR #41) |
@@ -51,3 +51,24 @@ Cancel (RULE-077), and an agent must be able to ask in the chat when the owner r
 - PR #41 (DEV-104) must be adjusted before merge: Replace moves only the old file (not its items), and the chat composer
   accepts any name (CR-009 §3.5).
 - Risk: the backfill links items to files by name; items whose file name is ambiguous stay unlinked and are listed for the owner.
+
+## Amendment (CR-010, 2026-12-05): as built
+
+Status stays **Accepted**. The decision was built in PR #41 (names), #43 (files, access, attachments, Knowledge page) and #44
+(in-chat question), with these build choices accepted by the owner (details in `docs/05-development/progress.md` §4):
+
+- **DEV-105** Restore with Replace: the restored file takes the live file's agents and its items are relinked (owner: OQ-22
+  "keep as built", 2026-12-04).
+- **DEV-106** "Not added to knowledge yet" is derived (a ready knowledge file with no live item), not stored.
+- **DEV-107** A file whose only agent was deleted keeps `agents` with no agent ("choose agents") and adds nothing until the owner
+  chooses (D-9).
+- **DEV-108** Backfill details: attachments follow their conversation; the migration stops if an account with knowledge files has
+  no Business Analyst; one-off job `document.copy_object`.
+- **DEV-109** `kb.from_document` payload no longer carries a scope: the file decides.
+- **DEV-110** Knowledge page addresses `/knowledge`, `/knowledge/items`, `/knowledge/suggestions`; `/documents` and `/kb` redirect.
+- **DEV-111, DEV-112** The owner's statements are found after the reply by the light model in job `kb.chat_check`, once per turn;
+  each line goes to the first reply whose agent may use the item.
+- **DEV-113** Telegram card job `telegram.kb_question`, callback data `kq:<card>:<line><o|n|b>` (≤ 64 bytes).
+- **DEV-114** EC-079: one retry after 30 s before the statements become pending suggestions without a card.
+- **DEV-115** One card per reply, up to 5 lines (D-8); API-041 text corrected.
+- **DEV-116** The Suggestions tab quotes the existing item for a chat question (fixed in the phase 08 fix PR after #44).

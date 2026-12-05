@@ -7,6 +7,7 @@
 | 0.4 | 2026-11-28 | solution-architect | CR-007: phase 07 security decisions (12-hour maximum session, re-authentication for linking and export, `__Host-` cookie, 15-minute export links) and database protections (`aal2` policies, deletion wait and trigger) |
 | 0.5 | 2026-12-03 | solution-architect | CR-008: phase 08 changes. One Vercel project per environment; staging migrations by hand until phase 09; Supabase Storage as an alternative to R2 (`STORAGE_PROVIDER`); database client settings and job run-time limit (DEF-017); AI provider error classes and per-provider budgets; the `__Host-msq_session` note (phase 08 edit, PR #25) |
 | 0.6 | 2026-12-04 | solution-architect | CR-009: knowledge files and chat attachments ([ADR-019](adr/ADR-019-knowledge-files-and-attachments.md)); module responsibilities, job kind `document.replace`, risk AR-10. To be built after the CR is merged |
+| 0.7 | 2026-12-05 | solution-architect | CR-010: CR-009 as built (PR #41, #43, #44): job kinds `kb.chat_check` (own job after the turn), `telegram.kb_question`, `document.copy_object` |
 
 ## 0. Plain-language summary (for the owner)
 
@@ -20,7 +21,7 @@ run on time even when you are not using the app. Telegram and email are "channel
 service, so WhatsApp and Teams can be added in v2 without changing the agents. Keys are encrypted twice, logs never
 contain your content, and you can export or delete everything.
 
-**CR-009 (2026-12-04, to be built):** files are of two kinds. A **knowledge file**, added on the Knowledge page, becomes
+**CR-009 (2026-12-04, built in PR #41, #43 and #44):** files are of two kinds. A **knowledge file**, added on the Knowledge page, becomes
 knowledge for the agents you choose for that file; deleting it keeps the knowledge. A **chat attachment** is used only in its
 conversation and is deleted with it. When you tell an agent something that repeats or contradicts what it knows, it asks you in
 the same chat (also on Telegram, with buttons) which is correct.
@@ -258,7 +259,9 @@ Full diagrams: [api-sequence-diagrams.md](api-sequence-diagrams.md).
 | `document.extract` | Check the upload, extract text, chunk | 30 s, 2 min |
 | `kb.from_document` | KB items or flagged proposals from a document (API-056); CR-009: started by itself when a knowledge file is ready, with the file's access | 30 s |
 | `document.replace` (CR-009) | Move the replaced knowledge file to the Trash and re-link its items and pending proposals to the new file (RULE-077) | 30 s, 2 min |
-| `kb.chat_check` (CR-009) | Duplicate and conflict check of the owner's chat statements after a reply; creates the in-chat question (RULE-078). May run inside `chat.run_thread` instead; the developer chooses | 30 s |
+| `kb.chat_check` (CR-009, CR-010) | After a turn: the light model lists the owner's own statements (RULE-069), each is checked against the items the replying agent may use (RULE-017, RULE-020) and repeats or contradictions become the reply's knowledge card, up to 5 lines (RULE-078, D-8). Once per turn (DEV-111, DEV-112); when the light model is unavailable, one retry after 30 s, then pending suggestions without a card (DEV-114, EC-079) | 30 s |
+| `telegram.kb_question` (CR-010) | Sends the knowledge card to Telegram right after the reply: one message, one row of three buttons per line, callback data `kq:<card>:<line><o\|n\|b>` within Telegram's 64 bytes; deduplicated per reply, retried while the reply is still being delivered (DEV-113) | 30 s, 2 min |
+| `document.copy_object` (CR-010) | One-off from the CR-009 backfill: copies a chat file's stored object for each further conversation it was attached in, so an object key is never shared (DEV-108) | 30 s, 2 min |
 | `notification.deliver` | One delivery to e-mail or Telegram (RULE-044); then fallback | 1, 4, 9 min |
 | `email.lockout` | Lockout alert, always e-mailed (RULE-066) | 1 min |
 | `reminder.fire` | Advance notice, due delivery, the single re-send | 30 s, 2 min |

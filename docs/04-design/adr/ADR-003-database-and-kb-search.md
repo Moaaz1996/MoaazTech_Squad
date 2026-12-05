@@ -100,4 +100,4 @@ Status stays **Accepted**. The database and search choice is unchanged. Retrieva
 (`document.access_scope`, `document_agent`, RULE-076). Document chunks searched for a chat are only the chat attachments of
 that thread (`document.thread_id`, RULE-074); knowledge files reach agents only through their KB items. Duplicate reuse is per
 kind (two partial unique indexes instead of `document_sha256_uk`). Design: `data-model.md` §2.6 and
-[ADR-019](ADR-019-knowledge-files-and-attachments.md). To be built after CR-009 is merged.
+[ADR-019](ADR-019-knowledge-files-and-attachments.md). Built in PR #43 (CR-010).

@@ -1,7 +1,7 @@
 # Gate file — this only counts as an approval once the PR is merged into main by the product owner.
 phase: 04-design
 status: approved-on-merge
-revision: 7   # CR-004, CR-005, CR-006, CR-007, CR-008, CR-009
+revision: 8   # CR-004, CR-005, CR-006, CR-007, CR-008, CR-009, CR-010
 deliverables:
   - docs/04-design/tech-options.md
   - docs/04-design/adr/ADR-001-frontend.md
