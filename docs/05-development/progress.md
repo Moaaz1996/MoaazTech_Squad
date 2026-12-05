@@ -1203,6 +1203,94 @@ resolves DEV-116.
 - E2E `09-knowledge.spec.ts`: "US-062 TC-235 TD-068 a chat question on the Suggestions tab quotes the existing item next
   to the statement" (both texts, accessibility check, Keep old).
 
+## 3v. CR-011 part 1: design system and themes (`feat/design-system-themes`, 2026-12-05)
+
+**Scope.** CR-011 build PR 1 of 3 ([CR-011](../change-requests/CR-011-night-studio-design.md) §4; design-system.md
+§2–§6, §8, §9; ADR-020): the "Night Studio" tokens, fonts, motion utilities, three base components, the logo and app
+icons, and the appearance setting (FR-100, US-063). No other behaviour changes. The side menu and the profile menu
+(FR-101) are PR 2; restyling every screen with the tokens is PR 3.
+
+**Migration `20261206000000_owner_settings_ui_theme.sql` (data-model.md §2.7).** Additive: `owner_settings.ui_theme
+text not null default 'auto'` with `owner_settings_ui_theme_check (light, dark, auto)`; existing rows get `auto`.
+**Not applied to staging**: it waits for the owner's approval and must be applied **before** this PR is merged (the
+merged code reads the column on every signed-in page).
+
+**Appearance (FR-100).**
+- Settings module: `uiTheme` in API-009 (`Settings`) and API-010 (`SettingsPatch`, enum `light | dark | auto`, anything
+  else `400 VALIDATION_FAILED` on field `uiTheme`); the activity log `settings_changed` lists the field name as today.
+  The data export contains it (`settings.json`, the whole `owner_settings` row) and "Delete everything" resets it to
+  `auto` with the other settings (the row is deleted and seeded again). Shared values in `src/lib/theme.ts`.
+- The root layout renders `<html data-theme>` from the saved choice (`app/_server/theme.ts`; `auto` when signed out);
+  CSS resolves `auto` with `prefers-color-scheme`, so there is no inline script and the CSP is unchanged.
+  `currentUser()` is now read once per request (React `cache`), as the root layout and the pages both ask.
+- Settings page: an **Appearance** section with a Light / Dark / Auto segmented control (`components/appearance-setting.tsx`).
+  A choice applies at once (`document.documentElement.dataset.theme`) and is saved with API-010; a failed save puts the
+  last saved choice back; a quick second choice wins. Strings in `messages/ar.json` and `messages/en.json` (`appearance.*`).
+- `components/theme-sync.tsx` re-applies the right theme after a client navigation that keeps the root layout (just
+  after signing in: the owner's choice; the sign-in page: Auto) (DEV-121).
+
+**Tokens (`src/styles/globals.css`).** Every colour of design-system.md §2.1–§2.3 as CSS custom properties (light on
+`:root`, dark on `:root[data-theme=dark]` and in `@media (prefers-color-scheme: dark) { :root[data-theme=auto] }`),
+radius (§4: `rounded-chip|control|card|panel`), elevation (`shadow-card`, `shadow-pop`: soft shadows in light, a 1 px
+line in dark), agent colours (§2.4, `*-agent-<slug>`), exposed to Tailwind 4 with `@theme inline` (`bg-surface`,
+`text-ink`, `text-mute`, `border-line`, `text-accent`, `bg-accent-soft`, `text-ok|warn|err|info`, `bg-*-bg` …).
+`@custom-variant dark` matches an explicit Dark and Auto on a dark device. `color-scheme` follows the theme; the focus
+ring uses `--accent`. `brand-600/700` now are the violet accent (`#5a36f0` / `#6d4aff`), so the current screens take
+the brand at once. Checked against the current Tailwind 4 and Next.js 16.4 documentation (Context7).
+
+**Dark mode on the existing screens (DEV-117).** Before PR 3 restyles them, every screen is readable in dark:
+(1) mechanical class changes with the same light values: `bg-white` → `bg-surface`, `text-brand-700` → `text-accent`,
+status text `text-red-800/900` → `text-err`, `text-amber-800/900/950` → `text-warn`, `text-green-800/900` → `text-ok`,
+dialog backdrops `bg-black/50`; the body uses `bg-bg text-ink`; (2) in dark only, the Tailwind palette colours the screens
+still use for neutral surfaces, borders, secondary text and status tints (`slate-50…900`, `red-50…300`, `amber-50…700`,
+`green-50/100/700`, `blue-50`) are remapped to dark token values. Solid action colours (`brand-700`, `red-700`, white
+text on them) keep their values. Proved by the axe check, which now runs every existing check in Light **and** Dark.
+
+**Fonts.** `@fontsource/readex-pro` **5.3.0** (OFL-1.1, exact pin) for headings (`h1`–`h3` and `font-display`), weights
+600 and 700 only (DEV-120); IBM Plex Sans Arabic adds weight 500 (labels, §3) to 400/600/700. Self-hosted, no CDN.
+
+**Motion.** `@theme` keyframes and utilities: `animate-message-in` (280 ms spring), `animate-card-in` (360 ms),
+`animate-popover-in` (180 ms), `animate-toast-in` (220 ms), `animate-typing` (1.2 s loop), the `skeleton` utility (1.4 s
+shimmer) and `press` (scale 0.97, 150 ms); transform and opacity only. Global `prefers-reduced-motion: reduce` rule:
+every animation and transition 0.01 ms, one iteration, no delay; the skeleton sweep is hidden (static tint). Applied
+now: chat messages (`thread-view.tsx`, DEV-123) and the knowledge question card (`message-extras.tsx`).
+
+**Components (`src/components/ui/`, tokens only).** `Button` (primary on the brand gradient, secondary, ghost, danger;
+sizes `sm`/`md`; `loading` with `aria-busy`; press motion), `SegmentedControl` (native radio group, so arrow keys and
+screen readers work; the indicator slides with `translate`, 260 ms; used for Appearance), `Logo` / `LogoMark` /
+`Wordmark` (full mark ≥ 40 px, small icon below; wordmark "MoaazTech **Squad**" always `dir="ltr"`). New lint rule:
+no raw hex colours in `className`, `style`, `fill`, `stroke` or `color` attributes of any `.tsx` (ADR-020).
+
+**Brand and icons.** `scripts/generate-icons.mjs` (Playwright Chromium, no new dependency) renders
+`docs/04-design/brand/*.svg` into `src/app/icon.svg`, `src/app/favicon.ico` (16/32/48), `src/app/apple-icon.png` (180,
+full-bleed), `public/icons/icon-192.png`, `icon-512.png`, `maskable-512.png` (mark in the 80 % safe zone),
+`public/brand/logo-mark.svg`, `logo-icon-small.svg` and `public/brand/telegram-bot-photo-512.png` (the owner's optional
+BotFather upload). `src/app/manifest.ts` lists the icons (DEV-122). The logo and wordmark replace the text app name in
+the signed-in header and on the sign-in page.
+
+**E-mail (CR-011 D-6).** `channels/email/resend.ts`: a text wordmark header ("MoaazTech" + violet "Squad", `dir="ltr"`,
+no image) and violet links.
+
+**Tests.**
+- Unit: `src/styles/tokens.test.ts` (approved values; both dark blocks identical; ink, mute and accent on every surface,
+  status text on its tint and on surface, accent-ink on accent-soft all ≥ 4.5:1 in both themes; white on the brand and
+  strong-gradient stops ≥ 4.5:1; the reduced-motion rule), `src/lib/theme.test.ts`, `src/modules/settings/service.test.ts`
+  ("TC-243 FR-100 uiTheme …"), `src/channels/email/resend.test.ts` ("CR-011 D-6 …").
+- Integration: `tests/integration/settings-privacy.test.ts` (default `auto` in API-009 with the contract check; save,
+  read back, activity log field `uiTheme`; 400 for `Dark`, `system`, empty and null), `tests/integration/privacy-usage.test.ts`
+  (TC-169 export contains `ui_theme`; TC-172 "Delete everything" resets it to `auto`).
+- Supabase (real Postgres, CI job): `tests/supabase/owner-settings-ui-theme.test.ts` (default, not null, check constraint).
+- E2E `tests/e2e/19-design-system.spec.ts`: TC-243 (Dark at once without reload, on chat, Knowledge and Settings, API-009,
+  a second browser signing in opens dark, Light and Auto back), TC-244 (Auto follows the emulated scheme without reload,
+  also on the signed-out sign-in page; signed-out stays Auto when the owner chose Dark), TC-245 (axe in Light and Dark on
+  home, chat list, a chat thread, Knowledge files and suggestions, Coordinator, Agents, Settings in English and Arabic,
+  sign-in in both languages; the chat knowledge card through `09-knowledge.spec.ts`), TC-246 (reduced motion: the new
+  message and the segmented indicator ≤ 0.01 ms, no running animation longer; 280 ms without it), TC-249 (logo and LTR
+  wordmark in Arabic and English, Readex Pro headings, icon links, `/icon.svg`, favicon, Apple and PWA icons, manifest).
+  `expectNoSeriousA11yViolations` (every existing a11y check) now checks Light and Dark with reduced motion emulated.
+
+**Deviations.** DEV-117..DEV-123 (§4). **Tech debt.** TD-069 (§5).
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |
@@ -1323,6 +1411,13 @@ resolves DEV-116.
 | DEV-114 EC-079 retry (CR-009 part 2) | EC-079: the statement becomes a pending suggestion | One retry after 30 s first; then each non-question sentence that has candidates becomes a pending suggestion with flag `none` (no card) | A short rate limit should not lose the question | — |
 | DEV-115 API-041 description says "at most 1" (CR-009 part 2) | openapi API-041 text: "knowledgeQuestions, at most 1"; `Message.knowledgeQuestions` `maxItems: 5`; D-8: up to 5 | Built as D-8 and the schema: up to 5 | Documents disagree; the owner decision wins | **Next CR**: API-041 description |
 | DEV-116 Suggestions tab for chat questions (CR-009 part 2) | US-062: the question waits on the Suggestions tab | The tab shows the owner's statement, the flag and the three choices; the existing item's text is shown on the chat card, not on the tab | Smallest change to the existing list | **Resolved** by `fix/knowledge-small-fixes` (§3u, TD-068): the tab now quotes the existing item next to the statement, as US-062 describes; no deviation remains |
+| DEV-117 Dark mode before the screens are restyled (CR-011 part 1) | design-system.md §2: components use tokens only (all screens move in build PR 3) | Mechanical class changes with the same light values (`bg-surface`, `text-accent`, `text-err/warn/ok`, dialog backdrop `bg-black/50`) and, in dark only, the Tailwind palette colours still used by the screens (`slate-*`, light `red/amber/green` tints and borders, `blue-50`) remapped to dark token values in `globals.css` | The owner can use Dark at once and every screen stays readable (axe in both themes) without restyling 50 files in this PR | — (removed in build PR 3, TD-069) |
+| DEV-118 Gradient behind white text (CR-011 part 1) | design-system.md §2.1/§8: primary button on `--brand-gradient` with white text | Text-bearing gradient surfaces (primary `Button`, selected segment) use `--brand-gradient-strong` (`#5a36f0 → #9b32d9 → #c7306f`, same angle and positions); the bright gradient stays for the logo, decoration and gradient text | White on the bright gradient falls to 3.7:1 (magenta) and 2.8:1 (pink), below WCAG AA (NFR-009); every stop of the strong one is ≥ 5:1 | Next CR: design-system.md §2.1 (owner may prefer another fix) |
+| DEV-119 Text on accent-soft (CR-011 part 1) | design-system.md §2.2: `--accent` on `--accent-soft` for the selected nav item and info chips | New token `--accent-ink` (`#5a36f0` light, `#c9bdff` dark) for text on `--accent-soft` | `#6d4aff` on `#eeeaff` is 4.3:1, below AA; the approved reference page already used a deeper violet there | Next CR: design-system.md §2.2 |
+| DEV-120 Readex Pro subsets (CR-011 part 1) | design-system.md §3: only Arabic and Latin subsets | The weight files `600.css` and `700.css` are imported: they declare every subset with a `unicode-range`, so browsers download only the Arabic and Latin files a page uses; the latin-ext and Vietnamese files are in the build but never requested by Arabic or English text | The per-subset files have no `unicode-range` and hide one another (Arabic headings would fall back to IBM Plex) | — |
+| DEV-121 Theme after a client navigation (CR-011 part 1) | ADR-020: the server renders `data-theme`; the profile menu sets it on the client when changed | A small client component (`ThemeSync`, no inline script) re-applies the owner's theme in the signed-in shell and Auto on the sign-in page | Next.js keeps the root layout across client navigations (sign-in → home, sign-out → sign-in), so the server value would stay stale until a reload | — |
+| DEV-122 Web app manifest (CR-011 part 1) | design-system.md §9.1: Android/PWA icons 192, 512, maskable 512 | `app/manifest.ts` lists them with `display: browser` (the app keeps opening in the browser as today) | Home-screen icons (TC-249) need a manifest; no installable-app behaviour added | — |
+| DEV-123 Message motion on load (CR-011 part 1) | design-system.md §5: message-in on a **new** message | Every message in the list uses `animate-message-in`, so the messages of an opened thread also fade in once (280 ms) | Telling new from loaded messages needs state the list does not keep; PR 3 restyles the chat and can limit it | PR 3 |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
@@ -1406,6 +1501,7 @@ resolves DEV-116.
 | TD-066 | CR-008: Supabase Storage has no lifecycle rules, so ADR-006's bucket rules ("exports/ after 7 days", "backups/ after 30 days") cannot be set there | Low | Exports are already deleted by the nightly job (RULE-063). Phase 09: the backup workflow deletes backups older than 30 days itself |
 | TD-067 | CR-009 part 2: a Telegram knowledge card is not edited when its questions expire; expired lines show "expired" only when the card is next edited (a press or a decision), and a press on an expired line answers "expired" | Low | Edit open cards from the hourly expiry job if the owner wants it **Closed by `fix/knowledge-small-fixes`** (§3u): the hourly job edits each open card once when lines expire (expired text, no buttons; decided lines unchanged); retried by the job on retryable failures |
 | TD-068 | CR-009 part 2: the Suggestions tab does not quote the existing item's text for a chat question (the chat card does) | Low | Next Knowledge page change **Closed by `fix/knowledge-small-fixes`** (§3u): the tab quotes the existing item (API-053) next to the statement; DEV-116 resolved |
+| TD-069 | CR-011 part 1: dark mode on the existing screens relies on remapping Tailwind palette colours in `globals.css` (DEV-117) | Low | CR-011 build PR 3 moves every screen to the tokens and removes the remap |
 
 ### Technical debt at the end of phase 05 (every item closed or with a target)
 
@@ -1478,6 +1574,7 @@ resolves DEV-116.
 ## 6. Dependency policy
 
 - Exact versions only (`.npmrc` `save-exact=true`); lockfile committed.
+- CR-011 part 1 added `@fontsource/readex-pro` **5.3.0** (runtime; published 2026-07-19; SIL OFL 1.1; font files and CSS only, no JavaScript, no dependencies). Only its entry was added to `package-lock.json`. The icon script uses the Playwright already installed for the e2e tests.
 - Phase 07 (security review) added no dependencies; `package.json` and `package-lock.json` are unchanged. `npm audit --omit=dev`: 0; full audit: 7 moderate, dev-only, one root cause (TD-005).
 - Slice 9 added no dependencies: the export ZIP is written with `fflate` (already used since slice 4, `zipSync`); R2
   listing and presigned GETs use `aws4fetch` (slice 4). `package.json` and `package-lock.json` are unchanged.
