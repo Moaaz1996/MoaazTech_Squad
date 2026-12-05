@@ -10,6 +10,10 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 // RTL: physical direction utilities are banned; use logical ones (ms-, me-, ps-, pe-, start-, end-, text-start).
+// ADR-020 (CR-011): components use design tokens, never raw hex colours, in class names, styles and SVG paint.
+const RAW_HEX = '/#[0-9a-fA-F]{3,8}(?![0-9a-zA-Z_-])/';
+const COLOUR_ATTRIBUTE = '/^(className|style|fill|stroke|color|stopColor)$/';
+
 const PHYSICAL_CLASS =
   '/(^|\\s)(-?(ml|mr|pl|pr|left|right|scroll-ml|scroll-mr|scroll-pl|scroll-pr)-|(border|rounded)-[lr](-|\\s|$)|rounded-(tl|tr|bl|br)(-|\\s|$)|text-(left|right)(\\s|$)|float-(left|right)(\\s|$)|clear-(left|right)(\\s|$))/';
 
@@ -67,6 +71,16 @@ export default tseslint.config(
         {
           selector: `JSXAttribute[name.name='className'] TemplateElement[value.raw=${PHYSICAL_CLASS}]`,
           message: 'Use logical Tailwind utilities (ms-/me-/ps-/pe-/start-/end-/text-start) for RTL support.',
+        },
+        {
+          selector: `JSXAttribute[name.name=${COLOUR_ATTRIBUTE}] Literal[value=${RAW_HEX}]`,
+          message:
+            'Use the design tokens (bg-surface, text-ink, text-accent …), not raw hex colours (ADR-020).',
+        },
+        {
+          selector: `JSXAttribute[name.name=${COLOUR_ATTRIBUTE}] TemplateElement[value.raw=${RAW_HEX}]`,
+          message:
+            'Use the design tokens (bg-surface, text-ink, text-accent …), not raw hex colours (ADR-020).',
         },
       ],
     },

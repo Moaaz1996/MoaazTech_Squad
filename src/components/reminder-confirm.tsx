@@ -82,7 +82,7 @@ export function ReminderConfirm({
   return (
     <section
       aria-labelledby={`${ids}-title`}
-      className="mt-3 rounded-lg border border-brand-700 bg-white p-4"
+      className="mt-3 rounded-lg border border-brand-700 bg-surface p-4"
       data-testid="reminder-confirm"
     >
       <h3 id={`${ids}-title`} className="font-semibold">
@@ -101,11 +101,11 @@ export function ReminderConfirm({
         className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2"
       />
       {!parsed.dueAt ? (
-        <p role="alert" className="mt-2 text-sm text-red-800">
+        <p role="alert" className="mt-2 text-sm text-err">
           {t('noTimeFound')}
         </p>
       ) : parsed.inPast ? (
-        <p role="alert" className="mt-2 text-sm text-red-800" data-testid="reminder-in-past">
+        <p role="alert" className="mt-2 text-sm text-err" data-testid="reminder-in-past">
           {t('inPast')}
         </p>
       ) : (
@@ -158,7 +158,7 @@ export function ReminderConfirm({
         <p className="mt-1 text-xs text-slate-600">{t('advanceNoticesHint')}</p>
       </fieldset>
       {error ? (
-        <p role="alert" className="mt-2 text-sm text-red-800">
+        <p role="alert" className="mt-2 text-sm text-err">
           {error}
         </p>
       ) : null}
@@ -176,7 +176,7 @@ export function ReminderConfirm({
           <button
             type="button"
             onClick={extraAction.run}
-            className="rounded-md border border-slate-300 bg-white px-4 py-2 font-medium hover:bg-slate-50"
+            className="rounded-md border border-slate-300 bg-surface px-4 py-2 font-medium hover:bg-slate-50"
           >
             {extraAction.label}
           </button>
@@ -184,7 +184,7 @@ export function ReminderConfirm({
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-md border border-slate-300 bg-white px-4 py-2 font-medium hover:bg-slate-50"
+          className="rounded-md border border-slate-300 bg-surface px-4 py-2 font-medium hover:bg-slate-50"
         >
           {t('cancel')}
         </button>

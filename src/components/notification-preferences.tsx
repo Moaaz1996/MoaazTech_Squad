@@ -64,7 +64,7 @@ export function NotificationPreferencesForm({
         {t('prefsTitle')}
       </h2>
       <p className="mt-2 max-w-prose text-sm text-slate-700">{t('prefsIntro')}</p>
-      {!emailVerified ? <p className="mt-2 text-sm text-amber-900">{t('emailNotVerified')}</p> : null}
+      {!emailVerified ? <p className="mt-2 text-sm text-warn">{t('emailNotVerified')}</p> : null}
       <div className="mt-4 overflow-x-auto">
         <table className="min-w-full text-sm">
           <caption className="sr-only">{t('prefsTitle')}</caption>

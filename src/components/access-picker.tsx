@@ -90,7 +90,7 @@ export function AccessPicker({
         </div>
       ) : null}
       {value.scope === 'agents' && chosen.length === 0 ? (
-        <p className="mt-1 text-xs text-amber-900">{t('chooseAgent')}</p>
+        <p className="mt-1 text-xs text-warn">{t('chooseAgent')}</p>
       ) : null}
     </fieldset>
   );

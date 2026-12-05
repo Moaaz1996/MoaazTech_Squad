@@ -39,13 +39,13 @@ export default async function PrivacyPage({ params }: { params: Promise<{ locale
   return (
     <>
       <header className="mx-auto flex max-w-3xl items-center justify-between px-4 pt-6">
-        <p className="text-lg font-bold text-brand-700">{app('name')}</p>
+        <p className="text-lg font-bold text-accent">{app('name')}</p>
         <LanguageSwitch />
       </header>
       <main id="main" className="mx-auto max-w-3xl px-4 py-8">
         <h1 className="text-2xl font-bold">{t('title')}</h1>
         <p
-          className="mt-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900"
+          className="mt-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-warn"
           data-testid="privacy-draft"
         >
           {t('draft')}
@@ -64,7 +64,7 @@ export default async function PrivacyPage({ params }: { params: Promise<{ locale
           </section>
         ))}
         <p className="mt-8">
-          <Link href="/" className="font-medium text-brand-700 underline">
+          <Link href="/" className="font-medium text-accent underline">
             {t('back')}
           </Link>
         </p>

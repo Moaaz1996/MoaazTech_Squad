@@ -125,7 +125,7 @@ export function MicButton({
         <button
           type="button"
           onClick={stop}
-          className="rounded-md border border-red-700 bg-red-50 px-3 py-2 text-sm font-medium text-red-800"
+          className="rounded-md border border-red-700 bg-red-50 px-3 py-2 text-sm font-medium text-err"
           data-testid="mic-stop"
         >
           {t('stop')} <bdi dir="ltr">{clock}</bdi> / <bdi dir="ltr">5:00</bdi>
@@ -136,14 +136,14 @@ export function MicButton({
           onClick={() => void start()}
           disabled={disabled || state === 'transcribing'}
           title={t('recordHint')}
-          className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-60"
+          className="rounded-md border border-slate-300 bg-surface px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-60"
           data-testid="mic"
         >
           {state === 'transcribing' ? t('transcribing') : t('mic')}
         </button>
       )}
       {error ? (
-        <span role="alert" className="mt-1 max-w-xs text-xs text-red-800" data-testid="mic-error">
+        <span role="alert" className="mt-1 max-w-xs text-xs text-err" data-testid="mic-error">
           {t(`error_${error}`)}
         </span>
       ) : null}

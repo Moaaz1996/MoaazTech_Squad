@@ -42,7 +42,7 @@ export function useNameConflict(): {
           e.preventDefault();
           answer(false);
         }}
-        className="max-w-md rounded-lg p-0 backdrop:bg-slate-900/40"
+        className="max-w-md rounded-lg p-0 backdrop:bg-black/50"
         data-testid="name-conflict"
       >
         {pending ? (

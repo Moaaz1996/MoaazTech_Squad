@@ -145,7 +145,7 @@ export function ThreadList() {
         />
         <button
           type="submit"
-          className="rounded-md border border-slate-300 bg-white px-4 py-2 hover:bg-slate-50"
+          className="rounded-md border border-slate-300 bg-surface px-4 py-2 hover:bg-slate-50"
         >
           {t('searchButton')}
         </button>
@@ -165,7 +165,7 @@ export function ThreadList() {
             className={
               tab === x.key
                 ? 'rounded-full bg-brand-700 px-3 py-1 text-sm font-medium text-white'
-                : 'rounded-full border border-slate-300 bg-white px-3 py-1 text-sm hover:bg-slate-50'
+                : 'rounded-full border border-slate-300 bg-surface px-3 py-1 text-sm hover:bg-slate-50'
             }
           >
             {x.label}
@@ -180,7 +180,7 @@ export function ThreadList() {
         ) : null}
         {tab === 'trashed' ? (
           <ul
-            className="mt-4 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white"
+            className="mt-4 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-surface"
             data-testid="trash-list"
           >
             {trash.map((item) => (
@@ -206,7 +206,7 @@ export function ThreadList() {
           </ul>
         ) : (
           <ul
-            className="mt-4 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white"
+            className="mt-4 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-surface"
             data-testid="thread-list"
           >
             {items.map((thread) => (
@@ -242,7 +242,7 @@ export function ThreadList() {
             setLoading(true);
             void load(cursor);
           }}
-          className="mt-4 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm hover:bg-slate-50"
+          className="mt-4 rounded-md border border-slate-300 bg-surface px-4 py-2 text-sm hover:bg-slate-50"
         >
           {t('loadMore')}
         </button>

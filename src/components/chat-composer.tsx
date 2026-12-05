@@ -211,7 +211,7 @@ export function ChatComposer({
   return (
     <form
       {...nonCredentialFormProps}
-      className="mt-4 rounded-lg border border-slate-200 bg-white p-3"
+      className="mt-4 rounded-lg border border-slate-200 bg-surface p-3"
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
@@ -248,7 +248,7 @@ export function ChatComposer({
             id={listId}
             role="listbox"
             aria-label={t('suggestionsLabel')}
-            className="absolute inset-x-0 bottom-full z-10 mb-1 max-h-64 overflow-auto rounded-md border border-slate-200 bg-white shadow-lg"
+            className="absolute inset-x-0 bottom-full z-10 mb-1 max-h-64 overflow-auto rounded-md border border-slate-200 bg-surface shadow-lg"
             data-testid="mention-options"
           >
             {options.map((option, i) => (
@@ -308,7 +308,7 @@ export function ChatComposer({
         />
       ) : null}
       {status ? (
-        <p role="status" className="mt-2 text-sm text-green-800" data-testid="composer-status">
+        <p role="status" className="mt-2 text-sm text-ok" data-testid="composer-status">
           {status}
         </p>
       ) : null}
@@ -326,7 +326,7 @@ export function ChatComposer({
               <button
                 type="button"
                 onClick={() => setFiles((list) => list.filter((x) => x.key !== f.key))}
-                className="text-xs text-brand-700 underline"
+                className="text-xs text-accent underline"
               >
                 {tf('remove', { name: f.name })}
               </button>
@@ -335,13 +335,13 @@ export function ChatComposer({
         </ul>
       ) : null}
       {fileError ? (
-        <p role="alert" className="mt-1 text-sm text-red-800">
+        <p role="alert" className="mt-1 text-sm text-err">
           {fileError}
         </p>
       ) : null}
       <p
         id={`${ids}-count`}
-        className={`mt-1 text-xs ${tooLong ? 'font-semibold text-red-800' : 'text-slate-600'}`}
+        className={`mt-1 text-xs ${tooLong ? 'font-semibold text-err' : 'text-slate-600'}`}
         aria-live={tooLong ? 'polite' : 'off'}
       >
         <bdi dir="ltr">{t('charCount', { count: length, max: MAX_MESSAGE_CHARS })}</bdi>
@@ -386,7 +386,7 @@ export function ChatComposer({
           <label
             htmlFor={`${ids}-files`}
             title={tf('attachHint')}
-            className="cursor-pointer rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50 focus-within:outline"
+            className="cursor-pointer rounded-md border border-slate-300 bg-surface px-3 py-2 text-sm font-medium hover:bg-slate-50 focus-within:outline"
           >
             {tf('attach')}
           </label>

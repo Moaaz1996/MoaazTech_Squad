@@ -235,7 +235,7 @@ export function AiConnectionsManager({
         {connections.length === 0 ? <p className="text-slate-600">{t('empty')}</p> : null}
         <ul className="space-y-3" data-testid="connection-list">
           {connections.map((c) => (
-            <li key={c.id} className="rounded-md border border-slate-200 bg-white p-4">
+            <li key={c.id} className="rounded-md border border-slate-200 bg-surface p-4">
               <p className="font-semibold">
                 {providers[c.provider].displayName}
                 {c.label ? ` · ${c.label}` : ''}{' '}
@@ -252,7 +252,7 @@ export function AiConnectionsManager({
                     href={c.policyUrl}
                     target="_blank"
                     rel="noreferrer noopener"
-                    className="text-brand-700 underline"
+                    className="text-accent underline"
                   >
                     {t('policy')}
                   </a>
@@ -285,7 +285,7 @@ export function AiConnectionsManager({
         {...nonCredentialFormProps}
         ref={formRef}
         onSubmit={onAddKey}
-        className="mt-8 max-w-lg rounded-md border border-slate-200 bg-white p-4"
+        className="mt-8 max-w-lg rounded-md border border-slate-200 bg-surface p-4"
       >
         <h2 className="text-lg font-semibold">{t('methodApiKey')}</h2>
         <div className="mt-3 grid grid-cols-2 gap-3">
@@ -375,7 +375,7 @@ export function AiConnectionsManager({
           role="dialog"
           aria-modal="true"
           aria-labelledby="notice-title"
-          className="mt-6 max-w-lg rounded-md border-2 border-brand-600 bg-white p-4"
+          className="mt-6 max-w-lg rounded-md border-2 border-brand-600 bg-surface p-4"
         >
           <h2 id="notice-title" className="text-lg font-semibold">
             {t('noticeTitle')}
@@ -389,7 +389,7 @@ export function AiConnectionsManager({
                 href={providers[dialog.provider].policyUrl ?? undefined}
                 target="_blank"
                 rel="noreferrer noopener"
-                className="text-brand-700 underline"
+                className="text-accent underline"
               >
                 {t('policy')}
               </a>
@@ -413,7 +413,7 @@ export function AiConnectionsManager({
           aria-modal="true"
           aria-labelledby="reauth-title"
           onSubmit={(e) => onReauthSubmit(e, dialog.resolve)}
-          className="mt-6 max-w-lg rounded-md border-2 border-brand-600 bg-white p-4"
+          className="mt-6 max-w-lg rounded-md border-2 border-brand-600 bg-surface p-4"
         >
           <h2 id="reauth-title" className="text-lg font-semibold">
             {t('reauthTitle')}
@@ -456,7 +456,7 @@ export function AiConnectionsManager({
         </h2>
         <ul className="mt-3 space-y-2 text-sm" data-testid="processor-list">
           {processors.map((p) => (
-            <li key={p.name} className="rounded-md border border-slate-200 bg-white p-3">
+            <li key={p.name} className="rounded-md border border-slate-200 bg-surface p-3">
               <p className="font-semibold">{p.name}</p>
               <p>
                 {p.purpose} · {p.dataReceived} · {p.country}
@@ -466,7 +466,7 @@ export function AiConnectionsManager({
                   href={p.policyUrl}
                   target="_blank"
                   rel="noreferrer noopener"
-                  className="text-brand-700 underline"
+                  className="text-accent underline"
                 >
                   {t('policy')}
                 </a>

@@ -23,7 +23,7 @@ export default async function CoordinatorLayout({ children }: { children: ReactN
             <li key={href}>
               <Link
                 href={href}
-                className="inline-block rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50"
+                className="inline-block rounded-md border border-slate-300 bg-surface px-3 py-1.5 hover:bg-slate-50"
               >
                 {t(key)}
               </Link>

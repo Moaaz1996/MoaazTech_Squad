@@ -65,7 +65,7 @@ const input = 'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2';
 const primary =
   'rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60';
 const secondary =
-  'rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-slate-50 disabled:opacity-60';
+  'rounded-md border border-slate-300 bg-surface px-3 py-1.5 text-sm font-medium hover:bg-slate-50 disabled:opacity-60';
 
 function clock(ms: number): string {
   const s = Math.floor(ms / 1000);
@@ -314,7 +314,7 @@ function Recorder() {
 
   const active = state !== 'idle';
   return (
-    <section aria-labelledby={`${ids}-rec`} className="rounded-lg border border-slate-200 bg-white p-4">
+    <section aria-labelledby={`${ids}-rec`} className="rounded-lg border border-slate-200 bg-surface p-4">
       <h2 id={`${ids}-rec`} className="text-lg font-semibold">
         {t('recordTitle')}
       </h2>
@@ -378,12 +378,12 @@ function Recorder() {
       </div>
       {!consent && !active ? <p className="mt-2 text-sm text-slate-700">{t('consentRequired')}</p> : null}
       {elapsed >= WARNING_MS && active ? (
-        <p role="alert" className="mt-2 text-sm font-semibold text-amber-800">
+        <p role="alert" className="mt-2 text-sm font-semibold text-warn">
           {t('limitWarning')}
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="mt-2 text-sm text-red-800">
+        <p role="alert" className="mt-2 text-sm text-err">
           {error}
         </p>
       ) : null}
@@ -471,7 +471,7 @@ function Uploader() {
   }
 
   return (
-    <section aria-labelledby={`${ids}-up`} className="rounded-lg border border-slate-200 bg-white p-4">
+    <section aria-labelledby={`${ids}-up`} className="rounded-lg border border-slate-200 bg-surface p-4">
       <h2 id={`${ids}-up`} className="text-lg font-semibold">
         {t('uploadTitle')}
       </h2>
@@ -504,7 +504,7 @@ function Uploader() {
         {progress !== null ? t('uploading', { percent: progress }) : t('upload')}
       </button>
       {error ? (
-        <p role="alert" className="mt-2 text-sm text-red-800" data-testid="upload-error">
+        <p role="alert" className="mt-2 text-sm text-err" data-testid="upload-error">
           {error}
         </p>
       ) : null}
@@ -539,7 +539,7 @@ export function MeetingsScreen({
           {initial.items.map((m) => (
             <li
               key={m.id}
-              className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-3"
+              className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-surface p-3"
             >
               <Link href={`/meetings/${m.id}`} className="min-w-0 flex-1 break-words font-medium underline">
                 <bdi>{m.title || t('untitled')}</bdi>
@@ -680,7 +680,7 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
         </p>
       ) : null}
       {meeting.status === 'failed' ? (
-        <div role="alert" className="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-800">
+        <div role="alert" className="mt-4 rounded-md bg-red-50 p-3 text-sm text-err">
           <p>{t('failed')}</p>
           <p className="mt-1" data-testid="meeting-failure-reason">
             {t('failedReason', {
@@ -705,7 +705,7 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
 
       {mom ? (
         <section
-          className="mt-6 rounded-lg border border-slate-200 bg-white p-4"
+          className="mt-6 rounded-lg border border-slate-200 bg-surface p-4"
           aria-labelledby={`${ids}-mom`}
           data-testid="mom"
         >
@@ -791,12 +791,12 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
       ) : null}
 
       {message ? (
-        <p role="status" className="mt-3 text-sm text-green-800">
+        <p role="status" className="mt-3 text-sm text-ok">
           {message}
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="mt-3 text-sm text-red-800">
+        <p role="alert" className="mt-3 text-sm text-err">
           {error}
         </p>
       ) : null}
@@ -807,7 +807,7 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
             {t('transcript')}
           </h2>
           <div
-            className="mt-2 space-y-2 rounded-lg border border-slate-200 bg-white p-4"
+            className="mt-2 space-y-2 rounded-lg border border-slate-200 bg-surface p-4"
             data-testid="transcript"
           >
             {meeting.transcript.split('\n\n').map((p, i) => (

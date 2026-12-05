@@ -115,7 +115,7 @@ export function ModelPicker({
             ))}
           </select>
           {error ? (
-            <p role="alert" className="mt-1 text-sm text-red-800">
+            <p role="alert" className="mt-1 text-sm text-err">
               {error}
             </p>
           ) : null}

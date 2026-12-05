@@ -202,7 +202,7 @@ export function SignInFlow() {
         </button>
         <button
           type="button"
-          className="mt-3 text-sm font-medium text-brand-700 underline"
+          className="mt-3 text-sm font-medium text-accent underline"
           onClick={() => {
             setError(null);
             setCodeMode(recovery ? 'any' : 'recovery');

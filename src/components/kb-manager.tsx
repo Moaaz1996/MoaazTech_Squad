@@ -258,7 +258,7 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
         <form
           {...nonCredentialFormProps}
           ref={form}
-          className="mt-4 rounded-lg border border-slate-200 bg-white p-4"
+          className="mt-4 rounded-lg border border-slate-200 bg-surface p-4"
           aria-labelledby={`${ids}-add`}
           onSubmit={(e) => {
             e.preventDefault();
@@ -355,12 +355,12 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
           ) : null}
           <ul className="mt-2 space-y-2" data-testid="proposals">
             {proposals.map((p) => (
-              <li key={p.id} className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+              <li key={p.id} className="rounded-lg border border-slate-200 bg-surface p-3 text-sm">
                 <p className="text-xs text-slate-700">
                   {t(`proposalKind_${p.kind}`)} · {t(`origin_${p.origin}`)}
                   {p.targetAgentId ? ` · ${agentName(p.targetAgentId)}` : ''}
                   {p.flag !== 'none' ? (
-                    <span className="ms-2 rounded bg-amber-100 px-1 font-medium text-amber-950">
+                    <span className="ms-2 rounded bg-amber-100 px-1 font-medium text-warn">
                       {t(`flag_${p.flag}`)}
                     </span>
                   ) : null}
@@ -481,7 +481,7 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
             </label>
             <button
               type="submit"
-              className="rounded-md border border-slate-300 bg-white px-4 py-2 font-medium"
+              className="rounded-md border border-slate-300 bg-surface px-4 py-2 font-medium"
             >
               {t('searchButton')}
             </button>
@@ -489,7 +489,7 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
           {items.length === 0 ? <p className="mt-2 text-sm text-slate-700">{t('empty')}</p> : null}
           <ul className="mt-2 space-y-2" data-testid="kb-items">
             {items.map((item) => (
-              <li key={item.id} className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+              <li key={item.id} className="rounded-lg border border-slate-200 bg-surface p-3 text-sm">
                 {editing?.id === item.id ? (
                   <form
                     {...nonCredentialFormProps}
@@ -583,9 +583,7 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
                         </span>
                       ) : null}
                       {item.stale ? (
-                        <span className="rounded bg-amber-100 px-1 font-medium text-amber-950">
-                          {t('stale')}
-                        </span>
+                        <span className="rounded bg-amber-100 px-1 font-medium text-warn">{t('stale')}</span>
                       ) : null}
                       {item.sourceRef && !item.sourceDocumentId ? <bdi>{item.sourceRef}</bdi> : null}
                     </p>
@@ -609,7 +607,7 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
                       <button
                         type="button"
                         onClick={() => void remove(item.id)}
-                        className="rounded-md border border-red-300 px-2 py-0.5 text-red-800"
+                        className="rounded-md border border-red-300 px-2 py-0.5 text-err"
                       >
                         {t('delete')}
                       </button>
@@ -632,7 +630,7 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
             {trash.map((x) => (
               <li
                 key={x.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-3 text-sm"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-surface p-3 text-sm"
               >
                 <span className="min-w-0 break-words" dir="auto">
                   {x.title}
@@ -660,7 +658,7 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
         ref={dialog}
         aria-labelledby={`${ids}-conflict`}
         onCancel={() => setPending(null)}
-        className="w-full max-w-md rounded-lg p-0 backdrop:bg-slate-900/40"
+        className="w-full max-w-md rounded-lg p-0 backdrop:bg-black/50"
         data-testid="kb-conflict"
       >
         {pending ? (
@@ -672,7 +670,7 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
             <ul className="mt-2 space-y-2">
               {pending.candidates.map((c) => (
                 <li key={c.kbItemId} className="rounded bg-slate-50 p-2">
-                  <span className="me-2 rounded bg-amber-100 px-1 text-xs font-medium text-amber-950">
+                  <span className="me-2 rounded bg-amber-100 px-1 text-xs font-medium text-warn">
                     {t(`flag_${c.flag}`)}
                   </span>
                   <span dir="auto">{c.excerpt}</span>

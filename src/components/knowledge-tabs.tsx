@@ -28,7 +28,7 @@ export function KnowledgeTabs() {
                 className={`inline-block rounded-md border px-3 py-1.5 ${
                   current
                     ? 'border-brand-700 bg-brand-700 text-white'
-                    : 'border-slate-300 bg-white hover:bg-slate-50'
+                    : 'border-slate-300 bg-surface hover:bg-slate-50'
                 }`}
               >
                 {t(key)}

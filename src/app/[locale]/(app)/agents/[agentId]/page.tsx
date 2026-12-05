@@ -36,7 +36,7 @@ export default async function AgentPage({
 
   return (
     <>
-      <Link href="/agents" className="text-sm text-brand-700 underline">
+      <Link href="/agents" className="text-sm text-accent underline">
         {t('backToList')}
       </Link>
       <h1 className="mt-2 text-2xl font-bold">{name}</h1>
@@ -48,7 +48,7 @@ export default async function AgentPage({
       </div>
 
       <section
-        className="mt-10 rounded-lg border border-slate-200 bg-white p-4"
+        className="mt-10 rounded-lg border border-slate-200 bg-surface p-4"
         aria-labelledby="baseline-title"
       >
         <h2 id="baseline-title" className="text-xl font-semibold">

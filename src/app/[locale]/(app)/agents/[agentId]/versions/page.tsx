@@ -31,7 +31,7 @@ export default async function AgentVersionsPage({
   );
   return (
     <>
-      <Link href={`/agents/${agent.id}`} className="text-sm text-brand-700 underline">
+      <Link href={`/agents/${agent.id}`} className="text-sm text-accent underline">
         {t('back')}
       </Link>
       <h1 className="mt-2 text-2xl font-bold">

@@ -17,7 +17,8 @@ const primaryButton =
   'rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60';
 const dangerButton =
   'rounded-md bg-red-700 px-4 py-2 font-semibold text-white hover:bg-red-800 disabled:opacity-60';
-const secondaryButton = 'rounded-md border border-slate-300 bg-white px-4 py-2 font-medium hover:bg-slate-50';
+const secondaryButton =
+  'rounded-md border border-slate-300 bg-surface px-4 py-2 font-medium hover:bg-slate-50';
 
 export interface ExportView {
   id: string;
@@ -170,7 +171,7 @@ export function PrivacyCentre({
 
       <section
         aria-labelledby={`${ids}-export`}
-        className="mt-8 rounded-lg border border-slate-200 bg-white p-4"
+        className="mt-8 rounded-lg border border-slate-200 bg-surface p-4"
       >
         <h2 id={`${ids}-export`} className="text-lg font-semibold">
           {t('exportTitle')}
@@ -240,15 +241,15 @@ export function PrivacyCentre({
 
       <section
         aria-labelledby={`${ids}-delete`}
-        className="mt-8 rounded-lg border-2 border-red-200 bg-white p-4"
+        className="mt-8 rounded-lg border-2 border-red-200 bg-surface p-4"
       >
-        <h2 id={`${ids}-delete`} className="text-lg font-semibold text-red-800">
+        <h2 id={`${ids}-delete`} className="text-lg font-semibold text-err">
           {t('deleteTitle')}
         </h2>
         <p className="mt-1 max-w-prose text-sm text-slate-700">{t('deleteIntro')}</p>
         {receipt ? (
           <p
-            className="mt-3 rounded-md bg-green-50 p-3 text-sm text-green-800"
+            className="mt-3 rounded-md bg-green-50 p-3 text-sm text-ok"
             role="status"
             data-testid="delete-receipt"
           >
