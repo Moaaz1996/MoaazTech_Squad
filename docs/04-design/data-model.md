@@ -9,6 +9,7 @@
 | 0.6 | 2026-12-03 | solution-architect | CR-008: object storage may be Supabase Storage instead of R2 (`STORAGE_PROVIDER`); storage notes and retention table; no table or column change |
 | 0.7 | 2026-12-04 | solution-architect (CR-009) | Knowledge files and chat attachments: `document.thread_id`, `document.access_scope` + `document_agent`, `kb_item.source_document_id`, proposal columns for files and in-chat questions, per-kind duplicate indexes, backfill (§2.6). **Designed, not applied**: the migration is written after CR-009 is merged and applied to staging by hand with the owner's approval |
 | 0.8 | 2026-12-05 | solution-architect (CR-010) | §2.6 applied to staging as two migrations (names and dates); job kinds `kb.chat_check`, `telegram.kb_question`, `document.copy_object`; DQ-4 closed |
+| 0.9 | 2026-12-05 | solution-architect (CR-011) | `owner_settings.ui_theme` (Light / Dark / Auto, §2.7). **Designed, not applied**: the migration is written in the CR-011 build and applied to staging by hand with the owner's approval |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **object storage**: **Cloudflare R2**, or **Supabase
@@ -94,6 +95,7 @@ erDiagram
   owner_settings {
     uuid account_id PK
     text ui_language
+    text ui_theme "light, dark or auto (CR-011)"
     text report_language
     text answer_language
     text time_zone
@@ -803,6 +805,14 @@ Phase 09 adds the pipeline step. Rationale:
 
  with a small Supabase shim; a CI job also applies them to the Supabase CLI
 stack to test `pg_cron`, `pg_net`, Vault, Realtime and Auth (project-structure.md §5).
+
+### 2.7 Appearance setting (CR-011, designed, not applied)
+
+| Change | Rule in the database | Requirement |
+|---|---|---|
+| `owner_settings.ui_theme text not null default 'auto'` | `check (ui_theme in ('light','dark','auto'))`; additive, existing rows get `auto`; covered by the existing `owner_settings` RLS and `aal2` policies; included in the data export with the other settings and reset by "Delete everything" with them | FR-100 |
+
+The folded side menu is **not** stored in the database: it is a per-device cookie (`msq_sidebar`, ADR-020).
 
 ## 3. Constraints that enforce business rules
 

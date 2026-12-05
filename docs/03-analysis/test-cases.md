@@ -13,6 +13,8 @@ CR-008 (2026-12-03): TC-206..TC-212 added and TC-001, TC-014 updated for the own
 
 CR-009 (2026-12-04): TC-213..TC-242 added (section 6a) and TC-062, TC-063, TC-148 updated for the owner's knowledge-model decisions (knowledge files and chat attachments, one Knowledge page, agent access per knowledge file, unique knowledge-file names with Replace or Cancel, the in-chat knowledge question). The behaviour is built after the CR is merged; these tests are written and run then. TC-241 records the same-file skip that DEV-103 already built.
 
+CR-011 (2026-12-05): TC-243..TC-249 added (section 12) for the owner-approved visual redesign "Night Studio": appearance Light / Dark / Auto saved per owner, contrast in both themes, reduced motion, the folding side menu, the profile menu and the logo. Built after the CR is merged; these tests are written and run then.
+
 ## 1. Account & AI setup
 | TC ID | Title | Story / Rule / EC | Type | Priority | Preconditions | Test data | Steps | Expected result | Automation | Status | Actual / notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -274,6 +276,13 @@ CR-009 (2026-12-04): TC-213..TC-242 added (section 6a) and TC-062, TC-063, TC-14
 | TC-160 | Fixed answer language and report language | US-051, RULE-055 | L | Medium | Answer fixed English; report language Arabic | Arabic question | 1. Send 2. Trigger report | Answer English; report Arabic | Integration | Not run | |
 | TC-161 | Default time zone, Gregorian, digits 0–9 | US-052, RULE-057 | L | Medium | No zone set | — | 1. View times in Arabic and English UI | Asia/Riyadh times; Gregorian dates; digits 0–9 in both | E2E | Not run | |
 | TC-162 | Changing time zone updates display | US-052, RULE-027 | F | Medium | — | Asia/Dubai | 1. Change zone | All times shown in Asia/Dubai; schedules keep local times | E2E | Not run | |
+| TC-243 | Dark theme applies at once and follows the owner (CR-011) | US-063, FR-100 | F | High | Appearance Light | — | 1. Choose Dark in the profile menu 2. Visit chat, Knowledge, Settings 3. Sign in from a second browser | Every screen dark immediately, no reload; second browser opens dark; API-009 returns `uiTheme: dark` | E2E | Not run | |
+| TC-244 | Auto follows the device (CR-011) | US-063, FR-100 | F | Medium | Appearance Auto | Device colour scheme light, then dark | 1. Open the app 2. Switch the device scheme | Light, then dark without reload; signed-out sign-in page also follows the device | E2E | Not run | |
+| TC-245 | Contrast in both themes (CR-011) | US-063, NFR-009, NFR-022 | A | High | — | Main screens: sign-in, chat with a knowledge card, Knowledge, Coordinator, Settings | 1. Run the automated accessibility check in Light 2. Repeat in Dark | No contrast or name violations in either theme | E2E | Not run | |
+| TC-246 | Reduced motion (CR-011) | NFR-022, NFR-009 | A | Medium | Device asks for reduced motion | — | 1. Send a message 2. Open the profile menu 3. Fold the menu | No animation or transition longer than 0.01 s; loading placeholders static | E2E | Not run | |
+| TC-247 | Fold the side menu (CR-011) | US-064, FR-101 | F | Medium | Width 1280 px | — | 1. Press "Collapse menu" 2. Tab through the icons 3. Reload | Icons only; each has an accessible name and a tooltip on focus; `aria-expanded` false; still folded after reload; another browser unaffected | E2E | Not run | |
+| TC-248 | Profile menu and phone drawer (CR-011) | US-064, FR-101, FR-057 | F | Medium | — | Widths 1280 px and 390 px | 1. Open the profile menu with the keyboard 2. Change language and appearance 3. Esc 4. At 390 px open and use the drawer | Five items in order; arrow keys move; Esc closes and returns focus; language and theme change; drawer opens, closes on choice and on Esc | E2E | Not run | |
+| TC-249 | Logo and icons (CR-011) | NFR-022 | F | Low | — | Arabic and English UI | 1. View the menu, sign-in page and browser tab 2. Add to home screen on a phone | Logo «فريق معاذ» shown; small icon in the tab; wordmark "MoaazTech Squad" left-to-right in both languages | Manual | Not run | |
 
 ## 13. Regulated-domain safeguards
 | TC ID | Title | Story / Rule / EC | Type | Priority | Preconditions | Test data | Steps | Expected result | Automation | Status | Actual / notes |

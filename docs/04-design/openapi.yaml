@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: MoaazTech Squad API
-  version: 0.3.1
+  version: 0.3.2
   license: {name: Proprietary, identifier: LicenseRef-Proprietary}
   description: |-
     Source of truth for the v1 API contract (phase 04). Every operation has `x-id` (API-###) and `x-stories` (US-###), plus `x-requirements` (FR-###), `x-rules` (RULE-###), `x-rate-limit` and `x-idempotent`.
@@ -18,6 +18,8 @@ info:
     CR-009 (2026-12-04, owner decisions on the knowledge model) changes are marked "CR-009" and describe behaviour built after the CR was merged (PR #41, #43, #44): knowledge files and chat attachments (RULE-074, RULE-075), agent access per knowledge file (API-110, API-111, RULE-076), unique knowledge-file names with Replace or Cancel (`409 DOCUMENT_NAME_EXISTS` on API-046 and API-107, RULE-077), and the in-chat knowledge question (API-112, RULE-078). New members are optional so responses of the current build stay valid; the code `DOCUMENT_NAME_EXISTS` is listed after "CR-009 (when built)" until it is added to the error catalogue. Version 0.3.0.
 
     CR-010 (2026-12-05) aligns descriptions with CR-009 as built, marked "CR-010" with the deviation number from `docs/05-development/progress.md` §4: API-041 knowledge card up to 5 lines (DEV-115), statements found after the reply (DEV-111, DEV-112), `DOCUMENT_NAME_EXISTS` listed with the other codes. No schema change.
+
+    CR-011 (2026-12-05, owner-approved visual redesign) adds the optional settings field `uiTheme` (`light`, `dark`, `auto`; default `auto`) to `Settings` and `SettingsPatch` (API-009, API-010; FR-100, US-063). No new path. Version 0.3.2.
 servers:
 - {url: 'https://moaaztech-squad-staging.vercel.app/api/v1', description: 'Staging (Vercel project moaaztech-squad-staging, CR-008)'}
 - {url: 'https://msq.vercel.app/api/v1', description: 'Production (placeholder host, set in phase 09)'}
@@ -436,7 +438,7 @@ paths:
     patch:
       tags: [settings]
       operationId: updateSettings
-      summary: Update owner settings (language, time zone, report, retention, budget, Telegram expert access, light model)
+      summary: Update owner settings (language, appearance, time zone, report, retention, budget, Telegram expert access, light model)
       x-id: API-010
       x-stories: [US-026, US-050, US-051, US-052, US-024, US-006, US-043, US-010, US-030]
       x-requirements: [FR-027, FR-057, FR-058, FR-059, FR-022, FR-056, FR-045, FR-004, FR-030]
@@ -6313,6 +6315,11 @@ components:
           - {$ref: '#/components/schemas/Budget'}
           - {type: 'null'}
         semanticKbSearch: {type: boolean, default: false}
+        uiTheme:
+          type: string
+          enum: [light, dark, auto]
+          default: auto
+          description: CR-011 (FR-100). Appearance; `auto` follows the device colour scheme.
     SettingsPatch:
       type: object
       minProperties: 1
@@ -6339,6 +6346,10 @@ components:
           - {$ref: '#/components/schemas/Budget'}
           - {type: 'null'}
         semanticKbSearch: {type: boolean}
+        uiTheme:
+          type: string
+          enum: [light, dark, auto]
+          description: CR-011 (FR-100).
     NotificationPreferences:
       type: object
       required: [items]

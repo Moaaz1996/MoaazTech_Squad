@@ -80,6 +80,11 @@ lines (DEV-115), job kinds `kb.chat_check`, `telegram.kb_question`, `document.co
 migrations applied to staging, ADR-019 accepted with an as-built amendment (DEV-105..DEV-116). No requirement, rule, story or
 test case changes; the Code and Test columns of the CR-009 rows are filled by the build PRs.
 
+**CR-011 (2026-12-05)** records the owner-approved visual redesign "Night Studio" (direction «ب», logo «فريق معاذ»): FR-100
+(appearance Light / Dark / Auto), FR-101 (folding side menu, profile menu), NFR-022 (design system, motion, brand), US-063,
+US-064, TC-243..TC-249 and ADR-020 added; NFR-009 applies to both themes; API-009/010 gain the optional field `uiTheme`
+(contract 0.3.2). Built after the CR is merged, so the Code column of the new rows is empty; the map is in §11.
+
 Owner decision 2026-11-21: v1 channels are the web app and Telegram (plus in-app and email notifications). WhatsApp and
 Microsoft Teams items are marked **(v2)**; their tests are deferred and not part of v1 coverage.
 
@@ -144,6 +149,8 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-015 | FR-055 | RULE-052, EC-014, EC-015, EC-016, EC-017, EC-064 | UC-002 | US-004 | API-014, API-018, API-020, API-043 | ADR-002, ADR-010 | `modules/ai` test + roles (API-018/020, slice 1); `modules/ai/gateway.ts` RULE-052 call policy, backup, metering and `modules/chat` retry API-043 `app/api/v1/messages/[messageId]/retry` (slice 3; owner alert in the notification centre in slice 5); phase 08: one error classifier `modules/ai/provider-errors.ts` (DEF-020, DEF-021), out-of-credit recovery in `gateway.ts` (DEV-99) | TC-012, TC-013, TC-014, TC-015, TC-016, TC-206, TC-207 | Not run | DEF-020, DEF-021 | CR-008 |
 | BR-019, BR-022 | FR-056 | RULE-054, EC-049 | UC-022 | US-006 | API-009, API-010, API-024, API-025 | ADR-002 | `modules/usage` (RULE-054 alerts at 80 %/100 % once per month, hard-stop check; TD-025 web quota alert), hooked after each metered call in `modules/ai/gateway.ts` (slice 5; dashboard and settings UI in slice 9); hard stop pauses tracking runs and the daily report AI summary while reminders continue (EC-049, slice 7) Slice 9: `modules/usage/dashboard.ts` UsageService (API-024 summary, API-025 price table incl. per-minute speech prices), usage month in the owner's zone (TD-019, `modules/ai/metering.ts`), speech minutes in usage and USD budgets (TD-033), `app/api/v1/usage/*`, `app/[locale]/(app)/usage` (cost meter, budget form with hard stop, price table; `components/usage-forms.tsx`). | TC-020, TC-021, TC-022, TC-195 | Not run | DEF-005, DEF-006 | CR-005 |
 | BR-016 | FR-057 | RULE-056, EC-001 | UC-020 | US-050 | API-009, API-010 | ADR-001 | `src/lib/i18n`, `src/components/*`, `messages/`, settings `uiLanguage` (slices 0–1); `lib/text-direction.ts`, `components/message-text.tsx` per-paragraph direction (TC-157, slice 3) | TC-156, TC-157 | Not run | | |
+| BR-016 | FR-100 | | UC-020 | US-063 | API-009, API-010 | ADR-020 | | TC-243, TC-244, TC-245 | Not run | | CR-011 |
+| BR-016 | FR-101 | | UC-020 | US-064 | — (UI component) | ADR-020 | | TC-247, TC-248 | Not run | | CR-011 |
 | BR-016 | FR-058 | RULE-055, EC-001 | UC-004 | US-051 | API-009, API-010, API-041 | ADR-002 | `lib/text-direction.ts` (majority language), `modules/chat/engine.ts` answer language → system prompt (slice 3; report language in slices 5/7) | TC-158, TC-159, TC-160 | Not run | | |
 | BR-016 | FR-059 | RULE-027, RULE-057 | UC-020 | US-052 | API-009, API-010, API-078 | ADR-002 | `lib/time/zones.ts`, `modules/settings`, `app/_server/i18n-request.ts` (slice 1; schedules slice 7); schedules keep local times on a zone change (tracking tasks and reminders, slice 7) | TC-161, TC-162 | Not run | DEF-013 | |
 | BR-017 | FR-060 | RULE-058, RULE-060, EC-059 | UC-004 | US-053 | API-040, API-041 | ADR-002 | `modules/agents/baseline.ts` `DISCLAIMERS`, `withDisclaimer` (slice 2); applied by code to every web answer in `modules/chat/engine.ts` (slice 3; Telegram in slice 8, scheduled reports in slice 7); RULE-060 sourcing via the baseline prompt (manual TC-165/166); protected `sources_rule` baseline and web lookups for regulation sources (slice 4); scheduled tracking reports and daily-report summaries end with the disclaimers (slice 7) | TC-163, TC-164, TC-165, TC-166 | Not run | | |
@@ -196,6 +203,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-013 | NFR-019 | | | | API-100 | ADR-012 | `modules/channels` (Telegram data only used to answer the owner, never for AI training; no training features), public privacy policy `app/[locale]/privacy` (draft for owner review) (slice 8) | (phase 07/08) |  | | |
 | BR-001..BR-022 (all v1) | NFR-020 |  |  |  | API-094, API-067, API-105 | ADR-013 | `lib/logger.ts` structured logs without content, notification centre with delivery failures, activity log API-105, job run history (slices 0-9) | (phase 07/08) |  |  |  |
 | BR-018, BR-020 | NFR-021 | | UC-001 | US-001, US-002 | API-002, API-003, API-007, API-015 | ADR-001, ADR-004 | `components/form-fields.ts` (no-autofill props, `secretInputProps`), `components/one-time-code-input.tsx`; guard test `components/form-fields.test.ts`, e2e `16-no-autofill.spec.ts` (phase 08, DEF-018) | TC-210 | Not run | DEF-018, DEF-023 | CR-008 |
+| BR-016 | NFR-022 | | | US-063, US-064 | — (UI component) | ADR-020 | | TC-245, TC-246, TC-249 | Not run | | CR-011 |
 
 ## 2. Business rules and edge cases → test cases
 
@@ -513,6 +521,7 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | ADR-017 | Live replies: background turns stream tokens to the browser over Supabase Realtime Broadcast | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) | [ADR-017-realtime-streaming.md](04-design/adr/ADR-017-realtime-streaming.md) |
 | ADR-018 | Backups: nightly encrypted pg_dump to R2 via GitHub Actions, 30-day retention | Accepted (owner, 2026-11-21); CR-008 note: destination without R2 open until phase 09 | [ADR-018-backups.md](04-design/adr/ADR-018-backups.md) |
 | ADR-019 | Knowledge files and chat attachments in one `document` table, with file-level agent access | Proposed (CR-009, 2026-12-04); accepted when CR-009 is merged | [ADR-019-knowledge-files-and-attachments.md](04-design/adr/ADR-019-knowledge-files-and-attachments.md) |
+| ADR-020 | Visual design system "Night Studio": CSS tokens with Tailwind `@theme`, Light / Dark / Auto from settings, CSS-only motion, self-hosted fonts | Accepted on merge of CR-011 (owner approved the design 2026-12-05) | [ADR-020-visual-design-system.md](04-design/adr/ADR-020-visual-design-system.md) |
 
 ## 6. Phase 04 coverage check
 
@@ -635,6 +644,21 @@ every US has ≥ 1 FR (65 / 65); every v1 US has ≥ 1 TC (60 / 60); every v1 RU
 v1 TC (76 / 76); every NFR maps to ≥ 1 ADR (21 / 21, unchanged); no dangling FR, RULE, EC or US reference in the stories and
 tests; 242 TCs (234 v1). OpenAPI 0.3.0: 112 operations (API-110..API-112 added), every API-### maps to ≥ 1 US; Redocly lint
 clean; contract tests pass.
+
+## 11. Change request CR-011 (visual redesign "Night Studio")
+
+[CR-011](change-requests/CR-011-night-studio-design.md) records the owner's design approval of 2026-12-05. Built after the CR is
+merged in three PRs (design system and themes; app shell and menus; screens). TC status stays "Not run" until QA runs them.
+
+| Item | IDs | Built in | Test cases |
+|---|---|---|---|
+| Design tokens, fonts, motion, components, logo and icons | NFR-022, NFR-009, ADR-020, design-system.md §2–§5, §8, §9 | Build PR 1 | TC-245, TC-246, TC-249 |
+| Appearance Light / Dark / Auto saved per owner | FR-100, US-063, API-009, API-010, data-model.md §2.7 | Build PR 1 (setting, migration, theme switch) | TC-243, TC-244, TC-245 |
+| Folding side menu, profile menu, phone drawer | FR-101, US-064, FR-057, design-system.md §7 | Build PR 2 | TC-247, TC-248 |
+| Screens restyled (no behaviour change) | NFR-022, all v1 screens | Build PR 3 | Existing e2e suite + TC-245 |
+
+**CR-011 coverage re-check:** FR-100 and FR-101 each have a US and TCs; US-063 and US-064 each have ≥ 1 FR and ≥ 1 TC; NFR-022
+maps to ADR-020; 249 TCs (241 v1). OpenAPI 0.3.2: 112 operations (none added).
 
 ## Coverage summary (filled in phase 08)
 | Metric | Count | Covered | % |

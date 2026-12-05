@@ -20,7 +20,7 @@ The only user role in v1 is **the owner**.
 | E-09 | Coordinator | US-032..US-038 |
 | E-10 | Notifications & channels (v1: in-app, email, Telegram) | US-039..US-045 (US-042 and US-044 are v2) |
 | E-11 | Training & insights | US-046..US-049 |
-| E-12 | Language & dates | US-050..US-052 |
+| E-12 | Language, dates & appearance | US-050..US-052, US-063, US-064 (CR-011) |
 | E-13 | Regulated-domain safeguards | US-053, US-054 |
 | E-14 | Privacy & security | US-055..US-057 |
 | E-90 | v2 placeholders | US-090..US-092 |
@@ -1650,6 +1650,53 @@ Scenario: Default time zone (RULE-057)
 Scenario: Change time zone
   When I set my time zone to Asia/Dubai
   Then all times are shown in Asia/Dubai
+```
+
+### US-063 — Choose light or dark appearance (CR-011)
+**As the** owner **I want** to choose a light, dark or automatic appearance **so that** the app is comfortable by day and at night.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | S | FR-100, NFR-022, NFR-009, UC-020 |
+
+```gherkin
+Scenario: Choose dark
+  Given the appearance is Light
+  When I choose Dark in the profile menu
+  Then every screen turns dark at once without reloading
+  And when I sign in on another device the app opens dark
+
+Scenario: Auto follows my device
+  Given the appearance is Auto
+  When my device switches to dark mode
+  Then the app shows the dark theme
+
+Scenario: Readable in both themes (NFR-009)
+  Then text, buttons and focus outlines meet WCAG 2.1 AA contrast in Light and in Dark
+```
+
+### US-064 — Fold the menu and use the profile menu (CR-011)
+**As the** owner **I want** to fold the side menu to icons and reach my profile settings from my name **so that** I have more room and quick access.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-101, FR-100, FR-057, NFR-009, NFR-022 |
+
+```gherkin
+Scenario: Fold and unfold the menu
+  When I press "Collapse menu"
+  Then the menu shows icons only, each with its name as a tooltip and for screen readers
+  And after reloading on this device it is still folded
+
+Scenario: Profile menu
+  When I open the menu under my name
+  Then I see Profile, Security & sessions, Appearance, Language and Sign out
+  And I can move through it with the keyboard and close it with Esc
+
+Scenario: Phone
+  Given a screen narrower than 1024 px
+  When I press the menu button
+  Then the menu opens as a drawer and closes when I choose an item
 ```
 
 ## Epic E-13 — Regulated-domain safeguards

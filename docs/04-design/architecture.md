@@ -8,6 +8,7 @@
 | 0.5 | 2026-12-03 | solution-architect | CR-008: phase 08 changes. One Vercel project per environment; staging migrations by hand until phase 09; Supabase Storage as an alternative to R2 (`STORAGE_PROVIDER`); database client settings and job run-time limit (DEF-017); AI provider error classes and per-provider budgets; the `__Host-msq_session` note (phase 08 edit, PR #25) |
 | 0.6 | 2026-12-04 | solution-architect | CR-009: knowledge files and chat attachments ([ADR-019](adr/ADR-019-knowledge-files-and-attachments.md)); module responsibilities, job kind `document.replace`, risk AR-10. To be built after the CR is merged |
 | 0.7 | 2026-12-05 | solution-architect | CR-010: CR-009 as built (PR #41, #43, #44): job kinds `kb.chat_check` (own job after the turn), `telegram.kb_question`, `document.copy_object` |
+| 0.8 | 2026-12-05 | solution-architect | CR-011: visual design system "Night Studio" ([ADR-020](adr/ADR-020-visual-design-system.md), [design-system.md](design-system.md)): fonts, Light / Dark / Auto themes from settings, side menu state per device, CSS-only motion |
 
 ## 0. Plain-language summary (for the owner)
 
@@ -378,7 +379,8 @@ Telegram buttons (inline keyboard) are used for proposal accept/reject and remin
 - Bidirectional text: each message paragraph `dir="auto"`; links, code, numbers, emails wrapped in `<bdi dir="ltr">` (RULE-056).
 - Numbers: Western digits in both languages (`ar-SA-u-nu-latn`), Gregorian calendar (`-u-ca-gregory`) (RULE-057).
 - Answer language: detected per message by counting Arabic-script vs Latin-script words (RULE-055); fixed-language setting overrides; reports use the report language.
-- Fonts: a font with good Arabic and Latin coverage (e.g. IBM Plex Sans Arabic / Noto Sans Arabic), self-hosted.
+- Fonts (CR-011, ADR-020): Readex Pro for headings and IBM Plex Sans Arabic for body text, both self-hosted with `@fontsource` (no font CDN; CSP unchanged).
+- Look and themes (CR-011): design tokens as CSS variables exposed through Tailwind `@theme`; `<html data-theme>` rendered from `owner_settings.ui_theme` (`auto` resolved by `prefers-color-scheme` in CSS, no inline script); side menu folded state in the `msq_sidebar` cookie per device; CSS-only motion with `prefers-reduced-motion` respected. Full reference: [design-system.md](design-system.md).
 
 ### 8.5 Time zones
 - Store instants in UTC; store schedules as local time + IANA zone; compute with a tz database library (Temporal polyfill or `date-fns-tz`).

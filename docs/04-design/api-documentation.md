@@ -9,6 +9,7 @@
 | 0.6 | 2026-12-03 | solution-architect | CR-008: records the 0.5 edit; reply codes `AI_RATE_LIMITED` and `AI_REQUEST_TOO_LARGE` and the out-of-credit recovery (DEV-99, DEV-100); default model of API-021 (DEV-98); relative reminder times in API-069 (DEF-024); staging base URL. Descriptions only: no path, schema, field or HTTP error code added |
 | 0.7 | 2026-12-04 | solution-architect (CR-009) | Knowledge files and chat attachments: API-110, API-111 (agent access per knowledge file), API-112 (answer an in-chat knowledge question); `409 DOCUMENT_NAME_EXISTS` with Replace (API-046 `replaceDocumentId`, API-107 `replace=true`); "upload only" removed; API-038, 039, 041, 046, 049, 050, 054, 056, 057, 058, 107 updated. **To be built** after the CR is merged; contract 0.3.0, 112 operations |
 | 0.8 | 2026-12-05 | solution-architect (CR-010) | CR-009 as built: API-041 knowledge card up to 5 lines (DEV-115) and checked after the reply (DEV-111, DEV-112, DEV-114); "to be built" notes removed for API-110..API-112 and `DOCUMENT_NAME_EXISTS` |
+| 0.9 | 2026-12-05 | solution-architect (CR-011) | Optional settings field `uiTheme` (Light / Dark / Auto) on API-009 and API-010 (FR-100, US-063); contract 0.3.2, no new path |
 
 The machine-readable contract is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, 112 operations since CR-009, lints clean with Redocly).
 This document explains the conventions and gives one section per endpoint for humans. Each endpoint has a stable
@@ -277,8 +278,8 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-026, US-050, US-051, US-052, US-024, US-006, US-043 |
-| Requirements | FR-027, FR-057, FR-058, FR-059, FR-022, FR-056, FR-045 |
+| Stories | US-026, US-050, US-051, US-052, US-024, US-006, US-043, US-063 |
+| Requirements | FR-027, FR-057, FR-058, FR-059, FR-022, FR-056, FR-045, FR-100 |
 | Rules | — |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (safe read) |
@@ -288,18 +289,18 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 **Responses:** `200` Settings. **Errors:** `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
-#### API-010 — Update owner settings (language, time zone, report, retention, budget, Telegram expert access, light model) — `PATCH /settings`
+#### API-010 — Update owner settings (language, appearance, time zone, report, retention, budget, Telegram expert access, light model) — `PATCH /settings`
 
 | Field | Value |
 |---|---|
-| Stories | US-026, US-050, US-051, US-052, US-024, US-006, US-043, US-010, US-030 |
-| Requirements | FR-027, FR-057, FR-058, FR-059, FR-022, FR-056, FR-045, FR-004, FR-030 |
+| Stories | US-026, US-050, US-051, US-052, US-024, US-006, US-043, US-010, US-030, US-063 |
+| Requirements | FR-027, FR-057, FR-058, FR-059, FR-022, FR-056, FR-045, FR-004, FR-030, FR-100 |
 | Rules | RULE-021, RULE-027, RULE-018, RULE-043, RULE-053, RULE-054, RULE-055, RULE-057 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | No |
 | Rate limit | 120/min per session |
 
-**Request:** JSON `SettingsPatch`: `uiLanguage`, `reportLanguage`, `answerLanguage`, `timeZone`, `dailyReport`, `retentionDays`, `telegramExpertAccess`, `lightModel`, `budget`, `semanticKbSearch` (`*` = required).  
+**Request:** JSON `SettingsPatch`: `uiLanguage`, `reportLanguage`, `answerLanguage`, `timeZone`, `dailyReport`, `retentionDays`, `telegramExpertAccess`, `lightModel`, `budget`, `semanticKbSearch`, `uiTheme` (CR-011: `light`, `dark` or `auto`) (`*` = required).  
 **Validation & business rules:** `timeZone` must be a valid IANA zone; changing it recomputes `next_run_at` of every schedule so local wall-clock times stay the same (RULE-027). Changing `dailyReport.time` after today's report was sent applies from tomorrow (RULE-021). `retentionDays` 30–730 (RULE-018). Budget amount > 0 (USD micro-units or tokens).  
 **Responses:** `200` Updated settings. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
 **Side effects:** Writes `activity_log` (`settings_changed`, field names only); a new time zone recomputes the next run of every tracking task and moves scheduled reminders to the same local time; the daily report reads the zone and time when it is due (CR-005, DEV-65, DEV-76).  
@@ -1997,8 +1998,8 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | API-006 | POST | `/auth/sign-out` | US-001 |
 | API-007 | POST | `/auth/reauthenticate` | US-056, US-002 |
 | API-008 | GET | `/me` | US-001 |
-| API-009 | GET | `/settings` | US-026, US-050, US-051, US-052, US-024, US-006, US-043 |
-| API-010 | PATCH | `/settings` | US-026, US-050, US-051, US-052, US-024, US-006, US-043, US-010, US-030 |
+| API-009 | GET | `/settings` | US-026, US-050, US-051, US-052, US-024, US-006, US-043, US-063 |
+| API-010 | PATCH | `/settings` | US-026, US-050, US-051, US-052, US-024, US-006, US-043, US-010, US-030, US-063 |
 | API-011 | GET | `/settings/notification-preferences` | US-039 |
 | API-012 | PUT | `/settings/notification-preferences` | US-039 |
 | API-013 | GET | `/settings/processors` | US-005 |
