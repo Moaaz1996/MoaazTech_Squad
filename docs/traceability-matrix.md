@@ -75,6 +75,11 @@ BR-041, RULE-074..RULE-078, EC-065..EC-079, FR-095..FR-099, UC-023, UC-024, US-0
 and ADR-019 added; changed rows carry CR-009 in the CR column; the map and the coverage re-check are in §10. The behaviour is
 built after the CR is merged, so the Code column of the new rows is empty.
 
+**CR-010 (2026-12-05)** aligns the phase 04 design with CR-009 as built (PR #41, #43, #44): API-041 knowledge card up to 5
+lines (DEV-115), job kinds `kb.chat_check`, `telegram.kb_question`, `document.copy_object` (DEV-108, DEV-111..DEV-113), both
+migrations applied to staging, ADR-019 accepted with an as-built amendment (DEV-105..DEV-116). No requirement, rule, story or
+test case changes; the Code and Test columns of the CR-009 rows are filled by the build PRs.
+
 Owner decision 2026-11-21: v1 channels are the web app and Telegram (plus in-app and email notifications). WhatsApp and
 Microsoft Teams items are marked **(v2)**; their tests are deferred and not part of v1 coverage.
 

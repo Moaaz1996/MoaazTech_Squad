@@ -6,6 +6,7 @@
 | 0.3 | 2026-11-27 | solution-architect | CR-005: diagrams match phase 05 as built (job kinds, turn hand-over, one review round, Telegram processing, delete everything, recurring jobs) |
 | 0.4 | 2026-11-28 | solution-architect | CR-007: sign-in (12-hour maximum session), Telegram linking (re-authentication, "Telegram linked" alert), delete everything (wait for running jobs, no new rows while deleting) |
 | 0.5 | 2026-12-04 | solution-architect (CR-009) | Three new flows, to be built: knowledge-file upload with Replace or Cancel, knowledge-file access change, in-chat knowledge question (web and Telegram); note on the document upload flow |
+| 0.6 | 2026-12-05 | solution-architect (CR-010) | CR-009 flows marked built; in-chat question checked by `kb.chat_check` after the turn and sent to Telegram by `telegram.kb_question` |
 
 One diagram per main flow plus the important failure paths. Each is labelled with `API-###`, `US-###` and the business
 rules it enforces. Participants: **W** = web app (browser), **A** = API route handlers, **J** = job runner, **DB** =
@@ -287,7 +288,7 @@ sequenceDiagram
 
 API-046, API-047, API-048, API-056, API-052 · US-019, US-046, US-022, US-025 · RULE-011, RULE-012, RULE-016, RULE-017, RULE-020
 
-> **CR-009 (to be built):** the optional "owner adds it to the Knowledge Base" step below runs **by itself** for a knowledge
+> **CR-009 (built, PR #43):** the optional "owner adds it to the Knowledge Base" step below runs **by itself** for a knowledge
 > file (`purpose = knowledge`) with the file's access; a chat attachment (`purpose = context`, with `threadId`) is never added.
 > The name check and Replace are in [Knowledge file upload with Replace or Cancel](#knowledge-file-upload-with-replace-or-cancel-cr-009).
 
@@ -851,7 +852,7 @@ sequenceDiagram
 
 ## Knowledge file upload with Replace or Cancel (CR-009)
 
-API-046, API-047, API-056, API-107 · US-058, US-060 · RULE-074, RULE-076, RULE-077, RULE-020, RULE-064 · EC-068, EC-069, EC-070, EC-072, EC-078 · to be built
+API-046, API-047, API-056, API-107 · US-058, US-060 · RULE-074, RULE-076, RULE-077, RULE-020, RULE-064 · EC-068, EC-069, EC-070, EC-072, EC-078 · built (CR-009, PR #41, #43)
 
 ```mermaid
 sequenceDiagram
@@ -898,7 +899,7 @@ sequenceDiagram
 
 ## Knowledge file access change (CR-009)
 
-API-110, API-111 · US-059 · RULE-076, RULE-017, RULE-067 · EC-074, EC-075 · to be built
+API-110, API-111 · US-059 · RULE-076, RULE-017, RULE-067 · EC-074, EC-075 · built (CR-009, PR #41, #43)
 
 ```mermaid
 sequenceDiagram
@@ -922,7 +923,7 @@ sequenceDiagram
 
 ## In-chat knowledge question (CR-009)
 
-API-041, API-112, API-058, API-100 · US-062 · RULE-078, RULE-016, RULE-017, RULE-020, RULE-024, RULE-025, RULE-069 · EC-076, EC-077, EC-079 · to be built
+API-041, API-112, API-058, API-100 · US-062 · RULE-078, RULE-016, RULE-017, RULE-020, RULE-024, RULE-025, RULE-069 · EC-076, EC-077, EC-079 · built (CR-009, PR #44); CR-010: the check is the job `kb.chat_check` after the turn, once per turn (DEV-111, DEV-112), and the Telegram card is sent by `telegram.kb_question` (DEV-113)
 
 ```mermaid
 sequenceDiagram

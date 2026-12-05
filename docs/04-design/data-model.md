@@ -8,6 +8,7 @@
 | 0.5 | 2026-11-28 | solution-architect | CR-007: phase 07 database protections (restrictive `aal2` policies, no new rows while an account is `deleting`, the deletion job's wait for running jobs) and the owner's session and export decisions (D-1..D-4) |
 | 0.6 | 2026-12-03 | solution-architect | CR-008: object storage may be Supabase Storage instead of R2 (`STORAGE_PROVIDER`); storage notes and retention table; no table or column change |
 | 0.7 | 2026-12-04 | solution-architect (CR-009) | Knowledge files and chat attachments: `document.thread_id`, `document.access_scope` + `document_agent`, `kb_item.source_document_id`, proposal columns for files and in-chat questions, per-kind duplicate indexes, backfill (§2.6). **Designed, not applied**: the migration is written after CR-009 is merged and applied to staging by hand with the owner's approval |
+| 0.8 | 2026-12-05 | solution-architect (CR-010) | §2.6 applied to staging as two migrations (names and dates); job kinds `kb.chat_check`, `telegram.kb_question`, `document.copy_object`; DQ-4 closed |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **object storage**: **Cloudflare R2**, or **Supabase
@@ -764,10 +765,13 @@ Phase 05 added the rest in one migration per slice (CR-005). Each migration only
 | `20261130000000_privacy_and_usage.sql` | 9 | `task.assignee` (DEV-88); `ai_usage.audio_seconds` and a time index (DEV-92); `ops.model_price` surrogate key, nullable `connection_id`, `micros_per_audio_minute`, account foreign key (DEV-91); `export_job.size_bytes`, `error_code`, `downloaded_at` (DEV-94) |
 | `20261201000000_security_hardening.sql` | Phase 07 (CR-007) | SEC-001: a restrictive policy `<table>_require_aal2` (`as restrictive for all to authenticated`, `using` and `with check` `(select auth.jwt() ->> 'aal') = 'aal2'`) on every `public` table with RLS, created in a loop over the tables that exist when it runs. SEC-002 / TD-050: function `app.reject_write_while_deleting()` (`security definer`, empty `search_path`, no grants to client roles) and `before insert` triggers `<table>_not_while_deleting` on `notification`, `ai_usage`, `budget_alert`, `daily_report`, `proposal` and `ops.web_search_usage` (§3) |
 
-### 2.6 Knowledge files and chat attachments (CR-009, designed, not applied)
+### 2.6 Knowledge files and chat attachments (CR-009, applied to staging)
 
-One migration (name chosen by the developer, after `20261201000000`) makes the changes below. It is applied to staging by hand
-with the owner's approval (CR-009 D-10), like earlier migrations, until phase 09 adds the pipeline step. Rationale:
+CR-010: built as two migrations, both applied to staging by hand with the owner's approval (CR-009 D-10):
+`20261204000000_knowledge_files_and_attachments.sql` (part 1, applied 2026-12-04: everything below except the in-chat
+question) and `20261205000000_knowledge_chat_question.sql` (part 2, applied 2026-12-05 before PR #44 was merged, additive only:
+`proposal.source_message_id`, `answer_message_id`, `choice`, origin and source type `chat`, channel action kind `kb_question`).
+Phase 09 adds the pipeline step. Rationale:
 [ADR-019](adr/ADR-019-knowledge-files-and-attachments.md).
 
 | Change | Detail | Rule |
@@ -782,6 +786,7 @@ with the owner's approval (CR-009 D-10), like earlier migrations, until phase 09
 | Duplicate indexes per kind | Drop `document_sha256_uk (account_id, sha256)`; add unique `(account_id, sha256) where purpose = 'knowledge'` and unique `(account_id, thread_id, sha256) where purpose = 'context'` | RULE-011, EC-067 |
 | `ops.channel_action.kind` adds `kb_question` | Telegram buttons for a question; expires with the proposal (7 days) instead of 1 hour | RULE-078, EC-077 |
 | Job kind `document.replace` | Payload ids only: `{ oldDocumentId, newDocumentId }` (§2.3 `ops.job`) | RULE-077 |
+| Job kinds `kb.chat_check`, `telegram.kb_question`, `document.copy_object` (CR-010) | Payload ids only (§2.3 `ops.job`): the owner's message and the turn; the reply whose card is sent; `{ documentId, sourceDocumentId }`. Purpose and retries in architecture.md §job kinds | RULE-078, DEV-108, DEV-111, DEV-113 |
 | Names | **No** unique index on knowledge-file names: uniqueness (NFC, trimmed, case-insensitive) is checked in the app under a per-account advisory lock (PR #41 approach), because lower-casing in SQL depends on the collation | RULE-077 |
 
 **Backfill** (same migration, staging only):
