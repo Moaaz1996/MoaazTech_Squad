@@ -649,4 +649,95 @@ describe('CR-009 in-chat knowledge question (US-062)', () => {
     expect(tg.sent[0]!.text.startsWith('**Coordinator**')).toBe(true);
     expect((await pending()).map((p) => p.flag)).toEqual(['none']);
   });
+  // --- TD-067: the hourly job edits open cards whose questions expired ------------------------------------------
+
+  /** Moves the clock and runs one tick (the hourly maintenance job is created once per UTC hour) and its jobs. */
+  const HOUR = 3600_000;
+  /** One minute past the first full hour at or after `ms` (so a retry 5 minutes later stays in that hour). */
+  const nextHour = (ms: number) => Math.ceil(ms / HOUR) * HOUR + 60_000;
+
+  async function hourlyAt(ms: number): Promise<void> {
+    setNow(app, new Date(ms));
+    await app.tick();
+    await app.settle();
+  }
+
+  it('US-062 TC-235 RULE-024 TD-067 the hourly job shows expired lines on the Telegram card at once, only once', async () => {
+    await linkTelegram();
+    await addItem('VAT in KSA is 15%');
+    await addItem('Rent budget is 1000 SAR per month');
+    statementsFor = ownSentences;
+    await tgSay('VAT in KSA is 5%. Rent budget is 1000 SAR per month.');
+    const card = tg.sent[1]!;
+    const sentAt = app.clock.now().getTime();
+    await press(card.buttons[0]![1]!.data); // line 1: Use new
+    expect(tg.edited).toHaveLength(1);
+    const messageId = tg.edited[0]!.messageId;
+
+    // Before the 7 days nothing changes, so the card is not edited.
+    await hourlyAt(nextHour(sentAt));
+    expect(tg.edited).toHaveLength(1);
+
+    // Day 7: line 2 expires; the card says so and loses its buttons; the decided line stays as it was.
+    const day7 = nextHour(sentAt + 7 * DAY);
+    await hourlyAt(day7);
+    expect(tg.edited).toHaveLength(2);
+    const edited = tg.edited[1]!;
+    expect(edited.messageId).toBe(messageId);
+    expect(edited.text).toContain('Your choice: Use new');
+    expect(edited.text).toContain('Expired: nothing was stored.');
+    expect(edited.buttons).toEqual([]);
+    const rows = await app.db.query<{ status: string; choice: string | null }>(
+      `select status, choice from public.proposal where origin = 'chat' order by created_at, id`,
+    );
+    expect(rows).toEqual([
+      { status: 'accepted', choice: 'use_new' },
+      { status: 'expired', choice: null },
+    ]);
+
+    // The next run finds nothing new: no second edit.
+    await hourlyAt(day7 + HOUR);
+    expect(tg.edited).toHaveLength(2);
+  });
+
+  it('US-062 TC-235 TD-067 a failed card edit is retried by the job; a permanent failure is not retried', async () => {
+    await linkTelegram();
+    await addItem('VAT in KSA is 15%');
+    statementsFor = ownSentences;
+    await tgSay('VAT in KSA is 5%.');
+    const sentAt = app.clock.now().getTime();
+    expect(tg.sent).toHaveLength(2);
+
+    tg.failEdits(1); // network error on the first try
+    const day7 = nextHour(sentAt + 7 * DAY);
+    await hourlyAt(day7);
+    expect(tg.edited).toHaveLength(0);
+    const [job] = await app.db.query<{ status: string }>(
+      `select status from ops.job where kind = 'maintenance.hourly' order by created_at desc limit 1`,
+    );
+    expect(job?.status).toBe('queued');
+
+    await hourlyAt(day7 + 5 * 60_000 + 1000); // the job's retry, same hour
+    expect(tg.edited).toHaveLength(1);
+    expect(tg.edited[0]!.text).toContain('Expired: nothing was stored.');
+    expect(tg.edited[0]!.buttons).toEqual([]);
+
+    // A second card whose message was deleted in Telegram: logged once, never tried again.
+    cookie = await signInOwner(app);
+    await addItem('Rent budget is 1000 SAR per month');
+    await tgSay('Rent budget is 1000 SAR per month.');
+    const secondAt = app.clock.now().getTime();
+    expect(tg.sent).toHaveLength(4);
+    tg.failEdits(1, { status: 'permanent', code: 'TELEGRAM_REJECTED' });
+    const second7 = nextHour(secondAt + 7 * DAY);
+    await hourlyAt(second7);
+    await hourlyAt(second7 + 5 * 60_000 + 1000);
+    await hourlyAt(second7 + HOUR);
+    expect(tg.edited).toHaveLength(1);
+    const [second] = await app.db.query<{ shown: string[] }>(
+      `select payload->'expiredShown' as shown from ops.channel_action
+       where kind = 'kb_question' order by created_at desc limit 1`,
+    );
+    expect(second?.shown).toHaveLength(1); // the failure was seen and recorded, so it is not tried again
+  });
 });

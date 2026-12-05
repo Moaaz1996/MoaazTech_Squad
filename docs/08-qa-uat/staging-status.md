@@ -13,7 +13,7 @@ Last updated: 2026-12-05
 | Phases 01–07 | Approved (gate files on `main`; 03 rev 6, 04 rev 7 after CR-009) |
 | Phase 08 (QA & UAT) | **In progress.** Staging is live; services are being connected one by one |
 | Phase 08 PR (`phase/08-qa-uat`, carries `gates/08-qa-uat.approved`) | Not opened yet. The QA agent (`.claude/agents/qa-engineer.md`) has not started |
-| Last merged PR | #43 (CR-009 part 1: knowledge files, agent access per file, chat attachments) |
+| Last merged PR | #44 (CR-009 part 2: the in-chat knowledge question) |
 
 ## 2. Staging environment
 | Item | Value |
@@ -33,7 +33,7 @@ Last updated: 2026-12-05
 ### ⚠️ Database changes on staging are NOT applied by the pipeline yet
 - The 13 migrations on `main` (up to `20261201000000_security_hardening.sql`) were applied to staging on 2026-11-28 through the Supabase connector, one by one, with owner approval.
 - `20261204000000_knowledge_files_and_attachments.sql` (CR-009 part 1) was applied to staging on 2026-12-04 with the owner's approval, after PR #43 was merged, and verified: the 5 knowledge files are Business Analyst only; the 24 items linked to them are Business Analyst only; 0 chat attachments; no other change; the Supabase security advisor shows no new findings.
-- `20261205000000_knowledge_chat_question.sql` (CR-009 part 2, PR `feat/knowledge-chat-question`) is **waiting for the owner's approval**; it only adds columns, kinds and indexes (no existing row changes), so it can and should be applied just **before** that PR is merged, because the merge deploys code that reads the new columns.
+- `20261205000000_knowledge_chat_question.sql` (CR-009 part 2) was applied to staging on 2026-12-05 with the owner's approval, **before** PR #44 was merged (the merge deploys code that reads the new columns), and verified: the 3 new proposal columns (`source_message_id`, `answer_message_id`, `choice`) exist; Telegram action kind `kb_question` is allowed; no existing row changed (24 live knowledge items, 20 pending suggestions, as before). PR #44 was then merged.
 - **Any new file in `supabase/migrations/` must be applied to staging by hand** (with owner approval), until phase 09 adds the migration step to the deploy pipeline.
 - One-off staging correction (2026-11-29, owner-approved): `app.normalize_alias` was re-created to match `main` exactly, after a copy error during the first apply. Verified with 7 checks.
 
@@ -96,18 +96,18 @@ The owner keeps all secret values in a password manager (database password, `APP
 - **CR-009** (knowledge files and chat attachments, owner decisions D-1..D-10 of 2026-12-04) approved and merged (PR #42).
 - **Vercel function region confirmed by the owner: Frankfurt (`fra1`).** The `bom1` seen in one log line was the edge entry point, not where the function ran. Item closed.
 - **CR-009 part 1 merged** (PR #43; progress.md §3s). Its migration `20261204000000_knowledge_files_and_attachments.sql` was applied to staging on 2026-12-04 with the owner's approval and verified (5 knowledge files and 24 linked items Business Analyst only, 0 attachments, no other change, no new security advisor findings). OQ-22 answered by the owner on 2026-12-04: keep as built (DEV-105).
-- **CR-009 part 2 built** on `feat/knowledge-chat-question` (the in-chat knowledge question, RULE-078 / US-062, web card and Telegram buttons; progress.md §3t). Its migration `20261205000000_knowledge_chat_question.sql` waits for the owner's approval.
+- **CR-009 part 2 merged** (PR #44; the in-chat knowledge question, RULE-078 / US-062, web card and Telegram buttons; progress.md §3t). Its migration `20261205000000_knowledge_chat_question.sql` was applied to staging on 2026-12-05 with the owner's approval before the merge and verified (3 new proposal columns, Telegram kind `kb_question` allowed, no existing row changed: 24 live items, 20 pending suggestions).
+- **Knowledge small fixes** on `fix/knowledge-small-fixes` (no migration; progress.md §3u): the Suggestions tab quotes the existing item next to the owner's statement for a chat question (TD-068, DEV-116), and the hourly job marks expired lines on open Telegram knowledge cards and removes their buttons (TD-067).
 
 **Open items found on staging (to look at)**
 - None open. Closed on 2026-12-04: the `RUN_TIMEOUT` of "add to knowledge" (fixed by DEF-029, PR #40) and the `bom1` region in a Vercel log (the owner confirmed the functions run in Frankfurt; `bom1` was the edge entry).
 
 **Waiting for the owner**
-- Review and merge the CR-009 part 2 PR (`feat/knowledge-chat-question`), then approve applying its migration `20261205000000_knowledge_chat_question.sql` to staging by hand (D-10). Expected on staging: no data change (new columns are empty, widened checks still accept every existing row).
-- **Order matters:** merging deploys to staging automatically, and the part 2 code reads the new columns when it lists chat messages. Apply the migration first (it is additive, so the code on `main` today runs unchanged with it), then merge. If the PR is merged first, chat messages fail to load until the migration is applied.
+- Review and merge the knowledge small fixes PR (`fix/knowledge-small-fixes`; no migration, nothing to apply by hand).
 
 **Next steps (in order)**
 1. Merge #39 (DEF-028), then #36 (Supabase Storage fallback, after it is updated from main), then **CR-008** (#35, updated: staging storage is R2).
-2. Merge the CR-009 part 2 PR and apply its migration to staging (owner); test the knowledge question on the web and on Telegram.
+2. Test the knowledge question on staging on the web and on Telegram (CR-009 part 2 is merged and its migration applied); merge the knowledge small fixes PR.
 3. Start the **QA agent** (phase 08):
    - test plan
    - the full automated suite against staging
@@ -138,7 +138,7 @@ These go into the next CR (to be numbered **CR-008**):
 - **ENH-003:** cancel a pending data export (button appears after 3 minutes)
 - **ENH-004:** readable copies in the data export (PDF for notes, minutes, reports and chats; CSV for reminders, tasks and usage; an index page)
 - **ENH-005:** one knowledge file per file name, Replace or Cancel (PR #41, merged; documented by CR-009)
-- **Owner knowledge model (2026-12-04):** documented by CR-009 (PR #42). Part 1 (one Knowledge page, agent access per file, chat attachments for their chat only, "Upload only" removed: ENH-006 and ENH-008) merged in PR #43; part 2 (the in-chat knowledge question, ENH-007) built on `feat/knowledge-chat-question`
+- **Owner knowledge model (2026-12-04):** documented by CR-009 (PR #42). Part 1 (one Knowledge page, agent access per file, chat attachments for their chat only, "Upload only" removed: ENH-006 and ENH-008) merged in PR #43; part 2 (the in-chat knowledge question, ENH-007) merged in PR #44
 
 ## 8. Notes for the next session
 - **Tools:** the GitHub MCP tools are retired. Use `gh api` REST for PRs and CI (`gh` porcelain like `gh pr` fails).

@@ -45,8 +45,15 @@ interface ProposalView {
   agentIds: string[];
   targetAgentId: string | null;
   flag: 'none' | 'duplicate' | 'conflict';
+  /** The item a duplicate or conflict was compared with (API-057); its text is read with API-053. */
+  relatedKbItemId?: string | null;
   origin: string;
   expiresAt: string;
+}
+
+/** CR-009 (US-062, TD-068): an in-chat question quotes the item it repeats or contradicts. */
+function isChatQuestion(p: ProposalView): boolean {
+  return p.origin === 'chat' && p.flag !== 'none';
 }
 
 interface TrashView {
@@ -80,6 +87,8 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
   const ids = useId();
   const [items, setItems] = useState<KbItemView[]>([]);
   const [proposals, setProposals] = useState<ProposalView[]>([]);
+  /** Text of the compared item per id (null: no longer in the knowledge base, e.g. moved to the Trash). */
+  const [existing, setExisting] = useState<Record<string, string | null>>({});
   const [trash, setTrash] = useState<TrashView[]>([]);
   const [filters, setFilters] = useState({ q: '', scope: '', stale: false });
   const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
@@ -104,10 +113,26 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
       api<{ items: KbItemView[] }>(locale, `/kb/items?${params.toString()}`),
       api<{ items: ProposalView[] }>(locale, '/kb/proposals?status=pending&limit=100'),
       api<{ items: TrashView[] }>(locale, '/trash?limit=100'),
-    ]).then(([list, inbox, bin]) => {
+    ]).then(async ([list, inbox, bin]) => {
       if (list.ok) setItems(list.data.items);
       if (inbox.ok) setProposals(inbox.data.items);
       if (bin.ok) setTrash(bin.data.items.filter((x) => x.type === 'kb_item'));
+      if (!inbox.ok) return;
+      // TD-068: read each compared item once (API-053), so a chat question shows both texts.
+      const related = [
+        ...new Set(
+          inbox.data.items.flatMap((p) =>
+            isChatQuestion(p) && p.relatedKbItemId ? [p.relatedKbItemId] : [],
+          ),
+        ),
+      ];
+      const texts = await Promise.all(
+        related.map(async (id) => {
+          const res = await api<KbItemView>(locale, `/kb/items/${id}`);
+          return [id, res.ok ? res.data.body : null] as const;
+        }),
+      );
+      setExisting(Object.fromEntries(texts));
     });
   }, [filters, locale]);
 
@@ -340,10 +365,29 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
                     </span>
                   ) : null}
                 </p>
-                <p className="mt-1 whitespace-pre-wrap break-words" dir="auto">
-                  {p.text}
-                </p>
-                {p.origin === 'chat' && p.flag !== 'none' ? (
+                {isChatQuestion(p) ? (
+                  <>
+                    {!p.relatedKbItemId || p.relatedKbItemId in existing ? (
+                      <p
+                        className="mt-1 whitespace-pre-wrap break-words text-slate-800"
+                        dir="auto"
+                        data-testid="question-existing"
+                      >
+                        {p.relatedKbItemId && typeof existing[p.relatedKbItemId] === 'string'
+                          ? t('questionExisting', { existing: existing[p.relatedKbItemId] ?? '' })
+                          : t('questionExistingGone')}
+                      </p>
+                    ) : null}
+                    <p className="mt-1 whitespace-pre-wrap break-words" dir="auto" data-testid="question-new">
+                      {t('questionYouSaid', { new: p.text })}
+                    </p>
+                  </>
+                ) : (
+                  <p className="mt-1 whitespace-pre-wrap break-words" dir="auto">
+                    {p.text}
+                  </p>
+                )}
+                {isChatQuestion(p) ? (
                   <div className="mt-2 flex flex-wrap gap-2" data-testid="question-choices">
                     {(['keep_old', 'use_new', 'keep_both'] as const).map((choice) => (
                       <button

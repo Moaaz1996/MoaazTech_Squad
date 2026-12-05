@@ -534,7 +534,10 @@
     "origin_chat": "من سؤال في محادثة",
     "keepOld": "أبقِ القديم",
     "useNew": "استخدم الجديد",
-    "questionKeepBoth": "احتفظ بالاثنين"
+    "questionKeepBoth": "احتفظ بالاثنين",
+    "questionExisting": "موجود في المعرفة: {existing}",
+    "questionYouSaid": "قلتَ: {new}",
+    "questionExistingGone": "العنصر الموجود لم يعد في قاعدة المعرفة."
   },
   "nameConflict": {
     "title": "اسم الملف مستخدم بالفعل",

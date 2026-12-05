@@ -294,7 +294,14 @@ export interface KnowledgeCardAction {
   id: string;
   link_id: string;
   expires_at: Date;
-  payload: { answerMessageId: string; threadId: string; proposalIds: string[]; telegramMessageId: number };
+  payload: {
+    answerMessageId: string;
+    threadId: string;
+    proposalIds: string[];
+    telegramMessageId: number;
+    /** TD-067: the lines the Telegram message already shows as expired (set after a successful edit). */
+    expiredShown?: string[];
+  };
 }
 
 /**
@@ -346,6 +353,45 @@ export async function cardForMessage(
     [accountId, answerMessageId],
   );
   return row;
+}
+
+/**
+ * TD-067 (RULE-024): the cards with a line whose question expired (or is past its 7 days) that the Telegram
+ * message does not show as expired yet. Oldest first; at most `limit`.
+ */
+export async function cardsWithNewlyExpiredLines(
+  db: Db,
+  accountId: string,
+  now: Date,
+  limit: number,
+): Promise<KnowledgeCardAction[]> {
+  return db.query<KnowledgeCardAction>(
+    `select a.id, a.link_id, a.expires_at, a.payload from ops.channel_action a
+     where a.account_id = $1 and a.kind = 'kb_question'
+       and exists (
+         select 1 from public.proposal p
+         where p.account_id = a.account_id
+           and p.id::text in (select jsonb_array_elements_text(a.payload->'proposalIds'))
+           and (p.status = 'expired' or (p.status = 'pending' and p.expires_at <= $2))
+           and not coalesce(a.payload->'expiredShown', '[]'::jsonb) ? p.id::text)
+     order by a.created_at, a.id
+     limit $3`,
+    [accountId, now, limit],
+  );
+}
+
+/** TD-067: records which lines the Telegram message now shows as expired. */
+export async function markCardExpiredShown(
+  db: Db,
+  accountId: string,
+  id: string,
+  proposalIds: string[],
+): Promise<void> {
+  await db.query(
+    `update ops.channel_action set payload = jsonb_set(payload, '{expiredShown}', $3::jsonb)
+     where account_id = $1 and id = $2 and kind = 'kb_question'`,
+    [accountId, id, JSON.stringify(proposalIds)],
+  );
 }
 
 /** Whether the reply is still waiting to be delivered to Telegram (the card follows the reply). */
