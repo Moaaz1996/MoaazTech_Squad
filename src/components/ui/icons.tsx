@@ -1,0 +1,124 @@
+import type { ReactNode, SVGProps } from 'react';
+
+/**
+ * CR-011 (design-system.md §7, §8): the small line icons of the app shell, inline SVG in `currentColor` so they
+ * follow the text colour of either theme. Decorative: the link or button next to them carries the name.
+ */
+export type IconName =
+  | 'home'
+  | 'chat'
+  | 'coordinator'
+  | 'reports'
+  | 'tracking'
+  | 'meetings'
+  | 'knowledge'
+  | 'agents'
+  | 'usage'
+  | 'trash'
+  | 'notifications'
+  | 'settings'
+  | 'ai'
+  | 'menu'
+  | 'close'
+  | 'chevron'
+  | 'chevronUp'
+  | 'profile'
+  | 'security'
+  | 'signOut';
+
+const PATHS: Record<IconName, ReactNode> = {
+  home: <path d="M4 11.5 12 5l8 6.5M6.5 10v9.5h11V10M10 19.5v-5h4v5" />,
+  chat: <path d="M4 5h16v11H8l-4 4z" />,
+  coordinator: (
+    <>
+      <circle cx="12" cy="7" r="2.5" />
+      <circle cx="5.5" cy="17" r="2.5" />
+      <circle cx="18.5" cy="17" r="2.5" />
+      <path d="M10.8 9.2 6.7 14.8M13.2 9.2l4.1 5.6M8 17h8" />
+    </>
+  ),
+  reports: <path d="M5 20V10M12 20V4M19 20v-7" />,
+  tracking: (
+    <>
+      <circle cx="12" cy="13" r="7" />
+      <path d="M12 9.5V13l2.5 2M9.5 3.5h5" />
+    </>
+  ),
+  meetings: (
+    <>
+      <rect x="9" y="3.5" width="6" height="11" rx="3" />
+      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5" />
+    </>
+  ),
+  knowledge: (
+    <>
+      <path d="M5 4h10l4 4v12H5z" />
+      <path d="M15 4v4h4M8.5 12.5h7M8.5 16h5" />
+    </>
+  ),
+  agents: (
+    <>
+      <circle cx="9" cy="8" r="3.2" />
+      <path d="M3 19.5c.8-3.4 3.2-5.2 6-5.2s5.2 1.8 6 5.2M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.6c1.8.6 3 2.3 3.5 4.9" />
+    </>
+  ),
+  usage: (
+    <>
+      <path d="M4 19.5h16" />
+      <path d="M4 15.5 9 10l3.5 3.5L20 6" />
+      <path d="M15.5 6H20v4.5" />
+    </>
+  ),
+  trash: <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5" />,
+  notifications: <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2.2 2.2 0 0 0 4 0" />,
+  settings: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" />
+    </>
+  ),
+  ai: <path d="M12 3.5 13.8 10 20.5 12l-6.7 2L12 20.5 10.2 14 3.5 12l6.7-2zM18.5 3.5v3M17 5h3" />,
+  menu: <path d="M4 6.5h16M4 12h16M4 17.5h16" />,
+  close: <path d="M6 6l12 12M18 6 6 18" />,
+  chevron: <path d="M9 6l6 6-6 6" />,
+  chevronUp: <path d="M7 14l5-5 5 5" />,
+  profile: (
+    <>
+      <circle cx="12" cy="8" r="3.5" />
+      <path d="M5 20c1-4 4-6 7-6s6 2 7 6" />
+    </>
+  ),
+  security: (
+    <>
+      <rect x="5" y="10" width="14" height="10" rx="2" />
+      <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v2.5" />
+    </>
+  ),
+  signOut: <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10" />,
+};
+
+export function Icon({
+  name,
+  size = 20,
+  className = '',
+  ...rest
+}: { name: IconName; size?: number; className?: string } & Omit<SVGProps<SVGSVGElement>, 'name'>) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+      className={`shrink-0 ${className}`.trim()}
+      {...rest}
+    >
+      {PATHS[name]}
+    </svg>
+  );
+}
