@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
 
+import { Icon } from './ui/icons';
+
 /** RULE-010 / EC-025: a voice message stops itself at 5:00. */
 export const VOICE_LIMIT_MS = 5 * 60 * 1000;
 
@@ -125,9 +127,10 @@ export function MicButton({
         <button
           type="button"
           onClick={stop}
-          className="rounded-md border border-red-700 bg-red-50 px-3 py-2 text-sm font-medium text-err"
+          className="press inline-flex min-h-9 items-center gap-2 rounded-control border border-err bg-err-bg px-3 py-1.5 text-sm font-semibold text-err"
           data-testid="mic-stop"
         >
+          <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-err" />
           {t('stop')} <bdi dir="ltr">{clock}</bdi> / <bdi dir="ltr">5:00</bdi>
         </button>
       ) : (
@@ -136,9 +139,10 @@ export function MicButton({
           onClick={() => void start()}
           disabled={disabled || state === 'transcribing'}
           title={t('recordHint')}
-          className="rounded-md border border-slate-300 bg-surface px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-60"
+          className="press inline-flex min-h-9 items-center gap-2 rounded-control border border-line bg-surface px-3 py-1.5 text-sm font-semibold text-ink hover:border-accent disabled:cursor-not-allowed disabled:opacity-60"
           data-testid="mic"
         >
+          <Icon name="meetings" size={16} />
           {state === 'transcribing' ? t('transcribing') : t('mic')}
         </button>
       )}

@@ -11,6 +11,7 @@ import { activeHref, NAV } from './nav-items';
 import { MENU_LABEL, ProfileMenu } from './profile-menu';
 import { Icon } from './ui/icons';
 import { LogoMark, Wordmark } from './ui/logo';
+import { ToastProvider } from './ui/toast';
 import { Tooltip } from './ui/tooltip';
 
 const WIDE = '(min-width: 1024px)';
@@ -129,7 +130,7 @@ export function AppShell({
     >
       <header aria-label={t('shell.headerLabel')} className="lg:relative lg:z-30">
         {/* Top bar (< 1024 px) */}
-        <div className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-surface px-4 py-2 lg:hidden">
+        <div className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-surface/95 px-4 py-2 backdrop-blur lg:hidden [&:has(#topbar-context:not(:empty))_[data-topbar-logo]]:hidden">
           <button
             ref={menuButton}
             type="button"
@@ -142,17 +143,19 @@ export function AppShell({
           >
             <Icon name="menu" />
           </button>
-          <Link href="/" className="flex items-center gap-2 rounded-control">
+          <Link href="/" className="flex items-center gap-2 rounded-control" data-topbar-logo="">
             <LogoMark size={32} />
             <Wordmark className="text-base" />
           </Link>
+          {/* A screen may show its own context here, e.g. the chat thread title and its agents (§7.2). */}
+          <div id="topbar-context" className="flex min-w-0 flex-1 items-center empty:hidden" />
         </div>
 
         {drawerOpen ? (
           <div
             aria-hidden="true"
             data-testid="drawer-backdrop"
-            className="fixed inset-0 z-40 animate-fade-in bg-black/50 lg:hidden"
+            className="fixed inset-0 z-40 animate-fade-in bg-scrim lg:hidden"
             onClick={() => closeDrawer()}
           />
         ) : null}
@@ -257,8 +260,8 @@ export function AppShell({
       </header>
 
       <div className="min-w-0">
-        <main id="main" className="mx-auto max-w-5xl px-4 py-8">
-          {children}
+        <main id="main" className="mx-auto max-w-5xl px-4 py-6 sm:py-8">
+          <ToastProvider>{children}</ToastProvider>
         </main>
         <footer className="mx-auto max-w-5xl px-4 pb-8 text-sm text-mute">{t('shell.footer')}</footer>
       </div>

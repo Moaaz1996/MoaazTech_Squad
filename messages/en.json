@@ -457,7 +457,9 @@
     "knowledgeWaits": "Waiting for your choice until <bdi>{date}</bdi>",
     "knowledgeMore": "{count, plural, one {# more question waits} other {# more questions wait}} on the Suggestions tab.",
     "knowledgeMoreLink": "Open Suggestions",
-    "knowledgeSaved": "Saved: {choice}."
+    "knowledgeSaved": "Saved: {choice}.",
+    "participants": "Agents in this conversation: {names}",
+    "subtitle": "Every conversation with your team."
   },
   "files": {
     "attach": "Attach files",
@@ -817,7 +819,11 @@
     "via_telegram": "Telegram",
     "via_chat": "chat",
     "taskAssignee": "Owner (who does it)",
-    "assigneeShort": "Owner: {name}"
+    "assigneeShort": "Owner: {name}",
+    "statTasks": "Tasks today",
+    "statReminders": "Reminders",
+    "statOverdue": "Overdue",
+    "subtitle": "Your day, reminders, tasks and notes in one place."
   },
   "meetings": {
     "title": "Meetings",
@@ -1366,7 +1372,8 @@
     "tabsLabel": "Knowledge sections",
     "tabFiles": "Files",
     "tabItems": "Knowledge items",
-    "tabSuggestions": "Suggestions"
+    "tabSuggestions": "Suggestions",
+    "subtitle": "The files and facts your agents use, and the suggestions waiting for you."
   },
   "knowledgeFiles": {
     "title": "Knowledge files",
@@ -1413,5 +1420,13 @@
     "appearance": "Appearance",
     "language": "Language",
     "signOut": "Sign out"
+  },
+  "ui": {
+    "loading": "Loading…",
+    "cancel": "Cancel",
+    "dismiss": "Dismiss message",
+    "emptyTable": "Nothing to show yet.",
+    "close": "Close",
+    "back": "Back"
   }
 }

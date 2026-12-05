@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { LanguageSwitch } from '@/components/language-switch';
+import { LINK } from '@/components/ui/field';
+import { Logo } from '@/components/ui/logo';
 import { Link } from '@/lib/i18n/navigation';
 
 /**
@@ -39,18 +41,22 @@ export default async function PrivacyPage({ params }: { params: Promise<{ locale
   return (
     <>
       <header className="mx-auto flex max-w-3xl items-center justify-between px-4 pt-6">
-        <p className="text-lg font-bold text-accent">{app('name')}</p>
+        <Link href="/" aria-label={app('name')}>
+          <Logo size={36} />
+        </Link>
         <LanguageSwitch />
       </header>
       <main id="main" className="mx-auto max-w-3xl px-4 py-8">
-        <h1 className="text-2xl font-bold">{t('title')}</h1>
+        <h1 className="font-display text-2xl leading-8 font-bold sm:text-[28px] sm:leading-9">
+          {t('title')}
+        </h1>
         <p
-          className="mt-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-warn"
+          className="mt-3 rounded-control border border-warn/40 bg-warn-bg px-3 py-2 text-sm text-warn"
           data-testid="privacy-draft"
         >
           {t('draft')}
         </p>
-        <p className="mt-2 text-sm text-slate-700">{t('updated')}</p>
+        <p className="mt-2 text-sm text-mute">{t('updated')}</p>
         {SECTIONS.map(([title, paragraphs]) => (
           <section key={title} className="mt-6" aria-labelledby={`privacy-${title}`}>
             <h2 id={`privacy-${title}`} className="text-lg font-semibold">
@@ -64,7 +70,7 @@ export default async function PrivacyPage({ params }: { params: Promise<{ locale
           </section>
         ))}
         <p className="mt-8">
-          <Link href="/" className="font-medium text-accent underline">
+          <Link href="/" className={LINK}>
             {t('back')}
           </Link>
         </p>

@@ -20,6 +20,14 @@ import { FormMessage } from './form-message';
 import { nonCredentialInputProps } from './form-fields';
 import type { KbAgentChoice } from './kb-manager';
 import { useNameConflict } from './name-conflict-dialog';
+import { Button, buttonClasses } from './ui/button';
+import { CARD, SectionTitle } from './ui/card';
+import { chipClasses } from './ui/chip';
+import { useConfirm } from './ui/dialog';
+import { EmptyState } from './ui/empty-state';
+import { Icon } from './ui/icons';
+import { SkeletonList } from './ui/skeleton';
+import { useToast } from './ui/toast';
 import { useUploadNotice, type UploadNoticeInfo } from './upload-notice';
 
 interface TrashView {
@@ -55,6 +63,9 @@ export function KnowledgeFiles({
   const [docs, setDocs] = useState<DocumentView[]>([]);
   const [trash, setTrash] = useState<TrashView[]>([]);
   const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [confirmAction, confirmElement] = useConfirm();
+  const toast = useToast();
   const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [access, setAccess] = useState<KnowledgeAccessView>({ scope: 'shared' });
   const [editing, setEditing] = useState<{ id: string; access: KnowledgeAccessView } | null>(null);
@@ -71,6 +82,7 @@ export function KnowledgeFiles({
       ]).then(([list, bin]) => {
         if (list.ok) setDocs(list.data.items);
         if (bin.ok) setTrash(bin.data.items.filter((x) => x.type === 'document'));
+        setLoaded(true);
       }),
     [locale],
   );
@@ -101,9 +113,10 @@ export function KnowledgeFiles({
         headers: { 'Idempotency-Key': crypto.randomUUID() },
         body: { documentId: id },
       });
-      setMessage(
-        res.ok ? { kind: 'success', text: t('addStarted') } : { kind: 'error', text: res.problem.title },
-      );
+      if (res.ok) {
+        setMessage(null);
+        toast(t('addStarted'));
+      } else setMessage({ kind: 'error', text: res.problem.title });
     } finally {
       adding.current.delete(id);
       setAddingIds(new Set(adding.current));
@@ -160,7 +173,10 @@ export function KnowledgeFiles({
     setBusy(false);
     if (added > 0) notes.push(t('addStarted'));
     if (problems.length) setMessage({ kind: 'error', text: [...problems, ...notes].join(' · ') });
-    else if (notes.length) setMessage({ kind: 'success', text: notes.join(' · ') });
+    else if (notes.length) {
+      setMessage(null);
+      toast(notes.join(' · '));
+    }
     await load();
   }
 
@@ -177,15 +193,24 @@ export function KnowledgeFiles({
     });
     if (res.ok) {
       setEditing(null);
-      setMessage({ kind: 'success', text: t('accessSaved', { count: res.data.kbItemsUpdated }) });
+      setMessage(null);
+      toast(t('accessSaved', { count: res.data.kbItemsUpdated }));
       await load();
     } else setMessage({ kind: 'error', text: res.problem.title });
   }
 
   async function remove(id: string) {
-    if (!window.confirm(t('deleteConfirm'))) return;
+    const ok = await confirmAction({
+      title: t('delete'),
+      description: t('deleteConfirm'),
+      confirmLabel: t('delete'),
+    });
+    if (!ok) return;
     const res = await api(locale, `/documents/${id}`, { method: 'DELETE' });
-    setMessage(res.ok ? { kind: 'success', text: t('deleted') } : { kind: 'error', text: res.problem.title });
+    if (res.ok) {
+      setMessage(null);
+      toast(t('deleted'));
+    } else setMessage({ kind: 'error', text: res.problem.title });
     await load();
   }
 
@@ -194,30 +219,42 @@ export function KnowledgeFiles({
     // RULE-077: the name is now used by a live file; Replace moves that one (file only) to the Trash.
     if (!res.ok && res.problem.code === 'DOCUMENT_NAME_EXISTS' && res.problem.existingDocument) {
       if (!(await conflict.ask(res.problem.existingDocument.filename, 'restore'))) {
-        setMessage({ kind: 'success', text: tc('cancelled') });
+        setMessage(null);
+        toast(tc('cancelled'), 'info');
         return;
       }
       res = await api(locale, `/trash/document/${id}/restore?replace=true`, { method: 'POST' });
     }
-    setMessage(
-      res.ok ? { kind: 'success', text: t('restored') } : { kind: 'error', text: res.problem.title },
-    );
+    if (res.ok) {
+      setMessage(null);
+      toast(t('restored'));
+    } else setMessage({ kind: 'error', text: res.problem.title });
     await load();
   }
+
+  const ext = (name: string) => {
+    const dot = name.lastIndexOf('.');
+    return dot > 0 ? name.slice(dot + 1, dot + 5).toUpperCase() : '';
+  };
 
   return (
     <section aria-labelledby={`${ids}-files`}>
       <h2 id={`${ids}-files`} className="sr-only">
         {t('title')}
       </h2>
-      <p className="text-sm text-slate-700">{t('intro')}</p>
+      <p className="text-sm text-mute">{t('intro')}</p>
       {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
 
-      <div className="mt-4 rounded-lg border border-slate-200 bg-surface p-4">
-        <h3 className="text-lg font-semibold">{t('addTitle')}</h3>
-        <AccessPicker agents={agents} value={access} onChange={setAccess} testId="upload-access" />
-        <div className="mt-3">
-          <label className="inline-block cursor-pointer rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 focus-within:outline">
+      <div className={`${CARD} mt-4 p-4 sm:p-5`}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="text-[17px] font-semibold">{t('addTitle')}</h3>
+            <p className="mt-0.5 text-xs text-mute">{tf('attachHint')}</p>
+          </div>
+          <label
+            className={`${buttonClasses('primary', 'md')} cursor-pointer has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${busy ? 'pointer-events-none opacity-60' : ''}`}
+          >
+            <Icon name="plus" size={18} />
             {t('add')}
             <input
               {...nonCredentialInputProps}
@@ -234,85 +271,99 @@ export function KnowledgeFiles({
             />
           </label>
         </div>
-        <p className="mt-2 text-xs text-slate-600">{tf('attachHint')}</p>
+        <AccessPicker agents={agents} value={access} onChange={setAccess} testId="upload-access" />
         {busy ? (
-          <p role="status" className="mt-2 text-sm">
+          <p role="status" className="mt-3 flex items-center gap-2 text-sm text-mute">
+            <span
+              aria-hidden="true"
+              className="size-4 animate-spin rounded-full border-2 border-accent border-t-transparent"
+            />
             {t('uploading')}
           </p>
         ) : null}
       </div>
 
-      <section aria-labelledby={`${ids}-list`} className="mt-6">
-        <h3 id={`${ids}-list`} className="text-lg font-semibold">
-          {t('listTitle')}
-        </h3>
-        {docs.length === 0 ? <p className="mt-1 text-sm text-slate-700">{t('empty')}</p> : null}
-        <ul className="mt-2 space-y-2" data-testid="documents">
+      <section aria-labelledby={`${ids}-list`} className="mt-8" aria-busy={!loaded}>
+        <SectionTitle id={`${ids}-list`}>{t('listTitle')}</SectionTitle>
+        {!loaded ? (
+          <div className="mt-3">
+            <SkeletonList rows={3} />
+          </div>
+        ) : docs.length === 0 ? (
+          <EmptyState icon="knowledge">{t('empty')}</EmptyState>
+        ) : null}
+        <ul className="mt-3 space-y-2" data-testid="documents">
           {docs.map((d) => {
             const notYet = d.status === 'ready' && (d.kbItemCount ?? 0) === 0;
             const needsAgents = d.access?.scope === 'agents' && (d.access.agentIds?.length ?? 0) === 0;
             return (
-              <li key={d.id} className="rounded-lg border border-slate-200 bg-surface p-3 text-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <bdi className="min-w-0 break-all font-medium">{d.filename}</bdi>
-                  <FileStatus
-                    status={d.status}
-                    rejectionReason={d.rejectionReason}
-                    noTextReason={d.noTextReason}
-                  />
-                </div>
-                <p className="mt-1 flex flex-wrap gap-2 text-xs text-slate-700">
-                  <bdi>{format.dateTime(new Date(d.createdAt), { dateStyle: 'medium' })}</bdi>
-                  {d.pageCount ? <span>{t('pages', { count: d.pageCount })}</span> : null}
-                  <span data-testid="file-access" className={needsAgents ? 'font-medium text-warn' : ''}>
-                    {t('usedBy', { agents: accessLabel(d.access) })}
+              <li
+                key={d.id}
+                className="rounded-card border border-line bg-surface p-3 text-sm shadow-card transition-colors duration-200 hover:border-accent/50 sm:p-4"
+              >
+                <div className="flex items-start gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="grid size-10 shrink-0 place-items-center rounded-[10px] bg-accent-soft font-display text-[10.5px] font-bold text-accent-ink"
+                  >
+                    {ext(d.filename) || <Icon name="file" size={18} />}
                   </span>
-                  <span data-testid="file-items">{t('itemCount', { count: d.kbItemCount ?? 0 })}</span>
-                  {notYet ? <span className="font-medium text-warn">{t('notAddedYet')}</span> : null}
-                </p>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <bdi className="min-w-0 font-medium break-all">{d.filename}</bdi>
+                      <FileStatus
+                        status={d.status}
+                        rejectionReason={d.rejectionReason}
+                        noTextReason={d.noTextReason}
+                      />
+                    </div>
+                    <p className="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-xs text-mute">
+                      <bdi>{format.dateTime(new Date(d.createdAt), { dateStyle: 'medium' })}</bdi>
+                      {d.pageCount ? <span>· {t('pages', { count: d.pageCount })}</span> : null}
+                      <span data-testid="file-access" className={needsAgents ? 'font-medium text-warn' : ''}>
+                        · {t('usedBy', { agents: accessLabel(d.access) })}
+                      </span>
+                      <span data-testid="file-items">{t('itemCount', { count: d.kbItemCount ?? 0 })}</span>
+                      {notYet ? <span className={chipClasses('warn')}>{t('notAddedYet')}</span> : null}
+                    </p>
+                  </div>
+                </div>
                 {editing?.id === d.id ? (
-                  <div className="mt-2 rounded-md bg-slate-50 p-2">
+                  <div className="mt-3 animate-card-in rounded-control border border-line bg-surface-2 p-3">
                     <AccessPicker
                       agents={agents}
                       value={editing.access}
                       onChange={(value) => setEditing({ id: d.id, access: value })}
                       testId="file-access-picker"
                     />
-                    <p className="mt-1 text-xs text-slate-700">{t('accessHint')}</p>
-                    <div className="mt-2 flex gap-2 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => void saveAccess()}
-                        data-testid="save-access"
-                        className="rounded-md bg-brand-700 px-3 py-1 font-semibold text-white"
-                      >
+                    <p className="mt-1 text-xs text-mute">{t('accessHint')}</p>
+                    <div className="mt-3 flex gap-2">
+                      <Button size="xs" onClick={() => void saveAccess()} data-testid="save-access">
                         {t('save')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditing(null)}
-                        className="rounded-md border border-slate-300 px-3 py-1"
-                      >
+                      </Button>
+                      <Button size="xs" variant="secondary" onClick={() => setEditing(null)}>
                         {t('cancel')}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 ) : null}
-                <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                <div className="mt-3 flex flex-wrap gap-2 sm:ps-[3.25rem]">
                   {notYet && !needsAgents ? (
-                    <button
-                      type="button"
+                    <Button
+                      size="xs"
+                      variant="secondary"
                       onClick={() => void addToKnowledge(d.id)}
                       disabled={addingIds.has(d.id)}
                       aria-busy={addingIds.has(d.id)}
                       data-testid="add-to-kb"
-                      className="rounded-md border border-slate-300 px-2 py-0.5 disabled:cursor-not-allowed disabled:opacity-60"
                     >
+                      <Icon name="plus" size={14} />
                       {t('addToKnowledge')}
-                    </button>
+                    </Button>
                   ) : null}
-                  <button
-                    type="button"
+                  <Button
+                    size="xs"
+                    variant="secondary"
                     onClick={() =>
                       setEditing({
                         id: d.id,
@@ -320,17 +371,14 @@ export function KnowledgeFiles({
                       })
                     }
                     data-testid="change-access"
-                    className="rounded-md border border-slate-300 px-2 py-0.5"
                   >
+                    <Icon name="agents" size={14} />
                     {needsAgents ? ta('chooseAgentsAction') : t('changeAgents')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void remove(d.id)}
-                    className="rounded-md border border-red-300 px-2 py-0.5 text-err"
-                  >
+                  </Button>
+                  <Button size="xs" variant="danger" onClick={() => void remove(d.id)}>
+                    <Icon name="trash" size={14} />
                     {t('delete')}
-                  </button>
+                  </Button>
                 </div>
               </li>
             );
@@ -338,37 +386,36 @@ export function KnowledgeFiles({
         </ul>
       </section>
 
-      <section aria-labelledby={`${ids}-trash`} className="mt-6">
-        <h3 id={`${ids}-trash`} className="text-lg font-semibold">
-          {t('trashTitle')}
-        </h3>
-        {trash.length === 0 ? <p className="mt-1 text-sm text-slate-700">{t('trashEmpty')}</p> : null}
-        <ul className="mt-2 space-y-2" data-testid="documents-trash">
+      <section aria-labelledby={`${ids}-trash`} className="mt-8">
+        <SectionTitle id={`${ids}-trash`}>{t('trashTitle')}</SectionTitle>
+        {loaded && trash.length === 0 ? <p className="mt-2 text-sm text-mute">{t('trashEmpty')}</p> : null}
+        <ul className="mt-3 space-y-2" data-testid="documents-trash">
           {trash.map((x) => (
             <li
               key={x.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-surface p-3 text-sm"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-dashed border-line bg-surface p-3 text-sm"
             >
-              <bdi className="min-w-0 break-all">{x.title}</bdi>
-              <span className="text-xs text-slate-700">
+              <span className="flex min-w-0 items-center gap-2">
+                <Icon name="file" size={18} className="text-mute" />
+                <bdi className="min-w-0 break-all">{x.title}</bdi>
+              </span>
+              <span className="text-xs text-mute">
                 {t.rich('purgeOn', {
                   date: format.dateTime(new Date(x.purgeAt), { dateStyle: 'medium' }),
                   bdi: (chunks) => <bdi>{chunks}</bdi>,
                 })}
               </span>
-              <button
-                type="button"
-                onClick={() => void restore(x.id)}
-                className="rounded-md border border-slate-300 px-3 py-1"
-              >
+              <Button size="xs" variant="secondary" onClick={() => void restore(x.id)}>
+                <Icon name="restore" size={14} />
                 {t('restore')}
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
       </section>
       {notice.dialog}
       {conflict.dialog}
+      {confirmElement}
     </section>
   );
 }

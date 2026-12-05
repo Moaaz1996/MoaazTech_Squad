@@ -203,7 +203,7 @@ test('US-033 "@Coordinator remind me …" in chat shows the card; Save creates t
   const card = page.getByTestId('reminder-confirm');
   await expect(card.getByTestId('reminder-interpretation')).toHaveText('Tomorrow 10:00 (Asia/Riyadh)');
   await card.getByTestId('reminder-save').click();
-  await expect(page.getByTestId('composer-status')).toHaveText(en.coordinator.reminderSaved);
+  await expect(page.getByRole('status')).toHaveText(en.coordinator.reminderSaved);
   await expect(page.getByTestId('composer')).toHaveValue('');
   await expect(page.getByTestId('agent-message')).toHaveCount(0);
 });

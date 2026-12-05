@@ -10,6 +10,15 @@ import { api } from './api-client';
 import type { PageView, ThreadView } from './chat-types';
 import { FormMessage } from './form-message';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
+import { AvatarGroup } from './ui/agent-avatar';
+import { Button } from './ui/button';
+import { PageHeader } from './ui/card';
+import { EmptyState } from './ui/empty-state';
+import { INPUT } from './ui/field';
+import { Icon } from './ui/icons';
+import { SkeletonList } from './ui/skeleton';
+import { TabTrack, tabItemClasses } from './ui/tabs';
+import { useToast } from './ui/toast';
 
 type Tab = 'active' | 'archived' | 'trashed';
 
@@ -49,7 +58,7 @@ async function fetchPage(
 }
 
 /** US-011 / US-012: conversations, search by content, archived, Trash with restore (API-034, 035, 039, 106). */
-export function ThreadList() {
+export function ThreadList({ agentSlugs = {} }: { agentSlugs?: Record<string, string> }) {
   const t = useTranslations('chat');
   const locale = useLocale() as Locale;
   const format = useFormatter();
@@ -62,6 +71,7 @@ export function ThreadList() {
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const toast = useToast();
 
   const load = useCallback(
     (more: string | null) =>
@@ -92,7 +102,7 @@ export function ThreadList() {
   async function restore(id: string) {
     const res = await api<ThreadView>(locale, `/threads/${id}/restore`, { method: 'POST' });
     if (res.ok) {
-      setMessage({ kind: 'success', text: t('restored') });
+      toast(t('restored'));
       void load(null);
     } else setMessage({ kind: 'error', text: res.problem.title });
   }
@@ -104,148 +114,201 @@ export function ThreadList() {
   ];
   const empty = tab === 'trashed' ? trash.length === 0 : items.length === 0;
 
+  const tabIndex = tabs.findIndex((x) => x.key === tab);
+  const listCard =
+    'mt-4 divide-y divide-line overflow-hidden rounded-card border border-line bg-surface shadow-card';
+
   return (
     <section aria-labelledby="chat-title">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 id="chat-title" className="text-2xl font-bold">
-          {t('title')}
-        </h1>
-        <button
-          type="button"
-          onClick={() => void create()}
-          className="rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600"
-        >
-          {t('newThread')}
-        </button>
-      </div>
+      <PageHeader
+        id="chat-title"
+        title={t('title')}
+        subtitle={t('subtitle')}
+        action={
+          <Button onClick={() => void create()}>
+            <Icon name="plus" size={18} />
+            {t('newThread')}
+          </Button>
+        }
+      />
 
-      <form
-        {...nonCredentialFormProps}
-        role="search"
-        className="mt-4 flex flex-wrap gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setLoading(true);
-          setSubmitted(query.trim());
-        }}
-      >
-        <label htmlFor="thread-search" className="sr-only">
-          {t('search')}
-        </label>
-        <input
-          {...nonCredentialInputProps}
-          id="thread-search"
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={t('search')}
-          maxLength={200}
-          dir="auto"
-          className="min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2"
-        />
-        <button
-          type="submit"
-          className="rounded-md border border-slate-300 bg-surface px-4 py-2 hover:bg-slate-50"
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <TabTrack count={tabs.length} index={tabIndex} label={t('tabsLabel')} role="tablist">
+          {tabs.map((x) => (
+            <button
+              key={x.key}
+              type="button"
+              role="tab"
+              aria-selected={tab === x.key}
+              onClick={() => {
+                setLoading(true);
+                setTab(x.key);
+              }}
+              className={tabItemClasses(tab === x.key)}
+            >
+              {x.label}
+            </button>
+          ))}
+        </TabTrack>
+        <form
+          {...nonCredentialFormProps}
+          role="search"
+          className="flex min-w-0 gap-2 md:w-80"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setLoading(true);
+            setSubmitted(query.trim());
+          }}
         >
-          {t('searchButton')}
-        </button>
-      </form>
-
-      <div role="tablist" aria-label={t('tabsLabel')} className="mt-4 flex flex-wrap gap-2">
-        {tabs.map((x) => (
-          <button
-            key={x.key}
-            type="button"
-            role="tab"
-            aria-selected={tab === x.key}
-            onClick={() => {
-              setLoading(true);
-              setTab(x.key);
-            }}
-            className={
-              tab === x.key
-                ? 'rounded-full bg-brand-700 px-3 py-1 text-sm font-medium text-white'
-                : 'rounded-full border border-slate-300 bg-surface px-3 py-1 text-sm hover:bg-slate-50'
-            }
-          >
-            {x.label}
-          </button>
-        ))}
+          <label htmlFor="thread-search" className="sr-only">
+            {t('search')}
+          </label>
+          <span className="relative min-w-0 flex-1">
+            <Icon
+              name="search"
+              size={18}
+              className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-mute"
+            />
+            <input
+              {...nonCredentialInputProps}
+              id="thread-search"
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t('search')}
+              maxLength={200}
+              dir="auto"
+              className={`${INPUT} ps-10`}
+            />
+          </span>
+          <Button type="submit" variant="secondary">
+            {t('searchButton')}
+          </Button>
+        </form>
       </div>
       {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
 
-      <div aria-busy={loading} aria-live="polite">
+      <div aria-busy={loading} aria-live="polite" className="mt-4">
+        {loading && empty ? <SkeletonList rows={4} /> : null}
         {!loading && empty ? (
-          <p className="mt-6 text-slate-700">{submitted ? t('noResults') : t('empty')}</p>
+          <EmptyState
+            icon={tab === 'trashed' ? 'trash' : submitted ? 'search' : 'chat'}
+            action={
+              tab === 'active' && !submitted ? (
+                <Button variant="secondary" size="sm" onClick={() => void create()}>
+                  <Icon name="plus" size={16} />
+                  {t('newThread')}
+                </Button>
+              ) : undefined
+            }
+          >
+            {submitted ? t('noResults') : t('empty')}
+          </EmptyState>
         ) : null}
         {tab === 'trashed' ? (
-          <ul
-            className="mt-4 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-surface"
-            data-testid="trash-list"
-          >
+          <ul className={`${listCard} empty:hidden`} data-testid="trash-list">
             {trash.map((item) => (
-              <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-                <div className="min-w-0">
-                  <p className="truncate font-medium" dir="auto">
-                    {item.title || t('untitled')}
-                  </p>
-                  <p className="text-sm text-slate-600">
-                    {t('purgeOn', { date: format.dateTime(new Date(item.purgeAt), { dateStyle: 'medium' }) })}
-                  </p>
+              <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-surface-2 text-mute"
+                  >
+                    <Icon name="chat" size={18} />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate font-medium" dir="auto">
+                      {item.title || t('untitled')}
+                    </p>
+                    <p className="text-sm text-mute">
+                      {t('purgeOn', {
+                        date: format.dateTime(new Date(item.purgeAt), { dateStyle: 'medium' }),
+                      })}
+                    </p>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void restore(item.id)}
-                  className="rounded-md border border-slate-300 px-3 py-1 text-sm hover:bg-slate-50"
-                >
+                <Button variant="secondary" size="sm" onClick={() => void restore(item.id)}>
+                  <Icon name="restore" size={16} />
                   {t('restore')}
                   <span className="sr-only"> {item.title}</span>
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
         ) : (
-          <ul
-            className="mt-4 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-surface"
-            data-testid="thread-list"
-          >
-            {items.map((thread) => (
-              <li key={thread.id}>
-                <Link href={`/chat/${thread.id}`} className="block p-4 hover:bg-slate-50">
-                  <span className="block truncate font-medium" dir="auto">
-                    {thread.title || t('untitled')}
-                  </span>
-                  <span className="mt-1 block text-sm text-slate-600">
-                    {thread.lastAddressees?.map((a) => a.name).join(locale === 'ar' ? '، ' : ', ')}
-                    {thread.lastMessageAt ? (
-                      <>
-                        {thread.lastAddressees?.length ? ' · ' : ''}
-                        {t('lastActivity', {
-                          time: format.dateTime(new Date(thread.lastMessageAt), {
-                            dateStyle: 'medium',
-                            timeStyle: 'short',
-                          }),
+          <ul className={`${listCard} empty:hidden`} data-testid="thread-list">
+            {items.map((thread) => {
+              const agents = thread.lastAddressees ?? [];
+              return (
+                <li key={thread.id}>
+                  <Link
+                    href={`/chat/${thread.id}`}
+                    className="group flex items-center gap-3 px-4 py-3.5 transition-colors duration-150 hover:bg-surface-2 focus-visible:-outline-offset-2"
+                  >
+                    {agents.length > 0 ? (
+                      <AvatarGroup
+                        agents={agents.map((a) => ({
+                          id: a.agentId,
+                          slug: agentSlugs[a.agentId],
+                          name: a.name,
+                        }))}
+                        label={t('participants', {
+                          names: agents.map((a) => a.name).join(locale === 'ar' ? '، ' : ', '),
                         })}
-                      </>
-                    ) : null}
-                  </span>
-                </Link>
-              </li>
-            ))}
+                        size="md"
+                        max={3}
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-accent-soft text-accent-ink"
+                      >
+                        <Icon name="chat" size={18} />
+                      </span>
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium" dir="auto">
+                        {thread.title || t('untitled')}
+                      </span>
+                      <span className="mt-0.5 block truncate text-sm text-mute">
+                        {agents.map((a) => a.name).join(locale === 'ar' ? '، ' : ', ')}
+                        {thread.lastMessageAt ? (
+                          <>
+                            {agents.length ? ' · ' : ''}
+                            {t('lastActivity', {
+                              time: format.dateTime(new Date(thread.lastMessageAt), {
+                                dateStyle: 'medium',
+                                timeStyle: 'short',
+                              }),
+                            })}
+                          </>
+                        ) : null}
+                      </span>
+                    </span>
+                    <Icon
+                      name="chevron"
+                      size={16}
+                      className="text-mute transition-transform duration-200 group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
+                    />
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
       {cursor ? (
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
+          className="mt-4"
           onClick={() => {
             setLoading(true);
             void load(cursor);
           }}
-          className="mt-4 rounded-md border border-slate-300 bg-surface px-4 py-2 text-sm hover:bg-slate-50"
         >
           {t('loadMore')}
-        </button>
+        </Button>
       ) : null}
     </section>
   );

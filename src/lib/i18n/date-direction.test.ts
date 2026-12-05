@@ -13,6 +13,8 @@ import { describe, expect, it } from 'vitest';
  */
 const ALLOWED_LTR = new Set([
   'components/ai-connections-manager.tsx: …{c.keyLast4}',
+  // CR-011 avatar group: the "+n" count of agents not shown (a count, not a date).
+  'components/ui/agent-avatar.tsx: +{rest}',
   'components/chat-composer.tsx: @{option.insert}',
   "components/chat-composer.tsx: {t('charCount', { count: length, max: MAX_MESSAGE_CHARS })}",
   'components/coordinator-screens.tsx: {agenda.date}',

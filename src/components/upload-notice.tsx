@@ -1,11 +1,14 @@
 'use client';
 
 import { useLocale, useTranslations } from 'next-intl';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
+import { Button } from './ui/button';
+import { Dialog } from './ui/dialog';
+import { LINK } from './ui/field';
 
 export interface UploadNoticeInfo {
   provider: string;
@@ -27,12 +30,6 @@ export function useUploadNotice(initial: UploadNoticeInfo | null): {
   const [notice, setNotice] = useState(initial);
   const [open, setOpen] = useState<((ok: boolean) => void) | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const ref = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    if (open) ref.current?.showModal();
-    else ref.current?.close();
-  }, [open]);
 
   async function accept() {
     if (!notice || !open) return;
@@ -53,55 +50,50 @@ export function useUploadNotice(initial: UploadNoticeInfo | null): {
     ensure: () =>
       notice ? new Promise<boolean>((resolve) => setOpen(() => resolve)) : Promise.resolve(true),
     dialog: (
-      <dialog
-        ref={ref}
-        aria-labelledby="upload-notice-title"
-        onCancel={() => {
+      <Dialog
+        open={Boolean(notice && open)}
+        onClose={() => {
           open?.(false);
           setOpen(null);
         }}
-        className="max-w-md rounded-lg p-0 backdrop:bg-black/50"
-        data-testid="upload-notice"
+        title={t('title')}
+        testId="upload-notice"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                open?.(false);
+                setOpen(null);
+              }}
+            >
+              {t('cancel')}
+            </Button>
+            <Button onClick={() => void accept()}>{t('accept')}</Button>
+          </>
+        }
       >
-        {notice && open ? (
-          <div className="p-5">
-            <h2 id="upload-notice-title" className="text-lg font-semibold">
-              {t('title')}
-            </h2>
-            <p className="mt-2 text-sm text-slate-800">{t('body', { provider: notice.displayName })}</p>
+        {notice ? (
+          <div className="text-sm">
+            <p>{t('body', { provider: notice.displayName })}</p>
             {notice.policyUrl ? (
               <a
                 href={notice.policyUrl}
                 target="_blank"
                 rel="noreferrer noopener"
-                className="mt-2 inline-block text-sm text-accent underline"
+                className={`mt-2 inline-block ${LINK}`}
               >
                 {t('policy')}
               </a>
             ) : null}
-            {error ? <p className="mt-2 text-sm text-err">{error}</p> : null}
-            <div className="mt-5 flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  open(false);
-                  setOpen(null);
-                }}
-                className="rounded-md border border-slate-300 px-4 py-2"
-              >
-                {t('cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={() => void accept()}
-                className="rounded-md bg-brand-700 px-4 py-2 font-semibold text-white"
-              >
-                {t('accept')}
-              </button>
-            </div>
+            {error ? (
+              <p role="alert" className="mt-2 text-err">
+                {error}
+              </p>
+            ) : null}
           </div>
         ) : null}
-      </dialog>
+      </Dialog>
     ),
   };
 }

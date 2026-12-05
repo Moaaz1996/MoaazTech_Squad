@@ -15,6 +15,11 @@ import { TrackingConfirm } from './tracking-confirm';
 import { useUploadNotice, type UploadNoticeInfo } from './upload-notice';
 import { MicButton } from './voice-input';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
+import { AgentAvatar } from './ui/agent-avatar';
+import { Button, buttonClasses } from './ui/button';
+import { CHECK, INPUT } from './ui/field';
+import { Icon } from './ui/icons';
+import { useToast } from './ui/toast';
 
 interface Attachment {
   key: string;
@@ -64,7 +69,7 @@ export function ChatComposer({
   const [reminder, setReminder] = useState<ParsedReminder | null>(null);
   const [tracking, setTracking] = useState<TrackingRequest | null>(null);
   const tt = useTranslations('tracking');
-  const [status, setStatus] = useState<string | null>(null);
+  const toast = useToast();
   const [fromVoice, setFromVoice] = useState(false);
 
   function patch(key: string, values: Partial<Attachment>) {
@@ -143,13 +148,11 @@ export function ChatComposer({
   function addTranscript(transcript: string) {
     setText((current) => (current.trim() ? `${current.trimEnd()} ${transcript}` : transcript));
     setFromVoice(true);
-    setStatus(null);
     requestAnimationFrame(() => box.current?.focus());
   }
 
   async function submit(skipReminder = false) {
     if (busy || uploading) return;
-    setStatus(null);
     // US-033 / RULE-032: "remind me …" becomes a confirmation card; nothing is saved until confirmed.
     if (!skipReminder && files.length === 0 && isReminderRequest(text)) {
       const res = await api<ParsedReminder>(locale, '/reminders/parse', { method: 'POST', body: { text } });
@@ -211,13 +214,13 @@ export function ChatComposer({
   return (
     <form
       {...nonCredentialFormProps}
-      className="mt-4 rounded-lg border border-slate-200 bg-surface p-3"
+      className="sticky bottom-0 z-20 -mx-4 mt-6 border-t border-line bg-bg/95 px-4 pt-3 pb-3 backdrop-blur sm:static sm:mx-0 sm:rounded-panel sm:border sm:bg-surface sm:p-4 sm:shadow-card sm:backdrop-blur-none"
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
       }}
     >
-      <label htmlFor={`${ids}-text`} className="block text-sm font-medium">
+      <label htmlFor={`${ids}-text`} className="sr-only">
         {t('composerLabel')}
       </label>
       <div className="relative">
@@ -228,6 +231,7 @@ export function ChatComposer({
           value={text}
           dir="auto"
           rows={3}
+          placeholder={t('composerLabel')}
           aria-describedby={`${ids}-hint ${ids}-count`}
           aria-controls={open ? listId : undefined}
           aria-activedescendant={open ? `${listId}-${active}` : undefined}
@@ -240,7 +244,7 @@ export function ChatComposer({
           }}
           onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           onKeyDown={onKeyDown}
-          className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2"
+          className={`${INPUT} max-h-60 min-h-12 resize-y rounded-[18px] px-4 py-3 max-sm:h-16`}
           data-testid="composer"
         />
         {open ? (
@@ -248,36 +252,67 @@ export function ChatComposer({
             id={listId}
             role="listbox"
             aria-label={t('suggestionsLabel')}
-            className="absolute inset-x-0 bottom-full z-10 mb-1 max-h-64 overflow-auto rounded-md border border-slate-200 bg-surface shadow-lg"
+            className="absolute inset-x-0 bottom-full z-10 mb-2 max-h-64 animate-popover-in overflow-auto rounded-card border border-line bg-surface p-1 shadow-pop"
             data-testid="mention-options"
           >
-            {options.map((option, i) => (
-              <li
-                key={option.key}
-                id={`${listId}-${i}`}
-                role="option"
-                aria-selected={i === active}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  insert(i);
-                }}
-                className={`cursor-pointer px-3 py-2 text-sm ${i === active ? 'bg-brand-700 text-white' : 'hover:bg-slate-50'}`}
-              >
-                <span className="font-medium">{option.label}</span>{' '}
-                <bdi dir="ltr" className="opacity-80">
-                  @{option.insert}
-                </bdi>
-                <span className={`block truncate text-xs ${i === active ? 'text-white' : 'text-slate-600'}`}>
-                  {option.role}
-                </span>
-              </li>
-            ))}
+            {options.map((option, i) => {
+              const agent = agents.find((a) => a.id === option.key);
+              return (
+                <li
+                  key={option.key}
+                  id={`${listId}-${i}`}
+                  role="option"
+                  aria-selected={i === active}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    insert(i);
+                  }}
+                  className={`flex cursor-pointer items-center gap-2.5 rounded-control px-2.5 py-2 text-sm ${
+                    i === active ? 'bg-accent-soft text-accent-ink' : 'hover:bg-surface-2'
+                  }`}
+                >
+                  {agent ? (
+                    <AgentAvatar agent={{ id: agent.id, slug: agent.slug, name: option.label }} size="sm" />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className="grid size-6 shrink-0 place-items-center rounded-[8px] bg-brand-gradient-strong text-[11px] font-semibold text-on-brand"
+                    >
+                      @
+                    </span>
+                  )}
+                  <span className="min-w-0">
+                    <span className="font-medium">{option.label}</span>{' '}
+                    <bdi dir="ltr" className="opacity-80">
+                      @{option.insert}
+                    </bdi>
+                    <span
+                      className={`block truncate text-xs ${i === active ? 'text-accent-ink' : 'text-mute'}`}
+                    >
+                      {option.role}
+                    </span>
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         ) : null}
       </div>
-      <p id={`${ids}-hint`} className="mt-1 text-xs text-slate-600">
-        {fromVoice ? tc('voiceCheckHint') : t('composerHint')}
-      </p>
+      <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-mute">
+        <p id={`${ids}-hint`} className={fromVoice ? '' : 'max-sm:sr-only'}>
+          {fromVoice ? tc('voiceCheckHint') : t('composerHint')}
+        </p>
+        <p
+          id={`${ids}-count`}
+          className={tooLong ? 'font-semibold text-err' : ''}
+          aria-live={tooLong ? 'polite' : 'off'}
+        >
+          <bdi dir="ltr" className="tabular-nums">
+            {t('charCount', { count: length, max: MAX_MESSAGE_CHARS })}
+          </bdi>
+          {tooLong ? ` ${t('tooLongHint')}` : null}
+        </p>
+      </div>
       {reminder ? (
         <ReminderConfirm
           parsed={reminder}
@@ -287,7 +322,7 @@ export function ChatComposer({
             setText('');
             setCaret(0);
             setFromVoice(false);
-            setStatus(tc('reminderSaved'));
+            toast(tc('reminderSaved'));
           }}
           extraAction={{ label: tc('sendAsMessage'), run: () => void submit(true) }}
         />
@@ -302,33 +337,37 @@ export function ChatComposer({
             setText('');
             setCaret(0);
             setFromVoice(false);
-            setStatus(tt('saved'));
+            toast(tt('saved'));
           }}
           extraAction={{ label: tt('sendAsMessage'), run: () => void submit(true) }}
         />
       ) : null}
-      {status ? (
-        <p role="status" className="mt-2 text-sm text-ok" data-testid="composer-status">
-          {status}
-        </p>
-      ) : null}
       {files.length > 0 ? (
-        <ul aria-label={tf('attachmentsLabel')} className="mt-2 space-y-1" data-testid="attachments">
+        <ul
+          aria-label={tf('attachmentsLabel')}
+          className="mt-2 flex flex-wrap gap-2"
+          data-testid="attachments"
+        >
           {files.map((f) => (
-            <li key={f.key} className="flex flex-wrap items-center gap-2 text-sm">
-              <bdi className="min-w-0 break-all font-medium">{f.name}</bdi>
+            <li
+              key={f.key}
+              className="flex min-w-0 max-w-full flex-wrap items-center gap-2 rounded-control border border-line bg-surface px-2.5 py-1.5 text-sm"
+            >
+              <Icon name="file" size={16} className="text-mute" />
+              <bdi className="min-w-0 font-medium break-all">{f.name}</bdi>
               <FileStatus
                 status={f.status}
                 rejectionReason={f.rejectionReason}
                 noTextReason={f.noTextReason}
               />
-              {f.duplicate ? <span className="text-xs text-slate-600">{tf('duplicate')}</span> : null}
+              {f.duplicate ? <span className="text-xs text-mute">{tf('duplicate')}</span> : null}
               <button
                 type="button"
                 onClick={() => setFiles((list) => list.filter((x) => x.key !== f.key))}
-                className="text-xs text-accent underline"
+                className="grid size-7 place-items-center rounded-chip text-mute hover:bg-surface-2 hover:text-err"
               >
-                {tf('remove', { name: f.name })}
+                <Icon name="close" size={14} />
+                <span className="sr-only">{tf('remove', { name: f.name })}</span>
               </button>
             </li>
           ))}
@@ -339,15 +378,7 @@ export function ChatComposer({
           {fileError}
         </p>
       ) : null}
-      <p
-        id={`${ids}-count`}
-        className={`mt-1 text-xs ${tooLong ? 'font-semibold text-err' : 'text-slate-600'}`}
-        aria-live={tooLong ? 'polite' : 'off'}
-      >
-        <bdi dir="ltr">{t('charCount', { count: length, max: MAX_MESSAGE_CHARS })}</bdi>
-        {tooLong ? ` ${t('tooLongHint')}` : null}
-      </p>
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-start gap-2 text-sm">
           <input
             {...nonCredentialInputProps}
@@ -355,19 +386,19 @@ export function ChatComposer({
             type="checkbox"
             checked={discuss}
             onChange={(e) => setDiscuss(e.target.checked)}
-            className="mt-1"
+            className={`${CHECK} mt-1`}
             aria-describedby={`${ids}-discuss`}
           />
           <span>
             <label htmlFor={`${ids}-discuss-box`} className="font-medium">
               {t('discuss')}
             </label>
-            <span id={`${ids}-discuss`} className="block text-xs text-slate-600">
+            <span id={`${ids}-discuss`} className="block text-xs text-mute max-sm:sr-only">
               {t('discussHint')}
             </span>
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="ms-auto flex flex-wrap items-center gap-2">
           <input
             {...nonCredentialInputProps}
             ref={fileInput}
@@ -375,7 +406,7 @@ export function ChatComposer({
             type="file"
             multiple
             accept={ACCEPT}
-            className="sr-only"
+            className="peer sr-only"
             data-testid="attach-input"
             onChange={(e) => {
               void attach(e.target.files);
@@ -386,17 +417,15 @@ export function ChatComposer({
           <label
             htmlFor={`${ids}-files`}
             title={tf('attachHint')}
-            className="cursor-pointer rounded-md border border-slate-300 bg-surface px-3 py-2 text-sm font-medium hover:bg-slate-50 focus-within:outline"
+            className={`${buttonClasses('secondary', 'sm')} cursor-pointer peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent`}
           >
+            <Icon name="attach" size={16} />
             {tf('attach')}
           </label>
-          <button
-            type="submit"
-            disabled={busy || uploading}
-            className="rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60"
-          >
+          <Button type="submit" size="sm" disabled={busy || uploading} className="min-w-24">
+            <Icon name="send" size={16} className="rtl:-scale-x-100" />
             {busy ? t('sending') : t('send')}
-          </button>
+          </Button>
         </div>
       </div>
       {notice.dialog}

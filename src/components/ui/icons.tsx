@@ -24,7 +24,22 @@ export type IconName =
   | 'chevronUp'
   | 'profile'
   | 'security'
-  | 'signOut';
+  | 'signOut'
+  | 'check'
+  | 'info'
+  | 'alert'
+  | 'plus'
+  | 'search'
+  | 'send'
+  | 'attach'
+  | 'file'
+  | 'clock'
+  | 'calendar'
+  | 'edit'
+  | 'archive'
+  | 'restore'
+  | 'inbox'
+  | 'arrowBack';
 
 const PATHS: Record<IconName, ReactNode> = {
   home: <path d="M4 11.5 12 5l8 6.5M6.5 10v9.5h11V10M10 19.5v-5h4v5" />,
@@ -95,6 +110,53 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   signOut: <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10" />,
+  check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  info: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 11v5.5M12 7.8v.2" />
+    </>
+  ),
+  alert: <path d="M12 4 21 19.5H3zM12 10v4.5M12 17.2v.2" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  search: (
+    <>
+      <circle cx="11" cy="11" r="6" />
+      <path d="m20 20-4.5-4.5" />
+    </>
+  ),
+  send: <path d="M4 12 20 4l-4 16-4-6.5zM12 13.5 20 4" />,
+  attach: (
+    <path d="M19 11.5 12 18.5a4.5 4.5 0 0 1-6.4-6.4l7.4-7.4a3 3 0 0 1 4.2 4.2l-7.3 7.3a1.5 1.5 0 0 1-2.1-2.1L14.5 7.5" />
+  ),
+  file: (
+    <>
+      <path d="M6 3.5h8l4 4v13H6z" />
+      <path d="M14 3.5v4h4" />
+    </>
+  ),
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
+  calendar: (
+    <>
+      <rect x="4" y="5.5" width="16" height="14.5" rx="2" />
+      <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" />
+    </>
+  ),
+  edit: <path d="M5 19h3.5L19 8.5 15.5 5 5 15.5zM13.5 7l3.5 3.5" />,
+  archive: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="4.5" rx="1" />
+      <path d="M5 9v10.5h14V9M10 13h4" />
+    </>
+  ),
+  restore: <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9M4.5 4.5V9H9" />,
+  inbox: <path d="M4 13.5 6.5 5h11l2.5 8.5V19H4zM4 13.5h4.5l1.5 2.5h4l1.5-2.5H20" />,
+  arrowBack: <path d="M15 6l-6 6 6 6" />,
 };
 
 export function Icon({

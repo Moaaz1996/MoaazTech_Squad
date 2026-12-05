@@ -154,7 +154,7 @@ test('US-028 TC-092 PQ-3 "@Legal track CMA announcements every day at 7am" in ch
   await expect(card.getByTestId('tracking-agent')).not.toHaveValue('');
   await expectNoSeriousA11yViolations(page);
   await card.getByTestId('tracking-save').click();
-  await expect(page.getByTestId('composer-status')).toHaveText(en.tracking.saved);
+  await expect(page.getByRole('status')).toHaveText(en.tracking.saved);
   await expect(page.getByTestId('agent-message')).toHaveCount(0);
   await page.goto('/en/scheduled-tasks');
   await expect(page.getByTestId('tracking-item').filter({ hasText: 'CMA announcements' })).toContainText(
