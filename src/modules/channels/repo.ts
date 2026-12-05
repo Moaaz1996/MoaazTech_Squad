@@ -280,10 +280,83 @@ export async function claimAction(
 ): Promise<{ kind: 'reminder' | 'tracking'; payload: Record<string, unknown> } | undefined> {
   const [row] = await db.query<{ kind: 'reminder' | 'tracking'; payload: Record<string, unknown> }>(
     `update ops.channel_action set used_at = $3
-     where account_id = $1 and id = $2 and used_at is null and expires_at > $3 returning kind, payload`,
+     where account_id = $1 and id = $2 and kind in ('reminder', 'tracking') and used_at is null and expires_at > $3
+     returning kind, payload`,
     [accountId, id, now],
   );
   return row;
+}
+
+// --- Knowledge question cards (CR-009, RULE-078; ADR-012 amendment) ---------------------------------------------
+
+/** The Telegram card of one agent reply's questions: its lines and the Telegram message that shows them. */
+export interface KnowledgeCardAction {
+  id: string;
+  link_id: string;
+  expires_at: Date;
+  payload: { answerMessageId: string; threadId: string; proposalIds: string[]; telegramMessageId: number };
+}
+
+/**
+ * Records a sent card (`kind = kb_question`). Its id is chosen before sending (it is in the button data). Valid
+ * as long as its questions (7 days, RULE-024); a card is pressed many times (once per line), so it is never
+ * "used" like a confirmation.
+ */
+export async function insertCard(
+  db: Db,
+  args: {
+    id: string;
+    accountId: string;
+    linkId: string;
+    payload: KnowledgeCardAction['payload'];
+    expiresAt: Date;
+    now: Date;
+  },
+): Promise<void> {
+  await db.query(
+    `insert into ops.channel_action (id, account_id, link_id, kind, payload, expires_at, created_at)
+     values ($1, $2, $3, 'kb_question', $4::jsonb, $5, $6) on conflict (id) do nothing`,
+    [args.id, args.accountId, args.linkId, jsonParam(args.payload), args.expiresAt, args.now],
+  );
+}
+
+export async function findCard(
+  db: Db,
+  accountId: string,
+  id: string,
+): Promise<KnowledgeCardAction | undefined> {
+  const [row] = await db.query<KnowledgeCardAction>(
+    `select id, link_id, expires_at, payload from ops.channel_action
+     where account_id = $1 and id = $2 and kind = 'kb_question'`,
+    [accountId, id],
+  );
+  return row;
+}
+
+/** The card sent for an agent reply, if any (a repeated send does nothing). */
+export async function cardForMessage(
+  db: Db,
+  accountId: string,
+  answerMessageId: string,
+): Promise<KnowledgeCardAction | undefined> {
+  const [row] = await db.query<KnowledgeCardAction>(
+    `select id, link_id, expires_at, payload from ops.channel_action
+     where account_id = $1 and kind = 'kb_question' and payload->>'answerMessageId' = $2
+     order by created_at desc limit 1`,
+    [accountId, answerMessageId],
+  );
+  return row;
+}
+
+/** Whether the reply is still waiting to be delivered to Telegram (the card follows the reply). */
+export async function replyPending(db: Db, accountId: string, messageId: string): Promise<boolean> {
+  const rows = await db.query<{ id: string }>(
+    `select id from ops.job
+     where account_id = $1 and kind = 'telegram.reply' and status in ('queued', 'running')
+       and payload->>'messageId' = $2 limit 1`,
+    [accountId, messageId],
+  );
+  return rows.length > 0;
 }
 
 // --- Owner settings and report proposals (read only) -------------------------------------------------------

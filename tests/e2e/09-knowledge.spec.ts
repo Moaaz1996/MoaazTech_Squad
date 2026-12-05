@@ -6,7 +6,7 @@ import { expectNoSeriousA11yViolations, signedInContext } from './support/helper
 
 /**
  * Slice 4 knowledge (US-019, US-020, US-022, US-023, US-025, US-046, US-048) and the CR-009 Knowledge page
- * (US-058, US-059, US-061) against the fake stack: uploads go to a fake R2 with presigned URLs, web lookups to a
+ * (US-058, US-059, US-061) and in-chat knowledge question (US-062) against the fake stack: uploads go to a fake R2 with presigned URLs, web lookups to a
  * fake Tavily, replies come from the fake AI provider.
  */
 test.describe.configure({ mode: 'serial' });
@@ -91,6 +91,27 @@ test('US-023 TC-074 the answer lists the KB item under "Sources used"', async ()
   await expect(sources).toContainText(en.chat.sourcesUsed);
   await expect(sources).toContainText(en.chat.sourceKb);
   await expect(sources).toContainText('VAT in KSA is 15%');
+});
+
+test('US-062 TC-233 a contradiction in chat is asked under the reply; Keep old answers it and stores nothing', async () => {
+  await newThread();
+  await send('@Finance VAT in KSA is 5%. Please keep that in mind.');
+  await expect(lastReply()).toHaveAttribute('data-status', 'complete');
+  const card = lastReply().getByTestId('knowledge-card');
+  await expect(card).toBeVisible();
+  await expect(card).toContainText(en.chat.knowledgeTitle);
+  const line = card.getByTestId('knowledge-question').filter({ hasText: 'VAT in KSA is 15%' });
+  await expect(line).toHaveAttribute('data-status', 'pending');
+  await expect(line).toContainText('VAT in KSA is 5%.');
+  await expectNoSeriousA11yViolations(page);
+  await line.getByRole('button', { name: en.chat.keepOld, exact: true }).click();
+  await expect(line).toHaveAttribute('data-status', 'rejected');
+  await expect(line.getByTestId('knowledge-state')).toHaveText(
+    en.chat.knowledgeChoice.replace('{choice}', en.chat.keepOld),
+  );
+  await expect(line.getByRole('button')).toHaveCount(0);
+  await page.goto('/en/knowledge/items');
+  await expect(page.getByTestId('kb-items').locator('li', { hasText: 'VAT in KSA' })).toHaveCount(1);
 });
 
 test('US-020 TC-064 a web-based answer shows the source with link and access date', async () => {

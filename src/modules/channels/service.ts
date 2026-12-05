@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 
 import type { Keyring } from '@/lib/crypto/envelope';
 import { sha256Hex } from '@/lib/crypto/hash';
@@ -28,9 +28,12 @@ import {
   channelText,
   charLength,
   CHANNEL_TEXT_LIMIT,
+  choiceLabel,
   clipText,
+  knowledgeCard,
   list,
   parseCallback,
+  parseLineChoice,
   splitDisclaimer,
   SUMMARY_MAX_CHARS,
   text,
@@ -51,6 +54,9 @@ import type { TelegramButton, TelegramTransport } from './types';
  *   RULE-043) through ChatService; replies are delivered by `telegram.reply` jobs once the turn finished.
  * - Outbound: the Telegram ChannelAdapter for NotificationService (RULE-044 retries and fallback stay there),
  *   with Done / Snooze buttons on reminders and Accept / Reject buttons on daily-report proposals.
+ * - CR-009 (RULE-078, D-8): after an agent reply, the reply's knowledge questions as one message with one row of
+ *   Keep old / Use new / Keep both per line (`ops.channel_action` kind `kb_question`); a press decides that line
+ *   (first decision wins, RULE-025) and the message is edited to show the result.
  * - RULE-045: long answers become a summary of at most 1,000 characters (light model, RULE-053) with the
  *   disclaimer and links. RULE-061 / ADR-012: Telegram data is only used to answer the owner; nothing is used to
  *   train or develop AI models (no training features exist, and AI calls go to the owner's providers only).
@@ -80,7 +86,7 @@ export interface ChannelDeps {
     'parse' | 'createReminder' | 'createNote' | 'createTask' | 'today' | 'actOnReminder'
   >;
   reports: Pick<ReportService, 'sendNow' | 'get'>;
-  kb: Pick<KbService, 'decide' | 'bulkDecide' | 'reportProposals'>;
+  kb: Pick<KbService, 'decide' | 'bulkDecide' | 'reportProposals' | 'answer' | 'cards'>;
   scheduler: Pick<SchedulerService, 'create'>;
   gateway: Pick<ModelGateway, 'stream' | 'lightModel' | 'hasChatConnection'>;
 }
@@ -825,6 +831,8 @@ export class ChannelService {
         for (const id of out.needsResolution) lines.push(text(lang, 'needsWeb', { n: numberOf(id), link }));
         return { message: lines.join('\n') || text(lang, 'noReport'), clear: true };
       }
+      case 'kq':
+        return this.answerFromButton(ctx, data.id, data.choice);
       case 'ca': {
         const action = await repo.claimAction(db, accountId, data.id, clock.now());
         if (!action) return { toast: text(lang, 'expired'), clear: true };
@@ -866,6 +874,33 @@ export class ChannelService {
           return { message: text(lang, 'trackFailed', { reason }), clear: true };
         }
       }
+    }
+  }
+
+  /** CR-009 (RULE-078, EC-077): one line of a knowledge card decided from its button. */
+  private async answerFromButton(
+    ctx: Ctx,
+    cardId: string,
+    value: string,
+  ): Promise<{ toast: string; clear?: boolean }> {
+    const { db, kb } = this.deps;
+    const { accountId, lang } = ctx;
+    const card = await repo.findCard(db, accountId, cardId);
+    const pick = parseLineChoice(value);
+    const proposalId = card && pick ? card.payload.proposalIds[pick.line] : undefined;
+    if (!card || !pick || !proposalId) return { toast: text(lang, 'expired'), clear: true };
+    try {
+      await kb.answer(accountId, proposalId, pick.choice, 'telegram'); // the card is edited by the decision hook
+      return { toast: text(lang, 'kqSaved', { choice: choiceLabel(lang, pick.choice) }) };
+    } catch (error) {
+      if (!(error instanceof AppError)) throw error;
+      await this.refreshKnowledgeCard(accountId, card.payload.answerMessageId);
+      if (error.code === 'PROPOSAL_ALREADY_DECIDED') return { toast: text(lang, 'kqAlreadyDecided') };
+      if (error.code === 'PROPOSAL_EXPIRED' || error.code === 'NOT_FOUND') {
+        return { toast: text(lang, 'kqExpired') };
+      }
+      const reasons = messagesFor(lang).errors as Record<string, string>;
+      return { toast: reasons[error.code] ?? text(lang, 'failed') };
     }
   }
 
@@ -958,6 +993,100 @@ export class ChannelService {
         : draft;
     }
     return this.deps.transport.send({ chatId, text: body, language: lang });
+  }
+
+  // --- Knowledge questions after a reply (CR-009, RULE-078; job `telegram.kb_question`) --------------------
+
+  /** The card of a reply as Telegram shows it, in the language of the owner's statements. */
+  private async renderCard(
+    accountId: string,
+    cardId: string,
+    messageId: string,
+    fallback: Lang,
+  ): Promise<{
+    text: string;
+    buttons: TelegramButton[][];
+    lang: Lang;
+    expiresAt: Date;
+    ids: string[];
+  } | null> {
+    const card = (await this.deps.kb.cards(accountId, [messageId])).get(messageId);
+    if (!card || card.questions.length === 0) return null;
+    const lang = majorityLanguage(card.questions.map((q) => q.newText).join('\n'), fallback);
+    const rendered = knowledgeCard({
+      lang,
+      cardId,
+      lines: card.questions,
+      more: card.more,
+      link: this.link(lang, '/knowledge/suggestions'),
+    });
+    const expiresAt = new Date(Math.max(...card.questions.map((q) => Date.parse(q.expiresAt))));
+    return { ...rendered, lang, expiresAt, ids: card.questions.map((q) => q.proposalId) };
+  }
+
+  /**
+   * Sends the knowledge card of an agent reply right after the reply (RULE-078): while the reply itself still
+   * waits for delivery the job is retried later. Sent once per reply. With Telegram unlinked nothing is sent.
+   */
+  async sendKnowledgeCard(accountId: string, threadId: string, messageId: string): Promise<SendResult> {
+    const { db, clock, transport } = this.deps;
+    if (!transport) return { status: 'ok' };
+    if (await repo.cardForMessage(db, accountId, messageId)) return { status: 'ok' };
+    if (await repo.replyPending(db, accountId, messageId)) {
+      return { status: 'retryable', code: 'REPLY_PENDING', retryAfterMs: 30_000 };
+    }
+    const link = await repo.activeLink(db, accountId);
+    if (!link) return { status: 'ok' };
+    const chatId = await this.chatId(link);
+    const settings = await repo.settings(db, accountId);
+    if (!chatId || !settings) return { status: 'ok' };
+    const cardId = randomUUID();
+    const card = await this.renderCard(accountId, cardId, messageId, settings.uiLanguage);
+    if (!card) return { status: 'ok' };
+    const result = await transport.send({
+      chatId,
+      text: card.text,
+      language: card.lang,
+      buttons: card.buttons,
+    });
+    if (result.status !== 'ok') return result;
+    const now = clock.now();
+    await repo.insertCard(db, {
+      id: cardId,
+      accountId,
+      linkId: link.id,
+      payload: {
+        answerMessageId: messageId,
+        threadId,
+        proposalIds: card.ids,
+        telegramMessageId: Number((result.providerMessageId ?? '').replace(/^tg_/u, '')),
+      },
+      expiresAt: card.expiresAt > now ? card.expiresAt : new Date(now.getTime() + 1000),
+      now,
+    });
+    return result;
+  }
+
+  /** After a decision on any channel: the Telegram card shows the result and the line loses its buttons. */
+  async refreshKnowledgeCard(accountId: string, messageId: string): Promise<void> {
+    const { db, transport } = this.deps;
+    const action = transport ? await repo.cardForMessage(db, accountId, messageId) : undefined;
+    if (!transport || !action || !action.payload.telegramMessageId) return;
+    const link = await repo.findLink(db, accountId, action.link_id);
+    if (!link || link.status !== 'active') return;
+    const chatId = await this.chatId(link);
+    const settings = await repo.settings(db, accountId);
+    if (!chatId || !settings) return;
+    const card = await this.renderCard(accountId, action.id, messageId, settings.uiLanguage);
+    if (!card) return;
+    const result = await transport.edit({
+      chatId,
+      messageId: action.payload.telegramMessageId,
+      text: card.text,
+      language: card.lang,
+      buttons: card.buttons,
+    });
+    if (result.status !== 'ok') logger.warn({ event: 'telegram.card_edit_failed', code: result.code });
   }
 
   /** RULE-045 with the light model (RULE-053); null when it cannot (the text is then cut by code). */

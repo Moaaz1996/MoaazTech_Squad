@@ -1,9 +1,12 @@
 import type { Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
 import type { JobQueue } from '@/lib/jobs';
+import { logger } from '@/lib/logger';
 import { decodeCursor, encodeCursor } from '@/lib/pagination';
 import type { Clock } from '@/lib/time/clock';
 import type { ModelGateway } from '@/modules/ai';
+
+import { isQuestion, MAX_STATEMENTS, parseStatements, sentences, STATEMENTS_PROMPT } from './chat-statements';
 
 import { contentHash, excerpt, numbersConflict } from './normalize';
 import * as repo from './repo';
@@ -57,9 +60,56 @@ export interface Proposal {
   status: repo.ProposalStatus;
   origin: repo.ProposalOrigin;
   sourceDocumentId: string | null;
+  /** CR-009 (RULE-078): the owner message with the statement (origin `chat`). */
+  sourceMessageId: string | null;
+  /** CR-009 (RULE-078): the answer to an in-chat question. */
+  choice: repo.Choice | null;
   expiresAt: string;
   decidedAt: string | null;
   decidedVia: 'web' | 'telegram' | null;
+}
+
+/** API KnowledgeQuestion (CR-009, RULE-078): one line of the card under an agent reply. */
+export interface KnowledgeQuestion {
+  proposalId: string;
+  flag: 'duplicate' | 'conflict';
+  relatedKbItemId?: string;
+  existingText: string;
+  newText: string;
+  status: repo.ProposalStatus;
+  choice: repo.Choice | null;
+  expiresAt: string;
+}
+
+/** The card of one agent reply: up to 5 lines, and how many more wait on the Suggestions tab (D-8). */
+export interface KnowledgeCard {
+  questions: KnowledgeQuestion[];
+  more: number;
+}
+
+/** The owner message of a finished turn and the agent replies that may show its questions. */
+export interface ChatCheckInput {
+  /** The owner's message (its text without mentions; never file or web text, RULE-069). */
+  messageId: string;
+  threadId: string;
+  text: string;
+  /** Finished replies in the order they were written, one per agent. */
+  replies: { messageId: string; agentId: string }[];
+}
+
+export interface ChatCheckResult {
+  /** Replies that now show a card. */
+  askedIn: string[];
+  /** Statements that wait on the Suggestions tab without a question (EC-079). */
+  unchecked: number;
+}
+
+/** The statements of a message could not be read (light model unavailable); the job tries again (EC-079). */
+export class ChatCheckRetry extends Error {
+  constructor(readonly code: string) {
+    super(code);
+    this.name = 'ChatCheckRetry';
+  }
 }
 
 export interface Page<T> {
@@ -98,6 +148,14 @@ export interface KbDeps {
   appendInstructions: (accountId: string, agentId: string, correction: string, tx: Db) => Promise<void>;
   /** Checks the new instruction text before a correction is accepted (throws INSTRUCTIONS_TOO_LONG). */
   previewInstructions: (accountId: string, agentId: string, correction: string) => Promise<void>;
+  /**
+   * CR-009 (RULE-078): an in-chat question was decided (any channel), so the card under its reply and the
+   * Telegram message can show the result. Failures are logged and never undo the decision.
+   */
+  onChatDecision?: (
+    accountId: string,
+    question: { proposalId: string; answerMessageId: string | null; threadId: string | null },
+  ) => Promise<void>;
 }
 
 /** RULE-072: decided proposals are kept 90 days after the decision. */
@@ -109,8 +167,17 @@ const MAX_JUDGED = 3;
 const DUPLICATE_SIMILARITY = 0.8;
 /** Attempts per `kb.from_document` run: the first try and one retry, both from the same section (DEF-029). */
 export const FROM_DOCUMENT_ATTEMPTS = 2;
+/** CR-009 (RULE-078, D-8): at most this many questions in the one card under a reply; the rest wait on Suggestions. */
+export const MAX_CARD_QUESTIONS = 5;
+/** `kb.chat_check` attempts: the first try and one retry 30 s later (architecture.md §6.1), then EC-079. */
+export const CHAT_CHECK_ATTEMPTS = 2;
 
 const iso = (d: Date | string | null): string | null => (d === null ? null : new Date(d).toISOString());
+
+/** Conflicts first: they need the owner's choice. */
+function conflictsFirst<T extends { flag: 'duplicate' | 'conflict' }>(items: T[]): T[] {
+  return [...items].sort((a, b) => (a.flag === b.flag ? 0 : a.flag === 'conflict' ? -1 : 1));
+}
 
 /** D-9 / EC-075: a file whose only agent was deleted waits for the owner to choose agents. */
 const needsAgents = (access: FileAccess) => access.scope === 'agents' && access.agentIds.length === 0;
@@ -174,6 +241,8 @@ function proposalToApi(row: repo.ProposalRow): Proposal {
     status: row.status,
     origin: row.origin,
     sourceDocumentId: row.source_document_id ?? null,
+    sourceMessageId: row.source_message_id ?? null,
+    choice: row.choice ?? null,
     expiresAt: new Date(row.expires_at).toISOString(),
     decidedAt: iso(row.decided_at),
     decidedVia: row.decided_via,
@@ -184,7 +253,19 @@ const SOURCE_FOR_ORIGIN: Record<repo.ProposalOrigin, repo.SourceType> = {
   daily_report: 'daily_report',
   correction: 'correction',
   upload: 'upload',
+  chat: 'chat',
 };
+
+/** Choices of API-058 on an in-chat question, as API-112 choices (same effect, RULE-078). */
+function choiceOf(input: ProposalDecisionInput, flag: repo.Flag): repo.Choice | null {
+  if (input.decision === 'reject' || input.conflictResolution?.action === 'discard') return 'keep_old';
+  if (input.conflictResolution?.action === 'replace') return 'use_new';
+  if (input.conflictResolution?.action === 'keep_both' || flag === 'duplicate') return 'keep_both';
+  return null; // a contradiction needs the owner's choice (RULE-020)
+}
+
+/** A RULE-020 candidate's verdict: flagged, different, or the light model could not say (EC-079). */
+type Verdict = KbCandidate['flag'] | 'different' | 'unavailable';
 
 /**
  * Knowledge Base (FR-020, FR-023, FR-024, FR-049; RULE-016, RULE-017, RULE-019, RULE-020, RULE-064) and the
@@ -225,6 +306,32 @@ export class KbService {
     return 'different';
   }
 
+  /**
+   * RULE-020 verdict for one candidate: exact text or ≥ 0.8 similar → duplicate; same words, other numbers →
+   * conflict; otherwise the light model judges, at most `budget.left` times per new text.
+   */
+  private async classify(
+    accountId: string,
+    body: string,
+    row: repo.CandidateRow,
+    budget: { left: number },
+    cache?: Map<string, Verdict>,
+  ): Promise<Verdict> {
+    if (row.exact) return 'duplicate';
+    if (numbersConflict(body, row.body)) return 'conflict';
+    if (Number(row.sim) >= DUPLICATE_SIMILARITY) return 'duplicate';
+    const key = `${row.id}\u0000${body}`;
+    const known = cache?.get(key);
+    if (known) return known;
+    if (budget.left <= 0) return 'different';
+    budget.left -= 1;
+    const verdict = await this.judge(accountId, row.body, body).catch(() => null);
+    const result: Verdict =
+      verdict === 'same' ? 'duplicate' : verdict === 'conflict' ? 'conflict' : (verdict ?? 'unavailable');
+    cache?.set(key, result);
+    return result;
+  }
+
   /** Possible duplicates and conflicts for a new item in the same scope (nothing is stored here). */
   async check(
     accountId: string,
@@ -239,22 +346,14 @@ export class KbService {
       excludeId: item.excludeId ?? null,
     });
     const found: KbCandidate[] = [];
-    let judged = 0;
+    const budget = { left: MAX_JUDGED };
     for (const row of rows) {
-      let flag: KbCandidate['flag'] | null = null;
-      if (row.exact) flag = 'duplicate';
-      else if (numbersConflict(item.body, row.body)) flag = 'conflict';
-      else if (Number(row.sim) >= DUPLICATE_SIMILARITY) flag = 'duplicate';
-      else if (judged < MAX_JUDGED) {
-        judged += 1;
-        const verdict = await this.judge(accountId, row.body, item.body).catch(() => null);
-        if (verdict === 'same') flag = 'duplicate';
-        if (verdict === 'conflict') flag = 'conflict';
+      const verdict = await this.classify(accountId, item.body, row, budget);
+      if (verdict === 'duplicate' || verdict === 'conflict') {
+        found.push({ kbItemId: row.id, flag: verdict, excerpt: excerpt(row.body) });
       }
-      if (flag) found.push({ kbItemId: row.id, flag, excerpt: excerpt(row.body) });
     }
-    // Conflicts first: they need the owner's choice.
-    return found.sort((a, b) => (a.flag === b.flag ? 0 : a.flag === 'conflict' ? -1 : 1));
+    return conflictsFirst(found);
   }
 
   private async agentIds(accountId: string, scope: repo.Scope, ids: string[] | undefined): Promise<string[]> {
@@ -572,6 +671,295 @@ export class KbService {
     });
   }
 
+  // --- In-chat knowledge questions (CR-009, RULE-078, FR-099, US-062) ---------------------------------------
+
+  /**
+   * Engine hook: once a turn has finished, its owner message is checked in the background (`kb.chat_check`),
+   * so the answer is never held up. One check per turn.
+   */
+  async afterTurn(accountId: string, turnId: string): Promise<void> {
+    const { db, jobs } = this.deps;
+    const jobId = await jobs.enqueue(db, {
+      accountId,
+      kind: 'kb.chat_check',
+      payload: { turnId },
+      dedupeKey: `kb.chat_check:${turnId}`,
+      maxAttempts: CHAT_CHECK_ATTEMPTS,
+    });
+    if (jobId) jobs.start(jobId);
+  }
+
+  /** The statements of fact in the owner's message (light model, RULE-053); null when it cannot answer. */
+  private async statements(accountId: string, text: string): Promise<string[] | null> {
+    const { gateway } = this.deps;
+    if (!(await gateway.hasChatConnection(accountId))) return null;
+    const result = await gateway.stream({
+      accountId,
+      agentId: null,
+      jobKind: 'kb_chat_statements',
+      preferred: await gateway.lightModel(accountId),
+      system: STATEMENTS_PROMPT,
+      messages: [{ role: 'user', content: text.slice(0, 8_000) }],
+      maxOutputTokens: 800,
+    });
+    if (result.status !== 'complete') return null;
+    return parseStatements(result.text, text);
+  }
+
+  /**
+   * Job `kb.chat_check` (RULE-078, D-8): the owner's own statements in the message (RULE-069: never file or web
+   * text) are checked with the RULE-020 check against the items each replying agent may use (RULE-017). Every
+   * repeat or contradiction becomes a pending `chat` proposal linked to the owner's message and to the first
+   * reply whose agent may use the item; that reply's card lists up to 5 (the rest wait on the Suggestions tab).
+   * Nothing is stored in the KB (RULE-016). When the light model cannot run (EC-079), the job tries once more;
+   * after that, and for statements the model could not judge, the statement waits on the Suggestions tab
+   * without a question and is checked when the owner decides (API-058). New information that repeats nothing
+   * is left for the daily report (D-6).
+   */
+  async checkChat(
+    accountId: string,
+    input: ChatCheckInput,
+    options: { lastAttempt: boolean },
+  ): Promise<ChatCheckResult> {
+    const { db, clock } = this.deps;
+    const none: ChatCheckResult = { askedIn: [], unchecked: 0 };
+    const text = input.text.trim();
+    const replies = input.replies.filter((r, i, all) => all.findIndex((o) => o.agentId === r.agentId) === i);
+    if (!text || replies.length === 0) return none;
+    if (await repo.messageChecked(db, accountId, input.messageId)) return none;
+    const agentIds = replies.map((r) => r.agentId);
+    if (!(await repo.anyItemFor(db, accountId, agentIds))) return none; // nothing it could repeat
+    const own = sentences(text).filter((s) => !isQuestion(s));
+    if (own.length === 0) return none; // only questions
+
+    let statements = await this.statements(accountId, text).catch(() => null);
+    const modelDown = statements === null;
+    if (modelDown) {
+      if (!options.lastAttempt) throw new ChatCheckRetry('AI_UNAVAILABLE');
+      statements = own.slice(0, MAX_STATEMENTS); // EC-079: checked later, when the owner decides
+    }
+
+    interface Line {
+      statement: string;
+      reply: string;
+      item: repo.CandidateRow;
+      flag: KbCandidate['flag'];
+    }
+    const lines: Line[] = [];
+    const unchecked: { statement: string; item: repo.CandidateRow }[] = [];
+    const cache = new Map<string, Verdict>();
+    for (const statement of statements ?? []) {
+      const seen = new Set<string>();
+      let open: repo.CandidateRow | null = null;
+      let found = false;
+      for (const reply of replies) {
+        const rows = await repo.candidates(db, {
+          accountId,
+          body: statement,
+          hash: contentHash(statement),
+          scope: 'agents',
+          agentIds: [reply.agentId],
+          excludeId: null,
+        });
+        const budget = { left: MAX_JUDGED };
+        for (const row of rows) {
+          if (seen.has(row.id)) continue;
+          seen.add(row.id);
+          // EC-079: without the light model no question is asked; the statement waits on Suggestions.
+          const verdict: Verdict = modelDown
+            ? 'unavailable'
+            : await this.classify(accountId, statement, row, budget, cache);
+          if (verdict === 'duplicate' || verdict === 'conflict') {
+            lines.push({ statement, reply: reply.messageId, item: row, flag: verdict });
+            found = true;
+          } else if (verdict === 'unavailable') open ??= row;
+        }
+      }
+      if (!found && open) unchecked.push({ statement, item: open });
+    }
+    if (lines.length === 0 && unchecked.length === 0) return none;
+
+    const access = new Map<string, { scope: repo.Scope; agentIds: string[] }>();
+    const accessOf = async (itemId: string) => {
+      let a = access.get(itemId);
+      if (!a) {
+        const row = await repo.find(db, accountId, itemId, clock.now());
+        a = { scope: row?.scope ?? 'shared', agentIds: row?.scope === 'agents' ? row.agent_ids : [] };
+        access.set(itemId, a);
+      }
+      return a;
+    };
+    for (const id of new Set([...lines, ...unchecked].map((l) => l.item.id))) await accessOf(id);
+    const base = clock.now().getTime();
+    let order = 0;
+    const askedIn: string[] = [];
+    await db.transaction(async (tx) => {
+      for (const reply of replies) {
+        const own = conflictsFirst(lines.filter((l) => l.reply === reply.messageId));
+        if (own.length > 0) askedIn.push(reply.messageId);
+        for (const line of own) {
+          const a = await accessOf(line.item.id);
+          await repo.insertProposal(tx, {
+            accountId,
+            kind: 'kb_item',
+            origin: 'chat',
+            text: line.statement,
+            title: null,
+            scope: a.scope,
+            agentIds: a.agentIds,
+            targetAgentId: null,
+            sourceThreadId: input.threadId,
+            sourceRef: null,
+            sourceMessageId: input.messageId,
+            answerMessageId: reply.messageId,
+            validUntil: null,
+            flag: line.flag,
+            relatedKbItemId: line.item.id,
+            now: new Date(base + order++), // the card keeps this order
+          });
+        }
+      }
+      for (const u of unchecked) {
+        const a = await accessOf(u.item.id);
+        await repo.insertProposal(tx, {
+          accountId,
+          kind: 'kb_item',
+          origin: 'chat',
+          text: u.statement,
+          title: null,
+          scope: a.scope,
+          agentIds: a.agentIds,
+          targetAgentId: null,
+          sourceThreadId: input.threadId,
+          sourceRef: null,
+          sourceMessageId: input.messageId,
+          answerMessageId: null,
+          validUntil: null,
+          flag: 'none',
+          relatedKbItemId: null,
+          now: new Date(base + order++),
+        });
+      }
+    });
+    return { askedIn, unchecked: unchecked.length };
+  }
+
+  /** OQ-19: texts that repeat a pending in-chat question (the daily report leaves them out). */
+  async askedInChat(accountId: string, texts: string[]): Promise<boolean[]> {
+    const out: boolean[] = [];
+    for (const text of texts) {
+      out.push(await repo.askedInChat(this.deps.db, accountId, text, DUPLICATE_SIMILARITY));
+    }
+    return out;
+  }
+
+  /** Message.knowledgeQuestions and moreKnowledgeQuestions for these agent replies (D-8: 5 lines per card). */
+  async cards(accountId: string, messageIds: string[]): Promise<Map<string, KnowledgeCard>> {
+    const now = this.deps.clock.now();
+    const out = new Map<string, KnowledgeCard>();
+    for (const row of await repo.questionsFor(this.deps.db, accountId, messageIds)) {
+      if (!row.answer_message_id || row.flag === 'none') continue;
+      const card = out.get(row.answer_message_id) ?? { questions: [], more: 0 };
+      out.set(row.answer_message_id, card);
+      // RULE-024: a question past its 7 days shows "expired" even before the hourly job marks it.
+      const status = row.status === 'pending' && new Date(row.expires_at) <= now ? 'expired' : row.status;
+      if (card.questions.length < MAX_CARD_QUESTIONS) {
+        card.questions.push({
+          proposalId: row.id,
+          flag: row.flag,
+          ...(row.related_kb_item_id ? { relatedKbItemId: row.related_kb_item_id } : {}),
+          existingText: row.existing_text ?? '',
+          newText: row.text,
+          status,
+          choice: row.choice,
+          expiresAt: new Date(row.expires_at).toISOString(),
+        });
+      } else if (status === 'pending') card.more += 1;
+    }
+    return out;
+  }
+
+  /**
+   * API-112 (RULE-078): Keep old → nothing stored; Use new → the statement is stored and the compared item
+   * moves to the Trash; Keep both → stored beside it. A stored statement takes the access of the compared item
+   * (an item from a knowledge file: the file's current access, copied; the new item is not linked to the file),
+   * source `chat` with the conversation. First decision wins on any channel (RULE-025); after 7 days → 410.
+   */
+  async answer(
+    accountId: string,
+    id: string,
+    choice: repo.Choice,
+    via: 'web' | 'telegram' = 'web',
+    editedText?: string,
+  ): Promise<Proposal> {
+    const { db, clock } = this.deps;
+    const now = clock.now();
+    const current = await repo.findProposal(db, accountId, id);
+    if (!current) throw new AppError('NOT_FOUND');
+    if (current.origin !== 'chat' || current.kind !== 'kb_item' || current.flag === 'none') {
+      throw new AppError('CONFLICT', {
+        rule: 'RULE-078',
+        detail: 'This suggestion is not a knowledge question. Decide it on the Suggestions tab.',
+      });
+    }
+    await this.assertOpen(current, now);
+    let row: repo.ProposalRow;
+    if (choice === 'keep_old') {
+      const decided = await repo.decide(db, { accountId, id, status: 'rejected', now, via, choice });
+      if (!decided) throw new AppError('PROPOSAL_ALREADY_DECIDED');
+      row = decided;
+    } else {
+      const related = current.related_kb_item_id
+        ? await repo.find(db, accountId, current.related_kb_item_id, now)
+        : undefined;
+      const scope = related?.scope ?? current.scope ?? 'shared';
+      const wanted = related ? related.agent_ids : current.agent_ids;
+      const agentIds = scope === 'agents' ? await repo.validAgentIds(db, accountId, wanted) : [];
+      if (scope === 'agents' && agentIds.length === 0) throw chooseAgents();
+      row = await db.transaction(async (tx) => {
+        const decided = await repo.decide(tx, { accountId, id, status: 'accepted', now, via, choice });
+        if (!decided) throw new AppError('PROPOSAL_ALREADY_DECIDED');
+        const replace = choice === 'use_new' && related && !related.trashed_at ? related.id : null;
+        const kbId = await this.store(
+          accountId,
+          {
+            title: null,
+            body: editedText ?? current.text,
+            scope,
+            agentIds,
+            sourceType: 'chat',
+            sourceRef: null,
+            sourceThreadId: current.source_thread_id,
+            sourceDocumentId: null,
+            validUntil: null,
+            resolution: replace ? { action: 'replace', replaceItemId: replace } : null,
+          },
+          tx,
+        );
+        await repo.setResult(tx, accountId, id, kbId);
+        return decided;
+      });
+    }
+    await this.deps
+      .onChatDecision?.(accountId, {
+        proposalId: row.id,
+        answerMessageId: row.answer_message_id,
+        threadId: row.source_thread_id,
+      })
+      .catch(() => logger.warn({ event: 'kb.chat_decision_hook_failed' }));
+    return proposalToApi(row);
+  }
+
+  /** RULE-024 / RULE-025: a proposal can be decided only while it is pending and within its 7 days. */
+  private async assertOpen(current: repo.ProposalRow, now: Date): Promise<void> {
+    if (current.status === 'pending' && new Date(current.expires_at) <= now) {
+      await repo.expireProposals(this.deps.db, current.account_id, now);
+      throw new AppError('PROPOSAL_EXPIRED');
+    }
+    if (current.status === 'expired') throw new AppError('PROPOSAL_EXPIRED');
+    if (current.status !== 'pending') throw new AppError('PROPOSAL_ALREADY_DECIDED');
+  }
+
   // --- Proposals (API-057..059) ------------------------------------------------------------------------------
 
   /** Creates a proposal (corrections, uploads; daily reports in slice 7) with its RULE-020 flag. */
@@ -647,12 +1035,17 @@ export class KbService {
     const now = clock.now();
     const current = await repo.findProposal(db, accountId, id);
     if (!current) throw new AppError('NOT_FOUND');
-    if (current.status === 'pending' && new Date(current.expires_at) <= now) {
-      await repo.expireProposals(db, accountId, now);
-      throw new AppError('PROPOSAL_EXPIRED');
+    await this.assertOpen(current, now);
+
+    // CR-009 (RULE-078): an in-chat question decided on the Suggestions tab has the same effect as API-112.
+    if (current.origin === 'chat' && current.flag !== 'none') {
+      const choice = choiceOf(input, current.related_kb_item_id ? current.flag : 'duplicate');
+      if (choice) return this.answer(accountId, id, choice, via, input.editedText);
+      const related = current.related_kb_item_id as string;
+      throw this.conflictError([
+        { kbItemId: related, flag: 'conflict', excerpt: await this.excerptOf(accountId, related) },
+      ]);
     }
-    if (current.status === 'expired') throw new AppError('PROPOSAL_EXPIRED');
-    if (current.status !== 'pending') throw new AppError('PROPOSAL_ALREADY_DECIDED');
 
     if (input.decision === 'reject' || input.conflictResolution?.action === 'discard') {
       const row = await repo.decide(db, { accountId, id, status: 'rejected', now, via });

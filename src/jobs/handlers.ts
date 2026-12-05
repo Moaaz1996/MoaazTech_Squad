@@ -1,10 +1,10 @@
 import { z } from 'zod';
 
-import type { TurnEngine } from '@/modules/chat';
+import type { ChatService, TurnEngine } from '@/modules/chat';
 import type { ChannelService } from '@/modules/channels';
 import type { CoordinatorService } from '@/modules/coordinator';
 import type { DocumentService } from '@/modules/documents';
-import { FROM_DOCUMENT_ATTEMPTS, type KbService } from '@/modules/kb';
+import { ChatCheckRetry, FROM_DOCUMENT_ATTEMPTS, type KbService } from '@/modules/kb';
 import { RetryLater, type MeetingService } from '@/modules/meetings';
 import type { NotificationService } from '@/modules/notifications';
 import type { DataRightsService, RetentionService } from '@/modules/privacy';
@@ -21,6 +21,7 @@ import { PermanentJobError, RetryableJobError, type JobHandlers, type JobRunCont
 export interface HandlerServices {
   notifications: NotificationService;
   engine: TurnEngine;
+  chat: ChatService;
   documents: DocumentService;
   kb: KbService;
   retention: RetentionService;
@@ -72,6 +73,8 @@ const reminderPayload = z.object({
 const meetingPayload = z.object({ meetingId: z.uuid() });
 const inboundPayload = z.object({ inboundId: z.uuid() });
 const replyPayload = z.object({ messageId: z.uuid() });
+const turnPayload = z.object({ turnId: z.uuid() });
+const cardPayload = z.object({ threadId: z.uuid(), messageId: z.uuid() });
 const exportPayload = z.object({ exportId: z.uuid() });
 const deletionPayload = z.object({ deletionId: z.uuid() });
 const chunkPayload = z.object({ meetingId: z.uuid(), seq: z.number().int().min(0).max(35) });
@@ -90,6 +93,7 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
   const {
     notifications,
     engine,
+    chat,
     documents,
     kb,
     retention,
@@ -197,6 +201,37 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
       },
     },
 
+    // CR-009 (RULE-078, US-062): the owner's statements in a finished turn are checked against the knowledge of
+    // the agents that replied; questions appear under their replies (and on Telegram after the reply). The light
+    // model unavailable → one retry 30 s later, then the statements wait on Suggestions (EC-079).
+    'kb.chat_check': {
+      retryDelaysMs: [30_000],
+      alertWhenDead: false,
+      async run(ctx) {
+        const { turnId } = payload(turnPayload, ctx);
+        const turn = await chat.turnForCheck(ctx.accountId, turnId);
+        if (!turn) return;
+        let result;
+        try {
+          result = await kb.checkChat(ctx.accountId, turn, { lastAttempt: ctx.lastAttempt });
+        } catch (error) {
+          if (error instanceof ChatCheckRetry) throw new RetryableJobError(error.code);
+          throw error;
+        }
+        for (const messageId of result.askedIn) {
+          await chat.publishKnowledge(turn.threadId, messageId);
+          if (turn.channel !== 'telegram') continue;
+          await ctx.followUp({
+            accountId: ctx.accountId,
+            kind: 'telegram.kb_question',
+            payload: { threadId: turn.threadId, messageId },
+            dedupeKey: `tg_kbq:${messageId}`,
+            maxAttempts: 8,
+          });
+        }
+      },
+    },
+
     // DEV-39 / TD-026: retention and housekeeping once a night (03:00 owner time), proposal expiry hourly.
     'maintenance.nightly': {
       retryDelaysMs: [10 * MINUTE],
@@ -293,6 +328,19 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
           throw new RetryableJobError(result.code, result.retryAfterMs);
         }
         await channels.replyUndelivered(ctx.accountId, messageId);
+        throw new PermanentJobError(result.code);
+      },
+    },
+
+    // CR-009 (RULE-078, ADR-012 amendment): the knowledge card of a reply, sent once the reply was delivered.
+    'telegram.kb_question': {
+      retryDelaysMs: [30_000, MINUTE, 4 * MINUTE, 9 * MINUTE],
+      alertWhenDead: false, // the questions stay on the web card and the Suggestions tab
+      async run(ctx) {
+        const { threadId, messageId } = payload(cardPayload, ctx);
+        const result = await channels.sendKnowledgeCard(ctx.accountId, threadId, messageId);
+        if (result.status === 'ok') return;
+        if (result.status === 'retryable') throw new RetryableJobError(result.code, result.retryAfterMs);
         throw new PermanentJobError(result.code);
       },
     },

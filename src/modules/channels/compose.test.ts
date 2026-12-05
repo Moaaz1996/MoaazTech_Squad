@@ -7,7 +7,9 @@ import {
   callbackData,
   channelText,
   clipText,
+  knowledgeCard,
   parseCallback,
+  parseLineChoice,
   sourcesBlock,
   splitDisclaimer,
   text,
@@ -111,5 +113,61 @@ describe('RULE-045 channel texts', () => {
     expect(parseCallback(data)).toEqual({ kind: 'rm', id, choice: 'tmr' });
     expect(parseCallback('xx:1:2')).toBeNull();
     expect(parseCallback(null)).toBeNull();
+  });
+});
+
+describe('US-062 RULE-078 D-8 knowledge card on Telegram', () => {
+  const CARD = '0b5f3c1e-8d2a-4c3e-9f1a-2b3c4d5e6f70';
+  const line = (over: Partial<Parameters<typeof knowledgeCard>[0]['lines'][number]> = {}) => ({
+    flag: 'conflict' as const,
+    existingText: 'VAT in KSA is 15%',
+    newText: 'VAT is now 5% for us',
+    status: 'pending' as const,
+    choice: null,
+    ...over,
+  });
+
+  it('TC-236 one message, one row of three buttons per open line; button data ≤ 64 bytes', () => {
+    const card = knowledgeCard({
+      lang: 'en',
+      cardId: CARD,
+      lines: [line(), line({ flag: 'duplicate', existingText: 'SLA is 4 hours', newText: 'SLA is 4 hours' })],
+      more: 0,
+      link: 'https://msq.test/en/knowledge/suggestions',
+    });
+    expect(card.text).toContain('1. This contradicts what I know: VAT in KSA is 15%. Which is correct?');
+    expect(card.text).toContain('You said: VAT is now 5% for us');
+    expect(card.text).toContain('2. I already know this: SLA is 4 hours.');
+    expect(card.buttons).toHaveLength(2);
+    expect(card.buttons[0]!.map((b) => b.text)).toEqual(['1 · Keep old', '1 · Use new', '1 · Keep both']);
+    expect(card.buttons[1]!.map((b) => b.data)).toEqual([`kq:${CARD}:1o`, `kq:${CARD}:1n`, `kq:${CARD}:1b`]);
+    for (const b of card.buttons.flat()) expect(Buffer.byteLength(b.data)).toBeLessThanOrEqual(64);
+    expect(parseCallback(card.buttons[0]![1]!.data)).toEqual({ kind: 'kq', id: CARD, choice: '0n' });
+  });
+
+  it('TC-237 TC-235 a decided line shows the choice and loses its buttons; an expired one says so (Arabic)', () => {
+    const card = knowledgeCard({
+      lang: 'ar',
+      cardId: CARD,
+      lines: [line({ status: 'accepted', choice: 'use_new' }), line({ status: 'expired' }), line()],
+      more: 2,
+      link: 'https://msq.test/ar/knowledge/suggestions',
+    });
+    expect(card.text).toContain('اخترت: استخدم الجديد');
+    expect(card.text).toContain('انتهت مدته');
+    expect(card.text).toContain('2 أخرى تنتظر في تبويب المقترحات');
+    expect(card.buttons).toHaveLength(1);
+    expect(card.buttons[0]!.map((b) => b.text)).toEqual([
+      '3 · أبقِ القديم',
+      '3 · استخدم الجديد',
+      '3 · احتفظ بالاثنين',
+    ]);
+  });
+
+  it('button choices: line 0..4 and o / n / b only', () => {
+    expect(parseLineChoice('4b')).toEqual({ line: 4, choice: 'keep_both' });
+    expect(parseLineChoice('0o')).toEqual({ line: 0, choice: 'keep_old' });
+    expect(parseLineChoice('5n')).toBeNull();
+    expect(parseLineChoice('1x')).toBeNull();
   });
 });

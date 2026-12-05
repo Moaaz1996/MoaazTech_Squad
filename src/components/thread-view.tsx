@@ -20,7 +20,7 @@ import {
   type ThreadView,
 } from './chat-types';
 import { FormMessage } from './form-message';
-import { RatingControls, SourcesList } from './message-extras';
+import { KnowledgeQuestions, RatingControls, SourcesList } from './message-extras';
 import { MessageText } from './message-text';
 import type { UploadNoticeInfo } from './upload-notice';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
@@ -448,6 +448,13 @@ export function ThreadViewScreen({
               {!owner && isFinal(m) ? <SourcesList citations={m.citations ?? []} /> : null}
               {!owner && (m.status === 'complete' || m.status === 'incomplete') && m.content ? (
                 <RatingControls messageId={m.id} rating={m.rating ?? null} />
+              ) : null}
+              {!owner && (m.knowledgeQuestions?.length || m.moreKnowledgeQuestions) ? (
+                <KnowledgeQuestions
+                  questions={m.knowledgeQuestions ?? []}
+                  more={m.moreKnowledgeQuestions ?? 0}
+                  onAnswered={refresh}
+                />
               ) : null}
               {m.status === 'streaming' ? (
                 <p className="mt-1 text-xs italic text-slate-600">{t('writing')}</p>

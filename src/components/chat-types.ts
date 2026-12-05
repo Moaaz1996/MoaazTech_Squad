@@ -31,8 +31,25 @@ export interface MessageView {
   citations?: CitationView[];
   documentIds?: string[];
   rating?: 'good' | 'needs_correction' | null;
+  /** CR-009 (RULE-078, D-8): the knowledge card under an agent reply, up to 5 lines. */
+  knowledgeQuestions?: KnowledgeQuestionView[];
+  moreKnowledgeQuestions?: number;
   createdAt: string;
 }
+
+/** API KnowledgeQuestion (CR-009, RULE-078). */
+export interface KnowledgeQuestionView {
+  proposalId: string;
+  flag: 'duplicate' | 'conflict';
+  relatedKbItemId?: string;
+  existingText: string;
+  newText: string;
+  status: 'pending' | 'accepted' | 'rejected' | 'expired';
+  choice: KnowledgeChoice | null;
+  expiresAt: string;
+}
+
+export type KnowledgeChoice = 'keep_old' | 'use_new' | 'keep_both';
 
 /** API Citation (RULE-014). */
 export interface CitationView {

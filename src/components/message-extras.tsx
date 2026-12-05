@@ -7,7 +7,7 @@ import type { Locale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
 
 import { api } from './api-client';
-import type { CitationView } from './chat-types';
+import type { CitationView, KnowledgeChoice, KnowledgeQuestionView } from './chat-types';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
 
 /** "Sources used" under an answer (FR-021, RULE-014): KB items, documents and web pages with access dates. */
@@ -221,5 +221,126 @@ export function RatingControls({
         ) : null}
       </dialog>
     </div>
+  );
+}
+
+const CHOICE_KEY = { keep_old: 'keepOld', use_new: 'useNew', keep_both: 'keepBoth' } as const;
+const CHOICES = (Object.keys(CHOICE_KEY) as KnowledgeChoice[]).map((choice) => ({
+  choice,
+  key: CHOICE_KEY[choice],
+}));
+
+/**
+ * CR-009 (US-062, RULE-078, D-8): the one card under an agent reply listing every repeat or contradiction of the
+ * owner's statements (up to 5), each line with its own Keep old / Use new / Keep both (API-112). A decided line
+ * shows the choice and loses its buttons; an expired one says so; more than 5 → how many wait on Suggestions.
+ */
+export function KnowledgeQuestions({
+  questions,
+  more,
+  onAnswered,
+}: {
+  questions: KnowledgeQuestionView[];
+  more: number;
+  onAnswered: () => Promise<void> | void;
+}) {
+  const t = useTranslations('chat');
+  const locale = useLocale() as Locale;
+  const format = useFormatter();
+  const id = useId();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [note, setNote] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  if (questions.length === 0 && more === 0) return null;
+  const label = (choice: KnowledgeChoice) => t(CHOICE_KEY[choice]);
+
+  async function answer(q: KnowledgeQuestionView, choice: KnowledgeChoice) {
+    setBusy(q.proposalId);
+    setNote(null);
+    const res = await api(locale, `/kb/proposals/${q.proposalId}/answer`, {
+      method: 'POST',
+      body: { choice },
+    });
+    setBusy(null);
+    setNote(
+      res.ok
+        ? { kind: 'ok', text: t('knowledgeSaved', { choice: label(choice) }) }
+        : { kind: 'error', text: res.problem.title },
+    );
+    await onAnswered();
+  }
+
+  return (
+    <section
+      aria-labelledby={id}
+      className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm"
+      data-testid="knowledge-card"
+    >
+      <h3 id={id} className="font-semibold text-slate-900">
+        {t('knowledgeTitle')}
+      </h3>
+      <ol className="mt-2 space-y-3">
+        {questions.map((q) => (
+          <li key={q.proposalId} data-testid="knowledge-question" data-status={q.status}>
+            <p className="break-words" dir="auto">
+              {t(q.flag === 'conflict' ? 'knowledgeConflict' : 'knowledgeDuplicate', {
+                existing: q.existingText,
+              })}
+            </p>
+            <p className="mt-1 break-words text-slate-700" dir="auto">
+              {t('knowledgeYouSaid', { new: q.newText })}
+            </p>
+            {q.status === 'pending' ? (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {CHOICES.map(({ choice, key }) => (
+                  <button
+                    key={choice}
+                    type="button"
+                    disabled={busy === q.proposalId}
+                    onClick={() => void answer(q, choice)}
+                    className={`rounded-md px-3 py-1 font-medium disabled:opacity-60 ${
+                      choice === 'use_new'
+                        ? 'bg-brand-700 text-white hover:bg-brand-600'
+                        : 'border border-slate-300 bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    {t(key)}
+                  </button>
+                ))}
+                <span className="text-xs text-slate-700">
+                  {t.rich('knowledgeWaits', {
+                    date: format.dateTime(new Date(q.expiresAt), { dateStyle: 'medium' }),
+                    bdi: (chunks) => <bdi>{chunks}</bdi>,
+                  })}
+                </span>
+              </div>
+            ) : q.status === 'expired' ? (
+              <p className="mt-1 text-xs font-medium text-slate-800" data-testid="knowledge-state">
+                {t('knowledgeExpired')}
+              </p>
+            ) : q.choice ? (
+              <p className="mt-1 text-xs font-medium text-green-900" data-testid="knowledge-state">
+                {t('knowledgeChoice', { choice: label(q.choice) })}
+              </p>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+      {more > 0 ? (
+        <p className="mt-3 text-xs text-slate-800" data-testid="knowledge-more">
+          {t('knowledgeMore', { count: more })}{' '}
+          <Link href="/knowledge/suggestions" className="text-brand-700 underline">
+            {t('knowledgeMoreLink')}
+          </Link>
+        </p>
+      ) : null}
+      {note ? (
+        <p
+          role="status"
+          className={`mt-2 text-xs ${note.kind === 'error' ? 'text-red-800' : 'text-slate-700'}`}
+        >
+          {note.text}
+        </p>
+      ) : null}
+    </section>
   );
 }

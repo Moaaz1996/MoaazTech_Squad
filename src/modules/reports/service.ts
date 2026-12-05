@@ -63,6 +63,8 @@ export interface ReportDeps {
   /** Stores a numbered daily-report proposal with its RULE-020 flag (kb module). */
   propose(accountId: string, reportId: string, number: number, p: ProposalDraft): Promise<void>;
   proposals(accountId: string, reportId: string): Promise<Proposal[]>;
+  /** OQ-19 (CR-009): which texts repeat an in-chat question still waiting for the owner (left out). */
+  askedInChat?(accountId: string, texts: string[]): Promise<boolean[]>;
   /** RULE-054 / EC-049. */
   hardStopActive(accountId: string): Promise<boolean>;
 }
@@ -271,6 +273,14 @@ export class ReportService {
       input.disclaimers = (['legal', 'finance', 'hr'] as const)
         .filter((k) => kinds.has(k))
         .map((k) => DISCLAIMERS[k][language]);
+    }
+    // OQ-19: a fact already asked under a chat reply and still waiting is not proposed a second time.
+    if (drafts.length > 0 && this.deps.askedInChat) {
+      const asked = await this.deps.askedInChat(
+        accountId,
+        drafts.map((d) => d.text),
+      );
+      for (let i = drafts.length - 1; i >= 0; i--) if (asked[i]) drafts.splice(i, 1);
     }
     input.proposals = drafts.map((d, i) => ({ number: i + 1, text: d.text, agent: d.agentLabel }));
 

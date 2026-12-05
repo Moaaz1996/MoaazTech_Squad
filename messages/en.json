@@ -431,7 +431,20 @@
     "scopeShared": "All agents",
     "correctionSubmit": "Submit",
     "correctionSaved": "Saved as a proposal. It takes effect only after you accept it.",
-    "openProposals": "Open proposals"
+    "openProposals": "Open proposals",
+    "knowledgeTitle": "Knowledge questions",
+    "knowledgeConflict": "This contradicts what I know: {existing}. Which is correct?",
+    "knowledgeDuplicate": "I already know this: {existing}.",
+    "knowledgeYouSaid": "You said: {new}",
+    "keepOld": "Keep old",
+    "useNew": "Use new",
+    "keepBoth": "Keep both",
+    "knowledgeChoice": "Your choice: {choice}",
+    "knowledgeExpired": "Expired: nothing was stored.",
+    "knowledgeWaits": "Waiting for your choice until <bdi>{date}</bdi>",
+    "knowledgeMore": "{count, plural, one {# more question waits} other {# more questions wait}} on the Suggestions tab.",
+    "knowledgeMoreLink": "Open Suggestions",
+    "knowledgeSaved": "Saved: {choice}."
   },
   "files": {
     "attach": "Attach files",
@@ -517,7 +530,11 @@
     "purgeOn": "Deleted for good on <bdi>{date}</bdi>",
     "proposalsIntro": "Knowledge that waits for your decision: nothing is stored until you accept it.",
     "accessFollowsFile": "This item comes from a knowledge file. To change which agents use it, change the agents of the file on the Files tab.",
-    "fromFile": "From the file <bdi>{name}</bdi>"
+    "fromFile": "From the file <bdi>{name}</bdi>",
+    "origin_chat": "From a chat question",
+    "keepOld": "Keep old",
+    "useNew": "Use new",
+    "questionKeepBoth": "Keep both"
   },
   "nameConflict": {
     "title": "This file name is already used",
@@ -1122,7 +1139,19 @@
     "reminderNotOpen": "This reminder is already done or cancelled.",
     "open": "Open in the app: {link}",
     "failed": "Something went wrong. Please try again in a moment.",
-    "listJoin": ", "
+    "listJoin": ", ",
+    "kqTitle": "Knowledge questions",
+    "kqConflict": "This contradicts what I know: {existing}. Which is correct?",
+    "kqDuplicate": "I already know this: {existing}.",
+    "kqYouSaid": "You said: {new}",
+    "kqKeepOld": "Keep old",
+    "kqUseNew": "Use new",
+    "kqKeepBoth": "Keep both",
+    "kqDecided": "Your choice: {choice}",
+    "kqExpired": "Expired: nothing was stored.",
+    "kqMore": "{count} more wait on the Suggestions tab: {link}",
+    "kqSaved": "Done: {choice}.",
+    "kqAlreadyDecided": "This question was already decided."
   },
   "telegram": {
     "title": "Telegram",
