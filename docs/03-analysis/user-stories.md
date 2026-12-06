@@ -10,8 +10,8 @@ The only user role in v1 is **the owner**.
 | Epic | Name | Stories |
 |---|---|---|
 | E-01 | Account & AI setup | US-001..US-006 |
-| E-02 | Agent team | US-007..US-010 |
-| E-03 | Chat, routing & discussion | US-011..US-017 |
+| E-02 | Agent team | US-007..US-010, US-066 (CR-012) |
+| E-03 | Chat, routing & discussion | US-011..US-017, US-067..US-069 (CR-012) |
 | E-04 | Voice & documents | US-018, US-019, US-061 (CR-009) |
 | E-05 | Web lookups | US-020, US-021 |
 | E-06 | Memory & Knowledge Base | US-022..US-025, US-058..US-060, US-062 (CR-009) |
@@ -19,10 +19,10 @@ The only user role in v1 is **the owner**.
 | E-08 | Scheduled tracking | US-028..US-031 |
 | E-09 | Coordinator | US-032..US-038 |
 | E-10 | Notifications & channels (v1: in-app, email, Telegram) | US-039..US-045 (US-042 and US-044 are v2) |
-| E-11 | Training & insights | US-046..US-049 |
-| E-12 | Language, dates & appearance | US-050..US-052, US-063, US-064 (CR-011) |
+| E-11 | Training & insights | US-046..US-049, US-070 (CR-012) |
+| E-12 | Language, dates & appearance | US-050..US-052, US-063, US-064 (CR-011), US-065 (CR-012) |
 | E-13 | Regulated-domain safeguards | US-053, US-054 |
-| E-14 | Privacy & security | US-055..US-057 |
+| E-14 | Privacy & security | US-055..US-057, US-071 (CR-012) |
 | E-90 | v2 placeholders | US-090..US-092 |
 
 ---
@@ -319,6 +319,35 @@ Scenario: Light model for simple jobs (RULE-053)
   Then the light model is used
 ```
 
+### US-066 — Choose an agent's colour (CR-012)
+**As the** owner **I want** to pick the colour of each agent **so that** I recognise my agents at a glance the way I like.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | S | FR-103, NFR-009, NFR-022, UC-003 |
+
+```gherkin
+Scenario: Pick a colour
+  Given Finance uses its automatic colour
+  When I choose "Lime" on Finance's page
+  Then the choice is saved at once
+  And Finance's avatar, reply edge and chips are lime in chat, Agents and Usage, on every device
+
+Scenario: Back to automatic
+  Given Finance is lime
+  When I choose "Automatic"
+  Then Finance has its default colour again
+
+Scenario: Only design colours, always readable (NFR-009)
+  Then the choices are the 8 design colours and "Automatic", each with its name for screen readers
+  And the letter on every avatar meets 4.5:1 contrast in Light and in Dark
+
+Scenario: Same colour for two agents
+  Given HR is lime
+  When I choose "Lime" for Finance
+  Then both are lime and each still shows its name
+```
+
 ## Epic E-03 — Chat, routing & discussion
 
 ### US-011 — Keep conversations in threads
@@ -373,6 +402,94 @@ Scenario: Attachments go and come back with the thread (RULE-075, EC-066, CR-009
 ```
 
 > CR-009: linked also to RULE-075, EC-066, FR-098.
+
+### US-067 — Undo a deletion (CR-012)
+**As the** owner **I want** an Undo button right after I delete something **so that** a slip of the finger costs me nothing.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-104, FR-006, FR-003, FR-028, RULE-079, RULE-064, RULE-077, EC-080, EC-081, EC-082, EC-083, UC-021 |
+
+```gherkin
+Scenario: Undo Move to Trash (RULE-079)
+  When I move a conversation to the Trash
+  Then a message says it moved to the Trash, with an "Undo" button for 6 seconds
+  And when I press Undo the conversation is back in the chat list with all messages and attachments
+
+Scenario: Undo a permanent delete (RULE-079)
+  When I delete the tracking task "VAT news" and confirm
+  Then the task disappears from the list and the message offers Undo
+  And when I press Undo within 6 seconds the task is back with its run history and schedule
+  And nothing was deleted on the server
+
+Scenario: Without Undo the delete happens
+  When I delete the tracking task and wait 6 seconds
+  Then the task is deleted for good
+
+Scenario: Leaving the page (EC-081)
+  When I delete a custom agent and open another page within 6 seconds
+  Then the agent is deleted at once
+
+Scenario: Undo needs a free name (EC-080)
+  Given I moved the knowledge file "BA_SKILL.md" to the Trash and uploaded another "BA_SKILL.md"
+  When I press Undo
+  Then I am asked "Replace or Cancel?"
+
+Scenario: Usable with a keyboard and screen reader (NFR-009)
+  Then the message is announced, the time stops while focus is on it and Undo works with Enter or Space
+```
+
+### US-068 — Restore several Trash items at once (CR-012)
+**As the** owner **I want** to tick several Trash items and restore them together **so that** I can undo a clean-up quickly.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | S | FR-107, FR-006, RULE-082, RULE-064, RULE-075, RULE-077, EC-085, UC-021 |
+
+```gherkin
+Scenario: Restore selected (RULE-082)
+  Given 3 notes and 2 conversations in the Trash
+  When I tick them and press "Restore selected"
+  Then all 5 are back and the message says "5 items restored"
+
+Scenario: Some cannot come back (EC-085)
+  Given one selected knowledge file's name is now used by a live file
+  When I press "Restore selected"
+  Then the other items are restored
+  And the file stays in the Trash, listed as "name already used: restore it on its own to replace"
+
+Scenario: Select all on this page
+  When I tick "Select all on this page"
+  Then every item shown (up to 50) is selected and the button shows the count
+```
+
+### US-069 — Pin conversations to the top (CR-012)
+**As the** owner **I want** to pin my important conversations **so that** they stay at the top of the chat list and are never deleted automatically.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | S | FR-108, FR-005, FR-022, RULE-080, RULE-018, EC-084, UC-004 |
+
+```gherkin
+Scenario: Pin and order (RULE-080)
+  Given conversations A and B are pinned, B pinned last
+  When a new message arrives in conversation C
+  Then the list shows B, A, then C and the others by last activity
+  And the same order shows on my phone
+
+Scenario: Limit of 10 (EC-084)
+  Given 10 conversations are pinned
+  When I pin another one
+  Then I see "You can pin up to 10 conversations. Unpin one first." and nothing changes
+
+Scenario: Pinned chats are kept (RULE-018)
+  Given a pinned conversation older than the keep-period
+  Then it is not deleted automatically
+
+Scenario: Trash removes the pin
+  When I move a pinned conversation to the Trash and restore it
+  Then it comes back unpinned
+```
 
 ### US-013 — Send a message and see replies
 **As the** owner **I want** to type a message and see each agent's reply as it is written **so that** chatting feels natural.
@@ -1590,6 +1707,35 @@ Scenario: Dashboard figures
   Then it shows 4 days used, ratings per agent, KB items promoted and AI cost estimate
 ```
 
+### US-070 — Sort and filter my usage and see daily spending (CR-012)
+**As the** owner **I want** to sort and filter the usage tables and see my spending per day as a chart **so that** I find what costs most and when.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-105, FR-106, FR-052, FR-056, NFR-009, UC-022 |
+
+```gherkin
+Scenario: Sort by clicking a column title
+  When I click "Cost" in the per-agent table
+  Then the rows are sorted by cost, highest first, and the column says it is sorted
+  And clicking again sorts lowest first
+
+Scenario: Filter per day by agent and model
+  When I choose agent "Finance" and model X
+  Then the per-day table and the chart show only Finance's use of that model
+  And the per-agent and per-model month totals do not change
+
+Scenario: Daily spending chart
+  Given this month I used the app on 12 days
+  Then the chart shows one bar for every day of the month, zero on unused days
+  And a sentence gives the total, the highest day and the average per day used
+  And I can switch the chart between cost and tokens
+
+Scenario: Readable without the picture (NFR-009)
+  Then a screen reader reads the summary and the per-day table with the same numbers
+  And the chart passes the contrast check in Light and in Dark
+```
+
 ## Epic E-12 — Language & dates
 
 ### US-050 — Use the app in Arabic or English
@@ -1697,6 +1843,32 @@ Scenario: Phone
   Given a screen narrower than 1024 px
   When I press the menu button
   Then the menu opens as a drawer and closes when I choose an item
+```
+
+### US-065 — Show my name instead of my e-mail (CR-012)
+**As the** owner **I want** to enter my name **so that** the app shows my name, not my e-mail address.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | S | FR-102, FR-101, RULE-081, EC-086, NFR-007, UC-020 |
+
+```gherkin
+Scenario: Save my name (RULE-081)
+  When I enter "  Moaaz  " in Settings → Profile and save
+  Then the name is saved as "Moaaz"
+  And the profile menu shows "Moaaz" and the avatar shows "M" on every device
+
+Scenario: No name
+  When I clear the name
+  Then the profile menu shows my e-mail again
+
+Scenario: Too long
+  When I enter 61 characters
+  Then I see that the name can have at most 60 characters and nothing is saved
+
+Scenario: Stays in the app (NFR-007)
+  Then my name is not sent to the AI provider, Telegram or e-mails
+  And it is in my data export and removed by "Delete everything"
 ```
 
 ## Epic E-13 — Regulated-domain safeguards
@@ -1817,6 +1989,27 @@ Scenario: Log kept 365 days (RULE-072)
   Given a sign-in was logged 365 days ago
   Then that entry is permanently deleted
   And entries from 364 days ago are still shown
+```
+
+### US-071 — Filter and sort my security activity (CR-012)
+**As the** owner **I want** to filter the security activity by event and dates and choose the order **so that** I can check a suspicious period quickly.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | S | FR-105, FR-067, RULE-072, UC-001 |
+
+```gherkin
+Scenario: Filter by event and dates
+  When I choose "Failed sign-in" from 1 to 7 December
+  Then only failed sign-ins of those days are listed, from the whole log, page by page
+
+Scenario: Oldest first
+  When I click the "When" column title
+  Then the oldest entries come first and the column says it is sorted ascending
+
+Scenario: Wrong dates
+  When the "from" date is after the "to" date
+  Then I see an error and the list does not change
 ```
 
 ---

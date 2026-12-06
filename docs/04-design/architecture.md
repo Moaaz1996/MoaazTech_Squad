@@ -9,6 +9,7 @@
 | 0.6 | 2026-12-04 | solution-architect | CR-009: knowledge files and chat attachments ([ADR-019](adr/ADR-019-knowledge-files-and-attachments.md)); module responsibilities, job kind `document.replace`, risk AR-10. To be built after the CR is merged |
 | 0.7 | 2026-12-05 | solution-architect | CR-010: CR-009 as built (PR #41, #43, #44): job kinds `kb.chat_check` (own job after the turn), `telegram.kb_question`, `document.copy_object` |
 | 0.8 | 2026-12-05 | solution-architect | CR-011: visual design system "Night Studio" ([ADR-020](adr/ADR-020-visual-design-system.md), [design-system.md](design-system.md)): fonts, Light / Dark / Auto themes from settings, side menu state per device, CSS-only motion |
+| 0.9 | 2026-12-06 | solution-architect | CR-012: Undo of deletions ([ADR-021](adr/ADR-021-undo-deletions.md), §8.13); owner enhancements (display name, agent colours, pinned conversations, restore several, table sorting and filters, daily chart) need no new container, service or library |
 
 ## 0. Plain-language summary (for the owner)
 
@@ -425,6 +426,16 @@ Telegram buttons (inline keyboard) are used for proposal accept/reject and remin
 | Excessive agency | No tools that send messages, change settings or write KB directly |
 | Regulated advice (RULE-058..060) | Disclaimers appended **by code** after generation (not by the model) for Legal, Finance, HR on every channel; Finance baseline forbids securities recommendations; regulation statements require source + date or "unverified" |
 | Unbounded consumption | Per-message agent cap with confirmation (RULE-003), round cap (RULE-004), lookup cap (RULE-015), budget alerts/hard stop (RULE-054) |
+
+### 8.13 Undo of deletions (CR-012, ADR-021)
+- **Move to Trash** is sent at once; Undo calls the existing restore (API-039, API-107). **Permanent deletes** (API-030 agent,
+  API-066 tracking task) are held in the browser for the 6-second Undo and sent when the toast closes, or at once with
+  `fetch(..., { keepalive: true })` on leaving the page (`pagehide` or `visibilitychange` to hidden). One small client helper next
+  to the ToastProvider; no server state, endpoint or job. The delayed request carries the usual CSRF header, `Origin` and session
+  cookie (§8.1).
+- The other CR-012 items are ordinary additions to existing modules: `auth` (display name, API-113), `agents` (colour, API-114),
+  `chat` (pin order and limit, API-034, API-037), Trash restore service (API-115), `usage` (per-day filters, API-024), activity log
+  (filters, API-105). The daily chart is an SVG component (design-system.md §8.5): no chart library, CSP unchanged.
 
 ## 9. Security architecture
 
