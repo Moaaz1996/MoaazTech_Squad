@@ -13,6 +13,7 @@ import { toSubmittedCode } from './one-time-code';
 import { OneTimeCodeInput } from './one-time-code-input';
 import { buttonClasses } from './ui/button';
 import { INPUT, LINK } from './ui/field';
+import { SECTION_TITLE } from './ui/card';
 
 type Step =
   | { kind: 'password' }
@@ -178,7 +179,7 @@ export function SignInFlow() {
     const fieldId = recovery ? 'recovery-code' : 'mfa-code';
     return (
       <form key="code" onSubmit={onCode} className="mt-6" aria-labelledby="code-title">
-        <h2 id="code-title" className="text-lg font-semibold">
+        <h2 id="code-title" className={SECTION_TITLE}>
           {t('codeTitle')}
         </h2>
         <p id="code-help" className="mt-1 text-sm text-mute">
@@ -219,7 +220,7 @@ export function SignInFlow() {
     const secret = new URL(step.otpauthUri).searchParams.get('secret') ?? '';
     return (
       <form key="enroll" onSubmit={onEnroll} className="mt-6">
-        <h2 className="text-lg font-semibold">{t('enrollTitle')}</h2>
+        <h2 className={SECTION_TITLE}>{t('enrollTitle')}</h2>
         <p className="mt-1 text-sm text-mute">{t('enrollHelp')}</p>
         {qr ? (
           // eslint-disable-next-line @next/next/no-img-element -- data: URL generated in the browser
@@ -258,7 +259,7 @@ export function SignInFlow() {
 
   return (
     <section key="recovery" className="mt-6" aria-labelledby="recovery-title">
-      <h2 id="recovery-title" className="text-lg font-semibold">
+      <h2 id="recovery-title" className={SECTION_TITLE}>
         {t('recoveryTitle')}
       </h2>
       <p className="mt-1 text-sm text-mute">{t('recoveryHelp')}</p>

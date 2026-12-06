@@ -48,7 +48,7 @@ export function SegmentedControl<T extends string>({
             key={option.value}
             className={`relative z-10 flex cursor-pointer items-center justify-center rounded-[9px] font-semibold transition-colors duration-200 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${
               size === 'sm' ? 'min-h-8 px-3 text-sm' : 'min-h-10 px-4 text-sm'
-            } ${checked ? 'text-white' : 'text-mute hover:text-ink'}`}
+            } ${checked ? 'text-on-brand' : 'text-mute hover:text-ink'}`}
           >
             <input
               {...nonCredentialInputProps}
@@ -74,7 +74,7 @@ const INDICATOR =
 
 export function menuSegmentClasses(checked: boolean): string {
   return `relative z-10 flex min-h-8 cursor-pointer items-center justify-center rounded-[9px] px-2.5 text-[13px] font-semibold transition-colors duration-200 focus-visible:outline-offset-1 ${
-    checked ? 'text-white' : 'text-mute hover:text-ink'
+    checked ? 'text-on-brand' : 'text-mute hover:text-ink'
   }`;
 }
 

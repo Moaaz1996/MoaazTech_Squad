@@ -7,6 +7,8 @@ import { VersionHistory } from '@/components/version-history';
 import { isLocale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
 import { formatDateTime } from '@/lib/time/zones';
+import { PAGE_TITLE } from '@/components/ui/card';
+import { LINK } from '@/components/ui/field';
 
 /** US-047 / FR-050: instruction versions with differences and restore (API-031, API-033). */
 export default async function AgentVersionsPage({
@@ -31,10 +33,10 @@ export default async function AgentVersionsPage({
   );
   return (
     <>
-      <Link href={`/agents/${agent.id}`} className="text-sm text-accent underline">
+      <Link href={`/agents/${agent.id}`} className={`inline-flex items-center gap-1 text-sm ${LINK}`}>
         {t('back')}
       </Link>
-      <h1 className="mt-2 text-2xl font-bold">
+      <h1 className={`mt-2 ${PAGE_TITLE}`}>
         {t('versionsTitle', { name: locale === 'ar' ? agent.nameAr : agent.nameEn })}
       </h1>
       <VersionHistory

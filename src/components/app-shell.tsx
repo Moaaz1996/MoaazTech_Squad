@@ -240,7 +240,7 @@ export function AppShell({
                         <Icon name={item.icon} />
                         <span className={MENU_LABEL}>{label}</span>
                         {item.key === 'notifications' && unread > 0 ? (
-                          <span className="ms-auto rounded-full bg-brand-gradient-strong px-1.5 text-[11.5px] leading-5 font-semibold text-white menu-collapsed:absolute menu-collapsed:end-2 menu-collapsed:top-0.5 menu-collapsed:ms-0 menu-collapsed:px-1 menu-collapsed:text-[10px] menu-collapsed:leading-4">
+                          <span className="ms-auto rounded-full bg-brand-gradient-strong px-1.5 text-[11.5px] leading-5 font-semibold text-on-brand menu-collapsed:absolute menu-collapsed:end-2 menu-collapsed:top-0.5 menu-collapsed:ms-0 menu-collapsed:px-1 menu-collapsed:text-[10px] menu-collapsed:leading-4">
                             <span aria-hidden="true">{unread > 99 ? '99+' : unread}</span>
                             <span className="sr-only">{t('nav.unread', { count: unread })}</span>
                           </span>

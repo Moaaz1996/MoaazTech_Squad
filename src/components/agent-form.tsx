@@ -18,8 +18,11 @@ import {
 import { FormMessage } from './form-message';
 import { ModelPicker, type ModelValue } from './model-picker';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
+import { INPUT } from './ui/field';
+import { buttonClasses } from './ui/button';
+import { useFormMessage } from './ui/toast';
 
-const field = 'mt-1 block w-full max-w-md rounded-md border border-slate-300 px-3 py-2';
+const field = 'mt-1 block w-full max-w-md rounded-control border border-line px-3 py-2';
 
 /** US-008 create (API-027) and US-009/US-010 edit (API-029): names, aliases, roles, model, enabled. */
 export function AgentForm({
@@ -37,7 +40,7 @@ export function AgentForm({
   const [model, setModel] = useState<ModelValue>(agent?.model ?? null);
   const [instructions, setInstructions] = useState('');
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [message, setMessage] = useFormMessage<{ kind: 'error' | 'success'; text: string }>();
   const creating = agent === null;
   const tooLong = charCount(instructions) > MAX_INSTRUCTION_CHARS;
 
@@ -166,7 +169,7 @@ export function AgentForm({
         aria-describedby="aliases-hint"
         defaultValue={agent?.aliases.map((a) => `@${a}`).join(' ')}
       />
-      <p id="aliases-hint" className="mt-1 text-sm text-slate-700">
+      <p id="aliases-hint" className="mt-1 text-sm text-mute">
         {t('aliasesHint')}
       </p>
 
@@ -179,7 +182,7 @@ export function AgentForm({
             {...nonCredentialInputProps}
             id="instructions"
             name="instructions"
-            className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2"
+            className={`mt-1 ${INPUT}`}
             dir="auto"
             rows={8}
             required
@@ -188,10 +191,7 @@ export function AgentForm({
             aria-describedby="instructions-count"
             aria-invalid={tooLong}
           />
-          <p
-            id="instructions-count"
-            className={tooLong ? 'mt-1 text-sm text-err' : 'mt-1 text-sm text-slate-700'}
-          >
+          <p id="instructions-count" className={tooLong ? 'mt-1 text-sm text-err' : 'mt-1 text-sm text-mute'}>
             {tooLong
               ? t('tooLong', { max: MAX_INSTRUCTION_CHARS })
               : t('charCount', { count: charCount(instructions), max: MAX_INSTRUCTION_CHARS })}
@@ -201,7 +201,7 @@ export function AgentForm({
 
       <fieldset className="mt-4">
         <legend className="text-sm font-medium">{t('model')}</legend>
-        <p className="text-sm text-slate-700">{t('modelHint')}</p>
+        <p className="text-sm text-mute">{t('modelHint')}</p>
         <ModelPicker
           idPrefix="agent-model"
           connections={connections}
@@ -212,7 +212,7 @@ export function AgentForm({
       </fieldset>
 
       {agent?.isCoordinator ? (
-        <p className="mt-4 text-sm text-slate-700">{t('coordinator')}</p>
+        <p className="mt-4 text-sm text-mute">{t('coordinator')}</p>
       ) : (
         <label className="mt-4 flex items-center gap-2 text-sm">
           <input
@@ -229,7 +229,7 @@ export function AgentForm({
       <button
         type="submit"
         disabled={busy || tooLong}
-        className="mt-6 rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60"
+        className={`mt-6 disabled:opacity-60 ${buttonClasses('primary')}`}
       >
         {creating ? t('create') : t('saveDetails')}
       </button>

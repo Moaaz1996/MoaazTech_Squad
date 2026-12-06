@@ -2,7 +2,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
 import ar from '../../messages/ar.json' with { type: 'json' };
 import en from '../../messages/en.json' with { type: 'json' };
-import { expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
+import { confirmInDialog, expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
 
 /**
  * Slice 7 against the fake stack: the daily report on request with the light model's summary and numbered
@@ -136,8 +136,8 @@ test('US-029 a task due in a minute runs on the tick and reports its new item wi
   // Pause and delete.
   await item.getByRole('button', { name: en.tracking.pause }).click();
   await expect(item).toContainText(en.tracking.pausedBy_owner);
-  page.once('dialog', (d) => void d.accept());
   await item.getByRole('button', { name: en.tracking.delete }).click();
+  await confirmInDialog(page, en.tracking.delete);
   await expect(page.getByTestId('tracking-item').filter({ hasText: 'SAMA outsourcing' })).toHaveCount(0);
 });
 

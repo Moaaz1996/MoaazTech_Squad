@@ -14,6 +14,17 @@ import tseslint from 'typescript-eslint';
 const RAW_HEX = '/#[0-9a-fA-F]{3,8}(?![0-9a-zA-Z_-])/';
 const COLOUR_ATTRIBUTE = '/^(className|style|fill|stroke|color|stopColor)$/';
 
+// CR-011 build PR 3 (TD-069): screens use the tokens, never Tailwind palette colours (`text-slate-600`, `bg-red-50`,
+// `bg-white`, `hover:bg-brand-600` …) in any string in src/components and src/app (the dark theme no longer remaps them).
+const PALETTE_CLASS =
+  '/(^|[\\s:"\'`])!?(bg|text|border|border-[xyse]|border-[tb]|ring|ring-offset|divide|outline|fill|stroke|from|via|to|placeholder|decoration|shadow|accent|caret)-((slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|brand)-[0-9]{2,3}|white|black)(?![0-9a-zA-Z_-])/';
+const PALETTE_MESSAGE =
+  'Use the design tokens (bg-surface, text-ink, text-mute, border-line, bg-err-bg …), not Tailwind palette colours (CR-011, TD-069).';
+const PALETTE_SELECTORS = [
+  { selector: `Literal[value=${PALETTE_CLASS}]`, message: PALETTE_MESSAGE },
+  { selector: `TemplateElement[value.raw=${PALETTE_CLASS}]`, message: PALETTE_MESSAGE },
+];
+
 const PHYSICAL_CLASS =
   '/(^|\\s)(-?(ml|mr|pl|pr|left|right|scroll-ml|scroll-mr|scroll-pl|scroll-pr)-|(border|rounded)-[lr](-|\\s|$)|rounded-(tl|tr|bl|br)(-|\\s|$)|text-(left|right)(\\s|$)|float-(left|right)(\\s|$)|clear-(left|right)(\\s|$))/';
 
@@ -82,8 +93,15 @@ export default tseslint.config(
           message:
             'Use the design tokens (bg-surface, text-ink, text-accent …), not raw hex colours (ADR-020).',
         },
+        ...PALETTE_SELECTORS,
       ],
     },
+  },
+  {
+    // The same palette rule for class constants in the .ts files of the components (e.g. components/ui/field.ts).
+    files: ['src/components/**/*.ts', 'src/app/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...PALETTE_SELECTORS] },
   },
   {
     // Domain and library code: no wall-clock reads outside the injected Clock (project-structure.md §2).

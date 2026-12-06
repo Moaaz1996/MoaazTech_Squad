@@ -31,6 +31,7 @@ const ALLOWED_LTR = new Set([
   'components/voice-input.tsx: 5:00',
   'components/voice-input.tsx: {clock}',
   'app/[locale]/(app)/usage/page.tsx: {usd(d.spentMicrosUsd)}',
+  'app/[locale]/(app)/usage/page.tsx: {usd(micros)}',
   'app/[locale]/(app)/usage/page.tsx: {w.weekStart}',
   'app/[locale]/(app)/usage/page.tsx: {usd(a.spentMicrosUsd)}',
   'app/[locale]/(app)/usage/page.tsx: {m.modelId}',

@@ -11,6 +11,9 @@ import { dateTimeFormat } from './coordinator-types';
 import { meetingFailureKey } from './meeting-failure';
 import { recorderMimeType } from './voice-input';
 import { nonCredentialInputProps } from './form-fields';
+import { chipClasses } from './ui/chip';
+import { PAGE_TITLE, PageHeader, SECTION_TITLE } from './ui/card';
+import { EmptyState } from './ui/empty-state';
 
 /** Shapes from openapi.yaml (Meeting, Mom). */
 export interface MomView {
@@ -61,11 +64,12 @@ const AUDIO_TYPES: Record<string, string> = {
   webm: 'audio/webm',
 };
 
-const input = 'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2';
+const input =
+  'mt-1 block w-full rounded-control border-[1.5px] border-line bg-bg text-ink placeholder:text-mute transition-[border-color] duration-200 hover:border-accent/60 focus:border-accent px-3 py-2';
 const primary =
-  'rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60';
+  'rounded-control press bg-brand-gradient-strong px-4 py-2 font-semibold text-on-brand shadow-card hover:shadow-pop disabled:cursor-not-allowed disabled:opacity-60';
 const secondary =
-  'rounded-md border border-slate-300 bg-surface px-3 py-1.5 text-sm font-medium hover:bg-slate-50 disabled:opacity-60';
+  'rounded-control border border-line bg-surface px-3 py-1.5 text-sm font-medium hover:bg-surface-2 disabled:opacity-60';
 
 function clock(ms: number): string {
   const s = Math.floor(ms / 1000);
@@ -76,7 +80,7 @@ function Consent({ checked, onChange }: { checked: boolean; onChange: (v: boolea
   const t = useTranslations('meetings');
   const id = useId();
   return (
-    <div className="mt-3 flex items-start gap-2 rounded-md bg-amber-50 p-3 text-sm">
+    <div className="mt-3 flex items-start gap-2 rounded-control bg-warn-bg p-3 text-sm">
       <input
         {...nonCredentialInputProps}
         id={id}
@@ -88,7 +92,7 @@ function Consent({ checked, onChange }: { checked: boolean; onChange: (v: boolea
       />
       <label htmlFor={id}>
         <span className="font-medium">{t('consent')}</span>
-        <span className="block text-slate-700">{t('consentHint')}</span>
+        <span className="block text-mute">{t('consentHint')}</span>
       </label>
     </div>
   );
@@ -314,8 +318,11 @@ function Recorder() {
 
   const active = state !== 'idle';
   return (
-    <section aria-labelledby={`${ids}-rec`} className="rounded-lg border border-slate-200 bg-surface p-4">
-      <h2 id={`${ids}-rec`} className="text-lg font-semibold">
+    <section
+      aria-labelledby={`${ids}-rec`}
+      className="rounded-card border border-line bg-surface shadow-card p-4"
+    >
+      <h2 id={`${ids}-rec`} className={SECTION_TITLE}>
         {t('recordTitle')}
       </h2>
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
@@ -376,7 +383,7 @@ function Recorder() {
           </span>
         ) : null}
       </div>
-      {!consent && !active ? <p className="mt-2 text-sm text-slate-700">{t('consentRequired')}</p> : null}
+      {!consent && !active ? <p className="mt-2 text-sm text-mute">{t('consentRequired')}</p> : null}
       {elapsed >= WARNING_MS && active ? (
         <p role="alert" className="mt-2 text-sm font-semibold text-warn">
           {t('limitWarning')}
@@ -471,11 +478,14 @@ function Uploader() {
   }
 
   return (
-    <section aria-labelledby={`${ids}-up`} className="rounded-lg border border-slate-200 bg-surface p-4">
-      <h2 id={`${ids}-up`} className="text-lg font-semibold">
+    <section
+      aria-labelledby={`${ids}-up`}
+      className="rounded-card border border-line bg-surface shadow-card p-4"
+    >
+      <h2 id={`${ids}-up`} className={SECTION_TITLE}>
         {t('uploadTitle')}
       </h2>
-      <p className="mt-1 text-sm text-slate-700">{t('uploadHint')}</p>
+      <p className="mt-1 text-sm text-mute">{t('uploadHint')}</p>
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor={`${ids}-file`} className="block text-sm font-medium">
@@ -525,28 +535,27 @@ export function MeetingsScreen({
   const format = dateTimeFormat(locale, timeZone);
   return (
     <>
-      <h1 className="text-2xl font-bold">{t('title')}</h1>
-      <p className="mt-1 text-slate-700">{t('intro')}</p>
+      <PageHeader title={t('title')} subtitle={t('intro')} />
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Recorder />
         <Uploader />
       </div>
       <h2 className="mt-8 text-xl font-semibold">{t('listTitle')}</h2>
       {initial.items.length === 0 ? (
-        <p className="mt-2 text-slate-700">{t('empty')}</p>
+        <EmptyState icon="meetings">{t('empty')}</EmptyState>
       ) : (
         <ul className="mt-2 space-y-2" data-testid="meeting-list">
           {initial.items.map((m) => (
             <li
               key={m.id}
-              className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-surface p-3"
+              className="flex flex-wrap items-center gap-2 rounded-card border border-line bg-surface shadow-card p-3"
             >
               <Link href={`/meetings/${m.id}`} className="min-w-0 flex-1 break-words font-medium underline">
                 <bdi>{m.title || t('untitled')}</bdi>
               </Link>
-              <span className="rounded bg-slate-100 px-2 py-0.5 text-xs">{t(`status_${m.status}`)}</span>
+              <span className={chipClasses('neutral')}>{t(`status_${m.status}`)}</span>
               {m.startedAt ? (
-                <bdi className="text-sm text-slate-600">{format.format(new Date(m.startedAt))}</bdi>
+                <bdi className="text-sm text-mute">{format.format(new Date(m.startedAt))}</bdi>
               ) : null}
             </li>
           ))}
@@ -635,10 +644,10 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
           {t('back')}
         </Link>
       </p>
-      <h1 className="mt-2 text-2xl font-bold">
+      <h1 className={`mt-2 ${PAGE_TITLE}`}>
         <bdi>{meeting.title || t('untitled')}</bdi>
       </h1>
-      <p className="mt-1 text-sm text-slate-700" data-testid="meeting-status">
+      <p className="mt-1 text-sm text-mute" data-testid="meeting-status">
         {t(`status_${meeting.status}`)}
         {meeting.startedAt ? (
           <>
@@ -653,7 +662,7 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
           </>
         ) : null}
       </p>
-      <p className="mt-1 text-xs text-slate-600">
+      <p className="mt-1 text-xs text-mute">
         {t('consentStored')} <bdi>{format.format(new Date(meeting.consentConfirmedAt))}</bdi>
       </p>
       <label className="mt-3 flex items-center gap-2 text-sm">
@@ -665,7 +674,7 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
         />
         {t('keepAudio')}
       </label>
-      <p className="text-xs text-slate-600">
+      <p className="text-xs text-mute">
         {meeting.audioDeleteAfter ? (
           <>
             {t('audioDeletedOn')} <bdi>{format.format(new Date(meeting.audioDeleteAfter))}</bdi>
@@ -675,12 +684,12 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
         )}
       </p>
       {busy ? (
-        <p role="status" className="mt-4 rounded-md bg-slate-100 p-3 text-sm">
+        <p role="status" className="mt-4 rounded-control bg-surface-2 p-3 text-sm">
           {t('processing')}
         </p>
       ) : null}
       {meeting.status === 'failed' ? (
-        <div role="alert" className="mt-4 rounded-md bg-red-50 p-3 text-sm text-err">
+        <div role="alert" className="mt-4 rounded-control bg-err-bg p-3 text-sm text-err">
           <p>{t('failed')}</p>
           <p className="mt-1" data-testid="meeting-failure-reason">
             {t('failedReason', {
@@ -705,13 +714,12 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
 
       {mom ? (
         <section
-          className="mt-6 rounded-lg border border-slate-200 bg-surface p-4"
+          className="mt-6 rounded-card border border-line bg-surface shadow-card p-4"
           aria-labelledby={`${ids}-mom`}
           data-testid="mom"
         >
           <h2 id={`${ids}-mom`} className="text-xl font-semibold">
-            {t('mom')}{' '}
-            <span className="rounded bg-slate-100 px-2 py-0.5 text-xs">{t(`mom_${mom.status}`)}</span>
+            {t('mom')} <span className={chipClasses('neutral')}>{t(`mom_${mom.status}`)}</span>
           </h2>
           <div dir={mom.language === 'ar' ? 'rtl' : 'ltr'} lang={mom.language} className="mt-3 space-y-3">
             <div>
@@ -759,12 +767,12 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
                     />
                     <bdi className="min-w-0 flex-1 break-words">{item.text}</bdi>
                     {item.owner ? (
-                      <span className="text-slate-700">
+                      <span className="text-mute">
                         · <bdi>{item.owner}</bdi>
                       </span>
                     ) : null}
                     {item.dueDate ? (
-                      <bdi dir="ltr" className="text-slate-700">
+                      <bdi dir="ltr" className="text-mute">
                         {item.dueDate}
                       </bdi>
                     ) : null}
@@ -807,7 +815,7 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
             {t('transcript')}
           </h2>
           <div
-            className="mt-2 space-y-2 rounded-lg border border-slate-200 bg-surface p-4"
+            className="mt-2 space-y-2 rounded-card border border-line bg-surface shadow-card p-4"
             data-testid="transcript"
           >
             {meeting.transcript.split('\n\n').map((p, i) => (

@@ -18,7 +18,7 @@ export async function DefaultModelNotice({
   return (
     <section
       aria-labelledby="default-model-notice-title"
-      className="mt-8 max-w-prose rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-warn"
+      className="mt-8 max-w-prose rounded-control border border-warn/40 bg-warn-bg p-4 text-sm text-warn"
       data-testid="default-model-notice"
     >
       <h2 id="default-model-notice-title" className="font-semibold">

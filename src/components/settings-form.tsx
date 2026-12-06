@@ -9,6 +9,9 @@ import type { Locale } from '@/lib/i18n/config';
 import { api } from './api-client';
 import { FormMessage } from './form-message';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
+import { buttonClasses } from './ui/button';
+import { PageHeader } from './ui/card';
+import { useFormMessage } from './ui/toast';
 
 interface SettingsView {
   uiLanguage: Locale;
@@ -16,7 +19,7 @@ interface SettingsView {
   dailyReport: { enabled: boolean; time: string; channels: string[] };
 }
 
-const field = 'mt-1 block w-full max-w-sm rounded-md border border-slate-300 px-3 py-2';
+const field = 'mt-1 block w-full max-w-sm rounded-control border border-line px-3 py-2';
 
 /** US-050 / US-052 general settings (API-010). */
 export function SettingsForm({
@@ -31,7 +34,7 @@ export function SettingsForm({
   const t = useTranslations('settings');
   const locale = useLocale() as Locale;
   const router = useRouter();
-  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [message, setMessage] = useFormMessage<{ kind: 'error' | 'success'; text: string }>();
   const [busy, setBusy] = useState(false);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -60,7 +63,7 @@ export function SettingsForm({
 
   return (
     <form {...nonCredentialFormProps} onSubmit={onSubmit}>
-      <h1 className="text-2xl font-bold">{t('title')}</h1>
+      <PageHeader title={t('title')} />
 
       <label className="mt-6 block text-sm font-medium" htmlFor="uiLanguage">
         {t('language')}
@@ -97,7 +100,7 @@ export function SettingsForm({
           </option>
         ))}
       </select>
-      <p className="mt-2 text-sm text-slate-700">
+      <p className="mt-2 text-sm text-mute">
         {t('nowInZone')}: <bdi data-testid="now-in-zone">{now}</bdi>
       </p>
 
@@ -128,7 +131,7 @@ export function SettingsForm({
       <button
         type="submit"
         disabled={busy}
-        className="mt-6 rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60"
+        className={`mt-6 disabled:opacity-60 ${buttonClasses('primary')}`}
       >
         {t('save')}
       </button>

@@ -5,6 +5,7 @@ import { LanguageSwitch } from '@/components/language-switch';
 import { LINK } from '@/components/ui/field';
 import { Logo } from '@/components/ui/logo';
 import { Link } from '@/lib/i18n/navigation';
+import { SECTION_TITLE } from '@/components/ui/card';
 
 /**
  * Public privacy policy for the app and its Telegram bot (ADR-012 phase 05 task: Telegram requires a privacy
@@ -59,7 +60,7 @@ export default async function PrivacyPage({ params }: { params: Promise<{ locale
         <p className="mt-2 text-sm text-mute">{t('updated')}</p>
         {SECTIONS.map(([title, paragraphs]) => (
           <section key={title} className="mt-6" aria-labelledby={`privacy-${title}`}>
-            <h2 id={`privacy-${title}`} className="text-lg font-semibold">
+            <h2 id={`privacy-${title}`} className={SECTION_TITLE}>
               {t(title)}
             </h2>
             {paragraphs.map((p) => (

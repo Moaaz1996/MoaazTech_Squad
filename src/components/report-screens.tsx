@@ -10,6 +10,11 @@ import { api } from './api-client';
 import { FormMessage } from './form-message';
 import { MessageText } from './message-text';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
+import { INPUT, INPUT_INLINE } from './ui/field';
+import { chipClasses } from './ui/chip';
+import { buttonClasses } from './ui/button';
+import { PageHeader, SECTION_TITLE } from './ui/card';
+import { EmptyState } from './ui/empty-state';
 
 /** API DailyReport and Proposal (openapi.yaml). */
 export interface ReportView {
@@ -124,22 +129,17 @@ export function ReportScreen({
 
   return (
     <div>
-      <h1 className="text-2xl font-bold">{t('title')}</h1>
-      <p className="mt-1 text-slate-700">{t('intro')}</p>
+      <PageHeader title={t('title')} subtitle={t('intro')} />
       <div className="mt-4 flex flex-wrap gap-2">
         <button
           type="button"
           onClick={() => void sendNow()}
-          className="rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600"
+          className={buttonClasses('primary')}
           data-testid="report-send-now"
         >
           {t('sendNow')}
         </button>
-        <button
-          type="button"
-          onClick={() => void loadList()}
-          className="rounded-md border border-slate-300 bg-surface px-4 py-2 font-medium hover:bg-slate-50"
-        >
+        <button type="button" onClick={() => void loadList()} className={buttonClasses('secondary')}>
           {t('refresh')}
         </button>
       </div>
@@ -147,10 +147,10 @@ export function ReportScreen({
 
       <div className="mt-6 grid gap-6 md:grid-cols-[16rem_1fr]">
         <section aria-labelledby={`${ids}-list`}>
-          <h2 id={`${ids}-list`} className="text-lg font-semibold">
+          <h2 id={`${ids}-list`} className={SECTION_TITLE}>
             {t('listTitle')}
           </h2>
-          {items.length === 0 ? <p className="mt-1 text-sm text-slate-700">{t('empty')}</p> : null}
+          {items.length === 0 ? <EmptyState icon="inbox">{t('empty')}</EmptyState> : null}
           <ul className="mt-2 space-y-1" data-testid="report-list">
             {items.map((r) => (
               <li key={r.id}>
@@ -158,17 +158,17 @@ export function ReportScreen({
                   type="button"
                   onClick={() => setChosen(r.id)}
                   aria-current={chosen === r.id ? 'true' : undefined}
-                  className={`w-full rounded-md border px-3 py-2 text-start text-sm ${
+                  className={`w-full rounded-control border px-3 py-2 text-start text-sm ${
                     chosen === r.id
-                      ? 'border-brand-700 bg-slate-50'
-                      : 'border-slate-200 bg-surface hover:bg-slate-50'
+                      ? 'border-accent bg-surface-2'
+                      : 'border-line bg-surface hover:bg-surface-2'
                   }`}
                 >
                   <bdi dir="ltr" className="font-medium">
                     {r.reportDate}
                   </bdi>{' '}
                   · {t(`kind_${r.kind}`)}
-                  <span className="block text-xs text-slate-700">
+                  <span className="block text-xs text-mute">
                     {t(`status_${r.status}`)} · {r.aiUsed ? t('aiUsed') : t('noAi')}
                   </span>
                 </button>
@@ -186,7 +186,7 @@ export function ReportScreen({
               onChanged={() => void loadReport(current.id)}
             />
           ) : (
-            <p className="text-sm text-slate-700">{t('selectPrompt')}</p>
+            <p className="text-sm text-mute">{t('selectPrompt')}</p>
           )}
         </section>
       </div>
@@ -257,11 +257,11 @@ function ReportDetail({
       <h2 id={`${ids}-title`} className="sr-only">
         {report.reportDate}
       </h2>
-      <p className="text-xs text-slate-700">
+      <p className="text-xs text-mute">
         {t(`kind_${report.kind}`)} · {t(`status_${report.status}`)} · {t('delivered', { channels })}
       </p>
       <div
-        className="mt-2 rounded-lg border border-slate-200 bg-surface p-4 text-sm"
+        className="mt-2 rounded-card border border-line bg-surface shadow-card p-4 text-sm"
         lang={report.language}
         data-testid="report-content"
       >
@@ -272,20 +272,20 @@ function ReportDetail({
         <h3 id={`${ids}-proposals`} className="text-lg font-semibold">
           {t('proposalsTitle')}
         </h3>
-        {proposals.length === 0 ? <p className="mt-1 text-sm text-slate-700">{t('proposalsEmpty')}</p> : null}
+        {proposals.length === 0 ? <p className="mt-1 text-sm text-mute">{t('proposalsEmpty')}</p> : null}
         {pending.length > 1 ? (
           <div className="mt-2 flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => void bulk('accept_all')}
-              className="rounded-md border border-brand-700 px-3 py-1 font-medium text-accent"
+              className="rounded-control border border-accent px-3 py-1 font-medium text-accent"
             >
               {t('acceptAll')}
             </button>
             <button
               type="button"
               onClick={() => void bulk('reject_all')}
-              className="rounded-md border border-slate-300 px-3 py-1"
+              className={buttonClasses('secondary', 'xs')}
               data-testid="reject-all"
             >
               {t('rejectAll')}
@@ -338,14 +338,14 @@ function ProposalItem({
 
   return (
     <li
-      className="rounded-lg border border-slate-200 bg-surface p-3 text-sm"
+      className="rounded-card border border-line bg-surface shadow-card p-3 text-sm"
       data-testid={`proposal-${p.number ?? 0}`}
     >
-      <p className="text-xs text-slate-700">
+      <p className="text-xs text-mute">
         <span className="font-semibold">{p.number}.</span> {t(`pstatus_${p.status}`)}
         {p.status === 'pending' ? ` · ${t('expires', { date: expires })}` : ''}
         {p.flag !== 'none' ? (
-          <span className="ms-2 rounded bg-amber-100 px-1 font-medium text-warn">{t(`flag_${p.flag}`)}</span>
+          <span className={`ms-2 ${chipClasses('warn')}`}>{t(`flag_${p.flag}`)}</span>
         ) : null}
       </p>
       {editing ? (
@@ -373,7 +373,7 @@ function ProposalItem({
             rows={3}
             dir="auto"
             maxLength={8000}
-            className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2"
+            className={`mt-1 ${INPUT}`}
           />
           <fieldset className="mt-2">
             <legend className="font-medium">{t('scopeLabel')}</legend>
@@ -419,14 +419,14 @@ function ProposalItem({
             <button
               type="submit"
               disabled={!text.trim() || (scope === 'agents' && chosen.length === 0)}
-              className="rounded-md bg-brand-700 px-3 py-1 font-semibold text-white disabled:opacity-60"
+              className={`disabled:opacity-60 ${buttonClasses('primary', 'xs')}`}
             >
               {t('acceptEdited')}
             </button>
             <button
               type="button"
               onClick={() => setEditing(false)}
-              className="rounded-md border border-slate-300 px-3 py-1"
+              className={buttonClasses('secondary', 'xs')}
             >
               {t('cancel')}
             </button>
@@ -442,21 +442,17 @@ function ProposalItem({
           <button
             type="button"
             onClick={() => void onDecide(p.id, { decision: 'accept' })}
-            className="rounded-md bg-brand-700 px-3 py-1 font-semibold text-white"
+            className={buttonClasses('primary', 'xs')}
           >
             {t('accept')}
           </button>
-          <button
-            type="button"
-            onClick={() => setEditing(true)}
-            className="rounded-md border border-slate-300 px-3 py-1"
-          >
+          <button type="button" onClick={() => setEditing(true)} className={buttonClasses('secondary', 'xs')}>
             {t('edit')}
           </button>
           <button
             type="button"
             onClick={() => void onDecide(p.id, { decision: 'reject' })}
-            className="rounded-md border border-slate-300 px-3 py-1"
+            className={buttonClasses('secondary', 'xs')}
           >
             {t('reject')}
           </button>
@@ -516,9 +512,9 @@ function ReportSettingsForm({ initial }: { initial: ReportSettingsView }) {
         required
         defaultValue={initial.time}
         aria-describedby={`${ids}-time-hint`}
-        className="mt-1 rounded-md border border-slate-300 px-3 py-2"
+        className={`mt-1 ${INPUT_INLINE}`}
       />
-      <p id={`${ids}-time-hint`} className="mt-1 text-xs text-slate-700">
+      <p id={`${ids}-time-hint`} className="mt-1 text-xs text-mute">
         {t('timeHint', { zone: initial.timeZone })}
       </p>
       <fieldset className="mt-3">
@@ -545,15 +541,12 @@ function ReportSettingsForm({ initial }: { initial: ReportSettingsView }) {
           {t('telegram')}
         </label>
         {initial.telegramLinked ? null : (
-          <p id={`${ids}-tg`} className="text-xs text-slate-700">
+          <p id={`${ids}-tg`} className="text-xs text-mute">
             {t('telegramNotLinked')}
           </p>
         )}
       </fieldset>
-      <button
-        type="submit"
-        className="mt-4 rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600"
-      >
+      <button type="submit" className={`mt-4 ${buttonClasses('primary')}`}>
         {t('saveSettings')}
       </button>
       {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
