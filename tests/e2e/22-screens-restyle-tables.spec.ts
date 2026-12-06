@@ -9,6 +9,8 @@ import { expectNoSeriousA11yViolations, signedInContext } from './support/helper
  * page itself never scrolls sideways. TC-245: no contrast or name violation in light and dark at 1280 and 390 px.
  */
 test.describe.configure({ mode: 'serial' });
+// Each test checks many pages, each in both themes with axe: more than the default 30 s on CI runners.
+test.setTimeout(240_000);
 
 let context: BrowserContext;
 
