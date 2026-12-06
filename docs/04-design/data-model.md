@@ -10,6 +10,7 @@
 | 0.7 | 2026-12-04 | solution-architect (CR-009) | Knowledge files and chat attachments: `document.thread_id`, `document.access_scope` + `document_agent`, `kb_item.source_document_id`, proposal columns for files and in-chat questions, per-kind duplicate indexes, backfill (§2.6). **Designed, not applied**: the migration is written after CR-009 is merged and applied to staging by hand with the owner's approval |
 | 0.8 | 2026-12-05 | solution-architect (CR-010) | §2.6 applied to staging as two migrations (names and dates); job kinds `kb.chat_check`, `telegram.kb_question`, `document.copy_object`; DQ-4 closed |
 | 0.9 | 2026-12-05 | solution-architect (CR-011) | `owner_settings.ui_theme` (Light / Dark / Auto, §2.7). **Designed, not applied**: the migration is written in the CR-011 build and applied to staging by hand with the owner's approval |
+| 0.10 | 2026-12-06 | solution-architect (CR-012) | Owner enhancements (§2.8): `app_user.display_name`, `agent.colour`, `thread.pinned_at` and the 10-pin limit (RULE-080, RULE-081). **Designed, not applied**: the migration is written in the CR-012 build and applied to staging by hand with the owner's approval |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **object storage**: **Cloudflare R2**, or **Supabase
@@ -90,6 +91,7 @@ erDiagram
     uuid id PK "equals auth.users.id"
     uuid account_id FK
     text email UK
+    text display_name "optional, 1-60 (CR-012)"
     text role "owner (admin, member reserved for v2)"
   }
   owner_settings {
@@ -151,6 +153,7 @@ erDiagram
     bool is_coordinator
     bool enabled
     text disclaimer "legal finance hr or null"
+    text colour "palette key or null = automatic (CR-012)"
     uuid model_connection_id FK
     text model_id
     int current_version
@@ -178,6 +181,7 @@ erDiagram
     tsvector title_tsv "generated, thread search"
     text status "active archived"
     bool pinned
+    timestamptz pinned_at "set when pinned (CR-012)"
     uuid_array last_addressees
     text running_summary
     uuid summary_upto_message_id
@@ -814,6 +818,26 @@ stack to test `pg_cron`, `pg_net`, Vault, Realtime and Auth (project-structure.m
 
 The folded side menu is **not** stored in the database: it is a per-device cookie (`msq_sidebar`, ADR-020).
 
+### 2.8 Owner enhancements (CR-012, designed, not applied)
+
+One additive migration (suggested name `20261207000000_owner_enhancements.sql`). Nothing is removed or renamed; existing
+rows stay valid; every new column is covered by the existing RLS policies of its table (`account_id = app.current_account()`,
+`app_user` included) and by the restrictive `<table>_require_aal2` policies (CR-007), because those
+apply per table, not per column.
+
+| Change | Rule in the database | Requirement |
+|---|---|---|
+| `app_user.display_name text null` | `check (display_name is null or (char_length(display_name) between 1 and 60 and display_name = btrim(display_name) and display_name !~ '[[:cntrl:]]'))`. The domain layer also normalises to NFC, trims every Unicode space, rejects text-direction override and isolate characters (U+202A–U+202E, U+2066–U+2069) and stores an empty result as `null`. Per person, not per account (a v2 team member has their own, ADR-016). In the data export (`account.json` already holds the `app_user` row). "Delete everything" keeps the `app_user` row (§5), so it **sets `display_name = null`** explicitly | FR-102, RULE-081 |
+| `agent.colour text null` | `check (colour is null or colour in ('violet','amber','pink','rose','cyan','teal','lime','blue'))`; `null` = automatic (built-in role colour or the stable colour from the id, DEV-127). Built-in agents may have a colour too. Custom agents are deleted with their colour; "Delete everything" re-creates the built-in agents with `null` | FR-103 |
+| `thread.pinned_at timestamptz null` | Backfill `pinned_at = updated_at where pinned and trashed_at is null`, and `pinned = false` for threads already in the Trash (RULE-080: the Trash removes a pin); then `check (pinned = (pinned_at is not null))` named `thread_pinned_at_matches`. `thread.pinned` stays the flag the retention job reads (RULE-018), so the job does not change | FR-108, RULE-080 |
+| Pin limit | Deferred constraint trigger `thread_pinned_limit` (`after insert or update of pinned, trashed_at`, initially deferred) calling `app.check_pinned_thread_limit()`, which raises `PIN_LIMIT_REACHED` (`check_violation`, hint `RULE-080`) when the account has more than 10 threads with `pinned and trashed_at is null`; the same pattern as the RULE-067 agent limit. The domain layer locks the account's pinned rows (`select … for update`) before counting, so two pins at the same moment cannot pass together (EC-084) | RULE-080 |
+| Trash removes the pin | API-038 sets `pinned = false, pinned_at = null` in the same `update` that sets `trashed_at` (domain layer) | RULE-080 |
+
+Not stored in the database: the Undo window (client only, ADR-021), table sorting and filters (page address only, CR-012 D-10),
+the chart (computed from `ai_usage`, §2.3). Security activity filters use the existing index `activity_log (account_id,
+created_at desc)`: one owner writes at most a few thousand entries in 365 days (RULE-072), so filtering `event` on that range is
+cheap and no new index is needed. The per-day usage filter uses the existing `ai_usage` time index.
+
 ## 3. Constraints that enforce business rules
 
 | Rule | Enforcement in the database (plus domain-layer checks) |
@@ -865,6 +889,9 @@ The folded side menu is **not** stored in the database: it is a per-device cooki
 | RULE-042 one active Telegram link (CR-005) | Partial unique indexes `channel_link (account_id, channel)` and `(channel, external_user_id)` where `status = 'active'` |
 | Alerts once (CR-005, DEV-49) | Partial unique index `notification (account_id, dedupe_key)` |
 | Task owner (CR-005, DEV-88) | `task.assignee` null or 1–200 characters |
+| RULE-080 ≤ 10 pinned conversations (CR-012) | `thread_pinned_at_matches` check; deferred constraint trigger `thread_pinned_limit` (§2.8) |
+| RULE-081 display name (CR-012) | `app_user.display_name` length, trim and no-control-character check (§2.8) |
+| Agent colour (CR-012) | `agent.colour` in the 8 palette keys or `null` (§2.8) |
 | Price table (CR-005, DEV-91) | Unique `ops.model_price (account_id, coalesce(connection_id, nil uuid), model_id)`; prices ≥ 0 |
 | Speech usage (CR-005, DEV-92) | `ai_usage.audio_seconds >= 0`; `usage_month` is the first day of a month |
 
@@ -895,6 +922,7 @@ The folded side menu is **not** stored in the database: it is a per-device cooki
 | `chat_turn` (CR-005) | Unique `(thread_id) where status in ('running','stopping')` | One running turn per thread |
 | `notification` (CR-005) | Unique `(account_id, dedupe_key) where dedupe_key is not null` | One alert per event |
 | `ai_usage` (CR-005) | Index by time | Usage per day |
+| `thread` (CR-012) | `(account_id, pinned_at desc) where pinned and trashed_at is null` | Pinned conversations first, pin limit (RULE-080) |
 | `export_job` (CR-005) | Unique `(account_id) where status in ('queued','building')`; list index | One export at a time |
 
 ## 5. Data retention and deletion
@@ -914,6 +942,7 @@ The folded side menu is **not** stored in the database: it is a per-device cooki
 | Daily reports | Like daily memory | Retention job | RULE-018 |
 | Notifications + deliveries | 90 days | Nightly job | RULE-072 (CR-003) |
 | Activity log | 365 days | Nightly job | FR-067, RULE-072 (CR-003) |
+| Owner's display name (CR-012) | Until the owner clears it | Owner; "Delete everything" sets it to null | RULE-081 |
 | `ai_usage` | 24 months (counts only) | Nightly job | FR-052 |
 | Telegram queue and confirmations (`ops.channel_inbound`, `ops.channel_action`), old link codes and update ids | Until processed / 1 hour / short-lived | Nightly job (CR-005, DEV-79) | RULE-042 |
 | Model-list cache, challenges, OAuth states, re-auth grants, idle sessions | Until expired | Nightly job (CR-005) | — |
@@ -928,7 +957,7 @@ The folded side menu is **not** stored in the database: it is a per-device cooki
 |---|---|---|---|
 | **S — Secret** | Credentials that grant access | `secure.secret` (AI keys, OpenRouter key), Telegram chat id ciphertext, PKCE verifiers, TOTP factors (in Supabase Auth), recovery code hashes | Envelope encryption (AES-256-GCM, KEK outside DB); never logged/exported; `keyLast4` only |
 | **C — Confidential content** | The owner's own content, possibly employer/client confidential and third-party personal data (PDPL) | `message.content`, `thread.title/running_summary`, documents and text, `kb_item`, `proposal.text`, transcripts, audio, `mom`, `note`, `task.title`, `task.assignee` (names of people), `reminder.text`, `daily_report.content`, `scheduled_task.topic`, `task_run.report`, queued Telegram text (`ops.channel_inbound`), export ZIP files | Encrypted at rest (provider), RLS, never in logs/analytics (NFR-008), sent only to the owner's chosen AI provider with the transfer notice (RULE-012), minimised context (RULE-070), exported on request, deleted per §5 |
-| **P — Personal (owner identity)** | Identifies the owner | `app_user.email`, Telegram `display_name`, `external_user_id`, IP **hashes** (salted SHA-256), user agent (truncated) | Minimal storage; IPs never stored raw; email used only for notifications |
+| **P — Personal (owner identity)** | Identifies the owner | `app_user.email`, `app_user.display_name` (CR-012), Telegram `display_name`, `external_user_id`, IP **hashes** (salted SHA-256), user agent (truncated) | Minimal storage; IPs never stored raw; email used only for notifications |
 | **O — Operational** | Counts and states without content | `ai_usage`, `job` (payload holds IDs only), `notification_delivery`, `task_run.error_code`, `activity_log.event` | May appear in logs/Sentry as IDs and codes |
 
 Meeting participants' voices and names appear in **C** data; consent is recorded per meeting (RULE-033).

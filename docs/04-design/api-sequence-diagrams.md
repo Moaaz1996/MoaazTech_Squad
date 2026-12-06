@@ -7,6 +7,7 @@
 | 0.4 | 2026-11-28 | solution-architect | CR-007: sign-in (12-hour maximum session), Telegram linking (re-authentication, "Telegram linked" alert), delete everything (wait for running jobs, no new rows while deleting) |
 | 0.5 | 2026-12-04 | solution-architect (CR-009) | Three new flows, to be built: knowledge-file upload with Replace or Cancel, knowledge-file access change, in-chat knowledge question (web and Telegram); note on the document upload flow |
 | 0.6 | 2026-12-05 | solution-architect (CR-010) | CR-009 flows marked built; in-chat question checked by `kb.chat_check` after the turn and sent to Telegram by `telegram.kb_question` |
+| 0.7 | 2026-12-06 | solution-architect (CR-012) | Three new flows, to be built: Undo after Move to Trash, Undo of a permanent delete (incl. leaving the page), restore several Trash items |
 
 One diagram per main flow plus the important failure paths. Each is labelled with `API-###`, `US-###` and the business
 rules it enforces. Participants: **W** = web app (browser), **A** = API route handlers, **J** = job runner, **DB** =
@@ -962,4 +963,98 @@ sequenceDiagram
     A->>DB: Insert kb_item source chat with the related item's access, old item to the Trash (use_new only)
     A-->>W: 200 proposal with choice, card and Telegram message updated
   end
+```
+
+## Undo after Move to Trash (CR-012)
+
+API-038, API-050, API-055, API-077, API-082, API-092, API-039, API-107 · US-067 · RULE-079, RULE-064, RULE-075, RULE-077 · EC-080, EC-082, EC-083 · ADR-021 · to be built
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor O as Owner
+  participant W as Web app
+  participant A as API
+  participant DB as Database
+  O->>W: Move to Trash (confirm dialog, D-7)
+  W->>A: DELETE /notes/{id} (or the item's Move to Trash endpoint)
+  A->>DB: trashed_at = now, purge_at = +30 days (a pinned thread loses its pin, RULE-080)
+  A-->>W: 204
+  W->>O: Toast "Moved to the Trash" with Undo (6 s, paused on hover or focus)
+  alt Undo within 6 s
+    O->>W: Undo
+    W->>A: POST /trash/note/{id}/restore (threads: POST /threads/{id}/restore)
+    alt name now taken (knowledge file, EC-080)
+      A-->>W: 409 DOCUMENT_NAME_EXISTS
+      W->>O: Replace or Cancel dialog (Cancel leaves it in the Trash)
+    else restored
+      A->>DB: trashed_at = null (attachments with their thread, RULE-075)
+      A-->>W: 204 / 200
+      W->>O: Item back in the list, focus on it
+    end
+  else no Undo, or a newer toast replaces it (EC-082)
+    W->>O: Toast closes, item stays in the Trash for 30 days
+  end
+```
+
+## Undo of a permanent delete (CR-012)
+
+API-066, API-030 · US-067 · RULE-079 · EC-081, EC-082 · ADR-021 · to be built
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor O as Owner
+  participant W as Web app
+  participant A as API
+  participant DB as Database
+  O->>W: Delete tracking task (confirm dialog)
+  W->>W: Hide the task, hold the request (one pending delete per tab)
+  W->>O: Toast "Task deleted" with Undo (6 s, paused on hover or focus)
+  alt Undo within 6 s
+    O->>W: Undo
+    W->>W: Drop the held request, show the task again
+    Note over A,DB: Nothing was sent, nothing changes
+  else 6 s over, toast closed, or a newer toast (EC-082)
+    W->>A: DELETE /scheduled-tasks/{id} (X-Requested-With, Origin)
+    A->>DB: Delete task, runs and reported items, cancel queued runs
+    A-->>W: 204
+  else page left, tab closed or hidden (EC-081)
+    W->>A: DELETE with keepalive (same headers and cookie)
+    alt delivered
+      A->>DB: Delete as above
+    else offline or session ended
+      Note over W,DB: Nothing deleted, the task shows again on the next visit
+    end
+  end
+```
+
+## Restore several Trash items (CR-012)
+
+API-106, API-115 · US-068 · RULE-082, RULE-064, RULE-075, RULE-077 · EC-085 · to be built
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor O as Owner
+  participant W as Web app
+  participant A as API
+  participant DB as Database
+  O->>W: Tick items (or Select all on this page, at most 50), Restore selected
+  W->>A: POST /trash/restore {items: [{type, id}, ...]}
+  A->>A: Validate 1..50 items, drop repeats
+  loop each item, own transaction
+    alt thread
+      A->>DB: Restore thread and its chat attachments (as API-039)
+    else other type
+      A->>DB: Restore as API-107 without replace
+    end
+    alt not in the Trash, past 30 days, name taken, attachment alone
+      A->>A: Result not_found / gone / name_exists / conflict
+    else
+      A->>A: Result restored
+    end
+  end
+  A-->>W: 200 {restored, results}
+  W->>O: Toast "n items restored", list of items not restored with the reason
 ```

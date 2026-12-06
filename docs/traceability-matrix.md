@@ -87,6 +87,12 @@ test case changes; the Code and Test columns of the CR-009 rows are filled by th
 US-064, TC-243..TC-249 and ADR-020 added; NFR-009 applies to both themes; API-009/010 gain the optional field `uiTheme`
 (contract 0.3.2). Built after the CR is merged, so the Code column of the new rows is empty; the map is in §11.
 
+**CR-012 (2026-12-06)** records the owner enhancements chosen before QA: RULE-079..RULE-082, EC-080..EC-086, FR-102..FR-108,
+US-065..US-071, TC-250..TC-273, API-113..API-115 and ADR-021 added (display name, agent colours, Undo after Move to Trash or
+Delete, sorting and filters on the Usage and Security activity tables, the daily spending chart, restore several Trash items,
+pinned conversations); NFR-009 covers charts; API-008, API-024, API-034, API-037, API-105 gain optional fields or parameters
+(contract 0.4.0). Built after the CR is merged, so the Code column of the new rows is empty; the map is in §12.
+
 Owner decision 2026-11-21: v1 channels are the web app and Telegram (plus in-app and email notifications). WhatsApp and
 Microsoft Teams items are marked **(v2)**; their tests are deferred and not part of v1 coverage.
 
@@ -153,6 +159,13 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-016 | FR-057 | RULE-056, EC-001 | UC-020 | US-050 | API-009, API-010 | ADR-001 | `src/lib/i18n`, `src/components/*`, `messages/`, settings `uiLanguage` (slices 0–1); `lib/text-direction.ts`, `components/message-text.tsx` per-paragraph direction (TC-157, slice 3) | TC-156, TC-157 | Not run | | |
 | BR-016 | FR-100 | | UC-020 | US-063 | API-009, API-010 | ADR-020 | `modules/settings` (`uiTheme`, `ui_theme`), migration `20261206000000_owner_settings_ui_theme.sql`, `lib/theme.ts`, `app/_server/theme.ts` (`<html data-theme>`), `components/appearance-setting.tsx`, `components/theme-sync.tsx`, `components/ui/segmented-control.tsx`, `styles/globals.css` (CR-011 build PR 1) | TC-243, TC-244, TC-245 | Not run | | CR-011 |
 | BR-016 | FR-101 | | UC-020 | US-064 | — (UI component; Appearance saves with API-010) | ADR-020 | `components/app-shell.tsx` (side menu, collapse, top bar, drawer), `components/nav-items.ts`, `components/profile-menu.tsx`, `components/use-appearance.ts`, `components/use-sign-out.ts`, `components/ui/` (`tooltip.tsx`, `avatar.tsx`, `icons.tsx`, `segmented-control.tsx` menu form), `lib/sidebar.ts` (`msq_sidebar` cookie), `app/[locale]/(app)/layout.tsx` (cookie read on the server) (CR-011 build PR 2) | TC-247, TC-248 | Not run | | CR-011 |
+| BR-016, BR-018 | FR-102 | RULE-081, EC-086 | UC-020 | US-065 | API-008, API-113 | ADR-020, ADR-016 | | TC-250, TC-251, TC-252 | Not run | | CR-012 |
+| BR-002, BR-016 | FR-103 | | UC-003 | US-066 | API-026, API-114 | ADR-020 | | TC-253, TC-254, TC-255 | Not run | | CR-012 |
+| BR-018 | FR-104 | RULE-079, RULE-064, EC-080, EC-081, EC-082, EC-083 | UC-021 | US-067 | API-030, API-038, API-039, API-050, API-055, API-066, API-077, API-082, API-092, API-107 | ADR-021 | | TC-256, TC-257, TC-258, TC-259, TC-260, TC-261, TC-262, TC-263 | Not run | | CR-012 |
+| BR-022, BR-020 | FR-105 | | UC-022, UC-001 | US-070, US-071 | API-024, API-105 | ADR-002 | | TC-270, TC-271, TC-273 | Not run | | CR-012 |
+| BR-022, BR-019 | FR-106 | | UC-022 | US-070 | API-024 | ADR-020 | | TC-272 | Not run | | CR-012 |
+| BR-018 | FR-107 | RULE-082, RULE-064, RULE-075, RULE-077, EC-085 | UC-021 | US-068 | API-106, API-115 | ADR-002 | | TC-264, TC-265, TC-266 | Not run | | CR-012 |
+| BR-003, BR-007 | FR-108 | RULE-080, RULE-018, EC-084 | UC-004 | US-069 | API-034, API-037, API-038 | ADR-002 | | TC-267, TC-268, TC-269 | Not run | | CR-012 |
 | BR-016 | FR-058 | RULE-055, EC-001 | UC-004 | US-051 | API-009, API-010, API-041 | ADR-002 | `lib/text-direction.ts` (majority language), `modules/chat/engine.ts` answer language → system prompt (slice 3; report language in slices 5/7) | TC-158, TC-159, TC-160 | Not run | | |
 | BR-016 | FR-059 | RULE-027, RULE-057 | UC-020 | US-052 | API-009, API-010, API-078 | ADR-002 | `lib/time/zones.ts`, `modules/settings`, `app/_server/i18n-request.ts` (slice 1; schedules slice 7); schedules keep local times on a zone change (tracking tasks and reminders, slice 7) | TC-161, TC-162 | Not run | DEF-013 | |
 | BR-017 | FR-060 | RULE-058, RULE-060, EC-059 | UC-004 | US-053 | API-040, API-041 | ADR-002 | `modules/agents/baseline.ts` `DISCLAIMERS`, `withDisclaimer` (slice 2); applied by code to every web answer in `modules/chat/engine.ts` (slice 3; Telegram in slice 8, scheduled reports in slice 7); RULE-060 sourcing via the baseline prompt (manual TC-165/166); protected `sources_rule` baseline and web lookups for regulation sources (slice 4); scheduled tracking reports and daily-report summaries end with the disclaimers (slice 7) | TC-163, TC-164, TC-165, TC-166 | Not run | | |
@@ -192,7 +205,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-018 | NFR-006 |  |  |  | API-041 | ADR-009, ADR-010 | `modules/web/untrusted.ts` and `modules/web/guard.ts` (untrusted blocks, query guard), `modules/agents/baseline.ts` (protected safety baseline), no state-changing model tools (slices 2-4) | TC-178 | Not run | SEC-004, SEC-007 |  |
 | BR-018 | NFR-007 | | | | API-013, API-022 | ADR-005, ADR-006, ADR-010 | `modules/settings/processors.ts`, `app/_server/processors.ts` (slice 1) | (phase 07/08) |  | SEC-002, SEC-011 | |
 | BR-018 | NFR-008 | | | | — (logging component) | ADR-010, ADR-013 | `src/lib/logger.ts`, `src/lib/http.ts` (slice 0) | (phase 07/08) |  | | |
-| BR-016, BR-021 | NFR-009 |  |  |  | — (UI component) | ADR-001 | jsx-a11y lint (slice 0), axe checks with no serious/critical violations in every e2e spec, ar/en (slices 0-9; full check TC-177 in phase 08) | TC-177 | Not run |  |  |
+| BR-016, BR-021 | NFR-009 |  |  |  | — (UI component) | ADR-001 | jsx-a11y lint (slice 0), axe checks with no serious/critical violations in every e2e spec, ar/en (slices 0-9; full check TC-177 in phase 08) | TC-177 | Not run |  | CR-012 |
 | BR-016 | NFR-010 | | | | — (UI, i18n component) | ADR-001, ADR-008 | `messages/`, `scripts/check-i18n.mjs` (slice 0) | (phase 07/08) |  | | |
 | BR-019 | NFR-011 |  |  |  | API-024 | ADR-005 (cost: tech-options §5) | `modules/usage` cost meter, budget alerts and hard stop (slices 5, 9); hosting cost watched in phase 09 (TD-032) | (phase 07/08) |  |  |  |
 | BR-019 | NFR-012 | | | | API-024, API-041 | ADR-003, ADR-010 | `modules/chat/engine.ts` `fit` (8,000-token cap, last 20 messages + summary), `modules/ai/gateway.ts` `estimateTokens` (slice 3); phase 08: per-provider budget `modules/ai/context-budget.ts`, `modules/web/tool.ts`, `modules/retrieval` (DEF-022) | TC-179, TC-209 | Not run | DEF-022 | CR-008 |
@@ -289,6 +302,10 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-076 | KB, agent access (CR-009) | FR-020, FR-049, FR-096 | TC-063, TC-220, TC-221, TC-222, TC-223, TC-224 | Not run |
 | RULE-077 | Knowledge files (CR-009) | FR-097 | TC-225, TC-226, TC-227, TC-228, TC-229, TC-230, TC-231 | Not run |
 | RULE-078 | KB, chat (CR-009) | FR-023, FR-026, FR-099 | TC-233, TC-234, TC-235, TC-236, TC-237, TC-238, TC-239, TC-242 | Not run |
+| RULE-079 | Undo after Move to Trash or Delete (CR-012) | FR-104 | TC-256, TC-257, TC-258, TC-259, TC-263 | Not run |
+| RULE-080 | Pinned conversations, up to 10 (CR-012) | FR-108 | TC-267, TC-268, TC-269 | Not run |
+| RULE-081 | Owner's display name (CR-012) | FR-102 | TC-250, TC-251, TC-252 | Not run |
+| RULE-082 | Restore several Trash items (CR-012) | FR-107 | TC-264, TC-265, TC-266 | Not run |
 | EC-001 | One message mixes Arabic and English (e.g. Arabic sentence with English terms) | FR-057, FR-058 | TC-157, TC-159 | Not run |
 | EC-002 | Message mentions an agent that does not exist ("@Lawyer") | FR-009 | TC-044 | Not run |
 | EC-003 | Message mentions a disabled agent | FR-009 | TC-045 | Not run |
@@ -368,6 +385,13 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-077 | Same question answered on web and Telegram at almost the same time (CR-009) | FR-099 | TC-237 | Not run |
 | EC-078 | Replacement with unchanged, changed and new sections (CR-009) | FR-097 | TC-226 | Not run |
 | EC-079 | Knowledge check for a chat statement cannot run (CR-009) | FR-099 | TC-238 | Not run |
+| EC-080 | Undo of a knowledge file whose name was taken meanwhile (CR-012) | FR-104 | TC-262 | Not run |
+| EC-081 | Page left or closed during the Undo of a permanent delete (CR-012) | FR-104 | TC-260 | Not run |
+| EC-082 | Second deletion while Undo is offered (CR-012) | FR-104 | TC-261 | Not run |
+| EC-083 | Undo after a stopped reply (CR-012) | FR-104 | TC-262 | Not run |
+| EC-084 | 11th pin, or two pins at the same moment (CR-012) | FR-108 | TC-268 | Not run |
+| EC-085 | Some selected Trash items cannot be restored (CR-012) | FR-107 | TC-265 | Not run |
+| EC-086 | Display name only spaces, mixed scripts, emoji (CR-012) | FR-102 | TC-251 | Not run |
 
 ## 3. Phase 03 coverage check
 
@@ -394,7 +418,7 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | API-005 | POST `/auth/mfa/enroll/confirm` | US-001 | FR-063, FR-067 |
 | API-006 | POST `/auth/sign-out` | US-001 | FR-063 |
 | API-007 | POST `/auth/reauthenticate` | US-056, US-002 | FR-065, FR-054 |
-| API-008 | GET `/me` | US-001 | FR-063 |
+| API-008 | GET `/me` | US-001, US-065 | FR-063, FR-102 |
 | API-009 | GET `/settings` | US-026, US-050, US-051, US-052, US-024, US-006, US-043 | FR-027, FR-057, FR-058, FR-059, FR-022, FR-056, FR-045 |
 | API-010 | PATCH `/settings` | US-026, US-050, US-051, US-052, US-024, US-006, US-043, US-010, US-030 | FR-027, FR-057, FR-058, FR-059, FR-022, FR-056, FR-045, FR-004, FR-030 |
 | API-011 | GET `/settings/notification-preferences` | US-039 | FR-040 |
@@ -410,22 +434,22 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | API-021 | GET `/ai/models` | US-010 | FR-004 |
 | API-022 | POST `/privacy/data-transfer-acknowledgements` | US-005 | FR-016, FR-066 |
 | API-023 | GET `/privacy/data-transfer-acknowledgements` | US-005 | FR-016 |
-| API-024 | GET `/usage/summary` | US-049, US-006 | FR-052, FR-056 |
+| API-024 | GET `/usage/summary` | US-049, US-006, US-070 | FR-052, FR-056, FR-105, FR-106 |
 | API-025 | PUT `/usage/model-prices` | US-006 | FR-056 |
-| API-026 | GET `/agents` | US-007, US-009, US-014 | FR-001, FR-003, FR-009 |
+| API-026 | GET `/agents` | US-007, US-009, US-014, US-066 | FR-001, FR-003, FR-009, FR-103 |
 | API-027 | POST `/agents` | US-008 | FR-002 |
 | API-028 | GET `/agents/{agentId}` | US-009 | FR-003 |
 | API-029 | PATCH `/agents/{agentId}` | US-009, US-010 | FR-003, FR-004 |
-| API-030 | DELETE `/agents/{agentId}` | US-009 | FR-003 |
+| API-030 | DELETE `/agents/{agentId}` | US-009, US-067 | FR-003, FR-104 |
 | API-031 | GET `/agents/{agentId}/instruction-versions` | US-047 | FR-050 |
 | API-032 | POST `/agents/{agentId}/instruction-versions` | US-047 | FR-050 |
 | API-033 | POST `/agents/{agentId}/instruction-versions/{versionId}/restore` | US-047 | FR-050 |
-| API-034 | GET `/threads` | US-011, US-012 | FR-005, FR-006 |
+| API-034 | GET `/threads` | US-011, US-012, US-069 | FR-005, FR-006, FR-108 |
 | API-035 | POST `/threads` | US-011 | FR-005 |
 | API-036 | GET `/threads/{threadId}` | US-011 | FR-005 |
-| API-037 | PATCH `/threads/{threadId}` | US-011, US-024 | FR-005, FR-022 |
-| API-038 | DELETE `/threads/{threadId}` | US-012, US-061 | FR-006, FR-098 |
-| API-039 | POST `/threads/{threadId}/restore` | US-012, US-061 | FR-006, FR-098 |
+| API-037 | PATCH `/threads/{threadId}` | US-011, US-024, US-069 | FR-005, FR-022, FR-108 |
+| API-038 | DELETE `/threads/{threadId}` | US-012, US-061, US-067 | FR-006, FR-098, FR-104 |
+| API-039 | POST `/threads/{threadId}/restore` | US-012, US-061, US-067 | FR-006, FR-098, FR-104 |
 | API-040 | GET `/threads/{threadId}/messages` | US-013, US-023, US-053 | FR-008, FR-021, FR-060 |
 | API-041 | POST `/threads/{threadId}/messages` | US-013, US-014, US-015, US-016, US-017, US-019, US-020, US-023, US-051, US-053, US-054, US-028, US-021 | FR-007, FR-008, FR-009, FR-010, FR-011, FR-012, FR-015, FR-017, FR-018, FR-019, FR-021, FR-058, FR-060, FR-061, FR-062, FR-068, FR-098, FR-099 |
 | API-042 | POST `/threads/{threadId}/turns/{turnId}/stop` | US-013, US-017 | FR-008, FR-012 |
@@ -436,12 +460,12 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | API-047 | POST `/documents/{documentId}/complete` | US-019, US-046 | FR-014, FR-049 |
 | API-048 | GET `/documents/{documentId}` | US-019 | FR-014, FR-015 |
 | API-049 | GET `/documents` | US-019, US-046, US-058 | FR-014, FR-049, FR-095 |
-| API-050 | DELETE `/documents/{documentId}` | US-019, US-058, US-061 | FR-014, FR-095, FR-098 |
+| API-050 | DELETE `/documents/{documentId}` | US-019, US-058, US-061, US-067 | FR-014, FR-095, FR-098, FR-104 |
 | API-051 | GET `/kb/items` | US-022 | FR-020, FR-024 |
 | API-052 | POST `/kb/items` | US-022, US-025 | FR-020, FR-023 |
 | API-053 | GET `/kb/items/{kbItemId}` | US-022 | FR-020 |
 | API-054 | PATCH `/kb/items/{kbItemId}` | US-022, US-059 | FR-020, FR-024, FR-096 |
-| API-055 | DELETE `/kb/items/{kbItemId}` | US-022 | FR-020 |
+| API-055 | DELETE `/kb/items/{kbItemId}` | US-022, US-067 | FR-020, FR-104 |
 | API-056 | POST `/kb/items/from-document` | US-046, US-019, US-058 | FR-049, FR-015, FR-095 |
 | API-057 | GET `/kb/proposals` | US-027, US-048, US-058, US-062 | FR-026, FR-051, FR-095, FR-099 |
 | API-058 | POST `/kb/proposals/{proposalId}/decision` | US-027, US-048, US-025, US-062 | FR-026, FR-051, FR-023, FR-099 |
@@ -452,7 +476,7 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | API-063 | GET `/scheduled-tasks` | US-028 | FR-028 |
 | API-064 | POST `/scheduled-tasks` | US-028, US-030 | FR-028, FR-030 |
 | API-065 | PATCH `/scheduled-tasks/{taskId}` | US-028 | FR-028 |
-| API-066 | DELETE `/scheduled-tasks/{taskId}` | US-028 | FR-028 |
+| API-066 | DELETE `/scheduled-tasks/{taskId}` | US-028, US-067 | FR-028, FR-104 |
 | API-067 | GET `/scheduled-tasks/{taskId}/runs` | US-029, US-031 | FR-029, FR-031 |
 | API-068 | GET `/reminders` | US-033 | FR-033 |
 | API-069 | POST `/reminders/parse` | US-033 | FR-033 |
@@ -463,12 +487,12 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | API-074 | GET `/tasks` | US-034 | FR-034 |
 | API-075 | POST `/tasks` | US-034 | FR-034 |
 | API-076 | PATCH `/tasks/{taskId}` | US-034 | FR-034 |
-| API-077 | DELETE `/tasks/{taskId}` | US-034 | FR-034 |
+| API-077 | DELETE `/tasks/{taskId}` | US-034, US-067 | FR-034, FR-104 |
 | API-078 | GET `/agenda/today` | US-034, US-052 | FR-034, FR-059 |
 | API-079 | GET `/notes` | US-032 | FR-032 |
 | API-080 | POST `/notes` | US-032 | FR-032 |
 | API-081 | PATCH `/notes/{noteId}` | US-032 | FR-032 |
-| API-082 | DELETE `/notes/{noteId}` | US-032 | FR-032 |
+| API-082 | DELETE `/notes/{noteId}` | US-032, US-067 | FR-032, FR-104 |
 | API-083 | POST `/meetings` | US-035, US-038 | FR-035, FR-039 |
 | API-084 | POST `/meetings/{meetingId}/chunks/upload-url` | US-035 | FR-035 |
 | API-085 | POST `/meetings/{meetingId}/chunks/{seq}/complete` | US-035, US-036 | FR-035, FR-036 |
@@ -478,7 +502,7 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | API-089 | PUT `/meetings/{meetingId}/mom` | US-037 | FR-037 |
 | API-090 | POST `/meetings/{meetingId}/mom/tasks` | US-037 | FR-037, FR-034 |
 | API-091 | PATCH `/meetings/{meetingId}` | US-035 | FR-038 |
-| API-092 | DELETE `/meetings/{meetingId}` | US-035 | FR-038 |
+| API-092 | DELETE `/meetings/{meetingId}` | US-035, US-067 | FR-038, FR-104 |
 | API-093 | POST `/speech/transcriptions` | US-018, US-032 | FR-013, FR-032 |
 | API-094 | GET `/notifications` | US-039, US-045, US-040 | FR-041, FR-047, FR-042 |
 | API-095 | POST `/notifications/{notificationId}/read` | US-039 | FR-041 |
@@ -491,14 +515,17 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | API-102 | POST `/privacy/exports` | US-055 | FR-064 |
 | API-103 | GET `/privacy/exports/{exportId}` | US-055 | FR-064 |
 | API-104 | POST `/privacy/delete-everything` | US-056 | FR-065 |
-| API-105 | GET `/activity-log` | US-057 | FR-067 |
-| API-106 | GET `/trash` | US-012 | FR-006 |
-| API-107 | POST `/trash/{itemType}/{itemId}/restore` | US-012, US-022, US-060, US-061 | FR-006, FR-020, FR-097, FR-098 |
+| API-105 | GET `/activity-log` | US-057, US-071 | FR-067, FR-105 |
+| API-106 | GET `/trash` | US-012, US-068 | FR-006, FR-107 |
+| API-107 | POST `/trash/{itemType}/{itemId}/restore` | US-012, US-022, US-060, US-061, US-067 | FR-006, FR-020, FR-097, FR-098, FR-104 |
 | API-108 | POST `/internal/jobs/tick` | US-026, US-029, US-031, US-033 | FR-025, FR-029, FR-031, FR-033 |
 | API-109 | POST `/internal/jobs/{jobId}/run` | US-026, US-029, US-031, US-033, US-045, US-021 | FR-025, FR-029, FR-031, FR-033, FR-047, FR-018, FR-019 |
 | API-110 | GET `/documents/{documentId}/access` (CR-009) | US-059 | FR-096 |
 | API-111 | PUT `/documents/{documentId}/access` (CR-009) | US-059 | FR-096, FR-020 |
 | API-112 | POST `/kb/proposals/{proposalId}/answer` (CR-009) | US-062 | FR-099, FR-023 |
+| API-113 | PATCH `/me` (CR-012) | US-065 | FR-102 |
+| API-114 | PUT `/agents/{agentId}/colour` (CR-012) | US-066 | FR-103 |
+| API-115 | POST `/trash/restore` (CR-012) | US-068 | FR-107, FR-006 |
 
 ## 5. Phase 04: architecture decision records
 
@@ -524,6 +551,7 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | ADR-018 | Backups: nightly encrypted pg_dump to R2 via GitHub Actions, 30-day retention | Accepted (owner, 2026-11-21); CR-008 note: destination without R2 open until phase 09 | [ADR-018-backups.md](04-design/adr/ADR-018-backups.md) |
 | ADR-019 | Knowledge files and chat attachments in one `document` table, with file-level agent access | Proposed (CR-009, 2026-12-04); accepted when CR-009 is merged | [ADR-019-knowledge-files-and-attachments.md](04-design/adr/ADR-019-knowledge-files-and-attachments.md) |
 | ADR-020 | Visual design system "Night Studio": CSS tokens with Tailwind `@theme`, Light / Dark / Auto from settings, CSS-only motion, self-hosted fonts | Accepted on merge of CR-011 (owner approved the design 2026-12-05) | [ADR-020-visual-design-system.md](04-design/adr/ADR-020-visual-design-system.md) |
+| ADR-021 | Undo after Move to Trash or Delete: restore for Trash items, client-side delayed send for permanent deletes, no server state | Proposed (CR-012, 2026-12-06); accepted when CR-012 is merged | [ADR-021-undo-deletions.md](04-design/adr/ADR-021-undo-deletions.md) |
 
 ## 6. Phase 04 coverage check
 
@@ -662,10 +690,29 @@ merged in three PRs (design system and themes; app shell and menus; screens). TC
 **CR-011 coverage re-check:** FR-100 and FR-101 each have a US and TCs; US-063 and US-064 each have ≥ 1 FR and ≥ 1 TC; NFR-022
 maps to ADR-020; 249 TCs (241 v1). OpenAPI 0.3.2: 112 operations (none added).
 
+## 12. Change request CR-012 (owner enhancements before QA)
+
+[CR-012](change-requests/CR-012-owner-enhancements.md) records the six enhancements the owner chose on 2026-12-06 to build before
+QA, with decisions D-1..D-12. Suggested build in three PRs. TC status stays "Not run" until QA runs them.
+
+| Item | IDs | Built in | Test cases |
+|---|---|---|---|
+| Owner's display name | FR-102, RULE-081, EC-086, US-065, API-008, API-113, data-model.md §2.8, design-system.md §7.3 | Build PR 1 (with the migration) | TC-250, TC-251, TC-252 |
+| Agent colours | FR-103, US-066, API-026, API-114, data-model.md §2.8, design-system.md §2.4, §8.4 | Build PR 1 | TC-253, TC-254, TC-255 |
+| Undo after Move to Trash or Delete | FR-104, RULE-079, EC-080..EC-083, US-067, ADR-021, API-030, API-038, API-039, API-050, API-055, API-066, API-077, API-082, API-092, API-107, design-system.md §8.1 | Build PR 2 | TC-256..TC-263 |
+| Restore several Trash items | FR-107, RULE-082, EC-085, US-068, API-106, API-115, design-system.md §8.3 | Build PR 2 | TC-264, TC-265, TC-266 |
+| Pinned conversations | FR-108, RULE-080, RULE-018, EC-084, US-069, API-034, API-037, API-038, data-model.md §2.8 | Build PR 2 | TC-267, TC-268, TC-269 |
+| Usage sorting, filters and daily chart | FR-105, FR-106, NFR-009, US-070, API-024, design-system.md §8.2, §8.5 | Build PR 3 | TC-270, TC-271, TC-272 |
+| Security activity filters and sorting | FR-105, US-071, API-105, design-system.md §8.2 | Build PR 3 | TC-273 |
+
+**CR-012 coverage re-check:** FR-102..FR-108 each have a US and ≥ 1 TC; US-065..US-071 each have ≥ 1 FR and ≥ 1 TC;
+RULE-079..RULE-082 and EC-080..EC-086 each have ≥ 1 TC; every new API-### maps to a US; ADR-021 covers FR-104. 273 TCs (265
+v1). OpenAPI 0.4.0: 115 operations (API-113..API-115 added), Redocly lint clean.
+
 ## Coverage summary (filled in phase 08)
 | Metric | Count | Covered | % |
 |---|---|---|---|
-| Functional requirements with ≥1 passing TC | 71 | | |
-| User stories with ≥1 passing TC | 60 | | |
-| Business rules with ≥1 passing TC | 75 | | |
-| Edge cases with ≥1 passing TC | 76 | | |
+| Functional requirements with ≥1 passing TC | 80 (CR-011 and CR-012 included) | | |
+| User stories with ≥1 passing TC | 69 (CR-011 and CR-012 included) | | |
+| Business rules with ≥1 passing TC | 79 (CR-012 included) | | |
+| Edge cases with ≥1 passing TC | 83 (CR-012 included) | | |

@@ -3,6 +3,7 @@
 | Version | Date | Author | Status |
 |---|---|---|---|
 | 0.1 | 2026-12-05 | solution-architect (CR-011) | Approved by the owner on 2026-12-05 (direction «ب», logo «فريق معاذ»); effective when CR-011 is merged |
+| 0.2 | 2026-12-06 | solution-architect (CR-012) | Agent colour keys and the owner's choice (§2.4, letter colour as built, DEV-127); display name in the profile menu (§7.3, DEV-125); toast with Undo, sortable and filterable tables, row selection, colour picker and the daily bar chart (§8.1–§8.5). Effective when CR-012 is merged |
 
 > **Plain language:** this is the look of the app: colours, fonts, spacing, motion, light and dark themes, the side menu,
 > the profile menu and the logo. It changes how the app **looks**, not what it **does**. The interactive reference page the
@@ -55,19 +56,26 @@ raw hex values in components (lint rule in the build PR).
 
 ### 2.4 Agent colours
 
-| Agent | Colour |
-|---|---|
-| Coordinator | `#6d4aff` |
-| Business Analyst | `#f59e0b` |
-| Project Manager | `#ec4899` |
-| Legal | `#e0567a` |
-| UX | `#06b6d4` |
-| Finance | `#0ea5a4` |
-| HR | `#84cc16` |
-| Tech Lead | `#3b82f6` |
+| Key (CR-012) | Colour | Default for | Letter on the avatar | Name (English / Arabic) |
+|---|---|---|---|---|
+| `violet` | `#6d4aff` | Coordinator | White | Violet / بنفسجي |
+| `amber` | `#f59e0b` | Business Analyst | Deep ink `#16152b` | Amber / كهرماني |
+| `pink` | `#ec4899` | Project Manager (built-in "Product Manager") | Deep ink | Pink / وردي |
+| `rose` | `#e0567a` | Legal | Deep ink | Rose / زهري |
+| `cyan` | `#06b6d4` | UX | Deep ink | Cyan / سماوي |
+| `teal` | `#0ea5a4` | Finance | Deep ink | Teal / فيروزي |
+| `lime` | `#84cc16` | HR | Deep ink | Lime / ليموني |
+| `blue` | `#3b82f6` | Tech Lead | Deep ink | Blue / أزرق |
 
-The avatar shows the agent's colour with the first letter of the agent's name in white. An agent the owner creates gets a colour
-from this list chosen from its id (stable, no new data). Choosing an agent's colour is not part of CR-011.
+- The avatar shows the agent's colour with the first letter of the agent's name; the letter is white only on violet and deep ink
+  on the other seven, so it keeps ≥ 4.5:1 in both themes (the avatar colour does not change with the theme; as built, DEV-127).
+- **Automatic** (no stored colour): a built-in agent uses the colour of its role; an agent the owner creates gets one from this
+  list chosen from its id (stable).
+- **The owner's choice (CR-012, FR-103):** any agent can be given one of the 8 keys, or set back to Automatic, with the colour
+  picker (§8.4). Only these 8 colours exist, so every avatar, reply edge and chip keeps the contrast above. Two agents may share a
+  colour; the agent's name is always shown next to its colour, so colour is never the only cue (WCAG 1.4.1).
+- Stored as `agent.colour` (the key, or null for Automatic); the CSS tokens stay `--agent-<role>` as built and the key maps to
+  them (e.g. `teal` → `--agent-finance`), so no token is renamed.
 
 ### 2.5 Contrast
 
@@ -147,9 +155,11 @@ build PR adds an automated contrast check (axe) on the main screens in both them
 ### 7.3 Profile menu
 
 - At the bottom of the side menu: avatar, owner name and role («مالك الحساب» / "Account owner"). In the collapsed menu, the avatar
-  only.
+  only. CR-012 (FR-102): the name is the owner's **display name** (Settings → Profile, 1–60 characters); with no name the e-mail is
+  shown, as built (DEV-125). The avatar letter is the first visible character (grapheme) of the name, or of the e-mail; the name is
+  shown in its own direction (`<bdi>`).
 - Opens a popover (button with `aria-haspopup="menu"`, `aria-expanded`; Esc and outside click close it; arrow keys move between items):
-  1. Profile (name, e-mail: existing account screen)
+  1. Profile (CR-012: the **Profile** section at the top of Settings, with the display name field and the e-mail, read-only)
   2. Security & sessions (existing security screen: second factor, sessions, activity)
   3. Appearance: Light / Dark / Auto (segmented control; saves `uiTheme`)
   4. Language: العربية / English (saves `uiLanguage`, as today)
@@ -176,6 +186,63 @@ The build PR provides these in `src/components/ui/` with tokens only:
 | Avatar, avatar group | Agent colour + letter; overlap group for multi-agent threads |
 | Dialog, popover, drawer | Focus trap, Esc, return focus |
 | Tooltip | On hover and focus; not the only source of a name |
+| Toast with action (CR-012) | §8.1 |
+| Sortable table, filter bar (CR-012) | §8.2 |
+| Row selection (CR-012) | §8.3 |
+| Colour picker (CR-012) | §8.4 |
+| Bar chart (CR-012) | §8.5 |
+
+### 8.1 Toast with Undo (CR-012, FR-104, ADR-021)
+
+- The existing toast (one region, `role="status"` while shown, 6 s, paused on hover and focus, Esc and a dismiss button,
+  DEV-129) gains one optional **action button** after the text: «تراجع» / "Undo".
+- The message names what happened: "Moved to the Trash" / «نُقل إلى سلة المهملات», "Task deleted" / «حُذفت المهمة».
+- Undo is a real button in the tab order; the timer stops while the pointer is over the toast or focus is inside it (WCAG 2.2.1).
+  After Undo, the toast says "Restored" / «استُعيد» for 6 s without an action, and focus goes to the restored item's row (or the
+  list heading when the row cannot take focus).
+- Reduced motion: no slide; the toast appears and leaves at once.
+
+### 8.2 Sortable table and filter bar (CR-012, FR-105)
+
+- A sortable column title is a `<button>` inside the `<th>`; the `<th>` carries `aria-sort="ascending" | "descending"` on the sorted
+  column only (none on the others). An arrow icon shows the direction (up = ascending, down = descending, the same in both languages).
+- First click: numbers and dates **descending** (largest, newest first), text **ascending** (Arabic and English collation of the UI
+  language); second click reverses. Tabular numerals as today.
+- Card mode on phones (DEV-132) shows a "Sort by" select above the cards with the same choices.
+- **Filter bar** above the table: labelled selects (Agent, Model, Event) and date fields (From, To) using the shared field classes,
+  plus "Clear filters". Filters apply at once; the result count is announced in a polite live region ("12 rows" / «12 صفًا»). Sort
+  and filters are kept in the page address.
+
+### 8.3 Row selection (CR-012, FR-107)
+
+- First column: a checkbox named by the row ("Select Meeting notes 3 Dec" / «تحديد …»); header checkbox "Select all on this page"
+  with the mixed state when some are selected.
+- A bar above the table shows "n selected" and the primary button "Restore selected (n)"; disabled when none is selected.
+- Results: a toast "n items restored"; items not restored stay ticked and a list next to the table (`role="alert"`) names each with
+  its reason.
+
+### 8.4 Colour picker (CR-012, FR-103)
+
+- On the agent's page: a radio group «اللون» / "Colour" with 9 options: **Automatic** (shows the automatic colour) and the 8 swatches
+  of §2.4, each a 32 px circle with its name as the accessible name and as a tooltip, the selected one with a check mark and a
+  2 px ring in `--ink` (≥ 3:1 against the page in both themes); arrow keys move and select (native radios).
+- A live avatar preview next to the group; the choice is saved at once (API-114) with the toast; a failed save puts the last saved
+  choice back (as Appearance).
+
+### 8.5 Daily bar chart (CR-012, FR-106)
+
+- Drawn by the app as **inline SVG in a React component**, no chart library and no outside service; the CSP and the bundle stay as
+  they are (ADR-020). Colours are tokens through classes (`fill-accent` for bars, `stroke-line` for the grid, `text-mute` for axis
+  labels), so both themes work and the lint rule (no raw colours) still applies.
+- One bar per day of the selected month, zero days drawn as a 1 px baseline mark; Y axis with 3–4 rounded steps (US$ or tokens);
+  X axis labels every 5 days; Western digits (RULE-057); days run right-to-left in Arabic (the SVG is mirrored with logical
+  layout, text is not mirrored).
+- The SVG has `role="img"` and an accessible name from the summary sentence; bars are not focusable. The summary sentence is visible
+  under the title ("This month: US$ 4.20 in total, highest on 12 Dec (US$ 0.90), US$ 0.35 per day used") and the **per-day table
+  below is the full text equivalent** (NFR-009). Hovering a bar shows its value as a tooltip; the table is the keyboard path.
+- A segmented control "Cost / Tokens" (default Cost) switches bars, axis and summary. Reduced motion: no grow animation (otherwise
+  bars grow 300 ms with `transform`).
+- At 390 px the chart scales to the card width (no sideways scroll); bars keep ≥ 2 px width.
 
 ## 9. Brand
 
@@ -204,7 +271,10 @@ Do not stretch, rotate or recolour the mark outside the gradient; do not place i
 
 ## 10. Out of scope
 
-- No change to behaviour, data rules, APIs or texts other than the theme setting, the menu and the profile menu.
+- No change to behaviour, data rules, APIs or texts other than the theme setting, the menu and the profile menu (CR-011) and the
+  CR-012 items of §2.4, §7.3 and §8.1–§8.5.
+- Not in CR-012 (owner decision 2026-12-06): a shorter side menu with a "More" group (the §7.1 list stays as built, DEV-124) and
+  keyboard shortcuts.
 - E-mails keep their layout; only the accent colour changes to violet and the header shows the text wordmark (no images, so
   e-mail clients do not block anything).
 - Telegram messages are unchanged (Telegram controls their look).

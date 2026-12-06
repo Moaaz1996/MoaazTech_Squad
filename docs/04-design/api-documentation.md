@@ -10,8 +10,9 @@
 | 0.7 | 2026-12-04 | solution-architect (CR-009) | Knowledge files and chat attachments: API-110, API-111 (agent access per knowledge file), API-112 (answer an in-chat knowledge question); `409 DOCUMENT_NAME_EXISTS` with Replace (API-046 `replaceDocumentId`, API-107 `replace=true`); "upload only" removed; API-038, 039, 041, 046, 049, 050, 054, 056, 057, 058, 107 updated. **To be built** after the CR is merged; contract 0.3.0, 112 operations |
 | 0.8 | 2026-12-05 | solution-architect (CR-010) | CR-009 as built: API-041 knowledge card up to 5 lines (DEV-115) and checked after the reply (DEV-111, DEV-112, DEV-114); "to be built" notes removed for API-110..API-112 and `DOCUMENT_NAME_EXISTS` |
 | 0.9 | 2026-12-05 | solution-architect (CR-011) | Optional settings field `uiTheme` (Light / Dark / Auto) on API-009 and API-010 (FR-100, US-063); contract 0.3.2, no new path |
+| 0.10 | 2026-12-06 | solution-architect (CR-012) | Owner enhancements: **API-113** `PATCH /me` (display name), **API-114** `PUT /agents/{agentId}/colour`, **API-115** `POST /trash/restore` (restore several); optional fields `Me.displayName`, `Agent.colour`, `Thread.pinnedAt`; pinned threads first and the 10-pin limit (API-034, API-037, `PIN_LIMIT_REACHED`); usage filters `agentId`, `modelId` (API-024); activity-log filters `event`, `from`, `to`, `order` (API-105); Undo (RULE-079, ADR-021) on the existing delete and restore endpoints. **To be built** after the CR is merged; contract 0.4.0, 115 operations |
 
-The machine-readable contract is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, 112 operations since CR-009, lints clean with Redocly).
+The machine-readable contract is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, 115 operations since CR-012, lints clean with Redocly).
 This document explains the conventions and gives one section per endpoint for humans. Each endpoint has a stable
 `API-###` ID, links to user stories (`US-###`), requirements (`FR-###`) and business rules (`RULE-###`). The
 architecture is in [architecture.md](architecture.md); flows are in [api-sequence-diagrams.md](api-sequence-diagrams.md).
@@ -75,6 +76,7 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 422 | `ROUTING_PICKER_REQUIRED` | New thread, no mention: choose agents (no AI call made) | RULE-002 |
 | 422 | `NO_VALID_ADDRESSEE` | All mentions unknown or disabled (notices contain suggestions) | RULE-005 |
 | 422 | `AGENT_LIMIT_REACHED` | More than 20 enabled agents | RULE-067 |
+| 422 | `PIN_LIMIT_REACHED` | More than 10 pinned conversations (CR-012, to be built: added to the error catalogue `src/lib/error-codes.ts` in the build) | RULE-080 |
 | 422 | `AGENT_DISABLED` | Agent is disabled | RULE-068 |
 | 422 | `BUILTIN_AGENT_NOT_DELETABLE` | Built-in agents can only be disabled | RULE-067 |
 | 422 | `COORDINATOR_CANNOT_BE_DISABLED` | The Coordinator is always enabled | RULE-067 |
@@ -260,16 +262,33 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-001 |
-| Requirements | FR-063 |
+| Stories | US-001, US-065 |
+| Requirements | FR-063, FR-102 |
 | Rules | — |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (safe read) |
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
+**Validation & business rules:** CR-012 (FR-102, RULE-081): the profile also carries `displayName` (null when none is set; the app then shows `email`).  
 **Responses:** `200` Profile. **Errors:** `401 UNAUTHENTICATED`, `401 SESSION_IDLE_TIMEOUT`.  
 **Side effects:** None.  
+
+#### API-113 — Set or clear the owner's display name (CR-012) — `PATCH /me`
+
+| Field | Value |
+|---|---|
+| Stories | US-065 |
+| Requirements | FR-102 |
+| Rules | RULE-081 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (same value, same result) |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `UpdateMeRequest`: `displayName`* (string or null).  
+**Validation & business rules:** Normalised to Unicode NFC and trimmed; 1–60 characters; control characters and text-direction override or isolate characters (U+202A–U+202E, U+2066–U+2069) → `400 VALIDATION_FAILED` on field `displayName`; empty string or null clears the name (CR-012 D-1). Stored on the signed-in person (`app_user.display_name`), not on the account. Never sent to AI providers, Telegram or e-mails (D-2). **To be built** after CR-012 is merged.  
+**Responses:** `200` Profile (`Me`). **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 CSRF_CHECK_FAILED`.  
+**Side effects:** Writes `activity_log` (`settings_changed`, field names only: `displayName`). The data export (`account.json`) contains it; "Delete everything" clears it.  
 
 
 ### 3.3 Owner settings
@@ -573,8 +592,8 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-057 |
-| Requirements | FR-067 |
+| Stories | US-057, US-071 |
+| Requirements | FR-067, FR-105 |
 | Rules | RULE-072 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (safe read) |
@@ -582,15 +601,16 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 **Request:** No body.  
 **Validation & business rules:** Entries are permanently deleted 365 days after they are recorded (RULE-072, CR-003). Newest first, IP addresses as hashes only. CR-005 (DEV-95): includes `agent_deleted`; metadata values that are not strings, numbers or booleans are left out.  
-**Responses:** `200` Page of entries. **Errors:** `401 UNAUTHENTICATED`.  
+**CR-012 (FR-105, D-11):** optional query `event` (repeat for several kinds), `from` and `to` (local dates in the owner's time zone, inclusive) and `order` (`desc` default, `asc`); the cursor carries the filters and order, so every page of the whole log uses them; `from` after `to`, or a cursor used with other filters → `400 VALIDATION_FAILED`. The page sorts only by time (clicking "When"). **To be built.**  
+**Responses:** `200` Page of entries. **Errors:** `400 VALIDATION_FAILED` (CR-012 filters), `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
 #### API-106 — List items in Trash with purge dates — `GET /trash`
 
 | Field | Value |
 |---|---|
-| Stories | US-012 |
-| Requirements | FR-006 |
+| Stories | US-012, US-068 |
+| Requirements | FR-006, FR-107 |
 | Rules | RULE-064, RULE-008 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (safe read) |
@@ -598,6 +618,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 **Request:** No body.  
 **Validation & business rules:** Every trashed item type, newest first, with its purge date (RULE-064). CR-005 (DEV-32, DEV-43): threads are listed here and restored with API-039.  
+**CR-012 (FR-107):** the Trash page adds tick boxes and "Restore selected" (API-115) for the items of the page (≤ 50).  
 **Responses:** `200` Page of trashed items. **Errors:** `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -605,17 +626,34 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-012, US-022, US-060, US-061 (CR-009) |
-| Requirements | FR-006, FR-020 |
-| Rules | RULE-064, RULE-017, RULE-075, RULE-077 (CR-009) |
+| Stories | US-012, US-022, US-060, US-061 (CR-009), US-067 |
+| Requirements | FR-006, FR-020, FR-104 |
+| Rules | RULE-064, RULE-017, RULE-075, RULE-077 (CR-009), RULE-079 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | No |
 | Rate limit | 120/min per session |
 
 **Request:** No body. Query `replace` (boolean, documents only, CR-009).  
 **Validation & business rules:** Restores a KB item, document, note, task or meeting within 30 days; after that `410 GONE` (RULE-064). Threads are restored with API-039 (CR-005, DEV-32). CR-005 (DEV-20): a KB item scoped to agents that no longer has any agent comes back **shared** (a database trigger sets this whatever code restores it), because RULE-017 knows only shared or named agents; the owner can assign it again. CR-009: a knowledge file whose name is now held by a live knowledge file → `409 DOCUMENT_NAME_EXISTS` with `existingDocument`; with `replace=true` the live file (file only) moves to the Trash and this one is restored (RULE-077, EC-071). A chat attachment cannot be restored alone → `409 CONFLICT` (RULE-075). A KB item taken from a file comes back with the file's current access (RULE-076).  
+**CR-012 (RULE-079):** also called by Undo right after a Move to Trash (API-050, API-055, API-077, API-082, API-092).  
 **Responses:** `204` Restored. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `410 GONE`, `409 CONFLICT` and `409 DOCUMENT_NAME_EXISTS` (CR-009).  
 **Side effects:** None.  
+
+#### API-115 — Restore several Trash items in one action (CR-012) — `POST /trash/restore`
+
+| Field | Value |
+|---|---|
+| Stories | US-068 |
+| Requirements | FR-107, FR-006 |
+| Rules | RULE-082, RULE-064, RULE-075, RULE-077 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (a repeat restores nothing more; restored items report `not_found`) |
+| Rate limit | 30/min per session |
+
+**Request:** JSON `BulkRestoreRequest`: `items`* = 1–50 of `{type, id}` with `type` in `thread`, `kb_item`, `document`, `note`, `task`, `meeting`; a repeated item counts once.  
+**Validation & business rules:** CR-012 (RULE-082, D-8). Each item is restored in its **own transaction** by the same service as API-039 (threads, with their chat attachments) or API-107 (other types), so every restore rule applies and one failure does not stop the others. Per item `status`: `restored`; `not_found` (unknown, another account's, or no longer in the Trash); `gone` (past 30 days); `name_exists` (knowledge file whose name a live file holds: never replaced here, restore it alone with API-107 and choose Replace; `existingDocument` names the live file); `conflict` (a chat attachment alone). `200` whenever the request was valid, also when nothing could be restored. **To be built** after CR-012 is merged.  
+**Responses:** `200` `BulkRestoreResult` (`restored` count and one result per item, in request order). **Errors:** `400 VALIDATION_FAILED` (0 or more than 50 items, unknown type), `401 UNAUTHENTICATED`, `403 CSRF_CHECK_FAILED`.  
+**Side effects:** As API-039 / API-107 for each restored item (agents use restored knowledge again from their next answer).
 
 
 ### 3.6 Usage and cost
@@ -624,8 +662,8 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-049, US-006 |
-| Requirements | FR-052, FR-056 |
+| Stories | US-049, US-006, US-070 |
+| Requirements | FR-052, FR-056, FR-105, FR-106 |
 | Rules | RULE-054 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (safe read) |
@@ -633,6 +671,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 **Request:** No body.  
 **Validation & business rules:** Counts only, no content (NFR-008). Month in the owner's time zone; default current month. CR-005 (DEV-90; owner decision OQ-14 b, 2026-11-27): days used = local dates with at least one owner message (web or Telegram), weeks start on Sunday; `kbItemsPromoted` = proposals accepted in the month; `percentOfBudget` rounded to 0.1; `searchCallsUsed` uses the search provider's (UTC) month. CR-005 (DEV-92; OQ-14 c): speech-to-text cost counts in `spentMicrosUsd` and in a USD budget; a token budget counts tokens only. Phase 06 (CR-005 §6.1 point 1, owner decision 2026-11-27): the response also carries what the Usage page shows: `audioSeconds` (speech-to-text audio of the month; the page shows minutes), `perModel` (`modelId`, `tokensIn`, `tokensOut`, `audioSeconds`, `spentMicrosUsd`) and `perDay` (local `date` in the owner's zone with the same figures; only dates with use, oldest first).  
+**CR-012 (FR-105, FR-106, D-10, D-12):** optional query `agentId` (an agent of the account, else `400 VALIDATION_FAILED`) and `modelId` narrow `perDay` only (the per-day table and the daily chart); every other figure stays the month total. The chart is drawn by the page from `perDay` (days without use filled with zero); sorting the tables is done in the page (≤ 20 agents, a few models, ≤ 31 days), so no sort parameter is needed. **To be built.**  
 **Responses:** `200` Summary. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -659,14 +698,15 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-007, US-009, US-014 |
-| Requirements | FR-001, FR-003, FR-009 |
+| Stories | US-007, US-009, US-014, US-066 |
+| Requirements | FR-001, FR-003, FR-009, FR-103 |
 | Rules | RULE-006, RULE-007 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (safe read) |
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
+**CR-012 (FR-103):** every agent carries `colour` (a palette key, or null = automatic; chosen with API-114). The same field is on API-028, API-029 and API-027 responses. **To be built.**  
 **Responses:** `200` Agents. **Errors:** `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -721,17 +761,34 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-009 |
-| Requirements | FR-003 |
-| Rules | RULE-067, RULE-017, RULE-064 |
+| Stories | US-009, US-067 |
+| Requirements | FR-003, FR-104 |
+| Rules | RULE-067, RULE-017, RULE-064, RULE-079 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (same result) |
 | Rate limit | 120/min per session |
 
 **Request:** Optional JSON `DeleteAgentRequest`: `kbItems` = `"trash"` (default; also when there is no body) or `{"transferTo": "<agentId>"}` (CR-005, DEV-23).  
 **Validation & business rules:** Deletes a custom agent; its messages are kept and its scheduled tasks are deleted. CR-005 (DEV-20, DEV-23; owner decision OQ-5, 2026-11-22): live KB items that only this agent can see are either moved to the Trash (`kbItems: "trash"`, the default, also with no body; RULE-064) or transferred to another agent of the account (`kbItems: {transferTo: <agentId>}`, built-in or custom, enabled or disabled), where they stay private to that agent. They never become shared at delete time. Items also assigned to other agents stay live for those agents. A transfer target that is the agent itself, does not exist or belongs to another account → `422 KB_TRANSFER_TARGET_INVALID` and nothing changes; a malformed body → `400 VALIDATION_FAILED`. Everything happens in one transaction with the activity-log entry `agent_deleted` (metadata `{kbItems, choice}`).  
+**CR-012 (RULE-079, ADR-021):** the web app sends this request only when the 6-second Undo is over, the toast is closed or the page is left (`keepalive`); Undo means the request is never sent. No server change.  
 **Responses:** `204` Deleted. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `422 BUILTIN_AGENT_NOT_DELETABLE`, `400 VALIDATION_FAILED`, `422 KB_TRANSFER_TARGET_INVALID`.  
 **Side effects:** One transaction: deletes the agent and its scheduled tasks (queued runs cancelled); live KB items only it could see go to the Trash or to the chosen agent (private to it); writes `activity_log` (`agent_deleted`, metadata `{kbItems, choice}`).  
+
+#### API-114 — Choose an agent's colour or go back to automatic (CR-012) — `PUT /agents/{agentId}/colour`
+
+| Field | Value |
+|---|---|
+| Stories | US-066 |
+| Requirements | FR-103 |
+| Rules | — |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | Yes (same value, same result) |
+| Rate limit | 120/min per session |
+
+**Request:** JSON `AgentColourRequest`: `colour`* = `violet`, `amber`, `pink`, `rose`, `cyan`, `teal`, `lime`, `blue` or null (automatic).  
+**Validation & business rules:** CR-012 D-3: built-in and custom agents, enabled or disabled; two agents may share a colour; any other value → `400 VALIDATION_FAILED`. A display preference only: no instruction version, routing, scheduled task or activity-log entry. Kept apart from API-029 so a colour change never touches the agent's configuration (and API-029's request schema stays as built). **To be built** after CR-012 is merged.  
+**Responses:** `200` Agent (with `colour`). **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`.  
+**Side effects:** None besides `agent.colour`.
 
 #### API-031 — List instruction versions (newest first) — `GET /agents/{agentId}/instruction-versions`
 
@@ -786,15 +843,16 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-011, US-012 |
-| Requirements | FR-005, FR-006 |
-| Rules | RULE-008 |
+| Stories | US-011, US-012, US-069 |
+| Requirements | FR-005, FR-006, FR-108 |
+| Rules | RULE-008, RULE-080 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (safe read) |
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
 **Validation & business rules:** `q` searches titles and message content (full-text, Arabic + English).  
+**CR-012 (RULE-080, D-9):** without `q`, the first page of `active` or `archived` starts with every pinned thread of that status (at most 10), most recently pinned first, then the others by last activity; `nextCursor` continues the unpinned part. With `q` the order is unchanged; pinned threads carry `pinned: true` and `pinnedAt`. **To be built.**  
 **Responses:** `200` Page of threads. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -833,31 +891,33 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-011, US-024 |
-| Requirements | FR-005, FR-022 |
-| Rules | RULE-008, RULE-018 |
+| Stories | US-011, US-024, US-069 |
+| Requirements | FR-005, FR-022, FR-108 |
+| Rules | RULE-008, RULE-018, RULE-080 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | No |
 | Rate limit | 120/min per session |
 
 **Request:** JSON `UpdateThreadRequest`: `title`, `status`, `pinned` (`*` = required).  
 **Validation & business rules:** Pinned threads are excluded from retention purge (RULE-018 exception).  
-**Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
+**CR-012 (RULE-080, D-9):** pinning sets `pinnedAt` (unchanged when already pinned), unpinning clears it; at most 10 pinned threads not in the Trash → otherwise `422 PIN_LIMIT_REACHED` (also when two pins arrive at the same moment, EC-084; enforced by a database trigger); a thread in the Trash cannot be pinned (`404 NOT_FOUND`); archiving keeps the pin. The chat list gets a Pin / Unpin action. **To be built.**  
+**Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `422 PIN_LIMIT_REACHED` (CR-012).  
 **Side effects:** None.  
 
 #### API-038 — Move a thread to Trash (restorable for 30 days) — `DELETE /threads/{threadId}`
 
 | Field | Value |
 |---|---|
-| Stories | US-012 |
-| Requirements | FR-006 |
-| Rules | RULE-008, RULE-064 |
+| Stories | US-012, US-067 |
+| Requirements | FR-006, FR-104 |
+| Rules | RULE-008, RULE-064, RULE-079, RULE-080 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (same result) |
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
 **Validation & business rules:** KB items accepted from the thread are kept (EC-035). CR-009 (RULE-075, EC-066): the thread's chat attachments move to the Trash with it in the same transaction; when the thread is purged their rows, extracted text and stored objects are deleted.  
+**CR-012:** moving a pinned thread to the Trash removes its pin (RULE-080); the toast offers Undo for 6 s, which calls API-039 (RULE-079, ADR-021).  
 **Responses:** `204` Moved to Trash. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
 **Side effects:** Sets `trashed_at`, `purge_at = now + 30 days`; running replies stop; the nightly maintenance job purges it after 30 days (CR-005, DEV-39, DEV-48).  
 
@@ -865,15 +925,16 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-012, US-061 (CR-009) |
-| Requirements | FR-006 |
-| Rules | RULE-008, RULE-075 (CR-009) |
+| Stories | US-012, US-061 (CR-009), US-067 |
+| Requirements | FR-006, FR-104 |
+| Rules | RULE-008, RULE-075 (CR-009), RULE-079 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | No |
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
 **Validation & business rules:** CR-009 (RULE-075, EC-066): the thread's chat attachments come back with it.  
+**CR-012 (RULE-079):** also called by Undo right after API-038; the thread comes back unpinned and a reply stopped by the move is not resumed (EC-083).  
 **Responses:** `200` Restored. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `410 GONE`.  
 **Side effects:** None.  
 
@@ -1051,15 +1112,16 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-019, US-058, US-061 (CR-009) |
-| Requirements | FR-014 |
-| Rules | RULE-064, RULE-075 (CR-009) |
+| Stories | US-019, US-058, US-061 (CR-009), US-067 |
+| Requirements | FR-014, FR-104 |
+| Rules | RULE-064, RULE-075 (CR-009), RULE-079 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (same result) |
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
 **Validation & business rules:** CR-009 (RULE-064, EC-073): a knowledge file moves to the Trash **alone**; the KB items taken from it stay in use; after 30 days the file row, text and object are deleted and the items stay (`sourceDocumentId` becomes null). A chat attachment cannot be deleted alone (RULE-075) → `409 CONFLICT`.  
+**CR-012 (RULE-079):** the toast offers Undo for 6 s, which calls API-107; a name taken meanwhile gives the usual Replace or Cancel (EC-080).  
 **Responses:** `204` Moved to Trash. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 CONFLICT` (CR-009).  
 **Side effects:** None.  
 
@@ -1167,14 +1229,15 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-022 |
-| Requirements | FR-020 |
-| Rules | RULE-064 |
+| Stories | US-022, US-067 |
+| Requirements | FR-020, FR-104 |
+| Rules | RULE-064, RULE-079 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (same result) |
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
+**CR-012 (RULE-079):** the toast offers Undo for 6 s, which calls API-107.  
 **Responses:** `204` Moved to Trash. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
 **Side effects:** None.  
 
@@ -1368,15 +1431,16 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-028 |
-| Requirements | FR-028 |
-| Rules | RULE-064 |
+| Stories | US-028, US-067 |
+| Requirements | FR-028, FR-104 |
+| Rules | RULE-064, RULE-079 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (same result) |
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
 **Validation & business rules:** CR-005 (DEV-77; owner decision 2026-11-26): permanent delete. The task, its run history and its reported items are deleted and queued runs are cancelled; tracking tasks have no Trash (RULE-064). The `deleted` status is not used.  
+**CR-012 (RULE-079, ADR-021):** the web app sends this request only when the 6-second Undo is over, the toast is closed or the page is left (`keepalive`); Undo means the request is never sent. No server change.  
 **Responses:** `204` Deleted; pending runs cancelled. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
 **Side effects:** None.  
 
@@ -1547,14 +1611,15 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-034 |
-| Requirements | FR-034 |
-| Rules | RULE-064 |
+| Stories | US-034, US-067 |
+| Requirements | FR-034, FR-104 |
+| Rules | RULE-064, RULE-079 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (same result) |
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
+**CR-012 (RULE-079):** the toast offers Undo for 6 s, which calls API-107.  
 **Responses:** `204` Moved to Trash. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
 **Side effects:** None.  
 
@@ -1623,14 +1688,15 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-032 |
-| Requirements | FR-032 |
-| Rules | RULE-064 |
+| Stories | US-032, US-067 |
+| Requirements | FR-032, FR-104 |
+| Rules | RULE-064, RULE-079 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (same result) |
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
+**CR-012 (RULE-079):** the toast offers Undo for 6 s, which calls API-107.  
 **Responses:** `204` Moved to Trash. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
 **Side effects:** None.  
 
@@ -1785,14 +1851,15 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-035 |
-| Requirements | FR-038 |
-| Rules | RULE-064 |
+| Stories | US-035, US-067 |
+| Requirements | FR-038, FR-104 |
+| Rules | RULE-064, RULE-079 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (same result) |
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
+**CR-012 (RULE-079):** the toast offers Undo for 6 s, which calls API-107.  
 **Responses:** `204` Moved to Trash. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
 **Side effects:** None.  
 
@@ -1997,7 +2064,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | API-005 | POST | `/auth/mfa/enroll/confirm` | US-001 |
 | API-006 | POST | `/auth/sign-out` | US-001 |
 | API-007 | POST | `/auth/reauthenticate` | US-056, US-002 |
-| API-008 | GET | `/me` | US-001 |
+| API-008 | GET | `/me` | US-001, US-065 |
 | API-009 | GET | `/settings` | US-026, US-050, US-051, US-052, US-024, US-006, US-043, US-063 |
 | API-010 | PATCH | `/settings` | US-026, US-050, US-051, US-052, US-024, US-006, US-043, US-010, US-030, US-063 |
 | API-011 | GET | `/settings/notification-preferences` | US-039 |
@@ -2013,22 +2080,22 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | API-021 | GET | `/ai/models` | US-010 |
 | API-022 | POST | `/privacy/data-transfer-acknowledgements` | US-005 |
 | API-023 | GET | `/privacy/data-transfer-acknowledgements` | US-005 |
-| API-024 | GET | `/usage/summary` | US-049, US-006 |
+| API-024 | GET | `/usage/summary` | US-049, US-006, US-070 |
 | API-025 | PUT | `/usage/model-prices` | US-006 |
-| API-026 | GET | `/agents` | US-007, US-009, US-014 |
+| API-026 | GET | `/agents` | US-007, US-009, US-014, US-066 |
 | API-027 | POST | `/agents` | US-008 |
 | API-028 | GET | `/agents/{agentId}` | US-009 |
 | API-029 | PATCH | `/agents/{agentId}` | US-009, US-010 |
-| API-030 | DELETE | `/agents/{agentId}` | US-009 |
+| API-030 | DELETE | `/agents/{agentId}` | US-009, US-067 |
 | API-031 | GET | `/agents/{agentId}/instruction-versions` | US-047 |
 | API-032 | POST | `/agents/{agentId}/instruction-versions` | US-047 |
 | API-033 | POST | `/agents/{agentId}/instruction-versions/{versionId}/restore` | US-047 |
-| API-034 | GET | `/threads` | US-011, US-012 |
+| API-034 | GET | `/threads` | US-011, US-012, US-069 |
 | API-035 | POST | `/threads` | US-011 |
 | API-036 | GET | `/threads/{threadId}` | US-011 |
-| API-037 | PATCH | `/threads/{threadId}` | US-011, US-024 |
-| API-038 | DELETE | `/threads/{threadId}` | US-012 |
-| API-039 | POST | `/threads/{threadId}/restore` | US-012, US-061 |
+| API-037 | PATCH | `/threads/{threadId}` | US-011, US-024, US-069 |
+| API-038 | DELETE | `/threads/{threadId}` | US-012, US-067 |
+| API-039 | POST | `/threads/{threadId}/restore` | US-012, US-061, US-067 |
 | API-040 | GET | `/threads/{threadId}/messages` | US-013, US-023, US-053 |
 | API-041 | POST | `/threads/{threadId}/messages` | US-013, US-014, US-015, US-016, US-017, US-019, US-020, US-023, US-051, US-053, US-054, US-028, US-021 |
 | API-042 | POST | `/threads/{threadId}/turns/{turnId}/stop` | US-013, US-017 |
@@ -2039,12 +2106,12 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | API-047 | POST | `/documents/{documentId}/complete` | US-019, US-046 |
 | API-048 | GET | `/documents/{documentId}` | US-019 |
 | API-049 | GET | `/documents` | US-019, US-046, US-058 |
-| API-050 | DELETE | `/documents/{documentId}` | US-019, US-058, US-061 |
+| API-050 | DELETE | `/documents/{documentId}` | US-019, US-058, US-061, US-067 |
 | API-051 | GET | `/kb/items` | US-022 |
 | API-052 | POST | `/kb/items` | US-022, US-025 |
 | API-053 | GET | `/kb/items/{kbItemId}` | US-022 |
 | API-054 | PATCH | `/kb/items/{kbItemId}` | US-022, US-059 |
-| API-055 | DELETE | `/kb/items/{kbItemId}` | US-022 |
+| API-055 | DELETE | `/kb/items/{kbItemId}` | US-022, US-067 |
 | API-056 | POST | `/kb/items/from-document` | US-046, US-019, US-058 |
 | API-057 | GET | `/kb/proposals` | US-027, US-048, US-058, US-062 |
 | API-058 | POST | `/kb/proposals/{proposalId}/decision` | US-027, US-048, US-025, US-062 |
@@ -2055,7 +2122,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | API-063 | GET | `/scheduled-tasks` | US-028 |
 | API-064 | POST | `/scheduled-tasks` | US-028, US-030 |
 | API-065 | PATCH | `/scheduled-tasks/{taskId}` | US-028 |
-| API-066 | DELETE | `/scheduled-tasks/{taskId}` | US-028 |
+| API-066 | DELETE | `/scheduled-tasks/{taskId}` | US-028, US-067 |
 | API-067 | GET | `/scheduled-tasks/{taskId}/runs` | US-029, US-031 |
 | API-068 | GET | `/reminders` | US-033 |
 | API-069 | POST | `/reminders/parse` | US-033 |
@@ -2066,12 +2133,12 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | API-074 | GET | `/tasks` | US-034 |
 | API-075 | POST | `/tasks` | US-034 |
 | API-076 | PATCH | `/tasks/{taskId}` | US-034 |
-| API-077 | DELETE | `/tasks/{taskId}` | US-034 |
+| API-077 | DELETE | `/tasks/{taskId}` | US-034, US-067 |
 | API-078 | GET | `/agenda/today` | US-034, US-052 |
 | API-079 | GET | `/notes` | US-032 |
 | API-080 | POST | `/notes` | US-032 |
 | API-081 | PATCH | `/notes/{noteId}` | US-032 |
-| API-082 | DELETE | `/notes/{noteId}` | US-032 |
+| API-082 | DELETE | `/notes/{noteId}` | US-032, US-067 |
 | API-083 | POST | `/meetings` | US-035, US-038 |
 | API-084 | POST | `/meetings/{meetingId}/chunks/upload-url` | US-035 |
 | API-085 | POST | `/meetings/{meetingId}/chunks/{seq}/complete` | US-035, US-036 |
@@ -2081,7 +2148,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | API-089 | PUT | `/meetings/{meetingId}/mom` | US-037 |
 | API-090 | POST | `/meetings/{meetingId}/mom/tasks` | US-037 |
 | API-091 | PATCH | `/meetings/{meetingId}` | US-035 |
-| API-092 | DELETE | `/meetings/{meetingId}` | US-035 |
+| API-092 | DELETE | `/meetings/{meetingId}` | US-035, US-067 |
 | API-093 | POST | `/speech/transcriptions` | US-018, US-032 |
 | API-094 | GET | `/notifications` | US-039, US-045, US-040 |
 | API-095 | POST | `/notifications/{notificationId}/read` | US-039 |
@@ -2094,11 +2161,14 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | API-102 | POST | `/privacy/exports` | US-055 |
 | API-103 | GET | `/privacy/exports/{exportId}` | US-055 |
 | API-104 | POST | `/privacy/delete-everything` | US-056 |
-| API-105 | GET | `/activity-log` | US-057 |
-| API-106 | GET | `/trash` | US-012 |
-| API-107 | POST | `/trash/{itemType}/{itemId}/restore` | US-012, US-022, US-060, US-061 |
+| API-105 | GET | `/activity-log` | US-057, US-071 |
+| API-106 | GET | `/trash` | US-012, US-068 |
+| API-107 | POST | `/trash/{itemType}/{itemId}/restore` | US-012, US-022, US-060, US-061, US-067 |
 | API-108 | POST | `/internal/jobs/tick` | US-026, US-029, US-031, US-033 |
 | API-109 | POST | `/internal/jobs/{jobId}/run` | US-026, US-029, US-031, US-033, US-045, US-021 |
 | API-110 | GET | `/documents/{documentId}/access` | US-059 (CR-009) |
 | API-111 | PUT | `/documents/{documentId}/access` | US-059 (CR-009) |
 | API-112 | POST | `/kb/proposals/{proposalId}/answer` | US-062 (CR-009) |
+| API-113 | PATCH | `/me` | US-065 (CR-012) |
+| API-114 | PUT | `/agents/{agentId}/colour` | US-066 (CR-012) |
+| API-115 | POST | `/trash/restore` | US-068 (CR-012) |
