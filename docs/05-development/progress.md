@@ -1552,6 +1552,92 @@ the composer sets the caret in an animation frame); it passed in the next full r
 
 **Deviations.** DEV-133..DEV-135 (§4); DEV-125 resolved. **Tech debt.** none new.
 
+## 3ac. CR-012 part 2: Undo, restore several and pinned chats (`feat/cr012-undo-restore-pins`, 2026-12-06)
+
+**Scope.** CR-012 build PR 2 of 3 ([CR-012](../change-requests/CR-012-owner-enhancements.md) §4; D-4..D-9; owner answer
+Q-3: Move to Trash keeps its confirm dialog, D-7): Undo (FR-104, US-067, RULE-079, EC-080..EC-083, ADR-021), restore
+several Trash items (FR-107, US-068, RULE-082, EC-085; API-115) and pinned conversations (FR-108, US-069, RULE-080,
+EC-084; API-034, API-037). **No migration** (the CR-012 migration of PR 1 already has `thread.pinned_at` and the pin
+limit trigger). Section number §3ac: PR #55 (DEF-031) adds §3ab in parallel.
+
+**Undo (ADR-021).** The toast (`components/ui/toast.tsx`) gains one optional **Undo** button (a real button after the
+message, in the tab order; the message stays `role="status"` in the polite live region) and a small helper next to the
+ToastProvider: `useUndo()` and `usePendingDeletes()`. One Undo at a time: any newer toast closes the previous one
+(EC-082). The timer is the toast's (6 s, paused while the pointer is over it or focus is inside it, Esc and the close
+button). After Undo the toast says what came back and focus goes to the list heading (design-system.md §8.1).
+- **Move to Trash** is sent at once as before; Undo calls the existing restore: conversation (API-039, from its page,
+  the chat list reloads), knowledge file and knowledge item (API-107; a taken file name asks Replace or Cancel, EC-080),
+  task and note (API-107, coordinator pages) and meeting (API-107, back on the meetings list). Confirm dialogs are kept
+  where they were (conversation, knowledge file, knowledge item); notes, tasks and meetings had none and still have none
+  (DEV-139).
+- **Permanent deletes** (tracking task API-066, custom agent API-030): after the confirm dialog the item is hidden at once
+  (`pendingKey`); the DELETE (with the agent's `kbItems` choice) is sent when the toast closes for any reason but Undo,
+  or at once when the owner opens another page in the app (the agent's page going back to the agent list is part of the
+  delete), the page is hidden (`visibilitychange`) or left (`pagehide`), then with `fetch(..., { keepalive: true })`
+  (same origin: session cookie and CSRF header go with it; the body is far below the 64 KiB keep-alive limit; checked on
+  MDN via Context7). Undo sends nothing. A failed send (offline, error) deletes nothing: the item shows again and the
+  toast says so (DEV-137); a 404 counts as deleted (DEV-143).
+
+**Restore several (API-115).** `POST /trash/restore` (`modules/privacy` `TrashService.restoreMany`,
+`bulkRestoreSchema`: 1–50 `{type, id}`, strict, rate limit 30/min): each distinct item is restored on its own with the
+same services as API-039 (conversation, with its chat attachments) and API-107 (the rest, never with Replace); per-item
+`restored`, `not_found`, `gone`, `name_exists` (with `existingDocument {id, name}`), `conflict`; `200` whenever valid; a
+repeated item (any letter case) once; an unexpected error is not turned into a status. **Trash page**
+(`components/trash-list.tsx`, design-system.md §8.3): a tick box per item named "Select <title>", "Select all on this
+page" with the mixed state, "n selected" (polite) and "Restore selected (n)" (disabled at 0), one API-115 call, a toast
+"n items restored"; items not restored stay ticked and are listed with their reason in a `role="alert"` box. No bulk
+delete. "This page" = the first 50 items shown (DEV-140).
+
+**Pinned chats.** API-034 without `q`: the first page of Active or Archived starts with every pinned thread of that
+status (by `pinned_at desc`), then `limit` unpinned threads by last activity; the cursor continues the unpinned part
+(DEV-136). With `q` the order is unchanged. `Thread.pinnedAt` on every response. API-037: the 11th pin → `422
+PIN_LIMIT_REACHED` (new in the error catalogue, en + ar: "You can pin up to 10 conversations. Unpin one first."; the
+deferred trigger's error is mapped in the service; the update runs in its own transaction so nothing of the patch is
+kept). Move to Trash removes the pin in the same `update` (data-model.md §2.8); archive keeps it; a restored chat comes
+back unpinned. **Chat list**: a "Pinned (n of 10)" section with the hint "Pinned conversations stay at the top (up to 10)
+and are never deleted automatically after the retention period" (RULE-018), then "Other conversations"; a pin button on
+every row (`aria-pressed`, named "Pin <title>" / "Unpin <title>"); search results keep their order with a pin mark. The
+limit message shows as the list's `role="alert"` line. **Conversation page**: Pin / Unpin button and a "Pinned" chip.
+
+**Tests.**
+- Integration (PGlite) `tests/integration/undo-restore-pins.test.ts` (10): TC-267 (order B, A, C after a new message in
+  C; repeated pin keeps `pinnedAt`; search order kept with the pin; unpin puts A back; the cursor skips the pinned ones),
+  TC-268 (10 pins, the 11th 422 `PIN_LIMIT_REACHED` with rule and English / Arabic title, 10 in the database, a rename
+  sent with the refused pin not kept), TC-269 (pinned chat kept by the retention job; archive keeps the pin; Trash removes
+  it; restored unpinned), trashed thread not pinnable (404); TC-264 (3 notes + 2 conversations, attachment back with its
+  conversation, second call all `not_found`), TC-265 (restored, `name_exists` with the live file, `not_found`, `gone`,
+  `conflict` for an attachment, unknown id), TC-266 (50 accepted, 51 / 0 / unknown type / bad id → 400, duplicate once),
+  CSRF 403 and no session 401, a restored pinned chat comes back unpinned. Every response checked against openapi.yaml.
+- Unit `src/modules/privacy/trash.test.ts` (5): status mapping and order, duplicates, no Replace, unexpected errors
+  rethrown, the schema limits.
+- Contract: `BulkRestoreRequest` / `TrashItemRef` ↔ `bulkRestoreSchema` (members, 1–50, types), `UpdateThreadRequest`,
+  `Thread.pinnedAt`, `PIN_LIMIT_REACHED` = 422 / RULE-080 as API-037 names it.
+- E2E `tests/e2e/24-undo-restore-pins.spec.ts`: TC-256 (conversation Undo from its page, back in the list, focus on the
+  list heading), TC-257 (note, task, knowledge item), TC-258 (tracking task: Undo at 3 s, no DELETE request at all),
+  TC-259 (hover 8 s: nothing sent; sent within 6 s after leaving the toast, 204), TC-260 (another page: sent at once
+  with `X-Requested-With`; custom agent and the tab closed: deleted by the keep-alive request; offline: nothing deleted,
+  error shown, task back), TC-261 (a second delete sends the first; only the second undone; a note in the Trash stays
+  restorable), TC-262 (knowledge file Undo after the name was taken in a second tab: Replace or Cancel, Cancel leaves it
+  in the Trash), TC-263 (keyboard Enter and Space, focus pauses the timer, reduced motion, heading focused, axe light and
+  dark, Arabic «تراجع»), TC-264 / TC-265 (five ticked, one API-115 call, "5 items restored"; an item restored elsewhere
+  listed with its reason and still ticked; axe), TC-266 (select all on the page, mixed state, Arabic at 390 px without
+  sideways scroll, axe), TC-267 (pinned section order, hint, a second browser in Arabic at 390 px, search pin marks,
+  Unpin on the conversation page, axe), TC-268 (the 11th pin's message in English and Arabic, still 10 pinned, axe).
+  `05-agents.spec.ts` closes the Undo toast after each agent delete so the delete is sent before the next check. The
+  "New conversation" button selectors in earlier specs are now `exact`: a row's pin button for an untitled chat is
+  named "Pin New conversation" (no assertion changed).
+- Not automated here: EC-083 (Undo after a stopped reply; the restore does not resume a turn, unchanged API-039 code
+  path already tested) and the meeting Undo (same helper as tasks and notes); both are listed for QA.
+
+**Results (local, 2026-12-06).** `npm run lint` (ESLint, Prettier, i18n 1318 keys en = ar, OpenAPI) clean;
+`npm run typecheck` clean; `npm test` 107 files, 1092 tests passed, coverage 93.48 % statements / 96.13 % lines;
+`npm run build` OK; `npx playwright test --trace off` 154 passed. The local Supabase stack could not run here (no
+Docker daemon); no SQL changed in this PR, and the CI `supabase` job runs those tests.
+
+**Deviations.** DEV-136..DEV-143 (§4). **Tech debt.** none new. **Spotted in passing:** openapi.yaml API-037 and
+api-documentation.md §2 still say "`PIN_LIMIT_REACHED` … (when built)" / "to be built"; now built (a wording update for
+the next CR; approved documents not edited here).
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |
@@ -1691,6 +1777,14 @@ the composer sets the caret in an animation frame); it passed in the next full r
 | DEV-133 Pin limit under concurrency (CR-012 part 1) | data-model.md §2.8: the deferred trigger counts at commit; "the domain layer locks the account's pinned rows (`select … for update`) before counting, so two pins at the same moment cannot pass together (EC-084)" | `app.check_pinned_thread_limit()` first takes a transaction-scoped advisory lock per account (`pg_advisory_xact_lock(hashtextextended('thread_pinned_limit:' \|\| account_id, 0))`), then counts; the second of two concurrent pins waits for the first to commit and is refused. API-037 keeps `pinned_at` in step with `pinned`; mapping `PIN_LIMIT_REACHED` to 422, the row lock in the domain layer (now optional), Trash removing the pin and the UI come with PR 2 | The database alone guarantees RULE-080 for every writer, which the real-Postgres test proves (without the lock both pins pass); a row lock cannot stop the race when fewer than 10 rows exist to lock | — |
 | DEV-134 Display name characters (CR-012 part 1) | RULE-081 / API-113: trim, NFC, 1–60 characters, no control or direction override / isolate characters | "Characters" are code points (as `char_length` in the database check); the trim also removes U+200B and U+180E; "control characters" are Unicode Cc plus the line and paragraph separators U+2028 / U+2029; marks such as U+200F (right-to-left mark) and the joiner inside an emoji are allowed | Same count as the database; a line break of any kind is refused (TC-251); emoji names keep working (EC-086) | — |
 | DEV-135 Where the colour shows, picker form (CR-012 part 1) | design-system.md §8.4: a radio group with Automatic and 8 swatches; US-066: avatar, reply edge and chips in chat, Agents and Usage | The picker is a `role="radiogroup"` of native radios named by the section title; Automatic is named with its colour ("Automatic (Teal)" / «تلقائي (فيروزي)»). The Usage per-agent table gains the agent chip (a dot in the agent's colour before the name); the chat list, thread, composer suggestions, agent picker and Agents list use the chosen colour. The Settings title moved out of the general form so Profile can be the first section | A named group in every browser (a `legend` laid out with `display: contents` lost its name in Chromium); Automatic tells which colour it gives; Usage had no coloured element for the agent before | Owner to review the wording |
+| DEV-136 Pinned threads on the first page (CR-012 part 2) | API-034: the first page starts with every pinned thread (at most 10), then the others; `nextCursor` continues the unpinned part | The first page holds the pinned threads **plus** `limit` unpinned ones (so up to `limit` + 10 items) | `limit` keeps meaning the same for every page of the unpinned part and the cursor stays simple; the contract has no `maxItems` on the page | Small clarification for the next CR (api-documentation.md API-034) |
+| DEV-137 Error of a delayed delete (CR-012 part 2) | design-system.md §5 / DEV-129: errors stay next to the form, not in a toast | A permanent delete that could not be sent after the Undo time shows its error in the toast (`role="alert"`, error tone) and the item shows again | The screen that started the delete may be gone (another page was opened); the toast is the one place always on screen | — |
+| DEV-138 Undo wording (CR-012 part 2) | design-system.md §8.1: "Moved to the Trash" / «نُقل إلى سلة المهملات», "Task deleted" / «حُذفت المهمة» | The app's existing words: «سلة المحذوفات» (the Trash everywhere in the app), and the screens' existing messages where they had one ("Moved to the Trash. Its knowledge items stay.", "Task deleted.", "Agent deleted."); new `ui.movedToTrash`, `ui.undo` «تراجع», `ui.restored` «استُعيد» | One name for the Trash in the whole app | Wording note for the next CR (design-system.md §8.1) |
+| DEV-139 Confirm dialogs (CR-012 part 2) | D-7: confirm dialogs stay as today | Kept where they were (conversation, knowledge file, knowledge item, tracking task, custom agent); notes, tasks and meetings had no dialog and still have none, Undo is their safety net | D-7 asks for no change | — |
+| DEV-140 "Select all on this page" (CR-012 part 2) | design-system.md §8.3, D-8: up to 50 (one Trash page) | The first 50 items shown; after "Show more" further tick boxes are disabled once 50 are ticked, with the hint "You can restore up to 50 items at a time." | API-115 takes at most 50 | — |
+| DEV-141 Focus after Undo (CR-012 part 2) | design-system.md §8.1: focus goes to the restored item's row, or the list heading when the row cannot take focus | The list heading (`tabindex="-1"` when needed): the rows are links or plain list items and the list is reloaded after the restore | The design's fallback | — |
+| DEV-142 Where Undo of a conversation is offered (CR-012 part 2) | TC-256: Move to Trash, then Undo; the conversation is back in the list | Move to Trash exists only on the conversation's page, which then opens the chat list; the Undo toast stays across that navigation (it has nothing to send) and the list reloads after the restore | The approved place of the delete button | — |
+| DEV-143 A delayed delete answered 404 (CR-012 part 2) | ADR-021: a failed send deletes nothing and shows an error | `404` (already deleted, for example on another device) counts as deleted; other errors show the item again | The item is gone either way | — |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
