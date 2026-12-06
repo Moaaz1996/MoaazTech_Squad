@@ -28,8 +28,8 @@ export function LanguageSwitch() {
               data-testid={`language-${locale}`}
               className={
                 locale === current
-                  ? 'rounded-md bg-brand-700 px-3 py-1.5 text-sm font-semibold text-white'
-                  : 'rounded-md px-3 py-1.5 text-sm font-medium text-accent underline-offset-4 hover:underline'
+                  ? 'rounded-control press bg-brand-gradient-strong px-3 py-1.5 text-sm font-semibold text-on-brand shadow-card'
+                  : 'rounded-control px-3 py-1.5 text-sm font-medium text-accent underline-offset-4 hover:underline'
               }
             >
               {t(locale)}

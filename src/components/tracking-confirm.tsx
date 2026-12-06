@@ -9,6 +9,7 @@ import type { TrackingRequest } from '@/lib/tracking-request';
 import { api } from './api-client';
 import type { ChatAgent } from './chat-types';
 import { TrackingFields, draftReady, draftToBody, type TrackingDraft } from './tracking-form';
+import { buttonClasses } from './ui/button';
 
 /** The agent a "@name track …" request is addressed to (names and aliases, like the mention parser). */
 export function agentForMentions(agents: ChatAgent[], mentions: string[]): string {
@@ -84,13 +85,13 @@ export function TrackingConfirm({
   return (
     <section
       aria-labelledby={`${ids}-title`}
-      className="mt-3 rounded-lg border border-brand-700 bg-surface p-4"
+      className="relative mt-3 animate-card-in overflow-hidden rounded-card border border-accent/40 bg-surface p-4 ps-5 shadow-card before:absolute before:inset-y-0 before:start-0 before:w-1 before:bg-brand-gradient"
       data-testid="tracking-confirm"
     >
       <h3 id={`${ids}-title`} className="font-semibold">
         {t('confirmTitle')}
       </h3>
-      <p className="mb-3 text-sm text-slate-700">{t('confirmHint')}</p>
+      <p className="mb-3 text-sm text-mute">{t('confirmHint')}</p>
       {request.timeGuessed ? (
         <p className="mb-2 text-sm text-warn" data-testid="tracking-time-guessed">
           {t('timeGuessed')}
@@ -114,25 +115,17 @@ export function TrackingConfirm({
           type="button"
           onClick={() => void save()}
           disabled={saving || !draftReady(draft)}
-          className="rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60"
+          className={`disabled:opacity-60 ${buttonClasses('primary')}`}
           data-testid="tracking-save"
         >
           {t('confirmSave')}
         </button>
         {extraAction ? (
-          <button
-            type="button"
-            onClick={extraAction.run}
-            className="rounded-md border border-slate-300 bg-surface px-4 py-2 font-medium hover:bg-slate-50"
-          >
+          <button type="button" onClick={extraAction.run} className={buttonClasses('secondary')}>
             {extraAction.label}
           </button>
         ) : null}
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-md border border-slate-300 bg-surface px-4 py-2 font-medium hover:bg-slate-50"
-        >
+        <button type="button" onClick={onCancel} className={buttonClasses('secondary')}>
           {t('cancel')}
         </button>
       </div>

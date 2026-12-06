@@ -17,12 +17,12 @@ export function FileStatus({
   const t = useTranslations('files');
   const tone =
     status === 'ready'
-      ? 'bg-green-100 text-ok'
+      ? 'bg-ok-bg text-ok'
       : status === 'rejected' || status === 'failed'
-        ? 'bg-red-100 text-err'
+        ? 'bg-err-bg text-err'
         : status === 'no_text'
-          ? 'bg-amber-100 text-warn'
-          : 'bg-slate-100 text-slate-800';
+          ? 'bg-warn-bg text-warn'
+          : 'bg-info-bg text-info';
   const reason =
     status === 'no_text' && noTextReason && t.has(`noText_${noTextReason}`)
       ? t(`noText_${noTextReason}`)
@@ -35,7 +35,7 @@ export function FileStatus({
       data-testid="file-status"
       data-status={status}
     >
-      <span className={`rounded-full px-2 py-0.5 font-medium ${tone}`}>{t(`status_${status}`)}</span>
+      <span className={`rounded-full px-2.5 py-0.5 font-semibold ${tone}`}>{t(`status_${status}`)}</span>
       {reason ? <span role={status === 'rejected' ? 'alert' : undefined}>{reason}</span> : null}
     </span>
   );

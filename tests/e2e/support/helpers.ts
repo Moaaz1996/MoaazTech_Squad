@@ -121,3 +121,14 @@ export async function signedInContext(
   await page.close();
   return context;
 }
+
+/**
+ * CR-011: destructive actions ask in the app's own confirm dialog (an `alertdialog` named by its title) instead of
+ * the browser's `window.confirm`. Confirms it with the button of the same name and waits until it has closed.
+ */
+export async function confirmInDialog(page: Page, name: string) {
+  const dialog = page.getByRole('alertdialog', { name });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name, exact: true }).click();
+  await expect(dialog).toBeHidden();
+}

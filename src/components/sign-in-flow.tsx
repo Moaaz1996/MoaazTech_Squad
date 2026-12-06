@@ -11,6 +11,8 @@ import { api } from './api-client';
 import { FormMessage } from './form-message';
 import { toSubmittedCode } from './one-time-code';
 import { OneTimeCodeInput } from './one-time-code-input';
+import { buttonClasses } from './ui/button';
+import { INPUT, LINK } from './ui/field';
 
 type Step =
   | { kind: 'password' }
@@ -22,10 +24,8 @@ interface Session {
   user: { uiLanguage: Locale };
 }
 
-const input =
-  'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-base focus:border-brand-600 focus:outline-none';
-const button =
-  'mt-4 w-full rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60';
+const input = `mt-1 ${INPUT} text-base`;
+const button = `mt-5 w-full ${buttonClasses('primary')} disabled:opacity-60`;
 
 /**
  * US-001 sign-in: password (API-002) → TOTP (API-003) or first-time enrolment (API-004/005).
@@ -181,7 +181,7 @@ export function SignInFlow() {
         <h2 id="code-title" className="text-lg font-semibold">
           {t('codeTitle')}
         </h2>
-        <p id="code-help" className="mt-1 text-sm text-slate-700">
+        <p id="code-help" className="mt-1 text-sm text-mute">
           {recovery ? t('recoveryCodeHelp') : t('codeHelp')}
         </p>
         <label className="mt-4 block text-sm font-medium" htmlFor={fieldId}>
@@ -202,7 +202,7 @@ export function SignInFlow() {
         </button>
         <button
           type="button"
-          className="mt-3 text-sm font-medium text-accent underline"
+          className={`mt-4 text-sm ${LINK}`}
           onClick={() => {
             setError(null);
             setCodeMode(recovery ? 'any' : 'recovery');
@@ -220,7 +220,7 @@ export function SignInFlow() {
     return (
       <form key="enroll" onSubmit={onEnroll} className="mt-6">
         <h2 className="text-lg font-semibold">{t('enrollTitle')}</h2>
-        <p className="mt-1 text-sm text-slate-700">{t('enrollHelp')}</p>
+        <p className="mt-1 text-sm text-mute">{t('enrollHelp')}</p>
         {qr ? (
           // eslint-disable-next-line @next/next/no-img-element -- data: URL generated in the browser
           <img
@@ -228,7 +228,7 @@ export function SignInFlow() {
             alt={t('qrAlt')}
             width={200}
             height={200}
-            className="mt-4 rounded-md border border-slate-200"
+            className="mt-4 rounded-card border border-line"
           />
         ) : null}
         <p className="mt-3 text-sm">
@@ -261,10 +261,13 @@ export function SignInFlow() {
       <h2 id="recovery-title" className="text-lg font-semibold">
         {t('recoveryTitle')}
       </h2>
-      <p className="mt-1 text-sm text-slate-700">{t('recoveryHelp')}</p>
+      <p className="mt-1 text-sm text-mute">{t('recoveryHelp')}</p>
       <ul className="mt-4 grid grid-cols-2 gap-2 font-mono" dir="ltr" data-testid="recovery-codes">
         {step.codes.map((code) => (
-          <li key={code} className="rounded bg-slate-100 px-2 py-1 text-center">
+          <li
+            key={code}
+            className="rounded-chip border border-line bg-surface-2 px-2 py-1.5 text-center tabular-nums"
+          >
             {code}
           </li>
         ))}

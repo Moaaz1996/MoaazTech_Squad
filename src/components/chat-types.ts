@@ -90,6 +90,8 @@ export interface ChatAgent {
   roleAr: string;
   aliases: string[];
   enabled: boolean;
+  /** Built-in agents only: picks the agent colour (design-system.md §2.4); custom agents get one from the id. */
+  slug?: string | null;
 }
 
 export const MAX_MESSAGE_CHARS = 20_000;

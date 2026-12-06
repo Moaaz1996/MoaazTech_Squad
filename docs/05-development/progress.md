@@ -1367,6 +1367,64 @@ for the sign-in and privacy pages.
 
 **Deviations.** DEV-124..DEV-126 (§4). **Tech debt.** none new.
 
+## 3y. CR-011 part 3a: shared components, Chat, Knowledge, Coordinator, Home and Sign-in (`feat/screens-restyle`, 2026-12-05)
+
+**Scope.** CR-011 build PR 3, first half ([CR-011](../change-requests/CR-011-night-studio-design.md) §4;
+design-system.md §2, §5, §7.2, §8; NFR-022). Appearance and UX only: no behaviour change, no migration, no API change.
+The second half (PR 3b, `feat/screens-restyle-2`, §3z) restyles the remaining screens, moves every table to the shared
+Table, removes the DEV-117 dark remap (TD-069) and makes the colour lint rule strict.
+
+**Shared components (`src/components/ui/`).** `card.tsx` (Card, the page header with Readex Pro title, subtitle and
+primary action, section titles), `field.ts` (input, select, checkbox, label, hint and link classes: 1.5 px border,
+radius 12, accent focus), `chip.tsx` (status chips §2.3 and the agent chip), `agent-colour.ts` and `agent-avatar.tsx`
+(agent colours §2.4, avatar and avatar group, DEV-127), `chat-bubble.tsx` (owner and agent bubbles, typing dots),
+`dialog.tsx` (native modal `<dialog>` with its own focus trap, Esc, focus return; ConfirmDialog and `useConfirm`),
+`toast.tsx` (ToastProvider in the app shell, `useToast`, `useFormMessage`; DEV-129), `skeleton.tsx`, `empty-state.tsx`,
+`tabs.tsx` (tab track with a sliding indicator), `toggle.tsx` (switch, used in 3b), `table.tsx` (shared table, used in
+3b), new icons. Button gains the `danger-solid` variant and the `xs` size. New `ui` messages (loading, cancel, dismiss,
+close, back, empty table) in English and Arabic.
+
+**Chat.** Chat list: page header with "New conversation", tabs on the track (`role="tablist"`), search with an icon,
+skeleton while loading, an empty state with the primary action, conversation cards with the avatar group of their
+agents. Thread: owner bubbles on the brand gradient, agent replies on surface-2 with an edge in the agent's colour and
+the agent's avatar (DEV-128), typing dots while a reply streams, routing notices in warn colours, the confirmation card
+and the knowledge card as accent cards with the gradient edge, message extras (sources, rating, correction dialog)
+restyled. **DEV-123 resolved:** only messages that arrive after the thread was opened slide in (`data-animated`); the
+messages loaded with the thread and "Load earlier" do not. Composer: card on wide screens, sticky at the bottom on
+phones, attachments as chips. Phone top bar (§7.2): the thread title and its agents replace the logo in the shell's top
+bar (DEV-130). "Move to Trash" asks in the confirm dialog instead of `window.confirm`; the agent picker and the "> 4
+agents" confirmation use the Dialog.
+
+**Knowledge.** Page header with subtitle (DEV-131), tabs on the track with `aria-current`, file rows with a file-type
+tile and chips, upload as the primary button, skeletons and empty states; delete asks in the confirm dialog; the
+name-conflict, upload-notice and knowledge-conflict dialogs use the Dialog; saves go to the toast.
+
+**Coordinator.** Page header, tabs on the track (`components/coordinator-tabs.tsx`, `aria-current`), the Today board with
+three stat tiles (tasks, reminders, overdue; counted from the agenda already loaded, DEV-131) and agenda rows with the
+time in the accent colour; reminders, tasks and notes as cards with empty states; confirmations go to the toast.
+
+**Home, Sign-in, privacy page.** Home is a welcome card with the logo mark and the primary action. Sign-in is a card on a
+soft accent glow with the shared inputs and buttons (password, code, recovery code, enrolment and recovery codes). The
+privacy page shows the logo in its header.
+
+**Colours.** The restyled files use tokens only (no Tailwind palette colour); `--scrim` for dialog backdrops,
+`on-brand` for text on the gradient, `agent-letter` for avatar letters.
+
+**Tests.**
+- Unit: `ui/agent-colour.test.ts` (avatar letter ≥ 4.5:1 on every agent colour, CSS variables match, built-in alias,
+  stable colour per id), `ui/dialog.test.ts` (focus-trap wrap), `ui/table.test.ts` (caption, `scope`, row header,
+  end-aligned tabular numbers, roles in card mode, empty and loading).
+- E2E `tests/e2e/21-screens-restyle.spec.ts`: DEV-123 (opened messages not animated, new ones animated); the confirm
+  dialog (Cancel focused first, Tab and Shift+Tab stay inside, axe in both themes with it open, Esc and Cancel close it,
+  focus returns, nothing moved to the Trash); the toast (role status, dismiss, axe with it open); **TC-246** for the
+  dialog, toast, typing dots and tab indicator; **TC-245** on every restyled screen at 1280 and 390 px in both themes
+  with no sideways page scroll, and the phone top bar with the thread's agents.
+- Updated without weakening: tests that accepted `window.confirm` now confirm in the dialog (`confirmInDialog`, by role
+  and name); the composer's inline status became the toast (`getByRole('status')`).
+- Updated: `lib/i18n/date-direction.test.ts` lists the avatar group's "+n" count as a reviewed left-to-right value.
+
+**Deviations.** DEV-127..DEV-131 (§4); DEV-123 resolved. **Tech debt.** none new (TD-069 closes in 3b).
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |
@@ -1493,10 +1551,15 @@ for the sign-in and privacy pages.
 | DEV-120 Readex Pro subsets (CR-011 part 1) | design-system.md §3: only Arabic and Latin subsets | The weight files `600.css` and `700.css` are imported: they declare every subset with a `unicode-range`, so browsers download only the Arabic and Latin files a page uses; the latin-ext and Vietnamese files are in the build but never requested by Arabic or English text | The per-subset files have no `unicode-range` and hide one another (Arabic headings would fall back to IBM Plex) | — |
 | DEV-121 Theme after a client navigation (CR-011 part 1) | ADR-020: the server renders `data-theme`; the profile menu sets it on the client when changed | A small client component (`ThemeSync`, no inline script) re-applies the owner's theme in the signed-in shell and Auto on the sign-in page | Next.js keeps the root layout across client navigations (sign-in → home, sign-out → sign-in), so the server value would stay stale until a reload | — |
 | DEV-122 Web app manifest (CR-011 part 1) | design-system.md §9.1: Android/PWA icons 192, 512, maskable 512 | `app/manifest.ts` lists them with `display: browser` (the app keeps opening in the browser as today) | Home-screen icons (TC-249) need a manifest; no installable-app behaviour added | — |
-| DEV-123 Message motion on load (CR-011 part 1) | design-system.md §5: message-in on a **new** message | Every message in the list uses `animate-message-in`, so the messages of an opened thread also fade in once (280 ms) | Telling new from loaded messages needs state the list does not keep; PR 3 restyles the chat and can limit it | PR 3 |
+| DEV-123 Message motion on load (CR-011 part 1) | design-system.md §5: message-in on a **new** message | Every message in the list uses `animate-message-in`, so the messages of an opened thread also fade in once (280 ms) | Telling new from loaded messages needs state the list does not keep; PR 3 restyles the chat and can limit it | | **Resolved** by CR-011 part 3a (§3y): only messages that arrive after the thread opened animate |
 | DEV-124 Side menu items (CR-011 part 2) | design-system.md §7.1: items Chats (with unread count), Knowledge, Coordinator, Reports, Agents, Settings | Every destination of the former header stays in the menu (Home, Chat, Coordinator, Daily report, Tracking, Meetings, Knowledge, Agents, Usage, Trash, Notifications, Settings, AI connections); the unread count is on Notifications, as before | Nothing that exists today may become unreachable; the app counts unread notifications, not unread chats | Next CR: design-system.md §7.1 item list (the owner may want a shorter list or a "More" group) |
 | DEV-125 Profile entries (CR-011 part 2) | design-system.md §7.3: owner name; Profile "existing account screen (name, e-mail)"; Security & sessions "second factor, sessions, activity" | The button shows the e-mail (no name is stored); Profile opens Settings; Security & sessions opens Security activity (`/settings/activity`) | No account or session-list screen exists and CR-011 adds no screens; these are the closest existing ones | Next CR: design-system.md §7.3 wording |
 | DEV-126 Choices inside the profile menu (CR-011 part 2) | design-system.md §7.3: Appearance as a segmented control; Language "saves `uiLanguage`, as today" | Appearance and Language are groups of `menuitemradio` items drawn like the segmented control (an ARIA menu may only own menu items); Language is the existing switch (a link to the same page in the other locale), which does not save `uiLanguage` today either (that stays in Settings) | Valid menu semantics for screen readers and axe; no behaviour change | — |
+| DEV-127 Agent colours (CR-011 part 3a) | design-system.md §2.4: a colour per agent, white letter on the avatar | Built-in agents use their role colour (the built-in "Product Manager", slug `product-manager`, uses the §2.4 project-manager pink); an agent the owner creates gets a colour from the same list by a stable hash of its id (no stored colour); the avatar letter is white only on the coordinator violet and deep ink (#16152b) on the other seven colours | White on amber, lime, cyan and the other light colours is below 4.5:1 (unit test); no new data or API | Next CR: design-system.md §2.4 letter colour |
+| DEV-128 Agent reply bubble (CR-011 part 3a) | design-system.md §8: agent bubble on the surface with the agent colour | Agent replies sit on surface-2 with a 3 px edge in the agent's colour at the inline start, plus the avatar | Keeps the text on a token background with ≥ 4.5:1 in both themes whatever the agent colour | — |
+| DEV-129 Save confirmations as a toast (CR-011 part 3a) | CR-011 PR 3 brief: toast for save confirmations | Success messages of the restyled screens go to one toast region (bottom, 6 s, pauses on hover and focus, Esc and a dismiss button, `role="status"` only while shown); errors stay next to the form (`role="alert"`); short notes on a message (rating, knowledge card) stay inline | Errors must stay next to what needs fixing; one live region avoids two `status` elements | — |
+| DEV-130 Phone chat top bar (CR-011 part 3a) | design-system.md §7.2: the phone top bar shows the thread title and agents | The thread page draws its title and avatar group into the shell's top bar (a slot in `app-shell.tsx`); the page heading stays in the page for screen readers and is visually hidden below 1024 px | One heading per page; the shell does not know the thread | — |
+| DEV-131 New short texts (CR-011 part 3a) | CR-011: no behaviour change | Page subtitles for Chat, Knowledge and Coordinator and three stat labels on the Today board (English and Arabic), counted from the agenda the page already loads | The design's page header has a subtitle; no new data or API | Owner to review the wording |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;

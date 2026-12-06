@@ -1,7 +1,7 @@
 'use client';
 
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
@@ -9,6 +9,11 @@ import { Link } from '@/lib/i18n/navigation';
 import { api } from './api-client';
 import type { CitationView, KnowledgeChoice, KnowledgeQuestionView } from './chat-types';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
+import { Button, buttonClasses } from './ui/button';
+import { chipClasses } from './ui/chip';
+import { Dialog } from './ui/dialog';
+import { CHECK, INPUT, LABEL, LINK } from './ui/field';
+import { Icon } from './ui/icons';
 
 /** "Sources used" under an answer (FR-021, RULE-014): KB items, documents and web pages with access dates. */
 export function SourcesList({ citations }: { citations: CitationView[] }) {
@@ -20,23 +25,19 @@ export function SourcesList({ citations }: { citations: CitationView[] }) {
   let kb = 0;
   let doc = 0;
   return (
-    <section
-      aria-labelledby={id}
-      className="mt-2 border-t border-slate-200 pt-2 text-xs"
-      data-testid="sources"
-    >
-      <h3 id={id} className="font-semibold text-slate-800">
+    <section aria-labelledby={id} className="mt-3 border-t border-line pt-2 text-xs" data-testid="sources">
+      <h3 id={id} className="font-sans text-xs font-semibold text-ink">
         {t('sourcesUsed')}
       </h3>
       <ol className="mt-1 space-y-1">
         {citations.map((c, i) => {
           const label = c.kind === 'web' ? `W${++web}` : c.kind === 'kb' ? `KB${++kb}` : `D${++doc}`;
           return (
-            <li key={i} className="flex flex-wrap items-baseline gap-1 text-slate-700">
+            <li key={i} className="flex flex-wrap items-baseline gap-1 text-mute">
               <bdi dir="ltr" className="font-mono">
                 [{label}]
               </bdi>
-              <span className="rounded bg-slate-100 px-1">
+              <span className="rounded-chip bg-surface px-1.5 font-medium">
                 {t(c.kind === 'web' ? 'sourceWeb' : c.kind === 'kb' ? 'sourceKb' : 'sourceDocument')}
               </span>
               {c.url ? (
@@ -57,9 +58,7 @@ export function SourcesList({ citations }: { citations: CitationView[] }) {
                   )
                 </span>
               ) : null}
-              {c.stale ? (
-                <span className="rounded bg-amber-100 px-1 font-medium text-warn">{t('staleSource')}</span>
-              ) : null}
+              {c.stale ? <span className={chipClasses('warn')}>{t('staleSource')}</span> : null}
             </li>
           );
         })}
@@ -82,12 +81,6 @@ export function RatingControls({
   const [rating, setRating] = useState(initial);
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState<{ kind: 'ok' | 'error'; text: string; proposal?: boolean } | null>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    if (open) dialog.current?.showModal();
-    else dialog.current?.close();
-  }, [open]);
 
   async function save(body: Record<string, unknown>) {
     const res = await api<{ rating: 'good' | 'needs_correction'; proposalId: string | null }>(
@@ -115,7 +108,7 @@ export function RatingControls({
         type="button"
         aria-pressed={rating === 'good'}
         onClick={() => void save({ rating: 'good' })}
-        className={`rounded-md border px-2 py-0.5 ${rating === 'good' ? 'border-green-700 bg-green-100 text-ok' : 'border-slate-300 hover:bg-slate-50'}`}
+        className={`press inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-0.5 font-medium ${rating === 'good' ? 'border-ok bg-ok-bg text-ok' : 'border-line bg-surface text-mute hover:border-accent hover:text-ink'}`}
       >
         {t('rateGood')}
       </button>
@@ -123,101 +116,105 @@ export function RatingControls({
         type="button"
         aria-pressed={rating === 'needs_correction'}
         onClick={() => setOpen(true)}
-        className={`rounded-md border px-2 py-0.5 ${rating === 'needs_correction' ? 'border-amber-700 bg-amber-100 text-warn' : 'border-slate-300 hover:bg-slate-50'}`}
+        className={`press inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-0.5 font-medium ${rating === 'needs_correction' ? 'border-warn bg-warn-bg text-warn' : 'border-line bg-surface text-mute hover:border-accent hover:text-ink'}`}
       >
         {t('rateNeedsCorrection')}
       </button>
       {note ? (
-        <span role="status" className={note.kind === 'error' ? 'text-err' : 'text-slate-700'}>
+        <span role="status" className={note.kind === 'error' ? 'text-err' : 'text-ok'}>
           {note.text}{' '}
           {note.proposal ? (
-            <Link href="/knowledge/suggestions" className="text-accent underline">
+            <Link href="/knowledge/suggestions" className={LINK}>
               {t('openProposals')}
             </Link>
           ) : null}
         </span>
       ) : null}
-      <dialog
-        ref={dialog}
-        aria-labelledby={`${ids}-title`}
-        onCancel={() => setOpen(false)}
-        className="w-full max-w-md rounded-lg p-0 backdrop:bg-black/50"
-      >
-        {open ? (
-          <form
-            {...nonCredentialFormProps}
-            className="p-5 text-sm"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const data = new FormData(e.currentTarget);
-              const correction = String(data.get('correction') ?? '').trim();
-              void save({
-                rating: 'needs_correction',
-                ...(correction
-                  ? { correction, target: String(data.get('target')), scope: String(data.get('scope')) }
-                  : {}),
-              }).then((ok) => ok && setOpen(false));
-            }}
-          >
-            <h2 id={`${ids}-title`} className="text-lg font-semibold">
-              {t('correctionTitle')}
-            </h2>
-            <label htmlFor={`${ids}-text`} className="mt-3 block font-medium">
-              {t('correctionLabel')}
+      <Dialog open={open} onClose={() => setOpen(false)} title={t('correctionTitle')}>
+        <form
+          {...nonCredentialFormProps}
+          className="text-sm"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const data = new FormData(e.currentTarget);
+            const correction = String(data.get('correction') ?? '').trim();
+            void save({
+              rating: 'needs_correction',
+              ...(correction
+                ? { correction, target: String(data.get('target')), scope: String(data.get('scope')) }
+                : {}),
+            }).then((ok) => ok && setOpen(false));
+          }}
+        >
+          <label htmlFor={`${ids}-text`} className={LABEL}>
+            {t('correctionLabel')}
+          </label>
+          <textarea
+            {...nonCredentialInputProps}
+            id={`${ids}-text`}
+            name="correction"
+            rows={4}
+            maxLength={8000}
+            dir="auto"
+            className={`mt-1 ${INPUT}`}
+            data-testid="correction-text"
+          />
+          <fieldset className="mt-4">
+            <legend className="font-medium">{t('correctionTarget')}</legend>
+            <label className="mt-2 flex items-center gap-2">
+              <input
+                {...nonCredentialInputProps}
+                type="radio"
+                name="target"
+                value="kb_item"
+                className={CHECK}
+                defaultChecked
+              />
+              {t('targetKb')}
             </label>
-            <textarea
-              {...nonCredentialInputProps}
-              id={`${ids}-text`}
-              name="correction"
-              rows={4}
-              maxLength={8000}
-              dir="auto"
-              className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2"
-              data-testid="correction-text"
-            />
-            <fieldset className="mt-3">
-              <legend className="font-medium">{t('correctionTarget')}</legend>
-              <label className="mt-1 flex items-center gap-2">
-                <input
-                  {...nonCredentialInputProps}
-                  type="radio"
-                  name="target"
-                  value="kb_item"
-                  defaultChecked
-                />{' '}
-                {t('targetKb')}
-              </label>
-              <label className="mt-1 flex items-center gap-2">
-                <input {...nonCredentialInputProps} type="radio" name="target" value="instruction_change" />{' '}
-                {t('targetInstruction')}
-              </label>
-            </fieldset>
-            <fieldset className="mt-3">
-              <legend className="font-medium">{t('correctionScope')}</legend>
-              <label className="mt-1 flex items-center gap-2">
-                <input {...nonCredentialInputProps} type="radio" name="scope" value="agent" defaultChecked />{' '}
-                {t('scopeAgent')}
-              </label>
-              <label className="mt-1 flex items-center gap-2">
-                <input {...nonCredentialInputProps} type="radio" name="scope" value="shared" />{' '}
-                {t('scopeShared')}
-              </label>
-            </fieldset>
-            <div className="mt-5 flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="rounded-md border border-slate-300 px-4 py-2"
-              >
-                {t('cancel')}
-              </button>
-              <button type="submit" className="rounded-md bg-brand-700 px-4 py-2 font-semibold text-white">
-                {t('correctionSubmit')}
-              </button>
-            </div>
-          </form>
-        ) : null}
-      </dialog>
+            <label className="mt-2 flex items-center gap-2">
+              <input
+                {...nonCredentialInputProps}
+                type="radio"
+                name="target"
+                value="instruction_change"
+                className={CHECK}
+              />
+              {t('targetInstruction')}
+            </label>
+          </fieldset>
+          <fieldset className="mt-4">
+            <legend className="font-medium">{t('correctionScope')}</legend>
+            <label className="mt-2 flex items-center gap-2">
+              <input
+                {...nonCredentialInputProps}
+                type="radio"
+                name="scope"
+                value="agent"
+                className={CHECK}
+                defaultChecked
+              />
+              {t('scopeAgent')}
+            </label>
+            <label className="mt-2 flex items-center gap-2">
+              <input
+                {...nonCredentialInputProps}
+                type="radio"
+                name="scope"
+                value="shared"
+                className={CHECK}
+              />
+              {t('scopeShared')}
+            </label>
+          </fieldset>
+          <div className="mt-6 flex flex-wrap justify-end gap-2">
+            <Button variant="secondary" onClick={() => setOpen(false)}>
+              {t('cancel')}
+            </Button>
+            <Button type="submit">{t('correctionSubmit')}</Button>
+          </div>
+        </form>
+      </Dialog>
     </div>
   );
 }
@@ -270,21 +267,27 @@ export function KnowledgeQuestions({
   return (
     <section
       aria-labelledby={id}
-      className="mt-3 animate-card-in rounded-md border border-amber-300 bg-amber-50 p-3 text-sm"
+      className="relative mt-3 animate-card-in overflow-hidden rounded-[18px] border border-warn/35 bg-warn-bg px-4 py-3 ps-5 text-sm text-ink before:absolute before:inset-y-0 before:start-0 before:w-1 before:bg-brand-gradient"
       data-testid="knowledge-card"
     >
-      <h3 id={id} className="font-semibold text-slate-900">
+      <h3 id={id} className="flex items-center gap-2 text-[15px] font-semibold">
+        <Icon name="knowledge" size={18} className="text-warn" />
         {t('knowledgeTitle')}
       </h3>
-      <ol className="mt-2 space-y-3">
+      <ol className="mt-1">
         {questions.map((q) => (
-          <li key={q.proposalId} data-testid="knowledge-question" data-status={q.status}>
+          <li
+            key={q.proposalId}
+            data-testid="knowledge-question"
+            data-status={q.status}
+            className="mt-2 border-t border-dashed border-warn/35 pt-2 first:border-t-0"
+          >
             <p className="break-words" dir="auto">
               {t(q.flag === 'conflict' ? 'knowledgeConflict' : 'knowledgeDuplicate', {
                 existing: q.existingText,
               })}
             </p>
-            <p className="mt-1 break-words text-slate-700" dir="auto">
+            <p className="mt-1 break-words text-mute" dir="auto">
               {t('knowledgeYouSaid', { new: q.newText })}
             </p>
             {q.status === 'pending' ? (
@@ -295,16 +298,12 @@ export function KnowledgeQuestions({
                     type="button"
                     disabled={busy === q.proposalId}
                     onClick={() => void answer(q, choice)}
-                    className={`rounded-md px-3 py-1 font-medium disabled:opacity-60 ${
-                      choice === 'use_new'
-                        ? 'bg-brand-700 text-white hover:bg-brand-600'
-                        : 'border border-slate-300 bg-surface hover:bg-slate-50'
-                    }`}
+                    className={buttonClasses(choice === 'use_new' ? 'primary' : 'secondary', 'xs')}
                   >
                     {t(key)}
                   </button>
                 ))}
-                <span className="text-xs text-slate-700">
+                <span className="text-xs text-mute">
                   {t.rich('knowledgeWaits', {
                     date: format.dateTime(new Date(q.expiresAt), { dateStyle: 'medium' }),
                     bdi: (chunks) => <bdi>{chunks}</bdi>,
@@ -312,7 +311,7 @@ export function KnowledgeQuestions({
                 </span>
               </div>
             ) : q.status === 'expired' ? (
-              <p className="mt-1 text-xs font-medium text-slate-800" data-testid="knowledge-state">
+              <p className="mt-1 text-xs font-medium text-ink" data-testid="knowledge-state">
                 {t('knowledgeExpired')}
               </p>
             ) : q.choice ? (
@@ -324,15 +323,18 @@ export function KnowledgeQuestions({
         ))}
       </ol>
       {more > 0 ? (
-        <p className="mt-3 text-xs text-slate-800" data-testid="knowledge-more">
+        <p className="mt-3 text-xs text-ink" data-testid="knowledge-more">
           {t('knowledgeMore', { count: more })}{' '}
-          <Link href="/knowledge/suggestions" className="text-accent underline">
+          <Link href="/knowledge/suggestions" className={LINK}>
             {t('knowledgeMoreLink')}
           </Link>
         </p>
       ) : null}
       {note ? (
-        <p role="status" className={`mt-2 text-xs ${note.kind === 'error' ? 'text-err' : 'text-slate-700'}`}>
+        <p
+          role="status"
+          className={`mt-2 text-xs font-medium ${note.kind === 'error' ? 'text-err' : 'text-ok'}`}
+        >
           {note.text}
         </p>
       ) : null}

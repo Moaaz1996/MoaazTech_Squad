@@ -64,6 +64,19 @@
 
   --elev-card: 0 1px 2px rgb(22 12 64 / 0.06), 0 8px 24px rgb(22 12 64 / 0.08);
   --elev-pop: 0 2px 4px rgb(22 12 64 / 0.08), 0 16px 40px rgb(22 12 64 / 0.1);
+  /* Behind dialogs and the phone drawer (CR-011 PR 3). */
+  --scrim: rgb(11 11 26 / 0.5);
+
+  /* Agent colours (design-system.md §2.4) as plain variables, for inline styles set from the agent's identity
+     (avatars, the reply edge, chips; components/ui/agent-colour.ts). The same in both themes. */
+  --agent-coordinator: #6d4aff;
+  --agent-business-analyst: #f59e0b;
+  --agent-project-manager: #ec4899;
+  --agent-legal: #e0567a;
+  --agent-ux: #06b6d4;
+  --agent-finance: #0ea5a4;
+  --agent-hr: #84cc16;
+  --agent-tech-lead: #3b82f6;
 }
 
 /*
@@ -185,6 +198,7 @@
   --color-brand-violet: var(--brand-violet);
   --color-brand-magenta: var(--brand-magenta);
   --color-brand-pink: var(--brand-pink);
+  --color-scrim: var(--scrim);
   --shadow-card: var(--elev-card);
   --shadow-pop: var(--elev-pop);
 }
@@ -198,7 +212,12 @@
   --color-brand-600: #5a36f0;
   --color-brand-700: #6d4aff;
 
-  /* Agent colours (design-system.md §2.4); white letters on them are large text in avatars. */
+  /* White text on the brand gradient, the violet accent and the coordinator's avatar (always ≥ 4.5:1 there). */
+  --color-on-brand: #ffffff;
+  /* The letter on the other agent avatars: deep ink keeps ≥ 4.5:1 on every §2.4 colour (agent-colour.test.ts). */
+  --color-agent-letter: #16152b;
+
+  /* Agent colours (design-system.md §2.4); the avatar letter is white or deep ink (components/ui/agent-colour.ts). */
   --color-agent-coordinator: #6d4aff;
   --color-agent-business-analyst: #f59e0b;
   --color-agent-project-manager: #ec4899;

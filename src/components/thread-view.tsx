@@ -1,7 +1,16 @@
 'use client';
 
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from 'react';
+import { createPortal } from 'react-dom';
 
 import type { Locale } from '@/lib/i18n/config';
 import { Link, useRouter } from '@/lib/i18n/navigation';
@@ -24,6 +33,15 @@ import { KnowledgeQuestions, RatingControls, SourcesList } from './message-extra
 import { MessageText } from './message-text';
 import type { UploadNoticeInfo } from './upload-notice';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
+import { AgentAvatar, AvatarGroup, type AgentIdentity } from './ui/agent-avatar';
+import { agentColour } from './ui/agent-colour';
+import { Button } from './ui/button';
+import { bubbleClasses, TypingDots } from './ui/chat-bubble';
+import { Chip, chipClasses } from './ui/chip';
+import { Dialog, useConfirm } from './ui/dialog';
+import { CHECK, INPUT_INLINE, LINK } from './ui/field';
+import { Icon } from './ui/icons';
+import { useToast } from './ui/toast';
 
 /** ~85 reads a minute while replies run, within API-040's 120/min (fallback when live updates fail). */
 const POLL_MS = 700;
@@ -35,6 +53,9 @@ const REALTIME_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 /** Stop polling when nothing has changed for this long and nothing is streaming. */
 const IDLE_MS = 15_000;
 const PAGE = 100;
+
+/** The shell's top-bar slot is part of the layout and never changes while a thread is open. */
+const noSubscription = () => () => undefined;
 
 /** Remembers when the conversation last changed (for the idle stop of polling). */
 function markChanged(ref: { current: number }): void {
@@ -96,8 +117,18 @@ export function ThreadViewScreen({
   const [liveText, setLiveText] = useState<Record<string, string>>({});
   const lastChange = useRef(0);
   const knownIds = useRef(new Set<string>());
-  const confirmDialog = useRef<HTMLDialogElement>(null);
-  const pickerDialog = useRef<HTMLDialogElement>(null);
+  /** DEV-123: messages present when the thread opened (or loaded as older) do not animate; new ones do. */
+  const [seenAtOpen, setSeenAtOpen] = useState<ReadonlySet<string>>(
+    () => new Set(initialMessages.items.map((m) => m.id)),
+  );
+  const [confirmAction, confirmElement] = useConfirm();
+  const toast = useToast();
+  // Phone top bar (design-system.md §7.2): the shell leaves a slot for the thread title and its agents.
+  const topbar = useSyncExternalStore(
+    noSubscription,
+    () => document.getElementById('topbar-context'),
+    () => null,
+  );
 
   const streaming = messages.some((m) => !isFinal(m));
   const shownText = (m: MessageView): string => {
@@ -210,15 +241,6 @@ export function ThreadViewScreen({
     return () => clearInterval(timer);
   }, [active, refresh, liveStatus]);
 
-  useEffect(() => {
-    if (confirm) confirmDialog.current?.showModal();
-    else confirmDialog.current?.close();
-  }, [confirm]);
-  useEffect(() => {
-    if (picker) pickerDialog.current?.showModal();
-    else pickerDialog.current?.close();
-  }, [picker]);
-
   async function send(draft: Draft): Promise<boolean> {
     setBusy(true);
     setMessage(null);
@@ -293,7 +315,7 @@ export function ThreadViewScreen({
       setNotices((n) =>
         n.filter((x) => x.suggestions?.[0]?.agentId !== agentId || x.code !== 'AGENT_DISABLED'),
       );
-      setMessage({ kind: 'success', text: t('enabledAgent', { name }) });
+      toast(t('enabledAgent', { name }));
     } else setMessage({ kind: 'error', text: res.problem.title });
   }
 
@@ -305,7 +327,12 @@ export function ThreadViewScreen({
   }
 
   async function trash() {
-    if (!window.confirm(t('deleteConfirm'))) return;
+    const ok = await confirmAction({
+      title: t('delete'),
+      description: t('deleteConfirm'),
+      confirmLabel: t('delete'),
+    });
+    if (!ok) return;
     const res = await api(locale, `/threads/${thread.id}`, { method: 'DELETE' });
     if (res.ok) router.push('/chat');
     else setMessage({ kind: 'error', text: res.problem.title });
@@ -318,6 +345,7 @@ export function ThreadViewScreen({
       `/threads/${thread.id}/messages?limit=${PAGE}&cursor=${olderCursor}`,
     );
     if (!res.ok) return;
+    setSeenAtOpen((seen) => new Set([...seen, ...res.data.items.map((m) => m.id)]));
     setMessages((prev) => [...[...res.data.items].reverse(), ...prev]);
     setOlderCursor(res.data.nextCursor);
   }
@@ -327,22 +355,57 @@ export function ThreadViewScreen({
     const a = id ? agentById.get(id) : undefined;
     return a ? (locale === 'ar' ? a.roleAr : a.roleEn) : '';
   };
+  const identity = (ref: AgentRefView): AgentIdentity => ({
+    id: ref.agentId,
+    slug: agentById.get(ref.agentId)?.slug ?? null,
+    name: ref.name,
+  });
   const time = (iso: string) => format.dateTime(new Date(iso), { hour: '2-digit', minute: '2-digit' });
+  // The agents taking part (design-system.md §7.2, §8 avatar group): every agent that replied, in order.
+  const participants = useMemo(() => {
+    const seen = new Map<string, AgentRefView>();
+    for (const m of messages) if (m.agent && !seen.has(m.agent.agentId)) seen.set(m.agent.agentId, m.agent);
+    for (const a of thread.lastAddressees ?? []) if (!seen.has(a.agentId)) seen.set(a.agentId, a);
+    return [...seen.values()];
+  }, [messages, thread.lastAddressees]);
+  const participantsLabel = t('participants', {
+    names: participants.map((a) => a.name).join(locale === 'ar' ? '، ' : ', '),
+  });
+  const title = thread.title || t('untitled');
 
   return (
-    <section aria-labelledby="thread-title" className="flex flex-col">
-      <Link href="/chat" className="text-sm text-accent underline">
+    <section aria-labelledby="thread-title" className="flex min-w-0 flex-col">
+      {topbar
+        ? createPortal(
+            <span className="flex min-w-0 flex-1 items-center gap-2" data-testid="topbar-thread">
+              <span aria-hidden="true" className="min-w-0 truncate font-display font-semibold" dir="auto">
+                {title}
+              </span>
+              {participants.length > 0 ? (
+                <span className="ms-auto shrink-0">
+                  <AvatarGroup agents={participants.map(identity)} label={participantsLabel} max={3} />
+                </span>
+              ) : null}
+            </span>,
+            topbar,
+          )
+        : null}
+      <Link
+        href="/chat"
+        className="inline-flex items-center gap-1 self-start rounded-chip text-sm font-medium text-accent hover:underline"
+      >
+        <Icon name="arrowBack" size={16} className="rtl:-scale-x-100" />
         {t('backToList')}
       </Link>
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
         {renaming ? (
           <form
             {...nonCredentialFormProps}
             className="flex flex-wrap items-center gap-2"
             onSubmit={(e) => {
               e.preventDefault();
-              const title = String(new FormData(e.currentTarget).get('title') ?? '').trim();
-              if (title) void patchThread({ title }).then((ok) => ok && setRenaming(false));
+              const value = String(new FormData(e.currentTarget).get('title') ?? '').trim();
+              if (value) void patchThread({ title: value }).then((ok) => ok && setRenaming(false));
             }}
           >
             <label htmlFor="thread-rename" className="sr-only">
@@ -355,190 +418,230 @@ export function ThreadViewScreen({
               defaultValue={thread.title}
               maxLength={80}
               dir="auto"
-              className="rounded-md border border-slate-300 px-3 py-1"
+              className={INPUT_INLINE}
             />
-            <button
-              type="submit"
-              className="rounded-md bg-brand-700 px-3 py-1 text-sm font-semibold text-white"
-            >
+            <Button type="submit" size="sm">
               {t('save')}
-            </button>
-            <button type="button" onClick={() => setRenaming(false)} className="text-sm underline">
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setRenaming(false)}>
               {t('cancel')}
-            </button>
+            </Button>
           </form>
         ) : (
-          <h1
-            id="thread-title"
-            className="min-w-0 break-words text-2xl font-bold"
-            dir="auto"
-            data-testid="thread-title"
-          >
-            {thread.title || t('untitled')}
-          </h1>
+          <div className="flex min-w-0 items-center gap-3">
+            <h1
+              id="thread-title"
+              className="min-w-0 text-2xl leading-8 font-bold break-words max-lg:sr-only sm:text-[28px] sm:leading-9"
+              dir="auto"
+              data-testid="thread-title"
+            >
+              {title}
+            </h1>
+            {participants.length > 0 ? (
+              <span className="max-lg:hidden">
+                <AvatarGroup agents={participants.map(identity)} label={participantsLabel} />
+              </span>
+            ) : null}
+            {thread.status === 'archived' ? <Chip tone="neutral">{t('tabArchived')}</Chip> : null}
+          </div>
         )}
-        <div className="flex flex-wrap gap-2 text-sm">
-          <button
-            type="button"
-            onClick={() => setRenaming(true)}
-            className="rounded-md border border-slate-300 bg-surface px-3 py-1 hover:bg-slate-50"
-          >
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" size="sm" onClick={() => setRenaming(true)}>
+            <Icon name="edit" size={16} />
             {t('rename')}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => void patchThread({ status: thread.status === 'archived' ? 'active' : 'archived' })}
-            className="rounded-md border border-slate-300 bg-surface px-3 py-1 hover:bg-slate-50"
           >
+            <Icon name="archive" size={16} />
             {thread.status === 'archived' ? t('unarchive') : t('archive')}
-          </button>
-          <button
-            type="button"
-            onClick={() => void trash()}
-            className="rounded-md border border-red-300 bg-surface px-3 py-1 text-err hover:bg-red-50"
-          >
+          </Button>
+          <Button variant="danger" size="sm" onClick={() => void trash()}>
+            <Icon name="trash" size={16} />
             {t('delete')}
-          </button>
+          </Button>
         </div>
       </div>
 
       {olderCursor ? (
-        <button
-          type="button"
-          onClick={() => void loadEarlier()}
-          className="mt-4 self-center text-sm text-accent underline"
-        >
+        <Button variant="ghost" size="sm" className="mt-4 self-center" onClick={() => void loadEarlier()}>
           {t('loadEarlier')}
-        </button>
+        </Button>
       ) : null}
 
-      <ol aria-label={t('messagesLabel')} className="mt-4 flex flex-col gap-3" data-testid="messages">
+      <ol aria-label={t('messagesLabel')} className="mt-5 flex flex-col gap-5" data-testid="messages">
         {messages.map((m) => {
           const owner = m.authorType === 'owner';
           const failed = m.status === 'failed';
+          const text = shownText(m);
+          const fresh = !seenAtOpen.has(m.id);
+          const agent = m.agent ? identity(m.agent) : null;
           return (
             <li
               key={m.id}
-              className={`max-w-full animate-message-in rounded-lg border p-3 sm:max-w-[85%] ${
-                owner ? 'self-end border-brand-600/30 bg-blue-50' : 'self-start border-slate-200 bg-surface'
+              className={`flex min-w-0 gap-2.5 ${owner ? 'justify-end' : 'items-start'} ${
+                fresh ? 'animate-message-in' : ''
               }`}
+              style={agent ? ({ '--agent-colour': agentColour(agent).cssVar } as CSSProperties) : undefined}
               data-testid={owner ? 'owner-message' : 'agent-message'}
               data-status={m.status}
+              data-animated={fresh || undefined}
               aria-busy={m.status === 'streaming'}
             >
-              <p className="mb-1 text-xs text-slate-700" data-testid="message-label">
-                <span className="font-semibold text-slate-900">
-                  {owner ? t('you') : (m.agent?.name ?? '')}
-                </span>
-                {!owner && role(m.agent?.agentId) ? <span> · {role(m.agent?.agentId)}</span> : null}
-                <span>
-                  {' · '}
-                  <bdi>{time(m.createdAt)}</bdi>
-                </span>
-                {m.mode === 'review' ? <span> · {t('modeReview')}</span> : null}
-                {m.mode === 'consolidated' ? <span> · {t('modeConsolidated')}</span> : null}
-                {m.round && m.round > 1 ? <span> · {t('round', { round: m.round })}</span> : null}
-              </p>
-              {shownText(m) ? <MessageText text={shownText(m)} uiLanguage={locale} /> : null}
-              {owner && m.documentIds?.length ? (
-                <p className="mt-1 text-xs text-slate-700" data-testid="attached-count">
-                  {t('filesAttached', { count: m.documentIds.length })}
-                </p>
+              {!owner ? (
+                agent ? (
+                  <AgentAvatar agent={agent} className="mt-6" />
+                ) : (
+                  <span className="size-8 shrink-0" />
+                )
               ) : null}
-              {!owner && isFinal(m) ? <SourcesList citations={m.citations ?? []} /> : null}
-              {!owner && (m.status === 'complete' || m.status === 'incomplete') && m.content ? (
-                <RatingControls messageId={m.id} rating={m.rating ?? null} />
-              ) : null}
-              {!owner && (m.knowledgeQuestions?.length || m.moreKnowledgeQuestions) ? (
-                <KnowledgeQuestions
-                  questions={m.knowledgeQuestions ?? []}
-                  more={m.moreKnowledgeQuestions ?? 0}
-                  onAnswered={refresh}
-                />
-              ) : null}
-              {m.status === 'streaming' ? (
-                <p className="mt-1 text-xs italic text-slate-600">{t('writing')}</p>
-              ) : null}
-              {owner && m.status === 'queued' ? (
-                <p className="mt-1 text-xs text-slate-700">{t('queued')}</p>
-              ) : null}
-              {!owner && m.status === 'queued' ? (
-                <p className="mt-1 text-xs text-slate-700">{t('statusQueued')}</p>
-              ) : null}
-              {!owner && (m.status === 'incomplete' || m.status === 'stopped' || failed) ? (
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                  <span
-                    className={`rounded-full px-2 py-0.5 font-medium ${failed ? 'bg-red-100 text-err' : 'bg-amber-100 text-warn'}`}
-                    data-testid="message-status"
-                  >
-                    {m.status === 'incomplete'
-                      ? t('statusIncomplete')
-                      : m.status === 'stopped'
-                        ? t('statusStopped')
-                        : t('statusFailed')}
-                  </span>
-                  {m.systemCode && t.has(`system_${m.systemCode}`) ? (
-                    <span role={failed ? 'alert' : undefined} className="text-slate-800">
-                      {t(`system_${m.systemCode}`)}
+              <div
+                className={`flex min-w-0 flex-col ${owner ? 'max-w-[92%] items-end sm:max-w-[80%]' : 'max-w-full flex-1 sm:max-w-[85%]'}`}
+              >
+                <p
+                  className={`mb-1 flex flex-wrap items-center gap-x-1.5 text-[12.5px] text-mute ${owner ? 'justify-end' : ''}`}
+                  data-testid="message-label"
+                >
+                  <span className="font-semibold text-ink">{owner ? t('you') : (m.agent?.name ?? '')}</span>
+                  {!owner && role(m.agent?.agentId) ? (
+                    <span className="max-sm:sr-only">
+                      {' · '}
+                      {role(m.agent?.agentId)}
                     </span>
                   ) : null}
-                  {m.status !== 'stopped' ? (
-                    <button
-                      type="button"
-                      onClick={() => void retry(m)}
-                      className="rounded-md border border-slate-300 px-2 py-0.5 hover:bg-slate-50"
+                  <span>
+                    {' · '}
+                    <bdi>{time(m.createdAt)}</bdi>
+                  </span>
+                  {m.mode === 'review' ? (
+                    <span>
+                      {' · '}
+                      {t('modeReview')}
+                    </span>
+                  ) : null}
+                  {m.mode === 'consolidated' ? (
+                    <span>
+                      {' · '}
+                      {t('modeConsolidated')}
+                    </span>
+                  ) : null}
+                  {m.round && m.round > 1 ? (
+                    <span>
+                      {' · '}
+                      {t('round', { round: m.round })}
+                    </span>
+                  ) : null}
+                </p>
+                <div className={`min-w-0 ${bubbleClasses(owner)} ${owner ? '' : 'w-full'}`}>
+                  {text ? <MessageText text={text} uiLanguage={locale} /> : null}
+                  {m.status === 'streaming' ? (
+                    <p className={text ? 'mt-1' : ''}>
+                      <TypingDots label={t('writing')} />
+                    </p>
+                  ) : null}
+                  {owner && m.documentIds?.length ? (
+                    <p
+                      className="mt-1.5 inline-flex items-center gap-1 text-xs opacity-90"
+                      data-testid="attached-count"
                     >
-                      {t('retry')}
-                    </button>
+                      <Icon name="attach" size={14} />
+                      {t('filesAttached', { count: m.documentIds.length })}
+                    </p>
                   ) : null}
-                  {m.systemCode === 'AI_KEY_INVALID' ||
-                  m.systemCode === 'AI_OUT_OF_CREDIT' ||
-                  m.systemCode === 'AI_REQUEST_TOO_LARGE' ? (
-                    <Link href="/settings/ai" className="text-accent underline">
-                      {t('aiSettingsLink')}
-                    </Link>
+                  {owner && m.status === 'queued' ? (
+                    <p className="mt-1 text-xs opacity-90">{t('queued')}</p>
                   ) : null}
+                  {!owner && m.status === 'queued' ? (
+                    <p className="mt-1 text-xs text-mute">{t('statusQueued')}</p>
+                  ) : null}
+                  {!owner && isFinal(m) ? <SourcesList citations={m.citations ?? []} /> : null}
                 </div>
-              ) : null}
+                {!owner && (m.status === 'incomplete' || m.status === 'stopped' || failed) ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                    <span className={chipClasses(failed ? 'err' : 'warn')} data-testid="message-status">
+                      {m.status === 'incomplete'
+                        ? t('statusIncomplete')
+                        : m.status === 'stopped'
+                          ? t('statusStopped')
+                          : t('statusFailed')}
+                    </span>
+                    {m.systemCode && t.has(`system_${m.systemCode}`) ? (
+                      <span role={failed ? 'alert' : undefined} className="text-ink">
+                        {t(`system_${m.systemCode}`)}
+                      </span>
+                    ) : null}
+                    {m.status !== 'stopped' ? (
+                      <Button variant="secondary" size="xs" onClick={() => void retry(m)}>
+                        <Icon name="restore" size={14} />
+                        {t('retry')}
+                      </Button>
+                    ) : null}
+                    {m.systemCode === 'AI_KEY_INVALID' ||
+                    m.systemCode === 'AI_OUT_OF_CREDIT' ||
+                    m.systemCode === 'AI_REQUEST_TOO_LARGE' ? (
+                      <Link href="/settings/ai" className={LINK}>
+                        {t('aiSettingsLink')}
+                      </Link>
+                    ) : null}
+                  </div>
+                ) : null}
+                {!owner && (m.status === 'complete' || m.status === 'incomplete') && m.content ? (
+                  <RatingControls messageId={m.id} rating={m.rating ?? null} />
+                ) : null}
+                {!owner && (m.knowledgeQuestions?.length || m.moreKnowledgeQuestions) ? (
+                  <KnowledgeQuestions
+                    questions={m.knowledgeQuestions ?? []}
+                    more={m.moreKnowledgeQuestions ?? 0}
+                    onAnswered={refresh}
+                  />
+                ) : null}
+              </div>
             </li>
           );
         })}
       </ol>
 
       {notices.length > 0 ? (
-        <ul className="mt-3 space-y-2" data-testid="routing-notices" aria-live="polite">
+        <ul className="mt-4 space-y-2" data-testid="routing-notices" aria-live="polite">
           {notices.map((n, i) => {
             const target = n.suggestions?.[0];
             return (
-              <li key={i} className="rounded-md bg-amber-50 p-3 text-sm text-warn">
+              <li
+                key={i}
+                className="flex flex-wrap items-center gap-2 rounded-card border border-warn/30 bg-warn-bg px-4 py-3 text-sm text-warn"
+              >
+                <Icon name="alert" size={18} />
                 {n.code === 'AGENT_DISABLED' ? (
                   <>
-                    {t('disabled', { mention: n.mention })}{' '}
+                    <span>{t('disabled', { mention: n.mention })}</span>
                     {target ? (
-                      <button
-                        type="button"
+                      <Button
+                        variant="secondary"
+                        size="xs"
+                        className="ms-2"
                         onClick={() => void enable(target.agentId, target.name)}
-                        className="ms-2 rounded-md border border-amber-400 bg-surface px-2 py-0.5 hover:bg-amber-100"
                       >
                         {t('enableAgent', { name: target.name })}
-                      </button>
+                      </Button>
                     ) : null}
                   </>
                 ) : (
-                  <>
+                  <span>
                     {t('notFound', { mention: n.mention })}
                     {n.suggestions?.length ? (
                       <>
                         {' '}
                         {t('didYouMean')}{' '}
-                        {n.suggestions.map((s) => (
-                          <bdi key={s.agentId} className="me-2 font-semibold">
-                            {s.name}
+                        {n.suggestions.map((x) => (
+                          <bdi key={x.agentId} className="me-2 font-semibold">
+                            {x.name}
                           </bdi>
                         ))}
                       </>
                     ) : null}
-                  </>
+                  </span>
                 )}
               </li>
             );
@@ -558,14 +661,16 @@ export function ThreadViewScreen({
       ) : null}
 
       {active ? (
-        <button
-          type="button"
+        <Button
+          variant="danger"
+          size="sm"
+          className="mt-4 self-start"
           onClick={() => void stop()}
-          className="mt-3 self-start rounded-md border border-red-300 bg-surface px-4 py-2 font-semibold text-err hover:bg-red-50"
           data-testid="stop"
         >
+          <span aria-hidden="true" className="size-2.5 rounded-[3px] bg-err" />
           {Object.values(pending).some((p) => p.stop) ? t('stopping') : t('stop')}
-        </button>
+        </Button>
       ) : null}
 
       <ChatComposer
@@ -578,76 +683,62 @@ export function ThreadViewScreen({
         }
       />
 
-      <dialog
-        ref={confirmDialog}
-        aria-labelledby="confirm-title"
-        onCancel={() => setConfirm(null)}
-        className="max-w-md rounded-lg p-0 backdrop:bg-black/50"
+      <Dialog
+        open={confirm !== null}
+        onClose={() => setConfirm(null)}
+        title={confirm ? t('confirmTitle', { count: confirm.count }) : ''}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirm(null)}>
+              {t('cancel')}
+            </Button>
+            <Button loading={busy} onClick={() => confirm && void send(confirm.draft)}>
+              {t('confirmContinue')}
+            </Button>
+          </>
+        }
       >
         {confirm ? (
-          <div className="p-5">
-            <h2 id="confirm-title" className="text-lg font-semibold">
-              {t('confirmTitle', { count: confirm.count })}
-            </h2>
-            <ul className="mt-3 flex flex-wrap gap-2 text-sm">
-              {confirm.agents.map((a) => (
-                <li key={a.agentId} className="rounded bg-slate-100 px-2 py-0.5">
-                  {a.name}
-                </li>
-              ))}
-            </ul>
-            <div className="mt-5 flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirm(null)}
-                className="rounded-md border border-slate-300 px-4 py-2"
-              >
-                {t('cancel')}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void send(confirm.draft)}
-                className="rounded-md bg-brand-700 px-4 py-2 font-semibold text-white disabled:opacity-60"
-              >
-                {t('confirmContinue')}
-              </button>
-            </div>
-          </div>
+          <ul className="flex flex-wrap gap-2 text-sm">
+            {confirm.agents.map((a) => (
+              <li key={a.agentId} className={`${chipClasses('neutral')} text-ink`}>
+                <AgentAvatar agent={identity(a)} size="sm" />
+                <bdi>{a.name}</bdi>
+              </li>
+            ))}
+          </ul>
         ) : null}
-      </dialog>
+      </Dialog>
 
-      <dialog
-        ref={pickerDialog}
-        aria-labelledby="picker-title"
-        onCancel={() => setPicker(null)}
-        className="max-w-md rounded-lg p-0 backdrop:bg-black/50"
+      <Dialog
+        open={picker !== null}
+        onClose={() => setPicker(null)}
+        title={t('pickerTitle')}
+        description={t('pickerHint')}
       >
         {picker ? (
           <form
             {...nonCredentialFormProps}
-            className="p-5"
             onSubmit={(e) => {
               e.preventDefault();
               if (picker.selected.length === 0) setPicker({ ...picker, error: true });
               else void send({ ...picker.draft, agentIds: picker.selected });
             }}
           >
-            <h2 id="picker-title" className="text-lg font-semibold">
-              {t('pickerTitle')}
-            </h2>
-            <p className="mt-1 text-sm text-slate-700">{t('pickerHint')}</p>
-            <fieldset className="mt-3 max-h-72 space-y-2 overflow-auto">
+            <fieldset className="-mx-1 max-h-72 space-y-1 overflow-auto px-1">
               <legend className="sr-only">{t('pickerTitle')}</legend>
               {agents
                 .filter((a) => a.enabled)
                 .map((a) => (
-                  <div key={a.id} className="flex items-start gap-2 text-sm">
+                  <div
+                    key={a.id}
+                    className="flex items-center gap-3 rounded-control px-2 py-2 text-sm hover:bg-surface-2"
+                  >
                     <input
                       {...nonCredentialInputProps}
                       id={`pick-${a.id}`}
                       type="checkbox"
-                      className="mt-1"
+                      className={CHECK}
                       checked={picker.selected.includes(a.id)}
                       onChange={(e) =>
                         setPicker({
@@ -659,37 +750,32 @@ export function ThreadViewScreen({
                         })
                       }
                     />
-                    <span>
+                    <AgentAvatar
+                      agent={{ id: a.id, slug: a.slug, name: locale === 'ar' ? a.nameAr : a.nameEn }}
+                      size="sm"
+                    />
+                    <span className="min-w-0">
                       <label htmlFor={`pick-${a.id}`} className="font-medium">
                         {locale === 'ar' ? a.nameAr : a.nameEn}
                       </label>
-                      <span className="block text-xs text-slate-600">
-                        {locale === 'ar' ? a.roleAr : a.roleEn}
-                      </span>
+                      <span className="block text-xs text-mute">{locale === 'ar' ? a.roleAr : a.roleEn}</span>
                     </span>
                   </div>
                 ))}
             </fieldset>
             {picker.error ? <FormMessage kind="error">{t('pickerNone')}</FormMessage> : null}
-            <div className="mt-5 flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setPicker(null)}
-                className="rounded-md border border-slate-300 px-4 py-2"
-              >
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
+              <Button variant="secondary" onClick={() => setPicker(null)}>
                 {t('cancel')}
-              </button>
-              <button
-                type="submit"
-                disabled={busy}
-                className="rounded-md bg-brand-700 px-4 py-2 font-semibold text-white disabled:opacity-60"
-              >
+              </Button>
+              <Button type="submit" loading={busy}>
                 {t('pickerSend')}
-              </button>
+              </Button>
             </div>
           </form>
         ) : null}
-      </dialog>
+      </Dialog>
+      {confirmElement}
     </section>
   );
 }

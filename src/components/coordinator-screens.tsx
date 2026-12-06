@@ -19,12 +19,17 @@ import {
 import { ReminderConfirm, type ParsedReminder } from './reminder-confirm';
 import { MicButton } from './voice-input';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
+import { buttonClasses } from './ui/button';
+import { CARD } from './ui/card';
+import { EmptyState } from './ui/empty-state';
+import { INPUT, INPUT_SM } from './ui/field';
+import { Icon } from './ui/icons';
+import { useToast } from './ui/toast';
+import { chipClasses } from './ui/chip';
 
-const input = 'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2';
-const primary =
-  'rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60';
-const secondary =
-  'rounded-md border border-slate-300 bg-surface px-3 py-1.5 text-sm font-medium hover:bg-slate-50';
+const input = `mt-1 ${INPUT}`;
+const primary = buttonClasses('primary');
+const secondary = buttonClasses('secondary', 'sm');
 
 /** `datetime-local` value (owner's zone) → ISO instant, DST-safe. */
 function localInputToIso(value: string, timeZone: string): string | null {
@@ -49,39 +54,67 @@ export function AgendaScreen({ agenda }: { agenda: AgendaView }) {
   const locale = useLocale() as Locale;
   const time = timeFormat(locale, agenda.timeZone);
   const date = dateTimeFormat(locale, agenda.timeZone);
+  const counts = {
+    task: agenda.items.filter((x) => x.kind === 'task').length,
+    reminder: agenda.items.filter((x) => x.kind === 'reminder').length,
+    overdue: agenda.items.filter((x) => x.overdue).length,
+  };
   return (
     <section aria-labelledby="today-title">
-      <h2 id="today-title" className="text-xl font-semibold">
+      <h2 id="today-title" className="text-[19px] leading-7 font-semibold sm:text-[21px] sm:leading-[30px]">
         {t('todayTitle')} · <bdi dir="ltr">{agenda.date}</bdi>
       </h2>
+      <dl className="mt-4 grid grid-cols-3 gap-2 sm:gap-3" data-testid="agenda-stats">
+        {(
+          [
+            ['task', 'statTasks', 'check'],
+            ['reminder', 'statReminders', 'clock'],
+            ['overdue', 'statOverdue', 'alert'],
+          ] as const
+        ).map(([key, label, icon]) => (
+          <div key={key} className={`${CARD} flex flex-col gap-1 p-3 sm:p-4`}>
+            <dt className="flex items-center gap-1.5 text-xs font-medium text-mute sm:text-sm">
+              <Icon
+                name={icon}
+                size={16}
+                className={key === 'overdue' && counts.overdue > 0 ? 'text-err' : ''}
+              />
+              {t(label)}
+            </dt>
+            <dd className="font-display text-2xl leading-8 font-bold tabular-nums sm:text-[28px]">
+              {counts[key]}
+            </dd>
+          </div>
+        ))}
+      </dl>
       {agenda.items.length === 0 ? (
-        <p className="mt-3 text-slate-700">{t('todayEmpty')}</p>
+        <EmptyState icon="calendar">{t('todayEmpty')}</EmptyState>
       ) : (
-        <ol
-          className="mt-3 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-surface"
-          data-testid="agenda"
-        >
+        <ol className="mt-4 space-y-2" data-testid="agenda">
           {agenda.items.map((item) => (
-            <li key={`${item.kind}-${item.id}`} className="flex flex-wrap items-center gap-3 px-4 py-3">
-              <bdi className="w-28 shrink-0 font-mono text-sm">
+            <li
+              key={`${item.kind}-${item.id}`}
+              className="flex flex-wrap items-center gap-3 rounded-card border border-line bg-surface px-4 py-3 shadow-card"
+            >
+              <bdi
+                className={`w-24 shrink-0 font-display text-sm font-semibold tabular-nums sm:w-28 ${item.overdue ? 'text-err' : 'text-accent-ink'}`}
+              >
                 {item.at
                   ? item.overdue
                     ? date.format(new Date(item.at))
                     : time.format(new Date(item.at))
                   : '—'}
               </bdi>
-              <span className="rounded bg-slate-100 px-2 py-0.5 text-xs">{t(`kind_${item.kind}`)}</span>
-              <bdi className="min-w-0 flex-1 break-words">{item.title}</bdi>
+              <bdi className="min-w-0 flex-1 font-medium break-words">{item.title}</bdi>
+              <span className={chipClasses(item.kind === 'task' ? 'accent' : 'info')}>
+                {t(`kind_${item.kind}`)}
+              </span>
               {item.assignee ? (
-                <span className="rounded bg-blue-50 px-2 py-0.5 text-xs" data-testid="agenda-assignee">
+                <span className={chipClasses('neutral')} data-testid="agenda-assignee">
                   {t('assigneeShort', { name: item.assignee })}
                 </span>
               ) : null}
-              {item.overdue ? (
-                <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-err">
-                  {t('overdue')}
-                </span>
-              ) : null}
+              {item.overdue ? <span className={chipClasses('err')}>{t('overdue')}</span> : null}
             </li>
           ))}
         </ol>
@@ -98,7 +131,7 @@ export function RemindersScreen({ initial, timeZone }: { initial: Page<ReminderV
   const [items, setItems] = useState(initial.items);
   const [text, setText] = useState('');
   const [parsed, setParsed] = useState<ParsedReminder | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const toast = useToast();
   const [error, setError] = useState<string | null>(null);
   const format = dateTimeFormat(locale, timeZone);
 
@@ -109,7 +142,6 @@ export function RemindersScreen({ initial, timeZone }: { initial: Page<ReminderV
 
   async function interpret() {
     setError(null);
-    setMessage(null);
     if (!text.trim()) return;
     const res = await api<ParsedReminder>(locale, '/reminders/parse', { method: 'POST', body: { text } });
     if (res.ok) setParsed(res.data);
@@ -129,12 +161,15 @@ export function RemindersScreen({ initial, timeZone }: { initial: Page<ReminderV
 
   return (
     <section aria-labelledby="reminders-title">
-      <h2 id="reminders-title" className="text-xl font-semibold">
+      <h2
+        id="reminders-title"
+        className="text-[19px] leading-7 font-semibold sm:text-[21px] sm:leading-[30px]"
+      >
         {t('remindersTitle')}
       </h2>
       <form
         {...nonCredentialFormProps}
-        className="mt-3 rounded-lg border border-slate-200 bg-surface p-4"
+        className={`${CARD} mt-3 p-4 sm:p-5`}
         onSubmit={(e) => {
           e.preventDefault();
           void interpret();
@@ -168,15 +203,10 @@ export function RemindersScreen({ initial, timeZone }: { initial: Page<ReminderV
             onSaved={() => {
               setParsed(null);
               setText('');
-              setMessage(t('reminderSaved'));
+              toast(t('reminderSaved'));
               void reload();
             }}
           />
-        ) : null}
-        {message ? (
-          <p role="status" className="mt-2 text-sm text-ok">
-            {message}
-          </p>
         ) : null}
         {error ? (
           <p role="alert" className="mt-2 text-sm text-err">
@@ -186,16 +216,19 @@ export function RemindersScreen({ initial, timeZone }: { initial: Page<ReminderV
       </form>
 
       {items.length === 0 ? (
-        <p className="mt-4 text-slate-700">{t('remindersEmpty')}</p>
+        <EmptyState icon="clock">{t('remindersEmpty')}</EmptyState>
       ) : (
         <ul className="mt-4 space-y-2" data-testid="reminder-list">
           {items.map((r) => (
-            <li key={r.id} className="rounded-lg border border-slate-200 bg-surface p-3">
+            <li
+              key={r.id}
+              className="rounded-card border border-line bg-surface p-4 shadow-card transition-colors duration-200 hover:border-accent/50"
+            >
               <div className="flex flex-wrap items-center gap-2">
                 <bdi className="min-w-0 flex-1 break-words font-medium">{r.text}</bdi>
-                <span className="rounded bg-slate-100 px-2 py-0.5 text-xs">{t(`status_${r.status}`)}</span>
+                <span className={chipClasses('neutral')}>{t(`status_${r.status}`)}</span>
               </div>
-              <p className="mt-1 text-sm text-slate-700">
+              <p className="mt-1 text-sm text-mute">
                 <bdi>{format.format(new Date(r.snoozedUntil ?? r.dueAt))}</bdi>
                 {r.snoozedUntil ? ` · ${t('snoozed')}` : null}
               </p>
@@ -292,12 +325,12 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
 
   return (
     <section aria-labelledby="tasks-title">
-      <h2 id="tasks-title" className="text-xl font-semibold">
+      <h2 id="tasks-title" className="text-[19px] leading-7 font-semibold sm:text-[21px] sm:leading-[30px]">
         {t('tasksTitle')}
       </h2>
       <form
         {...nonCredentialFormProps}
-        className="mt-3 grid gap-3 rounded-lg border border-slate-200 bg-surface p-4 sm:grid-cols-4"
+        className={`${CARD} mt-3 grid gap-3 p-4 sm:grid-cols-4 sm:p-5`}
         onSubmit={(e) => {
           e.preventDefault();
           void add();
@@ -390,30 +423,27 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
         {t('overdueOnly')}
       </label>
       {items.length === 0 ? (
-        <p className="mt-3 text-slate-700">{t('tasksEmpty')}</p>
+        <EmptyState icon="check">{t('tasksEmpty')}</EmptyState>
       ) : (
         <ul className="mt-3 space-y-2" data-testid="task-list">
           {items.map((task) => (
-            <li key={task.id} className="rounded-lg border border-slate-200 bg-surface p-3">
+            <li
+              key={task.id}
+              className="rounded-card border border-line bg-surface p-4 shadow-card transition-colors duration-200 hover:border-accent/50"
+            >
               <div className="flex flex-wrap items-center gap-2">
                 <bdi
                   className={`min-w-0 flex-1 break-words font-medium ${task.status === 'done' ? 'line-through' : ''}`}
                 >
                   {task.title}
                 </bdi>
-                <span className="rounded bg-slate-100 px-2 py-0.5 text-xs">
-                  {t(`priority_${task.priority}`)}
-                </span>
+                <span className={chipClasses('neutral')}>{t(`priority_${task.priority}`)}</span>
                 {task.assignee ? (
-                  <span className="rounded bg-blue-50 px-2 py-0.5 text-xs" data-testid="task-assignee-label">
+                  <span className={chipClasses('info')} data-testid="task-assignee-label">
                     {t('assigneeShort', { name: task.assignee })}
                   </span>
                 ) : null}
-                {task.overdue ? (
-                  <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-err">
-                    {t('overdue')}
-                  </span>
-                ) : null}
+                {task.overdue ? <span className={chipClasses('err')}>{t('overdue')}</span> : null}
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
                 {task.dueAt ? <bdi>{format.format(new Date(task.dueAt))}</bdi> : null}
@@ -425,7 +455,7 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
                   id={`${ids}-status-${task.id}`}
                   value={task.status}
                   onChange={(e) => void update(task.id, { status: e.target.value })}
-                  className="rounded-md border border-slate-300 px-2 py-1"
+                  className={INPUT_SM}
                 >
                   {(['todo', 'in_progress', 'done'] as const).map((s) => (
                     <option key={s} value={s}>
@@ -444,7 +474,7 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
                   placeholder={t('taskAssignee')}
                   dir="auto"
                   maxLength={200}
-                  className="w-36 rounded-md border border-slate-300 px-2 py-1"
+                  className={`w-36 ${INPUT_SM}`}
                   data-testid="task-assignee-edit"
                   onBlur={(e) => {
                     const value = e.target.value.trim();
@@ -477,7 +507,7 @@ export function NotesScreen({ initial, timeZone }: { initial: Page<NoteView>; ti
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const toast = useToast();
   const format = dateTimeFormat(locale, timeZone);
 
   async function reload(q = query) {
@@ -516,19 +546,19 @@ export function NotesScreen({ initial, timeZone }: { initial: Page<NoteView>; ti
   async function remove(id: string) {
     const res = await api(locale, `/notes/${id}`, { method: 'DELETE' });
     if (res.ok) {
-      setMessage(t('noteTrashed'));
+      toast(t('noteTrashed'));
       await reload();
     }
   }
 
   return (
     <section aria-labelledby="notes-title">
-      <h2 id="notes-title" className="text-xl font-semibold">
+      <h2 id="notes-title" className="text-[19px] leading-7 font-semibold sm:text-[21px] sm:leading-[30px]">
         {t('notesTitle')}
       </h2>
       <form
         {...nonCredentialFormProps}
-        className="mt-3 rounded-lg border border-slate-200 bg-surface p-4"
+        className={`${CARD} mt-3 p-4 sm:p-5`}
         onSubmit={(e) => {
           e.preventDefault();
           void add();
@@ -548,7 +578,7 @@ export function NotesScreen({ initial, timeZone }: { initial: Page<NoteView>; ti
           className={input}
           data-testid="note-body"
         />
-        {voice ? <p className="mt-1 text-xs text-slate-600">{t('voiceCheckHint')}</p> : null}
+        {voice ? <p className="mt-1 text-xs text-mute">{t('voiceCheckHint')}</p> : null}
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <button type="submit" className={primary} disabled={saving} data-testid="note-add">
             {t('noteAdd')}
@@ -590,17 +620,15 @@ export function NotesScreen({ initial, timeZone }: { initial: Page<NoteView>; ti
           {t('search')}
         </button>
       </form>
-      {message ? (
-        <p role="status" className="mt-2 text-sm text-ok">
-          {message}
-        </p>
-      ) : null}
       {items.length === 0 ? (
-        <p className="mt-3 text-slate-700">{t('notesEmpty')}</p>
+        <EmptyState icon="edit">{t('notesEmpty')}</EmptyState>
       ) : (
         <ul className="mt-3 space-y-2" data-testid="note-list">
           {items.map((note) => (
-            <li key={note.id} className="rounded-lg border border-slate-200 bg-surface p-3">
+            <li
+              key={note.id}
+              className="rounded-card border border-line bg-surface p-4 shadow-card transition-colors duration-200 hover:border-accent/50"
+            >
               {editing?.id === note.id ? (
                 <>
                   <label htmlFor={`${ids}-edit`} className="sr-only">
@@ -629,7 +657,7 @@ export function NotesScreen({ initial, timeZone }: { initial: Page<NoteView>; ti
                   <p dir="auto" className="whitespace-pre-wrap break-words">
                     {note.body}
                   </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-mute">
                     <bdi>{format.format(new Date(note.createdAt))}</bdi>
                     <span>· {t(`via_${note.createdVia}`)}</span>
                     <button

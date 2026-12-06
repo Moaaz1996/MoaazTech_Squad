@@ -457,7 +457,9 @@
     "knowledgeWaits": "ينتظر اختيارك حتى <bdi>{date}</bdi>",
     "knowledgeMore": "{count, plural, one {سؤال آخر ينتظر} two {سؤالان آخران ينتظران} few {# أسئلة أخرى تنتظر} many {# سؤالًا آخر ينتظر} other {# سؤال آخر ينتظر}} في تبويب المقترحات.",
     "knowledgeMoreLink": "افتح المقترحات",
-    "knowledgeSaved": "تم الحفظ: {choice}."
+    "knowledgeSaved": "تم الحفظ: {choice}.",
+    "participants": "الوكلاء في هذه المحادثة: {names}",
+    "subtitle": "كل محادثاتك مع فريقك."
   },
   "files": {
     "attach": "إرفاق ملفات",
@@ -817,7 +819,11 @@
     "via_telegram": "تيليجرام",
     "via_chat": "المحادثة",
     "taskAssignee": "المسؤول (من ينفّذها)",
-    "assigneeShort": "المسؤول: {name}"
+    "assigneeShort": "المسؤول: {name}",
+    "statTasks": "مهام اليوم",
+    "statReminders": "التذكيرات",
+    "statOverdue": "متأخرة",
+    "subtitle": "يومك وتذكيراتك ومهامك وملاحظاتك في مكان واحد."
   },
   "meetings": {
     "title": "الاجتماعات",
@@ -1366,7 +1372,8 @@
     "tabsLabel": "أقسام المعرفة",
     "tabFiles": "الملفات",
     "tabItems": "المعلومات",
-    "tabSuggestions": "المقترحات"
+    "tabSuggestions": "المقترحات",
+    "subtitle": "الملفات والمعلومات التي يستخدمها وكلاؤك، والاقتراحات التي تنتظرك."
   },
   "knowledgeFiles": {
     "title": "ملفات المعرفة",
@@ -1413,5 +1420,13 @@
     "appearance": "المظهر",
     "language": "اللغة",
     "signOut": "تسجيل الخروج"
+  },
+  "ui": {
+    "loading": "جارٍ التحميل…",
+    "cancel": "إلغاء",
+    "dismiss": "إغلاق الرسالة",
+    "emptyTable": "لا شيء لعرضه بعد.",
+    "close": "إغلاق",
+    "back": "رجوع"
   }
 }

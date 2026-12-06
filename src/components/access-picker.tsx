@@ -6,6 +6,7 @@ import { useId } from 'react';
 import type { Locale } from '@/lib/i18n/config';
 
 import { nonCredentialInputProps } from './form-fields';
+import { CHECK } from './ui/field';
 import type { KnowledgeAccessView } from './file-upload';
 import type { KbAgentChoice } from './kb-manager';
 
@@ -42,10 +43,10 @@ export function AccessPicker({
   const ids = useId();
   const chosen = value.agentIds ?? [];
   return (
-    <fieldset className="mt-2" data-testid={testId}>
+    <fieldset className="mt-3" data-testid={testId}>
       <legend className="text-sm font-medium">{legend ?? t('legend')}</legend>
-      <div className="mt-1 flex flex-wrap gap-4 text-sm">
-        <label className="flex items-center gap-1">
+      <div className="mt-2 flex flex-wrap gap-4 text-sm">
+        <label className="flex cursor-pointer items-center gap-2">
           <input
             {...nonCredentialInputProps}
             type="radio"
@@ -53,10 +54,11 @@ export function AccessPicker({
             value="shared"
             checked={value.scope === 'shared'}
             onChange={() => onChange({ scope: 'shared' })}
+            className={CHECK}
           />{' '}
           {t('allAgents')}
         </label>
-        <label className="flex items-center gap-1">
+        <label className="flex cursor-pointer items-center gap-2">
           <input
             {...nonCredentialInputProps}
             type="radio"
@@ -64,18 +66,23 @@ export function AccessPicker({
             value="agents"
             checked={value.scope === 'agents'}
             onChange={() => onChange({ scope: 'agents', agentIds: chosen })}
+            className={CHECK}
           />{' '}
           {t('chosenAgents')}
         </label>
       </div>
       {value.scope === 'agents' ? (
-        <div className="mt-2 flex flex-wrap gap-3" role="group" aria-label={t('agentsLabel')}>
+        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={t('agentsLabel')}>
           {agents.map((a) => (
-            <label key={a.id} className="flex items-center gap-1 text-sm">
+            <label
+              key={a.id}
+              className="flex cursor-pointer items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-sm transition-colors duration-200 hover:border-accent has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:text-accent-ink"
+            >
               <input
                 {...nonCredentialInputProps}
                 type="checkbox"
                 value={a.id}
+                className={CHECK}
                 checked={chosen.includes(a.id)}
                 onChange={(e) =>
                   onChange({
@@ -90,7 +97,7 @@ export function AccessPicker({
         </div>
       ) : null}
       {value.scope === 'agents' && chosen.length === 0 ? (
-        <p className="mt-1 text-xs text-warn">{t('chooseAgent')}</p>
+        <p className="mt-2 text-xs font-medium text-warn">{t('chooseAgent')}</p>
       ) : null}
     </fieldset>
   );

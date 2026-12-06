@@ -5,8 +5,8 @@ export function FormMessage({ kind, children }: { kind: 'error' | 'success'; chi
       role={kind === 'error' ? 'alert' : 'status'}
       className={
         kind === 'error'
-          ? 'mt-3 rounded-md bg-red-50 p-3 text-sm text-err'
-          : 'mt-3 rounded-md bg-green-50 p-3 text-sm text-ok'
+          ? 'mt-3 rounded-control bg-err-bg p-3 text-sm text-err'
+          : 'mt-3 rounded-control bg-ok-bg p-3 text-sm text-ok'
       }
     >
       {children}

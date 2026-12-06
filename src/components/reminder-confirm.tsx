@@ -7,6 +7,8 @@ import { intlLocaleOf, type Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
 import { nonCredentialInputProps } from './form-fields';
+import { INPUT } from './ui/field';
+import { buttonClasses } from './ui/button';
 
 /** API-069 ParseReminderResponse. */
 export interface ParsedReminder {
@@ -82,7 +84,7 @@ export function ReminderConfirm({
   return (
     <section
       aria-labelledby={`${ids}-title`}
-      className="mt-3 rounded-lg border border-brand-700 bg-surface p-4"
+      className="relative mt-3 animate-card-in overflow-hidden rounded-card border border-accent/40 bg-surface p-4 ps-5 shadow-card before:absolute before:inset-y-0 before:start-0 before:w-1 before:bg-brand-gradient"
       data-testid="reminder-confirm"
     >
       <h3 id={`${ids}-title`} className="font-semibold">
@@ -98,7 +100,7 @@ export function ReminderConfirm({
         dir="auto"
         maxLength={500}
         onChange={(e) => setText(e.target.value)}
-        className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2"
+        className={`mt-1 ${INPUT}`}
       />
       {!parsed.dueAt ? (
         <p role="alert" className="mt-2 text-sm text-err">
@@ -155,7 +157,7 @@ export function ReminderConfirm({
             </label>
           ))}
         </div>
-        <p className="mt-1 text-xs text-slate-600">{t('advanceNoticesHint')}</p>
+        <p className="mt-1 text-xs text-mute">{t('advanceNoticesHint')}</p>
       </fieldset>
       {error ? (
         <p role="alert" className="mt-2 text-sm text-err">
@@ -167,25 +169,17 @@ export function ReminderConfirm({
           type="button"
           onClick={() => void save()}
           disabled={saving || !choice || Boolean(parsed.inPast) || !text.trim()}
-          className="rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60"
+          className={`disabled:opacity-60 ${buttonClasses('primary')}`}
           data-testid="reminder-save"
         >
           {t('confirmSave')}
         </button>
         {extraAction ? (
-          <button
-            type="button"
-            onClick={extraAction.run}
-            className="rounded-md border border-slate-300 bg-surface px-4 py-2 font-medium hover:bg-slate-50"
-          >
+          <button type="button" onClick={extraAction.run} className={buttonClasses('secondary')}>
             {extraAction.label}
           </button>
         ) : null}
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-md border border-slate-300 bg-surface px-4 py-2 font-medium hover:bg-slate-50"
-        >
+        <button type="button" onClick={onCancel} className={buttonClasses('secondary')}>
           {t('cancel')}
         </button>
       </div>

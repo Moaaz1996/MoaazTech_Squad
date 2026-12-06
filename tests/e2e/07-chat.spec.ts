@@ -5,7 +5,7 @@ import en from '../../messages/en.json' with { type: 'json' };
 import { DISCLAIMERS } from '../../src/modules/agents/baseline';
 import { BUILTIN_AGENTS } from '../../src/modules/agents/builtins';
 import { upstreamOrigin } from './support/config';
-import { expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
+import { confirmInDialog, expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
 
 /**
  * Slice 3 chat (US-004, US-011..US-017, US-051, US-053, TC-024, TC-157) against the fake stack: replies come
@@ -149,8 +149,8 @@ test('US-011 TC-034 US-012 search by content, Trash and restore', async () => {
   const list = page.getByTestId('thread-list');
   await expect(list.getByRole('link')).toHaveCount(1);
   await list.getByRole('link').click();
-  page.once('dialog', (d) => void d.accept());
   await page.getByRole('button', { name: en.chat.delete }).click();
+  await confirmInDialog(page, en.chat.delete);
   await expect(page).toHaveURL(/\/en\/chat$/);
   await page.getByRole('tab', { name: en.chat.tabTrash }).click();
   const trash = page.getByTestId('trash-list');

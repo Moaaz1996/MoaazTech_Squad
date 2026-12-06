@@ -2,7 +2,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
 import ar from '../../messages/ar.json' with { type: 'json' };
 import en from '../../messages/en.json' with { type: 'json' };
-import { expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
+import { confirmInDialog, expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
 
 /**
  * Slice 4 knowledge (US-019, US-020, US-022, US-023, US-025, US-046, US-048) and the CR-009 Knowledge page
@@ -234,8 +234,8 @@ test('US-046 TC-147 US-059 TC-220 a knowledge file for HR only becomes HR items 
 
   // US-058 TC-232: deleting the file keeps its knowledge.
   await page.goto('/en/knowledge');
-  page.once('dialog', (d) => void d.accept());
   await file.getByRole('button', { name: en.knowledgeFiles.delete }).click();
+  await confirmInDialog(page, en.knowledgeFiles.delete);
   await expect(page.getByTestId('documents-trash')).toContainText('HR policy.txt');
   await page.goto('/en/knowledge/items');
   await expect(page.getByTestId('kb-items')).toContainText('Annual leave for employees');
@@ -262,12 +262,12 @@ test('US-059 TC-221 changing the agents of a file changes its items', async () =
 test('DEF-029 US-046 "Add to knowledge" is disabled while its request is in flight: a double click sends one request', async () => {
   // A file with no knowledge items shows "Not added to knowledge yet" and the button (API-056).
   await page.goto('/en/knowledge/items');
-  page.once('dialog', (d) => void d.accept());
   await page
     .getByTestId('kb-items')
     .locator('li', { hasText: 'Annual leave for employees' })
     .getByRole('button', { name: en.kb.delete })
     .click();
+  await confirmInDialog(page, en.kb.delete);
   await expect(page.getByTestId('kb-items')).not.toContainText('Annual leave for employees');
   await page.goto('/en/knowledge');
   let requests = 0;
@@ -293,8 +293,8 @@ test('DEF-029 US-046 "Add to knowledge" is disabled while its request is in flig
 test('US-022 TC-073 a deleted KB item goes to the Trash and can be restored', async () => {
   await page.goto('/en/knowledge/items');
   const item = page.getByTestId('kb-items').locator('li', { hasText: 'VAT in KSA is 15%' });
-  page.once('dialog', (d) => void d.accept());
   await item.getByRole('button', { name: en.kb.delete }).click();
+  await confirmInDialog(page, en.kb.delete);
   await expect(page.getByTestId('kb-items')).not.toContainText('VAT in KSA is 15%');
   await expect(page.getByTestId('kb-trash')).toContainText('VAT in KSA is 15%');
   await page.getByTestId('kb-trash').getByRole('button', { name: en.kb.restore }).first().click();
