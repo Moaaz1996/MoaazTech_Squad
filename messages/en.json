@@ -1428,5 +1428,33 @@
     "emptyTable": "Nothing to show yet.",
     "close": "Close",
     "back": "Back"
+  },
+  "profile": {
+    "title": "Profile",
+    "hint": "Your name is shown in the menu instead of your e-mail. It stays in this app: it is never sent to AI providers, Telegram or e-mails.",
+    "nameLabel": "Your name",
+    "nameHint": "Up to 60 characters. Leave it empty to show your e-mail.",
+    "emailLabel": "E-mail",
+    "save": "Save name",
+    "saved": "Name saved",
+    "cleared": "Name removed, your e-mail is shown",
+    "tooLong": "Your name can have at most 60 characters.",
+    "invalidCharacters": "Your name cannot contain line breaks, control characters or text-direction characters."
+  },
+  "agentColour": {
+    "title": "Colour",
+    "hint": "The colour of this agent's picture, reply edge and chips on every screen.",
+    "preview": "Preview",
+    "automatic": "Automatic",
+    "automaticNamed": "Automatic ({colour})",
+    "saved": "Colour saved",
+    "violet": "Violet",
+    "amber": "Amber",
+    "pink": "Pink",
+    "rose": "Rose",
+    "cyan": "Cyan",
+    "teal": "Teal",
+    "lime": "Lime",
+    "blue": "Blue"
   }
 }

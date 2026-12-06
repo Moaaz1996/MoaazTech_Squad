@@ -73,7 +73,12 @@ export function AgentList({ agents }: { agents: AgentView[] }) {
             >
               <div className="flex items-start gap-3">
                 <AgentAvatar
-                  agent={{ id: agent.id, slug: agent.isBuiltin ? agent.slug : null, name }}
+                  agent={{
+                    id: agent.id,
+                    slug: agent.isBuiltin ? agent.slug : null,
+                    colour: agent.colour,
+                    name,
+                  }}
                   size="md"
                 />
                 <div className="min-w-0 flex-1">

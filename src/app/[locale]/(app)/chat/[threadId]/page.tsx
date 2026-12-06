@@ -47,6 +47,7 @@ export default async function ThreadPage({
         aliases: a.aliases,
         enabled: a.enabled,
         slug: a.isBuiltin ? a.slug : null,
+        colour: a.colour,
       }))}
     />
   );
