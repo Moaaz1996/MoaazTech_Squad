@@ -1,7 +1,7 @@
 'use client';
 
 import { useLocale, useTranslations } from 'next-intl';
-import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
 import { parseTrackingRequest, type TrackingRequest } from '@/lib/tracking-request';
@@ -54,6 +54,8 @@ export function ChatComposer({
   const locale = useLocale() as Locale;
   const ids = useId();
   const box = useRef<HTMLTextAreaElement>(null);
+  /** US-013 / DEF-031: where the caret goes once React has committed the text of an inserted mention. */
+  const pendingCaret = useRef<number | null>(null);
   const [text, setText] = useState('');
   const [caret, setCaret] = useState(0);
   const [discuss, setDiscuss] = useState(false);
@@ -138,11 +140,19 @@ export function ChatComposer({
     setText(next);
     setCaret(position);
     setActive(0);
-    requestAnimationFrame(() => {
-      box.current?.focus();
-      box.current?.setSelectionRange(position, position);
-    });
+    pendingCaret.current = position;
   }
+
+  // DEF-031: set the caret in the same commit as the new text, before the browser handles the next key. A caret
+  // set later (requestAnimationFrame) could land after a fast keystroke and move it back in front of that key.
+  useLayoutEffect(() => {
+    const position = pendingCaret.current;
+    const el = box.current;
+    if (position === null || !el) return;
+    pendingCaret.current = null;
+    el.focus();
+    el.setSelectionRange(position, position);
+  });
 
   /** US-018: the transcript goes into the box for editing; it is sent only when the owner presses Send. */
   function addTranscript(transcript: string) {
