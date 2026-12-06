@@ -26,7 +26,7 @@ test.afterAll(async () => {
 
 async function newThread(locale: 'en' | 'ar' = 'en'): Promise<string> {
   await page.goto(`/${locale}/chat`);
-  await page.getByRole('button', { name: (locale === 'en' ? en : ar).chat.newThread }).click();
+  await page.getByRole('button', { name: (locale === 'en' ? en : ar).chat.newThread, exact: true }).click();
   await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
   return page.url().split('/').pop()!;
 }

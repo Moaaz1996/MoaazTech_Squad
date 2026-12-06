@@ -143,7 +143,7 @@ test('US-029 a task due in a minute runs on the tick and reports its new item wi
 
 test('US-028 TC-092 PQ-3 "@Legal track CMA announcements every day at 7am" in chat: card, then Create', async () => {
   await page.goto('/en/chat');
-  await page.getByRole('button', { name: en.chat.newThread }).click();
+  await page.getByRole('button', { name: en.chat.newThread, exact: true }).click();
   await page.getByTestId('composer').fill('@Legal track CMA announcements every day at 7am');
   await page.getByRole('button', { name: en.chat.send, exact: true }).click();
   const card = page.getByTestId('tracking-confirm');

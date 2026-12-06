@@ -161,6 +161,18 @@ test('US-010 TC-032 RULE-053 the light model is chosen on the AI settings page',
   await expect(page.locator('#light-model-model')).toHaveValue('fast-model-1');
 });
 
+/**
+ * CR-012 (ADR-021): a custom agent's delete is sent when the Undo toast closes; closing it sends the delete now and
+ * waits for the answer.
+ */
+async function sendPendingDelete(messages: typeof en = en): Promise<void> {
+  const sent = page.waitForResponse(
+    (r) => r.request().method() === 'DELETE' && /\/api\/v1\/agents\//.test(r.url()),
+  );
+  await page.getByTestId('toast').getByRole('button', { name: messages.ui.dismiss }).click();
+  expect((await sent).status()).toBe(204);
+}
+
 test('US-009 API-030 a custom agent can be deleted after confirmation', async () => {
   await open('/en/agents');
   await card('marketing').getByRole('link', { name: /Edit/ }).click();
@@ -172,6 +184,10 @@ test('US-009 API-030 a custom agent can be deleted after confirmation', async ()
   await expect(page).toHaveURL(/\/en\/agents$/);
   await expect(card('marketing')).toHaveCount(0);
   await expect(page.getByTestId('enabled-count')).toHaveText('8 of 20 agents enabled');
+  await expect(page.getByTestId('toast').getByRole('status')).toHaveText(en.agents.deleted);
+  await sendPendingDelete();
+  await page.reload();
+  await expect(card('marketing')).toHaveCount(0);
 });
 
 /** Creates an agent through API-027 from the signed-in page (the session cookie is Secure, so the browser sends it). */
@@ -221,6 +237,7 @@ test('US-009 OQ-5 deleting an agent with private knowledge: transfer to UX, or T
   await page.getByRole('button', { name: en.agents.delete }).click();
   await expect(page).toHaveURL(/\/en\/agents$/);
   await expect(card('research')).toHaveCount(0);
+  await sendPendingDelete();
   expect((await kbSummary('ux')).items).toBe(uxBefore + 2);
 
   // Default choice: Trash.
@@ -234,6 +251,7 @@ test('US-009 OQ-5 deleting an agent with private knowledge: transfer to UX, or T
   await expect(page.getByTestId('delete-kb-choice')).toContainText(': 1');
   await page.getByRole('button', { name: en.agents.delete }).click();
   await expect(page).toHaveURL(/\/en\/agents$/);
+  await sendPendingDelete();
   expect((await kbSummary('ux')).trashed).toBe(trashedBefore + 1);
 
   // The same dialog in Arabic (right-to-left).
@@ -253,4 +271,5 @@ test('US-009 OQ-5 deleting an agent with private knowledge: transfer to UX, or T
   await arChoice.getByRole('radio', { name: ar.agents.deleteKbTrash }).check();
   await page.getByRole('button', { name: ar.agents.delete }).click();
   await expect(page).toHaveURL(/\/ar\/agents$/);
+  await sendPendingDelete(ar);
 });
