@@ -58,7 +58,10 @@ async function fetchPage(
 }
 
 /** US-011 / US-012: conversations, search by content, archived, Trash with restore (API-034, 035, 039, 106). */
-export function ThreadList({ agentSlugs = {} }: { agentSlugs?: Record<string, string> }) {
+/** What the list needs to colour an agent's avatar: the built-in slug and the owner's choice (CR-012). */
+export type AgentColourMap = Record<string, { slug: string | null; colour: string | null }>;
+
+export function ThreadList({ agentColours = {} }: { agentColours?: AgentColourMap }) {
   const t = useTranslations('chat');
   const locale = useLocale() as Locale;
   const format = useFormatter();
@@ -249,7 +252,8 @@ export function ThreadList({ agentSlugs = {} }: { agentSlugs?: Record<string, st
                       <AvatarGroup
                         agents={agents.map((a) => ({
                           id: a.agentId,
-                          slug: agentSlugs[a.agentId],
+                          slug: agentColours[a.agentId]?.slug ?? null,
+                          colour: agentColours[a.agentId]?.colour ?? null,
                           name: a.name,
                         }))}
                         label={t('participants', {

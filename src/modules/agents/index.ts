@@ -22,8 +22,10 @@ export {
 } from './baseline';
 export { BUILTIN_AGENTS, BUILTIN_SLUGS, type BuiltinAgent } from './builtins';
 export {
+  AGENT_COLOURS,
   MAX_ENABLED_AGENTS,
   MAX_INSTRUCTION_CHARS,
+  agentColourSchema,
   agentIdSchema,
   createAgentSchema,
   createInstructionVersionSchema,
@@ -31,6 +33,8 @@ export {
   listAgentsQuerySchema,
   listVersionsQuerySchema,
   updateAgentSchema,
+  type AgentColour,
+  type AgentColourInput,
   type CreateAgentInput,
   type DeleteAgentInput,
   type UpdateAgentInput,

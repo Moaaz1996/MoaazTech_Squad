@@ -30,11 +30,14 @@ const ITEM =
  */
 export function ProfileMenu({
   email,
+  displayName = null,
   theme: initialTheme,
   collapsed,
   onNavigate,
 }: {
   email: string;
+  /** CR-012 (FR-102, RULE-081): shown instead of the e-mail when set; never sent anywhere else (D-2). */
+  displayName?: string | null;
   theme: UiTheme;
   /** The side menu is folded: only the avatar shows, with a tooltip. */
   collapsed: boolean;
@@ -130,7 +133,10 @@ export function ProfileMenu({
     close(false);
     onNavigate();
   };
-  const name = email;
+  // CR-012 (design-system.md §7.3): the display name, else the e-mail (DEV-125). The name is shown in its own
+  // direction; the e-mail is always left to right.
+  const name = displayName || email;
+  const nameDir = displayName ? 'auto' : 'ltr';
   const themeIndex = UI_THEMES.indexOf(theme);
   const localeIndex = LOCALES.indexOf(locale);
 
@@ -150,15 +156,19 @@ export function ProfileMenu({
           <div role="none" className="flex items-center gap-2.5 px-2 pt-1 pb-2">
             <Avatar initial={initialOf(name)} />
             <span className="flex min-w-0 flex-col items-start">
-              <span dir="ltr" className="max-w-full truncate text-sm font-semibold">
+              <bdi
+                dir={nameDir}
+                className="max-w-full truncate text-sm font-semibold"
+                data-testid="profile-name"
+              >
                 {name}
-              </span>
+              </bdi>
               <span className="text-xs text-mute">{t('profileMenu.role')}</span>
             </span>
           </div>
           <div role="separator" className="my-1 h-px bg-line" />
           <Link
-            href="/settings"
+            href="/settings#profile"
             role="menuitem"
             tabIndex={-1}
             data-menu-entry="profile"
@@ -271,10 +281,14 @@ export function ProfileMenu({
         >
           <Avatar initial={initialOf(name)} />
           <span className={`${MENU_LABEL} flex flex-col items-start leading-tight`}>
-            {/* The e-mail is left to right in both languages; it is cut at its end when long. */}
-            <span dir="ltr" className="max-w-full truncate text-sm font-semibold text-ink">
+            {/* The e-mail is left to right in both languages; a name keeps its own direction. Cut at its end when long. */}
+            <bdi
+              dir={nameDir}
+              className="max-w-full truncate text-sm font-semibold text-ink"
+              data-testid="profile-button-name"
+            >
               {name}
-            </span>
+            </bdi>
             <span className="max-w-full truncate text-xs text-mute">{t('profileMenu.role')}</span>
           </span>
           <Icon

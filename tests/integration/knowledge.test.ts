@@ -766,8 +766,10 @@ describe('US-046 knowledge from an uploaded document (API-056)', () => {
 describe('US-024 RULE-018 chat history retention', () => {
   async function threadIdle(days: number, pinned = false): Promise<string> {
     const [row] = await app.db.query<{ id: string }>(
-      `insert into public.thread (account_id, title, pinned, last_message_at)
-       values ($1, $2, $3, $4::timestamptz - make_interval(days => $5)) returning id`,
+      // CR-012: pinned_at goes with pinned (thread_pinned_at_matches).
+      `insert into public.thread (account_id, title, pinned, pinned_at, last_message_at)
+       values ($1, $2, $3, case when $3 then $4::timestamptz end, $4::timestamptz - make_interval(days => $5))
+       returning id`,
       [app.owner.accountId, `Idle ${days}`, pinned, app.clock.now(), days],
     );
     return row!.id;

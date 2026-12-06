@@ -2,6 +2,7 @@ import type { Db } from '@/lib/db/types';
 import { one } from '@/lib/db/types';
 
 import type { DisclaimerKind } from './baseline';
+import type { AgentColour } from './schemas';
 
 export interface AgentRow {
   id: string;
@@ -20,6 +21,8 @@ export interface AgentRow {
   current_version: number;
   created_at: Date;
   aliases: string[] | null;
+  /** CR-012 (FR-103): palette key, or null = automatic. */
+  colour: AgentColour | null;
 }
 
 export interface VersionRow {
@@ -38,7 +41,7 @@ const ONLY_THIS_AGENT = `k.account_id = $1 and k.scope = 'agents' and k.trashed_
        and not exists (select 1 from public.kb_item_agent ka where ka.kb_item_id = k.id and ka.agent_id <> $2)`;
 
 const AGENT_COLUMNS = `a.id, a.account_id, a.slug, a.name_en, a.name_ar, a.role_en, a.role_ar, a.is_builtin,
-  a.is_coordinator, a.enabled, a.disclaimer, a.model_connection_id, a.model_id, a.current_version, a.created_at,
+  a.is_coordinator, a.enabled, a.disclaimer, a.model_connection_id, a.model_id, a.current_version, a.created_at, a.colour,
   (select coalesce(array_agg(al.alias order by al.created_at, al.alias), '{}') from public.agent_alias al
     where al.agent_id = a.id and al.kind = 'alias') as aliases`;
 
@@ -68,6 +71,20 @@ export async function findAgent(
     [accountId, id],
   );
   return row;
+}
+
+/** CR-012 API-114: the agent's colour (null = automatic); false when the agent is not in the account. */
+export async function setColour(
+  db: Db,
+  accountId: string,
+  id: string,
+  colour: AgentColour | null,
+): Promise<boolean> {
+  const rows = await db.query<{ id: string }>(
+    `update public.agent set colour = $3 where account_id = $1 and id = $2 returning id`,
+    [accountId, id, colour],
+  );
+  return rows.length > 0;
 }
 
 export async function builtinSlugs(db: Db, accountId: string): Promise<string[]> {

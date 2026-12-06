@@ -9,8 +9,11 @@ export default async function ChatPage({ params }: { params: Promise<{ locale: s
   setRequestLocale((await params).locale);
   const user = await currentUser();
   if (!user) return null; // the layout redirects signed-out visitors
-  // CR-011: the built-in agents' slugs give their avatar colours (design-system.md §2.4).
+  // CR-011: the built-in agents' slugs give their avatar colours (design-system.md §2.4); CR-012 (FR-103): the
+  // owner's chosen colour wins.
   const agents = await container().agents.list(user.accountId);
-  const slugs = Object.fromEntries(agents.filter((a) => a.isBuiltin).map((a) => [a.id, a.slug]));
-  return <ThreadList agentSlugs={slugs} />;
+  const colours = Object.fromEntries(
+    agents.map((a) => [a.id, { slug: a.isBuiltin ? a.slug : null, colour: a.colour }]),
+  );
+  return <ThreadList agentColours={colours} />;
 }

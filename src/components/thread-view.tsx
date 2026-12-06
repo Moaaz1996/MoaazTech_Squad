@@ -358,6 +358,7 @@ export function ThreadViewScreen({
   const identity = (ref: AgentRefView): AgentIdentity => ({
     id: ref.agentId,
     slug: agentById.get(ref.agentId)?.slug ?? null,
+    colour: agentById.get(ref.agentId)?.colour ?? null,
     name: ref.name,
   });
   const time = (iso: string) => format.dateTime(new Date(iso), { hour: '2-digit', minute: '2-digit' });
@@ -751,7 +752,12 @@ export function ThreadViewScreen({
                       }
                     />
                     <AgentAvatar
-                      agent={{ id: a.id, slug: a.slug, name: locale === 'ar' ? a.nameAr : a.nameEn }}
+                      agent={{
+                        id: a.id,
+                        slug: a.slug,
+                        colour: a.colour,
+                        name: locale === 'ar' ? a.nameAr : a.nameEn,
+                      }}
                       size="sm"
                     />
                     <span className="min-w-0">

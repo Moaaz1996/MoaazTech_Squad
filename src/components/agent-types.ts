@@ -1,3 +1,4 @@
+import type { AgentColourChoice } from '@/lib/agent-colours';
 import type { Locale } from '@/lib/i18n/config';
 
 import type { Problem } from './api-client';
@@ -17,6 +18,8 @@ export interface AgentView {
   model: { connectionId: string; modelId: string } | null;
   currentInstructionVersion: number;
   disclaimer: 'legal' | 'finance' | 'hr' | null;
+  /** CR-012 (FR-103): the owner's chosen colour, or null for automatic. */
+  colour: AgentColourChoice | null;
 }
 
 export interface ChatConnectionView {

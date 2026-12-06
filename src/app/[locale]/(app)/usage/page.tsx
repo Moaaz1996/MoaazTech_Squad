@@ -9,6 +9,7 @@ import { nonCredentialFormProps, nonCredentialInputProps } from '@/components/fo
 import { buttonClasses } from '@/components/ui/button';
 import { INPUT_INLINE } from '@/components/ui/field';
 import { CARD, PageHeader, SECTION_TITLE } from '@/components/ui/card';
+import { AgentChip } from '@/components/ui/chip';
 import { Table } from '@/components/ui/table';
 
 /** US-006 cost meter, budget and prices; US-049 dashboard (FR-052, FR-056): counts and estimates only. */
@@ -27,11 +28,18 @@ export default async function UsagePage({
   const query = usageQuerySchema.safeParse({ month: (await searchParams).month });
   const month = query.success ? query.data.month : undefined;
   const c = container();
-  const [d, prices, connections] = await Promise.all([
+  const [d, prices, connections, agents] = await Promise.all([
     c.usageStats.dashboard(user.accountId, month),
     c.usageStats.prices(user.accountId),
     c.ai.list(user.accountId),
+    c.agents.list(user.accountId),
   ]);
+  // CR-012 (FR-103): each agent's chip shows its colour (the owner's choice, else the automatic one).
+  const agentById = new Map(agents.map((a) => [a.id, a]));
+  const colourOf = (agentId: string) => {
+    const a = agentById.get(agentId);
+    return { id: agentId, slug: a?.isBuiltin ? a.slug : null, colour: a?.colour ?? null };
+  };
   const numbers = new Intl.NumberFormat(intlLocaleOf(locale as Locale));
   const usd = (micros: number) => {
     const dollars = micros / 1_000_000;
@@ -159,7 +167,11 @@ export default async function UsagePage({
             empty={t('nothingYet')}
             mobile="cards"
             columns={[
-              { key: 'agent', header: t('agent'), cell: (a) => <bdi>{name(a)}</bdi> },
+              {
+                key: 'agent',
+                header: t('agent'),
+                cell: (a) => <AgentChip agent={colourOf(a.agentId)}>{name(a)}</AgentChip>,
+              },
               {
                 key: 'messages',
                 header: t('messages'),

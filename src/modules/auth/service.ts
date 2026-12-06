@@ -279,6 +279,21 @@ export class AuthService {
     };
   }
 
+  // --- CR-012 API-008 / API-113 (FR-102, RULE-081) ---------------------------------------------------------
+
+  /** The owner's display name for the app's own screens only (D-2: never for AI providers, Telegram or e-mails). */
+  async displayName(userId: string): Promise<string | null> {
+    return repo.findDisplayName(this.deps.db, userId);
+  }
+
+  /** API-113: stores the normalised name (null clears it) and logs the field name only (NFR-008). */
+  async setDisplayName(user: SessionUser, displayName: string | null, meta: RequestMeta): Promise<void> {
+    await this.deps.db.transaction(async (tx) => {
+      await repo.updateDisplayName(tx, user.userId, displayName);
+      await this.activity(tx, user.accountId, 'settings_changed', meta, { fields: 'displayName' });
+    });
+  }
+
   // --- API-006 ------------------------------------------------------------------------------------------
 
   async signOut(user: SessionUser, meta: RequestMeta): Promise<void> {

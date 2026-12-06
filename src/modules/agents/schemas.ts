@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { AGENT_COLOUR_KEYS, type AgentColourChoice } from '@/lib/agent-colours';
+
 /** RULE-047: the instruction limit, in characters (Unicode code points, as Postgres `char_length`). */
 export const MAX_INSTRUCTION_CHARS = 8000;
 /** RULE-067 (confirmed default). */
@@ -66,6 +68,14 @@ export const listVersionsQuerySchema = z.object({
 });
 
 export const agentIdSchema = z.uuid();
+
+/** CR-012 (FR-103, D-3): the 8 palette keys of design-system.md §2.4 (AgentColour). */
+export const AGENT_COLOURS = AGENT_COLOUR_KEYS;
+export type AgentColour = AgentColourChoice;
+
+/** API-114 AgentColourRequest: a palette key, or null = automatic. */
+export const agentColourSchema = z.strictObject({ colour: z.enum(AGENT_COLOURS).nullable() });
+export type AgentColourInput = z.infer<typeof agentColourSchema>;
 
 /**
  * API-030 request body (owner decision OQ-5): what happens to KB items only the deleted agent can see.

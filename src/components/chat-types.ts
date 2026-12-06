@@ -92,6 +92,8 @@ export interface ChatAgent {
   enabled: boolean;
   /** Built-in agents only: picks the agent colour (design-system.md §2.4); custom agents get one from the id. */
   slug?: string | null;
+  /** CR-012 (FR-103): the owner's chosen colour; null or absent = automatic. */
+  colour?: string | null;
 }
 
 export const MAX_MESSAGE_CHARS = 20_000;
