@@ -1552,6 +1552,12 @@ the composer sets the caret in an animation frame); it passed in the next full r
 
 **Deviations.** DEV-133..DEV-135 (§4); DEV-125 resolved. **Tech debt.** none new.
 
+## 3ab. Phase 08 CI item DEF-031 (`claude/us-013-mention-caret`), 2026-12-06
+
+| ID | Problem | Cause | Fix | Tests |
+|----|---------|-------|-----|-------|
+| DEF-031 | An e2e run failed once in `07-chat.spec.ts` "US-013 TC-037 TC-024 US-014 autocomplete, a streamed reply …" on `thread-title`: the message was "@Fin xplain sukuk vs bondse" instead of "@Fin explain sukuk vs bonds". The next full run passed. The owner could see the same with fast typing right after choosing a mention | `ChatComposer` `insert` set the caret after the inserted `@<insert> ` in a `requestAnimationFrame`. A key typed before that frame went to the end of the text (where React's update had left the caret), then the late caret jump moved the caret back in front of it | The caret position is kept in a ref and set by a `useLayoutEffect` right after React commits the new text, before the browser handles another key; focus stays in the box. US-013 / US-014 behaviour unchanged | e2e `07-chat.spec.ts` "US-013 US-014 DEF-031 a key typed straight after choosing a mention stays after the inserted space" chooses with Enter and types a key in the same browser task, then lets two frames pass (fails on the old code with "@Fin xplaine"), and checks the mouse choice keeps focus; passed 5 of 5 repeated runs |
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |

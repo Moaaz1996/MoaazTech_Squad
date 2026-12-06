@@ -69,6 +69,32 @@ test('US-013 TC-037 TC-024 US-014 autocomplete, a streamed reply labelled "Finan
   expect(((await res.json()) as { count: number }).count).toBeGreaterThan(0);
 });
 
+test('US-013 US-014 DEF-031 a key typed straight after choosing a mention stays after the inserted space', async () => {
+  await newThread();
+  const box = page.getByTestId('composer');
+  const options = page.getByTestId('mention-options');
+  await box.fill('@Fi');
+  await expect(options).toContainText('Finance');
+  // Choose with Enter and type "e" in the same browser task, before any animation frame can run (fast typing),
+  // then let two frames pass: a caret set one frame late would now jump back in front of the "e".
+  await box.evaluate(async (el: HTMLTextAreaElement) => {
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await Promise.resolve(); // React commits the discrete keydown update in a microtask
+    document.execCommand('insertText', false, 'e');
+    for (let i = 0; i < 2; i++) await new Promise((done) => requestAnimationFrame(() => done(null)));
+  });
+  await expect(box).toBeFocused();
+  await page.keyboard.type('xplain');
+  await expect(box).toHaveValue('@Fin explain');
+
+  // Choosing with the mouse keeps the focus in the box and the caret after the space too.
+  await box.fill('@Le');
+  await options.getByRole('option').first().click();
+  await expect(box).toBeFocused();
+  await page.keyboard.type('ok');
+  await expect(box).toHaveValue('@Legal ok');
+});
+
 test('US-013 TC-037 Stop ends the reply and keeps the text so far', async () => {
   await newThread();
   await send('@BA list 20 techniques [[slow]]');
