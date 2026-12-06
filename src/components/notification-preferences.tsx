@@ -9,6 +9,11 @@ import type { Locale } from '@/lib/i18n/config';
 import { api } from './api-client';
 import { FormMessage } from './form-message';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
+import { buttonClasses } from './ui/button';
+import { SECTION_TITLE } from './ui/card';
+import { Table } from './ui/table';
+import { useFormMessage } from './ui/toast';
+import { TOGGLE } from './ui/toggle';
 
 const TYPES = ['reminder', 'daily_report', 'scheduled_report', 'system_alert'] as const;
 const EXTERNAL = ['email', 'telegram'] as const;
@@ -39,7 +44,7 @@ export function NotificationPreferencesForm({
   const t = useTranslations('notifications');
   const locale = useLocale() as Locale;
   const router = useRouter();
-  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [message, setMessage] = useFormMessage<{ kind: 'error' | 'success'; text: string }>();
   const [busy, setBusy] = useState(false);
   const on = new Set(initial.filter((i) => i.enabled).map((i) => `${i.type}:${i.channel}`));
 
@@ -60,62 +65,55 @@ export function NotificationPreferencesForm({
 
   return (
     <form {...nonCredentialFormProps} onSubmit={onSubmit} className="mt-10" aria-labelledby="prefs-title">
-      <h2 id="prefs-title" className="text-xl font-bold">
+      <h2 id="prefs-title" className={SECTION_TITLE}>
         {t('prefsTitle')}
       </h2>
-      <p className="mt-2 max-w-prose text-sm text-slate-700">{t('prefsIntro')}</p>
+      <p className="mt-2 max-w-prose text-sm text-mute">{t('prefsIntro')}</p>
       {!emailVerified ? <p className="mt-2 text-sm text-warn">{t('emailNotVerified')}</p> : null}
-      <div className="mt-4 overflow-x-auto">
-        <table className="min-w-full text-sm">
-          <caption className="sr-only">{t('prefsTitle')}</caption>
-          <thead>
-            <tr className="text-start">
-              <th scope="col" className="py-2 pe-4 text-start">
-                {t('typeColumn')}
-              </th>
-              <th scope="col" className="px-2 py-2 text-start">
-                {t('channel_in_app')}
-              </th>
-              {EXTERNAL.map((channel) => (
-                <th key={channel} scope="col" className="px-2 py-2 text-start">
-                  {t(`channel_${channel}`)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {TYPES.map((type) => (
-              <tr key={type} className="border-t border-slate-200">
-                <th scope="row" className="py-2 pe-4 text-start font-medium">
-                  {t(`type_${type}`)}
-                </th>
-                <td className="px-2 py-2 text-slate-700">{t('alwaysOn')}</td>
-                {EXTERNAL.map((channel) => {
-                  const disabled = channel === 'telegram' && !telegramLinked;
-                  return (
-                    <td key={channel} className="px-2 py-2">
-                      <input
-                        {...nonCredentialInputProps}
-                        type="checkbox"
-                        name={fieldName(type, channel)}
-                        defaultChecked={on.has(`${type}:${channel}`) && !disabled}
-                        disabled={disabled}
-                        aria-label={`${t(`type_${type}`)} · ${t(`channel_${channel}`)}`}
-                      />
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="mt-4">
+        <Table
+          caption={t('prefsTitle')}
+          captionHidden
+          rowHeader
+          rows={[...TYPES]}
+          rowKey={(type) => type}
+          testId="notification-preferences"
+          maxHeight="max-h-none"
+          columns={[
+            { key: 'type', header: t('typeColumn'), cell: (type) => t(`type_${type}`) },
+            {
+              key: 'in_app',
+              header: t('channel_in_app'),
+              cell: () => <span className="text-mute">{t('alwaysOn')}</span>,
+            },
+            ...EXTERNAL.map((channel) => ({
+              key: channel,
+              header: t(`channel_${channel}`),
+              cell: (type: (typeof TYPES)[number]) => {
+                const disabled = channel === 'telegram' && !telegramLinked;
+                return (
+                  <input
+                    {...nonCredentialInputProps}
+                    type="checkbox"
+                    role="switch"
+                    name={fieldName(type, channel)}
+                    defaultChecked={on.has(`${type}:${channel}`) && !disabled}
+                    disabled={disabled}
+                    aria-label={`${t(`type_${type}`)} · ${t(`channel_${channel}`)}`}
+                    className={`${TOGGLE} align-middle`}
+                  />
+                );
+              },
+            })),
+          ]}
+        />
       </div>
-      {!telegramLinked ? <p className="mt-2 text-sm text-slate-700">{t('telegramNotLinked')}</p> : null}
+      {!telegramLinked ? <p className="mt-2 text-sm text-mute">{t('telegramNotLinked')}</p> : null}
       {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
       <button
         type="submit"
         disabled={busy}
-        className="mt-4 rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60"
+        className={`mt-4 disabled:opacity-60 ${buttonClasses('primary')}`}
       >
         {t('prefsSave')}
       </button>

@@ -9,6 +9,12 @@ import { Link } from '@/lib/i18n/navigation';
 import { api } from './api-client';
 import { FormMessage } from './form-message';
 import { nonCredentialInputProps } from './form-fields';
+import { buttonClasses } from './ui/button';
+import { PageHeader } from './ui/card';
+import { chipClasses } from './ui/chip';
+import { EmptyState } from './ui/empty-state';
+import { CHECK, LINK } from './ui/field';
+import { Icon } from './ui/icons';
 
 export interface NotificationView {
   id: string;
@@ -98,33 +104,32 @@ export function NotificationCentre({ initial, timeZone }: { initial: PageView; t
 
   return (
     <section aria-labelledby="centre-title">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 id="centre-title" className="text-2xl font-bold">
-          {t('title')}
-        </h1>
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <label className="flex items-center gap-2">
-            <input
-              {...nonCredentialInputProps}
-              type="checkbox"
-              checked={unreadOnly}
-              onChange={(e) => void toggleUnread(e.target.checked)}
-            />
-            {t('unreadOnly')}
-          </label>
-          <button
-            type="button"
-            onClick={() => void readAll()}
-            className="rounded-md border border-slate-300 px-3 py-1.5 hover:bg-slate-50"
-          >
-            {t('markAllRead')}
-          </button>
-        </div>
-      </div>
-      <p className="mt-2 text-sm text-slate-700">{t('historyNote')}</p>
+      <PageHeader
+        id="centre-title"
+        title={t('title')}
+        subtitle={t('historyNote')}
+        action={
+          <>
+            <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+              <input
+                {...nonCredentialInputProps}
+                type="checkbox"
+                checked={unreadOnly}
+                onChange={(e) => void toggleUnread(e.target.checked)}
+                className={CHECK}
+              />
+              {t('unreadOnly')}
+            </label>
+            <button type="button" onClick={() => void readAll()} className={buttonClasses('secondary', 'sm')}>
+              <Icon name="check" size={16} />
+              {t('markAllRead')}
+            </button>
+          </>
+        }
+      />
       {error ? <FormMessage kind="error">{error}</FormMessage> : null}
       {items.length === 0 ? (
-        <p className="mt-6 text-slate-700">{t('empty')}</p>
+        <EmptyState icon="inbox">{t('empty')}</EmptyState>
       ) : (
         <ul className="mt-6 space-y-3" aria-label={t('listLabel')}>
           {items.map((n) => {
@@ -134,18 +139,18 @@ export function NotificationCentre({ initial, timeZone }: { initial: PageView; t
               <li
                 key={n.id}
                 data-testid="notification"
-                className={`rounded-md border p-4 ${unread ? 'border-brand-600 bg-blue-50' : 'border-slate-200 bg-surface'}`}
+                className={`relative overflow-hidden rounded-card border p-4 shadow-card ${unread ? 'border-accent/60 bg-surface ps-5 before:absolute before:inset-y-0 before:start-0 before:w-1 before:bg-brand-gradient before:content-[""]' : 'border-line bg-surface'}`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-xs text-slate-700">
-                      {unread ? <span className="me-2 font-semibold text-accent">{t('unread')}</span> : null}
+                    <p className="text-xs text-mute">
+                      {unread ? <span className={`me-2 ${chipClasses('accent')}`}>{t('unread')}</span> : null}
                       {t(`type_${n.type}`)} · <bdi>{format.format(new Date(n.createdAt))}</bdi>
                     </p>
                     <p className="mt-1 font-semibold break-words">{n.title}</p>
-                    {n.body ? <p className="mt-1 text-sm break-words text-slate-800">{n.body}</p> : null}
+                    {n.body ? <p className="mt-1 text-sm break-words text-ink">{n.body}</p> : null}
                     {n.link ? (
-                      <Link href={n.link} className="mt-1 inline-block text-sm text-accent underline">
+                      <Link href={n.link} className={`mt-1 inline-block text-sm ${LINK}`}>
                         {t('open')}
                       </Link>
                     ) : null}
@@ -154,7 +159,7 @@ export function NotificationCentre({ initial, timeZone }: { initial: PageView; t
                     <button
                       type="button"
                       onClick={() => void read(n.id)}
-                      className="shrink-0 rounded-md border border-slate-300 px-2 py-1 text-sm hover:bg-slate-50"
+                      className={`shrink-0 ${buttonClasses('secondary', 'xs')}`}
                       aria-label={`${t('markRead')}: ${n.title}`}
                     >
                       {t('markRead')}
@@ -162,7 +167,10 @@ export function NotificationCentre({ initial, timeZone }: { initial: PageView; t
                   ) : null}
                 </div>
                 {failures.length > 0 ? (
-                  <ul className="mt-2 space-y-1 text-sm text-err" data-testid="delivery-failures">
+                  <ul
+                    className="mt-3 space-y-1 rounded-control bg-err-bg px-3 py-2 text-sm text-err"
+                    data-testid="delivery-failures"
+                  >
                     {failures.map((d) => (
                       <li key={d.channel}>
                         {t('deliveryFailed', { channel: t(`channel_${d.channel}`) })}{' '}
@@ -181,7 +189,7 @@ export function NotificationCentre({ initial, timeZone }: { initial: PageView; t
         <button
           type="button"
           onClick={() => void more()}
-          className="mt-4 rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50"
+          className={`mt-4 ${buttonClasses('secondary', 'sm')}`}
         >
           {t('more')}
         </button>

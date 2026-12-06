@@ -15,6 +15,11 @@ import {
   type TrackingDraft,
 } from './tracking-form';
 import { nonCredentialFormProps } from './form-fields';
+import { buttonClasses } from './ui/button';
+import { CARD, PageHeader, SECTION_TITLE } from './ui/card';
+import { useConfirm } from './ui/dialog';
+import { EmptyState } from './ui/empty-state';
+import { useFormMessage } from './ui/toast';
 
 /** API ScheduledTask and TaskRun (openapi.yaml). */
 export interface TaskView {
@@ -94,7 +99,8 @@ export function TrackingScreen({
   const ids = useId();
   const [tasks, setTasks] = useState(initial);
   const [draft, setDraft] = useState<TrackingDraft>(EMPTY);
-  const [message, setMessage] = useState<Msg>(null);
+  const [message, setMessage] = useFormMessage<NonNullable<Msg>>();
+  const [confirmAction, confirmElement] = useConfirm();
   const [saving, setSaving] = useState(false);
   const format = new Intl.DateTimeFormat(intlLocaleOf(locale), {
     weekday: 'short',
@@ -145,7 +151,12 @@ export function TrackingScreen({
   }
 
   async function remove(id: string) {
-    if (!window.confirm(t('deleteConfirm'))) return;
+    const ok = await confirmAction({
+      title: t('delete'),
+      description: t('deleteConfirm'),
+      confirmLabel: t('delete'),
+    });
+    if (!ok) return;
     const res = await api(locale, `/scheduled-tasks/${id}`, { method: 'DELETE' });
     if (!res.ok) return setMessage({ kind: 'error', text: res.problem.title });
     setMessage({ kind: 'success', text: t('deleted') });
@@ -164,19 +175,18 @@ export function TrackingScreen({
 
   return (
     <div>
-      <h1 className="text-2xl font-bold">{t('title')}</h1>
-      <p className="mt-1 text-slate-700">{t('intro')}</p>
+      <PageHeader title={t('title')} subtitle={t('intro')} />
 
       <form
         {...nonCredentialFormProps}
-        className="mt-6 rounded-lg border border-slate-200 bg-surface p-4"
+        className={`${CARD} p-4 sm:p-5`}
         aria-labelledby={`${ids}-new`}
         onSubmit={(e) => {
           e.preventDefault();
           void create();
         }}
       >
-        <h2 id={`${ids}-new`} className="mb-3 text-lg font-semibold">
+        <h2 id={`${ids}-new`} className={`mb-3 ${SECTION_TITLE}`}>
           {t('newTitle')}
         </h2>
         <TrackingFields
@@ -189,7 +199,7 @@ export function TrackingScreen({
         <button
           type="submit"
           disabled={saving || !draftReady(draft)}
-          className="mt-4 rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60"
+          className={`mt-4 disabled:opacity-60 ${buttonClasses('primary')}`}
           data-testid="tracking-create"
         >
           {t('create')}
@@ -198,11 +208,10 @@ export function TrackingScreen({
       {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
 
       <section aria-labelledby={`${ids}-list`} className="mt-8">
-        <h2 id={`${ids}-list`} className="text-lg font-semibold">
-          {t('listTitle')}{' '}
-          <span className="text-sm font-normal text-slate-700">({t('count', { active })})</span>
+        <h2 id={`${ids}-list`} className={SECTION_TITLE}>
+          {t('listTitle')} <span className="text-sm font-normal text-mute">({t('count', { active })})</span>
         </h2>
-        {tasks.length === 0 ? <p className="mt-1 text-sm text-slate-700">{t('empty')}</p> : null}
+        {tasks.length === 0 ? <EmptyState icon="clock">{t('empty')}</EmptyState> : null}
         <ul className="mt-2 space-y-2" data-testid="tracking-list">
           {tasks.map((task) => (
             <TaskItem
@@ -218,6 +227,7 @@ export function TrackingScreen({
           ))}
         </ul>
       </section>
+      {confirmElement}
     </div>
   );
 }
@@ -253,14 +263,17 @@ function TaskItem({
     code ? t('reasonLabel', { reason: REASONS.has(code) ? t(`reason_${code}`) : code }) : '';
 
   return (
-    <li className="rounded-lg border border-slate-200 bg-surface p-3 text-sm" data-testid="tracking-item">
+    <li
+      className="rounded-card border border-line bg-surface shadow-card p-3 text-sm"
+      data-testid="tracking-item"
+    >
       <p className="font-medium" dir="auto">
         {task.topic}
       </p>
-      <p className="text-slate-700">
+      <p className="text-mute">
         {agent} · {schedule}
       </p>
-      <p className="text-slate-700">
+      <p className="text-mute">
         {task.status === 'active'
           ? task.nextRunAt
             ? t('nextRun', { at: when(task.nextRunAt) })
@@ -270,15 +283,15 @@ function TaskItem({
             : t('status_paused')}
       </p>
       {task.lastRun ? (
-        <p className="text-slate-700">{t('lastRun', { status: t(`run_${task.lastRun.status}`) })}</p>
+        <p className="text-mute">{t('lastRun', { status: t(`run_${task.lastRun.status}`) })}</p>
       ) : null}
       <div className="mt-2 flex flex-wrap gap-2">
         {task.status === 'active' ? (
-          <button type="button" onClick={onPause} className="rounded-md border border-slate-300 px-3 py-1">
+          <button type="button" onClick={onPause} className={buttonClasses('secondary', 'xs')}>
             {t('pause')}
           </button>
         ) : (
-          <button type="button" onClick={onResume} className="rounded-md border border-slate-300 px-3 py-1">
+          <button type="button" onClick={onResume} className={buttonClasses('secondary', 'xs')}>
             {t('resume')}
           </button>
         )}
@@ -286,25 +299,21 @@ function TaskItem({
           type="button"
           onClick={() => void toggleHistory()}
           aria-expanded={runs !== null}
-          className="rounded-md border border-slate-300 px-3 py-1"
+          className={buttonClasses('secondary', 'xs')}
         >
           {runs ? t('hideHistory') : t('history')}
         </button>
-        <button
-          type="button"
-          onClick={onDelete}
-          className="rounded-md border border-red-300 px-3 py-1 text-err"
-        >
+        <button type="button" onClick={onDelete} className={buttonClasses('danger', 'xs')}>
           {t('delete')}
         </button>
       </div>
       {runs ? (
         runs.length === 0 ? (
-          <p className="mt-2 text-slate-700">{t('noRuns')}</p>
+          <p className="mt-2 text-mute">{t('noRuns')}</p>
         ) : (
           <ul className="mt-2 space-y-1" data-testid="tracking-runs">
             {runs.map((r) => (
-              <li key={r.id} className="text-slate-800">
+              <li key={r.id} className="text-ink">
                 <bdi>{when(r.scheduledFor)}</bdi> · {t(`run_${r.status}`)} · {t('attempt', { n: r.attempt })}
                 {r.status === 'succeeded' ? ` · ${t('newItems', { count: r.newItems ?? 0 })}` : ''}
                 {r.status !== 'succeeded' && r.errorCode ? ` · ${reason(r.errorCode)}` : ''}

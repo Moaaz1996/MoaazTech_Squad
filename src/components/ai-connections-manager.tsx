@@ -11,6 +11,9 @@ import { FormMessage } from './form-message';
 import { nonCredentialFormProps, nonCredentialInputProps, secretInputProps } from './form-fields';
 import { toSubmittedCode } from './one-time-code';
 import { OneTimeCodeInput } from './one-time-code-input';
+import { PageHeader, SECTION_TITLE } from './ui/card';
+import { useFormMessage } from './ui/toast';
+import { EmptyState } from './ui/empty-state';
 
 type Provider = 'anthropic' | 'openai' | 'google' | 'openrouter' | 'groq' | 'openai_compatible';
 type Purpose = 'chat' | 'speech' | 'embedding';
@@ -42,10 +45,11 @@ type Dialog =
 const KEY_PROVIDERS: Provider[] = ['anthropic', 'openai', 'google', 'groq', 'openai_compatible'];
 /** TD-036: only these providers offer speech-to-text (ADR-008), so only they are offered for purpose "speech". */
 const SPEECH_PROVIDERS: Provider[] = ['groq', 'openai', 'openai_compatible'];
-const field = 'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2';
+const field =
+  'mt-1 block w-full rounded-control border-[1.5px] border-line bg-bg text-ink placeholder:text-mute transition-[border-color] duration-200 hover:border-accent/60 focus:border-accent px-3 py-2';
 const primaryButton =
-  'rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60';
-const secondaryButton = 'rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100';
+  'rounded-control press bg-brand-gradient-strong px-4 py-2 font-semibold text-on-brand shadow-card hover:shadow-pop disabled:opacity-60';
+const secondaryButton = 'rounded-control border border-line px-3 py-1.5 text-sm hover:bg-surface-2';
 
 /**
  * US-002 / US-003 / US-005: connect with an API key or OpenRouter (RULE-049: no other option), after the
@@ -72,7 +76,7 @@ export function AiConnectionsManager({
   const [provider, setProvider] = useState<Provider>('anthropic');
   const [purpose, setPurpose] = useState<Purpose>('chat');
   const providerOptions = purpose === 'speech' ? SPEECH_PROVIDERS : KEY_PROVIDERS;
-  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [message, setMessage] = useFormMessage<{ kind: 'error' | 'success'; text: string }>();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [busy, setBusy] = useState(false);
   const reauthToken = useRef<{ token: string; until: number } | null>(null);
@@ -225,28 +229,27 @@ export function AiConnectionsManager({
 
   return (
     <div>
-      <h1 className="text-2xl font-bold">{t('title')}</h1>
-      <p className="mt-2 max-w-prose text-slate-700">{t('intro')}</p>
+      <PageHeader title={t('title')} subtitle={t('intro')} />
 
       <section className="mt-6" aria-labelledby="connections-title">
         <h2 id="connections-title" className="sr-only">
           {t('title')}
         </h2>
-        {connections.length === 0 ? <p className="text-slate-600">{t('empty')}</p> : null}
+        {connections.length === 0 ? <EmptyState icon="ai">{t('empty')}</EmptyState> : null}
         <ul className="space-y-3" data-testid="connection-list">
           {connections.map((c) => (
-            <li key={c.id} className="rounded-md border border-slate-200 bg-surface p-4">
+            <li key={c.id} className="rounded-control border border-line bg-surface p-4">
               <p className="font-semibold">
                 {providers[c.provider].displayName}
                 {c.label ? ` · ${c.label}` : ''}{' '}
-                <bdi dir="ltr" className="font-mono text-slate-600" data-testid="key-last4">
+                <bdi dir="ltr" className="font-mono text-mute" data-testid="key-last4">
                   …{c.keyLast4}
                 </bdi>
               </p>
-              <p className="text-sm text-slate-700">
+              <p className="text-sm text-mute">
                 {t(`purpose_${c.purpose}`)} · {t(`role_${c.role}`)} · {t(`status_${c.status}`)}
               </p>
-              <p className="mt-1 text-sm text-slate-700">
+              <p className="mt-1 text-sm text-mute">
                 {c.policyUrl ? (
                   <a
                     href={c.policyUrl}
@@ -285,9 +288,9 @@ export function AiConnectionsManager({
         {...nonCredentialFormProps}
         ref={formRef}
         onSubmit={onAddKey}
-        className="mt-8 max-w-lg rounded-md border border-slate-200 bg-surface p-4"
+        className="mt-8 max-w-lg rounded-control border border-line bg-surface p-4"
       >
-        <h2 className="text-lg font-semibold">{t('methodApiKey')}</h2>
+        <h2 className={SECTION_TITLE}>{t('methodApiKey')}</h2>
         <div className="mt-3 grid grid-cols-2 gap-3">
           <label className="text-sm font-medium">
             {t('purpose')}
@@ -375,9 +378,9 @@ export function AiConnectionsManager({
           role="dialog"
           aria-modal="true"
           aria-labelledby="notice-title"
-          className="mt-6 max-w-lg rounded-md border-2 border-brand-600 bg-surface p-4"
+          className="mt-6 max-w-lg rounded-control border-2 border-accent bg-surface p-4"
         >
-          <h2 id="notice-title" className="text-lg font-semibold">
+          <h2 id="notice-title" className={SECTION_TITLE}>
             {t('noticeTitle')}
           </h2>
           <p className="mt-2 text-sm">
@@ -395,7 +398,7 @@ export function AiConnectionsManager({
               </a>
             </p>
           ) : null}
-          <p className="mt-2 text-sm text-slate-700">{t(`noTraining_${dialog.provider}`)}</p>
+          <p className="mt-2 text-sm text-mute">{t(`noTraining_${dialog.provider}`)}</p>
           <div className="mt-4 flex gap-3">
             <button type="button" className={primaryButton} onClick={() => dialog.resolve(true)}>
               {t('noticeAccept')}
@@ -413,12 +416,12 @@ export function AiConnectionsManager({
           aria-modal="true"
           aria-labelledby="reauth-title"
           onSubmit={(e) => onReauthSubmit(e, dialog.resolve)}
-          className="mt-6 max-w-lg rounded-md border-2 border-brand-600 bg-surface p-4"
+          className="mt-6 max-w-lg rounded-control border-2 border-accent bg-surface p-4"
         >
-          <h2 id="reauth-title" className="text-lg font-semibold">
+          <h2 id="reauth-title" className={SECTION_TITLE}>
             {t('reauthTitle')}
           </h2>
-          <p className="mt-1 text-sm text-slate-700">{t('reauthHelp')}</p>
+          <p className="mt-1 text-sm text-mute">{t('reauthHelp')}</p>
           <label className="mt-3 block text-sm font-medium">
             {tc('password')}
             <input
@@ -451,12 +454,12 @@ export function AiConnectionsManager({
       ) : null}
 
       <section className="mt-10" aria-labelledby="processors-title">
-        <h2 id="processors-title" className="text-lg font-semibold">
+        <h2 id="processors-title" className={SECTION_TITLE}>
           {t('processorsTitle')}
         </h2>
         <ul className="mt-3 space-y-2 text-sm" data-testid="processor-list">
           {processors.map((p) => (
-            <li key={p.name} className="rounded-md border border-slate-200 bg-surface p-3">
+            <li key={p.name} className="rounded-control border border-line bg-surface p-3">
               <p className="font-semibold">{p.name}</p>
               <p>
                 {p.purpose} · {p.dataReceived} · {p.country}

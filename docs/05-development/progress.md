@@ -1425,6 +1425,46 @@ privacy page shows the logo in its header.
 
 **Deviations.** DEV-127..DEV-131 (§4); DEV-123 resolved. **Tech debt.** none new (TD-069 closes in 3b).
 
+## 3z. CR-011 part 3b: remaining screens, every table, no palette colours (`feat/screens-restyle-2`, 2026-12-06)
+
+**Scope.** CR-011 build PR 3, second half (builds on §3y, PR 3a). Appearance and UX only: no behaviour change, no
+migration, no API change.
+
+**Remaining screens on tokens.** Meetings, Tracking (scheduled tasks), Daily report, Agents (list, form, versions,
+delete), Usage, Trash, Notifications, Settings and every sub-page (AI connections, light model, notification
+preferences, Telegram, re-authentication, security activity, privacy / export / delete everything), the not-found
+page. Every page title uses the shared page header (Readex Pro title, subtitle, primary action); forms, chips, buttons
+and links use the shared classes; empty lists show the empty state; saves go to the toast, except on the Daily report screen and the
+export section of Privacy, whose confirmations stay inline next to their actions (DEV-129). The
+agents list shows each agent's avatar in its colour (§2.4) and the enabled state as a chip. Tracking asks in the confirm
+dialog instead of `window.confirm` (no `window.confirm` is left in the app).
+
+**Tables (shared `ui/table.tsx`).** Caption as accessible name, `scope="col"` headers, row headers where the first cell
+names the row, sticky header inside the table's own scroll box, row hover, numbers and dates at the inline end in
+tabular numerals, empty and loading rows, logical properties, Western digits, `<bdi>` for names and dates. The table's
+scroll box is a named region reachable with Tab (`tabIndex=0`, axe `scrollable-region-focusable`, WCAG 2.1.1; the one
+`jsx-a11y/no-noninteractive-tabindex` exception in the code, with its reason). Below 640 px
+(DEV-132): **cards** for Security activity, Usage per agent, Usage per day and Notification preferences (one card per
+row with label / value pairs); **scroll inside the table's box** for Usage per model (long identifiers). Notification
+preferences use switches (`role="switch"` on the same native checkboxes; same names, same form).
+
+**Dark remap removed (TD-069 closed, DEV-117 resolved).** The palette remap in both dark blocks of `globals.css` and
+the unused solid brand colours are gone. The colour lint rule now also fails on Tailwind palette utilities
+(`text-slate-600`, `bg-red-50`, `hover:bg-brand-600`, `bg-white`, `text-black` …) in any string in `src/components` and
+`src/app` (`eslint.config.mjs`, `PALETTE_CLASS`); no allow-list was needed.
+
+**E-mails (CR-011 D-6).** Nothing left: the violet accent and the text wordmark were built in PR 1 (§3v).
+
+**Tests.**
+- Unit: `src/styles/tokens.test.ts` now checks that no palette colour is defined or remapped (TD-069) and that the solid
+  danger button reaches 4.5:1 in both themes (the old check of the removed brand palette is replaced by these).
+- E2E `tests/e2e/22-screens-restyle-tables.spec.ts`: **TC-245** on every remaining screen at 1280 and 390 px in both
+  themes (English and Arabic), no sideways page scroll; every table named by its caption with column headers, cards or
+  in-box scrolling at 390 px with the page never wider than the screen, sticky header on desktop.
+- Updated by role and name: the tracking delete confirms in the dialog (`confirmInDialog`).
+
+**Deviations.** DEV-132 (§4); DEV-117 resolved. **Tech debt.** TD-069 closed.
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |
@@ -1545,7 +1585,7 @@ privacy page shows the logo in its header.
 | DEV-114 EC-079 retry (CR-009 part 2) | EC-079: the statement becomes a pending suggestion | One retry after 30 s first; then each non-question sentence that has candidates becomes a pending suggestion with flag `none` (no card) | A short rate limit should not lose the question | — |
 | DEV-115 API-041 description says "at most 1" (CR-009 part 2) | openapi API-041 text: "knowledgeQuestions, at most 1"; `Message.knowledgeQuestions` `maxItems: 5`; D-8: up to 5 | Built as D-8 and the schema: up to 5 | Documents disagree; the owner decision wins | **Next CR**: API-041 description |
 | DEV-116 Suggestions tab for chat questions (CR-009 part 2) | US-062: the question waits on the Suggestions tab | The tab shows the owner's statement, the flag and the three choices; the existing item's text is shown on the chat card, not on the tab | Smallest change to the existing list | **Resolved** by `fix/knowledge-small-fixes` (§3u, TD-068): the tab now quotes the existing item next to the statement, as US-062 describes; no deviation remains |
-| DEV-117 Dark mode before the screens are restyled (CR-011 part 1) | design-system.md §2: components use tokens only (all screens move in build PR 3) | Mechanical class changes with the same light values (`bg-surface`, `text-accent`, `text-err/warn/ok`, dialog backdrop `bg-black/50`) and, in dark only, the Tailwind palette colours still used by the screens (`slate-*`, light `red/amber/green` tints and borders, `blue-50`) remapped to dark token values in `globals.css` | The owner can use Dark at once and every screen stays readable (axe in both themes) without restyling 50 files in this PR | — (removed in build PR 3, TD-069) |
+| DEV-117 Dark mode before the screens are restyled (CR-011 part 1) | design-system.md §2: components use tokens only (all screens move in build PR 3) | Mechanical class changes with the same light values (`bg-surface`, `text-accent`, `text-err/warn/ok`, dialog backdrop `bg-black/50`) and, in dark only, the Tailwind palette colours still used by the screens (`slate-*`, light `red/amber/green` tints and borders, `blue-50`) remapped to dark token values in `globals.css` | The owner can use Dark at once and every screen stays readable (axe in both themes) without restyling 50 files in this PR | **Resolved** by CR-011 part 3b (§3z): every screen uses the tokens and the remap is removed |
 | DEV-118 Gradient behind white text (CR-011 part 1) | design-system.md §2.1/§8: primary button on `--brand-gradient` with white text | Text-bearing gradient surfaces (primary `Button`, selected segment) use `--brand-gradient-strong` (`#5a36f0 → #9b32d9 → #c7306f`, same angle and positions); the bright gradient stays for the logo, decoration and gradient text | White on the bright gradient falls to 3.7:1 (magenta) and 2.8:1 (pink), below WCAG AA (NFR-009); every stop of the strong one is ≥ 5:1 | Next CR: design-system.md §2.1 (owner may prefer another fix) |
 | DEV-119 Text on accent-soft (CR-011 part 1) | design-system.md §2.2: `--accent` on `--accent-soft` for the selected nav item and info chips | New token `--accent-ink` (`#5a36f0` light, `#c9bdff` dark) for text on `--accent-soft` | `#6d4aff` on `#eeeaff` is 4.3:1, below AA; the approved reference page already used a deeper violet there | Next CR: design-system.md §2.2 |
 | DEV-120 Readex Pro subsets (CR-011 part 1) | design-system.md §3: only Arabic and Latin subsets | The weight files `600.css` and `700.css` are imported: they declare every subset with a `unicode-range`, so browsers download only the Arabic and Latin files a page uses; the latin-ext and Vietnamese files are in the build but never requested by Arabic or English text | The per-subset files have no `unicode-range` and hide one another (Arabic headings would fall back to IBM Plex) | — |
@@ -1560,6 +1600,7 @@ privacy page shows the logo in its header.
 | DEV-129 Save confirmations as a toast (CR-011 part 3a) | CR-011 PR 3 brief: toast for save confirmations | Success messages of the restyled screens go to one toast region (bottom, 6 s, pauses on hover and focus, Esc and a dismiss button, `role="status"` only while shown); errors stay next to the form (`role="alert"`); short notes on a message (rating, knowledge card) stay inline | Errors must stay next to what needs fixing; one live region avoids two `status` elements | — |
 | DEV-130 Phone chat top bar (CR-011 part 3a) | design-system.md §7.2: the phone top bar shows the thread title and agents | The thread page draws its title and avatar group into the shell's top bar (a slot in `app-shell.tsx`); the page heading stays in the page for screen readers and is visually hidden below 1024 px | One heading per page; the shell does not know the thread | — |
 | DEV-131 New short texts (CR-011 part 3a) | CR-011: no behaviour change | Page subtitles for Chat, Knowledge and Coordinator and three stat labels on the Today board (English and Arabic), counted from the agenda the page already loads | The design's page header has a subtitle; no new data or API | Owner to review the wording |
+| DEV-132 Tables on phones (CR-011 part 3b) | CR-011 PR 3 brief: below 640 px stacked cards or horizontal scroll inside the table's own container | Cards for Security activity, Usage per agent, Usage per day and Notification preferences; scroll inside the box for Usage per model | Model identifiers are long and the per-model columns are compared side by side; the other tables read best one row at a time | — |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
@@ -1643,7 +1684,7 @@ privacy page shows the logo in its header.
 | TD-066 | CR-008: Supabase Storage has no lifecycle rules, so ADR-006's bucket rules ("exports/ after 7 days", "backups/ after 30 days") cannot be set there | Low | Exports are already deleted by the nightly job (RULE-063). Phase 09: the backup workflow deletes backups older than 30 days itself |
 | TD-067 | CR-009 part 2: a Telegram knowledge card is not edited when its questions expire; expired lines show "expired" only when the card is next edited (a press or a decision), and a press on an expired line answers "expired" | Low | Edit open cards from the hourly expiry job if the owner wants it **Closed by `fix/knowledge-small-fixes`** (§3u): the hourly job edits each open card once when lines expire (expired text, no buttons; decided lines unchanged); retried by the job on retryable failures |
 | TD-068 | CR-009 part 2: the Suggestions tab does not quote the existing item's text for a chat question (the chat card does) | Low | Next Knowledge page change **Closed by `fix/knowledge-small-fixes`** (§3u): the tab quotes the existing item (API-053) next to the statement; DEV-116 resolved |
-| TD-069 | CR-011 part 1: dark mode on the existing screens relies on remapping Tailwind palette colours in `globals.css` (DEV-117) | Low | CR-011 build PR 3 moves every screen to the tokens and removes the remap |
+| TD-069 | CR-011 part 1: dark mode on the existing screens relies on remapping Tailwind palette colours in `globals.css` (DEV-117) | Low | CR-011 build PR 3 moves every screen to the tokens and removes the remap **Closed by CR-011 part 3b** (§3z): no palette colour in the screens, remap removed, lint rule extended |
 
 ### Technical debt at the end of phase 05 (every item closed or with a target)
 

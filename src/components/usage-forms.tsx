@@ -9,11 +9,15 @@ import type { Locale } from '@/lib/i18n/config';
 import { api } from './api-client';
 import { FormMessage } from './form-message';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
+import { INPUT_SM } from './ui/field';
+import { SECTION_TITLE } from './ui/card';
+import { useFormMessage } from './ui/toast';
 
-const field = 'mt-1 block w-full max-w-xs rounded-md border border-slate-300 px-3 py-2';
+const field = 'mt-1 block w-full max-w-xs rounded-control border border-line px-3 py-2';
 const primaryButton =
-  'rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60';
-const secondaryButton = 'rounded-md border border-slate-300 bg-surface px-3 py-1.5 text-sm hover:bg-slate-50';
+  'rounded-control press bg-brand-gradient-strong px-4 py-2 font-semibold text-on-brand shadow-card hover:shadow-pop disabled:opacity-60';
+const secondaryButton =
+  'rounded-control border border-line bg-surface px-3 py-1.5 text-sm hover:bg-surface-2';
 
 export interface BudgetView {
   unit: 'usd' | 'tokens';
@@ -45,7 +49,7 @@ export function BudgetForm({ initial }: { initial: BudgetView | null }) {
   const router = useRouter();
   const ids = useId();
   const [unit, setUnit] = useState<'none' | 'usd' | 'tokens'>(initial?.unit ?? 'none');
-  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [message, setMessage] = useFormMessage<{ kind: 'error' | 'success'; text: string }>();
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -72,13 +76,13 @@ export function BudgetForm({ initial }: { initial: BudgetView | null }) {
     <form
       {...nonCredentialFormProps}
       onSubmit={onSubmit}
-      className="mt-8 rounded-lg border border-slate-200 bg-surface p-4"
+      className="mt-8 rounded-card border border-line bg-surface shadow-card p-4"
       aria-labelledby={`${ids}-t`}
     >
-      <h2 id={`${ids}-t`} className="text-lg font-semibold">
+      <h2 id={`${ids}-t`} className={SECTION_TITLE}>
         {t('budgetTitle')}
       </h2>
-      <p className="mt-1 max-w-prose text-sm text-slate-700">{t('budgetIntro')}</p>
+      <p className="mt-1 max-w-prose text-sm text-mute">{t('budgetIntro')}</p>
       <label className="mt-3 block text-sm font-medium" htmlFor={`${ids}-unit`}>
         {t('budgetUnit')}
       </label>
@@ -138,7 +142,7 @@ export function BudgetForm({ initial }: { initial: BudgetView | null }) {
             <label htmlFor={`${ids}-hardstop`} className="font-medium">
               {t('hardStop')}
             </label>
-            <p id={`${ids}-hardstop-help`} className="text-slate-700">
+            <p id={`${ids}-hardstop-help`} className="text-mute">
               {t('hardStopHelp')}
             </p>
           </div>
@@ -205,7 +209,7 @@ export function PriceTableForm({
   const ids = useId();
   const [rows, setRows] = useState<EditableRow[]>(initial.map(toEditable));
   const [counter, setCounter] = useState(initial.length);
-  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [message, setMessage] = useFormMessage<{ kind: 'error' | 'success'; text: string }>();
 
   function change(key: string, patch: Partial<EditableRow>) {
     setRows((current) => current.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -244,17 +248,17 @@ export function PriceTableForm({
     <form
       {...nonCredentialFormProps}
       onSubmit={onSubmit}
-      className="mt-8 rounded-lg border border-slate-200 bg-surface p-4"
+      className="mt-8 rounded-card border border-line bg-surface shadow-card p-4"
       aria-labelledby={`${ids}-t`}
     >
-      <h2 id={`${ids}-t`} className="text-lg font-semibold">
+      <h2 id={`${ids}-t`} className={SECTION_TITLE}>
         {t('pricesTitle')}
       </h2>
-      <p className="mt-1 max-w-prose text-sm text-slate-700">{t('pricesIntro')}</p>
-      {rows.length === 0 ? <p className="mt-3 text-sm text-slate-700">{t('pricesEmpty')}</p> : null}
+      <p className="mt-1 max-w-prose text-sm text-mute">{t('pricesIntro')}</p>
+      {rows.length === 0 ? <p className="mt-3 text-sm text-mute">{t('pricesEmpty')}</p> : null}
       <ul className="mt-3 space-y-3" data-testid="price-rows">
         {rows.map((row, i) => (
-          <li key={row.key} className="grid gap-2 rounded-md border border-slate-200 p-3 sm:grid-cols-5">
+          <li key={row.key} className="grid gap-2 rounded-control border border-line p-3 sm:grid-cols-5">
             <label className="text-sm font-medium sm:col-span-2">
               {t('priceModel')}
               <input
@@ -263,7 +267,7 @@ export function PriceTableForm({
                 dir="ltr"
                 maxLength={200}
                 onChange={(e) => change(row.key, { modelId: e.target.value })}
-                className="mt-1 block w-full rounded-md border border-slate-300 px-2 py-1"
+                className={`mt-1 block w-full ${INPUT_SM}`}
                 data-testid={`price-model-${i}`}
               />
             </label>
@@ -275,7 +279,7 @@ export function PriceTableForm({
                 dir="ltr"
                 inputMode="decimal"
                 onChange={(e) => change(row.key, { input: e.target.value })}
-                className="mt-1 block w-full rounded-md border border-slate-300 px-2 py-1"
+                className={`mt-1 block w-full ${INPUT_SM}`}
                 data-testid={`price-input-${i}`}
               />
             </label>
@@ -287,7 +291,7 @@ export function PriceTableForm({
                 dir="ltr"
                 inputMode="decimal"
                 onChange={(e) => change(row.key, { output: e.target.value })}
-                className="mt-1 block w-full rounded-md border border-slate-300 px-2 py-1"
+                className={`mt-1 block w-full ${INPUT_SM}`}
                 data-testid={`price-output-${i}`}
               />
             </label>
@@ -299,7 +303,7 @@ export function PriceTableForm({
                 dir="ltr"
                 inputMode="decimal"
                 onChange={(e) => change(row.key, { audio: e.target.value })}
-                className="mt-1 block w-full rounded-md border border-slate-300 px-2 py-1"
+                className={`mt-1 block w-full ${INPUT_SM}`}
               />
             </label>
             <label className="text-sm font-medium sm:col-span-4">
@@ -308,7 +312,7 @@ export function PriceTableForm({
                 {...nonCredentialInputProps}
                 value={row.connectionId}
                 onChange={(e) => change(row.key, { connectionId: e.target.value })}
-                className="mt-1 block w-full max-w-sm rounded-md border border-slate-300 px-2 py-1"
+                className={`mt-1 block w-full max-w-sm ${INPUT_SM}`}
               >
                 <option value="">{t('priceAnyConnection')}</option>
                 {connections.map((c) => (

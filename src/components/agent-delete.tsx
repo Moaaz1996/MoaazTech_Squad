@@ -9,6 +9,8 @@ import type { Locale } from '@/lib/i18n/config';
 import { api } from './api-client';
 import { FormMessage } from './form-message';
 import { nonCredentialInputProps } from './form-fields';
+import { buttonClasses } from './ui/button';
+import { INPUT_INLINE } from './ui/field';
 
 export interface TransferTarget {
   id: string;
@@ -54,10 +56,10 @@ export function AgentDelete({
   }
 
   return (
-    <div className="mt-8 border-t border-slate-200 pt-6">
+    <div className="mt-8 border-t border-line pt-6">
       {confirming ? (
         <div role="group" aria-labelledby="delete-confirm-text">
-          <p id="delete-confirm-text" className="text-sm text-slate-800">
+          <p id="delete-confirm-text" className="text-sm text-ink">
             {t('deleteConfirm', { name })}
           </p>
           {privateKbItems > 0 ? (
@@ -96,7 +98,7 @@ export function AgentDelete({
                   <select
                     {...nonCredentialInputProps}
                     id="transfer-target"
-                    className="mt-1 block w-full max-w-sm rounded-md border border-slate-300 px-3 py-2"
+                    className={`mt-1 block w-full max-w-sm ${INPUT_INLINE}`}
                     value={target}
                     onChange={(e) => setTarget(e.target.value)}
                   >
@@ -115,15 +117,11 @@ export function AgentDelete({
               type="button"
               disabled={busy}
               onClick={() => void remove()}
-              className="rounded-md bg-red-700 px-4 py-2 font-semibold text-white hover:bg-red-800 disabled:opacity-60"
+              className={`${buttonClasses('danger-solid')} disabled:opacity-60`}
             >
               {t('delete')}
             </button>
-            <button
-              type="button"
-              onClick={() => setConfirming(false)}
-              className="rounded-md border border-slate-300 px-4 py-2"
-            >
+            <button type="button" onClick={() => setConfirming(false)} className={buttonClasses('secondary')}>
               {t('back')}
             </button>
           </div>
@@ -132,7 +130,7 @@ export function AgentDelete({
         <button
           type="button"
           onClick={() => setConfirming(true)}
-          className="rounded-md border border-red-700 px-4 py-2 font-semibold text-err hover:bg-red-50"
+          className="rounded-control border border-err px-4 py-2 font-semibold text-err hover:bg-err-bg"
         >
           {t('delete')}
         </button>

@@ -6,6 +6,10 @@ import { BudgetForm, PriceTableForm } from '@/components/usage-forms';
 import { intlLocaleOf, isLocale, type Locale } from '@/lib/i18n/config';
 import { usageQuerySchema } from '@/modules/usage';
 import { nonCredentialFormProps, nonCredentialInputProps } from '@/components/form-fields';
+import { buttonClasses } from '@/components/ui/button';
+import { INPUT_INLINE } from '@/components/ui/field';
+import { CARD, PageHeader, SECTION_TITLE } from '@/components/ui/card';
+import { Table } from '@/components/ui/table';
 
 /** US-006 cost meter, budget and prices; US-049 dashboard (FR-052, FR-056): counts and estimates only. */
 export default async function UsagePage({
@@ -45,12 +49,13 @@ export default async function UsagePage({
     : t('noBudget');
   const name = (a: { nameEn: string; nameAr: string }) => (locale === 'ar' ? a.nameAr : a.nameEn);
   const percent = d.percentOfBudget;
-  const cell = 'px-2 py-2 text-start';
+  const tile = `${CARD} p-3 sm:p-4`;
+  const money = (micros: number) => <bdi dir="ltr">{usd(micros)}</bdi>;
 
   return (
     <>
-      <h1 className="text-2xl font-bold">{t('title')}</h1>
-      <form {...nonCredentialFormProps} method="get" className="mt-4 flex flex-wrap items-end gap-3">
+      <PageHeader title={t('title')} />
+      <form {...nonCredentialFormProps} method="get" className={`${CARD} flex flex-wrap items-end gap-3 p-4`}>
         <label className="text-sm font-medium">
           {t('month')}
           <input
@@ -59,35 +64,29 @@ export default async function UsagePage({
             name="month"
             defaultValue={d.month}
             dir="ltr"
-            className="mt-1 block rounded-md border border-slate-300 px-3 py-2"
+            className={`mt-1 block ${INPUT_INLINE}`}
           />
         </label>
-        <button
-          type="submit"
-          className="rounded-md border border-slate-300 bg-surface px-4 py-2 hover:bg-slate-50"
-        >
+        <button type="submit" className={buttonClasses('secondary')}>
           {t('show')}
         </button>
-        <p className="text-sm text-slate-700">{t('zoneNote', { zone: d.timeZone })}</p>
+        <p className="text-sm text-mute">{t('zoneNote', { zone: d.timeZone })}</p>
       </form>
 
-      <section
-        aria-labelledby="meter-title"
-        className="mt-6 rounded-lg border border-slate-200 bg-surface p-4"
-      >
-        <h2 id="meter-title" className="text-lg font-semibold">
+      <section aria-labelledby="meter-title" className={`${CARD} mt-6 p-4 sm:p-6`}>
+        <h2 id="meter-title" className={SECTION_TITLE}>
           {t('meterTitle')}
         </h2>
-        <p className="mt-2 text-2xl font-bold" data-testid="usage-spent">
+        <p className="mt-2 font-display text-3xl font-bold tabular-nums" data-testid="usage-spent">
           <bdi dir="ltr">{usd(d.spentMicrosUsd)}</bdi>
         </p>
-        <p className="mt-1 text-sm text-slate-700" data-testid="usage-budget">
+        <p className="mt-1 text-sm text-mute" data-testid="usage-budget">
           {budgetLine}
           {percent !== null ? ` · ${numbers.format(percent)} %` : ''}
         </p>
         {percent !== null ? (
           <div
-            className="mt-3 h-3 w-full max-w-md overflow-hidden rounded bg-slate-200"
+            className="mt-3 h-2.5 w-full max-w-md overflow-hidden rounded-full bg-surface-2"
             role="meter"
             aria-label={t('meterTitle')}
             aria-valuemin={0}
@@ -95,210 +94,158 @@ export default async function UsagePage({
             aria-valuenow={Math.min(100, percent)}
           >
             <div
-              className={`h-full ${percent >= 100 ? 'bg-red-700' : percent >= 80 ? 'bg-amber-600' : 'bg-brand-700'}`}
+              className={`h-full rounded-full ${percent >= 100 ? 'bg-err' : percent >= 80 ? 'bg-warn' : 'bg-brand-gradient-strong'}`}
               style={{ width: `${Math.min(100, percent)}%` }}
             />
           </div>
         ) : null}
         {d.hardStopActive ? (
-          <p className="mt-3 rounded-md bg-red-50 p-3 text-sm text-err" role="status">
+          <p
+            className="mt-3 rounded-control border border-err/40 bg-err-bg p-3 text-sm text-err"
+            role="status"
+          >
             {t('hardStopActive')}
           </p>
         ) : null}
-        <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-          <div>
-            <dt className="text-slate-700">{t('tokensIn')}</dt>
-            <dd className="font-semibold">{numbers.format(d.tokensIn)}</dd>
-          </div>
-          <div>
-            <dt className="text-slate-700">{t('tokensOut')}</dt>
-            <dd className="font-semibold">{numbers.format(d.tokensOut)}</dd>
-          </div>
-          <div>
-            <dt className="text-slate-700">{t('audioMinutes')}</dt>
-            <dd className="font-semibold">{minutes(d.audioSeconds)}</dd>
-          </div>
-          <div>
-            <dt className="text-slate-700">{t('searchCalls')}</dt>
-            <dd className="font-semibold">{numbers.format(d.searchCallsUsed)}</dd>
-          </div>
+        <dl className="mt-5 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+          {(
+            [
+              ['tokensIn', numbers.format(d.tokensIn)],
+              ['tokensOut', numbers.format(d.tokensOut)],
+              ['audioMinutes', minutes(d.audioSeconds)],
+              ['searchCalls', numbers.format(d.searchCallsUsed)],
+            ] as const
+          ).map(([key, value]) => (
+            <div key={key} className="rounded-control bg-surface-2 p-3">
+              <dt className="text-mute">{t(key)}</dt>
+              <dd className="mt-0.5 font-display text-lg font-semibold tabular-nums">{value}</dd>
+            </div>
+          ))}
         </dl>
       </section>
 
-      <section aria-labelledby="quality-title" className="mt-6">
-        <h2 id="quality-title" className="text-lg font-semibold">
+      <section aria-labelledby="quality-title" className="mt-8">
+        <h2 id="quality-title" className={SECTION_TITLE}>
           {t('qualityTitle')}
         </h2>
         <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-          <div className="rounded-lg border border-slate-200 bg-surface p-3">
-            <dt className="text-slate-700">{t('kbPromoted')}</dt>
-            <dd className="text-xl font-bold" data-testid="usage-kb-promoted">
+          <div className={tile}>
+            <dt className="text-mute">{t('kbPromoted')}</dt>
+            <dd className="font-display text-xl font-bold tabular-nums" data-testid="usage-kb-promoted">
               {numbers.format(d.kbItemsPromoted)}
             </dd>
           </div>
           {d.daysUsedPerWeek.map((w) => (
-            <div key={w.weekStart} className="rounded-lg border border-slate-200 bg-surface p-3">
-              <dt className="text-slate-700">
+            <div key={w.weekStart} className={tile}>
+              <dt className="text-mute">
                 {t('weekOf')} <bdi dir="ltr">{w.weekStart}</bdi>
               </dt>
-              <dd className="text-xl font-bold" data-testid={`usage-week-${w.weekStart}`}>
+              <dd
+                className="font-display text-xl font-bold tabular-nums"
+                data-testid={`usage-week-${w.weekStart}`}
+              >
                 {t('daysUsed', { days: w.days })}
               </dd>
             </div>
           ))}
         </dl>
-        <div className="mt-4 overflow-x-auto">
-          <table className="min-w-full text-sm" data-testid="usage-agents">
-            <caption className="sr-only">{t('perAgent')}</caption>
-            <thead>
-              <tr className="border-b border-slate-200">
-                <th scope="col" className={cell}>
-                  {t('agent')}
-                </th>
-                <th scope="col" className={cell}>
-                  {t('messages')}
-                </th>
-                <th scope="col" className={cell}>
-                  {t('ratingsGood')}
-                </th>
-                <th scope="col" className={cell}>
-                  {t('ratingsCorrected')}
-                </th>
-                <th scope="col" className={cell}>
-                  {t('tokens')}
-                </th>
-                <th scope="col" className={cell}>
-                  {t('cost')}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.agents.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className={cell}>
-                    {t('nothingYet')}
-                  </td>
-                </tr>
-              ) : (
-                d.agents.map((a) => (
-                  <tr key={a.agentId} className="border-b border-slate-100">
-                    <th scope="row" className={`${cell} font-medium`}>
-                      <bdi>{name(a)}</bdi>
-                    </th>
-                    <td className={cell}>{numbers.format(a.messages)}</td>
-                    <td className={cell}>{numbers.format(a.ratingsGood)}</td>
-                    <td className={cell}>{numbers.format(a.ratingsCorrected)}</td>
-                    <td className={cell}>{numbers.format(a.tokensIn + a.tokensOut)}</td>
-                    <td className={cell}>
-                      <bdi dir="ltr">{usd(a.spentMicrosUsd)}</bdi>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+        <div className="mt-4">
+          <Table
+            caption={t('perAgent')}
+            testId="usage-agents"
+            rows={d.agents}
+            rowKey={(a) => a.agentId}
+            rowHeader
+            empty={t('nothingYet')}
+            mobile="cards"
+            columns={[
+              { key: 'agent', header: t('agent'), cell: (a) => <bdi>{name(a)}</bdi> },
+              {
+                key: 'messages',
+                header: t('messages'),
+                numeric: true,
+                cell: (a) => numbers.format(a.messages),
+              },
+              {
+                key: 'good',
+                header: t('ratingsGood'),
+                numeric: true,
+                cell: (a) => numbers.format(a.ratingsGood),
+              },
+              {
+                key: 'corrected',
+                header: t('ratingsCorrected'),
+                numeric: true,
+                cell: (a) => numbers.format(a.ratingsCorrected),
+              },
+              {
+                key: 'tokens',
+                header: t('tokens'),
+                numeric: true,
+                cell: (a) => numbers.format(a.tokensIn + a.tokensOut),
+              },
+              { key: 'cost', header: t('cost'), numeric: true, cell: (a) => money(a.spentMicrosUsd) },
+            ]}
+          />
         </div>
       </section>
 
-      <section aria-labelledby="models-title" className="mt-6">
-        <h2 id="models-title" className="text-lg font-semibold">
-          {t('perModel')}
-        </h2>
-        <div className="mt-3 overflow-x-auto">
-          <table className="min-w-full text-sm" data-testid="usage-models">
-            <thead>
-              <tr className="border-b border-slate-200">
-                <th scope="col" className={cell}>
-                  {t('model')}
-                </th>
-                <th scope="col" className={cell}>
-                  {t('tokensIn')}
-                </th>
-                <th scope="col" className={cell}>
-                  {t('tokensOut')}
-                </th>
-                <th scope="col" className={cell}>
-                  {t('audioMinutes')}
-                </th>
-                <th scope="col" className={cell}>
-                  {t('cost')}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.perModel.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className={cell}>
-                    {t('nothingYet')}
-                  </td>
-                </tr>
-              ) : (
-                d.perModel.map((m) => (
-                  <tr key={m.modelId} className="border-b border-slate-100">
-                    <th scope="row" className={`${cell} font-mono font-normal`}>
-                      <bdi dir="ltr">{m.modelId}</bdi>
-                    </th>
-                    <td className={cell}>{numbers.format(m.tokensIn)}</td>
-                    <td className={cell}>{numbers.format(m.tokensOut)}</td>
-                    <td className={cell}>{minutes(m.audioSeconds)}</td>
-                    <td className={cell}>
-                      <bdi dir="ltr">{usd(m.spentMicrosUsd)}</bdi>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+      <section className="mt-8">
+        <Table
+          caption={t('perModel')}
+          testId="usage-models"
+          rows={d.perModel}
+          rowKey={(m) => m.modelId}
+          rowHeader
+          empty={t('nothingYet')}
+          mobile="scroll"
+          columns={[
+            {
+              key: 'model',
+              header: t('model'),
+              className: 'font-mono font-normal',
+              cell: (m) => <bdi dir="ltr">{m.modelId}</bdi>,
+            },
+            { key: 'in', header: t('tokensIn'), numeric: true, cell: (m) => numbers.format(m.tokensIn) },
+            { key: 'out', header: t('tokensOut'), numeric: true, cell: (m) => numbers.format(m.tokensOut) },
+            { key: 'audio', header: t('audioMinutes'), numeric: true, cell: (m) => minutes(m.audioSeconds) },
+            { key: 'cost', header: t('cost'), numeric: true, cell: (m) => money(m.spentMicrosUsd) },
+          ]}
+        />
       </section>
 
-      <section aria-labelledby="days-title" className="mt-6">
-        <h2 id="days-title" className="text-lg font-semibold">
-          {t('perDay')}
-        </h2>
-        <div className="mt-3 overflow-x-auto">
-          <table className="min-w-full text-sm" data-testid="usage-days">
-            <thead>
-              <tr className="border-b border-slate-200">
-                <th scope="col" className={cell}>
-                  {t('day')}
-                </th>
-                <th scope="col" className={cell}>
-                  {t('tokens')}
-                </th>
-                <th scope="col" className={cell}>
-                  {t('audioMinutes')}
-                </th>
-                <th scope="col" className={cell}>
-                  {t('cost')}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.perDay.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className={cell}>
-                    {t('nothingYet')}
-                  </td>
-                </tr>
-              ) : (
-                d.perDay.map((day) => (
-                  <tr key={day.date} className="border-b border-slate-100">
-                    <th scope="row" className={`${cell} font-normal`}>
-                      <bdi dir="ltr">{day.date}</bdi>
-                    </th>
-                    <td className={cell}>{numbers.format(day.tokensIn + day.tokensOut)}</td>
-                    <td className={cell}>{minutes(day.audioSeconds)}</td>
-                    <td className={cell}>
-                      <bdi dir="ltr">{usd(day.spentMicrosUsd)}</bdi>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-        <p className="mt-2 text-xs text-slate-700">{t('estimateNote')}</p>
+      <section className="mt-8">
+        <Table
+          caption={t('perDay')}
+          testId="usage-days"
+          rows={d.perDay}
+          rowKey={(day) => day.date}
+          rowHeader
+          empty={t('nothingYet')}
+          mobile="cards"
+          columns={[
+            {
+              key: 'day',
+              header: t('day'),
+              className: 'font-normal tabular-nums',
+              cell: (day) => <bdi dir="ltr">{day.date}</bdi>,
+            },
+            {
+              key: 'tokens',
+              header: t('tokens'),
+              numeric: true,
+              cell: (day) => numbers.format(day.tokensIn + day.tokensOut),
+            },
+            {
+              key: 'audio',
+              header: t('audioMinutes'),
+              numeric: true,
+              cell: (day) => minutes(day.audioSeconds),
+            },
+            { key: 'cost', header: t('cost'), numeric: true, cell: (day) => money(day.spentMicrosUsd) },
+          ]}
+          footer={<p className="text-xs text-mute">{t('estimateNote')}</p>}
+        />
       </section>
 
       <BudgetForm initial={d.budget} />

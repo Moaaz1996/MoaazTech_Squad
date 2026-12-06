@@ -11,6 +11,9 @@ import { api } from './api-client';
 import { charCount, MAX_INSTRUCTION_CHARS } from './agent-types';
 import { FormMessage } from './form-message';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
+import { INPUT } from './ui/field';
+import { buttonClasses } from './ui/button';
+import { useFormMessage } from './ui/toast';
 
 /** US-047: edit instructions and style; every save is a new version (API-032, RULE-047). */
 export function InstructionsEditor({
@@ -27,7 +30,7 @@ export function InstructionsEditor({
   const router = useRouter();
   const [text, setText] = useState(initialText);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [message, setMessage] = useFormMessage<{ kind: 'error' | 'success'; text: string }>();
   const count = charCount(text);
   const tooLong = count > MAX_INSTRUCTION_CHARS;
 
@@ -51,7 +54,7 @@ export function InstructionsEditor({
         <h2 id="instructions-title" className="text-xl font-semibold">
           {t('instructions')}
         </h2>
-        <p className="text-sm text-slate-700">
+        <p className="text-sm text-mute">
           <span data-testid="current-version">{t('currentVersion', { version: currentVersion })}</span>
           {' · '}
           <Link href={`/agents/${agentId}/versions`} className="text-accent underline">
@@ -59,7 +62,7 @@ export function InstructionsEditor({
           </Link>
         </p>
       </div>
-      <p className="mt-1 text-sm text-slate-700">{t('instructionsHint')}</p>
+      <p className="mt-1 text-sm text-mute">{t('instructionsHint')}</p>
       <label className="sr-only" htmlFor="instruction-text">
         {t('instructions')}
       </label>
@@ -67,7 +70,7 @@ export function InstructionsEditor({
         {...nonCredentialInputProps}
         id="instruction-text"
         name="text"
-        className="mt-2 block w-full rounded-md border border-slate-300 px-3 py-2"
+        className={`mt-2 ${INPUT}`}
         dir="auto"
         rows={12}
         value={text}
@@ -78,7 +81,7 @@ export function InstructionsEditor({
       <p
         id="instruction-count"
         aria-live="polite"
-        className={tooLong ? 'mt-1 text-sm text-err' : 'mt-1 text-sm text-slate-700'}
+        className={tooLong ? 'mt-1 text-sm text-err' : 'mt-1 text-sm text-mute'}
       >
         {tooLong
           ? t('tooLong', { max: MAX_INSTRUCTION_CHARS })
@@ -88,7 +91,7 @@ export function InstructionsEditor({
       <button
         type="submit"
         disabled={busy || tooLong || text.trim().length === 0}
-        className="mt-4 rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60"
+        className={`mt-4 disabled:opacity-60 ${buttonClasses('primary')}`}
       >
         {t('saveInstructions')}
       </button>

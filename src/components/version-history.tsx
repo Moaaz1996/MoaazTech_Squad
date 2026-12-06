@@ -9,6 +9,8 @@ import { lineDiff } from '@/lib/text-diff';
 
 import { api } from './api-client';
 import { FormMessage } from './form-message';
+import { buttonClasses } from './ui/button';
+import { useFormMessage } from './ui/toast';
 
 export interface VersionView {
   id: string;
@@ -44,7 +46,7 @@ export function VersionHistory({
     initial.find((v) => v.versionNo !== currentVersion)?.id ?? initial[0]?.id ?? null,
   );
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [message, setMessage] = useFormMessage<{ kind: 'error' | 'success'; text: string }>();
   const version = items.find((v) => v.id === selected) ?? null;
 
   async function loadMore() {
@@ -86,13 +88,13 @@ export function VersionHistory({
                 aria-current={v.id === selected ? 'true' : undefined}
                 className={
                   v.id === selected
-                    ? 'w-full rounded-md border border-brand-700 bg-blue-50 px-3 py-2 text-start'
-                    : 'w-full rounded-md border border-slate-200 bg-surface px-3 py-2 text-start hover:bg-slate-50'
+                    ? 'w-full rounded-control border border-accent bg-info-bg px-3 py-2 text-start'
+                    : 'w-full rounded-control border border-line bg-surface px-3 py-2 text-start hover:bg-surface-2'
                 }
               >
                 <span className="font-medium">{t('versionLabel', { version: v.versionNo })}</span>
                 {isCurrent(v) ? <span className="ms-2 text-xs text-ok">({t('current')})</span> : null}
-                <span className="block text-xs text-slate-600">
+                <span className="block text-xs text-mute">
                   <bdi>{formatted[v.id] ?? v.createdAt}</bdi>
                   {v.restoredFromVersion ? ` · ${t('restoredFrom', { version: v.restoredFromVersion })}` : ''}
                 </span>
@@ -118,7 +120,7 @@ export function VersionHistory({
           </h2>
           {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
           <pre
-            className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap rounded-md border border-slate-200 bg-surface p-3 text-sm"
+            className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap rounded-control border border-line bg-surface p-3 text-sm"
             dir="auto"
             data-testid="version-text"
           >
@@ -126,10 +128,10 @@ export function VersionHistory({
           </pre>
           <h3 className="mt-4 font-semibold">{t('compare')}</h3>
           {diff.every((l) => l.kind === 'same') ? (
-            <p className="mt-1 text-sm text-slate-700">{t('noChanges')}</p>
+            <p className="mt-1 text-sm text-mute">{t('noChanges')}</p>
           ) : (
             <ul
-              className="mt-2 rounded-md border border-slate-200 bg-surface p-3 text-sm"
+              className="mt-2 rounded-control border border-line bg-surface p-3 text-sm"
               data-testid="version-diff"
             >
               {diff.map((line, i) => (
@@ -138,10 +140,10 @@ export function VersionHistory({
                   dir="auto"
                   className={
                     line.kind === 'added'
-                      ? 'bg-green-50 text-ok'
+                      ? 'bg-ok-bg text-ok'
                       : line.kind === 'removed'
-                        ? 'bg-red-50 text-err line-through'
-                        : 'text-slate-700'
+                        ? 'bg-err-bg text-err line-through'
+                        : 'text-mute'
                   }
                 >
                   {line.kind === 'added' ? (
@@ -159,7 +161,7 @@ export function VersionHistory({
               type="button"
               disabled={busy}
               onClick={() => void restore(version)}
-              className="mt-4 rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60"
+              className={`mt-4 disabled:opacity-60 ${buttonClasses('primary')}`}
             >
               {t('restore')}
             </button>

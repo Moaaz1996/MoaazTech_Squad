@@ -16,7 +16,7 @@ interface ModelInfo {
 
 export type ModelValue = { connectionId: string; modelId: string } | null;
 
-const field = 'mt-1 block w-full max-w-md rounded-md border border-slate-300 px-3 py-2';
+const field = 'mt-1 block w-full max-w-md rounded-control border border-line px-3 py-2';
 
 /** US-010: choose a connection, then a model from its list (API-021). Empty connection = default. */
 export function ModelPicker({
@@ -58,7 +58,7 @@ export function ModelPicker({
     };
   }, [connectionId, locale]);
 
-  if (connections.length === 0) return <p className="mt-1 text-sm text-slate-700">{t('noChatConnection')}</p>;
+  if (connections.length === 0) return <p className="mt-1 text-sm text-mute">{t('noChatConnection')}</p>;
 
   const selectedModel = value?.connectionId === connectionId ? value.modelId : '';
   const options = models ?? [];

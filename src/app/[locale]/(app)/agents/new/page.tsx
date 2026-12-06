@@ -5,6 +5,8 @@ import { container } from '@/app/_server/container';
 import { currentUser } from '@/app/_server/session';
 import { AgentForm } from '@/components/agent-form';
 import { Link } from '@/lib/i18n/navigation';
+import { PAGE_TITLE } from '@/components/ui/card';
+import { LINK } from '@/components/ui/field';
 
 /** US-008: add a new agent by configuration (API-027). */
 export default async function NewAgentPage({ params }: { params: Promise<{ locale: string }> }) {
@@ -19,10 +21,10 @@ export default async function NewAgentPage({ params }: { params: Promise<{ local
   ]);
   return (
     <>
-      <Link href="/agents" className="text-sm text-accent underline">
+      <Link href="/agents" className={`inline-flex items-center gap-1 text-sm ${LINK}`}>
         {t('backToList')}
       </Link>
-      <h1 className="mt-2 mb-6 text-2xl font-bold">{t('new')}</h1>
+      <h1 className={`mt-2 mb-6 ${PAGE_TITLE}`}>{t('new')}</h1>
       <AgentForm agent={null} agents={agents} connections={connections} />
     </>
   );

@@ -81,10 +81,8 @@
 
 /*
  * ---- Tokens: dark --------------------------------------------------------------------------------------
- * The two dark blocks must stay identical (checked by src/styles/tokens.test.ts).
- * Until every screen moves to the tokens (CR-011 build PR 3), dark also remaps the few Tailwind palette
- * colours the existing screens still use for neutral surfaces, borders, secondary text and status tints
- * (DEV-117). Solid action colours (brand-700, red-700, white text on them) keep their values.
+ * The two dark blocks must stay identical (checked by src/styles/tokens.test.ts). Every screen uses the tokens
+ * (CR-011 build PR 3), so no Tailwind palette colour is remapped any more (DEV-117 and TD-069 closed).
  */
 :root[data-theme='dark'] {
   color-scheme: dark;
@@ -107,27 +105,6 @@
   --info-bg: #25204d;
   --elev-card: 0 0 0 1px var(--line), inset 0 1px 0 rgb(255 255 255 / 0.04);
   --elev-pop: 0 0 0 1px var(--line), 0 16px 40px rgb(0 0 0 / 0.5);
-  --color-slate-50: #1a1a35;
-  --color-slate-100: #1f1f3e;
-  --color-slate-200: #2a2950;
-  --color-slate-300: #3b3a68;
-  --color-slate-600: #a5a3c8;
-  --color-slate-700: #c6c4e6;
-  --color-slate-800: #dddcf7;
-  --color-slate-900: #ecebff;
-  --color-red-50: #3a1620;
-  --color-red-100: #4a1b29;
-  --color-red-200: #6b2a3a;
-  --color-red-300: #7d3145;
-  --color-amber-50: #33280f;
-  --color-amber-100: #3d3012;
-  --color-amber-300: #6e5526;
-  --color-amber-400: #7d6129;
-  --color-amber-700: #b8862f;
-  --color-green-50: #123326;
-  --color-green-100: #164030;
-  --color-green-700: #2f9a6a;
-  --color-blue-50: #1d1a42;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -152,27 +129,6 @@
     --info-bg: #25204d;
     --elev-card: 0 0 0 1px var(--line), inset 0 1px 0 rgb(255 255 255 / 0.04);
     --elev-pop: 0 0 0 1px var(--line), 0 16px 40px rgb(0 0 0 / 0.5);
-    --color-slate-50: #1a1a35;
-    --color-slate-100: #1f1f3e;
-    --color-slate-200: #2a2950;
-    --color-slate-300: #3b3a68;
-    --color-slate-600: #a5a3c8;
-    --color-slate-700: #c6c4e6;
-    --color-slate-800: #dddcf7;
-    --color-slate-900: #ecebff;
-    --color-red-50: #3a1620;
-    --color-red-100: #4a1b29;
-    --color-red-200: #6b2a3a;
-    --color-red-300: #7d3145;
-    --color-amber-50: #33280f;
-    --color-amber-100: #3d3012;
-    --color-amber-300: #6e5526;
-    --color-amber-400: #7d6129;
-    --color-amber-700: #b8862f;
-    --color-green-50: #123326;
-    --color-green-100: #164030;
-    --color-green-700: #2f9a6a;
-    --color-blue-50: #1d1a42;
   }
 }
 
@@ -207,10 +163,6 @@
   --font-sans:
     'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, 'Helvetica Neue', Arial, sans-serif;
   --font-display: 'Readex Pro', 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', sans-serif;
-
-  /* The existing screens' brand colour now is the violet accent (CR-011): white text on it stays ≥ 4.5:1. */
-  --color-brand-600: #5a36f0;
-  --color-brand-700: #6d4aff;
 
   /* White text on the brand gradient, the violet accent and the coordinator's avatar (always ≥ 4.5:1 there). */
   --color-on-brand: #ffffff;

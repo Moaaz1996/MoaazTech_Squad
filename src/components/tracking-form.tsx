@@ -70,7 +70,8 @@ export function TrackingFields({
   const locale = useLocale() as Locale;
   const ids = useId();
   const set = (patch: Partial<TrackingDraft>) => onChange({ ...draft, ...patch });
-  const input = 'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2';
+  const input =
+    'mt-1 block w-full rounded-control border-[1.5px] border-line bg-bg text-ink placeholder:text-mute transition-[border-color] duration-200 hover:border-accent/60 focus:border-accent px-3 py-2';
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -144,7 +145,7 @@ export function TrackingFields({
           className={input}
           data-testid="tracking-time"
         />
-        <p id={`${ids}-time-hint`} className="mt-1 text-xs text-slate-700">
+        <p id={`${ids}-time-hint`} className="mt-1 text-xs text-mute">
           {t('timeHint', { zone: timeZone })}
         </p>
       </div>

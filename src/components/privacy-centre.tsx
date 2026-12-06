@@ -11,14 +11,16 @@ import { toSubmittedCode } from './one-time-code';
 import { OneTimeCodeInput } from './one-time-code-input';
 import { grantUsable, ReauthForm, type ReauthGrant } from './reauth-form';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
+import { chipClasses } from './ui/chip';
+import { buttonClasses } from './ui/button';
+import { PageHeader, SECTION_TITLE } from './ui/card';
 
-const field = 'mt-1 block w-full max-w-xs rounded-md border border-slate-300 px-3 py-2';
+const field = 'mt-1 block w-full max-w-xs rounded-control border border-line px-3 py-2';
 const primaryButton =
-  'rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60';
-const dangerButton =
-  'rounded-md bg-red-700 px-4 py-2 font-semibold text-white hover:bg-red-800 disabled:opacity-60';
+  'rounded-control press bg-brand-gradient-strong px-4 py-2 font-semibold text-on-brand shadow-card hover:shadow-pop disabled:opacity-60';
+const dangerButton = `${buttonClasses('danger-solid')} disabled:opacity-60`;
 const secondaryButton =
-  'rounded-md border border-slate-300 bg-surface px-4 py-2 font-medium hover:bg-slate-50';
+  'rounded-control press border border-line bg-surface px-4 py-2 font-semibold text-ink hover:border-accent';
 
 export interface ExportView {
   id: string;
@@ -166,17 +168,16 @@ export function PrivacyCentre({
 
   return (
     <>
-      <h1 className="text-2xl font-bold">{t('title')}</h1>
-      <p className="mt-2 max-w-prose text-slate-700">{t('intro')}</p>
+      <PageHeader title={t('title')} subtitle={t('intro')} />
 
       <section
         aria-labelledby={`${ids}-export`}
-        className="mt-8 rounded-lg border border-slate-200 bg-surface p-4"
+        className="mt-8 rounded-card border border-line bg-surface shadow-card p-4"
       >
-        <h2 id={`${ids}-export`} className="text-lg font-semibold">
+        <h2 id={`${ids}-export`} className={SECTION_TITLE}>
           {t('exportTitle')}
         </h2>
-        <p className="mt-1 max-w-prose text-sm text-slate-700">{t('exportIntro')}</p>
+        <p className="mt-1 max-w-prose text-sm text-mute">{t('exportIntro')}</p>
         <button
           type="button"
           className={`mt-4 ${primaryButton}`}
@@ -210,12 +211,12 @@ export function PrivacyCentre({
             {exports.map((e) => (
               <li
                 key={e.id}
-                className="flex flex-wrap items-center gap-3 rounded-md border border-slate-200 p-3 text-sm"
+                className="flex flex-wrap items-center gap-3 rounded-control border border-line p-3 text-sm"
               >
                 <span>
                   {t('exportRequestedAt')} <bdi>{format.format(new Date(e.requestedAt))}</bdi>
                 </span>
-                <span className="rounded bg-slate-100 px-2 py-0.5 text-xs" data-testid="export-status">
+                <span className={chipClasses('neutral')} data-testid="export-status">
                   {t(`exportStatus_${e.status}`)}
                 </span>
                 {e.status === 'ready' && e.expiresAt ? (
@@ -241,15 +242,15 @@ export function PrivacyCentre({
 
       <section
         aria-labelledby={`${ids}-delete`}
-        className="mt-8 rounded-lg border-2 border-red-200 bg-surface p-4"
+        className="mt-8 rounded-card border-2 border-err/40 bg-surface p-4"
       >
         <h2 id={`${ids}-delete`} className="text-lg font-semibold text-err">
           {t('deleteTitle')}
         </h2>
-        <p className="mt-1 max-w-prose text-sm text-slate-700">{t('deleteIntro')}</p>
+        <p className="mt-1 max-w-prose text-sm text-mute">{t('deleteIntro')}</p>
         {receipt ? (
           <p
-            className="mt-3 rounded-md bg-green-50 p-3 text-sm text-ok"
+            className="mt-3 rounded-control bg-ok-bg p-3 text-sm text-ok"
             role="status"
             data-testid="delete-receipt"
           >
@@ -277,7 +278,7 @@ export function PrivacyCentre({
             <h3 id={`${ids}-reauth`} className="font-semibold">
               {t('reauthTitle')}
             </h3>
-            <p className="mt-1 text-sm text-slate-700">{t('reauthHelp')}</p>
+            <p className="mt-1 text-sm text-mute">{t('reauthHelp')}</p>
             <label className="mt-3 block text-sm font-medium">
               {t('password')}
               <input
@@ -317,7 +318,7 @@ export function PrivacyCentre({
             <h3 id={`${ids}-phrase`} className="font-semibold">
               {t('phraseTitle')}
             </h3>
-            <p className="mt-1 text-sm text-slate-700">
+            <p className="mt-1 text-sm text-mute">
               {t('phraseHelp')} <bdi className="font-mono font-semibold">{phrase}</bdi>
             </p>
             <label className="mt-3 block text-sm font-medium">

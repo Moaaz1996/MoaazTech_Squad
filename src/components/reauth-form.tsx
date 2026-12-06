@@ -10,11 +10,11 @@ import { FormMessage } from './form-message';
 import { toSubmittedCode } from './one-time-code';
 import { OneTimeCodeInput } from './one-time-code-input';
 
-const field = 'mt-1 block w-full max-w-xs rounded-md border border-slate-300 px-3 py-2';
+const field = 'mt-1 block w-full max-w-xs rounded-control border border-line px-3 py-2';
 const primaryButton =
-  'rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60';
+  'rounded-control press bg-brand-gradient-strong px-4 py-2 font-semibold text-on-brand shadow-card hover:shadow-pop disabled:opacity-60';
 const secondaryButton =
-  'rounded-md border border-slate-300 bg-surface px-4 py-2 font-medium hover:bg-slate-50';
+  'rounded-control press border border-line bg-surface px-4 py-2 font-semibold text-ink hover:border-accent';
 
 /** A re-authentication token from API-007 and when it stops working (5 minutes). */
 export interface ReauthGrant {
@@ -81,13 +81,13 @@ export function ReauthForm({
       aria-modal="true"
       aria-labelledby={`${ids}-title`}
       onSubmit={(e) => void onSubmit(e)}
-      className="mt-4 max-w-lg rounded-md border-2 border-brand-600 bg-surface p-4"
+      className="mt-4 max-w-lg rounded-control border-2 border-accent bg-surface p-4"
       data-testid={testId}
     >
       <h3 id={`${ids}-title`} className="font-semibold">
         {labels.title}
       </h3>
-      <p className="mt-1 text-sm text-slate-700">{labels.help}</p>
+      <p className="mt-1 text-sm text-mute">{labels.help}</p>
       <label className="mt-3 block text-sm font-medium">
         {labels.password}
         <input name="password" type="password" autoComplete="current-password" required className={field} />

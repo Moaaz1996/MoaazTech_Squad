@@ -11,7 +11,7 @@ export function Avatar({ initial, size = 'md' }: { initial: string; size?: 'sm' 
       data-testid="avatar"
     >
       <span
-        className={`grid place-items-center rounded-[10px] border-2 border-surface bg-brand-gradient-strong font-display font-semibold text-white ${box}`}
+        className={`grid place-items-center rounded-[10px] border-2 border-surface bg-brand-gradient-strong font-display font-semibold text-on-brand ${box}`}
       >
         {initial}
       </span>

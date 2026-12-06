@@ -1,5 +1,5 @@
 import { useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 
 export interface Column<Row> {
   key: string;
@@ -60,6 +60,7 @@ export function Table<Row>({
   footer?: ReactNode;
 }) {
   const t = useTranslations('ui');
+  const captionId = useId();
   const cards = mobile === 'cards';
   // Card mode: under 640 px every table part becomes a block; above, normal table layout.
   const block = cards ? 'max-sm:block' : '';
@@ -69,11 +70,17 @@ export function Table<Row>({
     <div
       data-testid={testId}
       data-mobile={mobile}
+      // The box scrolls (sideways on phones, or a long table under its sticky header): keyboard users reach it with
+      // Tab and scroll it with the arrow keys (WCAG 2.1.1, axe scrollable-region-focusable); named by the caption.
+      role="region"
+      aria-labelledby={captionId}
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region must be reachable by keyboard
+      tabIndex={0}
       className={`relative rounded-card border border-line bg-surface shadow-card ${
         cards
           ? `max-sm:max-h-none max-sm:overflow-visible max-sm:border-0 max-sm:bg-transparent max-sm:shadow-none`
           : ''
-      } ${maxHeight} overflow-auto overscroll-x-contain`}
+      } ${maxHeight} overflow-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
     >
       <table
         role={cards ? 'table' : undefined}
@@ -81,6 +88,7 @@ export function Table<Row>({
         className={`w-full border-separate border-spacing-0 text-sm ${block} ${cards ? '' : 'min-w-[36rem]'}`}
       >
         <caption
+          id={captionId}
           className={
             captionHidden
               ? 'sr-only'

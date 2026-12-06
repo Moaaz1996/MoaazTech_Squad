@@ -87,10 +87,15 @@ describe('design tokens (CR-011, design-system.md §2)', () => {
     }
   });
 
-  it('NFR-009 white text on the solid brand colours of the existing buttons reaches 4.5:1', () => {
-    const brand = (n: number) => new RegExp(`--color-brand-${n}: (#[0-9a-f]{6});`).exec(css)![1]!;
-    expect(contrast('#ffffff', brand(700))).toBeGreaterThanOrEqual(4.5);
-    expect(contrast('#ffffff', brand(600))).toBeGreaterThanOrEqual(4.5);
+  it('NFR-022 TD-069 no Tailwind palette colour is defined or remapped any more (every screen uses the tokens)', () => {
+    // CR-011 build PR 3 removed the DEV-117 dark remap and the solid brand palette of the old buttons.
+    expect(css).not.toMatch(/--color-(slate|red|amber|green|blue|brand)-\d+:/);
+  });
+
+  it('NFR-009 the solid danger button (surface text on the error colour) reaches 4.5:1 in both themes', () => {
+    for (const theme of [light, dark]) {
+      expect(contrast(theme['--surface']!, theme['--err']!)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it('NFR-009 DEV-118 white text on every stop of the strong gradient (primary button, segment) reaches 4.5:1', () => {

@@ -4,6 +4,9 @@ import { container } from '@/app/_server/container';
 import { currentUser } from '@/app/_server/session';
 import { intlLocaleOf, isLocale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
+import { buttonClasses } from '@/components/ui/button';
+import { PageHeader } from '@/components/ui/card';
+import { Table } from '@/components/ui/table';
 
 const KNOWN_EVENTS = new Set([
   'sign_in',
@@ -53,49 +56,44 @@ export default async function ActivityPage({
   });
   return (
     <>
-      <h1 className="text-2xl font-bold">{t('title')}</h1>
-      <p className="mt-2 max-w-prose text-slate-700">{t('intro')}</p>
-      {page.items.length === 0 ? (
-        <p className="mt-6 text-slate-700">{t('empty')}</p>
-      ) : (
-        <div className="mt-6 overflow-x-auto">
-          <table className="min-w-full text-sm" data-testid="activity-log">
-            <caption className="sr-only">{t('title')}</caption>
-            <thead>
-              <tr className="border-b border-slate-200">
-                <th scope="col" className="px-2 py-2 text-start">
-                  {t('when')}
-                </th>
-                <th scope="col" className="px-2 py-2 text-start">
-                  {t('event')}
-                </th>
-                <th scope="col" className="px-2 py-2 text-start">
-                  {t('device')}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.items.map((entry) => (
-                <tr key={entry.id} className="border-b border-slate-100">
-                  <td className="px-2 py-2">
-                    <bdi>{format.format(new Date(entry.createdAt))}</bdi>
-                  </td>
-                  <td className="px-2 py-2" data-event={entry.event}>
-                    {KNOWN_EVENTS.has(entry.event) ? t(`event_${entry.event}`) : entry.event}
-                  </td>
-                  <td className="px-2 py-2 text-slate-700">
-                    <bdi dir="ltr">{entry.userAgent ?? '—'}</bdi>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <PageHeader title={t('title')} subtitle={t('intro')} />
+      <Table
+        caption={t('title')}
+        captionHidden
+        testId="activity-log"
+        rows={page.items}
+        rowKey={(entry) => entry.id}
+        empty={t('empty')}
+        mobile="cards"
+        columns={[
+          {
+            key: 'when',
+            header: t('when'),
+            className: 'whitespace-nowrap tabular-nums',
+            cell: (entry) => <bdi>{format.format(new Date(entry.createdAt))}</bdi>,
+          },
+          {
+            key: 'event',
+            header: t('event'),
+            className: 'font-medium',
+            cell: (entry) => (
+              <span data-event={entry.event}>
+                {KNOWN_EVENTS.has(entry.event) ? t(`event_${entry.event}`) : entry.event}
+              </span>
+            ),
+          },
+          {
+            key: 'device',
+            header: t('device'),
+            className: 'text-mute max-w-[28rem] break-words',
+            cell: (entry) => <bdi dir="ltr">{entry.userAgent ?? '—'}</bdi>,
+          },
+        ]}
+      />
       {page.nextCursor ? (
         <Link
           href={`/settings/activity?cursor=${page.nextCursor}`}
-          className="mt-4 inline-block rounded-md border border-slate-300 bg-surface px-4 py-2 hover:bg-slate-50"
+          className={`mt-4 ${buttonClasses('secondary')}`}
         >
           {t('older')}
         </Link>

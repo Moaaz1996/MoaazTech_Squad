@@ -13,6 +13,8 @@ import { toSubmittedCode } from './one-time-code';
 import { OneTimeCodeInput } from './one-time-code-input';
 import { grantUsable, ReauthForm, type ReauthGrant } from './reauth-form';
 import { nonCredentialInputProps } from './form-fields';
+import { SECTION_TITLE } from './ui/card';
+import { useFormMessage } from './ui/toast';
 
 /** API ChannelLink. */
 export interface ChannelLinkView {
@@ -23,11 +25,11 @@ export interface ChannelLinkView {
   linkedAt: string;
 }
 
-const field = 'mt-1 block w-full max-w-xs rounded-md border border-slate-300 px-3 py-2';
+const field = 'mt-1 block w-full max-w-xs rounded-control border border-line px-3 py-2';
 const primaryButton =
-  'rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-600 disabled:opacity-60';
+  'rounded-control press bg-brand-gradient-strong px-4 py-2 font-semibold text-on-brand shadow-card hover:shadow-pop disabled:opacity-60';
 const secondaryButton =
-  'rounded-md border border-slate-300 bg-surface px-4 py-2 font-medium hover:bg-slate-50';
+  'rounded-control press border border-line bg-surface px-4 py-2 font-semibold text-ink hover:border-accent';
 
 /**
  * Telegram on the settings page (US-041, US-043; RULE-042, RULE-043): link with a one-time code (10 minutes,
@@ -50,7 +52,7 @@ export function TelegramSettings({
   const ids = useId();
   const [links, setLinks] = useState(initialLinks);
   const [code, setCode] = useState<{ code: string; deepLink: string; expiresAt: string } | null>(null);
-  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [message, setMessage] = useFormMessage<{ kind: 'error' | 'success'; text: string }>();
   const [busy, setBusy] = useState(false);
   const [reauthAttempt, setReauthAttempt] = useState(0);
   const [reauth, setReauth] = useState<ChannelLinkView | null>(null);
@@ -78,7 +80,7 @@ export function TelegramSettings({
       }
     }, 3000);
     return () => clearInterval(timer);
-  }, [code, locale, router, t]);
+  }, [code, locale, router, t, setMessage]);
 
   /** API-098 with a re-authentication (CR-007 D-2): asks for password and code unless a recent one is usable. */
   async function createCode(withGrant: ReauthGrant | null = grant) {
@@ -143,15 +145,15 @@ export function TelegramSettings({
 
   return (
     <section className="mt-10" aria-labelledby={`${ids}-title`} data-testid="telegram-settings">
-      <h2 id={`${ids}-title`} className="text-lg font-semibold">
+      <h2 id={`${ids}-title`} className={SECTION_TITLE}>
         {t('title')}
       </h2>
-      <p className="mt-1 text-sm text-slate-700">{t('intro')}</p>
+      <p className="mt-1 text-sm text-mute">{t('intro')}</p>
 
       {!configured ? <p className="mt-3 text-sm text-warn">{t('notConfigured')}</p> : null}
 
       {link ? (
-        <div className="mt-3 rounded-md border border-slate-200 bg-surface p-3" data-testid="telegram-link">
+        <div className="mt-3 rounded-control border border-line bg-surface p-3" data-testid="telegram-link">
           <p className="text-sm">
             {t('linkedAs')}{' '}
             <bdi dir="ltr" className="font-semibold">
@@ -193,7 +195,7 @@ export function TelegramSettings({
           ) : null}
           {code ? (
             <div
-              className="mt-3 rounded-md border border-brand-700 bg-surface p-3"
+              className="mt-3 rounded-control border border-accent bg-surface p-3"
               data-testid="telegram-code"
             >
               <p className="text-sm">{t('codeHelp')}</p>
@@ -212,7 +214,7 @@ export function TelegramSettings({
                   {t('openBot')}
                 </a>
               </p>
-              <p className="mt-1 text-sm text-slate-700" role="status">
+              <p className="mt-1 text-sm text-mute" role="status">
                 {t('waiting')}
               </p>
             </div>
@@ -226,12 +228,12 @@ export function TelegramSettings({
           aria-modal="true"
           aria-labelledby={`${ids}-reauth`}
           onSubmit={(e) => void unlink(e, reauth)}
-          className="mt-4 max-w-lg rounded-md border-2 border-brand-600 bg-surface p-4"
+          className="mt-4 max-w-lg rounded-control border-2 border-accent bg-surface p-4"
         >
           <h3 id={`${ids}-reauth`} className="font-semibold">
             {t('reauthTitle')}
           </h3>
-          <p className="mt-1 text-sm text-slate-700">{t('reauthHelp')}</p>
+          <p className="mt-1 text-sm text-mute">{t('reauthHelp')}</p>
           <label className="mt-3 block text-sm font-medium">
             {t('password')}
             <input
@@ -277,8 +279,8 @@ export function TelegramSettings({
             {t('expertsTurnOff')}
           </button>
         ) : (
-          <div className="mt-2 rounded-md border border-slate-200 bg-surface p-3">
-            <p className="text-sm text-slate-700">{t('terms')}</p>
+          <div className="mt-2 rounded-control border border-line bg-surface p-3">
+            <p className="text-sm text-mute">{t('terms')}</p>
             <p className="mt-1 text-sm">
               <Link href="/privacy" className="text-accent underline">
                 {t('privacyLink')}

@@ -9,6 +9,8 @@ import { FormMessage } from '@/components/form-message';
 import { InstructionsEditor } from '@/components/instructions-editor';
 import { Link } from '@/lib/i18n/navigation';
 import { DISCLAIMERS } from '@/modules/agents';
+import { PAGE_TITLE } from '@/components/ui/card';
+import { LINK } from '@/components/ui/field';
 
 /** US-009, US-010, US-047: agent details, model, instructions and its protected baseline. */
 export default async function AgentPage({
@@ -36,11 +38,11 @@ export default async function AgentPage({
 
   return (
     <>
-      <Link href="/agents" className="text-sm text-accent underline">
+      <Link href="/agents" className={`inline-flex items-center gap-1 text-sm ${LINK}`}>
         {t('backToList')}
       </Link>
-      <h1 className="mt-2 text-2xl font-bold">{name}</h1>
-      <p className="text-sm text-slate-700">{agent.isBuiltin ? t('builtin') : t('custom')}</p>
+      <h1 className={`mt-2 ${PAGE_TITLE}`}>{name}</h1>
+      <p className="text-sm text-mute">{agent.isBuiltin ? t('builtin') : t('custom')}</p>
       {created ? <FormMessage kind="success">{t('created')}</FormMessage> : null}
 
       <div className="mt-6">
@@ -48,13 +50,13 @@ export default async function AgentPage({
       </div>
 
       <section
-        className="mt-10 rounded-lg border border-slate-200 bg-surface p-4"
+        className="mt-10 rounded-card border border-line bg-surface shadow-card p-4"
         aria-labelledby="baseline-title"
       >
         <h2 id="baseline-title" className="text-xl font-semibold">
           {t('baselineTitle')}
         </h2>
-        <p className="mt-1 text-sm text-slate-700">{t('baselineIntro')}</p>
+        <p className="mt-1 text-sm text-mute">{t('baselineIntro')}</p>
         <ul className="mt-3 list-disc ps-6 text-sm" data-testid="baseline-list">
           {c.agents.baselineOf(agent).map((key) => (
             <li key={key}>{t(`baseline_${key}`)}</li>
