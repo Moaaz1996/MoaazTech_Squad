@@ -118,13 +118,13 @@ US-057, US-064 (related); ADR-020 (related).
 
 ## 7. Open questions for the owner
 
-The defaults in brackets apply until you answer.
+All three answered by the owner on 2026-12-06; the defaults stand.
 
-| # | Question | Default |
+| # | Question | Owner's answer (2026-12-06) |
 |---|---|---|
-| Q-1 | Should agents, the daily report e-mail or the Telegram bot greet you by your name? That sends the name to the AI provider, Resend or Telegram | No (D-2) |
-| Q-2 | Are the Arabic colour names right? بنفسجي (violet), كهرماني (amber), وردي (pink), زهري (rose), سماوي (cyan), فيروزي (teal), ليموني (lime), أزرق (blue) | As listed; you can change the wording in review |
-| Q-3 | Now that Undo exists, should **Move to Trash** stop asking "Are you sure?" (permanent deletes would keep asking)? | Keep asking (D-7) |
+| Q-1 | Should agents, the daily report e-mail or the Telegram bot greet you by your name? That sends the name to the AI provider, Resend or Telegram | **No.** The name stays in the app only (D-2) |
+| Q-2 | Are the Arabic colour names right? بنفسجي (violet), كهرماني (amber), وردي (pink), زهري (rose), سماوي (cyan), فيروزي (teal), ليموني (lime), أزرق (blue) | **Yes,** the names are right as listed |
+| Q-3 | Now that Undo exists, should **Move to Trash** stop asking "Are you sure?" (permanent deletes would keep asking)? | **Keep asking** (D-7) |
 
 ## 8. Decision (owner)
 
