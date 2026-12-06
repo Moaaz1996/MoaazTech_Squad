@@ -30,12 +30,15 @@ export function AppShell({
   initialSidebar,
   unread,
   email,
+  displayName = null,
   theme,
   children,
 }: {
   initialSidebar: SidebarState;
   unread: number;
   email: string;
+  /** CR-012 (FR-102): the owner's display name, shown instead of the e-mail when set. */
+  displayName?: string | null;
   theme: UiTheme;
   children: ReactNode;
 }) {
@@ -254,7 +257,13 @@ export function AppShell({
           </nav>
 
           <div className="mt-2 border-t border-line pt-3">
-            <ProfileMenu email={email} theme={theme} collapsed={tips} onNavigate={onNavigate} />
+            <ProfileMenu
+              email={email}
+              displayName={displayName}
+              theme={theme}
+              collapsed={tips}
+              onNavigate={onNavigate}
+            />
           </div>
         </div>
       </header>

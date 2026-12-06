@@ -28,10 +28,12 @@ export default async function AppLayout({
   if (!user) redirect(`/${locale}/sign-in`);
   const t = await getTranslations();
   // US-039: unread count next to the notification centre link.
-  const [unread, theme, cookieStore] = await Promise.all([
+  // CR-012 (FR-102): the display name for the profile menu only (D-2).
+  const [unread, theme, cookieStore, displayName] = await Promise.all([
     container().notifications.unreadCount(user.accountId),
     themeForRequest(),
     cookies(),
+    container().auth.displayName(user.userId),
   ]);
   const sidebar = parseSidebarState(cookieStore.get(SIDEBAR_COOKIE)?.value);
 
@@ -44,7 +46,13 @@ export default async function AppLayout({
       >
         {t('shell.skipToContent')}
       </a>
-      <AppShell initialSidebar={sidebar} unread={unread} email={user.email} theme={theme}>
+      <AppShell
+        initialSidebar={sidebar}
+        unread={unread}
+        email={user.email}
+        displayName={displayName}
+        theme={theme}
+      >
         {children}
       </AppShell>
     </>

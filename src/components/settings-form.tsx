@@ -10,7 +10,6 @@ import { api } from './api-client';
 import { FormMessage } from './form-message';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
 import { buttonClasses } from './ui/button';
-import { PageHeader } from './ui/card';
 import { useFormMessage } from './ui/toast';
 
 interface SettingsView {
@@ -62,10 +61,8 @@ export function SettingsForm({
   }
 
   return (
-    <form {...nonCredentialFormProps} onSubmit={onSubmit}>
-      <PageHeader title={t('title')} />
-
-      <label className="mt-6 block text-sm font-medium" htmlFor="uiLanguage">
+    <form {...nonCredentialFormProps} onSubmit={onSubmit} className="mt-8">
+      <label className="block text-sm font-medium" htmlFor="uiLanguage">
         {t('language')}
       </label>
       <select

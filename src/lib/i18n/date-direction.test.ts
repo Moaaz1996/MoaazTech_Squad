@@ -25,6 +25,8 @@ const ALLOWED_LTR = new Set([
   'components/meeting-screens.tsx: {item.dueDate}',
   'components/message-extras.tsx: [{label}]',
   'components/report-screens.tsx: {r.reportDate}',
+  // CR-012 Settings → Profile: the e-mail address, always left to right (not a date).
+  'components/profile-settings.tsx: {email}',
   'components/sign-in-flow.tsx: {secret}',
   'components/telegram-settings.tsx: {code.code}',
   "components/telegram-settings.tsx: {link.displayName ?? t('noName')}",

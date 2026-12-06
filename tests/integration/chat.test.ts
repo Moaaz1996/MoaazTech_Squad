@@ -1124,3 +1124,26 @@ describe('RULE-070 context and summaries', () => {
     expect(list.at(-1)).toMatchObject({ status: 'complete', authorType: 'agent' });
   });
 });
+
+describe('CR-012 the display name stays in the app (D-2, NFR-007)', () => {
+  it('US-065 TC-252 RULE-081 the owner display name is never part of a request to the AI provider', async () => {
+    const name = 'Zephyrine Quillfeather';
+    await app.db.query(`update public.app_user set display_name = $1 where account_id = $2`, [
+      name,
+      app.owner.accountId,
+    ]);
+    try {
+      await addConnection();
+      const thread = await newThread();
+      app.models.use({ chunks: ['A short answer.'] });
+      expect((await send(thread, { content: '@BA what is a gap analysis?' })).status).toBe(202);
+      await app.settle();
+      expect(app.models.calls.length).toBeGreaterThan(0);
+      for (const recorded of app.models.calls) expect(JSON.stringify(recorded)).not.toContain('Zephyrine');
+    } finally {
+      await app.db.query(`update public.app_user set display_name = null where account_id = $1`, [
+        app.owner.accountId,
+      ]);
+    }
+  });
+});

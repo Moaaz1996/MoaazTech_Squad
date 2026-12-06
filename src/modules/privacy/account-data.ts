@@ -94,6 +94,8 @@ export async function purgeAccountData(
   await db.query(`update public.owner_settings set light_model_connection_id = null where account_id = $1`, [
     accountId,
   ]);
+  // CR-012 (RULE-081): the app_user row stays (KEPT_AFTER_DELETE), but the display name is the owner's data.
+  await db.query(`update public.app_user set display_name = null where account_id = $1`, [accountId]);
   for (const table of PURGE_ORDER) {
     await db.query(`delete from ${table} where account_id = $1`, [accountId]);
   }
