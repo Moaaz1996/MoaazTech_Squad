@@ -7,10 +7,10 @@ import { useState } from 'react';
 import type { Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
-import { FormMessage } from './form-message';
 import { nonCredentialInputProps } from './form-fields';
 import { buttonClasses } from './ui/button';
 import { INPUT_INLINE } from './ui/field';
+import { useUndo } from './ui/toast';
 
 export interface TransferTarget {
   id: string;
@@ -40,19 +40,30 @@ export function AgentDelete({
   const [choice, setChoice] = useState<'trash' | 'transfer'>('trash');
   const [target, setTarget] = useState(targets[0]?.id ?? '');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const undo = useUndo();
 
-  async function remove() {
-    setBusy(true);
+  function remove() {
     const body =
       privateKbItems > 0 && choice === 'transfer'
         ? { kbItems: { transferTo: target } }
         : { kbItems: 'trash' };
-    const res = await api(locale, `/agents/${agentId}`, { method: 'DELETE', body });
-    setBusy(false);
-    if (!res.ok) return setError(res.problem.detail ?? res.problem.title);
+    setBusy(true);
+    // CR-012 (RULE-079, ADR-021): the agent is hidden from the list at once; API-030 (with the choice made here) is
+    // sent only when the Undo toast closes, or at once with keep-alive when the owner opens another page or leaves.
+    // Undo sends nothing. A failed send deletes nothing: the agent shows again with an error message.
+    undo({
+      text: t('deleted'),
+      pendingKey: `agent:${agentId}`,
+      stayOn: '/agents',
+      focusId: 'agents-title',
+      onUndo: () => router.refresh(),
+      commit: async (keepalive) => {
+        const res = await api(locale, `/agents/${agentId}`, { method: 'DELETE', body, keepalive });
+        if (!keepalive) router.refresh();
+        return res.ok || res.status === 404 || (res.problem.detail ?? res.problem.title);
+      },
+    });
     router.push(`/${locale}/agents`);
-    router.refresh();
   }
 
   return (
@@ -116,7 +127,7 @@ export function AgentDelete({
             <button
               type="button"
               disabled={busy}
-              onClick={() => void remove()}
+              onClick={remove}
               className={`${buttonClasses('danger-solid')} disabled:opacity-60`}
             >
               {t('delete')}
@@ -135,7 +146,6 @@ export function AgentDelete({
           {t('delete')}
         </button>
       )}
-      {error ? <FormMessage kind="error">{error}</FormMessage> : null}
     </div>
   );
 }
