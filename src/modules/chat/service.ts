@@ -12,7 +12,13 @@ import type { TransferNoticeService } from '@/modules/privacy';
 import type { LivePublisher } from './live';
 import { MAX_AGENTS_WITHOUT_CONFIRMATION, route, withoutMentionsText } from './routing';
 import * as repo from './repo';
-import { MAX_DOCUMENTS, MAX_MESSAGE_CHARS, THREAD_TITLE_MAX, type SendMessageInput } from './schemas';
+import {
+  MAX_DOCUMENTS,
+  MAX_MESSAGE_CHARS,
+  MAX_PINNED_THREADS,
+  THREAD_TITLE_MAX,
+  type SendMessageInput,
+} from './schemas';
 import { signConfirmToken, signRealtimeToken, verifyConfirmToken } from './tokens';
 
 /** API AgentRef. */
@@ -27,6 +33,8 @@ export interface Thread {
   title: string;
   status: 'active' | 'archived' | 'trashed';
   pinned: boolean;
+  /** CR-012 (RULE-080): when the thread was pinned; null when not pinned. */
+  pinnedAt: string | null;
   lastMessageAt: string | null;
   lastAddressees: AgentRef[];
   purgeAt: string | null;
@@ -170,6 +178,7 @@ export class ChatService {
       title: row.title ?? '',
       status: row.trashed_at ? 'trashed' : row.status,
       pinned: row.pinned,
+      pinnedAt: iso(row.pinned_at),
       lastMessageAt: iso(row.last_message_at),
       lastAddressees: row.last_addressees.flatMap((id) => {
         const a = agents.get(id);
@@ -225,16 +234,34 @@ export class ChatService {
     const { db, clock } = this.deps;
     const now = clock.now();
     await this.purgeExpired(accountId);
+    const q = query.q ? query.q : null;
+    const after = pageCursor(query.cursor);
+    // CR-012 (RULE-080, D-9): without a search, the first page of Active or Archived starts with every pinned
+    // thread of that status (at most 10), most recently pinned first; the cursor continues the unpinned part.
+    const pinnedFirst = q === null && query.status !== 'trashed';
+    const pinned =
+      pinnedFirst && after === null
+        ? await repo.listThreads(db, {
+            accountId,
+            status: query.status,
+            q,
+            now,
+            after: null,
+            limit: MAX_PINNED_THREADS,
+            pinned: 'only',
+          })
+        : [];
     const rows = await repo.listThreads(db, {
       accountId,
       status: query.status,
-      q: query.q ? query.q : null,
+      q,
       now,
-      after: pageCursor(query.cursor),
+      after,
       limit: query.limit + 1,
+      pinned: pinnedFirst ? 'exclude' : 'any',
     });
     const agents = await this.agentMap(accountId);
-    const items = rows.slice(0, query.limit).map((r) => this.threadToApi(r, agents, locale));
+    const items = [...pinned, ...rows.slice(0, query.limit)].map((r) => this.threadToApi(r, agents, locale));
     const last = rows.length > query.limit ? rows[query.limit - 1] : undefined;
     return {
       items,
@@ -263,7 +290,17 @@ export class ChatService {
     locale: Locale,
   ): Promise<Thread> {
     await this.liveThread(accountId, id);
-    await repo.updateThread(this.deps.db, accountId, id, patch);
+    try {
+      // The pin limit is checked at commit (deferred trigger), so the update runs in its own transaction.
+      await this.deps.db.transaction((tx) => repo.updateThread(tx, accountId, id, patch));
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('PIN_LIMIT_REACHED')) {
+        throw new AppError('PIN_LIMIT_REACHED', {
+          detail: `At most ${MAX_PINNED_THREADS} conversations can be pinned.`,
+        });
+      }
+      throw error;
+    }
     return this.getThread(accountId, id, locale);
   }
 

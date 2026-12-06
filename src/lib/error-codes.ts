@@ -38,6 +38,8 @@ export const ERROR_DEFINITIONS = {
   COORDINATOR_CANNOT_BE_DISABLED: { status: 422, rule: 'RULE-067' },
   INSTRUCTIONS_TOO_LONG: { status: 422, rule: 'RULE-047' },
   KB_TRANSFER_TARGET_INVALID: { status: 422, rule: 'RULE-017' },
+  /** CR-012 (RULE-080, EC-084): more than 10 pinned conversations; raised by the `thread_pinned_limit` trigger. */
+  PIN_LIMIT_REACHED: { status: 422, rule: 'RULE-080' },
   FILE_TOO_LARGE: { status: 422, rule: 'RULE-011' },
   TOO_MANY_FILES: { status: 422, rule: 'RULE-011' },
   FILE_TYPE_NOT_ALLOWED: { status: 422, rule: 'RULE-011' },

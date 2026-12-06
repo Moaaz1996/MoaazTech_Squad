@@ -50,6 +50,7 @@
     "COORDINATOR_CANNOT_BE_DISABLED": "The Coordinator is always enabled.",
     "INSTRUCTIONS_TOO_LONG": "Instructions can be up to 8,000 characters.",
     "KB_TRANSFER_TARGET_INVALID": "Choose another existing agent to receive the knowledge items.",
+    "PIN_LIMIT_REACHED": "You can pin up to 10 conversations. Unpin one first.",
     "FILE_TOO_LARGE": "The file is too large.",
     "TOO_MANY_FILES": "You can attach up to 10 files to one message.",
     "FILE_TYPE_NOT_ALLOWED": "This file type is not supported.",

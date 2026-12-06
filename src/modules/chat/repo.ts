@@ -12,6 +12,7 @@ export interface ThreadRow {
   title: string | null;
   status: ThreadStatus;
   pinned: boolean;
+  pinned_at: Date | null;
   last_addressees: string[];
   running_summary: string | null;
   summary_upto_message_id: string | null;
@@ -64,7 +65,7 @@ export interface TurnRow {
   created_at: Date;
 }
 
-const THREAD_COLUMNS = `t.id, t.account_id, t.title, t.status, t.pinned, t.last_addressees, t.running_summary,
+const THREAD_COLUMNS = `t.id, t.account_id, t.title, t.status, t.pinned, t.pinned_at, t.last_addressees, t.running_summary,
   t.summary_upto_message_id, t.last_message_at, t.trashed_at, t.purge_at, t.created_at`;
 
 const MESSAGE_COLUMNS = `m.id, m.account_id, m.thread_id, m.turn_id, m.author_type, m.agent_id, m.channel, m.content,
@@ -110,9 +111,17 @@ export interface ThreadListArgs {
   now: Date;
   after: { at: string; id: string } | null;
   limit: number;
+  /**
+   * CR-012 (RULE-080, D-9): `only` lists the pinned threads, most recently pinned first; `exclude` leaves them out
+   * (the rest of the list after the pinned section); `any` (search, Trash) keeps the order by last activity.
+   */
+  pinned?: 'only' | 'exclude' | 'any';
 }
 
-/** Newest activity first; `q` matches titles and message content (FTS in simple/English/Arabic + substring). */
+/**
+ * Newest activity first (pinned ones by pin time with `pinned: 'only'`); `q` matches titles and message content
+ * (FTS in simple/English/Arabic + substring).
+ */
 export async function listThreads(db: Db, args: ThreadListArgs): Promise<ThreadRow[]> {
   const statusFilter =
     args.status === 'trashed'
@@ -133,7 +142,8 @@ export async function listThreads(db: Db, args: ThreadListArgs): Promise<ThreadR
                        where m.thread_id = t.id and m.account_id = t.account_id
                          and (m.tsv @@ q.tsq or m.content ilike '%' || q.raw || '%')))
        and ($5::timestamptz is null or (coalesce(t.last_message_at, t.created_at), t.id) < ($5::timestamptz, $6::uuid))
-     order by coalesce(t.last_message_at, t.created_at) desc, t.id desc
+       and ($8::text = 'any' or t.pinned = ($8::text = 'only'))
+     order by ${args.pinned === 'only' ? 't.pinned_at desc, ' : ''}coalesce(t.last_message_at, t.created_at) desc, t.id desc
      limit $7`,
     [
       args.accountId,
@@ -143,6 +153,7 @@ export async function listThreads(db: Db, args: ThreadListArgs): Promise<ThreadR
       args.after?.at ?? null,
       args.after?.id ?? null,
       args.limit,
+      args.pinned ?? 'any',
     ],
   );
 }
@@ -155,7 +166,8 @@ export async function updateThread(
 ): Promise<void> {
   await db.query(
     // CR-012 (data-model.md §2.8): `pinned_at` goes with `pinned` (check thread_pinned_at_matches); pinning an
-    // already pinned thread keeps its pin time. The pin limit and its error are CR-012 build PR 2.
+    // already pinned thread keeps its pin time. The deferred trigger `thread_pinned_limit` refuses an 11th pin
+    // at commit with PIN_LIMIT_REACHED (RULE-080); the service maps it.
     `update public.thread set title = coalesce($3, title), status = coalesce($4, status), pinned = coalesce($5, pinned),
        pinned_at = case when $5::boolean is null then pinned_at
                         when $5::boolean then coalesce(pinned_at, now()) else null end
@@ -166,14 +178,18 @@ export async function updateThread(
 
 /**
  * RULE-008 / RULE-075: the thread and its chat attachments move to (or out of) the Trash together, in the
- * caller's transaction; an attachment never moves alone (a database trigger checks it).
+ * caller's transaction; an attachment never moves alone (a database trigger checks it). CR-012 (RULE-080,
+ * data-model.md §2.8): moving to the Trash removes the pin in the same `update`, so a restored thread comes back
+ * unpinned.
  */
 export async function setTrashed(db: Db, accountId: string, id: string, at: Date | null): Promise<void> {
-  await db.query(`update public.thread set trashed_at = $3 where account_id = $1 and id = $2`, [
-    accountId,
-    id,
-    at,
-  ]);
+  await db.query(
+    `update public.thread set trashed_at = $3,
+       pinned = case when $3::timestamptz is null then pinned else false end,
+       pinned_at = case when $3::timestamptz is null then pinned_at else null end
+     where account_id = $1 and id = $2`,
+    [accountId, id, at],
+  );
   await db.query(
     `update public.document set trashed_at = $3
      where account_id = $1 and thread_id = $2 and purpose = 'context' and trashed_at is distinct from $3`,

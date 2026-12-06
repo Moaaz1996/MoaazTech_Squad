@@ -1,5 +1,5 @@
 import type { Db } from '@/lib/db/types';
-import { AppError } from '@/lib/errors';
+import { AppError, isAppError } from '@/lib/errors';
 import { decodeCursor, encodeCursor } from '@/lib/pagination';
 import type { Clock } from '@/lib/time/clock';
 
@@ -23,6 +23,30 @@ export interface RestoreOptions {
   replace?: boolean;
 }
 
+/** API-115 (CR-012, RULE-082): one result per distinct item. */
+export type BulkRestoreStatus = 'restored' | 'not_found' | 'gone' | 'name_exists' | 'conflict';
+
+export interface BulkRestoreItemResult {
+  type: TrashType;
+  id: string;
+  status: BulkRestoreStatus;
+  /** For `name_exists`: the live knowledge file that holds the name. */
+  existingDocument?: { id: string; name: string } | null;
+}
+
+export interface BulkRestoreResult {
+  restored: number;
+  results: BulkRestoreItemResult[];
+}
+
+/** The per-item outcome of a single restore error (API-039 / API-107 codes → API-115 statuses). */
+const STATUS_OF: Partial<Record<string, BulkRestoreStatus>> = {
+  NOT_FOUND: 'not_found',
+  GONE: 'gone',
+  DOCUMENT_NAME_EXISTS: 'name_exists',
+  CONFLICT: 'conflict',
+};
+
 export interface TrashDeps {
   db: Db;
   clock: Clock;
@@ -31,6 +55,8 @@ export interface TrashDeps {
   restore: Partial<
     Record<RestorableType, (accountId: string, id: string, options: RestoreOptions) => Promise<void>>
   >;
+  /** API-039: a conversation comes back with its chat attachments (RULE-075). */
+  restoreThread?: (accountId: string, id: string) => Promise<void>;
 }
 
 export class TrashService {
@@ -111,5 +137,41 @@ export class TrashService {
     const restore = this.deps.restore[type];
     if (!restore) throw new AppError('NOT_FOUND');
     await restore(accountId, id, options);
+  }
+
+  /**
+   * API-115 (CR-012, RULE-082, D-8): restores up to 50 items, each on its own with the same service as API-039 or
+   * API-107 (so one failure does not stop the others). A repeated item is restored once; a knowledge file whose
+   * name is taken is never replaced here. Unexpected errors are not swallowed.
+   */
+  async restoreMany(
+    accountId: string,
+    items: readonly { type: TrashType; id: string }[],
+  ): Promise<BulkRestoreResult> {
+    const seen = new Set<string>();
+    const results: BulkRestoreItemResult[] = [];
+    for (const item of items) {
+      const key = `${item.type}:${item.id.toLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      try {
+        if (item.type === 'thread') {
+          if (!this.deps.restoreThread) throw new AppError('NOT_FOUND');
+          await this.deps.restoreThread(accountId, item.id);
+        } else await this.restore(accountId, item.type, item.id, { replace: false });
+        results.push({ type: item.type, id: item.id, status: 'restored' });
+      } catch (error) {
+        const status = isAppError(error) ? STATUS_OF[error.code] : undefined;
+        if (!status) throw error;
+        const result: BulkRestoreItemResult = { type: item.type, id: item.id, status };
+        if (status === 'name_exists') {
+          const holder = (error as AppError).extensions?.existingDocument as
+            { id: string; filename: string } | undefined;
+          result.existingDocument = holder ? { id: holder.id, name: holder.filename } : null;
+        }
+        results.push(result);
+      }
+    }
+    return { restored: results.filter((r) => r.status === 'restored').length, results };
   }
 }

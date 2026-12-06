@@ -50,6 +50,7 @@ export {
 export {
   MAX_DOCUMENTS,
   MAX_MESSAGE_CHARS,
+  MAX_PINNED_THREADS,
   THREAD_TITLE_MAX,
   createThreadSchema,
   listThreadsQuerySchema,

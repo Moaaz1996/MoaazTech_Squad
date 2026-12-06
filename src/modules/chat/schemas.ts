@@ -5,6 +5,8 @@ export const MAX_MESSAGE_CHARS = 20_000;
 /** RULE-011: at most 10 documents per message. */
 export const MAX_DOCUMENTS = 10;
 export const THREAD_TITLE_MAX = 80;
+/** RULE-080 (CR-012): at most 10 pinned conversations not in the Trash (enforced by a database trigger). */
+export const MAX_PINNED_THREADS = 10;
 
 export const threadIdSchema = z.uuid();
 export const messageIdSchema = z.uuid();
