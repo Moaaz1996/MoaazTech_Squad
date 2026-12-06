@@ -460,7 +460,17 @@
     "knowledgeMoreLink": "Open Suggestions",
     "knowledgeSaved": "Saved: {choice}.",
     "participants": "Agents in this conversation: {names}",
-    "subtitle": "Every conversation with your team."
+    "subtitle": "Every conversation with your team.",
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "pinItem": "Pin {title}",
+    "unpinItem": "Unpin {title}",
+    "pinnedChip": "Pinned",
+    "pinnedToast": "Pinned. It stays at the top and is not deleted after the retention period.",
+    "unpinnedToast": "Unpinned.",
+    "pinnedTitle": "Pinned ({count} of {max})",
+    "pinnedHint": "Pinned conversations stay at the top (up to {max}) and are never deleted automatically after the retention period.",
+    "otherTitle": "Other conversations"
   },
   "files": {
     "attach": "Attach files",
@@ -1343,7 +1353,18 @@
     "type_document": "Document",
     "type_note": "Note",
     "type_task": "Task",
-    "type_meeting": "Meeting"
+    "type_meeting": "Meeting",
+    "selectItem": "Select {title}",
+    "selectAll": "Select all on this page",
+    "selectedCount": "{count} selected",
+    "restoreSelected": "Restore selected ({count})",
+    "restoredMany": "{count, plural, one {# item restored} other {# items restored}}",
+    "notRestoredTitle": "These items were not restored:",
+    "reason_not_found": "no longer in the Trash",
+    "reason_gone": "its 30 days are over, so it was deleted for good",
+    "reason_name_exists": "name already used: restore it on its own to replace",
+    "reason_conflict": "a chat attachment comes back only with its conversation",
+    "selectLimit": "You can restore up to {max} items at a time."
   },
   "activity": {
     "title": "Security activity",
@@ -1428,7 +1449,11 @@
     "dismiss": "Dismiss message",
     "emptyTable": "Nothing to show yet.",
     "close": "Close",
-    "back": "Back"
+    "back": "Back",
+    "undo": "Undo",
+    "undoSendFailed": "The delete could not be sent, so nothing was deleted. The item is shown again.",
+    "restored": "Restored",
+    "movedToTrash": "Moved to the Trash."
   },
   "profile": {
     "title": "Profile",
