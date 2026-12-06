@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 
-import { agentColour } from './agent-colour';
+import { agentColour, colourChoiceOf } from './agent-colour';
 
 /** CR-011 chip / badge tones (design-system.md §2.3): status text on its own tint, ≥ 4.5:1 in both themes. */
 export type ChipTone = 'ok' | 'warn' | 'err' | 'info' | 'neutral' | 'accent';
@@ -42,15 +42,17 @@ export function AgentChip({
   agent,
   children,
 }: {
-  agent: { id?: string | null; slug?: string | null };
+  agent: { id?: string | null; slug?: string | null; colour?: string | null };
   children: ReactNode;
 }) {
+  const colour = agentColour(agent);
   return (
-    <span className={chipClasses('neutral') + ' text-ink'}>
+    <span className={chipClasses('neutral') + ' text-ink'} data-testid="agent-chip">
       <span
         aria-hidden="true"
         className="size-2 rounded-full"
-        style={{ backgroundColor: agentColour(agent).cssVar } as CSSProperties}
+        data-colour={colourChoiceOf(colour.key)}
+        style={{ backgroundColor: colour.cssVar } as CSSProperties}
       />
       <bdi>{children}</bdi>
     </span>

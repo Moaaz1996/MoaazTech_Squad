@@ -29,6 +29,20 @@ export async function findUserById(db: Db, userId: string): Promise<UserRow | un
   return row;
 }
 
+/** CR-012 (RULE-081): the person's display name, or null. Read only where the app shows it (D-2). */
+export async function findDisplayName(db: Db, userId: string): Promise<string | null> {
+  const [row] = await db.query<{ display_name: string | null }>(
+    `select display_name from public.app_user where id = $1`,
+    [userId],
+  );
+  return row?.display_name ?? null;
+}
+
+/** CR-012 API-113: sets or clears (null) the person's display name; already normalised by the domain layer. */
+export async function updateDisplayName(db: Db, userId: string, displayName: string | null): Promise<void> {
+  await db.query(`update public.app_user set display_name = $2 where id = $1`, [userId, displayName]);
+}
+
 export async function countOwners(db: Db): Promise<number> {
   return toNumber(
     one(await db.query<{ n: unknown }>(`select count(*) as n from public.app_user where role = 'owner'`)).n,

@@ -1,17 +1,20 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
+import { profile } from '@/app/_server/profile';
 import { currentUser } from '@/app/_server/session';
 import { AppearanceSetting } from '@/components/appearance-setting';
 import { NotificationPreferencesForm } from '@/components/notification-preferences';
+import { ProfileSettings } from '@/components/profile-settings';
 import { SettingsForm } from '@/components/settings-form';
 import { TelegramSettings } from '@/components/telegram-settings';
+import { PageHeader } from '@/components/ui/card';
 import { isLocale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
 import { formatDateTime, supportedTimeZones } from '@/lib/time/zones';
 
 /**
- * US-050, US-052: language, time zone, daily report time; US-063: appearance (CR-011); US-039: channels per notification type; US-041 /
+ * CR-012 US-065: Profile (display name). US-050, US-052: language, time zone, daily report time; US-063: appearance (CR-011); US-039: channels per notification type; US-041 /
  * US-043: Telegram link and expert access.
  */
 export default async function SettingsPage({ params }: { params: Promise<{ locale: string }> }) {
@@ -21,7 +24,8 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
   if (!user || !isLocale(locale)) return null; // the layout redirects signed-out visitors
   const t = await getTranslations('settings');
   const c = container();
-  const [settings, prefs, channels, links] = await Promise.all([
+  const [me, settings, prefs, channels, links] = await Promise.all([
+    profile(user),
     c.settings.get(user.accountId),
     c.settings.getPreferences(user.accountId),
     c.notifications.channelStatus(user.accountId),
@@ -29,6 +33,9 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
   ]);
   return (
     <>
+      <PageHeader title={t('title')} />
+      {/* CR-012 (FR-102, D-1): Profile at the top; the profile menu's "Profile" entry opens it. */}
+      <ProfileSettings email={me.email} initialName={me.displayName} />
       <SettingsForm
         initial={settings}
         zones={supportedTimeZones()}

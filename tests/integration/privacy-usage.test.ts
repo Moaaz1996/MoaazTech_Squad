@@ -137,6 +137,11 @@ describe('US-055 export all my data (API-102, API-103)', () => {
     expect(sections('meetings.json').meeting).toHaveLength(1);
     expect(sections('meetings.json').mom).toHaveLength(1);
     expect(sections('settings.json').owner_settings).toEqual([expect.objectContaining({ ui_theme: 'dark' })]); // TC-243 FR-100
+    // TC-252 RULE-081: the display name is in account.json; FR-103: the chosen colour is in agents.json.
+    expect(sections('account.json').app_user).toEqual([expect.objectContaining({ display_name: 'Moaaz' })]);
+    expect(sections('agents.json').agent).toContainEqual(
+      expect.objectContaining({ slug: 'finance', colour: 'lime' }),
+    );
     // Original files: the document, its extracted text, the meeting transcript and its kept audio.
     const paths = Object.keys(files);
     expect(paths.some((p) => /^files\/documents\/[^/]+\/contract\.pdf$/.test(p))).toBe(true);
@@ -466,6 +471,13 @@ describe('US-056 delete everything (API-104)', () => {
       retention_days: 365,
       ui_theme: 'auto', // CR-011 TC-243: reset with the other settings
     });
+    // TC-252 RULE-081: "Delete everything" clears the display name; FR-103: built-in agents come back automatic.
+    expect(await app.db.query(`select display_name from public.app_user where account_id = $1`, [a])).toEqual(
+      [{ display_name: null }],
+    );
+    expect(
+      await app.db.query(`select slug from public.agent where account_id = $1 and colour is not null`, [a]),
+    ).toEqual([]);
     expect(await countRows(app, 'public.notification_preference')).toBe(4);
     expect(await app.db.query(`select event from public.activity_log where account_id = $1`, [a])).toEqual([
       { event: 'delete_everything' },

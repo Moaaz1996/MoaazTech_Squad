@@ -19,8 +19,16 @@ export function Avatar({ initial, size = 'md' }: { initial: string; size?: 'sm' 
   );
 }
 
-/** The first letter of a name or e-mail, upper case; `?` when there is none. */
+/**
+ * The first visible character (grapheme) of a name or e-mail, upper case; `?` when there is none. A grapheme keeps
+ * an emoji with its joiners and modifiers or a letter with its marks whole (CR-012 EC-086, design-system.md §7.3).
+ */
 export function initialOf(nameOrEmail: string): string {
-  const first = Array.from(nameOrEmail.trim())[0];
+  const text = nameOrEmail.trim();
+  const first =
+    typeof Intl.Segmenter === 'function'
+      ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)[Symbol.iterator]().next()
+          .value?.segment
+      : Array.from(text)[0];
   return first ? first.toLocaleUpperCase() : '?';
 }

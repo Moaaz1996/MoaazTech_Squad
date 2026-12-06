@@ -79,6 +79,9 @@ export async function seedEveryArea(app: TestApp): Promise<void> {
 
   // CR-011 FR-100: a chosen appearance, exported and reset to `auto` by "delete everything".
   await db.query(`update public.owner_settings set ui_theme = 'dark' where account_id = $1`, [a]);
+  // CR-012 (RULE-081, FR-103): the owner's display name and a chosen agent colour.
+  await db.query(`update public.app_user set display_name = 'Moaaz' where account_id = $1`, [a]);
+  await db.query(`update public.agent set colour = 'lime' where account_id = $1 and slug = 'finance'`, [a]);
 
   // Keys: replace the connection's secret by the known key; a speech connection; a Telegram link with its chat id.
   const keySecret = await storeSecret(db, keyring, a, KNOWN_KEY);

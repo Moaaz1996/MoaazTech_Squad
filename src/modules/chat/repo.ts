@@ -154,7 +154,11 @@ export async function updateThread(
   values: { title?: string; status?: ThreadStatus; pinned?: boolean },
 ): Promise<void> {
   await db.query(
-    `update public.thread set title = coalesce($3, title), status = coalesce($4, status), pinned = coalesce($5, pinned)
+    // CR-012 (data-model.md §2.8): `pinned_at` goes with `pinned` (check thread_pinned_at_matches); pinning an
+    // already pinned thread keeps its pin time. The pin limit and its error are CR-012 build PR 2.
+    `update public.thread set title = coalesce($3, title), status = coalesce($4, status), pinned = coalesce($5, pinned),
+       pinned_at = case when $5::boolean is null then pinned_at
+                        when $5::boolean then coalesce(pinned_at, now()) else null end
      where account_id = $1 and id = $2`,
     [accountId, id, values.title ?? null, values.status ?? null, values.pinned ?? null],
   );

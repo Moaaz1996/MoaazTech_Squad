@@ -179,9 +179,10 @@ test('US-064 FR-101 TC-248 the profile menu works with the keyboard; appearance 
       'aria-checked',
       'true',
     );
+    // CR-012 (DEV-135): Profile opens the Profile section at the top of Settings.
     await expect(menu.getByRole('menuitem', { name: en.profileMenu.profile })).toHaveAttribute(
       'href',
-      '/en/settings',
+      '/en/settings#profile',
     );
     await expect(menu.getByRole('menuitem', { name: en.profileMenu.security })).toHaveAttribute(
       'href',

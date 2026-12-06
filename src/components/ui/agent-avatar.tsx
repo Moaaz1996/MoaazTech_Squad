@@ -1,11 +1,13 @@
 import type { CSSProperties } from 'react';
 
-import { agentColour } from './agent-colour';
+import { agentColour, colourChoiceOf } from './agent-colour';
 import { initialOf } from './avatar';
 
 export interface AgentIdentity {
   id?: string | null;
   slug?: string | null;
+  /** CR-012 (FR-103): the owner's chosen palette key, or null / absent for the automatic colour. */
+  colour?: string | null;
   name: string;
 }
 
@@ -30,6 +32,7 @@ export function AgentAvatar({
       aria-hidden="true"
       data-testid="agent-avatar"
       data-agent-colour={colour.key}
+      data-colour={colourChoiceOf(colour.key)}
       style={{ backgroundColor: colour.cssVar } as CSSProperties}
       className={`grid shrink-0 place-items-center font-display font-semibold ${colour.letterClass} ${SIZES[size]} ${className}`.trim()}
     >

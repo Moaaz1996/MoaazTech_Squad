@@ -8,7 +8,10 @@ import { z } from 'zod';
 import { AppError, ERROR_DEFINITIONS, isErrorCode, toProblem } from '@/lib/errors';
 import { healthResponseSchema } from '@/lib/health';
 import { listModelsQuerySchema } from '@/modules/ai';
+import { updateMeSchema } from '@/modules/auth';
 import {
+  AGENT_COLOURS,
+  agentColourSchema,
   createAgentSchema,
   createInstructionVersionSchema,
   listVersionsQuerySchema,
@@ -194,5 +197,32 @@ describe('slice 2 request schemas ↔ openapi.yaml', () => {
         .filter((n) => n !== 'agentId')
         .sort(),
     );
+  });
+});
+
+describe('CR-012 build PR 1 request schemas ↔ openapi.yaml', () => {
+  const schemas = spec.components.schemas as Record<string, Record<string, unknown>>;
+  const members = (schema: z.ZodType) =>
+    Object.keys(
+      (z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }) as { properties?: object })
+        .properties ?? {},
+    ).sort();
+
+  it('US-065 API-113 UpdateMeRequest and US-066 API-114 AgentColourRequest have the same members', () => {
+    expect(members(updateMeSchema)).toEqual(
+      Object.keys(schemas.UpdateMeRequest!.properties as object).sort(),
+    );
+    expect(members(agentColourSchema)).toEqual(
+      Object.keys(schemas.AgentColourRequest!.properties as object).sort(),
+    );
+  });
+
+  it('US-066 the colour keys are the AgentColour enum, in order', () => {
+    expect([...AGENT_COLOURS]).toEqual((schemas.AgentColour as { enum: string[] }).enum);
+  });
+
+  it('US-065 US-066 Me.displayName and Agent.colour are in the contract', () => {
+    expect(Object.keys(schemas.Me!.properties as object)).toContain('displayName');
+    expect(Object.keys(schemas.Agent!.properties as object)).toContain('colour');
   });
 });

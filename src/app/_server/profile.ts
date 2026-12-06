@@ -2,15 +2,23 @@ import type { SessionUser } from '@/modules/auth';
 
 import { container } from './container';
 
-/** API Me (openapi.yaml): owner profile with language and time zone from settings. */
+/**
+ * API Me (openapi.yaml): owner profile with language and time zone from settings, and the display name
+ * (CR-012 FR-102; null when none is set, the app then shows the e-mail).
+ */
 export async function profile(user: SessionUser) {
-  const settings = await container().settings.get(user.accountId);
+  const c = container();
+  const [settings, displayName] = await Promise.all([
+    c.settings.get(user.accountId),
+    c.auth.displayName(user.userId),
+  ]);
   return {
     id: user.userId,
     email: user.email,
     role: 'owner' as const,
     uiLanguage: settings.uiLanguage,
     timeZone: settings.timeZone,
+    displayName,
   };
 }
 

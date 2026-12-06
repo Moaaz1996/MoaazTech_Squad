@@ -282,7 +282,10 @@ export function ChatComposer({
                   }`}
                 >
                   {agent ? (
-                    <AgentAvatar agent={{ id: agent.id, slug: agent.slug, name: option.label }} size="sm" />
+                    <AgentAvatar
+                      agent={{ id: agent.id, slug: agent.slug, colour: agent.colour, name: option.label }}
+                      size="sm"
+                    />
                   ) : (
                     <span
                       aria-hidden="true"

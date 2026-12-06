@@ -15,6 +15,7 @@ import * as repo from './repo';
 import {
   MAX_ENABLED_AGENTS,
   MAX_INSTRUCTION_CHARS,
+  type AgentColour,
   type CreateAgentInput,
   type DeleteAgentInput,
   type UpdateAgentInput,
@@ -41,6 +42,8 @@ export interface Agent {
   model: ModelRef | null;
   currentInstructionVersion: number;
   disclaimer: DisclaimerKind | null;
+  /** CR-012 (FR-103): the owner's chosen colour, or null for automatic. */
+  colour: AgentColour | null;
 }
 
 /** API InstructionVersion. */
@@ -75,6 +78,7 @@ export function toApi(row: repo.AgentRow): Agent {
         : null,
     currentInstructionVersion: row.current_version,
     disclaimer: row.disclaimer,
+    colour: row.colour ?? null,
   };
 }
 
@@ -232,6 +236,17 @@ export class AgentService {
     const row = await repo.findAgent(this.deps.db, accountId, id);
     if (!row) throw new AppError('NOT_FOUND');
     return toApi(row);
+  }
+
+  // --- CR-012 API-114 (FR-103, D-3) -----------------------------------------------------------------------
+
+  /**
+   * Sets an agent's colour or goes back to automatic (null). Built-in and custom, enabled or disabled; two agents
+   * may share a colour. A display preference only: no instruction version, routing or activity-log entry.
+   */
+  async setColour(accountId: string, id: string, colour: AgentColour | null): Promise<Agent> {
+    if (!(await repo.setColour(this.deps.db, accountId, id, colour))) throw new AppError('NOT_FOUND');
+    return this.get(accountId, id);
   }
 
   /** The protected baseline of an agent (shown read-only on the agent page). */

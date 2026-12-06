@@ -1,19 +1,32 @@
+import { isAgentColourChoice, type AgentColourChoice } from '@/lib/agent-colours';
+
 /**
  * CR-011 agent colours (design-system.md §2.4): every agent has its own colour for its avatar, its reply edge and
  * its chips. Built-in agents use the colour of their role; an agent the owner creates gets one from the same list,
  * chosen from its id (stable, no new data). The letter on the avatar is white or the deep ink, whichever keeps
  * ≥ 4.5:1 on that colour in both themes (the avatar colour does not change with the theme); see the unit test.
+ *
+ * CR-012 (FR-103, D-3): the owner may choose one of these colours for any agent (`Agent.colour`, a palette key such
+ * as `lime`); null keeps the automatic colour above. The CSS tokens keep their role names (§2.4), so each palette
+ * key (`choice`) maps to one token (`key`), e.g. `teal` → `--agent-finance`.
  */
 export const AGENT_COLOURS = [
-  { key: 'coordinator', hex: '#6d4aff', letter: 'light' },
-  { key: 'business-analyst', hex: '#f59e0b', letter: 'dark' },
-  { key: 'project-manager', hex: '#ec4899', letter: 'dark' },
-  { key: 'legal', hex: '#e0567a', letter: 'dark' },
-  { key: 'ux', hex: '#06b6d4', letter: 'dark' },
-  { key: 'finance', hex: '#0ea5a4', letter: 'dark' },
-  { key: 'hr', hex: '#84cc16', letter: 'dark' },
-  { key: 'tech-lead', hex: '#3b82f6', letter: 'dark' },
-] as const;
+  { key: 'coordinator', choice: 'violet', hex: '#6d4aff', letter: 'light' },
+  { key: 'business-analyst', choice: 'amber', hex: '#f59e0b', letter: 'dark' },
+  { key: 'project-manager', choice: 'pink', hex: '#ec4899', letter: 'dark' },
+  { key: 'legal', choice: 'rose', hex: '#e0567a', letter: 'dark' },
+  { key: 'ux', choice: 'cyan', hex: '#06b6d4', letter: 'dark' },
+  { key: 'finance', choice: 'teal', hex: '#0ea5a4', letter: 'dark' },
+  { key: 'hr', choice: 'lime', hex: '#84cc16', letter: 'dark' },
+  { key: 'tech-lead', choice: 'blue', hex: '#3b82f6', letter: 'dark' },
+] as const satisfies readonly { key: string; choice: AgentColourChoice; hex: string; letter: string }[];
+
+/** What a screen knows about an agent to colour it: its slug, its id and the owner's choice (CR-012). */
+export interface AgentColourSource {
+  slug?: string | null;
+  id?: string | null;
+  colour?: string | null;
+}
 
 export type AgentColourKey = (typeof AGENT_COLOURS)[number]['key'];
 
@@ -30,7 +43,8 @@ function hash(text: string): number {
   return h >>> 0;
 }
 
-export function agentColourKey(agent: { slug?: string | null; id?: string | null }): AgentColourKey {
+/** The automatic colour (CR-011): the built-in role colour, or one chosen from the id. */
+export function automaticColourKey(agent: { slug?: string | null; id?: string | null }): AgentColourKey {
   const slug = agent.slug ?? '';
   const known = SLUG_ALIASES[slug] ?? AGENT_COLOURS.find((c) => c.key === slug)?.key;
   if (known) return known;
@@ -39,13 +53,35 @@ export function agentColourKey(agent: { slug?: string | null; id?: string | null
   return AGENT_COLOURS[hash(seed) % AGENT_COLOURS.length]?.key ?? 'coordinator';
 }
 
+/** The colour an agent shows: the owner's choice (CR-012), else the automatic colour. */
+export function agentColourKey(agent: AgentColourSource): AgentColourKey {
+  if (isAgentColourChoice(agent.colour)) {
+    const chosen = AGENT_COLOURS.find((c) => c.choice === agent.colour);
+    if (chosen) return chosen.key;
+  }
+  return automaticColourKey(agent);
+}
+
+/** The palette key (CR-012 `AgentColour`) of a colour token. */
+export function colourChoiceOf(key: AgentColourKey): AgentColourChoice {
+  return (AGENT_COLOURS.find((c) => c.key === key) ?? AGENT_COLOURS[0]).choice;
+}
+
 /** The CSS colour (a token from globals.css) and the letter colour class for an agent. */
-export function agentColour(agent: { slug?: string | null; id?: string | null }): {
+export function agentColour(agent: AgentColourSource): {
   key: AgentColourKey;
   cssVar: string;
   letterClass: string;
 } {
-  const key = agentColourKey(agent);
+  return colourToken(agentColourKey(agent));
+}
+
+/** The CSS variable and letter class of a colour token. */
+export function colourToken(key: AgentColourKey): {
+  key: AgentColourKey;
+  cssVar: string;
+  letterClass: string;
+} {
   const entry = AGENT_COLOURS.find((c) => c.key === key) ?? AGENT_COLOURS[0];
   return {
     key,

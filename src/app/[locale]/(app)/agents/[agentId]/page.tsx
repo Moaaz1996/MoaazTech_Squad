@@ -3,6 +3,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { agentOr404, chatConnections } from '@/app/_server/agents-page';
 import { container } from '@/app/_server/container';
 import { currentUser } from '@/app/_server/session';
+import { AgentColourPicker } from '@/components/agent-colour-picker';
 import { AgentDelete } from '@/components/agent-delete';
 import { AgentForm } from '@/components/agent-form';
 import { FormMessage } from '@/components/form-message';
@@ -44,6 +45,13 @@ export default async function AgentPage({
       <h1 className={`mt-2 ${PAGE_TITLE}`}>{name}</h1>
       <p className="text-sm text-mute">{agent.isBuiltin ? t('builtin') : t('custom')}</p>
       {created ? <FormMessage kind="success">{t('created')}</FormMessage> : null}
+
+      {/* CR-012 (FR-103, design-system.md §8.4): the agent's colour, saved at once. */}
+      <div className="mt-6">
+        <AgentColourPicker
+          agent={{ id: agent.id, slug: agent.isBuiltin ? agent.slug : null, name, colour: agent.colour }}
+        />
+      </div>
 
       <div className="mt-6">
         <AgentForm agent={agent} agents={agents} connections={connections} />

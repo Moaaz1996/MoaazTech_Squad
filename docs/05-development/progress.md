@@ -1465,7 +1465,94 @@ the unused solid brand colours are gone. The colour lint rule now also fails on 
 
 **Deviations.** DEV-132 (§4); DEV-117 resolved. **Tech debt.** TD-069 closed.
 
-## 3aa. Phase 08 CI item DEF-031 (`claude/us-013-mention-caret`), 2026-12-06
+## 3aa. CR-012 part 1: display name, agent colours and the CR-012 migration (`feat/cr012-name-colours`, 2026-12-06)
+
+**Scope.** CR-012 build PR 1 of 3 ([CR-012](../change-requests/CR-012-owner-enhancements.md) §4; D-1..D-3; owner answers
+Q-1..Q-3: the name stays in the app, the Arabic colour names as listed, Move to Trash keeps its confirm dialog): the one
+CR-012 migration, the owner's display name (FR-102, US-065, RULE-081, EC-086; API-008, API-113) and agent colours (FR-103,
+US-066; API-026..API-029, API-114). Undo, restore several and pinned chats are PR 2; Usage and Security activity sorting,
+filters and the chart are PR 3.
+
+**Migration `20261207000000_owner_enhancements.sql` (data-model.md §2.8).** Additive, one file for all of CR-012:
+`app_user.display_name` (check `app_user_display_name_check`: null or 1–60 characters, equal to its `btrim`, no
+`[[:cntrl:]]`), `agent.colour` (check `agent_colour_check`: null or one of the 8 palette keys), `thread.pinned_at` with the
+backfill (pins of threads in the Trash removed; kept pins get `pinned_at = updated_at`) and the check
+`thread_pinned_at_matches` (`pinned = (pinned_at is not null)`), the deferred constraint trigger `thread_pinned_limit` with
+`app.check_pinned_thread_limit()` (`PIN_LIMIT_REACHED`, `check_violation`, hint `RULE-080`, more than 10 pinned threads not
+in the Trash; EXECUTE revoked from public, anon and authenticated), and the partial index `thread_pinned_idx (account_id,
+pinned_at desc) where pinned and trashed_at is null`. RLS unchanged: the columns are covered by their tables' policies
+(proved for `app_user` and `agent` in the PGlite test). **Not applied to staging**: it waits for the owner's approval and must
+be applied **before** this PR is merged (the merged code reads `display_name` and `colour` on every signed-in page).
+
+**Display name.** `lib/display-name.ts` (shared by the API and the form): NFC, every Unicode space trimmed at both ends
+(also U+200B, U+180E), empty = null, 1–60 code points (as `char_length`), control characters (Cc, U+2028, U+2029) and
+U+202A–U+202E, U+2066–U+2069 refused (DEV-134). API-113 `PATCH /me` (`modules/auth/display-name.ts` `updateMeSchema`,
+`AuthService.setDisplayName`: one transaction with `settings_changed` `{fields: "displayName"}`) returns `Me`; every `Me`
+(API-008, the sign-in session body) carries `displayName`. The name is not on `SessionUser`; only the profile helper and the
+signed-in layout ask for it (`AuthService.displayName`), so prompt builders, the daily report, e-mails and Telegram cannot
+reach it (D-2; guarded by a unit test). **Settings → Profile** (`components/profile-settings.tsx`, `id="profile"`) is the
+first section of Settings: the name field (no-autofill props, NFR-021; `dir="auto"`), its hint, an inline error
+(`role="alert"`, `aria-invalid`), the e-mail read-only, Save; success goes to the toast and the shell is rendered again.
+The page title moved from the general settings form to the page. The profile menu's Profile entry opens
+`/settings#profile`. The profile button, the menu header and the folded-menu tooltip show the name (in its own direction,
+`<bdi dir="auto">`) or the e-mail (left to right) as before (DEV-125 resolved); the avatar letter is the first grapheme
+(`Intl.Segmenter`), so an emoji stays whole. Exported in `account.json` (the whole `app_user` row); "Delete everything"
+sets it to null (`purgeAccountData`).
+
+**Agent colours.** `lib/agent-colours.ts` (the 8 keys, shared by the API and the picker). `Agent.colour` on API-026..API-029
+and API-114 `PUT /agents/{agentId}/colour` (`agentColourSchema`, `AgentService.setColour`: built-in and custom, enabled or
+disabled, no instruction version and no activity-log entry; unknown or another account's id → 404). `ui/agent-colour.ts`:
+each palette key maps to the existing token (`teal` → `--agent-finance`, no token renamed); a chosen colour wins, else the
+automatic colour of DEV-127; the letter class follows the token (white only on violet). Avatars, reply edges, the avatar
+groups of the chat list and thread, the composer's mention list, the agent picker, the Agents list and a new agent chip in
+the Usage per-agent table use it (DEV-135). **Colour picker** (`components/agent-colour-picker.tsx`, design-system.md §8.4)
+on the agent's page: a `radiogroup` named «اللون» / "Colour" with 9 native radios (Automatic, named with its colour, and the
+8 swatches of 32 px, named «بنفسجي، كهرماني، وردي، زهري، سماوي، فيروزي، ليموني، أزرق» / Violet … Blue, each also as a
+tooltip), check mark and a 2 px `--ink` ring on the chosen one, focus ring on the option, a live avatar preview; saved at
+once with API-114 and the toast; a failed save puts the last saved colour back; a quicker second choice wins.
+
+**Pins (database only in this PR).** API-037 keeps `pinned_at` in step with `pinned` (set on pin, kept when already pinned,
+cleared on unpin) so the new check holds. The `PIN_LIMIT_REACHED` error code, Move to Trash removing the pin, pinned-first
+order and the pin button are PR 2 (DEV-133).
+
+**Tests.**
+- Supabase (real Postgres, CI job): `tests/supabase/owner-enhancements.test.ts` (8): the three checks, the 8 colour keys
+  and refusals, `pinned`/`pinned_at` together, 10 pins allowed and the 11th refused at commit, a swap inside one
+  transaction, a pinned thread in the Trash not counted and refused on restore over the limit, **two pins committed at the
+  same moment from 9: exactly one succeeds (10 rounds)** (without the trigger's lock both pass; checked locally), the index.
+- Integration (PGlite): `owner-enhancements-migration.test.ts` (the migration applied on existing data: backfill, empty
+  new columns, RLS for the name and the colour, trigger present); `owner-profile-colours.test.ts` (TC-250, TC-251, TC-253,
+  TC-254: trim and NFC, 60 / 61, line break, U+202E, U+2066, NUL, 201, only spaces, "", null, ideographic and no-break
+  spaces, Arabic and emoji, logged field name only, 400 / 403 / 401; Finance lime in API-026/028, no version or log entry,
+  two agents lime, back to null, every key on a custom agent, API-029 keeps it, `orange` / `Lime` / `""` / hex / number /
+  missing → 400, unknown and another account's agent → 404, no CSRF → 403); `chat.test.ts` TC-252 (the name is not in any
+  request to the AI provider); `privacy-usage.test.ts` TC-169 / TC-172 (export holds `display_name` and the colour;
+  Delete everything clears the name and leaves every agent automatic); `knowledge.test.ts` retention seed sets
+  `pinned_at` with `pinned`.
+- Unit: `lib/display-name.test.ts`, `modules/auth/display-name.test.ts` (schema and the D-2 source guard: only the auth
+  repo and "Delete everything" touch `app_user.display_name`; only the profile helper and the signed-in layout ask for it),
+  `ui/agent-colour.test.ts` (key ↔ token in §2.4 order, choice wins, letter class, grapheme avatar letter),
+  `lib/i18n/date-direction.test.ts` (the e-mail in Profile is a reviewed left-to-right value).
+- Contract: `UpdateMeRequest` and `AgentColourRequest` members, the `AgentColour` enum, `Me.displayName` and
+  `Agent.colour` in the contract; every response in the integration tests is checked against openapi.yaml.
+- E2E `tests/e2e/23-owner-name-colours.spec.ts`: **TC-250** (Profile entry → `/settings#profile`, no-autofill props,
+  "  Moaaz  " saved as "Moaaz", toast, profile button and menu, avatar "M", folded-menu tooltip, a second browser, activity
+  log, cleared → e-mail again), **TC-251** (61 characters refused in the form with the message and `aria-invalid`, nothing
+  saved; Arabic mixed name in its own direction with the letter «م»; emoji letter; Arabic page; axe in both themes),
+  **TC-253** (Lime on Finance saved at once, preview, API-026, Agents list, composer suggestion, a second browser, back to
+  Automatic = teal), **TC-255** (one radio group of 9 named options in English and Arabic with the approved names, arrow
+  keys move and select and save, tooltip, visible focus, axe in light and dark in both languages).
+
+**Results (local, 2026-12-06).** Lint, format, i18n, OpenAPI lint and typecheck clean; `npm test` 1,073 passed
+(105 files; 93.4 % statements / 96.1 % lines); build passes; Supabase DB tests on a local Postgres 16 with every
+migration: 21 passed (the Supabase API stack check needs the CLI stack and runs in CI); Playwright 142 passed
+(`tests/e2e/20-app-shell.spec.ts` TC-248 now expects the Profile entry at `/settings#profile`). One earlier full run
+had a one-off failure in `07-chat.spec.ts` TC-037 (typing right after a mention was chosen landed before the caret moved;
+the composer sets the caret in an animation frame); it passed in the next full run and is not touched by this PR.
+
+**Deviations.** DEV-133..DEV-135 (§4); DEV-125 resolved. **Tech debt.** none new.
+
+## 3ab. Phase 08 CI item DEF-031 (`claude/us-013-mention-caret`), 2026-12-06
 
 | ID | Problem | Cause | Fix | Tests |
 |----|---------|-------|-----|-------|
@@ -1599,7 +1686,7 @@ the unused solid brand colours are gone. The colour lint rule now also fails on 
 | DEV-122 Web app manifest (CR-011 part 1) | design-system.md §9.1: Android/PWA icons 192, 512, maskable 512 | `app/manifest.ts` lists them with `display: browser` (the app keeps opening in the browser as today) | Home-screen icons (TC-249) need a manifest; no installable-app behaviour added | — |
 | DEV-123 Message motion on load (CR-011 part 1) | design-system.md §5: message-in on a **new** message | Every message in the list uses `animate-message-in`, so the messages of an opened thread also fade in once (280 ms) | Telling new from loaded messages needs state the list does not keep; PR 3 restyles the chat and can limit it | | **Resolved** by CR-011 part 3a (§3y): only messages that arrive after the thread opened animate |
 | DEV-124 Side menu items (CR-011 part 2) | design-system.md §7.1: items Chats (with unread count), Knowledge, Coordinator, Reports, Agents, Settings | Every destination of the former header stays in the menu (Home, Chat, Coordinator, Daily report, Tracking, Meetings, Knowledge, Agents, Usage, Trash, Notifications, Settings, AI connections); the unread count is on Notifications, as before | Nothing that exists today may become unreachable; the app counts unread notifications, not unread chats | Next CR: design-system.md §7.1 item list (the owner may want a shorter list or a "More" group) |
-| DEV-125 Profile entries (CR-011 part 2) | design-system.md §7.3: owner name; Profile "existing account screen (name, e-mail)"; Security & sessions "second factor, sessions, activity" | The button shows the e-mail (no name is stored); Profile opens Settings; Security & sessions opens Security activity (`/settings/activity`) | No account or session-list screen exists and CR-011 adds no screens; these are the closest existing ones | Next CR: design-system.md §7.3 wording |
+| DEV-125 Profile entries (CR-011 part 2; name part resolved by CR-012 part 1, §3aa) | design-system.md §7.3: owner name; Profile "existing account screen (name, e-mail)"; Security & sessions "second factor, sessions, activity" | The button shows the e-mail (no name is stored); Profile opens Settings; Security & sessions opens Security activity (`/settings/activity`) | No account or session-list screen exists and CR-011 adds no screens; these are the closest existing ones | Next CR: design-system.md §7.3 wording |
 | DEV-126 Choices inside the profile menu (CR-011 part 2) | design-system.md §7.3: Appearance as a segmented control; Language "saves `uiLanguage`, as today" | Appearance and Language are groups of `menuitemradio` items drawn like the segmented control (an ARIA menu may only own menu items); Language is the existing switch (a link to the same page in the other locale), which does not save `uiLanguage` today either (that stays in Settings) | Valid menu semantics for screen readers and axe; no behaviour change | — |
 | DEV-127 Agent colours (CR-011 part 3a) | design-system.md §2.4: a colour per agent, white letter on the avatar | Built-in agents use their role colour (the built-in "Product Manager", slug `product-manager`, uses the §2.4 project-manager pink); an agent the owner creates gets a colour from the same list by a stable hash of its id (no stored colour); the avatar letter is white only on the coordinator violet and deep ink (#16152b) on the other seven colours | White on amber, lime, cyan and the other light colours is below 4.5:1 (unit test); no new data or API | Next CR: design-system.md §2.4 letter colour |
 | DEV-128 Agent reply bubble (CR-011 part 3a) | design-system.md §8: agent bubble on the surface with the agent colour | Agent replies sit on surface-2 with a 3 px edge in the agent's colour at the inline start, plus the avatar | Keeps the text on a token background with ≥ 4.5:1 in both themes whatever the agent colour | — |
@@ -1607,6 +1694,9 @@ the unused solid brand colours are gone. The colour lint rule now also fails on 
 | DEV-130 Phone chat top bar (CR-011 part 3a) | design-system.md §7.2: the phone top bar shows the thread title and agents | The thread page draws its title and avatar group into the shell's top bar (a slot in `app-shell.tsx`); the page heading stays in the page for screen readers and is visually hidden below 1024 px | One heading per page; the shell does not know the thread | — |
 | DEV-131 New short texts (CR-011 part 3a) | CR-011: no behaviour change | Page subtitles for Chat, Knowledge and Coordinator and three stat labels on the Today board (English and Arabic), counted from the agenda the page already loads | The design's page header has a subtitle; no new data or API | Owner to review the wording |
 | DEV-132 Tables on phones (CR-011 part 3b) | CR-011 PR 3 brief: below 640 px stacked cards or horizontal scroll inside the table's own container | Cards for Security activity, Usage per agent, Usage per day and Notification preferences; scroll inside the box for Usage per model | Model identifiers are long and the per-model columns are compared side by side; the other tables read best one row at a time | — |
+| DEV-133 Pin limit under concurrency (CR-012 part 1) | data-model.md §2.8: the deferred trigger counts at commit; "the domain layer locks the account's pinned rows (`select … for update`) before counting, so two pins at the same moment cannot pass together (EC-084)" | `app.check_pinned_thread_limit()` first takes a transaction-scoped advisory lock per account (`pg_advisory_xact_lock(hashtextextended('thread_pinned_limit:' \|\| account_id, 0))`), then counts; the second of two concurrent pins waits for the first to commit and is refused. API-037 keeps `pinned_at` in step with `pinned`; mapping `PIN_LIMIT_REACHED` to 422, the row lock in the domain layer (now optional), Trash removing the pin and the UI come with PR 2 | The database alone guarantees RULE-080 for every writer, which the real-Postgres test proves (without the lock both pins pass); a row lock cannot stop the race when fewer than 10 rows exist to lock | — |
+| DEV-134 Display name characters (CR-012 part 1) | RULE-081 / API-113: trim, NFC, 1–60 characters, no control or direction override / isolate characters | "Characters" are code points (as `char_length` in the database check); the trim also removes U+200B and U+180E; "control characters" are Unicode Cc plus the line and paragraph separators U+2028 / U+2029; marks such as U+200F (right-to-left mark) and the joiner inside an emoji are allowed | Same count as the database; a line break of any kind is refused (TC-251); emoji names keep working (EC-086) | — |
+| DEV-135 Where the colour shows, picker form (CR-012 part 1) | design-system.md §8.4: a radio group with Automatic and 8 swatches; US-066: avatar, reply edge and chips in chat, Agents and Usage | The picker is a `role="radiogroup"` of native radios named by the section title; Automatic is named with its colour ("Automatic (Teal)" / «تلقائي (فيروزي)»). The Usage per-agent table gains the agent chip (a dot in the agent's colour before the name); the chat list, thread, composer suggestions, agent picker and Agents list use the chosen colour. The Settings title moved out of the general form so Profile can be the first section | A named group in every browser (a `legend` laid out with `display: contents` lost its name in Chromium); Automatic tells which colour it gives; Usage had no coloured element for the agent before | Owner to review the wording |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
