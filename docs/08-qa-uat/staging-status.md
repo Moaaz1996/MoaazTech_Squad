@@ -156,3 +156,16 @@ These go into the next CR (to be numbered **CR-008**):
   - one service or step at a time
   - free tiers, no credit cards, no paid credit
   - Arabic UI
+
+## Saved for later: owner requests (2026-12-07)
+
+Remind the owner of both items as soon as phase 08 (QA & UAT) is complete.
+
+1. **Merge or remove pages.** The owner will give a list of pages to merge or remove (many pages are not useful).
+   This becomes the next change request.
+2. **Business presentation or document.** A deck or document on the platform's business value:
+   - what the logo «فريق معاذ» means (design-system.md §9.1);
+   - what we provide;
+   - why us.
+
+   Ask the owner whether they want slides, a document or both.
