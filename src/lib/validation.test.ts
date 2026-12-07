@@ -8,6 +8,7 @@ import {
   parseJsonBody,
   parseSearchParams,
   parseWith,
+  searchParamsObject,
   toFieldErrors,
 } from './validation';
 
@@ -152,5 +153,14 @@ describe('parseSearchParams', () => {
     });
     expect(parseSearchParams(new URL('https://a.test/x'), query, 'en')).toEqual({ limit: 20 });
     expect(() => parseSearchParams(new URL('https://a.test/x?limit=500'), query, 'en')).toThrow(AppError);
+  });
+});
+
+describe('US-071 repeated query parameters (API-105 `event`, style form, explode)', () => {
+  it('US-071 TC-273 names listed as arrays keep every value; others keep the last', () => {
+    const url = new URL('https://msq.test/api/v1/activity-log?event=sign_in&event=lockout&limit=5&limit=7');
+    expect(searchParamsObject(url, ['event'])).toEqual({ event: ['sign_in', 'lockout'], limit: '7' });
+    expect(searchParamsObject(new URL('https://msq.test/x?limit=1'), ['event'])).toEqual({ limit: '1' });
+    expect(searchParamsObject(new URL('https://msq.test/x?event=a'), ['event'])).toEqual({ event: ['a'] });
   });
 });

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addLocalDays,
   isoDate,
+  localDateRange,
   localDayBounds,
   localMonthBounds,
   localMonthStart,
@@ -77,5 +78,26 @@ describe('usage months in the owner zone (TD-019, US-006, US-049)', () => {
       start: new Date('2026-12-01T00:00:00Z'),
       end: new Date('2027-01-01T00:00:00Z'),
     });
+  });
+});
+
+describe('US-071 FR-105 local date range of the activity filters (API-105, D-11)', () => {
+  it("US-071 TC-273 from and to are whole local days in the owner's zone, both inclusive", () => {
+    const riyadh = localDateRange('2026-12-01', '2026-12-07', 'Asia/Riyadh');
+    expect(riyadh.start?.toISOString()).toBe('2026-11-30T21:00:00.000Z');
+    expect(riyadh.end?.toISOString()).toBe('2026-12-07T21:00:00.000Z');
+    const one = localDateRange('2026-12-31', '2026-12-31', 'UTC');
+    expect(one.start?.toISOString()).toBe('2026-12-31T00:00:00.000Z');
+    expect(one.end?.toISOString()).toBe('2027-01-01T00:00:00.000Z');
+  });
+
+  it('US-071 an open side stays open; a day with a clock change is still one whole local day', () => {
+    expect(localDateRange(undefined, undefined, 'Asia/Riyadh')).toEqual({ start: null, end: null });
+    expect(localDateRange('2026-12-01', undefined, 'Asia/Riyadh').end).toBeNull();
+    expect(localDateRange(undefined, '2026-12-01', 'Asia/Riyadh').start).toBeNull();
+    // Berlin goes back from summer time on 25 October 2026: that day lasts 25 hours.
+    const berlin = localDateRange('2026-10-25', '2026-10-25', 'Europe/Berlin');
+    expect(berlin.start?.toISOString()).toBe('2026-10-24T22:00:00.000Z');
+    expect(berlin.end?.toISOString()).toBe('2026-10-25T23:00:00.000Z');
   });
 });

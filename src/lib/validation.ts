@@ -86,6 +86,16 @@ export async function parseJsonBody<S extends z.ZodType>(
   return parseWith(schema, json, options.locale);
 }
 
+/**
+ * The search parameters as an object for a schema: every name in `arrays` becomes an array of all its values
+ * (`?event=a&event=b`, openapi `style: form, explode: true`); other names keep their last value.
+ */
+export function searchParamsObject(url: URL, arrays: readonly string[]): Record<string, string | string[]> {
+  const out: Record<string, string | string[]> = Object.fromEntries(url.searchParams.entries());
+  for (const name of arrays) if (url.searchParams.has(name)) out[name] = url.searchParams.getAll(name);
+  return out;
+}
+
 /** Validates URL query parameters (single values; repeated keys keep the last value). */
 export function parseSearchParams<S extends z.ZodType>(url: URL, schema: S, locale: Locale): z.output<S> {
   return parseWith(schema, Object.fromEntries(url.searchParams.entries()), locale);

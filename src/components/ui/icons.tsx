@@ -39,7 +39,10 @@ export type IconName =
   | 'archive'
   | 'restore'
   | 'inbox'
-  | 'arrowBack';
+  | 'arrowBack'
+  | 'sortAscending'
+  | 'sortDescending'
+  | 'sortNone';
 
 const PATHS: Record<IconName, ReactNode> = {
   home: <path d="M4 11.5 12 5l8 6.5M6.5 10v9.5h11V10M10 19.5v-5h4v5" />,
@@ -157,6 +160,10 @@ const PATHS: Record<IconName, ReactNode> = {
   restore: <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9M4.5 4.5V9H9" />,
   inbox: <path d="M4 13.5 6.5 5h11l2.5 8.5V19H4zM4 13.5h4.5l1.5 2.5h4l1.5-2.5H20" />,
   arrowBack: <path d="M15 6l-6 6 6 6" />,
+  // CR-012 (design-system.md §8.2): up = ascending, down = descending, the same in both languages.
+  sortAscending: <path d="M12 19V5M6.5 10.5 12 5l5.5 5.5" />,
+  sortDescending: <path d="M12 5v14M6.5 13.5 12 19l5.5-5.5" />,
+  sortNone: <path d="M8.5 9.5 12 6l3.5 3.5M8.5 14.5 12 18l3.5-3.5" />,
 };
 
 export function Icon({

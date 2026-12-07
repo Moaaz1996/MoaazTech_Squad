@@ -157,3 +157,23 @@ export function localMonthBounds(month: string, zone: string): { start: Date; en
     end: zonedToUtc({ ...next, day: 1, hour: 0, minute: 0 }, zone),
   };
 }
+
+/**
+ * CR-012 (FR-105, D-11, API-105): instants of an inclusive range of local dates `YYYY-MM-DD` in `zone`: `start` is
+ * midnight at the beginning of `from` and `end` (exclusive) midnight at the beginning of the day after `to`, both
+ * local time (DST-safe). A missing side stays open (null).
+ */
+export function localDateRange(
+  from: string | undefined,
+  to: string | undefined,
+  zone: string,
+): { start: Date | null; end: Date | null } {
+  const parts = (date: string) => {
+    const [year, month, day] = date.split('-').map(Number) as [number, number, number];
+    return { year, month, day };
+  };
+  return {
+    start: from ? zonedToUtc({ ...parts(from), hour: 0, minute: 0 }, zone) : null,
+    end: to ? zonedToUtc({ ...addLocalDays(parts(to), 1), hour: 0, minute: 0 }, zone) : null,
+  };
+}
