@@ -132,11 +132,15 @@ export async function totalsByLocalDay(
   accountId: string,
   month: string,
   zone: string,
+  filters: { agentId?: string; modelId?: string } = {},
 ): Promise<(Totals & { date: string })[]> {
+  // CR-012 (FR-105, D-10): optional agent and model filters (parameterised; null = no filter).
   const rows = await db.query<TotalsRow & { day: string }>(
     `select to_char((created_at at time zone $3)::date, 'YYYY-MM-DD') as day, ${TOTALS} from public.ai_usage
-     where account_id = $1 and usage_month = $2::date group by 1 order by 1`,
-    [accountId, month, zone],
+     where account_id = $1 and usage_month = $2::date
+       and ($4::uuid is null or agent_id = $4::uuid) and ($5::text is null or model_id = $5::text)
+     group by 1 order by 1`,
+    [accountId, month, zone, filters.agentId ?? null, filters.modelId ?? null],
   );
   return rows.map((r) => ({ date: r.day, ...totals(r) }));
 }
@@ -200,6 +204,15 @@ export async function searchLookups(db: Db, accountId: string, month: string): P
     [accountId, month],
   );
   return toNumber(row?.n ?? 0);
+}
+
+/** CR-012 (API-024 `agentId`): true when the agent belongs to the account. */
+export async function agentExists(db: Db, accountId: string, agentId: string): Promise<boolean> {
+  const rows = await db.query(`select 1 from public.agent where account_id = $1 and id = $2`, [
+    accountId,
+    agentId,
+  ]);
+  return rows.length > 0;
 }
 
 export async function agentNames(

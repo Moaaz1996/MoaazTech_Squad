@@ -195,6 +195,8 @@
   --animate-fade-in: fade-in 200ms ease both;
   --animate-shimmer: shimmer 1.4s linear infinite;
   --animate-typing: typing 1.2s ease-in-out infinite;
+  /* CR-012 daily chart (design-system.md §8.5): bars grow from the baseline (transform only). */
+  --animate-bar-grow: bar-grow 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 
   @keyframes message-in {
     from {
@@ -231,6 +233,11 @@
     }
     to {
       transform: translateX(100%);
+    }
+  }
+  @keyframes bar-grow {
+    from {
+      transform: scaleY(0);
     }
   }
   @keyframes typing {
