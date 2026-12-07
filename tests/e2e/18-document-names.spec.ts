@@ -73,7 +73,7 @@ test('US-061 TC-216 ENH-005 a chat attachment may use the name of a knowledge fi
   await uploadKnowledge(name, 'Stored first as knowledge.');
   await expect(rows(name).getByTestId('file-status')).toHaveAttribute('data-status', 'ready');
   await page.goto('/en/chat');
-  await page.getByRole('button', { name: en.chat.newThread }).click();
+  await page.getByRole('button', { name: en.chat.newThread, exact: true }).click();
   await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
   await page.getByTestId('attach-input').setInputFiles({
     name,

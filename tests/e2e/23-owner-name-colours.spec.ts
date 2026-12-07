@@ -169,7 +169,7 @@ test('US-066 FR-103 TC-253 Finance set to Lime is saved at once and coloured eve
       'lime',
     );
     await page.goto('/en/chat');
-    await page.getByRole('button', { name: en.chat.newThread }).click();
+    await page.getByRole('button', { name: en.chat.newThread, exact: true }).click();
     await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
     await page.getByTestId('composer').fill('@Fin');
     await expect(

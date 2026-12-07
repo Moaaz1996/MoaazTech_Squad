@@ -159,7 +159,7 @@ test('US-032 TC-104 a note is found by search and moved to the Trash', async () 
 
 test('US-018 TC-054 the mic fills the composer with an editable transcript; nothing is sent', async () => {
   await page.goto('/en/chat');
-  await page.getByRole('button', { name: en.chat.newThread }).click();
+  await page.getByRole('button', { name: en.chat.newThread, exact: true }).click();
   await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
   let sent = 0;
   page.on('request', (r) => {
@@ -187,7 +187,7 @@ test('US-018 TC-057 a blocked microphone explains how to allow it; typing still 
   });
   const p = await denied.newPage();
   await p.goto('/en/chat');
-  await p.getByRole('button', { name: en.chat.newThread }).click();
+  await p.getByRole('button', { name: en.chat.newThread, exact: true }).click();
   await p.getByTestId('mic').click();
   await expect(p.getByTestId('mic-error')).toHaveText(en.voice.error_denied);
   await p.getByTestId('composer').fill('typing still works');
@@ -197,7 +197,7 @@ test('US-018 TC-057 a blocked microphone explains how to allow it; typing still 
 
 test('US-033 "@Coordinator remind me …" in chat shows the card; Save creates the reminder', async () => {
   await page.goto('/en/chat');
-  await page.getByRole('button', { name: en.chat.newThread }).click();
+  await page.getByRole('button', { name: en.chat.newThread, exact: true }).click();
   await page.getByTestId('composer').fill('@Coordinator remind me tomorrow at 10:00 to renew the passport');
   await page.getByRole('button', { name: en.chat.send, exact: true }).click();
   const card = page.getByTestId('reminder-confirm');

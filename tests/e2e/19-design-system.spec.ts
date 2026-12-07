@@ -152,7 +152,7 @@ test('NFR-009 NFR-022 TC-245 no contrast or name violations in Light and Dark on
   }
   // A thread with a message (the knowledge card is checked in both themes by 09-knowledge.spec.ts, US-062).
   await page.goto('/en/chat');
-  await page.getByRole('button', { name: en.chat.newThread }).click();
+  await page.getByRole('button', { name: en.chat.newThread, exact: true }).click();
   await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
   await page.getByTestId('composer').fill('@Finance what is VAT?');
   await page.getByRole('button', { name: en.chat.send, exact: true }).click();
@@ -177,7 +177,7 @@ test('NFR-022 TC-246 with reduced motion no animation or transition lasts longer
   });
   const p = await reduced.newPage();
   await p.goto('/en/chat');
-  await p.getByRole('button', { name: en.chat.newThread }).click();
+  await p.getByRole('button', { name: en.chat.newThread, exact: true }).click();
   await expect(p).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
   await p.getByTestId('composer').fill('@Finance explain zakat');
   await p.getByRole('button', { name: en.chat.send, exact: true }).click();
@@ -212,7 +212,7 @@ test('NFR-022 TC-246 with reduced motion no animation or transition lasts longer
   // Without the reduced-motion request the same message animates for 280 ms.
   await page.goto('/en/settings');
   await page.goto('/en/chat');
-  await page.getByRole('button', { name: en.chat.newThread }).click();
+  await page.getByRole('button', { name: en.chat.newThread, exact: true }).click();
   await page.getByTestId('composer').fill('@Finance explain sukuk');
   await page.getByRole('button', { name: en.chat.send, exact: true }).click();
   await expect(page.getByTestId('owner-message').last()).toBeVisible();

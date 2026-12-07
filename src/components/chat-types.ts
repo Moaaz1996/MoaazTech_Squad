@@ -11,6 +11,8 @@ export interface ThreadView {
   title: string;
   status: 'active' | 'archived' | 'trashed';
   pinned: boolean;
+  /** CR-012 (RULE-080): when the thread was pinned. */
+  pinnedAt?: string | null;
   lastMessageAt: string | null;
   lastAddressees?: AgentRefView[];
   purgeAt: string | null;

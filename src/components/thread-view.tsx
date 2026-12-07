@@ -41,7 +41,8 @@ import { Chip, chipClasses } from './ui/chip';
 import { Dialog, useConfirm } from './ui/dialog';
 import { CHECK, INPUT_INLINE, LINK } from './ui/field';
 import { Icon } from './ui/icons';
-import { useToast } from './ui/toast';
+import { useToast, useUndo } from './ui/toast';
+import { announceTrashChange } from './trash-events';
 
 /** ~85 reads a minute while replies run, within API-040's 120/min (fallback when live updates fail). */
 const POLL_MS = 700;
@@ -93,6 +94,7 @@ export function ThreadViewScreen({
   uploadNotice: UploadNoticeInfo | null;
 }) {
   const t = useTranslations('chat');
+  const tu = useTranslations('ui');
   const locale = useLocale() as Locale;
   const format = useFormatter();
   const router = useRouter();
@@ -123,6 +125,7 @@ export function ThreadViewScreen({
   );
   const [confirmAction, confirmElement] = useConfirm();
   const toast = useToast();
+  const undo = useUndo();
   // Phone top bar (design-system.md §7.2): the shell leaves a slot for the thread title and its agents.
   const topbar = useSyncExternalStore(
     noSubscription,
@@ -333,9 +336,34 @@ export function ThreadViewScreen({
       confirmLabel: t('delete'),
     });
     if (!ok) return;
-    const res = await api(locale, `/threads/${thread.id}`, { method: 'DELETE' });
-    if (res.ok) router.push('/chat');
-    else setMessage({ kind: 'error', text: res.problem.title });
+    const id = thread.id;
+    const res = await api(locale, `/threads/${id}`, { method: 'DELETE' });
+    if (!res.ok) return setMessage({ kind: 'error', text: res.problem.title });
+    router.push('/chat');
+    // CR-012 (RULE-079, ADR-021): Undo restores the conversation with API-039 (attachments come back with it).
+    undo({
+      text: tu('movedToTrash'),
+      focusId: 'chat-title',
+      onUndo: async () => {
+        const back = await api(locale, `/threads/${id}/restore`, { method: 'POST' });
+        if (back.ok) toast(t('restored'));
+        else toast(back.problem.title, 'error');
+        announceTrashChange();
+      },
+    });
+  }
+
+  async function togglePin() {
+    // CR-012 (RULE-080): at most 10 pins; PIN_LIMIT_REACHED is shown next to the conversation.
+    const pin = !thread.pinned;
+    const res = await api<ThreadView>(locale, `/threads/${thread.id}`, {
+      method: 'PATCH',
+      body: { pinned: pin },
+    });
+    if (!res.ok) return setMessage({ kind: 'error', text: res.problem.title });
+    setThread(res.data);
+    setMessage(null);
+    toast(pin ? t('pinnedToast') : t('unpinnedToast'));
   }
 
   async function loadEarlier() {
@@ -444,12 +472,23 @@ export function ThreadViewScreen({
               </span>
             ) : null}
             {thread.status === 'archived' ? <Chip tone="neutral">{t('tabArchived')}</Chip> : null}
+            {thread.pinned ? <Chip tone="accent">{t('pinnedChip')}</Chip> : null}
           </div>
         )}
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" size="sm" onClick={() => setRenaming(true)}>
             <Icon name="edit" size={16} />
             {t('rename')}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            aria-pressed={thread.pinned}
+            data-testid="thread-pin"
+            onClick={() => void togglePin()}
+          >
+            <Icon name="pin" size={16} />
+            {thread.pinned ? t('unpin') : t('pin')}
           </Button>
           <Button
             variant="secondary"

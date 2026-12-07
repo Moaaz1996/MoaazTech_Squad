@@ -9,7 +9,14 @@ import { AppError, ERROR_DEFINITIONS, isErrorCode, toProblem } from '@/lib/error
 import { healthResponseSchema } from '@/lib/health';
 import { listModelsQuerySchema } from '@/modules/ai';
 import { updateMeSchema } from '@/modules/auth';
-import { ACTIVITY_EVENTS, activityQuerySchema } from '@/modules/privacy';
+import { updateThreadSchema } from '@/modules/chat';
+import {
+  ACTIVITY_EVENTS,
+  MAX_BULK_RESTORE,
+  TRASH_TYPES,
+  activityQuerySchema,
+  bulkRestoreSchema,
+} from '@/modules/privacy';
 import { usageQuerySchema } from '@/modules/usage';
 import {
   AGENT_COLOURS,
@@ -269,5 +276,45 @@ describe('CR-012 build PR 3 query parameters ↔ openapi.yaml', () => {
         ...((schemas.ActivityLogEntry!.properties as Record<string, { enum?: string[] }>).event!.enum ?? []),
       ].sort(),
     );
+  });
+});
+
+describe('CR-012 build PR 2 ↔ openapi.yaml', () => {
+  const schemas = spec.components.schemas as Record<string, Record<string, unknown>>;
+  const prop = (schema: string, name: string) =>
+    (schemas[schema]!.properties as Record<string, Record<string, unknown>>)[name]!;
+
+  it('US-068 API-115 BulkRestoreRequest: the same members, 1–50 items, the Trash types', () => {
+    const json = z.toJSONSchema(bulkRestoreSchema, { io: 'input' }) as unknown as {
+      properties: { items: { minItems: number; maxItems: number; items: { properties: object } } };
+    };
+    expect(Object.keys(json.properties)).toEqual(
+      Object.keys(schemas.BulkRestoreRequest!.properties as object),
+    );
+    expect(json.properties.items.minItems).toBe(prop('BulkRestoreRequest', 'items').minItems);
+    expect(json.properties.items.maxItems).toBe(prop('BulkRestoreRequest', 'items').maxItems);
+    expect(MAX_BULK_RESTORE).toBe(50);
+    expect(Object.keys(json.properties.items.items.properties).sort()).toEqual(
+      Object.keys(schemas.TrashItemRef!.properties as object).sort(),
+    );
+    expect([...TRASH_TYPES]).toEqual(prop('TrashItemRef', 'type').enum);
+    expect([...TRASH_TYPES]).toEqual((prop('TrashItem', 'type') as { enum: string[] }).enum);
+  });
+
+  it('US-069 API-037 UpdateThreadRequest has the same members; Thread.pinnedAt is in the contract', () => {
+    const json = z.toJSONSchema(updateThreadSchema, { io: 'input', unrepresentable: 'any' }) as {
+      properties: object;
+    };
+    expect(Object.keys(json.properties).sort()).toEqual(
+      Object.keys(schemas.UpdateThreadRequest!.properties as object).sort(),
+    );
+    expect(Object.keys(schemas.Thread!.properties as object)).toContain('pinnedAt');
+  });
+
+  it('US-069 EC-084 PIN_LIMIT_REACHED is in the error catalogue as the 422 that API-037 names', () => {
+    expect(isErrorCode('PIN_LIMIT_REACHED')).toBe(true);
+    expect(ERROR_DEFINITIONS.PIN_LIMIT_REACHED).toEqual({ status: 422, rule: 'RULE-080' });
+    const response = spec.paths['/threads/{threadId}']!.patch!.responses!['422']!;
+    expect(response.description).toContain('PIN_LIMIT_REACHED');
   });
 });

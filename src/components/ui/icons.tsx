@@ -42,7 +42,8 @@ export type IconName =
   | 'arrowBack'
   | 'sortAscending'
   | 'sortDescending'
-  | 'sortNone';
+  | 'sortNone'
+  | 'pin';
 
 const PATHS: Record<IconName, ReactNode> = {
   home: <path d="M4 11.5 12 5l8 6.5M6.5 10v9.5h11V10M10 19.5v-5h4v5" />,
@@ -164,6 +165,8 @@ const PATHS: Record<IconName, ReactNode> = {
   sortAscending: <path d="M12 19V5M6.5 10.5 12 5l5.5 5.5" />,
   sortDescending: <path d="M12 5v14M6.5 13.5 12 19l5.5-5.5" />,
   sortNone: <path d="M8.5 9.5 12 6l3.5 3.5M8.5 14.5 12 18l3.5-3.5" />,
+  // CR-012 pinned conversations (RULE-080): a push pin.
+  pin: <path d="M9 4h6l-1 5 3.5 3.5h-11L10 9zM12 12.5V20" />,
 };
 
 export function Icon({

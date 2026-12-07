@@ -11,7 +11,7 @@ test('US-018 TC-181 record a voice message without horizontal scrolling', async 
   const context = await signedInContext(browser);
   const page = await context.newPage();
   await page.goto('/en/chat');
-  await page.getByRole('button', { name: en.chat.newThread }).click();
+  await page.getByRole('button', { name: en.chat.newThread, exact: true }).click();
   await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
   await page.getByTestId('mic').click();
   await expect(page.getByTestId('mic-stop')).toBeVisible();

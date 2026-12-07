@@ -15,7 +15,7 @@ import { Dialog, useConfirm } from './ui/dialog';
 import { EmptyState } from './ui/empty-state';
 import { CHECK } from './ui/field';
 import { SkeletonList } from './ui/skeleton';
-import { useFormMessage } from './ui/toast';
+import { useFormMessage, useUndo } from './ui/toast';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
 import { INPUT, INPUT_INLINE } from './ui/field';
 import { buttonClasses } from './ui/button';
@@ -102,6 +102,7 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
   const [trash, setTrash] = useState<TrashView[]>([]);
   const [filters, setFilters] = useState({ q: '', scope: '', stale: false });
   const [message, setMessage] = useFormMessage<{ kind: 'error' | 'success'; text: string }>();
+  const undo = useUndo();
   const [confirmAction, confirmElement] = useConfirm();
   const [loaded, setLoaded] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -223,7 +224,11 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
     });
     if (!ok) return;
     const res = await api(locale, `/kb/items/${id}`, { method: 'DELETE' });
-    setMessage(res.ok ? { kind: 'success', text: t('deleted') } : { kind: 'error', text: res.problem.title });
+    if (res.ok) {
+      setMessage(null);
+      // CR-012 (RULE-079): Undo restores the item (API-107); agents use it again from their next answer.
+      undo({ text: t('deleted'), onUndo: () => restore(id) });
+    } else setMessage({ kind: 'error', text: res.problem.title });
     await load();
   }
 

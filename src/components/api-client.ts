@@ -29,7 +29,13 @@ export type ApiResult<T> =
 export async function api<T>(
   locale: Locale,
   path: string,
-  init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
+  init: {
+    method?: string;
+    body?: unknown;
+    headers?: Record<string, string>;
+    /** CR-012 (ADR-021): a pending delete sent while the page is left (body ≤ 64 KiB). */
+    keepalive?: boolean;
+  } = {},
 ): Promise<ApiResult<T>> {
   const res = await fetch(`/api/v1${path}`, {
     method: init.method ?? 'GET',
@@ -42,6 +48,7 @@ export async function api<T>(
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
     credentials: 'same-origin',
     cache: 'no-store',
+    ...(init.keepalive ? { keepalive: true } : {}),
   });
   if (res.status === 204) return { ok: true, status: 204, data: undefined as T };
   const json: unknown = await res.json().catch(() => null);

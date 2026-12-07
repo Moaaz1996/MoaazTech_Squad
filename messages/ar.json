@@ -50,6 +50,7 @@
     "COORDINATOR_CANNOT_BE_DISABLED": "المنسق مفعّل دائمًا.",
     "INSTRUCTIONS_TOO_LONG": "يمكن أن تصل التعليمات إلى 8,000 حرف كحد أقصى.",
     "KB_TRANSFER_TARGET_INVALID": "اختر وكيلًا آخر موجودًا لاستلام عناصر المعرفة.",
+    "PIN_LIMIT_REACHED": "يمكنك تثبيت 10 محادثات على الأكثر. ألغِ تثبيت إحداها أولًا.",
     "FILE_TOO_LARGE": "حجم الملف كبير جدًا.",
     "TOO_MANY_FILES": "يمكنك إرفاق 10 ملفات كحد أقصى في الرسالة الواحدة.",
     "FILE_TYPE_NOT_ALLOWED": "نوع الملف هذا غير مدعوم.",
@@ -459,7 +460,17 @@
     "knowledgeMoreLink": "افتح المقترحات",
     "knowledgeSaved": "تم الحفظ: {choice}.",
     "participants": "الوكلاء في هذه المحادثة: {names}",
-    "subtitle": "كل محادثاتك مع فريقك."
+    "subtitle": "كل محادثاتك مع فريقك.",
+    "pin": "تثبيت",
+    "unpin": "إلغاء التثبيت",
+    "pinItem": "تثبيت {title}",
+    "unpinItem": "إلغاء تثبيت {title}",
+    "pinnedChip": "مثبّتة",
+    "pinnedToast": "ثُبّتت. تبقى في الأعلى ولا تُحذف بعد انتهاء مدة الاحتفاظ.",
+    "unpinnedToast": "أُلغي التثبيت.",
+    "pinnedTitle": "المثبّتة ({count} من {max})",
+    "pinnedHint": "تبقى المحادثات المثبّتة في الأعلى (حتى {max}) ولا تُحذف تلقائيًا أبدًا بعد انتهاء مدة الاحتفاظ.",
+    "otherTitle": "المحادثات الأخرى"
   },
   "files": {
     "attach": "إرفاق ملفات",
@@ -1357,7 +1368,18 @@
     "type_document": "مستند",
     "type_note": "ملاحظة",
     "type_task": "مهمة",
-    "type_meeting": "اجتماع"
+    "type_meeting": "اجتماع",
+    "selectItem": "تحديد {title}",
+    "selectAll": "تحديد الكل في هذه الصفحة",
+    "selectedCount": "{count} محدد",
+    "restoreSelected": "استعادة المحدد ({count})",
+    "restoredMany": "{count, plural, one {استُعيد عنصر واحد} two {استُعيد عنصران} few {استُعيدت # عناصر} many {استُعيد # عنصرًا} other {استُعيد # عنصر}}",
+    "notRestoredTitle": "لم تُستعد هذه العناصر:",
+    "reason_not_found": "لم يعد في سلة المحذوفات",
+    "reason_gone": "انقضت مدته البالغة 30 يومًا فحُذف نهائيًا",
+    "reason_name_exists": "الاسم مستخدم: استعده وحده لتستبدل الملف",
+    "reason_conflict": "مرفق المحادثة لا يعود إلا مع محادثته",
+    "selectLimit": "يمكنك استعادة {max} عنصرًا على الأكثر في كل مرة."
   },
   "activity": {
     "title": "سجل النشاط الأمني",
@@ -1460,7 +1482,11 @@
     "sort_date_descending": "{column}، الأحدث أولًا",
     "sort_date_ascending": "{column}، الأقدم أولًا",
     "clearFilters": "مسح عوامل التصفية",
-    "rowsCount": "{count, plural, =0 {لا صفوف} one {صف واحد} two {صفان} few {# صفوف} many {# صفًا} other {# صف}}"
+    "rowsCount": "{count, plural, =0 {لا صفوف} one {صف واحد} two {صفان} few {# صفوف} many {# صفًا} other {# صف}}",
+    "undo": "تراجع",
+    "undoSendFailed": "تعذّر إرسال الحذف، فلم يُحذف شيء. عاد العنصر إلى القائمة.",
+    "restored": "استُعيد",
+    "movedToTrash": "نُقل إلى سلة المحذوفات."
   },
   "profile": {
     "title": "الملف الشخصي",

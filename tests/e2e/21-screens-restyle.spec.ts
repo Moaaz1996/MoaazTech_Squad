@@ -41,7 +41,7 @@ const focusInside = (p: Page, testId: string) =>
 
 test('NFR-022 DEV-123 messages already in a thread do not slide in when it opens; a new one does', async () => {
   await page.goto('/en/chat');
-  await page.getByRole('button', { name: en.chat.newThread }).first().click();
+  await page.getByRole('button', { name: en.chat.newThread, exact: true }).first().click();
   await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
   threadUrl = page.url();
   await page.getByTestId('composer').fill('@Finance what is VAT in KSA?');

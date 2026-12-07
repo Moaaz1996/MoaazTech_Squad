@@ -24,7 +24,7 @@ import { CARD } from './ui/card';
 import { EmptyState } from './ui/empty-state';
 import { INPUT, INPUT_SM } from './ui/field';
 import { Icon } from './ui/icons';
-import { useToast } from './ui/toast';
+import { useToast, useUndo } from './ui/toast';
 import { chipClasses } from './ui/chip';
 
 const input = `mt-1 ${INPUT}`;
@@ -279,6 +279,9 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const format = dateTimeFormat(locale, timeZone);
+  const toast = useToast();
+  const undo = useUndo();
+  const tu = useTranslations('ui');
 
   async function reload(overdue = overdueOnly) {
     const res = await api<Page<TaskView>>(locale, `/tasks?limit=100${overdue ? '&overdue=true' : ''}`);
@@ -320,7 +323,19 @@ export function TasksScreen({ initial, timeZone }: { initial: Page<TaskView>; ti
 
   async function remove(id: string) {
     const res = await api(locale, `/tasks/${id}`, { method: 'DELETE' });
-    if (res.ok) await reload();
+    if (!res.ok) return setError(res.problem.title);
+    await reload();
+    // CR-012 (RULE-079): Undo restores the task from the Trash (API-107).
+    undo({
+      text: tu('movedToTrash'),
+      focusId: 'tasks-title',
+      onUndo: async () => {
+        const back = await api(locale, `/trash/task/${id}/restore`, { method: 'POST' });
+        if (back.ok) toast(tu('restored'));
+        else setError(back.problem.title);
+        await reload();
+      },
+    });
   }
 
   return (
@@ -508,6 +523,8 @@ export function NotesScreen({ initial, timeZone }: { initial: Page<NoteView>; ti
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
   const toast = useToast();
+  const undo = useUndo();
+  const tu = useTranslations('ui');
   const format = dateTimeFormat(locale, timeZone);
 
   async function reload(q = query) {
@@ -546,8 +563,17 @@ export function NotesScreen({ initial, timeZone }: { initial: Page<NoteView>; ti
   async function remove(id: string) {
     const res = await api(locale, `/notes/${id}`, { method: 'DELETE' });
     if (res.ok) {
-      toast(t('noteTrashed'));
       await reload();
+      // CR-012 (RULE-079): Undo restores the note from the Trash (API-107).
+      undo({
+        text: t('noteTrashed'),
+        focusId: 'notes-title',
+        onUndo: async () => {
+          const back = await api(locale, `/trash/note/${id}/restore`, { method: 'POST' });
+          toast(back.ok ? tu('restored') : back.problem.title, back.ok ? 'ok' : 'error');
+          await reload();
+        },
+      });
     }
   }
 

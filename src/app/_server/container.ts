@@ -476,6 +476,9 @@ export function buildContainer(parts: ContainerParts): Container {
       task: (a, id) => coordinator.restoreTask(a, id),
       meeting: (a, id) => meetings.restore(a, id),
     },
+    restoreThread: async (a, id) => {
+      await chat.restoreThread(a, id, 'en'); // API-115 needs only the outcome, not the thread
+    },
   });
   const dataRights = new DataRightsService({
     db,

@@ -27,7 +27,7 @@ import { useConfirm } from './ui/dialog';
 import { EmptyState } from './ui/empty-state';
 import { Icon } from './ui/icons';
 import { SkeletonList } from './ui/skeleton';
-import { useToast } from './ui/toast';
+import { useToast, useUndo } from './ui/toast';
 import { useUploadNotice, type UploadNoticeInfo } from './upload-notice';
 
 interface TrashView {
@@ -66,6 +66,7 @@ export function KnowledgeFiles({
   const [loaded, setLoaded] = useState(false);
   const [confirmAction, confirmElement] = useConfirm();
   const toast = useToast();
+  const undo = useUndo();
   const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [access, setAccess] = useState<KnowledgeAccessView>({ scope: 'shared' });
   const [editing, setEditing] = useState<{ id: string; access: KnowledgeAccessView } | null>(null);
@@ -209,7 +210,8 @@ export function KnowledgeFiles({
     const res = await api(locale, `/documents/${id}`, { method: 'DELETE' });
     if (res.ok) {
       setMessage(null);
-      toast(t('deleted'));
+      // CR-012 (RULE-079): Undo restores the file (API-107), with Replace or Cancel when its name was taken (EC-080).
+      undo({ text: t('deleted'), onUndo: () => restore(id) });
     } else setMessage({ kind: 'error', text: res.problem.title });
     await load();
   }
