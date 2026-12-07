@@ -19,7 +19,16 @@ export const usageQuerySchema = z.strictObject({
     .string()
     .regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/)
     .optional(),
+  // CR-012 (FR-105, D-10): narrow `perDay` (the per-day table and the daily chart) to one agent and / or model.
+  agentId: z.uuid().optional(),
+  modelId: z.string().min(1).max(200).optional(),
 });
+
+/** CR-012 (FR-105, D-10): the per-day filters of API-024; every other figure stays the month total. */
+export interface PerDayFilters {
+  agentId?: string;
+  modelId?: string;
+}
 
 const MAX_MICROS = 1_000_000_000_000; // US$1,000,000 per million tokens: far above any real price
 
@@ -81,6 +90,8 @@ interface Breakdown {
 /** The dashboard page: the API-024 summary plus agent names and the hard-stop state. */
 export interface UsageDashboard extends UsageSummary {
   timeZone: string;
+  /** The month shown is the owner's current local month (the chart summary says "This month"). */
+  isCurrentMonth: boolean;
   hardStopActive: boolean;
   agents: ({ agentId: string; nameEn: string; nameAr: string; messages: number } & Breakdown & {
       ratingsGood: number;
@@ -117,9 +128,20 @@ export class UsageService {
     };
   }
 
-  /** API-024 (TC-155). */
-  async summary(accountId: string, month?: string): Promise<UsageSummary> {
-    const d = await this.dashboard(accountId, month);
+  /**
+   * API-024 (TC-155). CR-012 (TC-271): `agentId` must be an agent of the account (else `400 VALIDATION_FAILED`);
+   * a model without use in the month gives an empty `perDay`.
+   */
+  async summary(accountId: string, month?: string, filters: PerDayFilters = {}): Promise<UsageSummary> {
+    if (
+      filters.agentId !== undefined &&
+      !(await repo.agentExists(this.deps.db, accountId, filters.agentId))
+    ) {
+      throw new AppError('VALIDATION_FAILED', {
+        fieldErrors: [{ field: 'agentId', message: 'Unknown agent.' }],
+      });
+    }
+    const d = await this.dashboard(accountId, month, filters);
     return {
       month: d.month,
       budget: d.budget,
@@ -137,7 +159,15 @@ export class UsageService {
     };
   }
 
-  async dashboard(accountId: string, requested?: string): Promise<UsageDashboard> {
+  /**
+   * The Usage page. CR-012 (D-10): `filters` narrow `perDay` only (an agent of another account matches no row, so
+   * the page needs no extra check); the per-agent and per-model tables stay month totals.
+   */
+  async dashboard(
+    accountId: string,
+    requested?: string,
+    filters: PerDayFilters = {},
+  ): Promise<UsageDashboard> {
     const { db, clock } = this.deps;
     const zone = await repo.timeZone(db, accountId);
     const now = clock.now();
@@ -150,7 +180,7 @@ export class UsageService {
         repo.monthTotals(db, accountId, monthDate),
         repo.totalsByAgent(db, accountId, monthDate),
         repo.totalsByModel(db, accountId, monthDate),
-        repo.totalsByLocalDay(db, accountId, monthDate, zone),
+        repo.totalsByLocalDay(db, accountId, monthDate, zone, filters),
         repo.agentActivity(db, accountId, start, end),
         repo.ownerMessageTimes(db, accountId, start, end),
         repo.promoted(db, accountId, start, end),
@@ -212,6 +242,7 @@ export class UsageService {
     return {
       month,
       timeZone: zone,
+      isCurrentMonth: month === usageMonth(now, zone).slice(0, 7),
       budget,
       spentMicrosUsd: totals.micros,
       percentOfBudget,

@@ -1644,6 +1644,77 @@ Docker daemon); no SQL changed in this PR, and the CI `supabase` job runs those 
 api-documentation.md §2 still say "`PIN_LIMIT_REACHED` … (when built)" / "to be built"; now built (a wording update for
 the next CR; approved documents not edited here).
 
+## 3ad. CR-012 part 3: Usage and Security activity sorting, filters and the daily spending chart (`feat/cr012-tables-chart`, 2026-12-07)
+
+
+**Scope.** CR-012 build PR 3 of 3 ([CR-012](../change-requests/CR-012-owner-enhancements.md) §4; D-10..D-12): sortable
+tables, the Agent / Model filters and the daily spending chart on Usage (FR-105, FR-106, US-070; API-024) and the event /
+date filters and time order on Security activity (FR-105, US-071; API-105). **No migration**; no new dependency; CSP
+unchanged.
+
+**Shared pieces.**
+- `lib/table-sort.ts`: a sort is one search parameter per table, `<column>-<asc|desc>`; the first click sorts numbers and
+  dates descending and text ascending; a stable sort (`Intl.Collator` of the UI language, numeric-aware).
+- `components/ui/table.tsx` (design-system.md §8.2): a column may declare `sort` (`number` / `text` / `date`, and the value
+  to compare); its header is a button (Enter and Space from the native button), `aria-sort` only on the sorted column, an
+  arrow icon (`sortAscending` / `sortDescending` / `sortNone`). In the phone card form a labelled "Sort by" select gives the
+  same choices (DEV-149). A table may instead write `order=asc|desc` (Security activity) and reset other parameters
+  (`cursor`).
+- `components/ui/filter-bar.tsx`: one row of labelled controls in a `role="search"` form, "Clear filters", and a polite
+  live-region count. Selects apply at once; dates apply when complete (after 400 ms); "from" after "to" shows an inline
+  error with `aria-invalid` and does not navigate. Every input carries the no-autofill props (NFR-021).
+- `components/ui/use-query-update.ts`: filters and sorts live in the page address (`router.replace`, no scroll, inside a
+  transition); nothing is saved. `lib/validation.ts` `searchParamsObject` reads repeated parameters (`event`).
+
+**Usage (US-070).**
+- API-024 `agentId` (uuid of the account's agent, else `400 VALIDATION_FAILED` on `agentId`) and `modelId` (1–200
+  characters) narrow **only** `perDay` (`totalsByLocalDay`, parameterised `$4::uuid is null or agent_id = $4` / `$5`); the
+  month totals, per-agent and per-model tables are unchanged (D-12).
+- The page: every table sorts by its column titles (`sortAgents`, `sortModels`, `sortDays`); a new "Daily spending" section
+  holds the filter bar, the chart in a card and the per-day table (empty text "No use with these filters this month." when filtered).
+  Unusable filter values in the address are dropped (DEV-147). The month picker keeps the filters and sorts.
+- **Chart** (`components/usage-daily-chart.tsx`, `lib/usage-chart.ts`, design-system.md §8.5): our own SVG, no library.
+  One bar per day of the month, zero days as a 1 px mark; cost in US$ by default with a Cost / Tokens switch (local state,
+  DEV-151); a one-line summary (total, highest day, average per day used) names the `role="img"` SVG; the per-day table
+  below is the accessible equivalent and the keyboard path (bars are not focusable, DEV-144). Y axis 3–4 rounded steps,
+  day labels at 1, 5, 10 … (DEV-150); bars ≤ 24 px with a 2 px gap and a 4 px rounded top; non-zero days at least 2 px high.
+  Tokens only (`fill-accent`, `stroke-line`, `fill-mute`); both themes; the bars grow once (`bar-grow`, off with reduced
+  motion); Arabic runs right to left with the axis on the right and Western digits (RULE-057). Hover or touch shows a
+  tooltip (value and date) over a hit area of the whole day column, above the bar or beside it when there is no room.
+- Palette check (`dataviz` `validate_palette.js`, one series): `#6d4aff` on `#ffffff` and `#f6f6fb` (light) and `#8f74ff`
+  on `#131329` and `#0b0b1a` (dark): lightness band, chroma floor and contrast ≥ 3:1 all PASS (CVD checks not applicable to
+  one series).
+
+**Security activity (US-071).**
+- API-105 `event` (repeatable, the 14 `ActivityEvent` values, up to 20), `from` / `to` (local dates in the owner's time
+  zone, both inclusive; `lib/time/local.ts` `localDateRange`, DST-safe) and `order` (`desc` default, `asc`). Filtering and
+  ordering run in the database over the whole log. The cursor carries its filters: a cursor alone keeps them; filters sent
+  again with a cursor must be the same, else `400` on `cursor` (DEV-146); `from` after `to` → `400` on `from`; unknown or
+  impossible values (`2026-02-30`) → `400`.
+- The page: a filter bar (event: all or one kind, DEV-148; from; to), the When column header sorts by time (`order`),
+  "Older" / "Newer" paging keeps the filters, and a range refused in the address shows an alert.
+
+**Tests.**
+- Unit: `src/lib/table-sort.test.ts`, `src/lib/usage-chart.test.ts` (month fill, scale steps, layout LTR / RTL, minimum
+  heights, summary), `src/components/ui/table.test.ts` (3 new: header buttons and `aria-sort`, rows sorted, phone select),
+  `src/lib/time/local.test.ts` (`localDateRange`: Riyadh, UTC, open sides, a 25-hour DST day),
+  `src/lib/validation.test.ts` (`searchParamsObject`).
+- Integration (PGlite) `tests/integration/usage-activity-filters.test.ts`: **TC-271** (filters narrow `perDay` only; another
+  account's or unknown agent, non-uuid, 201-character and empty `modelId`, unknown parameter → 400), **TC-273** (120 entries
+  around Riyadh midnight: event and dates with paging, a cursor alone, repeated `event`, `asc` / `desc`, account isolation,
+  and the 400 cases: from after to, cursor with other filters or order, unknown event, 2026-02-30, bad date, bad order,
+  21 events). Every response is checked against openapi.yaml.
+- Contract: the new API-024 / API-105 parameters, `event` maxItems, the `order` enum and `ACTIVITY_EVENTS` = `ActivityEvent`.
+- E2E `tests/e2e/25-usage-activity-tables-chart.spec.ts` (seeded September 2026 data): **TC-270** (mouse, Enter and Space,
+  `aria-sort`, kept after reload; phone "Sort by"), **TC-271** (filters in the address narrow the per-day table and the chart
+  only; Clear filters), **TC-272** (30 days, 9 bars, 21 zero marks, the summary, every bar value equal to the table, tokens,
+  tooltip, no request off the app's host; Arabic right to left; axe in light and dark, English and Arabic, at 1280 and
+  390 px, no sideways scroll at 390 px), **TC-273** (event and dates, paging keeps them, oldest first, a wrong range).
+
+**Results (local, 2026-12-07).** Lint, format, i18n, OpenAPI lint and typecheck clean; `npm test` 1,096 passed (108 files; 93.5 % statements / 96.2 % lines); build passes; Supabase DB tests on a local Postgres 16 with every migration: 21 passed (the Supabase API stack check needs the CLI stack and runs in CI); Playwright 149 passed. No migration, so the database tests are unchanged.
+
+**Deviations.** DEV-144..DEV-155 (§4). **Tech debt.** none new.
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |
@@ -1791,6 +1862,18 @@ the next CR; approved documents not edited here).
 | DEV-141 Focus after Undo (CR-012 part 2) | design-system.md §8.1: focus goes to the restored item's row, or the list heading when the row cannot take focus | The list heading (`tabindex="-1"` when needed): the rows are links or plain list items and the list is reloaded after the restore | The design's fallback | — |
 | DEV-142 Where Undo of a conversation is offered (CR-012 part 2) | TC-256: Move to Trash, then Undo; the conversation is back in the list | Move to Trash exists only on the conversation's page, which then opens the chat list; the Undo toast stays across that navigation (it has nothing to send) and the list reloads after the restore | The approved place of the delete button | — |
 | DEV-143 A delayed delete answered 404 (CR-012 part 2) | ADR-021: a failed send deletes nothing and shows an error | `404` (already deleted, for example on another device) counts as deleted; other errors show the item again | The item is gone either way | — |
+| DEV-144 Chart bars and the keyboard (CR-012 part 3) | CR-012 PR 3 brief: a hover / focus tooltip; design-system.md §8.5: bars are not focusable, the per-day table is the keyboard path | Bars are not in the tab order; the tooltip shows on hover and on touch and is `aria-hidden`; the SVG is `role="img"` named by the one-line summary, and the per-day table right below holds every value | design-system.md wins over the brief; 30 extra tab stops would repeat the table | — |
+| DEV-145 Zero days and small values (CR-012 part 3) | design-system.md §8.5: zero days as a 1 px mark on the baseline; dataviz mark specs: 4 px rounded data end | Zero days are a 1 px mark in `fill-mute` (not the bar colour, so "nothing" does not read as "a little"); any day above zero is at least 2 px high; bars have a 4 px rounded top and a square foot, ≤ 24 px wide with a 2 px gap; one series, so no legend | A tiny cost must stay visible and different from no use | — |
+| DEV-146 Activity cursor and filters (CR-012 part 3) | openapi.yaml API-105: a cursor used with other filters → 400 | The cursor carries the filters and order of its first page. A cursor alone keeps them; filters or `order` sent with a cursor must be the same, else `400 VALIDATION_FAILED` on `cursor`. Cursors from before CR-012 (no filters) mean the default view | Paging links stay short and cannot mix two views; old links keep working | — |
+| DEV-147 Wrong filters in the page address (CR-012 part 3) | API-024 / API-105 answer 400 for bad values | The pages drop an unusable value from the address (unknown agent or event, bad date, bad sort) and show the unfiltered view; "from" after "to" in the address shows an alert (`activity-range-refused`) and no date filter. The filter bar itself never sends such a range | An edited or old link must not break the page; the API stays strict | — |
+| DEV-148 Event filter is one choice (CR-012 part 3) | D-11: filter by event kind; API-105 `event` may repeat | The page offers "All events" or one kind (a select); the API accepts up to 20 repeated `event` values | A single select fits the one-row filter bar on a phone; several kinds can follow without an API change | Owner to confirm |
+| DEV-149 Where "Sort by" sits on phones (CR-012 part 3) | design-system.md §8.2: card tables on phones offer a "Sort by" select | The select sits at the top of the table's region, before the cards, with the same choices as the column titles ("Cost, highest first" …) and "Default order" | One control per table, read before the rows | — |
+| DEV-150 Chart axis labels (CR-012 part 3) | design-system.md §8.5: a few rounded Y steps, short day labels | Y axis: 3–4 steps of 1, 2, 2.5 or 5 × 10ⁿ (cost from US$0.01, tokens from 1); X labels on days 1, 5, 10, 15, 20, 25, 30; token labels at 10,000 and more in the short form ("21K") | Labels do not collide at 390 px | — |
+| DEV-151 Cost / Tokens switch not in the address (CR-012 part 3) | CR-012 brief: filters and sorts in the address | The chart's measure (Cost or Tokens) is a segmented control kept in the page only; it is not a filter and does not change the table | A view switch of one chart; links stay about what is shown, not how | — |
+| DEV-152 Month picker keeps the view (CR-012 part 3) | D-12: filters are not saved | Changing the month keeps the Agent / Model filters and the sorts in the address (hidden fields of the month form) | The owner compares one agent month by month | — |
+| DEV-153 Per-day table rows (CR-012 part 3) | design-system.md §8.5: the table is the chart's accessible equivalent | The per-day table lists the days with use (API-024 `perDay`), the chart draws every day; the summary says how many days were used | The contract lists used days only; a table of 30 rows of zeros adds nothing | — |
+| DEV-154 Chart tooltip placement (CR-012 part 3) | dataviz interaction: a tooltip next to the mark | The tooltip sits above the bar, or beside it (after, or before at the far end) when the bar is too tall to leave room above | It never covers the value it describes | — |
+| DEV-155 Filter result count (CR-012 part 3) | design-system.md §8.2: a polite count of results | Usage announces "N rows" for the per-day table; Security activity announces the entries on the page ("N entries on this page") since the whole count is not known with cursor paging | API-105 has no total | — |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;

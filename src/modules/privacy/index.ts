@@ -10,7 +10,14 @@ export {
   type TrashType,
 } from './trash';
 export { ACTIVITY_LOG_DAYS, RetentionService, type RetentionDeps, type RetentionStep } from './retention';
-export { ActivityLogService, type ActivityEntry } from './activity';
+export {
+  ACTIVITY_EVENTS,
+  ActivityLogService,
+  activityQuerySchema,
+  type ActivityEntry,
+  type ActivityEvent,
+  type ActivityFilters,
+} from './activity';
 export {
   DELETE_PHRASES,
   DataRightsService,

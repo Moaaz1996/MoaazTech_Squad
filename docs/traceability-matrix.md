@@ -164,8 +164,8 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-016, BR-018 | FR-102 | RULE-081, EC-086 | UC-020 | US-065 | API-008, API-113 | ADR-020, ADR-016 | **Built (PR 1):** migration `20261207000000_owner_enhancements.sql` (`app_user.display_name`), `lib/display-name.ts`, `modules/auth` (`display-name.ts`, `displayName`, `setDisplayName`), `app/api/v1/me` (PATCH), `app/_server/profile.ts`, `components/profile-settings.tsx`, `components/profile-menu.tsx`, `components/ui/avatar.tsx` (grapheme letter), `modules/privacy/account-data.ts` (cleared by Delete everything) | TC-250, TC-251, TC-252 | Not run | | CR-012 |
 | BR-002, BR-016 | FR-103 | | UC-003 | US-066 | API-026, API-114 | ADR-020 | **Built (PR 1):** migration `20261207000000_owner_enhancements.sql` (`agent.colour`), `lib/agent-colours.ts`, `modules/agents` (`colour`, `setColour`), `app/api/v1/agents/[agentId]/colour` (PUT), `components/agent-colour-picker.tsx`, `components/ui/agent-colour.ts` (owner's choice, else automatic), avatars, reply edges and chips in chat, Agents and Usage | TC-253, TC-254, TC-255 | Not run | | CR-012 |
 | BR-018 | FR-104 | RULE-079, RULE-064, EC-080, EC-081, EC-082, EC-083 | UC-021 | US-067 | API-030, API-038, API-039, API-050, API-055, API-066, API-077, API-082, API-092, API-107 | ADR-021 | **Built (PR 2):** `components/ui/toast.tsx` (`useUndo`, `usePendingDeletes`: Undo button, one Undo at a time, delayed send, keep-alive on `pagehide` / hidden / another page), `components/api-client.ts` (`keepalive`), `components/trash-events.ts`; Undo on `thread-view.tsx`, `knowledge-files.tsx`, `kb-manager.tsx`, `coordinator-screens.tsx` (tasks, notes), `meeting-screens.tsx`; delayed delete on `tracking-screens.tsx`, `agent-delete.tsx` (hidden in `agent-list.tsx`) | TC-256, TC-257, TC-258, TC-259, TC-260, TC-261, TC-262, TC-263 | Not run | | CR-012 |
-| BR-022, BR-020 | FR-105 | | UC-022, UC-001 | US-070, US-071 | API-024, API-105 | ADR-002 | | TC-270, TC-271, TC-273 | Not run | | CR-012 |
-| BR-022, BR-019 | FR-106 | | UC-022 | US-070 | API-024 | ADR-020 | | TC-272 | Not run | | CR-012 |
+| BR-022, BR-020 | FR-105 | | UC-022, UC-001 | US-070, US-071 | API-024, API-105 | ADR-002 | **Built (PR 3; progress.md §3ad):** `lib/table-sort.ts`, `components/ui/table.tsx` (sortable headers, `aria-sort`, phone "Sort by"), `components/ui/table-sort-controls.tsx`, `components/ui/filter-bar.tsx`, `components/ui/use-query-update.ts`, `modules/usage` (`agentId` / `modelId` per-day filters), `modules/privacy/activity.ts` (event, from / to in the owner's zone, `order`, filters in the cursor), `lib/time/local.ts` (`localDateRange`), `app/[locale]/(app)/usage`, `app/[locale]/(app)/settings/activity`; tests `tests/integration/usage-activity-filters.test.ts`, `tests/e2e/25-usage-activity-tables-chart.spec.ts`, `src/lib/table-sort.test.ts`, `src/components/ui/table.test.ts`, `tests/contract/openapi.test.ts` | TC-270, TC-271, TC-273 | Not run | | CR-012 |
+| BR-022, BR-019 | FR-106 | | UC-022 | US-070 | API-024 | ADR-020 | **Built (PR 3; progress.md §3ad):** `lib/usage-chart.ts` (month fill, scale, layout), `components/usage-daily-chart.tsx` (own SVG, cost / tokens, summary, tooltip), `styles/globals.css` (`bar-grow`); tests `src/lib/usage-chart.test.ts`, `tests/e2e/25-usage-activity-tables-chart.spec.ts` | TC-272 | Not run | | CR-012 |
 | BR-018 | FR-107 | RULE-082, RULE-064, RULE-075, RULE-077, EC-085 | UC-021 | US-068 | API-106, API-115 | ADR-002 | **Built (PR 2):** `modules/privacy` (`TrashService.restoreMany`, `bulkRestoreSchema`), `app/api/v1/trash/restore` (POST, 30/min), `components/trash-list.tsx` (tick boxes, select all on the page, Restore selected, results list) | TC-264, TC-265, TC-266 | Not run | | CR-012 |
 | BR-003, BR-007 | FR-108 | RULE-080, RULE-018, EC-084 | UC-004 | US-069 | API-034, API-037, API-038 | ADR-002 | **Built (PR 1 database, PR 2 the rest):** `modules/chat` (pinned first on API-034, `pinnedAt`, `PIN_LIMIT_REACHED` on API-037, Move to Trash removes the pin), `lib/error-codes.ts`, `components/thread-list.tsx` (Pinned section, pin buttons, hint), `components/thread-view.tsx` (Pin / Unpin) | TC-267, TC-268, TC-269 | Not run | | CR-012 |
 | BR-016 | FR-058 | RULE-055, EC-001 | UC-004 | US-051 | API-009, API-010, API-041 | ADR-002 | `lib/text-direction.ts` (majority language), `modules/chat/engine.ts` answer language → system prompt (slice 3; report language in slices 5/7) | TC-158, TC-159, TC-160 | Not run | | |
@@ -436,7 +436,7 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | API-021 | GET `/ai/models` | US-010 | FR-004 |
 | API-022 | POST `/privacy/data-transfer-acknowledgements` | US-005 | FR-016, FR-066 |
 | API-023 | GET `/privacy/data-transfer-acknowledgements` | US-005 | FR-016 |
-| API-024 | GET `/usage/summary` | US-049, US-006, US-070 | FR-052, FR-056, FR-105, FR-106 |
+| API-024 | GET `/usage/summary` (CR-012 filters built in PR 3) | US-049, US-006, US-070 | FR-052, FR-056, FR-105, FR-106 |
 | API-025 | PUT `/usage/model-prices` | US-006 | FR-056 |
 | API-026 | GET `/agents` | US-007, US-009, US-014, US-066 | FR-001, FR-003, FR-009, FR-103 |
 | API-027 | POST `/agents` | US-008 | FR-002 |
@@ -517,7 +517,7 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | API-102 | POST `/privacy/exports` | US-055 | FR-064 |
 | API-103 | GET `/privacy/exports/{exportId}` | US-055 | FR-064 |
 | API-104 | POST `/privacy/delete-everything` | US-056 | FR-065 |
-| API-105 | GET `/activity-log` | US-057, US-071 | FR-067, FR-105 |
+| API-105 | GET `/activity-log` (CR-012 filters built in PR 3) | US-057, US-071 | FR-067, FR-105 |
 | API-106 | GET `/trash` | US-012, US-068 | FR-006, FR-107 |
 | API-107 | POST `/trash/{itemType}/{itemId}/restore` | US-012, US-022, US-060, US-061, US-067 | FR-006, FR-020, FR-097, FR-098, FR-104 |
 | API-108 | POST `/internal/jobs/tick` | US-026, US-029, US-031, US-033 | FR-025, FR-029, FR-031, FR-033 |
@@ -704,8 +704,8 @@ QA, with decisions D-1..D-12. Suggested build in three PRs. TC status stays "Not
 | Undo after Move to Trash or Delete | FR-104, RULE-079, EC-080..EC-083, US-067, ADR-021, API-030, API-038, API-039, API-050, API-055, API-066, API-077, API-082, API-092, API-107, design-system.md §8.1 | Built (PR 2; progress.md §3ac) | TC-256..TC-263 |
 | Restore several Trash items | FR-107, RULE-082, EC-085, US-068, API-106, API-115, design-system.md §8.3 | Built (PR 2; progress.md §3ac) | TC-264, TC-265, TC-266 |
 | Pinned conversations | FR-108, RULE-080, RULE-018, EC-084, US-069, API-034, API-037, API-038, data-model.md §2.8 | Built (database in PR 1, the rest in PR 2; progress.md §3ac) | TC-267, TC-268, TC-269 |
-| Usage sorting, filters and daily chart | FR-105, FR-106, NFR-009, US-070, API-024, design-system.md §8.2, §8.5 | Build PR 3 | TC-270, TC-271, TC-272 |
-| Security activity filters and sorting | FR-105, US-071, API-105, design-system.md §8.2 | Build PR 3 | TC-273 |
+| Usage sorting, filters and daily chart | FR-105, FR-106, NFR-009, US-070, API-024, design-system.md §8.2, §8.5 | Built (PR 3; progress.md §3ad) | TC-270, TC-271, TC-272 |
+| Security activity filters and sorting | FR-105, US-071, API-105, design-system.md §8.2 | Built (PR 3; progress.md §3ad) | TC-273 |
 
 **CR-012 coverage re-check:** FR-102..FR-108 each have a US and ≥ 1 TC; US-065..US-071 each have ≥ 1 FR and ≥ 1 TC;
 RULE-079..RULE-082 and EC-080..EC-086 each have ≥ 1 TC; every new API-### maps to a US; ADR-021 covers FR-104. 273 TCs (265

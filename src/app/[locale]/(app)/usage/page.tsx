@@ -10,9 +10,20 @@ import { buttonClasses } from '@/components/ui/button';
 import { INPUT_INLINE } from '@/components/ui/field';
 import { CARD, PageHeader, SECTION_TITLE } from '@/components/ui/card';
 import { AgentChip } from '@/components/ui/chip';
+import { FilterBar } from '@/components/ui/filter-bar';
 import { Table } from '@/components/ui/table';
+import { UsageDailyChart } from '@/components/usage-daily-chart';
+import { parseSort } from '@/lib/table-sort';
 
-/** US-006 cost meter, budget and prices; US-049 dashboard (FR-052, FR-056): counts and estimates only. */
+/** The page address keeps each table's sort (CR-012, D-10): `<column>-<asc|desc>`. */
+const SORT_PARAMS = { agents: 'sortAgents', models: 'sortModels', days: 'sortDays' } as const;
+
+/**
+ * US-006 cost meter, budget and prices; US-049 dashboard (FR-052, FR-056): counts and estimates only.
+ * CR-012 (US-070, FR-105, FR-106, D-10, D-12): every table sorts by its column titles; the Agent and Model filters
+ * narrow the per-day table and the daily chart (API-024 `agentId`, `modelId`); sort and filters live in the page
+ * address only.
+ */
 export default async function UsagePage({
   params,
   searchParams,
@@ -25,15 +36,41 @@ export default async function UsagePage({
   const user = await currentUser();
   if (!user || !isLocale(locale)) return null; // the layout redirects signed-out visitors
   const t = await getTranslations('usage');
-  const query = usageQuerySchema.safeParse({ month: (await searchParams).month });
+  const search = await searchParams;
+  const one = (key: string) => {
+    const value = search[key];
+    return typeof value === 'string' ? value : undefined;
+  };
+  const query = usageQuerySchema.safeParse({ month: one('month') });
   const month = query.success ? query.data.month : undefined;
+  const filterQuery = usageQuerySchema.safeParse({ agentId: one('agentId'), modelId: one('modelId') });
   const c = container();
-  const [d, prices, connections, agents] = await Promise.all([
-    c.usageStats.dashboard(user.accountId, month),
+  const [prices, connections, agents] = await Promise.all([
     c.usageStats.prices(user.accountId),
     c.ai.list(user.accountId),
     c.agents.list(user.accountId),
   ]);
+  // A filter the page cannot use (not an agent of this account, too long) is left out, not an error.
+  const agentFilter =
+    filterQuery.success && agents.some((a) => a.id === filterQuery.data.agentId)
+      ? filterQuery.data.agentId
+      : undefined;
+  const modelFilter = filterQuery.success ? filterQuery.data.modelId : undefined;
+  const d = await c.usageStats.dashboard(user.accountId, month, {
+    agentId: agentFilter,
+    modelId: modelFilter,
+  });
+  const sortAgents = parseSort(one(SORT_PARAMS.agents), [
+    'agent',
+    'messages',
+    'good',
+    'corrected',
+    'tokens',
+    'cost',
+  ]);
+  const sortModels = parseSort(one(SORT_PARAMS.models), ['model', 'in', 'out', 'audio', 'cost']);
+  const sortDays = parseSort(one(SORT_PARAMS.days), ['day', 'tokens', 'audio', 'cost']);
+  const tUi = await getTranslations('ui');
   // CR-012 (FR-103): each agent's chip shows its colour (the owner's choice, else the automatic one).
   const agentById = new Map(agents.map((a) => [a.id, a]));
   const colourOf = (agentId: string) => {
@@ -75,6 +112,20 @@ export default async function UsagePage({
             className={`mt-1 block ${INPUT_INLINE}`}
           />
         </label>
+        {/* The month changes; the sorts and filters stay (CR-012, D-10). */}
+        {(
+          [
+            ['agentId', agentFilter],
+            ['modelId', modelFilter],
+            [SORT_PARAMS.agents, one(SORT_PARAMS.agents)],
+            [SORT_PARAMS.models, one(SORT_PARAMS.models)],
+            [SORT_PARAMS.days, one(SORT_PARAMS.days)],
+          ] as const
+        ).map(([key, value]) =>
+          value ? (
+            <input {...nonCredentialInputProps} key={key} type="hidden" name={key} value={value} />
+          ) : null,
+        )}
         <button type="submit" className={buttonClasses('secondary')}>
           {t('show')}
         </button>
@@ -166,37 +217,49 @@ export default async function UsagePage({
             rowHeader
             empty={t('nothingYet')}
             mobile="cards"
+            sort={{ param: SORT_PARAMS.agents, state: sortAgents }}
             columns={[
               {
                 key: 'agent',
                 header: t('agent'),
                 cell: (a) => <AgentChip agent={colourOf(a.agentId)}>{name(a)}</AgentChip>,
+                sort: { kind: 'text', value: name },
               },
               {
                 key: 'messages',
                 header: t('messages'),
                 numeric: true,
                 cell: (a) => numbers.format(a.messages),
+                sort: { kind: 'number', value: (a) => a.messages },
               },
               {
                 key: 'good',
                 header: t('ratingsGood'),
                 numeric: true,
                 cell: (a) => numbers.format(a.ratingsGood),
+                sort: { kind: 'number', value: (a) => a.ratingsGood },
               },
               {
                 key: 'corrected',
                 header: t('ratingsCorrected'),
                 numeric: true,
                 cell: (a) => numbers.format(a.ratingsCorrected),
+                sort: { kind: 'number', value: (a) => a.ratingsCorrected },
               },
               {
                 key: 'tokens',
                 header: t('tokens'),
                 numeric: true,
                 cell: (a) => numbers.format(a.tokensIn + a.tokensOut),
+                sort: { kind: 'number', value: (a) => a.tokensIn + a.tokensOut },
               },
-              { key: 'cost', header: t('cost'), numeric: true, cell: (a) => money(a.spentMicrosUsd) },
+              {
+                key: 'cost',
+                header: t('cost'),
+                numeric: true,
+                cell: (a) => money(a.spentMicrosUsd),
+                sort: { kind: 'number', value: (a) => a.spentMicrosUsd },
+              },
             ]}
           />
         </div>
@@ -211,53 +274,127 @@ export default async function UsagePage({
           rowHeader
           empty={t('nothingYet')}
           mobile="scroll"
+          sort={{ param: SORT_PARAMS.models, state: sortModels }}
           columns={[
             {
               key: 'model',
               header: t('model'),
               className: 'font-mono font-normal',
               cell: (m) => <bdi dir="ltr">{m.modelId}</bdi>,
-            },
-            { key: 'in', header: t('tokensIn'), numeric: true, cell: (m) => numbers.format(m.tokensIn) },
-            { key: 'out', header: t('tokensOut'), numeric: true, cell: (m) => numbers.format(m.tokensOut) },
-            { key: 'audio', header: t('audioMinutes'), numeric: true, cell: (m) => minutes(m.audioSeconds) },
-            { key: 'cost', header: t('cost'), numeric: true, cell: (m) => money(m.spentMicrosUsd) },
-          ]}
-        />
-      </section>
-
-      <section className="mt-8">
-        <Table
-          caption={t('perDay')}
-          testId="usage-days"
-          rows={d.perDay}
-          rowKey={(day) => day.date}
-          rowHeader
-          empty={t('nothingYet')}
-          mobile="cards"
-          columns={[
-            {
-              key: 'day',
-              header: t('day'),
-              className: 'font-normal tabular-nums',
-              cell: (day) => <bdi dir="ltr">{day.date}</bdi>,
+              sort: { kind: 'text', value: (m) => m.modelId },
             },
             {
-              key: 'tokens',
-              header: t('tokens'),
+              key: 'in',
+              header: t('tokensIn'),
               numeric: true,
-              cell: (day) => numbers.format(day.tokensIn + day.tokensOut),
+              cell: (m) => numbers.format(m.tokensIn),
+              sort: { kind: 'number', value: (m) => m.tokensIn },
+            },
+            {
+              key: 'out',
+              header: t('tokensOut'),
+              numeric: true,
+              cell: (m) => numbers.format(m.tokensOut),
+              sort: { kind: 'number', value: (m) => m.tokensOut },
             },
             {
               key: 'audio',
               header: t('audioMinutes'),
               numeric: true,
-              cell: (day) => minutes(day.audioSeconds),
+              cell: (m) => minutes(m.audioSeconds),
+              sort: { kind: 'number', value: (m) => m.audioSeconds },
             },
-            { key: 'cost', header: t('cost'), numeric: true, cell: (day) => money(day.spentMicrosUsd) },
+            {
+              key: 'cost',
+              header: t('cost'),
+              numeric: true,
+              cell: (m) => money(m.spentMicrosUsd),
+              sort: { kind: 'number', value: (m) => m.spentMicrosUsd },
+            },
           ]}
-          footer={<p className="text-xs text-mute">{t('estimateNote')}</p>}
         />
+      </section>
+
+      <section aria-labelledby="daily-title" className="mt-8" data-testid="usage-daily">
+        <h2 id="daily-title" className={SECTION_TITLE}>
+          {t('chartTitle')}
+        </h2>
+        <p className="mt-1 text-sm text-mute">{t('chartIntro')}</p>
+        <div className="mt-4">
+          <FilterBar
+            label={t('filtersLabel')}
+            testId="usage-filters"
+            resultText={tUi('rowsCount', { count: d.perDay.length })}
+            fields={[
+              {
+                type: 'select',
+                name: 'agentId',
+                label: t('agent'),
+                allLabel: t('allAgents'),
+                value: agentFilter ?? '',
+                testId: 'usage-filter-agent',
+                options: agents.map((a) => ({ value: a.id, label: name(a) })),
+              },
+              {
+                type: 'select',
+                name: 'modelId',
+                label: t('model'),
+                allLabel: t('allModels'),
+                value: modelFilter ?? '',
+                testId: 'usage-filter-model',
+                options: [
+                  ...new Set([...d.perModel.map((m) => m.modelId), ...(modelFilter ? [modelFilter] : [])]),
+                ].map((modelId) => ({ value: modelId, label: modelId })),
+              },
+            ]}
+          />
+        </div>
+        <div className={`${CARD} mt-4 p-4 sm:p-6`}>
+          <UsageDailyChart month={d.month} perDay={d.perDay} isCurrentMonth={d.isCurrentMonth} />
+        </div>
+        <div className="mt-4">
+          <Table
+            caption={t('perDay')}
+            testId="usage-days"
+            rows={d.perDay}
+            rowKey={(day) => day.date}
+            rowHeader
+            empty={agentFilter || modelFilter ? t('nothingForFilters') : t('nothingYet')}
+            mobile="cards"
+            sort={{ param: SORT_PARAMS.days, state: sortDays }}
+            columns={[
+              {
+                key: 'day',
+                header: t('day'),
+                className: 'font-normal tabular-nums',
+                cell: (day) => <bdi dir="ltr">{day.date}</bdi>,
+                sort: { kind: 'date', value: (day) => day.date },
+              },
+              {
+                key: 'tokens',
+                header: t('tokens'),
+                numeric: true,
+                cell: (day) => numbers.format(day.tokensIn + day.tokensOut),
+                sort: { kind: 'number', value: (day) => day.tokensIn + day.tokensOut },
+              },
+              {
+                key: 'audio',
+                header: t('audioMinutes'),
+                numeric: true,
+                cell: (day) => minutes(day.audioSeconds),
+                sort: { kind: 'number', value: (day) => day.audioSeconds },
+              },
+              {
+                key: 'cost',
+                header: t('cost'),
+                numeric: true,
+                cell: (day) => money(day.spentMicrosUsd),
+                sort: { kind: 'number', value: (day) => day.spentMicrosUsd },
+              },
+            ]}
+            footer={<p className="text-xs text-mute">{t('estimateNote')}</p>}
+          />
+        </div>
       </section>
 
       <BudgetForm initial={d.budget} />

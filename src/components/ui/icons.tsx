@@ -40,6 +40,9 @@ export type IconName =
   | 'restore'
   | 'inbox'
   | 'arrowBack'
+  | 'sortAscending'
+  | 'sortDescending'
+  | 'sortNone'
   | 'pin';
 
 const PATHS: Record<IconName, ReactNode> = {
@@ -158,6 +161,10 @@ const PATHS: Record<IconName, ReactNode> = {
   restore: <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9M4.5 4.5V9H9" />,
   inbox: <path d="M4 13.5 6.5 5h11l2.5 8.5V19H4zM4 13.5h4.5l1.5 2.5h4l1.5-2.5H20" />,
   arrowBack: <path d="M15 6l-6 6 6 6" />,
+  // CR-012 (design-system.md §8.2): up = ascending, down = descending, the same in both languages.
+  sortAscending: <path d="M12 19V5M6.5 10.5 12 5l5.5 5.5" />,
+  sortDescending: <path d="M12 5v14M6.5 13.5 12 19l5.5-5.5" />,
+  sortNone: <path d="M8.5 9.5 12 6l3.5 3.5M8.5 14.5 12 18l3.5-3.5" />,
   // CR-012 pinned conversations (RULE-080): a push pin.
   pin: <path d="M9 4h6l-1 5 3.5 3.5h-11L10 9zM12 12.5V20" />,
 };

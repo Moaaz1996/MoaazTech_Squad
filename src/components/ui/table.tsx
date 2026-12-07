@@ -1,5 +1,39 @@
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useId, type ReactNode } from 'react';
+
+import { intlLocaleOf, isLocale } from '@/lib/i18n/config';
+import {
+  formatSort,
+  nextSort,
+  sortRows,
+  type SortKind,
+  type SortState,
+  type SortValue,
+} from '@/lib/table-sort';
+
+import { SortHeaderButton, SortSelect } from './table-sort-controls';
+
+/** CR-012 (FR-105, design-system.md §8.2): a column that can be sorted by clicking its title. */
+export interface ColumnSort<Row> {
+  /** First click: numbers and dates descending, text ascending. */
+  kind: SortKind;
+  /** The value rows are compared on. Without it the rows come already sorted (e.g. by the server). */
+  value?: (row: Row) => SortValue;
+  /** Name in the phone "Sort by" choices (default: the header, when it is text). */
+  label?: string;
+}
+
+/**
+ * CR-012 (FR-105, D-10, D-11): the table's sort, kept in the page address under `param`. `column` writes
+ * `<column>-<asc|desc>`; `order` writes only `asc` / `desc` (a list sorted by one column on the server, API-105).
+ */
+export interface TableSort {
+  param: string;
+  state: SortState | null;
+  encode?: 'column' | 'order';
+  /** Parameters removed when the sort changes (e.g. a page cursor). */
+  resetParams?: readonly string[];
+}
 
 export interface Column<Row> {
   key: string;
@@ -12,6 +46,7 @@ export interface Column<Row> {
   headerHidden?: boolean;
   cell: (row: Row) => ReactNode;
   className?: string;
+  sort?: ColumnSort<Row>;
 }
 
 /**
@@ -42,6 +77,7 @@ export function Table<Row>({
   maxHeight = 'max-h-[70vh]',
   testId,
   footer,
+  sort,
 }: {
   caption: ReactNode;
   captionHidden?: boolean;
@@ -58,9 +94,30 @@ export function Table<Row>({
   maxHeight?: string;
   testId?: string;
   footer?: ReactNode;
+  sort?: TableSort;
 }) {
   const t = useTranslations('ui');
+  const locale = useLocale();
   const captionId = useId();
+  const encode = (state: SortState) =>
+    sort?.encode === 'order' ? (state.direction === 'ascending' ? 'asc' : 'desc') : formatSort(state);
+  const state = sort?.state ?? null;
+  const sortedBy = state ? columns.find((c) => c.key === state.key && c.sort) : undefined;
+  const shown =
+    state && sortedBy?.sort?.value
+      ? sortRows(rows, sortedBy.sort.value, state.direction, intlLocaleOf(isLocale(locale) ? locale : 'en'))
+      : rows;
+  const sortChoices = (sort ? columns : []).flatMap((c) => {
+    const how = c.sort;
+    if (!how) return [];
+    const name = how.label ?? (typeof c.header === 'string' ? c.header : c.key);
+    const first = nextSort(null, c.key, how.kind);
+    const second = nextSort(first, c.key, how.kind);
+    return [first, second].map((choice) => ({
+      value: encode(choice),
+      label: t(`sort_${how.kind}_${choice.direction}`, { column: name }),
+    }));
+  });
   const cards = mobile === 'cards';
   // Card mode: under 640 px every table part becomes a block; above, normal table layout.
   const block = cards ? 'max-sm:block' : '';
@@ -82,6 +139,15 @@ export function Table<Row>({
           : ''
       } ${maxHeight} overflow-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
     >
+      {cards && sort && sortChoices.length > 0 ? (
+        <SortSelect
+          param={sort.param}
+          value={state && sortedBy ? encode(state) : ''}
+          options={sortChoices}
+          resetParams={sort.resetParams}
+          testId={testId ? `${testId}-sort-select` : undefined}
+        />
+      ) : null}
       <table
         role={cards ? 'table' : undefined}
         aria-busy={loading || undefined}
@@ -99,16 +165,34 @@ export function Table<Row>({
         </caption>
         <thead role={cards ? 'rowgroup' : undefined} className={cards ? 'max-sm:sr-only' : ''}>
           <tr role={cards ? 'row' : undefined}>
-            {columns.map((c) => (
-              <th
-                key={c.key}
-                scope="col"
-                role={cards ? 'columnheader' : undefined}
-                className={`sticky top-0 z-10 border-b border-line bg-surface-2 px-4 py-2.5 text-xs font-semibold text-mute ${align(c)}`}
-              >
-                {c.headerHidden ? <span className="sr-only">{c.header}</span> : c.header}
-              </th>
-            ))}
+            {columns.map((c) => {
+              const direction = sort?.state?.key === c.key ? sort.state.direction : null;
+              return (
+                <th
+                  key={c.key}
+                  scope="col"
+                  role={cards ? 'columnheader' : undefined}
+                  aria-sort={sort && c.sort && direction ? direction : undefined}
+                  className={`sticky top-0 z-10 border-b border-line bg-surface-2 px-4 py-2.5 text-xs font-semibold text-mute ${align(c)}`}
+                >
+                  {c.headerHidden ? (
+                    <span className="sr-only">{c.header}</span>
+                  ) : sort && c.sort ? (
+                    <SortHeaderButton
+                      param={sort.param}
+                      next={encode(nextSort(sort.state, c.key, c.sort.kind))}
+                      direction={direction}
+                      resetParams={sort.resetParams}
+                      testId={testId ? `${testId}-sort-${c.key}` : undefined}
+                    >
+                      {c.header}
+                    </SortHeaderButton>
+                  ) : (
+                    c.header
+                  )}
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody
@@ -135,7 +219,7 @@ export function Table<Row>({
                 </tr>
               ))
             : null}
-          {!loading && rows.length === 0 ? (
+          {!loading && shown.length === 0 ? (
             <tr role={cards ? 'row' : undefined} className={block}>
               <td
                 role={cards ? 'cell' : undefined}
@@ -148,7 +232,7 @@ export function Table<Row>({
             </tr>
           ) : null}
           {!loading
-            ? rows.map((row, index) => (
+            ? shown.map((row, index) => (
                 <tr
                   key={rowKey(row, index)}
                   role={cards ? 'row' : undefined}
