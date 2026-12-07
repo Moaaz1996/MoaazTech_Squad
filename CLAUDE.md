@@ -115,3 +115,29 @@ Use the `/phase` skill (`.claude/skills/phase/SKILL.md`):
 
 To start a new product, run `scripts/bootstrap-product.sh <path-to-new-product-repo>` and
 continue from phase 01 there.
+
+---
+
+## 6. Token budget: models and effort (owner's standing rule, 2026-12-07)
+
+The owner pays for every token, so pick the lightest option that does the job well.
+
+**Helper agents.** The main session chooses each helper agent's model and effort without asking the owner each time, and
+states the choice in one line (for example "Launching QA with a cheaper model, medium effort"). The owner may overrule it.
+
+| Work | Model and effort |
+|---|---|
+| Requirements (03), design (04), code review (06), security (07), database migrations, concurrency or security bugs | Strongest model, high effort |
+| Normal feature slices (05), QA runs and reports (08), release checklist (09), research gathering (02), docs | Cheaper model, medium effort |
+| Checking a PR or CI, merge conflicts, typos, small doc edits | Cheapest model, low effort |
+
+**Main session.** Only the owner can switch it (`/model`). Say in one line when a switch would help.
+
+**Habits**
+- Use one helper agent at a time unless the owner asks for parallel work.
+- Do not watch PRs unless asked; the owner reports merges.
+- Take or read screenshots only when the owner wants to see the look.
+- Keep answers short.
+- Suggest a fresh session at the start of each phase or big PR. The status files carry the context.
+
+**Still needs the owner's approval:** merges, staging database changes, production deploys, and anything hard to undo.
