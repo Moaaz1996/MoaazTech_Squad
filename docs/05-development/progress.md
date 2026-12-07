@@ -1637,7 +1637,7 @@ limit message shows as the list's `role="alert"` line. **Conversation page**: Pi
 
 **Results (local, 2026-12-06).** `npm run lint` (ESLint, Prettier, i18n 1318 keys en = ar, OpenAPI) clean;
 `npm run typecheck` clean; `npm test` 107 files, 1092 tests passed, coverage 93.48 % statements / 96.13 % lines;
-`npm run build` OK; `npx playwright test --trace off` 154 passed. The local Supabase stack could not run here (no
+`npm run build` OK; `npx playwright test --trace off` 155 passed (after merging main with DEF-031). The local Supabase stack could not run here (no
 Docker daemon); no SQL changed in this PR, and the CI `supabase` job runs those tests.
 
 **Deviations.** DEV-136..DEV-143 (§4). **Tech debt.** none new. **Spotted in passing:** openapi.yaml API-037 and
