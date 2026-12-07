@@ -13,12 +13,15 @@ import { FormMessage } from './form-message';
 import { chipClasses } from './ui/chip';
 import { buttonClasses } from './ui/button';
 import { CARD, PageHeader } from './ui/card';
-import { useFormMessage } from './ui/toast';
+import { useFormMessage, usePendingDeletes } from './ui/toast';
 import { AgentAvatar } from './ui/agent-avatar';
 import { Icon } from './ui/icons';
 
 /** US-007 / US-009: the team, with enable/disable (API-029) and links to edit. */
-export function AgentList({ agents }: { agents: AgentView[] }) {
+export function AgentList({ agents: allAgents }: { agents: AgentView[] }) {
+  // CR-012 (ADR-021): an agent whose delete can still be undone is hidden at once.
+  const pending = usePendingDeletes();
+  const agents = allAgents.filter((a) => !pending.has(`agent:${a.id}`));
   const t = useTranslations('agents');
   const locale = useLocale() as Locale;
   const router = useRouter();

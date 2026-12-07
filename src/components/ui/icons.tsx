@@ -39,7 +39,8 @@ export type IconName =
   | 'archive'
   | 'restore'
   | 'inbox'
-  | 'arrowBack';
+  | 'arrowBack'
+  | 'pin';
 
 const PATHS: Record<IconName, ReactNode> = {
   home: <path d="M4 11.5 12 5l8 6.5M6.5 10v9.5h11V10M10 19.5v-5h4v5" />,
@@ -157,6 +158,8 @@ const PATHS: Record<IconName, ReactNode> = {
   restore: <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9M4.5 4.5V9H9" />,
   inbox: <path d="M4 13.5 6.5 5h11l2.5 8.5V19H4zM4 13.5h4.5l1.5 2.5h4l1.5-2.5H20" />,
   arrowBack: <path d="M15 6l-6 6 6 6" />,
+  // CR-012 pinned conversations (RULE-080): a push pin.
+  pin: <path d="M9 4h6l-1 5 3.5 3.5h-11L10 9zM12 12.5V20" />,
 };
 
 export function Icon({

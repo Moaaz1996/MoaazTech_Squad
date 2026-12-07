@@ -19,7 +19,7 @@ import { buttonClasses } from './ui/button';
 import { CARD, PageHeader, SECTION_TITLE } from './ui/card';
 import { useConfirm } from './ui/dialog';
 import { EmptyState } from './ui/empty-state';
-import { useFormMessage } from './ui/toast';
+import { useFormMessage, usePendingDeletes, useUndo } from './ui/toast';
 
 /** API ScheduledTask and TaskRun (openapi.yaml). */
 export interface TaskView {
@@ -97,7 +97,11 @@ export function TrackingScreen({
   const t = useTranslations('tracking');
   const locale = useLocale() as Locale;
   const ids = useId();
-  const [tasks, setTasks] = useState(initial);
+  const [allTasks, setTasks] = useState(initial);
+  const pending = usePendingDeletes();
+  const undo = useUndo();
+  // CR-012 (ADR-021): a task whose delete can still be undone is hidden at once.
+  const tasks = allTasks.filter((x) => !pending.has(pendingKey(x.id)));
   const [draft, setDraft] = useState<TrackingDraft>(EMPTY);
   const [message, setMessage] = useFormMessage<NonNullable<Msg>>();
   const [confirmAction, confirmElement] = useConfirm();
@@ -157,10 +161,22 @@ export function TrackingScreen({
       confirmLabel: t('delete'),
     });
     if (!ok) return;
-    const res = await api(locale, `/scheduled-tasks/${id}`, { method: 'DELETE' });
-    if (!res.ok) return setMessage({ kind: 'error', text: res.problem.title });
-    setMessage({ kind: 'success', text: t('deleted') });
-    await reload();
+    setMessage(null);
+    // CR-012 (RULE-079, ADR-021): the task is hidden at once; API-066 is sent only when the Undo toast closes
+    // (or at once with keep-alive when the page is left). Undo sends nothing; a failed send deletes nothing.
+    undo({
+      text: t('deleted'),
+      pendingKey: pendingKey(id),
+      onUndo: () => undefined,
+      commit: async (keepalive) => {
+        const res = await api(locale, `/scheduled-tasks/${id}`, { method: 'DELETE', keepalive });
+        if (res.ok || res.status === 404) {
+          if (!keepalive) await reload();
+          return true;
+        }
+        return res.problem.title;
+      },
+    });
   }
 
   function scheduleText(task: TaskView): string {
@@ -324,4 +340,9 @@ function TaskItem({
       ) : null}
     </li>
   );
+}
+
+/** CR-012: the key of a tracking task hidden while its delete is pending. */
+function pendingKey(id: string): string {
+  return `scheduled-task:${id}`;
 }

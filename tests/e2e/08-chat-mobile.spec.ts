@@ -8,7 +8,7 @@ test('US-013 TC-181 send a message and read the reply without horizontal scrolli
   const context = await signedInContext(browser);
   const page = await context.newPage();
   await page.goto('/en/chat');
-  await page.getByRole('button', { name: en.chat.newThread }).click();
+  await page.getByRole('button', { name: en.chat.newThread, exact: true }).click();
   await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
   await page.getByTestId('composer').fill('@UX check the long form layout on small screens please');
   await page.getByRole('button', { name: en.chat.send, exact: true }).click();
@@ -25,7 +25,7 @@ test('US-019 US-048 TC-181 attach a file and rate the reply without horizontal s
   const context = await signedInContext(browser);
   const page = await context.newPage();
   await page.goto('/en/chat');
-  await page.getByRole('button', { name: en.chat.newThread }).click();
+  await page.getByRole('button', { name: en.chat.newThread, exact: true }).click();
   await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
   await page.getByTestId('attach-input').setInputFiles({
     name: 'phone-notes-with-a-rather-long-file-name.txt',

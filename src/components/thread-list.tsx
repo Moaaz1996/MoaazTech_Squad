@@ -19,8 +19,12 @@ import { Icon } from './ui/icons';
 import { SkeletonList } from './ui/skeleton';
 import { TabTrack, tabItemClasses } from './ui/tabs';
 import { useToast } from './ui/toast';
+import { useTrashChange } from './trash-events';
 
 type Tab = 'active' | 'archived' | 'trashed';
+
+/** RULE-080 (CR-012): at most 10 pinned conversations. */
+const MAX_PINS = 10;
 
 interface TrashItemView {
   type: string;
@@ -92,6 +96,22 @@ export function ThreadList({ agentColours = {} }: { agentColours?: AgentColourMa
     void load(null);
   }, [load]);
 
+  // CR-012: Undo of a Move to Trash made on the conversation's page brings it back here.
+  useTrashChange(useCallback(() => void load(null), [load]));
+
+  async function togglePin(thread: ThreadView) {
+    // CR-012 (RULE-080, EC-084): at most 10 pins; the limit message stays next to the list.
+    const pin = !thread.pinned;
+    const res = await api<ThreadView>(locale, `/threads/${thread.id}`, {
+      method: 'PATCH',
+      body: { pinned: pin },
+    });
+    if (!res.ok) return setMessage({ kind: 'error', text: res.problem.title });
+    setMessage(null);
+    toast(pin ? t('pinnedToast') : t('unpinnedToast'));
+    await load(null);
+  }
+
   async function create() {
     const res = await api<ThreadView>(locale, '/threads', {
       method: 'POST',
@@ -118,6 +138,91 @@ export function ThreadList({ agentColours = {} }: { agentColours?: AgentColourMa
   const empty = tab === 'trashed' ? trash.length === 0 : items.length === 0;
 
   const tabIndex = tabs.findIndex((x) => x.key === tab);
+  // CR-012 (RULE-080, D-9): without a search the pinned conversations come first in their own section (API-034
+  // lists them first); search results keep their order and show a pin mark.
+  const pinnedThreads = submitted ? [] : items.filter((x) => x.pinned);
+  const otherThreads = submitted ? items : items.filter((x) => !x.pinned);
+
+  const row = (thread: ThreadView) => {
+    const agents = thread.lastAddressees ?? [];
+    const name = thread.title || t('untitled');
+    return (
+      <li key={thread.id} className="flex items-center" data-pinned={thread.pinned || undefined}>
+        <Link
+          href={`/chat/${thread.id}`}
+          className="group flex min-w-0 flex-1 items-center gap-3 px-4 py-3.5 transition-colors duration-150 hover:bg-surface-2 focus-visible:-outline-offset-2"
+        >
+          {agents.length > 0 ? (
+            <AvatarGroup
+              agents={agents.map((a) => ({
+                id: a.agentId,
+                slug: agentColours[a.agentId]?.slug ?? null,
+                colour: agentColours[a.agentId]?.colour ?? null,
+                name: a.name,
+              }))}
+              label={t('participants', {
+                names: agents.map((a) => a.name).join(locale === 'ar' ? '، ' : ', '),
+              })}
+              size="md"
+              max={3}
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-accent-soft text-accent-ink"
+            >
+              <Icon name="chat" size={18} />
+            </span>
+          )}
+          <span className="min-w-0 flex-1">
+            <span className="flex min-w-0 items-center gap-1.5 font-medium">
+              {thread.pinned && submitted ? (
+                <span className="shrink-0 text-accent" data-testid="pin-mark">
+                  <Icon name="pin" size={14} aria-hidden="true" />
+                  <span className="sr-only">{t('pinnedChip')}</span>
+                </span>
+              ) : null}
+              <span className="truncate" dir="auto">
+                {name}
+              </span>
+            </span>
+            <span className="mt-0.5 block truncate text-sm text-mute">
+              {agents.map((a) => a.name).join(locale === 'ar' ? '، ' : ', ')}
+              {thread.lastMessageAt ? (
+                <>
+                  {agents.length ? ' · ' : ''}
+                  {t('lastActivity', {
+                    time: format.dateTime(new Date(thread.lastMessageAt), {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    }),
+                  })}
+                </>
+              ) : null}
+            </span>
+          </span>
+          <Icon
+            name="chevron"
+            size={16}
+            className="text-mute transition-transform duration-200 group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
+          />
+        </Link>
+        <button
+          type="button"
+          aria-pressed={thread.pinned}
+          aria-label={thread.pinned ? t('unpinItem', { title: name }) : t('pinItem', { title: name })}
+          title={thread.pinned ? t('unpin') : t('pin')}
+          data-testid="pin-toggle"
+          onClick={() => void togglePin(thread)}
+          className={`me-2 grid size-10 shrink-0 place-items-center rounded-control transition-colors hover:bg-surface-2 ${
+            thread.pinned ? 'text-accent' : 'text-mute'
+          }`}
+        >
+          <Icon name="pin" size={18} />
+        </button>
+      </li>
+    );
+  };
   const listCard =
     'mt-4 divide-y divide-line overflow-hidden rounded-card border border-line bg-surface shadow-card';
 
@@ -239,66 +344,26 @@ export function ThreadList({ agentColours = {} }: { agentColours?: AgentColourMa
             ))}
           </ul>
         ) : (
-          <ul className={`${listCard} empty:hidden`} data-testid="thread-list">
-            {items.map((thread) => {
-              const agents = thread.lastAddressees ?? [];
-              return (
-                <li key={thread.id}>
-                  <Link
-                    href={`/chat/${thread.id}`}
-                    className="group flex items-center gap-3 px-4 py-3.5 transition-colors duration-150 hover:bg-surface-2 focus-visible:-outline-offset-2"
-                  >
-                    {agents.length > 0 ? (
-                      <AvatarGroup
-                        agents={agents.map((a) => ({
-                          id: a.agentId,
-                          slug: agentColours[a.agentId]?.slug ?? null,
-                          colour: agentColours[a.agentId]?.colour ?? null,
-                          name: a.name,
-                        }))}
-                        label={t('participants', {
-                          names: agents.map((a) => a.name).join(locale === 'ar' ? '، ' : ', '),
-                        })}
-                        size="md"
-                        max={3}
-                      />
-                    ) : (
-                      <span
-                        aria-hidden="true"
-                        className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-accent-soft text-accent-ink"
-                      >
-                        <Icon name="chat" size={18} />
-                      </span>
-                    )}
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium" dir="auto">
-                        {thread.title || t('untitled')}
-                      </span>
-                      <span className="mt-0.5 block truncate text-sm text-mute">
-                        {agents.map((a) => a.name).join(locale === 'ar' ? '، ' : ', ')}
-                        {thread.lastMessageAt ? (
-                          <>
-                            {agents.length ? ' · ' : ''}
-                            {t('lastActivity', {
-                              time: format.dateTime(new Date(thread.lastMessageAt), {
-                                dateStyle: 'medium',
-                                timeStyle: 'short',
-                              }),
-                            })}
-                          </>
-                        ) : null}
-                      </span>
-                    </span>
-                    <Icon
-                      name="chevron"
-                      size={16}
-                      className="text-mute transition-transform duration-200 group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
-                    />
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+          <>
+            {pinnedThreads.length > 0 ? (
+              <section aria-labelledby="pinned-title" className="mt-4" data-testid="pinned-section">
+                <h2 id="pinned-title" className="flex items-center gap-2 text-base font-semibold">
+                  <Icon name="pin" size={16} className="text-accent" />
+                  {t('pinnedTitle', { count: pinnedThreads.length, max: MAX_PINS })}
+                </h2>
+                <p className="mt-1 text-sm text-mute">{t('pinnedHint', { max: MAX_PINS })}</p>
+                <ul className={listCard} data-testid="pinned-list">
+                  {pinnedThreads.map(row)}
+                </ul>
+              </section>
+            ) : null}
+            {pinnedThreads.length > 0 && otherThreads.length > 0 ? (
+              <h2 className="mt-6 text-base font-semibold">{t('otherTitle')}</h2>
+            ) : null}
+            <ul className={`${listCard} empty:hidden`} data-testid="thread-list">
+              {otherThreads.map(row)}
+            </ul>
+          </>
         )}
       </div>
       {cursor ? (

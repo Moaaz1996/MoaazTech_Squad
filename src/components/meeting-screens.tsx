@@ -14,6 +14,7 @@ import { nonCredentialInputProps } from './form-fields';
 import { chipClasses } from './ui/chip';
 import { PAGE_TITLE, PageHeader, SECTION_TITLE } from './ui/card';
 import { EmptyState } from './ui/empty-state';
+import { useToast, useUndo } from './ui/toast';
 
 /** Shapes from openapi.yaml (Meeting, Mom). */
 export interface MomView {
@@ -584,6 +585,9 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const format = dateTimeFormat(locale, timeZone);
+  const toast = useToast();
+  const undo = useUndo();
+  const tu = useTranslations('ui');
   const busy = ['recording', 'uploading', 'transcribing', 'summarising'].includes(meeting.status);
 
   useEffect(() => {
@@ -632,8 +636,19 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
   }
 
   async function remove() {
-    const res = await api(locale, `/meetings/${meeting.id}`, { method: 'DELETE' });
-    if (res.ok) router.push('/meetings');
+    const id = meeting.id;
+    const res = await api(locale, `/meetings/${id}`, { method: 'DELETE' });
+    if (!res.ok) return setError(res.problem.title);
+    router.push('/meetings');
+    // CR-012 (RULE-079): Undo restores the meeting from the Trash (API-107) and shows it in the list again.
+    undo({
+      text: tu('movedToTrash'),
+      onUndo: async () => {
+        const back = await api(locale, `/trash/meeting/${id}/restore`, { method: 'POST' });
+        toast(back.ok ? tu('restored') : back.problem.title, back.ok ? 'ok' : 'error');
+        router.refresh();
+      },
+    });
   }
 
   const edit = (patch: Partial<MomView>) => setMom((m) => (m ? { ...m, ...patch } : m));

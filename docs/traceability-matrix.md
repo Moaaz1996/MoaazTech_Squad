@@ -163,11 +163,11 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-016 | FR-101 | | UC-020 | US-064 | — (UI component; Appearance saves with API-010) | ADR-020 | `components/app-shell.tsx` (side menu, collapse, top bar, drawer), `components/nav-items.ts`, `components/profile-menu.tsx`, `components/use-appearance.ts`, `components/use-sign-out.ts`, `components/ui/` (`tooltip.tsx`, `avatar.tsx`, `icons.tsx`, `segmented-control.tsx` menu form), `lib/sidebar.ts` (`msq_sidebar` cookie), `app/[locale]/(app)/layout.tsx` (cookie read on the server) (CR-011 build PR 2) | TC-247, TC-248 | Not run | | CR-011 |
 | BR-016, BR-018 | FR-102 | RULE-081, EC-086 | UC-020 | US-065 | API-008, API-113 | ADR-020, ADR-016 | **Built (PR 1):** migration `20261207000000_owner_enhancements.sql` (`app_user.display_name`), `lib/display-name.ts`, `modules/auth` (`display-name.ts`, `displayName`, `setDisplayName`), `app/api/v1/me` (PATCH), `app/_server/profile.ts`, `components/profile-settings.tsx`, `components/profile-menu.tsx`, `components/ui/avatar.tsx` (grapheme letter), `modules/privacy/account-data.ts` (cleared by Delete everything) | TC-250, TC-251, TC-252 | Not run | | CR-012 |
 | BR-002, BR-016 | FR-103 | | UC-003 | US-066 | API-026, API-114 | ADR-020 | **Built (PR 1):** migration `20261207000000_owner_enhancements.sql` (`agent.colour`), `lib/agent-colours.ts`, `modules/agents` (`colour`, `setColour`), `app/api/v1/agents/[agentId]/colour` (PUT), `components/agent-colour-picker.tsx`, `components/ui/agent-colour.ts` (owner's choice, else automatic), avatars, reply edges and chips in chat, Agents and Usage | TC-253, TC-254, TC-255 | Not run | | CR-012 |
-| BR-018 | FR-104 | RULE-079, RULE-064, EC-080, EC-081, EC-082, EC-083 | UC-021 | US-067 | API-030, API-038, API-039, API-050, API-055, API-066, API-077, API-082, API-092, API-107 | ADR-021 | | TC-256, TC-257, TC-258, TC-259, TC-260, TC-261, TC-262, TC-263 | Not run | | CR-012 |
+| BR-018 | FR-104 | RULE-079, RULE-064, EC-080, EC-081, EC-082, EC-083 | UC-021 | US-067 | API-030, API-038, API-039, API-050, API-055, API-066, API-077, API-082, API-092, API-107 | ADR-021 | **Built (PR 2):** `components/ui/toast.tsx` (`useUndo`, `usePendingDeletes`: Undo button, one Undo at a time, delayed send, keep-alive on `pagehide` / hidden / another page), `components/api-client.ts` (`keepalive`), `components/trash-events.ts`; Undo on `thread-view.tsx`, `knowledge-files.tsx`, `kb-manager.tsx`, `coordinator-screens.tsx` (tasks, notes), `meeting-screens.tsx`; delayed delete on `tracking-screens.tsx`, `agent-delete.tsx` (hidden in `agent-list.tsx`) | TC-256, TC-257, TC-258, TC-259, TC-260, TC-261, TC-262, TC-263 | Not run | | CR-012 |
 | BR-022, BR-020 | FR-105 | | UC-022, UC-001 | US-070, US-071 | API-024, API-105 | ADR-002 | | TC-270, TC-271, TC-273 | Not run | | CR-012 |
 | BR-022, BR-019 | FR-106 | | UC-022 | US-070 | API-024 | ADR-020 | | TC-272 | Not run | | CR-012 |
-| BR-018 | FR-107 | RULE-082, RULE-064, RULE-075, RULE-077, EC-085 | UC-021 | US-068 | API-106, API-115 | ADR-002 | | TC-264, TC-265, TC-266 | Not run | | CR-012 |
-| BR-003, BR-007 | FR-108 | RULE-080, RULE-018, EC-084 | UC-004 | US-069 | API-034, API-037, API-038 | ADR-002 | | TC-267, TC-268, TC-269 | Not run | | CR-012 |
+| BR-018 | FR-107 | RULE-082, RULE-064, RULE-075, RULE-077, EC-085 | UC-021 | US-068 | API-106, API-115 | ADR-002 | **Built (PR 2):** `modules/privacy` (`TrashService.restoreMany`, `bulkRestoreSchema`), `app/api/v1/trash/restore` (POST, 30/min), `components/trash-list.tsx` (tick boxes, select all on the page, Restore selected, results list) | TC-264, TC-265, TC-266 | Not run | | CR-012 |
+| BR-003, BR-007 | FR-108 | RULE-080, RULE-018, EC-084 | UC-004 | US-069 | API-034, API-037, API-038 | ADR-002 | **Built (PR 1 database, PR 2 the rest):** `modules/chat` (pinned first on API-034, `pinnedAt`, `PIN_LIMIT_REACHED` on API-037, Move to Trash removes the pin), `lib/error-codes.ts`, `components/thread-list.tsx` (Pinned section, pin buttons, hint), `components/thread-view.tsx` (Pin / Unpin) | TC-267, TC-268, TC-269 | Not run | | CR-012 |
 | BR-016 | FR-058 | RULE-055, EC-001 | UC-004 | US-051 | API-009, API-010, API-041 | ADR-002 | `lib/text-direction.ts` (majority language), `modules/chat/engine.ts` answer language → system prompt (slice 3; report language in slices 5/7) | TC-158, TC-159, TC-160 | Not run | | |
 | BR-016 | FR-059 | RULE-027, RULE-057 | UC-020 | US-052 | API-009, API-010, API-078 | ADR-002 | `lib/time/zones.ts`, `modules/settings`, `app/_server/i18n-request.ts` (slice 1; schedules slice 7); schedules keep local times on a zone change (tracking tasks and reminders, slice 7) | TC-161, TC-162 | Not run | DEF-013 | |
 | BR-017 | FR-060 | RULE-058, RULE-060, EC-059 | UC-004 | US-053 | API-040, API-041 | ADR-002 | `modules/agents/baseline.ts` `DISCLAIMERS`, `withDisclaimer` (slice 2); applied by code to every web answer in `modules/chat/engine.ts` (slice 3; Telegram in slice 8, scheduled reports in slice 7); RULE-060 sourcing via the baseline prompt (manual TC-165/166); protected `sources_rule` baseline and web lookups for regulation sources (slice 4); scheduled tracking reports and daily-report summaries end with the disclaimers (slice 7) | TC-163, TC-164, TC-165, TC-166 | Not run | | |
@@ -304,10 +304,10 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-076 | KB, agent access (CR-009) | FR-020, FR-049, FR-096 | TC-063, TC-220, TC-221, TC-222, TC-223, TC-224 | Not run |
 | RULE-077 | Knowledge files (CR-009) | FR-097 | TC-225, TC-226, TC-227, TC-228, TC-229, TC-230, TC-231 | Not run |
 | RULE-078 | KB, chat (CR-009) | FR-023, FR-026, FR-099 | TC-233, TC-234, TC-235, TC-236, TC-237, TC-238, TC-239, TC-242 | Not run |
-| RULE-079 | Undo after Move to Trash or Delete (CR-012) | FR-104 | TC-256, TC-257, TC-258, TC-259, TC-263 | Not run |
-| RULE-080 | Pinned conversations, up to 10 (CR-012; database part built in PR 1: `thread.pinned_at`, the pin limit trigger; UI and API-037 limit in PR 2) | FR-108 | TC-267, TC-268, TC-269 | Not run |
+| RULE-079 | Undo after Move to Trash or Delete (CR-012; built in PR 2) | FR-104 | TC-256, TC-257, TC-258, TC-259, TC-263 | Not run |
+| RULE-080 | Pinned conversations, up to 10 (CR-012; database part built in PR 1: `thread.pinned_at`, the pin limit trigger; UI, API-034 order and the API-037 limit built in PR 2) | FR-108 | TC-267, TC-268, TC-269 | Not run |
 | RULE-081 | Owner's display name (CR-012; built in PR 1) | FR-102 | TC-250, TC-251, TC-252 | Not run |
-| RULE-082 | Restore several Trash items (CR-012) | FR-107 | TC-264, TC-265, TC-266 | Not run |
+| RULE-082 | Restore several Trash items (CR-012; built in PR 2) | FR-107 | TC-264, TC-265, TC-266 | Not run |
 | EC-001 | One message mixes Arabic and English (e.g. Arabic sentence with English terms) | FR-057, FR-058 | TC-157, TC-159 | Not run |
 | EC-002 | Message mentions an agent that does not exist ("@Lawyer") | FR-009 | TC-044 | Not run |
 | EC-003 | Message mentions a disabled agent | FR-009 | TC-045 | Not run |
@@ -387,12 +387,12 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-077 | Same question answered on web and Telegram at almost the same time (CR-009) | FR-099 | TC-237 | Not run |
 | EC-078 | Replacement with unchanged, changed and new sections (CR-009) | FR-097 | TC-226 | Not run |
 | EC-079 | Knowledge check for a chat statement cannot run (CR-009) | FR-099 | TC-238 | Not run |
-| EC-080 | Undo of a knowledge file whose name was taken meanwhile (CR-012) | FR-104 | TC-262 | Not run |
-| EC-081 | Page left or closed during the Undo of a permanent delete (CR-012) | FR-104 | TC-260 | Not run |
-| EC-082 | Second deletion while Undo is offered (CR-012) | FR-104 | TC-261 | Not run |
-| EC-083 | Undo after a stopped reply (CR-012) | FR-104 | TC-262 | Not run |
-| EC-084 | 11th pin, or two pins at the same moment (CR-012; database check built in PR 1) | FR-108 | TC-268 | Not run |
-| EC-085 | Some selected Trash items cannot be restored (CR-012) | FR-107 | TC-265 | Not run |
+| EC-080 | Undo of a knowledge file whose name was taken meanwhile (CR-012; built in PR 2) | FR-104 | TC-262 | Not run |
+| EC-081 | Page left or closed during the Undo of a permanent delete (CR-012; built in PR 2) | FR-104 | TC-260 | Not run |
+| EC-082 | Second deletion while Undo is offered (CR-012; built in PR 2) | FR-104 | TC-261 | Not run |
+| EC-083 | Undo after a stopped reply (CR-012; built in PR 2) | FR-104 | TC-262 | Not run |
+| EC-084 | 11th pin, or two pins at the same moment (CR-012; database check built in PR 1, message in PR 2) | FR-108 | TC-268 | Not run |
+| EC-085 | Some selected Trash items cannot be restored (CR-012; built in PR 2) | FR-107 | TC-265 | Not run |
 | EC-086 | Display name only spaces, mixed scripts, emoji (CR-012; built in PR 1) | FR-102 | TC-251 | Not run |
 
 ## 3. Phase 03 coverage check
@@ -527,7 +527,7 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | API-112 | POST `/kb/proposals/{proposalId}/answer` (CR-009) | US-062 | FR-099, FR-023 |
 | API-113 | PATCH `/me` (CR-012, built in PR 1) | US-065 | FR-102 |
 | API-114 | PUT `/agents/{agentId}/colour` (CR-012, built in PR 1) | US-066 | FR-103 |
-| API-115 | POST `/trash/restore` (CR-012) | US-068 | FR-107, FR-006 |
+| API-115 | POST `/trash/restore` (CR-012, built in PR 2) | US-068 | FR-107, FR-006 |
 
 ## 5. Phase 04: architecture decision records
 
@@ -701,9 +701,9 @@ QA, with decisions D-1..D-12. Suggested build in three PRs. TC status stays "Not
 |---|---|---|---|
 | Owner's display name | FR-102, RULE-081, EC-086, US-065, API-008, API-113, data-model.md §2.8, design-system.md §7.3 | Built (PR 1, with the migration; progress.md §3aa) | TC-250, TC-251, TC-252 |
 | Agent colours | FR-103, US-066, API-026, API-114, data-model.md §2.8, design-system.md §2.4, §8.4 | Built (PR 1; progress.md §3aa) | TC-253, TC-254, TC-255 |
-| Undo after Move to Trash or Delete | FR-104, RULE-079, EC-080..EC-083, US-067, ADR-021, API-030, API-038, API-039, API-050, API-055, API-066, API-077, API-082, API-092, API-107, design-system.md §8.1 | Build PR 2 | TC-256..TC-263 |
-| Restore several Trash items | FR-107, RULE-082, EC-085, US-068, API-106, API-115, design-system.md §8.3 | Build PR 2 | TC-264, TC-265, TC-266 |
-| Pinned conversations | FR-108, RULE-080, RULE-018, EC-084, US-069, API-034, API-037, API-038, data-model.md §2.8 | Database built (PR 1); the rest Build PR 2 | TC-267, TC-268, TC-269 |
+| Undo after Move to Trash or Delete | FR-104, RULE-079, EC-080..EC-083, US-067, ADR-021, API-030, API-038, API-039, API-050, API-055, API-066, API-077, API-082, API-092, API-107, design-system.md §8.1 | Built (PR 2; progress.md §3ac) | TC-256..TC-263 |
+| Restore several Trash items | FR-107, RULE-082, EC-085, US-068, API-106, API-115, design-system.md §8.3 | Built (PR 2; progress.md §3ac) | TC-264, TC-265, TC-266 |
+| Pinned conversations | FR-108, RULE-080, RULE-018, EC-084, US-069, API-034, API-037, API-038, data-model.md §2.8 | Built (database in PR 1, the rest in PR 2; progress.md §3ac) | TC-267, TC-268, TC-269 |
 | Usage sorting, filters and daily chart | FR-105, FR-106, NFR-009, US-070, API-024, design-system.md §8.2, §8.5 | Build PR 3 | TC-270, TC-271, TC-272 |
 | Security activity filters and sorting | FR-105, US-071, API-105, design-system.md §8.2 | Build PR 3 | TC-273 |
 

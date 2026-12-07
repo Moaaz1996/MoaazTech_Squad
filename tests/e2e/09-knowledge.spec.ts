@@ -24,7 +24,7 @@ test.afterAll(async () => {
 
 async function newThread(): Promise<void> {
   await page.goto('/en/chat');
-  await page.getByRole('button', { name: en.chat.newThread }).click();
+  await page.getByRole('button', { name: en.chat.newThread, exact: true }).click();
   await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
 }
 

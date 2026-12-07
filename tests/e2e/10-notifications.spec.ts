@@ -58,7 +58,7 @@ test('US-039 TC-127 US-040 alerts reach the centre and e-mail; a failed delivery
   // RULE-054: a 1-token monthly budget, so the next AI reply crosses 80 % and 100 %.
   expect(await setBudget({ unit: 'tokens', tokens: 1, hardStop: false })).toMatch(/^200 /);
   await page.goto('/en/chat');
-  await page.getByRole('button', { name: en.chat.newThread }).click();
+  await page.getByRole('button', { name: en.chat.newThread, exact: true }).click();
   await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
   await page.getByTestId('composer').fill('@BA what is a budget?');
   await page.getByRole('button', { name: en.chat.send, exact: true }).click();
