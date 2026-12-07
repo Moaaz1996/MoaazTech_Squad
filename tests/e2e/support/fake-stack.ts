@@ -286,6 +286,50 @@ async function main() {
         const topic = url.searchParams.get('topic');
         return send(res, 200, { count: broadcasts.filter((b) => !topic || b.topic === topic).length });
       }
+      // CR-012 build PR 3 (TC-270..TC-273): metered AI use and security activity of a past month, seeded for the
+      // Usage sorting, filters and chart and the activity filters; marked so DELETE removes exactly these rows.
+      if (url.pathname === '/__test/usage' && req.method === 'POST') {
+        const input = JSON.parse(await readBody(req)) as {
+          rows: {
+            slug: string | null;
+            model: string;
+            at: string;
+            micros: number;
+            tokensIn: number;
+            tokensOut: number;
+          }[];
+        };
+        for (const row of input.rows) {
+          await db.query(
+            `insert into public.ai_usage (account_id, agent_id, job_kind, model_id, tokens_in, tokens_out,
+               cost_micros_usd, usage_month, created_at)
+             select acc.id, (select id from public.agent where account_id = acc.id and slug = $1), 'e2e_seed', $2, $3,
+                    $4, $5, date_trunc('month', $6::timestamptz at time zone 'UTC')::date, $6::timestamptz
+             from (select id from public.account order by created_at limit 1) acc`,
+            [row.slug, row.model, row.tokensIn, row.tokensOut, row.micros, row.at],
+          );
+        }
+        return send(res, 201, {});
+      }
+      if (url.pathname === '/__test/usage' && req.method === 'DELETE') {
+        await db.query(`delete from public.ai_usage where job_kind = 'e2e_seed'`);
+        return send(res, 200, {});
+      }
+      if (url.pathname === '/__test/activity' && req.method === 'POST') {
+        const input = JSON.parse(await readBody(req)) as { entries: { event: string; at: string }[] };
+        for (const entry of input.entries) {
+          await db.query(
+            `insert into public.activity_log (account_id, event, user_agent, created_at)
+             select id, $1, 'E2E seeded entry', $2::timestamptz from public.account order by created_at limit 1`,
+            [entry.event, entry.at],
+          );
+        }
+        return send(res, 201, {});
+      }
+      if (url.pathname === '/__test/activity' && req.method === 'DELETE') {
+        await db.query(`delete from public.activity_log where user_agent = 'E2E seeded entry'`);
+        return send(res, 200, {});
+      }
       if (url.pathname === '/__test/kb-summary') {
         const r = await db.query<{ items: number; trashed: number }>(
           `select count(*) filter (where k.trashed_at is null)::int as items,

@@ -9,6 +9,8 @@ import { AppError, ERROR_DEFINITIONS, isErrorCode, toProblem } from '@/lib/error
 import { healthResponseSchema } from '@/lib/health';
 import { listModelsQuerySchema } from '@/modules/ai';
 import { updateMeSchema } from '@/modules/auth';
+import { ACTIVITY_EVENTS, activityQuerySchema } from '@/modules/privacy';
+import { usageQuerySchema } from '@/modules/usage';
 import {
   AGENT_COLOURS,
   agentColourSchema,
@@ -224,5 +226,48 @@ describe('CR-012 build PR 1 request schemas ↔ openapi.yaml', () => {
   it('US-065 US-066 Me.displayName and Agent.colour are in the contract', () => {
     expect(Object.keys(schemas.Me!.properties as object)).toContain('displayName');
     expect(Object.keys(schemas.Agent!.properties as object)).toContain('colour');
+  });
+});
+
+describe('CR-012 build PR 3 query parameters ↔ openapi.yaml', () => {
+  type Param = { name?: string; $ref?: string; schema?: Record<string, unknown> };
+  const params = (p: string): Param[] =>
+    (spec.paths[p]!.get as unknown as { parameters: Param[] }).parameters ?? [];
+  const names = (p: string) => params(p).map((x) => x.name ?? x.$ref!.split('/').pop()!.toLowerCase());
+  const members = (schema: z.ZodType) =>
+    Object.keys(
+      (z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }) as { properties?: object })
+        .properties ?? {},
+    ).sort();
+
+  it('US-070 FR-105 API-024 usageQuerySchema has the parameters month, agentId and modelId', () => {
+    expect(members(usageQuerySchema)).toEqual(names('/usage/summary').sort());
+    const modelId = params('/usage/summary').find((x) => x.name === 'modelId')!.schema!;
+    expect(usageQuerySchema.shape.modelId.safeParse('m'.repeat(modelId.maxLength as number)).success).toBe(
+      true,
+    );
+    expect(
+      usageQuerySchema.shape.modelId.safeParse('m'.repeat((modelId.maxLength as number) + 1)).success,
+    ).toBe(false);
+  });
+
+  it('US-071 FR-105 API-105 activityQuerySchema has cursor, limit, event, from, to and order', () => {
+    expect(members(activityQuerySchema)).toEqual(names('/activity-log').sort());
+    const event = params('/activity-log').find((x) => x.name === 'event')!.schema!;
+    const ok = Array.from({ length: event.maxItems as number }, () => 'sign_in');
+    expect(activityQuerySchema.safeParse({ event: ok }).success).toBe(true);
+    expect(activityQuerySchema.safeParse({ event: [...ok, 'sign_in'] }).success).toBe(false);
+    const order = params('/activity-log').find((x) => x.name === 'order')!.schema!;
+    expect(activityQuerySchema.shape.order.unwrap().options).toEqual(order.enum);
+  });
+
+  it('US-071 the event kinds are the ActivityEvent enum and the ActivityLogEntry events, in order', () => {
+    const schemas = spec.components.schemas as Record<string, Record<string, unknown>>;
+    expect([...ACTIVITY_EVENTS]).toEqual((schemas.ActivityEvent as { enum: string[] }).enum);
+    expect([...ACTIVITY_EVENTS].sort()).toEqual(
+      [
+        ...((schemas.ActivityLogEntry!.properties as Record<string, { enum?: string[] }>).event!.enum ?? []),
+      ].sort(),
+    );
   });
 });
