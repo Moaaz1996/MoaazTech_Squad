@@ -88,7 +88,7 @@ Most CR-013 cases are run by QA or CI. These need you:
 | UAT-28 | TC-282 | Give QA the 5 Arabic voice samples (Gulf/Saudi dialect). QA transcribes; you read the results | At least 90% of the samples are accepted by you | After samples arrive | | |
 | UAT-29 | TC-287 | Set up from a fresh account (or after Delete everything) with a stopwatch: sign in, connect AI, language, link one channel. Nobody helps | Done in 15 minutes or less; rating an answer takes one click. **Only if you are willing to reset your staging account; otherwise mark n/a and we use the automated test** | Optional | | |
 | UAT-30 | TC-288 | Read QA's list of platform terms checks and confirm | You agree there is no conflict, or raise it | Before release | | |
-| UAT-31 | TC-274 | Read the uptime report for the first full month | At least 99.5% (as in the requirement) | **Phase 09**, after release | | |
+| UAT-31 | TC-274 | Read the uptime report for the first full month | At least 99.0% (NFR-003, leaving out announced maintenance) | **Phase 09**, after release | | |
 | UAT-32 | TC-283 | Add up the month's bills (hosting, database, storage, e-mail, search, domain) | At or under the cap in NFR-011 | **Phase 09**, after one month | | |
 | UAT-33 | TC-285 | Take part in the backup and restore drill | Restore works within the stated time | **Phase 09** | | |
 
