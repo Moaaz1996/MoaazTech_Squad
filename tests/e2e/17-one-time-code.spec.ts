@@ -40,7 +40,7 @@ async function expectSignedIn(page: Page) {
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 }
 
-test('DEF-023 step 2 starts with an empty one-time-code text field and no password field', async ({
+test('TC-211 DEF-023 step 2 starts with an empty one-time-code text field and no password field', async ({
   browser,
 }) => {
   const { context, page } = await passwordStep(browser);
@@ -59,7 +59,7 @@ test('DEF-023 step 2 starts with an empty one-time-code text field and no passwo
   await context.close();
 });
 
-test('ENH-002 US-001 typing 5 digits does nothing; the 6th digit signs in without a click', async ({
+test('TC-211 ENH-002 US-001 typing 5 digits does nothing; the 6th digit signs in without a click', async ({
   browser,
 }) => {
   const { context, page, verifyCalls } = await passwordStep(browser);
@@ -76,7 +76,7 @@ test('ENH-002 US-001 typing 5 digits does nothing; the 6th digit signs in withou
   await context.close();
 });
 
-test('ENH-002 US-001 pasting 6 digits (Arabic page, Arabic-Indic digits with a space) signs in', async ({
+test('TC-211 ENH-002 US-001 pasting 6 digits (Arabic page, Arabic-Indic digits with a space) signs in', async ({
   browser,
 }) => {
   const { context, page, verifyCalls } = await passwordStep(browser, 'ar');
@@ -92,7 +92,7 @@ test('ENH-002 US-001 pasting 6 digits (Arabic page, Arabic-Indic digits with a s
   await context.close();
 });
 
-test('ENH-002 US-001 a recovery code is never sent automatically; it needs the Sign in button', async ({
+test('TC-211 ENH-002 US-001 a recovery code is never sent automatically; it needs the Sign in button', async ({
   browser,
 }) => {
   const codes = JSON.parse(

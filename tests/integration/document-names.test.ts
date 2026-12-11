@@ -205,7 +205,7 @@ describe('ENH-005 one live document per file name (API-046)', () => {
     expect(documentNameKey('a.md')).not.toBe(documentNameKey('b.md'));
   });
 
-  it('ENH-005 a second upload with the same name (any case, NFC) is refused with 409 and the existing document', async () => {
+  it('TC-225 ENH-005 a second upload with the same name (any case, NFC) is refused with 409 and the existing document', async () => {
     const first = await upload('BA_SKILL.md', files.text('# One\n\nFirst version'));
     for (const name of ['BA_SKILL.md', 'ba_skill.md', ' Ba_Skill.MD']) {
       await expectNameExists(await start(name, files.text(`other bytes for ${name}`)), {
@@ -231,7 +231,7 @@ describe('ENH-005 one live document per file name (API-046)', () => {
     expect(((await res.json()) as StartBody).document.id).toBe(first);
   });
 
-  it('ENH-005 a document in the Trash does not hold its name', async () => {
+  it('TC-231 ENH-005 a document in the Trash does not hold its name', async () => {
     const old = await upload('plan.md', files.text('old plan'));
     await trash(old);
     const fresh = await upload('PLAN.md', files.text('new plan'));
@@ -240,7 +240,7 @@ describe('ENH-005 one live document per file name (API-046)', () => {
     ]);
   });
 
-  it('ENH-005 two uploads of the same name at the same time: exactly one gets an upload URL', async () => {
+  it('TC-230 ENH-005 two uploads of the same name at the same time: exactly one gets an upload URL', async () => {
     const [a, b] = await Promise.all([
       start('race.md', files.text('race A')),
       start('RACE.md', files.text('race B')),
@@ -372,7 +372,7 @@ describe('ENH-005 Replace (API-046 replaceDocumentId)', () => {
     expect(proposals).toEqual([{ text: changed, flag: 'duplicate', related: sections[2] }]);
   });
 
-  it('ENH-005 a rejected new upload leaves the old file and its knowledge untouched', async () => {
+  it('TC-227 ENH-005 a rejected new upload leaves the old file and its knowledge untouched', async () => {
     const old = await upload('contract.md', files.text('Payment within thirty days.'));
     await addToKnowledge(old);
     const declared = files.text('Payment within sixty days.');
@@ -390,7 +390,7 @@ describe('ENH-005 Replace (API-046 replaceDocumentId)', () => {
     expect((await kbRows()).every((r) => !r.trashed)).toBe(true);
   });
 
-  it('ENH-005 a replacement that ends as "no text extracted" still completes the replace', async () => {
+  it('TC-228 ENH-005 a replacement that ends as "no text extracted" still completes the replace', async () => {
     const old = await upload('scan.md', files.text('Typed text version.'));
     const blank = files.text('   ');
     const body = (await (await start('scan.md', blank, { replaceDocumentId: old })).json()) as StartBody;
@@ -399,7 +399,7 @@ describe('ENH-005 Replace (API-046 replaceDocumentId)', () => {
     expect((await docs()).find((d) => d.id === old)).toMatchObject({ trashed: true });
   });
 
-  it('ENH-005 a replacement that is never uploaded expires; the old file stays', async () => {
+  it('TC-227 ENH-005 a replacement that is never uploaded expires; the old file stays', async () => {
     const old = await upload('report.md', files.text('Q3 report'));
     const res = await start('report.md', files.text('Q4 report'), { replaceDocumentId: old });
     const body = (await res.json()) as StartBody;
@@ -431,7 +431,7 @@ describe('ENH-005 Replace (API-046 replaceDocumentId)', () => {
 });
 
 describe('ENH-005 restore from the Trash (API-107)', () => {
-  it('ENH-005 restoring into a name now taken is refused with 409; with replace only the live file goes to the Trash', async () => {
+  it('TC-229 ENH-005 restoring into a name now taken is refused with 409; with replace only the live file goes to the Trash', async () => {
     const a = await upload('notes.md', files.text('Old notes about travel expenses.'));
     await trash(a);
     const b = await upload('Notes.md', files.text('New notes about receipts.'));
