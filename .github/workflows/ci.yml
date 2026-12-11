@@ -8,6 +8,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch: # run the full suite on demand (Actions → CI → Run workflow)
 
 permissions:
   contents: read
@@ -25,8 +26,39 @@ jobs:
       dotnet: ${{ steps.d.outputs.dotnet }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - id: d
+        with:
+          fetch-depth: 0
+      # Save Actions minutes (owner's request, 2026-12-11):
+      # - a pull request that changes only documents runs no build or test jobs;
+      # - a push to main runs no build or test jobs, because the same change was tested in its pull request
+      #   (merge main into a pull request before merging it; run this workflow by hand for a full run on main).
+      # repo-hygiene, the Security workflow (secret scan, dependency audit) and the Gate check still run every time.
+      - id: c
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
+          code=true
+          if [[ "$EVENT" == push ]]; then
+            code=false
+          elif [[ "$EVENT" == pull_request ]]; then
+            changed="$(git diff --name-only "$BASE...$HEAD")"
+            # openapi.yaml is checked by the contract tests, so it counts as code.
+            if [[ -n "$changed" ]] && ! grep -qE 'openapi\.ya?ml$' <<<"$changed" && ! grep -qvE '^(docs/|gates/|templates/|\.github/PULL_REQUEST_TEMPLATE/)|\.md$' <<<"$changed"; then
+              code=false
+            fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Build and test jobs run: $code"
+      - id: d
+        env:
+          CODE: ${{ steps.c.outputs.code }}
+        run: |
+          if [[ "$CODE" != true ]]; then
+            echo "node=false" >> "$GITHUB_OUTPUT"; echo "python=false" >> "$GITHUB_OUTPUT"; echo "dotnet=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           [[ -f package.json ]] && echo "node=true" >> "$GITHUB_OUTPUT" || echo "node=false" >> "$GITHUB_OUTPUT"
           [[ -f pyproject.toml || -f requirements.txt ]] && echo "python=true" >> "$GITHUB_OUTPUT" || echo "python=false" >> "$GITHUB_OUTPUT"
           [[ -n "$(find . -maxdepth 3 \( -name '*.sln' -o -name '*.slnx' -o -name '*.csproj' \) -not -path './.git/*' | head -1)" ]] \
