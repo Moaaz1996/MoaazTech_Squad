@@ -31,4 +31,4 @@ Prepared by the QA agent on **2026-12-11** for the owner (UAT-30). Repeat before
 - Follow-up that would close this: allow these hosts in the QA session (core.telegram.org, telegram.org, openai.com, developers.openai.com, ai.google.dev, openrouter.ai, groq.com, console.groq.com, tavily.com, docs.tavily.com, resend.com, developers.cloudflare.com, cloudflare.com, supabase.com, vercel.com), or the owner opens the links above and ticks the box.
 
 ## Owner confirmation (UAT-30)
-- [ ] I have read this list (and the pages marked "owner to confirm") and see no conflict, or I have raised the conflicts: ______________________  Date: __________ (owner only)
+- [x] I have read this list (and the pages marked "owner to confirm") and see no conflict, or I have raised the conflicts: ______________________  Date: 12/12/2026 (owner only)
