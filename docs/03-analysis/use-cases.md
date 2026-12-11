@@ -775,7 +775,7 @@ flowchart LR
 | Trigger | Owner opens Knowledge → Files and chooses "Add knowledge file", changes a file's agents, deletes or restores a file |
 | Postconditions (success) | The file is stored; its sections are knowledge items (or suggestions) for the agents the file allows; names stay unique among live knowledge files |
 | Postconditions (failure) | Nothing changes for existing files and their knowledge; reason shown |
-| Related | FR-049, FR-095, FR-096, FR-097, FR-014, RULE-011, RULE-016, RULE-017, RULE-020, RULE-064, RULE-074, RULE-076, RULE-077, EC-020..EC-023, EC-068..EC-075, EC-078, US-058, US-059, US-060, US-046 |
+| Related | FR-049, FR-095, FR-096, FR-097, FR-014, RULE-011, RULE-016, RULE-017, RULE-020, RULE-064, RULE-074, RULE-076, RULE-077, EC-020..EC-023, EC-068..EC-075, EC-078, EC-087..EC-089, US-058, US-059, US-060, US-046 |
 | Priority / frequency | Must / weekly |
 
 **Main success flow (add)**
@@ -787,12 +787,19 @@ flowchart LR
 
 **Alternative flows**
 - 2a. The name is taken by a live knowledge file (any letter case, Unicode form) → "‹name› already exists. Replace or Cancel?"
-  (EC-068). Cancel → nothing changes.
+  (EC-068), **also when the content is identical** (CR-014, EC-087). Cancel → nothing changes.
 - 2b. Replace → the new version is uploaded and checked; when it is ready, the old file only moves to the Trash, its items stay,
   linked to the new version, with the same access (RULE-077). Unchanged sections are skipped; changed and new sections are
   checked (EC-078). No text in the new version → the replacement still completes (EC-070).
 - 2c. The replacement is rejected, fails or is not uploaded within 1 hour → the old file and its knowledge stay (EC-069).
-- 2d. Identical file (same content) as a live knowledge file → reused under its existing name (EC-023).
+- 2d. Identical file (same content) as a live knowledge file, under **another, free** name → reused under its existing name, no
+  name claimed; the owner is told "This file is already in your knowledge as ‹name›" (EC-023).
+- 2f. (CR-014) Replace chosen and the content is identical to the file holding the name → completes at once: nothing uploaded or
+  re-processed, the file, its items and its access stay, nothing goes to the Trash, the name takes the new spelling; the owner is
+  told the content was identical (EC-087).
+- 2g. (CR-014) Replace chosen and the content is identical to **another** live knowledge file → nothing changes; the owner is told
+  which file already holds the content (EC-088). Identical to a file **in the Trash** → that file comes back under the new name and
+  replaces the live one at once (EC-089).
 - 2e. Two requests claim one name at the same moment → one succeeds; the other gets the Replace or Cancel question (EC-072).
 - 5a. Owner changes the file's agents → every item from the file, live or in the Trash, and its pending suggestions get the
   new access; agents see it from their next answer (RULE-076). During adding, the final access wins (EC-074).
