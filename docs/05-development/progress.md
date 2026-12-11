@@ -569,7 +569,7 @@ the phase 06 / phase 07 follow-ups. Every fix has tests named after its TC / TD 
 | TD-048 | TC-174 through API-015 and API-098 / API-100 | TC-174 |
 | TD-046 | 512 MB content cap with `EXPORT_TOO_LARGE` and a clear alert (streaming = R2 multipart upload, left as follow-up) | "TD-046 …" |
 | TD-015 | Playwright `setup` project (`tests/e2e/auth.setup.ts`) signs in once after the sign-in specs; later specs share that session (10 sign-ins per minute per IP) | e2e `setup` |
-| TD-005 | Left open: `date -u` 2026-11-28T20:07Z is before 2026-11-30T17:07Z (dev-only) | — |
+| TD-005 | Closed 2026-12-11 by `fix/TD-005` (typescript-eslint 8.74.0) | — |
 
 Not in scope here (need staging, real services or the owner's samples; left for the QA phase): TD-009, 011, 014, 018, 020,
 023, 024, 027, 028, 030, 034, 035, 037, 038, 039, 040, 042, 043, 044, 045.
@@ -1893,7 +1893,7 @@ unchanged.
 | TD-002 | CSP allows `'unsafe-inline'` scripts/styles; no Supabase/R2/Sentry origins yet | Medium | Nonce-based CSP via `src/proxy.ts`; add origins as integrations land (slices 3–5). Slice 3 added no browser origin (the chat screen calls only its own API; Realtime is published server-side), so the nonce and the Realtime origin come with the browser subscription in slice 5. Slice 4 added the R2 EU endpoint (`https://*.r2.cloudflarestorage.com`) to `connect-src` for direct uploads. **Done in slice 5:** per-request nonce in `src/proxy.ts`, no `'unsafe-inline'` scripts, Supabase https + wss origins; `style-src 'unsafe-inline'` remains (style attributes cannot carry a nonce; no script can run through it); no Sentry origin (not in the browser) |
 | TD-003 | System font stack; no self-hosted Arabic/Latin font | Low (visual) | **Done in slice 1**: IBM Plex Sans Arabic (SIL OFL 1.1, Arabic + Latin) self-hosted via `@fontsource/ibm-plex-sans-arabic` |
 | TD-004 | E2E tests run locally but not in `ci.yml` | Medium | **Done in slice 1, accepted by the owner (2026-11-22)**: `e2e` job in `ci.yml` installs Chromium and runs the suite against the local fake stack; full suite in phase 08 |
-| TD-005 | Dev-only advisory GHSA-g3hv-75wg-m249 (minimatch, moderate) via typescript-eslint 8.72.1 | Low (dev tooling, lint globs only) | Upgrade to typescript-eslint ≥ 8.73.0 once it is two weeks old (after 2026-11-30). Phase 06 (2026-11-27): still 11 days old, re-targeted to phase 07. **Phase 07 (2026-11-28T01:06Z, `date -u`; 8.73.0 published 2026-11-16T17:07:26Z): still 12 days old, re-targeted to phase 08** (allowed from 2026-11-30T17:07Z; SEC-015) **Phase 08 fixes (2026-11-28T20:07Z, `date -u`): still before 2026-11-30T17:07Z, left open** (dev-only; upgrade on or after that time) |
+| TD-005 | Dev-only advisory GHSA-g3hv-75wg-m249 (minimatch, moderate) via typescript-eslint 8.72.1 | Low (dev tooling, lint globs only) | **Closed 2026-12-11 (`fix/TD-005`, owner-approved):** typescript-eslint upgraded 8.72.1 to 8.74.0 (newest release past the two-week age rule; 8.75.0 is from 2026-12-07). `npm audit`: 7 moderate (minimatch, GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4) before, 0 minimatch findings after; `npm audit --omit=dev`: 0 before and after. The full audit still reports 1 critical, `cross-spawn` 7.0.6 (transitive of eslint, Windows-only advisories, already present on `main`); a new advisory published after the last audit, not part of TD-005, reported to the owner |
 | TD-006 | npm 10 crashes (`edgesOut`) building a fresh tree for the vitest 5 peer set; the lockfile was generated with npm 11.6.2 and `--before=2026-11-07`. `npm ci` (npm 10, as in CI) works | Low | Use `npm install --before=<date>` (npm 11) when changing dependencies; documented in README |
 | TD-007 | Problem `type` base URI is `https://msq.example/problems/` (contract example) | Low | Confirm the domain in phase 09 |
 | TD-008 | Owner time zone in next-intl is the seed default (Asia/Riyadh) until settings load per request | Low | **Done in slice 1**: `src/app/_server/i18n-request.ts` uses the signed-in owner's zone |
@@ -1965,7 +1965,7 @@ unchanged.
 |---|---|---|
 | TD-001, 002, 003, 004, 008, 010, 011, 012, 013, 016, 017, 022, 025, 026, 031, 041 | Closed in slices 1–8 | — |
 | TD-019, TD-033, TD-036 | **Closed in slice 9** | — |
-| TD-005 | Deferred to **phase 06**, then **phase 07**, then **re-targeted to phase 08** (phase 07 check on 2026-11-28T01:06Z: 8.73.0 is 12 days old; allowed from 2026-11-30T17:07Z); **still open after the phase 08 fixes** (2026-11-28T20:07Z) | typescript-eslint 8.73.0 was published 2026-11-16T17:07Z (`npm view typescript-eslint time`), so it is two weeks old only from 2026-11-30T17:07Z; on 2026-11-27 it was 11 days old. Upgrade in phase 07 (on or after 2026-12-01), still before phase 08 as the owner decided |
+| TD-005 | **Closed 2026-12-11** by `fix/TD-005` (typescript-eslint 8.74.0) | — |
 | TD-006 | Deferred to **phase 09** | npm 10 / npm 11 tooling note; documented in README; revisit when CI moves to Node 24 / npm 11 |
 | TD-007 | Deferred to **phase 09** | Problem `type` URI needs the production domain |
 | TD-009 | Deferred to **phase 08** | Provider policy links checked by the owner in the app (OQ-1); phase 07 reviews the texts |
