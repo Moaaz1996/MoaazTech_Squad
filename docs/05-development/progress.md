@@ -2084,3 +2084,11 @@ npm run lint && npm run typecheck && npm test && npm run build
 npm run test:e2e                # local fake stack (ports 54329/54330) + production server on port 3100
 npm run owner:create            # one-time owner creation against a real Supabase project
 ```
+
+## 3ae. Phase 08 defect DEF-035 (`fix/DEF-035`), 2026-12-11
+
+| Defect | Cause | Fix | Tests |
+|---|---|---|---|
+| DEF-035 (US-018, API-093, RULE-010): after sending a dictated message, the next dictation showed the new text and the old, already-sent text | The composer emptied its box only when its own `onSend` returned true. A send through the "send to N agents" dialog or the agent picker (`CONFIRMATION_REQUIRED`, `ROUTING_PICKER_REQUIRED`) is finished later by `thread-view.tsx`, which never told the composer, so the sent text stayed and the next transcript was appended. Reproduced on the fake stack for the picker path. The microphone button keeps no text | `ThreadView` counts accepted messages (`sentCount`, bumped the moment the server accepts, before the thread refresh); `ChatComposer` empties text, caret, attachments and the voice hint when the count changes, in the same render. Failed, cancelled or refused sends do not bump it, so the text stays. The clear in `submit()` was removed, which also closes the small window while the thread refreshes | e2e `11-coordinator.spec.ts` (fake microphone): "US-018 TC-054 DEF-035 …" for a direct send, the picker, and the @team dialog (Cancel keeps the text, Continue empties the box). The picker test failed before the fix. Unit 1115 passed, e2e 164 passed |
+
+Not verified: a real microphone and the staging site (the fake stack replays one canned transcript).

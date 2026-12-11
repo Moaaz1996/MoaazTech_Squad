@@ -50,6 +50,8 @@ times in English and Arabic (`modules/coordinator/parse.ts`). DEF-025 (US-033, R
 ran out of output tokens on a reasoning model; it now asks for 1,024 and logs failures. Regression tests "DEF-023 …"
 to "DEF-025 …" and "ENH-002 …" ([05-development/progress.md](05-development/progress.md) §3o).
 
+**Phase 08 defect (2026-12-11):** DEF-035 (US-018, API-093; RULE-010): the message box kept the sent text after a send through the "send to N agents" dialog or the agent picker, so the next dictation was appended to it. `components/thread-view.tsx` now counts accepted messages and `components/chat-composer.tsx` empties the box on every accepted send. Regression tests "US-018 TC-054 DEF-035 …" in `tests/e2e/11-coordinator.spec.ts` (progress.md §3ae).
+
 **Phase 08 CI item (2026-12-06):** DEF-031 (US-013, US-014): a key typed straight after choosing an @mention could land after the next key, because the caret was set one animation frame late ("@Fin xplain … bondse"). `components/chat-composer.tsx` now sets the caret in a layout effect right after the new text is committed. Regression test "US-013 US-014 DEF-031 …" in `tests/e2e/07-chat.spec.ts` (progress.md §3ab).
 
 **Phase 08 CI item (2026-12-05):** DEF-030 (US-059, FR-096, API-111; RULE-076, EC-074): concurrent access changes to one knowledge file could leave its items unlike the file; `documents` repo `setAccess` now locks the file row first. Regression test "US-059 EC-074 DEF-030 …" in `tests/supabase/knowledge-files.test.ts` (progress.md §3w).

@@ -41,6 +41,7 @@ export function ChatComposer({
   agents,
   busy,
   onSend,
+  sentCount,
   uploadNotice,
 }: {
   /** CR-009 (RULE-074): files attached here are chat attachments of this conversation. */
@@ -48,6 +49,8 @@ export function ChatComposer({
   agents: ChatAgent[];
   busy: boolean;
   onSend: (content: string, discuss: boolean, documentIds: string[]) => Promise<boolean>;
+  /** DEF-035: counts accepted messages of this thread, whichever way they were sent (Send, dialog or picker). */
+  sentCount: number;
   uploadNotice: UploadNoticeInfo | null;
 }) {
   const t = useTranslations('chat');
@@ -73,6 +76,16 @@ export function ChatComposer({
   const tt = useTranslations('tracking');
   const toast = useToast();
   const [fromVoice, setFromVoice] = useState(false);
+  const [seenSent, setSeenSent] = useState(sentCount);
+  // DEF-035: a message accepted through the "send to N agents" dialog or the agent picker never returns through
+  // submit(), so the thread view counts every accepted message and the box is emptied here, in the same commit.
+  if (sentCount !== seenSent) {
+    setSeenSent(sentCount);
+    setText('');
+    setCaret(0);
+    setFiles([]);
+    setFromVoice(false);
+  }
 
   function patch(key: string, values: Partial<Attachment>) {
     setFiles((list) => list.map((f) => (f.key === key ? { ...f, ...values } : f)));
@@ -185,12 +198,7 @@ export function ChatComposer({
     const documentIds = files.flatMap((f) =>
       f.documentId && f.status !== 'rejected' && f.status !== 'failed' ? [f.documentId] : [],
     );
-    if (await onSend(text, discuss, documentIds)) {
-      setText('');
-      setCaret(0);
-      setFiles([]);
-      setFromVoice(false);
-    }
+    await onSend(text, discuss, documentIds); // the box is emptied by `sentCount` once the server accepts it
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
