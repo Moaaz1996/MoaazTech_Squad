@@ -393,7 +393,7 @@ describe('US-020 web lookups with sources (RULE-013, RULE-014, RULE-015)', () =>
     expect(reply!.content).toContain('No web source was found');
   });
 
-  it('DEF-022 NFR-012 on Groq the whole web answer stays within the free-tier budget (2 lookups, short extracts)', async () => {
+  it('TC-209 DEF-022 NFR-012 on Groq the whole web answer stays within the free-tier budget (2 lookups, short extracts)', async () => {
     await app.db.query(`update public.ai_connection set provider = 'groq'`);
     await app.db.query(
       `insert into public.data_transfer_ack (account_id, provider, notice_version) values ($1, 'groq', 1)

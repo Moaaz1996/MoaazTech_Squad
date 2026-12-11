@@ -650,7 +650,7 @@ describe('US-004 AI provider problems (RULE-052, ModelGateway)', () => {
     expect(alerts).toHaveLength(0); // no "out of credit" alert
   });
 
-  it('DEF-020 a request too large for the model limit (413) is not retried unchanged and says so', async () => {
+  it('TC-207 DEF-020 a request too large for the model limit (413) is not retried unchanged and says so', async () => {
     await addConnection('primary', 'groq', ['openai/gpt-oss-120b']);
     const thread = await newThread();
     app.models.use({
@@ -671,7 +671,7 @@ describe('US-004 AI provider problems (RULE-052, ModelGateway)', () => {
     expect(app.models.calls).toHaveLength(1);
   });
 
-  it('DEF-021 a connection wrongly marked out of credit recovers on the next successful call', async () => {
+  it('TC-206 DEF-021 a connection wrongly marked out of credit recovers on the next successful call', async () => {
     const conn = await addConnection();
     await app.db.query(`update public.ai_connection set status = 'out_of_credit' where id = $1`, [conn]);
     const thread = await newThread();
@@ -686,7 +686,7 @@ describe('US-004 AI provider problems (RULE-052, ModelGateway)', () => {
     expect(row!.status).toBe('active');
   });
 
-  it('DEF-021 a parked out-of-credit connection that still has no credit gets one call only and stays parked', async () => {
+  it('TC-206 DEF-021 a parked out-of-credit connection that still has no credit gets one call only and stays parked', async () => {
     const conn = await addConnection();
     await app.db.query(`update public.ai_connection set status = 'out_of_credit' where id = $1`, [conn]);
     const thread = await newThread();
@@ -703,7 +703,7 @@ describe('US-004 AI provider problems (RULE-052, ModelGateway)', () => {
     expect(row!.status).toBe('out_of_credit');
   });
 
-  it('DEF-019 with no agent model, a Groq connection uses a tool-capable chat model, not the first listed', async () => {
+  it('TC-208 DEF-019 with no agent model, a Groq connection uses a tool-capable chat model, not the first listed', async () => {
     await addConnection('primary', 'groq', [
       'allam-2-7b',
       'canopylabs/orpheus-arabic-saudi',

@@ -60,7 +60,7 @@ const nameTaken = (r: PromiseSettledResult<unknown>) =>
   r.status === 'rejected' && r.reason instanceof AppError && r.reason.code === 'DOCUMENT_NAME_EXISTS';
 
 describe('ENH-005 one live document per file name under concurrency (real Postgres)', () => {
-  it('ENH-005 eight concurrent uploads of one name (any case): exactly one gets an upload URL', async () => {
+  it('TC-230 ENH-005 eight concurrent uploads of one name (any case): exactly one gets an upload URL', async () => {
     const names = ['Race.md', 'race.md', 'RACE.md', ' race.md', 'RaCe.md', 'race.MD', 'race.md ', 'Race.MD'];
     const results = await Promise.allSettled(
       names.map((name, i) => documents.createUploadUrl(account, input(name, `race ${i}`))),
@@ -73,7 +73,7 @@ describe('ENH-005 one live document per file name under concurrency (real Postgr
     expect(row!.n).toBe(1);
   });
 
-  it('ENH-005 a restore and uploads of the same name at the same time: exactly one succeeds', async () => {
+  it('TC-230 ENH-005 a restore and uploads of the same name at the same time: exactly one succeeds', async () => {
     const first = await documents.createUploadUrl(account, input('Restore.md', 'restore 0'));
     await documents.trash(account, first.body.document.id);
     const results = await Promise.allSettled([
