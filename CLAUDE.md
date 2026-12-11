@@ -145,4 +145,9 @@ quality:
 - Before the owner merges a code PR, merge `main` into it (no rebase, no force-push) and wait for green.
 - Before any production release, run the full suite on `main` by hand (Actions → CI → Run workflow) and wait for green.
 
+**Repository visibility.** This repo has been public since 2026-12-11: Actions minutes are free and the Dependency review
+check runs (Dependency graph enabled). At the start of a session, check it with
+`gh api repos/Moaaz1996/MoaazTech_Squad --jq .private`. If it returns `true`, the repo is private again: remind the owner
+to review the CI rules above, because minutes count again and the Dependency review is skipped.
+
 **Still needs the owner's approval:** merges, staging database changes, production deploys, and anything hard to undo.
