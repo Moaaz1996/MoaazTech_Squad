@@ -153,7 +153,7 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
     expect(forms.length).toBeGreaterThanOrEqual(30);
   });
 
-  it('DEF-018 every non-credential input, textarea and select spreads the no-autofill props', () => {
+  it('TC-210 DEF-018 every non-credential input, textarea and select spreads the no-autofill props', () => {
     const missing = nonCredential
       .filter(
         (f) => !f.spreads.includes('nonCredentialInputProps') && !f.spreads.includes('secretInputProps'),
@@ -162,14 +162,14 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
     expect(missing).toEqual([]);
   });
 
-  it('DEF-018 no non-credential field overrides autocomplete or uses a password type', () => {
+  it('TC-210 DEF-018 no non-credential field overrides autocomplete or uses a password type', () => {
     const bad = nonCredential
       .filter((f) => f.attrs.has('autoComplete') || literal(f.attrs.get('type')) === 'password')
       .map((f) => f.where);
     expect(bad).toEqual([]);
   });
 
-  it('DEF-018 no non-credential field has a name or id that looks like e-mail, user, login or password', () => {
+  it('TC-210 DEF-018 no non-credential field has a name or id that looks like e-mail, user, login or password', () => {
     const bad = nonCredential
       .flatMap((f) =>
         ['name', 'id'].map((k) => [f.where, k, literal(f.attrs.get(k))] as const).filter(([, , v]) => v),
@@ -179,7 +179,7 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
     expect(bad).toEqual([]);
   });
 
-  it('DEF-018 secret fields (API keys) are masked text fields the app never pre-fills', () => {
+  it('TC-210 DEF-018 secret fields (API keys) are masked text fields the app never pre-fills', () => {
     const secrets = fields.filter((f) => f.spreads.includes('secretInputProps'));
     expect(secrets.map((f) => literal(f.attrs.get('name')))).toEqual(['apiKey']);
     for (const f of secrets) {
@@ -188,7 +188,7 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
     }
   });
 
-  it('DEF-018 credential autocomplete appears only on the allow-listed sign-in and re-authentication fields', () => {
+  it('TC-210 DEF-018 credential autocomplete appears only on the allow-listed sign-in and re-authentication fields', () => {
     const found = fields
       .filter((f) => f.credential && f.tag !== OTP_COMPONENT)
       .map((f) => {
@@ -219,7 +219,7 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
     expect(found.length).toBe(7);
   });
 
-  it('DEF-018 every form without a credential field spreads the no-autofill form props; credential forms do not', () => {
+  it('TC-210 DEF-018 every form without a credential field spreads the no-autofill form props; credential forms do not', () => {
     const missing = forms
       .filter((f) => !f.hasCredential && !f.spreads.includes('nonCredentialFormProps'))
       .map((f) => f.where);

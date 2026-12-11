@@ -95,7 +95,7 @@ describe('US-033 reminder time parser (API-069, RULE-032)', () => {
     const minutes = (text: string, now = NOW, zone = ZONE) =>
       (Date.parse(parse(text, now, zone).at) - now.getTime()) / 60_000;
 
-    it('DEF-024 the staging phrase: "Test email from MoaazTech 3 mins from now"', () => {
+    it('TC-212 DEF-024 the staging phrase: "Test email from MoaazTech 3 mins from now"', () => {
       const r = parse('Test email from MoaazTech 3 mins from now');
       expect(r.at).toBe('2026-11-21T06:03:00.000Z');
       expect(r.relative).toBe(true);
@@ -103,7 +103,7 @@ describe('US-033 reminder time parser (API-069, RULE-032)', () => {
       expect(r.text).toBe('Test email from MoaazTech');
     });
 
-    it('DEF-024 English "in N …", "N … from now", "after N …" with every unit spelling', () => {
+    it('TC-212 DEF-024 English "in N …", "N … from now", "after N …" with every unit spelling', () => {
       for (const [text, mins] of [
         ['in 5 minutes call Sara', 5],
         ['in 1 minute call Sara', 1],
@@ -128,7 +128,7 @@ describe('US-033 reminder time parser (API-069, RULE-032)', () => {
       }
     });
 
-    it('DEF-024 English word numbers and fractions', () => {
+    it('TC-212 DEF-024 English word numbers and fractions', () => {
       expect(minutes('in five minutes stretch')).toBe(5);
       expect(minutes('in ten mins stretch')).toBe(10);
       expect(minutes('in twenty minutes stretch')).toBe(20);
@@ -145,7 +145,7 @@ describe('US-033 reminder time parser (API-069, RULE-032)', () => {
       expect(parse('in five minutes stretch').text).toBe('stretch');
     });
 
-    it('DEF-024 Arabic «بعد N دقائق/دقيقة/ساعة/ساعات/يوم/أيام», digits Western or Arabic-Indic', () => {
+    it('TC-212 DEF-024 Arabic «بعد N دقائق/دقيقة/ساعة/ساعات/يوم/أيام», digits Western or Arabic-Indic', () => {
       for (const [text, mins] of [
         ['بعد 3 دقائق اتصل بسارة', 3],
         ['بعد ٣ دقائق اتصل بسارة', 3],
@@ -167,7 +167,7 @@ describe('US-033 reminder time parser (API-069, RULE-032)', () => {
       expect(parse('ذكرني بعد ۵ دقائق اتصل بسارة').text).toBe('اتصل بسارة');
     });
 
-    it('DEF-024 Arabic fractions, duals and word numbers: ربع ساعة، نص/نصف ساعة، ساعتين، خمس دقائق', () => {
+    it('TC-212 DEF-024 Arabic fractions, duals and word numbers: ربع ساعة، نص/نصف ساعة، ساعتين، خمس دقائق', () => {
       expect(minutes('بعد ربع ساعة اتصل')).toBe(15);
       expect(minutes('بعد نص ساعة اتصل')).toBe(30);
       expect(minutes('بعد نصف ساعة اتصل')).toBe(30);
@@ -187,7 +187,7 @@ describe('US-033 reminder time parser (API-069, RULE-032)', () => {
       expect(parse('بعد غد الساعة 9 صباحا اجتماع').relative).toBe(false);
     });
 
-    it('DEF-024 minutes and hours are elapsed time; days keep the wall-clock time across DST (time-zone safe)', () => {
+    it('TC-212 DEF-024 minutes and hours are elapsed time; days keep the wall-clock time across DST (time-zone safe)', () => {
       // Europe/Berlin leaves summer time on 2026-10-25 at 03:00 → 02:00.
       const before = new Date('2026-10-24T10:00:00Z'); // 12:00 CEST
       expect(parse('in 2 days bins', before, 'Europe/Berlin').at).toBe('2026-10-26T11:00:00.000Z'); // 12:00 CET

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { contextBudget, NFR012_INPUT_TOKENS } from './context-budget';
 
 describe('DEF-022 NFR-012 context budget per request', () => {
-  it('DEF-022 Groq free tier: well under 6,000 input tokens, 2 lookups, a smaller reply cap', () => {
+  it('TC-209 DEF-022 Groq free tier: well under 6,000 input tokens, 2 lookups, a smaller reply cap', () => {
     expect(contextBudget({ provider: 'groq', contextWindow: 131_072 })).toEqual({
       inputTokens: 4_000,
       maxOutputTokens: 2_048,

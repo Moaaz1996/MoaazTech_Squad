@@ -40,7 +40,7 @@ describe('DEF-019 US-010 chat models and the default model', () => {
     ]);
   });
 
-  it('DEF-019 the Groq default is GPT OSS 120B (tool calling), not ALLaM (first in the list, no tools)', () => {
+  it('TC-208 DEF-019 the Groq default is GPT OSS 120B (tool calling), not ALLaM (first in the list, no tools)', () => {
     const models = parseModels('groq', GROQ_STAGING);
     expect(models[0]!.id).toBe('allam-2-7b'); // what DEV-30 picked
     expect(pickDefaultModel('groq', models)?.id).toBe('openai/gpt-oss-120b');
