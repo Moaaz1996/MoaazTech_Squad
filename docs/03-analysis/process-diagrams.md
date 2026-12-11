@@ -406,6 +406,8 @@ flowchart TD
 
 ## P-10 Add or replace a knowledge file — To-be (CR-009)
 Owner decisions of 2026-12-04 (RULE-074, RULE-076, RULE-077, RULE-020, RULE-064; ENH-005, DEV-103, DEV-104).
+CR-014 (owner decision 2026-12-11, DEF-032): the name is checked **before** the identical-content check, so a taken name always
+asks Replace or Cancel, even for an identical file.
 
 ```mermaid
 flowchart TD
@@ -416,13 +418,18 @@ flowchart TD
   subgraph Platform
     PICK --> CHK{"Type, size and count OK? RULE-011"}
     CHK -- No --> REJ(["Refused with the reason"])
-    CHK -- Yes --> SAME{"Identical to a live knowledge file? EC-023"}
-    SAME -- Yes --> REUSE(["Existing file reused under its name"])
-    SAME -- No --> NAME{"Name held by a live knowledge file? NFC, ignore case, RULE-077"}
-    NAME -- No --> UP["Upload and extract text"]
-    NAME -- Yes --> ASK
+    CHK -- Yes --> NAME{"Name held by a live knowledge file? NFC, ignore case, RULE-077 (checked first, CR-014)"}
+    NAME -- No --> SAME{"Identical to a live knowledge file? EC-023"}
+    SAME -- Yes --> REUSE(["Existing file reused under its own name; owner told it is already in the knowledge"])
+    SAME -- No --> UP["Upload and extract text"]
+    NAME -- "Yes (also when identical, EC-087)" --> ASK
     ASK -- Cancel --> NOCH(["Nothing changes"])
-    ASK -- Replace --> UPR["Upload and extract the new version; old file keeps the name meanwhile"]
+    ASK -- Replace --> IDC{"Content identical to a stored knowledge file? CR-014"}
+    IDC -- "Same as the file holding the name (EC-087)" --> DONEI(["Done at once: nothing uploaded or re-processed; file, items and access stay; name takes the new spelling; owner told"])
+    IDC -- "Same as another live file (EC-088)" --> OTHER(["Nothing changes; owner told which file holds the content"])
+    IDC -- "Same as a file in the Trash (EC-089)" --> BACK["That file comes back under the new name"]
+    BACK --> SWAP
+    IDC -- No --> UPR["Upload and extract the new version; old file keeps the name meanwhile"]
     UPR --> OKR{"New version ready or no text within 1 hour?"}
     OKR -- "No: rejected, failed or expired (EC-069)" --> KEEP(["Old file and its knowledge unchanged"])
     OKR -- "Yes (also no text, EC-070)" --> SWAP["In one step: old FILE to Trash; its items stay, linked to the new version, same access (D-4)"]

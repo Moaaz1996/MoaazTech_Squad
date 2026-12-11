@@ -1,7 +1,7 @@
 # Gate file — this only counts as an approval once the PR is merged into main by the product owner.
 phase: 03-analysis
 status: approved-on-merge
-revision: 9   # CR-003, CR-005, CR-007, CR-008, CR-009, CR-011, CR-012, CR-013
+revision: 10  # CR-003, CR-005, CR-007, CR-008, CR-009, CR-011, CR-012, CR-013, CR-014
 deliverables:
   - docs/03-analysis/BRD.md
   - docs/03-analysis/PRD.md
