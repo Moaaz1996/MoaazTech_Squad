@@ -4,7 +4,10 @@ A short, **read-only** check of the deployed staging site, signed in as **your o
 
 **Status: built but NOT yet run against staging** (it was written in an environment that cannot reach staging). The first run is the real test of the test.
 
-## What it does
+## Mode (owner decision 2026-12-11): health-only is the default
+The workflow has a tick box **health_only**, ticked by default. In this mode it only calls `/api/v1/health` on staging and needs **no secrets**. Signed-in pages are checked **by hand by the owner in UAT**. The signed-in mode below stays available: untick `health_only` once the three secrets exist.
+
+## What it does (signed-in mode; health-only runs step 1 only)
 1. Calls `/api/v1/health` (must be `200`, database `ok`). If this fails, it stops before signing in.
 2. Signs in **once** with your e-mail, password and the 6-digit code. If anything fails, it stops at once and does not try again, because 5 failed sign-ins in 15 minutes lock the account for 15 minutes (FR-063).
 3. Opens 13 pages (home, agents, chat, coordinator, knowledge, notifications, meetings, daily report, tracking, usage, trash, settings, AI connections) in the Arabic UI and checks for each: the page loads, you are still signed in, the page is right-to-left, its main heading is shown, there is no error banner, and there are no browser console errors.
@@ -12,7 +15,7 @@ A short, **read-only** check of the deployed staging site, signed in as **your o
 
 The code generator waits for the next 30-second step when fewer than 8 seconds are left, so a code is never rejected for expiring in flight. Signing in itself creates a normal session on staging; that is the only change.
 
-## Secrets you must create (once)
+## Secrets for signed-in mode only (once; not needed for health-only)
 GitHub repository -> **Settings -> Secrets and variables -> Actions -> Secrets -> New repository secret**:
 
 | Secret name | Value |

@@ -23,6 +23,9 @@ function required(name: string): string {
   return value;
 }
 
+/** Health-only mode (workflow input health_only, the default): only /api/v1/health is checked and no secrets are read. */
+const healthOnly = process.env.SMOKE_HEALTH_ONLY === 'true';
+
 const origin = new URL(process.env.SMOKE_URL_STAGING || 'https://moaaztech-squad-staging.vercel.app').origin;
 
 /** Main signed-in pages: path and the heading (h1) the Arabic UI must show. */
@@ -56,9 +59,11 @@ const blockedWrites: string[] = [];
 
 test.beforeAll(async ({ browser }) => {
   // Fail before any network call if a credential is missing, so a mistake never costs a sign-in attempt.
-  required('STAGING_SMOKE_EMAIL');
-  required('STAGING_SMOKE_PASSWORD');
-  required('STAGING_SMOKE_TOTP_SECRET');
+  if (!healthOnly) {
+    required('STAGING_SMOKE_EMAIL');
+    required('STAGING_SMOKE_PASSWORD');
+    required('STAGING_SMOKE_TOTP_SECRET');
+  }
   context = await browser.newContext({ baseURL: origin, locale: 'ar' });
   page = await context.newPage();
   page.on('console', (m) => {
@@ -84,6 +89,7 @@ test('API-001 US-031 health answers 200 with the database up', async () => {
 });
 
 test('US-001 TC-001 sign in once with password and one-time code (single attempt, no retry)', async () => {
+  test.skip(healthOnly, 'health-only mode');
   await page.goto('/ar/sign-in');
   await page.locator('#email').fill(required('STAGING_SMOKE_EMAIL'));
   await page.locator('#password').fill(required('STAGING_SMOKE_PASSWORD'));
@@ -120,6 +126,7 @@ test('US-001 TC-001 sign in once with password and one-time code (single attempt
 
 for (const { path, heading } of PAGES) {
   test(`US-001 ${path} loads in Arabic with its heading, no error banner and no console errors`, async () => {
+    test.skip(healthOnly, 'health-only mode');
     consoleErrors = [];
     const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
     expect(response?.status()).toBeLessThan(400);
@@ -135,5 +142,6 @@ for (const { path, heading } of PAGES) {
 }
 
 test('the run stayed read-only', () => {
+  test.skip(healthOnly, 'health-only mode');
   expect(blockedWrites, 'requests that were not reads (blocked)').toEqual([]);
 });

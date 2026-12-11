@@ -1,13 +1,19 @@
 # Staging smoke test: read-only, signed in as the owner's own staging account (owner decision 2026-12-11).
 # Run by hand only: Actions -> Staging smoke -> Run workflow. No schedule and no pull_request trigger, on purpose:
 # every run signs in, and 5 failed sign-ins in 15 minutes lock the account (FR-063).
-# Secrets (Settings -> Secrets and variables -> Actions -> Secrets): STAGING_SMOKE_EMAIL, STAGING_SMOKE_PASSWORD,
+# Default is health-only (owner has no authenticator seed): checks /api/v1/health, needs no secrets.
+# Signed-in mode (health_only unticked) needs these secrets (Settings -> Secrets and variables -> Actions -> Secrets): STAGING_SMOKE_EMAIL, STAGING_SMOKE_PASSWORD,
 # STAGING_SMOKE_TOTP_SECRET. Variable: SMOKE_URL_STAGING (already exists). Nothing is uploaded as an artifact.
 # How-to: docs/08-qa-uat/staging-smoke-howto.md
 name: Staging smoke
 
 on:
   workflow_dispatch:
+    inputs:
+      health_only:
+        description: 'Health check only (no sign-in, no secrets needed). Untick for the full signed-in run.'
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -30,8 +36,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Smoke test (one sign-in attempt, read-only)
+      - name: Smoke test (health only, or one sign-in attempt, read-only)
         env:
+          SMOKE_HEALTH_ONLY: ${{ inputs.health_only }}
           STAGING_SMOKE_EMAIL: ${{ secrets.STAGING_SMOKE_EMAIL }}
           STAGING_SMOKE_PASSWORD: ${{ secrets.STAGING_SMOKE_PASSWORD }}
           STAGING_SMOKE_TOTP_SECRET: ${{ secrets.STAGING_SMOKE_TOTP_SECRET }}
@@ -39,6 +46,11 @@ jobs:
         run: |
           # Secrets are masked by GitHub already; mask the variants the test derives as well, and refuse to start
           # when one is missing (an empty value would waste the single sign-in attempt).
+          if [[ "$SMOKE_HEALTH_ONLY" == "true" ]]; then
+            echo "Health-only mode: no sign-in, no secrets used."
+            npx playwright test -c playwright.staging.config.ts
+            exit 0
+          fi
           for name in STAGING_SMOKE_EMAIL STAGING_SMOKE_PASSWORD STAGING_SMOKE_TOTP_SECRET; do
             value="${!name}"
             if [[ -z "$value" ]]; then echo "::error::Secret $name is not set (see docs/08-qa-uat/staging-smoke-howto.md)"; exit 1; fi
