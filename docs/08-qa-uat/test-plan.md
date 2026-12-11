@@ -4,7 +4,7 @@ Status: **draft for the owner** · Written: 2026-12-11 · Branch: `phase/08-qa-u
 Author: QA agent. Nothing in this plan has been executed against staging yet; section 8 records only what was really run
 (in the QA container, on the local fake stack) and its result.
 
-Inputs: [test-cases.md](../03-analysis/test-cases.md) (273 TCs), [user-stories.md](../03-analysis/user-stories.md),
+Inputs: [test-cases.md](../03-analysis/test-cases.md) (289 TCs after CR-013; 273 when this plan was first written), [user-stories.md](../03-analysis/user-stories.md),
 [traceability-matrix.md](../traceability-matrix.md), [PRD](../03-analysis/PRD.md) (FR / NFR), [BRD](../03-analysis/BRD.md)
 (RULE / EC), [staging-status.md](staging-status.md), [progress.md](../05-development/progress.md) §5.
 
@@ -122,13 +122,13 @@ be finished from this container.
 | TD | Item | Status in progress.md | QA action |
 |---|---|---|---|
 | TD-004 | E2E not in CI | Closed (e2e job in `ci.yml`) | Full suite re-run in CI for the report |
-| TD-005 | typescript-eslint dev advisory (minimatch) | **Open**; target date 2026-11-30 has passed | Dev-only. Developer fix PR (`fix/TD-005`): upgrade typescript-eslint, check `npm audit` |
+| TD-005 | typescript-eslint dev advisory (minimatch) | **Done** (PR #61, decision D-6). Was open; target date 2026-11-30 had passed | Dev-only. Developer fix PR (`fix/TD-005`): upgrade typescript-eslint, check `npm audit` |
 | TD-009 | AI provider policy links, owner review (OQ-1) | **Open**, owner action | Owner review in UAT (scenario U-12) |
 | TD-011 | Real Supabase Auth TOTP only via fakes | Closed (`supabase` CI job); staging check done (sign-in with TOTP verified 2026-11-29) | Re-confirm in CI run |
 | TD-014 | Model list pagination (> 1,000 models) | Deferred to phase 08, low | Check the owner's providers; likely no action (Groq lists far fewer) |
 | TD-015 | Shared saved sign-in session for e2e | Closed (setup project, §3k) | None |
 | TD-018 | Token estimate 3.5 chars/token | **Open**, tune with TC-179 | Needs staging usage data (`ai_usage`) |
-| TD-020 | Gemini stream has no recorded fixture | **Open** | Owner has no Gemini connection (staging uses Groq). Add a recorded fixture (developer) or accept as not used in v1 staging. Decision D-5 |
+| TD-020 | Gemini stream has no recorded fixture | **Open** | Owner has no Gemini connection (staging uses Groq). Add a recorded fixture (developer) Owner accepted as "not used in v1 staging" (D-5) |
 | TD-023 | Vision capability from provider data | Deferred, low | Check whether owner's provider reports modalities; likely accept |
 | TD-024 | Duplicate check at 10,000 KB items | **Open**, measure (TC-179 run) | Can be measured locally with a seeded PGlite or on staging (G-9) |
 | TD-027 | Real-world files (scans, big spreadsheets, RTL PDFs) | **Open** | Needs owner's sample files on staging |
@@ -149,7 +149,7 @@ be finished from this container.
 | TD-057..TD-060 | Phase 07 security decisions (12 h session, re-auth, `__Host-` cookie, 15 min export links) | Closed (CR-007) | TC-200..TC-205 in the suite; cookie and re-auth spot-checked on staging |
 | TD-063 | Supabase Storage S3 keys not bucket-scoped | Mitigation only; applies only if `STORAGE_PROVIDER=supabase` | None while R2 is used |
 | TD-064 | Supabase Storage Free-plan limits | Handled by `STORAGE_MAX_FILE_MB`; only if Supabase Storage is used | None while R2 is used |
-| TD-065 | Supabase Storage adapter not seen on the real service | **Open** | Skipped while staging uses R2. Needs owner decision D-5 (accept as "not used" or run the README smoke test) |
+| TD-065 | Supabase Storage adapter not seen on the real service | **Accepted as "not used in v1 staging"** (D-5) | Skipped while staging uses R2. No test work |
 | TD-066 | No lifecycle rules on Supabase Storage | Phase 09 | None |
 | TD-067, TD-068, TD-069 | Knowledge card expiry, suggestions quote, dark-mode remap | Closed (`fix/knowledge-small-fixes`, CR-011 part 3b) | Regression tests in the suite |
 | TD-061, TD-062 | CI hardening, Supabase config checklist | Target **phase 09** | Not QA scope |
@@ -271,19 +271,56 @@ E2E result: **161 passed, 0 failed, 0 skipped** in 10.6 minutes (Chromium deskto
 
 ## 10. Decisions and information needed from the owner
 
-| # | Question | Why |
-|---|---|---|
-| D-1 | May QA open one change request "CR-013" to add the proposed TC-274..TC-284 (and link existing TCs to NFR-004, NFR-005, NFR-016)? Or accept the 13 NFRs as covered by phase 07 / phase 09 evidence and list them as accepted exceptions? | The agent definition requires every FR and US covered by a passing TC; NFRs are not named in the exit criteria, but the matrix has a coverage row for them |
-| D-2 | May QA add a **read-only** Playwright "staging smoke" run in GitHub Actions (manual trigger) that signs in to staging and visits pages? It needs a test sign-in. Option 1: owner supplies a TOTP secret as a GitHub **secret** (never in the repo). Option 2: no automated staging sign-in; the owner runs the staging scenarios by hand | The container cannot reach staging; sign-in needs a real second factor |
-| D-3 | OK to create clearly named test items ("QA-…") on staging and delete only those? Which destructive checks (Trash purge, delete everything, export) may be run on the real account, and when? | Staging has the owner's real data |
-| D-4 | Provide the real samples: 10 voice recordings, real files (scanned PDF, big spreadsheet, right-to-left PDF), one long meeting recording | NFR-018, TD-027, TD-034 |
-| D-5 | TD-020 (Gemini) and TD-065 (Supabase Storage on the real service): both are features staging does not use. Accept as "not used in v1 staging" and leave documented, or test? | Avoids work on unused paths |
-| D-6 | OK to fix TD-005 (typescript-eslint upgrade) in a `fix/TD-005` PR now? | Date condition in the plan has passed |
-| D-7 | Access: who runs which staging scenarios, and is an extra Telegram account available for the "unlinked user" check? | Section 5 matrix |
+Owner answers received 2026-12-11. D-2 is still open (account choice); D-4 samples are being delivered.
+
+| # | Question | Owner decision (2026-12-11) | Effect on the plan |
+|---|---|---|---|
+| D-1 | CR-013: add the proposed NFR test cases? | **Approved and merged** (PR #62, TC-274..TC-289). Q-1..Q-6 answered "yes as proposed" (see 10.2) | Section 10.1 lists who runs each new TC. Totals become 289 TCs |
+| D-2 | Read-only staging smoke run in GitHub Actions? | **Approved in principle, account undecided.** RULE-065 / BR-020 allow exactly one owner account, so a separate QA user is not possible. The owner is choosing between (a) the owner's staging account with a manual-trigger, read-only workflow that stops after one failed sign-in (to stay clear of the 5 failures / 15 minutes lockout), or (b) no automated staging sign-in | **Workflow not built.** Until the owner decides, staging scenarios are run by the owner by hand (UAT) |
+| D-3 | Create "QA-..." items on staging and delete only those? | **Yes.** QA may create items named "QA-..." and delete only those | Destructive checks on real data (Trash purge, delete everything) are not run by QA; the owner runs them if wanted |
+| D-4 | Real samples | **Being provided from 2026-12-11 16:00** (10 voice, scanned PDF, big spreadsheet, RTL PDF, long meeting recording). Delivery route not agreed; never in the repo | TC-180/TC-282, TD-027, TD-034 wait for the samples |
+| D-5 | TD-020 (Gemini) and TD-065 (Supabase Storage on the real service) | **Accepted as "not used in v1 staging"** | Both stay documented; no test work |
+| D-6 | Fix TD-005? | **Done** (PR #61 merged) | TD-005 closed; QA re-checks `npm audit` in the final CI run |
+| D-7 | Access, extra Telegram account | **No second Telegram account.** | RULE-042 (unlinked user) is covered by automated tests only (no manual staging check) |
+
+### 10.1 New test cases TC-274..TC-289 (CR-013): who runs each
+
+| TC | What | Who runs it | When |
+|---|---|---|---|
+| TC-274 | Monthly availability (NFR-003) | Owner reads the uptime report; QA records it | Phase 09, first full month after release |
+| TC-275 | Scheduled runs complete or retried | CI (retry rules) + QA reads the job log on staging | Phase 08 |
+| TC-276 | Security baseline | QA on staging + phase 07 tests; phase 07 review is the NFR-004 evidence | Phase 08 |
+| TC-277 | Keys stored apart and encrypted | CI + QA log search on staging | Phase 08 |
+| TC-278 | Processor list matches data sent | CI + QA on staging; the processor list in Settings is the NFR-007 reference | Phase 08 |
+| TC-279 | No content in logs | CI + QA on staging | Phase 08 |
+| TC-280 | No-training setting per AI provider | Owner, with QA | Phase 08 (UAT) |
+| TC-281 | Every text in both languages | CI (lint:i18n, e2e) + QA on staging for e-mail and Telegram | Phase 08 |
+| TC-282 | Arabic voice, Gulf/Saudi dialect | Owner provides the 5 Arabic samples, QA measures; pass mark 90% | Phase 08, after the samples arrive |
+| TC-283 | Running cost within the cap | Owner, after one full month | Phase 09 |
+| TC-284 | Capacity at v1 limits | CI (seeded local database) + QA on staging. QA may load 10,000 KB items and 5 GB, then removes them; **free-tier usage is checked first and QA stops well short of the limits** | Phase 08 |
+| TC-285 | Backup and restore drill | Phase 09 with the owner | Phase 09 |
+| TC-286 | New agents / providers / channels by configuration | CI + QA code check | Phase 08 |
+| TC-287 | First-time setup within 15 minutes | Owner (UAT) + e2e TC-152 in CI | Phase 08 (UAT) |
+| TC-288 | Platform terms re-checked | QA document review, owner confirms | Before release |
+| TC-289 | Failures logged and shown | CI + QA on staging, one of each. NFR-020 means errors that affect the owner's own request or a background job | Phase 08 |
+
+TC-274, TC-283 and TC-285 cannot pass in phase 08 by design; the report lists them as "planned for phase 09" (owner-approved).
+
+### 10.2 CR-013 questions (all answered "yes as proposed")
+- Q-1: TC-274, TC-283, TC-285 run in phase 09.
+- Q-2: the phase 07 security review is the NFR-004 evidence.
+- Q-3: the processor list in Settings is the NFR-007 reference.
+- Q-4: Arabic samples in Gulf/Saudi dialect, 90% pass mark.
+- Q-5: QA may load 10,000 KB items and 5 GB on staging, then remove them; check free-tier usage first and stay well short of limits.
+- Q-6: NFR-020 means errors that affect the owner's own request or a background job.
+
+### Still needed from the owner
+1. D-2: choose (a) owner's account with a manual read-only workflow (stops after one failed sign-in) or (b) no automated staging sign-in.
+2. D-4: agree how the samples reach QA (never in the repo).
 
 ## 11. Schedule and next steps
 
-1. Owner answers D-1..D-7.
+1. Owner answers D-1..D-7 (received 2026-12-11; D-2 account and D-4 delivery route still open).
 2. QA: complete the local e2e record, add TC ids to test titles, add WebKit and Firefox projects, clock-mocked TD-038 test
    (test-only PRs on `fix/` or `test/` branches).
 3. QA: `uat-signoff.md` with plain-language scenarios; owner runs UAT on staging; defects logged as `DEF-###` GitHub issues.
