@@ -140,4 +140,9 @@ states the choice in one line (for example "Launching QA with a cheaper model, m
 - Keep answers short.
 - Suggest a fresh session at the start of each phase or big PR. The status files carry the context.
 
+**CI minutes** (`.github/workflows/ci.yml`): docs-only PRs and pushes to `main` skip the build and test jobs. To keep
+quality:
+- Before the owner merges a code PR, merge `main` into it (no rebase, no force-push) and wait for green.
+- Before any production release, run the full suite on `main` by hand (Actions → CI → Run workflow) and wait for green.
+
 **Still needs the owner's approval:** merges, staging database changes, production deploys, and anything hard to undo.
