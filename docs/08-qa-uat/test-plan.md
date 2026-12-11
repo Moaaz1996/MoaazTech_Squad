@@ -284,6 +284,7 @@ Owner answers received 2026-12-11. D-2 is still open (account choice); D-4 sampl
 | D-5 | TD-020 (Gemini) and TD-065 (Supabase Storage on the real service) | **Accepted as "not used in v1 staging"** | Both stay documented; no test work |
 | D-6 | Fix TD-005? | **Done** (PR #61 merged) | TD-005 closed; QA re-checks `npm audit` in the final CI run |
 | D-7 | Access, extra Telegram account | **No second Telegram account.** | RULE-042 (unlinked user) is covered by automated tests only (no manual staging check) |
+| D-8 | Scope of the phase 08 sign-off (2026-12-11) | **Sign off the current scope first.** | The owner plans to add more users and sign-up before production. That changes RULE-065 / BR-020 (single owner, no sign-up), so it needs its own CR after phase 08, with its own security review and QA regression. Phase 08 tests and signs off v1 as built. TC-287 (15-minute setup) is measured on the first real setup, not by resetting staging; UAT-29 says so. |
 
 ### 10.1 New test cases TC-274..TC-289 (CR-013): who runs each
 

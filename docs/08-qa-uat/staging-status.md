@@ -157,6 +157,11 @@ These go into the next CR (to be numbered **CR-008**):
   - free tiers, no credit cards, no paid credit
   - Arabic UI
 
+## Decisions of 2026-12-11 (phase 08)
+- Phase 08 is signed off on the **current scope** (single owner). More users and sign-up are planned before production as a separate CR after phase 08 (changes RULE-065 / BR-020; needs security review and QA regression).
+- Staging is **not** reset. TC-287 is measured on the first real setup.
+- The staging smoke test uses the owner's staging account (PR #64); secrets `STAGING_SMOKE_EMAIL`, `STAGING_SMOKE_PASSWORD`, `STAGING_SMOKE_TOTP_SECRET` are added by the owner in GitHub. UAT starts after the QA runs succeed.
+
 ## Saved for later: owner requests (2026-12-07)
 
 Remind the owner of both items as soon as phase 08 (QA & UAT) is complete.
