@@ -1,0 +1,49 @@
+# Staging smoke test: read-only, signed in as the owner's own staging account (owner decision 2026-12-11).
+# Run by hand only: Actions -> Staging smoke -> Run workflow. No schedule and no pull_request trigger, on purpose:
+# every run signs in, and 5 failed sign-ins in 15 minutes lock the account (FR-063).
+# Secrets (Settings -> Secrets and variables -> Actions -> Secrets): STAGING_SMOKE_EMAIL, STAGING_SMOKE_PASSWORD,
+# STAGING_SMOKE_TOTP_SECRET. Variable: SMOKE_URL_STAGING (already exists). Nothing is uploaded as an artifact.
+# How-to: docs/08-qa-uat/staging-smoke-howto.md
+name: Staging smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Smoke test (one sign-in attempt, read-only)
+        env:
+          STAGING_SMOKE_EMAIL: ${{ secrets.STAGING_SMOKE_EMAIL }}
+          STAGING_SMOKE_PASSWORD: ${{ secrets.STAGING_SMOKE_PASSWORD }}
+          STAGING_SMOKE_TOTP_SECRET: ${{ secrets.STAGING_SMOKE_TOTP_SECRET }}
+          SMOKE_URL_STAGING: ${{ vars.SMOKE_URL_STAGING }}
+        run: |
+          # Secrets are masked by GitHub already; mask the variants the test derives as well, and refuse to start
+          # when one is missing (an empty value would waste the single sign-in attempt).
+          for name in STAGING_SMOKE_EMAIL STAGING_SMOKE_PASSWORD STAGING_SMOKE_TOTP_SECRET; do
+            value="${!name}"
+            if [[ -z "$value" ]]; then echo "::error::Secret $name is not set (see docs/08-qa-uat/staging-smoke-howto.md)"; exit 1; fi
+            echo "::add-mask::$value"
+            echo "::add-mask::${value// /}"
+          done
+          npx playwright test -c playwright.staging.config.ts
+      # No upload-artifact step: no trace, video, screenshot or report is produced (see playwright.staging.config.ts).
