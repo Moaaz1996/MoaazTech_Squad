@@ -176,6 +176,69 @@ test('US-018 TC-054 the mic fills the composer with an editable transcript; noth
   expect(sent).toBe(0);
 });
 
+/** DEF-035: dictate once with Chromium's fake microphone and return what landed in the box. */
+async function dictate(prefix = ''): Promise<string> {
+  const box = page.getByTestId('composer');
+  if (prefix) await box.fill(prefix);
+  const before = await box.inputValue();
+  await page.getByTestId('mic').click();
+  await expect(page.getByTestId('mic-stop')).toBeVisible();
+  await page.waitForTimeout(1_200);
+  await page.getByTestId('mic-stop').click();
+  await expect(box).not.toHaveValue(before);
+  return box.inputValue();
+}
+
+async function freshThread(): Promise<void> {
+  await page.goto('/en/chat');
+  await page.getByRole('button', { name: en.chat.newThread, exact: true }).click();
+  await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
+}
+
+test('US-018 TC-054 DEF-035 after a direct send the next dictation shows only the new text', async () => {
+  await freshThread();
+  const first = await dictate('@BA ');
+  await page.getByRole('button', { name: en.chat.send, exact: true }).click();
+  await expect(page.getByTestId('owner-message')).toHaveCount(1);
+  await expect(page.getByTestId('composer')).toHaveValue('');
+  const second = await dictate();
+  expect(second).not.toContain('@BA');
+  expect(second.trim()).toBe(first.replace('@BA', '').trim());
+});
+
+test('US-018 TC-054 DEF-035 after the agent picker send the box is empty and the next dictation is clean', async () => {
+  await freshThread();
+  const first = await dictate();
+  await page.getByRole('button', { name: en.chat.send, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: en.chat.pickerTitle });
+  await expect(dialog).toBeVisible();
+  await expect(page.getByTestId('composer')).toHaveValue(first); // not sent yet: text stays
+  await dialog.getByLabel('UX').check();
+  await dialog.getByRole('button', { name: en.chat.pickerSend }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('owner-message')).toHaveCount(1);
+  await expect(page.getByTestId('composer')).toHaveValue('');
+  expect((await dictate()).trim()).toBe(first.trim());
+});
+
+test('US-018 TC-054 DEF-035 after the "send to N agents" dialog the box is empty; Cancel keeps the text', async () => {
+  await freshThread();
+  const first = await dictate('@team ');
+  await page.getByRole('button', { name: en.chat.send, exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('8 agents will reply');
+  await dialog.getByRole('button', { name: en.chat.cancel }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('composer')).toHaveValue(first);
+  await page.getByRole('button', { name: en.chat.send, exact: true }).click();
+  await expect(dialog).toContainText('8 agents will reply');
+  await dialog.getByRole('button', { name: en.chat.confirmContinue }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('owner-message')).toHaveCount(1);
+  await expect(page.getByTestId('composer')).toHaveValue('');
+  expect((await dictate()).trim()).toBe(first.replace('@team', '').trim());
+});
+
 test('US-018 TC-057 a blocked microphone explains how to allow it; typing still works (EC-026)', async ({
   browser,
 }) => {
