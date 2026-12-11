@@ -6,6 +6,7 @@
 | 0.3 | 2026-11-21 | solution-architect | CR-004: npm instead of pnpm; PGlite for schema/RLS tests (matches slice 0) |
 | 0.4 | 2026-11-27 | solution-architect | CR-005: layout, lint rules, test stacks (Supabase CI job, e2e fake stack) and environment variables as built in phase 05 |
 | 0.5 | 2026-12-03 | solution-architect | CR-008: records the phase 08 edits (`SESSION_MAX_HOURS` cap, PR #25; `DATABASE_URL` mode and `DATABASE_POOL_MAX` default, PR #28); deploy workflow with one Vercel project per environment (PR #26); manual staging migrations until phase 09; `STORAGE_PROVIDER` and Supabase Storage settings (per PR `feat/supabase-storage`) |
+| 0.6 | 2026-12-11 | business-analyst (CR-015) | Environment variable `SPEECH_VOCABULARY_AR` (owner's recurring words for the Arabic vocabulary hint, RULE-084) |
 
 > **Plain language:** where each kind of file goes, the coding rules the developer agent must follow, how branches and
 > tests work, and which settings (by name only) the app needs. No real secret values appear in this repository.
@@ -189,6 +190,7 @@ gitleaks already run. **No workflow is changed in phase 04.** (Slice 0 added `ja
 | `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `EMAIL_FROM` | Vercel (secret) | Email sending and bounce webhook |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_BOT_USERNAME` | Vercel (secret) | Telegram bot (different per environment) |
 | `TAVILY_API_KEY`, `BRAVE_SEARCH_API_KEY` | Vercel (secret) | Web search (an owner key in settings is not built; TD-028) |
+| `SPEECH_VOCABULARY_AR` | Vercel (per environment; not a secret, but kept out of the public repository) | CR-015, RULE-084: the owner's recurring words for the Arabic vocabulary hint, separated by commas or new lines (Arabic, or English terms in English letters). Optional; empty or unset = no owner words. A change takes effect at the next deploy. Never logged |
 | `OPENROUTER_CALLBACK_URL` | Vercel | PKCE callback URL |
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | Vercel | Error reporting |
 | `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` (staging project), `VERCEL_PROJECT_ID_PRODUCTION` (phase 09) | GitHub Actions secrets | Deploy workflow, one Vercel project per environment (CR-008, PR #26) |

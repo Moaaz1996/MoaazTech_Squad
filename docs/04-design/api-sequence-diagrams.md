@@ -9,6 +9,7 @@
 | 0.6 | 2026-12-05 | solution-architect (CR-010) | CR-009 flows marked built; in-chat question checked by `kb.chat_check` after the turn and sent to Telegram by `telegram.kb_question` |
 | 0.7 | 2026-12-06 | solution-architect (CR-012) | Three new flows, to be built: Undo after Move to Trash, Undo of a permanent delete (incl. leaving the page), restore several Trash items |
 | 0.8 | 2026-12-11 | business-analyst (CR-014) | Knowledge file upload: the name is checked before the identical-content reuse; Replace with identical content completes at once (DEF-032) |
+| 0.9 | 2026-12-11 | business-analyst (CR-015) | Voice input: dictation language chosen next to the mic and sent as `languageHint` (`ar` / `en`), Arabic vocabulary hint added by the API (DEF-036); knowledge file upload: EC-023 message says "this content" (DEF-037) |
 
 One diagram per main flow plus the important failure paths. Each is labelled with `API-###`, `US-###` and the business
 rules it enforces. Participants: **W** = web app (browser), **A** = API route handlers, **J** = job runner, **DB** =
@@ -704,7 +705,7 @@ sequenceDiagram
 
 ## Voice input
 
-API-093 · US-018, US-032 · RULE-010, EC-024, EC-025, EC-026
+API-093 · US-018, US-032 · RULE-010, RULE-083, RULE-084, EC-024, EC-025, EC-026, EC-090..EC-094 (CR-015)
 
 ```mermaid
 sequenceDiagram
@@ -713,22 +714,28 @@ sequenceDiagram
   participant W as Web app
   participant A as API
   participant STT as Speech provider
-  O->>W: Press mic
+  participant DB as Database
+  Note over O,W: CR-015: dictation language Arabic or English next to every mic button; first use = app language, then remembered on this device (RULE-083)
+  O->>W: Choose dictation language (optional), press mic
   alt microphone permission denied (EC-026)
     W->>O: How to allow the microphone, text input still works
   else allowed
-    W->>W: Record Opus-codec audio at 32 kbps, auto-stop at 5:00 (EC-025)
+    W->>W: Record Opus-codec audio at 32 kbps, auto-stop at 5:00 (EC-025); show the language next to the timer, choice locked (EC-091)
     O->>W: Stop
-    W->>A: POST /speech/transcriptions (multipart, max 4 MB)
+    W->>A: POST /speech/transcriptions (multipart, max 4 MB, languageHint ar or en, CR-015)
     alt longer than 5 minutes or too large
       A-->>W: 422 VOICE_TOO_LONG or 413 PAYLOAD_TOO_LARGE
     else ok
-      A->>STT: Transcribe (speech connection, language hint)
+      opt languageHint ar (RULE-084)
+        A->>DB: Read enabled agents' names and role titles
+        A->>A: Vocabulary hint = product name, owner's word list (server setting), agent names, role titles, Latin-letter terms; cut to 224 tokens (EC-093)
+      end
+      A->>STT: Transcribe (whisper-large-v3, temperature 0, language ar or en, prompt only for ar)
       alt no usable speech connection (none, key rejected, no credit, provider without speech)
         A-->>W: 409 NO_SPEECH_CONNECTION with what to fix (CR-005)
       else provider busy after retries
         A-->>W: 429 AI_RATE_LIMITED
-      else no speech recognised (EC-024)
+      else no speech recognised, or only the hint echoed back (EC-024, EC-094)
         A-->>W: 422 SPEECH_NOT_RECOGNISED, nothing sent
       else text
         A-->>W: 200 text (audio not stored, audio seconds metered)
@@ -892,7 +899,7 @@ sequenceDiagram
     end
   else name free, same sha256 as a live knowledge file (EC-023)
     A-->>W: 200 that document, duplicate true, upload null
-    W->>O: "already in your knowledge as name; nothing new added"
+    W->>O: "this content is already in your knowledge as name; nothing new added" (CR-015, DEF-037)
   else name free (files in the Trash hold no name)
     A->>DB: New document awaiting_upload with access
     A-->>W: 201 signed PUT URL

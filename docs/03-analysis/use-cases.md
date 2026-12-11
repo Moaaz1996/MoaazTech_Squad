@@ -264,27 +264,38 @@ flowchart LR
 |---|---|
 | Primary actor | Owner |
 | Preconditions | Signed in; microphone available |
-| Trigger | Owner presses the mic button in a thread |
+| Trigger | Owner presses the mic button in a thread (CR-015: or on the Coordinator Notes or Reminders screen; every mic button works the same way) |
 | Postconditions (success) | Transcript confirmed by owner and sent as a normal message |
 | Postconditions (failure) | Nothing sent |
-| Related | FR-013, RULE-010, EC-024..EC-026, US-018 |
+| Related | FR-013, RULE-010, RULE-083, RULE-084, EC-024..EC-026, EC-090..EC-094, US-018, US-032 |
 | Priority / frequency | Must / daily |
 
 **Main success flow**
-1. Owner presses the mic button and speaks (Arabic, English or both).
+0. (CR-015) The dictation language next to the mic button shows Arabic or English: on first use on this device the app
+   language, then the owner's last choice (RULE-083). The owner changes it if needed; the app language does not change.
+1. Owner presses the mic button and speaks (Arabic, English or both). (CR-015) The language in use is shown next to the timer.
 2. Owner stops recording (or 5:00 is reached (P)).
+2.1 (CR-015) System sends the clip with the chosen language (`ar` or `en`); for Arabic it adds the vocabulary hint (RULE-084).
 3. System shows the transcript; owner edits it if needed and adds mentions.
 4. Owner confirms; the message continues as UC-004.
 
 **Alternative flows**
+- 0a. (CR-015) The device cannot keep the choice → it falls back to the app language, no error (EC-092).
 - 2a. 5 minutes reached → recording stops automatically (EC-025).
+- 2b. (CR-015) The owner spoke a different language from the one chosen, or both → the transcript is still shown for editing;
+  the owner may switch the choice and record again (EC-090). English words in Arabic dictation are expected in English letters (RULE-084).
+- 2c. (CR-015) The owner tries to change the language while recording or while the clip is written down → the choice is locked
+  until the transcript or an error is shown (EC-091).
 
 **Exception flows**
-- E1. Silent/unintelligible/noisy audio → "Could not understand, please try again"; nothing sent (EC-024).
+- E1. Silent/unintelligible/noisy audio → "Could not understand, please try again"; nothing sent (EC-024). (CR-015) Also for a
+  silent Arabic clip sent with the vocabulary hint: the hint words never appear as a transcript (EC-094).
 - E2. Microphone permission denied → instructions shown; text input still works (EC-026).
 
 **Business rules applied**
 - RULE-010: ≤ 5 min (P); transcript editable; nothing sent without confirmation.
+- RULE-083 (CR-015): dictation language Arabic / English next to every mic button, sent with every clip, remembered on the device.
+- RULE-084 (CR-015): Arabic vocabulary hint, at most 224 tokens; no hint for English.
 
 ### UC-007 — Upload a document as context
 > CR-009: a file attached in a chat is a **chat attachment** of that conversation only (RULE-074, RULE-075). Knowledge files
@@ -793,7 +804,8 @@ flowchart LR
   checked (EC-078). No text in the new version → the replacement still completes (EC-070).
 - 2c. The replacement is rejected, fails or is not uploaded within 1 hour → the old file and its knowledge stay (EC-069).
 - 2d. Identical file (same content) as a live knowledge file, under **another, free** name → reused under its existing name, no
-  name claimed; the owner is told "This file is already in your knowledge as ‹name›" (EC-023).
+  name claimed; the owner is told "This content is already in your knowledge as ‹name›" (EC-023; CR-015, DEF-037: was "This
+  file is …").
 - 2f. (CR-014) Replace chosen and the content is identical to the file holding the name → completes at once: nothing uploaded or
   re-processed, the file, its items and its access stay, nothing goes to the Trash, the name takes the new spelling; the owner is
   told the content was identical (EC-087).

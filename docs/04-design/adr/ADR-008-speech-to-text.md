@@ -4,9 +4,9 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
-| Amended | CR-005 (2026-11-27), see the amendment at the end |
+| Amended | CR-005 (2026-11-27), CR-015 (2026-12-11), see the amendments at the end |
 | Deciders | The owner, solution-architect |
-| Related | FR-013, FR-035, FR-036, FR-039, NFR-010, NFR-018, RULE-010, RULE-034, EC-024..EC-026, EC-040, EC-041, ADR-006, ADR-010 |
+| Related | FR-013, FR-035, FR-036, FR-039, NFR-010, NFR-018, RULE-010, RULE-034, RULE-083, RULE-084, EC-024..EC-026, EC-040, EC-041, EC-090..EC-094, ADR-006, ADR-010 |
 
 ## Context
 Voice messages ≤ 5 min (RULE-010) and meetings ≤ 3 h (RULE-034) in Arabic (incl. Gulf), English or both; ≥ 90 % word
@@ -66,3 +66,34 @@ Status stays **Accepted**. Phase 05 built this decision with the changes below (
   uses the Coordinator agent's model (DEV-63). Speech-to-text use is metered in `ai_usage.audio_seconds` (DEV-92).
 
 Approval: **owner decision 2026-11-23** ("DEV-55: accepted. `mediabunny` replaces ffmpeg for splitting meeting audio").
+
+## Amendment (CR-015, 2026-12-11): dictation language and Arabic vocabulary hint for voice input
+
+Status stays **Accepted**. The decision text above is kept unchanged for the record.
+
+- **Context.** UAT-28 (TC-282, DEF-036, issue #70): the owner accepted about 65 % of the Gulf/Saudi Arabic transcription; the
+  mark is 90 % (NFR-018). As built, no voice input sent a language (all three mic buttons used `auto`) and no `prompt` was sent.
+  Groq documents both optional fields: `language` (ISO-639-1) "will improve accuracy and latency"; `prompt` "guide[s] the
+  model's style or specify[ies] how to spell unfamiliar words", is limited to **224 tokens** and should be in the language of
+  the audio (Groq speech-to-text docs, read through Context7 on 2026-12-11). Groq publishes no Arabic-dialect accuracy figure,
+  so the size of the gain is measured, not assumed (TC-282).
+- **Changed decision (owner, 2026-12-11).** (1) Every voice-input mic button has a dictation language choice, Arabic or
+  English, independent of the app language; the web app sends it as `languageHint` and the server passes it as `language`
+  (RULE-083). The choice is kept in the browser on this device, not in the database. (2) Arabic clips carry a vocabulary
+  `prompt` of at most 224 tokens built on the server (RULE-084): product name, the owner's word list (server setting
+  `SPEECH_VOCABULARY_AR`, no database change), the enabled agents' Arabic names and role titles, then Latin-letter terms.
+  English words inside Arabic sentences stay in English letters (owner decision), so the prompt writes such terms in Latin
+  letters. English clips carry no prompt.
+- **Unchanged.** Model `whisper-large-v3` (Groq lists it as more accurate than `whisper-large-v3-turbo`), `temperature` 0,
+  WebM/Opus at 32 kbit/s, 5 minutes / 4 MB, the 90 % mark of NFR-018. Meetings keep their own language selector and get no
+  prompt.
+- **Consequences.** Positive: no extra requests or audio seconds; no schema or contract change (`languageHint` already existed).
+  Negative: the agent names and the owner's words are sent to the speech provider with the audio (the same provider already
+  receives the owner's voice); a prompt can be echoed on silent clips (known Whisper behaviour, not documented by Groq), so a
+  transcript that is only the prompt counts as "not recognised" (EC-094, TC-301). If TC-282 still fails, the next options are
+  another speech connection (no CR) or 64 kbit/s audio / a different mark (each needs a CR).
+- **Rejected.** Automatic detection with no choice (as built; DEF-036); following the app language only (the owner dictates in
+  English while the app is in Arabic); a word list stored in the database and edited in Settings (needs a migration, API and
+  screen; can be added later by CR if the owner wants to edit it in the app).
+
+Approval: by merging CR-015.
