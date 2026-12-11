@@ -116,6 +116,7 @@ export default defineConfig({
         '**/06-agents-ar.spec.ts',
         '**/08-chat-mobile.spec.ts',
         '**/12-voice-mobile.spec.ts',
+        '**/26-mention-list.spec.ts',
       ],
       dependencies: ['chromium-desktop'],
     },

@@ -1715,6 +1715,10 @@ unchanged.
 
 **Deviations.** DEV-144..DEV-155 (§4). **Tech debt.** none new.
 
+## 3ae. Phase 08 defect DEF-034 (`fix/DEF-034`), 2026-12-11
+
+DEF-034 (US-013, US-014; issue #68) closed: the @-mention list now stays inside the viewport (flips below the box or limits its height, clear of the phone header), the alias is an isolated LTR chip next to the name, `@team` shows once, and picking inserts one mention and one space; tests in `tests/e2e/26-mention-list.spec.ts` and `src/components/chat-types.test.ts`. The wrong-side `@` did not reproduce in Chromium (rendered order was already `@Compliance`), so the chip is a hardening, not a proven bidi fix.
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |

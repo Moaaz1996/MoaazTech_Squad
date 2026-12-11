@@ -72,3 +72,20 @@ Status stays **Accepted**. The decision was built in PR #41 (names), #43 (files,
 - **DEV-114** EC-079: one retry after 30 s before the statements become pending suggestions without a card.
 - **DEV-115** One card per reply, up to 5 lines (D-8); API-041 text corrected.
 - **DEV-116** The Suggestions tab quotes the existing item for a chat question (fixed in the phase 08 fix PR after #44).
+
+## Amendment (CR-014, 2026-12-11): identical file under a taken name
+
+Status stays **Accepted**. Owner decision of 2026-12-11 on DEF-032 (GitHub issue #66): a knowledge file added under a name a live
+knowledge file holds must **always** ask Replace or Cancel, also when its bytes are identical. As built, the identical-content
+reuse (EC-023) ran before the name check, so the question never appeared for the same unchanged file.
+
+- In `knowledgeSlot` (API-046) the **name check runs first**; the identical-content reuse applies only when the name is free or
+  after the owner chose Replace.
+- A Replace whose content is already stored (the unique index `(account_id, sha256) where purpose = 'knowledge'` covers the Trash
+  too) **reuses the stored row**: no upload, no extraction, no `document.replace` job, no AI call. Identical to the file being
+  replaced: only its name takes the new spelling (EC-087). Identical to another live file: nothing changes (EC-088). Identical to a
+  file in the Trash: it is restored under the new name and replaces the live one at once, as built for a same-name copy (EC-089).
+- Rejected alternative: a real second upload of the identical bytes. It needs a migration (the index would have to leave out
+  trashed or replaced rows), a second extraction and an identical copy in the Trash, for the same visible result.
+- No schema or contract shape change; API-046 descriptions updated (contract 0.4.1). API-107 is unchanged.
+

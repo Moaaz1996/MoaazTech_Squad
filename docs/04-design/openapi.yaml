@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: MoaazTech Squad API
-  version: 0.4.0
+  version: 0.4.1
   license: {name: Proprietary, identifier: LicenseRef-Proprietary}
   description: |-
     Source of truth for the v1 API contract (phase 04). Every operation has `x-id` (API-###) and `x-stories` (US-###), plus `x-requirements` (FR-###), `x-rules` (RULE-###), `x-rate-limit` and `x-idempotent`.
@@ -22,6 +22,8 @@ info:
     CR-011 (2026-12-05, owner-approved visual redesign) adds the optional settings field `uiTheme` (`light`, `dark`, `auto`; default `auto`) to `Settings` and `SettingsPatch` (API-009, API-010; FR-100, US-063). No new path. Version 0.3.2.
 
     CR-012 (2026-12-06, owner enhancements before QA) is marked "CR-012" and describes behaviour built after the CR is merged: the owner's display name (API-113 `PATCH /me`, optional `Me.displayName`, RULE-081), agent colours (API-114 `PUT /agents/{agentId}/colour`, optional `Agent.colour`), restoring several Trash items (API-115 `POST /trash/restore`, RULE-082), pinned conversations first (API-034, optional `Thread.pinnedAt`, limit of 10 on API-037, RULE-080), the per-day usage filters `agentId` and `modelId` (API-024) and the activity-log filters `event`, `from`, `to` and `order` (API-105). Undo (RULE-079, ADR-021) uses the existing delete and restore endpoints. New members are optional so responses of the current build stay valid; the code `PIN_LIMIT_REACHED` is listed after "CR-012 (when built)" until it is added to the error catalogue. Version 0.4.0, 115 operations.
+
+    CR-014 (2026-12-11, owner decision on DEF-032) changes descriptions only, marked "CR-014": on API-046 the knowledge-file name check runs before the identical-content reuse, so a taken name answers `409 DOCUMENT_NAME_EXISTS` also for a byte-identical file, and a Replace with identical content is answered at once with `200` (no upload, no re-processing). No schema change. Version 0.4.1.
 servers:
 - {url: 'https://moaaztech-squad-staging.vercel.app/api/v1', description: 'Staging (Vercel project moaaztech-squad-staging, CR-008)'}
 - {url: 'https://msq.vercel.app/api/v1', description: 'Production (placeholder host, set in phase 09)'}
@@ -2573,11 +2575,15 @@ paths:
       x-rate-limit: 30/min per session
       x-idempotent: true
       description: 'Types: PDF, DOCX, XLSX, PPTX, TXT, MD, CSV, PNG, JPG; ≤ 25 MB (RULE-011). Same `sha256` already stored → existing document returned, no upload
-        (EC-023). The first upload ever needs the transfer notice acknowledged (RULE-012). CR-009: `purpose = context` is a chat attachment and needs `threadId`
+        (EC-023); CR-014: for a knowledge file only after the name check below (name free, or Replace). The first upload ever needs the transfer notice acknowledged (RULE-012). CR-009: `purpose = context` is a chat attachment and needs `threadId`
         (any name; reuse only within that thread); `purpose = knowledge` is a knowledge file with optional `access` (default all agents, RULE-076). There is no
         stored-only upload. A knowledge file whose name (NFC, trimmed, case-insensitive) is held by a live knowledge file → `409 DOCUMENT_NAME_EXISTS` with
         `existingDocument`, nothing created, unless `replaceDocumentId` names that file (RULE-077); the old file moves to the Trash (file only) when the new
-        one is ready or has no text; a replacement not uploaded within 1 hour expires and changes nothing (EC-069).'
+        one is ready or has no text; a replacement not uploaded within 1 hour expires and changes nothing (EC-069). CR-014 (DEF-032): the `409` is also
+        returned when the bytes are identical to the file holding the name (EC-087). With `replaceDocumentId`, identical content answers `200` at once
+        (`duplicate: true`, `upload: null`, no new row, object or job): the replaced document itself, renamed to `filename` if spelled differently (EC-087);
+        another live knowledge file with that content, nothing changed (EC-088); or a knowledge file restored from the Trash under `filename`, replacing
+        the live one (EC-089). An unfinished upload of the same bytes is reopened, not a name clash.'
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
       requestBody:
@@ -2587,7 +2593,7 @@ paths:
             schema: {$ref: '#/components/schemas/UploadUrlRequest'}
       responses:
         '200':
-          description: Identical file already stored; reused
+          description: Identical file already stored; reused (CR-014 also a Replace with identical content, completed at once)
           content:
             application/json:
               schema: {$ref: '#/components/schemas/UploadUrlResponse'}
@@ -7144,7 +7150,7 @@ components:
         replaceDocumentId:
           type: string
           format: uuid
-          description: 'CR-009: the live knowledge file with the same name that this upload replaces (RULE-077)'
+          description: 'CR-009: the live knowledge file with the same name that this upload replaces (RULE-077). CR-014: also sent when the content is identical (EC-087..EC-089)'
         access: {$ref: '#/components/schemas/KnowledgeAccess'}
     SignedUpload:
       type: object

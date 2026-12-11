@@ -50,6 +50,8 @@ times in English and Arabic (`modules/coordinator/parse.ts`). DEF-025 (US-033, R
 ran out of output tokens on a reasoning model; it now asks for 1,024 and logs failures. Regression tests "DEF-023 …"
 to "DEF-025 …" and "ENH-002 …" ([05-development/progress.md](05-development/progress.md) §3o).
 
+**Phase 08 defect (2026-12-11):** DEF-034 (US-013, US-014; issue #68): the @-mention list left the viewport in a new chat, `@team` showed twice, and the alias sat in a plain run next to an Arabic name. Fixed in `components/chat-composer.tsx` / `chat-types.ts`; tests "US-013 US-014 DEF-034 …" in `tests/e2e/26-mention-list.spec.ts` (desktop and 360 px, en and ar) and `src/components/chat-types.test.ts` (progress.md §3ae).
+
 **Phase 08 defect (2026-12-11):** DEF-035 (US-018, API-093; RULE-010): the message box kept the sent text after a send through the "send to N agents" dialog or the agent picker, so the next dictation was appended to it. `components/thread-view.tsx` now counts accepted messages and `components/chat-composer.tsx` empties the box on every accepted send. Regression tests "US-018 TC-054 DEF-035 …" in `tests/e2e/11-coordinator.spec.ts` (progress.md §3ae).
 
 **Phase 08 CI item (2026-12-06):** DEF-031 (US-013, US-014): a key typed straight after choosing an @mention could land after the next key, because the caret was set one animation frame late ("@Fin xplain … bondse"). `components/chat-composer.tsx` now sets the caret in a layout effect right after the new text is committed. Regression test "US-013 US-014 DEF-031 …" in `tests/e2e/07-chat.spec.ts` (progress.md §3ab).
@@ -101,6 +103,11 @@ pinned conversations); NFR-009 covers charts; API-008, API-024, API-034, API-037
 NFR-004, NFR-005, NFR-007, NFR-008, NFR-010, NFR-011, NFR-013, NFR-014, NFR-016, NFR-017, NFR-019, NFR-020), found by the
 phase 08 test plan. No requirement, rule, story, design or code changes. The new TCs are also linked from the rules and FRs
 they touch (§1, §2); the map is in §13.
+
+**CR-014 (2026-12-11)** records the owner's decision on DEF-032 (GitHub issue #66): a knowledge file added under a name a live
+knowledge file holds always asks Replace or Cancel, also when the content is byte-identical. RULE-077, RULE-011, EC-023, FR-097,
+UC-023, P-10, US-019, US-060, API-046 (contract 0.4.1), ADR-019 and data-model §2.6 updated; EC-087..EC-089 and TC-290..TC-294
+added; TC-062, TC-225, TC-241 updated. The FR-097 row also gets its missing TC column. Built in the DEF-032 fix; the map is in §14.
 
 Owner decision 2026-11-21: v1 channels are the web app and Telegram (plus in-app and email notifications). WhatsApp and
 Microsoft Teams items are marked **(v2)**; their tests are deferred and not part of v1 coverage.
@@ -188,7 +195,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-021 | FR-068 | RULE-007, RULE-009, EC-007, EC-052, EC-053 | UC-004 | US-013 | API-041 | ADR-001 | `components/thread-view.tsx`, `components/chat-composer.tsx` responsive at 360 px (slice 3; upload/rating slice 4; voice slice 6) | TC-037, TC-038, TC-039, TC-040, TC-181 | Not run | | |
 | BR-041, BR-007 | FR-095 | RULE-074, RULE-016, RULE-020, RULE-064, EC-073 | UC-023, UC-009 | US-058 | API-049, API-050, API-057, API-107 | ADR-019, ADR-001 | `app/[locale]/(app)/knowledge` (layout + Files, Knowledge items, Suggestions tabs; `/documents` and `/kb` redirect), `components/knowledge-tabs.tsx`, `components/knowledge-files.tsx`, `components/kb-manager.tsx` (`tab`), `modules/documents` `onKnowledgeReady` → `modules/kb` `fromDocument` (automatic add), `kbItemCount`, `modules/privacy/trash.ts` (knowledge files only); migration `20261204000000` backfill (D-1..D-3); tests `tests/integration/knowledge-files.test.ts` (TC-214, TC-232), `knowledge-files-migration.test.ts` (TC-240), e2e `09-knowledge.spec.ts` (TC-213) (CR-009 part 1, §3s) | Not run | | CR-009 |
 | BR-041 | FR-096 | RULE-076, RULE-017, RULE-067, EC-074, EC-075 | UC-023 | US-059 | API-110, API-111, API-054 | ADR-019 | `document.access_scope` + `document_agent`, `kb_item.source_document_id` / `proposal.source_document_id` and the access triggers in migration `20261204000000`; `modules/documents` `setAccess`/`getAccess`, `app/api/v1/documents/[documentId]/access` (API-110, API-111), `modules/kb` (file items follow the file, 409 RULE-076; access read per section, EC-074), `modules/agents/repo.ts` transfer (EC-075, D-9), `components/access-picker.tsx` (one picker for files and items); tests `tests/integration/knowledge-files.test.ts` (TC-220..TC-224), `tests/supabase/knowledge-files.test.ts`, e2e `09-knowledge.spec.ts` (TC-220, TC-221) (CR-009 part 1, §3s) | Not run | | CR-009 |
-| BR-041 | FR-097 | RULE-077, RULE-020, RULE-064, EC-068, EC-069, EC-070, EC-071, EC-072, EC-078 | UC-023 | US-060 | API-046, API-107 | ADR-019 | `modules/documents` (ENH-005 name lock and Replace; CR-009: the replacement takes the old file's access and its items are relinked, D-4; restore with replace relinks into the restored file, DEV-105), `components/knowledge-files.tsx` + `name-conflict-dialog.tsx`; tests `tests/integration/document-names.test.ts`, `knowledge-files.test.ts` (TC-226), e2e `18-document-names.spec.ts` (CR-009 part 1, §3s) | Not run | | CR-009 |
+| BR-041 | FR-097 | RULE-077, RULE-020, RULE-064, EC-068, EC-069, EC-070, EC-071, EC-072, EC-078, EC-087, EC-088, EC-089 | UC-023 | US-060 | API-046, API-107 | ADR-019 | `modules/documents` (ENH-005 name lock and Replace; CR-009: the replacement takes the old file's access and its items are relinked, D-4; restore with replace relinks into the restored file, DEV-105), `components/knowledge-files.tsx` + `name-conflict-dialog.tsx`; tests `tests/integration/document-names.test.ts`, `knowledge-files.test.ts` (TC-226), e2e `18-document-names.spec.ts` (CR-009 part 1, §3s) | TC-225, TC-226, TC-227, TC-228, TC-229, TC-230, TC-231, TC-290, TC-291, TC-292, TC-293, TC-294 | Not run | DEF-032 | CR-009, CR-014 |
 | BR-041, BR-005, BR-018 | FR-098 | RULE-074, RULE-075, EC-065, EC-066, EC-067 | UC-007 | US-061 | API-046, API-041, API-038, API-039, API-050, API-107 | ADR-019, ADR-006 | `document.thread_id`, `document_purpose_thread_ck`, `app.document_attachment_follows_thread` (migration `20261204000000`); `modules/documents` (attachment needs a live thread, reuse within the thread, 409 RULE-075 on delete/restore alone), `modules/chat` (Trash/restore with the thread, 30-day and retention purge of rows and stored files), `components/chat-composer.tsx` (`threadId`); tests `tests/integration/knowledge-files.test.ts` (TC-215..TC-219), `documents.test.ts` (TC-217), e2e `09-knowledge.spec.ts` (TC-215), `18-document-names.spec.ts` (TC-216) (CR-009 part 1, §3s) | Not run | | CR-009 |
 | BR-041, BR-007, BR-013 | FR-099 | RULE-078, RULE-020, RULE-024, RULE-025, EC-076, EC-077, EC-079 | UC-024 | US-062 | API-041, API-112, API-058, API-100 | ADR-019, ADR-012 | `proposal.source_message_id` / `answer_message_id` / `choice`, origin and source `chat`, `channel_action` kind `kb_question` (migration `20261205000000`); `modules/kb/chat-statements.ts` (statements, RULE-069 guard), `modules/kb` `checkChat` (job `kb.chat_check`, RULE-017 candidates, RULE-020 check, EC-079 retry), `cards`, `answer` (API-112, `app/api/v1/kb/proposals/[proposalId]/answer`), `askedInChat` (OQ-19, daily report); `modules/chat` (`knowledgeQuestions`, `moreKnowledgeQuestions` on API-041, live event `message.knowledge`); `modules/channels` (`telegram.kb_question` card, `kq:` buttons, `editMessageText`); `components/message-extras.tsx` `KnowledgeQuestions`, `components/kb-manager.tsx` (Suggestions choices); tests `tests/integration/knowledge-chat-question.test.ts`, `src/modules/kb/chat-statements.test.ts`, `src/modules/channels/compose.test.ts`, `tests/supabase/knowledge-chat-question.test.ts`, e2e `09-knowledge.spec.ts` (TC-233) (CR-009 part 2, §3t) | TC-233, TC-234, TC-235, TC-236, TC-237, TC-238, TC-239, TC-242 | Not run | | CR-009 |
 | BR-030 | FR-080 (v2) | — | — | US-090 | — (v2) | ADR-016 | | — | — | | |
@@ -243,7 +250,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-008 | Threads | FR-005, FR-006, FR-098 | TC-033, TC-035, TC-218 | Not run |
 | RULE-009 | Text input | FR-007 | TC-038, TC-039 | Not run |
 | RULE-010 | Voice input | FR-013 | TC-054, TC-055, TC-056, TC-057 | Not run |
-| RULE-011 | Document upload | FR-014, FR-097, FR-098 | TC-059, TC-060, TC-061, TC-062, TC-187, TC-217, TC-228 | Not run |
+| RULE-011 | Document upload | FR-014, FR-097, FR-098 | TC-059, TC-060, TC-061, TC-062, TC-187, TC-217, TC-228, TC-290, TC-292 | Not run |
 | RULE-012 | Privacy | FR-016 | TC-017, TC-018, TC-278 | Not run |
 | RULE-013 | Web lookups, privacy | FR-018 | TC-067 | Not run |
 | RULE-014 | Web lookups | FR-017, FR-029 | TC-064, TC-065 | Not run |
@@ -309,7 +316,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-074 | Files, KB (CR-009) | FR-014, FR-015, FR-049, FR-095, FR-098 | TC-213, TC-214, TC-215, TC-216, TC-217, TC-240 | Not run |
 | RULE-075 | Chat attachments, privacy (CR-009) | FR-006, FR-098 | TC-218, TC-219 | Not run |
 | RULE-076 | KB, agent access (CR-009) | FR-020, FR-049, FR-096 | TC-063, TC-220, TC-221, TC-222, TC-223, TC-224 | Not run |
-| RULE-077 | Knowledge files (CR-009) | FR-097 | TC-225, TC-226, TC-227, TC-228, TC-229, TC-230, TC-231 | Not run |
+| RULE-077 | Knowledge files (CR-009; identical file under a taken name, CR-014) | FR-097 | TC-225, TC-226, TC-227, TC-228, TC-229, TC-230, TC-231, TC-290, TC-291, TC-292, TC-293, TC-294 | Not run |
 | RULE-078 | KB, chat (CR-009) | FR-023, FR-026, FR-099 | TC-233, TC-234, TC-235, TC-236, TC-237, TC-238, TC-239, TC-242 | Not run |
 | RULE-079 | Undo after Move to Trash or Delete (CR-012; built in PR 2) | FR-104 | TC-256, TC-257, TC-258, TC-259, TC-263 | Not run |
 | RULE-080 | Pinned conversations, up to 10 (CR-012; database part built in PR 1: `thread.pinned_at`, the pin limit trigger; UI, API-034 order and the API-037 limit built in PR 2) | FR-108 | TC-267, TC-268, TC-269 | Not run |
@@ -337,7 +344,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-020 | Upload over 25 MB, or more than 10 files in one message | FR-014, FR-015 | TC-059 | Not run |
 | EC-021 | Unsupported, corrupt or password-protected file | FR-014, FR-015 | TC-060 | Not run |
 | EC-022 | Scanned document from which no text can be extracted | FR-014, FR-015 | TC-061 | Not run |
-| EC-023 | Same document uploaded twice | FR-014, FR-015 | TC-062 | Not run |
+| EC-023 | Same document uploaded twice (CR-014: a knowledge file under a taken name asks first) | FR-014, FR-015, FR-097 | TC-062, TC-290, TC-291 | Not run |
 | EC-024 | Voice message is silent, unintelligible or very noisy | FR-013 | TC-056 | Not run |
 | EC-025 | Voice message reaches 5 minutes | FR-013 | TC-055 | Not run |
 | EC-026 | Browser microphone permission denied | FR-013 | TC-057 | Not run |
@@ -401,6 +408,9 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-084 | 11th pin, or two pins at the same moment (CR-012; database check built in PR 1, message in PR 2) | FR-108 | TC-268 | Not run |
 | EC-085 | Some selected Trash items cannot be restored (CR-012; built in PR 2) | FR-107 | TC-265 | Not run |
 | EC-086 | Display name only spaces, mixed scripts, emoji (CR-012; built in PR 1) | FR-102 | TC-251 | Not run |
+| EC-087 | Same name and byte-identical content as a live knowledge file (CR-014, DEF-032) | FR-097 | TC-225, TC-290, TC-291 | Not run |
+| EC-088 | Taken name, content identical to another live knowledge file (CR-014) | FR-097 | TC-292 | Not run |
+| EC-089 | Taken name, content identical to a knowledge file in the Trash (CR-014) | FR-097 | TC-293 | Not run |
 
 ## 3. Phase 03 coverage check
 
@@ -744,6 +754,22 @@ backup job. TC status stays "Not run" until QA (or phase 09) runs them.
 EC, FR); no FR, US, RULE or EC lost a link. 289 TCs (281 v1). Open questions Q-1..Q-6 in CR-013 §7 set the pass mark or the
 timing of TC-274, TC-276, TC-278, TC-282, TC-283, TC-284, TC-285 and TC-289.
 
+## 14. Change request CR-014 (identical knowledge file under a taken name)
+
+[CR-014](change-requests/CR-014-identical-file-replace-or-cancel.md) changes the order of two checks for knowledge files: the
+name first, then the identical-content reuse. Built in the DEF-032 fix after the CR is merged; TC status stays "Not run" until then.
+
+| Item | IDs | Built in | Test cases |
+|---|---|---|---|
+| Same name, identical content: Replace or Cancel; Replace re-processes nothing | RULE-077, RULE-011, EC-023, EC-087, FR-097, UC-023 (2a, 2f), US-060, API-046, ADR-019 | DEF-032 fix | TC-225, TC-290, TC-291 |
+| Taken name, content of another live file | RULE-077, EC-088, FR-097, US-060, API-046 | DEF-032 fix | TC-292 |
+| Taken name, content of a file in the Trash | RULE-077, RULE-064, EC-089, FR-097, US-060, API-046 | DEF-032 fix (same-name case already built, PR #41) | TC-293 |
+| Unfinished upload of the same file continues | RULE-077, FR-097, US-060, API-046 | Already built (reopened slot); kept | TC-294 |
+| Identical content under another, free name (unchanged rule, clearer message) | RULE-011, EC-023, FR-014, US-019, US-060 | DEF-032 fix (message only) | TC-062, TC-291 |
+
+**CR-014 coverage re-check:** EC-087..EC-089 each have ≥ 1 TC; no FR, US, RULE or EC lost a link; no new FR, US or API.
+294 TCs (286 v1). OpenAPI 0.4.1: 115 operations, Redocly lint clean.
+
 ## Coverage summary (filled in phase 08)
 | Metric | Count | Covered | % |
 |---|---|---|---|
@@ -751,4 +777,4 @@ timing of TC-274, TC-276, TC-278, TC-282, TC-283, TC-284, TC-285 and TC-289.
 | Functional requirements with ≥1 passing TC | 80 (CR-011 and CR-012 included) | | |
 | User stories with ≥1 passing TC | 69 (CR-011 and CR-012 included) | | |
 | Business rules with ≥1 passing TC | 79 (CR-012 included) | | |
-| Edge cases with ≥1 passing TC | 83 (CR-012 included) | | |
+| Edge cases with ≥1 passing TC | 86 (CR-012 and CR-014 included) | | |

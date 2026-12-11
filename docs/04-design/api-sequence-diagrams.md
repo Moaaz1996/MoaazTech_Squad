@@ -8,6 +8,7 @@
 | 0.5 | 2026-12-04 | solution-architect (CR-009) | Three new flows, to be built: knowledge-file upload with Replace or Cancel, knowledge-file access change, in-chat knowledge question (web and Telegram); note on the document upload flow |
 | 0.6 | 2026-12-05 | solution-architect (CR-010) | CR-009 flows marked built; in-chat question checked by `kb.chat_check` after the turn and sent to Telegram by `telegram.kb_question` |
 | 0.7 | 2026-12-06 | solution-architect (CR-012) | Three new flows, to be built: Undo after Move to Trash, Undo of a permanent delete (incl. leaving the page), restore several Trash items |
+| 0.8 | 2026-12-11 | business-analyst (CR-014) | Knowledge file upload: the name is checked before the identical-content reuse; Replace with identical content completes at once (DEF-032) |
 
 One diagram per main flow plus the important failure paths. Each is labelled with `API-###`, `US-###` and the business
 rules it enforces. Participants: **W** = web app (browser), **A** = API route handlers, **J** = job runner, **DB** =
@@ -308,7 +309,7 @@ sequenceDiagram
   W->>A: POST /documents/upload-url (filename, mime, size, sha256)
   alt transfer notice not acknowledged (first upload)
     A-->>W: 428 TRANSFER_NOTICE_REQUIRED (RULE-012)
-  else same sha256 already stored (EC-023)
+  else same sha256 already stored (EC-023; for a knowledge file only when its name is free, CR-014)
     A-->>W: 200 existing document, duplicate true (no upload)
   else new
     A->>DB: document awaiting_upload
@@ -853,7 +854,7 @@ sequenceDiagram
 
 ## Knowledge file upload with Replace or Cancel (CR-009)
 
-API-046, API-047, API-056, API-107 · US-058, US-060 · RULE-074, RULE-076, RULE-077, RULE-020, RULE-064 · EC-068, EC-069, EC-070, EC-072, EC-078 · built (CR-009, PR #41, #43)
+API-046, API-047, API-056, API-107 · US-058, US-060 · RULE-074, RULE-076, RULE-077, RULE-020, RULE-064 · EC-068, EC-069, EC-070, EC-072, EC-078, EC-087..EC-089 · built (CR-009, PR #41, #43); CR-014 identical-content branches to be built (DEF-032 fix)
 
 ```mermaid
 sequenceDiagram
@@ -867,16 +868,31 @@ sequenceDiagram
   O->>W: Knowledge, Files, Add knowledge file (access: all or chosen agents)
   W->>A: POST /documents/upload-url (purpose knowledge, filename, sha256, access)
   A->>DB: Per-account advisory lock, look for a live knowledge file with the same name (NFC, trimmed, case-insensitive)
-  alt name held and no replaceDocumentId (EC-068, EC-072)
+  alt name held and no replaceDocumentId (EC-068, EC-072; CR-014: also when the sha256 is identical, EC-087)
     A-->>W: 409 DOCUMENT_NAME_EXISTS with existingDocument
     W->>O: "name already exists. Replace or Cancel?"
     alt Cancel
       Note over W,DB: Nothing uploaded, nothing changed
     else Replace
       W->>A: POST /documents/upload-url (same, replaceDocumentId = existing id)
-      A->>DB: New document awaiting_upload, replacesDocumentId set
-      A-->>W: 201 signed PUT URL
+      alt same sha256 as the file being replaced (CR-014, EC-087)
+        A->>DB: Rename to the sent spelling if different, nothing else
+        A-->>W: 200 same document, duplicate true, upload null
+        W->>O: "replaced; the content was identical, nothing in your knowledge changed"
+      else same sha256 as another live knowledge file (CR-014, EC-088)
+        A-->>W: 200 that other document, duplicate true, upload null
+        W->>O: "this content is already in your knowledge as name"
+      else same sha256 as a knowledge file in the Trash (CR-014, EC-089)
+        A->>DB: Restore it under the sent name, replaced file only to the Trash, its items relinked
+        A-->>W: 200 restored document, duplicate true, upload null
+      else new content
+        A->>DB: New document awaiting_upload, replacesDocumentId set
+        A-->>W: 201 signed PUT URL
+      end
     end
+  else name free, same sha256 as a live knowledge file (EC-023)
+    A-->>W: 200 that document, duplicate true, upload null
+    W->>O: "already in your knowledge as name; nothing new added"
   else name free (files in the Trash hold no name)
     A->>DB: New document awaiting_upload with access
     A-->>W: 201 signed PUT URL

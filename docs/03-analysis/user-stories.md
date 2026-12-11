@@ -681,6 +681,7 @@ Scenario: No extractable text (EC-022)
 Scenario: Duplicate upload (EC-023)
   When I upload the same file again
   Then the existing copy is reused and not stored twice
+  And for a knowledge file whose name a live knowledge file holds, I am asked Replace or Cancel first (RULE-077, US-060, CR-014)
 
 Scenario: Image text with an image-capable model (RULE-073)
   Given my connected AI model can read images
@@ -952,7 +953,7 @@ Scenario: The file's only agent is deleted (EC-075, RULE-067)
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | L | FR-097, FR-049, RULE-077, RULE-020, RULE-064, RULE-011, EC-023, EC-068, EC-069, EC-070, EC-071, EC-072, EC-078, UC-023 |
+| Must | L | FR-097, FR-049, RULE-077, RULE-020, RULE-064, RULE-011, EC-023, EC-068, EC-069, EC-070, EC-071, EC-072, EC-078, EC-087, EC-088, EC-089, UC-023 |
 
 ```gherkin
 Scenario: Name taken asks first (RULE-077, EC-068)
@@ -991,9 +992,28 @@ Scenario: Same moment (EC-072)
   When two uploads of "plan.md" start at the same moment
   Then exactly one gets the name and the other is asked Replace or Cancel
 
-Scenario: Identical file (EC-023)
+Scenario: Identical file under another name (EC-023)
   When I add a file identical to the live "plan.md" under the name "plan-copy.md"
   Then the existing "plan.md" is reused and no new name is claimed
+  And I am told "This file is already in your knowledge as plan.md. Nothing new was added."
+
+Scenario: Same name, identical content (EC-087, CR-014)
+  Given a live knowledge file "QA-notes.md" with 1 knowledge item
+  When I add the same unchanged "QA-notes.md" again
+  Then I am asked "QA-notes.md already exists. Replace or Cancel?" before anything is uploaded
+  And Cancel changes nothing
+  And Replace completes at once with "QA-notes.md replaced. The content was identical, so nothing in your knowledge changed."
+  And the list still shows one "QA-notes.md" with 1 knowledge item and the same agents, nothing new is in the Trash or on the Suggestions tab
+
+Scenario: Same name, content already in another file (EC-088, CR-014)
+  Given live knowledge files "a.md" and "b.md" with different content
+  When I add a file named "b.md" whose content is identical to "a.md" and choose Replace
+  Then nothing changes and I am told "This content is already in your knowledge as a.md. Nothing was changed."
+
+Scenario: Same name, content of a file in the Trash (EC-089, CR-014)
+  Given "old-plan.md" is in the Trash and a different "plan.md" is live
+  When I add a file named "plan.md" identical to "old-plan.md" and choose Replace
+  Then the file comes back from the Trash as "plan.md" at once, the live "plan.md" moves to the Trash (file only) and all items stay
 ```
 
 ### US-062 — Answer the agent's knowledge question in the chat (CR-009, ENH-007)
