@@ -1,7 +1,7 @@
 'use client';
 
 import { useLocale, useTranslations } from 'next-intl';
-import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
 import { parseTrackingRequest, type TrackingRequest } from '@/lib/tracking-request';
@@ -29,6 +29,47 @@ interface Attachment {
   rejectionReason: string | null;
   noTextReason: string | null;
   duplicate: boolean;
+}
+
+const LIST_MAX = 256; // 16rem, the most the suggestion list ever shows before it scrolls
+const LIST_GAP = 8; // the gap between the box and the list, and the margin kept to the screen edge
+
+/**
+ * DEF-034: where the suggestion list opens. It goes above the box when there is room (the box is near the bottom
+ * of the screen), otherwise below, and when neither side fits the whole list it takes the larger side and scrolls.
+ * It is measured before paint and again on resize and scroll, so the list never leaves the viewport.
+ */
+function useListPlacement(open: boolean, anchor: RefObject<HTMLElement | null>, size: number) {
+  const ref = useRef<HTMLUListElement>(null);
+  const [state, setState] = useState<{ placement: 'above' | 'below'; maxHeight: number }>({
+    placement: 'above',
+    maxHeight: LIST_MAX,
+  });
+  useLayoutEffect(() => {
+    if (!open) return;
+    function measure() {
+      const box = anchor.current?.getBoundingClientRect();
+      if (!box) return;
+      // The phone header sticks to the top of the screen and would cover the top of the list (z-30).
+      const bar = document.querySelector('[data-sticky-top]')?.getBoundingClientRect();
+      const top = bar && bar.height > 0 ? Math.max(bar.bottom, 0) : 0;
+      const above = box.top - top - 2 * LIST_GAP;
+      const below = window.innerHeight - box.bottom - 2 * LIST_GAP;
+      const wanted = Math.min(ref.current ? ref.current.scrollHeight + 2 : LIST_MAX, LIST_MAX);
+      const placement = above >= wanted || above >= below ? 'above' : 'below';
+      const room = Math.max(Math.floor(placement === 'above' ? above : below), 0);
+      const next = { placement, maxHeight: Math.min(LIST_MAX, room) } as const;
+      setState((old) => (old.placement === next.placement && old.maxHeight === next.maxHeight ? old : next));
+    }
+    measure();
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, true);
+    return () => {
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure, true);
+    };
+  }, [open, anchor, size]);
+  return [ref, state.placement, state.maxHeight] as const;
 }
 
 /**
@@ -129,6 +170,7 @@ export function ChatComposer({
     [agents, locale, mention, t],
   );
   const open = options.length > 0;
+  const [listRef, placement, listMaxHeight] = useListPlacement(open, box, options.length);
   const length = [...text].length;
   const tooLong = length > MAX_MESSAGE_CHARS;
 
@@ -262,8 +304,13 @@ export function ChatComposer({
             id={listId}
             role="listbox"
             aria-label={t('suggestionsLabel')}
-            className="absolute inset-x-0 bottom-full z-10 mb-2 max-h-64 animate-popover-in overflow-auto rounded-card border border-line bg-surface p-1 shadow-pop"
+            ref={listRef}
+            style={{ maxHeight: listMaxHeight }}
+            className={`absolute inset-x-0 z-10 animate-popover-in overflow-auto rounded-card border border-line bg-surface p-1 shadow-pop ${
+              placement === 'below' ? 'top-full mt-2' : 'bottom-full mb-2'
+            }`}
             data-testid="mention-options"
+            data-placement={placement}
           >
             {options.map((option, i) => {
               const agent = agents.find((a) => a.id === option.key);
@@ -295,10 +342,21 @@ export function ChatComposer({
                     </span>
                   )}
                   <span className="min-w-0">
-                    <span className="font-medium">{option.label}</span>{' '}
-                    <bdi dir="ltr" className="opacity-80">
-                      @{option.insert}
+                    {/* DEF-034: the name and the alias are separate isolated runs, so Arabic text around them can
+                        never reorder the "@" (the alias is always read left to right, as a chip). */}
+                    <bdi className="font-medium" data-testid="mention-name">
+                      {option.label}
                     </bdi>
+                    {option.key === 'team' ? null : (
+                      <>
+                        {' '}
+                        <bdi
+                          dir="ltr"
+                          className="inline-block rounded-chip bg-surface-2 px-1.5 text-xs text-mute [unicode-bidi:isolate]"
+                          data-testid="mention-alias"
+                        >{`@${option.insert}`}</bdi>
+                      </>
+                    )}
                     <span
                       className={`block truncate text-xs ${i === active ? 'text-accent-ink' : 'text-mute'}`}
                     >
