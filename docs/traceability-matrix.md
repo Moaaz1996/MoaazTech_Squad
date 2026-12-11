@@ -95,6 +95,11 @@ Delete, sorting and filters on the Usage and Security activity tables, the daily
 pinned conversations); NFR-009 covers charts; API-008, API-024, API-034, API-037, API-105 gain optional fields or parameters
 (contract 0.4.0). Built after the CR is merged, so the Code column of the new rows is empty; the map is in §12.
 
+**CR-013 (2026-12-11)** adds test cases TC-274..TC-289 for the 13 non-functional requirements that had none (NFR-003,
+NFR-004, NFR-005, NFR-007, NFR-008, NFR-010, NFR-011, NFR-013, NFR-014, NFR-016, NFR-017, NFR-019, NFR-020), found by the
+phase 08 test plan. No requirement, rule, story, design or code changes. The new TCs are also linked from the rules and FRs
+they touch (§1, §2); the map is in §13.
+
 Owner decision 2026-11-21: v1 channels are the web app and Telegram (plus in-app and email notifications). WhatsApp and
 Microsoft Teams items are marked **(v2)**; their tests are deferred and not part of v1 coverage.
 
@@ -103,7 +108,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR | FR / NFR | RULE / EC | UC | US | API | ADR | Code (module) | TC | TC status | DEF / SEC | CR |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | BR-001 | FR-001 | RULE-007 | UC-003 | US-007 | API-026 | ADR-002 | `modules/agents` (builtins, service, repo), `app/api/v1/agents`, `components/agent-list.tsx`, `modules/auth/owner-setup.ts` seed (slice 2); reply label name · role · time in `components/thread-view.tsx` (TC-024, slice 3) | TC-023, TC-024 | Not run | | |
-| BR-002 | FR-002 | RULE-067, EC-050 | UC-003 | US-008 | API-027 | ADR-002 | `modules/agents` (service, schemas), `app/api/v1/agents` POST, `components/agent-form.tsx` (slice 2); mention autocomplete and routing (slice 3) | TC-025, TC-026, TC-027 | Not run | | |
+| BR-002 | FR-002 | RULE-067, EC-050 | UC-003 | US-008 | API-027 | ADR-002 | `modules/agents` (service, schemas), `app/api/v1/agents` POST, `components/agent-form.tsx` (slice 2); mention autocomplete and routing (slice 3) | TC-025, TC-026, TC-027, TC-286 | Not run | | |
 | BR-002 | FR-003 | RULE-067, RULE-068, EC-051, EC-058, RULE-017 | UC-003 | US-009 | API-026, API-028, API-029, API-030 | ADR-002 | `modules/agents` (service, repo: pause tasks, cancel queued runs, delete), `app/api/v1/agents/[agentId]`, `components/agent-list.tsx`, `components/agent-delete.tsx` (slice 2); "Agent disabled" notice with Enable in chat (slice 3) | TC-028, TC-029, TC-030, TC-192 | Not run | DEF-005 | CR-005 |
 | BR-015, BR-019 | FR-004 | RULE-053 | UC-002 | US-010 | API-010, API-021, API-029 | ADR-010 | `modules/ai/models.ts`, `app/api/v1/ai/models`, `modules/agents` model assignment, `components/model-picker.tsx`, `components/light-model-form.tsx` (slice 2); agent model and light model (thread summaries) used in calls by `modules/ai/gateway.ts` (TC-031, slice 3; daily report TC-032 in slice 7); daily report summary with the light model and scheduled reports with the agent's model (TC-032, TC-031, slice 7); phase 08: chat-only lists and default model `modules/ai/model-catalog.ts` (DEF-019, DEV-98) | TC-031, TC-032, TC-208 | Not run | DEF-019 | CR-008 |
 | BR-003 | FR-005 | RULE-008 | UC-004 | US-011 | API-034, API-035, API-036, API-037 | ADR-002 | `modules/chat` (service: threads, search, titles; repo), `app/api/v1/threads`, `components/thread-list.tsx` (slice 3) | TC-033, TC-034 | Not run | | |
@@ -155,7 +160,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-014 | FR-051 | RULE-048 | UC-019 | US-048 | API-045, API-057, API-058 | ADR-002 | `modules/training` (ratings, corrections become proposals), `modules/kb` proposals (API-057..059, instruction corrections create a new version), `components/message-extras.tsx`, `components/kb-manager.tsx` (slice 4) | TC-152, TC-153, TC-154 | Not run | DEF-015 | CR-005 |
 | BR-022 | FR-052 |  | UC-022 | US-049 | API-024 | ADR-002 | `modules/usage/dashboard.ts` (UsageService: days used per Sunday week in the owner's zone, answers and ratings good/corrected per agent, KB items promoted, cost and tokens per agent, model and day, web lookups), `modules/usage/repo.ts`, `app/api/v1/usage/summary` (API-024), `app/[locale]/(app)/usage` (slice 9) | TC-155 | Not run | DEF-003 | CR-005 |
 | BR-015 | FR-053 | RULE-049, RULE-050, RULE-051 | UC-002 | US-002, US-003 | API-014, API-015, API-016, API-017 | ADR-002 | `modules/ai` (service, provider-test, openrouter), `components/ai-connections-manager.tsx` (slice 1) | TC-006, TC-007, TC-008, TC-009, TC-010, TC-011 | Not run  DEF-018 | |
-| BR-015, BR-018 | FR-054 | RULE-049, RULE-050, RULE-051 | UC-002 | US-002 | API-007, API-014, API-015, API-017, API-019 | ADR-014 | `modules/ai`, `lib/crypto/envelope.ts`, `lib/crypto/secrets.ts`, `modules/auth` re-auth (slice 1) | TC-006, TC-007, TC-008, TC-009 | Not run | | |
+| BR-015, BR-018 | FR-054 | RULE-049, RULE-050, RULE-051 | UC-002 | US-002 | API-007, API-014, API-015, API-017, API-019 | ADR-014 | `modules/ai`, `lib/crypto/envelope.ts`, `lib/crypto/secrets.ts`, `modules/auth` re-auth (slice 1) | TC-006, TC-007, TC-008, TC-009, TC-277 | Not run | | |
 | BR-015 | FR-055 | RULE-052, EC-014, EC-015, EC-016, EC-017, EC-064 | UC-002 | US-004 | API-014, API-018, API-020, API-043 | ADR-002, ADR-010 | `modules/ai` test + roles (API-018/020, slice 1); `modules/ai/gateway.ts` RULE-052 call policy, backup, metering and `modules/chat` retry API-043 `app/api/v1/messages/[messageId]/retry` (slice 3; owner alert in the notification centre in slice 5); phase 08: one error classifier `modules/ai/provider-errors.ts` (DEF-020, DEF-021), out-of-credit recovery in `gateway.ts` (DEV-99) | TC-012, TC-013, TC-014, TC-015, TC-016, TC-206, TC-207 | Not run | DEF-020, DEF-021 | CR-008 |
 | BR-019, BR-022 | FR-056 | RULE-054, EC-049 | UC-022 | US-006 | API-009, API-010, API-024, API-025 | ADR-002 | `modules/usage` (RULE-054 alerts at 80 %/100 % once per month, hard-stop check; TD-025 web quota alert), hooked after each metered call in `modules/ai/gateway.ts` (slice 5; dashboard and settings UI in slice 9); hard stop pauses tracking runs and the daily report AI summary while reminders continue (EC-049, slice 7) Slice 9: `modules/usage/dashboard.ts` UsageService (API-024 summary, API-025 price table incl. per-minute speech prices), usage month in the owner's zone (TD-019, `modules/ai/metering.ts`), speech minutes in usage and USD budgets (TD-033), `app/api/v1/usage/*`, `app/[locale]/(app)/usage` (cost meter, budget form with hard stop, price table; `components/usage-forms.tsx`). | TC-020, TC-021, TC-022, TC-195 | Not run | DEF-005, DEF-006 | CR-005 |
 | BR-016 | FR-057 | RULE-056, EC-001 | UC-020 | US-050 | API-009, API-010 | ADR-001 | `src/lib/i18n`, `src/components/*`, `messages/`, settings `uiLanguage` (slices 0–1); `lib/text-direction.ts`, `components/message-text.tsx` per-paragraph direction (TC-157, slice 3) | TC-156, TC-157 | Not run | | |
@@ -201,24 +206,24 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-039 | FR-094 (v2) | — | — |  | — (v2) | ADR-016 | | — | — | | |
 | BR-001..BR-022 (all v1) | NFR-001 | | | | API-041, API-044 | ADR-001, ADR-002, ADR-005, ADR-017 | `modules/chat/engine.ts` (partial text written every ~150 ms, first piece immediately), `modules/chat/live.ts` (slice 3; measured in phase 08) | TC-175 | Not run | | |
 | BR-001..BR-022 (all v1) | NFR-002 |  |  |  | API-108, API-109 | ADR-007, ADR-012 | `jobs/runner.ts` (15 s tick, claim with SKIP LOCKED, start at once with `after()`), `modules/coordinator` reminder jobs (slices 5-6; measured in phase 08) | TC-176 | Not run |  |  |
-| BR-001..BR-022 (all v1) | NFR-003 |  |  |  | API-001 | ADR-005, ADR-007, ADR-013 | `lib/health.ts` API-001, job retries and dead-letter alerts in `jobs/runner.ts` (slices 0, 5; uptime monitoring phase 09) | (phase 07/08) |  |  |  |
-| BR-018, BR-020 | NFR-004 | | | | API-002, API-003, API-007 | ADR-004, ADR-014 | `modules/auth` (MFA, lockout, idle timeout, CSRF), `lib/rate-limit.ts` (slice 1) | (phase 07/08) |  | SEC-001, SEC-003, SEC-005, SEC-006, SEC-008, SEC-009, SEC-010, SEC-013, SEC-014, SEC-015, SEC-016, SEC-017 | |
-| BR-018 | NFR-005 | | | | API-014, API-015 | ADR-014 | `lib/crypto/envelope.ts`, `lib/crypto/secrets.ts` (slice 1) | (phase 07/08) |  | SEC-012 | |
+| BR-001..BR-022 (all v1) | NFR-003 |  |  |  | API-001 | ADR-005, ADR-007, ADR-013 | `lib/health.ts` API-001, job retries and dead-letter alerts in `jobs/runner.ts` (slices 0, 5; uptime monitoring phase 09) | TC-274, TC-275 | Not run |  | CR-013 |
+| BR-018, BR-020 | NFR-004 | | | | API-002, API-003, API-007 | ADR-004, ADR-014 | `modules/auth` (MFA, lockout, idle timeout, CSRF), `lib/rate-limit.ts` (slice 1) | TC-276 | Not run | SEC-001, SEC-003, SEC-005, SEC-006, SEC-008, SEC-009, SEC-010, SEC-013, SEC-014, SEC-015, SEC-016, SEC-017 | CR-013 |
+| BR-018 | NFR-005 | | | | API-014, API-015 | ADR-014 | `lib/crypto/envelope.ts`, `lib/crypto/secrets.ts` (slice 1) | TC-277 | Not run | SEC-012 | CR-013 |
 | BR-018 | NFR-006 |  |  |  | API-041 | ADR-009, ADR-010 | `modules/web/untrusted.ts` and `modules/web/guard.ts` (untrusted blocks, query guard), `modules/agents/baseline.ts` (protected safety baseline), no state-changing model tools (slices 2-4) | TC-178 | Not run | SEC-004, SEC-007 |  |
-| BR-018 | NFR-007 | | | | API-013, API-022 | ADR-005, ADR-006, ADR-010 | `modules/settings/processors.ts`, `app/_server/processors.ts` (slice 1) | (phase 07/08) |  | SEC-002, SEC-011 | |
-| BR-018 | NFR-008 | | | | — (logging component) | ADR-010, ADR-013 | `src/lib/logger.ts`, `src/lib/http.ts` (slice 0) | (phase 07/08) |  | | |
+| BR-018 | NFR-007 | | | | API-013, API-022 | ADR-005, ADR-006, ADR-010 | `modules/settings/processors.ts`, `app/_server/processors.ts` (slice 1) | TC-278 | Not run | SEC-002, SEC-011 | CR-013 |
+| BR-018 | NFR-008 | | | | — (logging component) | ADR-010, ADR-013 | `src/lib/logger.ts`, `src/lib/http.ts` (slice 0) | TC-279, TC-280 | Not run | | CR-013 |
 | BR-016, BR-021 | NFR-009 |  |  |  | — (UI component) | ADR-001 | jsx-a11y lint (slice 0), axe checks with no serious/critical violations in every e2e spec, ar/en (slices 0-9; full check TC-177 in phase 08) | TC-177 | Not run |  | CR-012 |
-| BR-016 | NFR-010 | | | | — (UI, i18n component) | ADR-001, ADR-008 | `messages/`, `scripts/check-i18n.mjs` (slice 0) | (phase 07/08) |  | | |
-| BR-019 | NFR-011 |  |  |  | API-024 | ADR-005 (cost: tech-options §5) | `modules/usage` cost meter, budget alerts and hard stop (slices 5, 9); hosting cost watched in phase 09 (TD-032) | (phase 07/08) |  |  |  |
+| BR-016 | NFR-010 | | | | — (UI, i18n component) | ADR-001, ADR-008 | `messages/`, `scripts/check-i18n.mjs` (slice 0) | TC-281, TC-282 | Not run | | CR-013 |
+| BR-019 | NFR-011 |  |  |  | API-024 | ADR-005 (cost: tech-options §5) | `modules/usage` cost meter, budget alerts and hard stop (slices 5, 9); hosting cost watched in phase 09 (TD-032) | TC-283 | Not run |  | CR-013 |
 | BR-019 | NFR-012 | | | | API-024, API-041 | ADR-003, ADR-010 | `modules/chat/engine.ts` `fit` (8,000-token cap, last 20 messages + summary), `modules/ai/gateway.ts` `estimateTokens` (slice 3); phase 08: per-provider budget `modules/ai/context-budget.ts`, `modules/web/tool.ts`, `modules/retrieval` (DEF-022) | TC-179, TC-209 | Not run | DEF-022 | CR-008 |
-| BR-001..BR-022 (all v1) | NFR-013 |  |  |  | — (capacity: DB, R2) | ADR-003, ADR-006 | indexes per access path in `supabase/migrations/*`, R2 for files (slices 0-9; measured in phase 08, TD-024) | (phase 07/08) |  |  |  |
-| BR-001..BR-022 (all v1) | NFR-014 |  |  |  | — (backup workflow, phase 09) | ADR-018 | deletion receipt with backups purge-by date (`public.deletion_request`, slice 9); nightly backup workflow and restore drill in phase 09 (ADR-018) | (phase 07/08) |  |  |  |
+| BR-001..BR-022 (all v1) | NFR-013 |  |  |  | — (capacity: DB, R2) | ADR-003, ADR-006 | indexes per access path in `supabase/migrations/*`, R2 for files (slices 0-9; measured in phase 08, TD-024) | TC-284 | Not run |  | CR-013 |
+| BR-001..BR-022 (all v1) | NFR-014 |  |  |  | — (backup workflow, phase 09) | ADR-018 | deletion receipt with backups purge-by date (`public.deletion_request`, slice 9); nightly backup workflow and restore drill in phase 09 (ADR-018) | TC-285 | Not run |  | CR-013 |
 | BR-021 | NFR-015 |  |  |  | — (UI component) | ADR-001 | responsive layouts checked at 360 px in the phone e2e project (slices 1-9) | TC-181 | Not run |  |  |
-| BR-002 | NFR-016 |  |  |  | API-027, API-015 | ADR-010, ADR-015, ADR-016 | `modules/ai/language-models.ts` provider adapters, `modules/notifications` channel adapters (ADR-015), agents by configuration (slices 1-8) | (phase 07/08) |  |  |  |
-| BR-001..BR-022 (all v1) | NFR-017 |  |  |  | API-002..API-005, API-015, API-016, API-098 | ADR-001, ADR-004, ADR-010 | OpenRouter PKCE connect, key test before save, mention autocomplete, confirmation cards (slices 1-8; usability check in phase 08) | (phase 07/08) |  |  |  |
+| BR-002 | NFR-016 |  |  |  | API-027, API-015 | ADR-010, ADR-015, ADR-016 | `modules/ai/language-models.ts` provider adapters, `modules/notifications` channel adapters (ADR-015), agents by configuration (slices 1-8) | TC-286 | Not run |  | CR-013 |
+| BR-001..BR-022 (all v1) | NFR-017 |  |  |  | API-002..API-005, API-015, API-016, API-098 | ADR-001, ADR-004, ADR-010 | OpenRouter PKCE connect, key test before save, mention autocomplete, confirmation cards (slices 1-8; usability check in phase 08) | TC-287 | Not run |  | CR-013 |
 | BR-005 | NFR-018 | | | | API-093, API-085 | ADR-008 | `modules/ai/speech.ts` (Whisper large v3 on Groq; language hint), measured on the owner's samples in phase 08 (slice 6) | TC-180 | Not run | | |
-| BR-013 | NFR-019 | | | | API-100 | ADR-012 | `modules/channels` (Telegram data only used to answer the owner, never for AI training; no training features), public privacy policy `app/[locale]/privacy` (draft for owner review) (slice 8) | (phase 07/08) |  | | |
-| BR-001..BR-022 (all v1) | NFR-020 |  |  |  | API-094, API-067, API-105 | ADR-013 | `lib/logger.ts` structured logs without content, notification centre with delivery failures, activity log API-105, job run history (slices 0-9) | (phase 07/08) |  |  |  |
+| BR-013 | NFR-019 | | | | API-100 | ADR-012 | `modules/channels` (Telegram data only used to answer the owner, never for AI training; no training features), public privacy policy `app/[locale]/privacy` (draft for owner review) (slice 8) | TC-288 | Not run | | CR-013 |
+| BR-001..BR-022 (all v1) | NFR-020 |  |  |  | API-094, API-067, API-105 | ADR-013 | `lib/logger.ts` structured logs without content, notification centre with delivery failures, activity log API-105, job run history (slices 0-9) | TC-289 | Not run |  | CR-013 |
 | BR-018, BR-020 | NFR-021 | | UC-001 | US-001, US-002 | API-002, API-003, API-007, API-015 | ADR-001, ADR-004 | `components/form-fields.ts` (no-autofill props, `secretInputProps`), `components/one-time-code-input.tsx`; guard test `components/form-fields.test.ts`, e2e `16-no-autofill.spec.ts` (phase 08, DEF-018) | TC-210 | Not run | DEF-018, DEF-023 | CR-008 |
 | BR-016 | NFR-022 | | | US-063, US-064 | — (UI component) | ADR-020 | **Partial (build PRs 1 and 2 of 3):** tokens, fonts, motion and reduced motion in `styles/globals.css`; `components/ui/` (`button.tsx`, `segmented-control.tsx`, `logo.tsx`); icons from `scripts/generate-icons.mjs` (`app/icon.svg`, `favicon.ico`, `apple-icon.png`, `app/manifest.ts`, `public/icons`, `public/brand`); e-mail wordmark (`channels/email/resend.ts`); raw-hex lint rule. Side menu, profile menu, drawer, Tooltip, Avatar and icons: **built in PR 2** (`components/app-shell.tsx`, `components/profile-menu.tsx`, `components/ui/`); **PR 3a** (`feat/screens-restyle`): shared Card, page header, fields, chips, agent colours and avatars, chat bubbles, Dialog and ConfirmDialog, Toast, Skeleton, EmptyState, tab track, Toggle, Table (`components/ui/`); Chat, Knowledge, Coordinator, Home and Sign-in on tokens; **PR 3b** (`feat/screens-restyle-2`): every remaining screen on tokens, shared Table on every table (activity, usage, notification preferences), DEV-117 remap removed (TD-069 closed), palette lint rule | TC-245 (also 1280 / 390 px, dialog and toast open: `21-screens-restyle.spec.ts`), TC-246 (dialog, toast, typing dots, tab indicator), TC-249; tables and remaining screens at 1280 / 390 px: `22-screens-restyle-tables.spec.ts` | Not run | | CR-011 |
 
@@ -237,7 +242,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-009 | Text input | FR-007 | TC-038, TC-039 | Not run |
 | RULE-010 | Voice input | FR-013 | TC-054, TC-055, TC-056, TC-057 | Not run |
 | RULE-011 | Document upload | FR-014, FR-097, FR-098 | TC-059, TC-060, TC-061, TC-062, TC-187, TC-217, TC-228 | Not run |
-| RULE-012 | Privacy | FR-016 | TC-017, TC-018 | Not run |
+| RULE-012 | Privacy | FR-016 | TC-017, TC-018, TC-278 | Not run |
 | RULE-013 | Web lookups, privacy | FR-018 | TC-067 | Not run |
 | RULE-014 | Web lookups | FR-017, FR-029 | TC-064, TC-065 | Not run |
 | RULE-015 | Web lookups, cost | FR-017 | TC-066, TC-209 | Not run |
@@ -253,7 +258,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-025 | KB proposals | FR-026, FR-048 | TC-086, TC-087, TC-088, TC-090 | Not run |
 | RULE-026 | Scheduled tasks | FR-028 | TC-091, TC-093, TC-094 | Not run |
 | RULE-027 | Scheduling, reminders, daily report | FR-030, FR-059 | TC-098, TC-099, TC-100, TC-162 | Not run |
-| RULE-028 | Scheduled tasks | FR-031 | TC-101, TC-102 | Not run |
+| RULE-028 | Scheduled tasks | FR-031 | TC-101, TC-102, TC-275, TC-289 | Not run |
 | RULE-029 | Scheduled tasks, cost | FR-029 | TC-095, TC-096 | Not run |
 | RULE-030 | Reminders | FR-033 | TC-105, TC-107, TC-109 | Not run |
 | RULE-031 | Reminders | FR-033 | TC-108 | Not run |
@@ -268,29 +273,29 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-040 (v2) | WhatsApp (v2) | FR-044 | TC-136, TC-137, TC-138 (deferred) | Deferred (v2) |
 | RULE-041 (v2) | WhatsApp (v2), cost | FR-044 | TC-139 (deferred) | Deferred (v2) |
 | RULE-042 | Channels, security | FR-043 | TC-130, TC-131, TC-132, TC-201, TC-202 | Not run |
-| RULE-043 | Telegram | FR-045, FR-046 | TC-140, TC-141, TC-183, TC-194 | Not run |
-| RULE-044 | Channels | FR-041, FR-047 | TC-145 | Not run |
+| RULE-043 | Telegram | FR-045, FR-046 | TC-140, TC-141, TC-183, TC-194, TC-288 | Not run |
+| RULE-044 | Channels | FR-041, FR-047 | TC-145, TC-289 | Not run |
 | RULE-045 | Channels | FR-047 | TC-146 | Not run |
 | RULE-046 | Email | FR-042 | TC-128, TC-129 | Not run |
 | RULE-047 | Training | FR-050 | TC-149, TC-150, TC-151 | Not run |
 | RULE-048 | Training | FR-051 | TC-153, TC-154 | Not run |
 | RULE-049 | AI connection | FR-053 | TC-008 | Not run |
-| RULE-050 | Secrets | FR-054 | TC-006, TC-009, TC-170 | Not run |
+| RULE-050 | Secrets | FR-054 | TC-006, TC-009, TC-170, TC-277 | Not run |
 | RULE-051 | AI connection | FR-053 | TC-006, TC-007 | Not run |
 | RULE-052 | AI connection | FR-055 | TC-012, TC-013, TC-014, TC-015, TC-016, TC-206, TC-207 | Not run |
 | RULE-053 | Cost | FR-004 | TC-032, TC-208 | Not run |
 | RULE-054 | Cost | FR-056 | TC-020, TC-021, TC-022, TC-195 | Not run |
 | RULE-055 | Language | FR-027, FR-036, FR-058 | TC-120, TC-158, TC-159, TC-160 | Not run |
-| RULE-056 | Display | FR-057 | TC-156, TC-157 | Not run |
+| RULE-056 | Display | FR-057 | TC-156, TC-157, TC-281 | Not run |
 | RULE-057 | Display | FR-059 | TC-161 | Not run |
 | RULE-058 | Legal, Finance, HR | FR-060 | TC-097, TC-151, TC-163 | Not run |
 | RULE-059 | Finance | FR-061 | TC-167 | Not run |
 | RULE-060 | All agents (esp. Legal) | FR-062 | TC-165, TC-166 | Not run |
-| RULE-061 | Privacy | FR-066 | TC-019 | Not run |
-| RULE-062 | Privacy | FR-065 | TC-171, TC-172, TC-173 | Not run |
-| RULE-063 | Privacy | FR-064 | TC-169, TC-203, TC-204 | Not run |
+| RULE-061 | Privacy | FR-066 | TC-019, TC-280 | Not run |
+| RULE-062 | Privacy | FR-065 | TC-171, TC-172, TC-173, TC-278, TC-285 | Not run |
+| RULE-063 | Privacy | FR-064 | TC-169, TC-203, TC-204, TC-278 | Not run |
 | RULE-064 | Privacy | FR-006, FR-095, FR-097 | TC-036, TC-073, TC-104, TC-229, TC-232 | Not run |
-| RULE-065 | Account | FR-063 | TC-001, TC-002, TC-003, TC-200, TC-205, TC-211 | Not run |
+| RULE-065 | Account | FR-063 | TC-001, TC-002, TC-003, TC-200, TC-205, TC-211, TC-276 | Not run |
 | RULE-066 | Account | FR-063 | TC-004, TC-005, TC-211 | Not run |
 | RULE-067 | Agent configuration | FR-002, FR-003 | TC-025, TC-026, TC-027, TC-030, TC-192 | Not run |
 | RULE-068 | Agent configuration | FR-003 | TC-028, TC-029 | Not run |
@@ -354,7 +359,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-044 | Answer longer than the channel's message limit | FR-047 | TC-146 | Not run |
 | EC-045 | The same KB proposal is decided from two channels at nearly the same time | FR-026, FR-048 | TC-090 | Not run |
 | EC-046 | Repeated failed sign-in attempts (possible attack) | FR-063 | TC-004 | Not run |
-| EC-047 | A scheduled run fails (provider or web down) | FR-031 | TC-101 | Not run |
+| EC-047 | A scheduled run fails (provider or web down) | FR-031 | TC-101, TC-275 | Not run |
 | EC-048 | A tracking run finds nothing new | FR-029 | TC-096 | Not run |
 | EC-049 | Monthly AI budget reached | FR-056 | TC-021 | Not run |
 | EC-050 | New agent with a name or alias already in use | FR-002 | TC-026 | Not run |
@@ -711,9 +716,36 @@ QA, with decisions D-1..D-12. Suggested build in three PRs. TC status stays "Not
 RULE-079..RULE-082 and EC-080..EC-086 each have ≥ 1 TC; every new API-### maps to a US; ADR-021 covers FR-104. 273 TCs (265
 v1). OpenAPI 0.4.0: 115 operations (API-113..API-115 added), Redocly lint clean.
 
+## 13. Change request CR-013 (test cases for non-functional requirements)
+
+[CR-013](change-requests/CR-013-nfr-test-cases.md) closes gap A of the phase 08 test plan: 13 of the 22 v1 NFRs had no test
+case. Nothing is built by this CR; the tests use existing behaviour, the phase 07 evidence and the phase 09 monitor and
+backup job. TC status stays "Not run" until QA (or phase 09) runs them.
+
+| NFR | What is tested | How it runs | Test cases |
+|---|---|---|---|
+| NFR-003 | Monthly availability ≥ 99.0 % (P); ≥ 99 % of scheduled runs complete or retried (RULE-028) | Phase 09 monitor / owner (TC-274); CI + QA on staging (TC-275) | TC-274, TC-275 |
+| NFR-004 | ASVS L2 evidence, second factor, HTTPS only, encryption at rest | QA on staging + phase 07 tests | TC-276 |
+| NFR-005 | Secrets in the separate `secure.secret` store as ciphertext, never in other tables, exports, logs or full on screen | CI + QA on staging | TC-277 |
+| NFR-007 | Processor list complete; each processor receives only the data the list names | CI + QA on staging | TC-278 |
+| NFR-008 | No content in logs; no-training setting for every AI provider | CI + QA on staging (TC-279); owner with QA (TC-280) | TC-279, TC-280 |
+| NFR-010 | Every text in both languages, Arabic RTL; Gulf/Saudi Arabic voice input | CI + QA on staging (TC-281); owner samples (TC-282) | TC-281, TC-282 |
+| NFR-011 | Platform cost ≤ US$10 per month, excluding the owner's AI and speech-to-text | Owner, after one full month | TC-283 |
+| NFR-013 | 20 agents, 20 tasks, 10,000 KB items, 5 GB without breaking NFR-001 | CI + QA on staging | TC-284 |
+| NFR-014 | RPO ≤ 24 h, RTO ≤ 24 h, encrypted backups, purge within 30 days | Phase 09 restore drill with the owner | TC-285 |
+| NFR-016 | Agents by configuration; new provider or channel changes no agent | CI + code check by QA | TC-286 |
+| NFR-017 | First-time setup ≤ 15 minutes; rating in one click | Owner (UAT) + CI | TC-287 |
+| NFR-019 | Current terms of Telegram, AI providers and OpenRouter re-checked | QA document review, owner confirms | TC-288 |
+| NFR-020 | Failures logged (time, type, channel, no content) and shown to the owner | CI + QA on staging | TC-289 |
+
+**CR-013 coverage re-check:** every v1 NFR has ≥ 1 TC (22 / 22, was 9 / 22). The new TCs link only existing IDs (NFR, RULE,
+EC, FR); no FR, US, RULE or EC lost a link. 289 TCs (281 v1). Open questions Q-1..Q-6 in CR-013 §7 set the pass mark or the
+timing of TC-274, TC-276, TC-278, TC-282, TC-283, TC-284, TC-285 and TC-289.
+
 ## Coverage summary (filled in phase 08)
 | Metric | Count | Covered | % |
 |---|---|---|---|
+| Non-functional requirements with ≥1 passing TC (or a recorded owner acceptance) | 22 (CR-013 included) | | |
 | Functional requirements with ≥1 passing TC | 80 (CR-011 and CR-012 included) | | |
 | User stories with ≥1 passing TC | 69 (CR-011 and CR-012 included) | | |
 | Business rules with ≥1 passing TC | 79 (CR-012 included) | | |
