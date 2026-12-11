@@ -42,7 +42,7 @@ Status: **UAT executed by the owner on 2026-12-11; open defects DEF-032, DEF-033
 |---|---|---|---|---|
 | UAT-09 | Upload a small document named `QA-notes.md` (or a PDF) | It shows as ready; suggested knowledge items appear for you to accept or reject | Pass | |
 | UAT-10 | Upload a file with the same name again | You are asked to Replace or Cancel. Cancel changes nothing | Failed | [DEF-032](https://github.com/Moaaz1996/MoaazTech_Squad/issues/66): same-name upload showed no Replace/Cancel question |
-| UAT-11 | Ask an agent a question the document answers | The answer uses it and says where it came from | Failed | [DEF-033](https://github.com/Moaaz1996/MoaazTech_Squad/issues/67): needs the owner's steps (agent, question, answer wording) |
+| UAT-11 | Ask an agent a question the document answers | The answer uses it and says where it came from | Pass (retest 2026-12-11) | First run was in a chat with the file attached (the attachment is used first by design, CR-009). Retest in a new chat without attachments passed. [DEF-033](https://github.com/Moaaz1996/MoaazTech_Squad/issues/67) closed as not a defect |
 | UAT-12 | Delete `QA-notes.md`, open the Trash, restore it | It comes back with its knowledge | Pass | |
 
 ### D. Voice
@@ -98,7 +98,7 @@ QA also needs from you (not a test): the real samples (10 voice, scanned PDF, bi
 | # | Description | Severity | DEF link | Resolution |
 |---|---|---|---|---|
 | UAT-10 | Same file name uploaded again: no Replace or Cancel question, only the toast "Adding to knowledge" | Medium | [DEF-032](https://github.com/Moaaz1996/MoaazTech_Squad/issues/66) | Open |
-| UAT-11 | Agent answer did not use or cite the uploaded document | High (until explained) | [DEF-033](https://github.com/Moaaz1996/MoaazTech_Squad/issues/67) | Open, needs owner steps |
+| UAT-11 | Agent answer did not use or cite the uploaded document | n/a | [DEF-033](https://github.com/Moaaz1996/MoaazTech_Squad/issues/67) | Closed 2026-12-11: not a defect (retest passed) |
 | UAT-13 | After dictating and sending, the next dictation shows the old sent text again | Medium | [DEF-035](https://github.com/Moaaz1996/MoaazTech_Squad/issues/69) | Open |
 | UAT-04 (seen in use) | Mention list clipped at the top, Arabic names with English alias in wrong order, odd text after picking | Medium | [DEF-034](https://github.com/Moaaz1996/MoaazTech_Squad/issues/68) | Open |
 | UAT-24, UAT-25 | Passed; owner will do some enhancements (phone layout, light/dark theme). Not defects | n/a | none | Enhancement candidates ENH-010, ENH-011 in the v2 backlog, details to come from the owner |
