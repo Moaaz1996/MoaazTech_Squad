@@ -193,6 +193,8 @@ for example the in-app e2e now covers many "Integration" TCs). Status of every T
 
 ### 7.3 Gaps (what is missing) and proposed new test cases
 
+> **Update 2026-12-11:** Gap A was resolved by CR-013 (merged, PR #62). The real ids are TC-274..TC-289 (not the TC-274..TC-284 proposed below); see section 10.1. The test-title naming fix (Gap B) is PR #63.
+
 These are **proposals only**. `test-cases.md` is an approved phase 03 document (gate 03); adding TCs is a requirements-document
 change, so it goes through a change request (CLAUDE.md §2.7 and §4: "test cases" need a CR) and is not edited in this branch.
 Suggested single CR for QA findings, "CR-013 QA test-case additions", once the owner agrees (decision D-1).
