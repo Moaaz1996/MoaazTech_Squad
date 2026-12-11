@@ -109,6 +109,8 @@ export function ThreadViewScreen({
     aiLink?: boolean;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  /** DEF-035: bumped on every accepted message so the composer empties its box on every send path. */
+  const [sentCount, setSentCount] = useState(0);
   const [confirm, setConfirm] = useState<{ draft: Draft; count: number; agents: AgentRefView[] } | null>(
     null,
   );
@@ -257,6 +259,7 @@ export function ThreadViewScreen({
       const discussing = draft.discuss && res.data.addressees.length >= 2;
       const expected = res.data.addressees.length * (discussing ? 2 : 1) + (discussing ? 1 : 0);
       markChanged(lastChange);
+      setSentCount((n) => n + 1);
       setPending((p) => ({ ...p, [res.data.turnId]: { expected, stop: false } }));
       setNotices(res.data.notices);
       setConfirm(null);
@@ -717,6 +720,7 @@ export function ThreadViewScreen({
         threadId={thread.id}
         agents={agents}
         busy={busy}
+        sentCount={sentCount}
         uploadNotice={uploadNotice}
         onSend={(content, discuss, documentIds) =>
           send({ content, discuss, ...(documentIds.length ? { documentIds } : {}) })

@@ -1,7 +1,7 @@
 'use client';
 
 import { useLocale, useTranslations } from 'next-intl';
-import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
 import { parseTrackingRequest, type TrackingRequest } from '@/lib/tracking-request';
@@ -31,6 +31,47 @@ interface Attachment {
   duplicate: boolean;
 }
 
+const LIST_MAX = 256; // 16rem, the most the suggestion list ever shows before it scrolls
+const LIST_GAP = 8; // the gap between the box and the list, and the margin kept to the screen edge
+
+/**
+ * DEF-034: where the suggestion list opens. It goes above the box when there is room (the box is near the bottom
+ * of the screen), otherwise below, and when neither side fits the whole list it takes the larger side and scrolls.
+ * It is measured before paint and again on resize and scroll, so the list never leaves the viewport.
+ */
+function useListPlacement(open: boolean, anchor: RefObject<HTMLElement | null>, size: number) {
+  const ref = useRef<HTMLUListElement>(null);
+  const [state, setState] = useState<{ placement: 'above' | 'below'; maxHeight: number }>({
+    placement: 'above',
+    maxHeight: LIST_MAX,
+  });
+  useLayoutEffect(() => {
+    if (!open) return;
+    function measure() {
+      const box = anchor.current?.getBoundingClientRect();
+      if (!box) return;
+      // The phone header sticks to the top of the screen and would cover the top of the list (z-30).
+      const bar = document.querySelector('[data-sticky-top]')?.getBoundingClientRect();
+      const top = bar && bar.height > 0 ? Math.max(bar.bottom, 0) : 0;
+      const above = box.top - top - 2 * LIST_GAP;
+      const below = window.innerHeight - box.bottom - 2 * LIST_GAP;
+      const wanted = Math.min(ref.current ? ref.current.scrollHeight + 2 : LIST_MAX, LIST_MAX);
+      const placement = above >= wanted || above >= below ? 'above' : 'below';
+      const room = Math.max(Math.floor(placement === 'above' ? above : below), 0);
+      const next = { placement, maxHeight: Math.min(LIST_MAX, room) } as const;
+      setState((old) => (old.placement === next.placement && old.maxHeight === next.maxHeight ? old : next));
+    }
+    measure();
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, true);
+    return () => {
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure, true);
+    };
+  }, [open, anchor, size]);
+  return [ref, state.placement, state.maxHeight] as const;
+}
+
 /**
  * Message box with @mention autocomplete (US-014), the Discuss switch (US-017), the RULE-009 length hint and
  * file attachments (US-019, RULE-011: 25 MB per file, 10 files). Arrow keys move through suggestions, Enter or
@@ -41,6 +82,7 @@ export function ChatComposer({
   agents,
   busy,
   onSend,
+  sentCount,
   uploadNotice,
 }: {
   /** CR-009 (RULE-074): files attached here are chat attachments of this conversation. */
@@ -48,6 +90,8 @@ export function ChatComposer({
   agents: ChatAgent[];
   busy: boolean;
   onSend: (content: string, discuss: boolean, documentIds: string[]) => Promise<boolean>;
+  /** DEF-035: counts accepted messages of this thread, whichever way they were sent (Send, dialog or picker). */
+  sentCount: number;
   uploadNotice: UploadNoticeInfo | null;
 }) {
   const t = useTranslations('chat');
@@ -73,6 +117,16 @@ export function ChatComposer({
   const tt = useTranslations('tracking');
   const toast = useToast();
   const [fromVoice, setFromVoice] = useState(false);
+  const [seenSent, setSeenSent] = useState(sentCount);
+  // DEF-035: a message accepted through the "send to N agents" dialog or the agent picker never returns through
+  // submit(), so the thread view counts every accepted message and the box is emptied here, in the same commit.
+  if (sentCount !== seenSent) {
+    setSeenSent(sentCount);
+    setText('');
+    setCaret(0);
+    setFiles([]);
+    setFromVoice(false);
+  }
 
   function patch(key: string, values: Partial<Attachment>) {
     setFiles((list) => list.map((f) => (f.key === key ? { ...f, ...values } : f)));
@@ -129,6 +183,7 @@ export function ChatComposer({
     [agents, locale, mention, t],
   );
   const open = options.length > 0;
+  const [listRef, placement, listMaxHeight] = useListPlacement(open, box, options.length);
   const length = [...text].length;
   const tooLong = length > MAX_MESSAGE_CHARS;
 
@@ -185,12 +240,7 @@ export function ChatComposer({
     const documentIds = files.flatMap((f) =>
       f.documentId && f.status !== 'rejected' && f.status !== 'failed' ? [f.documentId] : [],
     );
-    if (await onSend(text, discuss, documentIds)) {
-      setText('');
-      setCaret(0);
-      setFiles([]);
-      setFromVoice(false);
-    }
+    await onSend(text, discuss, documentIds); // the box is emptied by `sentCount` once the server accepts it
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -262,8 +312,13 @@ export function ChatComposer({
             id={listId}
             role="listbox"
             aria-label={t('suggestionsLabel')}
-            className="absolute inset-x-0 bottom-full z-10 mb-2 max-h-64 animate-popover-in overflow-auto rounded-card border border-line bg-surface p-1 shadow-pop"
+            ref={listRef}
+            style={{ maxHeight: listMaxHeight }}
+            className={`absolute inset-x-0 z-10 animate-popover-in overflow-auto rounded-card border border-line bg-surface p-1 shadow-pop ${
+              placement === 'below' ? 'top-full mt-2' : 'bottom-full mb-2'
+            }`}
             data-testid="mention-options"
+            data-placement={placement}
           >
             {options.map((option, i) => {
               const agent = agents.find((a) => a.id === option.key);
@@ -295,10 +350,21 @@ export function ChatComposer({
                     </span>
                   )}
                   <span className="min-w-0">
-                    <span className="font-medium">{option.label}</span>{' '}
-                    <bdi dir="ltr" className="opacity-80">
-                      @{option.insert}
+                    {/* DEF-034: the name and the alias are separate isolated runs, so Arabic text around them can
+                        never reorder the "@" (the alias is always read left to right, as a chip). */}
+                    <bdi className="font-medium" data-testid="mention-name">
+                      {option.label}
                     </bdi>
+                    {option.key === 'team' ? null : (
+                      <>
+                        {' '}
+                        <bdi
+                          dir="ltr"
+                          className="inline-block rounded-chip bg-surface-2 px-1.5 text-xs text-mute [unicode-bidi:isolate]"
+                          data-testid="mention-alias"
+                        >{`@${option.insert}`}</bdi>
+                      </>
+                    )}
                     <span
                       className={`block truncate text-xs ${i === active ? 'text-accent-ink' : 'text-mute'}`}
                     >

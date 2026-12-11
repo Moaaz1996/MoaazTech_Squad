@@ -133,7 +133,10 @@ export function AppShell({
     >
       <header aria-label={t('shell.headerLabel')} className="lg:relative lg:z-30">
         {/* Top bar (< 1024 px) */}
-        <div className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-surface/95 px-4 py-2 backdrop-blur lg:hidden [&:has(#topbar-context:not(:empty))_[data-topbar-logo]]:hidden">
+        <div
+          data-sticky-top
+          className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-surface/95 px-4 py-2 backdrop-blur lg:hidden [&:has(#topbar-context:not(:empty))_[data-topbar-logo]]:hidden"
+        >
           <button
             ref={menuButton}
             type="button"
