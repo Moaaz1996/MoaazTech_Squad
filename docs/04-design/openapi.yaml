@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: MoaazTech Squad API
-  version: 0.4.1
+  version: 0.4.2
   license: {name: Proprietary, identifier: LicenseRef-Proprietary}
   description: |-
     Source of truth for the v1 API contract (phase 04). Every operation has `x-id` (API-###) and `x-stories` (US-###), plus `x-requirements` (FR-###), `x-rules` (RULE-###), `x-rate-limit` and `x-idempotent`.
@@ -24,6 +24,8 @@ info:
     CR-012 (2026-12-06, owner enhancements before QA) is marked "CR-012" and describes behaviour built after the CR is merged: the owner's display name (API-113 `PATCH /me`, optional `Me.displayName`, RULE-081), agent colours (API-114 `PUT /agents/{agentId}/colour`, optional `Agent.colour`), restoring several Trash items (API-115 `POST /trash/restore`, RULE-082), pinned conversations first (API-034, optional `Thread.pinnedAt`, limit of 10 on API-037, RULE-080), the per-day usage filters `agentId` and `modelId` (API-024) and the activity-log filters `event`, `from`, `to` and `order` (API-105). Undo (RULE-079, ADR-021) uses the existing delete and restore endpoints. New members are optional so responses of the current build stay valid; the code `PIN_LIMIT_REACHED` is listed after "CR-012 (when built)" until it is added to the error catalogue. Version 0.4.0, 115 operations.
 
     CR-014 (2026-12-11, owner decision on DEF-032) changes descriptions only, marked "CR-014": on API-046 the knowledge-file name check runs before the identical-content reuse, so a taken name answers `409 DOCUMENT_NAME_EXISTS` also for a byte-identical file, and a Replace with identical content is answered at once with `200` (no upload, no re-processing). No schema change. Version 0.4.1.
+
+    CR-015 (2026-12-11, owner decisions on DEF-036 and DEF-037) changes descriptions only, marked "CR-015": on API-093 the web app sends `languageHint` `ar` or `en` from the dictation language choice next to every microphone button, the value is passed to the speech provider as `language`, and for `ar` the server adds a vocabulary prompt of at most 224 tokens (RULE-083, RULE-084). `auto` stays valid. No path, schema, field or error code is added. Version 0.4.2.
 servers:
 - {url: 'https://moaaztech-squad-staging.vercel.app/api/v1', description: 'Staging (Vercel project moaaztech-squad-staging, CR-008)'}
 - {url: 'https://msq.vercel.app/api/v1', description: 'Production (placeholder host, set in phase 09)'}
@@ -5402,14 +5404,17 @@ paths:
       x-id: API-093
       x-stories: [US-018, US-032]
       x-requirements: [FR-013, FR-032]
-      x-rules: [RULE-010]
+      x-rules: [RULE-010, RULE-083, RULE-084]
       x-rate-limit: 20/min per session
       x-idempotent: false
       description: >-
         Audio ≤ 5 minutes and ≤ 4 MB (Opus codec, 32 kbps). Nothing is stored or sent as a message; the transcript is returned for editing and confirmation
         (RULE-010). No speech → `422 SPEECH_NOT_RECOGNISED` (EC-024). CR-005 (DEV-57): `409 NO_SPEECH_CONNECTION` also covers a rejected speech key, a
         provider out of credit and a provider without speech-to-text (Anthropic, Google, OpenRouter), with a `detail` saying what to fix; audio that cannot be
-        read → `400 VALIDATION_FAILED` (`audio`). CR-005 (DEV-92): each transcription is metered in `ai_usage.audio_seconds`.
+        read → `400 VALIDATION_FAILED` (`audio`). CR-005 (DEV-92): each transcription is metered in `ai_usage.audio_seconds`. CR-015 (DEF-036): `languageHint`
+        `ar` or `en` is passed to the provider as `language`; for `ar` the server adds a vocabulary prompt of at most 224 tokens (product name, the owner's
+        word list, enabled agents' Arabic names and role titles, Latin-letter terms; RULE-084), not for `en`. The prompt is built on the server and is not a
+        request field. A transcript that is only the echoed prompt → `422 SPEECH_NOT_RECOGNISED` (EC-094).
       requestBody:
         required: true
         content:
@@ -7947,6 +7952,7 @@ components:
         languageHint:
           type: string
           enum: [ar, en, auto]
+          description: 'CR-015: the dictation language the owner chose next to the microphone button (RULE-083); the web app sends ar or en. auto or missing: no language is sent to the provider and no vocabulary prompt is added'
     TranscriptionResult:
       type: object
       required: [text, empty]

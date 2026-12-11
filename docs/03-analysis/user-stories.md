@@ -632,7 +632,10 @@ Scenario: Discuss off
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | M | FR-013, RULE-010, EC-024, EC-025, EC-026, UC-006 |
+| Must | M | FR-013, RULE-010, RULE-083, RULE-084, EC-024, EC-025, EC-026, EC-090, EC-091, EC-092, EC-093, EC-094, UC-006 |
+
+CR-015 (2026-12-11, DEF-036): the scenarios below apply to every microphone button (chat message box, Coordinator Notes,
+Coordinator Reminders).
 
 ```gherkin
 Scenario: Transcript confirmed before sending (RULE-010)
@@ -652,6 +655,43 @@ Scenario: Microphone blocked (EC-026)
   Given the browser denies microphone access
   When I press the mic button
   Then I see how to allow the microphone and can still type
+
+Scenario: Dictation language next to every mic button (RULE-083, CR-015)
+  Given the app is in Arabic
+  When I look at the mic button in a chat, on Notes and on Reminders
+  Then each has a labelled choice "Arabic / English" next to it
+  And on first use on this device Arabic is selected (the app language)
+  When I choose English and dictate
+  Then the clip is sent with the language "en" and the app stays in Arabic
+
+Scenario: The choice is remembered on this device (RULE-083, EC-092, CR-015)
+  Given I chose English in a chat
+  When I open Notes or reload the page on the same device
+  Then English is already selected
+  And if the device cannot keep the choice, the app language is selected and nothing fails
+
+Scenario: Language shown and locked while recording (RULE-083, EC-091, CR-015)
+  When I record with Arabic selected
+  Then the language "Arabic" is shown next to the timer
+  And I cannot change the choice until the transcript or an error is shown
+
+Scenario: Arabic vocabulary hint (RULE-084, EC-093, CR-015)
+  Given an enabled agent named «محلل الأعمال»
+  When I dictate in Arabic
+  Then the clip is sent with a vocabulary hint of at most 224 tokens that holds «محلل الأعمال»
+  And English terms in the hint are written in English letters
+  When I dictate in English
+  Then no hint is sent
+
+Scenario: Wrong language chosen (EC-090, CR-015)
+  Given English is selected
+  When I speak Arabic
+  Then the transcript is shown for editing and nothing is sent until I confirm
+  And I can choose Arabic and record again
+
+Scenario: Silent Arabic clip (EC-094, CR-015)
+  When I record 2 seconds of silence with Arabic selected
+  Then "Could not understand, please try again" is shown and no hint words appear
 ```
 
 ### US-019 — Upload documents for agents to use
@@ -995,7 +1035,7 @@ Scenario: Same moment (EC-072)
 Scenario: Identical file under another name (EC-023)
   When I add a file identical to the live "plan.md" under the name "plan-copy.md"
   Then the existing "plan.md" is reused and no new name is claimed
-  And I am told "This file is already in your knowledge as plan.md. Nothing new was added."
+  And I am told "This content is already in your knowledge as plan.md. Nothing new was added." (CR-015, DEF-037)
 
 Scenario: Same name, identical content (EC-087, CR-014)
   Given a live knowledge file "QA-notes.md" with 1 knowledge item
@@ -1273,7 +1313,9 @@ Scenario: No catch-up after 24 hours
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | S | FR-032, RULE-064, UC-014 |
+| Must | S | FR-032, RULE-064, RULE-083, UC-014, UC-006 |
+
+CR-015: a note dictated on the Notes screen follows US-018 (dictation language choice, RULE-083, RULE-084).
 
 ```gherkin
 Scenario: Note from Telegram
