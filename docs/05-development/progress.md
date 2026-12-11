@@ -1719,6 +1719,12 @@ unchanged.
 
 DEF-034 (US-013, US-014; issue #68) closed: the @-mention list now stays inside the viewport (flips below the box or limits its height, clear of the phone header), the alias is an isolated LTR chip next to the name, `@team` shows once, and picking inserts one mention and one space; tests in `tests/e2e/26-mention-list.spec.ts` and `src/components/chat-types.test.ts`. The wrong-side `@` did not reproduce in Chromium (rendered order was already `@Compliance`), so the chip is a hardening, not a proven bidi fix.
 
+## 3af. Phase 08 defect DEF-032 (`fix/DEF-032`, CR-014), 2026-12-11
+
+DEF-032 (US-060, FR-097; issue #66) fixed as CR-014 describes: `knowledgeSlot()` checks the file name first, so a taken name asks Replace or Cancel even when the bytes are identical (EC-087). Replace with identical bytes ends at once (`200`, `duplicate`, no new row, object, job or AI call; the file takes the new spelling of the name); with the bytes of another live file it changes nothing (EC-088); with the bytes of a file in the Trash that file returns under the new name and replaces the live one (EC-089). An unfinished earlier upload is still reopened without a question. The same bytes under a free name are still reused, and the screen now says "This file is already in your knowledge as ‹name›" instead of "Adding to knowledge". Messages added in English and Arabic (`knowledgeFiles.replacedIdentical`, `contentInOtherFile`, `alreadyInKnowledge`). No migration, no contract change.
+
+Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test), TC-292, TC-293, TC-294; e2e `18-document-names.spec.ts` TC-291 (English and Arabic). `npm run typecheck`, `npm run lint`, `npm test` (1120 passed) and the e2e file `18-document-names` pass. Not run here: `tests/supabase/*` (needs Docker; CI runs them) and staging (UAT-10 is re-run after deploy). TC statuses stay "Not run" until QA.
+
 ## 4. Deviations from design
 
 | Item | Design said | Implemented | Reason | CR |

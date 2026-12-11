@@ -285,6 +285,15 @@ export async function relinkKnowledge(
   );
 }
 
+/** CR-014 (EC-087, EC-089): the file takes the spelling of the name it was added under. */
+export async function rename(db: Db, accountId: string, id: string, filename: string): Promise<void> {
+  await db.query(`update public.document set filename = $3 where account_id = $1 and id = $2`, [
+    accountId,
+    id,
+    filename,
+  ]);
+}
+
 export async function setTrashed(db: Db, accountId: string, id: string, at: Date | null): Promise<void> {
   // RULE-075: chat attachments move only with their conversation (a database trigger refuses it otherwise).
   await db.query(`update public.document set trashed_at = $3 where account_id = $1 and id = $2`, [
