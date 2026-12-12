@@ -1,0 +1,14 @@
+# Gate file — this only counts as an approval once the PR is merged into main by the product owner.
+phase: 08-qa-uat
+status: approved-on-merge
+revision: 1
+deliverables:
+  - docs/08-qa-uat/test-plan.md
+  - docs/08-qa-uat/test-report.md
+  - docs/08-qa-uat/uat-signoff.md
+  - docs/08-qa-uat/platform-terms-check.md
+  - tests/e2e/ (incl. 27-dictation-language.spec.ts), .github/workflows staging smoke (health only)
+  - docs/traceability-matrix.md (coverage summary)
+prepared_by: qa-engineer
+pull_request: https://github.com/Moaaz1996/MoaazTech_Squad/pull/PRNUM
+conditions: owner accepted with conditions on 2026-12-12 (uat-signoff.md Decision): C-1 full CI on main by hand before any production deploy; C-2 scanned PDF, big spreadsheet, right-to-left PDF and long meeting recording tested with the owner before production; C-3 English voice re-run, TC-302 and UAT-29 on first real setup; C-4 performance, uptime, cost and restore drill in phase 09; C-5 multi-user, sign-up and optional MFA as a separate change request

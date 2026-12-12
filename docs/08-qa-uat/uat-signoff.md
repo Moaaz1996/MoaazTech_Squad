@@ -1,6 +1,6 @@
 # User Acceptance Testing (UAT) and Sign-off: MoaazTech Squad
 
-Status: **UAT executed by the owner on 2026-12-11; no open defects (DEF-032 to DEF-037 closed, DEF-033 not a defect); decision pending.** Prepared by the QA agent on 2026-12-11. Only the owner fills in the Result columns and the Decision.
+Status: **UAT executed by the owner on 2026-12-11; no open defects (DEF-032 to DEF-037 closed, DEF-033 not a defect); decision: accepted with conditions (owner, 2026-12-12).** Prepared by the QA agent on 2026-12-11. Only the owner fills in the Result columns and the Decision.
 
 | Field | Value |
 |---|---|
@@ -118,4 +118,4 @@ Filled in by the owner only.
 
 | Name | Role | Date | Signature / GitHub approval |
 |---|---|---|---|
-| | Product owner | | Approved by merging PR # |
+| Moaaz (owner) | Product owner | 2026-12-12 | Decision given in chat; approval is final on merging this PR |
