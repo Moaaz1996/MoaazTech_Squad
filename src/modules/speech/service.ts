@@ -1,7 +1,10 @@
 import { AudioUnreadableError, probeAudio } from '@/lib/audio/media';
 import { AppError } from '@/lib/errors';
 import type { SpeechGateway, SpeechOutcome } from '@/modules/ai';
+import { logger } from '@/lib/logger';
 import type { TransferNoticeService } from '@/modules/privacy';
+
+import { buildArabicHint, isEchoOfHint, parseOwnerWords, type VocabularyAgent } from './vocabulary';
 
 /**
  * Voice input (API-093; US-018, US-032; RULE-010, EC-024, EC-025): one clip of at most 5 minutes and 4 MB is
@@ -53,7 +56,37 @@ export function isEmptyTranscript(text: string): boolean {
 }
 
 export class SpeechService {
-  constructor(private readonly deps: { speech: SpeechGateway; notices: TransferNoticeService }) {}
+  constructor(
+    private readonly deps: {
+      speech: SpeechGateway;
+      notices: TransferNoticeService;
+      /** CR-015 (RULE-084): the enabled agents, for the Arabic vocabulary hint. */
+      agents?: { list(accountId: string, filter: { enabled: boolean }): Promise<VocabularyAgent[]> };
+      /** CR-015: SPEECH_VOCABULARY_AR, the owner's recurring words (may be empty or unset). */
+      ownerVocabulary?: string;
+    },
+  ) {}
+
+  /** RULE-084: the Arabic hint, or null for any other language. Logs counts only, never the words. */
+  private async hintFor(accountId: string, language: 'ar' | 'en' | null): Promise<string | null> {
+    if (language !== 'ar') return null;
+    let agents: VocabularyAgent[] = [];
+    try {
+      agents = (await this.deps.agents?.list(accountId, { enabled: true })) ?? [];
+    } catch {
+      logger.warn({ event: 'speech.vocabulary_agents_unavailable' }); // the hint still carries the fixed words
+    }
+    const ownerWords = parseOwnerWords(this.deps.ownerVocabulary);
+    const hint = buildArabicHint({ ownerWords, agents });
+    logger.info({
+      event: 'speech.vocabulary_hint',
+      entries: hint.entries,
+      dropped: hint.dropped,
+      ownerWords: ownerWords.length,
+      estimatedTokens: hint.estimatedTokens,
+    });
+    return hint.text || null;
+  }
 
   /** RULE-012: a speech connection, and its provider's data-transfer notice acknowledged. */
   async assertReady(accountId: string): Promise<void> {
@@ -81,18 +114,22 @@ export class SpeechService {
     if (duration > MAX_VOICE_SECONDS + DURATION_TOLERANCE_SECONDS) {
       throw new AppError('VOICE_TOO_LONG', { detail: 'Max 5 minutes per voice message.' });
     }
+    const language = input.languageHint === 'auto' ? null : input.languageHint;
+    const prompt = await this.hintFor(accountId, language);
     const outcome = await this.deps.speech.transcribe({
       accountId,
       audio: input.audio,
       mimeType: input.mimeType,
       filename: input.mimeType.includes('mp4') ? 'voice.m4a' : 'voice.webm',
-      language: input.languageHint === 'auto' ? null : input.languageHint,
+      language,
+      prompt,
       jobKind: 'voice_input',
       durationSeconds: duration,
     });
     if (!outcome.ok) throw speechError(outcome);
     // EC-024: no speech recognised → nothing to edit or send.
-    if (isEmptyTranscript(outcome.text)) {
+    // EC-094: a silent clip must not come back as the hint words.
+    if (isEmptyTranscript(outcome.text) || (prompt && isEchoOfHint(outcome.text, prompt))) {
       throw new AppError('SPEECH_NOT_RECOGNISED', { detail: 'Could not understand, please try again.' });
     }
     return {

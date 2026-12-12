@@ -585,6 +585,52 @@ describe('US-018 voice input (API-093; RULE-010)', () => {
     expect(await app.db.query(`select 1 from public.note`)).toHaveLength(0);
   });
 
+  it('US-018 TC-297 RULE-083 languageHint ar / en reaches the provider as language; auto, missing or other → none', async () => {
+    const clip = await webmOpusBytes(3);
+    for (const hint of ['ar', 'en', 'auto', undefined, 'fr']) {
+      transcriptions.length = 0;
+      await voice(clip, 'audio/webm;codecs=opus', hint);
+      expect(transcriptions).toHaveLength(1);
+      expect(transcriptions[0]?.language).toBe(hint === 'ar' || hint === 'en' ? hint : null);
+      // Model and temperature stay as approved (ADR-008).
+      expect(transcriptions[0]).toMatchObject({ model: 'whisper-large-v3', temperature: '0' });
+    }
+  });
+
+  it('US-018 TC-298 RULE-084 Arabic clips carry the vocabulary hint; English and auto clips carry none', async () => {
+    const clip = await webmOpusBytes(3);
+    await voice(clip, 'audio/webm;codecs=opus', 'ar');
+    const hint = transcriptions[0]?.prompt ?? '';
+    expect(hint.startsWith('فريق معاذ، MoaazTech Squad')).toBe(true);
+    expect(hint).toContain('محلل الأعمال'); // an enabled agent's Arabic name
+    expect(hint).toContain('مدير منتج أول'); // an Arabic role title
+    expect(hint).toContain('PM'); // English terms stay in English letters
+    expect(hint).not.toContain('إيه بي'); // never spelled out in Arabic letters
+    transcriptions.length = 0;
+    await voice(clip, 'audio/webm;codecs=opus', 'en');
+    await voice(clip, 'audio/webm;codecs=opus', 'auto');
+    expect(transcriptions.map((t) => t.prompt)).toEqual([null, null]);
+  });
+
+  it('US-018 TC-298 EC-093 a disabled agent is left out of the hint', async () => {
+    await app.db.query(`update public.agent set enabled = false where slug = 'product-manager'`);
+    const clip = await webmOpusBytes(3);
+    await voice(clip, 'audio/webm;codecs=opus', 'ar');
+    const hint = transcriptions[0]?.prompt ?? '';
+    expect(hint).toContain('محلل الأعمال');
+    expect(hint).not.toContain('مدير المنتج');
+    await app.db.query(`update public.agent set enabled = true where slug = 'product-manager'`);
+  });
+
+  it('US-018 TC-301 EC-094 a silent Arabic clip never returns the hint words', async () => {
+    await app.db.query(`delete from public.ai_connection where purpose = 'speech'`);
+    await addConnection('speech', 'groq', 'sk-valid-echo-a9F2');
+    const res = await voice(wavBytes(3, { silent: true }), 'audio/wav', 'ar');
+    expect(transcriptions[0]?.prompt).toBeTruthy(); // the provider did get the hint and echoed it
+    expect(res.status).toBe(422);
+    expect(((await res.json()) as { code: string }).code).toBe('SPEECH_NOT_RECOGNISED');
+  });
+
   it('US-018 TC-056 silence → 422 SPEECH_NOT_RECOGNISED (EC-024)', async () => {
     const res = await voice(wavBytes(3, { silent: true }), 'audio/wav');
     expect(res.status).toBe(422);

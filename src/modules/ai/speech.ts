@@ -37,6 +37,11 @@ export interface SpeechRequest {
   filename: string;
   /** Language hint; null or 'auto' lets the model detect it (mixed meetings, EC-041). */
   language?: 'ar' | 'en' | null;
+  /**
+   * CR-015 (RULE-084): spelling hint sent as the provider's `prompt` field (Groq: at most 224 tokens, same language
+   * as the audio). Built by the speech module for Arabic voice input only; never logged here.
+   */
+  prompt?: string | null;
   /** Metering label (ai_usage.job_kind, TD-033), e.g. voice_input, meeting_transcription. */
   jobKind?: string;
   /** Duration measured by the caller; used when the provider does not report one. */
@@ -235,6 +240,7 @@ export class SpeechGateway {
     form.set('response_format', 'verbose_json');
     form.set('temperature', '0');
     if (request.language) form.set('language', request.language);
+    if (request.prompt) form.set('prompt', request.prompt);
     let res: Response;
     try {
       res = await this.deps.fetch(`${base}/audio/transcriptions`, {

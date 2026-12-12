@@ -9,6 +9,7 @@
  * Realtime Broadcast (POST /realtime/v1/api/broadcast/…) is accepted and counted.
  * Speech (POST …/audio/transcriptions, multipart, slice 6): silent WAV audio → empty text; language "ar" →
  * Arabic text, "en" → English, none → a mixed Arabic/English sentence (EC-041). Keys as above ("sk-busy" → 429).
+ * The `prompt` and `temperature` fields are recorded; "sk-valid-echo…" answers a silent clip with the prompt (EC-094).
  */
 import { FakeBotApi } from './fake-telegram';
 
@@ -421,7 +422,14 @@ export function upstreamResponse(
 }
 
 /** Transcriptions answered by the fake speech service (tests read the language hints sent). */
-export const transcriptions: { language: string | null; bytes: number; model: string }[] = [];
+export const transcriptions: {
+  language: string | null;
+  bytes: number;
+  model: string;
+  /** CR-015: the `prompt` field sent with the clip (the Arabic vocabulary hint), or null. */
+  prompt: string | null;
+  temperature: string | null;
+}[] = [];
 
 /** Fake transcription text for a request (see the module comment). */
 export function fakeTranscript(language: string | null, silent: boolean): string {
@@ -448,8 +456,18 @@ export async function transcriptionResponse(headers: Headers, form: FormData): P
   const file = form.get('file');
   const bytes = file instanceof Blob ? new Uint8Array(await file.arrayBuffer()) : new Uint8Array();
   const language = typeof form.get('language') === 'string' ? (form.get('language') as string) : null;
-  transcriptions.push({ language, bytes: bytes.byteLength, model: String(form.get('model') ?? '') });
-  const text = fakeTranscript(language, silentWav(bytes));
+  const prompt = typeof form.get('prompt') === 'string' ? (form.get('prompt') as string) : null;
+  transcriptions.push({
+    language,
+    bytes: bytes.byteLength,
+    model: String(form.get('model') ?? ''),
+    prompt,
+    temperature: typeof form.get('temperature') === 'string' ? (form.get('temperature') as string) : null,
+  });
+  // EC-094: a key starting "sk-valid-echo" plays the provider that answers a silent clip with the prompt itself.
+  const silent = silentWav(bytes);
+  const text =
+    silent && prompt && key.startsWith('sk-valid-echo') ? prompt : fakeTranscript(language, silent);
   return json(200, { text, language: language === 'ar' ? 'arabic' : 'english', duration: 4.2 });
 }
 
