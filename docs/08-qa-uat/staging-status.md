@@ -5,14 +5,14 @@
 > service is connected, a setting is added, a decision is made or a phase 08 step finishes.
 > **Never put secret values here.** Only names, places and non-secret identifiers.
 
-Last updated: 2026-12-05
+Last updated: 2026-12-11
 
 ## 1. Where the project is
 | Item | State |
 |---|---|
 | Phases 01–07 | Approved (gate files on `main`; 03 rev 6, 04 rev 7 after CR-009) |
 | Phase 08 (QA & UAT) | **In progress.** Staging is live; services are being connected one by one |
-| Phase 08 PR (`phase/08-qa-uat`, carries `gates/08-qa-uat.approved`) | Not opened yet. The QA agent (`.claude/agents/qa-engineer.md`) has not started |
+| Phase 08 PR (`phase/08-qa-uat`, carries `gates/08-qa-uat.approved`) | Not opened yet. **QA agent started 2026-12-11** (step 1: [test-plan.md](test-plan.md), coverage picture, local runs). CR-008, CR-011 and CR-012 are merged to `main` (the migrations named in section 2 were applied to staging with the owner's approval) |
 | Last merged PR | #44 (CR-009 part 2: the in-chat knowledge question) |
 
 ## 2. Staging environment
@@ -156,6 +156,11 @@ These go into the next CR (to be numbered **CR-008**):
   - one service or step at a time
   - free tiers, no credit cards, no paid credit
   - Arabic UI
+
+## Decisions of 2026-12-11 (phase 08)
+- Phase 08 is signed off on the **current scope** (single owner). More users and sign-up are planned before production as a separate CR after phase 08 (changes RULE-065 / BR-020; needs security review and QA regression).
+- Staging is **not** reset. TC-287 is measured on the first real setup.
+- The staging smoke test uses the owner's staging account (PR #64); secrets `STAGING_SMOKE_EMAIL`, `STAGING_SMOKE_PASSWORD`, `STAGING_SMOKE_TOTP_SECRET` are added by the owner in GitHub. UAT starts after the QA runs succeed.
 
 ## Saved for later: owner requests (2026-12-07)
 

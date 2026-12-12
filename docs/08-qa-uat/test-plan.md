@@ -1,0 +1,331 @@
+# Test Plan — MoaazTech Squad (phase 08, QA & UAT)
+
+Status: **draft for the owner** · Written: 2026-12-11 · Branch: `phase/08-qa-uat` · Base commit: `46f7206` (`main`)
+Author: QA agent. Nothing in this plan has been executed against staging yet; section 8 records only what was really run
+(in the QA container, on the local fake stack) and its result.
+
+Inputs: [test-cases.md](../03-analysis/test-cases.md) (289 TCs after CR-013; 273 when this plan was first written), [user-stories.md](../03-analysis/user-stories.md),
+[traceability-matrix.md](../traceability-matrix.md), [PRD](../03-analysis/PRD.md) (FR / NFR), [BRD](../03-analysis/BRD.md)
+(RULE / EC), [staging-status.md](staging-status.md), [progress.md](../05-development/progress.md) §5.
+
+## 1. Scope
+
+### In scope (v1)
+- Every v1 functional requirement (FR), non-functional requirement (NFR), user story (US), business rule (RULE) and edge
+  case (EC), including the change requests merged so far: CR-005, CR-007, CR-008, CR-009, CR-010, CR-011 (Night Studio
+  redesign) and CR-012 (display name, agent colours, Undo, pinned chats, table sorting and filters, spending chart).
+- The web app (Arabic and English, RTL and LTR, light / dark / auto theme), the Telegram channel (staging test bot),
+  e-mail alerts (Resend), background jobs (job tick every 15 s), file storage (Cloudflare R2), and the public API
+  described by `docs/04-design/openapi.yaml`.
+- The phase 08 technical-debt items (section 6) and the defects found on staging so far (DEF-017 .. DEF-031).
+- Accessibility (WCAG 2.1 AA, NFR-009), localisation and RTL (NFR-010), browser and device support (NFR-015),
+  performance smoke (NFR-001, NFR-002), cost and token budget (NFR-011, NFR-012), voice accuracy (NFR-018).
+
+### Out of scope
+- **v2 items:** WhatsApp, Microsoft Teams, customers / organisations (FR-044, FR-046, FR-080..FR-094; RULE-039..RULE-041;
+  EC-010..EC-012; US-042, US-044, US-090..US-092; 8 deferred TCs).
+- **Production.** Never tested here (CLAUDE.md: staging only). Phase 09 owns production, backups, monitoring, the
+  Supabase configuration checklist (TD-062) and CI hardening (TD-061).
+- Penetration testing and code review: done in phases 06 and 07. QA re-checks only the regression tests those phases added.
+- Load testing beyond the single-owner capacity in NFR-013.
+
+## 2. Environments and where each kind of test can run
+
+| Item | Value |
+|---|---|
+| Staging | `https://moaaztech-squad-staging.vercel.app` (Vercel team MoaazTech, project `moaaztech-squad-staging`, region `fra1`; Supabase project `moaaztech-squad-staging`, Frankfurt) |
+| Build under test | `main` at the commit named at the top of the report; staging deploys on every merge to `main`. The exact commit and deploy id are recorded in `test-report.md` for each run |
+| Local fake stack | `npm run test:e2e` builds the app and runs it against PGlite, a fake Supabase Auth, fake AI providers, fake R2, fake Tavily, fake Resend and a fake Telegram Bot API (`tests/e2e/support/fake-stack.ts`). No network |
+| Supabase local stack | `npm run test:supabase` needs Docker and the Supabase CLI (pg_cron, pg_net, Vault, Realtime, real Auth TOTP). Runs in GitHub Actions (`supabase` job) |
+| Browsers | Chromium desktop and Chromium at 360 px (already in the suite). **WebKit and Firefox are not configured yet** (see section 9, G-7) |
+| Test accounts | One owner account on staging (created 2026-11-29; TOTP and recovery codes held by the owner). No other role exists in v1. **Credentials are shared out-of-band, never in this repository** |
+
+### Who runs what
+
+The QA container's network cannot reach `*.vercel.app` (nor the real Telegram, Groq, Tavily, Resend or R2 endpoints).
+So the work is split in three:
+
+| Where | What | Who |
+|---|---|---|
+| **Local / CI, no network** | typecheck, lint (code, format, i18n, OpenAPI), unit + integration + contract tests (Vitest, PGlite), full Playwright suite on the local fake stack (Chromium desktop + 360 px), axe checks that the suite already contains | QA agent here, and the GitHub Actions `CI` workflow (the authoritative run for the report) |
+| **GitHub Actions with Docker** | `test:supabase` (pg_cron, Realtime, Auth TOTP) | `CI` workflow `supabase` job; QA reads its result |
+| **Staging, run by a person with network access** | everything that needs the real services: sign-in with real TOTP, real Groq answers and web search, Telegram on real clients, e-mail delivery, R2 uploads and export, voice samples, real-world files, performance on the real hosting, cross-browser on the real build, UAT | **Owner** (UAT scenarios and manual TCs), or a **GitHub Actions workflow** that runs a read-only Playwright staging smoke if the owner approves it (decision D-2 in section 10) |
+
+A staging TC is marked **Pass** in the report only when somebody actually ran it and recorded the result. Anything not
+yet run stays **Not run**.
+
+## 3. Test data
+
+| Data | Source | Notes |
+|---|---|---|
+| Local suites | Generated by the tests (throwaway keys, fake providers) | Nothing is committed that looks like a secret |
+| Staging owner account | Already exists, holds the owner's real working data (5+ threads, 24 knowledge items, 8 agents) | **Do not run destructive TCs on it** unless the owner agrees: "Delete everything" (TC-171..TC-173; `99-delete-everything.spec.ts` is local only), account purge, Trash purge on real items |
+| Owner's real samples | Owner provides: 10 voice recordings (5 Arabic, 5 English, quiet room, NFR-018), real PDF / Office / scanned files (TD-027), one long meeting file (TD-034) | Shared out-of-band; not committed |
+| Staging seed for destructive TCs | Proposed: create clearly named test items ("QA-…") and delete only those | Needs owner agreement (D-3) |
+| Expired / future time cases (TC-003, TC-035, TC-200) | Integration tests move the clock; not testable by waiting on staging | Stay automated-only |
+
+## 4. Entry and exit criteria
+
+**Entry (met unless noted):**
+- Gates 01..07 are on `main` (checked with `scripts/gate-check.sh 8`: passed).
+- CR-008, CR-009, CR-010, CR-011, CR-012 merged (confirmed by the owner in the hand-over; staging-status.md is stale and is
+  refreshed in this phase).
+- Staging deployed from the latest `main` and the deploy smoke test (`/api/v1/health`) is green. **Not verified by QA**
+  (no network to staging); the owner or the Deploy workflow log confirms it.
+- All migrations on `main` applied to staging (hand-applied until phase 09). Latest known: `20261207000000_owner_enhancements.sql`.
+  To be confirmed against `supabase/migrations/` at test time.
+
+**Exit (from the QA agent definition):**
+1. Every TC executed with a recorded result (Pass / Fail / Blocked with reason). v2 TCs are excluded.
+2. 0 open Critical or High defects. Medium and Low defects are listed and accepted or fixed by the owner.
+3. Every v1 FR and US has at least one passing TC (and NFRs have a passing TC or a recorded owner acceptance).
+4. Regression run green after the last fix (CI on `main` including the full suite, per CLAUDE.md §6).
+5. UAT signed by the owner: "Accepted" or "Accepted with conditions". QA never signs for the owner.
+
+## 5. Test types and scope
+
+| Type | What | Where it runs |
+|---|---|---|
+| Functional, negative, boundary, edge | 273 TCs (F 108, E 60, B 38, N 31, S 17, L 7, P 6, A 6) | Unit / integration / e2e locally and in CI; manual and real-service ones on staging |
+| API contract | `tests/contract/openapi.test.ts` checks the implementation against `openapi.yaml` (routes, schemas, error codes, parameters); `redocly lint` | Local and CI |
+| E2E | 26 spec files (plus the sign-in setup), 146 `test()` blocks, projects: sign-in, setup, desktop, mobile-360, delete-everything | Local fake stack (CI). **No e2e project targets staging yet** (G-6) |
+| Role / permission | See matrix below | Integration tests locally; two staging spot checks |
+| Cross-browser / responsive | Chromium desktop and 360 px exist. NFR-015 also needs Safari, Firefox, Edge, iOS Safari, Chrome Android, widths 360 to 1920 | Add WebKit and Firefox projects (local); Edge, iOS and Android by the owner on staging |
+| Localisation and RTL | Arabic and English for 100 % of text (`lint:i18n`: 1351 keys in both), mirrored layout, mixed-direction text, Arabic dates (DEF-028), digits 0-9, Asia/Riyadh | e2e `06-agents-ar`, `19..25` and manual on staging |
+| Accessibility | axe (WCAG 2 A/AA and 2.1 A/AA tags) with no serious or critical violation, in light and dark, already called from 7 spec files. Plus keyboard use, screen-reader labels, focus, reduced motion (TC-177, TC-245..TC-249) | axe locally; keyboard / screen-reader pass manual on staging |
+| Performance smoke | NFR-001 (page load p95 ≤ 3 s on 4G, platform overhead ≤ 1 s, first token ≤ 2 s), NFR-002 (reminders ≤ 60 s in-app and e-mail, ≤ 2 min Telegram), NFR-013 capacity (10,000 KB items, 20 agents, 20 tasks) | Needs staging. Lighthouse is **not** installed in the repo; proposal in G-8 |
+| Security regression | SEC-001..SEC-017 tests from phase 07, prompt-injection set (TC-178), `__Host-` cookie, 12 h session, re-authentication (TC-200..TC-205) | Local / CI; TC-205 cookie header and re-auth dialogs re-checked on staging |
+| Privacy | Export, delete everything, data-transfer notice, no-training texts, no content in logs (NFR-008) | Local / CI; export on staging already verified once (2026-12-04) |
+| Real-service integration | Groq chat and speech, Tavily, Telegram (real clients, Arabic report, RTL), Resend, R2 CORS and presigned PUT, Supabase Auth TOTP, `after()` continuation on Vercel (TD-030) | Staging, by the owner or a staging workflow |
+
+### Role / permission matrix
+
+v1 has exactly one human role. The matrix checks that nothing is open to anyone else.
+
+| Actor | Web app and API | Telegram | Expected | Existing test | Staging check |
+|---|---|---|---|---|---|
+| Not signed in | No page except sign-in, privacy policy and health; every other route redirects; every `/api/v1` route except health, sign-in steps and the signed webhooks answers `401 UNAUTHENTICATED` | n/a | No data leaves | integration (auth, per-route), e2e `01-public`, `02-sign-in`; contract test (no sign-up route, TC-002) | Owner: open 3 pages and 2 API calls signed out |
+| Owner, first factor only (no TOTP yet) | No access to data; database policies need `aal2` (SEC-001) | n/a | Refused | `SEC-001 …` tests, `tests/supabase` | Covered by sign-in on staging |
+| Owner, signed in (idle < 60 min, < 12 h) | Everything | Linked account only | Allowed | all suites | UAT |
+| Owner, idle ≥ 60 min or session ≥ 12 h | `401`, sign in again | Telegram link keeps working (TC-200) | Refused on web | integration (TC-003, TC-200) | Not practical to wait; keep automated |
+| Re-authentication required actions | Link Telegram (API-098), export (API-102) need `X-Reauth-Token` | n/a | Refused without it | TC-201..TC-203 integration, e2e `14-telegram`, `15-usage-privacy` | One pass in UAT |
+| Unlinked Telegram user | n/a | Ignored (RULE-042) | No reply with data | TC-130..TC-133 integration, e2e `14-telegram` | Owner: message the test bot from a second Telegram account |
+| Agent (system actor) | Reads shared and own KB only; cannot write KB, change settings or send messages | n/a | RULE-017, RULE-076 | integration (`knowledge-files`, `knowledge`, `coordinator`) | Owner: UAT scenario for agent access per file |
+| Webhook callers (Telegram, Resend, job tick) | Signature / HMAC required | n/a | Wrong secret refused | integration (`telegram-transport`, `scheduler`, `notifications`) | Not testable without secrets; covered by deploy smoke only |
+| Another account's data | There is only one account | n/a | Not applicable in v1 | n/a | Re-test when v2 adds customers |
+
+## 6. Phase 08 technical-debt items (`progress.md` §5, target "phase 08")
+
+Status is taken from the table and from the "Deferred to phase 08" list in `progress.md`. "Needs staging" means it cannot
+be finished from this container.
+
+| TD | Item | Status in progress.md | QA action |
+|---|---|---|---|
+| TD-004 | E2E not in CI | Closed (e2e job in `ci.yml`) | Full suite re-run in CI for the report |
+| TD-005 | typescript-eslint dev advisory (minimatch) | **Done** (PR #61, decision D-6). Was open; target date 2026-11-30 had passed | Dev-only. Developer fix PR (`fix/TD-005`): upgrade typescript-eslint, check `npm audit` |
+| TD-009 | AI provider policy links, owner review (OQ-1) | **Open**, owner action | Owner review in UAT (scenario U-12) |
+| TD-011 | Real Supabase Auth TOTP only via fakes | Closed (`supabase` CI job); staging check done (sign-in with TOTP verified 2026-11-29) | Re-confirm in CI run |
+| TD-014 | Model list pagination (> 1,000 models) | Deferred to phase 08, low | Check the owner's providers; likely no action (Groq lists far fewer) |
+| TD-015 | Shared saved sign-in session for e2e | Closed (setup project, §3k) | None |
+| TD-018 | Token estimate 3.5 chars/token | **Open**, tune with TC-179 | Needs staging usage data (`ai_usage`) |
+| TD-020 | Gemini stream has no recorded fixture | **Open** | Owner has no Gemini connection (staging uses Groq). Add a recorded fixture (developer) Owner accepted as "not used in v1 staging" (D-5) |
+| TD-023 | Vision capability from provider data | Deferred, low | Check whether owner's provider reports modalities; likely accept |
+| TD-024 | Duplicate check at 10,000 KB items | **Open**, measure (TC-179 run) | Can be measured locally with a seeded PGlite or on staging (G-9) |
+| TD-027 | Real-world files (scans, big spreadsheets, RTL PDFs) | **Open** | Needs owner's sample files on staging |
+| TD-028 | Own search key setting | Deferred, only if free Tavily quota is not enough | Watch during UAT |
+| TD-030 | `after()` continuation on Vercel (job longer than 10 s) | **Open** | Needs staging: run a multi-agent discussion; check it completes. Related: DEF-017, `RUN_TIMEOUT` |
+| TD-034 | 300 MB / 3 h meeting file in function memory | **Open** | Needs staging and a large file (note: R2 allows; Vercel memory is the risk) |
+| TD-035 | Recorder loses up to the last 5 min if the browser closes (TC-117) | **Open** | Manual on staging (owner or QA with a browser) |
+| TD-037 | Voice accuracy (NFR-018, TC-180) | **Open** | Needs the owner's 10 samples |
+| TD-038 | 2:50:00 warning and 3:00:00 stop timers | **Open** | Clock-mocked Playwright test (QA can write locally) or manual with a shortened limit |
+| TD-039 | Daily report reads at most 400 messages | **Open**, low | Observe with real use; daily report ran OK on 2026-11-30 and 12-01 |
+| TD-040 | Tracking run makes one light-model call even if nothing is new | Deferred, low | Observe cost in UAT |
+| TD-042 | Telegram quick-command confirmation not retried | **Open** | Watch on staging |
+| TD-043 | Split Telegram message may repeat the first part on retry | Deferred, low | Watch on staging |
+| TD-044 | Real Telegram clients and RTL rendering | **Open** (bot connected 2026-12-01) | Owner on Android / iOS / desktop with an Arabic report |
+| TD-045 | Privacy policy text draft (OQ-12) | Deferred: text review in phase 08, bot description in phase 09 | Owner review in UAT |
+| TD-046 | Export ZIP in memory | Mitigated (512 MB cap, `EXPORT_TOO_LARGE`); export verified on staging 2026-12-04 | Re-run export in UAT; streaming stays a follow-up |
+| TD-047, TD-048, TD-050, TD-051, TD-055, TD-056 | Phase 06 / 07 follow-ups | Closed in the phase 08 fixes (§3k) | Regression tests run in the suite |
+| TD-057..TD-060 | Phase 07 security decisions (12 h session, re-auth, `__Host-` cookie, 15 min export links) | Closed (CR-007) | TC-200..TC-205 in the suite; cookie and re-auth spot-checked on staging |
+| TD-063 | Supabase Storage S3 keys not bucket-scoped | Mitigation only; applies only if `STORAGE_PROVIDER=supabase` | None while R2 is used |
+| TD-064 | Supabase Storage Free-plan limits | Handled by `STORAGE_MAX_FILE_MB`; only if Supabase Storage is used | None while R2 is used |
+| TD-065 | Supabase Storage adapter not seen on the real service | **Accepted as "not used in v1 staging"** (D-5) | Skipped while staging uses R2. No test work |
+| TD-066 | No lifecycle rules on Supabase Storage | Phase 09 | None |
+| TD-067, TD-068, TD-069 | Knowledge card expiry, suggestions quote, dark-mode remap | Closed (`fix/knowledge-small-fixes`, CR-011 part 3b) | Regression tests in the suite |
+| TD-061, TD-062 | CI hardening, Supabase config checklist | Target **phase 09** | Not QA scope |
+
+## 7. Coverage picture (requirements to test cases to automated tests)
+
+Method: IDs were extracted from the PRD, BRD and user stories; TC links come from `test-cases.md` (column "Story / Rule / EC"),
+from `traceability-matrix.md` §1, §2 and the CR sections (§7..§12); automated references come from searching all 166 files under
+`tests/` and `src/**/*.test.*` for the ID in a test name or file. "Referenced" means the ID appears in a test file; it does
+not prove the test passes or is complete. Real pass/fail comes only from the runs in section 8 and from the staging run.
+
+### 7.1 Totals
+
+| Kind | v1 total | Has at least one TC | Without a TC |
+|---|---|---|---|
+| FR | 80 (97 minus 17 v2) | 80 | 0 |
+| NFR | 22 | 9 (NFR-001, 002, 006, 009, 012, 015, 018, 021, 022) | **13** (NFR-003, 004, 005, 007, 008, 010, 011, 013, 014, 016, 017, 019, 020) |
+| US | 69 (74 minus 5 v2) | 69 | 0 |
+| RULE | 79 (82 minus 3 v2) | 79 | 0 |
+| EC | 83 (86 minus 3 v2) | 83 | 0 |
+| TC | 265 (273 minus 8 deferred v2) | n/a | n/a |
+
+TC by planned automation: Integration 155, E2E 65, Unit 13, Manual 18 (some of these planned types are no longer accurate,
+for example the in-app e2e now covers many "Integration" TCs). Status of every TC today: **Not run** (265) plus 8 v2 deferred.
+
+### 7.2 Automated reference per TC
+
+- **245 of 265** v1 TCs are named by their `TC-###` in at least one test (test title, comment or file).
+- **20** TCs are not named by TC id in any test. For most of them the matrix §7..§12 points to tests by story / rule / defect id;
+  the gap is the naming convention, not a missing test. QA verifies each one when mapping results.
+
+| TC | Planned type | Is there a test? |
+|---|---|---|
+| TC-206, TC-207, TC-208, TC-209, TC-210, TC-211, TC-212 (CR-008) | Integration / E2E / Unit | Yes, named by DEF / ENH ids ("DEF-021 …", "DEF-018 …", "DEF-023 …", "ENH-002 …", "DEF-024 …"); matrix §9 lists them. Add the TC id to the test titles (test-only change) |
+| TC-225, TC-227, TC-228, TC-229, TC-230, TC-231 (CR-009) | Integration | Yes, `tests/integration/document-names.test.ts` and `tests/supabase/document-names.test.ts` ("ENH-005 …"); matrix §10 lists them. Same naming fix |
+| TC-179 | Integration | Partly: NFR-012 / RULE-070 tests exist; the "average tokens per reply" measure needs real usage (TD-018) |
+| TC-175, TC-176 (performance) | Integration | **No automated test.** Need staging measurements |
+| TC-165, TC-168 | Manual | Manual by design (answer content). Owner / QA reads real answers on staging |
+| TC-177 | Manual | Partly automated by axe in 7 specs; keyboard and screen-reader parts are manual |
+| TC-180 | Manual | Manual by design: owner's voice samples |
+
+### 7.3 Gaps (what is missing) and proposed new test cases
+
+> **Update 2026-12-11:** Gap A was resolved by CR-013 (merged, PR #62). The real ids are TC-274..TC-289 (not the TC-274..TC-284 proposed below); see section 10.1. The test-title naming fix (Gap B) is PR #63.
+
+These are **proposals only**. `test-cases.md` is an approved phase 03 document (gate 03); adding TCs is a requirements-document
+change, so it goes through a change request (CLAUDE.md §2.7 and §4: "test cases" need a CR) and is not edited in this branch.
+Suggested single CR for QA findings, "CR-013 QA test-case additions", once the owner agrees (decision D-1).
+
+**Gap A. Requirements with no TC (13 NFRs).** Proposed TCs, numbered after the current last id TC-273:
+
+| Proposed TC | Covers | Title and sketch | Type | Where |
+|---|---|---|---|---|
+| TC-274 | NFR-003 | Availability and scheduled runs: health endpoint answers 200 across a 7-day staging window; ≥ 99 % of scheduled runs (reminders, reports, tasks) complete or are retried (RULE-028). Evidence: job and deploy logs | P | Staging, from logs (owner screenshot or SQL on the job table) |
+| TC-275 | NFR-004, NFR-005 | ASVS L2 and secrets: map to the phase 07 review. Link existing TC-009, TC-174, TC-200..TC-205 and the SEC-### regression tests; add one staging check that no response, export or log shows a full key | S | Link existing; one manual check |
+| TC-276 | NFR-007, NFR-008 | Processors list in Settings names AI provider, search, e-mail, messaging with the data each receives; logs and analytics hold no message / document / KB content | F | E2E (list) + Integration (log redaction); partly covered by US-049 / US-050 tests |
+| TC-277 | NFR-010 | 100 % UI text in Arabic and English and mirrored RTL: `npm run lint:i18n` passes (1351 keys, same keys in both) and a full-screen RTL pass (extends TC-156) | L | Local (lint) + staging |
+| TC-278 | NFR-011 | Platform running cost ≤ US$10 per month (P): owner reads the Vercel, Supabase, Cloudflare, Resend bills after one month of staging use | F | Owner |
+| TC-279 | NFR-013 | Capacity: 20 enabled agents, 20 active scheduled tasks, 10,000 KB items, 5 GB stored; page load stays within NFR-001. Includes TD-024 (duplicate check at 10,000 items) | P | Local seeded PGlite for items; staging for pages |
+| TC-280 | NFR-014 | Backup and restore drill: a restore from the daily backup meets RPO ≤ 24 h and RTO ≤ 24 h | F | Phase 09 (backups are a phase 09 decision, TD-066); record here as "deferred to 09" |
+| TC-281 | NFR-016 | Extensibility: adding an agent needs no code change (TC-025 covers) and adding a provider or channel does not change any agent definition | F | Link TC-025; code-level check by review |
+| TC-282 | NFR-017 | First-time setup (sign in, connect AI, language, link one channel) in ≤ 15 minutes with guidance; rating an answer takes one click. UAT stopwatch scenario | F | Owner (UAT) |
+| TC-283 | NFR-019 | Platform terms of Telegram, AI providers and OpenRouter checked and documented (phase 04 note exists; re-check the current terms) | F | Document review |
+| TC-284 | NFR-020 | A failed delivery, failed job and failed scheduled run is logged (time, type, channel, no content) and visible in the notification centre or activity log | F | Integration (largely `background-jobs`, `notifications`) + one staging check |
+
+(TC ids are suggestions; the business analyst or the owner may renumber in the CR.)
+
+**Gap B. Missing automation for existing TCs.**
+- **Cross-browser (NFR-015, TC-181):** only Chromium. Add WebKit (Safari) and Firefox projects to Playwright; run `01-public`, sign-in,
+  chat and settings. Installing the browsers needs network (not available here; CI installs with `playwright install`).
+- **Performance (TC-175, TC-176):** no automated test. Needs staging. Proposal: a small Playwright or Lighthouse CI run against staging with
+  4G throttling, 20 runs per screen, and a reminder timing script (50 reminders).
+- **TD-038 timers (2:50 / 3:00):** clock-mocked Playwright test (QA can write it).
+- **TC-117 interrupted recording (TD-035):** manual on staging.
+- **Test titles:** add `TC-###` to the 20 tests listed in 7.2 so the report maps results mechanically.
+- **Staging e2e:** no Playwright project targets a real URL. See section 10, D-2.
+
+**Gap C. Real-service checks that only staging can answer** (not new TCs; existing TCs run on staging): TC-006, TC-010 (real keys), TC-037
+(real streaming), TC-130..TC-133 and TC-146 (real Telegram clients; TC-134..TC-139 are v2), document extraction on real files (US-046, TD-027), TC-114..TC-120
+(meetings), TC-180 (voice), export and delete (TC-169..TC-173, TC-203, TC-204), R2 CORS and presigned upload (TD-065 only if Supabase Storage is used).
+
+### 7.4 Per-requirement map
+
+The full ID-by-ID list lives in the traceability matrix (`traceability-matrix.md` §1 for FR / NFR, §2 for RULE / EC, §7..§12 for CRs). QA will
+add the **result** (Pass / Fail / Not run) into the "TC status" column when the run is recorded in `test-report.md`; until then the column
+reads "Not run" everywhere and the Coverage summary at the end of the matrix stays blank. The 5 v2 stories, 17 v2 FRs, 3 v2 RULEs and
+3 v2 ECs have no v1 TC by design (matrix §3).
+
+## 8. Runs recorded so far (real results)
+
+Container: Linux, Node from the repository's `.nvmrc`, `npm ci` (exit 0). Date: 2026-12-11. Commit `46f7206` (`origin/main`).
+Staging was not touched.
+
+| Run | Command | Result |
+|---|---|---|
+| Dependencies | `npm ci` | Installed, exit 0 |
+| Typecheck | `npm run typecheck` | Pass (exit 0) |
+| Lint | `npm run lint` (eslint with 0 warnings allowed, prettier check, i18n check, redocly) | Pass: ESLint clean, "All matched files use Prettier code style", "i18n check passed: 1351 keys in ar, en", "OpenAPI valid" |
+| Contract tests | `npx vitest run tests/contract` | Pass: 1 file, 139 tests |
+| Unit + integration + contract with coverage | `npm test` (`vitest run --coverage`, PGlite) | Pass: 110 files, 1115 tests, 0 failures. Coverage: statements 93.55 %, branches 83.11 %, functions 95.33 %, lines 96.18 % (thresholds 80 / 75 / 80 / 80 met) |
+| Playwright e2e (local fake stack) | `CI=true npm run test:e2e` (builds the app, then runs all projects) | Pass: 161 passed, 0 failed (10.6 min) |
+| Supabase stack tests | `npm run test:supabase` | **Not run**: needs Docker; Docker is not available in this container. Run by the `supabase` CI job |
+| Staging smoke, staging e2e, Lighthouse, WebKit / Firefox | | **Not run**: no network to `*.vercel.app`; browsers other than Chromium are not installed; Lighthouse is not in the repo |
+
+E2E result: **161 passed, 0 failed, 0 skipped** in 10.6 minutes (Chromium desktop, Chromium 360 px, sign-in, setup and delete-everything projects, local fake stack). 161 is the number of test executions: some tests run in both the desktop and the 360 px project.
+
+## 9. Risks
+
+| # | Risk | Likelihood / impact | Mitigation |
+|---|---|---|---|
+| R-1 | QA cannot reach staging from the container, so real-service TCs wait for the owner or a workflow | High / High | Section 2 split; owner scenarios in `uat-signoff.md`; optional read-only staging workflow (D-2) |
+| R-2 | Staging holds the owner's real data; a destructive test could remove it | Medium / High | Destructive TCs only on named QA items, with the owner's agreement (D-3). `99-delete-everything` never points at staging |
+| R-3 | Free-tier limits (Groq tokens per minute, Tavily monthly quota, Resend sandbox sender) cause false failures | High / Medium | Run AI TCs in small batches; record provider error class (DEF-019..DEF-022); retest before logging a defect |
+| R-4 | Staging database changes are applied by hand; a missing migration breaks pages (CR-012 columns are read on every page) | Medium / High | Check `supabase/migrations/` against the staging migration list before each run (Supabase connector, read-only) |
+| R-5 | Test cases written before the build may not match the as-built behaviour (many TCs were updated by CRs) | Medium / Medium | Every mismatch is logged as a defect or a documentation correction through a CR, never silently adjusted |
+| R-6 | A large part of the evidence is "named in a test" rather than proven | Medium / Medium | The report counts only executed results; unreferenced TCs are listed |
+| R-7 | Only Chromium is automated; Safari and Firefox issues surface late | Medium / Medium | Add WebKit and Firefox projects; owner checks iOS Safari and Chrome on Android |
+| R-8 | Vercel Hobby limits (function duration, memory) for long jobs and 300 MB meeting files (TD-030, TD-034) | Medium / Medium | Staging checks with a long discussion and a large file; defect and fallback plan if they fail |
+| R-9 | UAT depends on the owner's time and on Telegram, e-mail and voice access | Medium / Medium | Short, plain-language scenarios, one service at a time (owner preference) |
+| R-10 | Real Telegram Bot and e-mail run on a test bot and Resend sandbox sender (owner's own address only) | Low / Low | Production services are phase 09; note it in the report |
+
+## 10. Decisions and information needed from the owner
+
+Owner answers received 2026-12-11. D-2 is still open (account choice); D-4 samples are being delivered.
+
+| # | Question | Owner decision (2026-12-11) | Effect on the plan |
+|---|---|---|---|
+| D-1 | CR-013: add the proposed NFR test cases? | **Approved and merged** (PR #62, TC-274..TC-289). Q-1..Q-6 answered "yes as proposed" (see 10.2) | Section 10.1 lists who runs each new TC. Totals become 289 TCs |
+| D-2 | Read-only staging smoke run in GitHub Actions? | **Approved in principle, account undecided.** RULE-065 / BR-020 allow exactly one owner account, so a separate QA user is not possible. The owner is choosing between (a) the owner's staging account with a manual-trigger, read-only workflow that stops after one failed sign-in (to stay clear of the 5 failures / 15 minutes lockout), or (b) no automated staging sign-in | **Workflow not built.** Until the owner decides, staging scenarios are run by the owner by hand (UAT) |
+| D-3 | Create "QA-..." items on staging and delete only those? | **Yes.** QA may create items named "QA-..." and delete only those | Destructive checks on real data (Trash purge, delete everything) are not run by QA; the owner runs them if wanted |
+| D-4 | Real samples | **Being provided from 2026-12-11 16:00** (10 voice, scanned PDF, big spreadsheet, RTL PDF, long meeting recording). Delivery route not agreed; never in the repo | TC-180/TC-282, TD-027, TD-034 wait for the samples |
+| D-5 | TD-020 (Gemini) and TD-065 (Supabase Storage on the real service) | **Accepted as "not used in v1 staging"** | Both stay documented; no test work |
+| D-6 | Fix TD-005? | **Done** (PR #61 merged) | TD-005 closed; QA re-checks `npm audit` in the final CI run |
+| D-7 | Access, extra Telegram account | **No second Telegram account.** | RULE-042 (unlinked user) is covered by automated tests only (no manual staging check) |
+| D-8 | Scope of the phase 08 sign-off (2026-12-11) | **Sign off the current scope first.** | The owner plans to add more users and sign-up before production. That changes RULE-065 / BR-020 (single owner, no sign-up), so it needs its own CR after phase 08, with its own security review and QA regression. Phase 08 tests and signs off v1 as built. TC-287 (15-minute setup) is measured on the first real setup, not by resetting staging; UAT-29 says so. |
+
+### 10.1 New test cases TC-274..TC-289 (CR-013): who runs each
+
+| TC | What | Who runs it | When |
+|---|---|---|---|
+| TC-274 | Monthly availability (NFR-003) | Owner reads the uptime report; QA records it | Phase 09, first full month after release |
+| TC-275 | Scheduled runs complete or retried | CI (retry rules) + QA reads the job log on staging | Phase 08 |
+| TC-276 | Security baseline | QA on staging + phase 07 tests; phase 07 review is the NFR-004 evidence | Phase 08 |
+| TC-277 | Keys stored apart and encrypted | CI + QA log search on staging | Phase 08 |
+| TC-278 | Processor list matches data sent | CI + QA on staging; the processor list in Settings is the NFR-007 reference | Phase 08 |
+| TC-279 | No content in logs | CI + QA on staging | Phase 08 |
+| TC-280 | No-training setting per AI provider | Owner, with QA | Phase 08 (UAT) |
+| TC-281 | Every text in both languages | CI (lint:i18n, e2e) + QA on staging for e-mail and Telegram | Phase 08 |
+| TC-282 | Arabic voice, Gulf/Saudi dialect | Owner provides the 5 Arabic samples, QA measures; pass mark 90% | Phase 08, after the samples arrive |
+| TC-283 | Running cost within the cap | Owner, after one full month | Phase 09 |
+| TC-284 | Capacity at v1 limits | CI (seeded local database) + QA on staging. QA may load 10,000 KB items and 5 GB, then removes them; **free-tier usage is checked first and QA stops well short of the limits** | Phase 08 |
+| TC-285 | Backup and restore drill | Phase 09 with the owner | Phase 09 |
+| TC-286 | New agents / providers / channels by configuration | CI + QA code check | Phase 08 |
+| TC-287 | First-time setup within 15 minutes | Owner (UAT) + e2e TC-152 in CI | Phase 08 (UAT) |
+| TC-288 | Platform terms re-checked | QA document review, owner confirms | Before release |
+| TC-289 | Failures logged and shown | CI + QA on staging, one of each. NFR-020 means errors that affect the owner's own request or a background job | Phase 08 |
+
+TC-274, TC-283 and TC-285 cannot pass in phase 08 by design; the report lists them as "planned for phase 09" (owner-approved).
+
+### 10.2 CR-013 questions (all answered "yes as proposed")
+- Q-1: TC-274, TC-283, TC-285 run in phase 09.
+- Q-2: the phase 07 security review is the NFR-004 evidence.
+- Q-3: the processor list in Settings is the NFR-007 reference.
+- Q-4: Arabic samples in Gulf/Saudi dialect, 90% pass mark.
+- Q-5: QA may load 10,000 KB items and 5 GB on staging, then remove them; check free-tier usage first and stay well short of limits.
+- Q-6: NFR-020 means errors that affect the owner's own request or a background job.
+
+### Still needed from the owner
+1. D-2: choose (a) owner's account with a manual read-only workflow (stops after one failed sign-in) or (b) no automated staging sign-in.
+2. D-4: agree how the samples reach QA (never in the repo).
+
+## 11. Schedule and next steps
+
+1. Owner answers D-1..D-7 (received 2026-12-11; D-2 account and D-4 delivery route still open).
+2. QA: complete the local e2e record, add TC ids to test titles, add WebKit and Firefox projects, clock-mocked TD-038 test
+   (test-only PRs on `fix/` or `test/` branches).
+3. QA: `uat-signoff.md` with plain-language scenarios; owner runs UAT on staging; defects logged as `DEF-###` GitHub issues.
+4. Re-test and regression-test after each fix; CI full suite on `main` before the report is final.
+5. `test-report.md`; then the single phase 08 PR with `gates/08-qa-uat.approved`. The owner merges; QA never merges or signs UAT.

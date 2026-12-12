@@ -50,6 +50,8 @@ times in English and Arabic (`modules/coordinator/parse.ts`). DEF-025 (US-033, R
 ran out of output tokens on a reasoning model; it now asks for 1,024 and logs failures. Regression tests "DEF-023 …"
 to "DEF-025 …" and "ENH-002 …" ([05-development/progress.md](05-development/progress.md) §3o).
 
+**Phase 08 UAT defects (2026-12-11, open, owner run on staging commit 777a85e):** DEF-032 (UAT-10; ENH-005, RULE-077, US-060, TC-225, API-046: an identical file re-uploaded under its own name is reused before the name check, so no Replace or Cancel question, GitHub #66); DEF-033 (UAT-11; US-046, FR-049, RULE-020, RULE-017: an agent answer did not use the uploaded file, needs owner steps, #67); DEF-034 (US-013, US-014: mention list clipped at the top and bidi order in Arabic, relates to DEF-031, #68); DEF-035 (UAT-13; US-018: next dictation repeats the sent text, #69). Enhancement candidates ENH-010 (phone layout) and ENH-011 (light and dark theme) are in [backlog/v2-backlog.md](backlog/v2-backlog.md). Fixes will be separate `fix/DEF-###` PRs. QA records: [08-qa-uat/uat-signoff.md](08-qa-uat/uat-signoff.md).
+
 **Phase 08 defect (2026-12-11):** DEF-034 (US-013, US-014; issue #68): the @-mention list left the viewport in a new chat, `@team` showed twice, and the alias sat in a plain run next to an Arabic name. Fixed in `components/chat-composer.tsx` / `chat-types.ts`; tests "US-013 US-014 DEF-034 …" in `tests/e2e/26-mention-list.spec.ts` (desktop and 360 px, en and ar) and `src/components/chat-types.test.ts` (progress.md §3ae).
 
 **Phase 08 defect (2026-12-11):** DEF-035 (US-018, API-093; RULE-010): the message box kept the sent text after a send through the "send to N agents" dialog or the agent picker, so the next dictation was appended to it. `components/thread-view.tsx` now counts accepted messages and `components/chat-composer.tsx` empties the box on every accepted send. Regression tests "US-018 TC-054 DEF-035 …" in `tests/e2e/11-coordinator.spec.ts` (progress.md §3ae).
@@ -805,11 +807,17 @@ Built in the DEF-036 / DEF-037 fix after the CR is merged; TC status stays "Not 
 TC-295..TC-302; no FR, US, RULE or EC lost a link; no new FR, US or API. 302 TCs (294 v1). OpenAPI 0.4.2: 115 operations,
 Redocly lint clean.
 
-## Coverage summary (filled in phase 08)
+## Coverage summary (filled in phase 08, 2026-12-12)
+
+Source and method: [08-qa-uat/test-report.md](08-qa-uat/test-report.md) sections 4 and 6. A requirement counts as covered when at least
+one of its TCs is named in a green automated test (CI and local runs) or has a recorded owner result. The per-row "TC status" column
+above still reads "Not run" for historical rows; the test report is the authoritative result (270 TCs pass automated, 8 deferred to v2,
+24 not named in an automated test: 3 owner results, 3 planned for phase 09, 18 partly run or not run, none failed).
+
 | Metric | Count | Covered | % |
 |---|---|---|---|
-| Non-functional requirements with ≥1 passing TC (or a recorded owner acceptance) | 22 (CR-013 included) | | |
-| Functional requirements with ≥1 passing TC | 80 (CR-011 and CR-012 included) | | |
-| User stories with ≥1 passing TC | 69 (CR-011 and CR-012 included) | | |
-| Business rules with ≥1 passing TC | 81 (CR-012 and CR-015 included) | | |
-| Edge cases with ≥1 passing TC | 91 (CR-012, CR-014 and CR-015 included) | | |
+| Non-functional requirements with ≥1 passing TC (or a recorded owner acceptance) | 22 (CR-013 included) | 9 fully, 10 partly, 3 planned for phase 09 | 41 fully |
+| Functional requirements with ≥1 passing TC | 80 (CR-011 and CR-012 included) | 80 | 100 |
+| User stories with ≥1 passing TC | 69 (CR-011 and CR-012 included) | 69 | 100 |
+| Business rules with ≥1 passing TC | 81 (CR-012 and CR-015 included) | 81 | 100 |
+| Edge cases with ≥1 passing TC | 91 (CR-012, CR-014 and CR-015 included) | 90 (EC-090: TC-302 not run) | 98.9 |
