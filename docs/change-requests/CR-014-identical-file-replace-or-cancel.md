@@ -162,6 +162,9 @@ Merging this PR accepts the proposed answers unless you answer otherwise in the 
 | Q-5 | An earlier upload of the same file never finished (for example the connection dropped). You pick the file again. Should this ask Replace or Cancel? | **No.** It is the same upload trying again, not a second file, so the upload simply continues (as built today) |
 | Q-6 | Wording of the messages | **English / Arabic:** (1) EC-087: "‹name› replaced. The content was identical, so nothing in your knowledge changed." / «تم استبدال ‹name›. المحتوى مطابق، فلم يتغيّر شيء في معرفتك.» (2) EC-088: "This content is already in your knowledge as ‹name›. Nothing was changed." / «هذا المحتوى موجود في معرفتك باسم ‹name›. لم يتغيّر شيء.» (3) EC-023 (same content, another name): "This file is already in your knowledge as ‹name›. Nothing new was added." / «هذا الملف موجود في معرفتك باسم ‹name›. لم تُضف معرفة جديدة.» "Adding to knowledge…" is shown only when something is really being added |
 
+> **Amended by CR-015 (2026-12-11, DEF-037, issue #75):** message (3) of Q-6 now reads "This **content** is already in your
+> knowledge as ‹name›. Nothing new was added." / «هذا المحتوى موجود في معرفتك باسم ‹name›. لم تُضف معرفة جديدة.» The rule is unchanged.
+
 ## 8. Notes for the build PR (`fix/DEF-032`, after this CR is merged)
 
 The developer must, in one PR that references DEF-032, EC-087..EC-089 and TC-290..TC-294:

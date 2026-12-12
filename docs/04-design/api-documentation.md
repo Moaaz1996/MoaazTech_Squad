@@ -12,6 +12,7 @@
 | 0.9 | 2026-12-05 | solution-architect (CR-011) | Optional settings field `uiTheme` (Light / Dark / Auto) on API-009 and API-010 (FR-100, US-063); contract 0.3.2, no new path |
 | 0.10 | 2026-12-06 | solution-architect (CR-012) | Owner enhancements: **API-113** `PATCH /me` (display name), **API-114** `PUT /agents/{agentId}/colour`, **API-115** `POST /trash/restore` (restore several); optional fields `Me.displayName`, `Agent.colour`, `Thread.pinnedAt`; pinned threads first and the 10-pin limit (API-034, API-037, `PIN_LIMIT_REACHED`); usage filters `agentId`, `modelId` (API-024); activity-log filters `event`, `from`, `to`, `order` (API-105); Undo (RULE-079, ADR-021) on the existing delete and restore endpoints. **To be built** after the CR is merged; contract 0.4.0, 115 operations |
 | 0.11 | 2026-12-11 | business-analyst (CR-014) | API-046: the name check runs before the identical-content reuse, so a taken name answers `409 DOCUMENT_NAME_EXISTS` also for an identical file (DEF-032); a Replace with identical content answers `200` at once, nothing uploaded or re-processed. API-107 unchanged. No schema change; contract 0.4.1 |
+| 0.12 | 2026-12-11 | business-analyst (CR-015) | API-093: the web app sends `languageHint` `ar` or `en` from the dictation language choice (never `auto`); for `ar` the API adds a vocabulary hint to the speech request (RULE-083, RULE-084, DEF-036). Contract 0.4.2, descriptions only, no schema change |
 
 The machine-readable contract is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, 115 operations since CR-012, lints clean with Redocly).
 This document explains the conventions and gives one section per endpoint for humans. Each endpoint has a stable
@@ -1873,13 +1874,13 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 |---|---|
 | Stories | US-018, US-032 |
 | Requirements | FR-013, FR-032 |
-| Rules | RULE-010 |
+| Rules | RULE-010, RULE-083, RULE-084 (CR-015) |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | No |
 | Rate limit | 20/min per session |
 
-**Request:** multipart/form-data `VoiceUpload`: `audio`*, `languageHint` (`*` = required).  
-**Validation & business rules:** Audio ≤ 5 minutes and ≤ 4 MB (Opus codec, 32 kbps). Nothing is stored or sent as a message; the transcript is returned for editing and confirmation (RULE-010). No speech → `422 SPEECH_NOT_RECOGNISED` (EC-024). CR-005 (DEV-57): `409 NO_SPEECH_CONNECTION` also covers a rejected speech key, a provider out of credit and a provider without speech-to-text (Anthropic, Google, OpenRouter), with a `detail` saying what to fix; audio that cannot be read → `400 VALIDATION_FAILED` (`audio`). CR-005 (DEV-92): each transcription is metered in `ai_usage.audio_seconds`.  
+**Request:** multipart/form-data `VoiceUpload`: `audio`*, `languageHint` (`ar`, `en`, `auto`; `*` = required). CR-015: the web app always sends `ar` or `en`, the dictation language the owner chose next to the mic button (RULE-083); `auto` and a missing value stay valid for other clients and mean "no language sent to the provider".  
+**Validation & business rules:** Audio ≤ 5 minutes and ≤ 4 MB (Opus codec, 32 kbps). Nothing is stored or sent as a message; the transcript is returned for editing and confirmation (RULE-010). No speech → `422 SPEECH_NOT_RECOGNISED` (EC-024). CR-005 (DEV-57): `409 NO_SPEECH_CONNECTION` also covers a rejected speech key, a provider out of credit and a provider without speech-to-text (Anthropic, Google, OpenRouter), with a `detail` saying what to fix; audio that cannot be read → `400 VALIDATION_FAILED` (`audio`). CR-005 (DEV-92): each transcription is metered in `ai_usage.audio_seconds`. **CR-015 (DEF-036):** `languageHint` `ar` or `en` is passed to the provider as `language`. For `ar` the API also sends a vocabulary `prompt` of at most 224 tokens, built on the server (RULE-084): product name, the owner's word list from the server setting `SPEECH_VOCABULARY_AR`, the Arabic names and role titles of the enabled agents, then Latin-letter terms; whole entries are cut from the end to fit (EC-093). No prompt for `en`. The prompt is not part of the request or the response; it is never logged (counts only). Model `whisper-large-v3` on Groq, `temperature` 0, as before. A transcript that is only the echoed prompt counts as no speech → `422 SPEECH_NOT_RECOGNISED` (EC-094).  
 **Responses:** `200` Transcript (not sent anywhere yet). **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `422 VOICE_TOO_LONG`, `413 PAYLOAD_TOO_LARGE`, `422 SPEECH_NOT_RECOGNISED`, `409 NO_SPEECH_CONNECTION`, `428 TRANSFER_NOTICE_REQUIRED`, `429 AI_RATE_LIMITED`.  
 **Side effects:** None.  
 **Sequence diagram:** [api-sequence-diagrams.md#voice-input](api-sequence-diagrams.md#voice-input)

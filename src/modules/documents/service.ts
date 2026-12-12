@@ -310,9 +310,12 @@ export class DocumentService {
   }
 
   /**
-   * RULE-077 (ENH-005, CR-009 §3.5): a knowledge file. The same bytes as a knowledge file of the account are reused
-   * under that file's name and access (EC-023, OQ-20); a new name must be free among live knowledge files, unless
-   * the owner chose Replace. A replacement keeps the old file's access (D-4).
+   * RULE-077 (ENH-005, CR-009 §3.5, CR-014): a knowledge file. The NAME is checked first: a name a live knowledge
+   * file holds asks Replace or Cancel even when the bytes are identical (EC-087, DEF-032). Only when the name is
+   * free are the same bytes reused under the existing file's own name (EC-023, OQ-20). Replace with identical bytes
+   * finishes at once and re-reads nothing (EC-087 same file, EC-088 another live file, EC-089 a file in the Trash).
+   * A replacement keeps the old file's access (D-4). An unfinished earlier upload of the same bytes is reopened
+   * without a question (CR-014 Q-5).
    */
   private async knowledgeSlot(
     accountId: string,
@@ -321,33 +324,49 @@ export class DocumentService {
     const { db } = this.deps;
     const existing = await repo.findKnowledgeBySha(db, accountId, input.sha256);
     const unfinished = existing && (existing.status === 'awaiting_upload' || existing.status === 'failed');
-    if (existing && !unfinished && !existing.trashed_at) {
-      // EC-023: the identical live copy is reused as it is. No name is claimed, so ENH-005 has nothing to check.
-      return { row: existing, reused: true };
-    }
-    const access = await this.checkedAccess(db, accountId, input.access);
-    // A stored copy reused from the Trash keeps its own name; a new or reopened upload takes the name it was sent with.
-    const reusable = existing && !unfinished;
-    const name = reusable ? existing.filename : input.filename;
+    // A stored, usable copy of these bytes (live, or in the Trash).
+    const stored = existing && !unfinished ? existing : undefined;
+    const access = stored ? undefined : await this.checkedAccess(db, accountId, input.access);
+    const ownName = stored?.trashed_at ? stored.filename : undefined;
     return db.transaction(async (tx) => {
-      await repo.lockName(tx, this.nameLockKey(accountId, name));
+      // One lock per name, always taken in the same order so two requests cannot wait on each other.
+      const keys = [this.nameLockKey(accountId, input.filename)];
+      if (ownName) keys.push(this.nameLockKey(accountId, ownName));
+      for (const key of [...new Set(keys)].sort()) await repo.lockName(tx, key);
       const now = this.deps.clock.now();
-      const holder = await this.holderOf(tx, accountId, name, existing?.id ?? null);
+      let holder = await this.holderOf(tx, accountId, input.filename, unfinished ? existing.id : null);
+      let restoreName = input.filename;
+      if (stored?.trashed_at && !holder) {
+        // EC-023: the new name is free, so the stored copy comes back from the Trash under its own name, which may
+        // itself be taken (then the owner is asked about that name).
+        restoreName = stored.filename;
+        holder = await this.holderOf(tx, accountId, restoreName, stored.id);
+      }
       if (input.replaceDocumentId !== undefined) {
         // The document to replace must be the live knowledge file that holds this name in this account.
         if (holder?.id !== input.replaceDocumentId) {
+          if (stored && !stored.trashed_at && !holder) return { row: stored, reused: true };
           throw new AppError('CONFLICT', {
             detail: 'The document to replace is no longer live with this name.',
           });
         }
       } else if (holder) throw nameExists(holder);
 
-      if (reusable) {
-        // EC-023: the stored copy comes back from the Trash; its file is already checked, so a replacement
-        // finishes at once.
-        await repo.setTrashed(tx, accountId, existing.id, null);
-        if (holder) await this.replaceWith(tx, accountId, [holder], existing.id, now);
-        return { row: (await repo.find(tx, accountId, existing.id)) as repo.DocumentRow, reused: true };
+      if (stored) {
+        if (!stored.trashed_at) {
+          // EC-087: Replace with the bytes of the file that holds the name changes nothing but the spelling of the
+          // name. EC-088: the bytes belong to another live file, which stays as it is. EC-023: free name, reuse.
+          if (holder?.id === stored.id && stored.filename !== input.filename) {
+            await repo.rename(tx, accountId, stored.id, input.filename);
+          }
+          return { row: (await repo.find(tx, accountId, stored.id)) as repo.DocumentRow, reused: true };
+        }
+        // EC-089 / EC-023: the stored copy comes back from the Trash (under the new name when it replaces the file
+        // that holds it); its file is already checked, so a replacement finishes at once.
+        await repo.setTrashed(tx, accountId, stored.id, null);
+        if (restoreName !== stored.filename) await repo.rename(tx, accountId, stored.id, restoreName);
+        if (holder) await this.replaceWith(tx, accountId, [holder], stored.id, now);
+        return { row: (await repo.find(tx, accountId, stored.id)) as repo.DocumentRow, reused: true };
       }
 
       let id: string;
@@ -375,7 +394,9 @@ export class DocumentService {
         tx,
         accountId,
         id,
-        holder ? { scope: holder.access_scope, agentIds: holder.agent_ids } : access,
+        holder
+          ? { scope: holder.access_scope, agentIds: holder.agent_ids }
+          : (access ?? { scope: 'shared' as const, agentIds: [] }),
       );
       if (holder) {
         // ENH-005: the old document stays until this one is ready; the job ends the replacement if it never is.

@@ -11,6 +11,7 @@
 | 0.7 | 2026-12-05 | solution-architect (CR-011) | Owner (design approved 2026-12-05) | Visual redesign "Night Studio": **FR-100** (theme Light / Dark / Auto), **FR-101** (collapsible side menu, profile menu), **NFR-022** (design system, motion, brand) added; NFR-009 applies to both themes |
 | 0.8 | 2026-12-06 | solution-architect (CR-012) | Owner (choice of 2026-12-06 before QA) | Owner enhancements: **FR-102** (display name), **FR-103** (agent colour), **FR-104** (Undo), **FR-105** (sort and filter the Usage and Security activity tables), **FR-106** (daily spending chart), **FR-107** (restore several Trash items), **FR-108** (pin conversations); NFR-009: charts have a text summary and a table |
 | 0.9 | 2026-12-11 | business-analyst (CR-014) | Owner (DEF-032 decision, 2026-12-11) | FR-097: a taken name asks Replace or Cancel also when the content is identical; Replace with identical content completes at once without re-processing |
+| 0.10 | 2026-12-11 | business-analyst (CR-015) | Owner (DEF-036 decision, 2026-12-11) | FR-013: dictation language Arabic / English next to every microphone button, independent of the app language and sent with every clip; Arabic vocabulary hint (RULE-083, RULE-084). §7 screens 3 and 7 name the choice. NFR-018 unchanged |
 
 > Related: [Idea Brief](../01-idea/idea-brief.md) · [Market Research](../02-research/market-research.md) ·
 > [BRD](BRD.md) (BR, RULE, EC) · [Use cases](use-cases.md) · [User stories](user-stories.md) ·
@@ -87,7 +88,7 @@ Microsoft Teams channels (moved to v2 by owner decision on 2026-11-21, see FR-04
 | FR-010 | The system shall route messages without a mention per RULE-002 (previous addressee; agent picker in a new web thread with no AI call; Coordinator on channels). | F-03 | Must | BR-004, RULE-002 | New web thread with no mention → picker, 0 AI calls |
 | FR-011 | The system shall ask for confirmation before any AI call when a message addresses more than 4 agents (P) or uses `@team`. | F-03 | Must | BR-004, BR-019, RULE-003 | Cancel → nothing sent |
 | FR-012 | The system shall offer a Discuss / cross-check mode in which addressed agents review each other's answers once (one review round, ≤ 3 rounds in total (P); owner decision 2026-11-22, CR-005) and the first-mentioned agent produces a consolidated answer listing agreements and all disagreements. | F-03 | Must | BR-004, RULE-004 | Consolidated answer shows disagreements |
-| FR-013 | The system shall let the owner record a voice message (≤ 5 minutes (P)) in Arabic or English, convert it to text, and let the owner edit and confirm the text before sending. | F-04 | Must | BR-005, RULE-010 | Nothing sent without confirmation |
+| FR-013 | The system shall let the owner record a voice message (≤ 5 minutes (P)) in Arabic or English, convert it to text, and let the owner edit and confirm the text before sending. **CR-015:** next to every microphone button the owner chooses the dictation language, Arabic or English, independently of the app language; the chosen language is sent to the speech service with every clip, and Arabic dictation carries a vocabulary hint (RULE-083, RULE-084). | F-04 | Must | BR-005, RULE-010, RULE-083, RULE-084 | Nothing sent without confirmation; CR-015: each clip is sent with the chosen language (`ar` or `en`, never automatic detection), the choice is shown while recording and remembered on the device |
 | FR-014 | The system shall let the owner upload documents to a message or thread, validating type, size (≤ 25 MB (P)) and count (≤ 10 (P)), extracting their text, reporting files with no extractable text, and reusing identical files instead of storing them twice. Text in PNG/JPG images is extracted only when the connected AI model can read images; otherwise the image is stored as "no text extracted" and the owner is told why (CR-003). CR-009: files attached in a chat are chat attachments (FR-098) with any name; identical files are reused within one kind of file (RULE-011, RULE-074). The same checks apply to knowledge files (FR-095). | F-04 | Must | BR-005, RULE-011, RULE-073, RULE-074 | Limits enforced; duplicates reused |
 | FR-015 | The system shall make uploaded documents available as context to the agents addressed in that thread, and let the owner add a document to the KB (shared or per agent). CR-009: a chat attachment is context for its own conversation only and is never added to the KB; knowledge comes only from knowledge files on the Knowledge page (FR-049, FR-095, RULE-074). | F-04 | Must | BR-005, BR-007, RULE-016, RULE-017, RULE-074 | Agent answer quotes the document; no "Add to Knowledge Base" on an attachment |
 | FR-016 | The system shall show the data-transfer notice (provider, possible processing outside KSA, provider data policy link) before the first use of an AI connection and before the first upload, store the owner's acknowledgement, and show it again when the provider changes. | F-15 | Must | BR-018, RULE-012 | Notice shown again for a new provider |
@@ -208,7 +209,7 @@ Key screens (wireframes optional, not produced in this phase):
 1. **Sign-in** (password + second factor).
 2. **Setup wizard**: language → time zone → connect AI (API key or OpenRouter) → data-transfer notice → link channels → daily report time.
 3. **Chat**: thread list (search, archive, trash); thread view with mention autocomplete (`@` shows agents in the UI
-   language), agent labels on replies, Discuss toggle, mic button, upload button, stop button; rating buttons under
+   language), agent labels on replies, Discuss toggle, mic button with its dictation language choice Arabic / English (CR-015), upload button, stop button; rating buttons under
    each reply; "Sources used" (web citations and KB items) under replies. CR-009: the upload button attaches files to this
    chat only; a knowledge question card (Keep old / Use new / Keep both) can appear under a reply.
 4. **Agents**: list of agents (enabled/disabled), agent editor (names, aliases, role, instructions with versions, model).
@@ -216,7 +217,7 @@ Key screens (wireframes optional, not produced in this phase):
    agent access, Replace or Cancel), **Knowledge items** (scope filter, stale and conflict flags) and **Suggestions** (from the
    daily report, corrections, knowledge files and chat questions).
 6. **Daily report** view with accept/edit/reject per proposal.
-7. **Coordinator**: Today (agenda), Tasks, Reminders, Notes, Meetings (record, transcripts, MoM).
+7. **Coordinator**: Today (agenda), Tasks, Reminders, Notes, Meetings (record, transcripts, MoM). CR-015: the mic buttons on Notes and Reminders have the same dictation language choice.
 8. **Scheduled tasks** list and editor.
 9. **Notifications** centre; **Settings**: notification channels per type, channels linking, AI connection, budget, language, time zone, retention, export, delete everything, activity log.
 10. **Dashboard** (usage, quality, cost).

@@ -111,6 +111,14 @@ knowledge file holds always asks Replace or Cancel, also when the content is byt
 UC-023, P-10, US-019, US-060, API-046 (contract 0.4.1), ADR-019 and data-model §2.6 updated; EC-087..EC-089 and TC-290..TC-294
 added; TC-062, TC-225, TC-241 updated. The FR-097 row also gets its missing TC column. Built in the DEF-032 fix; the map is in §14.
 
+**CR-015 (2026-12-11)** records the owner's decisions on DEF-036 (issue #70, Gulf/Saudi Arabic voice input about 65 %, mark
+90 %) and DEF-037 (issue #75, wording). RULE-083 (dictation language Arabic / English next to every mic button, sent with every
+clip) and RULE-084 (Arabic vocabulary hint, at most 224 tokens) added; RULE-010, FR-013, UC-006, US-018, US-032, API-093
+(contract 0.4.2, descriptions only), ADR-008 (amendment), the voice sequence diagram, design-system §8.6 and project-structure
+(`SPEECH_VOCABULARY_AR`) updated; EC-090..EC-094 and TC-295..TC-302 added; TC-180 and TC-282 (5-sample protocol, mark ≥ 90 %
+confirmed) updated. DEF-037: the EC-023 message says "This content is already in your knowledge as ‹name›" (EC-023, UC-023,
+US-060, TC-062, TC-291, sequence diagram). Built in the DEF-036 / DEF-037 fix; the map is in §15.
+
 Owner decision 2026-11-21: v1 channels are the web app and Telegram (plus in-app and email notifications). WhatsApp and
 Microsoft Teams items are marked **(v2)**; their tests are deferred and not part of v1 coverage.
 
@@ -130,7 +138,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-004 | FR-010 | RULE-002, EC-004 | UC-004 | US-015 | API-041 | ADR-002 | `modules/chat` (routing: previous addressees, picker `422 ROUTING_PICKER_REQUIRED`), `components/thread-view.tsx` picker (slice 3; Telegram/Coordinator part TC-048 in slice 8); no mention on Telegram → previous addressee of the Telegram thread, else the Coordinator: `ChatService.sendFromChannel` (TC-048, slice 8) | TC-046, TC-047, TC-048 | Not run | | |
 | BR-004, BR-019 | FR-011 | RULE-003, EC-006 | UC-004 | US-016 | API-041 | ADR-002 | `modules/chat` (tokens.ts confirmation tokens, service.send), `components/thread-view.tsx` confirmation dialog (slice 3) | TC-049, TC-050 | Not run | | |
 | BR-004 | FR-012 | RULE-004, EC-008 | UC-005 | US-017 | API-041, API-042 | ADR-007, ADR-010, ADR-017 | `modules/chat` (engine: round 1 in mention order, review round, consolidated answer, stop) (slice 3) | TC-051, TC-052, TC-053 | Not run |  | CR-005 |
-| BR-005 | FR-013 | RULE-010, EC-024, EC-025, EC-026 | UC-006 | US-018 | API-093 | ADR-008 | `modules/speech` (5 min / 4 MB, EC-024 empty transcript), `modules/ai/speech.ts` SpeechGateway (owner's Groq/OpenAI key, RULE-052-style retries, backup), `lib/audio/media.ts` (duration probe), `app/api/v1/speech/transcriptions`, `components/voice-input.tsx` mic in `components/chat-composer.tsx` (transcript edited before Send; blocked-mic help) (slice 6) Slice 9 (TD-033): every transcription is metered in `ai_usage.audio_seconds` with its per-minute price (`modules/ai/metering.ts`, `modules/ai/speech.ts`). | TC-054, TC-055, TC-056, TC-057 | Not run | DEF-016 |  |
+| BR-005 | FR-013 | RULE-010, RULE-083, RULE-084, EC-024, EC-025, EC-026, EC-090, EC-091, EC-092, EC-093, EC-094 | UC-006 | US-018, US-032 | API-093 | ADR-008 | `modules/speech` (5 min / 4 MB, EC-024 empty transcript), `modules/ai/speech.ts` SpeechGateway (owner's Groq/OpenAI key, RULE-052-style retries, backup), `lib/audio/media.ts` (duration probe), `app/api/v1/speech/transcriptions`, `components/voice-input.tsx` mic in `components/chat-composer.tsx` (transcript edited before Send; blocked-mic help) (slice 6) Slice 9 (TD-033): every transcription is metered in `ai_usage.audio_seconds` with its per-minute price (`modules/ai/metering.ts`, `modules/ai/speech.ts`). CR-015 (built in `fix/DEF-036`): dictation language choice in `components/voice-input.tsx` for the mics in `chat-composer.tsx` and `coordinator-screens.tsx` (Notes, Reminders); Arabic vocabulary hint in `modules/speech/vocabulary.ts` and `modules/speech/service.ts`, sent as `prompt` by `modules/ai/speech.ts`; `SPEECH_VOCABULARY_AR` in `lib/env.ts` | TC-054, TC-055, TC-056, TC-057, TC-295, TC-296, TC-297, TC-298, TC-299, TC-300, TC-301, TC-302 | Not run | DEF-016, DEF-035, DEF-036 | CR-015 |
 | BR-005 | FR-014 | RULE-011, RULE-016, RULE-073, EC-020, EC-021, EC-022, EC-023, EC-062, RULE-074, EC-065, EC-067 | UC-007 | US-019, US-061 | API-046, API-047, API-048, API-049, API-050 | ADR-006 | `modules/documents` (service: signed uploads, dedupe by SHA-256, checks, extraction; extract.ts, ooxml.ts with `unpdf`/`fflate`; vision.ts RULE-073), `lib/storage/object-store.ts` (R2, `aws4fetch`), `app/api/v1/documents/*`, `components/chat-composer.tsx` attachments, `components/file-upload.ts`, `components/knowledge-files.tsx` (was `documents-manager.tsx`, CR-009), migration `20261125000000` (slice 4) | TC-058, TC-059, TC-060, TC-061, TC-062, TC-063, TC-186, TC-187, TC-216, TC-217 | Not run | | CR-009 |
 | BR-005, BR-007 | FR-015 | RULE-011, RULE-016, RULE-017, RULE-073, EC-020, EC-021, EC-022, EC-023, EC-062, RULE-074 | UC-007 | US-019, US-061 | API-041, API-048, API-056 | ADR-002 | `modules/retrieval` (document excerpts of the thread in untrusted blocks, no-text notices), `modules/chat/engine.ts` (context block, citations), `modules/kb` from-document (API-056) (slice 4) | TC-058, TC-059, TC-060, TC-061, TC-062, TC-063, TC-186, TC-187, TC-215 | Not run | | CR-009 |
 | BR-018 | FR-016 | RULE-012, RULE-061 | UC-002, UC-007 | US-005 | API-013, API-015, API-022, API-023, API-046 | ADR-002 | `modules/privacy`, `app/_server/processors.ts`, `components/ai-connections-manager.tsx` (slice 1); notice before the first upload: `app/_server/knowledge-page.ts`, `components/upload-notice.tsx`, `428` on API-046 (slice 4) | TC-017, TC-018, TC-019 | Not run | | |
@@ -149,7 +157,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-009 | FR-029 | RULE-014, RULE-029, RULE-058, EC-048 | UC-012 | US-029 | API-067, API-108, API-109 | ADR-007, ADR-009 | `modules/scheduler` runTask/track (light-model query plan, guarded lookups via `modules/web`, only-new by link/title hash in `reported_item`, agent-written report, sources and disclaimer by code), `jobs/handlers.ts` `scheduled_task.run`, `app/api/v1/scheduled-tasks/[taskId]/runs` (API-067) (slice 7) | TC-095, TC-096, TC-097 | Not run | | |
 | BR-009 | FR-030 | RULE-027, EC-027, EC-028 | UC-012 | US-030 | API-010, API-064 | ADR-007 | `lib/time/schedule.ts` (nextOccurrence, one run per local date), `lib/time/local.ts` scheduledInstant (DST gap → first valid minute, overlap → first), `modules/settings` time-zone hook → `modules/scheduler` recomputeNextRuns and `modules/coordinator` rezoneReminders (slice 7) | TC-098, TC-099, TC-100 | Not run | | |
 | BR-009 | FR-031 | RULE-028, EC-047 | UC-012 | US-031 | API-001, API-067, API-108, API-109 | ADR-007 | `src/app/api/v1/health`, `src/lib/health.ts` (API-001 only, slice 0); `modules/scheduler` (3 retries 10 minutes apart, failure alert with reason, missed > 24 h skipped, hard-stop skip), `jobs/handlers.ts` TRACKING_RETRY_DELAYS_MS (slice 7) | TC-101, TC-102 | Not run | | |
-| BR-010 | FR-032 | RULE-064 | UC-014 | US-032 | API-079, API-080, API-081, API-082, API-093, API-100 | ADR-002 | `modules/coordinator` (notes: create typed/voice, search words + substring, edit, Trash and restore, purge after 30 days), `app/api/v1/notes`, `components/coordinator-screens.tsx` NotesScreen with mic (slice 6; note from Telegram TC-103 in slice 8); "note: …" on Telegram (`modules/channels` quick commands, TC-103, slice 8) | TC-103, TC-104 | Not run |  |  |
+| BR-010 | FR-032 | RULE-064, RULE-083 | UC-014, UC-006 | US-032 | API-079, API-080, API-081, API-082, API-093, API-100 | ADR-002 | `modules/coordinator` (notes: create typed/voice, search words + substring, edit, Trash and restore, purge after 30 days), `app/api/v1/notes`, `components/coordinator-screens.tsx` NotesScreen with mic (slice 6; note from Telegram TC-103 in slice 8); "note: …" on Telegram (`modules/channels` quick commands, TC-103, slice 8); CR-015: dictation language choice next to the Notes mic (DEF-036 fix) | TC-103, TC-104, TC-295, TC-296 | Not run |  | CR-015 |
 | BR-010 | FR-033 | RULE-030, RULE-031, RULE-032, RULE-038, EC-037, EC-038, EC-060 | UC-013 | US-033 | API-068, API-069, API-070, API-071, API-072, API-073, API-100, API-108, API-109 | ADR-007 | `modules/coordinator` (parse.ts deterministic Arabic/English time parser + light-model fallback, service: reminders, advance notices, `reminder.fire` jobs, snooze, single re-send, channels), `lib/time/local.ts` (zone/DST), `modules/notifications` (reminder channels override), `jobs/handlers.ts`, `app/api/v1/reminders`, `components/reminder-confirm.tsx` (page and chat composer), `RemindersScreen` (slice 6); "remind me …" on Telegram (clear time saved, ambiguous time offered as buttons) and Done / Snooze buttons on reminder messages (`modules/channels`, TC-182, slice 8); phase 08: relative delays in English and Arabic in `modules/coordinator/parse.ts` (DEF-024), light-model fallback output tokens and logging (DEF-025) | TC-105, TC-106, TC-107, TC-108, TC-109, TC-110, TC-212 | Not run | DEF-024, DEF-025 | CR-008 |
 | BR-010 | FR-034 | RULE-032, RULE-037 | UC-014 | US-034 | API-074, API-075, API-076, API-077, API-078, API-090, API-100 | ADR-002 | `modules/coordinator` (tasks RULE-037 defaults, overdue, filters, Trash; agenda in the owner's zone), `app/api/v1/tasks`, `app/api/v1/agenda/today`, `components/coordinator-screens.tsx` TasksScreen and AgendaScreen (slice 6; overdue tasks in the daily report TC-112 in slice 7); overdue and next-day tasks in the daily report via `CoordinatorService.reportItems` (TC-112, slice 7); "task: …" and "today" on Telegram (`modules/channels`, slice 8) Slice 9 (DEV-59 b, DEV-88): task `assignee` (migration `20261130000000`), editable in API-074/075 and the task list, shown on the Today agenda. | TC-111, TC-112, TC-113, TC-198 | Not run | DEF-005 | CR-005 |
 | BR-011 | FR-035 | RULE-033, RULE-034, RULE-036, EC-039, EC-040 | UC-015 | US-035 | API-083, API-084, API-085, API-086, API-087 | ADR-006, ADR-008 | `modules/meetings` (consent RULE-033, chunk upload URLs and completion, 3-hour limit, idle finish after 15 min EC-040, `meeting.transcribe_chunk` jobs), `app/api/v1/meetings`, `components/meeting-screens.tsx` recorder (5-minute chunks, pause, 2:50 warning, 3:00 stop) (slice 6) | TC-114, TC-115, TC-116, TC-117, TC-118 | Not run |  |  |
@@ -232,7 +240,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-021 | NFR-015 |  |  |  | — (UI component) | ADR-001 | responsive layouts checked at 360 px in the phone e2e project (slices 1-9) | TC-181 | Not run |  |  |
 | BR-002 | NFR-016 |  |  |  | API-027, API-015 | ADR-010, ADR-015, ADR-016 | `modules/ai/language-models.ts` provider adapters, `modules/notifications` channel adapters (ADR-015), agents by configuration (slices 1-8) | TC-286 | Not run |  | CR-013 |
 | BR-001..BR-022 (all v1) | NFR-017 |  |  |  | API-002..API-005, API-015, API-016, API-098 | ADR-001, ADR-004, ADR-010 | OpenRouter PKCE connect, key test before save, mention autocomplete, confirmation cards (slices 1-8; usability check in phase 08) | TC-287 | Not run |  | CR-013 |
-| BR-005 | NFR-018 | | | | API-093, API-085 | ADR-008 | `modules/ai/speech.ts` (Whisper large v3 on Groq; language hint), measured on the owner's samples in phase 08 (slice 6) | TC-180 | Not run | | |
+| BR-005 | NFR-018 | RULE-083, RULE-084 | | | API-093, API-085 | ADR-008 | `modules/ai/speech.ts` (Whisper large v3 on Groq; language hint), measured on the owner's samples in phase 08 (slice 6); CR-015: language always sent, Arabic vocabulary hint | TC-180, TC-282 | Not run (TC-282 UAT-28: about 65 %) | DEF-036 | CR-015 |
 | BR-013 | NFR-019 | | | | API-100 | ADR-012 | `modules/channels` (Telegram data only used to answer the owner, never for AI training; no training features), public privacy policy `app/[locale]/privacy` (draft for owner review) (slice 8) | TC-288 | Not run | | CR-013 |
 | BR-001..BR-022 (all v1) | NFR-020 |  |  |  | API-094, API-067, API-105 | ADR-013 | `lib/logger.ts` structured logs without content, notification centre with delivery failures, activity log API-105, job run history (slices 0-9) | TC-289 | Not run |  | CR-013 |
 | BR-018, BR-020 | NFR-021 | | UC-001 | US-001, US-002 | API-002, API-003, API-007, API-015 | ADR-001, ADR-004 | `components/form-fields.ts` (no-autofill props, `secretInputProps`), `components/one-time-code-input.tsx`; guard test `components/form-fields.test.ts`, e2e `16-no-autofill.spec.ts` (phase 08, DEF-018) | TC-210 | Not run | DEF-018, DEF-023 | CR-008 |
@@ -251,7 +259,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-007 | Chat display | FR-001, FR-008 | TC-024 | Not run |
 | RULE-008 | Threads | FR-005, FR-006, FR-098 | TC-033, TC-035, TC-218 | Not run |
 | RULE-009 | Text input | FR-007 | TC-038, TC-039 | Not run |
-| RULE-010 | Voice input | FR-013 | TC-054, TC-055, TC-056, TC-057 | Not run |
+| RULE-010 | Voice input | FR-013 | TC-054, TC-055, TC-056, TC-057, TC-301, TC-302 | Not run |
 | RULE-011 | Document upload | FR-014, FR-097, FR-098 | TC-059, TC-060, TC-061, TC-062, TC-187, TC-217, TC-228, TC-290, TC-292 | Not run |
 | RULE-012 | Privacy | FR-016 | TC-017, TC-018, TC-278 | Not run |
 | RULE-013 | Web lookups, privacy | FR-018 | TC-067 | Not run |
@@ -324,6 +332,8 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-080 | Pinned conversations, up to 10 (CR-012; database part built in PR 1: `thread.pinned_at`, the pin limit trigger; UI, API-034 order and the API-037 limit built in PR 2) | FR-108 | TC-267, TC-268, TC-269 | Not run |
 | RULE-081 | Owner's display name (CR-012; built in PR 1) | FR-102 | TC-250, TC-251, TC-252 | Not run |
 | RULE-082 | Restore several Trash items (CR-012; built in PR 2) | FR-107 | TC-264, TC-265, TC-266 | Not run |
+| RULE-083 | Dictation language Arabic / English next to every mic button, sent with every clip, remembered on the device (CR-015) | FR-013, FR-032 | TC-295, TC-296, TC-297, TC-299, TC-300, TC-302 | Not run |
+| RULE-084 | Arabic vocabulary hint of at most 224 tokens, none for English (CR-015) | FR-013 | TC-282, TC-298, TC-301 | Not run |
 | EC-001 | One message mixes Arabic and English (e.g. Arabic sentence with English terms) | FR-057, FR-058 | TC-157, TC-159 | Not run |
 | EC-002 | Message mentions an agent that does not exist ("@Lawyer") | FR-009 | TC-044 | Not run |
 | EC-003 | Message mentions a disabled agent | FR-009 | TC-045 | Not run |
@@ -346,7 +356,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-020 | Upload over 25 MB, or more than 10 files in one message | FR-014, FR-015 | TC-059 | Not run |
 | EC-021 | Unsupported, corrupt or password-protected file | FR-014, FR-015 | TC-060 | Not run |
 | EC-022 | Scanned document from which no text can be extracted | FR-014, FR-015 | TC-061 | Not run |
-| EC-023 | Same document uploaded twice (CR-014: a knowledge file under a taken name asks first) | FR-014, FR-015, FR-097 | TC-062, TC-290, TC-291 | Not run |
+| EC-023 | Same document uploaded twice (CR-014: a knowledge file under a taken name asks first; CR-015, DEF-037: message "This content is already…") | FR-014, FR-015, FR-097 | TC-062, TC-290, TC-291 | Not run |
 | EC-024 | Voice message is silent, unintelligible or very noisy | FR-013 | TC-056 | Not run |
 | EC-025 | Voice message reaches 5 minutes | FR-013 | TC-055 | Not run |
 | EC-026 | Browser microphone permission denied | FR-013 | TC-057 | Not run |
@@ -413,6 +423,11 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-087 | Same name and byte-identical content as a live knowledge file (CR-014, DEF-032) | FR-097 | TC-225, TC-290, TC-291 | Not run |
 | EC-088 | Taken name, content identical to another live knowledge file (CR-014) | FR-097 | TC-292 | Not run |
 | EC-089 | Taken name, content identical to a knowledge file in the Trash (CR-014) | FR-097 | TC-293 | Not run |
+| EC-090 | Spoken language differs from the chosen one, or both languages (CR-015) | FR-013 | TC-302 | Not run |
+| EC-091 | Choice changed while recording or transcribing (CR-015) | FR-013 | TC-299 | Not run |
+| EC-092 | Device cannot keep the choice (CR-015) | FR-013 | TC-296 | Not run |
+| EC-093 | Vocabulary hint over 224 tokens or empty (CR-015) | FR-013 | TC-298 | Not run |
+| EC-094 | Silent Arabic clip with the hint (CR-015) | FR-013 | TC-301 | Not run |
 
 ## 3. Phase 03 coverage check
 
@@ -772,11 +787,31 @@ name first, then the identical-content reuse. Built in the DEF-032 fix after the
 **CR-014 coverage re-check:** EC-087..EC-089 each have ≥ 1 TC; no FR, US, RULE or EC lost a link; no new FR, US or API.
 294 TCs (286 v1). OpenAPI 0.4.1: 115 operations, Redocly lint clean.
 
+## 15. Change request CR-015 (voice input language choice and vocabulary; DEF-037 wording)
+
+[CR-015](change-requests/CR-015-voice-language-choice.md) records the owner's decisions of 2026-12-11 on DEF-036 and DEF-037.
+Built in the DEF-036 / DEF-037 fix after the CR is merged; TC status stays "Not run" until then.
+
+| Item | IDs | Built in | Test cases |
+|---|---|---|---|
+| Dictation language Arabic / English next to every mic button, independent of the app language, sent as `languageHint` | RULE-083, FR-013, FR-032, UC-006, US-018, US-032, API-093, ADR-008, design-system §8.6 | DEF-036 fix | TC-295, TC-297, TC-300 |
+| Choice remembered on the device; fallback to the app language | RULE-083, EC-092 | DEF-036 fix | TC-296 |
+| Language shown and locked while recording | RULE-083, EC-091 | DEF-036 fix | TC-299 |
+| Wrong language spoken | RULE-083, RULE-010, EC-090 | DEF-036 fix (no special handling) | TC-302 |
+| Arabic vocabulary hint (at most 224 tokens), none for English; English terms in English letters | RULE-084, EC-093, API-093, ADR-008, project-structure `SPEECH_VOCABULARY_AR` | DEF-036 fix | TC-298 |
+| Silent clip never returns the hint | RULE-084, RULE-010, EC-094, EC-024 | DEF-036 fix | TC-301 |
+| Accuracy measured again with the 5-sample protocol; mark ≥ 90 % confirmed | NFR-018, NFR-010, DEF-036 | Owner and QA on staging after the fix | TC-282, TC-180 |
+| Same content under another name: "This content is already in your knowledge as ‹name›" | EC-023, RULE-011, FR-014, FR-097, UC-023, US-060, DEF-037 | DEF-037 fix (message text only) | TC-062, TC-291 |
+
+**CR-015 coverage re-check:** RULE-083, RULE-084 and EC-090..EC-094 each have ≥ 1 TC; FR-013 keeps US-018 and gains
+TC-295..TC-302; no FR, US, RULE or EC lost a link; no new FR, US or API. 302 TCs (294 v1). OpenAPI 0.4.2: 115 operations,
+Redocly lint clean.
+
 ## Coverage summary (filled in phase 08)
 | Metric | Count | Covered | % |
 |---|---|---|---|
 | Non-functional requirements with ≥1 passing TC (or a recorded owner acceptance) | 22 (CR-013 included) | | |
 | Functional requirements with ≥1 passing TC | 80 (CR-011 and CR-012 included) | | |
 | User stories with ≥1 passing TC | 69 (CR-011 and CR-012 included) | | |
-| Business rules with ≥1 passing TC | 79 (CR-012 included) | | |
-| Edge cases with ≥1 passing TC | 86 (CR-012 and CR-014 included) | | |
+| Business rules with ≥1 passing TC | 81 (CR-012 and CR-015 included) | | |
+| Edge cases with ≥1 passing TC | 91 (CR-012, CR-014 and CR-015 included) | | |

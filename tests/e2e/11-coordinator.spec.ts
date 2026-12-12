@@ -170,7 +170,8 @@ test('US-018 TC-054 the mic fills the composer with an editable transcript; noth
   await page.waitForTimeout(1_500);
   await page.getByTestId('mic-stop').click();
   const box = page.getByTestId('composer');
-  await expect(box).toHaveValue(/الميزانية/);
+  // CR-015: the English app dictates in English first (RULE-083), so the fake service answers in English.
+  await expect(box).toHaveValue(/budget/);
   await expect(page.getByText(en.coordinator.voiceCheckHint)).toBeVisible();
   await box.fill(`${await box.inputValue()} (edited)`);
   expect(sent).toBe(0);

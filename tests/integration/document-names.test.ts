@@ -223,12 +223,44 @@ describe('ENH-005 one live document per file name (API-046)', () => {
     expect(app.store.presigned).toHaveLength(2);
   });
 
-  it('ENH-005 EC-023 the identical file uploaded again is still reused (no name is claimed)', async () => {
+  it('TC-290 EC-087 EC-023 DEF-032 the identical file under its own name asks first; Replace re-processes nothing', async () => {
     const bytes = files.text('Same bytes');
-    const first = await upload('same.md', bytes);
-    const res = await start('same.md', bytes);
-    expect(res.status).toBe(200);
-    expect(((await res.json()) as StartBody).document.id).toBe(first);
+    const first = await upload('QA-notes.md', bytes);
+    await addToKnowledge(first);
+    const rowsBefore = await app.db.query(`select * from public.document order by id`);
+    const itemsBefore = await kbRows();
+    const aiCalls = app.models.calls.length;
+    const urls = app.store.presigned.length;
+    const jobsBefore = await app.db.query(`select id from ops.job order by id`);
+
+    // 1: the question comes first, with no upload URL.
+    await expectNameExists(await start('QA-notes.md', bytes), { id: first, filename: 'QA-notes.md' });
+    expect(app.store.presigned).toHaveLength(urls);
+    // 3: Replace finishes at once on the same document.
+    const replaced = await start('QA-notes.md', bytes, { replaceDocumentId: first });
+    expect(replaced.status).toBe(200);
+    expect((await replaced.json()) as StartBody).toMatchObject({
+      duplicate: true,
+      upload: null,
+      document: { id: first, filename: 'QA-notes.md' },
+    });
+    expect(await app.db.query(`select * from public.document order by id`)).toEqual(rowsBefore);
+    expect(await kbRows()).toEqual(itemsBefore);
+    expect(await app.db.query(`select id from ops.job order by id`)).toEqual(jobsBefore);
+    expect(app.models.calls).toHaveLength(aiCalls);
+    expect(app.store.presigned).toHaveLength(urls);
+
+    // 4: a different letter case: the same file, now spelled as sent.
+    await expectNameExists(await start('qa-notes.md', bytes), { id: first, filename: 'QA-notes.md' });
+    const respelled = await start('qa-notes.md', bytes, { replaceDocumentId: first });
+    expect(respelled.status).toBe(200);
+    expect(await live()).toEqual([expect.objectContaining({ id: first, filename: 'qa-notes.md' })]);
+    expect(await kbRows()).toEqual(itemsBefore);
+    expect((await docs()).every((d) => !d.trashed)).toBe(true);
+    // The same content under another, free name is still reused under its own name (EC-023).
+    const other = await start('copy.md', bytes);
+    expect(other.status).toBe(200);
+    expect(((await other.json()) as StartBody).document.id).toBe(first);
   });
 
   it('TC-231 ENH-005 a document in the Trash does not hold its name', async () => {
@@ -427,6 +459,67 @@ describe('ENH-005 Replace (API-046 replaceDocumentId)', () => {
     expect((await replaced.json()) as StartBody).toMatchObject({ duplicate: true, document: { id: a } });
     expect(await live()).toEqual([expect.objectContaining({ id: a })]);
     expect((await docs()).find((d) => d.id === b)).toMatchObject({ trashed: true });
+  });
+});
+
+describe('CR-014 Replace with content that is already stored (DEF-032)', () => {
+  it('TC-292 EC-088 a taken name with the content of another live file: Replace changes nothing and names that file', async () => {
+    const bytesA = files.text('Content of a.');
+    const a = await upload('a.md', bytesA);
+    const b = await upload('b.md', files.text('Content of b.'));
+    await addToKnowledge(a);
+    await addToKnowledge(b);
+    const itemsBefore = await kbRows();
+    const rowsBefore = await app.db.query(`select * from public.document order by id`);
+    await expectNameExists(await start('b.md', bytesA), { id: b, filename: 'b.md' });
+    const res = await start('b.md', bytesA, { replaceDocumentId: b });
+    expect(res.status).toBe(200);
+    expect((await res.json()) as StartBody).toMatchObject({
+      duplicate: true,
+      upload: null,
+      document: { id: a, filename: 'a.md' },
+    });
+    expect(await app.db.query(`select * from public.document order by id`)).toEqual(rowsBefore);
+    expect(await kbRows()).toEqual(itemsBefore);
+  });
+
+  it('TC-293 EC-089 RULE-064 a taken name with the content of a file in the Trash: it comes back under the new name', async () => {
+    const oldBytes = files.text('Old plan details.');
+    const old = await upload('old-plan.md', oldBytes);
+    await addToKnowledge(old);
+    await trash(old);
+    const plan = await upload('plan.md', files.text('Current plan details.'));
+    await addToKnowledge(plan);
+    const urls = app.store.presigned.length;
+    await expectNameExists(await start('plan.md', oldBytes), { id: plan, filename: 'plan.md' });
+    const res = await start('plan.md', oldBytes, { replaceDocumentId: plan });
+    expect(res.status).toBe(200);
+    expect((await res.json()) as StartBody).toMatchObject({
+      duplicate: true,
+      upload: null,
+      document: { id: old, filename: 'plan.md' },
+    });
+    expect(app.store.presigned).toHaveLength(urls);
+    expect(await live()).toEqual([expect.objectContaining({ id: old, filename: 'plan.md' })]);
+    expect((await docs()).find((d) => d.id === plan)).toMatchObject({ trashed: true });
+    const items = await kbRows();
+    expect(items).toHaveLength(2);
+    expect(items.every((i) => i.source_document_id === old && !i.trashed)).toBe(true);
+  });
+
+  it('TC-294 an unfinished upload of the same file is reopened without a question', async () => {
+    const bytes = files.text('Never sent the first time.');
+    const first = await start('notes.md', bytes);
+    expect(first.status).toBe(201);
+    const firstBody = (await first.json()) as StartBody;
+    const again = await start('notes.md', bytes);
+    expect(again.status).toBe(201);
+    const body = (await again.json()) as StartBody;
+    expect(body.document.id).toBe(firstBody.document.id);
+    await finish(body, bytes);
+    expect(await live()).toEqual([
+      expect.objectContaining({ id: body.document.id, filename: 'notes.md', status: 'ready' }),
+    ]);
   });
 });
 

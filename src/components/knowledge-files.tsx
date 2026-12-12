@@ -37,6 +37,10 @@ interface TrashView {
   purgeAt: string;
 }
 
+/** Same file name as the API compares it (RULE-077: NFC, trimmed, ignoring letter case). */
+const sameName = (a: string, b: string) =>
+  a.normalize('NFC').trim().toLowerCase() === b.normalize('NFC').trim().toLowerCase();
+
 /**
  * Knowledge → Files (CR-009; US-058, US-059, US-060; FR-049, FR-095, FR-096, FR-097): one "Add knowledge file"
  * action with the agent-access picker (default all agents). A ready file is added to knowledge by itself
@@ -154,14 +158,31 @@ export function KnowledgeFiles({
           notes.push(`${file.name}: ${tc('cancelled')}`);
           continue;
         }
+        const replaceId = result.existing.id;
         result = await uploadFile(locale, file, {
           purpose: 'knowledge',
           access: accessBody(access),
-          replaceDocumentId: result.existing.id,
+          replaceDocumentId: replaceId,
         });
+        if (result.ok && result.duplicate) {
+          // CR-014: nothing was uploaded or read again. EC-087: the same file; EC-089: a stored copy from the Trash
+          // under the new name (the generic Replace message); EC-088: the content is another live file's.
+          if (result.document.id === replaceId) {
+            notes.push(t('replacedIdentical', { name: result.document.filename }));
+          } else if (sameName(result.document.filename, file.name)) {
+            notes.push(`${file.name}: ${tc('replaced')}`);
+          } else {
+            notes.push(t('contentInOtherFile', { name: result.document.filename }));
+          }
+          continue;
+        }
         if (result.ok && (result.document.status === 'ready' || result.document.status === 'no_text')) {
           notes.push(`${file.name}: ${tc('replaced')}`);
         }
+      } else if (result.ok && result.duplicate) {
+        // EC-023: the same content is already stored under another name; nothing new was added.
+        notes.push(t('alreadyInKnowledge', { name: result.document.filename }));
+        continue;
       }
       if (!result.ok) {
         problems.push(

@@ -69,6 +69,8 @@ export const serverEnvSchema = z.object({
   TELEGRAM_BOT_TOKEN: optionalString,
   TELEGRAM_WEBHOOK_SECRET: optionalString,
   TELEGRAM_BOT_USERNAME: optionalString,
+  // CR-015 (RULE-084): the owner's recurring Arabic words for the dictation vocabulary hint; optional, never logged.
+  SPEECH_VOCABULARY_AR: optionalString,
   TAVILY_API_KEY: optionalString,
   BRAVE_SEARCH_API_KEY: optionalString,
   OPENROUTER_CALLBACK_URL: optionalUrl,

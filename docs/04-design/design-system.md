@@ -4,6 +4,7 @@
 |---|---|---|---|
 | 0.1 | 2026-12-05 | solution-architect (CR-011) | Approved by the owner on 2026-12-05 (direction «ب», logo «فريق معاذ»); effective when CR-011 is merged |
 | 0.2 | 2026-12-06 | solution-architect (CR-012) | Agent colour keys and the owner's choice (§2.4, letter colour as built, DEV-127); display name in the profile menu (§7.3, DEV-125); toast with Undo, sortable and filterable tables, row selection, colour picker and the daily bar chart (§8.1–§8.5). Effective when CR-012 is merged |
+| 0.3 | 2026-12-11 | business-analyst (CR-015) | Dictation language choice next to every mic button (§8.6, RULE-083). Effective when CR-015 is merged |
 
 > **Plain language:** this is the look of the app: colours, fonts, spacing, motion, light and dark themes, the side menu,
 > the profile menu and the logo. It changes how the app **looks**, not what it **does**. The interactive reference page the
@@ -191,6 +192,7 @@ The build PR provides these in `src/components/ui/` with tokens only:
 | Row selection (CR-012) | §8.3 |
 | Colour picker (CR-012) | §8.4 |
 | Bar chart (CR-012) | §8.5 |
+| Dictation language choice (CR-015) | §8.6 |
 
 ### 8.1 Toast with Undo (CR-012, FR-104, ADR-021)
 
@@ -243,6 +245,22 @@ The build PR provides these in `src/components/ui/` with tokens only:
 - A segmented control "Cost / Tokens" (default Cost) switches bars, axis and summary. Reduced motion: no grow animation (otherwise
   bars grow 300 ms with `transform`).
 - At 390 px the chart scales to the card width (no sideways scroll); bars keep ≥ 2 px width.
+
+### 8.6 Dictation language choice (CR-015, FR-013, RULE-083)
+
+- Placed **directly before** each mic button (chat message box, Coordinator Notes, Coordinator Reminders), in the same row; a
+  compact segmented control built as a native radio group named «لغة الإملاء» / "Dictation language" (visible label on desktop,
+  visually hidden label on phones, the group name is always announced).
+- Two options, each written in its own language and marked with `lang`: «العربية» (`lang="ar"`) and "English" (`lang="en"`);
+  on phones the short forms «ع» / "EN" with the full name as the accessible name and tooltip. Selected option: `--accent-soft`
+  background and `--accent` text, as other segmented controls; same height and touch target as the mic button.
+- Keyboard: one tab stop for the group, arrow keys change the choice, visible focus ring `--accent`. Order follows the page
+  direction (Arabic first on the right in RTL, English first on the left in LTR).
+- While recording and while "Writing it down…": the control is disabled (not hidden), and the stop button reads
+  "Stop 0:12 / 5:00 · Arabic" / «إيقاف 0:12 / 5:00 · العربية»; its accessible name includes the language.
+- At 360 px the control, mic, attach and send buttons fit without sideways scrolling; if they do not, the row wraps and the
+  control stays next to the mic.
+- Contrast and reduced motion as §2.5 and §5 (the indicator does not slide under reduced motion).
 
 ## 9. Brand
 
