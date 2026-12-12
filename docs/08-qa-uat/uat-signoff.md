@@ -112,8 +112,8 @@ QA also needs from you (not a test): the real samples (10 voice, scanned PDF, bi
 ## Decision
 Filled in by the owner only.
 
-- [x] **Accepted**: ready for production
-- [ ] **Accepted with conditions**: conditions: ...
+- [ ] **Accepted**: ready for production
+- [x] **Accepted with conditions**: conditions: ...
 - [ ] **Rejected**: reasons: ...
 
 | Name | Role | Date | Signature / GitHub approval |
