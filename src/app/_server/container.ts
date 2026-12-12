@@ -411,7 +411,12 @@ export function buildContainer(parts: ContainerParts): Container {
     onConnectionProblem: connectionProblem,
     afterUsage: (accountId) => usage.afterAiUsage(accountId), // TD-033
   });
-  const speech = new SpeechService({ speech: speechGateway, notices });
+  const speech = new SpeechService({
+    speech: speechGateway,
+    notices,
+    agents, // CR-015: enabled agents for the Arabic vocabulary hint
+    ownerVocabulary: env.SPEECH_VOCABULARY_AR,
+  });
   const coordinator = new CoordinatorService({ db, clock, jobs, notify: notifications.notify, gateway });
   const ownerZone = async (accountId: string) => {
     const [row] = await db.query<{ time_zone: string }>(
