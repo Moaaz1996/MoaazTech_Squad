@@ -1,6 +1,6 @@
 # User Acceptance Testing (UAT) and Sign-off: MoaazTech Squad
 
-Status: **UAT executed by the owner on 2026-12-11; open defects DEF-032, DEF-033, DEF-034, DEF-035; decision pending.** Prepared by the QA agent on 2026-12-11. Only the owner fills in the Result columns and the Decision.
+Status: **UAT executed by the owner on 2026-12-11; no open defects (DEF-032 to DEF-037 closed, DEF-033 not a defect); decision pending.** Prepared by the QA agent on 2026-12-11. Only the owner fills in the Result columns and the Decision.
 
 | Field | Value |
 |---|---|
@@ -99,8 +99,8 @@ QA also needs from you (not a test): the real samples (10 voice, scanned PDF, bi
 |---|---|---|---|---|
 | UAT-10 | Same file name uploaded again: no Replace or Cancel question, only the toast "Adding to knowledge" | Medium | [DEF-032](https://github.com/Moaaz1996/MoaazTech_Squad/issues/66) | Closed (retest passed 2026-12-12) |
 | UAT-11 | Agent answer did not use or cite the uploaded document | n/a | [DEF-033](https://github.com/Moaaz1996/MoaazTech_Squad/issues/67) | Closed 2026-12-11: not a defect (retest passed) |
-| UAT-13 | After dictating and sending, the next dictation shows the old sent text again | Medium | [DEF-035](https://github.com/Moaaz1996/MoaazTech_Squad/issues/69) | Open |
-| UAT-04 (seen in use) | Mention list clipped at the top, Arabic names with English alias in wrong order, odd text after picking | Medium | [DEF-034](https://github.com/Moaaz1996/MoaazTech_Squad/issues/68) | Open |
+| UAT-13 | After dictating and sending, the next dictation shows the old sent text again | Medium | [DEF-035](https://github.com/Moaaz1996/MoaazTech_Squad/issues/69) | Closed (owner retest: works, 2026-12-11) |
+| UAT-04 (seen in use) | Mention list clipped at the top, Arabic names with English alias in wrong order, odd text after picking | Medium | [DEF-034](https://github.com/Moaaz1996/MoaazTech_Squad/issues/68) | Closed (owner retest: works, 2026-12-11) |
 | UAT-24, UAT-25 | Passed; owner will do some enhancements (phone layout, light/dark theme). Not defects | n/a | none | Enhancement candidates ENH-010, ENH-011 in the v2 backlog, details to come from the owner |
 
 ## Known issues accepted for go-live

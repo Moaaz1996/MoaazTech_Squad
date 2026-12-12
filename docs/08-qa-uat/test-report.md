@@ -107,7 +107,7 @@ in test-cases.md is Pass (automated) by the rule above; the mapping can be repro
 | A. Sign-in and security | UAT-01 to UAT-03 | Pass |
 | B. Chat | UAT-04 to UAT-08 | Pass (UAT-04 also raised DEF-034, fixed) |
 | C. Knowledge | UAT-09 to UAT-12 | Pass. UAT-10 failed the first time (DEF-032) and passed on retest 2026-12-12; UAT-11 passed on retest (DEF-033 was not a defect) |
-| D. Voice | UAT-13, UAT-14 | Pass. UAT-13 raised DEF-035, fixed. Owner re-test of DEF-035 after the fix is not written in uat-signoff.md; the fix is covered by e2e tests named "DEF-035" |
+| D. Voice | UAT-13, UAT-14 | Pass. UAT-13 raised DEF-035, fixed. Owner re-test of DEF-035: works (owner message 2026-12-11); the fix is also covered by e2e tests named "DEF-035" |
 | E. Telegram (test bot) | UAT-15, UAT-16 | Pass. UAT-17 (unlinked account): n/a, covered by automated tests only (owner decision D-7) |
 | F. Reminders and e-mail | UAT-18, UAT-19 | Pass |
 | G. Export and data | UAT-20, UAT-21 | Pass. UAT-22 (delete everything, Trash purge): n/a, not run on the owner's real data |
@@ -208,7 +208,7 @@ others) has **no owner acceptance recorded**; those that need real files or stag
 | N-14 | TD-030 (`after()` continuation for a long multi-agent job), TD-035 (recorder closed mid-recording, TC-117), TD-038 (2:50 and 3:00 timers; no automated test found), TD-044 (Telegram on real clients with an Arabic report) | Staging or manual | Not run |
 | N-15 | Unlinked Telegram user on staging (RULE-042, UAT-17) | No second Telegram account (D-7) | Automated tests only |
 | N-16 | Phase 09 items: TC-274 / UAT-31 (uptime), TC-283 / UAT-32 (cost), TC-285 / UAT-33 (restore drill) | By owner decision | Planned |
-| N-17 | Owner re-test of DEF-034 and DEF-035 on staging | Not written in uat-signoff.md; automated regression tests pass | Not recorded |
+| N-17 | Owner re-test of DEF-034 and DEF-035 on staging | Owner reported both work (2026-12-11); now recorded in uat-signoff.md | Done |
 | N-18 | Final full-suite CI run on `main` after the last merge | E-1 predates fixes #72 to #77 | Open (condition C-1) |
 
 ## 9. Exit criteria and recommendation
