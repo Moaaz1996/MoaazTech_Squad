@@ -807,11 +807,17 @@ Built in the DEF-036 / DEF-037 fix after the CR is merged; TC status stays "Not 
 TC-295..TC-302; no FR, US, RULE or EC lost a link; no new FR, US or API. 302 TCs (294 v1). OpenAPI 0.4.2: 115 operations,
 Redocly lint clean.
 
-## Coverage summary (filled in phase 08)
+## Coverage summary (filled in phase 08, 2026-12-12)
+
+Source and method: [08-qa-uat/test-report.md](08-qa-uat/test-report.md) sections 4 and 6. A requirement counts as covered when at least
+one of its TCs is named in a green automated test (CI and local runs) or has a recorded owner result. The per-row "TC status" column
+above still reads "Not run" for historical rows; the test report is the authoritative result (270 TCs pass automated, 8 deferred to v2,
+24 not named in an automated test: 3 owner results, 3 planned for phase 09, 18 partly run or not run, none failed).
+
 | Metric | Count | Covered | % |
 |---|---|---|---|
-| Non-functional requirements with ≥1 passing TC (or a recorded owner acceptance) | 22 (CR-013 included) | | |
-| Functional requirements with ≥1 passing TC | 80 (CR-011 and CR-012 included) | | |
-| User stories with ≥1 passing TC | 69 (CR-011 and CR-012 included) | | |
-| Business rules with ≥1 passing TC | 81 (CR-012 and CR-015 included) | | |
-| Edge cases with ≥1 passing TC | 91 (CR-012, CR-014 and CR-015 included) | | |
+| Non-functional requirements with ≥1 passing TC (or a recorded owner acceptance) | 22 (CR-013 included) | 9 fully, 10 partly, 3 planned for phase 09 | 41 fully |
+| Functional requirements with ≥1 passing TC | 80 (CR-011 and CR-012 included) | 80 | 100 |
+| User stories with ≥1 passing TC | 69 (CR-011 and CR-012 included) | 69 | 100 |
+| Business rules with ≥1 passing TC | 81 (CR-012 and CR-015 included) | 81 | 100 |
+| Edge cases with ≥1 passing TC | 91 (CR-012, CR-014 and CR-015 included) | 90 (EC-090: TC-302 not run) | 98.9 |
