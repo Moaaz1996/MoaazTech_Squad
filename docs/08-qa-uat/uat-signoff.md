@@ -113,7 +113,7 @@ QA also needs from you (not a test): the real samples (10 voice, scanned PDF, bi
 Filled in by the owner only.
 
 - [ ] **Accepted**: ready for production
-- [x] **Accepted with conditions**: conditions: ...
+- [x] **Accepted with conditions**: conditions: (C-1) run the full CI on `main` by hand and wait for green before any production deploy; (C-2) test the scanned PDF, big spreadsheet, right-to-left PDF and long meeting recording with the owner, results recorded before production; (C-3) re-run the English voice samples and TC-302, and measure UAT-29 on the first real setup; (C-4) performance, uptime, cost and restore drill are measured in phase 09; (C-5) multi-user, sign-up and optional MFA are a separate change request
 - [ ] **Rejected**: reasons: ...
 
 | Name | Role | Date | Signature / GitHub approval |
