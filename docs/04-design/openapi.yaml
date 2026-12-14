@@ -6676,9 +6676,9 @@ components:
         password: {type: string, minLength: 1, maxLength: 256, writeOnly: true}
     SignInChallenge:
       type: object
-      required: [signedIn, mfaEnrollmentRequired]
+      required: [mfaEnrollmentRequired]
       properties:
-        signedIn: {type: boolean, description: 'CR-016 (RULE-088). True when the owner turned the second factor off: the session is already created and no challenge is returned. False otherwise.'}
+        signedIn: {type: boolean, description: 'CR-016 (RULE-088). True when the owner turned the second factor off: the session is already created and no challenge is returned. False otherwise. Optional until build slice A5 ships it, then required.'}
         challengeToken: {type: string, description: 'Present when signedIn is false'}
         mfaEnrollmentRequired: {type: boolean}
         expiresAt: {type: string, format: date-time, description: 'Challenge expiry; present when signedIn is false'}
@@ -6771,7 +6771,7 @@ components:
         expiresAt: {type: string, format: date-time}
     Me:
       type: object
-      required: [id, email, role, uiLanguage, timeZone, secondFactorEnabled]
+      required: [id, email, role, uiLanguage, timeZone]
       properties:
         id: {type: string, format: uuid}
         email: {type: string, format: email}
@@ -6782,7 +6782,7 @@ components:
           type: string
           enum: [ar, en]
         timeZone: {type: string, example: Asia/Riyadh}
-        secondFactorEnabled: {type: boolean, description: 'CR-016 (RULE-088, ENH-009). True by default; false when the owner turned the second factor off.'}
+        secondFactorEnabled: {type: boolean, description: 'CR-016 (RULE-088, ENH-009). True by default; false when the owner turned the second factor off. Optional until build slice A5 ships it, then required.'}
         displayName:
           type: [string, 'null']
           minLength: 1
