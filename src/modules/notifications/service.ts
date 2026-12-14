@@ -99,6 +99,10 @@ export interface NotificationDeps {
   adapters: Partial<Record<ExternalChannel, ChannelAdapter>>;
   /** Public base URL (links in e-mails). */
   appUrl?: string;
+  /** CR-016 (FR-113): tells open pages a notification was created (Realtime Broadcast, best effort). */
+  live?: {
+    publishNotification?(accountId: string, payload: { notificationId: string; type: string }): Promise<void>;
+  };
 }
 
 /** RULE-072: notification history is kept 90 days. */
@@ -200,8 +204,22 @@ export class NotificationService {
     }
     if (!tx) for (const jobId of started) jobs.start(jobId);
     logger.info({ event: 'notifications.created', notificationId: id, type: input.type });
+    this.announce(input.accountId, id, input.type, Boolean(tx));
     return id;
   };
+
+  /**
+   * FR-113: `notification.created` on `notifications:<account>` so an open page refreshes its number and list.
+   * Never fails the notification. Inside a caller's transaction the row is not visible yet, so the event is sent a
+   * moment later; if that is missed the page's 60-second refresh (EC-108) catches up.
+   */
+  private announce(accountId: string, notificationId: string, type: string, inTransaction: boolean): void {
+    const publish = this.deps.live?.publishNotification?.bind(this.deps.live);
+    if (!publish) return;
+    const send = () => void publish(accountId, { notificationId, type }).catch(() => undefined);
+    if (inTransaction) setTimeout(send, 1_500).unref?.();
+    else send();
+  }
 
   /**
    * One delivery attempt (job `notification.deliver`). `attempt` is 1-based; on the last attempt a retryable
