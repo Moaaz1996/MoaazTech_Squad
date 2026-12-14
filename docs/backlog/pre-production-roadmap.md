@@ -1,6 +1,6 @@
 # Pre-production roadmap (owner list of 2026-12-14)
 
-Status: **draft for the owner's review.** Nothing here is approved. Product decisions need a change request (CR) per CLAUDE.md §4.
+Status: **draft for the owner's review; owner answers of 2026-12-14 are in section 7.** Nothing here is approved. Product decisions need a change request (CR) per CLAUDE.md §4.
 Production deploy (phase 09) is **on hold** until the owner says all enhancements are done.
 
 ## 1. Answers to the owner's two "did we implement it?" questions
@@ -62,6 +62,12 @@ IDs are proposals. Items marked (open) need the owner's answer first (section 4)
 | ENH-033 | Performance tests against NFR-001/NFR-002 at the capacity target |
 | ENH-034 | Code structure and scalability review (code reviewer, strongest model) |
 
+### Wave C2: channels (after Wave C, per-user channel linking exists for Telegram today)
+| ID | Item |
+|---|---|
+| ENH-035 | **WhatsApp** integration (WhatsApp Business platform of Meta: business verification, message templates, per-conversation fees by Meta) |
+| ENH-036 | **Microsoft Teams** integration (bot registered in Microsoft's cloud; organization admin approval in the customer's tenant) |
+
 ### Wave F: close the gaps, then production
 Conditions C-2 to C-4 from the phase 08 sign-off (four sample types, English voice re-run, TC-302, UAT-29, performance, restore drill), full CI on `main` by hand, then phase 09.
 
@@ -111,3 +117,24 @@ Conditions C-2 to C-4 from the phase 08 sign-off (four sample types, English voi
 - Add usage metering from day one (per user, agent, month), needed for limits, billing and cost control.
 - Support tools for the operations team (account manager view, impersonation with audit log, usage view) belong to the sub-admin work.
 - Competitor and price research for Arabic-language AI agent platforms should be refreshed (phase 02 data is from before this scope).
+
+## 7. Owner answers of 2026-12-14 (recorded as input for the CRs)
+
+| # | Answer | What it means for the work |
+|---|---|---|
+| 1 | Target **100,000 users in year 1, 1 million from year 2**; design for growth in steps | Record as **registered users**. Users online at the same moment are normally a small share (assumption 5 to 10%; to confirm with real data). Design in steps: step 1 up to 10,000, step 2 up to 100,000, step 3 up to 1,000,000, each with its own load test and hosting plan. Wave E fixes the numbers (requests per second, AI calls per minute) |
+| 2 | **Stripe**; Apple Pay, debit and credit cards; Sadad if possible; leads from Europe too | Currencies at least SAR, USD, EUR. To verify in research: whether Stripe offers Sadad (if not, a local provider may be needed for Sadad only), mada support, EU VAT (OSS) and invoices, Saudi e-invoicing (ZATCA) for Saudi customers (check with the owner's accountant), GDPR for EU users |
+| 3 | **No one uses the owner's AI keys.** Everyone uses their own subscription or API | Becomes a business rule: the platform never spends the owner's AI key on user requests. The **demo** therefore cannot call a live AI with the owner's key: use recorded or sample conversations, or ask the visitor to connect a key. Plans sell the platform, agents and features, not AI usage. A chat-app subscription cannot be connected; users bring an API key or OpenRouter |
+| 4 | Knowledge base = the user's own training. "Learning from the real AI" is **a separate place**, to make each agent an expert | Proposal: each agent has (1) the user's **own knowledge** (private to the user or organization) and (2) an **expertise base** kept by the platform admin for that agent role (best practice written from AI research, reviewed and versioned by the owner, contains no user data, shared by all users of that agent). Agents never learn from user conversations across accounts. To confirm in the CR |
+| 5 | Users can **delete their own account**; also admin can **deactivate and activate** users; consider edge cases | Today only the owner's "delete everything" exists. CR must cover: grace period and undo, sign-out everywhere, active subscription (cancel or refuse), organization owner leaving (transfer or delete org), last admin, members under an organization, content shared with others (transfer or remove), pending data export, linked channels (Telegram, WhatsApp, Teams) disconnected, invoices and legal records kept, GDPR erasure, deactivated user keeps data but cannot sign in, audit log of admin actions |
+| 6 | Pages to merge or remove, phone layout, themes: decide later | ENH-010, ENH-011, ENH-013 wait for the owner |
+| 7 | Each member has **own login, no shared logins** | "How many members" means the **seat limit** of an individual plan (for example 1, 3 or 5 members); each seat is one person with an own login. Owner to choose a limit per plan when prices are set |
+| 8 | Asked for a suggestion | See 7a |
+| + | **WhatsApp** and **Microsoft Teams** integrations | Added as ENH-035, ENH-036 (Wave C2). Costs charged by Meta for WhatsApp messages and the Teams app approval fall on the customer's own account to match rule 3; to confirm |
+
+### 7a. Suggestion for brand and language
+- **Language:** both languages **equal** (Arabic right-to-left and English left-to-right), with a language switch in the header. Show English by default for browsers outside Arab countries and Arabic for Arabic browsers. Reason: the main market is KSA and the Arab region, but European leads and companies read English first; the app already works in both.
+- **Brand:** keep **MoaazTech Squad** for now (no extra cost, already used in the product). Check the trademark and a matching `.com` domain before launch; a shorter product name can be added later. Domain and logo are the owner's decision.
+
+## 8. Next step for the new conversation
+Start with Wave A and the questions that remain: pages to merge or remove (later), seat limit per plan, ZATCA need (accountant), final domain and logo.
