@@ -1,6 +1,6 @@
 # Pre-production roadmap (owner list of 2026-12-14)
 
-Status: **draft for the owner's review; owner answers of 2026-12-14 are in section 7.** Nothing here is approved. Product decisions need a change request (CR) per CLAUDE.md §4.
+Status: **draft for the owner's review; owner answers and decisions of 2026-12-14 are in sections 7 and 9.** Nothing here is approved. Product decisions need a change request (CR) per CLAUDE.md §4.
 Production deploy (phase 09) is **on hold** until the owner says all enhancements are done.
 
 ## 1. Answers to the owner's two "did we implement it?" questions
@@ -32,7 +32,7 @@ IDs are proposals. Items marked (open) need the owner's answer first (section 4)
 |---|---|
 | ENH-016 | Skills for each agent (Arabic and English) |
 | ENH-017 | Verify every agent understands and answers Arabic and English (test set in Arabic and English) |
-| ENH-018 | Two knowledge parts per agent: (1) **own knowledge** from the data the user provides, (2) **best-practice knowledge** that keeps improving from the AI provider. Needs design: what "keeps learning" means, how it is kept apart, who pays for it, how it is checked for wrong content (open) |
+| ENH-018 | Three knowledge layers per agent: (1) **own knowledge** (user uploads), (2) **learned memory** from the user's own conversations, in a separate private store, (3) **expertise base** curated and versioned by the owner, no user data, shared by all users of the agent. See section 9 for the rules |
 
 ### Wave C: many users and organizations (big CR chain, strongest model)
 | ID | Item |
@@ -66,7 +66,7 @@ IDs are proposals. Items marked (open) need the owner's answer first (section 4)
 | ID | Item |
 |---|---|
 | ENH-035 | **WhatsApp** integration (WhatsApp Business platform of Meta: business verification, message templates, per-conversation fees by Meta) |
-| ENH-036 | **Microsoft Teams** integration (bot registered in Microsoft's cloud; organization admin approval in the customer's tenant) |
+| ENH-036 | **Microsoft Teams** integration (bot registered in Microsoft's cloud; organization admin approval in the customer's tenant). Chat with agents; reminders allowed |
 
 ### Wave F: close the gaps, then production
 Conditions C-2 to C-4 from the phase 08 sign-off (four sample types, English voice re-run, TC-302, UAT-29, performance, restore drill), full CI on `main` by hand, then phase 09.
@@ -138,3 +138,32 @@ Conditions C-2 to C-4 from the phase 08 sign-off (four sample types, English voi
 
 ## 8. Next step for the new conversation
 Start with Wave A and the questions that remain: pages to merge or remove (later), seat limit per plan, ZATCA need (accountant), final domain and logo.
+
+## 9. Further owner decisions of 2026-12-14 (input for the CRs)
+
+### 9.1 Prepaid plans, auto renewal, no grace period
+- Users **pay before using**: buy a plan, then use the services. No unpaid balance exists.
+- **Auto renewal** is on (Stripe subscription). The user can cancel renewal at any time; access stays until the paid period ends.
+- **No grace period.** When the paid period ends without a successful renewal, access is **closed** at once. What happens to the data (kept for how long, then deleted) is a CR decision to be set with the owner; the delete-account rules apply if the user deletes.
+- Renewal needs: reminders before renewal and receipts by e-mail, failed-payment retry rules inside the closing rule (Stripe retries are allowed only if the owner wants them; today the rule is close at period end), refund and chargeback terms, EU consumer rules for digital services (lawyer to verify), invoices and VAT.
+- The **demo** is free and uses recorded or sample conversations, never a live AI call on the owner's key (rule 3).
+
+### 9.2 Knowledge layers (ENH-018)
+1. **Own knowledge:** files and data uploaded by the user or organization. Private.
+2. **Learned memory:** what the agent learns from that user's conversations. **Separate store**, private to the user (or organization memory controlled by the organization admin), never shared across accounts. The user can **view, edit and delete** it ("what I learned" screen), may choose approve-before-saving, and it is included in the data export and removed by delete account (GDPR, PDPL). The work to summarize and index it uses the user's own AI key (rule 3).
+3. **Expertise base:** per agent role, written from AI research, curated and versioned by the owner, contains no user data, shared by all users of that agent.
+- **Storage is paid by the user inside plans:** storage quota per plan plus a storage add-on (not metered per MB). Quotas are editable in the admin portal.
+
+### 9.3 Plan settings in the admin portal
+- Seats included per plan, price of an extra seat, storage quota, agent limits, member limits and all other limits are **settings the owner can edit** in the admin portal (ENH-026). Each seat is one person with an own login; logins cannot be shared.
+- When a limit is changed, existing subscribers keep their old limits until renewal or by owner choice; new limits apply to new subscriptions (to confirm in the CR).
+
+### 9.4 Brand
+- Candidate short name: **MoTech Squad** (or keep MoaazTech Squad). The owner checks `.com` and `.ai` domains, social handles and trademark (SAIP for Saudi Arabia, EUIPO for the EU) before paying for a logo. A neutral name is easier to sell to companies than one tied to a person.
+
+### 9.5 Channels: WhatsApp, Teams, Telegram
+- Users **chat with the agents** in these channels; they can also receive reminders and other benefits.
+- **Telegram:** free, platform bot, per-user link as today.
+- **Teams:** free to run; each organization's IT admin approves the app once; customers pay only their own Microsoft licences.
+- **WhatsApp (owner agrees with the recommendation):** **one platform number**, users message it, replies inside the 24-hour window are free (to verify against Meta's current pricing). **Reminders on WhatsApp only inside the 24-hour window**; otherwise reminders go through Telegram, Teams, e-mail or in the app (free). **Proactive WhatsApp reminders** are offered only as a **paid add-on** or on **organization plans using their own number**, so the owner never carries Meta's fees. The owner does not pay for usage costs.
+- Legal items for a lawyer: data processing agreement (platform is a processor for message content), WhatsApp opt-in and messaging policy, terms of service.
