@@ -23,7 +23,7 @@ IDs are proposals. Items marked (open) need the owner's answer first (section 4)
 | ENH-012 | Fix selected-option contrast in the voice language switch (`--accent` to `--accent-ink`, design-system §8.6) |
 | ENH-010, ENH-011 | Phone layout and light/dark theme improvements (open: owner's details) |
 | ENH-013 | Merge or remove pages (open: which pages) |
-| ENH-014 | **Delete account** (open: today there is "delete everything"; confirm what is missing) |
+| ENH-014 | **Delete account**: **moved to Wave C** (2026-12-14, proposal in CR-016): owner answer 5 depends on members, organizations and plans |
 | DEF-038 (new) | Notifications: "mark all read" does not update the count until the page is refreshed. Real-time refresh for the notification count and list. Log as a defect on GitHub, fix with a regression test |
 | ENH-015 | Check and fix the tags of each agent |
 
@@ -35,6 +35,8 @@ IDs are proposals. Items marked (open) need the owner's answer first (section 4)
 | ENH-018 | Three knowledge layers per agent: (1) **own knowledge** (user uploads), (2) **learned memory** from the user's own conversations, in a separate private store, (3) **expertise base** curated and versioned by the owner, no user data, shared by all users of the agent. See section 9 for the rules |
 
 ### Wave C: many users and organizations (big CR chain, strongest model)
+Plan: [wave-c-plan.md](wave-c-plan.md). Wave A is change request CR-016 (`docs/change-requests/CR-016-pre-production-polish.md`).
+
 | ID | Item |
 |---|---|
 | ENH-019 | Sign-up for new users (changes RULE-065/BR-020 "exactly one owner account") |
