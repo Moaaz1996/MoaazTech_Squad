@@ -144,7 +144,11 @@ Start with Wave A and the questions that remain: pages to merge or remove (later
 ### 9.1 Prepaid plans, auto renewal, no grace period
 - Users **pay before using**: buy a plan, then use the services. No unpaid balance exists.
 - **Auto renewal** is on (Stripe subscription). The user can cancel renewal at any time; access stays until the paid period ends.
-- **No grace period.** When the paid period ends without a successful renewal, access is **closed** at once. What happens to the data (kept for how long, then deleted) is a CR decision to be set with the owner; the delete-account rules apply if the user deletes.
+- **No grace period, and expired means read-only (owner, 2026-12-14).** When the paid period ends without a successful renewal, the user can still **sign in and see** their account and data, but **cannot take any action**: no new chats, no uploads, no new or edited agents, no new tasks. Their **agents stop** and answer with an error message: "Your subscription has expired. Please subscribe to a new plan to keep using the service." (Arabic and English). The same message appears in Telegram, WhatsApp and Teams chats. A button leads to the plans page.
+  - Still allowed while expired (proposal, owner to confirm): view data, **export the data** (a legal right under GDPR), **delete the account**, update the payment method, subscribe again, sign out.
+  - Scheduled tasks and reminders pause while expired. After a new plan starts, access returns at once; paused tasks resume (proposal).
+  - Organization plans: when the organization plan expires, **all its members** become read-only; members see the message and only the organization owner can renew. Members added under an individual plan follow that plan.
+  - Open: how long data is kept while expired before it is deleted (for example 90 days, with e-mail warnings), set with the owner in the CR.
 - Renewal needs: reminders before renewal and receipts by e-mail, failed-payment retry rules inside the closing rule (Stripe retries are allowed only if the owner wants them; today the rule is close at period end), refund and chargeback terms, EU consumer rules for digital services (lawyer to verify), invoices and VAT.
 - The **demo** is free and uses recorded or sample conversations, never a live AI call on the owner's key (rule 3).
 
