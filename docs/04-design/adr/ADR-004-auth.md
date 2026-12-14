@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
-| Amended | CR-005 (2026-11-27), CR-007 (2026-11-28), CR-008 (2026-12-03), see the amendments at the end |
+| Amended | CR-005 (2026-11-27), CR-007 (2026-11-28), CR-008 (2026-12-03), CR-016 (2026-12-14, proposed), see the amendments at the end |
 | Deciders | The owner, solution-architect |
 | Related | FR-063, FR-067, RULE-065, RULE-066, BR-020, NFR-004, ADR-002; CR-007: FR-043, FR-064, RULE-042, RULE-063, API-098, API-102, API-103; CR-008: NFR-021, US-001, UC-001, TC-001, TC-210, TC-211 |
 
@@ -133,3 +133,33 @@ Contract: no change. API-002, API-003 and API-007 are called exactly as before.
 
 Approval: `SESSION_MAX_HOURS` cap by the owner on 2026-11-28; ENH-002 by the owner on 2026-12-01; DEF-018 by owner instruction
 on 2026-11-30; the PRs #25, #30 and #33 were merged by the owner.
+
+## Amendment (CR-016, 2026-12-14, proposed): Optional second factor
+
+Status stays **Accepted**. Owner request ENH-009 (2026-12-11), RULE-088, FR-112, UC-025, US-096. **Built only after the phase 07 security
+review** (strongest model, high effort) and the owner's merge; this note is the design the review starts from. The decision text above
+(Supabase Auth for password and TOTP behind our own sign-in API and our own server-side session) is unchanged.
+
+- **Setting.** `app_user.second_factor_enabled boolean not null default true` ([data-model.md §2.9](../data-model.md)). Per person, so a
+  Wave C organisation rule can override it. It is read on the server; the browser never sends it. It must not be writable through the
+  Data API.
+- **Sign-in (API-002).** Setting on: unchanged. Setting off: after the provider accepts the password the server creates its own
+  session at once (`signedIn: true`); the provider session is still signed out right after the password check, as today. Lockout
+  (RULE-066), rate limits, idle timeout and the 12-hour maximum (RULE-065) apply to both.
+- **Re-authentication (API-007).** `code` is needed only while the setting is on. Sensitive actions (export, delete everything, keys,
+  channels) still need a fresh re-authentication, with the password only when the setting is off.
+- **Turning off (API-117).** The request carries the password and a current code. The server signs in to the provider, verifies the
+  code (this yields an AAL2 provider token), and removes the verified TOTP factor. Supabase's documentation (read through Context7,
+  2026-12-14): un-enrolling a verified factor needs an AAL2 session and downgrades that user's provider sessions to AAL1. The
+  5-minute re-authentication token of API-007 is our own and holds no provider token, hence the credentials in the request. Then, in one
+  transaction: setting false, recovery codes deleted, other app sessions revoked, `activity_log` `mfa_disabled`, alert e-mail enqueued
+  (like the lockout e-mail).
+- **Turning on (API-118, API-119).** The same enrolment mechanism as the first sign-in (provider TOTP factor, challenge row, QR code,
+  first code, 10 recovery codes), started from a signed-in session with the password.
+- **What does not change.** Our session, not an `aal` claim, decides "signed in" (no code reads `aal`). The restrictive
+  `<table>_require_aal2` policies and the `msq_realtime` role stay as they are ([ADR-016](ADR-016-tenancy-ready-data-model.md)
+  amendments CR-007 and CR-016).
+- **Open for the security review.** NFR-004 and ASVS level 2 wording (not verified by the business analyst); whether to refuse
+  turning off when the password is weak or recent sign-in failures exist; whether the alert should also go to a second address.
+
+Approval: pending (owner, by merging CR-016).
