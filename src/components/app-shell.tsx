@@ -8,6 +8,7 @@ import { serializeSidebarCookie, type SidebarState } from '@/lib/sidebar';
 import type { UiTheme } from '@/lib/theme';
 
 import { activeHref, NAV } from './nav-items';
+import { useNotificationState } from './notification-state';
 import { MENU_LABEL, ProfileMenu } from './profile-menu';
 import { Icon } from './ui/icons';
 import { LogoMark, Wordmark } from './ui/logo';
@@ -28,14 +29,12 @@ const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),[tabinde
  */
 export function AppShell({
   initialSidebar,
-  unread,
   email,
   displayName = null,
   theme,
   children,
 }: {
   initialSidebar: SidebarState;
-  unread: number;
   email: string;
   /** CR-012 (FR-102): the owner's display name, shown instead of the e-mail when set. */
   displayName?: string | null;
@@ -43,6 +42,7 @@ export function AppShell({
   children: ReactNode;
 }) {
   const t = useTranslations();
+  const { unread } = useNotificationState(); // FR-113: follows the notification centre and live events
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(initialSidebar === 'collapsed');
   const [drawerOpen, setDrawerOpen] = useState(false);

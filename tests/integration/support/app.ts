@@ -42,6 +42,8 @@ export interface TestApp {
   models: FakeModels;
   /** Live events published by the turn runner. */
   live: { threadId: string; event: LiveEvent; payload: Record<string, unknown> }[];
+  /** CR-016: `notification.created` events sent on `notifications:<account>`. */
+  notificationEvents: { accountId: string; payload: { notificationId: string; type: string } }[];
   /** In-memory object storage (storage port); unused when a test passes its own `objectStore`. */
   store: MemoryObjectStore;
   /** Fake search services (Tavily first, Brave fallback); lookup limit 300 ms instead of 20 s. */
@@ -75,6 +77,7 @@ export async function createTestApp(
   const upstreamCalls: UpstreamCall[] = [];
   const models = new FakeModels();
   const live: TestApp['live'] = [];
+  const notificationEvents: TestApp['notificationEvents'] = [];
   const sleeps: number[] = [];
   const pending = new Set<Promise<void>>();
   const store = new MemoryObjectStore(clock);
@@ -84,6 +87,9 @@ export async function createTestApp(
   const publisher: LivePublisher = {
     async publish(threadId, event, payload) {
       live.push({ threadId, event, payload });
+    },
+    async publishNotification(accountId, payload) {
+      notificationEvents.push({ accountId, payload });
     },
   };
   const env = parseServerEnv({
@@ -147,6 +153,7 @@ export async function createTestApp(
     upstreamCalls,
     models,
     live,
+    notificationEvents,
     store,
     search,
     sleeps,
