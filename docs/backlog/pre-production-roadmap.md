@@ -148,7 +148,7 @@ Start with Wave A and the questions that remain: pages to merge or remove (later
   - Still allowed while expired (proposal, owner to confirm): view data, **export the data** (a legal right under GDPR), **delete the account**, update the payment method, subscribe again, sign out.
   - Scheduled tasks and reminders pause while expired. After a new plan starts, access returns at once; paused tasks resume (proposal).
   - Organization plans: when the organization plan expires, **all its members** become read-only; members see the message and only the organization owner can renew. Members added under an individual plan follow that plan.
-  - Open: how long data is kept while expired before it is deleted (for example 90 days, with e-mail warnings), set with the owner in the CR.
+  - **Data is kept for 90 days after expiry (owner, 2026-12-14).** If the user has not subscribed again after 90 days, the data is deleted for good. Renewing inside the 90 days restores full access. To settle in the CR: e-mail warnings before deletion (proposal: at 30, 7 and 1 day before), what counts as day 0 (end of the paid period), invoices and legal records are kept as the law requires, and a user who deletes the account earlier follows the delete-account rules.
 - Renewal needs: reminders before renewal and receipts by e-mail, failed-payment retry rules inside the closing rule (Stripe retries are allowed only if the owner wants them; today the rule is close at period end), refund and chargeback terms, EU consumer rules for digital services (lawyer to verify), invoices and VAT.
 - The **demo** is free and uses recorded or sample conversations, never a live AI call on the owner's key (rule 3).
 
