@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
-| Amended | CR-007 (2026-11-28), see the amendment at the end |
+| Amended | CR-007 (2026-11-28), CR-016 (2026-12-14, proposed), see the amendments at the end |
 | Deciders | The owner, solution-architect |
 | Related | BR-030..BR-039, FR-080..FR-094 (v2), FR-092, NFR-016, ADR-003, ADR-004 |
 
@@ -56,3 +56,17 @@ Status stays **Accepted**. The phase 07 security review fixed SEC-001 in migrati
 unchanged and a password-only (AAL1) token sees and changes nothing, even where the Data API is exposed. The server connects as
 the database owner and the Realtime token uses the separate `msq_realtime` role, so neither is affected. A table added later
 needs the same policy (the migration creates them in a loop over the tables that exist when it runs).
+
+## Amendment (CR-016, 2026-12-14, proposed): the `aal2` policies stay when the owner turns the second factor off
+
+Status stays **Accepted**. With the optional second factor (RULE-088, ADR-004 amendment CR-016) an owner may have **no** second factor.
+Checked in the code: the application decides "signed in" with its own session (`AuthService.authenticate`), the server connects as
+the database owner, and the Realtime token (API-044) is issued from our session with the role `msq_realtime`. None of them reads an
+`aal` claim, so **no policy or token change is needed**. The restrictive `<table>_require_aal2` policies of CR-007 are kept unchanged:
+a provider token of an owner without a second factor is AAL1 and still reads and changes nothing through the Data API, which is the
+intended result (the Data API is not used by the app). The only place an AAL1 login is accepted is our own sign-in and
+re-authentication code, and only for an owner whose `app_user.second_factor_enabled` is false. The new column is per person
+(`app_user`), so a Wave C organisation can require the second factor for its members; it must not be writable by `authenticated`.
+TC-317 proves the policies and the Realtime token in both states. Any table added later still needs the policy.
+
+Approval: pending (owner, by merging CR-016; security review before the build).

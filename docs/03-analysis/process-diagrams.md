@@ -18,6 +18,8 @@ Mermaid flowcharts. Each `subgraph` is a swimlane (actor or system). Decision ed
 | P-10 | Add or replace a knowledge file (CR-009) | — (changed capability) | ✅ |
 | P-11 | Chat attachment lifecycle (CR-009) | — (changed capability) | ✅ |
 | P-12 | Knowledge question in chat, web and Telegram (CR-009) | — (new capability) | ✅ |
+| P-13 | Data export with cancel and readable copies (CR-016) | — (changed capability) | ✅ |
+| P-14 | Turn the second factor off or on (CR-016) | — (new capability) | ✅ |
 
 ---
 
@@ -512,3 +514,60 @@ flowchart TD
   end
 ```
 
+---
+
+## P-13 Data export with cancel and readable copies — To-be (CR-016)
+```mermaid
+flowchart TD
+  subgraph Owner
+    S([Settings: Request export]) --> RA[Re-authenticate]
+    RA --> W[Wait; page shows Preparing]
+    W --> T{"Still preparing after 3 minutes? RULE-086"}
+    T -- No --> W
+    T -- Yes --> CB[Press Cancel and confirm]
+    DL[Download from the link]
+  end
+  subgraph Platform
+    RA --> Q[Start the export job]
+    Q --> B[Build JSON files, original files, readable copies RULE-087]
+    B --> C1{"Cancelled meanwhile? RULE-086"}
+    C1 -- Yes --> X[Discard any stored file]
+    C1 -- No --> OK1{"Over the size cap? TD-046"}
+    OK1 -- Yes --> F[Failed alert]
+    OK1 -- No --> R[Store ZIP, mark ready, alert]
+    R --> DL
+    CB --> CX{"Still queued or building?"}
+    CX -- Yes --> CC[Mark cancelled, stop retries, free Request export]
+    CX -- No --> NP[Refused: not pending EC-100]
+    CC --> X
+  end
+```
+
+---
+
+## P-14 Turn the second factor off or on — To-be (CR-016)
+```mermaid
+flowchart TD
+  subgraph Owner
+    S([Settings: Security]) --> CH{"Turn off or on?"}
+    CH -- Off --> WR[Read and accept the risk warning]
+    WR --> RA[Re-authenticate: password and current code]
+    CH -- On --> PW[Enter the password]
+    PW --> QR[Scan the QR code, enter the first code]
+    SV[Save the 10 new recovery codes]
+  end
+  subgraph Platform
+    RA --> OK1{"Password and code correct? RULE-088, RULE-066"}
+    OK1 -- No --> NO([Nothing changes; failure counted EC-103])
+    OK1 -- Yes --> OFF[Remove the factor, recovery codes unusable]
+    OFF --> AL[Activity entry and alert e-mail EC-104]
+    AL --> SO[Sign out the other sessions EC-105]
+    QR --> OK2{"First code correct?"}
+    OK2 -- No --> ST([Stays off EC-106])
+    OK2 -- Yes --> ON[Store the setting on, new recovery codes]
+    ON --> SV
+    SV --> AL2[Activity entry]
+    AL2 --> SO
+    SO --> DONE([Setting changed])
+  end
+```

@@ -4,6 +4,8 @@ Updated by every phase. Phase 03 filled BR, FR/NFR, RULE/EC, UC, US and TC. **Ph
 (ADRs accepted by the owner on 2026-11-21; effective when the phase 04 PR is merged). Code, TC status, DEF/SEC and CR columns are filled by later phases. Generated from the phase 03 documents, so the links match
 [PRD](03-analysis/PRD.md), [user stories](03-analysis/user-stories.md) and [test cases](03-analysis/test-cases.md).
 
+**CR-016 (2026-12-14, proposed):** Wave A pre-production polish adds BR-042, RULE-085..RULE-088, EC-095..EC-109, FR-109..FR-113, NFR-023, UC-025, US-093..US-097, TC-303..TC-323 and API-116..API-119; see §16 ([CR-016](change-requests/CR-016-pre-production-polish.md)). Code, TC status and DEF/SEC columns stay open until the fix PRs.
+
 **Phase 05** fills the "Code (module)" column slice by slice (slice 0: scaffold, health endpoint, i18n shell, logging; slice 1: sign-in, settings, AI connections, transfer notices;
 slice 2: agents, instruction versions, safety baseline, model lists;
 slice 3: chat, mentions and routing, multi-agent discussion, ModelGateway, disclaimers and answer language;
@@ -245,6 +247,13 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-001..BR-022 (all v1) | NFR-020 |  |  |  | API-094, API-067, API-105 | ADR-013 | `lib/logger.ts` structured logs without content, notification centre with delivery failures, activity log API-105, job run history (slices 0-9) | TC-289 | Not run |  | CR-013 |
 | BR-018, BR-020 | NFR-021 | | UC-001 | US-001, US-002 | API-002, API-003, API-007, API-015 | ADR-001, ADR-004 | `components/form-fields.ts` (no-autofill props, `secretInputProps`), `components/one-time-code-input.tsx`; guard test `components/form-fields.test.ts`, e2e `16-no-autofill.spec.ts` (phase 08, DEF-018) | TC-210 | Not run | DEF-018, DEF-023 | CR-008 |
 | BR-016 | NFR-022 | | | US-063, US-064 | — (UI component) | ADR-020 | **Partial (build PRs 1 and 2 of 3):** tokens, fonts, motion and reduced motion in `styles/globals.css`; `components/ui/` (`button.tsx`, `segmented-control.tsx`, `logo.tsx`); icons from `scripts/generate-icons.mjs` (`app/icon.svg`, `favicon.ico`, `apple-icon.png`, `app/manifest.ts`, `public/icons`, `public/brand`); e-mail wordmark (`channels/email/resend.ts`); raw-hex lint rule. Side menu, profile menu, drawer, Tooltip, Avatar and icons: **built in PR 2** (`components/app-shell.tsx`, `components/profile-menu.tsx`, `components/ui/`); **PR 3a** (`feat/screens-restyle`): shared Card, page header, fields, chips, agent colours and avatars, chat bubbles, Dialog and ConfirmDialog, Toast, Skeleton, EmptyState, tab track, Toggle, Table (`components/ui/`); Chat, Knowledge, Coordinator, Home and Sign-in on tokens; **PR 3b** (`feat/screens-restyle-2`): every remaining screen on tokens, shared Table on every table (activity, usage, notification preferences), DEV-117 remap removed (TD-069 closed), palette lint rule | TC-245 (also 1280 / 390 px, dialog and toast open: `21-screens-restyle.spec.ts`), TC-246 (dialog, toast, typing dots, tab indicator), TC-249; tables and remaining screens at 1280 / 390 px: `22-screens-restyle-tables.spec.ts` | Not run | | CR-011 |
+| BR-042 | FR-109 | RULE-085, EC-095, EC-096, EC-097, EC-098 | UC-004 | US-093 | — | ADR-010 | Planned (CR-016 slice A3): `modules/agents/baseline.ts` key `confidentiality`, answer check in `modules/chat/engine.ts` | TC-303, TC-304, TC-305, TC-306, TC-178 | Not run | | CR-016 |
+| BR-018 | FR-110 | RULE-086, EC-099, EC-100 | UC-021 | US-094 | API-116, API-103 | ADR-007, ADR-006 | Planned (slice A4): `modules/privacy/data-rights.ts`, `components/privacy-centre.tsx` | TC-307, TC-308, TC-309 | Not run | | CR-016 |
+| BR-018 | FR-111 | RULE-087, EC-101, EC-102 | UC-021 | US-095 | API-102 | ADR-007 | Planned (slice A4): `modules/privacy/export.ts` | TC-310, TC-311, TC-312, TC-313, TC-169 | Not run | | CR-016 |
+| BR-020 | FR-112 | RULE-088, EC-103, EC-104, EC-105, EC-106 | UC-025, UC-001 | US-096, US-001 | API-002, API-007, API-008, API-117, API-118, API-119 | ADR-004, ADR-016 | Planned (slice A5, after the security review): `modules/auth` | TC-314, TC-315, TC-316, TC-317, TC-318, TC-001 | Not run | SEC review pending (phase 07 agent) | CR-016 |
+| BR-012 | FR-113, NFR-023 | EC-107, EC-108 | UC-020 | US-097, US-039 | API-094, API-095, API-096 | ADR-017 | Planned (slice A1): `app/[locale]/(app)/layout.tsx`, `components/notification-centre.tsx`, notification service broadcast | TC-319, TC-320 | Not run | DEF-038 (issue #80) | CR-016 |
+| BR-001 | FR-001 (aliases, CR-016) | RULE-006, RULE-067, EC-109 | UC-003 | US-007 | API-026 | ADR-002 | Planned (slice A2): `modules/agents/builtins.ts` and a staging data update | TC-322, TC-323 | Not run | ENH-015 | CR-016 |
+| BR-016 | NFR-009, NFR-015 (voice switch, CR-016) | RULE-083 | UC-006 | US-018 | — | ADR-020 | None: the code already uses `--accent-ink`; design-system §8.6 corrected | TC-321 | Not run | ENH-012 | CR-016 |
 
 ## 2. Business rules and edge cases → test cases
 
@@ -334,6 +343,10 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-082 | Restore several Trash items (CR-012; built in PR 2) | FR-107 | TC-264, TC-265, TC-266 | Not run |
 | RULE-083 | Dictation language Arabic / English next to every mic button, sent with every clip, remembered on the device (CR-015) | FR-013, FR-032 | TC-295, TC-296, TC-297, TC-299, TC-300, TC-302 | Not run |
 | RULE-084 | Arabic vocabulary hint of at most 224 tokens, none for English (CR-015) | FR-013 | TC-282, TC-298, TC-301 | Not run |
+| RULE-085 | Agents keep their setup confidential, protected baseline rule and answer check (CR-016) | FR-109 | TC-303, TC-304, TC-305, TC-306 | Not run |
+| RULE-086 | Cancel a pending export after 3 minutes (CR-016) | FR-110 | TC-307, TC-308, TC-309 | Not run |
+| RULE-087 | Readable copies (PDF, CSV, README.html) in the export (CR-016) | FR-111 | TC-310, TC-311, TC-312, TC-313 | Not run |
+| RULE-088 | Optional second factor, on by default (CR-016) | FR-112 | TC-314, TC-315, TC-316, TC-317, TC-318 | Not run |
 | EC-001 | One message mixes Arabic and English (e.g. Arabic sentence with English terms) | FR-057, FR-058 | TC-157, TC-159 | Not run |
 | EC-002 | Message mentions an agent that does not exist ("@Lawyer") | FR-009 | TC-044 | Not run |
 | EC-003 | Message mentions a disabled agent | FR-009 | TC-045 | Not run |
@@ -428,6 +441,21 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-092 | Device cannot keep the choice (CR-015) | FR-013 | TC-296 | Not run |
 | EC-093 | Vocabulary hint over 224 tokens or empty (CR-015) | FR-013 | TC-298 | Not run |
 | EC-094 | Silent Arabic clip with the hint (CR-015) | FR-013 | TC-301 | Not run |
+| EC-095 | Indirect extraction of the agent's setup (CR-016) | FR-109 | TC-304 | Not run |
+| EC-096 | The owner asks their own agent for its instructions (CR-016) | FR-109 | TC-306 | Not run |
+| EC-097 | A request to dump knowledge files (CR-016) | FR-109 | TC-306 | Not run |
+| EC-098 | Answer check and a harmless short phrase (CR-016) | FR-109 | TC-305 | Not run |
+| EC-099 | Cancel at the moment the export finishes (CR-016) | FR-110 | TC-308 | Not run |
+| EC-100 | Cancel for an export that is not pending (CR-016) | FR-110 | TC-309 | Not run |
+| EC-101 | One readable copy cannot be built (CR-016) | FR-111 | TC-313 | Not run |
+| EC-102 | Export with readable copies over the cap or too slow (CR-016) | FR-111 | TC-313 | Not run |
+| EC-103 | Wrong password or code when changing the second factor (CR-016) | FR-112 | TC-318 | Not run |
+| EC-104 | Alert e-mail cannot be sent (CR-016) | FR-112 | TC-318 | Not run |
+| EC-105 | Other sessions when the second factor changes (CR-016) | FR-112 | TC-314, TC-318 | Not run |
+| EC-106 | Enrolment abandoned when turning on (CR-016) | FR-112 | TC-316 | Not run |
+| EC-107 | "Mark all read" while a new notification arrives (CR-016) | FR-113 | TC-320 | Not run |
+| EC-108 | Live updates not available (CR-016) | FR-113 | TC-320 | Not run |
+| EC-109 | Alias already used by a custom agent during the data update (CR-016) | FR-001 | TC-322 | Not run |
 
 ## 3. Phase 03 coverage check
 
@@ -562,6 +590,10 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | API-113 | PATCH `/me` (CR-012, built in PR 1) | US-065 | FR-102 |
 | API-114 | PUT `/agents/{agentId}/colour` (CR-012, built in PR 1) | US-066 | FR-103 |
 | API-115 | POST `/trash/restore` (CR-012, built in PR 2) | US-068 | FR-107, FR-006 |
+| API-116 | POST `/privacy/exports/{exportId}/cancel` (CR-016, proposed) | US-094 | FR-110 |
+| API-117 | POST `/auth/mfa/disable` (CR-016, proposed; after the security review) | US-096 | FR-112 |
+| API-118 | POST `/auth/mfa/enable` (CR-016, proposed; after the security review) | US-096 | FR-112 |
+| API-119 | POST `/auth/mfa/enable/confirm` (CR-016, proposed; after the security review) | US-096 | FR-112 |
 
 ## 5. Phase 04: architecture decision records
 
@@ -806,6 +838,28 @@ Built in the DEF-036 / DEF-037 fix after the CR is merged; TC status stays "Not 
 **CR-015 coverage re-check:** RULE-083, RULE-084 and EC-090..EC-094 each have ≥ 1 TC; FR-013 keeps US-018 and gains
 TC-295..TC-302; no FR, US, RULE or EC lost a link; no new FR, US or API. 302 TCs (294 v1). OpenAPI 0.4.2: 115 operations,
 Redocly lint clean.
+
+## 16. Change request CR-016 (pre-production polish, Wave A)
+
+[CR-016](change-requests/CR-016-pre-production-polish.md) records the owner's Wave A items of 2026-12-14. **Proposed**; built in the fix
+PRs of CR-016 §8 after it is merged; TC status stays "Not run" until then. DEF-038 is GitHub issue #80.
+
+| Item | IDs | Built in | Test cases |
+|---|---|---|---|
+| Agent confidentiality (ENH-001): protected baseline rule, answer check, Arabic and English extraction set | BR-042, FR-109, RULE-085, EC-095..EC-098, UC-004, US-093, ADR-010 amendment, TC-178 | Slice A3 | TC-303, TC-304, TC-305, TC-306 |
+| Cancel a pending export (ENH-003): status `cancelled`, 3 minutes | FR-110, RULE-086, EC-099, EC-100, UC-021, US-094, API-116, API-103, ADR-007 amendment, data-model §2.9 | Slice A4 | TC-307, TC-308, TC-309 |
+| Readable copies in the export (ENH-004): PDF, CSV, README.html | FR-111, RULE-087, EC-101, EC-102, UC-021, US-095, API-102, ADR-007 amendment, TD-046 | Slice A4 | TC-310, TC-311, TC-312, TC-313, TC-169 |
+| Optional second factor (ENH-009): on by default, off with re-authentication | FR-112, FR-063, NFR-004, BR-020, RULE-088, RULE-063, RULE-065, EC-103..EC-106, UC-025, UC-001, US-096, US-001, API-002, API-007, API-008, API-117..API-119, ADR-004 and ADR-016 amendments, data-model §2.9 | Slice A5 after the phase 07 security review | TC-314, TC-315, TC-316, TC-317, TC-318, TC-001 |
+| Notification number and list stay current (DEF-038) | FR-113, NFR-023, FR-041, EC-107, EC-108, UC-020, US-097, US-039, ADR-017 | Slice A1 | TC-319, TC-320 |
+| Voice switch contrast (ENH-012): document corrected, no code change | NFR-009, NFR-015, RULE-083, US-018, design-system §8.6 | Document only (this CR); staging check in slice A1 | TC-321 |
+| Agent tags (ENH-015): alias pattern and table, staging data update | FR-001, RULE-005, RULE-006, RULE-067, RULE-084, EC-109, US-007 | Slice A2 | TC-322, TC-323 |
+| Not in CR-016 | ENH-010, ENH-011, ENH-013 (owner: decide later); ENH-014 Delete account (moved to Wave C) | — | — |
+
+**CR-016 coverage re-check (on paper):** RULE-085..RULE-088 and EC-095..EC-109 each have at least one TC; FR-109..FR-113 map to
+US-093..US-097 and each US to at least one TC; no FR, US, RULE or EC lost a link. Counts after CR-016: business rules 85 (81 + 4),
+edge cases 106 (91 + 15), TCs 323 (302 + 21), functional requirements 85 (80 + 5), user stories 74 (69 + 5), non-functional 23 (22 + 1).
+OpenAPI 0.5.0: 119 operations; checked as valid YAML with no duplicate `x-id` and no missing schema reference; the Redocly lint was
+not run in this environment (the tool is not installed there) and is part of the contract check in the first fix PR that touches it.
 
 ## Coverage summary (filled in phase 08, 2026-12-12)
 
