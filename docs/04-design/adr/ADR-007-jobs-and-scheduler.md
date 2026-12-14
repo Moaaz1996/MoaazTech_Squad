@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
-| Amended | CR-005 (2026-11-27), CR-008 (2026-12-03), see the amendments at the end |
+| Amended | CR-005 (2026-11-27), CR-008 (2026-12-03), CR-016 (2026-12-14, proposed), see the amendments at the end |
 | Deciders | The owner, solution-architect |
 | Related | FR-012, FR-025, FR-029, FR-030, FR-031, FR-033, FR-047, FR-064, FR-065, NFR-002, NFR-003, RULE-021, RULE-027, RULE-028, RULE-031, RULE-044, RULE-062 |
 
@@ -94,3 +94,26 @@ Status stays **Accepted**. Recorded from the phase 08 staging work; the original
 
 Approval: PR #28 merged by the owner on 2026-11-30; manual staging migrations approved by the owner on 2026-11-28
 (`staging-status.md` §2).
+
+## Amendment (CR-016, 2026-12-14, proposed): The export job can be cancelled and builds readable copies
+
+Status stays **Accepted**. Owner requests ENH-003 and ENH-004, RULE-086, RULE-087, API-116. The job table, ticks and retry steps (1, 10
+and 60 minutes) are unchanged.
+
+- **Cancel.** `privacy.export` (`DataRightsService.buildExport`) already returns at once for an export that is `ready`, `expired` or
+  `failed`; it also returns for `cancelled`. It marks the export ready only with a conditional update `where status = 'building'`;
+  when no row changes it deletes the object it just stored, so "cancel" and "finished" cannot both win (EC-099). API-116 sets
+  `cancelled` with `where status in ('queued','building')` and cancels the queued retry through the job's dedupe key
+  `export:{exportId}`. The nightly export clean-up also removes a ZIP that belongs to a cancelled export.
+- **Readable copies.** Built by the same job, in `src/modules/privacy/export.ts`, under the same 512 MB content cap (TD-046), the
+  same per-file store limit (CR-008) and the same `maxDuration` limits of the platform. A copy that fails is skipped, listed as "not
+  available" in `README.html` and `manifest.json`, and never fails the export (EC-101). CSV is written by hand (UTF-8, byte-order
+  mark, formula-safe cells); PDF needs an Arabic-capable library.
+- **PDF library (proposal).** `@react-pdf/renderer` is recommended (P) because its documentation and source show an explicit
+  right-to-left (bidi) engine and custom font registration; PDFKit and pdfmake were read in the documentation but showed no statement
+  about Arabic shaping or right-to-left text. **Arabic shaping was not verified for any library**; the first step of the build is a
+  proof with the owner's Arabic sample (TC-311), and the choice is final only after it passes. Serverless limits (duration, memory,
+  bundle size on Vercel) were not measured and are part of the same proof and of the timing test (EC-102). New dependency: licence
+  and dependency review before merge.
+
+Approval: pending (owner, by merging CR-016).

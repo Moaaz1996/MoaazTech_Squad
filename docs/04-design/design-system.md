@@ -5,6 +5,7 @@
 | 0.1 | 2026-12-05 | solution-architect (CR-011) | Approved by the owner on 2026-12-05 (direction «ب», logo «فريق معاذ»); effective when CR-011 is merged |
 | 0.2 | 2026-12-06 | solution-architect (CR-012) | Agent colour keys and the owner's choice (§2.4, letter colour as built, DEV-127); display name in the profile menu (§7.3, DEV-125); toast with Undo, sortable and filterable tables, row selection, colour picker and the daily bar chart (§8.1–§8.5). Effective when CR-012 is merged |
 | 0.3 | 2026-12-11 | business-analyst (CR-015) | Dictation language choice next to every mic button (§8.6, RULE-083). Effective when CR-015 is merged |
+| 0.4 | 2026-12-14 | business-analyst (CR-016) | §8.6 aligned with the built component (ENH-012): selected option text is `--accent-ink`, not `--accent`. Effective when CR-016 is merged |
 
 > **Plain language:** this is the look of the app: colours, fonts, spacing, motion, light and dark themes, the side menu,
 > the profile menu and the logo. It changes how the app **looks**, not what it **does**. The interactive reference page the
@@ -253,7 +254,7 @@ The build PR provides these in `src/components/ui/` with tokens only:
   visually hidden label on phones, the group name is always announced).
 - Two options, each written in its own language and marked with `lang`: «العربية» (`lang="ar"`) and "English" (`lang="en"`);
   on phones the short forms «ع» / "EN" with the full name as the accessible name and tooltip. Selected option: `--accent-soft`
-  background and `--accent` text, as other segmented controls; same height and touch target as the mic button.
+  background and **`--accent-ink`** text (CR-016: `--accent` on `--accent-soft` is 4.38:1 in the light theme and 4.39:1 in the dark theme, below AA 4.5:1; `--accent-ink` gives 5.54:1 light and 8.77:1 dark; the built component already uses it), as other segmented controls; same height and touch target as the mic button.
 - Keyboard: one tab stop for the group, arrow keys change the choice, visible focus ring `--accent`. Order follows the page
   direction (Arabic first on the right in RTL, English first on the left in LTR).
 - While recording and while "Writing it down…": the control is disabled (not hidden), and the stop button reads

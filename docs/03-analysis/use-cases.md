@@ -53,11 +53,13 @@ flowchart LR
     UC022((UC-022 Review usage and quality))
     UC023((UC-023 Manage knowledge files))
     UC024((UC-024 Answer a knowledge question in chat))
+    UC025((UC-025 Turn the second factor off or on))
   end
   owner --- UC001 & UC002 & UC003 & UC004 & UC005 & UC006 & UC007
   owner --- UC009 & UC010 & UC011 & UC013 & UC014 & UC015 & UC016
   owner --- UC017 & UC018 & UC019 & UC020 & UC021 & UC022
-  owner --- UC023 & UC024
+  owner --- UC023 & UC024 & UC025
+  UC025 -. includes .-> UC001
   UC024 -. extends .-> UC004
   UC023 -. includes .-> UC009
   UC004 -. includes .-> UC008
@@ -82,7 +84,7 @@ flowchart LR
 | Trigger | Owner opens the web app |
 | Postconditions (success) | Owner signed in; sign-in recorded in the activity log |
 | Postconditions (failure) | Not signed in; failure recorded; lockout after repeated failures |
-| Related | FR-063, FR-067, RULE-065, RULE-066, EC-046, US-001, US-057 |
+| Related | FR-063, FR-067, RULE-065, RULE-066, RULE-088, EC-046, US-001, US-057 |
 | Priority / frequency | Must / daily |
 
 **Main success flow**
@@ -96,12 +98,13 @@ flowchart LR
 - 3b. Session reaches 12 hours since sign-in, even while in use → system signs the owner out; owner signs in again with password and second factor (CR-007).
 - 3c. Owner has no phone → owner chooses "Use a recovery code instead", types the recovery code and presses the button (recovery codes are never sent by themselves) (CR-008).
 - 3d. Wrong code → the reason is shown, the field is cleared and focused for the next try; the failure counts towards RULE-066 (CR-008).
+- 2b. The owner turned the second factor off (CR-016, RULE-088) → after the correct password the system signs the owner in at once, without a code; lockout and session limits still apply.
 
 **Exception flows**
 - E1. 5 failures within 15 minutes → sign-in locked for 15 minutes; email sent to the owner (EC-046).
 
 **Business rules applied**
-- RULE-065: single owner account, password + second factor, idle timeout 60 min (P), maximum session 12 h (CR-007).
+- RULE-065: single owner account, password + second factor (unless turned off, RULE-088, CR-016), idle timeout 60 min (P), maximum session 12 h (CR-007).
 - RULE-066: 5 failures in 15 min → 15-min lockout + email (P).
 - RULE-072: security activity log entries kept 365 days (CR-003).
 
@@ -717,13 +720,14 @@ flowchart LR
 | Preconditions | Signed in |
 | Trigger | Settings |
 | Postconditions (success) | Preferences saved and applied |
-| Related | FR-027, FR-040..FR-042, FR-057..FR-059, RULE-027, RULE-038, RULE-046, RULE-055..RULE-057, EC-001, EC-027, EC-055, EC-060, US-039, US-040, US-050..US-052 |
+| Related | FR-027, FR-040..FR-042, FR-057..FR-059, FR-113, RULE-027, RULE-038, RULE-046, RULE-055..RULE-057, EC-001, EC-027, EC-055, EC-060, EC-107, EC-108, US-039, US-040, US-050..US-052, US-097 |
 | Priority / frequency | Must / rarely |
 
 **Main success flow**
 1. Owner sets UI language (Arabic/English), answer language (auto or fixed), report language, time zone, daily report
    time and channels per notification type, and verifies the email address.
 2. System saves; UI direction switches immediately; schedules move to the new local times.
+3. (CR-016) In the notification centre "Mark read" and "Mark all read" update the number next to the link at once, and a new notification updates the number and the list without a reload (FR-113, NFR-023).
 
 **Exception flows**
 - E1. Owner tries to turn off in-app notifications → not allowed (RULE-038).
@@ -741,13 +745,19 @@ flowchart LR
 | Preconditions | Signed in |
 | Trigger | Settings → Privacy |
 | Postconditions (success) | Export link delivered, or all data deleted |
-| Related | FR-006, FR-064, FR-065, RULE-062, RULE-063, RULE-064, EC-035, EC-036, US-012, US-055, US-056 |
+| Related | FR-006, FR-064, FR-065, FR-110, FR-111, RULE-062, RULE-063, RULE-064, RULE-086, RULE-087, EC-035, EC-036, EC-099..EC-102, US-012, US-055, US-056, US-094, US-095 |
 | Priority / frequency | Must / rare |
 
 **Main success flow (export)**
 1. Owner requests an export and signs in again (password and second factor, CR-007).
 2. System prepares all data except secrets and notifies the owner within 24 h (P); the export stays available 7 days (P).
 3. Each time the owner clicks Download, system gives a fresh download link valid 15 minutes (CR-007).
+4. (CR-016) The export holds the JSON files and readable copies: a PDF for each note, meeting minutes, daily report and chat, CSV for reminders, tasks and usage, and a README.html index (RULE-087).
+
+**Alternative and exception flows (export, CR-016)**
+- 2a. The export is still preparing after 3 minutes → the owner sees Cancel; after a confirmation the export is cancelled, retries stop and the owner can request a new one (RULE-086, EC-099, EC-100).
+- 2b. One readable copy cannot be built → the export still completes and the index says "not available" (EC-101).
+- E1. Over the size cap or too slow → the export fails clearly and the owner is alerted (EC-102).
 
 **Main success flow (delete everything)**
 1. Owner chooses "Delete everything", signs in again and types the confirmation phrase.
@@ -757,6 +767,7 @@ flowchart LR
 
 **Business rules applied**
 - RULE-062: delete everything (P). RULE-063: export (P). RULE-064: single-item deletion and Trash (P).
+- RULE-086: cancel a pending export (CR-016). RULE-087: readable copies in the export (CR-016).
 
 ### UC-022 — Review usage, cost and quality
 | Field | Value |
@@ -867,3 +878,34 @@ flowchart LR
 **Business rules applied**
 - RULE-078: the in-chat question, choices and fallback. RULE-016: nothing stored without the owner's choice.
 - RULE-020: duplicate and conflict check. RULE-024: 7-day expiry. RULE-025: first decision wins. RULE-043: Telegram expert access.
+
+### UC-025 — Turn the second factor off or on (CR-016, ENH-009)
+| Field | Value |
+|---|---|
+| Primary actor | Owner |
+| Stakeholders & interests | Owner: chooses how to sign in and knows the risk; security reviewer: password-only sign-in is controlled and traceable |
+| Preconditions | Signed in |
+| Trigger | Settings → Security |
+| Postconditions (success) | The setting is changed, recorded in the activity log, other sessions are signed out |
+| Postconditions (failure) | The setting is unchanged |
+| Related | FR-112, FR-063, BR-020, RULE-088, RULE-063, RULE-065, RULE-066, EC-103, EC-104, EC-105, EC-106, US-096, US-001 |
+| Priority / frequency | Should / rare |
+
+**Main success flow (turn off)**
+1. Owner opens Settings → Security and chooses "Turn off the second factor".
+2. System shows the risk warning (a stolen password would be enough to sign in); owner accepts it.
+3. Owner signs in again with password and a current code (RULE-063).
+4. System removes the factor, makes the recovery codes unusable, stores the setting, signs out the other sessions, writes an activity entry and sends an alert e-mail to the owner.
+
+**Main success flow (turn on)**
+1. Owner chooses "Turn on the second factor" and enters the password.
+2. System shows a QR code; owner scans it and enters the first code.
+3. System stores the setting, shows 10 new recovery codes once, signs out the other sessions and writes an activity entry.
+
+**Alternative flows**
+- 3a. Wrong password or code → refused, counted towards RULE-066, nothing changes (EC-103).
+- 4a. The e-mail cannot be sent → the change stands; an in-app alert and the activity entry are written; the e-mail is retried (EC-104).
+- 2a. (turn on) Owner leaves before the first code → the setting stays off (EC-106).
+
+**Business rules applied**
+- RULE-088: optional second factor. RULE-063: re-authentication. RULE-065 and RULE-066: sessions and lockout still apply.

@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: MoaazTech Squad API
-  version: 0.4.2
+  version: 0.5.0
   license: {name: Proprietary, identifier: LicenseRef-Proprietary}
   description: |-
     Source of truth for the v1 API contract (phase 04). Every operation has `x-id` (API-###) and `x-stories` (US-###), plus `x-requirements` (FR-###), `x-rules` (RULE-###), `x-rate-limit` and `x-idempotent`.
@@ -26,6 +26,8 @@ info:
     CR-014 (2026-12-11, owner decision on DEF-032) changes descriptions only, marked "CR-014": on API-046 the knowledge-file name check runs before the identical-content reuse, so a taken name answers `409 DOCUMENT_NAME_EXISTS` also for a byte-identical file, and a Replace with identical content is answered at once with `200` (no upload, no re-processing). No schema change. Version 0.4.1.
 
     CR-015 (2026-12-11, owner decisions on DEF-036 and DEF-037) changes descriptions only, marked "CR-015": on API-093 the web app sends `languageHint` `ar` or `en` from the dictation language choice next to every microphone button, the value is passed to the speech provider as `language`, and for `ar` the server adds a vocabulary prompt of at most 224 tokens (RULE-083, RULE-084). `auto` stays valid. No path, schema, field or error code is added. Version 0.4.2.
+
+    CR-016 (2026-12-14, owner roadmap Wave A, **proposed**) is marked "CR-016" and describes behaviour built after the CR is merged: API-116 cancels a pending export (`Export.status` gains `cancelled`, RULE-086); API-117, API-118 and API-119 turn the second factor off and on (RULE-088; built only after the phase 07 security review); `Me.secondFactorEnabled`; `SignInChallenge.signedIn` (true when the owner turned the second factor off and the password alone signs in); `ReauthRequest.code` is needed only while the second factor is on; the export ZIP holds readable copies (RULE-087, descriptions only). 119 operations.
 servers:
 - {url: 'https://moaaztech-squad-staging.vercel.app/api/v1', description: 'Staging (Vercel project moaaztech-squad-staging, CR-008)'}
 - {url: 'https://msq.vercel.app/api/v1', description: 'Production (placeholder host, set in phase 09)'}
@@ -100,7 +102,7 @@ paths:
       x-rate-limit: 10/min per IP + RULE-066 lockout
       x-idempotent: false
       description: No session is created at this step. Failed attempts are counted per account in a 15-minute window; the 5th failure locks sign-in for 15 minutes
-        and emails the owner (RULE-066). The error for unknown email and wrong password is identical.
+        and emails the owner (RULE-066). The error for unknown email and wrong password is identical. CR-016 (RULE-088) when the owner turned the second factor off, a correct password creates the session at once and the response has `signedIn` true and no challenge; otherwise `signedIn` is false as before.
       security: []
       requestBody:
         required: true
@@ -109,7 +111,7 @@ paths:
             schema: {$ref: '#/components/schemas/SignInRequest'}
       responses:
         '200':
-          description: Password accepted; second factor required
+          description: Password accepted; second factor required (`signedIn` false) or signed in without a second factor (`signedIn` true, CR-016)
           content:
             application/json:
               schema: {$ref: '#/components/schemas/SignInChallenge'}
@@ -273,6 +275,189 @@ paths:
               schema: {$ref: '#/components/schemas/Problem'}
         '401':
           description: 'Problem details. Codes: MFA_CODE_INVALID'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /auth/mfa/disable:
+    post:
+      tags: [auth]
+      operationId: disableMfa
+      summary: Turn the second factor off (CR-016)
+      x-id: API-117
+      x-stories: [US-096]
+      x-requirements: [FR-112]
+      x-rules: [RULE-088, RULE-063, RULE-066]
+      x-rate-limit: 5/min per session
+      x-idempotent: false
+      description: >-
+        CR-016 (proposed; built only after the phase 07 security review). The body carries the password and the current 6-digit code, because the
+        server needs the identity provider's AAL2 token to remove a verified factor. Removes the factor, deletes the recovery codes, stores
+        `secondFactorEnabled = false`, revokes the owner's other sessions, writes `activity_log` (`mfa_disabled`) and sends an alert e-mail (a failed
+        send does not undo the change, EC-104). `409 CONFLICT` when it is already off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReauthRequest'}
+      responses:
+        '200':
+          description: Second factor is off
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SecondFactorState'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED, SESSION_IDLE_TIMEOUT, INVALID_CREDENTIALS, MFA_CODE_INVALID'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '423':
+          description: 'Problem details. Codes: AUTH_LOCKED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /auth/mfa/enable:
+    post:
+      tags: [auth]
+      operationId: startMfaEnable
+      summary: Start turning the second factor on (CR-016)
+      x-id: API-118
+      x-stories: [US-096]
+      x-requirements: [FR-112]
+      x-rules: [RULE-088, RULE-066]
+      x-rate-limit: 5/min per session
+      x-idempotent: false
+      description: >-
+        CR-016 (proposed). Allowed only while the second factor is off (`409 CONFLICT` otherwise). Checks the password, creates a new TOTP factor and a
+        short-lived challenge, returns the QR data. Nothing changes until API-119 succeeds (EC-106).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MfaEnableRequest'}
+      responses:
+        '200':
+          description: TOTP secret to scan and the challenge to confirm
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MfaEnableStart'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED, SESSION_IDLE_TIMEOUT, INVALID_CREDENTIALS'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '423':
+          description: 'Problem details. Codes: AUTH_LOCKED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /auth/mfa/enable/confirm:
+    post:
+      tags: [auth]
+      operationId: confirmMfaEnable
+      summary: Confirm turning the second factor on and receive new recovery codes (CR-016)
+      x-id: API-119
+      x-stories: [US-096]
+      x-requirements: [FR-112]
+      x-rules: [RULE-088, RULE-066]
+      x-rate-limit: 5/min per session
+      x-idempotent: false
+      description: >-
+        CR-016 (proposed). Stores `secondFactorEnabled = true`, creates 10 new recovery codes (shown once, stored hashed), revokes the owner's other
+        sessions and writes `activity_log` (`mfa_enrolled`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MfaEnableConfirmRequest'}
+      responses:
+        '200':
+          description: Second factor is on
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MfaEnableConfirmResponse'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED, SESSION_IDLE_TIMEOUT, MFA_CODE_INVALID'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '423':
+          description: 'Problem details. Codes: AUTH_LOCKED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -5914,6 +6099,64 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /privacy/exports/{exportId}/cancel:
+    post:
+      tags: [privacy]
+      operationId: cancelExport
+      summary: Cancel a pending export (CR-016)
+      x-id: API-116
+      x-stories: [US-094]
+      x-requirements: [FR-110]
+      x-rules: [RULE-086]
+      x-rate-limit: 10/min per session
+      x-idempotent: false
+      description: >-
+        CR-016 (proposed). Allowed only while the export is `queued` or `building` and at least 3 minutes old; otherwise `409 CONFLICT` and nothing changes
+        (EC-100). Of "cancel" and "the job finishes" exactly one wins (EC-099). Stops the queued retry, deletes a ZIP already stored, sends no failed alert,
+        writes `activity_log` (`export_cancelled`). No re-authentication.
+      parameters:
+      - name: exportId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Export with status `cancelled`
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Export'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
   /privacy/delete-everything:
     post:
       tags: [privacy]
@@ -6433,11 +6676,12 @@ components:
         password: {type: string, minLength: 1, maxLength: 256, writeOnly: true}
     SignInChallenge:
       type: object
-      required: [challengeToken, mfaEnrollmentRequired, expiresAt]
+      required: [signedIn, mfaEnrollmentRequired]
       properties:
-        challengeToken: {type: string}
+        signedIn: {type: boolean, description: 'CR-016 (RULE-088). True when the owner turned the second factor off: the session is already created and no challenge is returned. False otherwise.'}
+        challengeToken: {type: string, description: 'Present when signedIn is false'}
         mfaEnrollmentRequired: {type: boolean}
-        expiresAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time, description: 'Challenge expiry; present when signedIn is false'}
     MfaVerifyRequest:
       type: object
       required: [challengeToken, code]
@@ -6481,10 +6725,44 @@ components:
         idleTimeoutSeconds: {type: integer, example: 3600}
     ReauthRequest:
       type: object
-      required: [password, code]
+      required: [password]
+      description: 'CR-016 (RULE-088): `code` is required while the second factor is on and ignored when it is off. API-117 always needs it.'
       properties:
         password: {type: string, writeOnly: true, maxLength: 256}
         code: {type: string, pattern: '^[0-9]{6}$'}
+    SecondFactorState:
+      type: object
+      required: [secondFactorEnabled]
+      properties:
+        secondFactorEnabled: {type: boolean}
+    MfaEnableRequest:
+      type: object
+      required: [password]
+      properties:
+        password: {type: string, writeOnly: true, maxLength: 256}
+    MfaEnableStart:
+      type: object
+      required: [challengeToken, factorId, otpauthUri]
+      properties:
+        challengeToken: {type: string}
+        factorId: {type: string, format: uuid}
+        otpauthUri: {type: string}
+    MfaEnableConfirmRequest:
+      type: object
+      required: [challengeToken, factorId, code]
+      properties:
+        challengeToken: {type: string}
+        factorId: {type: string, format: uuid}
+        code: {type: string, pattern: '^[0-9]{6}$'}
+    MfaEnableConfirmResponse:
+      type: object
+      required: [recoveryCodes]
+      properties:
+        recoveryCodes:
+          type: array
+          minItems: 10
+          maxItems: 10
+          items: {type: string}
     ReauthResponse:
       type: object
       required: [reauthToken, expiresAt]
@@ -6493,7 +6771,7 @@ components:
         expiresAt: {type: string, format: date-time}
     Me:
       type: object
-      required: [id, email, role, uiLanguage, timeZone]
+      required: [id, email, role, uiLanguage, timeZone, secondFactorEnabled]
       properties:
         id: {type: string, format: uuid}
         email: {type: string, format: email}
@@ -6504,6 +6782,7 @@ components:
           type: string
           enum: [ar, en]
         timeZone: {type: string, example: Asia/Riyadh}
+        secondFactorEnabled: {type: boolean, description: 'CR-016 (RULE-088, ENH-009). True by default; false when the owner turned the second factor off.'}
         displayName:
           type: [string, 'null']
           minLength: 1
@@ -8041,7 +8320,7 @@ components:
         id: {type: string, format: uuid}
         status:
           type: string
-          enum: [queued, building, ready, expired, failed]
+          enum: [queued, building, ready, expired, failed, cancelled]
         requestedAt: {type: string, format: date-time}
         readyAt:
           type: [string, 'null']

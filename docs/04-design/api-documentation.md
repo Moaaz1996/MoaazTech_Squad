@@ -13,8 +13,9 @@
 | 0.10 | 2026-12-06 | solution-architect (CR-012) | Owner enhancements: **API-113** `PATCH /me` (display name), **API-114** `PUT /agents/{agentId}/colour`, **API-115** `POST /trash/restore` (restore several); optional fields `Me.displayName`, `Agent.colour`, `Thread.pinnedAt`; pinned threads first and the 10-pin limit (API-034, API-037, `PIN_LIMIT_REACHED`); usage filters `agentId`, `modelId` (API-024); activity-log filters `event`, `from`, `to`, `order` (API-105); Undo (RULE-079, ADR-021) on the existing delete and restore endpoints. **To be built** after the CR is merged; contract 0.4.0, 115 operations |
 | 0.11 | 2026-12-11 | business-analyst (CR-014) | API-046: the name check runs before the identical-content reuse, so a taken name answers `409 DOCUMENT_NAME_EXISTS` also for an identical file (DEF-032); a Replace with identical content answers `200` at once, nothing uploaded or re-processed. API-107 unchanged. No schema change; contract 0.4.1 |
 | 0.12 | 2026-12-11 | business-analyst (CR-015) | API-093: the web app sends `languageHint` `ar` or `en` from the dictation language choice (never `auto`); for `ar` the API adds a vocabulary hint to the speech request (RULE-083, RULE-084, DEF-036). Contract 0.4.2, descriptions only, no schema change |
+| 0.13 | 2026-12-14 | business-analyst (CR-016) | **API-116** `POST /privacy/exports/{exportId}/cancel` (cancel a pending export, RULE-086); **API-117** `POST /auth/mfa/disable`, **API-118** `POST /auth/mfa/enable`, **API-119** `POST /auth/mfa/enable/confirm` (optional second factor, RULE-088); `Export.status` gains `cancelled`; `Me.secondFactorEnabled`; `SignInChallenge.signedIn`; API-002, API-007, API-008, API-102, API-103 updated; export content (RULE-087). **To be built** after CR-016 is merged; the second-factor operations only after their security review; contract 0.5.0, 119 operations |
 
-The machine-readable contract is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, 115 operations since CR-012, lints clean with Redocly).
+The machine-readable contract is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, 119 operations since CR-016 (115 since CR-012), lints clean with Redocly).
 This document explains the conventions and gives one section per endpoint for humans. Each endpoint has a stable
 `API-###` ID, links to user stories (`US-###`), requirements (`FR-###`) and business rules (`RULE-###`). The
 architecture is in [architecture.md](architecture.md); flows are in [api-sequence-diagrams.md](api-sequence-diagrams.md).
@@ -166,14 +167,15 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 |---|---|
 | Stories | US-001 |
 | Requirements | FR-063, FR-067 |
-| Rules | RULE-065, RULE-066 |
+| Rules | RULE-065, RULE-066, RULE-088 |
 | Auth | None (public) |
 | Idempotent | No |
 | Rate limit | 10/min per IP + RULE-066 lockout |
 
 **Request:** JSON `SignInRequest`: `email`*, `password`* (`*` = required).  
 **Validation & business rules:** No session is created at this step. Failed attempts are counted per account in a 15-minute window; the 5th failure locks sign-in for 15 minutes and emails the owner (RULE-066). The error for unknown email and wrong password is identical.  
-**Responses:** `200` Password accepted; second factor required. **Errors:** `400 VALIDATION_FAILED`, `401 INVALID_CREDENTIALS`, `423 AUTH_LOCKED`, `429 RATE_LIMITED`.  
+**CR-016 (RULE-088, proposed):** the server reads the owner's second-factor setting (`app_user.second_factor_enabled`, never sent by the browser). **On** (default): unchanged, `signedIn: false` with a `challengeToken`. **Off:** after a correct password the session is created at once and the response has `signedIn: true`, the session cookie is set and no `challengeToken`; the sign-in is logged with method `password`. Lockout (RULE-066) applies to both.  
+**Responses:** `200` Password accepted; second factor required (`signedIn: false`) or signed in without a second factor (`signedIn: true`, CR-016). **Errors:** `400 VALIDATION_FAILED`, `401 INVALID_CREDENTIALS`, `423 AUTH_LOCKED`, `429 RATE_LIMITED`.  
 **Side effects:** Writes `login_attempt`; on lockout writes `activity_log` (`lockout`) and enqueues an `email.lockout` job (e-mail and in-app alert).  
 **Sequence diagram:** [api-sequence-diagrams.md#sign-in](api-sequence-diagrams.md#sign-in)
 
@@ -228,6 +230,54 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 **Side effects:** Writes `activity_log` (`mfa_enrolled`).  
 **Sequence diagram:** [api-sequence-diagrams.md#sign-in](api-sequence-diagrams.md#sign-in)
 
+#### API-117 — Turn the second factor off (CR-016) — `POST /auth/mfa/disable`
+
+| Field | Value |
+|---|---|
+| Stories | US-096 |
+| Requirements | FR-112 |
+| Rules | RULE-088, RULE-063, RULE-066 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 5/min per session |
+
+**Request:** JSON `ReauthRequest`: `password`*, `code`* (the current 6-digit code; a recovery code is not accepted for this step, P). The request carries the credentials itself because the server needs the AAL2 token of the identity provider to remove a verified factor; the 5-minute token of API-007 holds none.  
+**Validation & business rules:** Refused when the setting is already off (`409 CONFLICT`). Wrong password or code → `401`, counted towards RULE-066. On success, in one operation: the TOTP factor is removed at the identity provider, the owner's recovery codes are deleted, `app_user.second_factor_enabled = false`, all other sessions of the owner are revoked, an alert e-mail goes to the owner's address (a failed send does not undo the change and is retried; an in-app alert is always written, EC-104). The browser shows the risk warning before calling.  
+**Responses:** `200` `{secondFactorEnabled: false}`. **Errors:** `400 VALIDATION_FAILED`, `401 INVALID_CREDENTIALS`, `401 MFA_CODE_INVALID`, `409 CONFLICT`, `423 AUTH_LOCKED`, `429 RATE_LIMITED`.  
+**Side effects:** `activity_log` (`mfa_disabled`); alert e-mail and in-app alert; other sessions revoked. **Needs the phase 07 security review before it is built and merged** (CR-016 §3.5).  
+
+#### API-118 — Start turning the second factor on (CR-016) — `POST /auth/mfa/enable`
+
+| Field | Value |
+|---|---|
+| Stories | US-096 |
+| Requirements | FR-112 |
+| Rules | RULE-088, RULE-066 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 5/min per session |
+
+**Request:** JSON `MfaEnableRequest`: `password`*.  
+**Validation & business rules:** Allowed only while the setting is off (`409 CONFLICT` otherwise). Checks the password (failures count towards RULE-066), creates a new TOTP factor at the identity provider and a short-lived challenge (as API-004), and returns the QR data and a `challengeToken`. Nothing changes until API-119 succeeds; an abandoned attempt leaves the setting off (EC-106).  
+**Responses:** `200` `MfaEnableStart` (`challengeToken`, `factorId`, `otpauthUri`). **Errors:** `400 VALIDATION_FAILED`, `401 INVALID_CREDENTIALS`, `409 CONFLICT`, `423 AUTH_LOCKED`, `429 RATE_LIMITED`.  
+**Side effects:** Writes a challenge row (minutes long).  
+
+#### API-119 — Confirm turning the second factor on and receive recovery codes (CR-016) — `POST /auth/mfa/enable/confirm`
+
+| Field | Value |
+|---|---|
+| Stories | US-096 |
+| Requirements | FR-112 |
+| Rules | RULE-088, RULE-066 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 5/min per session |
+
+**Request:** JSON `MfaEnableConfirmRequest`: `challengeToken`*, `factorId`*, `code`* (6 digits).  
+**Validation & business rules:** A wrong code → `401 MFA_CODE_INVALID`, counted towards RULE-066. On success: `app_user.second_factor_enabled = true`, 10 new recovery codes (shown once, stored hashed), other sessions revoked.  
+**Responses:** `200` `MfaEnableConfirmResponse` (`recoveryCodes`). **Errors:** `400 VALIDATION_FAILED`, `401 MFA_CODE_INVALID`, `423 AUTH_LOCKED`, `429 RATE_LIMITED`.  
+**Side effects:** `activity_log` (`mfa_enrolled`); other sessions revoked.  
+
 #### API-006 — Sign out and revoke the session — `POST /auth/sign-out`
 
 | Field | Value |
@@ -254,7 +304,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Idempotent | No |
 | Rate limit | 5/min per session |
 
-**Request:** JSON `ReauthRequest`: `password`*, `code`* (`*` = required).  
+**Request:** JSON `ReauthRequest`: `password`*, `code`* (`*` = required; CR-016: `code` is required only while the second factor is on, RULE-088).  
 **Validation & business rules:** Needed by delete-everything (API-104), adding/removing AI keys (API-015, API-019), OpenRouter connect (API-016) and unlinking channels (API-099); CR-007 (owner decision D-2, 2026-11-28) adds creating a Telegram linking code (API-098) and requesting an export (API-102) (TD-058). Failures count towards RULE-066.  
 **Responses:** `200` Short-lived re-authentication token (5 minutes). **Errors:** `400 VALIDATION_FAILED`, `401 INVALID_CREDENTIALS`, `401 MFA_CODE_INVALID`, `423 AUTH_LOCKED`.  
 **Side effects:** None.  
@@ -272,7 +322,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
-**Validation & business rules:** CR-012 (FR-102, RULE-081): the profile also carries `displayName` (null when none is set; the app then shows `email`).  
+**Validation & business rules:** CR-012 (FR-102, RULE-081): the profile also carries `displayName` (null when none is set; the app then shows `email`). CR-016 (RULE-088): the profile also carries `secondFactorEnabled` (boolean), used by the Settings switch.  
 **Responses:** `200` Profile. **Errors:** `401 UNAUTHENTICATED`, `401 SESSION_IDLE_TIMEOUT`.  
 **Side effects:** None.  
 
@@ -553,7 +603,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 3/day per account |
 
 **Request:** No body.  
-**Validation & business rules:** Starts the `privacy.export` job at once. ZIP with one JSON file per area (account, settings, agents, threads, knowledge, documents, notes, tasks, reminders, meetings, reports, tracking, notifications, usage, activity log, privacy), `files/` with original documents, extracted text, meeting transcripts and kept audio, and `manifest.json` (counts and what is not included). Excludes API keys and channel credentials: secret tables are left out and secret / chat-id columns removed (RULE-050, RULE-063). CR-005 (DEV-94): 3 per day per account, counting every accepted request including one answered `409 EXPORT_IN_PROGRESS`; the owner gets a system alert when the export is ready or failed. CR-007 (owner decision D-2, 2026-11-28; SEC-006): requires `X-Reauth-Token` from API-007 (valid 5 minutes); without a valid token → `403 REAUTH_REQUIRED`, no export is started and nothing counts towards the daily limit (TD-058).  
+**Validation & business rules:** Starts the `privacy.export` job at once. ZIP with one JSON file per area (account, settings, agents, threads, knowledge, documents, notes, tasks, reminders, meetings, reports, tracking, notifications, usage, activity log, privacy), `files/` with original documents, extracted text, meeting transcripts and kept audio, and `manifest.json` (counts and what is not included). Excludes API keys and channel credentials: secret tables are left out and secret / chat-id columns removed (RULE-050, RULE-063). CR-005 (DEV-94): 3 per day per account, counting every accepted request including one answered `409 EXPORT_IN_PROGRESS`; the owner gets a system alert when the export is ready or failed. CR-007 (owner decision D-2, 2026-11-28; SEC-006): requires `X-Reauth-Token` from API-007 (valid 5 minutes); without a valid token → `403 REAUTH_REQUIRED`, no export is started and nothing counts towards the daily limit (TD-058). **CR-016 (RULE-087):** the ZIP also holds readable copies beside the JSON: `readable/notes`, `readable/minutes`, `readable/reports` and `readable/chats` (one PDF each), `readable/reminders.csv`, `readable/tasks.csv`, `readable/usage.csv`, and `README.html` at the top linking every file; `manifest.json` lists them and any copy marked "not available" (EC-101). A cancelled request still counts towards the daily limit (RULE-086).  
 **Responses:** `202` Export job started. **Errors:** `401 UNAUTHENTICATED`, `403 REAUTH_REQUIRED` (CR-007), `409 EXPORT_IN_PROGRESS`, `409 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED`.  
 **Side effects:** Starts the `privacy.export` job at once; owner notified (system alert) when ready or failed; `activity_log` (`export_requested`).  
 
@@ -570,8 +620,25 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 **Request:** No body.  
 **Validation & business rules:** CR-005 (DEV-94): `downloadUrl` is a fresh presigned storage GET; the file goes from storage to the browser, not through the API. After `expiresAt` (7 days after the export was ready) → `410 GONE`. `export_downloaded` is logged once per export, when its first link is given. CR-007 (owner decision D-3, 2026-11-28; SEC-011): each link is valid **15 minutes** (or until `expiresAt`, if sooner); each call while the export is ready gives a new link, so the Download button asks for one on every click (TD-060).  
+**CR-016 (RULE-086):** `status` can also be `cancelled`; a cancelled export has no `downloadUrl`.  
 **Responses:** `200` Export. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `410 GONE`.  
 **Side effects:** Download link: presigned storage GET valid 15 minutes, never beyond the export's expiry 7 days after it was ready (CR-007); `activity_log` (`export_downloaded`) once per export, when its first link is given (CR-005, DEV-94).  
+
+#### API-116 — Cancel a pending export (CR-016) — `POST /privacy/exports/{exportId}/cancel`
+
+| Field | Value |
+|---|---|
+| Stories | US-094 |
+| Requirements | FR-110 |
+| Rules | RULE-086 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 10/min per session |
+
+**Request:** No body. Path `exportId`.  
+**Validation & business rules:** Allowed only while the export is `queued` or `building` **and** at least 3 minutes old (the owner's number, RULE-086); otherwise `409 CONFLICT` and nothing changes (EC-100). The status is set with a conditional update, so of "cancel" and "the job finishes" exactly one wins (EC-099). No re-authentication (P). Cancelling is never done by the system.  
+**Responses:** `200` Export with `status: cancelled`. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 CONFLICT`, `429 RATE_LIMITED`.  
+**Side effects:** The queued retry of the `privacy.export` job is cancelled; a ZIP already stored is deleted (the nightly clean-up is the safety net); no "failed" alert; `activity_log` (`export_cancelled`).  
 
 #### API-104 — Delete all content, keys and channel links (irreversible) — `POST /privacy/delete-everything`
 
@@ -2174,3 +2241,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | API-113 | PATCH | `/me` | US-065 (CR-012) |
 | API-114 | PUT | `/agents/{agentId}/colour` | US-066 (CR-012) |
 | API-115 | POST | `/trash/restore` | US-068 (CR-012) |
+| API-116 | POST | `/privacy/exports/{exportId}/cancel` | US-094 (CR-016) |
+| API-117 | POST | `/auth/mfa/disable` | US-096 (CR-016) |
+| API-118 | POST | `/auth/mfa/enable` | US-096 (CR-016) |
+| API-119 | POST | `/auth/mfa/enable/confirm` | US-096 (CR-016) |
