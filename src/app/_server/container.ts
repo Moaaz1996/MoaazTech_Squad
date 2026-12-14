@@ -290,12 +290,23 @@ export function buildContainer(parts: ContainerParts): Container {
       : {}),
     ...parts.channelAdapters,
   };
+  // ADR-017: the same Realtime publisher sends `notification.created` (CR-016, FR-113).
+  const live =
+    parts.live ??
+    (env.NEXT_PUBLIC_SUPABASE_URL && env.SUPABASE_SECRET_KEY
+      ? new SupabaseBroadcastPublisher({
+          url: env.NEXT_PUBLIC_SUPABASE_URL,
+          secretKey: env.SUPABASE_SECRET_KEY,
+          fetch: parts.fetch,
+        })
+      : noopPublisher);
   const notifications = new NotificationService({
     db,
     clock,
     jobs,
     adapters,
     appUrl: env.NEXT_PUBLIC_APP_URL,
+    live,
   });
   const usage = new UsageAlerts({ db, clock, notify: notifications.notify });
   const gateway = new ModelGateway({
@@ -310,15 +321,6 @@ export function buildContainer(parts: ContainerParts): Container {
     afterUsage: (accountId) => usage.afterAiUsage(accountId),
     onConnectionProblem: gatewayAlert(notifications, clock),
   });
-  const live =
-    parts.live ??
-    (env.NEXT_PUBLIC_SUPABASE_URL && env.SUPABASE_SECRET_KEY
-      ? new SupabaseBroadcastPublisher({
-          url: env.NEXT_PUBLIC_SUPABASE_URL,
-          secretKey: env.SUPABASE_SECRET_KEY,
-          fetch: parts.fetch,
-        })
-      : noopPublisher);
   const web = new WebSearch({
     db,
     clock,

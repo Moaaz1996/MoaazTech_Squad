@@ -8,6 +8,7 @@
  *     at /__test/totp so tests can sign in after the enrolment test;
  *   - Knowledge Base fixtures until the KB slice exists: POST /__test/kb-item?slug=<agent> adds an item only
  *     that agent can see; GET /__test/kb-summary?slug=<agent> counts its items and the trashed ones;
+ *   - POST/DELETE /__test/notification adds / removes unread notifications while a page is open (CR-016, DEF-038);
  *   - GET /__test/broadcasts?topic=thread:<id> counts the Realtime Broadcast messages the app published;
  *   - object storage (S3 API) under /r2/… or /storage/v1/s3/… (Supabase Storage, CR-008) for presigned browser
  *     uploads, and Tavily / Brave search;
@@ -328,6 +329,24 @@ async function main() {
       }
       if (url.pathname === '/__test/activity' && req.method === 'DELETE') {
         await db.query(`delete from public.activity_log where user_agent = 'E2E seeded entry'`);
+        return send(res, 200, {});
+      }
+      // CR-016 (DEF-038, TC-319, TC-320): unread notifications created while a page is open, marked so DELETE removes
+      // exactly these rows. POST {count, title?} inserts them for the first account, as a job would.
+      if (url.pathname === '/__test/notification' && req.method === 'POST') {
+        const input = JSON.parse(await readBody(req)) as { count?: number; title?: string };
+        for (let i = 0; i < (input.count ?? 1); i++) {
+          await db.query(
+            `insert into public.notification (account_id, type, title, body, source_type)
+             select id, 'reminder', $1, 'E2E seeded notification', 'e2e_seed'
+             from public.account order by created_at limit 1`,
+            [`${input.title ?? 'E2E reminder'} ${i + 1}`],
+          );
+        }
+        return send(res, 201, {});
+      }
+      if (url.pathname === '/__test/notification' && req.method === 'DELETE') {
+        await db.query(`delete from public.notification where source_type = 'e2e_seed'`);
         return send(res, 200, {});
       }
       if (url.pathname === '/__test/kb-summary') {

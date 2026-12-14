@@ -7,6 +7,7 @@ import { container } from '@/app/_server/container';
 import { currentUser } from '@/app/_server/session';
 import { themeForRequest } from '@/app/_server/theme';
 import { AppShell } from '@/components/app-shell';
+import { NotificationProvider } from '@/components/notification-state';
 import { ThemeSync } from '@/components/theme-sync';
 import { parseSidebarState, SIDEBAR_COOKIE } from '@/lib/sidebar';
 
@@ -27,7 +28,7 @@ export default async function AppLayout({
   const user = await currentUser();
   if (!user) redirect(`/${locale}/sign-in`);
   const t = await getTranslations();
-  // US-039: unread count next to the notification centre link.
+  // US-039: unread count next to the notification centre link (first value; FR-113 keeps it current).
   // CR-012 (FR-102): the display name for the profile menu only (D-2).
   const [unread, theme, cookieStore, displayName] = await Promise.all([
     container().notifications.unreadCount(user.accountId),
@@ -46,15 +47,12 @@ export default async function AppLayout({
       >
         {t('shell.skipToContent')}
       </a>
-      <AppShell
-        initialSidebar={sidebar}
-        unread={unread}
-        email={user.email}
-        displayName={displayName}
-        theme={theme}
-      >
-        {children}
-      </AppShell>
+      {/* CR-016 (DEF-038): the unread number is client state from here on; `unread` is only its first value. */}
+      <NotificationProvider initialUnread={unread} accountId={user.accountId}>
+        <AppShell initialSidebar={sidebar} email={user.email} displayName={displayName} theme={theme}>
+          {children}
+        </AppShell>
+      </NotificationProvider>
     </>
   );
 }

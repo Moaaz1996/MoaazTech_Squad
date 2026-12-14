@@ -247,11 +247,12 @@ export async function markRead(db: Db, accountId: string, id: string, now: Date)
   return rows.length > 0;
 }
 
+/** EC-107: only what existed when the request was made; a notification created after it stays unread. */
 export async function markAllRead(db: Db, accountId: string, now: Date): Promise<void> {
-  await db.query(`update public.notification set read_at = $2 where account_id = $1 and read_at is null`, [
-    accountId,
-    now,
-  ]);
+  await db.query(
+    `update public.notification set read_at = $2 where account_id = $1 and read_at is null and created_at <= $2`,
+    [accountId, now],
+  );
 }
 
 /** RULE-072: notifications and (by cascade) their deliveries are deleted 90 days after creation. */

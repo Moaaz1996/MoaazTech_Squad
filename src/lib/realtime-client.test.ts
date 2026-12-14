@@ -79,6 +79,22 @@ describe('US-013 TD-017 browser live replies (ADR-017)', () => {
     expect(state.disconnected).toBe(true);
   });
 
+  it('FR-113 TC-320 forwards notification.created from the account topic', async () => {
+    const events: [string, unknown][] = [];
+    const sub = await subscribeLive({
+      url: 'https://project.supabase.example',
+      apikey: 'k',
+      topic: 'notifications:a1',
+      token: async () => 't',
+      onEvent: (event, payload) => events.push([event, payload]),
+      onStatus: () => undefined,
+    });
+    expect(state.topic).toBe('notifications:a1');
+    state.handlers.get('notification.created')!({ payload: { notificationId: 'n1', type: 'reminder' } });
+    expect(events).toEqual([['notification.created', { notificationId: 'n1', type: 'reminder' }]]);
+    await sub.close();
+  });
+
   it('reports failure when no token can be had (polling continues)', async () => {
     const statuses: string[] = [];
     const sub = await subscribeLive({

@@ -10,6 +10,11 @@ export type LiveEvent = 'message.delta' | 'message.completed' | 'turn.status' | 
 
 export interface LivePublisher {
   publish(threadId: string, event: LiveEvent, payload: Record<string, unknown>): Promise<void>;
+  /**
+   * CR-016 (DEF-038, FR-113): `notification.created` on `notifications:{accountId}` (ADR-017, API-044). The payload
+   * carries ids only, never text. Optional so older fakes keep working; best effort like `publish`.
+   */
+  publishNotification?(accountId: string, payload: { notificationId: string; type: string }): Promise<void>;
 }
 
 export const noopPublisher: LivePublisher = {
@@ -22,8 +27,16 @@ export class SupabaseBroadcastPublisher implements LivePublisher {
     private readonly deps: { url: string; secretKey: string; fetch: typeof fetch; timeoutMs?: number },
   ) {}
 
-  async publish(threadId: string, event: LiveEvent, payload: Record<string, unknown>): Promise<void> {
-    const topic = encodeURIComponent(`thread:${threadId}`);
+  publish(threadId: string, event: LiveEvent, payload: Record<string, unknown>): Promise<void> {
+    return this.send(`thread:${threadId}`, event, payload);
+  }
+
+  publishNotification(accountId: string, payload: { notificationId: string; type: string }): Promise<void> {
+    return this.send(`notifications:${accountId}`, 'notification.created', payload);
+  }
+
+  private async send(topicName: string, event: string, payload: Record<string, unknown>): Promise<void> {
+    const topic = encodeURIComponent(topicName);
     const url = `${this.deps.url.replace(/\/+$/, '')}/realtime/v1/api/broadcast/${topic}/events/${encodeURIComponent(event)}?private=true`;
     try {
       const res = await this.deps.fetch(url, {

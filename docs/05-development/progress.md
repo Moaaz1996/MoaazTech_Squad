@@ -13,6 +13,7 @@
 | 0.9 | 2026-11-27 | developer | Slice 7 merged (PR #17); slice 8 (Telegram) in review |
 | 1.0 | 2026-11-27 | developer | Slice 8 merged (PR #18); slice 9 (privacy, usage and completion) in review — **final slice, carries `gates/05-development.approved`** |
 | 1.1 | 2026-11-27 | solution-architect | Slice 9 merged (PR #19); DEV list applied to the design and requirement documents by CR-005 (§4) |
+| 1.2 | 2026-12-14 | developer | CR-016 slice A1 (DEF-038, issue #80): the notification number and list stay current; in review |
 | 1.4 | 2026-12-14 | developer | CR-016 Wave A slice A3 (ENH-001, agent confidentiality) in review on `feat/ENH-001-agent-confidentiality`; slice A1 is PR #83, slice A2 is PR #84 |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
@@ -2121,6 +2122,29 @@ Decisions and deviations:
 - The new e2e spec is also in the 360 px project (`playwright.config.ts`).
 
 Not verified: a real microphone, real Gulf/Saudi Arabic accuracy (TC-282 round 1 on staging), TC-301 on staging and TC-302. DEF-036 stays open until TC-282 round 1 passes; DEF-037 until the UAT-10 message check.
+
+## 3ag. CR-016 slice A1: DEF-038 notification number and list (`fix/DEF-038-notification-count`), 2026-12-14
+
+> **Plain language:** the number next to "Notifications" in the menu used to be counted once when the page opened, so
+> "Mark all read" cleared the list but not the number, and a new notification did not show until you reloaded. Now the number
+> is kept in the browser and shared by the menu and the notification page. It changes at once after "Mark read" and "Mark all
+> read", and a new notification adds itself to the number and the list within seconds. If live updates are not available
+> the number checks again every 60 seconds and whenever you return to the tab. "Mark all read" only marks what existed
+> when you pressed it.
+
+| Item | What was done | Tests |
+|---|---|---|
+| DEF-038 (issue #80, FR-113, NFR-023, US-097, EC-107, EC-108, Q-15) | `components/notification-state.tsx` holds the unread number for the menu and the centre (first value from the layout). `readAll()` and `read()` set it at once and read it back from API-094 (`unread=true&limit=100`, no new API). The notification service sends `notification.created` (ids only) on `notifications:<account>` through the existing Realtime publisher (ADR-017); the shell subscribes with the API-044 token. A 60-second refresh and a refresh when the tab becomes visible always run (`lib/notification-refresh.ts`). The centre adds new items to the list and updates changed ones. `markAllRead` marks only rows created at or before the request (EC-107). | TC-319 (`tests/e2e/28-notification-count.spec.ts`, written first and seen failing: the number stayed "3 unread" after "Mark all read"), TC-320 (e2e polling fallback; integration for the broadcast and EC-107; unit for the 60-second and visibility refresh, the publisher and the browser client) |
+| ENH-012 | No code. Design document already corrected (CR-016). | TC-321: QA checks the dictation language switch on staging in both themes |
+
+Decisions and deviations: none from the CR or openapi.yaml (no API change). Notes:
+- The count comes from API-094 with `limit=100`: above 99 the menu shows "99+", so an exact larger number is not needed.
+- Inside a caller's database transaction (for example a reminder created by the scheduler) the event is sent 1.5 s later so the
+  row is visible; if it is missed, the 60-second refresh catches up (tech debt: publish after commit).
+- The browser Realtime connection needs `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; the e2e fake
+  stack has no browser Realtime, so e2e covers the polling fallback only. Real Realtime delivery of `notification.created` is not
+  verified here: QA to check on staging (new reminder while the page is open: number and list within 5 s).
+- `architecture.md` §6.2 and ADR-017 say `notification.created` is sent; until this slice no code did that.
 
 ## 3ai. CR-016 Wave A slice A3: agents keep their setup confidential (`feat/ENH-001-agent-confidentiality`), 2026-12-14
 
