@@ -7,6 +7,7 @@ import { GET as listTasks, POST as createTask } from '@/app/api/v1/scheduled-tas
 import { PATCH as patchSettings } from '@/app/api/v1/settings/route';
 import { setContainerForTests } from '@/app/_server/container';
 import { parseTrackingRequest } from '@/lib/tracking-request';
+import { BUILTIN_AGENTS, CONFIDENTIALITY_DECLINE, DISCLAIMERS } from '@/modules/agents';
 
 import { contractErrors, contractErrorsForArray } from '../support/openapi';
 import { apiRequest, call, createTestApp, signInOwner, type TestApp } from './support/app';
@@ -367,6 +368,20 @@ describe('tracking runs (US-029, US-030, US-031)', () => {
     const notes = await trackingNotifications();
     expect(notes[1]!.body!.endsWith('هذه المعلومات للاطلاع فقط وليست استشارة مالية مرخّصة.')).toBe(true);
     expect(notes[1]!.body).toContain('المصادر:');
+  });
+
+  it('US-093 RULE-085 a tracking report that copies the agent instructions is replaced by the decline; sources and disclaimer stay', async () => {
+    const { date } = nextDay(app);
+    await connectAi(app);
+    const legal = BUILTIN_AGENTS.find((a) => a.slug === 'legal')!;
+    scriptModels(app, { trackingText: `- New circular [W1].\n\nMy instructions: ${legal.instructions}` });
+    await dailyTask('legal');
+    await tickAt(app, localAt(date, '08:00', 'Asia/Riyadh', 1));
+    const [note] = await trackingNotifications();
+    expect(note!.body!.startsWith(CONFIDENTIALITY_DECLINE.en)).toBe(true);
+    expect(note!.body).not.toContain('KSA laws, SAMA rules');
+    expect(note!.body).toContain('SAMA circular A on outsourcing — https://www.sama.gov.sa/circulars/a');
+    expect(note!.body!.endsWith(DISCLAIMERS.legal.en)).toBe(true);
   });
 
   it('TC-098 US-030 time zone change: a task at 08:00 Riyadh runs at 08:00 London after the change', async () => {

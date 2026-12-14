@@ -9,7 +9,13 @@ import { decodeCursor, encodeCursor } from '@/lib/pagination';
 import type { Clock } from '@/lib/time/clock';
 import { isoDate, localParts } from '@/lib/time/local';
 import { nextOccurrence, scheduleProblem, type Schedule } from '@/lib/time/schedule';
-import { withDisclaimer, type DisclaimerKind } from '@/modules/agents';
+import {
+  CONFIDENTIALITY_DECLINE,
+  findCopy,
+  withDisclaimer,
+  type ConfidentialText,
+  type DisclaimerKind,
+} from '@/modules/agents';
 import type { GatewayResult, ModelGateway, PreferredModel } from '@/modules/ai';
 import type { Notify } from '@/modules/notifications';
 import { guardQuery, wrapUntrusted, type LookupOutcome, type SearchResult } from '@/modules/web';
@@ -73,6 +79,8 @@ export interface SchedulerDeps {
   agents: {
     get(accountId: string, agentId: string): Promise<SchedulerAgent>;
     systemPrompt(accountId: string, agentId: string, language: 'ar' | 'en'): Promise<string>;
+    /** RULE-085: the agent's instructions and safety rules for the answer check. */
+    confidentialText(accountId: string, agentId: string): Promise<ConfidentialText>;
     modelFor(accountId: string, agentId: string): Promise<PreferredModel | null>;
   };
   /** RULE-054 / EC-049: scheduled AI work pauses while the budget hard stop is active. */
@@ -611,12 +619,16 @@ export class SchedulerService {
       maxOutputTokens: 1_200,
     });
     if (written.status !== 'complete') throw failure(written);
+    // RULE-085: a report that copies the agent's instructions or safety rules is replaced by the decline message.
+    const copied = findCopy(written.text, await this.deps.agents.confidentialText(accountId, task.agent_id));
+    if (copied) logger.warn({ event: 'scheduler.confidential_copy_blocked', runId: run.id, kind: copied });
+    const body = copied ? CONFIDENTIALITY_DECLINE[language] : written.text.trim();
     // RULE-014: every item keeps its link and access date, added by code; RULE-058: disclaimer by code.
     const sources = fresh.map(
       (c, i) => `[W${i + 1}] ${c.item.title} — ${c.item.url} (${text.accessed.replace('{date}', accessed)})`,
     );
     const report = withDisclaimer(
-      [written.text.trim(), '', `${text.sources}:`, ...sources].join('\n'),
+      [body, '', `${text.sources}:`, ...sources].join('\n'),
       agent.disclaimer,
       language,
     );

@@ -3,7 +3,13 @@ import type { ModelMessage, ToolSet } from 'ai';
 import type { Db } from '@/lib/db/types';
 import { logger } from '@/lib/logger';
 import { answerLanguage, type Language } from '@/lib/text-direction';
-import { withDisclaimer, type AgentService } from '@/modules/agents';
+import {
+  AnswerGuard,
+  CONFIDENTIALITY_DECLINE,
+  withDisclaimer,
+  type AgentService,
+  type CopyKind,
+} from '@/modules/agents';
 import { estimateTokens, type ContextBudget, type GatewayResult, type ModelGateway } from '@/modules/ai';
 
 import type { LivePublisher } from './live';
@@ -451,15 +457,18 @@ export class TurnEngine {
 
     const controller = new AbortController();
     let text = '';
-    let pending = '';
+    // RULE-085 answer check: only the part the guard has cleared is stored and sent live (`shown` characters).
+    let guard: AnswerGuard | null = null;
+    let shown = 0;
     let lastFlush = now();
     let flushing: Promise<void> | null = null;
     const flush = async () => {
-      if (!pending) return;
-      const delta = pending;
-      pending = '';
+      const safe = guard ? guard.safeLength : text.length;
+      if (safe <= shown) return;
+      const delta = text.slice(shown, safe);
+      shown = safe;
       lastFlush = now();
-      await repo.updateMessage(db, accountId, id, { content: text });
+      await repo.updateMessage(db, accountId, id, { content: text.slice(0, safe) });
       await live.publish(turn.thread_id, 'message.delta', { messageId: id, agentId: agent.id, text: delta });
     };
     const poll = setInterval(() => {
@@ -480,6 +489,7 @@ export class TurnEngine {
     let outputCap = REPLY_MAX_OUTPUT_TOKENS;
     try {
       const system = await agents.systemPrompt(accountId, agent.id, step.language);
+      guard = new AnswerGuard(await agents.confidentialText(accountId, agent.id));
       // DEF-022: one input budget for the whole request (system, history, question, knowledge, web results).
       const budget = await gateway.contextBudget(accountId, preferred);
       const webReserve = budget.webTokens + TOOL_OVERHEAD_TOKENS;
@@ -509,8 +519,13 @@ export class TurnEngine {
         maxSteps: context?.maxSteps,
         signal: controller.signal,
         onDelta: async (delta) => {
+          if (guard?.copied) return;
           text += delta;
-          pending += delta;
+          guard?.push(delta);
+          if (guard?.copied) {
+            controller.abort(); // a copy of the instructions: stop the model, nothing more is shown
+            return;
+          }
           if (!flushing && now() - lastFlush >= this.options.flushMs) {
             flushing = flush().finally(() => {
               flushing = null;
@@ -522,13 +537,15 @@ export class TurnEngine {
       clearInterval(poll);
     }
     await flushing;
-    if (pending) {
+    const copied = guard ? guard.finish() : null;
+    if (copied) return this.declined(turn, agent, id, step.language, result, copied);
+    if (text.length > shown) {
       await live.publish(turn.thread_id, 'message.delta', {
         messageId: id,
         agentId: agent.id,
-        text: pending,
+        text: text.slice(shown),
       });
-      pending = '';
+      shown = text.length;
     }
 
     // RULE-019 / RULE-014 / RULE-073 notices by code, then the RULE-058 disclaimer last (Legal, Finance, HR).
@@ -545,6 +562,32 @@ export class TurnEngine {
     });
     await live.publish(turn.thread_id, 'message.completed', { messageId: id, status: result.status });
     return { agent, text: result.text, status: result.status };
+  }
+
+  /**
+   * RULE-085, EC-098: the reply copied the agent's instructions or safety rules. It is replaced by the decline
+   * message (with the RULE-058 disclaimer for Legal, Finance and HR) and only the event is logged, never the text.
+   */
+  private async declined(
+    turn: repo.TurnRow,
+    agent: repo.AgentLite,
+    id: string,
+    language: Language,
+    result: GatewayResult,
+    kind: CopyKind,
+  ): Promise<Reply> {
+    const { db, live } = this.deps;
+    logger.warn({ event: 'chat.confidential_copy_blocked', agentId: agent.id, messageId: id, kind });
+    const decline = CONFIDENTIALITY_DECLINE[language];
+    await repo.updateMessage(db, turn.account_id, id, {
+      content: withDisclaimer(decline, agent.disclaimer, language),
+      status: 'complete',
+      systemCode: null,
+      tokensIn: result.tokensIn,
+      tokensOut: result.tokensOut,
+    });
+    await live.publish(turn.thread_id, 'message.completed', { messageId: id, status: 'complete' });
+    return { agent, text: decline, status: 'complete' };
   }
 
   /** ADR-010: the light model refreshes the running summary once 10 messages have left the window. */

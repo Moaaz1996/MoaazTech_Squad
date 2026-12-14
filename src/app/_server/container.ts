@@ -528,6 +528,7 @@ export function buildContainer(parts: ContainerParts): Container {
     agents: {
       get: (accountId, agentId) => agents.get(accountId, agentId),
       systemPrompt: (accountId, agentId, language) => agents.systemPrompt(accountId, agentId, language),
+      confidentialText: (accountId, agentId) => agents.confidentialText(accountId, agentId),
       modelFor: (accountId, agentId) => agents.modelFor(accountId, agentId),
     },
     hardStopActive: (accountId) => usage.hardStopActive(accountId),
