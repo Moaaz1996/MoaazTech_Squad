@@ -22,6 +22,12 @@ export {
 } from './baseline';
 export { BUILTIN_AGENTS, BUILTIN_SLUGS, type BuiltinAgent } from './builtins';
 export {
+  applyBuiltinAliases,
+  type AliasUpdateAgentResult,
+  type AliasUpdateResult,
+  type AliasUpdateSkipped,
+} from './alias-update';
+export {
   AGENT_COLOURS,
   MAX_ENABLED_AGENTS,
   MAX_INSTRUCTION_CHARS,

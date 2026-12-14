@@ -13,6 +13,7 @@
 | 0.9 | 2026-11-27 | developer | Slice 7 merged (PR #17); slice 8 (Telegram) in review |
 | 1.0 | 2026-11-27 | developer | Slice 8 merged (PR #18); slice 9 (privacy, usage and completion) in review — **final slice, carries `gates/05-development.approved`** |
 | 1.1 | 2026-11-27 | solution-architect | Slice 9 merged (PR #19); DEV list applied to the design and requirement documents by CR-005 (§4) |
+| 1.2 | 2026-12-14 | developer | CR-016 Wave A slice A2 (ENH-015, agent @-mention aliases) in review on `feat/ENH-015-agent-aliases`; slice A1 is in PR #83 |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -2120,3 +2121,26 @@ Decisions and deviations:
 - The new e2e spec is also in the 360 px project (`playwright.config.ts`).
 
 Not verified: a real microphone, real Gulf/Saudi Arabic accuracy (TC-282 round 1 on staging), TC-301 on staging and TC-302. DEF-036 stays open until TC-282 round 1 passes; DEF-037 until the UAT-10 message check.
+
+## 3ag. CR-016 Wave A slice A2: agent tags / @-mention aliases (`feat/ENH-015-agent-aliases`), 2026-12-14
+
+> **Plain language:** the "tags" of each expert are the names you type after @. They now follow one pattern: a short English
+> form, an English role word, the Arabic name with underscores, and a short Arabic word. The job titles the experts do not
+> hold (`@CFO`, `@CTO`) and the confusing ones (`@Design`, `@مصمم`, `@Assistant`, `@مساعد`, `@TechLead`) are gone. New
+> accounts get the new tags at once. An account that already exists (staging) keeps the old tags until you run a small
+> update, which you start yourself after you have looked at what it would change. Nothing was run on staging.
+
+Stories and IDs: US-007, FR-001, RULE-005, RULE-006, RULE-067, RULE-084, EC-109; tests TC-322, TC-323.
+
+- `src/modules/agents/builtins.ts`: aliases exactly as CR-016 §3.6 (Business Analyst and Product Manager unchanged).
+- `src/modules/agents/alias-update.ts` (`applyBuiltinAliases`): replaces only the `alias` rows of the built-ins that differ from
+  the table; names, instructions and custom agents are untouched; an alias a custom agent already uses is skipped and reported
+  (EC-109); a second run changes nothing. Independent of `baseline.ts`.
+- `scripts/update-builtin-aliases.ts`, `npm run agents:update-aliases`: preview by default (rolled back), `-- --apply` to write.
+- Tests: unit table check in `baseline.test.ts`; integration `tests/integration/builtin-aliases.test.ts` (TC-322: new account,
+  update from the old table, second run, custom agent holding `Planner`; TC-323: every alias in lower and upper case reaches its
+  agent, a removed alias such as `@CFO` gives "Agent not found" with at most 3 suggestions and 0 AI calls).
+- Deviations: none from CR-016. As the CR says, the update replaces the built-ins' alias rows, so an alias the owner added to a
+  built-in by hand is also replaced when the script is applied; it is shown in the preview first.
+- Staging update: **needs the owner's approval** (CR-016 Q-17, CLAUDE.md §6). Not run. RULE-084: the speech hint follows the
+  stored aliases, so it updates by itself after the update.

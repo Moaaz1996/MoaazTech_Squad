@@ -252,7 +252,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-018 | FR-111 | RULE-087, EC-101, EC-102 | UC-021 | US-095 | API-102 | ADR-007 | Planned (slice A4): `modules/privacy/export.ts` | TC-310, TC-311, TC-312, TC-313, TC-169 | Not run | | CR-016 |
 | BR-020 | FR-112 | RULE-088, EC-103, EC-104, EC-105, EC-106 | UC-025, UC-001 | US-096, US-001 | API-002, API-007, API-008, API-117, API-118, API-119 | ADR-004, ADR-016 | Planned (slice A5, after the security review): `modules/auth` | TC-314, TC-315, TC-316, TC-317, TC-318, TC-001 | Not run | SEC review pending (phase 07 agent) | CR-016 |
 | BR-012 | FR-113, NFR-023 | EC-107, EC-108 | UC-020 | US-097, US-039 | API-094, API-095, API-096 | ADR-017 | Planned (slice A1): `app/[locale]/(app)/layout.tsx`, `components/notification-centre.tsx`, notification service broadcast | TC-319, TC-320 | Not run | DEF-038 (issue #80) | CR-016 |
-| BR-001 | FR-001 (aliases, CR-016) | RULE-006, RULE-067, EC-109 | UC-003 | US-007 | API-026 | ADR-002 | Planned (slice A2): `modules/agents/builtins.ts` and a staging data update | TC-322, TC-323 | Not run | ENH-015 | CR-016 |
+| BR-001 | FR-001 (aliases, CR-016) | RULE-006, RULE-067, EC-109 | UC-003 | US-007 | API-026 | ADR-002 | `modules/agents/builtins.ts`, `modules/agents/alias-update.ts`, `scripts/update-builtin-aliases.ts` (slice A2; staging update not yet run) | TC-322, TC-323 | Not run | ENH-015 | CR-016 |
 | BR-016 | NFR-009, NFR-015 (voice switch, CR-016) | RULE-083 | UC-006 | US-018 | — | ADR-020 | None: the code already uses `--accent-ink`; design-system §8.6 corrected | TC-321 | Not run | ENH-012 | CR-016 |
 
 ## 2. Business rules and edge cases → test cases

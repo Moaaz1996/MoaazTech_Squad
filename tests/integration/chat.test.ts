@@ -353,7 +353,8 @@ describe('US-014 @mentions (RULE-001, RULE-005, RULE-006)', () => {
     expect(body.notices).toHaveLength(1);
     expect(body.notices[0]).toMatchObject({ code: 'AGENT_NOT_FOUND', mention: 'Lawyer' });
     expect(body.notices[0]!.suggestions.length).toBeLessThanOrEqual(3);
-    expect(body.notices[0]!.suggestions[0]!.name).toBe('Legal & Compliance');
+    // CR-016 (ENH-015): the new alias «Planner» is also close to «Lawyer», so Legal need not be first any more.
+    expect(body.notices[0]!.suggestions.map((s) => s.name)).toContain('Legal & Compliance');
     await app.settle();
     expect(agentReplies(await messages(thread)).map((m) => m.agent!.name)).toEqual(['Finance']);
     expect(app.models.calls).toHaveLength(1);
