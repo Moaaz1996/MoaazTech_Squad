@@ -8355,8 +8355,8 @@ components:
         event:
           type: string
           enum: [sign_in, sign_in_failed, lockout, mfa_enrolled, sign_out, key_added, key_removed, channel_linked, channel_unlinked, export_requested, export_downloaded,
-            delete_everything, settings_changed, agent_deleted]
-          description: '`agent_deleted` added by CR-005 (DEV-23, DEV-95)'
+            export_cancelled, delete_everything, settings_changed, agent_deleted]
+          description: '`agent_deleted` added by CR-005 (DEV-23, DEV-95); `export_cancelled` added by CR-016 (API-116, RULE-086)'
         createdAt: {type: string, format: date-time}
         ipHash:
           type: [string, 'null']
@@ -8372,7 +8372,7 @@ components:
       type: string
       description: CR-012. The event kinds of `ActivityLogEntry.event`, for the API-105 filter
       enum: [sign_in, sign_in_failed, lockout, mfa_enrolled, sign_out, key_added, key_removed, channel_linked, channel_unlinked, export_requested, export_downloaded,
-        delete_everything, settings_changed, agent_deleted]
+        export_cancelled, delete_everything, settings_changed, agent_deleted]
     BulkRestoreRequest:
       type: object
       required: [items]

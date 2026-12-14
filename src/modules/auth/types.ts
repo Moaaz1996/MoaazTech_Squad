@@ -25,6 +25,7 @@ export type ActivityEvent =
   | 'channel_unlinked'
   | 'export_requested'
   | 'export_downloaded'
+  | 'export_cancelled'
   | 'delete_everything'
   | 'settings_changed'
   | 'agent_deleted';

@@ -10,7 +10,13 @@ import { DEFAULT_TIME_ZONE } from '@/lib/time/zones';
 import type { Notify } from '@/modules/notifications';
 
 import { purgeAccountData } from './account-data';
-import { buildExport, EXPORT_MAX_BYTES, ExportTooLargeError } from './export';
+import {
+  buildExport,
+  EXPORT_MAX_BYTES,
+  ExportCancelledError,
+  ExportTooLargeError,
+  type ExportOptions,
+} from './export';
 import { effectiveMaxBytes, toMb } from '@/lib/storage/limits';
 
 /**
@@ -21,6 +27,11 @@ import { effectiveMaxBytes, toMb } from '@/lib/storage/limits';
  * answers 410. Each download link is a presigned GET valid 15 minutes (CR-007 D-3, TD-060); asking again while the
  * export exists gives a new one. Requesting an export needs a re-authentication (CR-007 D-2, checked in the route).
  *
+ * Cancel (CR-016, ENH-003; RULE-086; API-116): an export queued or building for at least 3 minutes can be cancelled,
+ * with no re-authentication. Cancel and "the job finishes" are two conditional updates on the same row, so exactly
+ * one wins (EC-099): the job marks the export ready only `where status = 'building'` and deletes the ZIP it just
+ * stored when no row changed. A cancelled export still counts towards the 3 per day (the request was made).
+ *
  * Delete everything: after re-authentication (API-007) and the exact phrase, one transaction marks the account
  * `deleting`, removes every row of the account (content, keys, channel links, queued jobs and notifications,
  * EC-036), signs out the other sessions and records the receipt; the `privacy.delete_everything` job then
@@ -29,7 +40,7 @@ import { effectiveMaxBytes, toMb } from '@/lib/storage/limits';
 export type ActivityWriter = (
   db: Db,
   accountId: string,
-  event: 'export_requested' | 'export_downloaded' | 'delete_everything',
+  event: 'export_requested' | 'export_downloaded' | 'export_cancelled' | 'delete_everything',
   metadata: Record<string, string | number | boolean>,
 ) => Promise<void>;
 
@@ -44,6 +55,8 @@ export interface DataRightsDeps {
   seedDefaults: (tx: Db, accountId: string, uiLanguage: 'ar' | 'en') => Promise<void>;
   /** Content cap of one export (TD-046); `EXPORT_MAX_BYTES` unless a test lowers it. */
   exportMaxBytes?: number;
+  /** Readable-copy options of the export (CR-016, RULE-087); tests replace the PDF writer. */
+  exportOptions?: ExportOptions;
   /** CR-008: the object store's per-file limit (null: none). The export ZIP is one stored file. */
   storageMaxFileBytes?: number | null;
 }
@@ -51,7 +64,7 @@ export interface DataRightsDeps {
 /** openapi.yaml Export. */
 export interface ExportApi {
   id: string;
-  status: 'queued' | 'building' | 'ready' | 'expired' | 'failed';
+  status: 'queued' | 'building' | 'ready' | 'expired' | 'failed' | 'cancelled';
   requestedAt: string;
   readyAt: string | null;
   downloadUrl: string | null;
@@ -71,6 +84,9 @@ export const DELETE_PHRASES = ['DELETE EVERYTHING', 'احذف كل شيء'] as c
 /** Any string is accepted by the schema; a phrase that does not match is 422 DELETE_CONFIRMATION_MISMATCH. */
 export const deleteEverythingSchema = z.strictObject({ confirmationPhrase: z.string().max(200) });
 export const exportIdSchema = z.uuid();
+
+/** RULE-086: Cancel is offered, and accepted, once the export has been queued or building for 3 minutes. */
+export const EXPORT_CANCEL_AFTER_MS = 3 * 60_000;
 
 /** RULE-063 (CR-007 D-3, TD-060, SEC-011): a download link is valid 15 minutes, never beyond the export's expiry. */
 export const EXPORT_LINK_SECONDS = 15 * 60;
@@ -205,30 +221,54 @@ export class DataRightsService {
     return exportToApi(row, url);
   }
 
-  /** `privacy.export` job: builds, stores and announces the export. Idempotent: a ready export is left alone. */
+  /** Object key of an export's ZIP (also used to find a stray ZIP of a cancelled export). */
+  private exportKey(accountId: string, exportId: string): string {
+    return `${STORAGE_PREFIX.exports}${accountId}/${exportId}.zip`;
+  }
+
+  /**
+   * `privacy.export` job: builds, stores and announces the export. Idempotent: a ready export is left alone, and
+   * so is a cancelled one (RULE-086): a late or retried run of the job changes nothing.
+   */
   async buildExport(accountId: string, exportId: string, lastAttempt: boolean): Promise<void> {
     const { db, clock, store, notify } = this.deps;
     const row = await this.findExport(accountId, exportId);
-    if (!row || row.status === 'ready' || row.status === 'expired' || row.status === 'failed') return;
+    if (
+      !row ||
+      row.status === 'ready' ||
+      row.status === 'expired' ||
+      row.status === 'failed' ||
+      row.status === 'cancelled'
+    ) {
+      return;
+    }
     if (!store) {
       await this.failExport(accountId, exportId, 'STORAGE_NOT_CONFIGURED');
       return;
     }
-    await db.query(
-      `update public.export_job set status = 'building', updated_at = $3 where account_id = $1 and id = $2`,
+    // Conditional, so a cancel that happened since the read above is not undone (EC-099).
+    const started = await db.query(
+      `update public.export_job set status = 'building', updated_at = $3
+       where account_id = $1 and id = $2 and status in ('queued', 'building') returning id`,
       [accountId, exportId, clock.now()],
     );
+    if (started.length === 0) return;
     try {
-      const [settings] = await db.query<{ time_zone: string }>(
-        `select time_zone from public.owner_settings where account_id = $1`,
+      const [settings] = await db.query<{ time_zone: string; ui_language: 'ar' | 'en' }>(
+        `select time_zone, ui_language from public.owner_settings where account_id = $1`,
         [accountId],
       );
       const built = await buildExport(
         db,
         store,
         accountId,
-        { createdAt: clock.now(), timeZone: settings?.time_zone ?? DEFAULT_TIME_ZONE },
+        {
+          createdAt: clock.now(),
+          timeZone: settings?.time_zone ?? DEFAULT_TIME_ZONE,
+          language: settings?.ui_language ?? 'en',
+        },
         this.exportLimit(),
+        { ...this.deps.exportOptions, isCancelled: () => this.isCancelled(accountId, exportId) },
       );
       // CR-008: the ZIP is stored as one file; above the store's per-file limit it fails clearly instead of
       // leaving a partial or broken file.
@@ -236,15 +276,18 @@ export class DataRightsService {
       if (typeof storageLimit === 'number' && built.zip.byteLength > storageLimit) {
         throw new ExportTooLargeError();
       }
-      const key = `${STORAGE_PREFIX.exports}${accountId}/${exportId}.zip`;
+      // The building can take minutes: do not store a file for an export that was cancelled meanwhile.
+      if (await this.isCancelled(accountId, exportId)) return;
+      const key = this.exportKey(accountId, exportId);
       await store.put(key, built.zip, 'application/zip');
       const now = clock.now();
-      await db.transaction(async (tx) => {
-        await tx.query(
+      const won = await db.transaction(async (tx) => {
+        const ready = await tx.query(
           `update public.export_job set status = 'ready', storage_key = $3, ready_at = $4, size_bytes = $5,
-             updated_at = $4 where account_id = $1 and id = $2`,
+             updated_at = $4 where account_id = $1 and id = $2 and status = 'building' returning id`,
           [accountId, exportId, key, now, built.zip.byteLength],
         );
+        if (ready.length === 0) return false;
         await notify(
           {
             accountId,
@@ -255,19 +298,63 @@ export class DataRightsService {
           },
           tx,
         );
+        return true;
       });
+      // EC-099: the cancel was recorded first. The ZIP just stored belongs to nobody: delete it.
+      if (!won) await store.delete(key);
     } catch (error) {
       // TD-046: too large is final (the same data would be too large again), so it is not retried.
       if (error instanceof ExportTooLargeError) {
         await this.failExport(accountId, exportId, 'EXPORT_TOO_LARGE');
         return;
       }
+      if (error instanceof ExportCancelledError) return; // RULE-086: cancelled while building, nothing was stored
       if (lastAttempt) {
         await this.failExport(accountId, exportId, 'EXPORT_FAILED');
         return;
       }
       throw error;
     }
+  }
+
+  private async isCancelled(accountId: string, exportId: string): Promise<boolean> {
+    return (await this.findExport(accountId, exportId))?.status === 'cancelled';
+  }
+
+  /**
+   * API-116 (US-094; RULE-086; EC-099, EC-100): cancels an export that is queued or building and at least 3 minutes
+   * old. Anything else is `409 CONFLICT` and nothing changes. One conditional update decides against the job's
+   * "ready" update. Also cancels the job's queued retry (dedupe key `export:{id}`), deletes a ZIP that was already
+   * stored, sends no failed alert and writes the activity log. No re-authentication (owner decision Q-7).
+   */
+  async cancelExport(accountId: string, id: string): Promise<ExportApi> {
+    const { db, clock, store } = this.deps;
+    const existing = await this.findExport(accountId, id);
+    if (!existing) throw new AppError('NOT_FOUND');
+    const now = clock.now();
+    const olderThan = new Date(now.getTime() - EXPORT_CANCEL_AFTER_MS);
+    const cancelled = await db.transaction(async (tx) => {
+      const [row] = await tx.query<ExportRow>(
+        `update public.export_job set status = 'cancelled', updated_at = $3
+         where account_id = $1 and id = $2 and status in ('queued', 'building') and created_at <= $4
+         returning ${EXPORT_COLUMNS}`,
+        [accountId, id, now, olderThan],
+      );
+      if (!row) return null;
+      // A retry waiting in the queue must not run again; a run in progress finds `cancelled` and stops.
+      await tx.query(
+        `update ops.job set status = 'cancelled', last_error_code = 'EXPORT_CANCELLED', updated_at = $3
+         where account_id = $1 and dedupe_key = $2 and status = 'queued'`,
+        [accountId, `export:${id}`, now],
+      );
+      await this.deps.activity(tx, accountId, 'export_cancelled', {});
+      return row;
+    });
+    if (!cancelled) throw new AppError('CONFLICT');
+    // The job may have stored the ZIP just before the cancel; it deletes it itself when it notices (EC-099), and
+    // the nightly clean-up removes any stray one. Deleting here too is harmless and makes it prompt.
+    if (store) await store.delete(this.exportKey(accountId, id)).catch(() => undefined);
+    return exportToApi(cancelled);
   }
 
   /** TD-046 content cap, lowered to the store's per-file limit (CR-008). */
@@ -281,10 +368,13 @@ export class DataRightsService {
     code: 'STORAGE_NOT_CONFIGURED' | 'EXPORT_FAILED' | 'EXPORT_TOO_LARGE',
   ): Promise<void> {
     const { db, clock, notify } = this.deps;
-    await db.query(
-      `update public.export_job set status = 'failed', error_code = $3, updated_at = $4 where account_id = $1 and id = $2`,
+    // Only a pending export fails: a cancelled one stays cancelled and raises no "failed" alert (RULE-086).
+    const failed = await db.query(
+      `update public.export_job set status = 'failed', error_code = $3, updated_at = $4
+       where account_id = $1 and id = $2 and status in ('queued', 'building') returning id`,
       [accountId, exportId, code, clock.now()],
     );
+    if (failed.length === 0) return;
     await notify({
       accountId,
       type: 'system_alert',
@@ -313,7 +403,23 @@ export class DataRightsService {
       [accountId, this.deps.clock.now()],
     );
     for (const row of rows) await this.expireOne(accountId, row);
+    await this.removeCancelledStrays(accountId);
     return rows.length;
+  }
+
+  /**
+   * RULE-086, EC-099: a ZIP can belong to a cancelled export only when the job stopped between storing the file and
+   * noticing the cancel. Cancelled exports of the last 7 days are checked and any ZIP under their key is deleted.
+   */
+  private async removeCancelledStrays(accountId: string): Promise<void> {
+    const { db, clock, store } = this.deps;
+    if (!store) return;
+    const since = new Date(clock.now().getTime() - 7 * 86_400_000);
+    const rows = await db.query<{ id: string }>(
+      `select id from public.export_job where account_id = $1 and status = 'cancelled' and updated_at >= $2`,
+      [accountId, since],
+    );
+    for (const row of rows) await store.delete(this.exportKey(accountId, row.id));
   }
 
   async listExports(accountId: string, limit = 5): Promise<ExportApi[]> {

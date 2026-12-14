@@ -3,9 +3,26 @@ import { strToU8, zipSync, type Zippable } from 'fflate';
 import type { Db } from '@/lib/db/types';
 import type { ObjectStore } from '@/lib/storage/object-store';
 
+import {
+  cleanName,
+  firstLine,
+  localDate,
+  localDateTime,
+  microsToUsd,
+  readmeHtml,
+  TEXT,
+  toCsv,
+  uniqueName,
+  type ExportLanguage,
+  type ReadmeGroup,
+} from './export-readable';
+import { renderPdf, type PdfBlock, type PdfDocument, type PdfRenderer } from './export-pdf';
+
 /**
  * Data export content (US-055, FR-064, RULE-063, RULE-050): a ZIP of JSON files, one per area, plus the
- * original documents, their extracted text, meeting transcripts and the meeting audio still kept. Keys and
+ * original documents, their extracted text, meeting transcripts and the meeting audio still kept. CR-016 (ENH-004,
+ * RULE-087) adds readable copies under `readable/` (a PDF per note, meeting minutes, daily report and chat; CSV for
+ * reminders, Coordinator tasks and usage) and a `README.html` index; the JSON files are unchanged. Keys and
  * channel credentials are never included: secret tables are excluded and the columns that point at secrets or
  * identify the Telegram chat are removed. Every table with an `account_id` is either in a section or listed in
  * EXPORT_EXCLUDED with its reason (checked by the integration test).
@@ -99,6 +116,24 @@ export interface ExportFiles {
   counts: Record<string, number>;
   files: number;
   missingFiles: number;
+  /** Readable copies written (PDF and CSV) and PDFs that could not be built (EC-101). */
+  readableFiles: number;
+  readableNotAvailable: number;
+}
+
+/** CR-016 (RULE-087): `pdf` is the PDF writer (`null`: no PDF copies); tests replace it to force a failure. */
+export interface ExportOptions {
+  pdf?: PdfRenderer | null;
+  /** Asked every few copies: true stops the build (the export was cancelled, RULE-086). */
+  isCancelled?: () => Promise<boolean>;
+}
+
+/** Thrown when `isCancelled` says so; the job returns without storing anything. */
+export class ExportCancelledError extends Error {
+  constructor() {
+    super('EXPORT_CANCELLED');
+    this.name = 'ExportCancelledError';
+  }
 }
 
 function safeName(name: string): string {
@@ -137,8 +172,9 @@ export async function buildExport(
   db: Db,
   store: ObjectStore | null,
   accountId: string,
-  meta: { createdAt: Date; timeZone: string },
+  meta: { createdAt: Date; timeZone: string; language?: ExportLanguage },
   maxBytes: number = EXPORT_MAX_BYTES,
+  options: ExportOptions = {},
 ): Promise<ExportFiles> {
   const entries: Zippable = {};
   const counts: Record<string, number> = {};
@@ -207,6 +243,19 @@ export async function buildExport(
     );
   }
 
+  const readable = await addReadableCopies(db, accountId, meta, entries, count, options);
+  entries['README.html'] = count(
+    strToU8(
+      readmeHtml({
+        language: meta.language ?? 'en',
+        createdAt: localDateTime(meta.createdAt, meta.timeZone),
+        timeZone: meta.timeZone,
+        groups: readable.groups,
+        jsonFiles: Object.keys(EXPORT_SECTIONS),
+      }),
+    ),
+  );
+
   entries['manifest.json'] = strToU8(
     JSON.stringify(
       {
@@ -218,6 +267,11 @@ export async function buildExport(
         counts,
         files,
         missingFiles,
+        // CR-016 (RULE-087): the readable copies, and the items whose PDF could not be built (EC-101).
+        readableFiles: readable.files.length,
+        readable: readable.files,
+        readableNotAvailable: readable.notAvailable,
+        index: 'README.html',
         notIncluded: [
           'API keys and channel credentials (RULE-050, RULE-063)',
           ...new Set(Object.values(EXPORT_EXCLUDED).filter((reason) => !reason.startsWith('Encrypted'))),
@@ -227,5 +281,332 @@ export async function buildExport(
       2,
     ),
   );
-  return { zip: zipSync(entries, { level: 6 }), counts, files, missingFiles };
+  return {
+    zip: zipSync(entries, { level: 6 }),
+    counts,
+    files,
+    missingFiles,
+    readableFiles: readable.files.length,
+    readableNotAvailable: readable.notAvailable.length,
+  };
+}
+
+interface Readable {
+  files: string[];
+  notAvailable: { kind: string; id: string; title: string }[];
+  groups: ReadmeGroup[];
+}
+
+const CHECK_CANCEL_EVERY = 25;
+
+const lines = (text: string): PdfBlock[] =>
+  text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((l) => l.trimEnd())
+    .filter((l) => l.length > 0)
+    .map((l) => ({ kind: 'text', text: l }));
+
+/**
+ * RULE-087 readable copies. Only what the JSON already holds (no keys, RULE-050); items in the Trash stay in the
+ * JSON files only. A PDF that cannot be built is skipped and listed as "not available" (EC-101); the size cap and
+ * a cancel still stop the whole build (EC-102, RULE-086).
+ */
+async function addReadableCopies(
+  db: Db,
+  accountId: string,
+  meta: { createdAt: Date; timeZone: string; language?: ExportLanguage },
+  entries: Zippable,
+  count: (bytes: Uint8Array) => Uint8Array,
+  options: ExportOptions,
+): Promise<Readable> {
+  const lang: ExportLanguage = meta.language ?? 'en';
+  const t = TEXT[lang];
+  const zone = meta.timeZone;
+  const pdf: PdfRenderer | null = options.pdf === undefined ? renderPdf : options.pdf;
+  const used = new Set<string>();
+  const result: Readable = { files: [], notAvailable: [], groups: [] };
+  let sinceCheck = 0;
+
+  const addFile = (path: string, bytes: Uint8Array) => {
+    entries[path] = [count(bytes), STORED];
+    result.files.push(path);
+  };
+  /** Builds one PDF; a failure of the writer is not fatal, the cap and a cancel are. */
+  const addPdf = async (
+    group: ReadmeGroup,
+    folder: string,
+    kind: string,
+    id: string,
+    date: string,
+    title: string,
+    doc: PdfDocument,
+  ) => {
+    if (!pdf) return;
+    sinceCheck += 1;
+    if (options.isCancelled && sinceCheck % CHECK_CANCEL_EVERY === 0 && (await options.isCancelled())) {
+      throw new ExportCancelledError();
+    }
+    const path = uniqueName(used, folder, date, title, 'pdf');
+    let bytes: Uint8Array;
+    try {
+      bytes = await pdf(doc);
+    } catch {
+      result.notAvailable.push({ kind, id, title: path });
+      group.notAvailable.push(path);
+      return;
+    }
+    addFile(path, bytes);
+    group.files.push(path);
+  };
+  const group = (title: string): ReadmeGroup => {
+    const g: ReadmeGroup = { title, files: [], notAvailable: [] };
+    result.groups.push(g);
+    return g;
+  };
+
+  // Notes: a note has no title, its first line names the file.
+  const notesGroup = group(`${t.note} (PDF)`);
+  const notes = await db.query<{ id: string; body: string; created_at: Date }>(
+    `select id, body, created_at from public.note where account_id = $1 and trashed_at is null
+     order by created_at, id`,
+    [accountId],
+  );
+  for (const n of notes) {
+    const title = firstLine(n.body, t.note);
+    await addPdf(notesGroup, 'readable/notes', 'note', n.id, localDate(n.created_at, zone), title, {
+      title,
+      language: lang,
+      blocks: [
+        { kind: 'meta', text: `${t.created}: ${localDateTime(n.created_at, zone)}` },
+        ...lines(n.body),
+      ],
+    });
+  }
+
+  // Meeting minutes.
+  const minutesGroup = group(`${t.minutes} (PDF)`);
+  const minutes = await db.query<{
+    id: string;
+    title: string | null;
+    created_at: Date;
+    content: Record<string, unknown>;
+    language: ExportLanguage;
+    status: string;
+  }>(
+    `select m.id, m.title, m.created_at, o.content, o.language, o.status
+     from public.mom o join public.meeting m on m.id = o.meeting_id and m.account_id = o.account_id
+     where o.account_id = $1 and m.trashed_at is null order by m.created_at, m.id`,
+    [accountId],
+  );
+  for (const m of minutes) {
+    const mt = TEXT[m.language];
+    const c = m.content as {
+      title?: string;
+      dateTime?: string;
+      participants?: string[];
+      topics?: string[];
+      decisions?: string[];
+      actionItems?: { text: string; owner?: string | null; dueDate?: string | null }[];
+      openIssues?: string[];
+    };
+    const title = cleanName(c.title || m.title || mt.meeting) || mt.meeting;
+    const list = (heading: string, items: string[] | undefined): PdfBlock[] =>
+      items && items.length > 0
+        ? [
+            { kind: 'heading', text: heading },
+            ...items.map((i) => ({ kind: 'text' as const, text: `- ${i}` })),
+          ]
+        : [];
+    const actions = (c.actionItems ?? []).map((a) => {
+      const extra = [a.owner, a.dueDate ? `${mt.due} ${a.dueDate}` : null].filter(Boolean).join(', ');
+      return extra ? `${a.text} (${extra})` : a.text;
+    });
+    await addPdf(minutesGroup, 'readable/meetings', 'minutes', m.id, localDate(m.created_at, zone), title, {
+      title,
+      language: m.language,
+      blocks: [
+        {
+          kind: 'meta',
+          text: `${localDateTime(c.dateTime ?? m.created_at, zone)}${m.status === 'draft' ? ` · ${mt.draft}` : ''}`,
+        },
+        ...list(mt.participants, c.participants),
+        ...list(mt.topics, c.topics),
+        ...list(mt.decisions, c.decisions),
+        ...list(mt.actionItems, actions),
+        ...list(mt.openIssues, c.openIssues),
+      ],
+    });
+  }
+
+  // Daily reports.
+  const reportsGroup = group(`${t.report} (PDF)`);
+  const reports = await db.query<{
+    id: string;
+    report_date: string | Date;
+    content: string;
+    language: ExportLanguage;
+    covers_from: Date;
+    covers_to: Date;
+  }>(
+    `select id, report_date::text as report_date, content, language, covers_from, covers_to
+     from public.daily_report where account_id = $1 order by report_date, created_at, id`,
+    [accountId],
+  );
+  for (const r of reports) {
+    const rt = TEXT[r.language];
+    await addPdf(
+      reportsGroup,
+      'readable/reports',
+      'report',
+      r.id,
+      String(r.report_date).slice(0, 10),
+      rt.report,
+      {
+        title: `${rt.report} ${String(r.report_date).slice(0, 10)}`,
+        language: r.language,
+        blocks: [
+          {
+            kind: 'meta',
+            text: `${rt.covers}: ${localDateTime(r.covers_from, zone)} - ${localDateTime(r.covers_to, zone)}`,
+          },
+          ...lines(r.content),
+        ],
+      },
+    );
+  }
+
+  // Chats: one PDF per conversation, messages in order, the author named.
+  const chatsGroup = group(`${t.chat} (PDF)`);
+  const threads = await db.query<{ id: string; title: string | null; created_at: Date }>(
+    `select id, title, created_at from public.thread where account_id = $1 and trashed_at is null
+     order by created_at, id`,
+    [accountId],
+  );
+  for (const th of threads) {
+    const messages = await db.query<{
+      author_type: 'owner' | 'agent' | 'system';
+      name: string | null;
+      content: string;
+      created_at: Date;
+    }>(
+      `select m.author_type, case when $3 = 'ar' then a.name_ar else a.name_en end as name, m.content, m.created_at
+       from public.message m left join public.agent a on a.id = m.agent_id and a.account_id = m.account_id
+       where m.account_id = $1 and m.thread_id = $2 and m.content <> '' order by m.created_at, m.id`,
+      [accountId, th.id, lang],
+    );
+    if (messages.length === 0) continue;
+    const title = th.title?.trim() || firstLine(messages[0]?.content ?? '', t.chat);
+    const blocks: PdfBlock[] = [];
+    for (const msg of messages) {
+      const who =
+        msg.author_type === 'owner' ? t.you : msg.author_type === 'system' ? t.system : (msg.name ?? t.agent);
+      blocks.push({ kind: 'heading', text: `${who} · ${localDateTime(msg.created_at, zone)}` });
+      blocks.push(...lines(msg.content));
+    }
+    await addPdf(chatsGroup, 'readable/chats', 'chat', th.id, localDate(th.created_at, zone), title, {
+      title,
+      language: lang,
+      blocks,
+    });
+  }
+
+  // CSV tables: reminders, Coordinator tasks (not the tracking tasks, Q-8) and usage.
+  const tablesGroup = group(`CSV (${t.reminders}, ${t.tasks}, ${t.usage})`);
+  const csv = (path: string, text: string) => {
+    addFile(path, strToU8(text));
+    tablesGroup.files.push(path);
+  };
+  const reminders = await db.query<{
+    text: string;
+    due_at: Date;
+    time_zone: string;
+    status: string;
+    channels: string[];
+    advance_notices: number[];
+    created_at: Date;
+  }>(
+    `select text, due_at, time_zone, status, channels, advance_notices, created_at from public.reminder
+     where account_id = $1 order by due_at, id`,
+    [accountId],
+  );
+  csv(
+    'readable/reminders.csv',
+    toCsv(
+      [...t.reminderCols],
+      reminders.map((r) => [
+        r.text,
+        localDateTime(r.due_at, zone),
+        r.time_zone,
+        r.status,
+        r.channels.join(' '),
+        r.advance_notices.join(' '),
+        localDateTime(r.created_at, zone),
+      ]),
+    ),
+  );
+  const tasks = await db.query<{
+    title: string;
+    assignee: string | null;
+    due_at: Date | null;
+    priority: string;
+    status: string;
+    created_at: Date;
+  }>(
+    `select title, assignee, due_at, priority, status, created_at from public.task
+     where account_id = $1 and trashed_at is null order by created_at, id`,
+    [accountId],
+  );
+  csv(
+    'readable/tasks.csv',
+    toCsv(
+      [...t.taskCols],
+      tasks.map((k) => [
+        k.title,
+        k.assignee ?? '',
+        localDateTime(k.due_at, zone),
+        k.priority,
+        k.status,
+        localDateTime(k.created_at, zone),
+      ]),
+    ),
+  );
+  const usage = await db.query<{
+    created_at: Date;
+    usage_month: string;
+    agent: string | null;
+    job_kind: string;
+    model_id: string;
+    tokens_in: number;
+    tokens_out: number;
+    cost_micros_usd: string | number;
+  }>(
+    `select u.created_at, u.usage_month::text as usage_month,
+            case when $2 = 'ar' then a.name_ar else a.name_en end as agent,
+            u.job_kind, u.model_id, u.tokens_in, u.tokens_out, u.cost_micros_usd
+     from public.ai_usage u left join public.agent a on a.id = u.agent_id and a.account_id = u.account_id
+     where u.account_id = $1 order by u.created_at, u.id`,
+    [accountId, lang],
+  );
+  csv(
+    'readable/usage.csv',
+    toCsv(
+      [...t.usageCols],
+      usage.map((u) => [
+        localDateTime(u.created_at, zone),
+        String(u.usage_month).slice(0, 7),
+        u.agent ?? '',
+        u.job_kind,
+        u.model_id,
+        u.tokens_in,
+        u.tokens_out,
+        microsToUsd(u.cost_micros_usd),
+      ]),
+    ),
+  );
+
+  // Uploaded files stay as they are; the index lists them too.
+  const originals = Object.keys(entries).filter((k) => k.startsWith('files/'));
+  result.groups.push({ title: 'files/', files: originals, notAvailable: [] });
+  return result;
 }
