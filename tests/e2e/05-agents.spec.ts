@@ -219,24 +219,25 @@ async function kbSummary(slug: string): Promise<{ items: number; trashed: number
 }
 
 test('US-009 OQ-5 deleting an agent with private knowledge: transfer to UX, or Trash by default', async () => {
-  await createAgentViaApi('Research', 'البحث', 'Research');
+  // CR-016 (ENH-015): «Research» is now a UX alias (RULE-006), so the test agent uses another name.
+  await createAgentViaApi('Insights', 'الرؤى', 'Insights');
   for (let i = 0; i < 2; i++) {
-    expect((await page.request.post(`${upstreamOrigin}/__test/kb-item?slug=research`)).status()).toBe(201);
+    expect((await page.request.post(`${upstreamOrigin}/__test/kb-item?slug=insights`)).status()).toBe(201);
   }
   const uxBefore = (await kbSummary('ux')).items;
   await open('/en/agents');
-  await card('research').getByRole('link', { name: /Edit/ }).click();
+  await card('insights').getByRole('link', { name: /Edit/ }).click();
   await page.waitForLoadState('networkidle');
   await page.getByRole('button', { name: en.agents.delete }).click();
   const choice = page.getByTestId('delete-kb-choice');
-  await expect(choice).toContainText('Knowledge items only Research can see: 2');
+  await expect(choice).toContainText('Knowledge items only Insights can see: 2');
   await expect(choice.getByRole('radio', { name: en.agents.deleteKbTrash })).toBeChecked();
   await expectNoSeriousA11yViolations(page);
   await choice.getByRole('radio', { name: en.agents.deleteKbTransfer }).check();
   await page.locator('#transfer-target').selectOption({ label: 'UX' });
   await page.getByRole('button', { name: en.agents.delete }).click();
   await expect(page).toHaveURL(/\/en\/agents$/);
-  await expect(card('research')).toHaveCount(0);
+  await expect(card('insights')).toHaveCount(0);
   await sendPendingDelete();
   expect((await kbSummary('ux')).items).toBe(uxBefore + 2);
 
