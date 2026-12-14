@@ -201,6 +201,35 @@ describe('US-039 notification centre (API-094..096)', () => {
     expect((await centre('?unread=true')).items).toEqual([]);
   });
 
+  it('FR-113 TC-320 a created notification is announced on notifications:<account> with ids only', async () => {
+    app.notificationEvents.length = 0;
+    const id = await notify({ type: 'reminder', template: 'jobFailed', params: { task: 'secret title' } });
+    expect(app.notificationEvents).toEqual([
+      { accountId: app.owner.accountId, payload: { notificationId: id, type: 'reminder' } },
+    ]);
+    // No text or other personal data goes over Realtime; a deduplicated repeat sends nothing.
+    expect(JSON.stringify(app.notificationEvents)).not.toContain('secret title');
+    await notify({ dedupeKey: 'once' });
+    await notify({ dedupeKey: 'once' });
+    expect(app.notificationEvents).toHaveLength(2);
+  });
+
+  it('EC-107 TC-320 "Mark all read" marks what existed when it was pressed; a newer notification stays unread', async () => {
+    await notify({ dedupeKey: 'shown-1' });
+    await notify({ dedupeKey: 'shown-2' });
+    // Created a moment after the request is made (the clock stands still in tests).
+    await app.db.query(
+      `insert into public.notification (account_id, type, title, created_at)
+       values ($1, 'reminder', 'Arrived meanwhile', $2)`,
+      [app.owner.accountId, new Date(app.clock.now().getTime() + 1_000)],
+    );
+    expect(await app.container.notifications.unreadCount(app.owner.accountId)).toBe(3);
+    expect((await call(readAll, apiRequest('POST', '/notifications/read-all', { cookie }))).status).toBe(204);
+    const unread = await centre('?unread=true');
+    expect(unread.items.map((n) => n.title)).toEqual(['Arrived meanwhile']);
+    expect(await app.container.notifications.unreadCount(app.owner.accountId)).toBe(1);
+  });
+
   it('US-039 pages with a cursor, newest first', async () => {
     for (let i = 0; i < 3; i++) {
       await notify({ dedupeKey: `page-${i}` });

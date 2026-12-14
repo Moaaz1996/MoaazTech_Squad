@@ -1,7 +1,7 @@
 'use client';
 
 import { useLocale, useTranslations } from 'next-intl';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { intlLocaleOf, type Locale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
@@ -12,6 +12,7 @@ import { nonCredentialInputProps } from './form-fields';
 import { buttonClasses } from './ui/button';
 import { PageHeader } from './ui/card';
 import { chipClasses } from './ui/chip';
+import { useNotificationState } from './notification-state';
 import { EmptyState } from './ui/empty-state';
 import { CHECK, LINK } from './ui/field';
 import { Icon } from './ui/icons';
@@ -44,6 +45,12 @@ export function NotificationCentre({ initial, timeZone }: { initial: PageView; t
   const [items, setItems] = useState(initial.items);
   const [cursor, setCursor] = useState(initial.nextCursor);
   const [unreadOnly, setUnreadOnly] = useState(false);
+  const { revision, setUnread, refresh } = useNotificationState();
+  const unreadOnlyNow = useRef(unreadOnly);
+  useEffect(() => {
+    unreadOnlyNow.current = unreadOnly;
+  }, [unreadOnly]);
+  const seenRevision = useRef(revision);
   // RULE-057 / US-052: Gregorian calendar, Western digits, the owner's time zone.
   const format = new Intl.DateTimeFormat(intlLocaleOf(locale), {
     dateStyle: 'medium',
@@ -67,6 +74,24 @@ export function NotificationCentre({ initial, timeZone }: { initial: PageView; t
     [locale],
   );
 
+  // FR-113, NFR-023: a new notification (live event or refresh) adds itself to the list and updates what changed.
+  useEffect(() => {
+    if (revision === seenRevision.current) return;
+    seenRevision.current = revision;
+    void (async () => {
+      const query = new URLSearchParams({ limit: '20' });
+      if (unreadOnlyNow.current) query.set('unread', 'true');
+      const res = await api<PageView>(locale, `/notifications?${query.toString()}`);
+      if (!res.ok) return; // background refresh: no error is shown
+      const latest = new Map(res.data.items.map((n) => [n.id, n]));
+      setItems((prev) => {
+        const known = new Set(prev.map((n) => n.id));
+        const fresh = res.data.items.filter((n) => !known.has(n.id));
+        return [...fresh, ...prev.map((n) => latest.get(n.id) ?? n)];
+      });
+    })();
+  }, [revision, locale]);
+
   async function toggleUnread(next: boolean) {
     setUnreadOnly(next);
     const page = await load(next, null);
@@ -88,6 +113,8 @@ export function NotificationCentre({ initial, timeZone }: { initial: PageView; t
     const res = await api(locale, `/notifications/${id}/read`, { method: 'POST' });
     if (!res.ok) return setError(res.problem.title);
     const now = new Date().toISOString();
+    if (items.find((n) => n.id === id)?.readAt === null) setUnread((count) => count - 1); // at once (DEF-038)
+    void refresh(); // then what the server says
     setItems((prev) =>
       unreadOnly
         ? prev.filter((n) => n.id !== id)
@@ -99,6 +126,10 @@ export function NotificationCentre({ initial, timeZone }: { initial: PageView; t
     const res = await api(locale, '/notifications/read-all', { method: 'POST' });
     if (!res.ok) return setError(res.problem.title);
     const now = new Date().toISOString();
+    // EC-107: the server marks what existed when the request arrived; a notification created since stays unread, so
+    // the number is set to 0 at once and then read back from the server (it shows 1 if one arrived meanwhile).
+    setUnread(0);
+    void refresh();
     setItems((prev) => (unreadOnly ? [] : prev.map((n) => ({ ...n, readAt: n.readAt ?? now }))));
   }
 

@@ -5,7 +5,7 @@
  * real Supabase stack in CI (tests/supabase). Callers keep polling API-040 as the fallback (ADR-017) and
  * report `failed` to switch back to fast polling.
  */
-export type LiveEventName = 'message.delta' | 'message.completed' | 'turn.status';
+export type LiveEventName = 'message.delta' | 'message.completed' | 'turn.status' | 'notification.created';
 export type LiveStatus = 'connecting' | 'live' | 'failed';
 
 export interface LiveSubscription {
@@ -28,7 +28,9 @@ export interface SubscribeOptions {
   timeoutMs?: number;
 }
 
-const EVENTS: LiveEventName[] = ['message.delta', 'message.completed', 'turn.status'];
+// `notification.created` is sent on `notifications:<account>` only (CR-016, FR-113); listening for it on a thread
+// topic is harmless.
+const EVENTS: LiveEventName[] = ['message.delta', 'message.completed', 'turn.status', 'notification.created'];
 
 export async function subscribeLive(options: SubscribeOptions): Promise<LiveSubscription> {
   const { RealtimeClient } = await import('@supabase/realtime-js');
