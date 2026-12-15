@@ -6,13 +6,16 @@
  * Prompts for the owner's e-mail, interface language and password (hidden), creates the user in Supabase
  * Auth with the server key, then creates the account, owner settings and notification preferences in the
  * database (DIRECT_DATABASE_URL, else DATABASE_URL). Refuses if an owner already exists. Nothing is written
- * to disk; the password is never printed or logged. The second factor (TOTP) is set up at first sign-in.
+ * to disk; the password is never printed or logged. CR-017: every sign-in needs the password and an e-mailed code
+ * (the authenticator app is optional, Settings → Security); the password has 8 to 64 characters (RULE-096, counted
+ * like the app counts them: Unicode characters after NFC).
  */
 import { createInterface } from 'node:readline';
 
 import { postgresDb, createSqlClient } from '../src/lib/db/client';
 import { parseServerEnv } from '../src/lib/env';
 import { createOwner } from '../src/modules/auth/owner-setup';
+import { lengthReasons } from '../src/modules/auth/password-policy';
 import { SupabaseAuthProvider } from '../src/modules/auth/supabase-auth-provider';
 
 function ask(question: string, hidden = false): Promise<string> {
@@ -46,8 +49,10 @@ async function main(): Promise<void> {
     throw new Error('That does not look like an e-mail address.');
   const language = (await ask('Interface language (ar/en) [ar]: ')) || 'ar';
   if (language !== 'ar' && language !== 'en') throw new Error('Choose ar or en.');
-  const password = await ask('Password (8+ characters): ', true);
-  if (password.length < 8) throw new Error('Use at least 8 characters.');
+  const password = await ask('Password (8 to 64 characters): ', true);
+  const lengthProblem = lengthReasons(password)[0];
+  if (lengthProblem === 'too_short') throw new Error('Use at least 8 characters.');
+  if (lengthProblem === 'too_long') throw new Error('Use at most 64 characters.');
   if ((await ask('Repeat password: ', true)) !== password) throw new Error('Passwords do not match.');
 
   const sql = createSqlClient(url, 1);

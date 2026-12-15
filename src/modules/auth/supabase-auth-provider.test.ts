@@ -236,6 +236,61 @@ describe('Supabase Auth adapter (ADR-004)', () => {
     });
   });
 
+  it('US-099 CR-017 updatePassword is PUT /user with the user session; same_password and weak_password become reasons; anything else throws', async () => {
+    const seen: Seen[] = [];
+    let answer: [number, unknown] = [200, { id: 'u1' }];
+    const provider = new SupabaseAuthProvider({
+      url: base,
+      secretKey: 'sb_secret_x',
+      fetch: fakeFetch({ 'PUT /auth/v1/user': () => answer }, seen),
+    });
+    await expect(provider.updatePassword('user-token', 'new passphrase')).resolves.toEqual({ ok: true });
+    expect(seen[0]?.method).toBe('PUT');
+    expect(seen[0]?.headers.authorization).toBe('Bearer user-token');
+    expect(seen[0]?.body).toEqual({ password: 'new passphrase' });
+    answer = [422, { error_code: 'same_password' }];
+    await expect(provider.updatePassword('user-token', 'x')).resolves.toEqual({
+      ok: false,
+      reasons: ['same_as_current'],
+    });
+    answer = [422, { error_code: 'weak_password', weak_password: { reasons: ['length', 'pwned'] } }];
+    await expect(provider.updatePassword('user-token', 'x')).resolves.toEqual({
+      ok: false,
+      reasons: ['too_short', 'found_in_breach'],
+    });
+    // A character-class rule has no reason in the contract: a configuration error (C-4), never a silent pass.
+    answer = [422, { error_code: 'weak_password', weak_password: { reasons: ['characters'] } }];
+    await expect(provider.updatePassword('user-token', 'x')).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+    });
+    answer = [400, { error_code: 'reauthentication_needed' }];
+    await expect(provider.updatePassword('user-token', 'x')).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+    });
+  });
+
+  it('US-100 CR-017 setPasswordAsAdmin is PUT /admin/users/{id} with the secret key and no user token', async () => {
+    const seen: Seen[] = [];
+    const provider = new SupabaseAuthProvider({
+      url: base,
+      secretKey: 'sb_secret_x',
+      fetch: fakeFetch(
+        {
+          'PUT /auth/v1/admin/users/u1': () => [200, { id: 'u1' }],
+          'PUT /auth/v1/admin/users/u2': () => [503, {}],
+        },
+        seen,
+      ),
+    });
+    await expect(provider.setPasswordAsAdmin('u1', 'new passphrase')).resolves.toEqual({ ok: true });
+    expect(seen[0]?.headers.apikey).toBe('sb_secret_x');
+    expect(seen[0]?.headers.authorization).not.toBe('Bearer user-token');
+    expect(seen[0]?.body).toEqual({ password: 'new passphrase' });
+    await expect(provider.setPasswordAsAdmin('u2', 'x')).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+    });
+  });
+
   it('sign-out is best effort; admin user creation sends the legacy key as bearer only when needed', async () => {
     const seen: Seen[] = [];
     const legacy = new SupabaseAuthProvider({
