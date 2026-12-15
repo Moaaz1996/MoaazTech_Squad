@@ -59,6 +59,8 @@ const users = new Map<string, User>();
 let updateId = 1000;
 const tokens = new Map<string, string>();
 const challenges = new Map<string, string>(); // challenge id → factor id
+/** Tokens at AAL2 (issued by a successful factor verify), as GoTrue tells them apart by the JWT `aal` claim. */
+const aal2 = new Set<string>();
 
 async function startDatabase(): Promise<PGlite> {
   const db = await PGlite.create({ extensions: { pg_trgm, pgcrypto, unaccent } });
@@ -86,8 +88,12 @@ async function readBody(req: IncomingMessage): Promise<string> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
+function bearer(req: IncomingMessage): string {
+  return (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+}
+
 function userFromToken(req: IncomingMessage): User | undefined {
-  const token = (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+  const token = bearer(req);
   const id = tokens.get(token);
   return id ? users.get(id) : undefined;
 }
@@ -122,7 +128,11 @@ async function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL) {
   const user = userFromToken(req);
   if (!user) return send(res, 401, { error: 'unauthorized' });
   if (p === '/user') return send(res, 200, { id: user.id, factors: publicFactors(user) });
+  const verified = user.factors.some((f) => f.status === 'verified');
+  // GoTrue: enrolling another factor while a verified one exists, or unenrolling a verified factor, needs AAL2.
+  const insufficientAal = () => send(res, 422, { error_code: 'insufficient_aal' });
   if (p === '/factors' && req.method === 'POST') {
+    if (verified && !aal2.has(bearer(req))) return insufficientAal();
     const factor: Factor = { id: randomUUID(), status: 'unverified', secret: newTotpSecret() };
     user.factors.push(factor);
     const uri = `otpauth://totp/MoaazTech%20Squad:${encodeURIComponent(user.email)}?secret=${factor.secret}&issuer=MoaazTech%20Squad`;
@@ -132,6 +142,7 @@ async function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL) {
   const factor = m ? user.factors.find((f) => f.id === m[1]) : undefined;
   if (m && !factor) return send(res, 404, {});
   if (m && factor && req.method === 'DELETE') {
+    if (factor.status === 'verified' && !aal2.has(bearer(req))) return insufficientAal();
     user.factors = user.factors.filter((f) => f.id !== factor.id);
     return send(res, 200, {});
   }
@@ -146,7 +157,12 @@ async function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL) {
     if (!verifyTotp(factor.secret, String(json.code), new Date()))
       return send(res, 400, { error_code: 'mfa_verification_failed' });
     factor.status = 'verified';
-    return send(res, 200, { access_token: randomUUID() });
+    // GoTrue deletes the user's other unverified factors once one is verified.
+    user.factors = user.factors.filter((f) => f.status === 'verified');
+    const token = randomUUID();
+    tokens.set(token, user.id);
+    aal2.add(token);
+    return send(res, 200, { access_token: token });
   }
   return send(res, 404, {});
 }
