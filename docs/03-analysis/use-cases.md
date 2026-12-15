@@ -4,6 +4,10 @@
 > [BRD §6](BRD.md#6-business-rules); edge cases are in [BRD §7](BRD.md#7-edge-cases). **(P)** = proposed default, **confirmed by the owner on 2026-11-21**.
 > **CR-009 (2026-12-04):** UC-007 now covers chat attachments only; knowledge files are managed in the new UC-023; the new
 > UC-024 is the in-chat knowledge question; UC-009 and UC-018 updated.
+> **CR-017 (2026-12-15, with the owner's decisions on CR-017 §7):** UC-001 uses an e-mailed code by default (the password alone never
+> signs in; with the app on the owner chooses the method) and forces a change of a password under 8 characters; UC-025 is
+> rewritten as a simple authenticator switch; UC-026 is "Change password" (checks first, then the code); the new UC-027 is
+> "Reset a forgotten password"; UC-021 lets the owner choose the categories "Delete everything" removes.
 
 ## 1. Actors
 | Actor | Type (primary/secondary/system) | Description |
@@ -53,13 +57,16 @@ flowchart LR
     UC022((UC-022 Review usage and quality))
     UC023((UC-023 Manage knowledge files))
     UC024((UC-024 Answer a knowledge question in chat))
-    UC025((UC-025 Turn the second factor off or on))
+    UC025((UC-025 Turn the authenticator app on or off))
+    UC026((UC-026 Change password))
+    UC027((UC-027 Reset a forgotten password))
   end
   owner --- UC001 & UC002 & UC003 & UC004 & UC005 & UC006 & UC007
   owner --- UC009 & UC010 & UC011 & UC013 & UC014 & UC015 & UC016
   owner --- UC017 & UC018 & UC019 & UC020 & UC021 & UC022
-  owner --- UC023 & UC024 & UC025
-  UC025 -. includes .-> UC001
+  owner --- UC023 & UC024 & UC025 & UC026 & UC027
+  UC026 -. includes .-> UC001
+  UC027 -. extends .-> UC001
   UC024 -. extends .-> UC004
   UC023 -. includes .-> UC009
   UC004 -. includes .-> UC008
@@ -82,32 +89,40 @@ flowchart LR
 | Stakeholders & interests | Owner: only they can access confidential data |
 | Preconditions | Owner account exists (created at installation); no sign-up page |
 | Trigger | Owner opens the web app |
-| Postconditions (success) | Owner signed in; sign-in recorded in the activity log |
+| Postconditions (success) | Owner signed in; sign-in recorded in the activity log with the method used (e-mailed code or app), never the code |
 | Postconditions (failure) | Not signed in; failure recorded; lockout after repeated failures |
-| Related | FR-063, FR-067, RULE-065, RULE-066, RULE-088, EC-046, US-001, US-057 |
+| Related | FR-063, FR-067, FR-114, FR-116, NFR-025, RULE-065, RULE-066, RULE-089, RULE-090, RULE-091, RULE-094, RULE-096, EC-046, EC-110..EC-118, EC-129, EC-131, EC-132, EC-140, US-001, US-057, US-098, US-099 |
 | Priority / frequency | Must / daily |
 
-**Main success flow**
+**Main success flow** (CR-017: the password alone never signs in)
 1. Owner enters email and password.
-2. System verifies the password and asks for the second factor.
-3. Owner enters the second factor in a one-time-code field; as soon as six digits are entered (typed or pasted; Arabic-Indic digits accepted) the code is sent by itself, without pressing the button. System signs the owner in and records the event (CR-008, owner approval 2026-12-01; the same field and behaviour apply to every re-authentication, API-007).
+2. System verifies the password. With the authenticator app **off** (default) it e-mails a 6-digit code to the owner's verified address at once and shows "We sent a code to m•••@o•••.com" (RULE-090). With the app **on** it asks the owner to choose **"E-mail me a code"** or **"Use my app"**; nothing is sent until the owner chooses (RULE-089).
+3. Owner enters the code in a one-time-code field; as soon as six digits are entered (typed or pasted; Arabic-Indic digits accepted) the code is sent by itself, without pressing the button. System signs the owner in and records the event and the method (CR-008, owner approval 2026-12-01; the same field and behaviour apply to every re-authentication, API-007). The code never appears in any answer, page or log (RULE-094).
 
 **Alternative flows**
 - 2a. Wrong password → system shows a generic error and counts the failure.
+- 2b. Owner chose one method and wants the other → the code screen offers the other way ("Use my app instead" / "E-mail me a code instead").
 - 3a. Session idle for 60 minutes (P) → system signs the owner out; owner signs in again.
-- 3b. Session reaches 12 hours since sign-in, even while in use → system signs the owner out; owner signs in again with password and second factor (CR-007).
-- 3c. Owner has no phone → owner chooses "Use a recovery code instead", types the recovery code and presses the button (recovery codes are never sent by themselves) (CR-008).
+- 3b. Session reaches 12 hours since sign-in, even while in use → system signs the owner out; owner signs in again with password and a code (CR-007).
+- 3c. ~~Owner has no phone → "Use a recovery code instead" (CR-008)~~ **CR-017:** recovery codes are no longer used. Owner has no phone while the app is on → chooses "E-mail me a code" (EC-131).
 - 3d. Wrong code → the reason is shown, the field is cleared and focused for the next try; the failure counts towards RULE-066 (CR-008).
-- 2b. The owner turned the second factor off (CR-016, RULE-088) → after the correct password the system signs the owner in at once, without a code; lockout and session limits still apply.
+- 3e. Code not received → after 60 seconds the owner presses "Send a new code"; the older code stops working; at most 5 codes per hour (EC-112, EC-113).
+- 3f. Code expired (10 minutes) or the sign-in step is too old → "Send a new code" or enter the password again (EC-111).
+- 3g. (CR-017, RULE-096) The typed password has fewer than 8 characters → the owner is signed in, but the session is marked "password change required" and the app opens only "Choose a new password" (UC-026); every other action is refused by the server until the password is changed (EC-140).
+- 1a. (CR-017) Owner forgot the password → "Forgot password" (UC-027).
+- ~~2b. The owner turned the second factor off (CR-016, RULE-088) → after the correct password the system signs the owner in at once, without a code~~ **Superseded by CR-017:** there is no password-only sign-in.
 
 **Exception flows**
-- E1. 5 failures within 15 minutes → sign-in locked for 15 minutes; email sent to the owner (EC-046).
+- E1. 5 failures (wrong passwords or codes) within 15 minutes → sign-in locked for 15 minutes; email sent to the owner; no code is sent or accepted while locked (EC-046, EC-115).
+- E2. The e-mail cannot be sent → "We could not send the code. Try again in a few minutes" (and, app on, "or use your authenticator app"); no sign-in without a code (EC-110).
+- E3. An authenticator factor exists at the identity provider that the app did not set up, or the app is "on" without a factor → the system repairs it, writes an activity entry and alerts the owner (EC-118, EC-119).
 
 **Business rules applied**
-- RULE-065: single owner account, password + second factor (unless turned off, RULE-088, CR-016), idle timeout 60 min (P), maximum session 12 h (CR-007).
-- RULE-066: 5 failures in 15 min → 15-min lockout + email (P).
+- RULE-065: single owner account, password + second step, idle timeout 60 min (P), maximum session 12 h (CR-007).
+- RULE-066: 5 failures in 15 min → 15-min lockout + email (P); CR-017: wrong codes count too.
+- RULE-089, RULE-090, RULE-091 (CR-017): password never alone; e-mailed code rules; optional authenticator app, chosen by the owner at sign-in.
+- RULE-094 (CR-017): codes never leak. RULE-096 (CR-017): 8 characters mandatory; a shorter password forces a change.
 - RULE-072: security activity log entries kept 365 days (CR-003).
-
 ### UC-002 — Connect AI provider
 | Field | Value |
 |---|---|
@@ -744,8 +759,8 @@ flowchart LR
 | Primary actor | Owner |
 | Preconditions | Signed in |
 | Trigger | Settings → Privacy |
-| Postconditions (success) | Export link delivered, or all data deleted |
-| Related | FR-006, FR-064, FR-065, FR-110, FR-111, RULE-062, RULE-063, RULE-064, RULE-086, RULE-087, EC-035, EC-036, EC-099..EC-102, US-012, US-055, US-056, US-094, US-095 |
+| Postconditions (success) | Export link delivered, or the chosen categories deleted (CR-017) |
+| Related | FR-006, FR-064, FR-065, FR-110, FR-111, RULE-062, RULE-063, RULE-064, RULE-086, RULE-087, RULE-093, EC-035, EC-036, EC-099..EC-102, EC-127, EC-128, EC-146..EC-151, US-012, US-055, US-056, US-094, US-095 |
 | Priority / frequency | Must / rare |
 
 **Main success flow (export)**
@@ -759,16 +774,23 @@ flowchart LR
 - 2b. One readable copy cannot be built → the export still completes and the index says "not available" (EC-101).
 - E1. Over the size cap or too slow → the export fails clearly and the owner is alerted (EC-102).
 
-**Main success flow (delete everything)**
-1. Owner chooses "Delete everything", signs in again and types the confirmation phrase.
-2. System removes all content, keys and channel links from active use, cancels pending tasks/reminders/notifications,
-   and schedules backup purge within 30 days (P).
-3. System shows confirmation; nothing is sent afterwards (EC-036). The owner stays signed in and the account starts again with default settings and the 8 built-in agents (CR-005).
+**Main success flow (delete everything, CR-017: the owner chooses what goes)**
+1. Owner chooses "Delete everything". System shows a tick box per category (Chats, Knowledge, Notes and tasks, Reminders, Meetings and recordings, Reports and tracking, Notifications, Agents, AI connections and keys, Telegram link, Data exports, Activity log, Preferences) and "Select all"; nothing is ticked and Delete is disabled (RULE-093, EC-146).
+2. Owner ticks the categories to remove.
+3. System shows the summary: what will be removed (ticked categories and their effects on other data, EC-147) and what stays (unticked categories; the account, e-mail address, password and sign-in settings, which can never be removed this way).
+4. Owner types the confirmation phrase and signs in again (password and a code, CR-017).
+5. System removes the ticked categories from active use, cancels their pending tasks/reminders/notifications and any pending export, and schedules backup purge within 30 days (P).
+6. System shows confirmation; nothing about the removed categories is sent afterwards (EC-036). **No session is signed out**; other sessions show the emptied data when they refresh (EC-149). With every category ticked the account starts again with default settings and the 8 built-in agents (CR-005).
+
+**Alternative flows (delete everything, CR-017)**
+- 3a. A ready export exists and "Data exports" is not ticked → the summary warns that it still holds the removed data (EC-150).
+- 5a. Data was added after the dialog opened → removed too if its category is ticked (EC-148).
+- 5b. "Activity log" ticked → emptied, then one entry naming the removed categories (EC-151).
 
 **Business rules applied**
 - RULE-062: delete everything (P). RULE-063: export (P). RULE-064: single-item deletion and Trash (P).
 - RULE-086: cancel a pending export (CR-016). RULE-087: readable copies in the export (CR-016).
-
+- RULE-093: choose the categories; summary before the phrase; sign-in settings and every session kept (CR-017).
 ### UC-022 — Review usage, cost and quality
 | Field | Value |
 |---|---|
@@ -879,33 +901,109 @@ flowchart LR
 - RULE-078: the in-chat question, choices and fallback. RULE-016: nothing stored without the owner's choice.
 - RULE-020: duplicate and conflict check. RULE-024: 7-day expiry. RULE-025: first decision wins. RULE-043: Telegram expert access.
 
-### UC-025 — Turn the second factor off or on (CR-016, ENH-009)
+### UC-025 — Turn the authenticator app on or off (CR-016, ENH-009; rewritten by CR-017)
+> **CR-017:** the CR-016 version ("turn the second factor off or on"; password-only sign-in when off; recovery codes; other sessions
+> signed out) is superseded. The second step can no longer be turned off; only the authenticator app is optional (RULE-091). By the
+> owner's decision of 2026-12-15 the app is a simple switch: no password, no code, no warning, no alert e-mail.
+
 | Field | Value |
 |---|---|
 | Primary actor | Owner |
-| Stakeholders & interests | Owner: chooses how to sign in and knows the risk; security reviewer: password-only sign-in is controlled and traceable |
+| Stakeholders & interests | Owner: a quick way to add or remove a second way to sign in, knowing that e-mailed codes stay available; security reviewer: every change is traceable in the activity log |
 | Preconditions | Signed in |
-| Trigger | Settings → Security |
-| Postconditions (success) | The setting is changed, recorded in the activity log, other sessions are signed out |
+| Trigger | Settings → Security → authenticator app switch |
+| Postconditions (success) | The app setting is changed and recorded in the activity log; no alert is sent; every session stays signed in |
 | Postconditions (failure) | The setting is unchanged |
-| Related | FR-112, FR-063, BR-020, RULE-088, RULE-063, RULE-065, RULE-066, EC-103, EC-104, EC-105, EC-106, US-096, US-001 |
+| Related | FR-112, FR-063, FR-114, BR-020, RULE-091, RULE-089, RULE-065, EC-103, EC-105, EC-106, EC-118, EC-119, EC-131, EC-143, EC-144, EC-145, US-096, US-001 |
 | Priority / frequency | Should / rare |
 
-**Main success flow (turn off)**
-1. Owner opens Settings → Security and chooses "Turn off the second factor".
-2. System shows the risk warning (a stolen password would be enough to sign in); owner accepts it.
-3. Owner signs in again with password and a current code (RULE-063).
-4. System removes the factor, makes the recovery codes unusable, stores the setting, signs out the other sessions, writes an activity entry and sends an alert e-mail to the owner.
+**Main success flow (switch on)**
+1. Owner opens Settings → Security and switches the authenticator app on. No password and no code are asked.
+2. System removes any factor left at the identity provider, creates a new factor and shows a **new** QR code.
+3. Owner scans it and types the first app code once.
+4. System turns the app on and writes an activity entry. No recovery codes, no alert e-mail, no in-app alert; every session stays signed in.
 
-**Main success flow (turn on)**
-1. Owner chooses "Turn on the second factor" and enters the password.
-2. System shows a QR code; owner scans it and enters the first code.
-3. System stores the setting, shows 10 new recovery codes once, signs out the other sessions and writes an activity entry.
+**Main success flow (switch off)**
+1. Owner switches the authenticator app off. No warning, no password and no code.
+2. System removes every app factor at the identity provider, turns the app off and writes an activity entry. No alert; every session stays signed in. The next sign-in uses the e-mailed code.
 
 **Alternative flows**
-- 3a. Wrong password or code → refused, counted towards RULE-066, nothing changes (EC-103).
-- 4a. The e-mail cannot be sent → the change stands; an in-app alert and the activity entry are written; the e-mail is retried (EC-104).
-- 2a. (turn on) Owner leaves before the first code → the setting stays off (EC-106).
+- 3a. Wrong first app code → refused, the app stays off, not counted towards the lockout; after 5 wrong codes the set-up is cancelled (EC-143).
+- 3b. (switch on) Owner leaves before the first app code → the app stays off; the next switch-on shows a new QR code (EC-106).
+- 1a. The switch is used in two tabs at once → the server state wins and both tabs show it (EC-144).
+- 1b. Someone using an open session switches the app → allowed; only the activity log and the Settings state show it; sign-in still needs the password and a code (EC-145, R-22).
 
 **Business rules applied**
-- RULE-088: optional second factor. RULE-063: re-authentication. RULE-065 and RULE-066: sessions and lockout still apply.
+- RULE-091: optional authenticator app, a simple switch. RULE-089: the switch never replaces the code at sign-in. RULE-065: sessions unchanged.
+
+### UC-026 — Change password (CR-017)
+| Field | Value |
+|---|---|
+| Primary actor | Owner |
+| Stakeholders & interests | Owner: can replace a password that may be known to someone else; security reviewer: the change ends every session and is traceable |
+| Preconditions | Signed in (also in a session marked "password change required", RULE-096) |
+| Trigger | Settings → Security → Change password, an alert that says "change your password", or a sign-in with a password under 8 characters |
+| Postconditions (success) | New password stored at the identity provider; every session ended, including the current one; alert e-mail and in-app alert; activity entry `password_changed` |
+| Postconditions (failure) | Password and sessions unchanged |
+| Related | FR-115, FR-063, BR-020, RULE-092, RULE-096, RULE-089, RULE-090, RULE-094, RULE-066, EC-120..EC-126, EC-140, EC-141, EC-142, EC-152, US-099, US-001 |
+| Priority / frequency | Must / rare |
+
+**Main success flow** (owner's order, 2026-12-15)
+1. Owner opens Settings → Security → Change password.
+2. Owner enters the current password, the new password and the new password again.
+3. System checks them: the two new values are equal, the current password is right, the new password has 8 to 64 characters, is not the current one and is not a known leaked password.
+4. Only then system sends a one-time code: e-mailed at once when the app is off; when the app is on the owner chooses "E-mail me a code" or "Use my app".
+5. Owner enters the code; system confirms the change, stores the new password, ends every session including this one, sends an alert e-mail and an in-app alert and writes an activity entry.
+6. The browser shows the sign-in page: "Password changed. Sign in with your new password." The owner signs in again (UC-001).
+
+**Alternative flows**
+- 2a. The two new passwords differ → the form says so and sends nothing (EC-120).
+- 3a. Wrong current password → refused, counted towards RULE-066, **no code is sent** (EC-122).
+- 3b. New password too short, too long, the same, or leaked → refused with every reason, no code is sent (EC-120).
+- 3c. The leaked-password list cannot be reached → accepted with a warning (EC-121).
+- 5a. Wrong code → refused, counted towards RULE-066, nothing changes (EC-122).
+- 5b. Owner leaves before the code, or the code expires → nothing changes; the attempt closes after 10 minutes (EC-141).
+- 5c. The new password sent with the code differs from the one checked → refused, start again (EC-142).
+
+**Exception flows**
+- E1. The identity provider accepted the new password but the sessions could not be ended → a retried job ends them within 1 minute; the owner is told to sign in again (EC-124).
+- E2. The code e-mail cannot be sent → "We could not send the code"; nothing changes (EC-152).
+- E3. Forgotten password → "Forgot password" on the sign-in page (UC-027).
+
+**Business rules applied**
+- RULE-092: change password. RULE-096: 8 characters, forced change. RULE-089, RULE-090: password and a code. RULE-094: codes never leak. RULE-066: lockout.
+
+### UC-027 — Reset a forgotten password (CR-017)
+| Field | Value |
+|---|---|
+| Primary actor | Owner (signed out) |
+| Stakeholders & interests | Owner: regains access without the operator; security reviewer: nobody learns whether an address has an account, and the mailbox alone never takes over an account whose authenticator app is on |
+| Preconditions | Signed out; the owner can read the account's mailbox |
+| Trigger | Sign-in page → "Forgot password" |
+| Postconditions (success) | New password stored; every session ended; alert e-mail "Your password was reset" and in-app alert; activity entry `password_reset` |
+| Postconditions (failure) | Password and sessions unchanged; nothing reveals whether the account exists |
+| Related | FR-116, FR-063, BR-020, RULE-095, RULE-090, RULE-092, RULE-094, RULE-096, RULE-066, EC-133..EC-139, EC-152, US-100, UC-001 |
+| Priority / frequency | Must / rare |
+
+**Main success flow**
+1. Owner chooses "Forgot password" and enters the e-mail address.
+2. System always answers "If this address belongs to an account, we sent a code to it. It expires in 10 minutes." Only for the account's verified address (not locked, within the limits) it e-mails a reset code.
+3. Owner enters the code.
+4. When the authenticator app is on, system asks for an app code as well; owner enters it.
+5. Owner enters the new password twice; system checks it (8 to 64 characters, not leaked, not the current one).
+6. System stores it, ends every session, closes open attempts, sends the alert e-mail and in-app alert and writes the activity entry.
+7. Owner signs in with the new password and a code (UC-001).
+
+**Alternative flows**
+- 2a. Unknown, foreign or locked address, or a limit reached → the same answer, no e-mail (EC-133, EC-134, EC-135).
+- 3a. Wrong, expired or used code → "This code is not valid"; counted towards RULE-066 for the account (EC-135, EC-137).
+- 3b. Code not received → ask again after 60 seconds (same answer).
+- 4a. Wrong app code → refused and counted; phone lost → the screen explains signing in with "E-mail me a code" and switching the app off, or the operator runbook (EC-136).
+- 5a. New password refused → every reason shown (EC-138).
+- 5b. More than 10 minutes since the codes were accepted, or 30 minutes in all → "Start again" (EC-137).
+
+**Exception flows**
+- E1. The reset e-mail cannot be sent → the answer stays the same; the failure is logged without the code (EC-152).
+
+**Business rules applied**
+- RULE-095: forgot password. RULE-090: code rules. RULE-092 and RULE-096: password policy. RULE-094: codes never leak. RULE-066: lockout.
