@@ -2375,7 +2375,7 @@ spec gained the two events). Test helpers: fake GoTrue `PUT /user`, `PUT /admin/
 (`tests/e2e/support/fake-stack.ts`), Pwned Passwords range endpoint (`tests/support/fake-upstream.ts`), password
 methods on `tests/support/fake-auth-provider.ts`.
 
-**Checks (local, 2026-12-15):** CHECKS_PLACEHOLDER
+**Checks (local, 2026-12-15):** `npm run typecheck` clean; `npm run lint` (ESLint, Prettier, i18n 1,487 keys in `ar` and `en`, Redocly) clean; `npm test` 1,324 tests in 124 files pass (coverage: statements 93.69 %, branches 83.22 %, functions 95.44 %, lines 96.39 %; `modules/auth` 94.58 / 98.13 lines); `npm run build` passes; Playwright, every project: 207 passed (chromium-sign-in 19, setup 1, chromium-desktop 156, chromium-mobile-360 30, chromium-delete-everything 1), none failed or flaky. B3 tests: `password-change.test.ts` 32, `password-change-migration.test.ts` 3, `code-secrecy.test.ts` (B3 flows added), `30-password.spec.ts` 4.
 
 **Not run or not verified:** the migration on staging or any real Postgres other than PGlite; Supabase's real
 `PUT /user` and admin update answers (the fake GoTrue follows the documented shapes); the real Pwned Passwords service
