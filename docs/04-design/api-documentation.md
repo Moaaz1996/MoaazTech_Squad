@@ -80,8 +80,8 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 422 | `ROUTING_PICKER_REQUIRED` | New thread, no mention: choose agents (no AI call made) | RULE-002 |
 | 422 | `NO_VALID_ADDRESSEE` | All mentions unknown or disabled (notices contain suggestions) | RULE-005 |
 | 422 | `AGENT_LIMIT_REACHED` | More than 20 enabled agents | RULE-067 |
-| 422 | `PASSWORD_TOO_WEAK` | New password refused: under 8 or over 64 characters, same as the current one, or found in a known breach list; `reasons[]` lists every reason (CR-017, to be built: added to the error catalogue in slice B3) | RULE-092 |
-| 403 | `PASSWORD_CHANGE_REQUIRED` | This session was opened with a password shorter than 8 characters; change the password first (only API-008, API-006, API-121 `change_password`, API-122 and API-124 are allowed) (CR-017, to be built: added to the error catalogue in slice B3) | RULE-096 |
+| 422 | `PASSWORD_TOO_WEAK` | New password refused: under 8 or over 64 characters, same as the current one, or found in a known breach list; `reasons[]` lists every reason (CR-017, built in slice B3; a length outside 8..64 answers this code, not `400`, DEV-168) | RULE-092 |
+| 403 | `PASSWORD_CHANGE_REQUIRED` | This session was opened with a password shorter than 8 characters; change the password first (only API-008, API-006, API-121 `change_password`, API-122 and API-124 are allowed) (CR-017, built in slice B3) | RULE-096 |
 | 422 | `PIN_LIMIT_REACHED` | More than 10 pinned conversations (CR-012, to be built: added to the error catalogue `src/lib/error-codes.ts` in the build) | RULE-080 |
 | 422 | `AGENT_DISABLED` | Agent is disabled | RULE-068 |
 | 422 | `BUILTIN_AGENT_NOT_DELETABLE` | Built-in agents can only be disabled | RULE-067 |
