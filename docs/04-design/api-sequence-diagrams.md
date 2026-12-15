@@ -11,6 +11,7 @@
 | 0.8 | 2026-12-11 | business-analyst (CR-014) | Knowledge file upload: the name is checked before the identical-content reuse; Replace with identical content completes at once (DEF-032) |
 | 0.9 | 2026-12-11 | business-analyst (CR-015) | Voice input: dictation language chosen next to the mic and sent as `languageHint` (`ar` / `en`), Arabic vocabulary hint added by the API (DEF-036); knowledge file upload: EC-023 message says "this content" (DEF-037) |
 | 0.10 | 2026-12-14 | developer (CR-016 slice A4) | New flow: data export with readable copies and Cancel (API-102, API-103, API-116; RULE-086, RULE-087), as built |
+| 0.11 | 2026-12-15 | business-analyst (CR-017) | Two new flows, to be built in slice B3: change password (checks first, then the code; every session ends) and forgot password (identical answer, reset code, app code when the app is on, every session ends). Notes on Sign-in and Delete everything: CR-017 changes them (code every time, explicit choice, forced change; delete by category, no sign-out); those diagrams are redrawn by build slices B1 and B4 |
 
 One diagram per main flow plus the important failure paths. Each is labelled with `API-###`, `US-###` and the business
 rules it enforces. Participants: **W** = web app (browser), **A** = API route handlers, **J** = job runner, **DB** =
@@ -23,6 +24,8 @@ storage (Cloudflare R2, or Supabase Storage when `STORAGE_PROVIDER=supabase`, CR
 ## Sign-in
 
 API-002, API-003, API-004, API-005 · US-001 · RULE-065, RULE-066
+
+> **CR-017 (to be built in slice B1, diagram redrawn then):** after a correct password the answer is always a challenge. App off: the code is e-mailed at once. App on: the owner chooses "E-mail me a code" (API-120) or "Use my app" (API-003 `method: totp`). No enrolment and no recovery codes at sign-in (API-004, API-005 removed). A password shorter than 8 characters gives a session marked "password change required" (RULE-096). Codes never appear in a response or log (RULE-094).
 
 ```mermaid
 sequenceDiagram
@@ -752,6 +755,8 @@ sequenceDiagram
 
 API-007, API-104 · US-056 · RULE-062, EC-036
 
+> **CR-017 (to be built in slice B4, diagram redrawn then):** the request carries the ticked `categories`; only those and their dependencies are deleted, defaults are re-created only for removed categories, and **no session is signed out** (step "Sign out the other sessions" is withdrawn). Re-authentication is password + code (RULE-089). With every category ticked the result is as drawn below.
+
 ```mermaid
 sequenceDiagram
   autonumber
@@ -1141,4 +1146,134 @@ sequenceDiagram
   end
   A-->>W: 200 {restored, results}
   W->>O: Toast "n items restored", list of items not restored with the reason
+```
+
+## Change password (CR-017)
+
+API-122, API-121, API-124 · US-099 · RULE-092, RULE-096, RULE-089, RULE-090, RULE-066, RULE-094 · EC-124, EC-125, EC-141, EC-142, EC-152 · to be built (slice B3)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor O as Owner
+  participant W as Web app
+  participant A as API
+  participant Auth as Supabase Auth
+  participant DB as Database
+  participant M as Email provider
+  O->>W: Settings, Security, Change password (current, new, confirm)
+  W->>W: New and confirm must match (confirm is never sent)
+  W->>A: POST /auth/password {currentPassword, newPassword}
+  A->>DB: Lockout check (RULE-066)
+  alt locked
+    A-->>W: 423 AUTH_LOCKED, no code sent
+  else not locked
+    A->>Auth: Check current password (provider session kept server-side only)
+    alt wrong current password
+      A->>DB: login_attempt failed (counts to RULE-066)
+      A-->>W: 401 INVALID_CREDENTIALS, no code sent
+    else correct
+      A->>A: Policy 8..64 characters, not the current one
+      A->>A: Leaked-password check (Supabase or Pwned Passwords range, first 5 hash characters only)
+      alt any rule fails
+        A-->>W: 422 PASSWORD_TOO_WEAK with every reason (not counted)
+      else policy passed
+        A->>DB: auth_challenge password_change (encrypted provider session, keyed hash of the new password)
+        alt app off
+          A->>DB: auth_email_code change_password (hash only)
+          A->>M: Send code at once (10 s timeout, no retry)
+          alt send failed
+            A->>DB: Close the attempt
+            A-->>W: 503 EMAIL_CODE_NOT_SENT, nothing changed (EC-152)
+          else sent
+            A-->>W: 200 changeToken, methods [email], emailCodeSent true
+          end
+        else app on
+          A-->>W: 200 changeToken, methods [totp, email], emailCodeSent false
+          O->>W: Choose E-mail me a code or Use my app
+          opt E-mail me a code
+            W->>A: POST /auth/email-code {purpose change_password, changeToken}
+            A->>M: Send code at once
+            A-->>W: 200 sentTo (masked), expiresAt
+          end
+        end
+        O->>W: Enter the code
+        W->>A: POST /auth/password/confirm {changeToken, method, code, newPassword}
+        alt code wrong
+          A->>DB: login_attempt failed (counts to RULE-066)
+          A-->>W: 401 MFA_CODE_INVALID
+        else newPassword differs from step 1, or attempt expired
+          A-->>W: 409 CONFLICT, start again (EC-141, EC-142)
+        else ok
+          A->>Auth: PUT /user new password with the provider session of step 1
+          A->>DB: BEGIN, revoke every user_session incl. this one, close grants, challenges and codes
+          A->>DB: activity_log password_changed, alert e-mail and in-app alert, COMMIT
+          A->>Auth: Sign out the provider sessions
+          A-->>W: 200 signedOut true, cookie cleared
+          W->>O: Password changed. Sign in with your new password
+        end
+      end
+    end
+  end
+  Note over A,DB: If revocation fails after the password changed, a retried job ends the sessions and the owner is alerted (EC-124)
+```
+
+## Forgot password (CR-017)
+
+API-125, API-126, API-127, API-128 · US-100 · RULE-095, RULE-090, RULE-091, RULE-092, RULE-096, RULE-066, RULE-094 · EC-133..EC-139, EC-152 · to be built (slice B3)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor O as Owner
+  participant W as Web app
+  participant A as API
+  participant Auth as Supabase Auth
+  participant DB as Database
+  participant M as Email provider
+  O->>W: Sign-in page, Forgot password, e-mail address
+  W->>A: POST /auth/password-reset {email}
+  alt address is the account, not locked, limits allow
+    A->>DB: auth_challenge password_reset, auth_email_code password_reset (hash only)
+    A->>M: Send reset code (failure logged without the code, not shown)
+  else any other case
+    Note over A,DB: Nothing stored, nothing sent
+  end
+  A-->>W: 202 always the same text, timing independent of the address (EC-133)
+  O->>W: Enter the reset code
+  W->>A: POST /auth/password-reset/verify {email, code}
+  alt unknown address, wrong, expired or used code, or locked
+    A->>DB: Wrong code for the account counts to RULE-066
+    A-->>W: 401 MFA_CODE_INVALID (never 423, EC-135)
+  else ok
+    A-->>W: 200 resetToken (single use, 10 min), appCodeRequired
+  end
+  opt appCodeRequired (authenticator app on)
+    O->>W: Enter the app code
+    W->>A: POST /auth/password-reset/app-code {resetToken, code}
+    A->>Auth: Admin generate_link magiclink (no e-mail sent), exchange the hashed token server-side
+    A->>Auth: Challenge and verify the TOTP factor with that provider session
+    A->>Auth: Sign the provider session out
+    alt app code wrong
+      A->>DB: login_attempt failed (counts to RULE-066)
+      A-->>W: 401 MFA_CODE_INVALID
+    else ok
+      A->>DB: Mark the app code accepted on the reset attempt
+      A-->>W: 204
+    end
+  end
+  O->>W: New password twice
+  W->>A: POST /auth/password-reset/complete {resetToken, newPassword}
+  alt token expired or used, or app code missing when required
+    A-->>W: 401 MFA_CODE_INVALID, start again (EC-136, EC-137)
+  else policy fails (8..64, leaked, same as current)
+    A-->>W: 422 PASSWORD_TOO_WEAK with every reason (EC-138)
+  else ok
+    A->>Auth: Admin update password
+    A->>DB: BEGIN, revoke every user_session, close grants and open attempts
+    A->>DB: activity_log password_reset, alert e-mail and in-app alert, COMMIT
+    A-->>W: 200 signedOut true
+    W->>O: Password reset. Sign in with your new password and a code
+  end
+  Note over W,Auth: Supabase's own reset e-mails stay refused by the Send Email Hook (API-123, C-15)
 ```

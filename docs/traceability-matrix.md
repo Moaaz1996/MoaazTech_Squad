@@ -6,6 +6,8 @@ Updated by every phase. Phase 03 filled BR, FR/NFR, RULE/EC, UC, US and TC. **Ph
 
 **CR-016 (2026-12-14, proposed):** Wave A pre-production polish adds BR-042, RULE-085..RULE-088, EC-095..EC-109, FR-109..FR-113, NFR-023, UC-025, US-093..US-097, TC-303..TC-323 and API-116..API-119; see §16 ([CR-016](change-requests/CR-016-pre-production-polish.md)). Code, TC status and DEF/SEC columns stay open until the fix PRs.
 
+**CR-017 (2026-12-15; every §7 question answered by the owner on 2026-12-15):** sign-in security after the CR-016 A5 security review adds RULE-089..RULE-096, EC-110..EC-152, FR-114, FR-115, FR-116, NFR-024, NFR-025, UC-026, UC-027, US-098, US-099, US-100, TC-324..TC-363 and API-120..API-128; EC-104 is superseded; RULE-088 and TC-314, TC-315, TC-316, TC-318 are superseded and API-004, API-005 deprecated; see §17 ([CR-017](change-requests/CR-017-sign-in-security.md)).
+
 **Phase 05** fills the "Code (module)" column slice by slice (slice 0: scaffold, health endpoint, i18n shell, logging; slice 1: sign-in, settings, AI connections, transfer notices;
 slice 2: agents, instruction versions, safety baseline, model lists;
 slice 3: chat, mentions and routing, multi-agent discussion, ModelGateway, disclaimers and answer language;
@@ -250,10 +252,21 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-042 | FR-109 | RULE-085, EC-095, EC-096, EC-097, EC-098 | UC-004 | US-093 | — | ADR-010 | `modules/agents/baseline.ts` key `confidentiality` and `CONFIDENTIALITY_DECLINE`; answer check `modules/agents/confidentiality.ts` (`AnswerGuard`, `findCopy`), used in `modules/chat/engine.ts` (web and Telegram replies, streaming) and `modules/scheduler/service.ts` (tracking reports) (slice A3). Tests: `agents/baseline.test.ts`, `agents/confidentiality.test.ts`, `tests/integration/agent-confidentiality.test.ts`, `telegram.test.ts`, `scheduler.test.ts` | TC-303, TC-304, TC-305, TC-306, TC-178 | Not run (CI parts pass; TC-304 and TC-306 real-model runs are manual on staging) | | CR-016 |
 | BR-018 | FR-110 | RULE-086, EC-099, EC-100 | UC-021 | US-094 | API-116, API-103 | ADR-007, ADR-006 | Built (slice A4, `feat/ENH-003-004-export`): `modules/privacy/data-rights.ts` (`cancelExport`, conditional `building`/`ready` updates, stray-ZIP clean-up), `app/api/v1/privacy/exports/[exportId]/cancel/route.ts` (API-116), `components/privacy-centre.tsx` (hint, Cancel, confirmation), `supabase/migrations/20261214000000_export_cancelled.sql`, `20261214010000_activity_export_cancelled.sql`, `messages/*.json`. Tests: `tests/integration/export-cancel-readable.test.ts`, `export-cancelled-migration.test.ts`, `tests/e2e/15-usage-privacy.spec.ts` | TC-307, TC-308, TC-309 | Not run | | CR-016 |
 | BR-018 | FR-111 | RULE-087, EC-101, EC-102 | UC-021 | US-095 | API-102 | ADR-007 | Built (slice A4): `modules/privacy/export.ts` (readable copies, README.html, manifest), `export-readable.ts` (CSV, time zone, names, index), `export-pdf.ts` (`@react-pdf/renderer`, IBM Plex Sans Arabic), `scripts/export-pdf-proof.ts`, `next.config.ts` (font files in the job functions). Tests: `tests/integration/export-cancel-readable.test.ts`, `privacy-usage.test.ts` (TC-169) | TC-310, TC-311, TC-312, TC-313, TC-169 | Not run | | CR-016 |
-| BR-020 | FR-112 | RULE-088, EC-103, EC-104, EC-105, EC-106 | UC-025, UC-001 | US-096, US-001 | API-002, API-007, API-008, API-117, API-118, API-119 | ADR-004, ADR-016 | Planned (slice A5, after the security review): `modules/auth` | TC-314, TC-315, TC-316, TC-317, TC-318, TC-001 | Not run | SEC review pending (phase 07 agent) | CR-016 |
+| BR-020 | FR-112 (CR-016 design, superseded by CR-017: see the row below) | ~~RULE-088~~, EC-103, EC-104, EC-105, EC-106 | UC-025, UC-001 | US-096, US-001 | API-002, API-007, API-008, API-117, API-118, API-119 | ADR-004, ADR-016 | Planned (slice A5, after the security review): `modules/auth` | TC-314, TC-315, TC-316, TC-317, TC-318, TC-001 | Not run | SEC review pending (phase 07 agent) | CR-016 |
 | BR-012 | FR-113, NFR-023 | EC-107, EC-108 | UC-020 | US-097, US-039 | API-094, API-095, API-096 | ADR-017 | Built (slice A1, `fix/DEF-038-notification-count`): `components/notification-state.tsx` (shared count, `notification.created` subscription, 60-second refresh via `lib/notification-refresh.ts`), `components/notification-centre.tsx`, `components/app-shell.tsx`, `app/[locale]/(app)/layout.tsx`, `modules/notifications/service.ts` + `repo.ts` (broadcast, EC-107), `modules/chat/live.ts`; tests `tests/e2e/28-notification-count.spec.ts`, `tests/integration/notifications.test.ts`, `src/lib/notification-refresh.test.ts` | TC-319, TC-320 | Not run | DEF-038 (issue #80) | CR-016 |
 | BR-001 | FR-001 (aliases, CR-016) | RULE-006, RULE-067, EC-109 | UC-003 | US-007 | API-026 | ADR-002 | `modules/agents/builtins.ts`, `modules/agents/alias-update.ts`, `scripts/update-builtin-aliases.ts` (slice A2; staging update not yet run) | TC-322, TC-323 | Not run | ENH-015 | CR-016 |
 | BR-016 | NFR-009, NFR-015 (voice switch, CR-016) | RULE-083 | UC-006 | US-018 | — | ADR-020 | None: the code already uses `--accent-ink`; design-system §8.6 corrected | TC-321 | Not run | ENH-012 | CR-016 |
+| BR-020 | FR-114 | RULE-089, RULE-090, RULE-094, RULE-066, EC-110..EC-117, EC-129, EC-132 | UC-001 | US-098, US-001 | API-002, API-003, API-007, API-120, API-121, API-123 | ADR-004, ADR-011, ADR-016 | Planned (slice B1, rework of PR #88; phase 07 re-review before merge): `modules/auth` | TC-324, TC-325, TC-326, TC-327, TC-328, TC-329, TC-330, TC-331, TC-332, TC-333, TC-336, TC-337, TC-351 | Not run | SEC-018, SEC-019 | CR-017 |
+| BR-020 | FR-112 (reworked, CR-017: simple switch, no password or code, new QR code on every switch-on, activity entry only) | RULE-091, RULE-094, EC-103, EC-105, EC-106, EC-118, EC-119, EC-130, EC-131, EC-143, EC-144, EC-145 | UC-025, UC-001 | US-096, US-098 | API-008, API-117, API-118, API-119 | ADR-004, ADR-016 | Planned (slice B2, PR #88) | TC-334, TC-335, TC-338, TC-339, TC-340, TC-341, TC-360, TC-317 | Not run | SEC-020, SEC-021, SEC-024, SEC-025, SEC-026; R-22 accepted | CR-016, CR-017 |
+| BR-020 | FR-115 (checks first, then the code) | RULE-092, RULE-096, RULE-066, RULE-094, EC-120..EC-126, EC-141, EC-142, EC-152 | UC-026 | US-099 | API-121, API-122, API-124, API-123 | ADR-004, ADR-011 | Planned (slice B3; phase 07 review before merge) | TC-342, TC-343, TC-344, TC-345, TC-346, TC-347, TC-359 | Not run | SEC-022 | CR-017 |
+| BR-020 | FR-116 (forgot password) | RULE-095, RULE-090, RULE-091, RULE-092, RULE-096, RULE-066, RULE-094, EC-133..EC-139, EC-152 | UC-027 | US-100 | API-125, API-126, API-127, API-128, API-123 | ADR-004, ADR-011, ADR-016 | Planned (slice B3; phase 07 review before merge) | TC-352, TC-353, TC-354, TC-355, TC-356, TC-357 | Not run | R-23 | CR-017 |
+| BR-020 | FR-063, FR-115 (8 characters mandatory, forced change) | RULE-096, EC-140 | UC-001, UC-026 | US-001, US-099 | API-002, API-003, API-008, API-122, API-124 | ADR-004 | Planned (slice B3) | TC-343, TC-358 | Not run | | CR-017 |
+| BR-020 | FR-063 (CR-017: password and a code, no forced app set-up) | RULE-089, RULE-090, RULE-091, EC-129 | UC-001 | US-001, US-098 | API-002, API-003, API-004 and API-005 deprecated, API-120 | ADR-004 | Planned (slice B1) | TC-001, TC-211, TC-325, TC-334 | Not run | SEC-018 | CR-017 |
+| BR-018 | FR-065 (CR-017: tick box per category, summary before the phrase, no session signed out; sign-in settings kept) | RULE-093, RULE-062, EC-127, EC-128, EC-146..EC-151 | UC-021 | US-056 | API-104, API-007 | ADR-007, ADR-016 | Planned (slice B4) | TC-172, TC-348, TC-349, TC-361, TC-362, TC-363 | Not run | SEC-023 | CR-017 |
+| BR-018, BR-020 | FR-067 (CR-017: events `mfa_disabled`, `password_changed`, `password_reset`, sign-in method; no alert for the switch) | RULE-072 | UC-001, UC-025, UC-026, UC-027 | US-057 | API-003, API-117, API-119, API-124, API-128 | ADR-004 | Planned (slices B1..B3) | TC-338, TC-339, TC-342, TC-352 | Not run | | CR-017 |
+| BR-018, BR-020 | NFR-004 (CR-017: e-mailed code as second step; minimum length 8; Supabase settings C-1, C-2, C-4, C-15, C-16 before production) | RULE-089, RULE-096 | UC-001 | US-001 | API-002, API-003, API-007, API-123 | ADR-004, ADR-016 | Planned (slices B1, B3, B5) | TC-325, TC-337, TC-358, TC-276 | Not run | SEC-019 | CR-017 |
+| BR-020 | NFR-024 | RULE-090, EC-110 | UC-001 | US-098 | API-002, API-120, API-121 | ADR-011 | Planned (slices B1, B5) | TC-331, TC-350 | Not run | | CR-017 |
+| BR-018, BR-020 | NFR-025 (one-time codes never leak) | RULE-094, EC-132 | UC-001, UC-026, UC-027 | US-098, US-099, US-100 | API-002, API-003, API-007, API-118, API-120..API-128 | ADR-004, ADR-011 | Planned (slice B1, extended in B2, B3) | TC-351 | Not run | | CR-017 |
 
 ## 2. Business rules and edge cases → test cases
 
@@ -346,7 +359,15 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-085 | Agents keep their setup confidential, protected baseline rule and answer check (CR-016) | FR-109 | TC-303, TC-304, TC-305, TC-306 | Not run |
 | RULE-086 | Cancel a pending export after 3 minutes (CR-016) | FR-110 | TC-307, TC-308, TC-309 | Not run |
 | RULE-087 | Readable copies (PDF, CSV, README.html) in the export (CR-016) | FR-111 | TC-310, TC-311, TC-312, TC-313 | Not run |
-| RULE-088 | Optional second factor, on by default (CR-016) | FR-112 | TC-314, TC-315, TC-316, TC-317, TC-318 | Not run |
+| RULE-088 | ~~Optional second factor, on by default (CR-016)~~ **Superseded by CR-017** (RULE-089, RULE-091); kept for the record | FR-112 | ~~TC-314, TC-315, TC-316, TC-318~~ (superseded), TC-317 | Superseded |
+| RULE-089 | The password alone never signs in or re-authenticates; password and a code every time; with the app on the owner chooses the e-mailed or the app code (CR-017) | FR-114, FR-063 | TC-324, TC-325, TC-326, TC-332, TC-333, TC-334, TC-337 | Not run |
+| RULE-090 | E-mailed code: 6 digits, 10 minutes, once, newest only, bound to purpose; 5 wrong entries; 60 s and 5 per hour; also for change password and reset (CR-017) | FR-114, FR-116 | TC-324, TC-326, TC-327, TC-328, TC-329, TC-330, TC-331, TC-336, TC-355 | Not run |
+| RULE-091 | Authenticator app optional and off by default; a simple switch without password or code; new QR code on every switch-on; no recovery codes; no session signed out, no alert e-mail, activity entry only (CR-017) | FR-112 | TC-334, TC-335, TC-337, TC-338, TC-339, TC-340, TC-341, TC-349, TC-353, TC-360 | Not run |
+| RULE-092 | Change password: current, new, confirm; checks (8..64, not current, not leaked) first, then the code; every session ends (CR-017) | FR-115 | TC-342, TC-343, TC-344, TC-345, TC-346, TC-357, TC-359 | Not run |
+| RULE-093 | "Delete everything": tick box per category, summary of what goes and what stays before the phrase; account, e-mail, password and sign-in settings never removed; no session signed out (CR-017) | FR-065 | TC-348, TC-349, TC-361, TC-362, TC-363 | Not run |
+| RULE-094 | One-time codes never leak: no code in any response, page, URL, log, error, analytics or activity metadata; hash only; e-mail the only channel (CR-017) | FR-114, FR-115, FR-116, NFR-025 | TC-351 | Not run |
+| RULE-095 | Forgot password: identical answer, reset code, app code too when the app is on, new password twice, every session ends, alert (CR-017) | FR-116 | TC-346, TC-347, TC-352, TC-353, TC-354, TC-355, TC-356, TC-357 | Not run |
+| RULE-096 | Every password at least 8 characters; a shorter existing one signs in but the server forces a change first (CR-017) | FR-063, FR-115, FR-116, NFR-004 | TC-343, TC-357, TC-358 | Not run |
 | EC-001 | One message mixes Arabic and English (e.g. Arabic sentence with English terms) | FR-057, FR-058 | TC-157, TC-159 | Not run |
 | EC-002 | Message mentions an agent that does not exist ("@Lawyer") | FR-009 | TC-044 | Not run |
 | EC-003 | Message mentions a disabled agent | FR-009 | TC-045 | Not run |
@@ -449,13 +470,56 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-100 | Cancel for an export that is not pending (CR-016) | FR-110 | TC-309 | Not run |
 | EC-101 | One readable copy cannot be built (CR-016) | FR-111 | TC-313 | Not run |
 | EC-102 | Export with readable copies over the cap or too slow (CR-016) | FR-111 | TC-313 | Not run |
-| EC-103 | Wrong password or code when changing the second factor (CR-016) | FR-112 | TC-318 | Not run |
-| EC-104 | Alert e-mail cannot be sent (CR-016) | FR-112 | TC-318 | Not run |
-| EC-105 | Other sessions when the second factor changes (CR-016) | FR-112 | TC-314, TC-318 | Not run |
-| EC-106 | Enrolment abandoned when turning on (CR-016) | FR-112 | TC-316 | Not run |
+| EC-103 | Wrong password or code when changing the authenticator setting (CR-016; rewritten by CR-017: no password or code is asked, only the first app code, EC-143) | FR-112 | ~~TC-318~~ TC-340 | Not run |
+| EC-104 | ~~Alert e-mail cannot be sent~~ **Superseded by CR-017** (the switch sends no alert, Q-12); kept for the record | FR-112 | ~~TC-318~~, TC-340 (no alert is sent) | Superseded |
+| EC-105 | Other sessions stay and no alert is sent when the authenticator app is turned on or off (CR-016; rewritten by CR-017, owner decision) | FR-112 | ~~TC-314, TC-318~~ TC-338, TC-339 | Not run |
+| EC-106 | Set-up abandoned when turning the app on: the app stays off, the next switch-on shows a new QR code (CR-016, rewritten by CR-017) | FR-112 | ~~TC-316~~ TC-338, TC-340 | Not run |
 | EC-107 | "Mark all read" while a new notification arrives (CR-016) | FR-113 | TC-320 | Not run |
 | EC-108 | Live updates not available (CR-016) | FR-113 | TC-320 | Not run |
 | EC-109 | Alias already used by a custom agent during the data update (CR-016) | FR-001 | TC-322 | Not run |
+| EC-110 | The e-mailed code cannot be sent (mail service refuses, times out or is down) (CR-017) | FR-114, NFR-024 | TC-331 | Not run |
+| EC-111 | Code or sign-in step expired (CR-017) | FR-114 | TC-326 | Not run |
+| EC-112 | Older or already used code entered (CR-017) | FR-114 | TC-327 | Not run |
+| EC-113 | New code asked before 60 s, or a 6th code within 60 minutes (CR-017) | FR-114 | TC-329 | Not run |
+| EC-114 | Code used for another purpose (sign-in, change password, reset) or another attempt (CR-017) | FR-114 | TC-330 | Not run |
+| EC-115 | Lockout reached while a code is pending, or a code asked while locked (CR-017) | FR-114 | TC-328 | Not run |
+| EC-116 | Mailbox lost or address bounces: with the app off, sign-in and Forgot password are impossible (operator runbook) (CR-017) | FR-114 | TC-331 | Not run |
+| EC-117 | Code with spaces or in Arabic-Indic / Persian digits (CR-017) | FR-114 | TC-336 | Not run |
+| EC-118 | Authenticator factor enrolled directly at the identity provider while the setting is off (CR-017) | FR-112, FR-114 | TC-337 | Not run |
+| EC-119 | Setting on but no verified factor at the identity provider (CR-017) | FR-112 | TC-341 | Not run |
+| EC-120 | New password at the limits (7/8, 64/65, same as current, fields differ, leaked, Arabic) (CR-017) | FR-115 | TC-343 | Not run |
+| EC-121 | Leaked-password list unreachable (CR-017) | FR-115 | TC-343 | Not run |
+| EC-122 | Wrong current password at the check step (no code sent) or wrong code at the confirm step (CR-017) | FR-115 | TC-344 | Not run |
+| EC-123 | Other browsers, live connections, re-auth grant and Telegram link at password change (CR-017) | FR-115 | TC-342 | Not run |
+| EC-124 | Password changed at the provider but sessions not ended (partial failure) (CR-017) | FR-115 | TC-345 | Not run |
+| EC-125 | Two password changes at the same moment (CR-017) | FR-115 | TC-345 | Not run |
+| EC-126 | Password changed outside the app (dashboard by the operator, or a direct provider call) (CR-017) | FR-115 | TC-347 | Not run |
+| EC-127 | A new kind of data added later must belong to one "Delete everything" category or the "never removed" list (CR-017) | FR-065 | TC-348 | Not run |
+| EC-128 | "Delete everything" (some or all categories) while the authenticator app is on (CR-017) | FR-065, FR-112 | TC-349 | Not run |
+| EC-129 | First sign-in when the address is not verified or cannot receive mail (CR-017) | FR-063, FR-114 | TC-334 | Not run |
+| EC-130 | Existing owner with a verified app and recovery codes when CR-017 takes effect (CR-017) | FR-112 | TC-335 | Not run |
+| EC-131 | Phone lost while the app is on: sign in with an e-mailed code, switch off; a reset then needs the app, so the runbook applies (CR-017) | FR-112, FR-116 | TC-339, TC-353 | Not run |
+| EC-132 | A one-time code could reach a response, page, URL, log, error report, analytics, activity metadata, notification, job payload or export (CR-017) | NFR-025, FR-114 | TC-351 | Not run |
+| EC-133 | Forgot password for an unknown address, another case or spaces, or a locked account: identical answer (CR-017) | FR-116 | TC-354 | Not run |
+| EC-134 | Forgot password asked again and again (e-mail bombing, probing) (CR-017) | FR-116 | TC-355 | Not run |
+| EC-135 | Forgot password while locked, or wrong reset codes reach the lockout (never 423) (CR-017) | FR-116 | TC-355 | Not run |
+| EC-136 | Reset while the app is on, with the phone lost or a wrong app code (CR-017) | FR-116, FR-112 | TC-353 | Not run |
+| EC-137 | Reset steps out of time, or reset token reused (CR-017) | FR-116 | TC-356 | Not run |
+| EC-138 | New password at reset breaks the policy (CR-017) | FR-116 | TC-357 | Not run |
+| EC-139 | Sessions, grants, open attempts and Telegram link when a reset completes (CR-017) | FR-116 | TC-357 | Not run |
+| EC-140 | Existing password shorter than 8 characters at sign-in: forced change (CR-017) | FR-063, FR-115 | TC-358 | Not run |
+| EC-141 | Change password: checks passed but not confirmed in time (CR-017) | FR-115 | TC-359 | Not run |
+| EC-142 | Change password: new password differs between the steps (CR-017) | FR-115 | TC-359 | Not run |
+| EC-143 | Wrong first app code after the new QR code; 5 wrong cancel (CR-017) | FR-112 | TC-340 | Not run |
+| EC-144 | The switch used in two tabs at once (CR-017) | FR-112 | TC-340 | Not run |
+| EC-145 | Someone using an open session switches the app on with their own phone, or off (accepted risk R-22) (CR-017) | FR-112 | TC-360 | Not run |
+| EC-146 | "Delete everything" with nothing ticked, or an empty, unknown or repeated category (CR-017) | FR-065 | TC-348, TC-363 | Not run |
+| EC-147 | "Delete everything" categories that depend on each other (CR-017) | FR-065 | TC-362 | Not run |
+| EC-148 | Data added between opening the dialog and confirming (CR-017) | FR-065 | TC-363 | Not run |
+| EC-149 | Other sessions open during "Delete everything": none signed out (CR-017) | FR-065 | TC-361 | Not run |
+| EC-150 | A ready or pending export exists when other categories are deleted (CR-017) | FR-065 | TC-363 | Not run |
+| EC-151 | "Activity log" is ticked (CR-017) | FR-065, FR-067 | TC-363 | Not run |
+| EC-152 | The change-password or reset code e-mail cannot be sent (CR-017) | FR-115, FR-116, NFR-024 | TC-355, TC-359 | Not run |
 
 ## 3. Phase 03 coverage check
 
@@ -476,12 +540,12 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | API | Endpoint | Stories (US) | Requirements (FR) |
 |---|---|---|---|
 | API-001 | GET `/health` | US-031 | FR-031 |
-| API-002 | POST `/auth/sign-in` | US-001 | FR-063, FR-067 |
-| API-003 | POST `/auth/mfa/verify` | US-001 | FR-063, FR-067 |
-| API-004 | POST `/auth/mfa/enroll` | US-001 | FR-063 |
-| API-005 | POST `/auth/mfa/enroll/confirm` | US-001 | FR-063, FR-067 |
+| API-002 | POST `/auth/sign-in` (CR-017: always a challenge, e-mailed code) | US-001 | FR-063, FR-067 |
+| API-003 | POST `/auth/mfa/verify` (CR-017: e-mailed or app code) | US-001, US-098 | FR-063, FR-067, FR-114 |
+| API-004 | POST `/auth/mfa/enroll` (deprecated by CR-017; removed in slice B2) | US-001 | FR-063 |
+| API-005 | POST `/auth/mfa/enroll/confirm` (deprecated by CR-017; removed in slice B2) | US-001 | FR-063, FR-067 |
 | API-006 | POST `/auth/sign-out` | US-001 | FR-063 |
-| API-007 | POST `/auth/reauthenticate` | US-056, US-002 | FR-065, FR-054 |
+| API-007 | POST `/auth/reauthenticate` (CR-017: code always required) | US-056, US-002, US-098 | FR-065, FR-054, FR-114 |
 | API-008 | GET `/me` | US-001, US-065 | FR-063, FR-102 |
 | API-009 | GET `/settings` | US-026, US-050, US-051, US-052, US-024, US-006, US-043 | FR-027, FR-057, FR-058, FR-059, FR-022, FR-056, FR-045 |
 | API-010 | PATCH `/settings` | US-026, US-050, US-051, US-052, US-024, US-006, US-043, US-010, US-030 | FR-027, FR-057, FR-058, FR-059, FR-022, FR-056, FR-045, FR-004, FR-030 |
@@ -591,9 +655,18 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | API-114 | PUT `/agents/{agentId}/colour` (CR-012, built in PR 1) | US-066 | FR-103 |
 | API-115 | POST `/trash/restore` (CR-012, built in PR 2) | US-068 | FR-107, FR-006 |
 | API-116 | POST `/privacy/exports/{exportId}/cancel` (CR-016, proposed) | US-094 | FR-110 |
-| API-117 | POST `/auth/mfa/disable` (CR-016, proposed; after the security review) | US-096 | FR-112 |
-| API-118 | POST `/auth/mfa/enable` (CR-016, proposed; after the security review) | US-096 | FR-112 |
-| API-119 | POST `/auth/mfa/enable/confirm` (CR-016, proposed; after the security review) | US-096 | FR-112 |
+| API-117 | POST `/auth/mfa/disable` (CR-016, reworked by CR-017: switch off, no body, no password or code) | US-096 | FR-112 |
+| API-118 | POST `/auth/mfa/enable` (CR-016, reworked by CR-017: switch on, no body, new QR code) | US-096 | FR-112 |
+| API-119 | POST `/auth/mfa/enable/confirm` (CR-016, reworked by CR-017: first app code, no recovery codes) | US-096 | FR-112 |
+| API-120 | POST `/auth/mfa/email-code` (CR-017) | US-098 | FR-114 |
+| API-121 | POST `/auth/email-code` (CR-017: `reauthenticate`, `change_password`) | US-098, US-099, US-056 | FR-114, FR-115, FR-065 |
+| API-122 | POST `/auth/password` (CR-017: change password step 1, checks) | US-099, US-001 | FR-115, FR-067 |
+| API-123 | POST `/webhooks/auth-email` (CR-017; Supabase Send Email Hook, C-15) | US-001, US-099 | FR-063, FR-115 |
+| API-124 | POST `/auth/password/confirm` (CR-017: change password step 2, code) | US-099 | FR-115, FR-067 |
+| API-125 | POST `/auth/password-reset` (CR-017: forgot password, identical answer) | US-100 | FR-116 |
+| API-126 | POST `/auth/password-reset/verify` (CR-017: reset code) | US-100 | FR-116 |
+| API-127 | POST `/auth/password-reset/app-code` (CR-017: app code when the app is on) | US-100 | FR-116 |
+| API-128 | POST `/auth/password-reset/complete` (CR-017: new password, every session ends) | US-100 | FR-116, FR-067 |
 
 ## 5. Phase 04: architecture decision records
 
@@ -602,19 +675,19 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | ADR-001 | Frontend: Next.js (React) + TypeScript + Tailwind CSS + next-intl | Accepted (owner, 2026-11-21) | [ADR-001-frontend.md](04-design/adr/ADR-001-frontend.md) |
 | ADR-002 | Backend: Next.js Route Handlers as a modular monolith with a REST `/api/v1` contract | Accepted (owner, 2026-11-21) | [ADR-002-backend-api.md](04-design/adr/ADR-002-backend-api.md) |
 | ADR-003 | Database: Supabase Postgres; KB search = full-text + trigram, optional pgvector | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details), CR-008 (database client settings, DEF-017) and CR-009 (knowledge files and chat attachments) | [ADR-003-database-and-kb-search.md](04-design/adr/ADR-003-database-and-kb-search.md) |
-| ADR-004 | Authentication: Supabase Auth (password + TOTP) behind our own sign-in API | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details), CR-007 (owner decisions D-1..D-3, 2026-11-28) and CR-008 (one-time-code field and automatic verification, no autofill outside credential fields, `SESSION_MAX_HOURS` cap) | [ADR-004-auth.md](04-design/adr/ADR-004-auth.md) |
+| ADR-004 | Authentication: Supabase Auth (password + TOTP) behind our own sign-in API | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details), CR-007 (owner decisions D-1..D-3, 2026-11-28) and CR-008 (one-time-code field and automatic verification, no autofill outside credential fields, `SESSION_MAX_HOURS` cap); CR-016 and **CR-017** (owner decisions 2026-12-15): password and a code every time, app-issued e-mailed codes that never leak, optional authenticator app as a simple switch (server-minted provider session), change password in two steps, forgot password, 8 characters and forced change, Supabase settings C-15/C-16 | [ADR-004-auth.md](04-design/adr/ADR-004-auth.md) |
 | ADR-005 | Hosting: Vercel Hobby (fra1) + Supabase Free (Frankfurt); Azure Saudi Arabia East as the v2/residency path | Accepted (owner, 2026-11-21); amended by CR-008 (one Vercel project per environment, 2026-11-28) | [ADR-005-hosting.md](04-design/adr/ADR-005-hosting.md) |
 | ADR-006 | File storage: Cloudflare R2 (EU jurisdiction), direct browser upload via signed URLs | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details), CR-007 (15-minute export links, 2026-11-28) and CR-008 (Supabase Storage as an alternative, `STORAGE_PROVIDER`, 2026-12-03) and CR-009 (purge of chat attachments and knowledge files) | [ADR-006-file-storage.md](04-design/adr/ADR-006-file-storage.md) |
 | ADR-007 | Background jobs: Postgres job table driven by Supabase pg_cron ticks (every 15 s) | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) and CR-008 (`RUN_TIMEOUT`, `maxDuration`, staging migrations by hand until phase 09) | [ADR-007-jobs-and-scheduler.md](04-design/adr/ADR-007-jobs-and-scheduler.md) |
 | ADR-008 | Speech-to-text: owner's own speech connection (Groq Whisper suggested), chunked audio; uploaded files split with mediabunny, not ffmpeg (CR-005) | Accepted (owner, 2026-11-21); amended by CR-005 (owner decision 2026-11-23) | [ADR-008-speech-to-text.md](04-design/adr/ADR-008-speech-to-text.md) |
 | ADR-009 | Web search: Tavily primary, Brave Search fallback, platform-built queries | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) | [ADR-009-web-search.md](04-design/adr/ADR-009-web-search.md) |
 | ADR-010 | AI gateway: in-app ModelGateway on the open-source AI SDK, BYO connections, fallback and budgets | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details), CR-006 (reported cost) and CR-008 (default model, error classes, out-of-credit recovery, per-provider budgets) | [ADR-010-ai-gateway.md](04-design/adr/ADR-010-ai-gateway.md) |
-| ADR-011 | Email notifications: Resend, from an owner-controlled domain; every e-mail is a title and a link (CR-005) | Accepted (owner, 2026-11-21); amended by CR-005 (owner decision 2026-11-26) | [ADR-011-email.md](04-design/adr/ADR-011-email.md) |
+| ADR-011 | Email notifications: Resend, from an owner-controlled domain; every e-mail is a title and a link (CR-005) | Accepted (owner, 2026-11-21); amended by CR-005 (owner decision 2026-11-26); **CR-017**: security and reset codes sent at once, no alert for the authenticator switch, Send Email Hook (API-123) | [ADR-011-email.md](04-design/adr/ADR-011-email.md) |
 | ADR-012 | Telegram: Bot API webhook with our own small Bot API client (not grammY, CR-005) and linking codes; expert access allowed by terms | Accepted (owner, 2026-11-21); amended by CR-005 (owner decision 2026-11-27) and CR-009 (knowledge question buttons) | [ADR-012-telegram.md](04-design/adr/ADR-012-telegram.md) |
 | ADR-013 | Observability: content-free structured logs, Sentry for errors, in-app operations views, uptime check | Accepted (owner, 2026-11-21) | [ADR-013-observability.md](04-design/adr/ADR-013-observability.md) |
 | ADR-014 | Secrets and encryption: application-level envelope encryption for keys and channel credentials | Accepted (owner, 2026-11-21) | [ADR-014-secrets-and-encryption.md](04-design/adr/ADR-014-secrets-and-encryption.md) |
 | ADR-015 | Channel layer: one ChannelAdapter interface for in-app, email and Telegram (WhatsApp/Teams in v2) | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) | [ADR-015-channel-layer.md](04-design/adr/ADR-015-channel-layer.md) |
-| ADR-016 | Tenancy-ready data model: account_id on every row, enforced by RLS and the domain layer | Accepted (owner, 2026-11-21); amended by CR-007 (restrictive `aal2` policies, 2026-11-28) | [ADR-016-tenancy-ready-data-model.md](04-design/adr/ADR-016-tenancy-ready-data-model.md) |
+| ADR-016 | Tenancy-ready data model: account_id on every row, enforced by RLS and the domain layer | Accepted (owner, 2026-11-21); amended by CR-007 (restrictive `aal2` policies, 2026-11-28); CR-016 and **CR-017**: no AAL1 sign-in, `app_user.totp_enabled`, `ops.auth_email_code`, server-minted provider sessions, `deletion_request.categories` | [ADR-016-tenancy-ready-data-model.md](04-design/adr/ADR-016-tenancy-ready-data-model.md) |
 | ADR-017 | Live replies: background turns stream tokens to the browser over Supabase Realtime Broadcast | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) | [ADR-017-realtime-streaming.md](04-design/adr/ADR-017-realtime-streaming.md) |
 | ADR-018 | Backups: nightly encrypted pg_dump to R2 via GitHub Actions, 30-day retention | Accepted (owner, 2026-11-21); CR-008 note: destination without R2 open until phase 09 | [ADR-018-backups.md](04-design/adr/ADR-018-backups.md) |
 | ADR-019 | Knowledge files and chat attachments in one `document` table, with file-level agent access | Proposed (CR-009, 2026-12-04); accepted when CR-009 is merged | [ADR-019-knowledge-files-and-attachments.md](04-design/adr/ADR-019-knowledge-files-and-attachments.md) |
@@ -861,6 +934,34 @@ edge cases 106 (91 + 15), TCs 323 (302 + 21), functional requirements 85 (80 + 5
 OpenAPI 0.5.0: 119 operations; checked as valid YAML with no duplicate `x-id` and no missing schema reference; the Redocly lint was
 not run in this environment (the tool is not installed there) and is part of the contract check in the first fix PR that touches it.
 
+**CR-017 note (2026-12-15):** the "Optional second factor (ENH-009)" item above is reworked by CR-017 before it was built: RULE-088 and
+TC-314, TC-315, TC-316, TC-318 are superseded; see §17.
+
+## 17. Change request CR-017 (sign-in security)
+
+[CR-017](change-requests/CR-017-sign-in-security.md) records the owner's decisions of 2026-12-15 on the CR-016 A5 security review
+(SEC-018..SEC-026) and on every question of CR-017 §7. Built in the rework of PR #88 and the follow-up PRs of CR-017 §8 (B1..B5);
+TC status stays "Not run" until then.
+
+| Item | IDs | Built in | Test cases |
+|---|---|---|---|
+| Password never alone; e-mailed code by default; explicit choice when the app is on (SEC-018, SEC-019) | BR-020, FR-114, FR-063, NFR-004, NFR-024, RULE-089, RULE-090, EC-110..EC-117, EC-129, UC-001, US-098, US-001, API-002, API-003, API-007, API-120, API-121, ADR-004, ADR-011, ADR-016 amendments, data-model §2.10 | Slice B1 (PR #88) | TC-324..TC-333, TC-336, TC-337, TC-350, TC-001, TC-211 |
+| One-time codes never leak | NFR-025, RULE-094, EC-132, US-098, US-099, US-100 | Slice B1, extended in B2, B3 | TC-351 |
+| Authenticator app: simple switch, no password or code, new QR code on every switch-on, no recovery codes, no session signed out, no alert e-mail (SEC-020, SEC-021, SEC-024, SEC-026; accepted risk R-22) | FR-112, RULE-091, EC-103, EC-105, EC-106, EC-118, EC-119, EC-130, EC-131, EC-143..EC-145, UC-025, US-096, API-008, API-117..API-119, API-004/API-005 deprecated | Slice B2 (PR #88) | TC-334, TC-335, TC-338..TC-341, TC-360, TC-317 |
+| Change password: checks first, then the code; every session ends; alert wording (SEC-022) | FR-115, FR-067, RULE-092, EC-120..EC-126, EC-141, EC-142, EC-152, UC-026, US-099, API-121, API-122, API-124 | Slice B3 | TC-342..TC-347, TC-359 |
+| Forgot password (accepted risk R-23) | FR-116, RULE-095, EC-133..EC-139, EC-152, UC-027, US-100, API-125..API-128, P-17 | Slice B3 | TC-352..TC-357 |
+| 8 characters mandatory; forced change for a shorter existing password | RULE-096, EC-140, FR-063, FR-115, NFR-004, US-001, US-099, `Me.passwordChangeRequired` | Slice B3 | TC-343, TC-357, TC-358 |
+| "Delete everything" by category; no session signed out; sign-in settings kept (SEC-023) | FR-065, RULE-093, RULE-062, EC-127, EC-128, EC-146..EC-151, UC-021, US-056, API-104 | Slice B4 | TC-348, TC-349, TC-361..TC-363, TC-172 |
+| Supabase hardening as production precondition (C-1, C-2, C-4, C-15, C-16) | NFR-004, API-123, R-19..R-21, ADR-004 amendment | Slice B1 (API-123), B5 (settings, with the owner) | TC-337, TC-347, TC-350 |
+| Superseded | RULE-088, EC-104, TC-314, TC-315, TC-316, TC-318, CR-016 Q-11..Q-14, `SignInChallenge.signedIn`, `Me.secondFactorEnabled`, `app_user.second_factor_enabled` (never applied), the e-mail purposes `authenticator_on` / `authenticator_off` of the first CR-017 draft | — | — |
+
+**CR-017 coverage re-check (on paper, 2026-12-15):** RULE-089..RULE-096 and EC-110..EC-152 (EC-104 superseded) each have at least
+one TC; FR-114, FR-115 and FR-116 map to US-098, US-099 and US-100 and each US to at least one TC; FR-112 keeps US-096 (TC-338..TC-341,
+TC-360); NFR-024 has TC-331 and TC-350; NFR-025 has TC-351; UC-027 is covered by US-100; no FR, US, RULE or EC lost a link. Counts after
+CR-017: business rules 93 v1 IDs (85 + 8; 92 in force, RULE-088 superseded), edge cases 149 (106 + 43; EC-104 superseded), TCs 363 (323 +
+40; 4 superseded), functional requirements 88 (85 + 3), user stories 77 (74 + 3), non-functional 25 (23 + 2), use cases 27 (25 + 2).
+OpenAPI 0.6.0: 128 operations; Redocly lint (`npm run lint:openapi`) valid and the contract tests (`tests/contract`, 140 tests) pass on
+2026-12-15.
 ## Coverage summary (filled in phase 08, 2026-12-12)
 
 Source and method: [08-qa-uat/test-report.md](08-qa-uat/test-report.md) sections 4 and 6. A requirement counts as covered when at least

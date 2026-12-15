@@ -14,8 +14,9 @@
 | 0.11 | 2026-12-11 | business-analyst (CR-014) | API-046: the name check runs before the identical-content reuse, so a taken name answers `409 DOCUMENT_NAME_EXISTS` also for an identical file (DEF-032); a Replace with identical content answers `200` at once, nothing uploaded or re-processed. API-107 unchanged. No schema change; contract 0.4.1 |
 | 0.12 | 2026-12-11 | business-analyst (CR-015) | API-093: the web app sends `languageHint` `ar` or `en` from the dictation language choice (never `auto`); for `ar` the API adds a vocabulary hint to the speech request (RULE-083, RULE-084, DEF-036). Contract 0.4.2, descriptions only, no schema change |
 | 0.13 | 2026-12-14 | business-analyst (CR-016) | **API-116** `POST /privacy/exports/{exportId}/cancel` (cancel a pending export, RULE-086); **API-117** `POST /auth/mfa/disable`, **API-118** `POST /auth/mfa/enable`, **API-119** `POST /auth/mfa/enable/confirm` (optional second factor, RULE-088); `Export.status` gains `cancelled`; `Me.secondFactorEnabled`; `SignInChallenge.signedIn`; API-002, API-007, API-008, API-102, API-103 updated; export content (RULE-087). **To be built** after CR-016 is merged; the second-factor operations only after their security review; contract 0.5.0, 119 operations |
+| 0.14 | 2026-12-15 | business-analyst (CR-017; owner decisions of 2026-12-15 on §7 included) | Sign-in security: the password alone never signs in (RULE-089); app-issued e-mailed codes (RULE-090) that never appear in a response, page, log or error (RULE-094): **API-120** `POST /auth/mfa/email-code`, **API-121** `POST /auth/email-code`; with the app on the owner chooses an e-mailed or an app code; authenticator app optional and off by default (RULE-091): API-117 and API-118 a simple switch without password or code, a new QR code on every switch-on, API-119 confirms the first app code, no recovery codes, no session revocation, no alert e-mail (activity entry only), `Me.authenticatorAppEnabled`; change password in two steps, checks first and then the code: **API-122** `POST /auth/password`, **API-124** `POST /auth/password/confirm`, every session ends (RULE-092); self-service forgot password: **API-125** `POST /auth/password-reset`, **API-126** `…/verify`, **API-127** `…/app-code`, **API-128** `…/complete` (RULE-095); 8 characters mandatory and forced change (RULE-096, `Me.passwordChangeRequired`, `PASSWORD_CHANGE_REQUIRED`); **API-123** `POST /webhooks/auth-email` Supabase Send Email Hook refusing provider sign-in links and reset e-mails (C-15); "Delete everything" by category with no sign-out (RULE-093, API-104 `categories`); API-002, API-003, API-007, API-008 updated; API-004, API-005 deprecated; codes `EMAIL_CODE_NOT_SENT`, `PASSWORD_TOO_WEAK`, `PASSWORD_CHANGE_REQUIRED`. **To be built** in the rework of PR #88 and follow-up PRs, each security slice after its phase 07 review; contract 0.6.0, 128 operations |
 
-The machine-readable contract is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, 119 operations since CR-016 (115 since CR-012), lints clean with Redocly).
+The machine-readable contract is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, 128 operations since CR-017 (119 since CR-016, 115 since CR-012), lints clean with Redocly).
 This document explains the conventions and gives one section per endpoint for humans. Each endpoint has a stable
 `API-###` ID, links to user stories (`US-###`), requirements (`FR-###`) and business rules (`RULE-###`). The
 architecture is in [architecture.md](architecture.md); flows are in [api-sequence-diagrams.md](api-sequence-diagrams.md).
@@ -29,9 +30,9 @@ architecture is in [architecture.md](architecture.md); flows are in [api-sequenc
 |---|---|
 | Base URL | `/api/v1` on the app's domain. Staging: `https://moaaztech-squad-staging.vercel.app/api/v1` (its own Vercel project, CR-008); production host set in phase 09 |
 | Format | JSON, UTF-8, `camelCase` fields; `multipart/form-data` only for voice upload (API-093). Large files never pass through the API: the browser uploads straight to object storage with a signed URL (API-046, API-083, API-084) |
-| Auth | **Cookie session** (`__Host-msq_session`, HttpOnly, Secure, SameSite=Lax, `Path=/`, no `Domain`; CR-007, renamed from `msq_session` in the phase 08 fixes, TD-059) created after password **and** TOTP (API-002 → API-003). The cookie holds an opaque random token for a server-side session (`ops.user_session`, SHA-256 hash stored); the Supabase Auth session is signed out right after sign-in (CR-005, DEV-10). Idle timeout 60 minutes (RULE-065) → `401 SESSION_IDLE_TIMEOUT`. Maximum session length 12 hours from sign-in, whatever the activity (RULE-065, CR-007; TD-057) → `401 UNAUTHENTICATED`, then sign in again with password and TOTP. Telegram links are not sessions and are not affected. No bearer tokens are given to the browser except the read-only Realtime token (API-044) |
+| Auth | **Cookie session** (`__Host-msq_session`, HttpOnly, Secure, SameSite=Lax, `Path=/`, no `Domain`; CR-007, renamed from `msq_session` in the phase 08 fixes, TD-059) created after password **and** TOTP (API-002 → API-003). The cookie holds an opaque random token for a server-side session (`ops.user_session`, SHA-256 hash stored); the Supabase Auth session is signed out right after sign-in (CR-005, DEV-10). Idle timeout 60 minutes (RULE-065) → `401 SESSION_IDLE_TIMEOUT`. Maximum session length 12 hours from sign-in, whatever the activity (RULE-065, CR-007; TD-057) → `401 UNAUTHENTICATED`, then sign in again with password and TOTP. Telegram links are not sessions and are not affected. No bearer tokens are given to the browser except the read-only Realtime token (API-044). **CR-017:** the session is created only after the password **and** a code: an e-mailed code made by the app (always available) or, when the owner turned the optional authenticator app on, the app code (RULE-089..RULE-091); the password alone never creates a session or a re-authentication token. A session opened with a password shorter than 8 characters is marked "password change required" and every request except API-008, API-006, API-121 (`change_password`), API-122 and API-124 answers `403 PASSWORD_CHANGE_REQUIRED` (RULE-096) |
 | CSRF | Every non-GET cookie request must send `X-Requested-With: msq` and an `Origin` equal to the app origin; otherwise `403 CSRF_CHECK_FAILED` |
-| Sensitive actions | Need `X-Reauth-Token` from API-007 (valid 5 minutes), otherwise `403 REAUTH_REQUIRED`: add/remove AI keys, OpenRouter connect, unlink channels, delete everything; CR-007 (owner decision D-2, 2026-11-28) adds creating a Telegram linking code (API-098) and requesting an export (API-102) (TD-058) |
+| Sensitive actions | Need `X-Reauth-Token` from API-007 (valid 5 minutes), otherwise `403 REAUTH_REQUIRED`: add/remove AI keys, OpenRouter connect, unlink channels, delete everything; CR-007 (owner decision D-2, 2026-11-28) adds creating a Telegram linking code (API-098) and requesting an export (API-102) (TD-058). CR-017: API-007 always needs the password and a code (`code` required again); changing the password asks for the current password first and then a code (API-122, API-124); turning the authenticator app on or off (API-117, API-118) is a simple switch with **no** password and no code (owner decisions Q-10, Q-11 of 2026-12-15; the e-mailed code still protects every sign-in, R-22) |
 | Errors | RFC 9457 `application/problem+json` with a stable `code`, optional `rule` (e.g. `RULE-009`), `requestId`, and field `errors[]` for validation. Messages are localised by `Accept-Language` (`ar`, `en`); codes never change |
 | Pagination | Cursor-based: `?cursor=&limit=` (default 20, max 100); response `{ items, nextCursor }`; `nextCursor = null` on the last page. Order: newest first unless stated |
 | Idempotency | `Idempotency-Key: <uuid>` **required** on POSTs that create things or start work (marked "Idempotent: Yes (`Idempotency-Key`)"). Stored 24 h with a hash of the body; replay returns the first response; different body → `409 IDEMPOTENCY_KEY_REUSED`. PUT/DELETE are naturally idempotent. Telegram updates are de-duplicated by `update_id`, jobs by `dedupe_key` |
@@ -41,7 +42,7 @@ architecture is in [architecture.md](architecture.md); flows are in [api-sequenc
 | Versioning | Major version in the URL (`/api/v1`). Within v1 only additive changes (new optional fields, new endpoints); clients ignore unknown fields. Breaking changes need a change request and `/api/v2` |
 | Rate limits | Default **120 requests/min per session**; stricter per endpoint (see each section and `x-rate-limit`): sign-in 10/min per IP plus the RULE-066 lockout, messages 30/min, speech 20/min, link codes 5 per 10 min, exports 3/day. Exceeding → `429 RATE_LIMITED` + `Retry-After`. Implemented with a Postgres token bucket keyed by session/IP hash |
 | Live updates | Supabase Realtime Broadcast, private topics: `thread:{threadId}` events `message.delta` `{messageId, agentId, text}` (batched ~150 ms), `message.completed`, `turn.status`; `notifications:{accountId}` event `notification.created`. Token from API-044 (role `msq_realtime`, read-only, no table grants, CR-005 DEV-26). The browser also polls API-040 every 5 s while subscribed, and every 0.7 s if the subscription fails (CR-005, DEV-25) |
-| Webhooks in | Telegram (API-100, secret-token header), email provider (API-101, Svix signature), scheduler (API-108/109, HMAC). All verify before parsing and answer fast; work is queued |
+| Webhooks in | Telegram (API-100, secret-token header), email provider (API-101, Svix signature), scheduler (API-108/109, HMAC). All verify before parsing and answer fast; work is queued; CR-017: Supabase Auth Send Email Hook (API-123, Standard Webhooks signature) |
 | Content safety | Request/response bodies are never logged. Keys are write-only (`apiKey` is never returned; only `keyLast4`) |
 
 ## 2. Error codes
@@ -79,6 +80,8 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 422 | `ROUTING_PICKER_REQUIRED` | New thread, no mention: choose agents (no AI call made) | RULE-002 |
 | 422 | `NO_VALID_ADDRESSEE` | All mentions unknown or disabled (notices contain suggestions) | RULE-005 |
 | 422 | `AGENT_LIMIT_REACHED` | More than 20 enabled agents | RULE-067 |
+| 422 | `PASSWORD_TOO_WEAK` | New password refused: under 8 or over 64 characters, same as the current one, or found in a known breach list; `reasons[]` lists every reason (CR-017, to be built: added to the error catalogue in slice B3) | RULE-092 |
+| 403 | `PASSWORD_CHANGE_REQUIRED` | This session was opened with a password shorter than 8 characters; change the password first (only API-008, API-006, API-121 `change_password`, API-122 and API-124 are allowed) (CR-017, to be built: added to the error catalogue in slice B3) | RULE-096 |
 | 422 | `PIN_LIMIT_REACHED` | More than 10 pinned conversations (CR-012, to be built: added to the error catalogue `src/lib/error-codes.ts` in the build) | RULE-080 |
 | 422 | `AGENT_DISABLED` | Agent is disabled | RULE-068 |
 | 422 | `BUILTIN_AGENT_NOT_DELETABLE` | Built-in agents can only be disabled | RULE-067 |
@@ -105,6 +108,7 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 429 | `AI_RATE_LIMITED` | Provider busy or rate-limited: after retries (speech endpoint, with `retryAfterSeconds`), or during the key test / model list (DEV-11, DEV-16). CR-008: a rate limit is classified by the shared provider classifier, so a rate-limit message that links the provider's billing page is never `AI_OUT_OF_CREDIT` | RULE-051, RULE-052 |
 | 500 | `INTERNAL_ERROR` | Unexpected error (reference `requestId`) | — |
 | 503 | `SERVICE_UNAVAILABLE` | Database or dependency unavailable; also an AI provider that did not answer the key test or model list (DEV-11, DEV-16) | — |
+| 503 | `EMAIL_CODE_NOT_SENT` | The e-mailed code could not be sent (mail service refused, timed out after 10 s or is down); no code is usable and the password alone never signs in (CR-017, to be built: added to the error catalogue in slice B1; until then `SERVICE_UNAVAILABLE`) | RULE-090, RULE-089 |
 
 Codes delivered inside system messages, notifications or the notification centre (not HTTP errors):
 
@@ -167,7 +171,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 |---|---|
 | Stories | US-001 |
 | Requirements | FR-063, FR-067 |
-| Rules | RULE-065, RULE-066, RULE-088 |
+| Rules | RULE-065, RULE-066, ~~RULE-088~~ RULE-089, RULE-090, RULE-091, RULE-094, RULE-096 |
 | Auth | None (public) |
 | Idempotent | No |
 | Rate limit | 10/min per IP + RULE-066 lockout |
@@ -175,28 +179,32 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 **Request:** JSON `SignInRequest`: `email`*, `password`* (`*` = required).  
 **Validation & business rules:** No session is created at this step. Failed attempts are counted per account in a 15-minute window; the 5th failure locks sign-in for 15 minutes and emails the owner (RULE-066). The error for unknown email and wrong password is identical.  
 **CR-016 (RULE-088, proposed):** the server reads the owner's second-factor setting (`app_user.second_factor_enabled`, never sent by the browser). **On** (default): unchanged, `signedIn: false` with a `challengeToken`. **Off:** after a correct password the session is created at once and the response has `signedIn: true`, the session cookie is set and no `challengeToken`; the sign-in is logged with method `password`. Lockout (RULE-066) applies to both.  
-**Responses:** `200` Password accepted; second factor required (`signedIn: false`) or signed in without a second factor (`signedIn: true`, CR-016). **Errors:** `400 VALIDATION_FAILED`, `401 INVALID_CREDENTIALS`, `423 AUTH_LOCKED`, `429 RATE_LIMITED`.  
-**Side effects:** Writes `login_attempt`; on lockout writes `activity_log` (`lockout`) and enqueues an `email.lockout` job (e-mail and in-app alert).  
-**Sequence diagram:** [api-sequence-diagrams.md#sign-in](api-sequence-diagrams.md#sign-in)
+**CR-017 (RULE-089..RULE-091; supersedes the CR-016 paragraph above, which was never built):** a correct password never creates a session; the response is always a `SignInChallenge`. Authenticator app **off** (default): the server makes a 6-digit code, stores only its keyed hash (`ops.auth_email_code`, purpose `sign_in`) and sends it at once through the mail adapter (10 s timeout, no automatic retry); `emailCodeSent: true`, `methods: [email]`, `emailHint` (masked address), `codeExpiresAt` (10 min), `resendAvailableAt` (60 s). If sending fails: `emailCodeSent: false` and the browser offers "Send a new code" (API-120); the password alone still does nothing. App **on**: no e-mail yet, `methods: [totp, email]`; the screen asks the owner to choose explicitly: "E-mail me a code" (API-120) or "Use my app" (API-003 with `method: totp`). The code is never part of any response, page or log (RULE-094). A correct password shorter than 8 characters still opens the challenge, marked "password change required": the server counts the characters of the typed password in memory and keeps only a yes/no flag on the challenge (RULE-096). The challenge stays open 10 minutes after the last code and at most 30 minutes after the password. Before answering, an app factor found at the identity provider while the setting is off is removed and alerted (EC-118).  
+**Responses:** `200` Password accepted; a code is always required (CR-017; the CR-016 `signedIn: true` case is withdrawn). **Errors:** `400 VALIDATION_FAILED`, `401 INVALID_CREDENTIALS`, `423 AUTH_LOCKED`, `429 RATE_LIMITED`.  
+**Side effects:** Writes `login_attempt`; on lockout writes `activity_log` (`lockout`) and enqueues an `email.lockout` job (e-mail and in-app alert). CR-017: writes `auth_challenge` and, with the app off, one `auth_email_code` row and one e-mail.  
+**Sequence diagram:** [api-sequence-diagrams.md#sign-in](api-sequence-diagrams.md#sign-in) (updated by build slice B1)
 
-#### API-003 — Complete sign-in with a TOTP code or recovery code — `POST /auth/mfa/verify`
+#### API-003 — Complete sign-in with the e-mailed code or the authenticator app code (CR-017; was "TOTP code or recovery code") — `POST /auth/mfa/verify`
 
 | Field | Value |
 |---|---|
-| Stories | US-001 |
-| Requirements | FR-063, FR-067 |
-| Rules | RULE-065, RULE-066 |
+| Stories | US-001, US-098 |
+| Requirements | FR-063, FR-067, FR-114 |
+| Rules | RULE-065, RULE-066, RULE-089, RULE-090, RULE-091 |
 | Auth | None (public) |
 | Idempotent | No |
 | Rate limit | 10/min per IP |
 
 **Request:** JSON `MfaVerifyRequest`: `challengeToken`*, `code`* (`*` = required).  
 **Validation & business rules:** The challenge token is valid 5 minutes. Wrong codes count towards the RULE-066 lockout. Sets HttpOnly, Secure, SameSite=Lax cookies.  
+**CR-017:** optional `method` (`email` or `totp`; required when the app is on, because the owner chose). `email`: the code must match the newest unused, unexpired `sign_in` code of this challenge (constant-time hash comparison); 5 wrong entries end the code; each wrong entry counts towards RULE-066. `totp`: accepted only while the authenticator app is on (verified at the identity provider). Recovery codes are no longer accepted once the rework ships. The challenge is open 10 minutes after the last code, at most 30 minutes after the password. The used code is marked used in the same transaction that creates the session. A challenge marked "password change required" gives a session with the same mark (RULE-096).  
 **Responses:** `200` Signed in; session cookies set. **Errors:** `400 VALIDATION_FAILED`, `401 MFA_CODE_INVALID`, `423 AUTH_LOCKED`, `429 RATE_LIMITED`.  
-**Side effects:** Creates `user_session` (idle timeout 60 min; ends at the latest 12 hours after sign-in, CR-007); writes `activity_log` (`sign_in`).  
+**Side effects:** Creates `user_session` (idle timeout 60 min; ends at the latest 12 hours after sign-in, CR-007); writes `activity_log` (`sign_in`; CR-017: with the method used, `email` or `totp`).  
 **Sequence diagram:** [api-sequence-diagrams.md#sign-in](api-sequence-diagrams.md#sign-in)
 
 #### API-004 — Start TOTP enrolment (first sign-in only) — `POST /auth/mfa/enroll`
+
+> **Deprecated by CR-017 (RULE-091):** the first sign-in uses the e-mailed code and no authenticator set-up is forced; the app is added later in Settings (API-118). The route is removed by build slice B2.
 
 | Field | Value |
 |---|---|
@@ -215,6 +223,8 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 #### API-005 — Confirm TOTP enrolment and receive recovery codes — `POST /auth/mfa/enroll/confirm`
 
+> **Deprecated by CR-017 (RULE-091):** no enrolment during sign-in and no recovery codes. The route is removed by build slice B2.
+
 | Field | Value |
 |---|---|
 | Stories | US-001 |
@@ -230,54 +240,186 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 **Side effects:** Writes `activity_log` (`mfa_enrolled`).  
 **Sequence diagram:** [api-sequence-diagrams.md#sign-in](api-sequence-diagrams.md#sign-in)
 
-#### API-117 — Turn the second factor off (CR-016) — `POST /auth/mfa/disable`
+#### API-117 — Turn the authenticator app off with the switch (CR-016, reworked by CR-017) — `POST /auth/mfa/disable`
 
 | Field | Value |
 |---|---|
 | Stories | US-096 |
 | Requirements | FR-112 |
-| Rules | RULE-088, RULE-063, RULE-066 |
+| Rules | RULE-091, RULE-094 (~~RULE-088~~) |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | No |
 | Rate limit | 5/min per session |
 
-**Request:** JSON `ReauthRequest`: `password`*, `code`* (the current 6-digit code; a recovery code is not accepted for this step, P). The request carries the credentials itself because the server needs the AAL2 token of the identity provider to remove a verified factor; the 5-minute token of API-007 holds none.  
-**Validation & business rules:** Refused when the setting is already off (`409 CONFLICT`). Wrong password or code → `401`, counted towards RULE-066. On success, in one operation: the TOTP factor is removed at the identity provider, the owner's recovery codes are deleted, `app_user.second_factor_enabled = false`, all other sessions of the owner are revoked, an alert e-mail goes to the owner's address (a failed send does not undo the change and is retried; an in-app alert is always written, EC-104). The browser shows the risk warning before calling.  
-**Responses:** `200` `{secondFactorEnabled: false}`. **Errors:** `400 VALIDATION_FAILED`, `401 INVALID_CREDENTIALS`, `401 MFA_CODE_INVALID`, `409 CONFLICT`, `423 AUTH_LOCKED`, `429 RATE_LIMITED`.  
-**Side effects:** `activity_log` (`mfa_disabled`); alert e-mail and in-app alert; other sessions revoked. **Needs the phase 07 security review before it is built and merged** (CR-016 §3.5).  
+> The CR-016 text (recovery codes deleted, other sessions revoked, `second_factor_enabled`) and the first CR-017 draft (password, code and warning) are superseded by the owner decisions of 2026-12-15 (Q-11, Q-12) and were never built.
 
-#### API-118 — Start turning the second factor on (CR-016) — `POST /auth/mfa/enable`
+**Request:** No body. A simple switch: **no warning, no password, no code** (owner decision Q-11).  
+**Validation & business rules:** Allowed only while the app is on (`409 CONFLICT` otherwise, e.g. the switch was used in another tab, EC-144). **Every** TOTP factor of the user is removed at the identity provider with the admin key (`DELETE /admin/users/{id}/factors/{factorId}`), then `app_user.totp_enabled = false`; open sign-in challenges that offered the app are closed. **No alert e-mail, no in-app alert and no session is signed out** (Q-12): the e-mailed code still protects every sign-in. Security consequence (R-22): someone using an open session can switch the app off without a code, but still cannot sign in anywhere without an e-mailed code. Identity provider unreachable → `503 SERVICE_UNAVAILABLE`, nothing changes.  
+**Responses:** `200` `AuthenticatorState` (`{authenticatorAppEnabled: false}`). **Errors:** `401 UNAUTHENTICATED`, `401 SESSION_IDLE_TIMEOUT`, `403 CSRF_CHECK_FAILED`, `409 CONFLICT`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.  
+**Side effects:** `activity_log` (`mfa_disabled`, added to the event list by the build) only. **Needs the phase 07 re-review of PR #88 before merge** (CR-017 §8, B1/B2 review).  
+
+#### API-118 — Start turning the authenticator app on with the switch - new QR code (CR-016, reworked by CR-017) — `POST /auth/mfa/enable`
 
 | Field | Value |
 |---|---|
 | Stories | US-096 |
 | Requirements | FR-112 |
-| Rules | RULE-088, RULE-066 |
+| Rules | RULE-091, RULE-094 (~~RULE-088~~) |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | No |
 | Rate limit | 5/min per session |
 
-**Request:** JSON `MfaEnableRequest`: `password`*.  
-**Validation & business rules:** Allowed only while the setting is off (`409 CONFLICT` otherwise). Checks the password (failures count towards RULE-066), creates a new TOTP factor at the identity provider and a short-lived challenge (as API-004), and returns the QR data and a `challengeToken`. Nothing changes until API-119 succeeds; an abandoned attempt leaves the setting off (EC-106).  
-**Responses:** `200` `MfaEnableStart` (`challengeToken`, `factorId`, `otpauthUri`). **Errors:** `400 VALIDATION_FAILED`, `401 INVALID_CREDENTIALS`, `409 CONFLICT`, `423 AUTH_LOCKED`, `429 RATE_LIMITED`.  
-**Side effects:** Writes a challenge row (minutes long).  
+**Request:** No body. A simple switch: **no password and no code** (owner decision Q-10).  
+**Validation & business rules:** Allowed only while the app is off (`409 CONFLICT` otherwise). **Every off → on makes a new factor and a new QR code**: any earlier factor of the user (verified, unverified or unknown) is removed first with the admin key (SEC-020 fix kept). Supabase enrols a factor only for a user session and the app keeps none after sign-in, so the server mints a short provider session (`POST /admin/generate_link`, type `magiclink`: it sends no e-mail and does not call the hook; its hashed token is exchanged server-side and never returned), enrols the new TOTP factor with it and keeps it encrypted on the short-lived challenge (`auth_challenge.purpose = authenticator_on`, 10 minutes, bound to this session) for API-119 (ADR-004 amendment CR-017 §5). Returns the QR data and a `challengeToken`. Nothing changes for the owner until API-119 accepts the first app code; until then the app stays off (EC-106). Starting again replaces the unconfirmed factor.  
+**Responses:** `200` `MfaEnableStart` (`challengeToken`, `factorId`, `otpauthUri`; shown once, never logged). **Errors:** `401 UNAUTHENTICATED`, `401 SESSION_IDLE_TIMEOUT`, `403 CSRF_CHECK_FAILED`, `409 CONFLICT`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.  
+**Side effects:** Writes a challenge row (minutes long); removes earlier factors at the identity provider. **Not verified:** that the hashed-token exchange behaves the same on the hosted plan with the Send Email Hook set (checked in B2 and the phase 07 re-review).  
 
-#### API-119 — Confirm turning the second factor on and receive recovery codes (CR-016) — `POST /auth/mfa/enable/confirm`
+#### API-119 — Confirm the scan with the first app code; the app is on (CR-016, reworked by CR-017) — `POST /auth/mfa/enable/confirm`
 
 | Field | Value |
 |---|---|
 | Stories | US-096 |
 | Requirements | FR-112 |
-| Rules | RULE-088, RULE-066 |
+| Rules | RULE-091, RULE-094 (~~RULE-088~~) |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | No |
 | Rate limit | 5/min per session |
 
-**Request:** JSON `MfaEnableConfirmRequest`: `challengeToken`*, `factorId`*, `code`* (6 digits).  
-**Validation & business rules:** A wrong code → `401 MFA_CODE_INVALID`, counted towards RULE-066. On success: `app_user.second_factor_enabled = true`, 10 new recovery codes (shown once, stored hashed), other sessions revoked.  
-**Responses:** `200` `MfaEnableConfirmResponse` (`recoveryCodes`). **Errors:** `400 VALIDATION_FAILED`, `401 MFA_CODE_INVALID`, `423 AUTH_LOCKED`, `429 RATE_LIMITED`.  
-**Side effects:** `activity_log` (`mfa_enrolled`); other sessions revoked.  
+**Request:** JSON `MfaEnableConfirmRequest`: `challengeToken`*, `factorId`*, `code`* (6 digits from the app, typed once to confirm the scan).  
+**Validation & business rules:** A wrong code → `401 MFA_CODE_INVALID`, **not** counted towards RULE-066 (signed in, no password involved) **(P)**; the 5th wrong code cancels the attempt (`409 CONFLICT`; the unconfirmed factor is removed, the app stays off, the next switch-on shows a new QR code, EC-143). A confirmation for a factor removed meanwhile (other tab) → `409` (EC-144). On success: the factor is verified at the identity provider with the server-side provider session of API-118 (then signed out), `app_user.totp_enabled = true`. **No recovery codes** (Q-7), **no alert e-mail, no in-app alert, no session signed out** (Q-12).  
+**Responses:** `200` `AuthenticatorState` (`{authenticatorAppEnabled: true}`). **Errors:** `400 VALIDATION_FAILED`, `401 MFA_CODE_INVALID`, `401 UNAUTHENTICATED`, `401 SESSION_IDLE_TIMEOUT`, `403 CSRF_CHECK_FAILED`, `409 CONFLICT`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.  
+**Side effects:** `activity_log` (`mfa_enrolled`) only.  
+#### API-120 — Send or resend the e-mailed sign-in code (CR-017) — `POST /auth/mfa/email-code`
 
+| Field | Value |
+|---|---|
+| Stories | US-098 |
+| Requirements | FR-114 |
+| Rules | RULE-089, RULE-090, RULE-066 |
+| Auth | None (public; needs a valid sign-in challenge token) |
+| Idempotent | No |
+| Rate limit | 10/min per IP; one code per 60 s and at most 5 per account in any 60 minutes (RULE-090) |
+
+**Request:** JSON `SignInEmailCodeRequest`: `challengeToken`*.  
+**Validation & business rules:** Only for an open sign-in challenge, i.e. after a correct password (`401 UNAUTHENTICATED` otherwise). Used for "Send a new code" (app off) and when the owner chose "E-mail me a code" (app on). The code itself is never returned or logged (RULE-094). Sends a new code synchronously (10 s timeout); the earlier code of this challenge stops working. Within 60 s of the last code or over 5 codes per hour → `429 RATE_LIMITED` with `Retry-After`. While the account is locked → `423 AUTH_LOCKED`, nothing sent. Asking for a code is not a failed attempt. Mail service refuses or times out → `503 EMAIL_CODE_NOT_SENT` (until slice B1 adds the code: `SERVICE_UNAVAILABLE`), no usable code (EC-110).  
+**Responses:** `200` `EmailCodeSent` (`sentTo` masked, `expiresAt`, `resendAvailableAt`); the code itself is never returned. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `423 AUTH_LOCKED`, `429 RATE_LIMITED`, `503 EMAIL_CODE_NOT_SENT`.  
+**Side effects:** One `auth_email_code` row; earlier code of the challenge marked superseded; one e-mail (idempotency key = the code row id); the challenge is extended to 10 minutes after this code (at most 30 minutes after the password).  
+
+#### API-121 — Send an e-mailed code for a signed-in step (CR-017) — `POST /auth/email-code`
+
+| Field | Value |
+|---|---|
+| Stories | US-098, US-099, US-056 |
+| Requirements | FR-114, FR-115, FR-065 |
+| Rules | RULE-089, RULE-090, RULE-066, RULE-094 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 5/min per session; one code per 60 s and at most 5 per account in any 60 minutes (RULE-090) |
+
+**Request:** JSON `EmailCodeRequest`: `purpose`* (`reauthenticate` or `change_password`), `changeToken` (required with `change_password`: the attempt of API-122). The purposes `authenticator_on` and `authenticator_off` of the first draft are withdrawn: the switch needs no code (Q-10, Q-11).  
+**Validation & business rules:** The code is bound to the purpose and to this session (and for `change_password` to the change attempt): a code sent for one purpose is refused for another. `change_password` is used when the app is on and the owner chose "E-mail me a code", or to resend; an unknown, closed or foreign `changeToken` → `409 CONFLICT`. Allowed while the session is marked "password change required" only with `change_password` (RULE-096). Limits, lockout and mail failure as API-120.  
+**Responses:** `200` `EmailCodeSent` (the code is never returned). **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `401 SESSION_IDLE_TIMEOUT`, `403 CSRF_CHECK_FAILED`, `409 CONFLICT`, `423 AUTH_LOCKED`, `429 RATE_LIMITED`, `503 EMAIL_CODE_NOT_SENT`.  
+**Side effects:** One `auth_email_code` row; earlier code of the same purpose and session superseded; one e-mail.  
+
+#### API-122 — Change password, step 1: check the current and the new password, then send the code (CR-017) — `POST /auth/password`
+
+| Field | Value |
+|---|---|
+| Stories | US-099, US-001 |
+| Requirements | FR-115, FR-067 |
+| Rules | RULE-092, RULE-096, RULE-089, RULE-090, RULE-066, RULE-094 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 5/min per session |
+
+**Request:** JSON `ChangePasswordRequest`: `currentPassword`*, `newPassword`* (Settings → Security → Change password: current password, new password, confirm; the browser compares the two new values and does not send the confirm field). No code in this step (owner decision Q-15: checks first, then the code).  
+**Validation & business rules:** Lockout checked first (RULE-066). The current password is checked at the identity provider; wrong → `401 INVALID_CREDENTIALS`, counted towards RULE-066, **no code is sent**. New password: 8 to 64 characters (Unicode characters after NFC normalisation **(P)**), any characters, different from the current one, not in a known breach list (Supabase leaked-password protection where the plan has it, otherwise the app's own k-anonymity range query to Pwned Passwords; only the first 5 hex characters of the SHA-1 hash leave the server). Every failed check is returned at once in `reasons[]` → `422 PASSWORD_TOO_WEAK`, not counted. Breach list unreachable: accepted with `warnings: [leaked_password_check_unavailable]` and a log line (Q-17). On success a change attempt opens (`auth_challenge.purpose = password_change`, bound to this session) holding the encrypted provider session of the check and a keyed hash of the new password (the password itself is never stored). App **off**: the `change_password` code is e-mailed at once (`emailCodeSent: true`); sending fails → `503 EMAIL_CODE_NOT_SENT`, the attempt is closed, nothing changes (EC-152). App **on**: no e-mail yet; the owner chooses "E-mail me a code" (API-121 with `changeToken`) or "Use my app". Allowed while the session is marked "password change required" (RULE-096).  
+**Responses:** `200` `PasswordChangeChallenge` (`changeToken`, `methods`, `emailCodeSent`, `emailHint`, `codeExpiresAt`, `resendAvailableAt`, `expiresAt`, `warnings`). **Errors:** `400 VALIDATION_FAILED`, `401 INVALID_CREDENTIALS`, `401 UNAUTHENTICATED`, `401 SESSION_IDLE_TIMEOUT`, `403 CSRF_CHECK_FAILED`, `422 PASSWORD_TOO_WEAK`, `423 AUTH_LOCKED`, `429 RATE_LIMITED`, `503 EMAIL_CODE_NOT_SENT`.  
+**Side effects:** One challenge row; with the app off one `auth_email_code` row and one e-mail. Nothing about the password changes yet. **Needs a phase 07 review before merge** (slice B3).  
+**Sequence diagram:** [api-sequence-diagrams.md#change-password-cr-017](api-sequence-diagrams.md#change-password-cr-017)
+
+#### API-124 — Change password, step 2: the code confirms; every session ends (CR-017) — `POST /auth/password/confirm`
+
+| Field | Value |
+|---|---|
+| Stories | US-099 |
+| Requirements | FR-115, FR-067 |
+| Rules | RULE-092, RULE-096, RULE-089, RULE-090, RULE-066, RULE-094 |
+| Auth | Owner session cookie (+ CSRF header on writes) |
+| Idempotent | No |
+| Rate limit | 5/min per session |
+
+**Request:** JSON `ConfirmPasswordChangeRequest`: `changeToken`*, `method`* (`email`, or `totp` while the app is on), `code`*, `newPassword`* (sent again; the browser keeps the form values until the end).  
+**Validation & business rules:** Wrong code → `401 MFA_CODE_INVALID`, counted towards RULE-066; 5 wrong entries end the code. A `newPassword` whose keyed hash differs from step 1 → `409 CONFLICT` ("start again"), not counted (EC-142). The attempt closes 10 minutes after the last code and at most 30 minutes after step 1 → `409 CONFLICT` (EC-141). The new password is set with the owner's own identity-provider update (`PUT /user` with the provider session of step 1), so Supabase's policy also applies; its refusals (`weak_password`, `same_password`) → `422 PASSWORD_TOO_WEAK`. Then, in one transaction, **every app session of the owner, this one included, is revoked** with its re-authentication grants, open challenges and codes are closed, and the cookie is cleared; the owner signs in again with the new password (Q-16). Telegram links stay. If revocation fails after the password changed, a retried job revokes them and the owner is alerted (EC-124); two changes at the same moment: exactly one succeeds (EC-125).  
+**Responses:** `200` `PasswordChanged` (`{signedOut: true}`). **Errors:** `400 VALIDATION_FAILED`, `401 MFA_CODE_INVALID`, `401 UNAUTHENTICATED`, `401 SESSION_IDLE_TIMEOUT`, `403 CSRF_CHECK_FAILED`, `409 CONFLICT`, `422 PASSWORD_TOO_WEAK`, `423 AUTH_LOCKED`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.  
+**Side effects:** `activity_log` (`password_changed`, added to the event list by the build); all `user_session` rows revoked; alert e-mail (always) and in-app alert, worded per CR-017 §3.5 (points to "Forgot password" and securing the mailbox). **Needs a phase 07 review before merge** (slice B3).  
+**Sequence diagram:** [api-sequence-diagrams.md#change-password-cr-017](api-sequence-diagrams.md#change-password-cr-017)
+
+#### API-125 — Forgot password: ask for a reset code (CR-017) — `POST /auth/password-reset`
+
+| Field | Value |
+|---|---|
+| Stories | US-100 |
+| Requirements | FR-116 |
+| Rules | RULE-095, RULE-090, RULE-066, RULE-094 |
+| Auth | None (public) |
+| Idempotent | No |
+| Rate limit | 10/min per IP **(P)**; per account one code per 60 s and at most 5 in any 60 minutes (RULE-090), applied silently |
+
+**Request:** JSON `PasswordResetRequest`: `email`*. Linked as "Forgot password" from the sign-in page.  
+**Validation & business rules:** The answer is **always** `202` with the same body, whatever happens behind it (no account enumeration, EC-133). Only when the address (trimmed, case-insensitive) is the account's verified address, the account is not locked and the per-account limits allow, a reset attempt opens (`auth_challenge.purpose = password_reset`) and a `password_reset` code is e-mailed at once (same code rules as RULE-090). For any other address nothing is stored or sent. The answer time does not depend on the address (constant minimum time or sending after the answer timing is fixed; the build chooses, TC-354 measures). A mail failure is logged without the code and not shown (EC-152). The per-IP limit answers `429` for any address (EC-134). Supabase's own reset e-mails stay refused by the hook (API-123, C-15).  
+**Responses:** `202` `PasswordResetAccepted` (always the same text). **Errors:** `400 VALIDATION_FAILED` (not an e-mail address), `429 RATE_LIMITED`.  
+**Side effects:** For the account's address only: one challenge row, one `auth_email_code` row, one e-mail.  
+**Sequence diagram:** [api-sequence-diagrams.md#forgot-password-cr-017](api-sequence-diagrams.md#forgot-password-cr-017)
+
+#### API-126 — Forgot password: check the reset code (CR-017) — `POST /auth/password-reset/verify`
+
+| Field | Value |
+|---|---|
+| Stories | US-100 |
+| Requirements | FR-116 |
+| Rules | RULE-095, RULE-090, RULE-066, RULE-094 |
+| Auth | None (public) |
+| Idempotent | No |
+| Rate limit | 10/min per IP **(P)** |
+
+**Request:** JSON `PasswordResetVerifyRequest`: `email`*, `code`*.  
+**Validation & business rules:** Code rules of RULE-090 (6 digits, 10 minutes, once, newest only, 5 wrong entries end it); a wrong code for the account counts towards RULE-066. Unknown address, wrong, expired or used code, or a locked account: always the same `401 MFA_CODE_INVALID`; this endpoint **never** answers `423`, so a lock reveals nothing (EC-135; the owner still gets the lockout e-mail).  
+**Responses:** `200` `PasswordResetChallenge` (`resetToken`, single use, 10 minutes, newest reset only; `appCodeRequired`; `expiresAt`). **Errors:** `400 VALIDATION_FAILED`, `401 MFA_CODE_INVALID`, `429 RATE_LIMITED`.  
+**Side effects:** Marks the code used; records the time the reset code was accepted.  
+
+#### API-127 — Forgot password: the authenticator app code, when the app is on (CR-017) — `POST /auth/password-reset/app-code`
+
+| Field | Value |
+|---|---|
+| Stories | US-100 |
+| Requirements | FR-116 |
+| Rules | RULE-095, RULE-091, RULE-066, RULE-094 |
+| Auth | None (public) |
+| Idempotent | No |
+| Rate limit | 10/min per IP **(P)** |
+
+**Request:** JSON `PasswordResetAppCodeRequest`: `resetToken`*, `code`* (current app code).  
+**Validation & business rules:** Needed only when API-126 answered `appCodeRequired: true` (`409 CONFLICT` otherwise). The code is checked at the identity provider with a short provider session the server mints (`POST /admin/generate_link`, type `magiclink`, no e-mail; exchanged server-side and signed out at once; never returned). A wrong app code → `401 MFA_CODE_INVALID`, counted towards RULE-066; an expired or used `resetToken` answers the same. Without this step API-128 refuses: **the mailbox alone never resets an account whose app is on** (EC-136). A lost phone is not recovered here (manual recovery by the owner with the runbook C-14).  
+**Responses:** `204` App code accepted. **Errors:** `400 VALIDATION_FAILED`, `401 MFA_CODE_INVALID`, `409 CONFLICT`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.  
+**Side effects:** Records the time the app code was accepted on the reset attempt.  
+
+#### API-128 — Forgot password: set the new password; every session ends (CR-017) — `POST /auth/password-reset/complete`
+
+| Field | Value |
+|---|---|
+| Stories | US-100 |
+| Requirements | FR-116, FR-067 |
+| Rules | RULE-095, RULE-096, RULE-092, RULE-094 |
+| Auth | None (public) |
+| Idempotent | No |
+| Rate limit | 10/min per IP **(P)** |
+
+**Request:** JSON `PasswordResetCompleteRequest`: `resetToken`*, `newPassword`* (typed twice in the browser; the confirm field is not sent).  
+**Validation & business rules:** Needs the accepted reset code and, when the app is on, the accepted app code; within 10 minutes after the codes and at most 30 minutes after API-125, else `401 MFA_CODE_INVALID` ("This reset has expired. Start again", EC-137). Policy as API-122: 8 to 64 characters, not a known leaked password, not the current one (the server tries the new password once at the identity provider; that try is not a failure and its provider session is signed out at once) → `422 PASSWORD_TOO_WEAK` with every reason, not counted (EC-138). Set with the admin update (no provider session exists). Then, in one transaction: every session ends, re-authentication grants and open attempts close (EC-139). Telegram links stay.  
+**Responses:** `200` `PasswordResetDone` (`{signedOut: true}`, optional `warnings`). **Errors:** `400 VALIDATION_FAILED`, `401 MFA_CODE_INVALID`, `422 PASSWORD_TOO_WEAK`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.  
+**Side effects:** `activity_log` (`password_reset`, added to the event list by the build); all `user_session` rows revoked; alert "Your password was reset" (e-mail always, and in-app). The owner then signs in with the new password and a code. **Needs a phase 07 review before merge** (slice B3).  
+**Sequence diagram:** [api-sequence-diagrams.md#forgot-password-cr-017](api-sequence-diagrams.md#forgot-password-cr-017)
 #### API-006 — Sign out and revoke the session — `POST /auth/sign-out`
 
 | Field | Value |
@@ -293,18 +435,18 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 **Responses:** `204` Signed out. **Errors:** `401 UNAUTHENTICATED`.  
 **Side effects:** Revokes refresh token and `user_session`.  
 
-#### API-007 — Re-enter password and TOTP for a sensitive action — `POST /auth/reauthenticate`
+#### API-007 — Re-enter password and a code for a sensitive action — `POST /auth/reauthenticate`
 
 | Field | Value |
 |---|---|
-| Stories | US-056, US-002 |
-| Requirements | FR-065, FR-054 |
-| Rules | RULE-062 |
+| Stories | US-056, US-002, US-098 |
+| Requirements | FR-065, FR-054, FR-114 |
+| Rules | RULE-062, RULE-089, RULE-090, RULE-091 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | No |
 | Rate limit | 5/min per session |
 
-**Request:** JSON `ReauthRequest`: `password`*, `code`* (`*` = required; CR-016: `code` is required only while the second factor is on, RULE-088).  
+**Request:** JSON `ReauthRequest`: `password`*, `code`*, `method` (`*` = required; ~~CR-016: `code` is required only while the second factor is on, RULE-088~~ superseded by CR-017: `code` is always required: an e-mailed code from API-121 `purpose: reauthenticate`, or the app code while the app is on, RULE-089).  
 **Validation & business rules:** Needed by delete-everything (API-104), adding/removing AI keys (API-015, API-019), OpenRouter connect (API-016) and unlinking channels (API-099); CR-007 (owner decision D-2, 2026-11-28) adds creating a Telegram linking code (API-098) and requesting an export (API-102) (TD-058). Failures count towards RULE-066.  
 **Responses:** `200` Short-lived re-authentication token (5 minutes). **Errors:** `400 VALIDATION_FAILED`, `401 INVALID_CREDENTIALS`, `401 MFA_CODE_INVALID`, `423 AUTH_LOCKED`.  
 **Side effects:** None.  
@@ -316,13 +458,13 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 |---|---|
 | Stories | US-001, US-065 |
 | Requirements | FR-063, FR-102 |
-| Rules | — |
+| Rules | RULE-096 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | Yes (safe read) |
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
-**Validation & business rules:** CR-012 (FR-102, RULE-081): the profile also carries `displayName` (null when none is set; the app then shows `email`). CR-016 (RULE-088): the profile also carries `secondFactorEnabled` (boolean), used by the Settings switch.  
+**Validation & business rules:** CR-012 (FR-102, RULE-081): the profile also carries `displayName` (null when none is set; the app then shows `email`). ~~CR-016 (RULE-088): the profile also carries `secondFactorEnabled` (boolean), used by the Settings switch.~~ CR-017 (RULE-091): the profile carries `authenticatorAppEnabled` (boolean, false by default) instead, used by Settings → Security; never writable through the API except API-117..API-119. CR-017 (RULE-096): also `passwordChangeRequired` (true when this session was opened with a password shorter than 8 characters; the app then shows only the change-password screen). Allowed while the session carries that mark.  
 **Responses:** `200` Profile. **Errors:** `401 UNAUTHENTICATED`, `401 SESSION_IDLE_TIMEOUT`.  
 **Side effects:** None.  
 
@@ -640,21 +782,22 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 **Responses:** `200` Export with `status: cancelled`. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 CONFLICT`, `429 RATE_LIMITED`.  
 **Side effects:** The queued retry of the `privacy.export` job is cancelled; a ZIP already stored is deleted (the nightly clean-up is the safety net); no "failed" alert; `activity_log` (`export_cancelled`).  
 
-#### API-104 — Delete all content, keys and channel links (irreversible) — `POST /privacy/delete-everything`
+#### API-104 — Delete the chosen categories of data, or all of them (irreversible; CR-017 selective) — `POST /privacy/delete-everything`
 
 | Field | Value |
 |---|---|
 | Stories | US-056 |
 | Requirements | FR-065 |
-| Rules | RULE-062 |
+| Rules | RULE-062, RULE-093 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
 | Idempotent | No |
 | Rate limit | 3/hour per session |
 
-**Request:** JSON `DeleteEverythingRequest`: `confirmationPhrase`* (`*` = required).  
+**Request:** JSON `DeleteEverythingRequest`: `confirmationPhrase`* (`*` = required); CR-017: `categories` (the ticked categories, 1 to 13 unique keys of `DeleteCategory`; optional until slice B4, absent = all 13).  
 **Validation & business rules:** Requires a re-authentication token (API-007) and the exact phrase (RULE-062). CR-005 (DEV-89; owner decision OQ-14 a, 2026-11-27): one transaction marks the account `deleting`, deletes every row of the account (content, secrets, channel links, queued jobs and notifications, history), signs out the other sessions, re-creates the defaults of a new owner (settings in the current UI language, in-app notification choices, the 8 built-in agents), and writes the receipt and one `delete_everything` activity entry. Nothing scheduled is sent afterwards. The `privacy.delete_everything` job then deletes every stored object under the account's prefixes and makes the account `active` again. The current session stays signed in to the fresh account. Backups expire within 30 days (`backupsPurgeBy`).  
+**CR-017 (owner decisions Q-21, Q-22 of 2026-12-15; RULE-093, SEC-023; supersedes the CR-005 sign-out above):** the owner **chooses** what goes: one tick box per category (13: `chats`, `knowledge`, `notes_tasks`, `reminders`, `meetings`, `reports_tracking`, `notifications`, `agents`, `ai_connections`, `telegram`, `exports`, `activity_log`, `preferences`; "Select all" ticks them all). Nothing ticked: the Delete button is disabled, and an empty list → `400 VALIDATION_FAILED` (EC-146). Before the phrase the dialog shows what will be removed and what stays (CR-017 §3.7). Only the ticked categories and their dependencies (data-model.md §2.10, EC-147) are removed; defaults are re-created only for removed categories (built-in agents for `agents`, settings in the current UI language for `preferences`). **No session is signed out**, this one and the others included; other sessions show the emptied data when they refresh (EC-149). Never removed this way: the account, its e-mail address, the password, the sign-in settings (`totp_enabled` and its factor), the sessions, the receipt and the new activity entry. Always: a pending export is cancelled (EC-150) and jobs and deliveries of the removed categories are cancelled. With every category ticked the result is the full reset of RULE-062. The purge no longer resets the sign-in setting (SEC-023 fix).  
 **Responses:** `202` Deletion started; content already unavailable. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 REAUTH_REQUIRED`, `422 DELETE_CONFIRMATION_MISMATCH`.  
-**Side effects:** Signs the owner out of other sessions; re-creates the defaults of a new owner (settings, in-app notification choices, the 8 built-in agents); writes the receipt and `activity_log` (`delete_everything`); the `privacy.delete_everything` job deletes stored objects and makes the account active again. The current session stays signed in (CR-005, DEV-89; owner decision OQ-14 a).  
+**Side effects:** ~~Signs the owner out of other sessions~~ (CR-017: no session is signed out); re-creates the defaults of a new owner for the removed categories (settings, in-app notification choices, the 8 built-in agents); writes the receipt (CR-017: with `categories`) and `activity_log` (`delete_everything`); the `privacy.delete_everything` job deletes stored objects and makes the account active again. The current session stays signed in (CR-005, DEV-89; owner decision OQ-14 a).  
 **Sequence diagram:** [api-sequence-diagrams.md#delete-everything](api-sequence-diagrams.md#delete-everything)
 
 #### API-105 — Security activity log (no content) — `GET /activity-log`
@@ -2086,6 +2229,23 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 **Sequence diagram:** [api-sequence-diagrams.md#reminder-delivery](api-sequence-diagrams.md#reminder-delivery)
 
 
+#### API-123 — Supabase Auth Send Email Hook that refuses provider sign-in links and reset e-mails (CR-017) — `POST /webhooks/auth-email`
+
+| Field | Value |
+|---|---|
+| Stories | US-001, US-099 |
+| Requirements | FR-063, FR-115 |
+| Rules | RULE-089, RULE-092 |
+| Auth | Standard Webhooks signature (`webhook-id`, `webhook-timestamp`, `webhook-signature`; hook secret) |
+| Idempotent | Yes |
+| Rate limit | Provider only |
+
+**Request:** JSON `AuthEmailHookPayload` (`user`, `email_data.email_action_type`; other fields ignored and never logged).  
+**Validation & business rules:** C-15 and C-16 (SEC-019). Signature and timestamp (≤ 5 min skew) are checked before parsing. Action types that would let someone in without the app (magic link, sign-up, invite, recovery, e-mail change, re-authentication) → `403` with the hook error object `{error: {http_code, message}}`, so Supabase sends nothing and returns an error to whoever called its public endpoint. Notification types (`*_notification`, e.g. password changed, factor enrolled or removed) → `200 {}` and the app raises its own security alert (in-app and e-mail through Resend), because such a change outside the app means the direct path was used. Changes the app made itself (the authenticator switch API-117..API-119, a password change API-124 or reset API-128) are matched to their activity entry and raise no extra alert, so the switch stays silent as the owner decided (Q-12). The app's own codes never go through this hook; the app's Forgot password (API-125..API-128) is not affected by the refusal of `recovery`.  
+**Responses:** `200` Notification accepted. **Errors:** `401 WEBHOOK_SIGNATURE_INVALID`, `403` hook refusal (`AuthHookError`), `500 INTERNAL_ERROR`.  
+**Side effects:** Log line (action type and time only, never tokens or links); at most one in-app security alert per hour for refusals. Built in slice B1, set up at Supabase in slice B5 with the owner. Whether the hosted free plan allows it is not verified (fallback in ADR-004, CR-017 amendment §7).  
+
+
 ### 3.19 Scheduler/job runner (not public)
 
 #### API-108 — Scheduler tick from pg_cron (every 15 s); claims due jobs — `POST /internal/jobs/tick`
@@ -2242,6 +2402,15 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | API-114 | PUT | `/agents/{agentId}/colour` | US-066 (CR-012) |
 | API-115 | POST | `/trash/restore` | US-068 (CR-012) |
 | API-116 | POST | `/privacy/exports/{exportId}/cancel` | US-094 (CR-016) |
-| API-117 | POST | `/auth/mfa/disable` | US-096 (CR-016) |
-| API-118 | POST | `/auth/mfa/enable` | US-096 (CR-016) |
-| API-119 | POST | `/auth/mfa/enable/confirm` | US-096 (CR-016) |
+| API-117 | POST | `/auth/mfa/disable` | US-096 (CR-016, CR-017) |
+| API-118 | POST | `/auth/mfa/enable` | US-096 (CR-016, CR-017) |
+| API-119 | POST | `/auth/mfa/enable/confirm` | US-096 (CR-016, CR-017) |
+| API-120 | POST | `/auth/mfa/email-code` | US-098 (CR-017) |
+| API-121 | POST | `/auth/email-code` | US-098, US-099, US-056 (CR-017) |
+| API-122 | POST | `/auth/password` | US-099 (CR-017) |
+| API-123 | POST | `/webhooks/auth-email` | US-001, US-099 (CR-017) |
+| API-124 | POST | `/auth/password/confirm` | US-099 (CR-017) |
+| API-125 | POST | `/auth/password-reset` | US-100 (CR-017) |
+| API-126 | POST | `/auth/password-reset/verify` | US-100 (CR-017) |
+| API-127 | POST | `/auth/password-reset/app-code` | US-100 (CR-017) |
+| API-128 | POST | `/auth/password-reset/complete` | US-100 (CR-017) |
