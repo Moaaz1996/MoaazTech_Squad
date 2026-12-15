@@ -5,6 +5,7 @@
 | `ba5cb99` (main after CR-006) plus the fix commits of this PR on `phase/07-security` | 2026-11-28 | security-reviewer | L2 (NFR-004, architecture.md §9) |
 | CR-016 slice A5 (ENH-009, optional second factor): `786088b`..`fdc7e0a` on `feat/ENH-009-optional-mfa` plus the fix commit of this review; see §8 | 2026-12-15 | security-reviewer | L2 (NFR-004 as amended by CR-016) |
 | CR-017 slices B1/B2 (e-mailed code, authenticator switch): `533428c`, `6be8629` on `feat/ENH-009-optional-mfa` plus the SEC-027 fix commit; see §9 | 2026-12-15 | security-reviewer | L2 (NFR-004 as amended by CR-017) |
+| CR-017 slice B3 (change password, forgot password, forced change): PR #92 head `8c488b6` on `feat/CR-017-change-password` plus the SEC-031..SEC-034 fix commits; see §10 | 2026-12-15 | security-reviewer | L2 (NFR-004 as amended by CR-017) |
 
 > **Plain language for the owner.** I reviewed the whole product as an outside security engineer would: how you sign
 > in, who can reach which data, how the app talks to Supabase, Cloudflare R2, the AI providers, Telegram and Resend,
@@ -42,6 +43,10 @@ SEC-018..SEC-026 (no Critical or High; SEC-020, SEC-021, SEC-024 fixed; conditio
 **CR-017 slices B1/B2 (e-mailed code, authenticator switch), 2026-12-15:** re-review in §9, verdict **pass with
 conditions**; SEC-027 (Medium, fixed), SEC-028..SEC-030 (Low, open); SEC-018, SEC-020, SEC-021, SEC-023, SEC-024,
 SEC-026 closed or superseded; SEC-019, SEC-022, SEC-025 open (conditions B-C1..B-C5).
+
+**CR-017 slice B3 (change password, forgot password, forced change), 2026-12-15:** review in §10, verdict **pass with
+conditions**; SEC-031, SEC-032, SEC-033 (Medium) and SEC-034 (Low) fixed; SEC-035, SEC-036 (Low) accepted risk proposed;
+SEC-022 and SEC-028 closed, SEC-030 closed except API-007 (conditions B3-C1..B3-C5).
 
 ### How the review was done
 - Read the approved design: architecture.md §8–9, data-model.md (PII and retention), openapi.yaml, ADR-004/005/006/007/
@@ -675,4 +680,251 @@ Low residuals for v1 (recommended) or scheduled as tech debt; SEC-028 is planned
 | `npx playwright test tests/e2e/17-one-time-code.spec.ts --project=chromium-desktop` | 23 pass, **1 fail** (`:100`, RULE-090 hourly cap in the harness; same on `6be8629` without the fix) → B-C4 |
 | `npx playwright test tests/e2e/29-second-factor.spec.ts --project=chromium-desktop` | 20 pass, **1 fail** (`:60`), 2 not run (serial); same on `6be8629` → B-C4 |
 | `npm run test:supabase` | **not run** (no Supabase CLI / Docker here) → B-C3 |
+| Secret scan of added lines | nothing found |
+
+## 10. CR-017 slice B3 review: change password, forgot password, forced change (2026-12-15)
+
+| Reviewed | Date | Reviewer | ASVS target | Required by |
+|---|---|---|---|---|
+| `git diff origin/main...feat/CR-017-change-password` (PR #92, head `8c488b6`, on top of B1/B2 = PR #88), plus the fix commits `fix(security): SEC-031 …` .. `SEC-034 …` of this review | 2026-12-15 | security-reviewer (phase 07 agent) | L2 (NFR-004 as amended by CR-017) | CR-017 §8 row **B3 review**: must pass before PR #92 is merged |
+
+> **Plain language for the owner.** I checked that nobody can learn from "Forgot password" whether an address has an
+> account, that a reset can never be completed with the mailbox alone while your app is on, that a short password
+> really locks the web app down to the change screen (Telegram and jobs keep working), that codes and passwords never
+> show up anywhere, that every session really ends after a change or reset, and how the app talks to Supabase.
+> I found **three Medium problems and fixed them all**:
+> (1) with the authenticator app **on**, changing your password with an **e-mailed** code always failed at Supabase
+> (it wants the app-level sign-in for that call), and the app then signed every browser out and sent you a wrong
+> "your password was changed" e-mail although nothing had changed; it now uses the call that works and treats a clear
+> "no" from Supabase as "nothing changed";
+> (2) Supabase cannot store passwords longer than 72 bytes (about 36 Arabic letters or 18 emoji), so such a password
+> passed our checks and then failed in the same bad way; it is now refused at once with a clear message;
+> (3) someone sending many app-code guesses **at exactly the same moment** could try more than 5 per attempt (at
+> sign-in, change or reset); now at most 5 are ever checked.
+> One Low item (a way to find out whether an address has an account by first locking it) is fixed too. Two Low items
+> need your yes or no (below), and your two questions are answered in §10.5.
+
+**Verdict: PASS WITH CONDITIONS.** No Critical or High finding. SEC-031, SEC-032, SEC-033 (Medium) and SEC-034 (Low) are
+fixed in this branch with regression tests that fail on the developer's commit; SEC-035 and SEC-036 (Low) are proposed
+as accepted risks. Conditions B3-C1..B3-C5 in §10.6.
+
+### 10.1 Scope and method
+
+Scope (CR-017 §3.1, §3.6, §3.6b, §7 Q-15..Q-20, §8 row B3 review; ADR-004 amendment §6..§7; progress.md §3al,
+DEV-167..DEV-171, TD-070..TD-072): account enumeration at API-125/API-126 (answers, timing, side channels), reset
+takeover paths and R-23, the forced change (RULE-096) on every route and page, code and password secrecy (RULE-094) on
+API-121/122/124..128, attempt limits and atomic claims (codes, app codes, attempts), session revocation (request,
+retried job `auth.revoke_sessions`, current session, grants), CSRF and re-authentication on the change endpoints, the
+password policy (8..64, leaked check and its fail-open, Q-17), the RULE-066 interaction, races (two confirmations,
+reset vs. change), the Supabase calls (`PUT /user`, admin update, `generate_link` for the reset app code), the
+migration `20261216000000_password_change.sql`, the alert e-mails, and SEC-022, SEC-028, DEV-160, SEC-029/SEC-030.
+Accepted by the owner and not re-litigated: **R-19**, **R-22**, **R-23** (with the app off, the mailbox alone can
+reset); I checked that B3 does not make them worse.
+
+Method:
+- Line-by-line review of the diff: `modules/auth/service.ts` (`startPasswordChange`, `confirmPasswordChange`,
+  `claimAndSetPassword`, `finishPasswordChange`, `requestPasswordReset`/`performPasswordReset`, `verifyPasswordReset`,
+  `verifyPasswordResetAppCode`, `completePasswordReset`, `handleProviderEmail`, `sendEmailCode`), `repo.ts`,
+  `password-policy.ts`, `supabase-auth-provider.ts`, `schemas.ts`, `_server/guards.ts`, `_server/session.ts`, every
+  new route, `jobs/handlers.ts`, the two UI components, the migration, `messages/*.json` and the tests.
+- Call-site inventory for the forced change: every reader of the session cookie is `requireOwner` (API) or
+  `sessionUser`/`currentUser` (pages). Only five API operations pass `allowWhilePasswordChangeRequired` (GET `/me`,
+  sign-out, API-121, API-122, API-124); API-121 refuses `reauthenticate` in the service. Every page with data calls
+  `currentUser()` (redirect), and so does the `(app)` layout; `sessionUser()` is used only by the forced screen, the
+  forgot-password page, the theme and the i18n config. No server actions exist. Routes without a session (Telegram
+  webhook, mail webhook, job tick/run, health) never call `requireOwner`, so Telegram and jobs are not blocked.
+- Supabase behaviour checked through Context7 on 2026-12-15 (`/supabase/auth` `internal/api/user.go` `UserUpdate`,
+  `admin.go` `adminUserUpdate`, `password.go` `checkPasswordStrength`, `models/user.go` `UpdatePassword`): `PUT /user`
+  with a session that is not AAL2 is refused `401 insufficient_aal` when the user has a verified factor; both
+  `PUT /user` and the admin update run `checkPasswordStrength`, which refuses more than **72 bytes** with
+  `400 validation_failed`; the admin update signs out **every** provider session and both clear the user's recovery
+  and one-time tokens.
+- Race tests that hold every read of the lockout row until all parallel requests have read it (worst interleaving of
+  a real database), as in SEC-027.
+- Regression tests for each fix were run against the developer's code: all **7 fail** there (SEC-031 ×3, SEC-032,
+  SEC-033 ×2, SEC-034) and pass with the fixes.
+- Secret scan of the added lines: nothing (test passwords are plain words; no key-shaped literals). No dependency
+  change, so `npm audit` is as in §8.
+
+```mermaid
+flowchart LR
+  owner([Owner browser]) -- "API-122 current + new password<br/>API-121 change code · API-124 code + new password<br/>(session cookie, X-Requested-With + Origin, 5/min per session)" --> app
+  anyone([Anyone on the internet]) -- "API-125 e-mail → always 202<br/>API-126 e-mail + reset code → 401 or resetToken<br/>API-127 resetToken + app code · API-128 resetToken + new password<br/>(10/min per IP)" --> app
+  subgraph vercel[Trust boundary: Vercel]
+    app[Next.js app<br/>AuthService, requireOwner guard]
+    job[[job auth.revoke_sessions<br/>retried, exactly once]]
+    mail[Resend adapter]
+  end
+  subgraph supa[Trust boundary: Supabase]
+    auth[Supabase Auth<br/>/token, admin update,<br/>generate_link + verify, factors]
+    db[(Postgres ops.auth_challenge<br/>new_password_hmac, attempts,<br/>password_set_at, completed_at<br/>ops.user_session flag)]
+  end
+  app -- "check current password, admin update,<br/>minted session for the reset app code" --> auth
+  app -- "claims, one transaction per step" --> db
+  app --> job --> db
+  app -- "code, alerts (memory only)" --> mail --> inbox([Owner mailbox])
+  pwned[(Pwned Passwords<br/>5 hex of SHA-1)] 
+  app -- "k-anonymity range query" --> pwned
+```
+
+| Flow | Threat (STRIDE) | Control as built (after this review) | Result |
+|---|---|---|---|
+| API-125 ask | **I** enumeration (answer, timing); **D** mail bombing | Same `202` body and headers for every address; the lookup and the e-mail run after the answer (`after()`); 10/min per IP; RULE-090 60 s / 5 per hour per account; nothing stored for unknown addresses | OK (TC-354); budget use by strangers → SEC-035 |
+| API-126 reset code | **S** code guessing; **I** enumeration | Same `401` for every failure, never `423`; 5 entries per code (SEC-027 claim); wrong codes count to RULE-066 | Lockout side channel → **SEC-034 fixed**; small timing residual (§10.3) |
+| API-127 app code | **S/E** mailbox holder takes over an account with the app on (EC-136) | Reset token from API-126 required; app code checked at Supabase with a minted, at-once signed-out session; RULE-066 | Parallel guesses passed the lockout check together → **SEC-033 fixed** |
+| API-128 new password | **T** set a password without the codes; **I** current-password oracle | `resetToken` + `email_verified_at` + (`totp_verified_at` when on); policy; admin update; one transaction ends everything | OK; same-as-current try → SEC-036 |
+| API-122 / API-124 change | **S** stolen open session changes the password; **R** no trace | Current password (counted) + code; CSRF; per-session limit; HMAC binds the new password to the check; claim with the retried job; alert + activity | App on + e-mailed code never worked and signed everyone out → **SEC-031 fixed** |
+| Provider password update | **T/D** unknown vs. refused outcome | 4xx = definite refusal (not changed: job cancelled, no alert); only 5xx / no answer = unknown (DEV-170 fail-safe) | Was: every non-422 answer treated as unknown → **SEC-031**, **SEC-032 fixed** |
+| Forced change (RULE-096) | **E** a short-password session uses the app | `requireOwner` refuses with `403 PASSWORD_CHANGE_REQUIRED` except five operations; every data page redirects | OK (TC-358; Telegram/jobs not blocked by construction, TD-071) |
+| Revocation | **E** old sessions survive a change or reset | One transaction ends every `user_session` (current too), grants, challenges, codes; retried job if it fails; cookie cleared; provider sessions signed out by the admin update | OK (TC-345, TC-357) |
+| Secrecy (RULE-094) | **I** code or password in response, log, Sentry, activity | No code or password in any response; logger redacts `code`, `currentPassword`, `newPassword`, `resetToken`, `changeToken`; Zod errors never echo; activity metadata allow-list empty for the new events; the new log lines carry event names, HTTP status and GoTrue's error code only | OK (TC-351 extended to B3) |
+
+### 10.2 NFR-004, ASVS level 2 and the password flows
+
+| ASVS 4.0.3 | Requirement (short) | Result for B3 |
+|---|---|---|
+| 2.1.1 / 2.1.2 | At least 8 characters; at least 64 allowed | Pass: 8..64 Unicode characters after NFC; **plus** the provider's 72-byte limit as `too_long` (SEC-032). 64 ASCII characters are always allowed; with Arabic letters the real maximum is 36, which ASVS 2.1.2 ("at least 64") does not meet for non-ASCII text: an inherent bcrypt limit of Supabase Auth, stated to the owner in the UI text |
+| 2.1.3 / 2.1.4 | No truncation; any printable Unicode | Pass: never truncated (refused instead of bcrypt truncation); any characters, NFC only for counting and sameness |
+| 2.1.5 / 2.1.6 | User can change the password; needs current and new | Pass: API-122 needs the current password (checked at Supabase, counted) and then a code → **SEC-022 closed** |
+| 2.1.7 | Checked against breached passwords | Pass with fail-open by owner decision Q-17 (warning and a log line; k-anonymity, only 5 hex characters leave the server, `Add-Padding`) |
+| 2.1.9 | No composition rules | Pass ("any characters"; a provider `characters` rule is a configuration error and now answers 503 without ending sessions) |
+| 2.2.1 | Anti-automation | Pass after **SEC-033** (5 app codes per attempt) and SEC-027 (5 per e-mailed code); per-IP 10/min on the public reset steps; RULE-066 |
+| 2.2.3 | Notify on credential change | Pass: "password changed" / "password reset" alert in-app and by e-mail; no false alert on a definite refusal any more (SEC-031) |
+| 2.5.1 / 2.5.2 / 2.5.4 | Recovery secret not sent in clear, no hints, no shared accounts | Pass: reset code by e-mail only (6 digits, 10 min, single use, keyed hash at rest); no secret questions |
+| 2.5.6 | Forgotten-password flow uses a secure recovery mechanism (e.g. TOTP, OTP) | Pass: reset code + app code when on; R-23 (mailbox alone with the app off) accepted by the owner |
+| 2.5.7 | If authentication factors are lost, identity proofing at the same level as enrolment | Partly: app on + phone lost needs the operator runbook C-14 (by design, EC-131) |
+| 3.3.1 / 3.3.3 | Logout and session end after a credential change | Pass: every app session ends, the current one too, with the retried job as back-up (EC-124); Supabase provider sessions all signed out by the admin update |
+| 4.2.2 / 13.2.3 | CSRF | Pass: API-121/122/124 use `requireOwner` (`X-Requested-With: msq` + `Origin`); the public reset steps carry no cookie and change nothing without the reset token |
+| 7.1.1 / 7.1.2 | No credentials or codes in logs | Pass (TC-351 plus logger unit test) |
+| 8.3.4 | Sensitive data inventory | Pass: only a keyed HMAC of the new password (EC-142) and the sealed AAL1 provider session (app on only, TD-070) are stored, never a password |
+
+### 10.3 Findings (CR-017 B3)
+
+| ID | Severity | OWASP / CWE | Location | Description | Evidence | Remediation | Status |
+|---|---|---|---|---|---|---|---|
+| SEC-031 | Medium | A04 / CWE-754, CWE-841 | `service.ts` `confirmPasswordChange` (`provider.updatePassword(accessToken, …)` = `PUT /user` with the AAL1 provider session of API-122); `supabase-auth-provider.ts` `passwordUpdate` (every non-422 answer threw `SERVICE_UNAVAILABLE`) | GoTrue refuses `PUT /user` with `401 insufficient_aal` when the person has a verified factor and the session is not AAL2. With the app **on** and "E-mail me a code" (always offered, Q-2) the change could **never** succeed; worse, the refusal was treated as an unknown outcome (DEV-170), so the claimed attempt kept the revocation job: **every session ended and a "Your password was changed" alert was sent although the password had not changed**. The same false path followed any other definite refusal (expired provider session, `reauthentication_needed`, rate limit, a `characters` rule). The fake provider did not model AAL2 for this call, so TC-342 "app on, e-mail" passed. | Context7 `/supabase/auth` `user.go` `UserUpdate` (`HasMFAEnabled() && !session.IsAAL2()` → `insufficient_aal`); tests "SEC-031 …" fail on `8c488b6` (422 instead of 200; sessions ended on a refusal) | **Fixed:** API-124 sets the password with the admin update (`PUT /admin/users/{id}`), as API-128 does: it runs the same `checkPasswordStrength` (so the CR's reason for `PUT /user` does not hold, as the developer noted) and signs out every provider session; same-as-current was already checked at API-122 against the verified current password. The adapter now returns every **4xx** as a definite refusal `{ok:false}` (policy reasons → `422`; anything else → `503` "not changed, start again"), the job is cancelled, `password_set_at` is cleared (DEV-160), no session ends and no alert is sent; only 5xx or no answer is unknown. With the app off the provider session of API-122 is signed out at once and not stored (reduces TD-070). Fake provider models `insufficient_aal`; a Supabase-stack test proves both GoTrue answers | **Fixed** |
+| SEC-032 | Medium | A04 / CWE-20, CWE-1173 | `password-policy.ts` `lengthReasons` (8..64 characters only) | Supabase stores bcrypt hashes and refuses a password over **72 bytes** (`400 validation_failed`). An Arabic letter is 2 bytes and an emoji 4: a 37-letter Arabic passphrase (74 bytes) passed every app check, a code was sent, and then the provider refused it; with the old mapping this ended every session and sent a false alert (change), or closed the reset for good. In a bilingual Arabic/English product this is a plausible owner choice | Context7 `password.go` `MaxPasswordLength = 72`; test "SEC-032 …" fails on `8c488b6` (200 and a code sent for 37 Arabic letters) | **Fixed:** `too_long` also when the password as typed is over 72 bytes in UTF-8 (before any code, at API-122, API-128 and `owner:create`); UI texts (en/ar) say "fewer with Arabic letters or emoji (at most 72 bytes)"; openapi info notes it. The owner should read the Arabic text | **Fixed** |
+| SEC-033 | Medium | A07 / CWE-362, CWE-307 | `service.ts` `verifyPasswordResetAppCode` (API-127), `confirmPasswordChange` (`totp`), `verifySignIn` (`totp`, = SEC-030) | The RULE-066 lockout is read at the start of a request and written after the app code was compared, so parallel guesses from many IPs all pass the check; nothing capped app codes per attempt. At API-127 this needs only the mailbox (a reset token), and the app code is the **only** thing that keeps a mailbox holder from resetting an account whose app is on (EC-136, the condition of R-23). Burst size was bounded only by IP count and Supabase's own verify limits | Tests "SEC-033 …" (12 parallel entries, right code last): on `8c488b6` the right code was **accepted** at API-127 and **signed in** at API-003 | **Fixed:** `repo.claimAppCodeEntry` claims one entry with `UPDATE … SET attempts = attempts + 1 WHERE … attempts < 5 RETURNING` (row lock, re-checked predicate) **before** the provider compares the code, on the sign-in, change and reset challenge. At most 5 app codes per attempt whatever the concurrency; with at most 5 reset codes per hour (RULE-090) that is ≤ 25 app-code guesses per hour at the reset. Uses the existing `attempts` column (0..5 check); the B3 migration only updates its comment | **Fixed** (SEC-030 closed for API-003; API-007 residual, below) |
+| SEC-034 | Low | A07 / CWE-204 | `service.ts` `verifyPasswordReset` (API-126) | Wrong reset codes were counted towards RULE-066 only for an existing address with an open reset. Recipe: API-125 for an address, 5 wrong codes at API-126, then API-002 answers **`423`** if the address has an account and `401` if not (lockout is keyed by the e-mail hash for every address). Defeats RULE-095 "identical answer" (EC-133); low value in a one-owner product | Test "SEC-034 …" fails on `8c488b6` (`401 INVALID_CREDENTIALS` vs. `423`) | **Fixed:** the lockout key is the typed address; every API-126 failure (unknown address, no open reset, wrong code) is counted the same way; a lock answers `401` for every address. Residual: an existing address with an open reset does one more `UPDATE` (the code-entry claim) than an unknown one (a few ms; with the 10/min per-IP limit and the lockout after 5, not practically measurable) | **Fixed** |
+| SEC-035 | Low | A04 / CWE-799, CWE-400 | `service.ts` `performPasswordReset` + `issueEmailCode` (RULE-090: 5 codes per person per hour, **all purposes**) | Anyone who knows the owner's address can request 5 reset codes per hour (one every 60 s) with no password. They use up the owner's shared hourly code budget, so with the app **off** the owner cannot get a sign-in code for up to an hour, again every hour, and the mailbox receives up to 120 reset e-mails a day (Resend free plan: 100 a day, ADR-011, so other e-mails may stop). Same class and size as **SEC-016** (repeated 15-minute lockout by anyone who knows the address, accepted 2026-11-28); a new reset request also ends an older reset once its own code was sent (the owner continues with the new code) | Code reading | Owner decision: **accept** (recommended for v1; the app on gives the owner a way in that needs no e-mail), **or** a CR for a sub-limit (for example at most 3 reset codes per hour, so at least 2 sign-in codes always remain; still within RULE-090's "at most 5") and a daily cap per account | **Accepted risk proposed** (owner sign-off) |
+| SEC-036 | Low | A07 / CWE-204 | `service.ts` `completePasswordReset` (same-as-current: one provider sign-in try with the new password) | Whoever holds a valid reset token (reset code, and the app code when on) can test candidate passwords against the **current** one at API-128 without being counted (`422 same_as_current`), 10 per minute per IP for at most 10 minutes per reset. Such a person can already reset the password (R-23), so the extra gain is learning the old password without changing it (for reuse elsewhere); needs the mailbox | Code reading | Accept (RULE-092 asks for "not the current one", and the provider's admin update has no same-password check). Optional later: count same-as-current refusals on the reset (at most 5) | **Accepted risk proposed** (owner sign-off) |
+
+Checked and found correct (no finding):
+- **Enumeration at API-125.** Identical status, body and headers for owner, unknown, upper-case-with-spaces and locked
+  addresses; the work runs in `after()` (TC-354 median difference < 100 ms; real Resend latency is outside the answer
+  by construction, TD-072). The per-IP `429` does not depend on the address.
+- **Reset takeover paths.** API-127 and API-128 find the reset only by the hash of a fresh 256-bit token issued at
+  API-126 (the API-125 token is random and never given out); `email_verified_at` is required; with the app on,
+  `totp_verified_at` is required at API-128 and API-127 refuses when the app is off (`409`), so the mailbox alone never
+  completes a reset of an app-on account. A newer reset closes the older one. All steps are bound to the 30-minute
+  ceiling. Supabase's own `/recover` stays refused by the hook (C-15). R-23 is not made worse.
+- **Change attempt binding.** The `changeToken` is found only with the same session **and** user (`findOpenChallenge`
+  scope); another session gets `409`; the new password is bound to the check by an HMAC keyed from the KEK and the
+  token (constant-time compare; mismatch closes the attempt, not counted, EC-142). A wrong current password is counted
+  and no code is sent (Q-15); a policy refusal after a correct current password is a current-password oracle only for
+  the holder of a live session, and the current password check itself is counted.
+- **Atomic claims and races.** Two confirmations: `claimPasswordAttempt` (`used_at is null`) lets exactly one win
+  (TC-345). Reset vs. change: different attempts, both may set a password (last writer wins at Supabase), each ends
+  every session and alerts; whichever finishes first closes the other attempt if it is not yet claimed
+  (`endEverySession` closes every open challenge). Request vs. job: `completePasswordAttempt` makes step 3 run exactly once (row lock on `completed_at`).
+- **Session revocation.** Every `ops.user_session` of the person is revoked, the current one included, with its
+  `reauth_grant` rows; open challenges and e-mailed codes end; the cookie is cleared; the job (30 s, retries 15/30/60
+  s, `maxAttempts` 6, ids only in the payload) does the same if the request could not. The admin update also signs
+  out every Supabase session and clears one-time tokens. Realtime tokens are short-lived and read-only (API-044,
+  pre-existing, Info). Telegram links stay by decision (Q-16).
+- **Forced change (RULE-096).** Complete as listed in §10.1; only the yes/no is stored, never the length; the flag
+  disappears with the sessions after a change or reset; `PATCH /me`, API-007, API-121 `reauthenticate` and every other
+  route answer `403 PASSWORD_CHANGE_REQUIRED`. TD-071 (no dedicated Telegram/jobs test) stays Low.
+- **Policy and the leaked-password check.** 8..64 after NFC (+72 bytes, SEC-032); same-as-current with the verified
+  current password (change) or one provider try (reset, SEC-036); Pwned Passwords: SHA-1 of the password as typed,
+  only 5 hex characters sent, padded responses, 3 s time-out; any failure is `unavailable` → accepted with a warning
+  and the log line `auth.leaked_password_check_unavailable` without any part of the password (Q-17 fail-open, owner
+  decision). Supabase's own HIBP setting is not relied on.
+- **Lockout interaction.** Wrong current password (API-122), wrong change code (API-124), wrong reset code (API-126)
+  and wrong reset app code (API-127) count towards RULE-066; codes are not sent while locked (API-121, API-125);
+  `422 PASSWORD_TOO_WEAK` is never counted (DEV-168). A completed change or reset records a success.
+- **Code secrecy (RULE-094).** TC-351 now drives the B3 routes (change with e-mail and app code, wrong code, mail
+  failure, resend; reset with wrong and right reset and app codes, complete, mail down) and scans responses, headers,
+  logs through the production redaction and every table. The new log lines of this review carry only event names,
+  an HTTP status and GoTrue's `error_code` (regex-filtered). Alert texts hold no code (TC-346).
+- **Hook (API-123).** **SEC-028 closed:** a factor enrolled while the app is off and no `authenticator_on` set-up is
+  open (or used in the last 10 minutes) raises `authenticatorAddedOutside` (in-app + e-mail); the switch stays silent.
+  **DEV-160 resolved:** a provider "password changed" notice within 10 minutes of the app's own claim raises no second
+  alert; after this review a refused change clears `password_set_at`, so a later outside change is still reported.
+- **Migration `20261216000000_password_change.sql`.** Additive only; `password_change_required` `not null default
+  false` on sessions (existing sessions unmarked); the new challenge columns are nullable with check constraints that
+  tie each to its purpose (`new_password_hmac` exactly for `password_change`, 64 hex; reset steps only for
+  `password_reset`; `password_set_at`/`completed_at` only for change and reset). No grant, RLS policy, `aal2` policy or
+  publication changes (diff tests); `ops` stays server-only. This review adds only a column **comment** (SEC-033).
+  The deploy-order rule SEC-025 applies again (the session lookup reads the new column) → B3-C1.
+
+**Status of earlier items in this area**
+
+| ID | Status after B3 | Evidence |
+|---|---|---|
+| SEC-022 | **Closed.** In-app change password (current password + code; every session ends; alert) and forgot password exist; the lockout and Telegram alerts point to Settings → Security → Change password | TC-342, TC-346 |
+| SEC-028 | **Closed** in B3 (alert on a factor enrolled outside the app while it is off) | TC-337 (updated), TC-347 |
+| DEV-160 | **Resolved** (no double alert for the app's own change; refused changes no longer mask outside changes) | TC-347, test "SEC-031 a definite provider refusal …" |
+| SEC-029 | **Open, Low → B5 checklist** (e-mail OTP expiry ≤ 300 s). B3 adds one more user of minted sessions (API-127); SEC-033 caps it at 5 mints per reset, and a completed change or reset clears the user's recovery and one-time tokens at Supabase (admin update), which also ends any lingering minted OTP | Context7 `models/user.go` `UpdatePassword` |
+| SEC-030 | **Closed for API-003** (SEC-033). **Residual, Low:** API-007 re-authentication with `totp` has no challenge row to claim; it needs a live session **and** the password, and is limited to 5/min per session, so parallel guesses need a stolen session. Tech debt TD-073 | Code reading |
+| SEC-025 | **Open → B3-C1** (deploy order for the new migration) | Code reading |
+| SEC-019 | **Open → B5** (hosted settings). B3 adds: keep "Secure password change" and "Require current password" **off** (the admin update ignores them, but `PUT /user` callers would break); HIBP fail-closed is irrelevant (the app checks itself) | ADR-004 §7 |
+
+### 10.4 Migration and documents
+
+- Migration reviewed in §10.3; not applied anywhere; the review did not touch any database.
+- **Documents that now differ from approved text (for the next document CR, not changed here):** CR-017 §3.6 step 3
+  and ADR-004 amendment (line ~250) say the change uses `PUT /user` "so Supabase's policy applies; the admin update
+  would skip it". Current GoTrue runs the policy in both and `PUT /user` cannot work with an AAL1 session when a factor
+  is verified (SEC-031); the build now uses the admin update for both change and reset. CR-017 §2 (lines 99..101) has
+  the same outdated statement. RULE-092's "64 characters" needs the note "and at most 72 bytes" (SEC-032). The as-built
+  openapi, api-documentation and sequence diagram of API-124 were updated in this PR.
+
+### 10.5 The developer's two questions
+
+1. **DEV-170 (unknown provider answer: sessions still end and the alert is still sent).** **Acceptable, now that it
+   is limited to truly unknown outcomes.** Before this review every non-422 answer counted as "unknown", which caused
+   SEC-031 and SEC-032. Now only a time-out, a network failure or a 5xx keeps the job: if the password did change,
+   leaving the old sessions alive would be the worse error (EC-124), and the alert tells the owner to act only "if
+   this was not you". A definite "no" from Supabase (any 4xx) cancels the job, sends nothing and answers "start again".
+   Optional wording improvement for a later CR: "Your password was changed, or a change was being made when the
+   connection failed."
+2. **TD-070 (abandoned change keeps a provider session until it expires, 1 hour).** **Accept as Low; no clean-up job
+   needed for v1.** After this review the provider session is kept **only when the app is on** (for "Use my app");
+   with the app off it is signed out at once. What remains is an AAL1 token sealed with the KEK in
+   `ops.auth_challenge`, never sent to the browser, useless at the Data API (`aal2` policies, C-1) and unable to change
+   the password at Supabase without AAL2 (SEC-031 evidence). Reaching it needs the database **and** the KEK. A later
+   option: verify the app code at API-124 with a minted session (as API-127 does) and store nothing. Do not shorten
+   the Supabase JWT lifetime below 30 minutes while it is kept (the "Use my app" step would fail with "start again").
+
+### 10.6 Conditions and owner decisions
+
+Conditions (verdict **pass with conditions**):
+
+| # | Condition | Who / when |
+|---|---|---|
+| B3-C1 | SEC-025: apply `20261216000000_password_change.sql` to staging (and later production) **before** the B3 code is deployed there, with the owner's approval; the session lookup reads the new column on every signed-in request, so code first is a full outage | Owner + devops, at each deploy |
+| B3-C2 | `npm run test:supabase` green in the CI `supabase` job of PR #92, including the new "SEC-031 SEC-032 … against GoTrue" test (real `insufficient_aal` and 72-byte answers) | CI, before merge |
+| B3-C3 | The owner reads the changed Arabic texts `changePassword.rules` and `changePassword.reason_too_long` (SEC-032) in the PR | Owner, before merge |
+| B3-C4 | B5 checklist additions: e-mail OTP expiry ≤ 300 s (SEC-029); keep "Secure password change" and "Require current password" off; Resend configured (no code, no change, no reset otherwise) | Owner, slice B5 |
+| B3-C5 | Next document CR corrects CR-017 §2/§3.6 and ADR-004 on `PUT /user` vs. admin update, and adds "at most 72 bytes" to RULE-092 (§10.4) | Business analyst / architect, next CR |
+
+Owner decisions:
+- **SEC-035** (strangers can use up the 5 codes per hour with "Forgot password"): accept for v1 (recommended, same as
+  SEC-016) or ask for a CR with a reset sub-limit.
+- **SEC-036** (a reset-token holder can test guesses against the current password): accept (recommended).
+- **DEV-170** and **TD-070**: answers in §10.5 (accept both as they are now).
+
+### 10.7 Commands run (2026-12-15)
+
+| Command | Result |
+|---|---|
+| `scripts/gate-check.sh 7` | OK (gates 01–06 on `origin/main`) |
+| New tests "SEC-031 …".."SEC-034 …" against the developer's `service.ts`, `repo.ts`, `password-policy.ts`, `supabase-auth-provider.ts` | **7 fail** (as described in §10.3); all pass with the fixes |
+| `npm run typecheck` | pass |
+| `npm run lint` (eslint, prettier, i18n 1,487 keys, Redocly) | pass |
+| `npm test` (vitest + coverage) | 124 files, 1,333 tests, pass |
+| `npm run build` | pass |
+| `npx playwright test` (every project, after the fixes) | 207 passed (chromium-sign-in 19, setup 1, chromium-desktop 156 incl. `30-password.spec.ts`, chromium-mobile-360 30, chromium-delete-everything 1); none failed or flaky |
+| `npm run test:supabase` | **not run** (no Supabase CLI here) → B3-C2 |
 | Secret scan of added lines | nothing found |
