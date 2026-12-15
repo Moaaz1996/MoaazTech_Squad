@@ -14,6 +14,7 @@
 | 0.11 | 2026-12-11 | business-analyst (CR-014) | §2.6 note: `document_knowledge_sha256_uk` also covers files in the Trash, so a Replace with identical content reuses the stored row (no new row, no migration) |
 | 0.12 | 2026-12-14 | business-analyst (CR-016) | §2.9: `export_job.status` gains `cancelled` (ENH-003) and `app_user.second_factor_enabled` (ENH-009). **Designed, not applied**: two small migrations, applied to staging by hand with the owner's approval |
 | 0.13 | 2026-12-14 | developer (CR-016 slice A4) | §2.9: correction, `activity_log.event` has a check list, so `export_cancelled` needs its own small migration (`20261214010000_activity_export_cancelled.sql`); both A4 migrations listed, not applied |
+| 0.14 | 2026-12-15 | business-analyst (CR-017, proposed) | §2.10 sign-in security: `app_user.totp_enabled` replaces the never-applied `second_factor_enabled`; new `ops.auth_email_code`; `ops.mfa_recovery_code` dropped; challenge purposes `sign_in` / `authenticator_on`; events `mfa_disabled`, `password_changed`; "Delete everything" keeps the sign-in setting. §2.9 rows marked superseded; §5 and §6 rows. **Designed, not applied**: the A5 migration of PR #88 is rewritten before it is applied anywhere |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **object storage**: **Cloudflare R2**, or **Supabase
@@ -846,11 +847,50 @@ cheap and no new index is needed. The per-day usage filter uses the existing `ai
 | Change | Detail | Rule |
 |---|---|---|
 | `export_job.status` gains `cancelled` | The check becomes `status in ('queued', 'building', 'ready', 'expired', 'failed', 'cancelled')`. The partial unique index `export_job_one_in_progress` stays on `('queued', 'building')`, so a cancelled export frees the account at once. Cancelling is a conditional update `where status in ('queued','building')`; the job marks an export ready only with `where status = 'building'` and deletes the stored object when 0 rows change. A cancelled export is exported in `privacy.json` like the others and its stray ZIP, if any, is removed by the nightly export clean-up | RULE-086, EC-099 |
-| `app_user.second_factor_enabled boolean not null default true` | Per person, not per account (ADR-016), so an organisation rule can override it in Wave C. Existing rows become `true`. **Must not be writable through the Data API**: no `update` grant for `authenticated`; the server changes it. In the data export (`account.json` already holds the `app_user` row). "Delete everything" keeps the row and **resets it to `true` (P)** (account starts like a new one, RULE-062) | RULE-088 |
+| ~~`app_user.second_factor_enabled boolean not null default true`~~ **Superseded by CR-017 (§2.10), never applied** | Per person, not per account (ADR-016), so an organisation rule can override it in Wave C. Existing rows become `true`. **Must not be writable through the Data API**: no `update` grant for `authenticated`; the server changes it. In the data export (`account.json` already holds the `app_user` row). "Delete everything" keeps the row and **resets it to `true` (P)** (account starts like a new one, RULE-062) | RULE-088 |
 | Activity events | `activity_log.event` gets `mfa_disabled` and `export_cancelled`. **Correction (slice A4):** the column is text **with a check list** (`activity_log_event_check`, last widened by `20261123020000_agent_deleted_activity.sql`), so each event needs a migration that widens the check, and the code `ActivityEvent` grows too. `export_cancelled` is added by `20261214010000_activity_export_cancelled.sql` (A4); the A5 migration must keep `export_cancelled` when it adds `mfa_disabled` | FR-067 |
 | Migrations built in Wave A (designed, **not applied** to any database, staging by hand with the owner's approval) | `20261214000000_export_cancelled.sql` (A4: `export_job.status` check), `20261214010000_activity_export_cancelled.sql` (A4: `activity_log.event` check) | RULE-086 |
-| No change | The restrictive `<table>_require_aal2` policies (CR-007), the `msq_realtime` role and the recovery-code table `mfa_recovery_code` (rows are deleted when the second factor is turned off, a new set is written when it is turned on) | RULE-088 |
+| No change | The restrictive `<table>_require_aal2` policies (CR-007), the `msq_realtime` role and the recovery-code table `mfa_recovery_code` (rows are deleted when the second factor is turned off, a new set is written when it is turned on). **CR-017:** the recovery-code table is dropped (§2.10) | RULE-088 |
 | No change | Agent aliases are rows of `agent_alias` (ENH-015): a one-off data update, no schema change | RULE-006 |
+
+### 2.10 Sign-in security (CR-017, designed, not applied)
+
+Replaces the CR-016 second-factor design of §2.9 before any of it was applied. One migration, the rewritten A5 migration of PR #88
+(`20261215000000_…`, never applied anywhere), is applied to staging by hand with the owner's approval, migration first and code after
+(SEC-025).
+
+```mermaid
+erDiagram
+  app_user ||--o{ auth_email_code : "is sent"
+  auth_challenge ||--o{ auth_email_code : "sign-in codes"
+  user_session ||--o{ auth_email_code : "signed-in codes"
+  auth_email_code {
+    uuid id PK
+    uuid account_id FK
+    uuid user_id FK
+    text purpose "sign_in, reauthenticate, change_password, authenticator_on, authenticator_off"
+    uuid challenge_id FK "sign_in only"
+    uuid session_id FK "other purposes"
+    text code_hash "HMAC-SHA-256 with a server key"
+    smallint attempts "0..5"
+    timestamptz created_at
+    timestamptz expires_at "created_at + 10 minutes"
+    timestamptz used_at
+    timestamptz superseded_at
+    text delivery_id "mail provider id, no code"
+  }
+```
+
+| Change | Detail | Rule |
+|---|---|---|
+| `app_user.totp_enabled boolean not null default false` | Replaces `second_factor_enabled` (never applied). Per person, not per account (ADR-016). The migration sets it to `true` for every user with a **verified** TOTP factor in `auth.mfa_factors` (the staging owner today, EC-130); if the migration role cannot read `auth.mfa_factors`, a one-off script through the Admin API does it before the code is deployed (not verified which applies on hosted Supabase). **Not writable through the Data API**: column grants as in A5 (no `update` for `authenticated` on this column); only the server changes it, through API-117..API-119 and the repair of EC-118 / EC-119. In the data export as part of the `app_user` row | RULE-091 |
+| New table `ops.auth_email_code` | One row per code sent. `purpose` check list as above; check `(purpose = 'sign_in') = (challenge_id is not null)` and `(purpose <> 'sign_in') = (session_id is not null)`; both FKs `on delete cascade`, so ending a session or a challenge removes its codes. `code_hash` only (keyed HMAC, the key in the server environment, never in the database); the code is never stored or logged. `attempts` check `between 0 and 5`. Index `(user_id, purpose, created_at desc)` for "newest code" and the limits of RULE-090 (one code per 60 s, at most 5 per account per 60 min, counted on this table). A new code sets `superseded_at` on the older open code of the same purpose and challenge or session in the same transaction. RLS on, no grants to `anon` / `authenticated`; `service_role` only (as the other `ops` auth tables) | RULE-090, RULE-089 |
+| `ops.mfa_recovery_code` dropped | Recovery codes are removed (CR-017 §7 Q-7); the migration drops the table and its rows | RULE-091 |
+| `ops.auth_challenge.purpose` | Values `sign_in` and `authenticator_on` (the A5 draft used `enable_second_factor`); `session_id` required for `authenticator_on`. `expires_at` for `sign_in` is moved forward to 10 minutes after each new code, never more than 30 minutes after `created_at` (check constraint `expires_at <= created_at + interval '30 minutes'`) | RULE-089 |
+| Activity events | `activity_log_event_check` widened with `mfa_disabled` and `password_changed` (keeping `export_cancelled`); the code's `ActivityEvent` list and the OpenAPI enum grow in the same build slice. The `sign_in` entry records the method (`email` / `totp`) in its metadata | FR-067 |
+| Password change | No new column. Every `ops.user_session` of the person is revoked in one transaction; `reauth_grant`, open `auth_challenge` and `auth_email_code` rows of those sessions go with them (cascade); if the transaction fails after the identity provider changed the password, the job `auth.revoke_sessions` (existing `ops.job` table) retries it (EC-124) | RULE-092 |
+| "Delete everything" | `ops.auth_email_code` rows of the account are deleted with the other rows (added to `PURGE_ORDER`); `app_user.totp_enabled` and the identity provider's factor are **kept** (the A5 reset to "on" is removed, SEC-023); the build adds a guard test that every table holding account data is either in `PURGE_ORDER` or in the "stays" list (RULE-093, EC-127) | RULE-093, RULE-062 |
+| No change | The restrictive `<table>_require_aal2` policies (CR-007): an e-mailed code never produces a provider AAL2 token, and the app never uses provider tokens for data, so the policies stay as they are (ADR-016 CR-017 note); the `msq_realtime` role; `ops.auth_lockout` (codes count towards it) | RULE-065, RULE-066 |
 
 ## 3. Constraints that enforce business rules
 
@@ -960,6 +1000,7 @@ cheap and no new index is needed. The per-day usage filter uses the existing `ai
 | `ai_usage` | 24 months (counts only) | Nightly job | FR-052 |
 | Telegram queue and confirmations (`ops.channel_inbound`, `ops.channel_action`), old link codes and update ids | Until processed / 1 hour / short-lived | Nightly job (CR-005, DEV-79) | RULE-042 |
 | Model-list cache, challenges, OAuth states, re-auth grants, idle sessions | Until expired | Nightly job (CR-005) | — |
+| E-mailed sign-in and security codes (`ops.auth_email_code`, CR-017) | Until 24 hours after expiry (hash only) | Nightly job; at once with their session or challenge (cascade) and on "Delete everything" | RULE-090 |
 | Jobs, idempotency keys, rate buckets, login attempts | 30 days / 24 h / 1 h / 30 days | Nightly job | — |
 | Exports | 7 days | Nightly job deletes expired export files | RULE-063 |
 | Backups | 30 days rolling | R2 lifecycle (destination without R2 open until phase 09, CR-008) | RULE-062, NFR-014 |
@@ -969,7 +1010,7 @@ cheap and no new index is needed. The per-day usage filter uses the existing `ai
 
 | Class | Meaning | Examples (tables/fields) | Controls |
 |---|---|---|---|
-| **S — Secret** | Credentials that grant access | `secure.secret` (AI keys, OpenRouter key), Telegram chat id ciphertext, PKCE verifiers, TOTP factors (in Supabase Auth), recovery code hashes | Envelope encryption (AES-256-GCM, KEK outside DB); never logged/exported; `keyLast4` only |
+| **S — Secret** | Credentials that grant access | `secure.secret` (AI keys, OpenRouter key), Telegram chat id ciphertext, PKCE verifiers, TOTP factors (in Supabase Auth), recovery code hashes (dropped by CR-017), e-mailed code hashes (`ops.auth_email_code`, CR-017) | Envelope encryption (AES-256-GCM, KEK outside DB); never logged/exported; `keyLast4` only |
 | **C — Confidential content** | The owner's own content, possibly employer/client confidential and third-party personal data (PDPL) | `message.content`, `thread.title/running_summary`, documents and text, `kb_item`, `proposal.text`, transcripts, audio, `mom`, `note`, `task.title`, `task.assignee` (names of people), `reminder.text`, `daily_report.content`, `scheduled_task.topic`, `task_run.report`, queued Telegram text (`ops.channel_inbound`), export ZIP files | Encrypted at rest (provider), RLS, never in logs/analytics (NFR-008), sent only to the owner's chosen AI provider with the transfer notice (RULE-012), minimised context (RULE-070), exported on request, deleted per §5 |
 | **P — Personal (owner identity)** | Identifies the owner | `app_user.email`, `app_user.display_name` (CR-012), Telegram `display_name`, `external_user_id`, IP **hashes** (salted SHA-256), user agent (truncated) | Minimal storage; IPs never stored raw; email used only for notifications |
 | **O — Operational** | Counts and states without content | `ai_usage`, `job` (payload holds IDs only), `notification_delivery`, `task_run.error_code`, `activity_log.event` | May appear in logs/Sentry as IDs and codes |

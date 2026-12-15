@@ -14,12 +14,14 @@ Mermaid flowcharts. Each `subgraph` is a swimlane (actor or system). Decision ed
 | P-06 | Inbound message on Telegram (WhatsApp/Teams: v2) | — (new capability) | ✅ |
 | P-07 | AI call with provider error handling | — (new capability) | ✅ |
 | P-08 | Training by rating and correction | — (new capability) | ✅ |
-| P-09 | Delete everything | — (new capability) | ✅ |
+| P-09 | Delete everything (CR-017: the list step) | — (new capability) | ✅ |
 | P-10 | Add or replace a knowledge file (CR-009) | — (changed capability) | ✅ |
 | P-11 | Chat attachment lifecycle (CR-009) | — (changed capability) | ✅ |
 | P-12 | Knowledge question in chat, web and Telegram (CR-009) | — (new capability) | ✅ |
 | P-13 | Data export with cancel and readable copies (CR-016) | — (changed capability) | ✅ |
-| P-14 | Turn the second factor off or on (CR-016) | — (new capability) | ✅ |
+| P-14 | Turn the authenticator app on or off (CR-016, rewritten by CR-017) | — (new capability) | ✅ |
+| P-15 | Sign in with a second step (CR-017) | ✅ | ✅ |
+| P-16 | Change password (CR-017) | — (new capability) | ✅ |
 
 ---
 
@@ -390,16 +392,19 @@ flowchart TD
 ```mermaid
 flowchart TD
   subgraph Owner
-    S([Settings: Delete everything]) --> RA[Sign in again]
-    RA --> TY[Type confirmation phrase]
+    S([Settings: Delete everything]) --> RA[Sign in again: password and a code, CR-017]
+    RD[Read what is removed and what stays] --> TY[Type confirmation phrase]
   end
   subgraph Platform
+    RA --> LST[Show the full list: removed and stays, RULE-093]
+    LST --> RD
     TY --> OKP{"Phrase and re-authentication correct? RULE-062"}
     OKP -- No --> NO([Nothing deleted])
     OKP -- Yes --> CAN[Cancel scheduled tasks, reminders, pending notifications]
     CAN --> DEL[Remove threads, KB, documents, notes, tasks, meetings, audio, reports]
     DEL --> SEC[Erase AI keys and unlink all channels]
-    SEC --> BKP["Schedule backup purge within 30 days (P)"]
+    SEC --> KEEP[Keep account, e-mail, password, authenticator setting, this session RULE-093]
+    KEEP --> BKP["Schedule backup purge within 30 days (P)"]
     BKP --> DONE([Confirmation shown; nothing is sent afterwards])
   end
 ```
@@ -545,29 +550,111 @@ flowchart TD
 
 ---
 
-## P-14 Turn the second factor off or on — To-be (CR-016)
+## P-14 Turn the authenticator app on or off — To-be (CR-016, rewritten by CR-017)
+CR-017 supersedes the CR-016 diagram (turning the second factor off for a password-only sign-in, recovery codes, other sessions signed
+out). The second step is never off; only the authenticator app is optional (RULE-091).
 ```mermaid
 flowchart TD
   subgraph Owner
-    S([Settings: Security]) --> CH{"Turn off or on?"}
-    CH -- Off --> WR[Read and accept the risk warning]
-    WR --> RA[Re-authenticate: password and current code]
-    CH -- On --> PW[Enter the password]
-    PW --> QR[Scan the QR code, enter the first code]
-    SV[Save the 10 new recovery codes]
+    S([Settings: Security]) --> CH{"Turn the app on or off?"}
+    CH -- On --> PW[Enter the password and the e-mailed code]
+    QR[Scan the QR code, enter the first app code]
+    CH -- Off --> WR[Read and accept the warning: sign-in then relies on e-mail]
+    WR --> RA[Enter the password and a code from the app or from e-mail]
   end
   subgraph Platform
-    RA --> OK1{"Password and code correct? RULE-088, RULE-066"}
-    OK1 -- No --> NO([Nothing changes; failure counted EC-103])
-    OK1 -- Yes --> OFF[Remove the factor, recovery codes unusable]
-    OFF --> AL[Activity entry and alert e-mail EC-104]
-    AL --> SO[Sign out the other sessions EC-105]
-    QR --> OK2{"First code correct?"}
+    PW --> OK0{"Password and code correct? RULE-089, RULE-066"}
+    OK0 -- No --> NO([Nothing changes; failure counted EC-103])
+    OK0 -- Yes --> QR
+    QR --> OK2{"First app code correct?"}
     OK2 -- No --> ST([Stays off EC-106])
-    OK2 -- Yes --> ON[Store the setting on, new recovery codes]
-    ON --> SV
-    SV --> AL2[Activity entry]
-    AL2 --> SO
-    SO --> DONE([Setting changed])
+    OK2 -- Yes --> ON[Store app on; no recovery codes]
+    RA --> OK1{"Password and code correct? RULE-089, RULE-066"}
+    OK1 -- No --> NO
+    OK1 -- Yes --> OFF[Remove every app factor at the identity provider; store app off]
+    ON --> AL[Activity entry, alert e-mail and in-app alert EC-104]
+    OFF --> AL
+    AL --> KEEP([Other sessions stay signed in EC-105])
+  end
+```
+
+---
+
+## P-15 Sign in with a second step — As-is (CR-016 as approved, PR #88)
+```mermaid
+flowchart TD
+  subgraph Owner
+    S([Open the app]) --> PW[Enter e-mail and password]
+    CODE[Enter the app code or a recovery code]
+  end
+  subgraph Platform
+    PW --> OKP{"Password correct? RULE-066"}
+    OKP -- No --> F([Generic error; failure counted])
+    OKP -- Yes --> SET{"Second factor on? RULE-088"}
+    SET -- "Off" --> IN1([Signed in with the password alone])
+    SET -- "On" --> CODE
+    CODE --> OKC{"Code correct?"}
+    OKC -- No --> F
+    OKC -- Yes --> IN2([Signed in])
+  end
+```
+
+## P-15 Sign in with a second step — To-be (CR-017)
+```mermaid
+flowchart TD
+  subgraph Owner
+    S([Open the app]) --> PW[Enter e-mail and password]
+    CHO{"Use the app or e-mail?"}
+    ASK[Press E-mail me a code instead]
+    ENT[Enter the 6-digit code]
+    RES[Send a new code after 60 s]
+  end
+  subgraph Platform
+    PW --> LK{"Locked? RULE-066"}
+    LK -- Yes --> LOCK([Locked: no code sent or accepted EC-115])
+    LK -- No --> OKP{"Password correct?"}
+    OKP -- No --> F([Generic error; failure counted])
+    OKP -- Yes --> APP{"Authenticator app on? RULE-091"}
+    APP -- "Off (default)" --> SEND[E-mail a code: 6 digits, 10 min, once RULE-090]
+    APP -- "On" --> CHO
+    CHO -- App --> ENT
+    CHO -- E-mail --> ASK
+    ASK --> SEND
+    SEND --> SENT{"E-mail accepted by the mail service?"}
+    SENT -- No --> NS([Could not send: try again or use the app; never the password alone EC-110])
+    SENT -- Yes --> ENT
+    RES --> LIM{"Within limits? 60 s, 5 per hour EC-113"}
+    LIM -- Yes --> SEND
+    LIM -- No --> WAIT([Told when to try again])
+    ENT --> OKC{"Code right, newest, unused, not expired, same purpose and attempt? EC-111, EC-112, EC-114"}
+    OKC -- No --> F
+    OKC -- Yes --> IN([Signed in; activity entry with the method])
+  end
+```
+
+---
+
+## P-16 Change password — To-be (CR-017)
+```mermaid
+flowchart TD
+  subgraph Owner
+    S([Settings: Security, Change password]) --> FORM[Current password, a code, new password twice]
+    FORM --> SAME{"Both new passwords equal?"}
+    SAME -- No --> FIX([Form says so; nothing sent])
+    RELOG[Sign in again with the new password]
+  end
+  subgraph Platform
+    SAME -- Yes --> OK1{"Current password and code correct? RULE-089, RULE-066"}
+    OK1 -- No --> NO([Refused; failure counted; nothing changes EC-122])
+    OK1 -- Yes --> POL{"12 to 64 characters, new, not leaked? RULE-092"}
+    POL -- No --> WEAK([Refused with the reason EC-120])
+    POL -- "Leaked list unreachable" --> WARN[Accept with a warning EC-121]
+    POL -- Yes --> STORE[Store the new password at the identity provider]
+    WARN --> STORE
+    STORE --> END1[End every session, including this one; re-authentication tokens gone]
+    END1 --> AL[Alert e-mail, in-app alert, activity entry password_changed]
+    END1 -. fails .-> JOB[Retried job ends the sessions within 1 minute EC-124]
+    AL --> OUT([Sign-in page: Password changed])
+    OUT --> RELOG
   end
 ```

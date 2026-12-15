@@ -9,7 +9,7 @@ The only user role in v1 is **the owner**.
 
 | Epic | Name | Stories |
 |---|---|---|
-| E-01 | Account & AI setup | US-001..US-006 |
+| E-01 | Account & AI setup | US-001..US-006, US-098 (CR-017) |
 | E-02 | Agent team | US-007..US-010, US-066 (CR-012) |
 | E-03 | Chat, routing & discussion | US-011..US-017, US-067..US-069 (CR-012) |
 | E-04 | Voice & documents | US-018, US-019, US-061 (CR-009) |
@@ -22,7 +22,7 @@ The only user role in v1 is **the owner**.
 | E-11 | Training & insights | US-046..US-049, US-070 (CR-012) |
 | E-12 | Language, dates & appearance | US-050..US-052, US-063, US-064 (CR-011), US-065 (CR-012) |
 | E-13 | Regulated-domain safeguards | US-053, US-054, US-093 (CR-016) |
-| E-14 | Privacy & security | US-055..US-057, US-071 (CR-012), US-094..US-096 (CR-016) |
+| E-14 | Privacy & security | US-055..US-057, US-071 (CR-012), US-094..US-096 (CR-016; US-096 rewritten by CR-017), US-099 (CR-017) |
 | E-90 | v2 placeholders | US-090..US-092 |
 
 ---
@@ -34,13 +34,18 @@ The only user role in v1 is **the owner**.
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | M | FR-063, RULE-065, RULE-066, RULE-088, EC-046, UC-001 |
+| Must | M | FR-063, FR-114, RULE-065, RULE-066, RULE-089, EC-046, UC-001 (CR-017: RULE-088 superseded) |
 
 ```gherkin
 Scenario: Successful sign-in with second factor
   Given the owner account exists
   When the owner enters the correct password and a valid second factor
   Then the owner is signed in and the sign-in is recorded
+
+Scenario: The password alone never signs in (CR-017, RULE-089)
+  Given the authenticator app is on or off
+  When the owner enters only the correct password
+  Then the owner is not signed in until a valid e-mailed or app code is entered
 
 Scenario: The code is sent by itself after six digits (CR-008, ENH-002)
   Given the owner entered the correct password
@@ -49,10 +54,9 @@ Scenario: The code is sent by itself after six digits (CR-008, ENH-002)
   And the code field starts empty and never shows the saved password (DEF-023)
   And a wrong code shows the reason and clears the field for the next try
 
-Scenario: Recovery code needs the button (CR-008)
-  Given the owner chose "Use a recovery code instead"
-  When the owner types a recovery code
-  Then nothing is sent until the owner presses the button
+Scenario: Recovery code needs the button (CR-008; superseded by CR-017: recovery codes are no longer used)
+  Given the code step is shown
+  Then no "Use a recovery code instead" option is offered
 
 Scenario: No sign-up page exists (RULE-065)
   When anyone opens the sign-up address
@@ -77,6 +81,75 @@ Scenario: Lockout after repeated failures (RULE-066, EC-046)
   When a 5th wrong password is entered
   Then sign-in is locked for 15 minutes
   And the owner receives an email about the lockout
+
+Scenario: Wrong codes count too (CR-017, RULE-066)
+  Given 4 failed attempts in the last 15 minutes
+  When a wrong e-mailed or app code is entered
+  Then sign-in is locked for 15 minutes and no code is sent or accepted until the lock ends
+```
+
+### US-098 — Sign in with a code sent by e-mail (CR-017)
+**As the** owner **I want** the app to e-mail me a short code after my password **so that** a stolen password alone cannot open my account, without needing a phone app.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | L | FR-114, FR-063, NFR-024, BR-020, RULE-089, RULE-090, RULE-091, RULE-066, EC-110..EC-118, EC-129, EC-130, EC-131, UC-001 |
+
+```gherkin
+Scenario: Code e-mailed after the correct password (app off, default)
+  Given the authenticator app is off
+  When I enter the correct password
+  Then a 6-digit code is e-mailed to my verified address at once
+  And the screen shows the masked address and "Send a new code"
+  When I enter the code within 10 minutes
+  Then I am signed in and the activity log shows a sign-in with an e-mailed code
+
+Scenario: The e-mail tells me what the code is for (RULE-090)
+  Then the e-mail is in my language, says "signing in" and the expiry time, has no link, and its subject does not contain the code
+
+Scenario: Code expires after 10 minutes (EC-111)
+  Given a code sent at 14:22
+  When I enter it at 14:32
+  Then it is refused as expired and I can send a new code
+
+Scenario: Only the newest code works, once (EC-112)
+  Given I pressed "Send a new code"
+  When I enter the older code, or the newest code a second time
+  Then it is refused and counted as a wrong code
+
+Scenario: Sending limits (EC-113)
+  When I press "Send a new code" before 60 seconds, or ask for a 6th code within 60 minutes
+  Then no code is sent, I see when I can ask again, and nothing counts towards the lockout
+
+Scenario: The code works only for its purpose and attempt (EC-114)
+  When I use a sign-in code to change my password, or a code from another browser's sign-in
+  Then it is refused
+
+Scenario: E-mail cannot be sent (EC-110)
+  Given the mail service is down
+  When I enter the correct password
+  Then I see "We could not send the code. Try again in a few minutes"
+  And I am not signed in
+
+Scenario: App on: choose the app or e-mail (RULE-089)
+  Given the authenticator app is on
+  When I enter the correct password
+  Then I am asked for the app code, no e-mail is sent yet, and "E-mail me a code instead" is offered
+  When I press it and enter the e-mailed code
+  Then I am signed in
+
+Scenario: Every sensitive action asks for a code too (RULE-089, RULE-063)
+  When I start an export, "Delete everything", add an AI key or link Telegram
+  Then I re-enter my password and a code (e-mailed or app)
+
+Scenario: First sign-in of a new account (RULE-091, supersedes CR-016 Q-11)
+  Given a new account
+  When I sign in for the first time
+  Then I use the e-mailed code, no app set-up is forced, and Settings suggests adding an app
+
+Scenario: Typed with spaces or Arabic digits (EC-117)
+  When I paste "١٢٣ ٤٥٦"
+  Then it is read as 123456 and sent by itself
 ```
 
 ### US-002 — Connect AI with an API key
@@ -2092,9 +2165,20 @@ Scenario: No secrets in export
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | M | FR-065, RULE-062, EC-036, UC-021 |
+| Must | M | FR-065, RULE-062, RULE-093, EC-036, EC-127, EC-128, UC-021 |
 
 ```gherkin
+Scenario: I see what will be removed and what stays (CR-017, RULE-093)
+  When I choose "Delete everything" and sign in again with my password and a code
+  Then before I type the phrase I see the full list of what is removed
+  And the list of what stays: my account and e-mail address, my password, my authenticator-app setting, this session, the 8 built-in agents, default settings, the deletion receipt
+  And there are no tick boxes: everything in the list is removed
+
+Scenario: Sign-in settings are kept (CR-017, EC-128, SEC-023)
+  Given the authenticator app is on
+  When "Delete everything" completes
+  Then the app stays on and I can sign in with the app code or an e-mailed code with my unchanged password
+
 Scenario: Confirmation required (RULE-062)
   When I choose "Delete everything" and type the wrong phrase
   Then nothing is deleted
@@ -2213,42 +2297,91 @@ Scenario: No secrets
   Then no readable copy contains an API key or a channel credential (RULE-050)
 ```
 
-### US-096 — Turn the second factor off or on (CR-016, ENH-009)
-**As the** owner **I want** to turn the second factor off and on in Settings **so that** I decide how I sign in, knowing the risk.
+### US-096 — Turn the authenticator app on or off (CR-016, ENH-009; rewritten by CR-017)
+> **CR-017:** the CR-016 scenarios (second factor on by default and set up at first sign-in; off = password only; recovery codes;
+> other sessions signed out) are superseded. The second step is never off; only the authenticator app is optional (RULE-091).
+
+**As the** owner **I want** to turn the authenticator app on or off in Settings **so that** I can sign in with my phone or with an e-mailed code, and know the risk.
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Should | L | FR-112, BR-020, RULE-088, RULE-063, RULE-065, RULE-066, EC-103, EC-104, EC-105, EC-106, UC-025, UC-001 |
+| Should | L | FR-112, BR-020, RULE-091, RULE-089, RULE-090, RULE-065, RULE-066, EC-103, EC-104, EC-105, EC-106, EC-118, EC-119, EC-131, UC-025, UC-001 |
 
 ```gherkin
-Scenario: On by default
+Scenario: Off by default
   Given a new account
-  Then the second factor is on and is set up at the first sign-in
+  Then the authenticator app is off and sign-in uses the e-mailed code
 
-Scenario: Turn off
-  Given the second factor is on
-  When I choose "Turn off", read and accept the risk warning, and re-enter my password and a current code
-  Then it is off, I get an e-mail alert, an entry appears in the activity log, my recovery codes stop working and my other sessions are signed out
+Scenario: Turn on
+  Given the app is off
+  When I choose "Turn on", enter my password and the code e-mailed for this, scan the QR code and enter the first app code
+  Then the app is on, no recovery codes are shown, I get an alert e-mail and an in-app alert, and the activity log shows it
+  And my other sessions stay signed in
+
+Scenario: Turn off, also with a lost phone (EC-131)
+  Given the app is on
+  When I choose "Turn off", accept the warning, and enter my password and a code from the app or from e-mail
+  Then the app is off, every app factor is removed, I get an alert e-mail and an in-app alert, and my other sessions stay signed in
+
+Scenario: Honest warning
+  When the app is on
+  Then Settings says the e-mailed code still works, so the account is only as safe as my mailbox
 
 Scenario: Wrong password or code (EC-103)
   When I enter a wrong code
   Then nothing changes and the failure counts towards the lockout
 
-Scenario: Sign in with it off
-  Given the second factor is off
-  When I enter the correct password
-  Then I am signed in without a code, and five wrong passwords in 15 minutes still lock sign-in for 15 minutes
-
-Scenario: Turn on again
-  When I choose "Turn on" and enter my password
-  Then I scan a QR code, enter a first valid code and receive 10 new recovery codes once
-
 Scenario: Set-up abandoned (EC-106)
-  When I leave before entering the first code
-  Then the second factor stays off
+  When I leave before entering the first app code
+  Then the app stays off
 
 Scenario: The e-mail cannot be sent (EC-104)
   Then the change still happens and the activity entry and an in-app alert are written
+
+Scenario: Out of step with the identity provider (EC-118, EC-119)
+  Given an app factor exists at the identity provider that I did not set up in the app, or the app is on without a factor
+  When I sign in
+  Then the app repairs it, writes an activity entry and alerts me
+```
+
+### US-099 — Change my password (CR-017)
+**As the** owner **I want** to change my password in Settings **so that** I can replace a password that someone else may know, and every open session ends.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-115, BR-020, RULE-092, RULE-089, RULE-090, RULE-066, EC-120..EC-126, UC-026 |
+
+```gherkin
+Scenario: Change the password and sign in again (RULE-092)
+  Given I am signed in on this browser and on my phone
+  When I enter my current password, a code and a new 14-character password twice
+  Then the password is changed and every session ends, including this one
+  And I see the sign-in page with "Password changed. Sign in with your new password"
+  And the old password no longer works and the new one does
+  And I get an alert e-mail and an in-app alert, and the activity log shows "password changed"
+  And my Telegram link still works
+
+Scenario: Password rules (EC-120)
+  When the new password has 11 characters, or 65, or is the current one, or is a known leaked password
+  Then it is refused with the reason
+  When it has 12 characters, including Arabic letters or spaces
+  Then it is accepted
+
+Scenario: The two new passwords differ
+  Then the form says so and nothing is sent
+
+Scenario: Wrong current password or code (EC-122)
+  Then nothing changes and the failure counts towards the lockout
+
+Scenario: Leaked-password list unreachable (EC-121)
+  Then the new password is accepted with a warning
+
+Scenario: Alerts point to this screen (SEC-022)
+  Given a lockout or "Telegram linked" alert
+  Then it says "change your password in Settings → Security"
+
+Scenario: No forgotten-password reset in v1 (EC-126)
+  Then the sign-in page has no "Forgot password" link
 ```
 
 ---
