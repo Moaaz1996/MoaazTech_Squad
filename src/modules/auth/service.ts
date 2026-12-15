@@ -1404,10 +1404,11 @@ export class AuthService {
    * Every e-mail that would let someone in through Supabase directly (magic link, sign-up, invite, recovery,
    * e-mail change, re-authentication, and any type not known as a notification) is refused, so Supabase sends
    * nothing (fail closed); at most one in-app alert per account and hour. Supabase notification types are
-   * accepted: "password changed" raises a security alert (in-app + e-mail; the app never changes the password
-   * through Supabase in slices B1/B2), e-mail, phone and identity changes raise one too. MFA factor notifications
-   * raise none: the owner's own switch causes them (Q-12: the switch sends no alert); a factor enrolled outside
-   * the app is caught at the next sign-in (EC-118). The payload's token, hash and links are never read or logged.
+   * accepted: "password changed" raises a security alert (in-app + e-mail) unless the app itself set the password
+   * in the last 10 minutes (API-124, API-128 send their own alert; DEV-160); e-mail, phone and identity changes raise
+   * one too. MFA factor notifications raise none, except a factor enrolled while the app is off and no set-up is
+   * open (SEC-028): the owner's own switch causes the others (Q-12: the switch sends no alert). The payload's token,
+   * hash and links are never read or logged.
    */
   async handleProviderEmail(userId: string | undefined, actionType: string): Promise<ProviderEmailOutcome> {
     const { db, clock } = this.deps;
