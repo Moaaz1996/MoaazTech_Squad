@@ -11,6 +11,7 @@ import {
   type DisclaimerKind,
 } from './baseline';
 import { BUILTIN_AGENTS, BUILTIN_SLUGS, type BuiltinAgent } from './builtins';
+import { confidentialTextFor, type ConfidentialText } from './confidentiality';
 import * as repo from './repo';
 import {
   MAX_ENABLED_AGENTS,
@@ -549,6 +550,12 @@ export class AgentService {
     const agent = await this.get(accountId, agentId);
     const instructions = await this.currentInstructions(accountId, agentId);
     return buildSystemPrompt(agent, instructions, language);
+  }
+
+  /** RULE-085: the agent's instructions and safety rules as compared by the answer check (confidentiality.ts). */
+  async confidentialText(accountId: string, agentId: string): Promise<ConfidentialText> {
+    const agent = await this.get(accountId, agentId);
+    return confidentialTextFor(agent, await this.currentInstructions(accountId, agentId));
   }
 
   /** The model assigned to an agent (FR-004), or null to use the primary chat connection's default. */

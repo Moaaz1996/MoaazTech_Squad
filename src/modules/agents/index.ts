@@ -12,14 +12,24 @@ export {
 } from './service';
 export {
   BASELINE_TEXT,
+  CONFIDENTIALITY_DECLINE,
   DISCLAIMERS,
   baselineKeysFor,
   buildSystemPrompt,
+  confidentialPromptText,
   withDisclaimer,
   type AnswerLanguage,
   type BaselineKey,
   type DisclaimerKind,
 } from './baseline';
+export {
+  AnswerGuard,
+  COPY_MIN_WORDS,
+  ConfidentialText,
+  confidentialTextFor,
+  findCopy,
+  type CopyKind,
+} from './confidentiality';
 export { BUILTIN_AGENTS, BUILTIN_SLUGS, type BuiltinAgent } from './builtins';
 export {
   applyBuiltinAliases,
