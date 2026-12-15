@@ -11,6 +11,7 @@
 | 0.8 | 2026-12-11 | business-analyst (CR-014) | Knowledge file upload: the name is checked before the identical-content reuse; Replace with identical content completes at once (DEF-032) |
 | 0.9 | 2026-12-11 | business-analyst (CR-015) | Voice input: dictation language chosen next to the mic and sent as `languageHint` (`ar` / `en`), Arabic vocabulary hint added by the API (DEF-036); knowledge file upload: EC-023 message says "this content" (DEF-037) |
 | 0.10 | 2026-12-14 | developer (CR-016 slice A4) | New flow: data export with readable copies and Cancel (API-102, API-103, API-116; RULE-086, RULE-087), as built |
+| 0.12 | 2026-12-15 | developer (CR-017 slices B1, B2) | Sign-in redrawn as built (password, then always a code: e-mailed at once with the app off, the owner's choice with the app on; factor repair EC-118 / EC-119); new flows: re-authentication with a code (API-007, API-121), authenticator switch (API-117..API-119), Supabase Send Email Hook (API-123) |
 | 0.11 | 2026-12-15 | business-analyst (CR-017) | Two new flows, to be built in slice B3: change password (checks first, then the code; every session ends) and forgot password (identical answer, reset code, app code when the app is on, every session ends). Notes on Sign-in and Delete everything: CR-017 changes them (code every time, explicit choice, forced change; delete by category, no sign-out); those diagrams are redrawn by build slices B1 and B4 |
 
 One diagram per main flow plus the important failure paths. Each is labelled with `API-###`, `US-###` and the business
@@ -23,9 +24,11 @@ storage (Cloudflare R2, or Supabase Storage when `STORAGE_PROVIDER=supabase`, CR
 
 ## Sign-in
 
-API-002, API-003, API-004, API-005 · US-001 · RULE-065, RULE-066
+API-002, API-003, API-120 · US-001, US-098 · RULE-065, RULE-066, RULE-089, RULE-090, RULE-094 · EC-110..EC-119 (CR-017 slice B1, as built)
 
-> **CR-017 (to be built in slice B1, diagram redrawn then):** after a correct password the answer is always a challenge. App off: the code is e-mailed at once. App on: the owner chooses "E-mail me a code" (API-120) or "Use my app" (API-003 `method: totp`). No enrolment and no recovery codes at sign-in (API-004, API-005 removed). A password shorter than 8 characters gives a session marked "password change required" (RULE-096). Codes never appear in a response or log (RULE-094).
+The password never signs in by itself (RULE-089). No enrolment and no recovery codes at sign-in (API-004, API-005
+removed, Q-7, Q-8). Codes are never in a response, page, URL, log or activity entry (RULE-094); only an HMAC of an
+e-mailed code is stored. A correct password alone is not recorded as a success (it would reset the failure count).
 
 ```mermaid
 sequenceDiagram
@@ -35,48 +38,178 @@ sequenceDiagram
   participant A as API
   participant Auth as Supabase Auth
   participant DB as Database
-  participant J as Job runner
-  participant M as Email provider
+  participant M as Email provider (Resend)
   O->>W: Email + password
-  W->>A: POST /auth/sign-in
-  A->>DB: Count failures for account in last 15 min
-  alt locked (5 failures, RULE-066)
-    A-->>W: 423 AUTH_LOCKED (retry after lock ends)
+  W->>A: POST /auth/sign-in (API-002)
+  A->>DB: Locked? (RULE-066)
+  alt locked
+    A-->>W: 423 AUTH_LOCKED (no code is sent)
   else not locked
-    A->>Auth: Verify password
-    alt wrong password
-      A->>DB: Insert login_attempt (failed)
-      opt this was the 5th failure
-        A->>DB: activity_log lockout
-        A->>DB: Enqueue lockout email job
-        J-->>M: Send "sign-in locked" email (async)
-      end
-      A-->>W: 401 INVALID_CREDENTIALS
+    A->>Auth: Verify password (returns the user's factors)
+    alt wrong password or unknown e-mail
+      A->>DB: login_attempt failed, sign_in_failed (5th: lockout + e-mail job)
+      A-->>W: 401 INVALID_CREDENTIALS (same answer for both)
     else correct
-      A-->>W: 200 challengeToken, mfaEnrollmentRequired
-      alt first sign-in, no TOTP yet
-        W->>A: POST /auth/mfa/enroll
-        A->>Auth: Enrol TOTP factor
-        A-->>W: otpauth URI (QR)
-        O->>W: Scan, enter 6-digit code
-        W->>A: POST /auth/mfa/enroll/confirm
-        A-->>W: Session cookies + 10 recovery codes
-      else TOTP enrolled
-        O->>W: 6-digit code
-        W->>A: POST /auth/mfa/verify
-        A->>Auth: Verify TOTP (AAL2)
-        alt code wrong
-          A->>DB: login_attempt failed (counts to RULE-066)
-          A-->>W: 401 MFA_CODE_INVALID
-        else ok
-          A->>DB: Create user_session, activity_log sign_in
-          A-->>W: 200 Session (HttpOnly cookies)
+      A->>DB: Compare totp_enabled with the verified factors
+      opt app off but a verified factor exists (EC-118, enrolled outside the app)
+        A->>Auth: Admin DELETE factor
+        A->>DB: mfa_disabled (provider_factor_removed) + security alert (in-app + e-mail)
+      end
+      opt app on but no verified factor (EC-119)
+        A->>DB: totp_enabled = false, mfa_disabled (no_provider_factor) + security alert
+      end
+      A->>DB: auth_challenge sign_in (10 min, at most 30 min)
+      alt app off (default)
+        A->>Auth: Sign the provider session out
+        A->>DB: Limits (60 s, 5 per hour), auth_email_code (HMAC only)
+        A->>M: E-mail the 6-digit code (10 s time-out)
+        alt sent
+          A-->>W: 200 challenge, methods [email], emailCodeSent true, emailHint, codeExpiresAt
+        else mail refused or limit reached
+          A->>DB: Delete the unsent code row
+          A-->>W: 200 challenge, emailCodeSent false (resendAvailableAt when limited)
         end
+      else app on
+        A->>DB: Keep the provider session (encrypted) in the challenge
+        A-->>W: 200 challenge, methods [totp, email], emailCodeSent false (nothing e-mailed yet)
+        O->>W: Choose "Use my app" or "E-mail me a code"
       end
     end
   end
-  Note over W,A: Each later request updates last_activity_at, and after 60 idle minutes the API returns 401 SESSION_IDLE_TIMEOUT (RULE-065)
-  Note over W,A: CR-007 D-1 (TD-057) - 12 hours after sign-in the API returns 401 UNAUTHENTICATED however active the session is, and the owner signs in again with password and TOTP
+  opt "E-mail me a code" or "Send a new code" (after 60 s)
+    W->>A: POST /auth/mfa/email-code (API-120)
+    A->>DB: Locked? limits? older code superseded, new HMAC row, challenge extended (max 30 min)
+    A->>M: E-mail the code
+    A-->>W: 200 sentTo (masked), expiresAt, resendAvailableAt, or 503 EMAIL_CODE_NOT_SENT / 429 / 423
+  end
+  O->>W: 6 digits (submitted at the 6th digit)
+  W->>A: POST /auth/mfa/verify {challengeToken, method, code} (API-003)
+  alt method email
+    A->>DB: Newest usable code of this challenge, constant-time HMAC compare
+  else method totp (only while the app is on)
+    A->>Auth: Challenge + verify with the stored provider session
+  end
+  alt wrong
+    A->>DB: login_attempt failed (RULE-066); e-mailed code: attempts + 1 (5th ends it)
+    A-->>W: 401 MFA_CODE_INVALID
+  else right
+    A->>DB: One transaction: challenge used, code used, user_session, sign_in (method email_code or totp)
+    A-->>W: 200 Session (HttpOnly cookie)
+  end
+  Note over W,A: Each later request updates last_activity_at; 60 idle minutes give 401 SESSION_IDLE_TIMEOUT, 12 hours after sign-in 401 UNAUTHENTICATED (RULE-065)
+```
+
+## Re-authentication (CR-017)
+
+API-007, API-121 · US-002, US-055, US-056 · RULE-063, RULE-066, RULE-089 (slice B1, as built)
+
+Every sensitive action (AI keys, Telegram linking, export, delete everything) asks for the password **and** a code.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor O as Owner
+  participant W as Web app
+  participant A as API
+  participant Auth as Supabase Auth
+  participant DB as Database
+  participant M as Email provider (Resend)
+  O->>W: Password, then "E-mail me a code" or (app on) "Use my app"
+  opt E-mail me a code
+    W->>A: POST /auth/email-code {purpose: reauthenticate} (API-121)
+    A->>DB: Locked? limits? HMAC row bound to this session
+    A->>M: E-mail the code
+    A-->>W: 200 sentTo, expiresAt, resendAvailableAt (or 503 EMAIL_CODE_NOT_SENT)
+  end
+  O->>W: 6 digits
+  W->>A: POST /auth/reauthenticate {password, method, code} (API-007)
+  A->>Auth: Verify password
+  alt wrong password
+    A->>DB: login_attempt failed
+    A-->>W: 401 INVALID_CREDENTIALS
+  else correct
+    alt method email
+      A->>DB: Newest reauthenticate code of this session (HMAC compare)
+    else method totp
+      A->>Auth: Verify app code (refused without counting while the app is off)
+    end
+    A->>Auth: Sign the provider session out
+    alt wrong code
+      A->>DB: login_attempt failed (RULE-066)
+      A-->>W: 401 MFA_CODE_INVALID
+    else right
+      A->>DB: Code used + reauth_grant (5 minutes) in one transaction
+      A-->>W: 200 reauthToken
+    end
+  end
+```
+
+## Authenticator app switch (CR-017)
+
+API-117, API-118, API-119 · US-096 · RULE-091 · EC-103..EC-106, EC-143..EC-145 (slice B2, as built)
+
+No password, no code, no warning, no alert e-mail and no session signed out (Q-10..Q-12); only an activity entry.
+The app keeps no provider session, so the server mints a short one for each factor call (ADR-004 amendment §5).
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor O as Owner
+  participant W as Web app (Settings)
+  participant A as API
+  participant Auth as Supabase Auth
+  participant DB as Database
+  alt switch on (app off)
+    O->>W: Switch on
+    W->>A: POST /auth/mfa/enable (API-118, no body)
+    A->>Auth: Admin list factors, admin DELETE each (SEC-020: no old factor survives)
+    A->>Auth: Admin generate_link magiclink (no e-mail) + verify token_hash = short session
+    A->>Auth: Enrol TOTP with it, then sign it out
+    A->>DB: Close older set-ups, auth_challenge authenticator_on (10 min, this session)
+    A-->>W: 200 challengeToken, factorId, otpauthUri (QR + key)
+    O->>W: First app code
+    W->>A: POST /auth/mfa/enable/confirm (API-119)
+    A->>Auth: Mint a short session, verify the code, sign it out
+    alt wrong code (not counted towards RULE-066)
+      A->>DB: attempts + 1
+      A-->>W: 401 MFA_CODE_INVALID (5th: set-up closed, factor removed, 409 CONFLICT)
+    else right
+      A->>DB: Challenge used, totp_enabled = true, mfa_enrolled (one transaction)
+      A-->>W: 200 authenticatorAppEnabled true
+    end
+  else switch off (app on)
+    O->>W: Switch off
+    W->>A: POST /auth/mfa/disable (API-117, no body)
+    A->>Auth: Admin list factors, admin DELETE every TOTP factor (refusal: 503, nothing changes)
+    A->>DB: totp_enabled = false, open sign-in challenges and set-ups closed, mfa_disabled
+    A-->>W: 200 authenticatorAppEnabled false
+  end
+  Note over W,A: Already on / already off / set-up gone (another tab, EC-144): 409 CONFLICT and the screen shows the server's state
+```
+
+## Supabase Send Email Hook (CR-017)
+
+API-123 · RULE-089, RULE-092 · C-15, C-16, SEC-019 (endpoint built in slice B1; set at Supabase by the owner)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant X as Anyone calling Supabase Auth directly
+  participant Auth as Supabase Auth
+  participant A as API (/webhooks/auth-email)
+  participant DB as Database
+  X->>Auth: Magic link / sign-up / recovery / e-mail change ...
+  Auth->>A: POST hook (Standard Webhooks signature)
+  alt signature missing or wrong, or no secret configured
+    A-->>Auth: 401 WEBHOOK_SIGNATURE_INVALID (Supabase sends nothing)
+  else e-mail that would let someone in (any non-notification type)
+    A->>DB: At most one in-app alert per hour
+    A-->>Auth: 403 {error: {http_code, message}} (Supabase sends nothing)
+  else *_notification
+    A->>DB: password changed / account changed: security alert (in-app + e-mail); factor notifications: none
+    A-->>Auth: 200 {}
+  end
+  Note over A: Only the action type and the outcome are logged; the payload's token and link are never read into a log, response or table
 ```
 
 ## AI connection
