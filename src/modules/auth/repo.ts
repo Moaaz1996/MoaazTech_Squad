@@ -370,10 +370,9 @@ export async function hasOpenAuthenticatorSetup(db: Db, userId: string, since: D
 
 /** RULE-095: only the account's verified address receives a reset code (RULE-046). */
 export async function emailVerified(db: Db, userId: string): Promise<boolean> {
-  const rows = await db.query(
-    `select 1 from auth.users where id = $1 and email_confirmed_at is not null`,
-    [userId],
-  );
+  const rows = await db.query(`select 1 from auth.users where id = $1 and email_confirmed_at is not null`, [
+    userId,
+  ]);
   return rows.length === 1;
 }
 
@@ -406,7 +405,12 @@ export async function endEverySession(db: Db, userId: string, now: Date): Promis
 /** EC-124: the retried job that ends the sessions when the request could not (ids only in the payload). */
 export async function enqueueSessionRevocation(
   db: Db,
-  args: { accountId: string; userId: string; challengeId: string; kind: 'password_changed' | 'password_reset' },
+  args: {
+    accountId: string;
+    userId: string;
+    challengeId: string;
+    kind: 'password_changed' | 'password_reset';
+  },
   runAt: Date,
   now: Date,
 ): Promise<void> {

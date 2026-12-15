@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import type { AuthService } from '@/modules/auth';
 import type { ChatService, TurnEngine } from '@/modules/chat';
 import type { ChannelService } from '@/modules/channels';
 import type { CoordinatorService } from '@/modules/coordinator';
@@ -19,6 +20,7 @@ import { PermanentJobError, RetryableJobError, type JobHandlers, type JobRunCont
  * already done and returns.
  */
 export interface HandlerServices {
+  auth: AuthService;
   notifications: NotificationService;
   engine: TurnEngine;
   chat: ChatService;
@@ -47,6 +49,11 @@ function payload<S extends z.ZodType>(schema: S, ctx: JobRunContext): z.output<S
 
 const deliverPayload = z.object({ deliveryId: z.uuid() });
 const lockoutPayload = z.object({ userId: z.uuid() });
+const revokePayload = z.object({
+  userId: z.uuid(),
+  challengeId: z.uuid(),
+  event: z.enum(['password_changed', 'password_reset']),
+});
 const threadPayload = z.object({ threadId: z.uuid(), resumeTurnId: z.uuid().nullish() });
 const documentPayload = z.object({ documentId: z.uuid() });
 const replacePayload = z.object({ documentId: z.uuid(), replacesDocumentId: z.uuid() });
@@ -91,6 +98,7 @@ async function retryWhenBusy(work: () => Promise<void>): Promise<void> {
 
 export function createJobHandlers(services: HandlerServices): JobHandlers {
   const {
+    auth,
     notifications,
     engine,
     chat,
@@ -117,6 +125,17 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
           ctx.lastAttempt,
         );
         if (outcome.status === 'retry') throw new RetryableJobError(outcome.code, outcome.retryAfterMs);
+      },
+    },
+
+    // CR-017 EC-124 (RULE-092, RULE-095): the identity provider accepted a new password but the request could not end
+    // the sessions. Enqueued before the provider is asked and cancelled when the request finishes the step itself;
+    // the step runs exactly once (`auth_challenge.completed_at`), so a repeat finds it done.
+    'auth.revoke_sessions': {
+      retryDelaysMs: [15_000, 30_000, MINUTE],
+      async run(ctx) {
+        const { userId, challengeId, event } = payload(revokePayload, ctx);
+        await auth.finishPasswordChange({ challengeId, accountId: ctx.accountId, userId, kind: event }, null);
       },
     },
 

@@ -232,6 +232,7 @@
     "code": "Code from your e-mail",
     "verify": "Continue",
     "resend": "Send a new code",
+    "resendIn": "You can ask for a new code in {seconds} s",
     "appTitle": "Your authenticator app is on",
     "appHelp": "Because your authenticator app is on, a reset also needs the 6-digit code from the app.",
     "appCode": "Code from your authenticator app",

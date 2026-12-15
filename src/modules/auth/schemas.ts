@@ -40,3 +40,45 @@ export const mfaEnableConfirmRequestSchema = z.strictObject({
   factorId: z.uuid(),
   code: sixDigits,
 });
+
+// --- CR-017 slice B3: change password and forgot password -------------------------------------------------
+
+/**
+ * New passwords: the policy (8..64 Unicode characters after NFC, RULE-092) is checked by the service so every
+ * failed rule comes back at once as `422 PASSWORD_TOO_WEAK` with `reasons` (too_short / too_long); the schema only
+ * bounds the body (DEV-168). A password is never echoed in a validation error (toFieldErrors).
+ */
+const newPassword = z.string().min(1).max(1024);
+const resetEmail = z.preprocess((v) => (typeof v === 'string' ? v.trim() : v), z.email().max(254));
+
+/** API-122 `ChangePasswordRequest` (the confirm field is compared in the browser and not sent). */
+export const changePasswordRequestSchema = z.strictObject({
+  currentPassword: z.string().min(1).max(256),
+  newPassword,
+});
+
+/** API-124 `ConfirmPasswordChangeRequest`. */
+export const confirmPasswordChangeRequestSchema = z.strictObject({
+  changeToken: z.string().min(1).max(200),
+  method: signInMethod,
+  code: sixDigits,
+  newPassword,
+});
+
+/** API-125 `PasswordResetRequest` (the address is trimmed; compared case-insensitively). */
+export const passwordResetRequestSchema = z.strictObject({ email: resetEmail });
+
+/** API-126 `PasswordResetVerifyRequest`. */
+export const passwordResetVerifyRequestSchema = z.strictObject({ email: resetEmail, code: sixDigits });
+
+/** API-127 `PasswordResetAppCodeRequest`. */
+export const passwordResetAppCodeRequestSchema = z.strictObject({
+  resetToken: z.string().min(1).max(200),
+  code: sixDigits,
+});
+
+/** API-128 `PasswordResetCompleteRequest`. */
+export const passwordResetCompleteRequestSchema = z.strictObject({
+  resetToken: z.string().min(1).max(200),
+  newPassword,
+});

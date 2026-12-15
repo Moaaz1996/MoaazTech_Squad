@@ -21,6 +21,8 @@ export interface Problem {
   candidates?: { kbItemId: string; flag: 'duplicate' | 'conflict'; excerpt: string }[];
   /** DOCUMENT_NAME_EXISTS (ENH-005): the live document that already has the file name. */
   existingDocument?: { id: string; filename: string };
+  /** CR-017 PASSWORD_TOO_WEAK (RULE-092): every rule the new password broke. */
+  reasons?: string[];
 }
 
 export type ApiResult<T> =
@@ -69,6 +71,7 @@ export async function api<T>(
       notices: problem.notices,
       candidates: problem.candidates,
       existingDocument: problem.existingDocument,
+      reasons: problem.reasons,
     },
   };
 }

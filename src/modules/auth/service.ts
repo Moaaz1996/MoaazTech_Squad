@@ -915,7 +915,10 @@ export class AuthService {
   // --- CR-017 B3: change password (RULE-092; API-122, API-121 change_password, API-124) -----------------------
 
   /** The open change attempt of this session for a `changeToken` (API-121, API-124), or undefined. */
-  private async openChangeAttempt(user: SessionUser, changeToken: string): Promise<repo.ChallengeRow | undefined> {
+  private async openChangeAttempt(
+    user: SessionUser,
+    changeToken: string,
+  ): Promise<repo.ChallengeRow | undefined> {
     return repo.findOpenChallenge(this.deps.db, sha256Hex(changeToken), this.deps.clock.now(), {
       purpose: 'password_change',
       sessionId: user.sessionId,
@@ -982,7 +985,9 @@ export class AuthService {
     }
     let keepProviderSession = false;
     try {
-      const { reasons, checkUnavailable } = await this.policyReasons(newPassword, { password: currentPassword });
+      const { reasons, checkUnavailable } = await this.policyReasons(newPassword, {
+        password: currentPassword,
+      });
       if (reasons.length > 0) throw AuthService.tooWeak(reasons);
       const appOn = row.totp_enabled && verifiedTotp(result.factors) !== undefined;
 
@@ -1073,12 +1078,16 @@ export class AuthService {
 
     const expected = Buffer.from(attempt.new_password_hmac ?? '', 'hex');
     const actual = Buffer.from(this.newPasswordHmac(changeToken, newPassword), 'hex');
-    const accessToken = openBlob(keyring, attempt.provider_session, `challenge:${user.userId}`).toString('utf8');
+    const accessToken = openBlob(keyring, attempt.provider_session, `challenge:${user.userId}`).toString(
+      'utf8',
+    );
     if (expected.length !== 32 || !timingSafeEqual(expected, actual)) {
       // EC-142: the attempt closes (start again); its provider session is signed out. Not counted.
       await repo.useChallenge(db, attempt.id, clock.now());
       await provider.signOut(accessToken);
-      throw new AppError('CONFLICT', { detail: 'The new password differs from the checked one. Start again.' });
+      throw new AppError('CONFLICT', {
+        detail: 'The new password differs from the checked one. Start again.',
+      });
     }
 
     let emailCode: repo.ActiveEmailCode | undefined;
@@ -1126,7 +1135,12 @@ export class AuthService {
    * change, the sessions still end (fail safe); the owner is told to try again.
    */
   private async claimAndSetPassword(
-    args: { accountId: string; userId: string; challengeId: string; kind: 'password_changed' | 'password_reset' },
+    args: {
+      accountId: string;
+      userId: string;
+      challengeId: string;
+      kind: 'password_changed' | 'password_reset';
+    },
     emailCode: repo.ActiveEmailCode | undefined,
     setPassword: () => Promise<PasswordUpdate>,
     reopen: boolean,
@@ -1136,7 +1150,8 @@ export class AuthService {
       const now = clock.now();
       if (!(await repo.claimPasswordAttempt(tx, args.challengeId, now)))
         throw new AppError(args.kind === 'password_changed' ? 'CONFLICT' : 'MFA_CODE_INVALID');
-      if (emailCode && !(await repo.useEmailCode(tx, emailCode.id, now))) throw new AppError('MFA_CODE_INVALID');
+      if (emailCode && !(await repo.useEmailCode(tx, emailCode.id, now)))
+        throw new AppError('MFA_CODE_INVALID');
       await repo.enqueueSessionRevocation(tx, args, new Date(now.getTime() + REVOCATION_JOB_DELAY_MS), now);
     });
     let outcome: Awaited<ReturnType<typeof setPassword>>;
@@ -1176,7 +1191,12 @@ export class AuthService {
    * job is cancelled, all in one transaction. Returns false when it had already run.
    */
   async finishPasswordChange(
-    args: { challengeId: string; accountId: string; userId: string; kind: 'password_changed' | 'password_reset' },
+    args: {
+      challengeId: string;
+      accountId: string;
+      userId: string;
+      kind: 'password_changed' | 'password_reset';
+    },
     meta: RequestMeta | null,
   ): Promise<boolean> {
     const { db, clock } = this.deps;

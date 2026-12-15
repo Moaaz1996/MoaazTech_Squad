@@ -143,7 +143,8 @@ export class FakeAuthProvider implements AuthProvider, AuthAdmin {
     if (this.refusePasswords) return this.refusePasswords;
     if (user.password === newPassword) return { ok: false, reasons: ['same_as_current'] };
     user.password = newPassword;
-    for (const [token, id] of this.tokens) if (id === user.id && token !== accessToken) this.tokens.delete(token);
+    for (const [token, id] of this.tokens)
+      if (id === user.id && token !== accessToken) this.tokens.delete(token);
     return { ok: true };
   }
 

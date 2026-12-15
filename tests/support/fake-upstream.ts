@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 /**
  * Fake AI provider and OpenRouter endpoints for tests (no network). Behaviour is chosen by the API key:
  *   keys starting "sk-valid" → 200; "sk-revoked" → 401; "sk-nocredit" → 402 / 429 insufficient_quota;
@@ -361,6 +363,27 @@ export const telegramBot = new FakeBotApi();
 /** E-mails accepted by the fake Resend API (e2e). Subjects starting with "Monthly AI budget reached" are refused. */
 export const emails: { to: string[]; subject: string; text: string }[] = [];
 
+/**
+ * CR-017 B3: a fake Pwned Passwords range API (`GET /range/{5 hex}`, lines `SUFFIX:COUNT`, padded with count 0).
+ * `leaked` lists the passwords it knows; `down` makes it answer 503 (Q-17: accepted with a warning).
+ */
+export const pwnedPasswords = {
+  leaked: ['password', 'password123', '12345678', 'qwertyuiop', 'iloveyou1'] as string[],
+  down: false,
+  requests: [] as string[],
+};
+
+function pwnedRange(prefix: string): Response {
+  pwnedPasswords.requests.push(prefix);
+  if (pwnedPasswords.down) return new Response('unavailable', { status: 503 });
+  const lines = pwnedPasswords.leaked
+    .map((p) => createHash('sha1').update(p, 'utf8').digest('hex').toUpperCase())
+    .filter((h) => h.startsWith(prefix))
+    .map((h) => `${h.slice(5)}:42`);
+  lines.push(`${'0'.repeat(35)}:0`); // padding line (Add-Padding), never a match
+  return new Response(lines.join('\r\n'), { status: 200, headers: { 'Content-Type': 'text/plain' } });
+}
+
 export function upstreamResponse(
   url: string,
   method: string,
@@ -368,6 +391,8 @@ export function upstreamResponse(
   body: string | null,
 ): Response {
   const path = new URL(url).pathname;
+  const range = /^\/range\/([0-9A-F]{5})$/u.exec(path);
+  if (range && method === 'GET') return pwnedRange(range[1]!);
   if (/^\/bot[^/]+\/\w+$/u.test(path) && method === 'POST') return telegramBot.handle(url, body);
   if (path.endsWith('/api/v1/auth/keys') && method === 'POST') {
     const parsed = JSON.parse(body ?? '{}') as { code?: string; code_verifier?: string };

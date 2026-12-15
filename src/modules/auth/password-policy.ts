@@ -9,11 +9,7 @@ export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 64;
 
 /** `Problem.reasons` of PASSWORD_TOO_WEAK (openapi.yaml). Never the password. */
-export type PasswordReason =
-  | 'too_short'
-  | 'too_long'
-  | 'same_as_current'
-  | 'found_in_breach';
+export type PasswordReason = 'too_short' | 'too_long' | 'same_as_current' | 'found_in_breach';
 
 /** Unicode characters after NFC normalisation (P). */
 export function passwordLength(password: string): number {

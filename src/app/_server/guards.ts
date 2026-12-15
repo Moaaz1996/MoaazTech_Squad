@@ -22,16 +22,23 @@ export async function limitByIp(request: Request, bucket: string, rule: RateLimi
 export interface OwnerOptions {
   /** Bucket name and rule; defaults to 120/min per session. */
   rateLimit?: { bucket: string; rule: RateLimitRule };
+  /**
+   * CR-017 RULE-096: only API-008 (GET /me), API-006 (sign-out), API-121 (`change_password` only, checked by the
+   * service), API-122 and API-124 set this. Every other route answers `403 PASSWORD_CHANGE_REQUIRED` while the
+   * session is marked "password change required".
+   */
+  allowWhilePasswordChangeRequired?: boolean;
 }
 
 /**
  * Every owner endpoint: CSRF check on state-changing methods, session from the HttpOnly cookie with the
- * 60-minute idle timeout (RULE-065), then the per-session rate limit.
+ * 60-minute idle timeout (RULE-065), the forced password change (CR-017 RULE-096), then the per-session rate limit.
  */
 export async function requireOwner(request: Request, options: OwnerOptions = {}): Promise<SessionUser> {
   const c = container();
   assertCsrf(request, appOrigin(request, c.env.NEXT_PUBLIC_APP_URL));
   const user = await c.auth.authenticate(readCookie(request, SESSION_COOKIE));
+  if (!options.allowWhilePasswordChangeRequired) c.auth.assertPasswordChangeNotRequired(user);
   const { bucket, rule } = options.rateLimit ?? { bucket: 'default', rule: RATE_LIMITS.default };
   await enforceRateLimit(c.db, `session:${user.sessionId}:${bucket}`, rule, c.clock);
   return user;

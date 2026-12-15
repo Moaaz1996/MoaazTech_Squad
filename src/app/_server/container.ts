@@ -29,9 +29,11 @@ import {
 } from '@/modules/ai';
 import {
   AuthService,
+  PwnedPasswordsCheck,
   SupabaseAuthProvider,
   seedAccountDefaults,
   type AuthProvider,
+  type LeakedPasswordCheck,
   type SecurityCodeMailer,
 } from '@/modules/auth';
 import {
@@ -125,6 +127,8 @@ export interface ContainerParts {
    * the messages, the only place a test may read a code (RULE-094).
    */
   codeMailer?: SecurityCodeMailer | null;
+  /** CR-017 B3 tests: a fake leaked-password list (default: the Pwned Passwords range API through `fetch`). */
+  leakedPasswords?: LeakedPasswordCheck;
   /** Tests: fake channel adapters (replace the ones built from the environment) and runner timings. */
   channelAdapters?: Partial<Record<ExternalChannel, ChannelAdapter>>;
   /** Tests: Telegram transport (fake Bot API); null = Telegram not configured. Default from the environment. */
@@ -243,6 +247,12 @@ export function buildContainer(parts: ContainerParts): Container {
     idleMinutes: env.SESSION_IDLE_MINUTES,
     maxSessionHours: env.SESSION_MAX_HOURS,
     codeMailer: (parts.codeMailer === undefined ? resend : parts.codeMailer) ?? undefined,
+    // CR-017 B3 (RULE-092, Q-17): the app's own leaked-password check (Pwned Passwords range API, k-anonymity: only
+    // 5 hex characters of the SHA-1 leave the server). The e2e build points it at the fake stack.
+    leakedPasswords:
+      parts.leakedPasswords ?? new PwnedPasswordsCheck({ fetch: parts.fetch, baseUrl: upstreamOrigin }),
+    // CR-017 B3 (RULE-095, TC-354): the forgot-password lookup and e-mail run after the answer.
+    runAfterResponse: (task) => (parts.schedule ?? afterResponse)(task),
     // CR-017: security alerts that are not the owner's authenticator switch (that one sends none, Q-12): a factor
     // found at the provider while the app is off (EC-118), "on" without a factor (EC-119), and what the Supabase
     // Send Email Hook reports (API-123). In-app always; e-mail forced where asked (retried delivery job).
@@ -626,6 +636,7 @@ export function buildContainer(parts: ContainerParts): Container {
   Object.assign(
     handlers,
     createJobHandlers({
+      auth,
       notifications,
       engine,
       chat,

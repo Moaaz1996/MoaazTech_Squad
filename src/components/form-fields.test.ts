@@ -34,7 +34,18 @@ const CREDENTIAL_FIELDS: Record<string, Record<string, string>> = {
   'components/ai-connections-manager.tsx': { password: 'current-password' },
   'components/privacy-centre.tsx': { password: 'current-password' },
   'components/telegram-settings.tsx': { password: 'current-password' },
-  // CR-017 (US-096): the authenticator switch asks for no password (RULE-091), so Settings has no credential field.
+  // CR-017 (US-096): the authenticator switch asks for no password (RULE-091).
+  // CR-017 B3 (US-099, US-100): change password (Settings and the forced screen) and forgot password.
+  'components/change-password-form.tsx': {
+    currentPassword: 'current-password',
+    newPassword: 'new-password',
+    confirmPassword: 'new-password',
+  },
+  'components/forgot-password-flow.tsx': {
+    email: 'username',
+    newPassword: 'new-password',
+    confirmPassword: 'new-password',
+  },
   // The one `<input>` behind every one-time code field (DEF-023).
   'components/one-time-code-input.tsx': { otp: 'one-time-code' },
 };
@@ -48,6 +59,8 @@ const ONE_TIME_CODE_FIELDS: Record<string, number> = {
   'components/sign-in-flow.tsx': 1,
   'components/reauth-code-field.tsx': 1,
   'components/authenticator-settings.tsx': 1,
+  'components/change-password-form.tsx': 1, // CR-017 B3: the confirmation code (e-mailed or app)
+  'components/forgot-password-flow.tsx': 2, // CR-017 B3: the reset code and, with the app on, the app code
 };
 
 const OTP_COMPONENT = 'OneTimeCodeInput';
@@ -222,7 +235,7 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
         ).toBe(true);
       }
     }
-    expect(found.length).toBe(7); // CR-017: the authenticator switch has no password field (RULE-091)
+    expect(found.length).toBe(13); // CR-017: no password on the switch (RULE-091); B3 adds 6 password fields
   });
 
   it('TC-210 DEF-018 every form without a credential field spreads the no-autofill form props; credential forms do not', () => {
@@ -288,7 +301,12 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
     expect(keys).toEqual(['password', 'code']); // CR-017: no enrolment or recovery step at sign-in
     for (const f of signIn.filter((x) => x.hasOtp)) expect(f.hasPassword, f.where).toBe(false);
     // Re-authentication forms keep password + code (RULE-089): separate fields with their own autocomplete.
-    const stepped = ['components/sign-in-flow.tsx:', 'components/authenticator-settings.tsx:'];
+    const stepped = [
+      'components/sign-in-flow.tsx:',
+      'components/authenticator-settings.tsx:',
+      'components/change-password-form.tsx:',
+      'components/forgot-password-flow.tsx:',
+    ];
     const reauth = forms.filter((f) => f.hasOtp && !stepped.some((p) => f.where.startsWith(p)));
     expect(reauth.map((f) => f.where.split(':')[0]).sort()).toEqual([
       'components/ai-connections-manager.tsx',
@@ -301,6 +319,21 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
     const switchForms = forms.filter((f) => f.where.startsWith('components/authenticator-settings.tsx:'));
     expect(switchForms.map((f) => literal(f.attrs.get('key')))).toEqual(['on-enroll']);
     expect(switchForms.map((f) => [f.hasPassword, f.hasOtp])).toEqual([[false, true]]);
+    // CR-017 B3: change and forgot password are keyed steps; the code steps never hold a password field.
+    const stepsOf = (file: string) =>
+      forms
+        .filter((f) => f.where.startsWith(`components/${file}:`))
+        .map((f) => [literal(f.attrs.get('key')) ?? '', f.hasPassword, f.hasOtp]);
+    expect(stepsOf('change-password-form.tsx')).toEqual([
+      ['check', true, false],
+      ['code-', false, true],
+    ]);
+    expect(stepsOf('forgot-password-flow.tsx')).toEqual([
+      ['email', false, false],
+      ['code', false, true],
+      ['app', false, true],
+      ['new', true, false],
+    ]);
   });
 
   it('DEF-023 the one-time-code field renders as a text field browsers and password managers keep the password out of', () => {
