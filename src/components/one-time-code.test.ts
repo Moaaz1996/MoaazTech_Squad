@@ -5,21 +5,20 @@ import {
   isSixDigitCode,
   normaliseCodeInput,
   OTP_FIELD_ATTRIBUTES,
+  reauthBody,
   toSubmittedCode,
 } from './one-time-code';
 
 describe('DEF-023 / ENH-002 one-time code input rules', () => {
   it('DEF-023 normalises Arabic-Indic and Persian digits, spaces and letter case', () => {
-    expect(normaliseCodeInput('١٢٣ ٤٥٦', 'totp')).toBe('123456');
-    expect(normaliseCodeInput('۱۲۳۴۵۶', 'totp')).toBe('123456');
-    expect(normaliseCodeInput(' 123 456 ', 'totp')).toBe('123456');
-    expect(normaliseCodeInput('ab12-cd34', 'any')).toBe('AB12-CD34');
-    expect(normaliseCodeInput(' ab12 cd34 ', 'recovery')).toBe('AB12CD34');
+    expect(normaliseCodeInput('١٢٣ ٤٥٦')).toBe('123456');
+    expect(normaliseCodeInput('۱۲۳۴۵۶')).toBe('123456');
+    expect(normaliseCodeInput(' 123 456 ')).toBe('123456');
   });
 
-  it('DEF-023 TOTP-only fields keep only digits; mixed fields keep recovery code characters', () => {
-    expect(normaliseCodeInput('12a3-45', 'totp')).toBe('12345');
-    expect(normaliseCodeInput('12a3-45', 'any')).toBe('12A3-45');
+  it('CR-017 code fields keep only digits (recovery codes are no longer used)', () => {
+    expect(normaliseCodeInput('12a3-45')).toBe('12345');
+    expect(normaliseCodeInput('AB12-CD34')).toBe('1234');
   });
 
   it('ENH-002 only exactly six digits count as a complete TOTP code', () => {
@@ -30,9 +29,7 @@ describe('DEF-023 / ENH-002 one-time code input rules', () => {
     expect(isSixDigitCode('1234-56')).toBe(false);
   });
 
-  it('US-001 recovery codes are sent as XXXX-XXXX, TOTP codes as six digits', () => {
-    expect(toSubmittedCode('ab12cd34')).toBe('AB12-CD34');
-    expect(toSubmittedCode('AB12-CD34')).toBe('AB12-CD34');
+  it('US-001 codes are sent as six Western digits', () => {
     expect(toSubmittedCode('١٢٣٤٥٦')).toBe('123456');
     expect(toSubmittedCode(' 12 34 56 ')).toBe('123456');
   });
@@ -46,12 +43,19 @@ describe('DEF-023 / ENH-002 one-time code input rules', () => {
     expect(guard.shouldSubmit('123456', false)).toBe(false); // no double submit (re-render, Strict Mode)
     expect(guard.shouldSubmit('12345', false)).toBe(false); // edited
     expect(guard.shouldSubmit('123456', false)).toBe(true); // typed again on purpose
-    expect(guard.shouldSubmit('AB12-CD34', false)).toBe(false); // recovery codes use the button
   });
 
-  it('ENH-002 recovery mode never auto-submits', () => {
-    const guard = new AutoSubmitGuard();
-    expect(guard.shouldSubmit('123456', false, 'recovery')).toBe(false);
+  it('TC-333 CR-017 a re-authentication body always has the password, the method and the code', () => {
+    const form = new FormData();
+    form.set('password', 'pw');
+    form.set('otp', '١٢٣ ٤٥٦');
+    expect(reauthBody(form)).toBeNull(); // no method chosen yet: nothing is sent
+    form.set('method', 'sms');
+    expect(reauthBody(form)).toBeNull();
+    form.set('method', 'email');
+    expect(reauthBody(form)).toEqual({ password: 'pw', method: 'email', code: '123456' });
+    form.set('method', 'totp');
+    expect(reauthBody(form)).toEqual({ password: 'pw', method: 'totp', code: '123456' });
   });
 
   it('DEF-023 the field attributes say "one-time code", numeric keypad, text type and no password manager', () => {

@@ -151,44 +151,64 @@ describe('Supabase Auth adapter (ADR-004)', () => {
     await expect(provider.verifyTotp('at', 'gone', '123456')).resolves.toBe(false);
   });
 
-  it('US-096 TC-314 verifyTotpForAal2 returns the AAL2 token from the verify response; wrong codes return null', async () => {
-    const provider = new SupabaseAuthProvider({
-      url: base,
-      secretKey: 'k',
-      fetch: fakeFetch({
-        'POST /auth/v1/factors/f1/challenge': () => [200, { id: 'c1' }],
-        'POST /auth/v1/factors/f1/verify': (b) =>
-          (b as { code: string }).code === '123456'
-            ? [200, { access_token: 'aal2-token', refresh_token: 'r' }]
-            : [422, { error_code: 'mfa_verification_failed' }],
-        'POST /auth/v1/factors/odd/challenge': () => [200, { id: 'c2' }],
-        'POST /auth/v1/factors/odd/verify': () => [200, {}],
-      }),
-    });
-    await expect(provider.verifyTotpForAal2('at', 'f1', '123456')).resolves.toBe('aal2-token');
-    await expect(provider.verifyTotpForAal2('at', 'f1', '000000')).resolves.toBeNull();
-    // A success without a token is never treated as verified.
-    await expect(provider.verifyTotpForAal2('at', 'odd', '123456')).rejects.toMatchObject({
-      code: 'SERVICE_UNAVAILABLE',
-    });
-  });
-
-  it('US-096 TC-314 unenrollFactor sends DELETE with the AAL2 token; a refusal (insufficient_aal) throws', async () => {
+  it('US-096 CR-017 listFactorsAsAdmin reads every factor with the secret key; a refusal throws', async () => {
     const seen: Seen[] = [];
     const provider = new SupabaseAuthProvider({
       url: base,
-      secretKey: 'k',
+      secretKey: 'sb_secret_x',
       fetch: fakeFetch(
         {
-          'DELETE /auth/v1/factors/f1': () => [200, { id: 'f1' }],
-          'DELETE /auth/v1/factors/f2': () => [422, { error_code: 'insufficient_aal' }],
+          'GET /auth/v1/admin/users/u1/factors': () => [
+            200,
+            [
+              { id: 'f1', factor_type: 'totp', status: 'verified' },
+              { id: 'f2', factor_type: 'totp', status: 'unverified' },
+            ],
+          ],
+          'GET /auth/v1/admin/users/u2/factors': () => [500, {}],
         },
         seen,
       ),
     });
-    await expect(provider.unenrollFactor('aal2-token', 'f1')).resolves.toBeUndefined();
-    expect(seen[0]?.headers.authorization).toBe('Bearer aal2-token');
-    await expect(provider.unenrollFactor('aal1-token', 'f2')).rejects.toMatchObject({
+    await expect(provider.listFactorsAsAdmin('u1')).resolves.toEqual([
+      { id: 'f1', type: 'totp', status: 'verified' },
+      { id: 'f2', type: 'totp', status: 'unverified' },
+    ]);
+    expect(seen[0]?.headers.apikey).toBe('sb_secret_x');
+    expect(seen[0]?.headers.authorization).toBeUndefined();
+    await expect(provider.listFactorsAsAdmin('u2')).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+  });
+
+  it('US-096 CR-017 mintSession exchanges the admin magic-link hashed token for a session; nothing is e-mailed and the token never leaves', async () => {
+    const seen: Seen[] = [];
+    const provider = new SupabaseAuthProvider({
+      url: base,
+      secretKey: 'sb_secret_x',
+      fetch: fakeFetch(
+        {
+          'POST /auth/v1/admin/generate_link': () => [
+            200,
+            { hashed_token: 'h-token', email_otp: '123456', action_link: 'https://x' },
+          ],
+          'POST /auth/v1/verify': (b) =>
+            (b as { token_hash: string }).token_hash === 'h-token'
+              ? [200, { access_token: 'minted', refresh_token: 'r' }]
+              : [403, {}],
+        },
+        seen,
+      ),
+    });
+    await expect(provider.mintSession('owner@example.test')).resolves.toBe('minted');
+    expect(seen.map((r) => [r.method, new URL(r.url).pathname, r.body])).toEqual([
+      ['POST', '/auth/v1/admin/generate_link', { type: 'magiclink', email: 'owner@example.test' }],
+      ['POST', '/auth/v1/verify', { type: 'magiclink', token_hash: 'h-token' }],
+    ]);
+    const failing = new SupabaseAuthProvider({
+      url: base,
+      secretKey: 'k',
+      fetch: fakeFetch({ 'POST /auth/v1/admin/generate_link': () => [200, {}] }),
+    });
+    await expect(failing.mintSession('owner@example.test')).rejects.toMatchObject({
       code: 'SERVICE_UNAVAILABLE',
     });
   });

@@ -71,7 +71,8 @@
     "AI_RATE_LIMITED": "The provider is busy. Please try again shortly.",
     "INTERNAL_ERROR": "Something went wrong on our side. Please try again.",
     "SERVICE_UNAVAILABLE": "The service is temporarily unavailable. Please try again soon.",
-    "DOCUMENT_NAME_EXISTS": "A document with this name already exists."
+    "DOCUMENT_NAME_EXISTS": "A document with this name already exists.",
+    "EMAIL_CODE_NOT_SENT": "The code could not be sent by e-mail. Please try again in a moment."
   },
   "problemDetails": {
     "fileTooLarge": "The file is too large. The limit is {maxMb} MB per file.",
@@ -117,22 +118,22 @@
     "email": "Email",
     "password": "Password",
     "submit": "Continue",
+    "chooseTitle": "How do you want to get your code?",
+    "chooseHelp": "Your password is correct. Every sign-in also needs a one-time code: choose where it comes from.",
+    "emailMe": "E-mail me a code",
+    "useApp": "Use my app",
     "codeTitle": "Enter your verification code",
-    "codeHelp": "Open your authenticator app and enter the 6-digit code. It is checked as soon as you enter the sixth digit.",
+    "appCodeHelp": "Open your authenticator app and enter the 6-digit code. It is checked as soon as you enter the sixth digit.",
+    "emailCodeHelp": "We e-mailed a 6-digit code to {hint}. It expires at {time} and works once. It is checked as soon as you enter the sixth digit.",
+    "emailNotSent": "The code could not be sent by e-mail. Try again in a moment.",
+    "emailNotSentApp": "The code could not be sent by e-mail. Try again in a moment, or use your authenticator app.",
     "code": "Verification code",
-    "recoveryCode": "Recovery code",
-    "recoveryCodeHelp": "Enter one of your recovery codes (for example ABCD-1234), then press Sign in. Each code works once.",
-    "useRecoveryCode": "Use a recovery code instead",
-    "useAuthenticator": "Use the code from my authenticator app",
     "verify": "Sign in",
-    "enrollTitle": "Set up your second factor",
-    "enrollHelp": "Scan this QR code with an authenticator app, or enter the key manually, then type the 6-digit code.",
-    "qrAlt": "QR code for your authenticator app",
-    "manualKey": "Key for manual entry",
-    "confirm": "Confirm and sign in",
-    "recoveryTitle": "Save your recovery codes",
-    "recoveryHelp": "Each code works once if you lose your phone. They are shown only now. Keep them somewhere safe.",
-    "recoveryDone": "I saved them, continue",
+    "resend": "Send a new code",
+    "resendIn": "You can ask for a new code in {seconds} s",
+    "switchToEmail": "E-mail me a code instead",
+    "switchToApp": "Use my app instead",
+    "startOver": "Start again",
     "noSignUp": "This is a private workspace. There is no sign-up.",
     "working": "Please wait…",
     "privacyLink": "Privacy policy"
@@ -152,35 +153,54 @@
     "linkActivity": "Security activity",
     "linkTrash": "Trash"
   },
-  "secondFactor": {
+  "authenticator": {
     "title": "Sign-in security",
-    "switchLabel": "Second factor (code from an authenticator app)",
-    "stateOn": "On: signing in needs your password and a 6-digit code from your authenticator app.",
-    "stateOff": "Off: signing in needs only your password. Anyone who learns it can open your account.",
-    "turnOff": "Turn off",
-    "turnOn": "Turn on",
-    "warningTitle": "Turn off the second factor?",
-    "warning": "Without the second factor, anyone who learns your password can sign in and read your conversations, knowledge, notes and settings. Your recovery codes will stop working and your other sessions will be signed out. We recommend keeping it on.",
-    "warningAccept": "I understand the risk and want to turn it off",
-    "offHelp": "Enter your password and the current 6-digit code from your authenticator app. A recovery code cannot be used for this step.",
-    "onHelp": "Enter your password. Then you scan a QR code with your authenticator app and enter its first code.",
-    "password": "Password",
-    "code": "Code from your authenticator app",
-    "confirmOff": "Turn off the second factor",
-    "continue": "Continue",
-    "cancel": "Cancel",
+    "emailAlways": "Every sign-in and every confirmation needs your password and a 6-digit code. By default the code is e-mailed to you.",
+    "switchLabel": "Authenticator app",
+    "stateOn": "On: after your password you choose a code from the app or an e-mailed code.",
+    "stateOff": "Off: your codes come by e-mail.",
+    "suggestion": "Tip: with an authenticator app you can still sign in when your mailbox is not available.",
+    "honestNote": "With the app on you choose an app code or an e-mailed code at each sign-in. E-mailed codes stay available, so your account is still only as safe as your mailbox. A password reset will also need the app.",
     "enrollTitle": "Set up your authenticator app",
-    "enrollHelp": "Scan this QR code with an authenticator app, or enter the key manually, then type the 6-digit code.",
+    "enrollHelp": "Scan this QR code with an authenticator app, or enter the key manually, then type the 6-digit code. Until you do, the app stays off.",
     "qrAlt": "QR code for your authenticator app",
     "manualKey": "Key for manual entry",
-    "confirmOn": "Turn on the second factor",
-    "recoveryTitle": "Save your new recovery codes",
-    "recoveryHelp": "Each code works once if you lose your phone. They are shown only now. Keep them somewhere safe. Your old codes no longer work.",
-    "recoveryDone": "I saved them",
-    "doneOff": "The second factor is off. Your other sessions were signed out, your recovery codes no longer work and an e-mail about this change is on its way.",
-    "doneOn": "The second factor is on. Your other sessions were signed out.",
-    "working": "Please wait…",
-    "reauthPasswordOnly": "Enter your password to confirm. Your second factor is off, so no code is needed."
+    "code": "Code from your authenticator app",
+    "confirmOn": "Confirm",
+    "cancel": "Cancel",
+    "doneOn": "The authenticator app is on.",
+    "doneOff": "The authenticator app is off. Your codes now come by e-mail.",
+    "cancelled": "Too many wrong codes: the set-up was cancelled and the app stays off. Switch it on again to get a new QR code.",
+    "working": "Please wait…"
+  },
+  "reauthCode": {
+    "chooseHelp": "Choose where your one-time code comes from.",
+    "emailMe": "E-mail me a code",
+    "useApp": "Use my app",
+    "sent": "Code sent to {hint}. It expires at {time}.",
+    "resend": "Send a new code",
+    "emailCode": "Code from your e-mail",
+    "appCode": "Code from your authenticator app",
+    "chooseFirst": "Choose where your code comes from first.",
+    "resendIn": "You can ask for a new code in {seconds} s"
+  },
+  "securityCodeEmail": {
+    "subject": {
+      "sign_in": "Your MoaazTech Squad sign-in code",
+      "reauthenticate": "Your MoaazTech Squad confirmation code",
+      "change_password": "Your MoaazTech Squad confirmation code",
+      "password_reset": "Your MoaazTech Squad password reset code"
+    },
+    "purpose": {
+      "sign_in": "signing in",
+      "reauthenticate": "confirming a sensitive action",
+      "change_password": "changing your password",
+      "password_reset": "resetting your password"
+    },
+    "body": "Your code is {code}. It is for: {purpose}. It expires at {time} (your time zone) and works once.",
+    "notYou": "If this was not you, someone knows your password: do not share this code, and change your password.",
+    "notYouReset": "If you did not ask for it, ignore this e-mail: your password stays the same.",
+    "footer": "MoaazTech Squad never asks you for this code by phone or chat. This e-mail contains no link."
   },
   "appearance": {
     "title": "Appearance",
@@ -739,13 +759,25 @@
       "title": "Your data export is too large to prepare",
       "body": "Exports are limited to {maxMb} MB of content for now. Move old meeting audio or documents to the Trash and request it again, or ask for a larger export to be enabled."
     },
-    "secondFactorOff": {
-      "title": "Second factor turned off: your password alone now signs in",
-      "body": "The second factor was turned off in Settings, your recovery codes no longer work and your other sessions were signed out. If this was not you, sign in, change your password and turn the second factor on again in Settings."
+    "authenticatorRemovedOutside": {
+      "title": "An authenticator added outside the app was removed",
+      "body": "Someone added an authenticator to your account directly at the identity provider while your authenticator app was off in Settings. It was removed at the next sign-in. This means your password is known: change it, and check Security activity."
     },
-    "secondFactorOn": {
-      "title": "Second factor turned on with a new authenticator app",
-      "body": "The second factor was turned on in Settings with a new authenticator app and new recovery codes, and your other sessions were signed out. If this was not you, someone who knows your password may have locked you out: follow the account recovery steps of the operations runbook at once."
+    "authenticatorRepaired": {
+      "title": "Authenticator app switched off: no app was linked",
+      "body": "Your setting said the authenticator app was on, but no app was linked to your account, so it was switched off. Your codes now come by e-mail. Switch it on again in Settings to link your app."
+    },
+    "providerAuthEmailRefused": {
+      "title": "A sign-in e-mail requested outside the app was blocked",
+      "body": "Someone asked the identity provider directly for a sign-in link or a password reset e-mail for your account. Nothing was sent. If this was not you, someone may be trying to get into your account."
+    },
+    "passwordChangedOutside": {
+      "title": "Your password was changed outside the app",
+      "body": "The identity provider reports that your password was changed, and the app did not do it. If this was not you, someone has your password: contact the operator at once."
+    },
+    "providerAccountChanged": {
+      "title": "Your sign-in details were changed outside the app",
+      "body": "The identity provider reports a change to your sign-in details that the app did not make. If this was not you, contact the operator at once."
     }
   },
   "notifications": {
@@ -1247,10 +1279,10 @@
     "unlink": "Unlink Telegram",
     "unlinked": "Telegram is unlinked. Messages from that account are no longer processed.",
     "reauthTitle": "Confirm it is you",
-    "reauthHelp": "Enter your password and the 6-digit code from your authenticator app to unlink Telegram.",
-    "linkReauthHelp": "Enter your password and the 6-digit code from your authenticator app to create a linking code.",
+    "reauthHelp": "Enter your password and a 6-digit code (e-mailed to you, or from your authenticator app if it is on) to unlink Telegram.",
+    "linkReauthHelp": "Enter your password and a 6-digit code (e-mailed to you, or from your authenticator app if it is on) to create a linking code.",
     "password": "Password",
-    "code": "Authenticator code",
+    "code": "Verification code",
     "cancel": "Cancel",
     "continue": "Continue",
     "expertsTitle": "Expert agents on Telegram",
@@ -1289,7 +1321,7 @@
     "rightsTitle": "Your choices",
     "rights": "The owner can unlink Telegram at any time in Settings; after that nothing to or from that Telegram account is processed. Expert agents on Telegram are off until the owner switches them on. Data export and deleting all data are available in the app.",
     "securityTitle": "Security",
-    "security": "Sign-in needs a password and an authenticator code, unless the owner turned the second factor off in Settings; then the password alone signs in. Secrets such as AI keys and the Telegram chat id are encrypted. Data is encrypted in transit and at rest by the providers.",
+    "security": "Every sign-in needs a password and a one-time code: a code e-mailed by the app, or, when the owner switched the authenticator app on in Settings, a code from that app. The password alone never signs in. Secrets such as AI keys and the Telegram chat id are encrypted. Data is encrypted in transit and at rest by the providers.",
     "contactTitle": "Contact",
     "contact": "Questions about this policy: contact the owner of this MoaazTech Squad installation.",
     "back": "Back to the app"
@@ -1374,7 +1406,7 @@
     "exportTitle": "Export my data",
     "exportIntro": "A ZIP file with your conversations, knowledge, documents, notes, tasks, reminders, meetings and minutes, reports, tracking, settings and usage (JSON files, readable PDF and CSV copies, a README.html index, and the original documents and kept audio). Keys and channel credentials are never included. It is ready within 24 hours and kept for 7 days; each download link works for 15 minutes, and Download gives a new one.",
     "exportButton": "Request an export",
-    "exportReauthHelp": "Enter your password and the code from your authenticator app to export all your data.",
+    "exportReauthHelp": "Enter your password and a 6-digit code (e-mailed to you, or from your authenticator app if it is on) to export all your data.",
     "exportRequested": "Export requested. You will be notified when it is ready.",
     "exportRequestedAt": "Requested",
     "exportExpires": "Available until",
@@ -1395,9 +1427,9 @@
     "deleteIntro": "Permanently removes all your conversations, knowledge, documents, notes, tasks, reminders, meetings, reports, AI keys and Telegram link, and cancels everything scheduled. Nothing is sent afterwards. This cannot be undone. Backups are purged within 30 days.",
     "deleteButton": "Delete everything…",
     "reauthTitle": "Confirm it is you",
-    "reauthHelp": "Enter your password and the code from your authenticator app.",
+    "reauthHelp": "Enter your password and a 6-digit code (e-mailed to you, or from your authenticator app if it is on).",
     "password": "Password",
-    "code": "Authenticator code",
+    "code": "Verification code",
     "continue": "Continue",
     "cancel": "Cancel",
     "phraseTitle": "Type the confirmation phrase",
@@ -1445,7 +1477,7 @@
     "event_sign_in_failed": "Failed sign-in",
     "event_lockout": "Sign-in locked for 15 minutes",
     "event_mfa_enrolled": "Authenticator app set up",
-    "event_mfa_disabled": "Second factor turned off",
+    "event_mfa_disabled": "Authenticator app turned off",
     "event_sign_out": "Signed out",
     "event_key_added": "AI key added",
     "event_key_removed": "AI key removed",

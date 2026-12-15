@@ -62,3 +62,20 @@ export function verifySvix(
     return given.length === expected.length && timingSafeEqual(given, expected);
   });
 }
+
+/**
+ * Standard Webhooks (CR-017 API-123: the Supabase Auth Send Email Hook): headers `webhook-id`, `webhook-timestamp`,
+ * `webhook-signature` (`v1,<base64>` …), HMAC-SHA256 over `id.timestamp.body` with the base64 secret, the same
+ * scheme as Svix. Supabase shows the secret as `v1,whsec_<base64>`; several secrets may be joined with `|` for a
+ * rotation. Skew ≤ 5 minutes. Checked in the Supabase Auth Hooks docs through Context7 on 2026-12-15.
+ */
+export function verifyStandardWebhook(
+  secret: string,
+  args: { id: string | null; timestamp: string | null; signature: string | null; body: string; now: Date },
+): boolean {
+  return secret
+    .split('|')
+    .map((part) => part.trim().replace(/^v1,/, ''))
+    .filter((part) => part.length > 0)
+    .some((key) => verifySvix(key.startsWith('whsec_') ? key : `whsec_${key}`, args));
+}

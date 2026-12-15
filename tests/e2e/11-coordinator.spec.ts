@@ -5,7 +5,7 @@ import en from '../../messages/en.json' with { type: 'json' };
 import { wavBytes } from '../support/audio';
 import { zonedToUtc } from '../../src/lib/time/local';
 import { E2E } from './support/config';
-import { currentCode, expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
+import { confirmWithApp, expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
 
 /**
  * Slice 6 Coordinator against the fake stack: reminders with the confirmation card (US-033), tasks and Today
@@ -65,7 +65,7 @@ test('US-018 setup: a Groq speech connection (backup) is added in AI settings', 
   const reauth = page.getByRole('dialog', { name: en.aiSettings.reauthTitle });
   await expect(reauth).toBeVisible();
   await reauth.locator('input[name=password]').fill(E2E.ownerPassword);
-  await reauth.locator('input[name=otp]').fill(await currentCode(page)); // ENH-002: submits itself
+  await confirmWithApp(reauth, page); // ENH-002: submits itself
   await expect(page.getByRole('status')).toHaveText(en.aiSettings.saved);
   await expect(page.getByTestId('connection-list')).toContainText('Groq');
 });

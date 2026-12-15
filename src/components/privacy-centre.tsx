@@ -8,8 +8,7 @@ import { intlLocaleOf, type Locale } from '@/lib/i18n/config';
 import { api } from './api-client';
 import { FormMessage } from './form-message';
 import { reauthBody } from './one-time-code';
-import { OneTimeCodeInput } from './one-time-code-input';
-import { useSecondFactorEnabled } from './second-factor-state';
+import { ReauthCodeField } from './reauth-code-field';
 import { grantUsable, ReauthForm, type ReauthGrant } from './reauth-form';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
 import { chipClasses } from './ui/chip';
@@ -59,8 +58,7 @@ export function PrivacyCentre({
   lastReceipt: ReceiptView | null;
 }) {
   const t = useTranslations('privacyCentre');
-  const secondFactor = useSecondFactorEnabled(); // CR-016: no code field while the second factor is off
-  const tsf = useTranslations('secondFactor');
+  const trc = useTranslations('reauthCode');
   const locale = useLocale() as Locale;
   const ids = useId();
   const [exports, setExports] = useState(initialExports);
@@ -161,11 +159,12 @@ export function PrivacyCentre({
     e.preventDefault();
     if (busy) return; // ENH-002: no second submit while the first is running
     setDeleteError(null);
-    const form = new FormData(e.currentTarget);
+    const body = reauthBody(new FormData(e.currentTarget));
+    if (!body) return setDeleteError(trc('chooseFirst'));
     setBusy(true);
     const res = await api<{ reauthToken: string }>(locale, '/auth/reauthenticate', {
       method: 'POST',
-      body: reauthBody(form, secondFactor),
+      body,
     });
     setBusy(false);
     if (!res.ok) {
@@ -224,7 +223,6 @@ export function PrivacyCentre({
               title: t('reauthTitle'),
               help: t('exportReauthHelp'),
               password: t('password'),
-              code: t('code'),
               submit: t('continue'),
               cancel: t('cancel'),
             }}
@@ -351,9 +349,7 @@ export function PrivacyCentre({
             <h3 id={`${ids}-reauth`} className="font-semibold">
               {t('reauthTitle')}
             </h3>
-            <p className="mt-1 text-sm text-mute">
-              {secondFactor ? t('reauthHelp') : tsf('reauthPasswordOnly')}
-            </p>
+            <p className="mt-1 text-sm text-mute">{t('reauthHelp')}</p>
             <label className="mt-3 block text-sm font-medium">
               {t('password')}
               <input
@@ -364,17 +360,7 @@ export function PrivacyCentre({
                 className={field}
               />
             </label>
-            {secondFactor ? (
-              <label className="mt-3 block text-sm font-medium">
-                {t('code')}
-                <OneTimeCodeInput
-                  key={reauthAttempt}
-                  busy={busy}
-                  focusOnMount={reauthAttempt > 0}
-                  className={field}
-                />
-              </label>
-            ) : null}
+            <ReauthCodeField attempt={reauthAttempt} busy={busy} className={field} />
             <div className="mt-4 flex flex-wrap gap-3">
               <button type="submit" className={primaryButton} disabled={busy} data-testid="delete-reauth">
                 {t('continue')}

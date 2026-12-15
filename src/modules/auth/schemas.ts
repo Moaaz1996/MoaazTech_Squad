@@ -6,50 +6,37 @@ export const signInRequestSchema = z.strictObject({
   password: z.string().min(1).max(256),
 });
 
+const sixDigits = z.string().regex(/^[0-9]{6}$/);
+const signInMethod = z.enum(['email', 'totp']);
+
+/** API-003 `MfaVerifyRequest` (CR-017 B1): the method is always sent; recovery codes no longer exist (Q-7). */
 export const mfaVerifyRequestSchema = z.strictObject({
   challengeToken: z.string().min(1).max(200),
-  code: z.string().regex(/^([0-9]{6}|[A-Z0-9]{4}-[A-Z0-9]{4})$/),
+  method: signInMethod,
+  code: sixDigits,
 });
 
-export const mfaEnrollRequestSchema = z.strictObject({
+/** API-120 `SignInEmailCodeRequest` (CR-017). */
+export const signInEmailCodeRequestSchema = z.strictObject({
   challengeToken: z.string().min(1).max(200),
 });
 
-export const mfaEnrollConfirmRequestSchema = z.strictObject({
-  challengeToken: z.string().min(1).max(200),
-  factorId: z.uuid(),
-  code: z.string().regex(/^[0-9]{6}$/),
+/** API-121 `EmailCodeRequest` (CR-017). `change_password` needs the `changeToken` of API-122 (slice B3). */
+export const emailCodeRequestSchema = z.strictObject({
+  purpose: z.enum(['reauthenticate', 'change_password']),
+  changeToken: z.string().min(1).max(200).optional(),
 });
 
-/**
- * API-007 `ReauthRequest`. CR-016 (RULE-088): `code` is optional in the schema; the service requires it while the
- * second factor is on (400 on `code` when missing) and ignores it when the factor is off.
- */
+/** API-007 `ReauthRequest` (CR-017 B1, RULE-089): password and a code, always. */
 export const reauthRequestSchema = z.strictObject({
   password: z.string().min(1).max(256),
-  code: z
-    .string()
-    .regex(/^[0-9]{6}$/)
-    .optional(),
+  method: signInMethod,
+  code: sixDigits,
 });
 
-/**
- * API-117 (CR-016, Q-13): the same `ReauthRequest` body, but the current 6-digit code is always required. A
- * recovery code (`ABCD-1234`) does not match and is refused with 400 before any password check.
- */
-export const disableSecondFactorRequestSchema = z.strictObject({
-  password: z.string().min(1).max(256),
-  code: z.string().regex(/^[0-9]{6}$/),
-});
-
-/** API-118 `MfaEnableRequest` (CR-016). */
-export const mfaEnableRequestSchema = z.strictObject({
-  password: z.string().min(1).max(256),
-});
-
-/** API-119 `MfaEnableConfirmRequest` (CR-016). */
+/** API-119 `MfaEnableConfirmRequest`. API-117 and API-118 take no body (CR-017 Q-10, Q-11). */
 export const mfaEnableConfirmRequestSchema = z.strictObject({
   challengeToken: z.string().min(1).max(200),
   factorId: z.uuid(),
-  code: z.string().regex(/^[0-9]{6}$/),
+  code: sixDigits,
 });

@@ -12,7 +12,8 @@
  *   - GET /__test/broadcasts?topic=thread:<id> counts the Realtime Broadcast messages the app published;
  *   - object storage (S3 API) under /r2/… or /storage/v1/s3/… (Supabase Storage, CR-008) for presigned browser
  *     uploads, and Tavily / Brave search;
- *   - the Resend e-mail API (POST /emails; GET /__test/emails lists the subjects sent);
+ *   - the Resend e-mail API (POST /emails; GET /__test/emails lists the subjects sent; GET /__test/email-code
+ *     returns the newest e-mailed one-time code, CR-017);
  *   - pg_cron: every second a signed tick (API-108, JOB_HMAC_SECRET) is posted to the app, like the 15 s
  *     pg_cron job on Supabase.
  * Run with: node --import tsx tests/e2e/support/fake-stack.ts
@@ -61,6 +62,8 @@ const tokens = new Map<string, string>();
 const challenges = new Map<string, string>(); // challenge id → factor id
 /** Tokens at AAL2 (issued by a successful factor verify), as GoTrue tells them apart by the JWT `aal` claim. */
 const aal2 = new Set<string>();
+/** CR-017: admin magic-link hashed tokens (generate_link) waiting for POST /verify; no e-mail is ever sent. */
+const hashedTokens = new Map<string, string>(); // hashed token → user id
 
 async function startDatabase(): Promise<PGlite> {
   const db = await PGlite.create({ extensions: { pg_trgm, pgcrypto, unaccent } });
@@ -123,6 +126,28 @@ async function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL) {
       factors: [],
     });
     return send(res, 200, { id });
+  }
+  // CR-017: GoTrue admin factor list (secret key, no user session).
+  const adminFactors = /^\/admin\/users\/([^/]+)\/factors$/.exec(p);
+  if (adminFactors && req.method === 'GET') {
+    const target = users.get(decodeURIComponent(adminFactors[1]!));
+    return target ? send(res, 200, publicFactors(target)) : send(res, 404, {});
+  }
+  // CR-017: admin generate_link (magiclink) returns a hashed token and sends nothing; POST /verify exchanges it.
+  if (p === '/admin/generate_link' && req.method === 'POST') {
+    const target = [...users.values()].find((u) => u.email === String(json.email).toLowerCase());
+    if (!target || json.type !== 'magiclink') return send(res, 422, {});
+    const hashed = randomUUID();
+    hashedTokens.set(hashed, target.id);
+    return send(res, 200, { hashed_token: hashed, email_otp: '000000', action_link: 'https://unused.test' });
+  }
+  if (p === '/verify' && req.method === 'POST') {
+    const id = hashedTokens.get(String(json.token_hash));
+    if (!id || json.type !== 'magiclink') return send(res, 403, { error_code: 'otp_expired' });
+    hashedTokens.delete(String(json.token_hash));
+    const token = randomUUID();
+    tokens.set(token, id);
+    return send(res, 200, { access_token: token, refresh_token: randomUUID() });
   }
   // GoTrue admin factor delete (SEC-020): secret key, no user session.
   const adminFactor = /^\/admin\/users\/([^/]+)\/factors\/([^/]+)$/.exec(p);
@@ -307,6 +332,14 @@ async function main() {
       }
       if (url.pathname === '/__test/emails')
         return send(res, 200, { subjects: emails.map((e) => e.subject) });
+      // CR-017: the newest e-mailed one-time code (the fake mailbox is the only place a test can read it).
+      if (url.pathname === '/__test/email-code') {
+        const mail = [...emails]
+          .reverse()
+          .find((e) => /\b[0-9]{6}\b/.test(e.text) && /code/i.test(e.subject));
+        const code = mail ? /\b([0-9]{6})\b/.exec(mail.text)?.[1] : undefined;
+        return code ? send(res, 200, { code, subject: mail!.subject }) : send(res, 404, {});
+      }
       if (url.pathname === '/__test/broadcasts') {
         const topic = url.searchParams.get('topic');
         return send(res, 200, { count: broadcasts.filter((b) => !topic || b.topic === topic).length });

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { signBody, signedHeaders, svixSign, verifySignedRequest, verifySvix } from './request-signature';
+import {
+  signBody,
+  signedHeaders,
+  svixSign,
+  verifySignedRequest,
+  verifyStandardWebhook,
+  verifySvix,
+} from './request-signature';
 
 const SECRET = 'test-only-hmac-secret-0123456789abcdef';
 const now = new Date('2026-11-23T10:00:00Z');
@@ -60,5 +67,26 @@ describe('Svix webhook signature (API-101)', () => {
     expect(verifySvix(secret, { ...base, now: new Date(now.getTime() + 301_000) })).toBe(false);
     expect(verifySvix(secret, { ...base, signature: `v2,${sig}` })).toBe(false);
     expect(verifySvix(secret, { ...base, id: null })).toBe(false);
+  });
+});
+
+describe('CR-017 API-123 Standard Webhooks (Supabase Send Email Hook)', () => {
+  it('US-001 TC-337 accepts the v1,whsec_ secret form and |-joined secrets; refuses another secret or an old timestamp', () => {
+    const key = Buffer.alloc(32, 5).toString('base64');
+    const now = new Date('2026-12-15T10:00:00Z');
+    const ts = String(Math.floor(now.getTime() / 1000));
+    const body = '{"email_data":{"email_action_type":"magiclink"}}';
+    const signature = `v1,${svixSign(`whsec_${key}`, 'msg_1', ts, body)}`;
+    const args = { id: 'msg_1', timestamp: ts, signature, body, now };
+    expect(verifyStandardWebhook(`v1,whsec_${key}`, args)).toBe(true);
+    expect(
+      verifyStandardWebhook(`v1,whsec_${Buffer.alloc(32, 6).toString('base64')}|v1,whsec_${key}`, args),
+    ).toBe(true);
+    expect(verifyStandardWebhook(`v1,whsec_${Buffer.alloc(32, 6).toString('base64')}`, args)).toBe(false);
+    expect(
+      verifyStandardWebhook(`v1,whsec_${key}`, { ...args, now: new Date(now.getTime() + 600_000) }),
+    ).toBe(false);
+    expect(verifyStandardWebhook(`v1,whsec_${key}`, { ...args, body: `${body} ` })).toBe(false);
+    expect(verifyStandardWebhook('', args)).toBe(false);
   });
 });

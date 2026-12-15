@@ -17,6 +17,7 @@ import { createOwner } from '@/modules/auth';
 
 import { FakeAuthProvider } from '../../support/fake-auth-provider';
 import { FakeChannel } from '../../support/fake-channel';
+import { FakeCodeMailer } from '../../support/fake-code-mailer';
 import { FakeModels } from '../../support/fake-models';
 import { FakeSearch } from '../../support/fake-search';
 import { MemoryObjectStore } from '../../support/memory-object-store';
@@ -53,6 +54,8 @@ export interface TestApp {
   /** Fake e-mail channel (US-040) and a fake Telegram channel (ADR-015 abstraction, RULE-044 fallback). */
   email: FakeChannel;
   telegram: FakeChannel;
+  /** CR-017: fake mail adapter for e-mailed codes (the only place a code can be read, RULE-094). */
+  codeMailer: FakeCodeMailer;
   /** Waits until every background job started in-process has finished. */
   settle(): Promise<void>;
   /** One scheduler tick (API-108 without HTTP), then waits for the dispatched jobs. */
@@ -84,6 +87,7 @@ export async function createTestApp(
   const search = { tavily: new FakeSearch('tavily'), brave: new FakeSearch('brave') };
   const email = new FakeChannel('email');
   const telegram = new FakeChannel('telegram');
+  const codeMailer = new FakeCodeMailer();
   const publisher: LivePublisher = {
     async publish(threadId, event, payload) {
       live.push({ threadId, event, payload });
@@ -122,6 +126,7 @@ export async function createTestApp(
     // With a Telegram transport the real Telegram adapter (slice 8) is used instead of the fake channel.
     channelAdapters: parts.telegramTransport ? { email } : { email, telegram },
     inProcessJobs: true,
+    codeMailer,
     ...parts,
   });
   setContainerForTests(container);
@@ -159,6 +164,7 @@ export async function createTestApp(
     sleeps,
     email,
     telegram,
+    codeMailer,
     async settle() {
       while (pending.size > 0) await Promise.all([...pending]);
     },
@@ -226,38 +232,77 @@ export function cookieFrom(response: Response): string {
   return pair;
 }
 
-/** Full sign-in with password + TOTP for an owner who already enrolled. Returns the session cookie. */
-export async function signInOwner(app: TestApp): Promise<string> {
-  const { POST: signIn } = await import('@/app/api/v1/auth/sign-in/route');
-  const { POST: verify } = await import('@/app/api/v1/auth/mfa/verify/route');
+/** CR-017: the owner's authenticator app is on (a verified factor at the provider and `totp_enabled`). */
+export async function ensureAuthenticatorOn(app: TestApp): Promise<void> {
   if (!app.provider.users.get(app.owner.userId)!.factors.some((f) => f.status === 'verified')) {
     app.provider.addVerifiedFactor(app.owner.userId);
   }
+  await app.db.query(`update public.app_user set totp_enabled = true where id = $1`, [app.owner.userId]);
+}
+
+/** API-002 with the owner's password: the sign-in challenge (CR-017, never a session). */
+export async function passwordStep(app: TestApp, ip?: string): Promise<Record<string, unknown>> {
+  const { POST: signIn } = await import('@/app/api/v1/auth/sign-in/route');
   const first = await call(
     signIn,
     apiRequest('POST', '/auth/sign-in', {
       body: { email: OWNER_EMAIL, password: OWNER_PASSWORD },
       csrf: false,
+      ip,
     }),
   );
   if (first.status !== 200) throw new Error(`sign-in failed ${first.status}`);
-  const { challengeToken } = (await first.json()) as { challengeToken: string };
+  return (await first.json()) as Record<string, unknown>;
+}
+
+/**
+ * Full sign-in with password + authenticator app code (CR-017 "Use my app"). Turns the app on first, so the shared
+ * helpers never touch the e-mail limits (RULE-090). Returns the session cookie.
+ */
+export async function signInOwner(app: TestApp): Promise<string> {
+  const { POST: verify } = await import('@/app/api/v1/auth/mfa/verify/route');
+  await ensureAuthenticatorOn(app);
+  const { challengeToken } = (await passwordStep(app)) as { challengeToken: string };
   const code = totp(app.provider.secretOf(app.owner.userId), app.clock.now());
   const second = await call(
     verify,
-    apiRequest('POST', '/auth/mfa/verify', { body: { challengeToken, code }, csrf: false }),
+    apiRequest('POST', '/auth/mfa/verify', { body: { challengeToken, method: 'totp', code }, csrf: false }),
   );
   if (second.status !== 200) throw new Error(`verify failed ${second.status}`);
   return cookieFrom(second);
 }
 
-/** API-007 → reauth token for sensitive actions. */
+/** CR-017 sign-in with the authenticator app off: password, then the e-mailed code. Returns the session cookie. */
+export async function signInOwnerByEmail(app: TestApp): Promise<string> {
+  const { POST: verify } = await import('@/app/api/v1/auth/mfa/verify/route');
+  const challenge = (await passwordStep(app)) as { challengeToken: string; emailCodeSent: boolean };
+  if (!challenge.emailCodeSent) throw new Error('sign-in code not e-mailed');
+  const second = await call(
+    verify,
+    apiRequest('POST', '/auth/mfa/verify', {
+      body: {
+        challengeToken: challenge.challengeToken,
+        method: 'email',
+        code: app.codeMailer.last('sign_in'),
+      },
+      csrf: false,
+    }),
+  );
+  if (second.status !== 200) throw new Error(`verify failed ${second.status}`);
+  return cookieFrom(second);
+}
+
+/** API-007 → reauth token for sensitive actions (password + authenticator app code, CR-017). */
 export async function reauth(app: TestApp, cookie: string): Promise<string> {
   const { POST } = await import('@/app/api/v1/auth/reauthenticate/route');
+  await ensureAuthenticatorOn(app);
   const code = totp(app.provider.secretOf(app.owner.userId), app.clock.now());
   const res = await call(
     POST,
-    apiRequest('POST', '/auth/reauthenticate', { cookie, body: { password: OWNER_PASSWORD, code } }),
+    apiRequest('POST', '/auth/reauthenticate', {
+      cookie,
+      body: { password: OWNER_PASSWORD, method: 'totp', code },
+    }),
   );
   if (res.status !== 200) throw new Error(`reauth failed ${res.status}`);
   return ((await res.json()) as { reauthToken: string }).reauthToken;

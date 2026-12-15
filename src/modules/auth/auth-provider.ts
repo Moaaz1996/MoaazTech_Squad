@@ -1,6 +1,7 @@
 /**
- * Port to the identity provider (Supabase Auth, ADR-004). The provider checks the password and the TOTP
- * second factor; MoaazTech Squad keeps its own server-side session, lockout and idle-timeout logic.
+ * Port to the identity provider (Supabase Auth, ADR-004). The provider checks the password and the TOTP code of
+ * the optional authenticator app; MoaazTech Squad keeps its own server-side session, e-mailed codes, lockout and
+ * idle-timeout logic (CR-017).
  */
 export interface AuthFactor {
   id: string;
@@ -18,23 +19,24 @@ export interface AuthProvider {
   /** True when the code is correct for the factor (the provider session becomes AAL2). */
   verifyTotp(accessToken: string, factorId: string, code: string): Promise<boolean>;
   /**
-   * CR-016 (API-117): like `verifyTotp`, but returns the new AAL2 access token the provider issues after a
-   * correct code, or null for a wrong code. Removing a verified factor needs that AAL2 session.
+   * CR-017 (API-117, API-118, EC-118): every factor of the user, read with the server-side admin key
+   * (GET /admin/users/{id}/factors). Throws when the provider refuses.
    */
-  verifyTotpForAal2(accessToken: string, factorId: string, code: string): Promise<string | null>;
+  listFactorsAsAdmin(userId: string): Promise<AuthFactor[]>;
   /**
-   * CR-016 (API-117): removes a factor. A verified factor needs an AAL2 token (from `verifyTotpForAal2`); the
-   * provider then downgrades the user's provider sessions to AAL1. Throws when the provider refuses.
-   */
-  unenrollFactor(aal2AccessToken: string, factorId: string): Promise<void>;
-  /**
-   * SEC-020 (CR-016 A5 review): removes a factor with the server-side admin key (DELETE
-   * /admin/users/{id}/factors/{factorId}), for factors the app's setting says must not exist: a verified factor
-   * left while the second factor is off (a half-finished API-119, or one enrolled directly at the provider) and
-   * extra verified factors when turning off. An already missing factor counts as removed. Throws when the
-   * provider refuses.
+   * SEC-020 (kept by CR-017): removes a factor with the server-side admin key (DELETE
+   * /admin/users/{id}/factors/{factorId}). An already missing factor counts as removed. Throws when the provider
+   * refuses.
    */
   deleteFactorAsAdmin(userId: string, factorId: string): Promise<void>;
+  /**
+   * CR-017 (ADR-004 amendment §5): a short provider session for the authenticator switch, which asks for no
+   * password. Admin `POST /admin/generate_link` (type `magiclink`: returns a hashed token and sends no e-mail),
+   * then `POST /verify` with that `token_hash`. Returns the access token; the caller uses it only for factor calls
+   * and signs it out at once. Neither the hashed token nor the session ever leaves the server or is logged
+   * (RULE-094). Throws when the provider refuses.
+   */
+  mintSession(email: string): Promise<string>;
   /** Ends the provider session; we do not keep provider sessions after sign-in. */
   signOut(accessToken: string): Promise<void>;
 }

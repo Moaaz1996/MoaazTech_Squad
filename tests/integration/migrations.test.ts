@@ -76,7 +76,7 @@ describe('migrations', () => {
       'public.link_code', 'public.unlinked_contact', 'public.inbound_event', 'public.ai_usage',
       'public.budget_alert', 'public.activity_log', 'public.export_job', 'public.deletion_request',
       'ops.job', 'ops.idempotency_key', 'ops.rate_limit_bucket', 'ops.login_attempt', 'ops.user_session',
-      'ops.mfa_recovery_code', 'ops.model_price', 'ops.oauth_pkce_state',
+      'ops.auth_email_code', 'ops.model_price', 'ops.oauth_pkce_state',
     ]; // prettier-ignore
     for (const t of expected) expect(tables, t).toContain(t);
   });

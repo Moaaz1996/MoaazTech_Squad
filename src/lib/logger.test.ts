@@ -59,3 +59,31 @@ describe('logger (ADR-013, NFR-008)', () => {
     expect(lines).toEqual([]);
   });
 });
+
+describe('CR-017 RULE-094 log redaction of codes and tokens', () => {
+  it('TC-351 one-time codes, OTP fields and provider tokens are redacted; error codes stay readable', () => {
+    process.env.LOG_LEVEL = 'info';
+    const { lines, stream } = capture();
+    const log = createLogger(stream);
+    log.info({
+      event: 'x',
+      code: '739214',
+      otp: '123456',
+      challengeToken: 't',
+      access_token: 'a',
+      email_data: { token: '1' },
+    });
+    log.info({ event: 'y', code: 'MFA_CODE_INVALID' });
+    log.info({ event: 'z', nested: { code: '739214', hashed_token: 'h' } });
+    const all = lines.join('');
+    expect(all).not.toContain('739214');
+    expect(all).not.toContain('123456');
+    expect(all).toContain('"code":"MFA_CODE_INVALID"');
+    expect(JSON.parse(lines[0]!)).toMatchObject({
+      code: '[redacted]',
+      otp: '[redacted]',
+      email_data: '[redacted]',
+    });
+    expect(JSON.parse(lines[2]!).nested).toEqual({ code: '[redacted]', hashed_token: '[redacted]' });
+  });
+});

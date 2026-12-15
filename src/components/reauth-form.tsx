@@ -8,8 +8,7 @@ import type { Locale } from '@/lib/i18n/config';
 import { api } from './api-client';
 import { FormMessage } from './form-message';
 import { reauthBody } from './one-time-code';
-import { OneTimeCodeInput } from './one-time-code-input';
-import { useSecondFactorEnabled } from './second-factor-state';
+import { ReauthCodeField } from './reauth-code-field';
 
 const field = 'mt-1 block w-full max-w-xs rounded-control border border-line px-3 py-2';
 const primaryButton =
@@ -29,10 +28,11 @@ export function grantUsable(grant: ReauthGrant | null): grant is ReauthGrant {
 }
 
 /**
- * Password and authenticator code before a sensitive action (API-007; ADR-004; CR-007 D-2: creating a Telegram
- * linking code, requesting an export). CR-016 (RULE-088): the password only while the second factor is off. Texts come from the caller's namespace so each screen says what the
- * confirmation is for, in Arabic and English. The code field submits the form by itself at six digits once the
- * password is filled (ENH-002); a wrong code clears and refocuses it (DEF-023).
+ * Password and a one-time code before a sensitive action (API-007; ADR-004; CR-007 D-2: creating a Telegram
+ * linking code, requesting an export). CR-017 (RULE-089): always the password **and** a code, e-mailed or from the
+ * authenticator app when it is on ({@link ReauthCodeField}). Texts come from the caller's namespace so each screen
+ * says what the confirmation is for, in Arabic and English. The code field submits the form by itself at six digits
+ * once the password is filled (ENH-002); a wrong code clears and refocuses it (DEF-023).
  */
 export function ReauthForm({
   labels,
@@ -40,15 +40,14 @@ export function ReauthForm({
   onCancel,
   testId,
 }: {
-  labels: { title: string; help: string; password: string; code: string; submit: string; cancel: string };
+  labels: { title: string; help: string; password: string; submit: string; cancel: string };
   onGranted: (grant: ReauthGrant) => void | Promise<void>;
   onCancel: () => void;
   testId: string;
 }) {
   const locale = useLocale() as Locale;
   const ids = useId();
-  const secondFactor = useSecondFactorEnabled(); // CR-016: no code field while the second factor is off
-  const tsf = useTranslations('secondFactor');
+  const tc = useTranslations('reauthCode');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -59,12 +58,17 @@ export function ReauthForm({
     if (inFlight.current) return;
     inFlight.current = true;
     setError(null);
-    const form = new FormData(e.currentTarget);
+    const body = reauthBody(new FormData(e.currentTarget));
+    if (!body) {
+      inFlight.current = false;
+      setError(tc('chooseFirst'));
+      return;
+    }
     setBusy(true);
     try {
       const res = await api<{ reauthToken: string; expiresAt: string }>(locale, '/auth/reauthenticate', {
         method: 'POST',
-        body: reauthBody(form, secondFactor),
+        body,
       });
       if (!res.ok) {
         setError(res.problem.title);
@@ -90,17 +94,12 @@ export function ReauthForm({
       <h3 id={`${ids}-title`} className="font-semibold">
         {labels.title}
       </h3>
-      <p className="mt-1 text-sm text-mute">{secondFactor ? labels.help : tsf('reauthPasswordOnly')}</p>
+      <p className="mt-1 text-sm text-mute">{labels.help}</p>
       <label className="mt-3 block text-sm font-medium">
         {labels.password}
         <input name="password" type="password" autoComplete="current-password" required className={field} />
       </label>
-      {secondFactor ? (
-        <label className="mt-3 block text-sm font-medium">
-          {labels.code}
-          <OneTimeCodeInput key={attempt} busy={busy} focusOnMount={attempt > 0} className={field} />
-        </label>
-      ) : null}
+      <ReauthCodeField attempt={attempt} busy={busy} className={field} />
       <div className="mt-4 flex flex-wrap gap-3">
         <button type="submit" className={primaryButton} disabled={busy}>
           {labels.submit}

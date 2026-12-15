@@ -108,7 +108,7 @@ export function toDbError(error: unknown): unknown {
   const code =
     typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : undefined;
   if (!code || !UNAVAILABLE_CODES.has(code)) return error;
-  logger.warn({ event: 'db.unavailable', code });
+  logger.warn({ event: 'db.unavailable', dbCode: code }); // `code` keys are redacted unless error-code shaped (RULE-094)
   return new AppError('SERVICE_UNAVAILABLE', {
     detail: 'The database did not answer in time.',
     cause: error,

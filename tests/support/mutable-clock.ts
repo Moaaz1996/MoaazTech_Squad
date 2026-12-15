@@ -15,4 +15,7 @@ export class MutableClock implements Clock {
   minutes(n: number): void {
     this.advance(n * 60_000);
   }
+  seconds(n: number): void {
+    this.advance(n * 1000);
+  }
 }

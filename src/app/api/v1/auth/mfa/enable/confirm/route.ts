@@ -5,17 +5,17 @@ import { RATE_LIMITS } from '@/lib/rate-limit';
 import { parseJsonBody } from '@/lib/validation';
 import { mfaEnableConfirmRequestSchema } from '@/modules/auth';
 
-// API-119 (CR-016; US-096, FR-112, RULE-088, RULE-066): the first code turns the second factor on and returns
-// 10 new recovery codes, shown once (only their hashes are stored). 5/min per session.
+// API-119 (CR-017; US-096, FR-112, RULE-091, EC-143): the first app code confirms the scan once; the app is on.
+// A wrong code is not counted towards RULE-066; the 5th cancels the set-up (409). 5/min per session.
 export const dynamic = 'force-dynamic';
 
 export const POST = withApi('POST /api/v1/auth/mfa/enable/confirm', async (request, ctx) => {
   const user = await requireOwner(request, {
-    rateLimit: { bucket: 'mfa-enable-confirm', rule: RATE_LIMITS.secondFactorChange },
+    rateLimit: { bucket: 'mfa-enable-confirm', rule: RATE_LIMITS.authenticatorSwitch },
   });
   const body = await parseJsonBody(request, mfaEnableConfirmRequestSchema, { locale: ctx.locale });
   return jsonResponse(
-    await container().auth.confirmEnableSecondFactor(
+    await container().auth.confirmAuthenticator(
       user,
       body.challengeToken,
       body.factorId,

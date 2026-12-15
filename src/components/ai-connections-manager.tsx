@@ -10,8 +10,7 @@ import { api } from './api-client';
 import { FormMessage } from './form-message';
 import { nonCredentialFormProps, nonCredentialInputProps, secretInputProps } from './form-fields';
 import { reauthBody } from './one-time-code';
-import { OneTimeCodeInput } from './one-time-code-input';
-import { useSecondFactorEnabled } from './second-factor-state';
+import { ReauthCodeField } from './reauth-code-field';
 import { PageHeader, SECTION_TITLE } from './ui/card';
 import { useFormMessage } from './ui/toast';
 import { EmptyState } from './ui/empty-state';
@@ -71,8 +70,7 @@ export function AiConnectionsManager({
 }) {
   const t = useTranslations('aiSettings');
   const tc = useTranslations('signIn');
-  const secondFactor = useSecondFactorEnabled(); // CR-016: no code field while the second factor is off
-  const tsf = useTranslations('secondFactor');
+  const trc = useTranslations('reauthCode');
   const locale = useLocale() as Locale;
   const router = useRouter();
   const [acks, setAcks] = useState<string[]>(acknowledged);
@@ -202,14 +200,18 @@ export function AiConnectionsManager({
   async function onReauthSubmit(e: FormEvent<HTMLFormElement>, resolve: (token: string | null) => void) {
     e.preventDefault();
     if (reauthInFlight.current) return;
+    const body = reauthBody(new FormData(e.currentTarget));
+    if (!body) {
+      setReauthError(trc('chooseFirst'));
+      return;
+    }
     reauthInFlight.current = true;
-    const form = new FormData(e.currentTarget);
     setReauthBusy(true);
     setReauthError(null);
     try {
       const res = await api<{ reauthToken: string }>(locale, '/auth/reauthenticate', {
         method: 'POST',
-        body: reauthBody(form, secondFactor),
+        body,
       });
       if (!res.ok) {
         setReauthError(res.problem.title);
@@ -424,9 +426,7 @@ export function AiConnectionsManager({
           <h2 id="reauth-title" className={SECTION_TITLE}>
             {t('reauthTitle')}
           </h2>
-          <p className="mt-1 text-sm text-mute">
-            {secondFactor ? t('reauthHelp') : tsf('reauthPasswordOnly')}
-          </p>
+          <p className="mt-1 text-sm text-mute">{t('reauthHelp')}</p>
           <label className="mt-3 block text-sm font-medium">
             {tc('password')}
             <input
@@ -437,17 +437,7 @@ export function AiConnectionsManager({
               className={field}
             />
           </label>
-          {secondFactor ? (
-            <label className="mt-3 block text-sm font-medium">
-              {tc('code')}
-              <OneTimeCodeInput
-                key={reauthAttempt}
-                busy={reauthBusy}
-                focusOnMount={reauthAttempt > 0}
-                className={field}
-              />
-            </label>
-          ) : null}
+          <ReauthCodeField attempt={reauthAttempt} busy={reauthBusy} className={field} />
           <div className="mt-4 flex gap-3">
             <button type="submit" className={primaryButton} disabled={reauthBusy}>
               {t('reauthSubmit')}

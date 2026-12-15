@@ -2,7 +2,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
 import en from '../../messages/en.json' with { type: 'json' };
 import { E2E, upstreamOrigin } from './support/config';
-import { currentCode, expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
+import { confirmWithApp, expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
 
 /**
  * Slice 8 against the fake stack: Telegram linking from Settings with a one-time code (US-041), quick commands
@@ -63,7 +63,7 @@ test('US-041 TC-130 link Telegram from Settings with a one-time code; both sides
   const reauth = page.getByTestId('telegram-link-reauth');
   await expect(reauth).toContainText(en.telegram.linkReauthHelp);
   await reauth.getByLabel(en.telegram.password).fill(E2E.ownerPassword);
-  await reauth.getByLabel(en.telegram.code).fill(await currentCode(page)); // ENH-002: submits itself
+  await confirmWithApp(reauth, page); // ENH-002: submits itself
   const code = (await page.getByTestId('telegram-code-value').textContent())!.trim();
   expect(code).toMatch(/^[A-Z0-9]{8}$/);
   await expect(section.getByRole('link', { name: en.telegram.openBot })).toHaveAttribute(
@@ -124,7 +124,7 @@ test('US-041 TC-133 unlink after re-authentication: the bot no longer processes 
   await page.getByTestId('telegram-link').getByRole('button', { name: en.telegram.unlink }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel(en.telegram.password).fill('e2e only password, not a secret');
-  await dialog.getByLabel(en.telegram.code).fill(await currentCode(page)); // ENH-002: submits itself
+  await confirmWithApp(dialog, page); // ENH-002: submits itself
   await expect(page.getByText(en.telegram.unlinked)).toBeVisible();
   await expect(page.getByTestId('telegram-link')).toHaveCount(0);
   await tell('note: after unlinking', 'This is a private assistant.');

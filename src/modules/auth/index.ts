@@ -1,13 +1,20 @@
 export {
   AuthService,
   type AuthDeps,
+  type EmailCodeSent,
   type NewSession,
   type SignInChallenge,
-  type SignInResult,
-  type SignedInWithPassword,
+  type SignInMethod,
 } from './service';
 export { SupabaseAuthProvider, type SupabaseAuthConfig } from './supabase-auth-provider';
 export type { AuthAdmin, AuthFactor, AuthProvider, PasswordResult } from './auth-provider';
+export {
+  maskEmail,
+  type EmailCodePurpose,
+  type SecurityCodeMail,
+  type SecurityCodeMailer,
+  type SecurityCodeMailResult,
+} from './email-code';
 export { createOwner, seedAccountDefaults, NOTIFICATION_TYPES, type CreateOwnerInput } from './owner-setup';
 export * from './schemas';
 export type { ActivityEvent, ActivityMetadata, RequestMeta, SessionUser } from './types';

@@ -2,10 +2,9 @@ import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 
 import en from '../../../messages/en.json' with { type: 'json' };
-import { totp } from '../../support/totp';
 import { E2E, upstreamOrigin } from './config';
 
 /** Current TOTP code of the seeded owner (fake stack test endpoint). */
@@ -15,32 +14,43 @@ export async function currentCode(page: Page): Promise<string> {
   return ((await res.json()) as { code: string }).code;
 }
 
-/** Signs in through the UI. Enrols TOTP on the very first sign-in (reading the key shown on screen). */
-export async function signIn(
-  page: Page,
-  locale: 'en' | 'ar' = 'en',
-): Promise<{ enrolled: boolean; recoveryCodes: string[] }> {
+/** CR-017: the newest one-time code e-mailed by the app (fake Resend mailbox). */
+export async function emailedCode(page: Page): Promise<string> {
+  const res = await page.request.get(`${upstreamOrigin}/__test/email-code`);
+  expect(res.ok()).toBe(true);
+  return ((await res.json()) as { code: string }).code;
+}
+
+/**
+ * CR-017: in a re-authentication dialog (password already filled), chooses "Use my app" and types the current app
+ * code; ENH-002 submits the form at six digits.
+ */
+export async function confirmWithApp(dialog: Locator | Page, page: Page): Promise<void> {
+  await dialog.getByTestId('reauth-use-app').click();
+  await dialog.locator('input[name=otp]').fill(await currentCode(page));
+}
+
+/**
+ * Signs in through the UI (CR-017: password, then always a code). With the authenticator app on the owner chooses
+ * "Use my app"; with it off the e-mailed code is read from the fake mailbox.
+ */
+export async function signIn(page: Page, locale: 'en' | 'ar' = 'en'): Promise<{ method: 'totp' | 'email' }> {
   await page.goto(`/${locale}/sign-in`);
   await page.locator('#email').fill(E2E.ownerEmail);
   await page.locator('#password').fill(E2E.ownerPassword);
   await page.locator('form button[type=submit]').click();
-  const enrol = page.getByTestId('totp-secret');
+  const choose = page.getByTestId('sign-in-choose');
   const code = page.locator('#mfa-code');
-  await expect(enrol.or(code)).toBeVisible();
-  if (await enrol.isVisible()) {
-    const secret = (await enrol.textContent())!.trim();
-    // ENH-002: six digits submit the code by themselves (no click).
-    await page.locator('#enroll-code').fill(totp(secret, new Date()));
-    const list = page.getByTestId('recovery-codes');
-    await expect(list).toBeVisible();
-    const recoveryCodes = (await list.locator('li').allTextContents()).map((s) => s.trim());
-    await page.getByRole('button', { name: en.signIn.recoveryDone }).click();
-    await expect(page).toHaveURL(/\/en$/);
-    return { enrolled: true, recoveryCodes };
+  await expect(choose.or(code)).toBeVisible();
+  if (await choose.isVisible()) {
+    await choose.getByRole('button', { name: en.signIn.useApp }).click();
+    await page.locator('#mfa-code').fill(await currentCode(page)); // ENH-002: submitted automatically at six digits
+    await expect(page).toHaveURL(new RegExp(`/${locale}$`));
+    return { method: 'totp' };
   }
-  await code.fill(await currentCode(page)); // ENH-002: submitted automatically at six digits
-  await expect(page).toHaveURL(/\/en$/);
-  return { enrolled: false, recoveryCodes: [] };
+  await code.fill(await emailedCode(page));
+  await expect(page).toHaveURL(new RegExp(`/${locale}$`));
+  return { method: 'email' };
 }
 
 /**

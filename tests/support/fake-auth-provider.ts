@@ -15,16 +15,17 @@ interface FakeUser {
 
 /**
  * In-memory Supabase Auth stand-in. No network. TOTP codes are checked with real RFC 6238 maths. Like GoTrue
- * (supabase/auth `mfa.go`): a verified factor can only be removed, and a new factor only enrolled next to a verified
- * one, with an AAL2 session; removing a verified factor downgrades the user's sessions to AAL1.
+ * (supabase/auth `mfa.go`): a new factor is only enrolled next to a verified one with an AAL2 session; the admin
+ * key lists and removes factors without a session (CR-017 switch).
  */
 export class FakeAuthProvider implements AuthProvider, AuthAdmin {
   readonly users = new Map<string, FakeUser>();
   private readonly tokens = new Map<string, string>(); // access token → user id
   private readonly aal2 = new Set<string>(); // access tokens whose session reached AAL2
   readonly calls: string[] = [];
-  /** Test switch: the next `unenrollFactor` fails as if the provider were down. */
-  failNextUnenroll = false;
+  /** Test switches: the next admin call (list or delete factors) or session mint fails as if the provider were down. */
+  failNext: 'admin' | 'mint' | null = null;
+  mints = 0;
 
   constructor(private readonly clock: Clock) {}
 
@@ -39,6 +40,12 @@ export class FakeAuthProvider implements AuthProvider, AuthAdmin {
     const secret = newTotpSecret();
     this.users.get(userId)!.factors.push({ id: randomUUID(), type: 'totp', status: 'verified', secret });
     return secret;
+  }
+
+  private maybeFail(kind: 'admin' | 'mint') {
+    if (this.failNext !== kind) return;
+    this.failNext = null;
+    throw new AppError('SERVICE_UNAVAILABLE', { detail: 'Identity provider error (503).' });
   }
 
   private userFor(token: string): FakeUser {
@@ -90,35 +97,34 @@ export class FakeAuthProvider implements AuthProvider, AuthAdmin {
     return true;
   }
 
-  async verifyTotpForAal2(accessToken: string, factorId: string, code: string): Promise<string | null> {
-    this.calls.push('verifyTotpForAal2');
-    if (!(await this.verifyTotp(accessToken, factorId, code))) return null;
-    const token = randomUUID();
-    this.tokens.set(token, this.userFor(accessToken).id);
-    this.aal2.add(token);
-    return token;
+  /** Like GoTrue's admin GET /admin/users/{id}/factors (secret key). */
+  async listFactorsAsAdmin(userId: string): Promise<AuthFactor[]> {
+    this.calls.push('listFactorsAsAdmin');
+    this.maybeFail('admin');
+    const user = this.users.get(userId);
+    if (!user) throw new AppError('SERVICE_UNAVAILABLE', { detail: 'Identity provider error (404).' });
+    return this.publicFactors(user);
   }
 
-  async unenrollFactor(aal2AccessToken: string, factorId: string): Promise<void> {
-    this.calls.push('unenrollFactor');
-    if (this.failNextUnenroll) {
-      this.failNextUnenroll = false;
-      throw new AppError('SERVICE_UNAVAILABLE', { detail: 'Identity provider error (503).' });
-    }
-    const user = this.userFor(aal2AccessToken);
-    const factor = user.factors.find((f) => f.id === factorId);
-    if (!factor) throw new Error('factor not found');
-    if (factor.status === 'verified' && !this.aal2.has(aal2AccessToken)) {
-      throw new Error('AAL2 required to unenroll verified factor');
-    }
-    user.factors = user.factors.filter((f) => f.id !== factorId);
-    // DowngradeSessionsToAAL1
-    for (const [token, id] of this.tokens) if (id === user.id) this.aal2.delete(token);
+  /**
+   * Like admin generate_link (magiclink, no e-mail) + verify token_hash: a fresh AAL1 session for the user. The
+   * fake never sends anything; `mints` counts the sessions made this way.
+   */
+  async mintSession(email: string): Promise<string> {
+    this.calls.push('mintSession');
+    this.maybeFail('mint');
+    const user = [...this.users.values()].find((u) => u.email === email.toLowerCase());
+    if (!user) throw new AppError('SERVICE_UNAVAILABLE', { detail: 'Identity provider error (404).' });
+    const token = randomUUID();
+    this.tokens.set(token, user.id);
+    this.mints += 1;
+    return token;
   }
 
   /** Like GoTrue's admin DELETE /admin/users/{id}/factors/{factorId} (secret key, no session or AAL needed). */
   async deleteFactorAsAdmin(userId: string, factorId: string): Promise<void> {
     this.calls.push('deleteFactorAsAdmin');
+    this.maybeFail('admin');
     const user = this.users.get(userId);
     if (!user) throw new Error('user not found');
     user.factors = user.factors.filter((f) => f.id !== factorId);
@@ -137,5 +143,14 @@ export class FakeAuthProvider implements AuthProvider, AuthAdmin {
 
   secretOf(userId: string): string {
     return this.users.get(userId)!.factors.find((f) => f.status === 'verified')!.secret;
+  }
+
+  /** Secret of a factor by id (verified or not), for the CR-017 switch tests. */
+  secretOfFactor(userId: string, factorId: string): string {
+    return this.users.get(userId)!.factors.find((f) => f.id === factorId)!.secret;
+  }
+
+  factorsOf(userId: string): AuthFactor[] {
+    return this.publicFactors(this.users.get(userId)!);
   }
 }

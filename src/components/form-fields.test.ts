@@ -20,9 +20,10 @@ import { OneTimeCodeInput } from './one-time-code-input';
  * Scans every .tsx file in src/ (components and pages, both locales share them) and fails when a field or form
  * lacks the no-autofill props, or when a credential autocomplete appears outside this allowlist.
  *
- * DEF-023 guard: every authenticator / recovery code field is the shared `<OneTimeCodeInput>` (a text field with
- * `autocomplete="one-time-code"`, never a password), and each sign-in step is its own keyed form so React never
- * turns the password `<input>` into the code `<input>`.
+ * DEF-023 guard: every one-time code field (e-mailed or authenticator app code, CR-017) is the shared
+ * `<OneTimeCodeInput>` (a text field with `autocomplete="one-time-code"`, never a password), and each sign-in step
+ * is its own keyed form so React never turns the password `<input>` into the code `<input>`. Re-authentication
+ * forms hold the code through `<ReauthCodeField>` (CR-017: "E-mail me a code" / "Use my app").
  */
 const SRC = path.resolve(import.meta.dirname, '..');
 
@@ -33,23 +34,25 @@ const CREDENTIAL_FIELDS: Record<string, Record<string, string>> = {
   'components/ai-connections-manager.tsx': { password: 'current-password' },
   'components/privacy-centre.tsx': { password: 'current-password' },
   'components/telegram-settings.tsx': { password: 'current-password' },
-  // CR-016 (US-096): turning the second factor off (password + code) and on (password).
-  'components/second-factor-settings.tsx': { password: 'current-password' },
-  // The one `<input>` behind every TOTP / recovery code field (DEF-023).
+  // CR-017 (US-096): the authenticator switch asks for no password (RULE-091), so Settings has no credential field.
+  // The one `<input>` behind every one-time code field (DEF-023).
   'components/one-time-code-input.tsx': { otp: 'one-time-code' },
 };
 
-/** DEF-023: file → number of `<OneTimeCodeInput>` fields (sign-in step 2 and enrolment; re-authentication). */
+/**
+ * DEF-023: file → number of `<OneTimeCodeInput>` fields. CR-017: sign-in code step (e-mailed or app code), the
+ * shared re-authentication code field (used by the four re-authentication forms) and the first app code of the
+ * authenticator switch.
+ */
 const ONE_TIME_CODE_FIELDS: Record<string, number> = {
-  'components/sign-in-flow.tsx': 2,
-  'components/reauth-form.tsx': 1,
-  'components/ai-connections-manager.tsx': 1,
-  'components/privacy-centre.tsx': 1,
-  'components/telegram-settings.tsx': 1,
-  'components/second-factor-settings.tsx': 2, // CR-016: turn off (current code) and turn on (first code)
+  'components/sign-in-flow.tsx': 1,
+  'components/reauth-code-field.tsx': 1,
+  'components/authenticator-settings.tsx': 1,
 };
 
 const OTP_COMPONENT = 'OneTimeCodeInput';
+/** Components that put a one-time code field into the form they are rendered in. */
+const OTP_HOLDERS = new Set([OTP_COMPONENT, 'ReauthCodeField']);
 const FIELD_TAGS = new Set(['input', 'textarea', 'select', OTP_COMPONENT]);
 const CREDENTIAL_LOOKING = /e.?mail|user|login|pass/i;
 
@@ -100,7 +103,7 @@ function describeElement(sf: ts.SourceFile, file: string, el: ts.JsxOpeningLikeE
     attrs,
     credential:
       (CREDENTIAL_AUTOCOMPLETE as readonly string[]).includes(autoComplete ?? '') ||
-      tag === OTP_COMPONENT ||
+      OTP_HOLDERS.has(tag) ||
       spreads.includes('OTP_FIELD_ATTRIBUTES'),
   };
 }
@@ -129,7 +132,7 @@ function scan() {
             if ((ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) && n !== node) {
               const child = describeElement(sf, file, n);
               if (child.credential) hasCredential = true;
-              if (child.tag === OTP_COMPONENT) hasOtp = true;
+              if (OTP_HOLDERS.has(child.tag)) hasOtp = true;
               if (literal(child.attrs.get('type')) === 'password') hasPassword = true;
             }
             ts.forEachChild(n, inner);
@@ -193,7 +196,7 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
 
   it('TC-210 DEF-018 credential autocomplete appears only on the allow-listed sign-in and re-authentication fields', () => {
     const found = fields
-      .filter((f) => f.credential && f.tag !== OTP_COMPONENT)
+      .filter((f) => f.credential && !OTP_HOLDERS.has(f.tag))
       .map((f) => {
         const file = f.where.split(':')[0] ?? '';
         const name = literal(f.attrs.get('name')) ?? '';
@@ -219,7 +222,7 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
         ).toBe(true);
       }
     }
-    expect(found.length).toBe(9); // CR-016: two password fields in Settings → Sign-in security
+    expect(found.length).toBe(7); // CR-017: the authenticator switch has no password field (RULE-091)
   });
 
   it('TC-210 DEF-018 every form without a credential field spreads the no-autofill form props; credential forms do not', () => {
@@ -261,7 +264,7 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
     expect(secret).not.toContain('password');
   });
 
-  it('DEF-023 every TOTP / recovery code field is the shared one-time-code field, never a raw input', () => {
+  it('DEF-023 every one-time code field is the shared one-time-code field, never a raw input', () => {
     const counts: Record<string, number> = {};
     for (const f of fields.filter((x) => x.tag === OTP_COMPONENT)) {
       const file = f.where.split(':')[0] ?? '';
@@ -282,22 +285,22 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
   it('DEF-023 each sign-in step is its own keyed form; the code steps hold no password field', () => {
     const signIn = forms.filter((f) => f.where.startsWith('components/sign-in-flow.tsx:'));
     const keys = signIn.map((f) => literal(f.attrs.get('key')));
-    expect(keys).toEqual(['password', 'code', 'enroll']);
+    expect(keys).toEqual(['password', 'code']); // CR-017: no enrolment or recovery step at sign-in
     for (const f of signIn.filter((x) => x.hasOtp)) expect(f.hasPassword, f.where).toBe(false);
-    // Re-authentication forms keep password + code: they are separate fields with their own autocomplete.
-    const stepped = ['components/sign-in-flow.tsx:', 'components/second-factor-settings.tsx:'];
+    // Re-authentication forms keep password + code (RULE-089): separate fields with their own autocomplete.
+    const stepped = ['components/sign-in-flow.tsx:', 'components/authenticator-settings.tsx:'];
     const reauth = forms.filter((f) => f.hasOtp && !stepped.some((p) => f.where.startsWith(p)));
-    expect(reauth.length).toBe(4);
-    for (const f of reauth) expect(f.hasPassword, f.where).toBe(true);
-    // CR-016 Settings → second factor: each step is its own keyed form, like sign-in. Turning off asks for the
-    // password and the current code together; the enrolment code step (turning on) holds no password field.
-    const secondFactor = forms.filter((f) => f.where.startsWith('components/second-factor-settings.tsx:'));
-    expect(secondFactor.map((f) => literal(f.attrs.get('key')))).toEqual(['off', 'on-password', 'on-enroll']);
-    expect(secondFactor.map((f) => [f.hasPassword, f.hasOtp])).toEqual([
-      [true, true],
-      [true, false],
-      [false, true],
+    expect(reauth.map((f) => f.where.split(':')[0]).sort()).toEqual([
+      'components/ai-connections-manager.tsx',
+      'components/privacy-centre.tsx',
+      'components/reauth-form.tsx',
+      'components/telegram-settings.tsx',
     ]);
+    for (const f of reauth) expect(f.hasPassword, f.where).toBe(true);
+    // CR-017 Settings → authenticator switch: only the first app code, in its own keyed form, no password.
+    const switchForms = forms.filter((f) => f.where.startsWith('components/authenticator-settings.tsx:'));
+    expect(switchForms.map((f) => literal(f.attrs.get('key')))).toEqual(['on-enroll']);
+    expect(switchForms.map((f) => [f.hasPassword, f.hasOtp])).toEqual([[false, true]]);
   });
 
   it('DEF-023 the one-time-code field renders as a text field browsers and password managers keep the password out of', () => {
@@ -323,15 +326,6 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
     expect(totp.toLowerCase()).not.toContain('password');
     expect(totp.toLowerCase()).not.toMatch(/autocomplete="(off|username|current-password)"/);
 
-    const any = renderToStaticMarkup(createElement(OneTimeCodeInput, { mode: 'any' })).toLowerCase();
-    expect(any).toContain('inputmode="numeric"');
-    expect(any).toContain('pattern="[0-9]{6}|[a-z0-9]{4}-?[a-z0-9]{4}"');
-    const recovery = renderToStaticMarkup(
-      createElement(OneTimeCodeInput, { mode: 'recovery' }),
-    ).toLowerCase();
-    expect(recovery).toContain('inputmode="text"');
-    expect(recovery).toContain('autocomplete="one-time-code"');
-    expect(recovery).toContain('type="text"');
     expect(OTP_FIELD_ATTRIBUTES.type).toBe('text');
   });
 });

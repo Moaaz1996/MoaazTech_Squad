@@ -60,6 +60,8 @@ export const ERROR_DEFINITIONS = {
   AI_RATE_LIMITED: { status: 429, rule: 'RULE-052' },
   INTERNAL_ERROR: { status: 500 },
   SERVICE_UNAVAILABLE: { status: 503 },
+  /** CR-017 (RULE-090, EC-110): the e-mailed one-time code could not be sent; the code is unusable. */
+  EMAIL_CODE_NOT_SENT: { status: 503, rule: 'RULE-090' },
 } as const satisfies Record<string, { status: number; rule?: string }>;
 
 export type ErrorCode = keyof typeof ERROR_DEFINITIONS;

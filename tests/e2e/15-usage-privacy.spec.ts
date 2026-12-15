@@ -4,7 +4,7 @@ import postgres from 'postgres';
 import ar from '../../messages/ar.json' with { type: 'json' };
 import en from '../../messages/en.json' with { type: 'json' };
 import { E2E } from './support/config';
-import { currentCode, expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
+import { confirmWithApp, expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
 
 /**
  * Slice 9 against the fake stack: the usage dashboard with the cost meter, budget and price table (US-006,
@@ -111,7 +111,7 @@ test('US-055 TC-169 TC-203 TC-204 an export needs password and code, then is dow
   await expect(reauth).toContainText(en.privacyCentre.exportReauthHelp);
   await expectNoSeriousA11yViolations(page);
   await reauth.getByLabel(en.privacyCentre.password).fill(E2E.ownerPassword);
-  await reauth.getByLabel(en.privacyCentre.code).fill(await currentCode(page)); // ENH-002: submits itself
+  await confirmWithApp(reauth, page); // ENH-002: submits itself
   await expect(reauth).toBeHidden();
   await expect(page.getByRole('status').filter({ hasText: en.privacyCentre.exportRequested })).toBeVisible();
   await expect(page.getByTestId('export-status').first()).toHaveText(en.privacyCentre.exportStatus_ready, {
