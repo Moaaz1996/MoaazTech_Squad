@@ -2,6 +2,8 @@ import { openBlob, sealToBlob, type Keyring } from '@/lib/crypto/envelope';
 import { randomToken, saltedHash, sha256Hex } from '@/lib/crypto/hash';
 import type { Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
+import type { Locale } from '@/lib/i18n/config';
+import { messagesFor } from '@/lib/i18n/messages';
 import type { Clock } from '@/lib/time/clock';
 
 import { verifiedTotp, type AuthProvider } from './auth-provider';
@@ -34,13 +36,34 @@ export interface AuthDeps {
    * (default 12); the owner signs in again with password and second factor. Answered `401 UNAUTHENTICATED`.
    */
   maxSessionHours?: number;
+  /**
+   * CR-016 (RULE-088, EC-104): the security alert when the second factor is turned off, in-app always and forced
+   * by e-mail (the notification service retries the e-mail; a failed send never undoes the change). Called inside
+   * the change's transaction, like the "Telegram linked" alert. Set by the container (the notification service is
+   * built after this one).
+   */
+  notifySecurityAlert?: (
+    input: { accountId: string; userId: string; template: 'secondFactorOff'; dedupeKey: string },
+    tx: Db,
+  ) => Promise<void>;
 }
 
+/** API-002 with the second factor on (default): a challenge for the second step. */
 export interface SignInChallenge {
+  signedIn: false;
   challengeToken: string;
   mfaEnrollmentRequired: boolean;
   expiresAt: string;
 }
+
+/** API-002 with the second factor off (CR-016, RULE-088): the session exists already. */
+export interface SignedInWithPassword {
+  signedIn: true;
+  mfaEnrollmentRequired: false;
+  session: NewSession;
+}
+
+export type SignInResult = SignInChallenge | SignedInWithPassword;
 
 export interface NewSession {
   token: string;
@@ -109,7 +132,7 @@ export class AuthService {
 
   // --- API-002 ------------------------------------------------------------------------------------------
 
-  async signIn(email: string, password: string, meta: RequestMeta): Promise<SignInChallenge> {
+  async signIn(email: string, password: string, meta: RequestMeta): Promise<SignInResult> {
     const { db, provider, keyring, clock } = this.deps;
     const emailHash = this.emailHash(email);
     await this.assertNotLocked(emailHash);
@@ -120,6 +143,20 @@ export class AuthService {
     if (!result.ok || !user || result.userId !== user.id) {
       await this.recordFailure(emailHash, meta, user);
       throw new AppError('INVALID_CREDENTIALS');
+    }
+
+    // CR-016 (RULE-088): the setting is read here, on the server, from the person's row. Off: the correct
+    // password is enough; lockout (above), the per-IP rate limit (route) and the session limits still apply.
+    if (user.second_factor_enabled === false) {
+      try {
+        const session = await db.transaction((tx) =>
+          this.createSession(tx, user, meta, { method: 'password' }),
+        );
+        await this.recordSuccess(emailHash, meta);
+        return { signedIn: true, mfaEnrollmentRequired: false, session };
+      } finally {
+        await provider.signOut(result.accessToken);
+      }
     }
 
     const now = clock.now();
@@ -134,18 +171,26 @@ export class AuthService {
       now,
     });
     return {
+      signedIn: false,
       challengeToken: token,
       mfaEnrollmentRequired: !verifiedTotp(result.factors),
       expiresAt: expiresAt.toISOString(),
     };
   }
 
-  private async openChallenge(token: string, invalid: 'UNAUTHENTICATED' | 'MFA_CODE_INVALID') {
+  private async openChallenge(
+    token: string,
+    invalid: 'UNAUTHENTICATED' | 'MFA_CODE_INVALID',
+    scope: repo.ChallengePurpose = { purpose: 'sign_in' },
+  ) {
     const { db, keyring, clock } = this.deps;
-    const challenge = await repo.findOpenChallenge(db, sha256Hex(token), clock.now());
+    const challenge = await repo.findOpenChallenge(db, sha256Hex(token), clock.now(), scope);
     if (!challenge) throw new AppError(invalid);
     const user = await repo.findUserById(db, challenge.user_id);
     if (!user) throw new AppError(invalid);
+    // CR-016 (RULE-088): the sign-in steps after the password (API-003..API-005) exist only while the second factor
+    // is on; a challenge opened before it was turned off cannot enrol a factor or start a session.
+    if (scope.purpose === 'sign_in' && !user.second_factor_enabled) throw new AppError(invalid);
     const accessToken = openBlob(keyring, challenge.provider_session, `challenge:${user.id}`).toString(
       'utf8',
     );
@@ -305,16 +350,28 @@ export class AuthService {
 
   // --- API-007 ------------------------------------------------------------------------------------------
 
+  /**
+   * Password and, while the second factor is on, a current code (CR-016, RULE-088: password only when it is off;
+   * a code sent then is ignored). With the factor on and no code → `400 VALIDATION_FAILED` on `code`, before any
+   * password check, as the contract required before CR-016.
+   */
   async reauthenticate(
     user: SessionUser,
     password: string,
-    code: string,
+    code: string | undefined,
     meta: RequestMeta,
+    locale: Locale = 'en',
   ): Promise<{ reauthToken: string; expiresAt: string }> {
     const { db, provider, clock } = this.deps;
+    const row = await repo.findUserById(db, user.userId);
+    const secondFactor = row?.second_factor_enabled !== false;
+    if (secondFactor && !code) {
+      throw new AppError('VALIDATION_FAILED', {
+        fieldErrors: [{ field: 'code', message: messagesFor(locale).validation.required }],
+      });
+    }
     const emailHash = this.emailHash(user.email);
     await this.assertNotLocked(emailHash);
-    const row = await repo.findUserById(db, user.userId);
 
     const result = await provider.signInWithPassword(user.email, password);
     if (!result.ok || result.userId !== user.userId) {
@@ -322,10 +379,12 @@ export class AuthService {
       throw new AppError('INVALID_CREDENTIALS');
     }
     try {
-      const factor = verifiedTotp(result.factors);
-      if (!factor || !(await provider.verifyTotp(result.accessToken, factor.id, code))) {
-        await this.recordFailure(emailHash, meta, row);
-        throw new AppError('MFA_CODE_INVALID');
+      if (secondFactor) {
+        const factor = verifiedTotp(result.factors);
+        if (!factor || !(await provider.verifyTotp(result.accessToken, factor.id, code ?? ''))) {
+          await this.recordFailure(emailHash, meta, row);
+          throw new AppError('MFA_CODE_INVALID');
+        }
       }
     } finally {
       await provider.signOut(result.accessToken);
@@ -342,6 +401,167 @@ export class AuthService {
     });
     await this.recordSuccess(emailHash, meta);
     return { reauthToken: token, expiresAt: expiresAt.toISOString() };
+  }
+
+  // --- CR-016 optional second factor (RULE-088, FR-112, US-096, UC-025) ----------------------------------
+
+  /** API-008 `Me.secondFactorEnabled` (true when the row is missing: the safe default). */
+  async secondFactorEnabled(userId: string): Promise<boolean> {
+    return (await repo.findUserById(this.deps.db, userId))?.second_factor_enabled !== false;
+  }
+
+  /**
+   * API-117: turn the second factor off. Needs the password and a current 6-digit code (RULE-063, Q-13; a
+   * recovery code is refused by the request schema). The provider is asked first, with an AAL2 session made from
+   * these credentials (Supabase removes a verified factor only at AAL2); only when it removed the factor does our
+   * database change, in one transaction: setting off, recovery codes deleted, other sessions revoked (Q-12),
+   * activity `mfa_disabled`, security alert (in-app, e-mail forced and retried by the notification jobs, EC-104).
+   * Wrong password or code: refused and counted towards RULE-066, nothing changes (EC-103).
+   */
+  async disableSecondFactor(
+    user: SessionUser,
+    password: string,
+    code: string,
+    meta: RequestMeta,
+  ): Promise<{ secondFactorEnabled: false }> {
+    const { db, provider, clock } = this.deps;
+    const row = await repo.findUserById(db, user.userId);
+    if (!row) throw new AppError('UNAUTHENTICATED');
+    if (!row.second_factor_enabled) throw new AppError('CONFLICT');
+    const emailHash = this.emailHash(user.email);
+    await this.assertNotLocked(emailHash);
+
+    const result = await provider.signInWithPassword(user.email, password);
+    if (!result.ok || result.userId !== user.userId) {
+      await this.recordFailure(emailHash, meta, row);
+      throw new AppError('INVALID_CREDENTIALS');
+    }
+    let aal2Token: string | null = null;
+    try {
+      const factor = verifiedTotp(result.factors);
+      aal2Token = factor ? await provider.verifyTotpForAal2(result.accessToken, factor.id, code) : null;
+      if (!factor || !aal2Token) {
+        await this.recordFailure(emailHash, meta, row);
+        throw new AppError('MFA_CODE_INVALID');
+      }
+      // Throws SERVICE_UNAVAILABLE when the provider refuses: then nothing below runs and the setting stays on.
+      await provider.unenrollFactor(aal2Token, factor.id);
+    } finally {
+      // Both tokens belong to one provider session; signing out each is harmless and leaves nothing behind.
+      if (aal2Token) await provider.signOut(aal2Token);
+      await provider.signOut(result.accessToken);
+    }
+
+    const now = clock.now();
+    await db.transaction(async (tx) => {
+      await repo.setSecondFactorEnabled(tx, user.userId, false);
+      await repo.closeOpenChallenges(tx, user.userId, now);
+      const recoveryCodes = await repo.deleteRecoveryCodes(tx, user.userId);
+      const otherSessions = await repo.revokeOtherSessions(tx, user.userId, user.sessionId, now);
+      await this.activity(tx, user.accountId, 'mfa_disabled', meta, { otherSessions, recoveryCodes });
+      await this.deps.notifySecurityAlert?.(
+        {
+          accountId: user.accountId,
+          userId: user.userId,
+          template: 'secondFactorOff',
+          dedupeKey: `mfa_disabled:${randomToken()}`, // one alert per change
+        },
+        tx,
+      );
+    });
+    await this.recordSuccess(emailHash, meta);
+    return { secondFactorEnabled: false };
+  }
+
+  /**
+   * API-118: start turning the second factor on (only while it is off). Checks the password (failures count
+   * towards RULE-066), enrols a new TOTP factor at the provider and stores a 5-minute challenge bound to this
+   * session. Nothing else changes until API-119 (EC-106: an abandoned attempt leaves the setting off; the
+   * provider's unverified factor is removed by the next enrolment and expires at the provider).
+   */
+  async startEnableSecondFactor(
+    user: SessionUser,
+    password: string,
+    meta: RequestMeta,
+  ): Promise<{ challengeToken: string; factorId: string; otpauthUri: string }> {
+    const { db, provider, keyring, clock } = this.deps;
+    const row = await repo.findUserById(db, user.userId);
+    if (!row) throw new AppError('UNAUTHENTICATED');
+    if (row.second_factor_enabled) throw new AppError('CONFLICT');
+    const emailHash = this.emailHash(user.email);
+    await this.assertNotLocked(emailHash);
+
+    const result = await provider.signInWithPassword(user.email, password);
+    if (!result.ok || result.userId !== user.userId) {
+      await this.recordFailure(emailHash, meta, row);
+      throw new AppError('INVALID_CREDENTIALS');
+    }
+    let enrollment: { factorId: string; otpauthUri: string };
+    try {
+      enrollment = await provider.enrollTotp(result.accessToken);
+    } catch (error) {
+      await provider.signOut(result.accessToken);
+      throw error;
+    }
+    const now = clock.now();
+    const token = randomToken();
+    await repo.insertChallenge(db, {
+      tokenHash: sha256Hex(token),
+      accountId: user.accountId,
+      userId: user.userId,
+      // The provider session is kept (encrypted) for API-119, as for the first enrolment (API-004/005).
+      providerSession: sealToBlob(keyring, result.accessToken, `challenge:${user.userId}`),
+      expiresAt: new Date(now.getTime() + CHALLENGE_TTL_MS),
+      now,
+      sessionId: user.sessionId,
+      enrollFactorId: enrollment.factorId,
+    });
+    await this.recordSuccess(emailHash, meta);
+    return { challengeToken: token, ...enrollment };
+  }
+
+  /**
+   * API-119: confirm with the first code. The challenge must come from API-118 in this same session. A wrong
+   * code is refused and counted towards RULE-066 (EC-103). On success, in one transaction: setting on, 10 new
+   * recovery codes (only their hashes are stored), other sessions revoked (Q-12), activity `mfa_enrolled`.
+   */
+  async confirmEnableSecondFactor(
+    user: SessionUser,
+    challengeToken: string,
+    factorId: string,
+    code: string,
+    meta: RequestMeta,
+  ): Promise<{ recoveryCodes: string[] }> {
+    const { db, provider, clock } = this.deps;
+    const {
+      challenge,
+      user: row,
+      accessToken,
+    } = await this.openChallenge(challengeToken, 'MFA_CODE_INVALID', {
+      purpose: 'enable_second_factor',
+      sessionId: user.sessionId,
+      userId: user.userId,
+    });
+    const emailHash = this.emailHash(user.email);
+    await this.assertNotLocked(emailHash);
+    const ok =
+      challenge.enroll_factor_id === factorId && (await provider.verifyTotp(accessToken, factorId, code));
+    if (!ok) {
+      await this.recordFailure(emailHash, meta, row);
+      throw new AppError('MFA_CODE_INVALID');
+    }
+    const { codes, hashes } = await generateRecoveryCodes();
+    await db.transaction(async (tx) => {
+      const now = clock.now();
+      if (!(await repo.useChallenge(tx, challenge.id, now))) throw new AppError('MFA_CODE_INVALID');
+      await repo.setSecondFactorEnabled(tx, user.userId, true);
+      await repo.replaceRecoveryCodes(tx, user.userId, hashes);
+      const otherSessions = await repo.revokeOtherSessions(tx, user.userId, user.sessionId, now);
+      await this.activity(tx, user.accountId, 'mfa_enrolled', meta, { otherSessions });
+    });
+    await this.recordSuccess(emailHash, meta);
+    await provider.signOut(accessToken);
+    return { recoveryCodes: codes };
   }
 
   /** Sensitive actions (API-015, API-016, API-019 …) need a fresh re-authentication of this session. */

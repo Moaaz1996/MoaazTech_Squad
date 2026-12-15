@@ -152,6 +152,36 @@
     "linkActivity": "Security activity",
     "linkTrash": "Trash"
   },
+  "secondFactor": {
+    "title": "Sign-in security",
+    "switchLabel": "Second factor (code from an authenticator app)",
+    "stateOn": "On: signing in needs your password and a 6-digit code from your authenticator app.",
+    "stateOff": "Off: signing in needs only your password. Anyone who learns it can open your account.",
+    "turnOff": "Turn off",
+    "turnOn": "Turn on",
+    "warningTitle": "Turn off the second factor?",
+    "warning": "Without the second factor, anyone who learns your password can sign in and read your conversations, knowledge, notes and settings. Your recovery codes will stop working and your other sessions will be signed out. We recommend keeping it on.",
+    "warningAccept": "I understand the risk and want to turn it off",
+    "offHelp": "Enter your password and the current 6-digit code from your authenticator app. A recovery code cannot be used for this step.",
+    "onHelp": "Enter your password. Then you scan a QR code with your authenticator app and enter its first code.",
+    "password": "Password",
+    "code": "Code from your authenticator app",
+    "confirmOff": "Turn off the second factor",
+    "continue": "Continue",
+    "cancel": "Cancel",
+    "enrollTitle": "Set up your authenticator app",
+    "enrollHelp": "Scan this QR code with an authenticator app, or enter the key manually, then type the 6-digit code.",
+    "qrAlt": "QR code for your authenticator app",
+    "manualKey": "Key for manual entry",
+    "confirmOn": "Turn on the second factor",
+    "recoveryTitle": "Save your new recovery codes",
+    "recoveryHelp": "Each code works once if you lose your phone. They are shown only now. Keep them somewhere safe. Your old codes no longer work.",
+    "recoveryDone": "I saved them",
+    "doneOff": "The second factor is off. Your other sessions were signed out, your recovery codes no longer work and an e-mail about this change is on its way.",
+    "doneOn": "The second factor is on. Your other sessions were signed out.",
+    "working": "Please wait…",
+    "reauthPasswordOnly": "Enter your password to confirm. Your second factor is off, so no code is needed."
+  },
   "appearance": {
     "title": "Appearance",
     "hint": "Light, dark, or Auto to follow your device. Saved for every device where you sign in.",
@@ -708,6 +738,10 @@
     "exportTooLarge": {
       "title": "Your data export is too large to prepare",
       "body": "Exports are limited to {maxMb} MB of content for now. Move old meeting audio or documents to the Trash and request it again, or ask for a larger export to be enabled."
+    },
+    "secondFactorOff": {
+      "title": "Second factor turned off: your password alone now signs in",
+      "body": "The second factor was turned off in Settings, your recovery codes no longer work and your other sessions were signed out. If this was not you, sign in, change your password and turn the second factor on again in Settings."
     }
   },
   "notifications": {
@@ -1407,6 +1441,7 @@
     "event_sign_in_failed": "Failed sign-in",
     "event_lockout": "Sign-in locked for 15 minutes",
     "event_mfa_enrolled": "Authenticator app set up",
+    "event_mfa_disabled": "Second factor turned off",
     "event_sign_out": "Signed out",
     "event_key_added": "AI key added",
     "event_key_removed": "AI key removed",

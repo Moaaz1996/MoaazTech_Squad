@@ -9,8 +9,9 @@ import type { Locale } from '@/lib/i18n/config';
 import { api } from './api-client';
 import { FormMessage } from './form-message';
 import { nonCredentialFormProps, nonCredentialInputProps, secretInputProps } from './form-fields';
-import { toSubmittedCode } from './one-time-code';
+import { reauthBody } from './one-time-code';
 import { OneTimeCodeInput } from './one-time-code-input';
+import { useSecondFactorEnabled } from './second-factor-state';
 import { PageHeader, SECTION_TITLE } from './ui/card';
 import { useFormMessage } from './ui/toast';
 import { EmptyState } from './ui/empty-state';
@@ -70,6 +71,8 @@ export function AiConnectionsManager({
 }) {
   const t = useTranslations('aiSettings');
   const tc = useTranslations('signIn');
+  const secondFactor = useSecondFactorEnabled(); // CR-016: no code field while the second factor is off
+  const tsf = useTranslations('secondFactor');
   const locale = useLocale() as Locale;
   const router = useRouter();
   const [acks, setAcks] = useState<string[]>(acknowledged);
@@ -206,7 +209,7 @@ export function AiConnectionsManager({
     try {
       const res = await api<{ reauthToken: string }>(locale, '/auth/reauthenticate', {
         method: 'POST',
-        body: { password: form.get('password'), code: toSubmittedCode(String(form.get('otp') ?? '')) },
+        body: reauthBody(form, secondFactor),
       });
       if (!res.ok) {
         setReauthError(res.problem.title);
@@ -421,7 +424,9 @@ export function AiConnectionsManager({
           <h2 id="reauth-title" className={SECTION_TITLE}>
             {t('reauthTitle')}
           </h2>
-          <p className="mt-1 text-sm text-mute">{t('reauthHelp')}</p>
+          <p className="mt-1 text-sm text-mute">
+            {secondFactor ? t('reauthHelp') : tsf('reauthPasswordOnly')}
+          </p>
           <label className="mt-3 block text-sm font-medium">
             {tc('password')}
             <input
@@ -432,15 +437,17 @@ export function AiConnectionsManager({
               className={field}
             />
           </label>
-          <label className="mt-3 block text-sm font-medium">
-            {tc('code')}
-            <OneTimeCodeInput
-              key={reauthAttempt}
-              busy={reauthBusy}
-              focusOnMount={reauthAttempt > 0}
-              className={field}
-            />
-          </label>
+          {secondFactor ? (
+            <label className="mt-3 block text-sm font-medium">
+              {tc('code')}
+              <OneTimeCodeInput
+                key={reauthAttempt}
+                busy={reauthBusy}
+                focusOnMount={reauthAttempt > 0}
+                className={field}
+              />
+            </label>
+          ) : null}
           <div className="mt-4 flex gap-3">
             <button type="submit" className={primaryButton} disabled={reauthBusy}>
               {t('reauthSubmit')}

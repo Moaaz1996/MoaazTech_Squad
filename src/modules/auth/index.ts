@@ -1,4 +1,11 @@
-export { AuthService, type AuthDeps, type NewSession, type SignInChallenge } from './service';
+export {
+  AuthService,
+  type AuthDeps,
+  type NewSession,
+  type SignInChallenge,
+  type SignInResult,
+  type SignedInWithPassword,
+} from './service';
 export { SupabaseAuthProvider, type SupabaseAuthConfig } from './supabase-auth-provider';
 export type { AuthAdmin, AuthFactor, AuthProvider, PasswordResult } from './auth-provider';
 export { createOwner, seedAccountDefaults, NOTIFICATION_TYPES, type CreateOwnerInput } from './owner-setup';

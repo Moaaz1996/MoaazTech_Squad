@@ -33,6 +33,8 @@ const CREDENTIAL_FIELDS: Record<string, Record<string, string>> = {
   'components/ai-connections-manager.tsx': { password: 'current-password' },
   'components/privacy-centre.tsx': { password: 'current-password' },
   'components/telegram-settings.tsx': { password: 'current-password' },
+  // CR-016 (US-096): turning the second factor off (password + code) and on (password).
+  'components/second-factor-settings.tsx': { password: 'current-password' },
   // The one `<input>` behind every TOTP / recovery code field (DEF-023).
   'components/one-time-code-input.tsx': { otp: 'one-time-code' },
 };
@@ -44,6 +46,7 @@ const ONE_TIME_CODE_FIELDS: Record<string, number> = {
   'components/ai-connections-manager.tsx': 1,
   'components/privacy-centre.tsx': 1,
   'components/telegram-settings.tsx': 1,
+  'components/second-factor-settings.tsx': 2, // CR-016: turn off (current code) and turn on (first code)
 };
 
 const OTP_COMPONENT = 'OneTimeCodeInput';
@@ -216,7 +219,7 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
         ).toBe(true);
       }
     }
-    expect(found.length).toBe(7);
+    expect(found.length).toBe(9); // CR-016: two password fields in Settings → Sign-in security
   });
 
   it('TC-210 DEF-018 every form without a credential field spreads the no-autofill form props; credential forms do not', () => {
@@ -282,9 +285,19 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
     expect(keys).toEqual(['password', 'code', 'enroll']);
     for (const f of signIn.filter((x) => x.hasOtp)) expect(f.hasPassword, f.where).toBe(false);
     // Re-authentication forms keep password + code: they are separate fields with their own autocomplete.
-    const reauth = forms.filter((f) => f.hasOtp && !f.where.startsWith('components/sign-in-flow.tsx:'));
+    const stepped = ['components/sign-in-flow.tsx:', 'components/second-factor-settings.tsx:'];
+    const reauth = forms.filter((f) => f.hasOtp && !stepped.some((p) => f.where.startsWith(p)));
     expect(reauth.length).toBe(4);
     for (const f of reauth) expect(f.hasPassword, f.where).toBe(true);
+    // CR-016 Settings → second factor: each step is its own keyed form, like sign-in. Turning off asks for the
+    // password and the current code together; the enrolment code step (turning on) holds no password field.
+    const secondFactor = forms.filter((f) => f.where.startsWith('components/second-factor-settings.tsx:'));
+    expect(secondFactor.map((f) => literal(f.attrs.get('key')))).toEqual(['off', 'on-password', 'on-enroll']);
+    expect(secondFactor.map((f) => [f.hasPassword, f.hasOtp])).toEqual([
+      [true, true],
+      [true, false],
+      [false, true],
+    ]);
   });
 
   it('DEF-023 the one-time-code field renders as a text field browsers and password managers keep the password out of', () => {

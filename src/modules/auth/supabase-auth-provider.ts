@@ -120,9 +120,27 @@ export class SupabaseAuthProvider implements AuthProvider, AuthAdmin {
   }
 
   async verifyTotp(accessToken: string, factorId: string, code: string): Promise<boolean> {
+    return (await this.challengeAndVerify(accessToken, factorId, code)) !== null;
+  }
+
+  /** CR-016 (API-117): the verify response is a token response whose access token is at AAL2. */
+  async verifyTotpForAal2(accessToken: string, factorId: string, code: string): Promise<string | null> {
+    const verify = await this.challengeAndVerify(accessToken, factorId, code);
+    if (verify === null) return null;
+    const body = await SupabaseAuthProvider.json<{ access_token?: string }>(verify);
+    if (!body.access_token) throw SupabaseAuthProvider.unavailable(verify);
+    return body.access_token;
+  }
+
+  /** The successful verify response, or null for a wrong or expired code (POST challenge, POST verify). */
+  private async challengeAndVerify(
+    accessToken: string,
+    factorId: string,
+    code: string,
+  ): Promise<Response | null> {
     const id = encodeURIComponent(factorId);
     const challenge = await this.call(`/factors/${id}/challenge`, { method: 'POST', accessToken, body: {} });
-    if (challenge.status === 404 || challenge.status === 422) return false;
+    if (challenge.status === 404 || challenge.status === 422) return null;
     if (!challenge.ok) throw SupabaseAuthProvider.unavailable(challenge);
     const { id: challengeId } = await SupabaseAuthProvider.json<{ id: string }>(challenge);
     const verify = await this.call(`/factors/${id}/verify`, {
@@ -130,9 +148,22 @@ export class SupabaseAuthProvider implements AuthProvider, AuthAdmin {
       accessToken,
       body: { challenge_id: challengeId, code },
     });
-    if (verify.ok) return true;
-    if (verify.status === 400 || verify.status === 422) return false;
+    if (verify.ok) return verify;
+    if (verify.status === 400 || verify.status === 422) return null;
     throw SupabaseAuthProvider.unavailable(verify);
+  }
+
+  /**
+   * CR-016 (API-117): DELETE /factors/{id}. GoTrue refuses a verified factor without an AAL2 session (422
+   * `insufficient_aal`); any refusal is reported as the provider being unavailable, so nothing in our database
+   * changes.
+   */
+  async unenrollFactor(aal2AccessToken: string, factorId: string): Promise<void> {
+    const res = await this.call(`/factors/${encodeURIComponent(factorId)}`, {
+      method: 'DELETE',
+      accessToken: aal2AccessToken,
+    });
+    if (!res.ok) throw SupabaseAuthProvider.unavailable(res);
   }
 
   async signOut(accessToken: string): Promise<void> {

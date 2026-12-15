@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { AuthAdmin, AuthFactor, AuthProvider, PasswordResult } from '@/modules/auth';
+import { AppError } from '@/lib/errors';
 import type { Clock } from '@/lib/time/clock';
 
 import { newTotpSecret, verifyTotp } from './totp';
@@ -12,11 +13,18 @@ interface FakeUser {
   factors: (AuthFactor & { secret: string })[];
 }
 
-/** In-memory Supabase Auth stand-in. No network. TOTP codes are checked with real RFC 6238 maths. */
+/**
+ * In-memory Supabase Auth stand-in. No network. TOTP codes are checked with real RFC 6238 maths. Like GoTrue
+ * (supabase/auth `mfa.go`): a verified factor can only be removed, and a new factor only enrolled next to a verified
+ * one, with an AAL2 session; removing a verified factor downgrades the user's sessions to AAL1.
+ */
 export class FakeAuthProvider implements AuthProvider, AuthAdmin {
   readonly users = new Map<string, FakeUser>();
   private readonly tokens = new Map<string, string>(); // access token → user id
+  private readonly aal2 = new Set<string>(); // access tokens whose session reached AAL2
   readonly calls: string[] = [];
+  /** Test switch: the next `unenrollFactor` fails as if the provider were down. */
+  failNextUnenroll = false;
 
   constructor(private readonly clock: Clock) {}
 
@@ -58,7 +66,11 @@ export class FakeAuthProvider implements AuthProvider, AuthAdmin {
   }
 
   async enrollTotp(accessToken: string) {
+    this.calls.push('enrollTotp');
     const user = this.userFor(accessToken);
+    if (user.factors.some((f) => f.status === 'verified') && !this.aal2.has(accessToken)) {
+      throw new Error('AAL2 required to enroll a new factor');
+    }
     user.factors = user.factors.filter((f) => f.status === 'verified');
     const secret = newTotpSecret();
     const id = randomUUID();
@@ -74,11 +86,45 @@ export class FakeAuthProvider implements AuthProvider, AuthAdmin {
     const factor = this.userFor(accessToken).factors.find((f) => f.id === factorId);
     if (!factor || !verifyTotp(factor.secret, code, this.clock.now())) return false;
     factor.status = 'verified';
+    this.aal2.add(accessToken); // the provider session is now AAL2
     return true;
   }
 
+  async verifyTotpForAal2(accessToken: string, factorId: string, code: string): Promise<string | null> {
+    this.calls.push('verifyTotpForAal2');
+    if (!(await this.verifyTotp(accessToken, factorId, code))) return null;
+    const token = randomUUID();
+    this.tokens.set(token, this.userFor(accessToken).id);
+    this.aal2.add(token);
+    return token;
+  }
+
+  async unenrollFactor(aal2AccessToken: string, factorId: string): Promise<void> {
+    this.calls.push('unenrollFactor');
+    if (this.failNextUnenroll) {
+      this.failNextUnenroll = false;
+      throw new AppError('SERVICE_UNAVAILABLE', { detail: 'Identity provider error (503).' });
+    }
+    const user = this.userFor(aal2AccessToken);
+    const factor = user.factors.find((f) => f.id === factorId);
+    if (!factor) throw new Error('factor not found');
+    if (factor.status === 'verified' && !this.aal2.has(aal2AccessToken)) {
+      throw new Error('AAL2 required to unenroll verified factor');
+    }
+    user.factors = user.factors.filter((f) => f.id !== factorId);
+    // DowngradeSessionsToAAL1
+    for (const [token, id] of this.tokens) if (id === user.id) this.aal2.delete(token);
+  }
+
   async signOut(accessToken: string): Promise<void> {
+    this.calls.push('signOut');
     this.tokens.delete(accessToken);
+    this.aal2.delete(accessToken);
+  }
+
+  /** Live provider sessions (tokens not signed out). */
+  liveTokens(): number {
+    return this.tokens.size;
   }
 
   secretOf(userId: string): string {

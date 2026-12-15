@@ -17,6 +17,16 @@ export interface AuthProvider {
   enrollTotp(accessToken: string): Promise<{ factorId: string; otpauthUri: string }>;
   /** True when the code is correct for the factor (the provider session becomes AAL2). */
   verifyTotp(accessToken: string, factorId: string, code: string): Promise<boolean>;
+  /**
+   * CR-016 (API-117): like `verifyTotp`, but returns the new AAL2 access token the provider issues after a
+   * correct code, or null for a wrong code. Removing a verified factor needs that AAL2 session.
+   */
+  verifyTotpForAal2(accessToken: string, factorId: string, code: string): Promise<string | null>;
+  /**
+   * CR-016 (API-117): removes a factor. A verified factor needs an AAL2 token (from `verifyTotpForAal2`); the
+   * provider then downgrades the user's provider sessions to AAL1. Throws when the provider refuses.
+   */
+  unenrollFactor(aal2AccessToken: string, factorId: string): Promise<void>;
   /** Ends the provider session; we do not keep provider sessions after sign-in. */
   signOut(accessToken: string): Promise<void>;
 }

@@ -28,6 +28,8 @@ const ALLOWED_LTR = new Set([
   // CR-012 Settings → Profile: the e-mail address, always left to right (not a date).
   'components/profile-settings.tsx: {email}',
   'components/sign-in-flow.tsx: {secret}',
+  // CR-016 Settings → turn the second factor on: the manual TOTP key (base32, not a date).
+  'components/second-factor-settings.tsx: {step.secret}',
   'components/telegram-settings.tsx: {code.code}',
   "components/telegram-settings.tsx: {link.displayName ?? t('noName')}",
   'components/voice-input.tsx: 5:00',

@@ -59,6 +59,15 @@ export function toSubmittedCode(raw: string): string {
 }
 
 /**
+ * API-007 body from a re-authentication form: the password, and the code only while the second factor is on
+ * (CR-016, RULE-088; the server decides in any case and asks for a missing code with 400).
+ */
+export function reauthBody(form: FormData, secondFactor: boolean): { password: string; code?: string } {
+  const password = String(form.get('password') ?? '');
+  return secondFactor ? { password, code: toSubmittedCode(String(form.get('otp') ?? '')) } : { password };
+}
+
+/**
  * ENH-002: decides when a code field may submit its form by itself. Only a value of exactly six digits, only
  * while nothing is being submitted, and only once per value: a re-render (or React Strict Mode running an effect
  * twice) never sends the same code again. Editing the value re-arms it. Partial input never submits, so the

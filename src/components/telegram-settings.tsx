@@ -9,8 +9,9 @@ import { Link } from '@/lib/i18n/navigation';
 
 import { api } from './api-client';
 import { FormMessage } from './form-message';
-import { toSubmittedCode } from './one-time-code';
+import { reauthBody } from './one-time-code';
 import { OneTimeCodeInput } from './one-time-code-input';
+import { useSecondFactorEnabled } from './second-factor-state';
 import { grantUsable, ReauthForm, type ReauthGrant } from './reauth-form';
 import { nonCredentialInputProps } from './form-fields';
 import { SECTION_TITLE } from './ui/card';
@@ -47,6 +48,8 @@ export function TelegramSettings({
   configured: boolean;
 }) {
   const t = useTranslations('telegram');
+  const secondFactor = useSecondFactorEnabled(); // CR-016: no code field while the second factor is off
+  const tsf = useTranslations('secondFactor');
   const locale = useLocale() as Locale;
   const router = useRouter();
   const ids = useId();
@@ -114,7 +117,7 @@ export function TelegramSettings({
     setBusy(true);
     const auth = await api<{ reauthToken: string }>(locale, '/auth/reauthenticate', {
       method: 'POST',
-      body: { password: form.get('password'), code: toSubmittedCode(String(form.get('otp') ?? '')) },
+      body: reauthBody(form, secondFactor),
     });
     if (!auth.ok) {
       setBusy(false);
@@ -233,7 +236,9 @@ export function TelegramSettings({
           <h3 id={`${ids}-reauth`} className="font-semibold">
             {t('reauthTitle')}
           </h3>
-          <p className="mt-1 text-sm text-mute">{t('reauthHelp')}</p>
+          <p className="mt-1 text-sm text-mute">
+            {secondFactor ? t('reauthHelp') : tsf('reauthPasswordOnly')}
+          </p>
           <label className="mt-3 block text-sm font-medium">
             {t('password')}
             <input
@@ -244,15 +249,17 @@ export function TelegramSettings({
               className={field}
             />
           </label>
-          <label className="mt-3 block text-sm font-medium">
-            {t('code')}
-            <OneTimeCodeInput
-              key={reauthAttempt}
-              busy={busy}
-              focusOnMount={reauthAttempt > 0}
-              className={field}
-            />
-          </label>
+          {secondFactor ? (
+            <label className="mt-3 block text-sm font-medium">
+              {t('code')}
+              <OneTimeCodeInput
+                key={reauthAttempt}
+                busy={busy}
+                focusOnMount={reauthAttempt > 0}
+                className={field}
+              />
+            </label>
+          ) : null}
           <div className="mt-4 flex gap-3">
             <button type="submit" className={primaryButton} disabled={busy}>
               {t('unlink')}

@@ -29,7 +29,8 @@ const input = `mt-1 ${INPUT} text-base`;
 const button = `mt-5 w-full ${buttonClasses('primary')} disabled:opacity-60`;
 
 /**
- * US-001 sign-in: password (API-002) → TOTP (API-003) or first-time enrolment (API-004/005).
+ * US-001 sign-in: password (API-002) → TOTP (API-003) or first-time enrolment (API-004/005). CR-016 (RULE-088): when
+ * the owner turned the second factor off, API-002 answers `signedIn: true` and the app opens at once.
  *
  * DEF-023: every step is its own keyed `<form>`, so React never reuses the password step's form or `<input>` for
  * the code step (it did: the code field kept the password the browser had filled). Only step 1 has credential
@@ -82,15 +83,19 @@ export function SignInFlow() {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     await run(async () => {
-      const res = await api<{ challengeToken: string; mfaEnrollmentRequired: boolean }>(
-        locale,
-        '/auth/sign-in',
-        {
-          method: 'POST',
-          body: { email: form.get('email'), password: form.get('password') },
-        },
-      );
+      const res = await api<
+        | { signedIn: false; challengeToken: string; mfaEnrollmentRequired: boolean }
+        | { signedIn: true; mfaEnrollmentRequired: false }
+      >(locale, '/auth/sign-in', {
+        method: 'POST',
+        body: { email: form.get('email'), password: form.get('password') },
+      });
       if (!res.ok) return setError(res.problem.title);
+      // CR-016 (RULE-088): the owner turned the second factor off; the session cookie is already set.
+      if (res.data.signedIn) {
+        const me = await api<Session['user']>(locale, '/me');
+        return finish({ user: { uiLanguage: me.ok ? me.data.uiLanguage : locale } });
+      }
       if (!res.data.mfaEnrollmentRequired)
         return setStep({ kind: 'code', challengeToken: res.data.challengeToken });
       const enrol = await api<{ factorId: string; otpauthUri: string }>(locale, '/auth/mfa/enroll', {

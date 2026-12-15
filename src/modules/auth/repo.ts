@@ -11,11 +11,13 @@ export interface UserRow {
   account_id: string;
   email: string;
   role: SessionUser['role'];
+  /** CR-016 (RULE-088): read on the server for every sign-in decision; never taken from the browser. */
+  second_factor_enabled: boolean;
 }
 
 export async function findUserByEmail(db: Db, email: string): Promise<UserRow | undefined> {
   const [row] = await db.query<UserRow>(
-    `select id, account_id, email, role from public.app_user where lower(email) = lower($1)`,
+    `select id, account_id, email, role, second_factor_enabled from public.app_user where lower(email) = lower($1)`,
     [email],
   );
   return row;
@@ -23,10 +25,15 @@ export async function findUserByEmail(db: Db, email: string): Promise<UserRow | 
 
 export async function findUserById(db: Db, userId: string): Promise<UserRow | undefined> {
   const [row] = await db.query<UserRow>(
-    `select id, account_id, email, role from public.app_user where id = $1`,
+    `select id, account_id, email, role, second_factor_enabled from public.app_user where id = $1`,
     [userId],
   );
   return row;
+}
+
+/** CR-016 (RULE-088, API-117, API-119): the only writer of the setting (the Data API cannot change it). */
+export async function setSecondFactorEnabled(db: Db, userId: string, enabled: boolean): Promise<void> {
+  await db.query(`update public.app_user set second_factor_enabled = $2 where id = $1`, [userId, enabled]);
 }
 
 /** CR-012 (RULE-081): the person's display name, or null. Read only where the app shows it (D-2). */
@@ -123,6 +130,13 @@ export interface ChallengeRow {
   expires_at: Date;
 }
 
+/**
+ * CR-016: `sign_in` challenges serve the public sign-in steps (API-003..API-005); an `enable_second_factor`
+ * challenge (API-118, API-119) belongs to the signed-in session that started it. Neither is accepted for the other.
+ */
+export type ChallengePurpose =
+  { purpose: 'sign_in' } | { purpose: 'enable_second_factor'; sessionId: string; userId: string };
+
 export async function insertChallenge(
   db: Db,
   args: {
@@ -132,12 +146,27 @@ export async function insertChallenge(
     providerSession: Buffer;
     expiresAt: Date;
     now: Date;
+    /** CR-016: the session that turns the second factor on (API-118); absent for sign-in. */
+    sessionId?: string;
+    /** CR-016 (API-118): the factor enrolled for this challenge (API-004 sets it later with setChallengeFactor). */
+    enrollFactorId?: string;
   },
 ): Promise<void> {
   await db.query(
-    `insert into ops.auth_challenge (token_hash, account_id, user_id, provider_session, expires_at, created_at)
-     values ($1, $2, $3, $4, $5, $6)`,
-    [args.tokenHash, args.accountId, args.userId, args.providerSession, args.expiresAt, args.now],
+    `insert into ops.auth_challenge
+       (token_hash, account_id, user_id, provider_session, expires_at, created_at, purpose, session_id, enroll_factor_id)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [
+      args.tokenHash,
+      args.accountId,
+      args.userId,
+      args.providerSession,
+      args.expiresAt,
+      args.now,
+      args.sessionId ? 'enable_second_factor' : 'sign_in',
+      args.sessionId ?? null,
+      args.enrollFactorId ?? null,
+    ],
   );
 }
 
@@ -145,12 +174,21 @@ export async function findOpenChallenge(
   db: Db,
   tokenHash: string,
   now: Date,
+  scope: ChallengePurpose,
 ): Promise<ChallengeRow | undefined> {
-  const [row] = await db.query<ChallengeRow>(
-    `select id, account_id, user_id, provider_session, enroll_factor_id, expires_at from ops.auth_challenge
-     where token_hash = $1 and used_at is null and expires_at > $2`,
-    [tokenHash, now],
-  );
+  const [row] =
+    scope.purpose === 'sign_in'
+      ? await db.query<ChallengeRow>(
+          `select id, account_id, user_id, provider_session, enroll_factor_id, expires_at from ops.auth_challenge
+           where token_hash = $1 and used_at is null and expires_at > $2 and purpose = 'sign_in'`,
+          [tokenHash, now],
+        )
+      : await db.query<ChallengeRow>(
+          `select id, account_id, user_id, provider_session, enroll_factor_id, expires_at from ops.auth_challenge
+           where token_hash = $1 and used_at is null and expires_at > $2 and purpose = 'enable_second_factor'
+             and session_id = $3 and user_id = $4`,
+          [tokenHash, now, scope.sessionId, scope.userId],
+        );
   return row ? { ...row, provider_session: toBuffer(row.provider_session) } : undefined;
 }
 
@@ -158,6 +196,14 @@ export async function setChallengeFactor(db: Db, challengeId: string, factorId: 
   await db.query(`update ops.auth_challenge set enroll_factor_id = $2 where id = $1`, [
     challengeId,
     factorId,
+  ]);
+}
+
+/** CR-016 (API-117): every open challenge of the person ends when the second factor is turned off. */
+export async function closeOpenChallenges(db: Db, userId: string, now: Date): Promise<void> {
+  await db.query(`update ops.auth_challenge set used_at = $2 where user_id = $1 and used_at is null`, [
+    userId,
+    now,
   ]);
 }
 
@@ -177,6 +223,12 @@ export async function replaceRecoveryCodes(db: Db, userId: string, hashes: strin
   for (const hash of hashes) {
     await db.query(`insert into ops.mfa_recovery_code (user_id, code_hash) values ($1, $2)`, [userId, hash]);
   }
+}
+
+/** CR-016 (API-117, RULE-088): turning the second factor off makes every recovery code unusable. */
+export async function deleteRecoveryCodes(db: Db, userId: string): Promise<number> {
+  const rows = await db.query(`delete from ops.mfa_recovery_code where user_id = $1 returning id`, [userId]);
+  return rows.length;
 }
 
 export async function unusedRecoveryCodes(
@@ -226,7 +278,8 @@ export interface SessionRow extends UserRow {
 
 export async function findLiveSession(db: Db, tokenHash: string): Promise<SessionRow | undefined> {
   const [row] = await db.query<SessionRow>(
-    `select s.id as session_id, s.last_activity_at, s.created_at, u.id, u.account_id, u.email, u.role
+    `select s.id as session_id, s.last_activity_at, s.created_at, u.id, u.account_id, u.email, u.role,
+            u.second_factor_enabled
      from ops.user_session s join public.app_user u on u.id = s.user_id
      where s.token_hash = $1 and s.revoked_at is null`,
     [tokenHash],
@@ -243,6 +296,24 @@ export async function revokeSession(db: Db, sessionId: string, now: Date): Promi
     sessionId,
     now,
   ]);
+}
+
+/**
+ * CR-016 (Q-12, EC-105): ends every other live session of the person; the current one stays. Returns how many
+ * were ended. Their re-authentication grants become useless with them (grants are checked against a live session).
+ */
+export async function revokeOtherSessions(
+  db: Db,
+  userId: string,
+  keepSessionId: string,
+  now: Date,
+): Promise<number> {
+  const rows = await db.query(
+    `update ops.user_session set revoked_at = $3
+     where user_id = $1 and id <> $2 and revoked_at is null returning id`,
+    [userId, keepSessionId, now],
+  );
+  return rows.length;
 }
 
 // --- Re-authentication grants (API-007) -----------------------------------------------------------------

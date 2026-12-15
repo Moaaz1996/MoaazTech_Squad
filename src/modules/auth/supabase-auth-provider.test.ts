@@ -151,6 +151,48 @@ describe('Supabase Auth adapter (ADR-004)', () => {
     await expect(provider.verifyTotp('at', 'gone', '123456')).resolves.toBe(false);
   });
 
+  it('US-096 TC-314 verifyTotpForAal2 returns the AAL2 token from the verify response; wrong codes return null', async () => {
+    const provider = new SupabaseAuthProvider({
+      url: base,
+      secretKey: 'k',
+      fetch: fakeFetch({
+        'POST /auth/v1/factors/f1/challenge': () => [200, { id: 'c1' }],
+        'POST /auth/v1/factors/f1/verify': (b) =>
+          (b as { code: string }).code === '123456'
+            ? [200, { access_token: 'aal2-token', refresh_token: 'r' }]
+            : [422, { error_code: 'mfa_verification_failed' }],
+        'POST /auth/v1/factors/odd/challenge': () => [200, { id: 'c2' }],
+        'POST /auth/v1/factors/odd/verify': () => [200, {}],
+      }),
+    });
+    await expect(provider.verifyTotpForAal2('at', 'f1', '123456')).resolves.toBe('aal2-token');
+    await expect(provider.verifyTotpForAal2('at', 'f1', '000000')).resolves.toBeNull();
+    // A success without a token is never treated as verified.
+    await expect(provider.verifyTotpForAal2('at', 'odd', '123456')).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+    });
+  });
+
+  it('US-096 TC-314 unenrollFactor sends DELETE with the AAL2 token; a refusal (insufficient_aal) throws', async () => {
+    const seen: Seen[] = [];
+    const provider = new SupabaseAuthProvider({
+      url: base,
+      secretKey: 'k',
+      fetch: fakeFetch(
+        {
+          'DELETE /auth/v1/factors/f1': () => [200, { id: 'f1' }],
+          'DELETE /auth/v1/factors/f2': () => [422, { error_code: 'insufficient_aal' }],
+        },
+        seen,
+      ),
+    });
+    await expect(provider.unenrollFactor('aal2-token', 'f1')).resolves.toBeUndefined();
+    expect(seen[0]?.headers.authorization).toBe('Bearer aal2-token');
+    await expect(provider.unenrollFactor('aal1-token', 'f2')).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+    });
+  });
+
   it('sign-out is best effort; admin user creation sends the legacy key as bearer only when needed', async () => {
     const seen: Seen[] = [];
     const legacy = new SupabaseAuthProvider({

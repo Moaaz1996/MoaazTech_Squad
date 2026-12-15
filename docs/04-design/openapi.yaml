@@ -6676,9 +6676,9 @@ components:
         password: {type: string, minLength: 1, maxLength: 256, writeOnly: true}
     SignInChallenge:
       type: object
-      required: [mfaEnrollmentRequired]
+      required: [signedIn, mfaEnrollmentRequired]
       properties:
-        signedIn: {type: boolean, description: 'CR-016 (RULE-088). True when the owner turned the second factor off: the session is already created and no challenge is returned. False otherwise. Optional until build slice A5 ships it, then required.'}
+        signedIn: {type: boolean, description: 'CR-016 (RULE-088). True when the owner turned the second factor off: the session is already created (cookie set), no challenge is returned and `mfaEnrollmentRequired` is false. False otherwise.'}
         challengeToken: {type: string, description: 'Present when signedIn is false'}
         mfaEnrollmentRequired: {type: boolean}
         expiresAt: {type: string, format: date-time, description: 'Challenge expiry; present when signedIn is false'}
@@ -6771,7 +6771,7 @@ components:
         expiresAt: {type: string, format: date-time}
     Me:
       type: object
-      required: [id, email, role, uiLanguage, timeZone]
+      required: [id, email, role, uiLanguage, timeZone, secondFactorEnabled]
       properties:
         id: {type: string, format: uuid}
         email: {type: string, format: email}
@@ -6782,7 +6782,7 @@ components:
           type: string
           enum: [ar, en]
         timeZone: {type: string, example: Asia/Riyadh}
-        secondFactorEnabled: {type: boolean, description: 'CR-016 (RULE-088, ENH-009). True by default; false when the owner turned the second factor off. Optional until build slice A5 ships it, then required.'}
+        secondFactorEnabled: {type: boolean, description: 'CR-016 (RULE-088, ENH-009). True by default; false when the owner turned the second factor off.'}
         displayName:
           type: [string, 'null']
           minLength: 1
@@ -8354,9 +8354,9 @@ components:
         id: {type: string, format: uuid}
         event:
           type: string
-          enum: [sign_in, sign_in_failed, lockout, mfa_enrolled, sign_out, key_added, key_removed, channel_linked, channel_unlinked, export_requested, export_downloaded,
-            export_cancelled, delete_everything, settings_changed, agent_deleted]
-          description: '`agent_deleted` added by CR-005 (DEV-23, DEV-95); `export_cancelled` added by CR-016 (API-116, RULE-086)'
+          enum: [sign_in, sign_in_failed, lockout, mfa_enrolled, mfa_disabled, sign_out, key_added, key_removed, channel_linked, channel_unlinked, export_requested,
+            export_downloaded, export_cancelled, delete_everything, settings_changed, agent_deleted]
+          description: '`agent_deleted` added by CR-005 (DEV-23, DEV-95); `export_cancelled` added by CR-016 (API-116, RULE-086); `mfa_disabled` added by CR-016 (API-117, RULE-088)'
         createdAt: {type: string, format: date-time}
         ipHash:
           type: [string, 'null']
@@ -8371,8 +8371,8 @@ components:
     ActivityEvent:
       type: string
       description: CR-012. The event kinds of `ActivityLogEntry.event`, for the API-105 filter
-      enum: [sign_in, sign_in_failed, lockout, mfa_enrolled, sign_out, key_added, key_removed, channel_linked, channel_unlinked, export_requested, export_downloaded,
-        export_cancelled, delete_everything, settings_changed, agent_deleted]
+      enum: [sign_in, sign_in_failed, lockout, mfa_enrolled, mfa_disabled, sign_out, key_added, key_removed, channel_linked, channel_unlinked, export_requested,
+        export_downloaded, export_cancelled, delete_everything, settings_changed, agent_deleted]
     BulkRestoreRequest:
       type: object
       required: [items]

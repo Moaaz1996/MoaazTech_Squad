@@ -95,7 +95,12 @@ export async function purgeAccountData(
     accountId,
   ]);
   // CR-012 (RULE-081): the app_user row stays (KEPT_AFTER_DELETE), but the display name is the owner's data.
-  await db.query(`update public.app_user set display_name = null where account_id = $1`, [accountId]);
+  // CR-016 (data-model.md §2.9, RULE-062): the second factor is set back to on, as for a new account; an owner
+  // without a factor then sets it up at the next sign-in.
+  await db.query(
+    `update public.app_user set display_name = null, second_factor_enabled = true where account_id = $1`,
+    [accountId],
+  );
   for (const table of PURGE_ORDER) {
     await db.query(`delete from ${table} where account_id = $1`, [accountId]);
   }
