@@ -14,11 +14,35 @@ export async function currentCode(page: Page): Promise<string> {
   return ((await res.json()) as { code: string }).code;
 }
 
-/** CR-017: the newest one-time code e-mailed by the app (fake Resend mailbox). */
+/**
+ * CR-017: the NEW one-time code e-mailed by the app since the last one read (fake Resend mailbox). Waits for it and
+ * fails clearly when none arrives (rate-limited, or no code was requested); a code is never returned twice.
+ */
 export async function emailedCode(page: Page): Promise<string> {
-  const res = await page.request.get(`${upstreamOrigin}/__test/email-code`);
+  let code: string | undefined;
+  await expect
+    .poll(
+      async () => {
+        const res = await page.request.get(`${upstreamOrigin}/__test/email-code`);
+        code = res.ok() ? ((await res.json()) as { code: string }).code : undefined;
+        return code !== undefined;
+      },
+      {
+        message: 'no NEW e-mailed one-time code arrived (code request refused or rate-limited?)',
+        timeout: 10_000,
+      },
+    )
+    .toBe(true);
+  return code!;
+}
+
+/**
+ * CR-017 harness: clears the owner's e-mailed-code history (RULE-090 resend and hourly limits) and marks codes
+ * mailed so far as stale. Call before a test that requests a code. Test side only; the app's limits stay as they are.
+ */
+export async function resetEmailCodes(page: Page): Promise<void> {
+  const res = await page.request.delete(`${upstreamOrigin}/__test/email-codes`);
   expect(res.ok()).toBe(true);
-  return ((await res.json()) as { code: string }).code;
 }
 
 /**
@@ -35,6 +59,7 @@ export async function confirmWithApp(dialog: Locator | Page, page: Page): Promis
  * "Use my app"; with it off the e-mailed code is read from the fake mailbox.
  */
 export async function signIn(page: Page, locale: 'en' | 'ar' = 'en'): Promise<{ method: 'totp' | 'email' }> {
+  await resetEmailCodes(page);
   await page.goto(`/${locale}/sign-in`);
   await page.locator('#email').fill(E2E.ownerEmail);
   await page.locator('#password').fill(E2E.ownerPassword);

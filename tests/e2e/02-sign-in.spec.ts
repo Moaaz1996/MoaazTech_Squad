@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import en from '../../messages/en.json' with { type: 'json' };
 import { totp } from '../support/totp';
 import { E2E } from './support/config';
-import { currentCode, emailedCode, signIn } from './support/helpers';
+import { currentCode, emailedCode, resetEmailCodes, signIn } from './support/helpers';
 
 /**
  * US-001 / US-098 Sign in securely (CR-017): TC-001 and TC-324 first sign-in with password + e-mailed code (no app
@@ -16,6 +16,7 @@ test.describe.configure({ mode: 'serial' });
 test('US-001 TC-001 TC-324 TC-334 the first sign-in uses the e-mailed code; no app set-up is asked', async ({
   page,
 }) => {
+  await resetEmailCodes(page);
   await page.goto('/en/sign-in');
   await page.locator('#email').fill(E2E.ownerEmail);
   await page.locator('#password').fill(E2E.ownerPassword);

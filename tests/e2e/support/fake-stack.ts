@@ -64,6 +64,8 @@ const challenges = new Map<string, string>(); // challenge id → factor id
 const aal2 = new Set<string>();
 /** CR-017: admin magic-link hashed tokens (generate_link) waiting for POST /verify; no e-mail is ever sent. */
 const hashedTokens = new Map<string, string>(); // hashed token → user id
+/** Index in `emails` of the newest code mail already handed to a test (see /__test/email-code). */
+let lastHandedCodeMail = -1;
 
 async function startDatabase(): Promise<PGlite> {
   const db = await PGlite.create({ extensions: { pg_trgm, pgcrypto, unaccent } });
@@ -332,13 +334,22 @@ async function main() {
       }
       if (url.pathname === '/__test/emails')
         return send(res, 200, { subjects: emails.map((e) => e.subject) });
-      // CR-017: the newest e-mailed one-time code (the fake mailbox is the only place a test can read it).
+      // CR-017: the newest e-mailed one-time code NOT yet handed out (the fake mailbox is the only place a test can
+      // read it). Each mail is returned once, so a test never reuses a stale code; 404 until a new one arrives.
       if (url.pathname === '/__test/email-code') {
-        const mail = [...emails]
-          .reverse()
-          .find((e) => /\b[0-9]{6}\b/.test(e.text) && /code/i.test(e.subject));
-        const code = mail ? /\b([0-9]{6})\b/.exec(mail.text)?.[1] : undefined;
-        return code ? send(res, 200, { code, subject: mail!.subject }) : send(res, 404, {});
+        const index = emails.findLastIndex((e) => /\b[0-9]{6}\b/.test(e.text) && /code/i.test(e.subject));
+        if (index < 0 || index <= lastHandedCodeMail) return send(res, 404, {});
+        const mail = emails[index]!;
+        lastHandedCodeMail = index;
+        return send(res, 200, { code: /\b([0-9]{6})\b/.exec(mail.text)![1], subject: mail.subject });
+      }
+      // CR-017 test harness: forget the owner's e-mailed-code history (ops.auth_email_code) so the RULE-090 limits
+      // (60 s resend, 5 per hour) of earlier specs do not starve later ones. Test-only (this fake stack only); the
+      // app's limits are untouched. The e2e app runs on the real clock, so there is no clock to move.
+      if (url.pathname === '/__test/email-codes' && req.method === 'DELETE') {
+        await db.query(`delete from ops.auth_email_code`);
+        lastHandedCodeMail = emails.length - 1; // codes e-mailed before this point are stale
+        return send(res, 200, {});
       }
       if (url.pathname === '/__test/broadcasts') {
         const topic = url.searchParams.get('topic');
