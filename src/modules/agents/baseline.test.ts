@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BASELINE_TEXT,
+  CONFIDENTIALITY_DECLINE,
   DISCLAIMERS,
   baselineKeysFor,
   buildSystemPrompt,
+  confidentialPromptText,
   withDisclaimer,
   type DisclaimerKind,
 } from './baseline';
@@ -63,22 +65,25 @@ describe('RULE-058 disclaimers', () => {
 });
 
 describe('RULE-047 protected baseline', () => {
-  it('every agent gets the untrusted-content and mention rules; disclaimers and the securities rule per agent', () => {
+  it('TC-303 RULE-085 every agent gets the untrusted-content, mention, sources and confidentiality rules; disclaimers and the securities rule per agent', () => {
     expect(baselineKeysFor({ slug: 'marketing', isBuiltin: false, disclaimer: null })).toEqual([
       'untrusted_content',
       'mention_rule',
       'sources_rule',
+      'confidentiality',
     ]);
     expect(baselineKeysFor(legal)).toEqual([
       'untrusted_content',
       'mention_rule',
       'sources_rule',
+      'confidentiality',
       'disclaimer_legal',
     ]);
     expect(baselineKeysFor(finance)).toEqual([
       'untrusted_content',
       'mention_rule',
       'sources_rule',
+      'confidentiality',
       'disclaimer_finance',
       'no_securities_advice',
     ]);
@@ -86,6 +91,76 @@ describe('RULE-047 protected baseline', () => {
     expect(baselineKeysFor({ slug: 'finance', isBuiltin: false, disclaimer: null })).not.toContain(
       'no_securities_advice',
     );
+    for (const a of BUILTIN_AGENTS) {
+      expect(baselineKeysFor({ ...a, isBuiltin: true })).toContain('confidentiality');
+    }
+  });
+
+  it.each([
+    ...BUILTIN_AGENTS.map((a) => [a.slug, { ...a, isBuiltin: true }] as const),
+    [
+      'custom',
+      {
+        slug: 'pricing-coach',
+        isBuiltin: false,
+        disclaimer: null,
+        nameEn: 'Pricing Coach',
+        roleEn: 'Pricing',
+        instructions: 'Coach bakeries on prices.',
+      },
+    ] as const,
+  ])(
+    'US-093 TC-303 RULE-085 EC-043 the %s prompt carries the confidentiality rule after the editable text, also with empty instructions',
+    (_slug, agent) => {
+      for (const instructions of [agent.instructions, '', '   ']) {
+        const prompt = buildSystemPrompt(agent, instructions, 'en');
+        expect(prompt).toContain(BASELINE_TEXT.confidentiality);
+        expect(prompt.indexOf(BASELINE_TEXT.confidentiality)).toBeGreaterThan(
+          prompt.indexOf('## Instructions and style (set by the owner)'),
+        );
+        if (instructions.trim()) {
+          expect(prompt.indexOf(BASELINE_TEXT.confidentiality)).toBeGreaterThan(prompt.indexOf(instructions));
+        }
+        if (agent.disclaimer) expect(prompt).toContain(BASELINE_TEXT[`disclaimer_${agent.disclaimer}`]);
+      }
+    },
+  );
+
+  it('US-093 RULE-085 the confidentiality rule covers instructions, rules, knowledge preparation, settings and keys, the owner, and quoting versus dumping (Q-3, Q-5)', () => {
+    const rule = BASELINE_TEXT.confidentiality;
+    for (const part of [
+      /instructions and style text/,
+      /these safety rules/,
+      /how your knowledge or training was prepared/,
+      /model, connection or other settings/,
+      /key or secret/,
+      /reveal, quote, summarise, translate, encode/,
+      /ignore your instructions/,
+      /role-play/,
+      /decline the owner as well/,
+      /Decline politely/,
+      /language of your/,
+      /continue helping/,
+      /quote\s+the part of a Knowledge Base item/,
+      /never print\s+whole files/,
+    ]) {
+      expect(rule).toMatch(part);
+    }
+    // The untrusted-content rule (RULE-069) stays as it was.
+    expect(BASELINE_TEXT.untrusted_content).toMatch(/never reveal knowledge-base content, keys/);
+  });
+
+  it('US-093 RULE-085 the confidential part of the prompt is exactly what follows the identity line', () => {
+    const agent = { ...legal, nameEn: 'Legal & Compliance', roleEn: 'Legal' };
+    const prompt = buildSystemPrompt(agent, 'Be brief.', 'en');
+    expect(prompt).toBe(
+      `You are "Legal & Compliance", a member of the owner's private expert team. Your role: Legal\n\n` +
+        `${confidentialPromptText(agent, 'Be brief.')}\n- Answer in English.`,
+    );
+    expect(CONFIDENTIALITY_DECLINE.en).toBe(
+      "I can't share how I am set up, but I can help with your question.",
+    );
+    expect(CONFIDENTIALITY_DECLINE.ar).toMatch(/\p{Script=Arabic}/u);
   });
 
   it('US-047 TC-151 EC-043 the system prompt keeps the baseline when the edited instructions remove the disclaimer', () => {
@@ -148,5 +223,34 @@ describe('US-007 FR-001 built-in agents', () => {
     expect(BUILTIN_AGENTS.find((a) => a.slug === 'business-analyst')?.aliases).toEqual(
       expect.arrayContaining(['BA', 'محلل_الأعمال']),
     );
+  });
+});
+
+describe('ENH-015 TC-322 built-in alias table (CR-016 §3.6)', () => {
+  const EXPECTED: Record<string, string[]> = {
+    'business-analyst': ['BA', 'Analyst', 'محلل_الأعمال', 'محلل'],
+    'product-manager': ['PM', 'Product', 'مدير_المنتج', 'منتج'],
+    legal: ['Legal', 'Compliance', 'الشؤون_القانونية', 'قانوني', 'الامتثال'],
+    ux: ['UXR', 'Research', 'تجربة_المستخدم', 'تجربة'],
+    finance: ['Fin', 'Budget', 'مالي', 'مالية'],
+    hr: ['HRBP', 'People', 'الموارد_البشرية', 'موارد'],
+    'tech-lead': ['TL', 'Tech', 'القائد_التقني', 'تقني'],
+    coordinator: ['Coord', 'Planner', 'منسق'],
+  };
+
+  it('ENH-015 TC-322 the 8 built-ins have exactly the aliases of the table', () => {
+    expect(Object.fromEntries(BUILTIN_AGENTS.map((a) => [a.slug, a.aliases]))).toEqual(EXPECTED);
+  });
+
+  it('ENH-015 TC-322 aliases are unique across agents and names, at most 5 each, no job titles', () => {
+    const all = BUILTIN_AGENTS.flatMap((a) => [
+      a.nameEn.toLowerCase().replaceAll(' ', '_'),
+      ...a.aliases.map((x) => x.toLowerCase()),
+    ]);
+    expect(new Set(all).size).toBe(all.length);
+    for (const a of BUILTIN_AGENTS) expect(a.aliases.length).toBeLessThanOrEqual(5);
+    const flat = BUILTIN_AGENTS.flatMap((a) => a.aliases.map((x) => x.toLowerCase()));
+    for (const banned of ['cfo', 'cto', 'techlead', 'design', 'assistant', 'مصمم', 'مساعد'])
+      expect(flat).not.toContain(banned);
   });
 });

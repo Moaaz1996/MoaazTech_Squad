@@ -3,7 +3,9 @@ import type { DisclaimerKind } from './baseline';
 /**
  * The 8 built-in agents (FR-001, US-007, data-model.md §8), with responsibilities from the idea brief §4.
  * Version-1 instructions are the owner-editable text (RULE-047); the safety baseline is separate
- * (baseline.ts). Aliases follow the OpenAPI alias pattern (letters, digits, underscore).
+ * (baseline.ts). Aliases follow the OpenAPI alias pattern (letters, digits, underscore) and the CR-016 §3.6
+ * pattern: one short English abbreviation, one English role word, the Arabic name with underscores, one short
+ * Arabic word; at most 5; no job title the agent does not hold (ENH-015).
  */
 export interface BuiltinAgent {
   slug: string;
@@ -60,7 +62,7 @@ export const BUILTIN_AGENTS: readonly BuiltinAgent[] = [
     roleEn:
       'Senior legal and compliance advisor: flags legal and regulatory risks (KSA rules, SAMA and others).',
     roleAr: 'مستشار قانوني وامتثال أول: ينبّه إلى المخاطر القانونية والتنظيمية (أنظمة المملكة وساما وغيرها).',
-    aliases: ['Legal', 'Compliance', 'قانوني', 'الامتثال'],
+    aliases: ['Legal', 'Compliance', 'الشؤون_القانونية', 'قانوني', 'الامتثال'],
     isCoordinator: false,
     disclaimer: 'legal',
     instructions:
@@ -75,7 +77,7 @@ export const BUILTIN_AGENTS: readonly BuiltinAgent[] = [
     nameAr: 'تجربة المستخدم',
     roleEn: 'UX and market researcher: research methods, best-practice product and UX recommendations.',
     roleAr: 'باحث تجربة مستخدم وسوق: أساليب البحث وتوصيات أفضل الممارسات للمنتج وتجربة المستخدم.',
-    aliases: ['Design', 'UXR', 'تجربة_المستخدم', 'مصمم'],
+    aliases: ['UXR', 'Research', 'تجربة_المستخدم', 'تجربة'],
     isCoordinator: false,
     disclaimer: null,
     instructions:
@@ -92,7 +94,7 @@ export const BUILTIN_AGENTS: readonly BuiltinAgent[] = [
       'Finance advisor: personal and company finance, budgets, P&L, feasibility, financing and markets.',
     roleAr:
       'مستشار مالي: التمويل الشخصي والمؤسسي، الميزانيات، الأرباح والخسائر، دراسات الجدوى، التمويل والأسواق.',
-    aliases: ['Fin', 'CFO', 'مالي', 'مالية'],
+    aliases: ['Fin', 'Budget', 'مالي', 'مالية'],
     isCoordinator: false,
     disclaimer: 'finance',
     instructions:
@@ -107,7 +109,7 @@ export const BUILTIN_AGENTS: readonly BuiltinAgent[] = [
     nameAr: 'الموارد البشرية',
     roleEn: 'HR advisor: HR advice, assessments, policies and people processes.',
     roleAr: 'مستشار موارد بشرية: الاستشارات والتقييمات والسياسات وإجراءات شؤون الموظفين.',
-    aliases: ['People', 'الموارد_البشرية', 'موارد'],
+    aliases: ['HRBP', 'People', 'الموارد_البشرية', 'موارد'],
     isCoordinator: false,
     disclaimer: 'hr',
     instructions:
@@ -121,7 +123,7 @@ export const BUILTIN_AGENTS: readonly BuiltinAgent[] = [
     nameAr: 'القائد التقني',
     roleEn: 'Senior technical lead: technical discussions, architecture and technology advice.',
     roleAr: 'قائد تقني أول: النقاشات التقنية والمعمارية والمشورة في اختيار التقنيات.',
-    aliases: ['Tech', 'TechLead', 'CTO', 'تقني', 'القائد_التقني'],
+    aliases: ['TL', 'Tech', 'القائد_التقني', 'تقني'],
     isCoordinator: false,
     disclaimer: null,
     instructions:
@@ -137,7 +139,7 @@ export const BUILTIN_AGENTS: readonly BuiltinAgent[] = [
     roleEn:
       'Coordinator: notes, reminders, meetings, summaries, minutes of meeting, duties and time management.',
     roleAr: 'المنسق: الملاحظات والتذكيرات والاجتماعات والملخصات ومحاضر الاجتماعات والمهام وإدارة الوقت.',
-    aliases: ['Coord', 'Assistant', 'منسق', 'مساعد'],
+    aliases: ['Coord', 'Planner', 'منسق'],
     isCoordinator: true,
     disclaimer: null,
     instructions:
