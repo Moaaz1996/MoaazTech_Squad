@@ -359,10 +359,17 @@ export async function deleteEmailCode(db: Db, id: string): Promise<void> {
 export interface ActiveEmailCode {
   id: string;
   code_hash: string;
+  /** Entries on this code including the one just claimed (1..5). */
+  attempts: number;
 }
 
-/** The newest usable code of this purpose and binding: unused, not superseded, not expired, fewer than 5 wrong tries. */
-export async function findActiveEmailCode(
+/**
+ * RULE-090 (SEC-027): claims one entry on the newest usable code of this purpose and binding, in ONE statement:
+ * the counter is raised before the typed code is compared, and the row lock plus the re-checked `attempts < 5`
+ * make sure no more than 5 entries are ever compared with one code, even when many requests arrive at once.
+ * Undefined when no usable code is left (unused, not superseded, not expired, fewer than 5 entries).
+ */
+export async function claimEmailCodeEntry(
   db: Db,
   userId: string,
   purpose: EmailCodePurpose,
@@ -370,24 +377,26 @@ export async function findActiveEmailCode(
   now: Date,
 ): Promise<ActiveEmailCode | undefined> {
   const [challengeId, sessionId] = bindingParams(binding);
-  const [row] = await db.query<ActiveEmailCode>(
-    `select id, code_hash from ops.auth_email_code
-     where user_id = $1 and purpose = $2 and challenge_id is not distinct from $3
-       and session_id is not distinct from $4 and used_at is null and superseded_at is null
-       and expires_at > $5 and attempts < 5
-     order by created_at desc limit 1`,
+  const [row] = await db.query<{ id: string; code_hash: string; attempts: unknown }>(
+    `update ops.auth_email_code set attempts = attempts + 1
+     where id = (
+         select id from ops.auth_email_code
+         where user_id = $1 and purpose = $2 and challenge_id is not distinct from $3
+           and session_id is not distinct from $4 and used_at is null and superseded_at is null
+           and expires_at > $5 and attempts < 5
+         order by created_at desc limit 1)
+       and used_at is null and superseded_at is null and expires_at > $5 and attempts < 5
+     returning id, code_hash, attempts`,
     [userId, purpose, challengeId, sessionId, now],
   );
-  return row;
+  return row ? { id: row.id, code_hash: row.code_hash, attempts: toNumber(row.attempts) } : undefined;
 }
 
-/** RULE-090: one more wrong entry; the 5th ends the code. */
-export async function addWrongEmailCodeEntry(db: Db, id: string, now: Date): Promise<void> {
+/** RULE-090: a wrong entry that used the 5th claim ends the code. */
+export async function endEmailCodeIfExhausted(db: Db, id: string, now: Date): Promise<void> {
   await db.query(
-    `update ops.auth_email_code
-     set attempts = least(attempts + 1, 5),
-         superseded_at = case when attempts + 1 >= 5 then $2 else superseded_at end
-     where id = $1`,
+    `update ops.auth_email_code set superseded_at = $2
+     where id = $1 and attempts >= 5 and superseded_at is null and used_at is null`,
     [id, now],
   );
 }

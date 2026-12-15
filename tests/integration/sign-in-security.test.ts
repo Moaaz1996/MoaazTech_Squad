@@ -476,6 +476,67 @@ describe('TC-328 / TC-329 wrong codes and sending limits (RULE-090, RULE-066, EC
     expect((await verifyWith(answer.challengeToken, 'email', right)).status).toBe(401);
   });
 
+  it('US-098 SEC-027 concurrent guesses: at most 5 entries are checked against one code, even when they all read it at once', async () => {
+    await appOff();
+    const answer = await challenge();
+    const right = app.codeMailer.last('sign_in');
+    const wrong = right === '000000' ? '111111' : '000000';
+    // Twelve entries arrive together, each from its own IP (the per-IP limit does not stop them), the right code
+    // last. On a real database they run in parallel; here every read of the stored code is held until all twelve
+    // requests have read it, which is the worst interleaving. RULE-090: only 5 entries may be compared with one
+    // code, so the 6th..12th find no usable code and nothing signs in.
+    const total = 12;
+    const startedAt = app.clock.now();
+    const original = app.db.query.bind(app.db);
+    const waiting: (() => void)[] = [];
+    const releaseAll = () => {
+      // The last reader goes on first, one request at a time: the right code's request is the fastest.
+      const queue = waiting.splice(0).reverse();
+      const next = () => {
+        const go = queue.shift();
+        if (!go) return;
+        go();
+        setTimeout(next, 25);
+      };
+      next();
+    };
+    const timeout = setTimeout(releaseAll, 3000);
+    app.db.query = (async (text: string, params?: readonly unknown[]) => {
+      const rows = await original(text, params);
+      if (/ops\.auth_email_code/.test(text) && /code_hash/.test(text) && !/^\s*insert/i.test(text)) {
+        await new Promise<void>((resolve) => {
+          waiting.push(resolve);
+          if (waiting.length >= total) releaseAll();
+        });
+      }
+      return rows;
+    }) as typeof app.db.query;
+    try {
+      const codes = [...Array.from({ length: total - 1 }, () => wrong), right];
+      const results = await Promise.all(
+        codes.map((code, i) => verifyWith(answer.challengeToken, 'email', code, `203.0.113.${i + 10}`)),
+      );
+      expect(results.map((r) => r.status)).not.toContain(200);
+      for (const res of results) expect(res.headers.get('set-cookie')).toBeNull();
+    } finally {
+      clearTimeout(timeout);
+      app.db.query = original;
+    }
+    const [row] = await app.db.query<{ attempts: number }>(
+      `select attempts from ops.auth_email_code where user_id = $1`,
+      [app.owner.userId],
+    );
+    expect(row!.attempts).toBe(5);
+    expect(
+      (
+        await app.db.query(`select 1 from ops.user_session where user_id = $1 and created_at >= $2`, [
+          app.owner.userId,
+          startedAt,
+        ])
+      ).length,
+    ).toBe(0);
+  });
+
   it('US-098 TC-329 "Send a new code" at 59 s is refused, at 60 s sent; the 6th code within 60 minutes is refused; none counts as a failure', async () => {
     await appOff();
     const answer = await challenge();

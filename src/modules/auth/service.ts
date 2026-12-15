@@ -288,7 +288,8 @@ export class AuthService {
 
   /**
    * Checks a typed code against the newest usable code of this purpose and binding (constant-time comparison of
-   * the keyed hashes). A wrong entry counts on the code (the 5th ends it); the caller counts it towards RULE-066.
+   * the keyed hashes). Every entry is claimed on the code first (at most 5, SEC-027); a wrong 5th entry ends it;
+   * the caller counts a wrong entry towards RULE-066.
    * Returns the code row to use in the success transaction, or undefined.
    */
   private async matchEmailCode(
@@ -298,10 +299,12 @@ export class AuthService {
     typed: string,
   ): Promise<repo.ActiveEmailCode | undefined> {
     const { db, clock } = this.deps;
-    const active = await repo.findActiveEmailCode(db, userId, purpose, binding, clock.now());
+    // SEC-027: the entry is counted atomically BEFORE the comparison, so parallel requests cannot compare more
+    // than 5 entries with one code (RULE-090).
+    const active = await repo.claimEmailCodeEntry(db, userId, purpose, binding, clock.now());
     if (!active) return undefined;
     if (sameCodeHash(active.code_hash, hashEmailCode(this.codeKey, purpose, typed))) return active;
-    await repo.addWrongEmailCodeEntry(db, active.id, clock.now());
+    await repo.endEmailCodeIfExhausted(db, active.id, clock.now());
     return undefined;
   }
 
