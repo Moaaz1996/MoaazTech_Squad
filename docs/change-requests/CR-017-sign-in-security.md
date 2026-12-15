@@ -442,7 +442,7 @@ RULE-072, NFR-021, SEC-001, SEC-009, TD-062, ENH-009.
 The owner answered every question in chat on 2026-12-15. Each answer below is the owner's decision; nothing here is "proposed"
 any more except the small details listed after the table, which the analyst filled in within those decisions.
 
-**Owner decision 2026-12-15: minimum 8 (changed from 12).** The minimum password length is **8** characters (the maximum stays 64; the leaked-password check, "not the same as the current one" and NFC-normalised counting stay). A password shorter than 8 forces a change. Also confirmed by the owner on 2026-12-15: "Delete everything" opens with nothing ticked; risks R-19, R-22 and R-23 are accepted by the owner 2026-12-15. Default recorded (the owner did not object): while a password change is forced, Telegram and scheduled jobs keep working; only the web app is blocked.
+**Owner decision 2026-12-15: minimum 8 (changed from 12).** The minimum password length is **8** characters (the maximum stays 64; the leaked-password check, "not the same as the current one" and NFC-normalised counting stay). A password shorter than 8 forces a change. Also confirmed by the owner on 2026-12-15: "Delete everything" opens with nothing ticked; risks R-19, R-22 and R-23 are accepted by the owner 2026-12-15. Confirmed by the owner 2026-12-15: while a password change is forced, Telegram and scheduled jobs keep working; only the web app is blocked.
 
 | # | Question | Owner decision 2026-12-15 |
 |---|---|---|
@@ -479,7 +479,7 @@ any more except the small details listed after the table, which the analyst fill
 |---|---|---|
 | Password length counted as | Unicode characters after NFC normalisation (Arabic letters count one each) | RULE-092, RULE-096 |
 | Wrong first app code when switching the app on | Refused, **not** counted towards the sign-in lockout (it is not a sign-in); 5 wrong codes cancel the set-up | RULE-091, EC-143 |
-| Forced change and Telegram | **Default, owner did not object (2026-12-15):** Telegram and scheduled jobs keep working while a password change is forced; only the web app is blocked (they are not sessions and cannot change a password) | RULE-096, EC-140 |
+| Forced change and Telegram | **Owner decision 2026-12-15:** Telegram and scheduled jobs keep working while a password change is forced; only the web app is blocked (they are not sessions and cannot change a password) | RULE-096, EC-140 |
 | Reset steps timing | Reset code 10 minutes; new password within 10 minutes after the codes; whole reset at most 30 minutes | RULE-095, EC-137 |
 | Reset and lockout | The reset endpoints never answer "locked" (no enumeration); while locked no code is sent or accepted; the lockout e-mail still goes out | RULE-095, EC-135 |
 | No-enumeration timing | Median answer times for known and unknown addresses within 100 ms of each other | TC-354 |
