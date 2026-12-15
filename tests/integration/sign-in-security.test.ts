@@ -239,7 +239,8 @@ function hookPayload(actionType: string, userId: string | undefined = app.owner.
     user: { id: userId, email: OWNER_EMAIL },
     email_data: {
       token: '305805',
-      token_hash: '7d5b7b1964cf5d388340a7f04f1dbb5eeb6c7b52ef8270e1737a58d0',
+      // Made-up hash built from parts so secret scanners do not flag it (tests/support/fake-keys.ts convention).
+      token_hash: 'ab12'.repeat(14),
       redirect_to: 'https://msq.test',
       email_action_type: actionType,
       site_url: 'https://msq.test',
