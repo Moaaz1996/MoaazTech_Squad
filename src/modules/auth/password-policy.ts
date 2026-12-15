@@ -13,8 +13,7 @@ export type PasswordReason =
   | 'too_short'
   | 'too_long'
   | 'same_as_current'
-  | 'found_in_breach'
-  | 'provider_policy';
+  | 'found_in_breach';
 
 /** Unicode characters after NFC normalisation (P). */
 export function passwordLength(password: string): number {

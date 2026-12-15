@@ -34,7 +34,9 @@ export type ActivityEvent =
   | 'export_cancelled'
   | 'delete_everything'
   | 'settings_changed'
-  | 'agent_deleted';
+  | 'agent_deleted'
+  | 'password_changed'
+  | 'password_reset';
 
 /** Activity-log metadata: identifiers and codes only, never content (NFR-008). */
 export type ActivityMetadata = Record<string, string | number | boolean>;

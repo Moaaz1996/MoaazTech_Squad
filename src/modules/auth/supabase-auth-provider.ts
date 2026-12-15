@@ -1,4 +1,5 @@
 import { AppError } from '@/lib/errors';
+import { logger } from '@/lib/logger';
 
 import type { AuthAdmin, AuthFactor, AuthProvider, PasswordResult, PasswordUpdate } from './auth-provider';
 import type { PasswordReason } from './password-policy';
@@ -219,7 +220,12 @@ export class SupabaseAuthProvider implements AuthProvider, AuthAdmin {
     return SupabaseAuthProvider.passwordUpdate(res);
   }
 
-  /** Maps a password update answer; the body is read only for GoTrue's error code and reasons (never logged). */
+  /**
+   * Maps a password update answer; the body is read only for GoTrue's error code and reasons (never logged).
+   * GoTrue's `weak_password.reasons` are `length`, `characters` and `pwned`. The app's contract has no reason for
+   * required character classes (the project sets none, C-4), so a `characters` refusal is a configuration error:
+   * logged by its reason only and answered `503` (the reasons enum of PASSWORD_TOO_WEAK stays as in openapi.yaml).
+   */
   private static async passwordUpdate(res: Response): Promise<PasswordUpdate> {
     if (res.ok) return { ok: true };
     if (res.status === 422) {
@@ -230,12 +236,14 @@ export class SupabaseAuthProvider implements AuthProvider, AuthAdmin {
       if (body.error_code === 'same_password') return { ok: false, reasons: ['same_as_current'] };
       if (body.error_code === 'weak_password') {
         const reasons = new Set<PasswordReason>();
+        let unknown = false;
         for (const reason of body.weak_password?.reasons ?? []) {
           if (reason === 'pwned') reasons.add('found_in_breach');
           else if (reason === 'length') reasons.add('too_short');
-          else reasons.add('provider_policy');
+          else unknown = true;
         }
-        return { ok: false, reasons: reasons.size > 0 ? [...reasons] : ['provider_policy'] };
+        if (!unknown && reasons.size > 0) return { ok: false, reasons: [...reasons] };
+        logger.error({ event: 'auth.provider_password_policy_mismatch' });
       }
     }
     throw SupabaseAuthProvider.unavailable(res);

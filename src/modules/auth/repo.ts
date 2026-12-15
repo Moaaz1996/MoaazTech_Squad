@@ -331,13 +331,22 @@ export async function reopenPasswordAttempt(db: Db, challengeId: string): Promis
   );
 }
 
-/** Marks the final step done; false when it already ran (the request and the retried job never both run it). */
-export async function completePasswordAttempt(db: Db, challengeId: string, now: Date): Promise<boolean> {
+/**
+ * Marks the final step done (the row is locked until the end of the transaction): `claimed` the first time,
+ * `done` when it already ran (the request and the retried job never both run it), `missing` without a row.
+ */
+export async function completePasswordAttempt(
+  db: Db,
+  challengeId: string,
+  now: Date,
+): Promise<'claimed' | 'done' | 'missing'> {
   const rows = await db.query(
     `update ops.auth_challenge set completed_at = $2 where id = $1 and completed_at is null returning id`,
     [challengeId, now],
   );
-  return rows.length === 1;
+  if (rows.length === 1) return 'claimed';
+  const exists = await db.query(`select 1 from ops.auth_challenge where id = $1`, [challengeId]);
+  return exists.length === 1 ? 'done' : 'missing';
 }
 
 /** DEV-160: the app itself asked the provider to set this person's password since `since`. */

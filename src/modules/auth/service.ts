@@ -112,12 +112,6 @@ export interface AuthDeps {
    */
   codeMailer?: SecurityCodeMailer;
   /**
-   * CR-017 security alerts that are NOT the owner's switch (Q-12: the switch sends none): an authenticator
-   * factor found at the identity provider while the app is off (EC-118, a bypass sign), a setting "on" without
-   * a factor (EC-119), and what the Supabase Send Email Hook reports (API-123). In-app always; `email: true` also
-   * forces the e-mail (retried job). Called inside the change's transaction where there is one.
-   */
-  /**
    * CR-017 (RULE-092, Q-17): the app's own known-leaked-password check (Pwned Passwords range API). Missing means
    * "unavailable": the password is accepted with a warning and a log line.
    */
@@ -127,6 +121,12 @@ export interface AuthDeps {
    * depend on whether the address has an account. Defaults to running it at once (still never awaited by the answer).
    */
   runAfterResponse?: (task: () => Promise<void>) => void;
+  /**
+   * CR-017 security alerts that are NOT the owner's switch (Q-12: the switch sends none): an authenticator
+   * factor found at the identity provider while the app is off (EC-118, a bypass sign), a setting "on" without
+   * a factor (EC-119), and what the Supabase Send Email Hook reports (API-123). In-app always; `email: true` also
+   * forces the e-mail (retried job). Called inside the change's transaction where there is one.
+   */
   notifySecurityAlert?: (
     input: {
       accountId: string;
@@ -976,6 +976,7 @@ export class AuthService {
 
     const result = await provider.signInWithPassword(user.email, currentPassword);
     if (!result.ok || result.userId !== user.userId) {
+      if (result.ok) await provider.signOut(result.accessToken);
       await this.recordFailure(emailHash, meta, row);
       throw new AppError('INVALID_CREDENTIALS');
     }
@@ -1072,15 +1073,18 @@ export class AuthService {
 
     const expected = Buffer.from(attempt.new_password_hmac ?? '', 'hex');
     const actual = Buffer.from(this.newPasswordHmac(changeToken, newPassword), 'hex');
+    const accessToken = openBlob(keyring, attempt.provider_session, `challenge:${user.userId}`).toString('utf8');
     if (expected.length !== 32 || !timingSafeEqual(expected, actual)) {
+      // EC-142: the attempt closes (start again); its provider session is signed out. Not counted.
       await repo.useChallenge(db, attempt.id, clock.now());
+      await provider.signOut(accessToken);
       throw new AppError('CONFLICT', { detail: 'The new password differs from the checked one. Start again.' });
     }
-    const accessToken = openBlob(keyring, attempt.provider_session, `challenge:${user.userId}`).toString('utf8');
 
     let emailCode: repo.ActiveEmailCode | undefined;
     let ok = false;
     if (method === 'totp') {
+      // B1 convention: `totp` while the app is off is refused and not counted.
       if (!row.totp_enabled) throw new AppError('MFA_CODE_INVALID');
       const factor = verifiedTotp(await provider.listFactors(accessToken));
       ok = factor !== undefined && (await provider.verifyTotp(accessToken, factor.id, code));
@@ -1094,17 +1098,22 @@ export class AuthService {
       ok = emailCode !== undefined;
     }
     if (!ok) {
+      // RULE-066: a wrong code counts (the attempt stays open for another try until the code or attempt ends).
       await this.recordFailure(emailHash, meta, row);
       throw new AppError('MFA_CODE_INVALID');
     }
 
-    await this.claimAndSetPassword(
-      { accountId: user.accountId, userId: user.userId, challengeId: attempt.id, kind: 'password_changed' },
-      emailCode,
-      () => provider.updatePassword(accessToken, newPassword),
-      false,
-    );
-    await provider.signOut(accessToken);
+    try {
+      await this.claimAndSetPassword(
+        { accountId: user.accountId, userId: user.userId, challengeId: attempt.id, kind: 'password_changed' },
+        emailCode,
+        () => provider.updatePassword(accessToken, newPassword),
+        false,
+      );
+    } finally {
+      // The attempt is closed whatever the outcome; the provider session of API-122 is no longer needed.
+      await provider.signOut(accessToken);
+    }
     await this.recordSuccess(emailHash, meta);
     await this.finishPasswordChangeSafely(attempt.id, user.accountId, user.userId, 'password_changed', meta);
     return { signedOut: true };
@@ -1173,7 +1182,9 @@ export class AuthService {
     const { db, clock } = this.deps;
     return db.transaction(async (tx) => {
       const now = clock.now();
-      if (!(await repo.completePasswordAttempt(tx, args.challengeId, now))) return false;
+      const step = await repo.completePasswordAttempt(tx, args.challengeId, now);
+      if (step === 'done') return false;
+      // 'missing': the attempt row is gone (it never is before 30 days, but fail safe): the sessions still end.
       await repo.endEverySession(tx, args.userId, now);
       await this.activity(tx, args.accountId, args.kind, meta, {});
       await this.deps.notifySecurityAlert?.(
