@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import postgres from 'postgres';
 
 import ar from '../../messages/ar.json' with { type: 'json' };
 import en from '../../messages/en.json' with { type: 'json' };
@@ -128,6 +129,50 @@ test('US-055 TC-169 TC-203 TC-204 an export needs password and code, then is dow
   const bytes = await zip.body();
   expect(bytes.subarray(0, 2).toString('latin1')).toBe('PK');
   expect(bytes.toString('latin1')).not.toContain('sk-valid');
+});
+
+test('US-094 TC-307 TC-309 RULE-086 a pending export shows a hint, then Cancel after 3 minutes; cancelling frees "Request export"', async () => {
+  // A stuck export (the job never finishes) that is 2 minutes 50 seconds old: seeded directly in the fake database.
+  const sql = postgres(`postgres://postgres:postgres@127.0.0.1:${E2E.dbPort}/postgres`, { max: 1 });
+  try {
+    await sql`delete from public.export_job where status in ('queued', 'building')`;
+    await sql`insert into public.export_job (account_id, status, created_at, updated_at)
+      select id, 'building', now() - interval '170 seconds', now() - interval '170 seconds' from public.account limit 1`;
+  } finally {
+    await sql.end();
+  }
+  await page.goto('/en/settings/privacy');
+  await expect(
+    page.getByTestId('export-status').filter({ hasText: en.privacyCentre.exportStatus_building }),
+  ).toBeVisible();
+  await expect(page.getByTestId('export-request')).toBeDisabled(); // one export at a time
+  // Before 3 minutes: the hint and no Cancel (EC-100).
+  await expect(page.getByTestId('export-cancel-hint')).toHaveText(en.privacyCentre.exportCancelHint);
+  await expect(page.getByTestId('export-cancel')).toHaveCount(0);
+  await expectNoSeriousA11yViolations(page);
+  // The button appears by itself once 3 minutes have passed (no reload).
+  await expect(page.getByTestId('export-cancel')).toBeVisible({ timeout: 40_000 });
+  await expect(page.getByTestId('export-cancel-hint')).toHaveCount(0);
+  // A confirmation first; "Keep waiting" changes nothing.
+  await page.getByTestId('export-cancel').click();
+  await expect(page.getByTestId('export-cancel-confirm')).toContainText(
+    en.privacyCentre.exportCancelQuestion,
+  );
+  await expectNoSeriousA11yViolations(page);
+  await page.getByTestId('export-cancel-keep').click();
+  await expect(page.getByTestId('export-cancel')).toBeVisible();
+  await page.getByTestId('export-cancel').click();
+  await page.getByTestId('export-cancel-yes').click();
+  await expect(page.getByRole('status').filter({ hasText: en.privacyCentre.exportCancelled })).toBeVisible();
+  await expect(
+    page.getByTestId('export-status').filter({ hasText: en.privacyCentre.exportStatus_cancelled }),
+  ).toBeVisible();
+  await expect(page.getByTestId('export-request')).toBeEnabled(); // "Request export" is free at once
+  await page.reload();
+  await expect(
+    page.getByTestId('export-status').filter({ hasText: en.privacyCentre.exportStatus_cancelled }),
+  ).toBeVisible();
+  await expect(page.getByTestId('export-cancel')).toHaveCount(0);
 });
 
 test('US-057 TC-174 the activity log lists sign-ins and the export with times', async () => {

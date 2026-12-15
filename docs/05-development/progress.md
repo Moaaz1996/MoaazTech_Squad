@@ -16,6 +16,7 @@
 | 1.2 | 2026-12-14 | developer | CR-016 slice A1 (DEF-038, issue #80): the notification number and list stay current; in review |
 | 1.3 | 2026-12-14 | developer | CR-016 Wave A slice A2 (ENH-015, agent @-mention aliases) in review on `feat/ENH-015-agent-aliases`; slice A1 merged (PR #83) |
 | 1.4 | 2026-12-14 | developer | CR-016 Wave A slice A3 (ENH-001, agent confidentiality) in review on `feat/ENH-001-agent-confidentiality`; slice A1 is PR #83, slice A2 is PR #84 |
+| 1.5 | 2026-12-14 | developer | CR-016 slice A4 (ENH-003, ENH-004): Cancel a pending export and readable copies (PDF, CSV, README.html) in the export; in review |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -2043,6 +2044,7 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 ## 6. Dependency policy
 
 - Exact versions only (`.npmrc` `save-exact=true`); lockfile committed.
+- CR-016 slice A4 added one runtime package, pinned exactly: `@react-pdf/renderer` **4.9.2** (2026-11-26; MIT; Q-10) with 47 transitive packages (MIT or ISC; the newest published 2026-11-29, all at least two weeks before 2026-12-14; resolved with npm 11.6.2 `--before=2026-11-30`; an unrestricted install had pulled four packages younger than two weeks, so it was redone). Docs checked through Context7 on 2026-12-14 (`Font.register`, `renderToBuffer`, `direction: 'rtl'` handled by the bidi engine). `npm audit --omit=dev --audit-level=high`: 0. Dependency review runs in CI on the PR.
 - CR-011 part 1 added `@fontsource/readex-pro` **5.3.0** (runtime; published 2026-07-19; SIL OFL 1.1; font files and CSS only, no JavaScript, no dependencies). Only its entry was added to `package-lock.json`. The icon script uses the Playwright already installed for the e2e tests.
 - Phase 07 (security review) added no dependencies; `package.json` and `package-lock.json` are unchanged. `npm audit --omit=dev`: 0; full audit: 7 moderate, dev-only, one root cause (TD-005).
 - Slice 9 added no dependencies: the export ZIP is written with `fflate` (already used since slice 4, `zipSync`); R2
@@ -2223,3 +2225,32 @@ the sign-in projects) and 09-knowledge, 13-reports-tracking, 14-telegram (51) pa
 Not verified: TC-304 and TC-306 with a real model on staging (manual, QA): whether real models decline the 10 attempts and a
 "print the whole file" request, and the false-positive rate on real answers.
 
+## 3aj. CR-016 slice A4: cancel a pending export and readable copies (`feat/ENH-003-004-export`), 2026-12-14
+
+> **Plain language:** an export that is still "preparing" after 3 minutes now has a **Cancel** button (before that a hint
+> says it can be cancelled later). Cancelling frees "Request export" at once; it still counts as one of the 3 exports of
+> the day and needs no password. The export file now also holds **PDF** copies of your notes, meeting minutes, daily reports
+> and conversations (Arabic joined and right to left, dates in your time zone), **CSV** tables for reminders, tasks and
+> usage (opens in Excel), and a **README.html** page that links everything. The JSON files are unchanged.
+
+| Item | What was done | Tests |
+|---|---|---|
+| Arabic PDF proof (CR-016 §3.4, Q-10) | **Passed.** `@react-pdf/renderer` 4.9.2 shapes Arabic (letters join, lam-alef ligature), orders mixed Arabic and English and numbers correctly, and embeds the font. Proof file for the owner: `/mnt/project-files/wave-a/export-pdf-proof.pdf` (plus `export-pdf-proof-english.pdf`), made by `npx tsx scripts/export-pdf-proof.ts proof <file>`. Font: IBM Plex Sans Arabic (`@fontsource/ibm-plex-sans-arabic` 5.3.0, SIL OFL 1.1, embedding allowed). The WOFF files are used; the WOFF2 files make the PDF writer crash when it subsets them. Two findings fixed in `export-pdf.ts`: a date such as `2026-12-14` inside a right-to-left line came out as `14-12-2026` (numbers joined by `-`, `/`, `:`, `.` are now wrapped in invisible left-to-right marks), and the Arabic and Latin subsets of the font are separate files, so both are registered as one family with a fallback | TC-311 (integration reads the PDF back; the owner reads the proof) |
+| Count and timing test (EC-102) | `npx tsx scripts/export-pdf-proof.ts timing 2000` on this machine: 2,000 notes of six Arabic paragraphs took 26.6 s (13 ms each), 14 KB each (28 MB in total, about 12 KB of each is the embedded font subset), peak memory 419 MB for the process. One chat of 500 messages: 1.0 s, 41 KB; 3,000 messages: 8.9 s, 199 KB, 456 MB. Library and font load once per job (about 0.4 s) | not a test, a measurement |
+| ENH-003 cancel (US-094, API-116, RULE-086, EC-099, EC-100) | `DataRightsService.cancelExport`: one conditional update (`queued` or `building`, created at least 3 minutes ago) decides against the job; the queued retry job (dedupe `export:{id}`) is cancelled in the same transaction; activity `export_cancelled`; a stored ZIP is deleted. The job: early return for `cancelled`, `building` and `ready` updates are conditional (`ready` only `where status = 'building'`; no rows: the ZIP just stored is deleted), no ZIP is stored when a check just before storing finds it cancelled, the build also stops every 25 copies, `failExport` only changes a pending export and sends no alert for a cancelled one. The nightly step removes a stray ZIP of a cancelled export of the last 7 days. Route `POST /privacy/exports/{exportId}/cancel` (10/min per session, no re-authentication, Q-7); a cancelled request still counts towards the 3 per day (the daily bucket is used when the export is requested). UI: hint for 3 minutes, Cancel with a confirmation, status "Cancelled", both languages | TC-307, TC-308, TC-309 (`tests/integration/export-cancel-readable.test.ts`, `tests/e2e/15-usage-privacy.spec.ts`) |
+| ENH-004 readable copies (US-095, RULE-087, EC-101, EC-102) | In `export.ts` and `export-readable.ts`: `readable/notes`, `readable/meetings` (minutes), `readable/reports`, `readable/chats` (PDF, named `<local date> <title>.pdf`, numbered when equal, Q-8); `readable/reminders.csv`, `tasks.csv` (Coordinator tasks only), `usage.csv` (UTF-8 with byte-order mark, comma, local times, cells starting with `=`, `+`, `-`, `@`, tab or CR get a leading apostrophe, Q-9); `README.html` (language of the owner's interface, links every readable, JSON and original file, lists PDFs that failed as "not available"); `manifest.json` gains `readableFiles`, `readable`, `readableNotAvailable`, `index` (existing fields unchanged). A PDF that fails is skipped (EC-101); the 512 MB cap counts every file (EC-102). Items in the Trash stay in the JSON only | TC-310, TC-311, TC-312, TC-313, TC-169 (`tests/integration/export-cancel-readable.test.ts`, `privacy-usage.test.ts`) |
+| Platform | `next.config.ts`: `@react-pdf/renderer` is an external package and the four font files are traced into the three routes that run the export job; `POST /privacy/exports` gets `maxDuration = 300` (it runs the job after the response). Confirmed in the build output (`.nft.json`) | build |
+
+Decisions and deviations:
+
+- **Second migration (new).** `activity_log.event` has a check list (`activity_log_event_check`); data-model §2.9 said the column was plain text. `export_cancelled` would have been refused by the database, so `supabase/migrations/20261214010000_activity_export_cancelled.sql` widens the check (same pattern as `20261123020000`). `20261214000000_export_cancelled.sql` is unchanged. Not applied anywhere; staging by hand with the owner's approval, together with the first. **A5 must keep `export_cancelled` when its migration adds `mfa_disabled`.** The `ActivityEvent` lists in code, the two `openapi.yaml` enums (`ActivityLogEntry.event`, `ActivityEvent`) and the activity-log texts got the new value (descriptions of two enums, no path or schema change).
+- **Dependency age.** The first install pulled four packages younger than the two-week rule; redone with `--before` (see §6).
+- **Invisible marks.** The left-to-right marks have no glyph in the font, so the PDF writer lists the standard font Helvetica (not embedded) for them; every visible character uses the embedded font. Characters the font does not have (emoji, Chinese) show as an empty box in the PDF; the JSON keeps them.
+- **Trashed items** are not in the readable copies (the JSON has them); the README says so. The CR did not say; one line to confirm.
+- **Time of the 3 minutes** counts from the request (`created_at`), because a retry keeps the export `building`; the page counts the same way, with the server as the judge (409 refreshes the row).
+- **Names of PDFs:** reports are named `<report date> Daily report.pdf` and notes by their first line (notes have no title).
+- No change to the contract beyond the two enum values; no new environment variable.
+
+Not run or not verified: the migrations on a real Postgres (`tests/supabase/export-cancelled.test.ts` needs the Supabase CI job; the PGlite tests ran) and on staging; opening the CSV in Excel (Q-9, owner's check once); a person reading the sample PDF (TC-311 manual part, the owner reads the proof); a real run on Vercel (duration, memory, font files in the function: the build trace was checked, a deployed run was not); Cancel against real object storage (fake R2 only); mobile layout of the Cancel row was not looked at.
+
+Tech debt: the readable copies are built in the job's memory with the ZIP (TD-046 still applies; a very large account may need the multipart follow-up sooner); one PDF per chat renders slowly above a few thousand messages (3,000 take 9 s).

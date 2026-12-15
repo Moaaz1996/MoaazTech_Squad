@@ -10,6 +10,7 @@
 | 0.7 | 2026-12-06 | solution-architect (CR-012) | Three new flows, to be built: Undo after Move to Trash, Undo of a permanent delete (incl. leaving the page), restore several Trash items |
 | 0.8 | 2026-12-11 | business-analyst (CR-014) | Knowledge file upload: the name is checked before the identical-content reuse; Replace with identical content completes at once (DEF-032) |
 | 0.9 | 2026-12-11 | business-analyst (CR-015) | Voice input: dictation language chosen next to the mic and sent as `languageHint` (`ar` / `en`), Arabic vocabulary hint added by the API (DEF-036); knowledge file upload: EC-023 message says "this content" (DEF-037) |
+| 0.10 | 2026-12-14 | developer (CR-016 slice A4) | New flow: data export with readable copies and Cancel (API-102, API-103, API-116; RULE-086, RULE-087), as built |
 
 One diagram per main flow plus the important failure paths. Each is labelled with `API-###`, `US-###` and the business
 rules it enforces. Participants: **W** = web app (browser), **A** = API route handlers, **J** = job runner, **DB** =
@@ -787,6 +788,66 @@ sequenceDiagram
     Note over J,TG: Nothing is sent, reminders, jobs and the Telegram link are already gone
     J->>DB: account.status = active, deletion completed
     Note over R2: Backups expire by lifecycle within 30 days (RULE-062)
+  end
+```
+
+## Data export, readable copies and Cancel (CR-016)
+
+API-102, API-103, API-116 · US-055, US-094, US-095 · RULE-063, RULE-086, RULE-087, TD-046 · EC-099, EC-100, EC-101, EC-102 · built in slice A4
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor O as Owner
+  participant W as Web app
+  participant A as API
+  participant J as Job runner (privacy.export)
+  participant DB as Database
+  participant R2 as Object storage
+  O->>W: Settings, Privacy, Request export (after the password and code)
+  W->>A: POST /privacy/exports (X-Reauth-Token)
+  A->>DB: export_job queued (one in progress per account), activity export_requested, job privacy.export (dedupe export:id)
+  A-->>W: 202 queued
+  par the job builds the export
+    J->>DB: queued or building to building, only where status is still queued or building
+    alt update changed 0 rows (cancelled meanwhile)
+      J-->>J: Return, nothing stored
+    end
+    J->>DB: Read every area (JSON files), then the readable copies of the owner's non-trashed items
+    loop each note, minutes, daily report, chat
+      J->>J: Build the PDF (embedded Arabic font, right to left, owner's time zone)
+      alt one PDF fails (EC-101)
+        J->>J: Skip it, list it as "not available" in README.html and manifest.json
+      end
+      J->>DB: Every 25 copies: still not cancelled?
+    end
+    J->>J: CSV for reminders, Coordinator tasks and usage (UTF-8 with byte-order mark, formula-safe cells), README.html, manifest.json
+    alt content over 512 MB with the readable copies (EC-102)
+      J->>DB: status failed (EXPORT_TOO_LARGE), alert as before
+    else
+      J->>DB: Cancelled meanwhile? then stop
+      J->>R2: PUT exports/account/id.zip
+      J->>DB: UPDATE export_job set ready where status = building
+      alt 0 rows changed (cancel was recorded first, EC-099)
+        J->>R2: DELETE the ZIP just stored
+      else 1 row
+        J->>DB: exportReady notification
+      end
+    end
+  and the owner waits
+    W->>A: GET /privacy/exports/id (every 2 s)
+    A-->>W: queued or building
+    Note over W: Before 3 minutes: hint "you can cancel it after 3 minutes". From 3 minutes: Cancel
+    O->>W: Cancel, then confirm
+    W->>A: POST /privacy/exports/id/cancel (no re-authentication)
+    alt queued or building, created at least 3 minutes ago
+      A->>DB: BEGIN, export_job to cancelled (conditional update), queued retry job (dedupe export:id) to cancelled, activity export_cancelled, COMMIT
+      A->>R2: DELETE the ZIP if the job already stored it (a stray one is also removed by the nightly clean-up)
+      A-->>W: 200 Export cancelled
+      Note over W,DB: "Request export" is free at once (the one-in-progress index covers queued and building only). The request still counts towards the 3 per day. No "failed" alert
+    else ready, failed, expired, cancelled or younger than 3 minutes (EC-100)
+      A-->>W: 409 CONFLICT, nothing changes
+    end
   end
 ```
 

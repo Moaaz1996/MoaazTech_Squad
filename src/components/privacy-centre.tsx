@@ -15,6 +15,9 @@ import { chipClasses } from './ui/chip';
 import { buttonClasses } from './ui/button';
 import { PageHeader, SECTION_TITLE } from './ui/card';
 
+/** RULE-086: the same 3 minutes as the server (`EXPORT_CANCEL_AFTER_MS` in data-rights.ts). */
+const EXPORT_CANCEL_AFTER_MS = 3 * 60_000;
+
 const field = 'mt-1 block w-full max-w-xs rounded-control border border-line px-3 py-2';
 const primaryButton =
   'rounded-control press bg-brand-gradient-strong px-4 py-2 font-semibold text-on-brand shadow-card hover:shadow-pop disabled:opacity-60';
@@ -24,7 +27,7 @@ const secondaryButton =
 
 export interface ExportView {
   id: string;
-  status: 'queued' | 'building' | 'ready' | 'expired' | 'failed';
+  status: 'queued' | 'building' | 'ready' | 'expired' | 'failed' | 'cancelled';
   requestedAt: string;
   readyAt: string | null;
   downloadUrl: string | null;
@@ -78,6 +81,14 @@ export function PrivacyCentre({
   const phrase = locale === 'ar' ? 'احذف كل شيء' : 'DELETE EVERYTHING';
 
   const pending = exports.find((e) => e.status === 'queued' || e.status === 'building');
+  // RULE-086: Cancel is offered once the export has been pending for 3 minutes; before that a hint says so.
+  const [now, setNow] = useState(() => Date.now());
+  const [confirmCancel, setConfirmCancel] = useState<string | null>(null);
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [pending]);
   // The export is built in the background: poll its status while it is being prepared.
   useEffect(() => {
     if (!pending) return;
@@ -111,6 +122,22 @@ export function PrivacyCentre({
     setExportReauth(false);
     setExports((list) => [res.data, ...list]);
     setExportMessage({ kind: 'success', text: t('exportRequested') });
+  }
+
+  /** API-116 (RULE-086, no re-authentication). A refusal (409: no longer pending) refreshes the row. */
+  async function cancelExport(id: string) {
+    setExportMessage(null);
+    setBusy(true);
+    const res = await api<ExportView>(locale, `/privacy/exports/${id}/cancel`, { method: 'POST' });
+    setBusy(false);
+    setConfirmCancel(null);
+    if (!res.ok) {
+      const fresh = await api<ExportView>(locale, `/privacy/exports/${id}`);
+      if (fresh.ok) setExports((list) => list.map((e) => (e.id === id ? fresh.data : e)));
+      return setExportMessage({ kind: 'error', text: res.problem.title });
+    }
+    setExports((list) => list.map((e) => (e.id === id ? res.data : e)));
+    setExportMessage({ kind: 'success', text: t('exportCancelled') });
   }
 
   async function download(id: string) {
@@ -219,6 +246,49 @@ export function PrivacyCentre({
                 <span className={chipClasses('neutral')} data-testid="export-status">
                   {t(`exportStatus_${e.status}`)}
                 </span>
+                {e.status === 'queued' || e.status === 'building' ? (
+                  now - new Date(e.requestedAt).getTime() >= EXPORT_CANCEL_AFTER_MS ? (
+                    confirmCancel === e.id ? (
+                      <span
+                        className="flex flex-wrap items-center gap-2"
+                        role="group"
+                        data-testid="export-cancel-confirm"
+                      >
+                        <span>{t('exportCancelQuestion')}</span>
+                        <button
+                          type="button"
+                          className={dangerButton}
+                          onClick={() => void cancelExport(e.id)}
+                          disabled={busy}
+                          data-testid="export-cancel-yes"
+                        >
+                          {t('exportCancelConfirm')}
+                        </button>
+                        <button
+                          type="button"
+                          className={secondaryButton}
+                          onClick={() => setConfirmCancel(null)}
+                          data-testid="export-cancel-keep"
+                        >
+                          {t('exportCancelKeep')}
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className={secondaryButton}
+                        onClick={() => setConfirmCancel(e.id)}
+                        data-testid="export-cancel"
+                      >
+                        {t('exportCancel')}
+                      </button>
+                    )
+                  ) : (
+                    <span className="text-mute" data-testid="export-cancel-hint">
+                      {t('exportCancelHint')}
+                    </span>
+                  )
+                ) : null}
                 {e.status === 'ready' && e.expiresAt ? (
                   <>
                     <span>

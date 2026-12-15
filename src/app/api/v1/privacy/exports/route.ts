@@ -8,6 +8,8 @@ import { enforceRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 // CR-007 D-2 (TD-058, SEC-006): needs X-Reauth-Token from API-007. A refusal (403 REAUTH_REQUIRED) is checked
 // before the idempotency record and the daily limit, so it starts nothing and does not count (owner decision).
 export const dynamic = 'force-dynamic';
+// The export is built right after the response (CR-016: with PDF copies it can take minutes, EC-102).
+export const maxDuration = 300;
 
 export const POST = withApi('POST /api/v1/privacy/exports', async (request) => {
   const user = await requireOwner(request);

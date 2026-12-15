@@ -38,6 +38,7 @@ export const RATE_LIMITS = {
   linkCode: { limit: 5, windowSeconds: 600 }, // API-098
   telegramWebhook: { limit: 60, windowSeconds: 1 }, // API-100 (global)
   exportRequest: { limit: 3, windowSeconds: 86_400 }, // API-102 (per account)
+  cancelExport: { limit: 10, windowSeconds: 60 }, // API-116 (CR-016, per session)
   deleteEverything: { limit: 3, windowSeconds: 3600 }, // API-104
 } as const satisfies Record<string, RateLimitRule>;
 

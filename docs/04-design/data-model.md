@@ -13,6 +13,7 @@
 | 0.10 | 2026-12-06 | solution-architect (CR-012) | Owner enhancements (§2.8): `app_user.display_name`, `agent.colour`, `thread.pinned_at` and the 10-pin limit (RULE-080, RULE-081). **Designed, not applied**: the migration is written in the CR-012 build and applied to staging by hand with the owner's approval |
 | 0.11 | 2026-12-11 | business-analyst (CR-014) | §2.6 note: `document_knowledge_sha256_uk` also covers files in the Trash, so a Replace with identical content reuses the stored row (no new row, no migration) |
 | 0.12 | 2026-12-14 | business-analyst (CR-016) | §2.9: `export_job.status` gains `cancelled` (ENH-003) and `app_user.second_factor_enabled` (ENH-009). **Designed, not applied**: two small migrations, applied to staging by hand with the owner's approval |
+| 0.13 | 2026-12-14 | developer (CR-016 slice A4) | §2.9: correction, `activity_log.event` has a check list, so `export_cancelled` needs its own small migration (`20261214010000_activity_export_cancelled.sql`); both A4 migrations listed, not applied |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **object storage**: **Cloudflare R2**, or **Supabase
@@ -840,13 +841,14 @@ the chart (computed from `ai_usage`, §2.3). Security activity filters use the e
 created_at desc)`: one owner writes at most a few thousand entries in 365 days (RULE-072), so filtering `event` on that range is
 cheap and no new index is needed. The per-day usage filter uses the existing `ai_usage` time index.
 
-### 2.9 Pre-production polish (CR-016, designed, not applied)
+### 2.9 Pre-production polish (CR-016, designed; slice A4 built, not applied to staging)
 
 | Change | Detail | Rule |
 |---|---|---|
 | `export_job.status` gains `cancelled` | The check becomes `status in ('queued', 'building', 'ready', 'expired', 'failed', 'cancelled')`. The partial unique index `export_job_one_in_progress` stays on `('queued', 'building')`, so a cancelled export frees the account at once. Cancelling is a conditional update `where status in ('queued','building')`; the job marks an export ready only with `where status = 'building'` and deletes the stored object when 0 rows change. A cancelled export is exported in `privacy.json` like the others and its stray ZIP, if any, is removed by the nightly export clean-up | RULE-086, EC-099 |
 | `app_user.second_factor_enabled boolean not null default true` | Per person, not per account (ADR-016), so an organisation rule can override it in Wave C. Existing rows become `true`. **Must not be writable through the Data API**: no `update` grant for `authenticated`; the server changes it. In the data export (`account.json` already holds the `app_user` row). "Delete everything" keeps the row and **resets it to `true` (P)** (account starts like a new one, RULE-062) | RULE-088 |
-| Activity events | `activity_log.event` gets `mfa_disabled` and `export_cancelled` (the event column is text; the check list in the code `ActivityEvent` grows) | FR-067 |
+| Activity events | `activity_log.event` gets `mfa_disabled` and `export_cancelled`. **Correction (slice A4):** the column is text **with a check list** (`activity_log_event_check`, last widened by `20261123020000_agent_deleted_activity.sql`), so each event needs a migration that widens the check, and the code `ActivityEvent` grows too. `export_cancelled` is added by `20261214010000_activity_export_cancelled.sql` (A4); the A5 migration must keep `export_cancelled` when it adds `mfa_disabled` | FR-067 |
+| Migrations built in Wave A (designed, **not applied** to any database, staging by hand with the owner's approval) | `20261214000000_export_cancelled.sql` (A4: `export_job.status` check), `20261214010000_activity_export_cancelled.sql` (A4: `activity_log.event` check) | RULE-086 |
 | No change | The restrictive `<table>_require_aal2` policies (CR-007), the `msq_realtime` role and the recovery-code table `mfa_recovery_code` (rows are deleted when the second factor is turned off, a new set is written when it is turned on) | RULE-088 |
 | No change | Agent aliases are rows of `agent_alias` (ENH-015): a one-off data update, no schema change | RULE-006 |
 
