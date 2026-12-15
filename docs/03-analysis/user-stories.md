@@ -22,7 +22,7 @@ The only user role in v1 is **the owner**.
 | E-11 | Training & insights | US-046..US-049, US-070 (CR-012) |
 | E-12 | Language, dates & appearance | US-050..US-052, US-063, US-064 (CR-011), US-065 (CR-012) |
 | E-13 | Regulated-domain safeguards | US-053, US-054, US-093 (CR-016) |
-| E-14 | Privacy & security | US-055..US-057, US-071 (CR-012), US-094..US-096 (CR-016; US-096 rewritten by CR-017), US-099 (CR-017) |
+| E-14 | Privacy & security | US-055..US-057, US-071 (CR-012), US-094..US-096 (CR-016; US-096 rewritten by CR-017), US-099, US-100 (CR-017) |
 | E-90 | v2 placeholders | US-090..US-092 |
 
 ---
@@ -34,7 +34,7 @@ The only user role in v1 is **the owner**.
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | M | FR-063, FR-114, RULE-065, RULE-066, RULE-089, EC-046, UC-001 (CR-017: RULE-088 superseded) |
+| Must | M | FR-063, FR-114, RULE-065, RULE-066, RULE-089, RULE-096, EC-046, EC-140, UC-001 (CR-017: RULE-088 superseded) |
 
 ```gherkin
 Scenario: Successful sign-in with second factor
@@ -76,6 +76,12 @@ Scenario: Session cookie cannot be planted by another sub-domain (RULE-065, CR-0
   When the owner signs in
   Then the session cookie is named "__Host-msq_session" and is Secure, HttpOnly, Path=/ and has no Domain
 
+Scenario: A password under 12 characters must be changed first (CR-017, RULE-096, EC-140)
+  Given my current password has 10 characters
+  When I sign in with it and a valid code
+  Then I am signed in, but only "Choose a new password" and "Sign out" are available
+  And every other request is refused by the server until the password is changed
+
 Scenario: Lockout after repeated failures (RULE-066, EC-046)
   Given 4 failed sign-in attempts in the last 15 minutes
   When a 5th wrong password is entered
@@ -93,7 +99,7 @@ Scenario: Wrong codes count too (CR-017, RULE-066)
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | L | FR-114, FR-063, NFR-024, BR-020, RULE-089, RULE-090, RULE-091, RULE-066, EC-110..EC-118, EC-129, EC-130, EC-131, UC-001 |
+| Must | L | FR-114, FR-063, NFR-024, NFR-025, BR-020, RULE-089, RULE-090, RULE-091, RULE-094, RULE-066, EC-110..EC-118, EC-129, EC-130, EC-131, EC-132, UC-001 |
 
 ```gherkin
 Scenario: Code e-mailed after the correct password (app off, default)
@@ -131,12 +137,18 @@ Scenario: E-mail cannot be sent (EC-110)
   Then I see "We could not send the code. Try again in a few minutes"
   And I am not signed in
 
-Scenario: App on: choose the app or e-mail (RULE-089)
+Scenario: App on: I choose the app or e-mail (RULE-089, owner decision 2026-12-15)
   Given the authenticator app is on
   When I enter the correct password
-  Then I am asked for the app code, no e-mail is sent yet, and "E-mail me a code instead" is offered
-  When I press it and enter the e-mailed code
+  Then I see two choices, "E-mail me a code" and "Use my app", with none chosen for me, and no e-mail is sent yet
+  When I choose "E-mail me a code" and enter the e-mailed code
   Then I am signed in
+  And on the code screen I can still switch to the other way
+
+Scenario: The code never appears anywhere but the e-mail (RULE-094, EC-132)
+  When I sign in, with a right or a wrong code
+  Then no answer of the app, no page, no log line, no error report and no activity entry contains the code
+  And only the e-mail to my verified address holds it
 
 Scenario: Every sensitive action asks for a code too (RULE-089, RULE-063)
   When I start an export, "Delete everything", add an AI key or link Telegram
@@ -2161,37 +2173,56 @@ Scenario: No secrets in export
 ```
 
 ### US-056 — Delete everything
-**As the** owner **I want** to delete all my data permanently **so that** confidential information does not remain.
+**As the** owner **I want** to choose which of my data to delete permanently **so that** confidential information does not remain, while I keep what I still need.
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | M | FR-065, RULE-062, RULE-093, EC-036, EC-127, EC-128, UC-021 |
+| Must | M | FR-065, RULE-062, RULE-093, EC-036, EC-127, EC-128, EC-146..EC-151, UC-021 |
 
 ```gherkin
-Scenario: I see what will be removed and what stays (CR-017, RULE-093)
-  When I choose "Delete everything" and sign in again with my password and a code
-  Then before I type the phrase I see the full list of what is removed
-  And the list of what stays: my account and e-mail address, my password, my authenticator-app setting, this session, the 8 built-in agents, default settings, the deletion receipt
-  And there are no tick boxes: everything in the list is removed
+Scenario: I choose what is removed (CR-017, RULE-093, owner decision 2026-12-15)
+  When I open "Delete everything"
+  Then I see a tick box for each category: Chats, Knowledge, Notes and tasks, Reminders, Meetings and recordings, Reports and tracking, Notifications, Agents, AI connections and keys, Telegram link, Data exports, Activity log, Preferences
+  And a "Select all" box, with nothing ticked and the Delete button disabled
+  And there is no box for my account, e-mail address, password or sign-in settings
+
+Scenario: I see what will be removed and what stays before the phrase (CR-017, EC-147)
+  Given I ticked Chats and Agents
+  Then before I type the phrase I see "Will be removed: Chats, Agents" with their effects (custom agents' tracking tasks go too, knowledge only they used goes to the Trash)
+  And "Will stay": the other categories, my account, e-mail address, password and sign-in settings
+
+Scenario: Only the ticked categories are removed and nobody is signed out (CR-017, EC-149)
+  Given I am signed in on this browser and on my phone
+  When I tick Chats and Reminders, type the phrase and sign in again with my password and a code
+  Then only my chats and reminders are removed
+  And both sessions stay signed in, and my phone shows the emptied lists after a refresh
+
+Scenario: Nothing ticked (CR-017, EC-146)
+  When no box is ticked
+  Then Delete stays disabled and the server refuses an empty list
+
+Scenario: A ready export still holds removed data (CR-017, EC-150)
+  Given a ready export exists and I do not tick Data exports
+  Then the summary warns that the export still holds the removed data, and a pending export is cancelled
 
 Scenario: Sign-in settings are kept (CR-017, EC-128, SEC-023)
   Given the authenticator app is on
-  When "Delete everything" completes
+  When I delete every category
   Then the app stays on and I can sign in with the app code or an e-mailed code with my unchanged password
 
 Scenario: Confirmation required (RULE-062)
   When I choose "Delete everything" and type the wrong phrase
   Then nothing is deleted
 
-Scenario: Full deletion
-  When I sign in again and type the correct phrase
+Scenario: Full deletion (every category ticked)
+  When I tick "Select all", type the correct phrase and sign in again
   Then all content, keys and channel links are removed
   And I see a confirmation that backups will be purged within 30 days
   And I stay signed in to a fresh account with default settings and the 8 built-in agents (owner decision 2026-11-27)
 
 Scenario: Pending jobs cancelled (EC-036)
   Given a reminder is due in 5 minutes and a scheduled task in 1 hour
-  When I confirm "Delete everything"
+  When I confirm "Delete everything" with Reminders and Reports and tracking ticked
   Then neither is sent
 ```
 
@@ -2299,91 +2330,164 @@ Scenario: No secrets
 
 ### US-096 — Turn the authenticator app on or off (CR-016, ENH-009; rewritten by CR-017)
 > **CR-017:** the CR-016 scenarios (second factor on by default and set up at first sign-in; off = password only; recovery codes;
-> other sessions signed out) are superseded. The second step is never off; only the authenticator app is optional (RULE-091).
+> other sessions signed out) are superseded. The second step is never off; only the authenticator app is optional (RULE-091). Owner
+> decisions of 2026-12-15: a simple switch with no password, no code, no warning and no alert; an activity entry only.
 
-**As the** owner **I want** to turn the authenticator app on or off in Settings **so that** I can sign in with my phone or with an e-mailed code, and know the risk.
+**As the** owner **I want** a simple switch for the authenticator app in Settings **so that** I can add or remove a second way to sign in quickly, while every sign-in still needs a code.
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Should | L | FR-112, BR-020, RULE-091, RULE-089, RULE-090, RULE-065, RULE-066, EC-103, EC-104, EC-105, EC-106, EC-118, EC-119, EC-131, UC-025, UC-001 |
+| Should | M | FR-112, BR-020, RULE-091, RULE-089, RULE-065, EC-103, EC-105, EC-106, EC-118, EC-119, EC-131, EC-143, EC-144, EC-145, UC-025, UC-001 |
 
 ```gherkin
 Scenario: Off by default
   Given a new account
   Then the authenticator app is off and sign-in uses the e-mailed code
 
-Scenario: Turn on
+Scenario: Switch on with a new QR code (owner decision 2026-12-15)
   Given the app is off
-  When I choose "Turn on", enter my password and the code e-mailed for this, scan the QR code and enter the first app code
-  Then the app is on, no recovery codes are shown, I get an alert e-mail and an in-app alert, and the activity log shows it
-  And my other sessions stay signed in
+  When I switch it on
+  Then I am not asked for a password or a code
+  And I see a new QR code; any old link to a phone is removed
+  When I scan it and type the first app code once
+  Then the app is on, no recovery codes are shown, and the activity log shows it
+  And I get no alert e-mail and no in-app alert, and my other sessions stay signed in
 
-Scenario: Turn off, also with a lost phone (EC-131)
+Scenario: Every switch-on gives a new QR code
+  Given I switched the app on with phone A
+  When I switch it off and on again and scan with phone B
+  Then codes from phone A no longer work
+
+Scenario: Switch off (owner decision 2026-12-15)
   Given the app is on
-  When I choose "Turn off", accept the warning, and enter my password and a code from the app or from e-mail
-  Then the app is off, every app factor is removed, I get an alert e-mail and an in-app alert, and my other sessions stay signed in
+  When I switch it off
+  Then there is no warning, no password and no code
+  And every app factor is removed, the activity log shows it, no alert is sent, and my other sessions stay signed in
+  And my next sign-in uses the e-mailed code
 
-Scenario: Honest warning
+Scenario: Lost phone (EC-131)
+  Given the app is on and I lost my phone
+  When I sign in with "E-mail me a code" and switch the app off
+  Then the app is off
+
+Scenario: Wrong first app code or set-up abandoned (EC-143, EC-106)
+  When I type a wrong first app code, or leave before typing it
+  Then the app stays off and nothing counts towards the sign-in lockout
+  And after 5 wrong codes the set-up is cancelled and the next switch-on shows a new QR code
+
+Scenario: Honest note
   When the app is on
-  Then Settings says the e-mailed code still works, so the account is only as safe as my mailbox
+  Then Settings says the e-mailed code still works, so the account is only as safe as my mailbox, and a password reset will also need the app
 
-Scenario: Wrong password or code (EC-103)
-  When I enter a wrong code
-  Then nothing changes and the failure counts towards the lockout
-
-Scenario: Set-up abandoned (EC-106)
-  When I leave before entering the first app code
-  Then the app stays off
-
-Scenario: The e-mail cannot be sent (EC-104)
-  Then the change still happens and the activity entry and an in-app alert are written
+Scenario: Someone at an open session switches the app (EC-145, accepted risk)
+  Given someone uses a session I left signed in and switches the app
+  Then I am not alerted, but the activity log and the Settings switch show it
+  And signing in still needs my password and a code
 
 Scenario: Out of step with the identity provider (EC-118, EC-119)
   Given an app factor exists at the identity provider that I did not set up in the app, or the app is on without a factor
   When I sign in
   Then the app repairs it, writes an activity entry and alerts me
 ```
-
 ### US-099 — Change my password (CR-017)
 **As the** owner **I want** to change my password in Settings **so that** I can replace a password that someone else may know, and every open session ends.
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | M | FR-115, BR-020, RULE-092, RULE-089, RULE-090, RULE-066, EC-120..EC-126, UC-026 |
+| Must | M | FR-115, BR-020, RULE-092, RULE-096, RULE-089, RULE-090, RULE-094, RULE-066, EC-120..EC-126, EC-140, EC-141, EC-142, EC-152, UC-026 |
 
 ```gherkin
-Scenario: Change the password and sign in again (RULE-092)
+Scenario: Change the password in my order (RULE-092, owner decision 2026-12-15)
   Given I am signed in on this browser and on my phone
-  When I enter my current password, a code and a new 14-character password twice
+  When I enter my current password, a new 14-character password and the same again
+  Then the app checks them first
+  And only then sends me a code (by e-mail, or I choose my app when it is on)
+  When I enter the code
   Then the password is changed and every session ends, including this one
   And I see the sign-in page with "Password changed. Sign in with your new password"
   And the old password no longer works and the new one does
   And I get an alert e-mail and an in-app alert, and the activity log shows "password changed"
   And my Telegram link still works
 
-Scenario: Password rules (EC-120)
+Scenario: Password rules are checked before any code is sent (EC-120)
   When the new password has 11 characters, or 65, or is the current one, or is a known leaked password
-  Then it is refused with the reason
+  Then it is refused with every reason and no code is sent
   When it has 12 characters, including Arabic letters or spaces
-  Then it is accepted
+  Then it is accepted and the code is sent
 
 Scenario: The two new passwords differ
   Then the form says so and nothing is sent
 
-Scenario: Wrong current password or code (EC-122)
+Scenario: Wrong current password (EC-122)
+  Then nothing changes, no code is sent and the failure counts towards the lockout
+
+Scenario: Wrong code (EC-122)
   Then nothing changes and the failure counts towards the lockout
+
+Scenario: I leave before the code (EC-141)
+  Then nothing changes and the attempt closes after 10 minutes
 
 Scenario: Leaked-password list unreachable (EC-121)
   Then the new password is accepted with a warning
 
+Scenario: A password under 12 characters forces this screen (RULE-096, EC-140)
+  Given I signed in with a 10-character password
+  Then only this screen and Sign out are available until I change it
+  And the server refuses every other request with "password change required"
+
 Scenario: Alerts point to this screen (SEC-022)
   Given a lockout or "Telegram linked" alert
-  Then it says "change your password in Settings → Security"
-
-Scenario: No forgotten-password reset in v1 (EC-126)
-  Then the sign-in page has no "Forgot password" link
+  Then it says "change your password in Settings → Security → Change password"
+  And the lockout alert warns that someone may be guessing my password and links straight to the fix
 ```
 
+### US-100 — Reset a forgotten password (CR-017)
+**As the** owner **I want** a "Forgot password" link on the sign-in page **so that** I can get back into my account myself, without the operator, while nobody else can use it to learn whether I have an account or take it over with my mailbox alone when my app is on.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-116, FR-063, NFR-024, NFR-025, BR-020, RULE-095, RULE-090, RULE-092, RULE-094, RULE-096, RULE-066, EC-133..EC-139, EC-152, UC-027 |
+
+```gherkin
+Scenario: Reset with the e-mailed code (app off)
+  Given I forgot my password and the authenticator app is off
+  When I choose "Forgot password" and enter my e-mail address
+  Then I see "If this address belongs to an account, we sent a code to it"
+  When I enter the code and a new 14-character password twice
+  Then my password is reset and every session ends
+  And I sign in with the new password and a code
+  And I get the e-mail "Your password was reset" and the activity log shows it
+
+Scenario: App on: an app code is needed too (RULE-095)
+  Given the authenticator app is on
+  When I enter the right reset code
+  Then I am asked for an app code before I can choose a new password
+  And without a right app code the password cannot be reset
+
+Scenario: Nobody learns whether an account exists (EC-133)
+  When anyone enters an address that has no account, or my address, or my address in capitals
+  Then the answer, its status and its timing are the same
+  And an e-mail is sent only to my verified address
+
+Scenario: Limits and lockout (EC-134, EC-135)
+  When a code is asked again within 60 seconds, or a 6th time within an hour, or while sign-in is locked
+  Then the answer is the same and no e-mail is sent
+  And 5 wrong reset codes lock sign-in for 15 minutes
+
+Scenario: Out of time (EC-137)
+  When I enter the code after 10 minutes, or set the new password more than 10 minutes after the codes
+  Then I am asked to start again
+
+Scenario: Password rules (EC-138)
+  When the new password is shorter than 12 characters, longer than 64, leaked, or my current password
+  Then it is refused with the reason
+
+Scenario: Phone lost while the app is on (EC-136)
+  Then the screen tells me to sign in with my password and "E-mail me a code" and switch the app off, or to ask the operator if I forgot the password too
+
+Scenario: The reset code never leaks (RULE-094)
+  Then the code is only in the e-mail, never in an answer, a page or a log
+```
 ---
 
 ## Epic E-90 — v2 placeholders (Release: v2, not estimated, not ready)

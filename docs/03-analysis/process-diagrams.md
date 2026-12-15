@@ -14,14 +14,15 @@ Mermaid flowcharts. Each `subgraph` is a swimlane (actor or system). Decision ed
 | P-06 | Inbound message on Telegram (WhatsApp/Teams: v2) | — (new capability) | ✅ |
 | P-07 | AI call with provider error handling | — (new capability) | ✅ |
 | P-08 | Training by rating and correction | — (new capability) | ✅ |
-| P-09 | Delete everything (CR-017: the list step) | — (new capability) | ✅ |
+| P-09 | Delete everything (CR-017: the owner chooses the categories) | — (new capability) | ✅ |
 | P-10 | Add or replace a knowledge file (CR-009) | — (changed capability) | ✅ |
 | P-11 | Chat attachment lifecycle (CR-009) | — (changed capability) | ✅ |
 | P-12 | Knowledge question in chat, web and Telegram (CR-009) | — (new capability) | ✅ |
 | P-13 | Data export with cancel and readable copies (CR-016) | — (changed capability) | ✅ |
-| P-14 | Turn the authenticator app on or off (CR-016, rewritten by CR-017) | — (new capability) | ✅ |
+| P-14 | Turn the authenticator app on or off (CR-016, rewritten by CR-017: a simple switch) | — (new capability) | ✅ |
 | P-15 | Sign in with a second step (CR-017) | ✅ | ✅ |
-| P-16 | Change password (CR-017) | — (new capability) | ✅ |
+| P-16 | Change password (CR-017: checks first, then the code) | — (new capability) | ✅ |
+| P-17 | Reset a forgotten password (CR-017) | — (new capability) | ✅ |
 
 ---
 
@@ -389,28 +390,32 @@ flowchart TD
 ---
 
 ## P-09 Delete everything — To-be
+CR-017 (owner decisions 2026-12-15): the owner chooses the categories; no session is signed out (RULE-093).
 ```mermaid
 flowchart TD
   subgraph Owner
-    S([Settings: Delete everything]) --> RA[Sign in again: password and a code, CR-017]
-    RD[Read what is removed and what stays] --> TY[Type confirmation phrase]
+    S([Settings: Delete everything]) --> TICK[Tick categories or Select all]
+    RD[Read the summary: removed, effects, stays] --> TY[Type confirmation phrase]
+    TY --> RA[Sign in again: password and a code]
   end
   subgraph Platform
-    RA --> LST[Show the full list: removed and stays, RULE-093]
-    LST --> RD
-    TY --> OKP{"Phrase and re-authentication correct? RULE-062"}
+    TICK --> ANY{"At least one category ticked? EC-146"}
+    ANY -- No --> DIS([Delete button disabled])
+    ANY -- Yes --> SUM[Show summary: ticked categories and their effects EC-147; what stays: unticked categories, account, e-mail, password, sign-in settings]
+    SUM --> RD
+    RA --> OKP{"Phrase and re-authentication correct? RULE-062"}
     OKP -- No --> NO([Nothing deleted])
-    OKP -- Yes --> CAN[Cancel scheduled tasks, reminders, pending notifications]
-    CAN --> DEL[Remove threads, KB, documents, notes, tasks, meetings, audio, reports]
-    DEL --> SEC[Erase AI keys and unlink all channels]
-    SEC --> KEEP[Keep account, e-mail, password, authenticator setting, this session RULE-093]
-    KEEP --> BKP["Schedule backup purge within 30 days (P)"]
-    BKP --> DONE([Confirmation shown; nothing is sent afterwards])
+    OKP -- Yes --> CAN[Cancel jobs and deliveries of the ticked categories and any pending export EC-150]
+    CAN --> DEL[Remove the ticked categories, as they are at this moment EC-148]
+    DEL --> DEP[Apply the dependencies: custom agents' tracking tasks, knowledge only they used to the Trash, links cleared EC-147]
+    DEP --> KEEP[Keep the rest; never touch account, e-mail, password, sign-in settings; sign out no session RULE-093]
+    KEEP --> LOG[Receipt and one activity entry naming the categories EC-151]
+    LOG --> BKP["Schedule stored-file removal; backups purged within 30 days (P)"]
+    BKP --> DONE([Confirmation shown; other sessions see the emptied data on refresh EC-149])
   end
 ```
 
 ---
-
 ## P-10 Add or replace a knowledge file — To-be (CR-009)
 Owner decisions of 2026-12-04 (RULE-074, RULE-076, RULE-077, RULE-020, RULE-064; ENH-005, DEV-103, DEV-104).
 CR-014 (owner decision 2026-12-11, DEF-032): the name is checked **before** the identical-content check, so a taken name always
@@ -552,34 +557,29 @@ flowchart TD
 
 ## P-14 Turn the authenticator app on or off — To-be (CR-016, rewritten by CR-017)
 CR-017 supersedes the CR-016 diagram (turning the second factor off for a password-only sign-in, recovery codes, other sessions signed
-out). The second step is never off; only the authenticator app is optional (RULE-091).
+out). The second step is never off; only the authenticator app is optional (RULE-091). Owner decisions of 2026-12-15: a simple switch,
+no password, no code, no warning, no alert; an activity entry only.
 ```mermaid
 flowchart TD
   subgraph Owner
-    S([Settings: Security]) --> CH{"Turn the app on or off?"}
-    CH -- On --> PW[Enter the password and the e-mailed code]
-    QR[Scan the QR code, enter the first app code]
-    CH -- Off --> WR[Read and accept the warning: sign-in then relies on e-mail]
-    WR --> RA[Enter the password and a code from the app or from e-mail]
+    S([Settings: Security, authenticator switch]) --> CH{"Switch on or off?"}
+    SCAN[Scan the new QR code, type the first app code once]
   end
   subgraph Platform
-    PW --> OK0{"Password and code correct? RULE-089, RULE-066"}
-    OK0 -- No --> NO([Nothing changes; failure counted EC-103])
-    OK0 -- Yes --> QR
-    QR --> OK2{"First app code correct?"}
-    OK2 -- No --> ST([Stays off EC-106])
+    CH -- On --> CLR[Remove any old factor; create a new factor and a new QR code]
+    CLR --> SCAN
+    SCAN --> OK2{"First app code correct? EC-143"}
+    OK2 -- "No, under 5 tries" --> SCAN
+    OK2 -- "No, 5 tries or left" --> ST([Stays off; next switch-on shows a new QR code EC-106])
     OK2 -- Yes --> ON[Store app on; no recovery codes]
-    RA --> OK1{"Password and code correct? RULE-089, RULE-066"}
-    OK1 -- No --> NO
-    OK1 -- Yes --> OFF[Remove every app factor at the identity provider; store app off]
-    ON --> AL[Activity entry, alert e-mail and in-app alert EC-104]
+    CH -- Off --> OFF[Remove every app factor at the identity provider; store app off]
+    ON --> AL[Activity entry only: no alert e-mail, no in-app alert]
     OFF --> AL
-    AL --> KEEP([Other sessions stay signed in EC-105])
+    AL --> KEEP([Every session stays signed in EC-105; sign-in still needs a code RULE-089])
   end
 ```
 
 ---
-
 ## P-15 Sign in with a second step — As-is (CR-016 as approved, PR #88)
 ```mermaid
 flowchart TD
@@ -604,22 +604,22 @@ flowchart TD
 flowchart TD
   subgraph Owner
     S([Open the app]) --> PW[Enter e-mail and password]
-    CHO{"Use the app or e-mail?"}
-    ASK[Press E-mail me a code instead]
+    CHO{"Choose: E-mail me a code, or Use my app"}
     ENT[Enter the 6-digit code]
     RES[Send a new code after 60 s]
+    NEWPW[Choose a new password: UC-026]
   end
   subgraph Platform
     PW --> LK{"Locked? RULE-066"}
     LK -- Yes --> LOCK([Locked: no code sent or accepted EC-115])
     LK -- No --> OKP{"Password correct?"}
     OKP -- No --> F([Generic error; failure counted])
-    OKP -- Yes --> APP{"Authenticator app on? RULE-091"}
+    OKP -- Yes --> LEN[Count the password's characters in memory; keep only a yes/no flag RULE-096]
+    LEN --> APP{"Authenticator app on? RULE-091"}
     APP -- "Off (default)" --> SEND[E-mail a code: 6 digits, 10 min, once RULE-090]
     APP -- "On" --> CHO
     CHO -- App --> ENT
-    CHO -- E-mail --> ASK
-    ASK --> SEND
+    CHO -- E-mail --> SEND
     SEND --> SENT{"E-mail accepted by the mail service?"}
     SENT -- No --> NS([Could not send: try again or use the app; never the password alone EC-110])
     SENT -- Yes --> ENT
@@ -628,33 +628,85 @@ flowchart TD
     LIM -- No --> WAIT([Told when to try again])
     ENT --> OKC{"Code right, newest, unused, not expired, same purpose and attempt? EC-111, EC-112, EC-114"}
     OKC -- No --> F
-    OKC -- Yes --> IN([Signed in; activity entry with the method])
+    OKC -- Yes --> SHORT{"Password under 12 characters?"}
+    SHORT -- No --> IN([Signed in; activity entry with the method, never the code RULE-094])
+    SHORT -- Yes --> FLAG[Signed in, session marked password change required EC-140]
+    FLAG --> NEWPW
   end
 ```
 
 ---
-
 ## P-16 Change password — To-be (CR-017)
+Owner's order of 2026-12-15: current, new, confirm → checks → then the code → confirm.
 ```mermaid
 flowchart TD
   subgraph Owner
-    S([Settings: Security, Change password]) --> FORM[Current password, a code, new password twice]
+    S([Settings: Security, Change password]) --> FORM[Current password, new password, confirm]
     FORM --> SAME{"Both new passwords equal?"}
     SAME -- No --> FIX([Form says so; nothing sent])
+    CHO{"App on: E-mail me a code, or Use my app"}
+    CODE[Enter the code]
     RELOG[Sign in again with the new password]
   end
   subgraph Platform
-    SAME -- Yes --> OK1{"Current password and code correct? RULE-089, RULE-066"}
-    OK1 -- No --> NO([Refused; failure counted; nothing changes EC-122])
-    OK1 -- Yes --> POL{"12 to 64 characters, new, not leaked? RULE-092"}
-    POL -- No --> WEAK([Refused with the reason EC-120])
+    SAME -- Yes --> OK1{"Current password correct? RULE-066"}
+    OK1 -- No --> NO([Refused; failure counted; no code sent EC-122])
+    OK1 -- Yes --> POL{"12 to 64 characters, not the current one, not leaked? RULE-092"}
+    POL -- No --> WEAK([Refused with every reason; no code sent EC-120])
     POL -- "Leaked list unreachable" --> WARN[Accept with a warning EC-121]
-    POL -- Yes --> STORE[Store the new password at the identity provider]
-    WARN --> STORE
+    POL -- Yes --> OPEN[Open the change attempt; keep only a keyed hash of the new password]
+    WARN --> OPEN
+    OPEN --> APP{"Authenticator app on?"}
+    APP -- No --> SEND[E-mail a change-password code RULE-090]
+    APP -- Yes --> CHO
+    CHO -- E-mail --> SEND
+    CHO -- App --> CODE
+    SEND --> CODE
+    SEND -. cannot send .-> NS([Could not send; nothing changes EC-152])
+    CODE --> OK2{"Code right and same new password? EC-142"}
+    OK2 -- No --> NO2([Refused; wrong code counted; nothing changes])
+    OK2 -- Yes --> STORE[Store the new password at the identity provider]
     STORE --> END1[End every session, including this one; re-authentication tokens gone]
     END1 --> AL[Alert e-mail, in-app alert, activity entry password_changed]
     END1 -. fails .-> JOB[Retried job ends the sessions within 1 minute EC-124]
     AL --> OUT([Sign-in page: Password changed])
     OUT --> RELOG
+  end
+```
+
+---
+
+## P-17 Reset a forgotten password — To-be (CR-017)
+Owner decision of 2026-12-15 (RULE-095). The answer to step 1 is always the same, so nobody learns whether an account exists.
+```mermaid
+flowchart TD
+  subgraph Owner
+    S([Sign-in page: Forgot password]) --> EM[Enter the e-mail address]
+    CODE[Enter the reset code]
+    APPC[Enter an app code]
+    NEWPW[New password twice]
+    RELOG[Sign in with the new password and a code]
+  end
+  subgraph Platform
+    EM --> SAMEANS[Answer always: If this address belongs to an account, we sent a code EC-133]
+    EM --> MATCH{"Account's verified address, not locked, within limits? EC-134, EC-135"}
+    MATCH -- No --> NOTHING([Nothing sent, nothing stored])
+    MATCH -- Yes --> SEND[E-mail a reset code: 6 digits, 10 min, once RULE-090]
+    SEND -. cannot send .-> LOGF([Logged without the code; answer unchanged EC-152])
+    SEND --> CODE
+    CODE --> OKC{"Code right, newest, unused, not expired?"}
+    OKC -- No --> BAD([Same error for every case; counted for the account EC-135, EC-137])
+    OKC -- Yes --> APP{"Authenticator app on? RULE-091"}
+    APP -- Yes --> APPC
+    APPC --> OKA{"App code right?"}
+    OKA -- No --> BADA([Refused; counted; phone lost: sign in and switch off, or runbook EC-136])
+    OKA -- Yes --> NEWPW
+    APP -- No --> NEWPW
+    NEWPW --> POL{"12 to 64, not leaked, not the current one, within 10 minutes? EC-137, EC-138"}
+    POL -- No --> WEAK([Refused with the reason, or start again])
+    POL -- Yes --> STORE[Store the new password]
+    STORE --> END1[End every session; close grants and open attempts EC-139]
+    END1 --> AL[Alert e-mail: Your password was reset; in-app alert; activity password_reset]
+    AL --> RELOG
   end
 ```

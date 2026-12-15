@@ -77,11 +77,15 @@ Status stays **Accepted**. CR-017 supersedes the CR-016 amendment above: no owne
 so the "only place an AAL1 login is accepted" sentence no longer applies. Our own sign-in and re-authentication accept a provider
 **AAL1** result (password) only together with **our** e-mailed code, or an AAL2 result (password and TOTP) when the authenticator app
 is on. An e-mailed code never produces a provider AAL2 token, and the app never uses provider tokens for data, so the restrictive
-`<table>_require_aal2` policies of CR-007 stay unchanged and keep blocking any provider token obtained outside the app.
+`<table>_require_aal2` policies of CR-007 stay unchanged and keep blocking any provider token obtained outside the app. The short
+provider sessions the server mints for the authenticator switch and the reset's app-code step (ADR-004 amendment CR-017 §5) are
+AAL1 or AAL2 provider sessions used only for factor calls, never for data, and signed out at once.
 
 The per-person setting is now `app_user.totp_enabled` (default false; data-model.md §2.10), replacing the never-applied
-`second_factor_enabled`; it must not be writable by `authenticated`. The new table `ops.auth_email_code` carries `account_id` and
-`user_id`, has RLS on and no grants to `anon` / `authenticated`, like the other `ops` auth tables. A Wave C organisation can still
+`second_factor_enabled`; it must not be writable by `authenticated`. The new table `ops.auth_email_code`, the new challenge purposes
+(`password_change`, `password_reset`) and the session flag `ops.user_session.password_change_required` carry `account_id` (and
+`user_id` where the row belongs to a person), have RLS on and no grants to `anon` / `authenticated`, like the other `ops` auth
+tables. `public.deletion_request.categories` is ordinary account data under the usual policies. A Wave C organisation can still
 require the authenticator app for its members through the per-person column. TC-317 proves the policies and the Realtime token with
 the app on and off. Any table added later still needs the policy.
 

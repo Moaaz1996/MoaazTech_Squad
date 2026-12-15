@@ -6,7 +6,7 @@
 | Date | 2026-11-21 |
 | Amended | CR-005 (2026-11-27), CR-007 (2026-11-28), CR-008 (2026-12-03), CR-016 (2026-12-14), CR-017 (2026-12-15, proposed; supersedes parts of CR-016), see the amendments at the end |
 | Deciders | The owner, solution-architect |
-| Related | FR-063, FR-067, RULE-065, RULE-066, BR-020, NFR-004, ADR-002; CR-017: FR-112, FR-114, FR-115, RULE-089..RULE-093, API-120..API-122; CR-007: FR-043, FR-064, RULE-042, RULE-063, API-098, API-102, API-103; CR-008: NFR-021, US-001, UC-001, TC-001, TC-210, TC-211 |
+| Related | FR-063, FR-067, RULE-065, RULE-066, BR-020, NFR-004, ADR-002; CR-017: FR-112, FR-114, FR-115, FR-116, NFR-025, RULE-089..RULE-096, API-120..API-128; CR-007: FR-043, FR-064, RULE-042, RULE-063, API-098, API-102, API-103; CR-008: NFR-021, US-001, UC-001, TC-001, TC-210, TC-211 |
 
 ## Context
 Single owner account, no sign-up page (BR-020), password + second factor (RULE-065), lockout after 5 failures in 15 minutes
@@ -168,17 +168,19 @@ review** (strongest model, high effort) and the owner's merge; this note is the 
 
 Approval: pending (owner, by merging CR-016).
 
-## Amendment (CR-017, 2026-12-15, proposed): Password and a code every time; e-mailed codes issued by the app; optional authenticator app; change password
+## Amendment (CR-017, 2026-12-15, proposed): Password and a code every time; e-mailed codes issued by the app; optional authenticator switch; change and forgot password; codes never leak
 
 Status stays **Accepted**. Owner decisions of 2026-12-15 on the CR-016 A5 security review (SEC-018, SEC-019, SEC-022, SEC-023,
-SEC-026); RULE-089..RULE-093, FR-112 (rewritten), FR-114, FR-115, UC-001, UC-025, UC-026, US-096, US-098, US-099. Where this amendment
-and the CR-016 amendment differ, this one wins. Built in the rework of PR #88 (slices B1, B2) and a follow-up PR (B3), each **after
-the phase 07 re-review**. The base decision (Supabase Auth checks the password and TOTP behind our own sign-in API; our own
-server-side session) is unchanged.
+SEC-026) and on CR-017 §7; RULE-089..RULE-096, FR-112 (rewritten), FR-114, FR-115, FR-116, NFR-025, UC-001, UC-025, UC-026, UC-027,
+US-096, US-098, US-099, US-100. Where this amendment and the CR-016 amendment differ, this one wins. Built in the rework of PR #88
+(slices B1, B2) and a follow-up PR (B3), each **after its phase 07 review**. The base decision (Supabase Auth checks the password and
+TOTP behind our own sign-in API; our own server-side session) is unchanged.
 
 **1. The password alone never creates a session.** API-002 always answers with a challenge (no `signedIn: true`). A session is created
-only by API-003 after the challenge's password check **and** a code. API-007 (re-authentication), API-117/API-118 (authenticator
-switch) and API-122 (change password) also need the password and a code. Lockout (RULE-066) counts wrong passwords and wrong codes.
+only by API-003 after the challenge's password check **and** a code. API-007 (re-authentication) and API-124 (change password) also
+need a code; a password reset (API-125..API-128) needs a reset code and, when the app is on, an app code. Turning the authenticator app
+on or off (API-117..API-119) needs no password and no code (owner decision). Lockout (RULE-066) counts wrong passwords and wrong
+codes at sign-in, re-authentication, change password and reset; a wrong first app code at switch-on does not count.
 
 **2. How the e-mailed code is made.** Options considered:
 
@@ -186,71 +188,111 @@ switch) and API-122 (change password) also need the password and a code. Lockout
 |---|---|---|
 | A. Supabase e-mail OTP / magic link (`POST /otp`, `verifyOtp`) | A **first** sign-in method in Supabase (`aal1`), not a second factor. Supabase sends it to an **existing** user on a public request, so anyone could start it directly; our server would accept a result it did not start | Rejected |
 | B. Supabase MFA "phone" factor with a custom sender | Supabase MFA factors are TOTP, phone and (experimental) WebAuthn; no e-mail factor (Context7, 2026-12-15) | Rejected |
-| **C. App-issued code** | Generated, stored (keyed hash), sent (Resend, ADR-011) and checked by our server only after Supabase accepted the password; nothing at Supabase can produce or check it | **Chosen (P)** |
+| **C. App-issued code** | Generated, stored (keyed hash), sent (Resend, ADR-011) and checked by our server only after Supabase accepted the password, or after "Forgot password" matched the account's address; nothing at Supabase can produce or check it | **Chosen (owner, Q-13)** |
 
 Design of C (data-model.md §2.10): 6 digits from a cryptographic random source; `ops.auth_email_code` keeps an HMAC-SHA-256 of the code
 with a server-held key **derived from the existing keyring** (no new secret, P), the purpose (`sign_in`, `reauthenticate`,
-`change_password`, `authenticator_on`, `authenticator_off`), the sign-in challenge (for `sign_in`) or the session (others), attempts,
-`expires_at` (10 minutes), `used_at`, `superseded_at`. A new code supersedes the open code of the same purpose and challenge or
-session. Comparison in constant time; 5 wrong entries end the code; each wrong entry is a RULE-066 failure. Limits: one code per 60
-seconds and 5 per account per 60 minutes (counted from the table). The e-mail is sent **in the request** (not queued; a code that
-arrives late is useless): a 10-second time-out, no automatic retry, `503 EMAIL_CODE_NOT_SENT` when Resend refuses or times out, and the
-code is then marked unusable. Rows are deleted 24 hours after expiry by the existing clean-up job (P). The code, its hash and the
-e-mail body are never logged.
+`change_password`, `password_reset`), the challenge (sign-in, change, reset) and/or the session, attempts, `expires_at` (10 minutes),
+`used_at`, `superseded_at`. A new code supersedes the open code of the same purpose and challenge or session. Comparison in constant
+time; 5 wrong entries end the code; each wrong entry is a RULE-066 failure. Limits: one code per 60 seconds and 5 per account per
+60 minutes (counted from the table). The e-mail is sent **in the request** (not queued; a code that arrives late is useless): a
+10-second time-out, no automatic retry, `503 EMAIL_CODE_NOT_SENT` when Resend refuses or times out (a reset answers the same `202`
+whatever happens), and the code is then marked unusable. Rows are deleted 24 hours after expiry by the existing clean-up job (P).
 
-**3. Sign-in steps.** API-002 checks lockout and the password as today, then opens a challenge (`purpose = sign_in`). The
-challenge stays open **10 minutes after the last code was sent and at most 30 minutes after the password (P; was 5 minutes)**. App off:
-the server sends the e-mailed code at once (`emailCodeSent: true`, `methods: [email]`). App on: no e-mail yet,
-`methods: [totp, email]`; API-120 sends or resends a code for the challenge. API-003 takes `method` (`email` or `totp`) and `code`;
+**3. Sign-in steps.** API-002 checks lockout and the password as today, then opens a challenge (`purpose = sign_in`). While the typed
+password is in memory the server counts its characters (NFC, code points) and stores only the yes/no flag `password_change_required`
+on the challenge (RULE-096; §6c). The challenge stays open **10 minutes after the last code was sent and at most 30 minutes after the
+password (was 5 minutes)**. App off: the server sends the e-mailed code at once (`emailCodeSent: true`, `methods: [email]`). App on:
+no e-mail, `methods: [totp, email]`, and the browser shows the owner's **explicit choice** "E-mail me a code" (API-120) / "Use my app"
+with neither pre-selected; the other way stays offered on the code screen. API-003 takes `method` (`email` or `totp`) and `code`;
 `totp` is accepted only while `app_user.totp_enabled` is true and is verified at Supabase with the encrypted provider session of the
-challenge (as today). The provider session is signed out when the challenge ends (used, expired or superseded). The sign-in activity
-entry records `method: email_code | totp`.
+challenge (as today). The provider session is signed out when the challenge ends. The new `user_session` copies the flag. The sign-in
+activity entry records `method: email_code | totp`.
 
-**4. Recovery codes are removed (P).** The e-mailed code covers a lost phone, the app covers a lost mailbox when it is on, and the
-operator runbook (C-14) covers both. `ops.mfa_recovery_code` and its code are removed by the rework; API-003 no longer accepts the
+**4. Recovery codes are removed.** The e-mailed code covers a lost phone, the app covers a lost mailbox when it is on, and the operator
+runbook (C-14) covers both. `ops.mfa_recovery_code` and its code are removed by the rework; API-003 no longer accepts the
 `XXXX-XXXX` form. API-004 and API-005 (enrolment during the first sign-in) are deprecated and removed by the rework: a new account
 signs in with the e-mailed code and may add the app later in Settings (supersedes CR-016 Q-11).
 
-**5. Authenticator app (TOTP) on and off.** `app_user.totp_enabled boolean not null default false`, per person, read only on the
-server, not writable through the Data API (the A5 column grants are kept, now without `totp_enabled`). **On:** API-121 sends an
-`authenticator_on` e-mail code; API-118 checks the password and that code, removes leftover verified TOTP factors with the admin key
-(SEC-020 fix kept), enrols a new factor and opens an `authenticator_on` challenge bound to the session; API-119 verifies the first app
-code at Supabase, sets the column true, closes other open challenges, writes `mfa_enrolled` and sends the security alert (SEC-021 fix
-kept). **Off:** API-117 takes password, `method` and code (`totp` or an `authenticator_off` e-mail code); every verified TOTP factor
-is removed with the **admin** key (`DELETE /admin/users/{id}/factors/{factorId}`, already used by the SEC-020 fix), because an e-mailed
-code gives no AAL2 provider token; then one transaction sets the column false, closes challenges, writes `mfa_disabled` and sends
-the alert. **No session is revoked by either change** (owner decision; reverses CR-016 Q-12; SEC-026 no longer applies to these
-flows). **Repair:** at each sign-in the server compares the setting with the verified factors Supabase returns with the password check:
-setting off and a verified factor present → the factor is removed with the admin key, activity `mfa_disabled` with
-`reason: provider_factor_removed`, security alert (EC-118); setting on and no verified factor → set to false, activity entry, alert
-(EC-119). Existing accounts: the rework migration sets `totp_enabled` true where `auth.mfa_factors` holds a verified TOTP factor for
-the user (or a one-off script with the Admin API if the migration cannot read the `auth` schema in every test environment), and
-deletes the recovery codes (EC-130).
+**5. Authenticator app: a simple switch (owner decisions Q-10..Q-12).** `app_user.totp_enabled boolean not null default false`, per
+person, read only on the server, not writable through the Data API (the A5 column grants are kept, now without `totp_enabled`).
+Supabase enrols and challenges factors only for a **user** session (`POST /factors`, `/factors/{id}/challenge`, `/verify`); its Admin
+API can only list, update and delete factors (Context7, `/supabase/auth` `internal/api/api.go`, 2026-12-15). Our app keeps no provider
+session after sign-in (CR-005), and the switch asks for no password, so the server **mints a short provider session**: Admin API
+`POST /admin/generate_link` with type `magiclink` (it returns a hashed token and **sends no e-mail**; the hook is not called,
+`internal/api/mail.go`), then the hashed token is exchanged server-side for a session (`verifyOtp` with `token_hash`). That session is
+used only for the factor calls and signed out at once; the token and the session never leave the server and are never logged
+(RULE-094). **On:** API-118 (session cookie and CSRF header only) removes every factor of the user with the admin key (SEC-020 fix
+kept), mints the provider session, enrols a new TOTP factor, opens an `authenticator_on` challenge bound to the app session and
+returns the QR data; each off → on gives a new secret. API-119 verifies the first app code (challenge + verify with the minted
+session), sets the column true, writes `mfa_enrolled`. A wrong first code answers `401 MFA_CODE_INVALID` without counting towards
+RULE-066; after 5 wrong codes the challenge is closed and the unverified factor removed (`409`). **Off:** API-117 (no body) removes
+every verified TOTP factor with the admin key (`DELETE /admin/users/{id}/factors/{factorId}`), then one transaction sets the column
+false, closes challenges and writes `mfa_disabled`. **Neither change revokes a session, and neither sends an alert e-mail or an
+in-app alert** (the SEC-021 alert on turn-on becomes the activity entry); the reasoning and the accepted risk are in CR-017 §7 Q-12
+and impact R-22. **Repair:** at each sign-in the server compares the setting with the verified factors Supabase returns with the
+password check: setting off and a verified factor present → the factor is removed with the admin key, activity `mfa_disabled` with
+`reason: provider_factor_removed`, security alert (EC-118; this is a bypass sign, not the owner's switch, so it keeps its alert);
+setting on and no verified factor → set to false, activity entry, alert (EC-119). Existing accounts: the rework migration sets
+`totp_enabled` true where `auth.mfa_factors` holds a verified TOTP factor (or a one-off script with the Admin API), and deletes the
+recovery codes (EC-130). **Not verified:** that the hashed-token exchange behaves the same on the hosted plan with the Send Email Hook
+set (checked in B5 on staging).
 
-**6. Change password (API-122).** Steps: lockout check; current password checked at Supabase (`signInWithPassword`, failure counted);
-code checked (`change_password` e-mail code or app code, failure counted); policy 12..64 characters (P), not equal to the current
-one; leaked-password check: Supabase's own when the plan has it (it is a **Pro-plan** feature; staging is on the free plan), otherwise
-the app's own check against the Pwned Passwords range service (only the first 5 hex characters of the SHA-1 hash leave the server;
-time-out 3 s; unreachable → accept with a warning and a log line, P). The new password is set with the **user's own** update
-(`PUT /user` with the provider session from the password check) so Supabase's own minimum length and leaked-password check also
-apply; the admin update would skip them (source `internal/api/password.go`). Supabase errors `weak_password` and `same_password` become
-`422 PASSWORD_TOO_WEAK` with `reasons`. Then one transaction revokes **every** `ops.user_session` of the person (the current one too;
-`reauth_grant` rows depend on them), closes challenges and e-mail codes, writes `password_changed` and enqueues the security alert;
-if that transaction fails after Supabase changed the password, a retried job `auth.revoke_sessions` ends the sessions (EC-124). Provider
-sessions are signed out. The response clears the cookie. The upper limit of Supabase's password length is counted in **bytes**
-(not verified: the exact value); the build checks it with an Arabic password and shows the limit. `npm run owner:create` uses the same
-12-character minimum. At sign-in, when the typed password is shorter than 12 characters, the session carries a flag and the app shows a
-reminder (the length is never stored).
+**6. Change password (API-122, API-124; owner's order Q-15).** **Step 1, checks (API-122):** lockout check; current password checked at
+Supabase (`signInWithPassword`, failure counted, **no code sent**); policy 12..64 characters (NFC code points, P), not equal to the
+current one; leaked-password check: Supabase's own when the plan has it (a **Pro-plan** feature; staging is on the free plan),
+otherwise the app's own check against the Pwned Passwords range service (only the first 5 hex characters of the SHA-1 hash leave the
+server; time-out 3 s; unreachable → accept with a warning and a log line). Every failed rule is returned (`422 PASSWORD_TOO_WEAK`,
+`reasons`). On success a `password_change` challenge bound to the session stores the encrypted provider session of the password check
+and an HMAC of the new password (binding only; the new password is never stored). App off: a `change_password` code is e-mailed at
+once; app on: the browser offers "E-mail me a code" (API-121 with the `changeToken`) or "Use my app". **Step 2, confirm (API-124):**
+`changeToken`, `method`, `code`, `newPassword`; a wrong code counts; an HMAC mismatch → `409`, start again (not counted). The new
+password is set with the **user's own** update (`PUT /user` with the stored provider session) so Supabase's own minimum length and
+leaked-password check also apply; the admin update would skip them (source `internal/api/password.go`). Supabase errors
+`weak_password` and `same_password` become `422 PASSWORD_TOO_WEAK`. Then one transaction revokes **every** `ops.user_session` of the
+person (the current one too; `reauth_grant` rows depend on them), closes challenges and e-mailed codes, writes `password_changed` and
+enqueues the security alert; if that transaction fails after Supabase changed the password, a retried job `auth.revoke_sessions` ends
+the sessions (EC-124). Provider sessions are signed out. The response clears the cookie. The upper limit of Supabase's password
+length is counted in **bytes** (not verified: the exact value); the build checks it with an Arabic password. `npm run owner:create`
+uses the same 12-character minimum.
+
+**6b. Forgot password (API-125..API-128, RULE-095, owner decision Q-18).** **Ask (API-125, public):** always `202` with the same body.
+Only when the trimmed, case-folded address is the account's verified address, the account is not locked and the limits allow, a
+`password_reset` challenge is opened and a `password_reset` code e-mailed. Nothing is stored for other addresses. The answer time
+must not depend on the address (constant minimum time or sending after the answer; TC-354 measures it). Per-IP limit 10/min (P) →
+`429` for any address. **Code (API-126, public):** e-mail and code; unknown address, wrong, expired, used or locked all answer the
+same `401 MFA_CODE_INVALID` (the reset never answers `423`); wrong codes for the account count towards RULE-066. Success returns a
+single-use `resetToken` and `appCodeRequired`. **App code (API-127, public):** only when the app is on; checked with a minted provider
+session as in §5; a wrong code counts. **Complete (API-128, public):** `resetToken` and `newPassword`; same policy as §6 with the app's
+own leaked-password check; "not the current one" is checked by one `signInWithPassword` with the new value (a success means "same";
+not counted; the provider session is signed out at once); set with the **admin** update (no user session exists). Deadlines: the new
+password within 10 minutes after the codes, the whole reset within 30 minutes. Then the same transaction as §6 with
+`password_reset` and the alert "Your password was reset". Supabase's own `/recover` stays refused by the hook (C-15).
+
+**6c. Forced change for short passwords (RULE-096, Q-19).** The length is never stored. API-002 counts the typed password's characters
+in memory and keeps only the flag on the challenge; API-003 copies it to `ops.user_session.password_change_required`. A request guard
+in the route layer refuses every request of a flagged session with `403 PASSWORD_CHANGE_REQUIRED` except API-008 (`Me` shows
+`passwordChangeRequired`), API-006, API-121 (`change_password` only), API-122 and API-124; the browser shows only the change screen.
+Telegram and jobs use no session and are unaffected (P). A successful change or reset revokes every session, so the flag disappears
+with them. Sessions opened before B3 ships are not flagged and end within 12 hours.
+
+**6d. One-time codes never leak (RULE-094, NFR-025, owner decision).** (1) Code creation, hashing and the hand-off to the mail adapter
+are one function; only the hash leaves it. (2) Request bodies of `/auth/*` are never logged; the structured logger and the Sentry
+`beforeSend` hook redact `code`, `password`, `currentPassword`, `newPassword`, `resetToken`, `changeToken`, `challengeToken` and the
+minted provider tokens everywhere. (3) The mail adapter never logs or reports the message body; a provider error is reduced to its
+status and id. (4) Activity metadata comes from an allow-list (method, purpose, categories). (5) Responses carry only the masked
+address, times and opaque tokens. (6) No environment switch prints or returns codes, also in development; tests read codes from the
+fake mail adapter only. (7) TC-351 proves it on every build that touches authentication.
 
 **7. What a direct call to Supabase Auth can and cannot do (SEC-019).** "Signed in" is our session; no Supabase token is accepted by
 the app. An e-mailed code never creates a provider AAL2 token. Remaining paths and controls:
 
 | Direct path | Control |
 |---|---|
-| Password guessing at `/token` (outside RULE-066) | C-2 Auth rate limits; C-4 minimum length and leaked-password check; a correct guess still needs the code in the app |
-| Supabase sign-in link (`/otp`) or reset e-mail (`/recover`) | **C-15 (P):** Supabase "Send Email Hook" pointing to an app endpoint (`/api/v1/webhooks/auth-email`, internal, signature checked) that **refuses** `magiclink`, `signup`, `invite`, `recovery`, `email_change` and `reauthentication`; Supabase then returns the error and sends nothing (Context7, `/supabase/auth` `hooks/v0hooks/manager.go`, `mail.go`) |
-| TOTP factor enrolled directly while the app is off (AAL1 is enough when no verified factor exists) | C-1 Data API off makes the AAL2 token useless; repair at the next sign-in (EC-118); stale factors removed before a new set-up |
-| Password changed directly with a Supabase session | Needs the current password; **C-16 (P):** Supabase notifications "password changed" and "MFA factor enrolled" on (`GOTRUE_MAILER_NOTIFICATIONS_*`, default off), forwarded by the same hook as owner alerts; runbook C-14 ends every app session after a dashboard reset |
+| Password guessing at `/token` (outside RULE-066) | C-2 Auth rate limits; C-4 minimum length 12 and leaked-password check; a correct guess still needs the code in the app |
+| Supabase sign-in link (`/otp`) or reset e-mail (`/recover`) | **C-15:** Supabase "Send Email Hook" pointing to an app endpoint (`/api/v1/webhooks/auth-email`, internal, signature checked) that **refuses** `magiclink`, `signup`, `invite`, `recovery`, `email_change` and `reauthentication`; Supabase then returns the error and sends nothing (Context7, `/supabase/auth` `hooks/v0hooks/manager.go`, `mail.go`). The app's own reset (§6b) and the server-side session mint (§5, `generate_link` sends nothing) do not use these e-mails |
+| TOTP factor enrolled directly while the app is off (AAL1 is enough when no verified factor exists) | C-1 Data API off makes the AAL2 token useless; repair at the next sign-in (EC-118); all factors removed before a new set-up |
+| Password changed directly with a Supabase session | Needs the current password; **C-16:** Supabase notifications "password changed" and "MFA factor enrolled" on (`GOTRUE_MAILER_NOTIFICATIONS_*`, default off), forwarded by the same hook as owner alerts; runbook C-14 ends every app session after a dashboard reset. Factor changes the app made itself (the switch) are matched to their activity entry and raise no alert (Q-12) |
 
 **Not verified:** whether the Send Email Hook and the notification switches are available on the hosted free plan; if they are not,
 C-15 falls back to replacing the Supabase sign-in-link and reset templates with text that holds no link or code, and C-16 is dropped
@@ -259,11 +301,14 @@ C-15 falls back to replacing the Supabase sign-in-link and reset templates with 
 **8. Production precondition (CR-017 Q-14).** C-1, C-2, C-4, C-15 and C-16 (where available) are done on production before the first
 production sign-in, and on staging before the reworked A5 is deployed there. The A5 deploy order (SEC-025) stays: migration first.
 
-**9. ASVS note for the re-review.** With e-mailed codes accepted, the account is as strong as the owner's mailbox (R-19). The
-business analyst did **not** verify how ASVS 4.0.3 level 2 / NIST SP 800-63B treat e-mail as an out-of-band authenticator (from memory,
-NIST restricts it); the phase 07 re-review states the NFR-004 result and SEC-018's residual risk.
+**9. Notes for the security reviews.** With e-mailed codes accepted, the account is as strong as the owner's mailbox (R-19); with the
+app off, "Forgot password" makes the mailbox alone enough (R-23); the switch can be used silently from an open session (R-22). These
+are owner decisions; the reviews state the residual risk. The business analyst did **not** verify how ASVS 4.0.3 level 2 / NIST SP
+800-63B treat e-mail as an out-of-band authenticator (from memory, NIST restricts it); the phase 07 re-review states the NFR-004 result.
+The server-side session mint of §5 is new and must be reviewed (B1/B2 review).
 
-Contract: `openapi.yaml` 0.6.0 (API-002, 003, 007, 008, 104, 117..122; API-004/005 deprecated) and `api-documentation.md` describe the
-behaviour; the sequence diagrams are updated in the build PRs.
+Contract: `openapi.yaml` 0.6.0 (API-002, 003, 007, 008, 104, 117..128; API-004/005 deprecated) and `api-documentation.md` describe the
+behaviour; the change-password and forgot-password sequences are in `api-sequence-diagrams.md`; the sign-in, re-authentication and
+switch sequences are updated in the build PRs.
 
-Approval: pending (owner, by merging CR-017; phase 07 re-review before the build PRs are merged).
+Approval: pending (owner, by merging CR-017; phase 07 reviews before the build PRs are merged).
