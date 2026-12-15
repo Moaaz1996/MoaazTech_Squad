@@ -73,6 +73,10 @@ Plan: [wave-c-plan.md](wave-c-plan.md). Wave A is change request CR-016 (`docs/c
 ### Wave F: close the gaps, then production
 Conditions C-2 to C-4 from the phase 08 sign-off (four sample types, English voice re-run, TC-302, UAT-29, performance, restore drill), full CI on `main` by hand, then phase 09.
 
+| ID | Item |
+|---|---|
+| ENH-037 | **Own e-mail domain before production** (owner decision 2026-12-15). Buy the product domain, verify it in Resend (SPF, DKIM, DMARC records), and send from it instead of `onboarding@resend.dev`, which reaches only the owner's own address and lands in junk folders. Needed because sign-in now depends on e-mailed codes (CR-017): on staging, one spam mark put the owner's address on Resend's suppression list and every code was silently dropped. Also: watch Resend suppressions and complaints, update `EMAIL_FROM` and the Supabase/Vercel settings (B5 checklist). Owner buys the domain and changes DNS; the agent writes the steps and the code/config changes |
+
 ## 3. Suggested order and why
 
 1. **A** first: small, safe, quick wins, and the notification defect.
