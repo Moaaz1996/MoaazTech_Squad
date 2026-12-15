@@ -225,3 +225,32 @@ describe('US-007 FR-001 built-in agents', () => {
     );
   });
 });
+
+describe('ENH-015 TC-322 built-in alias table (CR-016 §3.6)', () => {
+  const EXPECTED: Record<string, string[]> = {
+    'business-analyst': ['BA', 'Analyst', 'محلل_الأعمال', 'محلل'],
+    'product-manager': ['PM', 'Product', 'مدير_المنتج', 'منتج'],
+    legal: ['Legal', 'Compliance', 'الشؤون_القانونية', 'قانوني', 'الامتثال'],
+    ux: ['UXR', 'Research', 'تجربة_المستخدم', 'تجربة'],
+    finance: ['Fin', 'Budget', 'مالي', 'مالية'],
+    hr: ['HRBP', 'People', 'الموارد_البشرية', 'موارد'],
+    'tech-lead': ['TL', 'Tech', 'القائد_التقني', 'تقني'],
+    coordinator: ['Coord', 'Planner', 'منسق'],
+  };
+
+  it('ENH-015 TC-322 the 8 built-ins have exactly the aliases of the table', () => {
+    expect(Object.fromEntries(BUILTIN_AGENTS.map((a) => [a.slug, a.aliases]))).toEqual(EXPECTED);
+  });
+
+  it('ENH-015 TC-322 aliases are unique across agents and names, at most 5 each, no job titles', () => {
+    const all = BUILTIN_AGENTS.flatMap((a) => [
+      a.nameEn.toLowerCase().replaceAll(' ', '_'),
+      ...a.aliases.map((x) => x.toLowerCase()),
+    ]);
+    expect(new Set(all).size).toBe(all.length);
+    for (const a of BUILTIN_AGENTS) expect(a.aliases.length).toBeLessThanOrEqual(5);
+    const flat = BUILTIN_AGENTS.flatMap((a) => a.aliases.map((x) => x.toLowerCase()));
+    for (const banned of ['cfo', 'cto', 'techlead', 'design', 'assistant', 'مصمم', 'مساعد'])
+      expect(flat).not.toContain(banned);
+  });
+});
