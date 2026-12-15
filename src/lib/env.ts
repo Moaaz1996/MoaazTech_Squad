@@ -65,6 +65,8 @@ export const serverEnvSchema = z.object({
     .default('eu-central-1'),
   RESEND_API_KEY: optionalString,
   RESEND_WEBHOOK_SECRET: optionalString,
+  /** CR-017 (C-15, API-123): Standard Webhooks secret of the Supabase Send Email Hook (`v1,whsec_<base64>`). */
+  SUPABASE_AUTH_HOOK_SECRET: optionalString,
   EMAIL_FROM: optionalString,
   TELEGRAM_BOT_TOKEN: optionalString,
   TELEGRAM_WEBHOOK_SECRET: optionalString,

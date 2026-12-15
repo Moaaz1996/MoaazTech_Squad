@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { AuthAdmin, AuthFactor, AuthProvider, PasswordResult } from '@/modules/auth';
+import { AppError } from '@/lib/errors';
 import type { Clock } from '@/lib/time/clock';
 
 import { newTotpSecret, verifyTotp } from './totp';
@@ -12,11 +13,19 @@ interface FakeUser {
   factors: (AuthFactor & { secret: string })[];
 }
 
-/** In-memory Supabase Auth stand-in. No network. TOTP codes are checked with real RFC 6238 maths. */
+/**
+ * In-memory Supabase Auth stand-in. No network. TOTP codes are checked with real RFC 6238 maths. Like GoTrue
+ * (supabase/auth `mfa.go`): a new factor is only enrolled next to a verified one with an AAL2 session; the admin
+ * key lists and removes factors without a session (CR-017 switch).
+ */
 export class FakeAuthProvider implements AuthProvider, AuthAdmin {
   readonly users = new Map<string, FakeUser>();
   private readonly tokens = new Map<string, string>(); // access token → user id
+  private readonly aal2 = new Set<string>(); // access tokens whose session reached AAL2
   readonly calls: string[] = [];
+  /** Test switches: the next admin call (list or delete factors) or session mint fails as if the provider were down. */
+  failNext: 'admin' | 'mint' | null = null;
+  mints = 0;
 
   constructor(private readonly clock: Clock) {}
 
@@ -31,6 +40,12 @@ export class FakeAuthProvider implements AuthProvider, AuthAdmin {
     const secret = newTotpSecret();
     this.users.get(userId)!.factors.push({ id: randomUUID(), type: 'totp', status: 'verified', secret });
     return secret;
+  }
+
+  private maybeFail(kind: 'admin' | 'mint') {
+    if (this.failNext !== kind) return;
+    this.failNext = null;
+    throw new AppError('SERVICE_UNAVAILABLE', { detail: 'Identity provider error (503).' });
   }
 
   private userFor(token: string): FakeUser {
@@ -58,7 +73,11 @@ export class FakeAuthProvider implements AuthProvider, AuthAdmin {
   }
 
   async enrollTotp(accessToken: string) {
+    this.calls.push('enrollTotp');
     const user = this.userFor(accessToken);
+    if (user.factors.some((f) => f.status === 'verified') && !this.aal2.has(accessToken)) {
+      throw new Error('AAL2 required to enroll a new factor');
+    }
     user.factors = user.factors.filter((f) => f.status === 'verified');
     const secret = newTotpSecret();
     const id = randomUUID();
@@ -74,14 +93,64 @@ export class FakeAuthProvider implements AuthProvider, AuthAdmin {
     const factor = this.userFor(accessToken).factors.find((f) => f.id === factorId);
     if (!factor || !verifyTotp(factor.secret, code, this.clock.now())) return false;
     factor.status = 'verified';
+    this.aal2.add(accessToken); // the provider session is now AAL2
     return true;
   }
 
+  /** Like GoTrue's admin GET /admin/users/{id}/factors (secret key). */
+  async listFactorsAsAdmin(userId: string): Promise<AuthFactor[]> {
+    this.calls.push('listFactorsAsAdmin');
+    this.maybeFail('admin');
+    const user = this.users.get(userId);
+    if (!user) throw new AppError('SERVICE_UNAVAILABLE', { detail: 'Identity provider error (404).' });
+    return this.publicFactors(user);
+  }
+
+  /**
+   * Like admin generate_link (magiclink, no e-mail) + verify token_hash: a fresh AAL1 session for the user. The
+   * fake never sends anything; `mints` counts the sessions made this way.
+   */
+  async mintSession(email: string): Promise<string> {
+    this.calls.push('mintSession');
+    this.maybeFail('mint');
+    const user = [...this.users.values()].find((u) => u.email === email.toLowerCase());
+    if (!user) throw new AppError('SERVICE_UNAVAILABLE', { detail: 'Identity provider error (404).' });
+    const token = randomUUID();
+    this.tokens.set(token, user.id);
+    this.mints += 1;
+    return token;
+  }
+
+  /** Like GoTrue's admin DELETE /admin/users/{id}/factors/{factorId} (secret key, no session or AAL needed). */
+  async deleteFactorAsAdmin(userId: string, factorId: string): Promise<void> {
+    this.calls.push('deleteFactorAsAdmin');
+    this.maybeFail('admin');
+    const user = this.users.get(userId);
+    if (!user) throw new Error('user not found');
+    user.factors = user.factors.filter((f) => f.id !== factorId);
+  }
+
   async signOut(accessToken: string): Promise<void> {
+    this.calls.push('signOut');
     this.tokens.delete(accessToken);
+    this.aal2.delete(accessToken);
+  }
+
+  /** Live provider sessions (tokens not signed out). */
+  liveTokens(): number {
+    return this.tokens.size;
   }
 
   secretOf(userId: string): string {
     return this.users.get(userId)!.factors.find((f) => f.status === 'verified')!.secret;
+  }
+
+  /** Secret of a factor by id (verified or not), for the CR-017 switch tests. */
+  secretOfFactor(userId: string, factorId: string): string {
+    return this.users.get(userId)!.factors.find((f) => f.id === factorId)!.secret;
+  }
+
+  factorsOf(userId: string): AuthFactor[] {
+    return this.publicFactors(this.users.get(userId)!);
   }
 }

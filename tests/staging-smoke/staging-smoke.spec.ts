@@ -96,17 +96,22 @@ test('US-001 TC-001 sign in once with password and one-time code (single attempt
   await page.locator('form button[type=submit]').click();
 
   const codeField = page.locator('#mfa-code');
-  const enrol = page.getByTestId('totp-secret');
+  // CR-017: with the authenticator app on the owner chooses "Use my app" (no e-mail is sent); with it off the
+  // page goes straight to an e-mailed code, which a smoke test cannot read.
+  const choose = page.getByTestId('sign-in-choose');
+  const emailOnly = page.getByTestId('sign-in-code');
   const refused = errorBanner(page);
-  await expect(codeField.or(enrol).or(refused).first()).toBeVisible();
+  await expect(choose.or(emailOnly).or(refused).first()).toBeVisible();
   // A refused password: stop now. The one attempt is used; never try again.
   expect(await refused.isVisible(), 'sign-in was refused (wrong e-mail or password); not retrying').toBe(
     false,
   );
-  // This account has no authenticator yet: enrolling would change the account, which a smoke test must not do.
-  expect(await enrol.isVisible(), 'account has no authenticator enrolled; the smoke test never enrols').toBe(
-    false,
-  );
+  expect(
+    await choose.isVisible(),
+    'the authenticator app is off for this account (e-mailed code only); the smoke test needs the app on',
+  ).toBe(true);
+  await choose.getByRole('button', { name: ar.signIn.useApp }).click();
+  await expect(codeField).toBeVisible();
 
   // Never submit a code that may expire in flight: wait for the next 30 s step when fewer than 8 s remain.
   const left = STEP_MS - (Date.now() % STEP_MS);

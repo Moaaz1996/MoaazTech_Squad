@@ -9,8 +9,8 @@ import type { Locale } from '@/lib/i18n/config';
 import { api } from './api-client';
 import { FormMessage } from './form-message';
 import { nonCredentialFormProps, nonCredentialInputProps, secretInputProps } from './form-fields';
-import { toSubmittedCode } from './one-time-code';
-import { OneTimeCodeInput } from './one-time-code-input';
+import { reauthBody } from './one-time-code';
+import { ReauthCodeField } from './reauth-code-field';
 import { PageHeader, SECTION_TITLE } from './ui/card';
 import { useFormMessage } from './ui/toast';
 import { EmptyState } from './ui/empty-state';
@@ -70,6 +70,7 @@ export function AiConnectionsManager({
 }) {
   const t = useTranslations('aiSettings');
   const tc = useTranslations('signIn');
+  const trc = useTranslations('reauthCode');
   const locale = useLocale() as Locale;
   const router = useRouter();
   const [acks, setAcks] = useState<string[]>(acknowledged);
@@ -199,14 +200,18 @@ export function AiConnectionsManager({
   async function onReauthSubmit(e: FormEvent<HTMLFormElement>, resolve: (token: string | null) => void) {
     e.preventDefault();
     if (reauthInFlight.current) return;
+    const body = reauthBody(new FormData(e.currentTarget));
+    if (!body) {
+      setReauthError(trc('chooseFirst'));
+      return;
+    }
     reauthInFlight.current = true;
-    const form = new FormData(e.currentTarget);
     setReauthBusy(true);
     setReauthError(null);
     try {
       const res = await api<{ reauthToken: string }>(locale, '/auth/reauthenticate', {
         method: 'POST',
-        body: { password: form.get('password'), code: toSubmittedCode(String(form.get('otp') ?? '')) },
+        body,
       });
       if (!res.ok) {
         setReauthError(res.problem.title);
@@ -432,15 +437,7 @@ export function AiConnectionsManager({
               className={field}
             />
           </label>
-          <label className="mt-3 block text-sm font-medium">
-            {tc('code')}
-            <OneTimeCodeInput
-              key={reauthAttempt}
-              busy={reauthBusy}
-              focusOnMount={reauthAttempt > 0}
-              className={field}
-            />
-          </label>
+          <ReauthCodeField attempt={reauthAttempt} busy={reauthBusy} className={field} />
           <div className="mt-4 flex gap-3">
             <button type="submit" className={primaryButton} disabled={reauthBusy}>
               {t('reauthSubmit')}

@@ -329,4 +329,9 @@ export async function seedEveryArea(app: TestApp): Promise<void> {
      values ($1, $2, $3, '\\x00'::bytea, $4)`,
     [randomUUID(), a, app.owner.userId, new Date(now.getTime() + 600_000)],
   );
+  await db.query(
+    `insert into ops.auth_email_code (account_id, user_id, purpose, session_id, code_hash, created_at, expires_at)
+     values ($1, $2, 'reauthenticate', $3, $4, $5, $6)`,
+    [a, app.owner.userId, session!.id, 'a'.repeat(64), now, new Date(now.getTime() + 600_000)],
+  );
 }

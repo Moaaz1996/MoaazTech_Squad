@@ -7,8 +7,8 @@ import { intlLocaleOf, type Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
 import { FormMessage } from './form-message';
-import { toSubmittedCode } from './one-time-code';
-import { OneTimeCodeInput } from './one-time-code-input';
+import { reauthBody } from './one-time-code';
+import { ReauthCodeField } from './reauth-code-field';
 import { grantUsable, ReauthForm, type ReauthGrant } from './reauth-form';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
 import { chipClasses } from './ui/chip';
@@ -58,6 +58,7 @@ export function PrivacyCentre({
   lastReceipt: ReceiptView | null;
 }) {
   const t = useTranslations('privacyCentre');
+  const trc = useTranslations('reauthCode');
   const locale = useLocale() as Locale;
   const ids = useId();
   const [exports, setExports] = useState(initialExports);
@@ -158,11 +159,12 @@ export function PrivacyCentre({
     e.preventDefault();
     if (busy) return; // ENH-002: no second submit while the first is running
     setDeleteError(null);
-    const form = new FormData(e.currentTarget);
+    const body = reauthBody(new FormData(e.currentTarget));
+    if (!body) return setDeleteError(trc('chooseFirst'));
     setBusy(true);
     const res = await api<{ reauthToken: string }>(locale, '/auth/reauthenticate', {
       method: 'POST',
-      body: { password: form.get('password'), code: toSubmittedCode(String(form.get('otp') ?? '')) },
+      body,
     });
     setBusy(false);
     if (!res.ok) {
@@ -221,7 +223,6 @@ export function PrivacyCentre({
               title: t('reauthTitle'),
               help: t('exportReauthHelp'),
               password: t('password'),
-              code: t('code'),
               submit: t('continue'),
               cancel: t('cancel'),
             }}
@@ -359,15 +360,7 @@ export function PrivacyCentre({
                 className={field}
               />
             </label>
-            <label className="mt-3 block text-sm font-medium">
-              {t('code')}
-              <OneTimeCodeInput
-                key={reauthAttempt}
-                busy={busy}
-                focusOnMount={reauthAttempt > 0}
-                className={field}
-              />
-            </label>
+            <ReauthCodeField attempt={reauthAttempt} busy={busy} className={field} />
             <div className="mt-4 flex flex-wrap gap-3">
               <button type="submit" className={primaryButton} disabled={busy} data-testid="delete-reauth">
                 {t('continue')}

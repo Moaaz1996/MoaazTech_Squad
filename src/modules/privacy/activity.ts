@@ -30,6 +30,7 @@ export const ACTIVITY_EVENTS = [
   'sign_in_failed',
   'lockout',
   'mfa_enrolled',
+  'mfa_disabled',
   'sign_out',
   'key_added',
   'key_removed',

@@ -12,7 +12,8 @@
  *   - GET /__test/broadcasts?topic=thread:<id> counts the Realtime Broadcast messages the app published;
  *   - object storage (S3 API) under /r2/… or /storage/v1/s3/… (Supabase Storage, CR-008) for presigned browser
  *     uploads, and Tavily / Brave search;
- *   - the Resend e-mail API (POST /emails; GET /__test/emails lists the subjects sent);
+ *   - the Resend e-mail API (POST /emails; GET /__test/emails lists the subjects sent; GET /__test/email-code
+ *     returns the newest e-mailed one-time code, CR-017);
  *   - pg_cron: every second a signed tick (API-108, JOB_HMAC_SECRET) is posted to the app, like the 15 s
  *     pg_cron job on Supabase.
  * Run with: node --import tsx tests/e2e/support/fake-stack.ts
@@ -59,6 +60,12 @@ const users = new Map<string, User>();
 let updateId = 1000;
 const tokens = new Map<string, string>();
 const challenges = new Map<string, string>(); // challenge id → factor id
+/** Tokens at AAL2 (issued by a successful factor verify), as GoTrue tells them apart by the JWT `aal` claim. */
+const aal2 = new Set<string>();
+/** CR-017: admin magic-link hashed tokens (generate_link) waiting for POST /verify; no e-mail is ever sent. */
+const hashedTokens = new Map<string, string>(); // hashed token → user id
+/** Index in `emails` of the newest code mail already handed to a test (see /__test/email-code). */
+let lastHandedCodeMail = -1;
 
 async function startDatabase(): Promise<PGlite> {
   const db = await PGlite.create({ extensions: { pg_trgm, pgcrypto, unaccent } });
@@ -86,8 +93,12 @@ async function readBody(req: IncomingMessage): Promise<string> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
+function bearer(req: IncomingMessage): string {
+  return (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+}
+
 function userFromToken(req: IncomingMessage): User | undefined {
-  const token = (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+  const token = bearer(req);
   const id = tokens.get(token);
   return id ? users.get(id) : undefined;
 }
@@ -118,11 +129,45 @@ async function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL) {
     });
     return send(res, 200, { id });
   }
+  // CR-017: GoTrue admin factor list (secret key, no user session).
+  const adminFactors = /^\/admin\/users\/([^/]+)\/factors$/.exec(p);
+  if (adminFactors && req.method === 'GET') {
+    const target = users.get(decodeURIComponent(adminFactors[1]!));
+    return target ? send(res, 200, publicFactors(target)) : send(res, 404, {});
+  }
+  // CR-017: admin generate_link (magiclink) returns a hashed token and sends nothing; POST /verify exchanges it.
+  if (p === '/admin/generate_link' && req.method === 'POST') {
+    const target = [...users.values()].find((u) => u.email === String(json.email).toLowerCase());
+    if (!target || json.type !== 'magiclink') return send(res, 422, {});
+    const hashed = randomUUID();
+    hashedTokens.set(hashed, target.id);
+    return send(res, 200, { hashed_token: hashed, email_otp: '000000', action_link: 'https://unused.test' });
+  }
+  if (p === '/verify' && req.method === 'POST') {
+    const id = hashedTokens.get(String(json.token_hash));
+    if (!id || json.type !== 'magiclink') return send(res, 403, { error_code: 'otp_expired' });
+    hashedTokens.delete(String(json.token_hash));
+    const token = randomUUID();
+    tokens.set(token, id);
+    return send(res, 200, { access_token: token, refresh_token: randomUUID() });
+  }
+  // GoTrue admin factor delete (SEC-020): secret key, no user session.
+  const adminFactor = /^\/admin\/users\/([^/]+)\/factors\/([^/]+)$/.exec(p);
+  if (adminFactor && req.method === 'DELETE') {
+    const target = users.get(decodeURIComponent(adminFactor[1]!));
+    if (!target) return send(res, 404, {});
+    target.factors = target.factors.filter((f) => f.id !== decodeURIComponent(adminFactor[2]!));
+    return send(res, 200, {});
+  }
   if (p === '/logout') return send(res, 204, {});
   const user = userFromToken(req);
   if (!user) return send(res, 401, { error: 'unauthorized' });
   if (p === '/user') return send(res, 200, { id: user.id, factors: publicFactors(user) });
+  const verified = user.factors.some((f) => f.status === 'verified');
+  // GoTrue: enrolling another factor while a verified one exists, or unenrolling a verified factor, needs AAL2.
+  const insufficientAal = () => send(res, 422, { error_code: 'insufficient_aal' });
   if (p === '/factors' && req.method === 'POST') {
+    if (verified && !aal2.has(bearer(req))) return insufficientAal();
     const factor: Factor = { id: randomUUID(), status: 'unverified', secret: newTotpSecret() };
     user.factors.push(factor);
     const uri = `otpauth://totp/MoaazTech%20Squad:${encodeURIComponent(user.email)}?secret=${factor.secret}&issuer=MoaazTech%20Squad`;
@@ -132,6 +177,7 @@ async function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL) {
   const factor = m ? user.factors.find((f) => f.id === m[1]) : undefined;
   if (m && !factor) return send(res, 404, {});
   if (m && factor && req.method === 'DELETE') {
+    if (factor.status === 'verified' && !aal2.has(bearer(req))) return insufficientAal();
     user.factors = user.factors.filter((f) => f.id !== factor.id);
     return send(res, 200, {});
   }
@@ -146,7 +192,12 @@ async function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL) {
     if (!verifyTotp(factor.secret, String(json.code), new Date()))
       return send(res, 400, { error_code: 'mfa_verification_failed' });
     factor.status = 'verified';
-    return send(res, 200, { access_token: randomUUID() });
+    // GoTrue deletes the user's other unverified factors once one is verified.
+    user.factors = user.factors.filter((f) => f.status === 'verified');
+    const token = randomUUID();
+    tokens.set(token, user.id);
+    aal2.add(token);
+    return send(res, 200, { access_token: token });
   }
   return send(res, 404, {});
 }
@@ -283,6 +334,23 @@ async function main() {
       }
       if (url.pathname === '/__test/emails')
         return send(res, 200, { subjects: emails.map((e) => e.subject) });
+      // CR-017: the newest e-mailed one-time code NOT yet handed out (the fake mailbox is the only place a test can
+      // read it). Each mail is returned once, so a test never reuses a stale code; 404 until a new one arrives.
+      if (url.pathname === '/__test/email-code') {
+        const index = emails.findLastIndex((e) => /\b[0-9]{6}\b/.test(e.text) && /code/i.test(e.subject));
+        if (index < 0 || index <= lastHandedCodeMail) return send(res, 404, {});
+        const mail = emails[index]!;
+        lastHandedCodeMail = index;
+        return send(res, 200, { code: /\b([0-9]{6})\b/.exec(mail.text)![1], subject: mail.subject });
+      }
+      // CR-017 test harness: forget the owner's e-mailed-code history (ops.auth_email_code) so the RULE-090 limits
+      // (60 s resend, 5 per hour) of earlier specs do not starve later ones. Test-only (this fake stack only); the
+      // app's limits are untouched. The e2e app runs on the real clock, so there is no clock to move.
+      if (url.pathname === '/__test/email-codes' && req.method === 'DELETE') {
+        await db.query(`delete from ops.auth_email_code`);
+        lastHandedCodeMail = emails.length - 1; // codes e-mailed before this point are stale
+        return send(res, 200, {});
+      }
       if (url.pathname === '/__test/broadcasts') {
         const topic = url.searchParams.get('topic');
         return send(res, 200, { count: broadcasts.filter((b) => !topic || b.topic === topic).length });

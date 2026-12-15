@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import en from '../../messages/en.json' with { type: 'json' };
 import { E2E } from './support/config';
-import { currentCode, expectNoSeriousA11yViolations, signIn } from './support/helpers';
+import { confirmWithApp, expectNoSeriousA11yViolations, signIn } from './support/helpers';
 
 /** US-002, US-003, US-005 — TC-006, TC-008, TC-010, TC-017, TC-018, TC-019. */
 
@@ -13,7 +13,7 @@ async function reauthIfAsked(page: Page) {
   await expect(dialog).toBeVisible();
   await dialog.locator('input[name=password]').fill(E2E.ownerPassword);
   // ENH-002: the dialog submits itself once the password is filled and the code has six digits.
-  await dialog.locator('input[name=otp]').fill(await currentCode(page));
+  await confirmWithApp(dialog, page);
 }
 
 test('US-002 TC-008 RULE-049 only "API key" and "Connect OpenRouter" are offered', async ({ page }) => {

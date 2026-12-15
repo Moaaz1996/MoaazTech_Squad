@@ -12,3 +12,7 @@
 # 'sk-valid-primary-a9F2' in the phase 07 prompt-injection test set at commit 17d6596 (the same fake key the AI-connection
 # fixtures store). It is not a secret. Fake keys now come from tests/support/fake-keys.ts, built from parts.
 17d6596a4fea0f5f225568f880202a5928b6e706:tests/integration/answers-with-sources.test.ts:generic-api-key:523
+
+# Verified false positive (gitleaks rule generic-api-key), 2026-12-15: the made-up `token_hash` in the Send Email Hook
+# test payload (CR-017 B1, commit 533428c). It is not a secret; the test now builds the value from parts.
+533428c0788ad15bf24d6c0c5339188b200ce625:tests/integration/sign-in-security.test.ts:generic-api-key:242

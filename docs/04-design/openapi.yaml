@@ -30,6 +30,8 @@ info:
     CR-016 (2026-12-14, owner roadmap Wave A, **proposed**) is marked "CR-016" and describes behaviour built after the CR is merged: API-116 cancels a pending export (`Export.status` gains `cancelled`, RULE-086); API-117, API-118 and API-119 turn the second factor off and on (RULE-088; built only after the phase 07 security review); `Me.secondFactorEnabled`; `SignInChallenge.signedIn` (true when the owner turned the second factor off and the password alone signs in); `ReauthRequest.code` is needed only while the second factor is on; the export ZIP holds readable copies (RULE-087, descriptions only). 119 operations.
 
     CR-017 (2026-12-15, owner decisions on the CR-016 A5 security review and on CR-017 §7, all answered by the owner on 2026-12-15) is marked "CR-017" and describes behaviour built in the rework of PR #88 and the follow-up PRs: the password alone never signs in (RULE-089); API-002 always answers with a challenge (`SignInChallenge.signedIn` removed) and gains `methods`, `emailCodeSent`, `emailHint`, `codeExpiresAt` and `resendAvailableAt`; codes are e-mailed by the app (RULE-090) and never appear in a response, page, log or error (RULE-094): **API-120** sends or resends the sign-in code, **API-121** sends a code for re-authentication or a password change; API-003 and API-007 take `method` and always need `code`; with the app on the owner explicitly chooses an e-mailed or an app code; the authenticator app is optional and off by default (RULE-091): API-117 and API-118 are a simple switch without body, password or code (new factor and QR code on every switch-on), API-119 confirms the first app code, no recovery codes, no session revocation and no alert e-mail (activity entry only), `Me.authenticatorAppEnabled` replaces the unshipped `Me.secondFactorEnabled`; change password in two steps, checks first and then the code (**API-122**, **API-124**; every session ends, RULE-092); self-service forgot password (**API-125..API-128**, RULE-095; identical answer for every address; the app code is also needed when the app is on); passwords have at least 8 characters and a shorter existing one forces a change (RULE-096, `Me.passwordChangeRequired`); **API-123** receives Supabase's Send Email Hook and refuses Supabase's own sign-in links and reset e-mails (C-15); API-104 deletes only the ticked categories (`DeleteEverythingRequest.categories`, RULE-093) and signs no session out. API-004 and API-005 are deprecated (removed by the rework). New members are optional until the rework ships them, so responses of the current build stay valid; the codes `EMAIL_CODE_NOT_SENT`, `PASSWORD_TOO_WEAK` and `PASSWORD_CHANGE_REQUIRED` are listed after "CR-017 (when built)" until they are added to the error catalogue; the activity events `mfa_disabled`, `password_changed` and `password_reset` are added to the enums by the build. Version 0.6.0, 128 operations.
+
+    CR-017 slices B1 and B2 (rework of PR #88) are built: API-002, API-003, API-007, API-117..API-121 and API-123 behave as described, the B1/B2 fields are required (`SignInChallenge`, `MfaVerifyRequest`, `ReauthRequest`, `Me.authenticatorAppEnabled`), `EMAIL_CODE_NOT_SENT` is in the error catalogue, `mfa_disabled` is in the activity enums, and API-004/API-005 are removed from the server (kept below as deprecated for the record). Slices B3 (password) and B4 (delete by category) are still "when built".
 servers:
 - {url: 'https://moaaztech-squad-staging.vercel.app/api/v1', description: 'Staging (Vercel project moaaztech-squad-staging, CR-008)'}
 - {url: 'https://msq.vercel.app/api/v1', description: 'Production (placeholder host, set in phase 09)'}
@@ -155,7 +157,7 @@ paths:
       x-rules: [RULE-065, RULE-066, RULE-089, RULE-090]
       x-rate-limit: 10/min per IP
       x-idempotent: false
-      description: The challenge token is valid 5 minutes (CR-017 - 10 minutes after the last e-mailed code, at most 30 minutes after the password). Wrong codes count towards the RULE-066 lockout. Sets HttpOnly, Secure, SameSite=Lax cookies. CR-017 - `method` `email` checks the newest unused `sign_in` code of this challenge (5 wrong entries end it); `totp` is accepted only while the authenticator app is on; recovery codes are no longer accepted once the rework ships. The activity entry records the method. A challenge marked "password change required" (RULE-096) gives a session with the same mark, and every request except API-008, API-006, API-121 (`change_password`), API-122 and API-124 then answers `403` with the code PASSWORD_CHANGE_REQUIRED (CR-017, when built).
+      description: The challenge token is valid 5 minutes (CR-017 - 10 minutes after the last e-mailed code, at most 30 minutes after the password). Wrong codes count towards the RULE-066 lockout. Sets HttpOnly, Secure, SameSite=Lax cookies. CR-017 - `method` `email` checks the newest unused `sign_in` code of this challenge (5 wrong entries end it); `totp` is accepted only while the authenticator app is on; recovery codes are no longer accepted (built in B1; `totp` while the app is off answers `401 MFA_CODE_INVALID` and is not counted). The activity entry records the method. A challenge marked "password change required" (RULE-096) gives a session with the same mark, and every request except API-008, API-006, API-121 (`change_password`), API-122 and API-124 then answers `403` with the code PASSWORD_CHANGE_REQUIRED (CR-017, when built).
       security: []
       requestBody:
         required: true
@@ -207,7 +209,7 @@ paths:
       x-rules: [RULE-065]
       x-rate-limit: 5/min per IP
       x-idempotent: false
-      description: Allowed only with a valid sign-in challenge token whose account has no verified factor yet (`CONFLICT` otherwise). CR-017 - deprecated; a new account signs in with an e-mailed code and adds the authenticator app later in Settings (API-118, API-119); the rework removes this route.
+      description: Allowed only with a valid sign-in challenge token whose account has no verified factor yet (`CONFLICT` otherwise). CR-017 - deprecated; a new account signs in with an e-mailed code and adds the authenticator app later in Settings (API-118, API-119). **Removed from the server in slice B2** (the path answers 404); kept here, deprecated, for the record.
       security: []
       requestBody:
         required: true
@@ -259,7 +261,7 @@ paths:
       x-rules: [RULE-065]
       x-rate-limit: 5/min per IP
       x-idempotent: false
-      description: Recovery codes (10) are shown once and stored hashed. CR-017 - deprecated (no enrolment during sign-in, no recovery codes); the rework removes this route.
+      description: Recovery codes (10) are shown once and stored hashed. CR-017 - deprecated (no enrolment during sign-in, no recovery codes). **Removed from the server in slice B2** (the path answers 404); kept here, deprecated, for the record.
       security: []
       requestBody:
         required: true
@@ -489,8 +491,7 @@ paths:
         the owner chose "E-mail me a code" (RULE-091). The code itself is never returned (RULE-094). Makes a new 6-digit code of purpose `sign_in` for this
         challenge (the older one stops working), sends it at once to the verified address through the e-mail provider (time-out 10 s, no automatic retry) and
         extends the challenge to 10 minutes after this code (at most 30 minutes after the password). Too soon or too many - `429` with `Retry-After`, not a
-        failure. While locked - `423`, no code. When the e-mail cannot be sent - `503`, the code is unusable (EC-110); CR-017 (when built) the code is
-        EMAIL_CODE_NOT_SENT.
+        failure. While locked - `423`, no code. When the e-mail cannot be sent - `503 EMAIL_CODE_NOT_SENT`, the code is unusable (EC-110). Built in B1.
       security: []
       requestBody:
         required: true
@@ -531,7 +532,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '503':
-          description: 'Problem details. Codes: SERVICE_UNAVAILABLE. CR-017 (when built): EMAIL_CODE_NOT_SENT'
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE, EMAIL_CODE_NOT_SENT'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -551,7 +552,8 @@ paths:
         the authenticator app is on and the owner chose "E-mail me a code", or to resend). The code works only for that purpose and this session or change
         attempt, 10 minutes, once; the code itself is never returned (RULE-094). The authenticator switch needs no code (API-117, API-118; the purposes
         `authenticator_on` and `authenticator_off` of the first draft are withdrawn). Allowed while the session is marked "password change required" only
-        with `change_password` (RULE-096). Limits, lockout and e-mail failure as API-120.
+        with `change_password` (RULE-096). Limits, lockout and e-mail failure as API-120. Built in B1 for `reauthenticate`; until slice B3 opens change
+        attempts, `change_password` answers `409 CONFLICT` (no open change attempt).
       requestBody:
         required: true
         content:
@@ -601,7 +603,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '503':
-          description: 'Problem details. Codes: SERVICE_UNAVAILABLE. CR-017 (when built): EMAIL_CODE_NOT_SENT'
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE, EMAIL_CODE_NOT_SENT'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -7243,11 +7245,11 @@ components:
         password: {type: string, minLength: 1, maxLength: 256, writeOnly: true}
     SignInChallenge:
       type: object
-      required: [mfaEnrollmentRequired]
+      required: [challengeToken, mfaEnrollmentRequired, expiresAt, methods, emailCodeSent]
       description: >-
         CR-017 (RULE-089, RULE-091): a correct password alone never signs in, so a challenge is always returned (the CR-016 `signedIn` field is withdrawn
-        before it was built). The new fields are optional until build slice B1 ships them, then `challengeToken`, `expiresAt`, `methods` and `emailCodeSent`
-        are required.
+        before it was built). Built in slice B1: `challengeToken`, `expiresAt`, `methods` and `emailCodeSent` are required; `emailHint` is always sent;
+        `codeExpiresAt` is sent when a code was e-mailed and `resendAvailableAt` when a code was e-mailed or the sending limits apply.
       properties:
         challengeToken: {type: string}
         mfaEnrollmentRequired: {type: boolean, description: 'CR-017: always false once B1 ships (no forced enrolment at sign-in; the authenticator app is optional, off by default). Kept for the current client.'}
@@ -7265,14 +7267,14 @@ components:
         resendAvailableAt: {type: string, format: date-time, description: 'CR-017: earliest time a new code may be requested (60 s after the last one, RULE-089)'}
     MfaVerifyRequest:
       type: object
-      required: [challengeToken, code]
+      required: [challengeToken, method, code]
       properties:
         challengeToken: {type: string}
-        code: {type: string, pattern: '^([0-9]{6}|[A-Z0-9]{4}-[A-Z0-9]{4})$', description: '6-digit code. CR-017: recovery codes are removed (RULE-091), so once B1 ships the pattern is `^[0-9]{6}$`'}
+        code: {type: string, pattern: '^[0-9]{6}$', description: '6-digit code. CR-017 (built in B1): recovery codes are removed (RULE-091)'}
         method:
           type: string
           enum: [email, totp]
-          description: 'CR-017 (when built): which code this is. Defaults to `email` when the authenticator app is off; required when it is on'
+          description: 'CR-017 (built in B1): which code this is; required (the only client always sends it). `totp` is accepted only while the authenticator app is on'
     MfaEnrollRequest:
       type: object
       required: [challengeToken]
@@ -7311,17 +7313,17 @@ components:
         idleTimeoutSeconds: {type: integer, example: 3600}
     ReauthRequest:
       type: object
-      required: [password]
+      required: [password, method, code]
       description: >-
-        CR-017 (RULE-089, RULE-091; supersedes the CR-016 note): `code` is always required once build slice B1 ships (then `required: [password, code]`):
-        the e-mailed code requested with API-121 (`purpose: reauthenticate`), or, when the authenticator app is on, either that or the app code.
+        CR-017 (RULE-089, RULE-091; supersedes the CR-016 note; built in B1): the password and a code are always required: the e-mailed code requested
+        with API-121 (`purpose: reauthenticate`, `method: email`), or, when the authenticator app is on, the app code (`method: totp`).
       properties:
         password: {type: string, writeOnly: true, maxLength: 256}
         code: {type: string, pattern: '^[0-9]{6}$'}
         method:
           type: string
           enum: [email, totp]
-          description: 'CR-017 (when built): which code this is; defaults to `totp` while the current client sends only app codes'
+          description: 'CR-017 (built in B1): which code this is; required. `totp` is accepted only while the authenticator app is on'
     AuthenticatorState:
       type: object
       required: [authenticatorAppEnabled]
@@ -7520,7 +7522,7 @@ components:
         expiresAt: {type: string, format: date-time}
     Me:
       type: object
-      required: [id, email, role, uiLanguage, timeZone]
+      required: [id, email, role, uiLanguage, timeZone, authenticatorAppEnabled]
       properties:
         id: {type: string, format: uuid}
         email: {type: string, format: email}
@@ -7531,7 +7533,7 @@ components:
           type: string
           enum: [ar, en]
         timeZone: {type: string, example: Asia/Riyadh}
-        authenticatorAppEnabled: {type: boolean, description: 'CR-017 (RULE-091; replaces the CR-016 `secondFactorEnabled`, never built). False by default; true when the owner turned the optional authenticator app on. Optional until build slice B2 ships it, then required.'}
+        authenticatorAppEnabled: {type: boolean, description: 'CR-017 (RULE-091; replaces the CR-016 `secondFactorEnabled`, never built; built in B2). False by default; true when the owner turned the optional authenticator app on.'}
         passwordChangeRequired: {type: boolean, description: 'CR-017 (RULE-096, when built in slice B3): true when this session was opened with a password shorter than 8 characters; until the password is changed every request except API-008, API-006, API-121 (`change_password`), API-122 and API-124 answers 403 PASSWORD_CHANGE_REQUIRED. Optional until B3 ships it.'}
         displayName:
           type: [string, 'null']
@@ -9118,9 +9120,9 @@ components:
         id: {type: string, format: uuid}
         event:
           type: string
-          enum: [sign_in, sign_in_failed, lockout, mfa_enrolled, sign_out, key_added, key_removed, channel_linked, channel_unlinked, export_requested, export_downloaded,
+          enum: [sign_in, sign_in_failed, lockout, mfa_enrolled, mfa_disabled, sign_out, key_added, key_removed, channel_linked, channel_unlinked, export_requested, export_downloaded,
             export_cancelled, delete_everything, settings_changed, agent_deleted]
-          description: '`agent_deleted` added by CR-005 (DEV-23, DEV-95); `export_cancelled` added by CR-016 (API-116, RULE-086)'
+          description: '`agent_deleted` added by CR-005 (DEV-23, DEV-95); `export_cancelled` added by CR-016 (API-116, RULE-086); `mfa_disabled` added by CR-017 slice B2 (RULE-091: the switch off and the EC-118/EC-119 repair)'
         createdAt: {type: string, format: date-time}
         ipHash:
           type: [string, 'null']
@@ -9135,7 +9137,7 @@ components:
     ActivityEvent:
       type: string
       description: CR-012. The event kinds of `ActivityLogEntry.event`, for the API-105 filter
-      enum: [sign_in, sign_in_failed, lockout, mfa_enrolled, sign_out, key_added, key_removed, channel_linked, channel_unlinked, export_requested, export_downloaded,
+      enum: [sign_in, sign_in_failed, lockout, mfa_enrolled, mfa_disabled, sign_out, key_added, key_removed, channel_linked, channel_unlinked, export_requested, export_downloaded,
         export_cancelled, delete_everything, settings_changed, agent_deleted]
     BulkRestoreRequest:
       type: object

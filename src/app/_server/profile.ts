@@ -3,14 +3,15 @@ import type { SessionUser } from '@/modules/auth';
 import { container } from './container';
 
 /**
- * API Me (openapi.yaml): owner profile with language and time zone from settings, and the display name
- * (CR-012 FR-102; null when none is set, the app then shows the e-mail).
+ * API Me (openapi.yaml): owner profile with language and time zone from settings, the display name
+ * (CR-012 FR-102; null when none is set, the app then shows the e-mail) and the authenticator-app setting (CR-017 RULE-091).
  */
 export async function profile(user: SessionUser) {
   const c = container();
-  const [settings, displayName] = await Promise.all([
+  const [settings, displayName, authenticatorAppEnabled] = await Promise.all([
     c.settings.get(user.accountId),
     c.auth.displayName(user.userId),
+    c.auth.authenticatorAppEnabled(user.userId),
   ]);
   return {
     id: user.userId,
@@ -18,6 +19,9 @@ export async function profile(user: SessionUser) {
     role: 'owner' as const,
     uiLanguage: settings.uiLanguage,
     timeZone: settings.timeZone,
+    // CR-017 (RULE-091): the Settings switch and the code choice of the re-authentication forms read it; the
+    // server decides in every case.
+    authenticatorAppEnabled,
     displayName,
   };
 }

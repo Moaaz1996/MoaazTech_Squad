@@ -33,7 +33,9 @@ const SCHEMA = `
     id uuid primary key default gen_random_uuid(),
     account_id uuid not null default gen_random_uuid(),
     email text not null,
-    role text not null default 'owner'
+    role text not null default 'owner',
+    -- CR-016: the session lookup (findLiveSession) reads the second-factor setting too.
+    second_factor_enabled boolean not null default true
   );
   create table ops.user_session (
     id uuid primary key default gen_random_uuid(),

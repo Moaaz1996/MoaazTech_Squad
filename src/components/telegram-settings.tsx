@@ -9,8 +9,8 @@ import { Link } from '@/lib/i18n/navigation';
 
 import { api } from './api-client';
 import { FormMessage } from './form-message';
-import { toSubmittedCode } from './one-time-code';
-import { OneTimeCodeInput } from './one-time-code-input';
+import { reauthBody } from './one-time-code';
+import { ReauthCodeField } from './reauth-code-field';
 import { grantUsable, ReauthForm, type ReauthGrant } from './reauth-form';
 import { nonCredentialInputProps } from './form-fields';
 import { SECTION_TITLE } from './ui/card';
@@ -47,6 +47,7 @@ export function TelegramSettings({
   configured: boolean;
 }) {
   const t = useTranslations('telegram');
+  const trc = useTranslations('reauthCode');
   const locale = useLocale() as Locale;
   const router = useRouter();
   const ids = useId();
@@ -110,11 +111,12 @@ export function TelegramSettings({
   async function unlink(e: FormEvent<HTMLFormElement>, target: ChannelLinkView) {
     e.preventDefault();
     if (busy) return; // ENH-002: no second submit while the first is running
-    const form = new FormData(e.currentTarget);
+    const body = reauthBody(new FormData(e.currentTarget));
+    if (!body) return setMessage({ kind: 'error', text: trc('chooseFirst') });
     setBusy(true);
     const auth = await api<{ reauthToken: string }>(locale, '/auth/reauthenticate', {
       method: 'POST',
-      body: { password: form.get('password'), code: toSubmittedCode(String(form.get('otp') ?? '')) },
+      body,
     });
     if (!auth.ok) {
       setBusy(false);
@@ -182,7 +184,6 @@ export function TelegramSettings({
                 title: t('reauthTitle'),
                 help: t('linkReauthHelp'),
                 password: t('password'),
-                code: t('code'),
                 submit: t('continue'),
                 cancel: t('cancel'),
               }}
@@ -244,15 +245,7 @@ export function TelegramSettings({
               className={field}
             />
           </label>
-          <label className="mt-3 block text-sm font-medium">
-            {t('code')}
-            <OneTimeCodeInput
-              key={reauthAttempt}
-              busy={busy}
-              focusOnMount={reauthAttempt > 0}
-              className={field}
-            />
-          </label>
+          <ReauthCodeField attempt={reauthAttempt} busy={busy} className={field} />
           <div className="mt-4 flex gap-3">
             <button type="submit" className={primaryButton} disabled={busy}>
               {t('unlink')}

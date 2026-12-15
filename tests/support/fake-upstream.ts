@@ -359,7 +359,7 @@ export const broadcasts: { topic: string; event: string }[] = [];
 export const telegramBot = new FakeBotApi();
 
 /** E-mails accepted by the fake Resend API (e2e). Subjects starting with "Monthly AI budget reached" are refused. */
-export const emails: { to: string[]; subject: string }[] = [];
+export const emails: { to: string[]; subject: string; text: string }[] = [];
 
 export function upstreamResponse(
   url: string,
@@ -384,11 +384,11 @@ export function upstreamResponse(
     return new Response(null, { status: 202 });
   }
   if (path === '/emails' && method === 'POST') {
-    const mail = JSON.parse(body ?? '{}') as { to?: string[]; subject?: string };
+    const mail = JSON.parse(body ?? '{}') as { to?: string[]; subject?: string; text?: string };
     if (mail.subject?.startsWith('Monthly AI budget reached')) {
       return json(422, { name: 'validation_error', message: 'Simulated rejection' });
     }
-    emails.push({ to: mail.to ?? [], subject: mail.subject ?? '' });
+    emails.push({ to: mail.to ?? [], subject: mail.subject ?? '', text: mail.text ?? '' });
     return json(200, { id: `email_${emails.length}` });
   }
   const search = searchResponse(path);

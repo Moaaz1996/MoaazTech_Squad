@@ -151,6 +151,91 @@ describe('Supabase Auth adapter (ADR-004)', () => {
     await expect(provider.verifyTotp('at', 'gone', '123456')).resolves.toBe(false);
   });
 
+  it('US-096 CR-017 listFactorsAsAdmin reads every factor with the secret key; a refusal throws', async () => {
+    const seen: Seen[] = [];
+    const provider = new SupabaseAuthProvider({
+      url: base,
+      secretKey: 'sb_secret_x',
+      fetch: fakeFetch(
+        {
+          'GET /auth/v1/admin/users/u1/factors': () => [
+            200,
+            [
+              { id: 'f1', factor_type: 'totp', status: 'verified' },
+              { id: 'f2', factor_type: 'totp', status: 'unverified' },
+            ],
+          ],
+          'GET /auth/v1/admin/users/u2/factors': () => [500, {}],
+        },
+        seen,
+      ),
+    });
+    await expect(provider.listFactorsAsAdmin('u1')).resolves.toEqual([
+      { id: 'f1', type: 'totp', status: 'verified' },
+      { id: 'f2', type: 'totp', status: 'unverified' },
+    ]);
+    expect(seen[0]?.headers.apikey).toBe('sb_secret_x');
+    expect(seen[0]?.headers.authorization).toBeUndefined();
+    await expect(provider.listFactorsAsAdmin('u2')).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+  });
+
+  it('US-096 CR-017 mintSession exchanges the admin magic-link hashed token for a session; nothing is e-mailed and the token never leaves', async () => {
+    const seen: Seen[] = [];
+    const provider = new SupabaseAuthProvider({
+      url: base,
+      secretKey: 'sb_secret_x',
+      fetch: fakeFetch(
+        {
+          'POST /auth/v1/admin/generate_link': () => [
+            200,
+            { hashed_token: 'h-token', email_otp: '123456', action_link: 'https://x' },
+          ],
+          'POST /auth/v1/verify': (b) =>
+            (b as { token_hash: string }).token_hash === 'h-token'
+              ? [200, { access_token: 'minted', refresh_token: 'r' }]
+              : [403, {}],
+        },
+        seen,
+      ),
+    });
+    await expect(provider.mintSession('owner@example.test')).resolves.toBe('minted');
+    expect(seen.map((r) => [r.method, new URL(r.url).pathname, r.body])).toEqual([
+      ['POST', '/auth/v1/admin/generate_link', { type: 'magiclink', email: 'owner@example.test' }],
+      ['POST', '/auth/v1/verify', { type: 'magiclink', token_hash: 'h-token' }],
+    ]);
+    const failing = new SupabaseAuthProvider({
+      url: base,
+      secretKey: 'k',
+      fetch: fakeFetch({ 'POST /auth/v1/admin/generate_link': () => [200, {}] }),
+    });
+    await expect(failing.mintSession('owner@example.test')).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+    });
+  });
+
+  it('SEC-020 deleteFactorAsAdmin sends the admin DELETE with the secret key and no user token; 404 is fine, other refusals throw', async () => {
+    const seen: Seen[] = [];
+    const provider = new SupabaseAuthProvider({
+      url: base,
+      secretKey: 'sb_secret_x',
+      fetch: fakeFetch(
+        {
+          'DELETE /auth/v1/admin/users/u1/factors/f1': () => [200, { id: 'f1' }],
+          'DELETE /auth/v1/admin/users/u1/factors/f3': () => [500, {}],
+        },
+        seen,
+      ),
+    });
+    await expect(provider.deleteFactorAsAdmin('u1', 'f1')).resolves.toBeUndefined();
+    expect(seen[0]?.method).toBe('DELETE');
+    expect(seen[0]?.headers.apikey).toBe('sb_secret_x');
+    expect(seen[0]?.headers.authorization).toBeUndefined();
+    await expect(provider.deleteFactorAsAdmin('u1', 'gone')).resolves.toBeUndefined(); // 404: already removed
+    await expect(provider.deleteFactorAsAdmin('u1', 'f3')).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+    });
+  });
+
   it('sign-out is best effort; admin user creation sends the legacy key as bearer only when needed', async () => {
     const seen: Seen[] = [];
     const legacy = new SupabaseAuthProvider({

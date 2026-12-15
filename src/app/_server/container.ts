@@ -27,7 +27,13 @@ import {
   type GatewayLimits,
   type ModelFactory,
 } from '@/modules/ai';
-import { AuthService, SupabaseAuthProvider, seedAccountDefaults, type AuthProvider } from '@/modules/auth';
+import {
+  AuthService,
+  SupabaseAuthProvider,
+  seedAccountDefaults,
+  type AuthProvider,
+  type SecurityCodeMailer,
+} from '@/modules/auth';
 import {
   ChatService,
   SupabaseBroadcastPublisher,
@@ -113,6 +119,12 @@ export interface ContainerParts {
   gatewayLimits?: Partial<GatewayLimits>;
   live?: LivePublisher;
   schedule?: BackgroundScheduler;
+  /**
+   * CR-017: the mail adapter for e-mailed one-time codes. Default: Resend when configured, otherwise none (every
+   * code then fails with 503 EMAIL_CODE_NOT_SENT; never a password-only fallback). Tests pass a fake that keeps
+   * the messages, the only place a test may read a code (RULE-094).
+   */
+  codeMailer?: SecurityCodeMailer | null;
   /** Tests: fake channel adapters (replace the ones built from the environment) and runner timings. */
   channelAdapters?: Partial<Record<ExternalChannel, ChannelAdapter>>;
   /** Tests: Telegram transport (fake Bot API); null = Telegram not configured. Default from the environment. */
@@ -211,6 +223,17 @@ function correctedInstructions(current: string, correction: string): string {
 
 export function buildContainer(parts: ContainerParts): Container {
   const { env, db, clock, keyring } = parts;
+  const upstreamOrigin = e2eUpstreamOrigin(env);
+  // ADR-011: one Resend adapter for notifications (queued, retried) and, CR-017, security codes (sent at once).
+  const resend =
+    env.RESEND_API_KEY && env.EMAIL_FROM
+      ? new ResendEmailAdapter({
+          apiKey: env.RESEND_API_KEY,
+          from: env.EMAIL_FROM,
+          fetch: parts.fetch,
+          upstreamOrigin,
+        })
+      : null;
   const auth = new AuthService({
     db,
     clock,
@@ -219,9 +242,25 @@ export function buildContainer(parts: ContainerParts): Container {
     hashSalt: env.IP_HASH_SALT ?? DEV_HASH_SALT, // required on deployments (env.ts DEPLOYMENT_REQUIRED)
     idleMinutes: env.SESSION_IDLE_MINUTES,
     maxSessionHours: env.SESSION_MAX_HOURS,
+    codeMailer: (parts.codeMailer === undefined ? resend : parts.codeMailer) ?? undefined,
+    // CR-017: security alerts that are not the owner's authenticator switch (that one sends none, Q-12): a factor
+    // found at the provider while the app is off (EC-118), "on" without a factor (EC-119), and what the Supabase
+    // Send Email Hook reports (API-123). In-app always; e-mail forced where asked (retried delivery job).
+    notifySecurityAlert: async ({ accountId, template, dedupeKey, email }, tx) => {
+      await notifications.notify(
+        {
+          accountId,
+          type: 'system_alert',
+          template,
+          link: '/settings',
+          dedupeKey,
+          ...(email ? { forceChannels: ['email' as const] } : { channels: [] }),
+        },
+        tx,
+      );
+    },
   });
   const notices = new TransferNoticeService({ db, clock, currentNoticeVersion: env.TRANSFER_NOTICE_VERSION });
-  const upstreamOrigin = e2eUpstreamOrigin(env);
   const agents = new AgentService({
     db,
     clock,
@@ -268,16 +307,7 @@ export function buildContainer(parts: ContainerParts): Container {
   // The Telegram adapter needs services created below (reports for the report text); it is resolved lazily.
   const channelsRef: { current?: ChannelService } = {};
   const adapters: Partial<Record<ExternalChannel, ChannelAdapter>> = {
-    ...(env.RESEND_API_KEY && env.EMAIL_FROM
-      ? {
-          email: new ResendEmailAdapter({
-            apiKey: env.RESEND_API_KEY,
-            from: env.EMAIL_FROM,
-            fetch: parts.fetch,
-            upstreamOrigin,
-          }),
-        }
-      : {}),
+    ...(resend ? { email: resend } : {}),
     ...(telegramTransport
       ? {
           telegram: {
@@ -509,6 +539,7 @@ export function buildContainer(parts: ContainerParts): Container {
       { name: 'exports', run: (a) => dataRights.expireExports(a) }, // RULE-063: 7 days
       { name: 'deletion_sweep', run: (a) => dataRights.sweepIncompleteDeletions(a) }, // RULE-062, TD-047
       { name: 'telegram', run: (a) => (channelsRef.current as ChannelService).purgeOld(a) }, // queue, codes, update ids
+      { name: 'auth_email_codes', run: (a) => auth.purgeExpiredEmailCodes(a) }, // CR-017 (P): 24 h after expiry
     ],
     hourlySteps: [
       { name: 'proposal_expiry', run: (a) => kb.expireProposals(a) }, // RULE-024

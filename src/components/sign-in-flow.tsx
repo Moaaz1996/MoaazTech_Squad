@@ -2,24 +2,47 @@
 
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import QRCode from 'qrcode';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 
-import type { Locale } from '@/lib/i18n/config';
+import { intlLocaleOf, type Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
 import { FormMessage } from './form-message';
-import { toSubmittedCode } from './one-time-code';
+import { toSubmittedCode, type CodeMethod } from './one-time-code';
 import { OneTimeCodeInput } from './one-time-code-input';
+import { useSecondsUntil } from './reauth-code-field';
 import { buttonClasses } from './ui/button';
 import { INPUT, LINK } from './ui/field';
 import { SECTION_TITLE } from './ui/card';
 
+/** API-002 `SignInChallenge` (CR-017): the password never signs in by itself (RULE-089). */
+interface SignInChallenge {
+  challengeToken: string;
+  methods: CodeMethod[];
+  emailCodeSent: boolean;
+  emailHint: string;
+  codeExpiresAt?: string;
+  resendAvailableAt?: string;
+}
+
+/** API-120 `EmailCodeSent`: where the code went and when; never the code (RULE-094). */
+interface EmailCodeSent {
+  sentTo: string;
+  expiresAt: string;
+  resendAvailableAt: string;
+}
+
+interface EmailState {
+  /** False when the e-mail could not be sent (EMAIL_CODE_NOT_SENT) or a limit was reached (RULE-090). */
+  sent: boolean;
+  expiresAt?: string;
+  resendAvailableAt?: string;
+}
+
 type Step =
   | { kind: 'password' }
-  | { kind: 'code'; challengeToken: string }
-  | { kind: 'enroll'; challengeToken: string; factorId: string; otpauthUri: string }
-  | { kind: 'recovery'; codes: string[]; next: string };
+  | { kind: 'choose'; challenge: SignInChallenge }
+  | { kind: 'code'; challenge: SignInChallenge; method: CodeMethod; email: EmailState };
 
 interface Session {
   user: { uiLanguage: Locale };
@@ -27,14 +50,19 @@ interface Session {
 
 const input = `mt-1 ${INPUT} text-base`;
 const button = `mt-5 w-full ${buttonClasses('primary')} disabled:opacity-60`;
+const secondary = `mt-3 w-full ${buttonClasses('secondary')} disabled:opacity-60`;
 
 /**
- * US-001 sign-in: password (API-002) → TOTP (API-003) or first-time enrolment (API-004/005).
+ * US-001 sign-in (CR-017, RULE-089): password (API-002), then always a 6-digit code (API-003).
+ * - Authenticator app off: the code is e-mailed at once (RULE-090); the step says where it went and until when.
+ * - Authenticator app on: the owner chooses "E-mail me a code" (API-120) or "Use my app"; nothing is e-mailed
+ *   until chosen, and the other way stays one click away.
+ * "Send a new code" is offered after 60 s (API-120). If the e-mail cannot be sent the step says so (never a
+ * password-only fallback). The code is never shown, returned or put in the URL (RULE-094).
  *
  * DEF-023: every step is its own keyed `<form>`, so React never reuses the password step's form or `<input>` for
- * the code step (it did: the code field kept the password the browser had filled). Only step 1 has credential
- * autocomplete (`username`, `current-password`); the code steps hold one one-time-code field and no password.
- * ENH-002: six digits submit the code step by themselves; a recovery code uses the button.
+ * the code step. Only step 1 has credential autocomplete (`username`, `current-password`); the code step holds one
+ * one-time-code field and no password. ENH-002: six digits submit the code step by themselves.
  */
 export function SignInFlow() {
   const t = useTranslations('signIn');
@@ -43,18 +71,13 @@ export function SignInFlow() {
   const [step, setStep] = useState<Step>({ kind: 'password' });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [qr, setQr] = useState<string | null>(null);
-  /** Sign-in step 2: authenticator code (or a pasted recovery code), or the manual recovery-code mode. */
-  const [codeMode, setCodeMode] = useState<'any' | 'recovery'>('any');
   /** Bumped after a wrong code: the code field is mounted again, empty and focused. */
   const [attempt, setAttempt] = useState(0);
   const inFlight = useRef(false);
-
-  useEffect(() => {
-    if (step.kind === 'enroll') {
-      QRCode.toDataURL(step.otpauthUri, { margin: 1, width: 200 }).then(setQr, () => setQr(null));
-    }
-  }, [step]);
+  const resendAt =
+    step.kind === 'code' && step.method === 'email' ? (step.email.resendAvailableAt ?? null) : null;
+  const wait = useSecondsUntil(resendAt);
+  const time = new Intl.DateTimeFormat(intlLocaleOf(locale), { timeStyle: 'short', hourCycle: 'h23' });
 
   async function run(fn: () => Promise<void>) {
     if (inFlight.current) return; // no double submit (Enter pressed during an automatic submit)
@@ -69,37 +92,67 @@ export function SignInFlow() {
     }
   }
 
-  function wrongCode(message: string) {
-    setError(message);
-    setAttempt((n) => n + 1);
-  }
-
-  function finish(session: Session) {
-    router.replace(`/${session.user.uiLanguage}`);
+  function startOver() {
+    setError(null);
+    setAttempt(0);
+    setStep({ kind: 'password' });
   }
 
   async function onPassword(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     await run(async () => {
-      const res = await api<{ challengeToken: string; mfaEnrollmentRequired: boolean }>(
-        locale,
-        '/auth/sign-in',
-        {
-          method: 'POST',
-          body: { email: form.get('email'), password: form.get('password') },
-        },
-      );
-      if (!res.ok) return setError(res.problem.title);
-      if (!res.data.mfaEnrollmentRequired)
-        return setStep({ kind: 'code', challengeToken: res.data.challengeToken });
-      const enrol = await api<{ factorId: string; otpauthUri: string }>(locale, '/auth/mfa/enroll', {
+      const res = await api<SignInChallenge>(locale, '/auth/sign-in', {
         method: 'POST',
-        body: { challengeToken: res.data.challengeToken },
+        body: { email: form.get('email'), password: form.get('password') },
       });
-      if (!enrol.ok) return setError(enrol.problem.title);
-      setStep({ kind: 'enroll', challengeToken: res.data.challengeToken, ...enrol.data });
+      if (!res.ok) return setError(res.problem.title);
+      const challenge = res.data;
+      setAttempt(0);
+      if (challenge.methods.includes('totp')) return setStep({ kind: 'choose', challenge });
+      setStep({
+        kind: 'code',
+        challenge,
+        method: 'email',
+        email: {
+          sent: challenge.emailCodeSent,
+          expiresAt: challenge.codeExpiresAt,
+          resendAvailableAt: challenge.resendAvailableAt,
+        },
+      });
     });
+  }
+
+  /** API-120: "E-mail me a code" (app on) and "Send a new code". */
+  async function emailMe(challenge: SignInChallenge) {
+    await run(async () => {
+      const res = await api<EmailCodeSent>(locale, '/auth/mfa/email-code', {
+        method: 'POST',
+        body: { challengeToken: challenge.challengeToken },
+      });
+      setAttempt((n) => n + 1);
+      if (!res.ok) {
+        // The sign-in attempt ended (expired or used): start again from the password.
+        if (res.status === 401) {
+          setStep({ kind: 'password' });
+          return setError(res.problem.title);
+        }
+        setStep({ kind: 'code', challenge, method: 'email', email: { sent: false } });
+        return setError(res.problem.title);
+      }
+      setStep({
+        kind: 'code',
+        challenge,
+        method: 'email',
+        email: { sent: true, expiresAt: res.data.expiresAt, resendAvailableAt: res.data.resendAvailableAt },
+      });
+    });
+  }
+
+  function chooseApp(challenge: SignInChallenge) {
+    setError(null);
+    setAttempt((n) => n + 1);
+    setStep({ kind: 'code', challenge, method: 'totp', email: { sent: false } });
   }
 
   async function onCode(e: FormEvent<HTMLFormElement>) {
@@ -109,32 +162,13 @@ export function SignInFlow() {
     await run(async () => {
       const res = await api<Session>(locale, '/auth/mfa/verify', {
         method: 'POST',
-        body: { challengeToken: step.challengeToken, code },
+        body: { challengeToken: step.challenge.challengeToken, method: step.method, code },
       });
-      if (!res.ok) return wrongCode(res.problem.title);
-      finish(res.data);
-    });
-  }
-
-  async function onEnroll(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (step.kind !== 'enroll') return;
-    const code = toSubmittedCode(String(new FormData(e.currentTarget).get('otp') ?? ''));
-    await run(async () => {
-      const res = await api<{ session: Session; recoveryCodes: string[] }>(
-        locale,
-        '/auth/mfa/enroll/confirm',
-        {
-          method: 'POST',
-          body: { challengeToken: step.challengeToken, factorId: step.factorId, code },
-        },
-      );
-      if (!res.ok) return wrongCode(res.problem.title);
-      setStep({
-        kind: 'recovery',
-        codes: res.data.recoveryCodes,
-        next: `/${res.data.session.user.uiLanguage}`,
-      });
+      if (!res.ok) {
+        setError(res.problem.title);
+        return setAttempt((n) => n + 1);
+      }
+      router.replace(`/${res.data.user.uiLanguage}`);
     });
   }
 
@@ -174,108 +208,93 @@ export function SignInFlow() {
     );
   }
 
-  if (step.kind === 'code') {
-    const recovery = codeMode === 'recovery';
-    const fieldId = recovery ? 'recovery-code' : 'mfa-code';
+  if (step.kind === 'choose') {
+    const { challenge } = step;
     return (
-      <form key="code" onSubmit={onCode} className="mt-6" aria-labelledby="code-title">
-        <h2 id="code-title" className={SECTION_TITLE}>
-          {t('codeTitle')}
+      <section key="choose" className="mt-6" aria-labelledby="choose-title" data-testid="sign-in-choose">
+        <h2 id="choose-title" className={SECTION_TITLE}>
+          {t('chooseTitle')}
         </h2>
-        <p id="code-help" className="mt-1 text-sm text-mute">
-          {recovery ? t('recoveryCodeHelp') : t('codeHelp')}
-        </p>
-        <label className="mt-4 block text-sm font-medium" htmlFor={fieldId}>
-          {recovery ? t('recoveryCode') : t('code')}
-        </label>
-        <OneTimeCodeInput
-          key={`${codeMode}-${attempt}`}
-          id={fieldId}
-          mode={codeMode}
-          busy={busy}
-          focusOnMount
-          describedBy="code-help"
-          className={input}
-        />
+        <p className="mt-1 text-sm text-mute">{t('chooseHelp')}</p>
+        <button type="button" className={button} onClick={() => chooseApp(challenge)} disabled={busy}>
+          {t('useApp')}
+        </button>
+        <button type="button" className={secondary} onClick={() => void emailMe(challenge)} disabled={busy}>
+          {busy ? t('working') : t('emailMe')}
+        </button>
         {message}
-        <button type="submit" className={button} disabled={busy}>
-          {busy ? t('working') : t('verify')}
+        <button type="button" className={`mt-4 text-sm ${LINK}`} onClick={startOver} disabled={busy}>
+          {t('startOver')}
         </button>
-        <button
-          type="button"
-          className={`mt-4 text-sm ${LINK}`}
-          onClick={() => {
-            setError(null);
-            setCodeMode(recovery ? 'any' : 'recovery');
-          }}
-          disabled={busy}
-        >
-          {recovery ? t('useAuthenticator') : t('useRecoveryCode')}
-        </button>
-      </form>
+      </section>
     );
   }
 
-  if (step.kind === 'enroll') {
-    const secret = new URL(step.otpauthUri).searchParams.get('secret') ?? '';
-    return (
-      <form key="enroll" onSubmit={onEnroll} className="mt-6">
-        <h2 className={SECTION_TITLE}>{t('enrollTitle')}</h2>
-        <p className="mt-1 text-sm text-mute">{t('enrollHelp')}</p>
-        {qr ? (
-          // eslint-disable-next-line @next/next/no-img-element -- data: URL generated in the browser
-          <img
-            src={qr}
-            alt={t('qrAlt')}
-            width={200}
-            height={200}
-            className="mt-4 rounded-card border border-line"
-          />
-        ) : null}
-        <p className="mt-3 text-sm">
-          {t('manualKey')}:{' '}
-          <bdi dir="ltr" className="font-mono break-all" data-testid="totp-secret">
-            {secret}
-          </bdi>
-        </p>
-        <label className="mt-4 block text-sm font-medium" htmlFor="enroll-code">
-          {t('code')}
-        </label>
-        <OneTimeCodeInput
-          key={attempt}
-          id="enroll-code"
-          mode="totp"
-          busy={busy}
-          focusOnMount={attempt > 0}
-          className={input}
-        />
-        {message}
-        <button type="submit" className={button} disabled={busy}>
-          {busy ? t('working') : t('confirm')}
-        </button>
-      </form>
-    );
-  }
-
+  const { challenge, method, email } = step;
+  const appOn = challenge.methods.includes('totp');
+  const help =
+    method === 'totp'
+      ? t('appCodeHelp')
+      : email.sent && email.expiresAt
+        ? t('emailCodeHelp', { hint: challenge.emailHint, time: time.format(new Date(email.expiresAt)) })
+        : appOn
+          ? t('emailNotSentApp')
+          : t('emailNotSent');
   return (
-    <section key="recovery" className="mt-6" aria-labelledby="recovery-title">
-      <h2 id="recovery-title" className={SECTION_TITLE}>
-        {t('recoveryTitle')}
+    <form
+      key="code"
+      onSubmit={onCode}
+      className="mt-6"
+      aria-labelledby="code-title"
+      data-testid="sign-in-code"
+    >
+      <h2 id="code-title" className={SECTION_TITLE}>
+        {t('codeTitle')}
       </h2>
-      <p className="mt-1 text-sm text-mute">{t('recoveryHelp')}</p>
-      <ul className="mt-4 grid grid-cols-2 gap-2 font-mono" dir="ltr" data-testid="recovery-codes">
-        {step.codes.map((code) => (
-          <li
-            key={code}
-            className="rounded-chip border border-line bg-surface-2 px-2 py-1.5 text-center tabular-nums"
-          >
-            {code}
-          </li>
-        ))}
-      </ul>
-      <button type="button" className={button} onClick={() => router.replace(step.next)}>
-        {t('recoveryDone')}
+      <p id="code-help" className="mt-1 text-sm text-mute" role="status">
+        {help}
+      </p>
+      <label className="mt-4 block text-sm font-medium" htmlFor="mfa-code">
+        {t('code')}
+      </label>
+      <OneTimeCodeInput
+        key={`${method}-${attempt}`}
+        id="mfa-code"
+        busy={busy}
+        focusOnMount
+        describedBy="code-help"
+        className={input}
+      />
+      {message}
+      <button type="submit" className={button} disabled={busy}>
+        {busy ? t('working') : t('verify')}
       </button>
-    </section>
+      <div className="mt-4 flex flex-col items-start gap-2 text-sm">
+        {method === 'email' ? (
+          <button
+            type="button"
+            className={LINK}
+            onClick={() => void emailMe(challenge)}
+            disabled={busy || wait > 0}
+            data-testid="sign-in-resend"
+          >
+            {wait > 0 ? t('resendIn', { seconds: wait }) : t('resend')}
+          </button>
+        ) : null}
+        {appOn && method === 'email' ? (
+          <button type="button" className={LINK} onClick={() => chooseApp(challenge)} disabled={busy}>
+            {t('switchToApp')}
+          </button>
+        ) : null}
+        {method === 'totp' ? (
+          <button type="button" className={LINK} onClick={() => void emailMe(challenge)} disabled={busy}>
+            {t('switchToEmail')}
+          </button>
+        ) : null}
+        <button type="button" className={LINK} onClick={startOver} disabled={busy}>
+          {t('startOver')}
+        </button>
+      </div>
+    </form>
   );
 }

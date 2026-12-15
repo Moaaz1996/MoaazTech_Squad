@@ -13,6 +13,7 @@ export const PURGE_ORDER = [
   'ops.job',
   'ops.idempotency_key',
   'ops.oauth_pkce_state',
+  'ops.auth_email_code',
   'ops.auth_challenge',
   'ops.model_list_cache',
   'ops.model_price',
@@ -95,6 +96,8 @@ export async function purgeAccountData(
     accountId,
   ]);
   // CR-012 (RULE-081): the app_user row stays (KEPT_AFTER_DELETE), but the display name is the owner's data.
+  // CR-017 (RULE-093, SEC-023): the sign-in settings (`totp_enabled` and the provider's factor) are never touched
+  // by "delete everything"; the CR-016 reset to "on" is gone with the never-applied column.
   await db.query(`update public.app_user set display_name = null where account_id = $1`, [accountId]);
   for (const table of PURGE_ORDER) {
     await db.query(`delete from ${table} where account_id = $1`, [accountId]);

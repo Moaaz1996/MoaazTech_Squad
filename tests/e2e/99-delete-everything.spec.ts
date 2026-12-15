@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import en from '../../messages/en.json' with { type: 'json' };
 import { E2E, upstreamOrigin } from './support/config';
-import { currentCode, expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
+import { confirmWithApp, expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
 
 /**
  * US-056 (RULE-062): runs last, in its own project after the phone checks, because it empties the shared
@@ -23,7 +23,7 @@ test('US-056 TC-171 TC-172 delete everything: wrong phrase refused, then everyth
   await page.goto('/en/settings/privacy');
   await page.getByTestId('delete-start').click();
   await page.getByLabel(en.privacyCentre.password).fill(E2E.ownerPassword);
-  await page.getByLabel(en.privacyCentre.code).fill(await currentCode(page)); // ENH-002: submits itself
+  await confirmWithApp(page, page); // ENH-002: submits itself
   await page.getByTestId('delete-phrase').fill('DELETE EVERYTHING NOW');
   await page.getByTestId('delete-confirm').click();
   await expect(page.getByText(en.errors.DELETE_CONFIRMATION_MISMATCH)).toBeVisible();
@@ -33,7 +33,7 @@ test('US-056 TC-171 TC-172 delete everything: wrong phrase refused, then everyth
   await page.goto('/en/settings/privacy');
   await page.getByTestId('delete-start').click();
   await page.getByLabel(en.privacyCentre.password).fill(E2E.ownerPassword);
-  await page.getByLabel(en.privacyCentre.code).fill(await currentCode(page)); // ENH-002: submits itself
+  await confirmWithApp(page, page); // ENH-002: submits itself
   await page.getByTestId('delete-phrase').fill('DELETE EVERYTHING');
   await page.getByTestId('delete-confirm').click();
   await expect(page.getByTestId('delete-receipt')).toContainText('Backups will be purged by');

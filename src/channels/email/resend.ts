@@ -1,3 +1,6 @@
+import { intlLocaleOf } from '@/lib/i18n/config';
+import { messagesFor } from '@/lib/i18n/messages';
+import type { SecurityCodeMail, SecurityCodeMailer, SecurityCodeMailResult } from '@/modules/auth';
 import type { ChannelAdapter, RenderedNotification, SendResult } from '@/modules/notifications';
 
 /**
@@ -45,7 +48,38 @@ export function renderEmail(message: RenderedNotification): { subject: string; t
   return { subject: message.title, text, html };
 }
 
-export class ResendEmailAdapter implements ChannelAdapter {
+/**
+ * CR-017 security-code e-mail (RULE-090, RULE-094, CR-017 §3.5): says what the code is for and when it expires (in
+ * the owner's time zone), holds no link, and the subject never holds the code. Plain text and a minimal HTML copy.
+ */
+export function renderSecurityCodeEmail(mail: SecurityCodeMail): {
+  subject: string;
+  text: string;
+  html: string;
+} {
+  const t = messagesFor(mail.language).securityCodeEmail;
+  const time = new Intl.DateTimeFormat(intlLocaleOf(mail.language), {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: mail.timeZone,
+  }).format(mail.expiresAt);
+  const fill = (text: string) =>
+    text.replace('{purpose}', t.purpose[mail.purpose]).replace('{time}', time).replace('{code}', mail.code);
+  const notYou = mail.purpose === 'password_reset' ? t.notYouReset : t.notYou;
+  const lines = [fill(t.body), '', notYou, '', t.footer];
+  const dir = mail.language === 'ar' ? 'rtl' : 'ltr';
+  const html =
+    `<!doctype html><html lang="${mail.language}" dir="${dir}"><body style="font-family:sans-serif;color:${INK}">` +
+    `<p dir="ltr" style="margin:0 0 16px;font-size:18px;font-weight:700;color:${INK}">MoaazTech ` +
+    `<span style="color:${ACCENT}">Squad</span></p>` +
+    `<p style="font-size:16px">${escapeHtml(fill(t.body))}</p>` +
+    `<p>${escapeHtml(notYou)}</p>` +
+    `<p style="color:#555;font-size:12px">${escapeHtml(t.footer)}</p></body></html>`;
+  return { subject: t.subject[mail.purpose], text: lines.join('\n'), html };
+}
+
+export class ResendEmailAdapter implements ChannelAdapter, SecurityCodeMailer {
   readonly channel = 'email' as const;
   readonly capabilities = { maxTextLength: 100_000, supportsButtons: false };
 
@@ -84,5 +118,32 @@ export class ResendEmailAdapter implements ChannelAdapter {
       };
     }
     return { status: 'permanent', code: 'DELIVERY_FAILED' };
+  }
+
+  /**
+   * CR-017 (ADR-011 amendment §1): one security code, sent at once (10-second time-out, no retry; the code row id is
+   * the Idempotency-Key). Any failure is `{ ok: false }`: the body, the address and the provider's answer are never
+   * logged or passed on (RULE-094).
+   */
+  async sendSecurityCode(mail: SecurityCodeMail): Promise<SecurityCodeMailResult> {
+    const { subject, text, html } = renderSecurityCodeEmail(mail);
+    try {
+      const res = await this.config.fetch(`${this.config.upstreamOrigin ?? ORIGIN}/emails`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${this.config.apiKey}`,
+          'content-type': 'application/json',
+          'idempotency-key': `msq-code-${mail.idempotencyKey}`,
+        },
+        body: JSON.stringify({ from: this.config.from, to: [mail.to], subject, text, html }),
+        signal: AbortSignal.timeout(10_000),
+        cache: 'no-store',
+      });
+      if (!res.ok) return { ok: false };
+      const body = (await res.json().catch(() => ({}))) as { id?: unknown };
+      return { ok: true, providerId: typeof body.id === 'string' ? body.id.slice(0, 200) : undefined };
+    } catch {
+      return { ok: false };
+    }
   }
 }

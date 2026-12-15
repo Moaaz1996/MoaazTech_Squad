@@ -1,6 +1,7 @@
 /**
- * Port to the identity provider (Supabase Auth, ADR-004). The provider checks the password and the TOTP
- * second factor; MoaazTech Squad keeps its own server-side session, lockout and idle-timeout logic.
+ * Port to the identity provider (Supabase Auth, ADR-004). The provider checks the password and the TOTP code of
+ * the optional authenticator app; MoaazTech Squad keeps its own server-side session, e-mailed codes, lockout and
+ * idle-timeout logic (CR-017).
  */
 export interface AuthFactor {
   id: string;
@@ -17,6 +18,25 @@ export interface AuthProvider {
   enrollTotp(accessToken: string): Promise<{ factorId: string; otpauthUri: string }>;
   /** True when the code is correct for the factor (the provider session becomes AAL2). */
   verifyTotp(accessToken: string, factorId: string, code: string): Promise<boolean>;
+  /**
+   * CR-017 (API-117, API-118, EC-118): every factor of the user, read with the server-side admin key
+   * (GET /admin/users/{id}/factors). Throws when the provider refuses.
+   */
+  listFactorsAsAdmin(userId: string): Promise<AuthFactor[]>;
+  /**
+   * SEC-020 (kept by CR-017): removes a factor with the server-side admin key (DELETE
+   * /admin/users/{id}/factors/{factorId}). An already missing factor counts as removed. Throws when the provider
+   * refuses.
+   */
+  deleteFactorAsAdmin(userId: string, factorId: string): Promise<void>;
+  /**
+   * CR-017 (ADR-004 amendment §5): a short provider session for the authenticator switch, which asks for no
+   * password. Admin `POST /admin/generate_link` (type `magiclink`: returns a hashed token and sends no e-mail),
+   * then `POST /verify` with that `token_hash`. Returns the access token; the caller uses it only for factor calls
+   * and signs it out at once. Neither the hashed token nor the session ever leaves the server or is logged
+   * (RULE-094). Throws when the provider refuses.
+   */
+  mintSession(email: string): Promise<string>;
   /** Ends the provider session; we do not keep provider sessions after sign-in. */
   signOut(accessToken: string): Promise<void>;
 }
@@ -28,4 +48,9 @@ export interface AuthAdmin {
 
 export function verifiedTotp(factors: AuthFactor[]): AuthFactor | undefined {
   return factors.find((f) => f.type === 'totp' && f.status === 'verified');
+}
+
+/** SEC-020: every verified TOTP factor (normally at most one). */
+export function verifiedTotpFactors(factors: AuthFactor[]): AuthFactor[] {
+  return factors.filter((f) => f.type === 'totp' && f.status === 'verified');
 }

@@ -24,8 +24,10 @@ export const RATE_LIMITS = {
   health: { limit: 60, windowSeconds: 60 },
   signIn: { limit: 10, windowSeconds: 60 },
   mfaVerify: { limit: 10, windowSeconds: 60 },
-  mfaEnroll: { limit: 5, windowSeconds: 60 },
   reauth: { limit: 5, windowSeconds: 60 },
+  authenticatorSwitch: { limit: 5, windowSeconds: 60 }, // API-117, API-118, API-119 (CR-017, per session)
+  signInEmailCode: { limit: 10, windowSeconds: 60 }, // API-120 (CR-017, per IP; RULE-090 limits on top)
+  emailCode: { limit: 5, windowSeconds: 60 }, // API-121 (CR-017, per session; RULE-090 limits on top)
   aiKeyWrite: { limit: 10, windowSeconds: 60 },
   sendMessage: { limit: 30, windowSeconds: 60 }, // API-041
   realtimeToken: { limit: 30, windowSeconds: 60 }, // API-044

@@ -6,6 +6,7 @@ import { currentUser } from '@/app/_server/session';
 import { AppearanceSetting } from '@/components/appearance-setting';
 import { NotificationPreferencesForm } from '@/components/notification-preferences';
 import { ProfileSettings } from '@/components/profile-settings';
+import { AuthenticatorSettings } from '@/components/authenticator-settings';
 import { SettingsForm } from '@/components/settings-form';
 import { TelegramSettings } from '@/components/telegram-settings';
 import { PageHeader } from '@/components/ui/card';
@@ -15,7 +16,7 @@ import { formatDateTime, supportedTimeZones } from '@/lib/time/zones';
 
 /**
  * CR-012 US-065: Profile (display name). US-050, US-052: language, time zone, daily report time; US-063: appearance (CR-011); US-039: channels per notification type; US-041 /
- * US-043: Telegram link and expert access.
+ * US-043: Telegram link and expert access. CR-017 US-096: the authenticator-app switch (Sign-in security).
  */
 export default async function SettingsPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
@@ -42,6 +43,8 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
         now={formatDateTime(c.clock.now(), locale, settings.timeZone)}
       />
       <AppearanceSetting initial={settings.uiTheme} />
+      {/* CR-017 (US-096, UC-025, RULE-091): Settings → Sign-in security, the authenticator-app switch. */}
+      <AuthenticatorSettings initialEnabled={me.authenticatorAppEnabled} />
       <NotificationPreferencesForm
         initial={prefs.items}
         telegramLinked={channels.telegramLinked}
