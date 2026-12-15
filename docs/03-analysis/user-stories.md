@@ -76,8 +76,8 @@ Scenario: Session cookie cannot be planted by another sub-domain (RULE-065, CR-0
   When the owner signs in
   Then the session cookie is named "__Host-msq_session" and is Secure, HttpOnly, Path=/ and has no Domain
 
-Scenario: A password under 12 characters must be changed first (CR-017, RULE-096, EC-140)
-  Given my current password has 10 characters
+Scenario: A password under 8 characters must be changed first (CR-017, RULE-096, EC-140)
+  Given my current password has 6 characters
   When I sign in with it and a valid code
   Then I am signed in, but only "Choose a new password" and "Sign out" are available
   And every other request is refused by the server until the password is changed
@@ -2410,9 +2410,9 @@ Scenario: Change the password in my order (RULE-092, owner decision 2026-12-15)
   And my Telegram link still works
 
 Scenario: Password rules are checked before any code is sent (EC-120)
-  When the new password has 11 characters, or 65, or is the current one, or is a known leaked password
+  When the new password has 7 characters, or 65, or is the current one, or is a known leaked password
   Then it is refused with every reason and no code is sent
-  When it has 12 characters, including Arabic letters or spaces
+  When it has 8 characters, including Arabic letters or spaces
   Then it is accepted and the code is sent
 
 Scenario: The two new passwords differ
@@ -2430,8 +2430,8 @@ Scenario: I leave before the code (EC-141)
 Scenario: Leaked-password list unreachable (EC-121)
   Then the new password is accepted with a warning
 
-Scenario: A password under 12 characters forces this screen (RULE-096, EC-140)
-  Given I signed in with a 10-character password
+Scenario: A password under 8 characters forces this screen (RULE-096, EC-140)
+  Given I signed in with a 6-character password
   Then only this screen and Sign out are available until I change it
   And the server refuses every other request with "password change required"
 
@@ -2479,7 +2479,7 @@ Scenario: Out of time (EC-137)
   Then I am asked to start again
 
 Scenario: Password rules (EC-138)
-  When the new password is shorter than 12 characters, longer than 64, leaked, or my current password
+  When the new password is shorter than 8 characters, longer than 64, leaked, or my current password
   Then it is refused with the reason
 
 Scenario: Phone lost while the app is on (EC-136)

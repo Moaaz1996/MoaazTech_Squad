@@ -5,7 +5,7 @@
 > **CR-009 (2026-12-04):** UC-007 now covers chat attachments only; knowledge files are managed in the new UC-023; the new
 > UC-024 is the in-chat knowledge question; UC-009 and UC-018 updated.
 > **CR-017 (2026-12-15, with the owner's decisions on CR-017 §7):** UC-001 uses an e-mailed code by default (the password alone never
-> signs in; with the app on the owner chooses the method) and forces a change of a password under 12 characters; UC-025 is
+> signs in; with the app on the owner chooses the method) and forces a change of a password under 8 characters; UC-025 is
 > rewritten as a simple authenticator switch; UC-026 is "Change password" (checks first, then the code); the new UC-027 is
 > "Reset a forgotten password"; UC-021 lets the owner choose the categories "Delete everything" removes.
 
@@ -108,7 +108,7 @@ flowchart LR
 - 3d. Wrong code → the reason is shown, the field is cleared and focused for the next try; the failure counts towards RULE-066 (CR-008).
 - 3e. Code not received → after 60 seconds the owner presses "Send a new code"; the older code stops working; at most 5 codes per hour (EC-112, EC-113).
 - 3f. Code expired (10 minutes) or the sign-in step is too old → "Send a new code" or enter the password again (EC-111).
-- 3g. (CR-017, RULE-096) The typed password has fewer than 12 characters → the owner is signed in, but the session is marked "password change required" and the app opens only "Choose a new password" (UC-026); every other action is refused by the server until the password is changed (EC-140).
+- 3g. (CR-017, RULE-096) The typed password has fewer than 8 characters → the owner is signed in, but the session is marked "password change required" and the app opens only "Choose a new password" (UC-026); every other action is refused by the server until the password is changed (EC-140).
 - 1a. (CR-017) Owner forgot the password → "Forgot password" (UC-027).
 - ~~2b. The owner turned the second factor off (CR-016, RULE-088) → after the correct password the system signs the owner in at once, without a code~~ **Superseded by CR-017:** there is no password-only sign-in.
 
@@ -121,7 +121,7 @@ flowchart LR
 - RULE-065: single owner account, password + second step, idle timeout 60 min (P), maximum session 12 h (CR-007).
 - RULE-066: 5 failures in 15 min → 15-min lockout + email (P); CR-017: wrong codes count too.
 - RULE-089, RULE-090, RULE-091 (CR-017): password never alone; e-mailed code rules; optional authenticator app, chosen by the owner at sign-in.
-- RULE-094 (CR-017): codes never leak. RULE-096 (CR-017): 12 characters mandatory; a shorter password forces a change.
+- RULE-094 (CR-017): codes never leak. RULE-096 (CR-017): 8 characters mandatory; a shorter password forces a change.
 - RULE-072: security activity log entries kept 365 days (CR-003).
 ### UC-002 — Connect AI provider
 | Field | Value |
@@ -942,7 +942,7 @@ flowchart LR
 | Primary actor | Owner |
 | Stakeholders & interests | Owner: can replace a password that may be known to someone else; security reviewer: the change ends every session and is traceable |
 | Preconditions | Signed in (also in a session marked "password change required", RULE-096) |
-| Trigger | Settings → Security → Change password, an alert that says "change your password", or a sign-in with a password under 12 characters |
+| Trigger | Settings → Security → Change password, an alert that says "change your password", or a sign-in with a password under 8 characters |
 | Postconditions (success) | New password stored at the identity provider; every session ended, including the current one; alert e-mail and in-app alert; activity entry `password_changed` |
 | Postconditions (failure) | Password and sessions unchanged |
 | Related | FR-115, FR-063, BR-020, RULE-092, RULE-096, RULE-089, RULE-090, RULE-094, RULE-066, EC-120..EC-126, EC-140, EC-141, EC-142, EC-152, US-099, US-001 |
@@ -951,7 +951,7 @@ flowchart LR
 **Main success flow** (owner's order, 2026-12-15)
 1. Owner opens Settings → Security → Change password.
 2. Owner enters the current password, the new password and the new password again.
-3. System checks them: the two new values are equal, the current password is right, the new password has 12 to 64 characters, is not the current one and is not a known leaked password.
+3. System checks them: the two new values are equal, the current password is right, the new password has 8 to 64 characters, is not the current one and is not a known leaked password.
 4. Only then system sends a one-time code: e-mailed at once when the app is off; when the app is on the owner chooses "E-mail me a code" or "Use my app".
 5. Owner enters the code; system confirms the change, stores the new password, ends every session including this one, sends an alert e-mail and an in-app alert and writes an activity entry.
 6. The browser shows the sign-in page: "Password changed. Sign in with your new password." The owner signs in again (UC-001).
@@ -971,7 +971,7 @@ flowchart LR
 - E3. Forgotten password → "Forgot password" on the sign-in page (UC-027).
 
 **Business rules applied**
-- RULE-092: change password. RULE-096: 12 characters, forced change. RULE-089, RULE-090: password and a code. RULE-094: codes never leak. RULE-066: lockout.
+- RULE-092: change password. RULE-096: 8 characters, forced change. RULE-089, RULE-090: password and a code. RULE-094: codes never leak. RULE-066: lockout.
 
 ### UC-027 — Reset a forgotten password (CR-017)
 | Field | Value |
@@ -990,7 +990,7 @@ flowchart LR
 2. System always answers "If this address belongs to an account, we sent a code to it. It expires in 10 minutes." Only for the account's verified address (not locked, within the limits) it e-mails a reset code.
 3. Owner enters the code.
 4. When the authenticator app is on, system asks for an app code as well; owner enters it.
-5. Owner enters the new password twice; system checks it (12 to 64 characters, not leaked, not the current one).
+5. Owner enters the new password twice; system checks it (8 to 64 characters, not leaked, not the current one).
 6. System stores it, ends every session, closes open attempts, sends the alert e-mail and in-app alert and writes the activity entry.
 7. Owner signs in with the new password and a code (UC-001).
 

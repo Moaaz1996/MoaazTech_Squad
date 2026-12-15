@@ -29,7 +29,7 @@ info:
 
     CR-016 (2026-12-14, owner roadmap Wave A, **proposed**) is marked "CR-016" and describes behaviour built after the CR is merged: API-116 cancels a pending export (`Export.status` gains `cancelled`, RULE-086); API-117, API-118 and API-119 turn the second factor off and on (RULE-088; built only after the phase 07 security review); `Me.secondFactorEnabled`; `SignInChallenge.signedIn` (true when the owner turned the second factor off and the password alone signs in); `ReauthRequest.code` is needed only while the second factor is on; the export ZIP holds readable copies (RULE-087, descriptions only). 119 operations.
 
-    CR-017 (2026-12-15, owner decisions on the CR-016 A5 security review and on CR-017 §7, all answered by the owner on 2026-12-15) is marked "CR-017" and describes behaviour built in the rework of PR #88 and the follow-up PRs: the password alone never signs in (RULE-089); API-002 always answers with a challenge (`SignInChallenge.signedIn` removed) and gains `methods`, `emailCodeSent`, `emailHint`, `codeExpiresAt` and `resendAvailableAt`; codes are e-mailed by the app (RULE-090) and never appear in a response, page, log or error (RULE-094): **API-120** sends or resends the sign-in code, **API-121** sends a code for re-authentication or a password change; API-003 and API-007 take `method` and always need `code`; with the app on the owner explicitly chooses an e-mailed or an app code; the authenticator app is optional and off by default (RULE-091): API-117 and API-118 are a simple switch without body, password or code (new factor and QR code on every switch-on), API-119 confirms the first app code, no recovery codes, no session revocation and no alert e-mail (activity entry only), `Me.authenticatorAppEnabled` replaces the unshipped `Me.secondFactorEnabled`; change password in two steps, checks first and then the code (**API-122**, **API-124**; every session ends, RULE-092); self-service forgot password (**API-125..API-128**, RULE-095; identical answer for every address; the app code is also needed when the app is on); passwords have at least 12 characters and a shorter existing one forces a change (RULE-096, `Me.passwordChangeRequired`); **API-123** receives Supabase's Send Email Hook and refuses Supabase's own sign-in links and reset e-mails (C-15); API-104 deletes only the ticked categories (`DeleteEverythingRequest.categories`, RULE-093) and signs no session out. API-004 and API-005 are deprecated (removed by the rework). New members are optional until the rework ships them, so responses of the current build stay valid; the codes `EMAIL_CODE_NOT_SENT`, `PASSWORD_TOO_WEAK` and `PASSWORD_CHANGE_REQUIRED` are listed after "CR-017 (when built)" until they are added to the error catalogue; the activity events `mfa_disabled`, `password_changed` and `password_reset` are added to the enums by the build. Version 0.6.0, 128 operations.
+    CR-017 (2026-12-15, owner decisions on the CR-016 A5 security review and on CR-017 §7, all answered by the owner on 2026-12-15) is marked "CR-017" and describes behaviour built in the rework of PR #88 and the follow-up PRs: the password alone never signs in (RULE-089); API-002 always answers with a challenge (`SignInChallenge.signedIn` removed) and gains `methods`, `emailCodeSent`, `emailHint`, `codeExpiresAt` and `resendAvailableAt`; codes are e-mailed by the app (RULE-090) and never appear in a response, page, log or error (RULE-094): **API-120** sends or resends the sign-in code, **API-121** sends a code for re-authentication or a password change; API-003 and API-007 take `method` and always need `code`; with the app on the owner explicitly chooses an e-mailed or an app code; the authenticator app is optional and off by default (RULE-091): API-117 and API-118 are a simple switch without body, password or code (new factor and QR code on every switch-on), API-119 confirms the first app code, no recovery codes, no session revocation and no alert e-mail (activity entry only), `Me.authenticatorAppEnabled` replaces the unshipped `Me.secondFactorEnabled`; change password in two steps, checks first and then the code (**API-122**, **API-124**; every session ends, RULE-092); self-service forgot password (**API-125..API-128**, RULE-095; identical answer for every address; the app code is also needed when the app is on); passwords have at least 8 characters and a shorter existing one forces a change (RULE-096, `Me.passwordChangeRequired`); **API-123** receives Supabase's Send Email Hook and refuses Supabase's own sign-in links and reset e-mails (C-15); API-104 deletes only the ticked categories (`DeleteEverythingRequest.categories`, RULE-093) and signs no session out. API-004 and API-005 are deprecated (removed by the rework). New members are optional until the rework ships them, so responses of the current build stay valid; the codes `EMAIL_CODE_NOT_SENT`, `PASSWORD_TOO_WEAK` and `PASSWORD_CHANGE_REQUIRED` are listed after "CR-017 (when built)" until they are added to the error catalogue; the activity events `mfa_disabled`, `password_changed` and `password_reset` are added to the enums by the build. Version 0.6.0, 128 operations.
 servers:
 - {url: 'https://moaaztech-squad-staging.vercel.app/api/v1', description: 'Staging (Vercel project moaaztech-squad-staging, CR-008)'}
 - {url: 'https://msq.vercel.app/api/v1', description: 'Production (placeholder host, set in phase 09)'}
@@ -104,7 +104,7 @@ paths:
       x-rate-limit: 10/min per IP + RULE-066 lockout
       x-idempotent: false
       description: No session is created at this step. Failed attempts are counted per account in a 15-minute window; the 5th failure locks sign-in for 15 minutes
-        and emails the owner (RULE-066). The error for unknown email and wrong password is identical. ~~CR-016 (RULE-088) password-only sign-in when the second factor is off~~ superseded by CR-017 (RULE-089) - a correct password never creates a session; the response is always a challenge. With the authenticator app off (default) the server e-mails a sign-in code at once (`emailCodeSent` true, `methods` [email]); when the e-mail cannot be sent `emailCodeSent` is false and the client offers API-120. With the app on no e-mail is sent yet (`methods` [totp, email]); the owner explicitly chooses "E-mail me a code" (API-120) or "Use my app" (API-003 `method` `totp`). A correct password shorter than 12 characters still opens the challenge, marked "password change required" (RULE-096; the length is counted in memory and never stored). The code is never part of any response (RULE-094). The challenge stays open 10 minutes after the last code and at most 30 minutes after the password (CR-017).
+        and emails the owner (RULE-066). The error for unknown email and wrong password is identical. ~~CR-016 (RULE-088) password-only sign-in when the second factor is off~~ superseded by CR-017 (RULE-089) - a correct password never creates a session; the response is always a challenge. With the authenticator app off (default) the server e-mails a sign-in code at once (`emailCodeSent` true, `methods` [email]); when the e-mail cannot be sent `emailCodeSent` is false and the client offers API-120. With the app on no e-mail is sent yet (`methods` [totp, email]); the owner explicitly chooses "E-mail me a code" (API-120) or "Use my app" (API-003 `method` `totp`). A correct password shorter than 8 characters still opens the challenge, marked "password change required" (RULE-096; the length is counted in memory and never stored). The code is never part of any response (RULE-094). The challenge stays open 10 minutes after the last code and at most 30 minutes after the password (CR-017).
       security: []
       requestBody:
         required: true
@@ -619,7 +619,7 @@ paths:
       description: >-
         CR-017 (owner decision Q-15 of 2026-12-15: checks first, then the code). Settings - Security - Change password. Body `currentPassword` and
         `newPassword` (the confirm field is compared in the browser and not sent). Lockout checked first (RULE-066). The current password is checked at the
-        identity provider; a failure answers `401`, counts towards RULE-066 and **no code is sent**. Then the policy: 12 to 64 characters (Unicode characters
+        identity provider; a failure answers `401`, counts towards RULE-066 and **no code is sent**. Then the policy: 8 to 64 characters (Unicode characters
         after NFC), not the current one, not a known leaked password (Supabase's check where the plan has it, otherwise the app's own Pwned Passwords range
         check; unreachable - accepted with a warning in `warnings` and a log line, Q-17). Every failed rule is returned at once; CR-017 (when built):
         PASSWORD_TOO_WEAK (422, `reasons`), not counted towards RULE-066. On success a change attempt opens (`auth_challenge.purpose = password_change`,
@@ -926,7 +926,7 @@ paths:
       description: >-
         CR-017. Public. Body `resetToken` and `newPassword` (typed twice; compared in the browser). Needs the accepted reset code and, when the app is on, the
         accepted app code; within 10 minutes after the codes and at most 30 minutes after API-125 (otherwise `401 MFA_CODE_INVALID`, "start again", EC-137).
-        Policy as API-122: 12 to 64 characters, not a known leaked password, not the current one (the server tries it once at the identity provider; that
+        Policy as API-122: 8 to 64 characters, not a known leaked password, not the current one (the server tries it once at the identity provider; that
         try is not a failure and its provider session is signed out at once). CR-017 (when built): PASSWORD_TOO_WEAK (422, `reasons`), not counted. Set with
         the admin update. Then, in one transaction, every session ends, re-authentication grants and open attempts close, `activity_log` (`password_reset`,
         when built), alert "Your password was reset" in-app and by e-mail. Telegram links stay. The owner then signs in with the new password and a code.
@@ -7376,11 +7376,11 @@ components:
       additionalProperties: false
       description: >-
         CR-017 (API-122, RULE-092; owner decision Q-15: checks first, then the code). The browser asks for the new password twice and compares them before
-        sending; the server checks the current password, the length (12 to 64), that the new one differs from the current one, and that it is not a known
+        sending; the server checks the current password, the length (8 to 64), that the new one differs from the current one, and that it is not a known
         leaked password. No code in this step.
       properties:
         currentPassword: {type: string, writeOnly: true, maxLength: 256}
-        newPassword: {type: string, writeOnly: true, minLength: 12, maxLength: 64}
+        newPassword: {type: string, writeOnly: true, minLength: 8, maxLength: 64}
     PasswordChangeChallenge:
       type: object
       required: [changeToken, methods, emailCodeSent, expiresAt]
@@ -7416,7 +7416,7 @@ components:
           type: string
           enum: [email, totp]
         code: {type: string, pattern: '^[0-9]{6}$'}
-        newPassword: {type: string, writeOnly: true, minLength: 12, maxLength: 64}
+        newPassword: {type: string, writeOnly: true, minLength: 8, maxLength: 64}
     PasswordChanged:
       type: object
       required: [signedOut]
@@ -7467,7 +7467,7 @@ components:
       additionalProperties: false
       properties:
         resetToken: {type: string}
-        newPassword: {type: string, writeOnly: true, minLength: 12, maxLength: 64}
+        newPassword: {type: string, writeOnly: true, minLength: 8, maxLength: 64}
     PasswordResetDone:
       type: object
       required: [signedOut]
@@ -7532,7 +7532,7 @@ components:
           enum: [ar, en]
         timeZone: {type: string, example: Asia/Riyadh}
         authenticatorAppEnabled: {type: boolean, description: 'CR-017 (RULE-091; replaces the CR-016 `secondFactorEnabled`, never built). False by default; true when the owner turned the optional authenticator app on. Optional until build slice B2 ships it, then required.'}
-        passwordChangeRequired: {type: boolean, description: 'CR-017 (RULE-096, when built in slice B3): true when this session was opened with a password shorter than 12 characters; until the password is changed every request except API-008, API-006, API-121 (`change_password`), API-122 and API-124 answers 403 PASSWORD_CHANGE_REQUIRED. Optional until B3 ships it.'}
+        passwordChangeRequired: {type: boolean, description: 'CR-017 (RULE-096, when built in slice B3): true when this session was opened with a password shorter than 8 characters; until the password is changed every request except API-008, API-006, API-121 (`change_password`), API-122 and API-124 answers 403 PASSWORD_CHANGE_REQUIRED. Optional until B3 ships it.'}
         displayName:
           type: [string, 'null']
           minLength: 1

@@ -239,7 +239,7 @@ recovery codes (EC-130). **Not verified:** that the hashed-token exchange behave
 set (checked in B5 on staging).
 
 **6. Change password (API-122, API-124; owner's order Q-15).** **Step 1, checks (API-122):** lockout check; current password checked at
-Supabase (`signInWithPassword`, failure counted, **no code sent**); policy 12..64 characters (NFC code points, P), not equal to the
+Supabase (`signInWithPassword`, failure counted, **no code sent**); policy 8..64 characters (NFC code points, P), not equal to the
 current one; leaked-password check: Supabase's own when the plan has it (a **Pro-plan** feature; staging is on the free plan),
 otherwise the app's own check against the Pwned Passwords range service (only the first 5 hex characters of the SHA-1 hash leave the
 server; time-out 3 s; unreachable → accept with a warning and a log line). Every failed rule is returned (`422 PASSWORD_TOO_WEAK`,
@@ -254,7 +254,7 @@ person (the current one too; `reauth_grant` rows depend on them), closes challen
 enqueues the security alert; if that transaction fails after Supabase changed the password, a retried job `auth.revoke_sessions` ends
 the sessions (EC-124). Provider sessions are signed out. The response clears the cookie. The upper limit of Supabase's password
 length is counted in **bytes** (not verified: the exact value); the build checks it with an Arabic password. `npm run owner:create`
-uses the same 12-character minimum.
+uses the same 8-character minimum (CR-017, owner decision 2026-12-15: minimum 8, changed from 12).
 
 **6b. Forgot password (API-125..API-128, RULE-095, owner decision Q-18).** **Ask (API-125, public):** always `202` with the same body.
 Only when the trimmed, case-folded address is the account's verified address, the account is not locked and the limits allow, a
@@ -289,7 +289,7 @@ the app. An e-mailed code never creates a provider AAL2 token. Remaining paths a
 
 | Direct path | Control |
 |---|---|
-| Password guessing at `/token` (outside RULE-066) | C-2 Auth rate limits; C-4 minimum length 12 and leaked-password check; a correct guess still needs the code in the app |
+| Password guessing at `/token` (outside RULE-066) | C-2 Auth rate limits; C-4 minimum length 8 and leaked-password check; a correct guess still needs the code in the app |
 | Supabase sign-in link (`/otp`) or reset e-mail (`/recover`) | **C-15:** Supabase "Send Email Hook" pointing to an app endpoint (`/api/v1/webhooks/auth-email`, internal, signature checked) that **refuses** `magiclink`, `signup`, `invite`, `recovery`, `email_change` and `reauthentication`; Supabase then returns the error and sends nothing (Context7, `/supabase/auth` `hooks/v0hooks/manager.go`, `mail.go`). The app's own reset (§6b) and the server-side session mint (§5, `generate_link` sends nothing) do not use these e-mails |
 | TOTP factor enrolled directly while the app is off (AAL1 is enough when no verified factor exists) | C-1 Data API off makes the AAL2 token useless; repair at the next sign-in (EC-118); all factors removed before a new set-up |
 | Password changed directly with a Supabase session | Needs the current password; **C-16:** Supabase notifications "password changed" and "MFA factor enrolled" on (`GOTRUE_MAILER_NOTIFICATIONS_*`, default off), forwarded by the same hook as owner alerts; runbook C-14 ends every app session after a dashboard reset. Factor changes the app made itself (the switch) are matched to their activity entry and raise no alert (Q-12) |

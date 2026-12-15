@@ -25,7 +25,7 @@ storage (Cloudflare R2, or Supabase Storage when `STORAGE_PROVIDER=supabase`, CR
 
 API-002, API-003, API-004, API-005 · US-001 · RULE-065, RULE-066
 
-> **CR-017 (to be built in slice B1, diagram redrawn then):** after a correct password the answer is always a challenge. App off: the code is e-mailed at once. App on: the owner chooses "E-mail me a code" (API-120) or "Use my app" (API-003 `method: totp`). No enrolment and no recovery codes at sign-in (API-004, API-005 removed). A password shorter than 12 characters gives a session marked "password change required" (RULE-096). Codes never appear in a response or log (RULE-094).
+> **CR-017 (to be built in slice B1, diagram redrawn then):** after a correct password the answer is always a challenge. App off: the code is e-mailed at once. App on: the owner chooses "E-mail me a code" (API-120) or "Use my app" (API-003 `method: totp`). No enrolment and no recovery codes at sign-in (API-004, API-005 removed). A password shorter than 8 characters gives a session marked "password change required" (RULE-096). Codes never appear in a response or log (RULE-094).
 
 ```mermaid
 sequenceDiagram
@@ -1173,7 +1173,7 @@ sequenceDiagram
       A->>DB: login_attempt failed (counts to RULE-066)
       A-->>W: 401 INVALID_CREDENTIALS, no code sent
     else correct
-      A->>A: Policy 12..64 characters, not the current one
+      A->>A: Policy 8..64 characters, not the current one
       A->>A: Leaked-password check (Supabase or Pwned Passwords range, first 5 hash characters only)
       alt any rule fails
         A-->>W: 422 PASSWORD_TOO_WEAK with every reason (not counted)
@@ -1266,7 +1266,7 @@ sequenceDiagram
   W->>A: POST /auth/password-reset/complete {resetToken, newPassword}
   alt token expired or used, or app code missing when required
     A-->>W: 401 MFA_CODE_INVALID, start again (EC-136, EC-137)
-  else policy fails (12..64, leaked, same as current)
+  else policy fails (8..64, leaked, same as current)
     A-->>W: 422 PASSWORD_TOO_WEAK with every reason (EC-138)
   else ok
     A->>Auth: Admin update password

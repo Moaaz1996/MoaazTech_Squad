@@ -628,7 +628,7 @@ flowchart TD
     LIM -- No --> WAIT([Told when to try again])
     ENT --> OKC{"Code right, newest, unused, not expired, same purpose and attempt? EC-111, EC-112, EC-114"}
     OKC -- No --> F
-    OKC -- Yes --> SHORT{"Password under 12 characters?"}
+    OKC -- Yes --> SHORT{"Password under 8 characters?"}
     SHORT -- No --> IN([Signed in; activity entry with the method, never the code RULE-094])
     SHORT -- Yes --> FLAG[Signed in, session marked password change required EC-140]
     FLAG --> NEWPW
@@ -651,7 +651,7 @@ flowchart TD
   subgraph Platform
     SAME -- Yes --> OK1{"Current password correct? RULE-066"}
     OK1 -- No --> NO([Refused; failure counted; no code sent EC-122])
-    OK1 -- Yes --> POL{"12 to 64 characters, not the current one, not leaked? RULE-092"}
+    OK1 -- Yes --> POL{"8 to 64 characters, not the current one, not leaked? RULE-092"}
     POL -- No --> WEAK([Refused with every reason; no code sent EC-120])
     POL -- "Leaked list unreachable" --> WARN[Accept with a warning EC-121]
     POL -- Yes --> OPEN[Open the change attempt; keep only a keyed hash of the new password]
@@ -702,7 +702,7 @@ flowchart TD
     OKA -- No --> BADA([Refused; counted; phone lost: sign in and switch off, or runbook EC-136])
     OKA -- Yes --> NEWPW
     APP -- No --> NEWPW
-    NEWPW --> POL{"12 to 64, not leaked, not the current one, within 10 minutes? EC-137, EC-138"}
+    NEWPW --> POL{"8 to 64, not leaked, not the current one, within 10 minutes? EC-137, EC-138"}
     POL -- No --> WEAK([Refused with the reason, or start again])
     POL -- Yes --> STORE[Store the new password]
     STORE --> END1[End every session; close grants and open attempts EC-139]
