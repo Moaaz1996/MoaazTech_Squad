@@ -4,6 +4,7 @@
 |---|---|---|---|
 | `ba5cb99` (main after CR-006) plus the fix commits of this PR on `phase/07-security` | 2026-11-28 | security-reviewer | L2 (NFR-004, architecture.md §9) |
 | CR-016 slice A5 (ENH-009, optional second factor): `786088b`..`fdc7e0a` on `feat/ENH-009-optional-mfa` plus the fix commit of this review; see §8 | 2026-12-15 | security-reviewer | L2 (NFR-004 as amended by CR-016) |
+| CR-017 slices B1/B2 (e-mailed code, authenticator switch): `533428c`, `6be8629` on `feat/ENH-009-optional-mfa` plus the SEC-027 fix commit; see §9 | 2026-12-15 | security-reviewer | L2 (NFR-004 as amended by CR-017) |
 
 > **Plain language for the owner.** I reviewed the whole product as an outside security engineer would: how you sign
 > in, who can reach which data, how the app talks to Supabase, Cloudflare R2, the AI providers, Telegram and Resend,
@@ -37,6 +38,10 @@ checklist (section 7) is completed before the first production deploy.
 
 **CR-016 slice A5 (optional second factor), 2026-12-15:** separate review in §8, verdict **pass with conditions**;
 SEC-018..SEC-026 (no Critical or High; SEC-020, SEC-021, SEC-024 fixed; conditions A5-C1..A5-C5).
+
+**CR-017 slices B1/B2 (e-mailed code, authenticator switch), 2026-12-15:** re-review in §9, verdict **pass with
+conditions**; SEC-027 (Medium, fixed), SEC-028..SEC-030 (Low, open); SEC-018, SEC-020, SEC-021, SEC-023, SEC-024,
+SEC-026 closed or superseded; SEC-019, SEC-022, SEC-025 open (conditions B-C1..B-C5).
 
 ### How the review was done
 - Read the approved design: architecture.md §8–9, data-model.md (PII and retention), openapi.yaml, ADR-004/005/006/007/
@@ -427,3 +432,247 @@ Owner decisions (not blocking the merge; can become tech debt):
 | `npm test` (vitest + coverage) | 120 files, 1254 tests, pass |
 | `npx playwright test tests/e2e/29-second-factor.spec.ts tests/e2e/02-sign-in.spec.ts` | 25/25 pass |
 | `npm run test:supabase` | **not run** (no Supabase CLI in this environment) → A5-C4 |
+
+## 9. CR-017 slices B1 and B2 review: e-mailed code at sign-in and re-authentication, authenticator switch (2026-12-15)
+
+| Reviewed | Date | Reviewer | ASVS target | Required by |
+|---|---|---|---|---|
+| `git diff origin/main...feat/ENH-009-optional-mfa` (B1/B2 = `533428c`, `6be8629` on top of the merge `f7433c6`), plus fix commit `fix(security): SEC-027 …` of this review | 2026-12-15 | security-reviewer (phase 07 agent) | L2 (NFR-004 as amended by CR-017) | CR-017 §8 row **B1/B2 review**: must pass before PR #88 is merged |
+
+> **Plain language for the owner.** I checked that **the password alone never gets anyone in** any more, that the
+> 6-digit codes are made, stored and checked safely, that they never show up in a page, an answer, a log, the activity
+> log or the database, that Supabase's own sign-in and reset e-mails are refused, and that the authenticator switch
+> does what you decided and nothing more. It does. I found **one Medium problem and fixed it**: someone who already had
+> your password and sent many guesses **at exactly the same moment** from many internet addresses could try more than 5
+> guesses against one e-mailed code. Now every guess is counted before it is checked, so 5 really means 5.
+> Three Low items remain (small hardening; nothing blocks the merge). Before merging, the end-to-end tests for sign-in
+> must be made green (they fail today because a test run sends more than 5 codes an hour, the limit you chose, not
+> because of a security problem), and before this code runs on staging the database change must go first and the
+> Supabase settings (hook and hardening) must be done.
+
+**Verdict: PASS WITH CONDITIONS.** No Critical or High finding. SEC-027 (Medium) is fixed in this branch with a
+regression test; SEC-028..SEC-030 are Low. Conditions B-C1..B-C5 in §9.6.
+
+### 9.1 Scope and method
+
+Scope (CR-017 §3.1, §3.4, §7 Q-1..Q-14, Q-26, §8 rows B1, B2, B1/B2 review; ADR-004, ADR-011, ADR-016 amendments
+CR-017; progress.md §3ak, DEV-156..DEV-166): RULE-089 (no password-only path or success signal), RULE-090 (code
+generation, keyed hash, single use, newest only, binding, attempts, RULE-066 interaction, advisory lock, resend and
+hourly limits, step windows), RULE-091 (switch), RULE-094 (code secrecy), enumeration and timing at API-002/API-120/
+API-121, API-123 (Send Email Hook), the short provider sessions of DEV-164, the migration
+`20261215000000_sign_in_security.sql`, removal of API-004/API-005 and recovery codes, the `aal2` policies and Realtime,
+CSRF and rate limits on every new endpoint, mail-down behaviour, KEK rotation. **Out of scope** (later slices): change
+password and forgot password (B3), delete by category (B4), the hosted Supabase settings (B5). Accepted by the owner
+on 2026-12-15 and not re-litigated: **R-19** (as safe as the mailbox), **R-22** (silent switch from an open session),
+**R-23** (self-service reset, B3); I only checked that the code does not make them worse.
+
+Method:
+- Line-by-line review of `src/modules/auth/service.ts`, `repo.ts`, `email-code.ts`, `supabase-auth-provider.ts`,
+  `auth-provider.ts`, `schemas.ts`, `src/lib/crypto/request-signature.ts` (`verifyStandardWebhook`), `src/lib/logger.ts`,
+  `src/channels/email/resend.ts` (`sendSecurityCode`), every route under `src/app/api/v1/auth/*` and
+  `webhooks/auth-email`, `src/app/_server/container.ts`, `profile.ts`, `layout.tsx`, `privacy/account-data.ts`, the
+  UI components that send the requests, the migration and the tests (`sign-in-security.test.ts`,
+  `code-secrecy.test.ts`, `sign-in-security-migration.test.ts`, `tests/supabase/second-factor.test.ts`).
+- Call-site inventory: the only places that create an app session (`repo.insertSession` ← `createSession` ←
+  `verifySignIn`), a re-authentication grant (`insertReauthGrant` ← `reauthenticate`) or check a password
+  (`signInWithPassword` ← `signIn`, `reauthenticate`). No other route, job or test switch reaches them.
+- Supabase behaviour checked through Context7 on 2026-12-15 (`/websites/supabase` auth-hooks and send-email-hook,
+  `/supabase/auth` `internal/api/mail.go`, `verify.go`, README): the hook error object `{error: {http_code, message}}`
+  is propagated to the caller and nothing is sent; the payload holds `email_data.token` / `token_hash`; admin
+  `generate_link` type `magiclink` returns `hashed_token` **and** `email_otp`, sends no e-mail, writes the hash into the
+  user's `recovery_token` (replacing any earlier one) with an audit entry "recovery requested", and the token stays
+  valid for the mailer OTP expiry until it is verified.
+- A race regression test that holds every read of the stored code until all parallel requests have read it (worst-case
+  interleaving of a real database). It **failed on the original code** (the 12th entry, the right code, signed in after
+  11 wrong ones) and passes with the fix.
+- Secret scan of the added lines (patterns as in §1): nothing; only `.env.example` names. No dependency change
+  (`package.json` / lockfile unchanged), so `npm audit` is as in §8.
+
+```mermaid
+flowchart LR
+  owner([Owner browser]) -- "API-002 password → challenge only<br/>API-120 send code · API-003 method + code<br/>(per-IP limits, no session before the code)" --> app
+  owner -- "API-121 code · API-007 password + code<br/>API-117/118/119 switch<br/>(session cookie, X-Requested-With + Origin)" --> app
+  subgraph vercel[Trust boundary: Vercel]
+    app[Next.js app<br/>AuthService]
+    mail[Resend adapter<br/>sendSecurityCode]
+  end
+  subgraph supa[Trust boundary: Supabase]
+    auth[Supabase Auth<br/>password, TOTP, admin API]
+    db[(Postgres<br/>app_user.totp_enabled<br/>ops.auth_email_code HMAC only<br/>ops.auth_challenge, ops.user_session)]
+    hook{{Send Email Hook<br/>calls API-123}}
+  end
+  app -- "password check, TOTP verify,<br/>admin factors, generate_link + verify (switch)" --> auth
+  app -- "owner role, one transaction per step" --> db
+  app -- "code (memory only)" --> mail --> inbox([Owner mailbox])
+  auth -- "Standard Webhooks signature" --> hook --> app
+  attacker([Someone with the password]) -. "direct /token, /otp, /recover<br/>(C-2, C-15 refusal, C-1)" .-> auth
+```
+
+| Flow | Threat (STRIDE) | Control as built | Result |
+|---|---|---|---|
+| API-002 password step | **S** password alone → session | Never a session: always a challenge (`service.ts:374-435`); a correct password is not recorded as a success (`recordSuccess` only after the code, `:194-206`) | OK (TC-325) |
+| API-003 / API-007 code step | **S** code guessing | RULE-066 lockout, 10/min per IP (API-003), 5/min per session (API-007), 5 entries per code | Parallel guesses exceeded 5 per code → **SEC-027 fixed**; TOTP path → SEC-030 |
+| Code at rest | **I** DB dump reveals codes | HMAC-SHA-256 with a key derived from the KEK, bound to the purpose; 64-hex check constraint; no column can hold a code | OK |
+| Code in transit / logs | **I** leak through response, log, error, activity | Responses carry masked address and times only; logger redacts `code` (non-error-code shape), `otp`, tokens, `email_data`; validation errors never echo input; mail adapter returns `{ok:false}` only; activity metadata allow-list | OK (TC-351 scans responses, headers, logs through the real redaction, every table) |
+| API-120 / API-121 | **D** mailbox bombing; **I** enumeration | Needs a challenge (correct password) or a session; 60 s per purpose, 5 per hour per person under an advisory lock; locked → 423, no code | OK; an attacker with the password can use up the hourly budget (inherent, same as RULE-066 lockout) |
+| API-123 hook | **S/T** forged hook call; **E** Supabase sends a sign-in link | Standard Webhooks HMAC + 5-minute timestamp window, constant-time; no secret → 401; every non-notification type → 403 hook error (fail closed); unknown user → refused | OK; factor notifications silent → SEC-028 |
+| API-117/118/119 switch | **E** stolen open session switches the app | Owner decision Q-10..Q-12 (R-22 accepted): session + CSRF + 5/min per session; old factors removed; first app code required; 5 wrong cancel | OK as decided; no lockout of the owner possible (e-mailed code always offered) |
+| Provider session minted for the switch (DEV-164) | **I/E** token leak, side effects | Admin key only on the server; minted per call, signed out in `finally`; never stored or logged | OK; lingering e-mail OTP if `/verify` fails → SEC-029 |
+| `totp_enabled` | **T/E** Data API write | Table-wide INSERT/UPDATE replaced by column grants without the column | OK (§9.4) |
+
+### 9.2 NFR-004, ASVS level 2 and the e-mailed code
+
+With the authenticator app **on**, the owner can always choose the e-mailed code instead (Q-2, no "app only"), so the
+weakest path decides: **password + e-mailed code**. NIST SP 800-63B §5.1.3.1, which ASVS 4.0.3 V2 follows for its
+levels, says methods that do not prove possession of a specific device, **such as e-mail, shall not be used for
+out-of-band authentication**. Password + e-mailed code is therefore **not an AAL2 authenticator combination** in NIST
+terms; it is a strong compensating control (two independent secrets: the password and the mailbox) and closes the
+password-only gap of SEC-018. This is the owner's accepted risk **R-19** ("as safe as your mailbox", 2026-12-15).
+Recommendation (documentation, not blocking): NFR-004's wording should say "ASVS L2 controls; the second step is an
+e-mailed code (not an AAL2 authenticator under NIST SP 800-63B §5.1.3.1, accepted risk R-19) or the authenticator app".
+
+| ASVS 4.0.3 | Requirement (short) | Result for B1/B2 |
+|---|---|---|
+| V2 L2 / NIST AAL2 | Multi-factor sign-in | Two factors always; e-mail is not an AAL2 out-of-band channel → R-19 accepted |
+| 2.2.1 | Anti-automation | Pass after **SEC-027** (5 entries per code are now strict); lockout race on the TOTP path → SEC-030 |
+| 2.2.3 | Notify on authentication changes | Switch: activity entry only by owner decision (Q-12, R-22); repair of out-of-step factors alerts in-app + e-mail |
+| 2.7.2 / 2.7.3 | Out-of-band code expires (10 min) and is used once | Pass (`useEmailCode` conditional update in the session transaction; check constraint `expires_at <= created_at + 10 min`) |
+| 2.7.6 | Code from a secure random generator, ≥ 20 bits | Pass: `crypto.randomInt(0, 1_000_000)` (≈ 19.9 bits, the same as a 6-digit TOTP, compensated by 5 entries per code and 5 codes per hour) |
+| 2.8.x | One-time verifier (TOTP) | Pass: verified by Supabase Auth; first code on switch-on confirms the scan |
+| 2.5.x | Recovery codes | Removed (Q-7); table dropped |
+| 3.7.1 | Re-authentication before sensitive actions | Pass: API-007 needs password + code every time |
+| 4.1.x / 4.2.1 | Access control, no Data API write of the setting | Pass (§9.4) |
+| 4.2.2 / 13.2.3 | CSRF | Pass: API-117..API-119 and API-121 use `requireOwner` (`X-Requested-With: msq` + `Origin`); API-002/003/120 are pre-session (unchanged pattern) |
+| 7.1.1 / 7.1.2 | No credentials or codes in logs | Pass (TC-351 plus logger unit test) |
+| 14.1.x | Deploy order | SEC-025 still applies (condition) |
+
+### 9.3 Findings (CR-017 B1/B2)
+
+| ID | Severity | OWASP / CWE | Location | Description | Evidence | Remediation | Status |
+|---|---|---|---|---|---|---|---|
+| SEC-027 | Medium | A07 / CWE-362, CWE-307 | `src/modules/auth/service.ts` `matchEmailCode` (was: `repo.findActiveEmailCode` read, compare, then `addWrongEmailCodeEntry`) | The 5-entries-per-code rule (RULE-090) was a read-then-write: parallel requests all read the code with `attempts < 5` before any wrong entry was written, so with many IPs (the per-IP limit is per address) someone holding the password could compare far more than 5 guesses against one code; the RULE-066 lockout check at the start of each request has the same race. The `useEmailCode` guard stops it only when the wrong entries happen to be written first. | New test "US-098 SEC-027 concurrent guesses …" (`tests/integration/sign-in-security.test.ts`): on the original code the right code, sent as the 12th of 12 parallel entries, **signed in** | **Fixed:** `repo.claimEmailCodeEntry` claims the entry in one `UPDATE … SET attempts = attempts + 1 WHERE … attempts < 5 RETURNING` (row lock + re-checked predicate) **before** the comparison; a wrong 5th entry ends the code (`endEmailCodeIfExhausted`). At most 5 comparisons per code, at most 5 codes per hour (advisory lock), so at most 25 e-mail-code guesses per hour per account whatever the concurrency | **Fixed** (`fix(security): SEC-027 …`) |
+| SEC-028 | Low | A09 / CWE-778 | `service.ts` `handleProviderEmail` (`mfa_factor_*_notification` → accepted, no alert; DEV-159) | When C-16 is on, Supabase reports a factor enrolled or removed. All such notifications are dropped silently because the owner's own switch causes them. A factor enrolled **directly at Supabase** by someone with the password while the app is off (EC-118, a bypass sign) is then only noticed at the next sign-in. | Code reading; DEV-159 | In B3 (DEV-159 "re-check in B3"): alert on `mfa_factor_enrolled_notification` when `totp_enabled` is false **and** the user has no open `authenticator_on` challenge (the app's own switch always has one at verify time); keep the switch itself silent (Q-12) | **Open** (Low, B3) |
+| SEC-029 | Low | A07 / CWE-640, CWE-613 | `supabase-auth-provider.ts` `mintSession` (admin `generate_link` magiclink → `/verify token_hash`) | Each mint writes a magic-link token into the user's `recovery_token` (replacing any pending one) with a Supabase audit entry "recovery requested", and the response holds a 6-digit `email_otp`. If `/verify` fails after `generate_link` (time-out, outage), that OTP stays valid at the public `/verify` endpoint until the mailer OTP expiry (default 1 hour). Guessing it there gives at most a Supabase **AAL1** session (no app session; useless while C-1 is done). Replacing a pending recovery token is harmless (Supabase reset e-mails are refused by C-15). | Context7 `/supabase/auth` `mail.go` (generate_link writes `recovery_token`, returns `email_otp`) | B5 checklist: set the Supabase **e-mail OTP expiry** low (for example 300 s) and keep C-1/C-2; optional: on a failed `/verify`, call `generate_link` again (it replaces the token). Accept for v1 | **Open** → B5 checklist / accepted risk proposed |
+| SEC-030 | Low | A07 / CWE-362, CWE-307 | `service.ts` `verifySignIn` and `reauthenticate` (`method: 'totp'`); `assertNotLocked` / `recordFailure` | The RULE-066 lockout (5 failures in 15 minutes) is checked at the start of a request and written after the code check, so parallel app-code guesses from many IPs at API-003 pass the check together; each TOTP verification is done by Supabase Auth and is not capped per challenge. Pre-existing since slice 1 (same code path when the factor was mandatory); not made worse by CR-017, and e-mailed codes are now strictly capped (SEC-027). Needs the password and the app switched on. | Code reading | Tech debt: claim an attempt on the sign-in challenge atomically before the TOTP verify (the `auth_challenge.attempts` column exists), at most 5 per challenge, as SEC-027 does for e-mailed codes; Supabase C-2 (lowest MFA-verify rate limits) helps meanwhile | **Open** (Low, tech debt) |
+
+Checked and found correct (no finding):
+- **Password alone (RULE-089).** API-002 always returns a challenge (`mfaEnrollmentRequired: false`, never `signedIn`);
+  the only session writer is `verifySignIn` after a matched e-mailed code or a Supabase-verified TOTP code, in one
+  transaction with `useChallenge` and `useEmailCode`. API-007 checks the password and then a code; `totp` while the app
+  is off is refused without a grant. A correct password is never recorded as a success (it would reset RULE-066).
+  API-004/API-005 routes and `recovery-codes.ts` are gone; no remaining route sets a session cookie except API-003.
+  The password-correctness signal at API-002 (a challenge and a code e-mail) is inherent in "the code is sent only
+  after a correct password" (Q-4) and is rate-limited and locked out; API-007's distinct
+  `INVALID_CREDENTIALS` / `MFA_CODE_INVALID` needs a live session and counts both.
+- **Generation and storage (RULE-090, RULE-094).** `crypto.randomInt` (CSPRNG, uniform, leading zeros kept); HMAC key =
+  HMAC(KEK, `msq-auth-email-code-v1`), never stored; the purpose is inside the MAC; constant-time compare of 32-byte
+  values. **Binding:** sign-in codes to their challenge, re-authentication codes to the session (`challenge_id is not
+  distinct from …`); check constraints force exactly one binding per purpose. **Newest only:** a new code supersedes the
+  open code of the same purpose and binding (codes of a *different* sign-in attempt stay valid for their own attempt
+  only, which is what "bound to its attempt" means; each is capped by SEC-027). **Single use:** conditional update.
+  **Windows:** 10-minute code (constraint), step extended with each code but `least(…, created_at + 30 min)` and a
+  constraint `expires_at <= created_at + 30 min`. **Limits:** 60 s per purpose and 5 per hour per person under
+  `pg_advisory_xact_lock(hashtext('msq-email-code:'||user_id))`, checked and inserted in the same transaction (race-free);
+  a failed send deletes the row (DEV-157). **Lockout:** wrong codes count to RULE-066; while locked API-002, API-003,
+  API-120, API-121 and API-007 answer 423 and no code is sent.
+- **KEK rotation (DEV-165).** A rotation makes codes issued in the last 10 minutes fail (the owner asks for a new one);
+  the derived key is cached per server instance, and instances restart with the new environment. Acceptable.
+- **Mail down (EC-110).** No adapter or a failed send → row deleted, `503 EMAIL_CODE_NOT_SENT` (API-120/121) or
+  `emailCodeSent: false` at API-002 (DEV-158); never a session. The adapter swallows provider errors and never logs the
+  body or address.
+- **Code secrecy guard.** TC-351 really exercises the paths (fixed code `739214` injected only in that file; wrong,
+  malformed, expired, resent, mail-failure, re-authentication, app on/off) and scans every response including headers,
+  every log line through the production redaction, and every row of every table in `public`, `ops`, `auth`. Zod errors
+  never echo values (`toFieldErrors`); `withApi` logs no request body. Pino redaction reaches the top level and one
+  nested level (`*.code`); deeper nesting is not covered, which is acceptable because no auth log call nests request
+  data (the safety net is not the primary control, ADR-013).
+- **Enumeration and timing.** API-002: unknown e-mail and wrong password both call Supabase and answer the same
+  `INVALID_CREDENTIALS` (pre-existing small difference: an activity insert for a known user). Everything that differs
+  (masked address, code e-mail, send time up to 10 s) happens only after a correct password. API-120 needs a challenge,
+  API-121 a session: neither takes an address.
+- **Send Email Hook (API-123).** Body capped at 64 KB; signature checked before parsing; `v1,whsec_` prefix handled and
+  `|`-joined secrets for rotation; 5-minute skew; refusal returns status 403 with the documented error object, so
+  Supabase sends nothing and returns the error (fail closed; an app outage or a missing secret also fails closed).
+  Refused: every type that is not `*_notification` (signup, invite, magiclink, recovery, email_change, reauthentication,
+  unknown). Accepted: notification types (Supabase then sends nothing itself; the app raises its own alert, DEV-160 for
+  `password_changed_notification` until B3). Logs only the action type (regex-filtered) and the outcome; the payload's
+  token, hash and links are never read. No `webhook-id` replay store: a replay inside 5 minutes can only repeat an
+  alert (Info).
+- **Switch (RULE-091).** Only with a live session, CSRF and 5/min per session. On: all provider factors removed with
+  the admin key, a new factor (new secret/QR), challenge bound to `purpose = authenticator_on`, the session **and** the
+  user, 10 minutes; `totp_enabled` is set only after Supabase verified the first code for **that** factor id, in a
+  transaction with `useChallenge` and the conditional `setTotpEnabled` (EC-144). Wrong first codes: atomic counter, not
+  counted to RULE-066 (P), the 5th closes the set-up and deletes the factor. Off: every TOTP factor removed first
+  (refusal → 503, nothing changes), then setting off and open sign-in and set-up challenges closed. No session revoked,
+  no alert (Q-12). The owner cannot be locked out by the switch: the e-mailed code is always offered.
+- **Repair at sign-in (EC-118/EC-119).** Runs after a correct password only; an attacker with the password cannot turn
+  the app off (a verified factor cannot be removed at Supabase without AAL2, i.e. the app code).
+- **Minted sessions (DEV-164).** Admin key only on the server; `generate_link` sends no e-mail and does not call the
+  hook (Context7); the session is used for one factor call and signed out (`/logout?scope=local`) in `finally`; nothing
+  is stored in the challenge (`provider_session` sealed empty). Residual → SEC-029.
+- **Realtime and `aal2` policies.** No policy changed (diff test in `sign-in-security-migration.test.ts`); the Realtime
+  token is minted from the app session with role `msq_realtime`, independent of the setting (TC-317 integration test).
+- **Delete everything** never touches `totp_enabled` or the factor (SEC-023 test) and purges `ops.auth_email_code` and
+  challenges of the account.
+
+### 9.4 Migration `20261215000000_sign_in_security.sql`
+
+- **`totp_enabled` not writable through the Data API.** Table-wide INSERT/UPDATE of `authenticated` revoked and the same
+  privileges granted on the seven other columns only (as A5, §8.4); `anon` and `msq_realtime` have none. SELECT,
+  DELETE, RLS and `app_user_require_aal2` unchanged (diff tests). A delete-and-reinsert at AAL2 yields the default
+  `false` (app off; the e-mailed code still protects). Only server code writes the column (`setTotpEnabled`).
+- **`ops.auth_email_code`.** RLS enabled with no policy, `revoke all … from anon, authenticated`, `grant all … to
+  service_role` (server only); `code_hash ~ '^[0-9a-f]{64}$'`; `attempts between 0 and 5`; binding and purpose checks;
+  `expires_at <= created_at + 10 min`; `delivery_id` ≤ 200 characters; cascades from account, user, challenge, session.
+  Not in any Realtime publication.
+- **`ops.auth_challenge`.** `purpose` check, `session_id` required exactly for `authenticator_on` / `password_change`,
+  `attempts` 0..5, 30-minute ceiling; existing rows become `sign_in` challenges (they expire in minutes).
+- **`auth.mfa_factors` read.** Dynamic SQL, skipped where the table does not exist (PGlite); fails the whole migration
+  if it cannot be read (no silent "off" that the EC-118 repair would turn into a factor deletion). Correct.
+- **`ops.mfa_recovery_code` dropped** with its rows (Q-7, Q-9). `activity_log_event_check` only widens.
+- The **Supabase-stack part** (`tests/supabase/second-factor.test.ts`, real `generate_link` + `verify token_hash`, real
+  grants) was **not run here** (no Supabase CLI / Docker) → condition B-C3.
+
+### 9.5 Status of SEC-018..SEC-026 under CR-017
+
+| ID | Status after CR-017 B1/B2 | Evidence |
+|---|---|---|
+| SEC-018 | **Closed (superseded by CR-017).** The password alone never signs in or re-authenticates. Residual: the e-mailed code is not an AAL2 authenticator under NIST SP 800-63B §5.1.3.1 → **R-19 accepted** by the owner 2026-12-15 (§9.2) | TC-325, call-site inventory (§9.3) |
+| SEC-019 | **Open → condition B-C2.** App side done: codes are app-issued (nothing at Supabase can produce or verify them), hook refuses Supabase sign-in links and reset e-mails, repair of directly enrolled factors. Hosted settings C-1, C-2, C-4, C-15 (hook + secret), C-16 still to do (slice B5) | TC-337 (application half) |
+| SEC-020 | **Closed (fix kept).** API-118 removes every provider factor before enrolling; the sign-in repair removes a factor found while off; API-119 closes other set-ups | Tests "SEC-020 (kept) …", TC-341 |
+| SEC-021 | **Closed (superseded).** Owner decision Q-12: the switch writes only an activity entry, no alert (R-22 accepted). The alert remains for factors changed outside the app (EC-118/EC-119) | TC-338, TC-360 |
+| SEC-022 | **Open → slice B3** (change password, forgot password) | CR-017 §8 |
+| SEC-023 | **Closed.** Delete everything no longer touches the setting or the factor | Test "SEC-023 delete everything never touches the sign-in settings …" |
+| SEC-024 | **Closed.** Privacy page (en/ar): every sign-in needs a password and a one-time code; the password alone never signs in | Test "SEC-024 the privacy page …" |
+| SEC-025 | **Open → condition B-C1.** The column is now read on every app page (`layout.tsx`, `profile.ts`) and at sign-in: deploying the code before the migration is a full outage | Code reading |
+| SEC-026 | **Closed (superseded).** No session is revoked on the switch (Q-12), no alert e-mail is queued, and the switch keeps no provider session (DEV-164). The sign-in challenge still holds the sealed AAL1 provider session while the app is on (≤ 30 minutes, never sent to the browser), as before | Code reading |
+
+### 9.6 Conditions and owner decisions
+
+Conditions (verdict **pass with conditions**):
+
+| # | Condition | Who / when |
+|---|---|---|
+| B-C1 | SEC-025: apply `20261215000000_sign_in_security.sql` to staging (and later production) **before** the B1/B2 code is deployed there, with the owner's approval (Q-24); never roll it back while this code runs | Owner + devops, at each deploy |
+| B-C2 | SEC-019: on staging **before the reworked A5 is deployed** and on production before the first sign-in: C-15 Send Email Hook (HTTPS, `…/api/v1/webhooks/auth-email`, secret in `SUPABASE_AUTH_HOOK_SECRET`), C-16 if the plan allows, C-1, C-2, C-4; add the **e-mail OTP expiry ≤ 300 s** (SEC-029) to the B5 checklist. Resend must be configured, or nobody can sign in while the app is off | Owner (Supabase dashboard, Vercel env), slice B5 |
+| B-C3 | `npm run test:supabase` (`tests/supabase/second-factor.test.ts`, incl. the real `generate_link` + `verify token_hash` exchange) green in the CI `supabase` job of PR #88 | CI, before merge |
+| B-C4 | The auth e2e specs green: today `17-one-time-code.spec.ts:100` ("Too many requests") and `29-second-factor.spec.ts:60` ("code is wrong or has expired") fail **on the developer's commit too** (identical without this review's fix). Cause: one e2e run sends the shared owner more than **5 e-mailed codes per hour** (RULE-090), so API-120 answers 429 and API-002 sends no new code while the helper reads the previous one. Fix in the test harness only (for example a fake-stack test endpoint that clears the owner's `ops.auth_email_code` history between specs); never relax the limit in the app | Developer, before merge |
+| B-C5 | Phase 07 reviews of B3 and B4 before their merges (CR-017 §8); SEC-028 re-checked in B3 | security-reviewer |
+
+Owner decisions: **none new.** R-19, R-22 and R-23 are already accepted. Optional: SEC-029 and SEC-030 can be accepted as
+Low residuals for v1 (recommended) or scheduled as tech debt; SEC-028 is planned for B3.
+
+### 9.7 Commands run (2026-12-15)
+
+| Command | Result |
+|---|---|
+| `scripts/gate-check.sh 7` | OK (gates 01–06 on `origin/main`) |
+| SEC-027 regression test against the original `service.ts` / `repo.ts` | **fails** (right code signs in as the 12th parallel entry); passes with the fix |
+| `npm run typecheck` | pass |
+| `npm run lint` (eslint, prettier, i18n, openapi) | pass |
+| `npm test` (vitest + coverage) | 121 files, 1276 tests, pass |
+| `npx playwright test tests/e2e/02-sign-in.spec.ts --project=chromium-desktop` (with its setup projects) | pass |
+| `npx playwright test tests/e2e/17-one-time-code.spec.ts --project=chromium-desktop` | 23 pass, **1 fail** (`:100`, RULE-090 hourly cap in the harness; same on `6be8629` without the fix) → B-C4 |
+| `npx playwright test tests/e2e/29-second-factor.spec.ts --project=chromium-desktop` | 20 pass, **1 fail** (`:60`), 2 not run (serial); same on `6be8629` → B-C4 |
+| `npm run test:supabase` | **not run** (no Supabase CLI / Docker here) → B-C3 |
+| Secret scan of added lines | nothing found |
