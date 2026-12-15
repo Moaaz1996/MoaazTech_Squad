@@ -6,7 +6,7 @@ import type { Locale } from '@/lib/i18n/config';
 import { messagesFor } from '@/lib/i18n/messages';
 import type { Clock } from '@/lib/time/clock';
 
-import { verifiedTotp, type AuthProvider } from './auth-provider';
+import { verifiedTotp, verifiedTotpFactors, type AuthProvider } from './auth-provider';
 import { generateRecoveryCodes, matchRecoveryCode, RECOVERY_CODE_PATTERN } from './recovery-codes';
 import * as repo from './repo';
 import type { ActivityEvent, ActivityMetadata, RequestMeta, SessionUser } from './types';
@@ -37,13 +37,18 @@ export interface AuthDeps {
    */
   maxSessionHours?: number;
   /**
-   * CR-016 (RULE-088, EC-104): the security alert when the second factor is turned off, in-app always and forced
-   * by e-mail (the notification service retries the e-mail; a failed send never undoes the change). Called inside
+   * CR-016 (RULE-088, EC-104): the security alert when the second factor is turned off (and, SEC-021 / ASVS 2.2.3,
+   * when it is turned on again), in-app always and forced by e-mail (the notification service retries the e-mail; a failed send never undoes the change). Called inside
    * the change's transaction, like the "Telegram linked" alert. Set by the container (the notification service is
    * built after this one).
    */
   notifySecurityAlert?: (
-    input: { accountId: string; userId: string; template: 'secondFactorOff'; dedupeKey: string },
+    input: {
+      accountId: string;
+      userId: string;
+      template: 'secondFactorOff' | 'secondFactorOn';
+      dedupeKey: string;
+    },
     tx: Db,
   ) => Promise<void>;
 }
@@ -444,7 +449,13 @@ export class AuthService {
         await this.recordFailure(emailHash, meta, row);
         throw new AppError('MFA_CODE_INVALID');
       }
-      // Throws SERVICE_UNAVAILABLE when the provider refuses: then nothing below runs and the setting stays on.
+      // SEC-020: no verified factor may stay behind while the setting is off. Extra verified factors (normally
+      // none) are removed with the admin key first: GoTrue downgrades the session to AAL1 after the first
+      // unenrol, so the AAL2 token removes only one. Any refusal throws SERVICE_UNAVAILABLE before our database
+      // changes, and the setting stays on.
+      for (const extra of verifiedTotpFactors(result.factors)) {
+        if (extra.id !== factor.id) await provider.deleteFactorAsAdmin(user.userId, extra.id);
+      }
       await provider.unenrollFactor(aal2Token, factor.id);
     } finally {
       // Both tokens belong to one provider session; signing out each is harmless and leaves nothing behind.
@@ -498,6 +509,14 @@ export class AuthService {
     }
     let enrollment: { factorId: string; otpauthUri: string };
     try {
+      // SEC-020: the setting is off, so no verified factor should exist at the provider. One can be left by an
+      // API-119 whose database step failed after the provider verified the code, or be enrolled directly at the
+      // provider by someone who knows the password. GoTrue refuses a new enrolment next to a verified factor at
+      // AAL1 (and the fixed friendly name would conflict), so the owner could never turn the factor on again:
+      // remove such factors with the admin key first. Only the factor enrolled now will exist.
+      for (const stale of verifiedTotpFactors(result.factors)) {
+        await provider.deleteFactorAsAdmin(user.userId, stale.id);
+      }
       enrollment = await provider.enrollTotp(result.accessToken);
     } catch (error) {
       await provider.signOut(result.accessToken);
@@ -554,10 +573,24 @@ export class AuthService {
     await db.transaction(async (tx) => {
       const now = clock.now();
       if (!(await repo.useChallenge(tx, challenge.id, now))) throw new AppError('MFA_CODE_INVALID');
+      // SEC-020: any other open challenge of the person (a second API-118 in this session) ends here, so it cannot
+      // add a second verified factor afterwards.
+      await repo.closeOpenChallenges(tx, user.userId, now);
       await repo.setSecondFactorEnabled(tx, user.userId, true);
       await repo.replaceRecoveryCodes(tx, user.userId, hashes);
       const otherSessions = await repo.revokeOtherSessions(tx, user.userId, user.sessionId, now);
       await this.activity(tx, user.accountId, 'mfa_enrolled', meta, { otherSessions });
+      // SEC-021 (ASVS 2.2.3): a change of the sign-in factors is announced like turning it off. While the factor
+      // was off, someone with the password alone could turn it on with their own app and sign the owner out.
+      await this.deps.notifySecurityAlert?.(
+        {
+          accountId: user.accountId,
+          userId: user.userId,
+          template: 'secondFactorOn',
+          dedupeKey: `mfa_enrolled:${randomToken()}`, // one alert per change
+        },
+        tx,
+      );
     });
     await this.recordSuccess(emailHash, meta);
     await provider.signOut(accessToken);

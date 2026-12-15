@@ -124,6 +124,14 @@ async function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL) {
     });
     return send(res, 200, { id });
   }
+  // GoTrue admin factor delete (SEC-020): secret key, no user session.
+  const adminFactor = /^\/admin\/users\/([^/]+)\/factors\/([^/]+)$/.exec(p);
+  if (adminFactor && req.method === 'DELETE') {
+    const target = users.get(decodeURIComponent(adminFactor[1]!));
+    if (!target) return send(res, 404, {});
+    target.factors = target.factors.filter((f) => f.id !== decodeURIComponent(adminFactor[2]!));
+    return send(res, 200, {});
+  }
   if (p === '/logout') return send(res, 204, {});
   const user = userFromToken(req);
   if (!user) return send(res, 401, { error: 'unauthorized' });

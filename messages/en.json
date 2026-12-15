@@ -742,6 +742,10 @@
     "secondFactorOff": {
       "title": "Second factor turned off: your password alone now signs in",
       "body": "The second factor was turned off in Settings, your recovery codes no longer work and your other sessions were signed out. If this was not you, sign in, change your password and turn the second factor on again in Settings."
+    },
+    "secondFactorOn": {
+      "title": "Second factor turned on with a new authenticator app",
+      "body": "The second factor was turned on in Settings with a new authenticator app and new recovery codes, and your other sessions were signed out. If this was not you, someone who knows your password may have locked you out: follow the account recovery steps of the operations runbook at once."
     }
   },
   "notifications": {
@@ -1285,7 +1289,7 @@
     "rightsTitle": "Your choices",
     "rights": "The owner can unlink Telegram at any time in Settings; after that nothing to or from that Telegram account is processed. Expert agents on Telegram are off until the owner switches them on. Data export and deleting all data are available in the app.",
     "securityTitle": "Security",
-    "security": "Sign-in needs a password and an authenticator code. Secrets such as AI keys and the Telegram chat id are encrypted. Data is encrypted in transit and at rest by the providers.",
+    "security": "Sign-in needs a password and an authenticator code, unless the owner turned the second factor off in Settings; then the password alone signs in. Secrets such as AI keys and the Telegram chat id are encrypted. Data is encrypted in transit and at rest by the providers.",
     "contactTitle": "Contact",
     "contact": "Questions about this policy: contact the owner of this MoaazTech Squad installation.",
     "back": "Back to the app"

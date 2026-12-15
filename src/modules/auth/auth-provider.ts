@@ -27,6 +27,14 @@ export interface AuthProvider {
    * provider then downgrades the user's provider sessions to AAL1. Throws when the provider refuses.
    */
   unenrollFactor(aal2AccessToken: string, factorId: string): Promise<void>;
+  /**
+   * SEC-020 (CR-016 A5 review): removes a factor with the server-side admin key (DELETE
+   * /admin/users/{id}/factors/{factorId}), for factors the app's setting says must not exist: a verified factor
+   * left while the second factor is off (a half-finished API-119, or one enrolled directly at the provider) and
+   * extra verified factors when turning off. An already missing factor counts as removed. Throws when the
+   * provider refuses.
+   */
+  deleteFactorAsAdmin(userId: string, factorId: string): Promise<void>;
   /** Ends the provider session; we do not keep provider sessions after sign-in. */
   signOut(accessToken: string): Promise<void>;
 }
@@ -38,4 +46,9 @@ export interface AuthAdmin {
 
 export function verifiedTotp(factors: AuthFactor[]): AuthFactor | undefined {
   return factors.find((f) => f.type === 'totp' && f.status === 'verified');
+}
+
+/** SEC-020: every verified TOTP factor (normally at most one). */
+export function verifiedTotpFactors(factors: AuthFactor[]): AuthFactor[] {
+  return factors.filter((f) => f.type === 'totp' && f.status === 'verified');
 }

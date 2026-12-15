@@ -116,6 +116,14 @@ export class FakeAuthProvider implements AuthProvider, AuthAdmin {
     for (const [token, id] of this.tokens) if (id === user.id) this.aal2.delete(token);
   }
 
+  /** Like GoTrue's admin DELETE /admin/users/{id}/factors/{factorId} (secret key, no session or AAL needed). */
+  async deleteFactorAsAdmin(userId: string, factorId: string): Promise<void> {
+    this.calls.push('deleteFactorAsAdmin');
+    const user = this.users.get(userId);
+    if (!user) throw new Error('user not found');
+    user.factors = user.factors.filter((f) => f.id !== factorId);
+  }
+
   async signOut(accessToken: string): Promise<void> {
     this.calls.push('signOut');
     this.tokens.delete(accessToken);

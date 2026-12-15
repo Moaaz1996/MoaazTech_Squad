@@ -193,6 +193,29 @@ describe('Supabase Auth adapter (ADR-004)', () => {
     });
   });
 
+  it('SEC-020 deleteFactorAsAdmin sends the admin DELETE with the secret key and no user token; 404 is fine, other refusals throw', async () => {
+    const seen: Seen[] = [];
+    const provider = new SupabaseAuthProvider({
+      url: base,
+      secretKey: 'sb_secret_x',
+      fetch: fakeFetch(
+        {
+          'DELETE /auth/v1/admin/users/u1/factors/f1': () => [200, { id: 'f1' }],
+          'DELETE /auth/v1/admin/users/u1/factors/f3': () => [500, {}],
+        },
+        seen,
+      ),
+    });
+    await expect(provider.deleteFactorAsAdmin('u1', 'f1')).resolves.toBeUndefined();
+    expect(seen[0]?.method).toBe('DELETE');
+    expect(seen[0]?.headers.apikey).toBe('sb_secret_x');
+    expect(seen[0]?.headers.authorization).toBeUndefined();
+    await expect(provider.deleteFactorAsAdmin('u1', 'gone')).resolves.toBeUndefined(); // 404: already removed
+    await expect(provider.deleteFactorAsAdmin('u1', 'f3')).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+    });
+  });
+
   it('sign-out is best effort; admin user creation sends the legacy key as bearer only when needed', async () => {
     const seen: Seen[] = [];
     const legacy = new SupabaseAuthProvider({

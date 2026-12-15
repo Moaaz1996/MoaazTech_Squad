@@ -219,7 +219,7 @@ export function buildContainer(parts: ContainerParts): Container {
     hashSalt: env.IP_HASH_SALT ?? DEV_HASH_SALT, // required on deployments (env.ts DEPLOYMENT_REQUIRED)
     idleMinutes: env.SESSION_IDLE_MINUTES,
     maxSessionHours: env.SESSION_MAX_HOURS,
-    // CR-016 (RULE-088, EC-104): "second factor turned off" alert, in-app and always by e-mail (like the lockout
+    // CR-016 (RULE-088, EC-104): "second factor turned off" (and, SEC-021, "turned on") alert, in-app and always by e-mail (like the lockout
     // and "Telegram linked" alerts); the e-mail is a retried delivery job, so a failed send never undoes the change.
     notifySecurityAlert: async ({ accountId, template, dedupeKey }, tx) => {
       await notifications.notify(

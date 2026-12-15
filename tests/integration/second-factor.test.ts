@@ -13,6 +13,7 @@ import { POST as deleteEverything } from '@/app/api/v1/privacy/delete-everything
 import { POST as realtimeToken } from '@/app/api/v1/realtime/token/route';
 import { setContainerForTests } from '@/app/_server/container';
 import { slowHash } from '@/lib/crypto/hash';
+import { messagesFor } from '@/lib/i18n/messages';
 
 import { contractErrors } from '../support/openapi';
 import { secretFromUri, totp } from '../support/totp';
@@ -753,5 +754,102 @@ describe('delete everything sets the second factor back to on (RULE-062, data-mo
     const next = await startSignIn();
     expect(next.headers.get('set-cookie')).toBeNull();
     expect(await next.json()).toMatchObject({ signedIn: false, mfaEnrollmentRequired: true });
+  });
+});
+
+// --- CR-016 A5 security review (docs/07-security/security-review.md §8) --------------------------------------
+
+describe('A5 security review: provider factors follow the setting (SEC-020) and turning on is announced (SEC-021)', () => {
+  it('SEC-020 a verified factor left at the provider while off is removed by API-118, so the factor can be turned on again', async () => {
+    const cookie = await turnOff();
+    // A verified factor the app did not record: an API-119 whose database step failed after the provider verified
+    // the code, or a factor enrolled directly at the provider with the password (Supabase Auth is reachable).
+    app.provider.addVerifiedFactor(app.owner.userId);
+    expect(verifiedFactors()).toBe(1);
+    const started = await startEnable(cookie); // GoTrue would refuse the enrolment at AAL1 without the clean-up
+    expect(app.provider.calls).toContain('deleteFactorAsAdmin');
+    const factors = app.provider.users.get(app.owner.userId)!.factors;
+    expect(factors.map((f) => [f.id, f.status])).toEqual([[started.factorId, 'unverified']]);
+    const res = await post(confirmEnable, '/auth/mfa/enable/confirm', cookie, {
+      challengeToken: started.challengeToken,
+      factorId: started.factorId,
+      code: totp(secretFromUri(started.otpauthUri), app.clock.now()),
+    });
+    expect(res.status).toBe(200);
+    expect(await setting()).toBe(true);
+    expect(verifiedFactors()).toBe(1); // only the factor set up now
+  });
+
+  it('SEC-020 turning off removes every verified factor, not only the one the code was checked against', async () => {
+    await resetToOn();
+    app.provider.addVerifiedFactor(app.owner.userId); // a second verified factor (normally never there)
+    expect(verifiedFactors()).toBe(2);
+    const cookie = await signInOwner(app);
+    const res = await post(disable, '/auth/mfa/disable', cookie, { password: OWNER_PASSWORD, code: code() });
+    expect(res.status).toBe(200);
+    expect(await setting()).toBe(false);
+    expect(verifiedFactors()).toBe(0);
+    expect(app.provider.users.get(app.owner.userId)!.factors).toEqual([]);
+  });
+
+  it('SEC-020 confirming API-119 ends every other open challenge of the person', async () => {
+    const cookie = await turnOff();
+    await startEnable(cookie); // an earlier attempt in the same session, left open
+    const started = await startEnable(cookie);
+    const res = await post(confirmEnable, '/auth/mfa/enable/confirm', cookie, {
+      challengeToken: started.challengeToken,
+      factorId: started.factorId,
+      code: totp(secretFromUri(started.otpauthUri), app.clock.now()),
+    });
+    expect(res.status).toBe(200);
+    const open = await app.db.query(
+      `select 1 from ops.auth_challenge where user_id = $1 and used_at is null`,
+      [app.owner.userId],
+    );
+    expect(open).toHaveLength(0);
+  });
+
+  it('SEC-021 ASVS 2.2.3 turning the factor on sends the security alert in-app and by e-mail', async () => {
+    const cookie = await turnOff();
+    await app.tick();
+    app.email.reset();
+    const started = await startEnable(cookie);
+    const res = await post(confirmEnable, '/auth/mfa/enable/confirm', cookie, {
+      challengeToken: started.challengeToken,
+      factorId: started.factorId,
+      code: totp(secretFromUri(started.otpauthUri), app.clock.now()),
+    });
+    expect(res.status).toBe(200);
+    await app.tick();
+    const alerts = await app.db.query<{ title: string; type: string; channels: string[] }>(
+      `select n.title, n.type, array(select d.channel from public.notification_delivery d
+                                     where d.notification_id = n.id order by d.channel) as channels
+       from public.notification n where n.account_id = $1 and n.title like 'Second factor turned on%'
+       order by n.created_at desc limit 1`,
+      [app.owner.accountId],
+    );
+    expect(alerts).toEqual([
+      {
+        title: 'Second factor turned on with a new authenticator app',
+        type: 'system_alert',
+        channels: ['email', 'in_app'],
+      },
+    ]);
+    expect(
+      app.email.sent
+        .filter((s) => s.message.title.startsWith('Second factor turned on'))
+        .map((s) => [s.message.title, s.to]),
+    ).toEqual([['Second factor turned on with a new authenticator app', OWNER_EMAIL]]);
+    // The alert carries no code, secret or recovery code.
+    const sent = JSON.stringify(app.email.sent);
+    expect(sent).not.toContain(secretFromUri(started.otpauthUri));
+    for (const c of ((await res.json()) as { recoveryCodes: string[] }).recoveryCodes) {
+      expect(sent).not.toContain(c);
+    }
+  });
+
+  it('SEC-024 the privacy page no longer says that sign-in always needs a code (both languages)', () => {
+    expect(messagesFor('en').privacyPage.security).toContain('unless the owner turned the second factor off');
+    expect(messagesFor('ar').privacyPage.security).toContain('إلا إذا أوقف المالك العامل الثاني');
   });
 });

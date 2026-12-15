@@ -5,7 +5,7 @@ import type { AuthAdmin, AuthFactor, AuthProvider, PasswordResult } from './auth
 /**
  * Supabase Auth (GoTrue REST API) adapter. Endpoints: POST /token?grant_type=password, GET /user,
  * POST /factors, DELETE /factors/{id}, POST /factors/{id}/challenge, POST /factors/{id}/verify,
- * POST /logout, POST /admin/users. Every call has a timeout. Passwords, codes and tokens are never logged.
+ * POST /logout, POST /admin/users, DELETE /admin/users/{id}/factors/{factorId}. Every call has a timeout. Passwords, codes and tokens are never logged.
  */
 export interface SupabaseAuthConfig {
   url: string; // project URL, e.g. https://xyz.supabase.co
@@ -164,6 +164,15 @@ export class SupabaseAuthProvider implements AuthProvider, AuthAdmin {
       accessToken: aal2AccessToken,
     });
     if (!res.ok) throw SupabaseAuthProvider.unavailable(res);
+  }
+
+  /** SEC-020: DELETE /admin/users/{id}/factors/{factorId} with the secret key; 404 (already gone) is fine. */
+  async deleteFactorAsAdmin(userId: string, factorId: string): Promise<void> {
+    const res = await this.call(
+      `/admin/users/${encodeURIComponent(userId)}/factors/${encodeURIComponent(factorId)}`,
+      { method: 'DELETE', admin: true },
+    );
+    if (!res.ok && res.status !== 404) throw SupabaseAuthProvider.unavailable(res);
   }
 
   async signOut(accessToken: string): Promise<void> {
