@@ -14,6 +14,8 @@
  *     uploads, and Tavily / Brave search;
  *   - the Resend e-mail API (POST /emails; GET /__test/emails lists the subjects sent; GET /__test/email-code
  *     returns the newest e-mailed one-time code, CR-017);
+ *   - POST /__test/password sets the owner's password at the fake identity provider (CR-017 B3, TC-358); the fake
+ *     Pwned Passwords range API (GET /range/{prefix}) comes from the shared fake upstream;
  *   - pg_cron: every second a signed tick (API-108, JOB_HMAC_SECRET) is posted to the app, like the 15 s
  *     pg_cron job on Supabase.
  * Run with: node --import tsx tests/e2e/support/fake-stack.ts
@@ -159,9 +161,28 @@ async function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL) {
     target.factors = target.factors.filter((f) => f.id !== decodeURIComponent(adminFactor[2]!));
     return send(res, 200, {});
   }
+  // CR-017 B3: GoTrue admin user update (forgot password, API-128): sets the password, ends every provider session.
+  const adminUser = /^\/admin\/users\/([^/]+)$/.exec(p);
+  if (adminUser && req.method === 'PUT') {
+    const target = users.get(decodeURIComponent(adminUser[1]!));
+    if (!target) return send(res, 404, {});
+    if (typeof json.password === 'string') target.password = json.password;
+    for (const [token, id] of tokens) if (id === target.id) tokens.delete(token);
+    return send(res, 200, { id: target.id });
+  }
   if (p === '/logout') return send(res, 204, {});
   const user = userFromToken(req);
   if (!user) return send(res, 401, { error: 'unauthorized' });
+  // CR-017 B3: GoTrue PUT /user (change password, API-124): same password refused; the other sessions end.
+  if (p === '/user' && req.method === 'PUT') {
+    if (typeof json.password === 'string') {
+      if (json.password === user.password)
+        return send(res, 422, { error_code: 'same_password', msg: 'New password should be different.' });
+      user.password = json.password;
+      for (const [token, id] of tokens) if (id === user.id && token !== bearer(req)) tokens.delete(token);
+    }
+    return send(res, 200, { id: user.id });
+  }
   if (p === '/user') return send(res, 200, { id: user.id, factors: publicFactors(user) });
   const verified = user.factors.some((f) => f.status === 'verified');
   // GoTrue: enrolling another factor while a verified one exists, or unenrolling a verified factor, needs AAL2.
@@ -267,6 +288,15 @@ async function main() {
         return send(res, 200, {
           count: account ? keys.filter((k) => k.includes(`/${account}/`)).length : keys.length,
         });
+      }
+      // CR-017 B3 (TC-358): the owner's password set directly at the fake identity provider, as an operator would
+      // in the dashboard (a password shorter than 8 characters cannot be chosen in the app).
+      if (url.pathname === '/__test/password' && req.method === 'POST') {
+        const owner = [...users.values()].find((u) => u.email === E2E.ownerEmail);
+        const { password } = JSON.parse(await readBody(req)) as { password: string };
+        if (!owner || typeof password !== 'string') return send(res, 400, {});
+        owner.password = password;
+        return send(res, 200, {});
       }
       if (url.pathname === '/__test/totp') {
         const owner = [...users.values()].find((u) => u.email === E2E.ownerEmail);
