@@ -10,6 +10,7 @@ export { SupabaseAuthProvider, type SupabaseAuthConfig } from './supabase-auth-p
 export type { AuthAdmin, AuthFactor, AuthProvider, PasswordResult, PasswordUpdate } from './auth-provider';
 export {
   PASSWORD_MAX,
+  PASSWORD_MAX_BYTES,
   PASSWORD_MIN,
   PwnedPasswordsCheck,
   isShortPassword,

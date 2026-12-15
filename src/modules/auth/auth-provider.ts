@@ -13,8 +13,10 @@ export interface AuthFactor {
 
 /**
  * CR-017 (RULE-092, RULE-095): the identity provider's answer to a password update. A refusal under the provider's
- * own policy (Supabase `weak_password`, `same_password`) carries the reasons in the app's vocabulary; anything else
- * (network, 5xx, expired session) throws `SERVICE_UNAVAILABLE`.
+ * own policy (Supabase `weak_password`, `same_password`) carries the reasons in the app's vocabulary. Any other
+ * definite refusal (a 4xx answer: expired session, AAL2 required, too long, rate limited, a character-class rule
+ * the app does not have) is `{ ok: false, reasons: [] }`: the password was certainly NOT changed (SEC-031, SEC-032).
+ * Only an unknown outcome (network failure, time-out, 5xx) throws `SERVICE_UNAVAILABLE` (DEV-170: sessions still end).
  */
 export type PasswordUpdate = { ok: true } | { ok: false; reasons: PasswordReason[] };
 
@@ -47,12 +49,13 @@ export interface AuthProvider {
    */
   mintSession(email: string): Promise<string>;
   /**
-   * CR-017 change password (API-124): the user's own update (`PUT /user` with the provider session of API-122), so
-   * the provider's own password policy also applies. The provider signs out the user's other provider sessions.
+   * CR-017: the user's own update (`PUT /user` with a provider session). Not used by API-124 since the B3 security
+   * review (SEC-031: GoTrue refuses it with `insufficient_aal` for an AAL1 session when a factor is verified); kept
+   * for the adapter contract tests. The provider signs out the user's other provider sessions.
    */
   updatePassword(accessToken: string, newPassword: string): Promise<PasswordUpdate>;
   /**
-   * CR-017 forgot password (API-128): the admin update (`PUT /admin/users/{id}` with the secret key; no provider
+   * CR-017 forgot password (API-128) and change password (API-124, SEC-031): the admin update (`PUT /admin/users/{id}` with the secret key; no provider
    * session exists in a reset). The provider signs out every provider session of the user.
    */
   setPasswordAsAdmin(userId: string, newPassword: string): Promise<PasswordUpdate>;

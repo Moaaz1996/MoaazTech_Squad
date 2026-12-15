@@ -133,13 +133,17 @@ export class FakeAuthProvider implements AuthProvider, AuthAdmin {
   }
 
   /**
-   * Like GoTrue `PUT /user` (CR-017 API-124): same password → `same_password`; the user's OTHER provider sessions
+   * Like GoTrue `PUT /user`: same password → `same_password`; the user's OTHER provider sessions
    * are signed out, this one stays.
    */
   async updatePassword(accessToken: string, newPassword: string): Promise<PasswordUpdate> {
     this.calls.push('updatePassword');
     this.maybeFail('password');
     const user = this.userFor(accessToken);
+    // Like GoTrue `UserUpdate`: with a verified factor an AAL1 session cannot set the password (`401
+    // insufficient_aal`), which the adapter returns as a definite refusal (SEC-031).
+    if (user.factors.some((f) => f.status === 'verified') && !this.aal2.has(accessToken))
+      return { ok: false, reasons: [] };
     if (this.refusePasswords) return this.refusePasswords;
     if (user.password === newPassword) return { ok: false, reasons: ['same_as_current'] };
     user.password = newPassword;

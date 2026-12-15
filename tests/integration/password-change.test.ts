@@ -467,7 +467,7 @@ describe('TC-345 provider and database steps (EC-124, EC-125)', () => {
     const cookie = await signInWith();
     const started = await startChange(cookie);
     const code = app.codeMailer.last('change_password');
-    const updatesBefore = app.provider.calls.filter((c) => c === 'updatePassword').length;
+    const updatesBefore = app.provider.calls.filter((c) => c === 'setPasswordAsAdmin').length;
     const results = await Promise.all([
       confirm(cookie, started.changeToken, code),
       confirm(cookie, started.changeToken, code),
@@ -476,7 +476,7 @@ describe('TC-345 provider and database steps (EC-124, EC-125)', () => {
     expect(statuses.filter((s) => s === 200)).toHaveLength(1);
     expect(statuses.every((s) => s === 200 || s === 401 || s === 409)).toBe(true);
     expect(await eventCount('password_changed')).toBe(1);
-    expect(app.provider.calls.filter((c) => c === 'updatePassword').length - updatesBefore).toBe(1);
+    expect(app.provider.calls.filter((c) => c === 'setPasswordAsAdmin').length - updatesBefore).toBe(1);
   });
 
   it('US-099 TC-345 the provider accepted the password but the session step failed: the retried job ends every session within a minute, once', async () => {
@@ -949,5 +949,188 @@ describe('TC-357 reset policy and effects (RULE-095, RULE-092; EC-138, EC-139)',
     expect(await app.db.query(`select 1 from ops.auth_challenge where used_at is null`)).toEqual([]);
     expect(started.changeToken).toBeTruthy();
     expect(changeCode).toMatch(/^[0-9]{6}$/);
+  });
+});
+
+// --- CR-017 B3 phase 07 security review (docs/07-security/security-review.md §10) -------------------------------
+
+/**
+ * Holds every read of the RULE-066 lockout row until `total` requests have read it, then lets them go on in arrival
+ * order: the worst interleaving of a real database, where parallel requests all pass the lockout check before any
+ * failure is written.
+ */
+async function withLockoutReadsHeld<T>(total: number, run: () => Promise<T>): Promise<T> {
+  const original = app.db.query.bind(app.db);
+  const waiting: (() => void)[] = [];
+  const releaseAll = () => {
+    const queue = waiting.splice(0);
+    const next = () => {
+      const go = queue.shift();
+      if (!go) return;
+      go();
+      setTimeout(next, 25);
+    };
+    next();
+  };
+  const timeout = setTimeout(releaseAll, 3000);
+  app.db.query = (async (text: string, params?: readonly unknown[]) => {
+    const rows = await original(text, params);
+    if (/select locked_until from ops\.auth_lockout/.test(text)) {
+      await new Promise<void>((resolve) => {
+        waiting.push(resolve);
+        if (waiting.length >= total) releaseAll();
+      });
+    }
+    return rows;
+  }) as typeof app.db.query;
+  try {
+    return await run();
+  } finally {
+    clearTimeout(timeout);
+    app.db.query = original;
+  }
+}
+
+describe('CR-017 B3 security review: SEC-031..SEC-034', () => {
+  it('SEC-031 app on and "E-mail me a code": the password really changes (admin update; PUT /user would need AAL2), every session ends, one alert', async () => {
+    await appOn();
+    const other = await signInWith();
+    const cookie = await signInWith();
+    const started = await startChange(cookie);
+    const sent = await post(
+      emailCode,
+      '/auth/email-code',
+      { purpose: 'change_password', changeToken: started.changeToken },
+      cookie,
+    );
+    expect(sent.status).toBe(200);
+    const res = await confirm(cookie, started.changeToken, app.codeMailer.last('change_password'));
+    expect(res.status).toBe(200);
+    expect(app.provider.passwordOf(app.owner.userId)).toBe(NEW_PASSWORD);
+    expect(await meStatus(other)).toBe(401);
+    expect(await liveSessions()).toBe(0);
+    expect(await alertCount('passwordChanged')).toBe(1);
+    // With the app on the provider session of the check is kept for "Use my app" only and is signed out at the end.
+    expect(app.provider.liveTokens()).toBe(0);
+  });
+
+  it('SEC-031 a definite provider refusal (not a policy reason) is "not changed": 503 start again, no session ends, no alert, the job is cancelled', async () => {
+    const other = await signInWith();
+    const cookie = await signInWith();
+    const started = await startChange(cookie);
+    app.provider.refusePasswords = { ok: false, reasons: [] };
+    const res = await confirm(cookie, started.changeToken, app.codeMailer.last('change_password'));
+    expect(res.status).toBe(503);
+    expect(app.provider.passwordOf(app.owner.userId)).toBe(OWNER_PASSWORD);
+    expect(await meStatus(cookie)).toBe(200);
+    expect(await meStatus(other)).toBe(200);
+    expect(await eventCount('password_changed')).toBe(0);
+    expect(await alertCount('passwordChanged')).toBe(0);
+    expect(
+      await app.db.query(`select 1 from ops.job where kind = 'auth.revoke_sessions' and status = 'queued'`),
+    ).toEqual([]);
+    app.clock.seconds(31);
+    await app.tick();
+    expect(await meStatus(other)).toBe(200);
+    // DEV-160: the app did not set the password, so a provider notice now is "changed outside the app".
+    expect((await hook('password_changed_notification')).status).toBe(200);
+    expect(await alertCount('passwordChangedOutside')).toBe(1);
+  });
+
+  it('SEC-031 TD-070 app off: the provider session of the check is signed out at once and nothing of it is stored', async () => {
+    const cookie = await signInWith();
+    await startChange(cookie);
+    expect(app.provider.liveTokens()).toBe(0);
+  });
+
+  it('SEC-032 a new password over 72 bytes (37 Arabic letters) is too_long at the check step; no code is sent', async () => {
+    const cookie = await signInWith();
+    const before = app.codeMailer.sent.length;
+    const res = await check(cookie, 'ب'.repeat(37));
+    expect(res.status).toBe(422);
+    expect((await problem(res)).reasons).toEqual(['too_long']);
+    expect(app.codeMailer.sent.length).toBe(before);
+    expect((await startChange(cookie, 'ب'.repeat(36))).changeToken).toBeTruthy();
+  });
+
+  it('SEC-033 parallel app codes at the reset (API-127): at most 5 are compared per reset, even when all pass the lockout check together', async () => {
+    await appOn();
+    const { resetToken: token } = await resetToken();
+    const right = appCode();
+    const wrong = right === '000000' ? '111111' : '000000';
+    const verifiesBefore = app.provider.calls.filter((c) => c === 'verifyTotp').length;
+    const total = 12;
+    const codes = [...Array.from({ length: total - 1 }, () => wrong), right];
+    const results = await withLockoutReadsHeld(total, () =>
+      Promise.all(
+        codes.map((code, i) =>
+          post(
+            resetAppCode,
+            '/auth/password-reset/app-code',
+            { resetToken: token, code },
+            undefined,
+            `198.51.100.${i + 10}`,
+          ),
+        ),
+      ),
+    );
+    expect(results.map((r) => r.status)).not.toContain(204);
+    expect(app.provider.calls.filter((c) => c === 'verifyTotp').length - verifiesBefore).toBeLessThanOrEqual(
+      5,
+    );
+    expect((await complete(token)).status).toBe(401);
+    expect(app.provider.passwordOf(app.owner.userId)).toBe(OWNER_PASSWORD);
+  });
+
+  it('SEC-033 SEC-030 parallel app codes at sign-in (API-003): at most 5 per sign-in attempt; nothing signs in', async () => {
+    await appOn();
+    const res = await post(signIn, '/auth/sign-in', { email: OWNER_EMAIL, password: OWNER_PASSWORD });
+    const { challengeToken } = (await res.json()) as { challengeToken: string };
+    const right = appCode();
+    const wrong = right === '000000' ? '111111' : '000000';
+    const verifiesBefore = app.provider.calls.filter((c) => c === 'verifyTotp').length;
+    const total = 12;
+    const codes = [...Array.from({ length: total - 1 }, () => wrong), right];
+    const results = await withLockoutReadsHeld(total, () =>
+      Promise.all(
+        codes.map((code, i) =>
+          post(
+            verify,
+            '/auth/mfa/verify',
+            { challengeToken, method: 'totp', code },
+            undefined,
+            `198.51.100.${i + 40}`,
+          ),
+        ),
+      ),
+    );
+    expect(results.map((r) => r.status)).not.toContain(200);
+    expect(app.provider.calls.filter((c) => c === 'verifyTotp').length - verifiesBefore).toBeLessThanOrEqual(
+      5,
+    );
+    expect(await liveSessions()).toBe(0);
+  });
+
+  it('SEC-034 wrong reset codes lock an unknown address exactly like the owner address, so the sign-in answer (423) never tells which one exists', async () => {
+    const lockStatus = async (email: string) => {
+      expect((await askReset(email)).status).toBe(202);
+      await app.settle();
+      for (let i = 0; i < 5; i += 1) {
+        const r = await post(
+          verifyReset,
+          '/auth/password-reset/verify',
+          { email, code: '000000' },
+          undefined,
+          `192.0.2.${i + 10}`,
+        );
+        expect(r.status).toBe(401);
+      }
+      const signInRes = await post(signIn, '/auth/sign-in', { email, password: 'any old guess' });
+      return [signInRes.status, (await problem(signInRes)).code];
+    };
+    const owner = await lockStatus(OWNER_EMAIL);
+    const unknown = await lockStatus('nobody@example.test');
+    expect(owner).toEqual([423, 'AUTH_LOCKED']);
+    expect(unknown).toEqual(owner);
   });
 });

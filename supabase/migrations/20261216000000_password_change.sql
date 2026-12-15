@@ -76,3 +76,7 @@ comment on column ops.auth_challenge.password_set_at is
   'CR-017 (password_change, password_reset): the attempt was claimed and the identity provider asked to set the new password at this time.';
 comment on column ops.auth_challenge.completed_at is
   'CR-017 EC-124 (password_change, password_reset): every session ended, activity entry and alert written (exactly once: in the request or in the job auth.revoke_sessions).';
+
+-- 3. Security review CR-017 B3 (SEC-033): `attempts` also caps app codes (no schema change; the 0..5 check stays) ------
+comment on column ops.auth_challenge.attempts is
+  'CR-017: authenticator_on = wrong first app codes (EC-143, the 5th cancels the set-up); sign_in, password_change, password_reset = app codes claimed before the identity provider compares them (SEC-033: at most 5 per challenge, whatever the concurrency).';

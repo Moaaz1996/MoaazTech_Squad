@@ -332,6 +332,17 @@ export async function reopenPasswordAttempt(db: Db, challengeId: string): Promis
 }
 
 /**
+ * DEV-160 / SEC-031: the provider refused the new password of a change, so the app did not set it; the hook must
+ * not treat a later provider "password changed" notice as the app's own.
+ */
+export async function clearPasswordSetAt(db: Db, challengeId: string): Promise<void> {
+  await db.query(
+    `update ops.auth_challenge set password_set_at = null where id = $1 and completed_at is null`,
+    [challengeId],
+  );
+}
+
+/**
  * Marks the final step done (the row is locked until the end of the transaction): `claimed` the first time,
  * `done` when it already ran (the request and the retried job never both run it), `missing` without a row.
  */
@@ -453,6 +464,21 @@ export async function addChallengeAttempt(db: Db, challengeId: string): Promise<
     [challengeId],
   );
   return toNumber(one(rows).attempts);
+}
+
+/**
+ * SEC-033 (CR-017 B3 security review; closes SEC-030 for API-003): claims one authenticator-app code entry on an
+ * open sign-in, change or reset challenge BEFORE the code is sent to the identity provider. One conditional
+ * `UPDATE … attempts < 5` (row lock + re-checked predicate), so parallel requests can never compare more than 5
+ * app codes per challenge, whatever the RULE-066 lockout check at the start of each request saw.
+ */
+export async function claimAppCodeEntry(db: Db, challengeId: string, now: Date): Promise<boolean> {
+  const rows = await db.query(
+    `update ops.auth_challenge set attempts = attempts + 1
+     where id = $1 and used_at is null and expires_at > $2 and attempts < 5 returning id`,
+    [challengeId, now],
+  );
+  return rows.length === 1;
 }
 
 /** Ends every open challenge of the person with one of these purposes. */

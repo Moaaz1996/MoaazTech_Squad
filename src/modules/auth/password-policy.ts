@@ -7,6 +7,13 @@ import { createHash } from 'node:crypto';
  */
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 64;
+/**
+ * SEC-032 (CR-017 B3 security review): the identity provider stores bcrypt hashes and refuses a password longer
+ * than 72 bytes in UTF-8 (supabase/auth `internal/api/password.go` `MaxPasswordLength`, checked through Context7 on
+ * 2026-12-15) with `400 validation_failed`. An Arabic letter is 2 bytes and an emoji 4, so 64 characters can be up
+ * to 256 bytes: such a password is refused here as `too_long` before any code is sent, never at the provider.
+ */
+export const PASSWORD_MAX_BYTES = 72;
 
 /** `Problem.reasons` of PASSWORD_TOO_WEAK (openapi.yaml). Never the password. */
 export type PasswordReason = 'too_short' | 'too_long' | 'same_as_current' | 'found_in_breach';
@@ -21,11 +28,14 @@ export function isShortPassword(password: string): boolean {
   return passwordLength(password) < PASSWORD_MIN;
 }
 
-/** RULE-092: the length rules only (8..64). */
+/**
+ * RULE-092: the length rules only (8..64 characters), plus the provider's 72-byte limit of the password as typed
+ * (SEC-032; it is sent to the provider as typed, so the bytes are counted before normalisation).
+ */
 export function lengthReasons(password: string): PasswordReason[] {
   const n = passwordLength(password);
   if (n < PASSWORD_MIN) return ['too_short'];
-  if (n > PASSWORD_MAX) return ['too_long'];
+  if (n > PASSWORD_MAX || Buffer.byteLength(password, 'utf8') > PASSWORD_MAX_BYTES) return ['too_long'];
   return [];
 }
 

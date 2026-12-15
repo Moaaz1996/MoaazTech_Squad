@@ -223,30 +223,37 @@ export class SupabaseAuthProvider implements AuthProvider, AuthAdmin {
   /**
    * Maps a password update answer; the body is read only for GoTrue's error code and reasons (never logged).
    * GoTrue's `weak_password.reasons` are `length`, `characters` and `pwned`. The app's contract has no reason for
-   * required character classes (the project sets none, C-4), so a `characters` refusal is a configuration error:
-   * logged by its reason only and answered `503` (the reasons enum of PASSWORD_TOO_WEAK stays as in openapi.yaml).
+   * required character classes (the project sets none, C-4), so a `characters` refusal is a configuration error,
+   * logged by its reason only. SEC-031 / SEC-032: every 4xx answer is a definite refusal (the password did NOT
+   * change) and is returned as `{ ok: false }` (empty `reasons` when no policy reason applies), so the caller cancels
+   * the revocation job and sends no "password changed" alert. Only a 5xx (or no answer, see `call`) is an unknown
+   * outcome and throws (DEV-170).
    */
   private static async passwordUpdate(res: Response): Promise<PasswordUpdate> {
     if (res.ok) return { ok: true };
-    if (res.status === 422) {
-      const body = (await res.json().catch(() => ({}))) as {
-        error_code?: string;
-        weak_password?: { reasons?: string[] };
-      };
-      if (body.error_code === 'same_password') return { ok: false, reasons: ['same_as_current'] };
-      if (body.error_code === 'weak_password') {
-        const reasons = new Set<PasswordReason>();
-        let unknown = false;
-        for (const reason of body.weak_password?.reasons ?? []) {
-          if (reason === 'pwned') reasons.add('found_in_breach');
-          else if (reason === 'length') reasons.add('too_short');
-          else unknown = true;
-        }
-        if (!unknown && reasons.size > 0) return { ok: false, reasons: [...reasons] };
-        logger.error({ event: 'auth.provider_password_policy_mismatch' });
+    if (res.status >= 500) throw SupabaseAuthProvider.unavailable(res);
+    const body = (await res.json().catch(() => ({}))) as {
+      error_code?: string;
+      weak_password?: { reasons?: string[] };
+    };
+    if (res.status === 422 && body.error_code === 'same_password')
+      return { ok: false, reasons: ['same_as_current'] };
+    if (res.status === 422 && body.error_code === 'weak_password') {
+      const reasons = new Set<PasswordReason>();
+      let unknown = false;
+      for (const reason of body.weak_password?.reasons ?? []) {
+        if (reason === 'pwned') reasons.add('found_in_breach');
+        else if (reason === 'length') reasons.add('too_short');
+        else unknown = true;
       }
+      if (!unknown && reasons.size > 0) return { ok: false, reasons: [...reasons] };
+      logger.error({ event: 'auth.provider_password_policy_mismatch' });
+      return { ok: false, reasons: [] };
     }
-    throw SupabaseAuthProvider.unavailable(res);
+    // The error code is GoTrue's own short identifier (for example `insufficient_aal`, `validation_failed`).
+    const errorCode = /^[a-z_]{1,64}$/.test(body.error_code ?? '') ? body.error_code : 'unknown';
+    logger.warn({ event: 'auth.provider_password_refused', status: res.status, errorCode });
+    return { ok: false, reasons: [] };
   }
 
   async signOut(accessToken: string): Promise<void> {

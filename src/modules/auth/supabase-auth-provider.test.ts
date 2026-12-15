@@ -258,15 +258,40 @@ describe('Supabase Auth adapter (ADR-004)', () => {
       ok: false,
       reasons: ['too_short', 'found_in_breach'],
     });
-    // A character-class rule has no reason in the contract: a configuration error (C-4), never a silent pass.
+    // A character-class rule has no reason in the contract: a configuration error (C-4), never a silent pass;
+    // the password certainly did not change (SEC-031).
     answer = [422, { error_code: 'weak_password', weak_password: { reasons: ['characters'] } }];
-    await expect(provider.updatePassword('user-token', 'x')).rejects.toMatchObject({
-      code: 'SERVICE_UNAVAILABLE',
-    });
+    await expect(provider.updatePassword('user-token', 'x')).resolves.toEqual({ ok: false, reasons: [] });
     answer = [400, { error_code: 'reauthentication_needed' }];
+    await expect(provider.updatePassword('user-token', 'x')).resolves.toEqual({ ok: false, reasons: [] });
+    // Only an unknown outcome throws (DEV-170).
+    answer = [502, {}];
     await expect(provider.updatePassword('user-token', 'x')).rejects.toMatchObject({
       code: 'SERVICE_UNAVAILABLE',
     });
+  });
+
+  it('SEC-031 SEC-032 a definite 4xx refusal (AAL2 required, longer than 72 bytes, expired session, rate limit) means "not changed", never an unknown outcome', async () => {
+    let answer: [number, unknown] = [401, { error_code: 'insufficient_aal' }];
+    const provider = new SupabaseAuthProvider({
+      url: base,
+      secretKey: 'sb_secret_x',
+      fetch: fakeFetch(
+        { 'PUT /auth/v1/user': () => answer, 'PUT /auth/v1/admin/users/u1': () => answer },
+        [],
+      ),
+    });
+    for (const refusal of [
+      [401, { error_code: 'insufficient_aal' }],
+      [400, { error_code: 'validation_failed' }],
+      [403, { error_code: 'session_not_found' }],
+      [429, { error_code: 'over_request_rate_limit' }],
+      [404, {}],
+    ] as [number, unknown][]) {
+      answer = refusal;
+      await expect(provider.updatePassword('user-token', 'x')).resolves.toEqual({ ok: false, reasons: [] });
+      await expect(provider.setPasswordAsAdmin('u1', 'x')).resolves.toEqual({ ok: false, reasons: [] });
+    }
   });
 
   it('US-100 CR-017 setPasswordAsAdmin is PUT /admin/users/{id} with the secret key and no user token', async () => {

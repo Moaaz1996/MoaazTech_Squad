@@ -1340,10 +1340,10 @@ sequenceDiagram
           A-->>W: 409 CONFLICT, start again (EC-141, EC-142)
         else ok
           A->>DB: BEGIN, claim the attempt (password_set_at; a second confirmation loses, 409, EC-125), use the code, enqueue job auth.revoke_sessions (in 30 s, dedupe per attempt), COMMIT
-          A->>Auth: PUT /user new password with the provider session of step 1
-          alt provider refuses (weak_password pwned or length, same_password)
-            A->>DB: Cancel the job; the attempt stays closed
-            A-->>W: 422 PASSWORD_TOO_WEAK, start again
+          A->>Auth: PUT /admin/users/{id} new password (SEC-031: PUT /user needs AAL2 when a factor is verified)
+          alt provider refuses (4xx: weak_password pwned or length → 422; anything else → 503)
+            A->>DB: Cancel the job; the attempt stays closed; no session ends, no alert
+            A-->>W: 422 PASSWORD_TOO_WEAK or 503, start again
           else changed
             A->>DB: BEGIN, completed_at (exactly once), revoke every user_session incl. this one, close grants, challenges and codes
             A->>DB: activity_log password_changed, alert e-mail and in-app alert, cancel the job, COMMIT

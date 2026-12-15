@@ -559,6 +559,9 @@ export class AuthService {
     let ok = false;
     if (method === 'totp') {
       if (!user.totp_enabled || accessToken === NO_PROVIDER_SESSION) throw new AppError('MFA_CODE_INVALID');
+      // SEC-033 (closes SEC-030 here): at most 5 app codes per sign-in attempt, claimed before the comparison.
+      if (!(await repo.claimAppCodeEntry(db, challenge.id, clock.now())))
+        throw new AppError('MFA_CODE_INVALID');
       const factor = verifiedTotp(await provider.listFactors(accessToken));
       ok = factor !== undefined && (await provider.verifyTotp(accessToken, factor.id, code));
     } else {
@@ -1000,7 +1003,13 @@ export class AuthService {
           tokenHash: sha256Hex(token),
           accountId: user.accountId,
           userId: user.userId,
-          providerSession: sealToBlob(keyring, result.accessToken, `challenge:${user.userId}`),
+          // TD-070 / SEC-031: the provider session is kept only for the app-code check (app on); the password is set
+          // with the admin update, so with the app off nothing is kept and the session is signed out below.
+          providerSession: sealToBlob(
+            keyring,
+            appOn ? result.accessToken : NO_PROVIDER_SESSION,
+            `challenge:${user.userId}`,
+          ),
           expiresAt,
           now,
           sessionId: user.sessionId,
@@ -1008,7 +1017,7 @@ export class AuthService {
           newPasswordHmac: this.newPasswordHmac(token, newPassword),
         });
       });
-      keepProviderSession = true;
+      keepProviderSession = appOn;
       const answer: PasswordChangeChallenge = {
         changeToken: token,
         methods: appOn ? ['totp', 'email'] : ['email'],
@@ -1054,8 +1063,9 @@ export class AuthService {
    * counted, EC-142); a closed or expired attempt is `409` (EC-141). Then, in order:
    *   1. the attempt is claimed (exactly one of two parallel confirmations wins, EC-125) together with the retried
    *      revocation job (EC-124), committed;
-   *   2. the password is set with the owner's own provider update (`PUT /user`, the provider's own policy applies;
-   *      its refusal → `422 PASSWORD_TOO_WEAK`, attempt closed, job cancelled);
+   *   2. the password is set with the provider's admin update (SEC-031: `PUT /user` needs AAL2 when a factor is
+   *      verified; the admin update runs the same provider policy); a policy refusal → `422 PASSWORD_TOO_WEAK`, any
+   *      other definite refusal → `503` "start again"; attempt closed, job cancelled, no alert;
    *   3. one transaction: every session ends (this one included), grants, challenges and codes close, activity
    *      `password_changed`, alert in-app + e-mail (Q-16), job cancelled. If it fails, the job does it (≤ 1 min).
    * Telegram links are not sessions and stay.
@@ -1084,7 +1094,7 @@ export class AuthService {
     if (expected.length !== 32 || !timingSafeEqual(expected, actual)) {
       // EC-142: the attempt closes (start again); its provider session is signed out. Not counted.
       await repo.useChallenge(db, attempt.id, clock.now());
-      await provider.signOut(accessToken);
+      if (accessToken !== NO_PROVIDER_SESSION) await provider.signOut(accessToken);
       throw new AppError('CONFLICT', {
         detail: 'The new password differs from the checked one. Start again.',
       });
@@ -1093,8 +1103,11 @@ export class AuthService {
     let emailCode: repo.ActiveEmailCode | undefined;
     let ok = false;
     if (method === 'totp') {
-      // B1 convention: `totp` while the app is off is refused and not counted.
-      if (!row.totp_enabled) throw new AppError('MFA_CODE_INVALID');
+      // B1 convention: `totp` while the app is off (or was off at API-122) is refused and not counted.
+      if (!row.totp_enabled || accessToken === NO_PROVIDER_SESSION) throw new AppError('MFA_CODE_INVALID');
+      // SEC-033: at most 5 app codes per change attempt, claimed before the comparison.
+      if (!(await repo.claimAppCodeEntry(db, attempt.id, clock.now())))
+        throw new AppError('MFA_CODE_INVALID');
       const factor = verifiedTotp(await provider.listFactors(accessToken));
       ok = factor !== undefined && (await provider.verifyTotp(accessToken, factor.id, code));
     } else {
@@ -1113,15 +1126,19 @@ export class AuthService {
     }
 
     try {
+      // SEC-031: the admin update, not `PUT /user`. GoTrue refuses `PUT /user` with an AAL1 session whenever the
+      // person has a verified factor (`insufficient_aal`), which is the case with the app on and the e-mailed code
+      // chosen; the admin update runs the same provider password policy (`checkPasswordStrength`) and signs out
+      // every provider session. "Not the current one" was checked at API-122 with the verified current password.
       await this.claimAndSetPassword(
         { accountId: user.accountId, userId: user.userId, challengeId: attempt.id, kind: 'password_changed' },
         emailCode,
-        () => provider.updatePassword(accessToken, newPassword),
+        () => provider.setPasswordAsAdmin(user.userId, newPassword),
         false,
       );
     } finally {
       // The attempt is closed whatever the outcome; the provider session of API-122 is no longer needed.
-      await provider.signOut(accessToken);
+      if (accessToken !== NO_PROVIDER_SESSION) await provider.signOut(accessToken);
     }
     await this.recordSuccess(emailHash, meta);
     await this.finishPasswordChangeSafely(attempt.id, user.accountId, user.userId, 'password_changed', meta);
@@ -1162,11 +1179,16 @@ export class AuthService {
       throw error;
     }
     if (!outcome.ok) {
+      // A definite refusal: the password did NOT change, so no session ends and no alert is sent (SEC-031).
       await db.transaction(async (tx) => {
         await repo.cancelSessionRevocation(tx, args.challengeId, clock.now());
         if (reopen) await repo.reopenPasswordAttempt(tx, args.challengeId);
+        else await repo.clearPasswordSetAt(tx, args.challengeId);
       });
-      throw AuthService.tooWeak(outcome.reasons);
+      if (outcome.reasons.length > 0) throw AuthService.tooWeak(outcome.reasons);
+      throw new AppError('SERVICE_UNAVAILABLE', {
+        detail: 'The password was not changed. Start again.',
+      });
     }
   }
 
@@ -1285,15 +1307,19 @@ export class AuthService {
     meta: RequestMeta,
   ): Promise<{ resetToken: string; appCodeRequired: boolean; expiresAt: string }> {
     const { db, clock } = this.deps;
-    const user = await repo.findUserByEmail(db, email.trim());
-    if (!user) throw new AppError('MFA_CODE_INVALID');
-    const emailHash = this.emailHash(user.email);
+    // SEC-034: the typed address decides the lockout key, and every failure (unknown address, no open reset, wrong
+    // code) is counted the same way, so the lockout state that API-002 shows (423) never tells whether an address
+    // has an account. `emailHash` trims and lower-cases, as the account's own key.
+    const emailHash = this.emailHash(email);
     const lock = await repo.lockedUntil(db, emailHash);
     if (lock && lock > clock.now()) throw new AppError('MFA_CODE_INVALID');
-    const reset = await repo.findOpenResetForUser(db, user.id, clock.now());
-    if (!reset) throw new AppError('MFA_CODE_INVALID');
-    const emailCode = await this.matchEmailCode(user.id, 'password_reset', { challengeId: reset.id }, code);
-    if (!emailCode) {
+    const user = await repo.findUserByEmail(db, email.trim());
+    const reset = user ? await repo.findOpenResetForUser(db, user.id, clock.now()) : undefined;
+    const emailCode =
+      user && reset
+        ? await this.matchEmailCode(user.id, 'password_reset', { challengeId: reset.id }, code)
+        : undefined;
+    if (!user || !reset || !emailCode) {
       await this.recordFailure(emailHash, meta, user);
       throw new AppError('MFA_CODE_INVALID');
     }
@@ -1329,6 +1355,9 @@ export class AuthService {
     const emailHash = this.emailHash(user.email);
     const lock = await repo.lockedUntil(db, emailHash);
     if (lock && lock > clock.now()) throw new AppError('MFA_CODE_INVALID');
+    // SEC-033: at most 5 app codes per reset, claimed before the comparison, so parallel requests cannot pass the
+    // RULE-066 check above together (the app code is what keeps a mailbox alone from resetting, EC-136).
+    if (!(await repo.claimAppCodeEntry(db, reset.id, clock.now()))) throw new AppError('MFA_CODE_INVALID');
     const minted = await provider.mintSession(user.email);
     let ok = false;
     try {

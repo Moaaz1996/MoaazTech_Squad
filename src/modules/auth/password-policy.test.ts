@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   PASSWORD_MAX,
+  PASSWORD_MAX_BYTES,
   PASSWORD_MIN,
   PwnedPasswordsCheck,
   isShortPassword,
@@ -33,6 +34,16 @@ describe('TC-343 password length and sameness (RULE-092, RULE-096)', () => {
     expect(isShortPassword('abc1234')).toBe(true);
     expect(isShortPassword('abc12345')).toBe(false);
     expect(isShortPassword('ثمانيةحر')).toBe(false);
+  });
+
+  it('SEC-032 a password over the provider limit of 72 bytes is too_long here, before any code (Arabic letters are 2 bytes, emoji 4)', () => {
+    expect(PASSWORD_MAX_BYTES).toBe(72);
+    const arabic = 'ب'; // 2 bytes in UTF-8
+    expect(lengthReasons(arabic.repeat(36))).toEqual([]); // 36 characters, 72 bytes
+    expect(lengthReasons(arabic.repeat(37))).toEqual(['too_long']); // 37 characters, 74 bytes
+    expect(lengthReasons('\u{1F600}'.repeat(18))).toEqual([]); // 18 characters, 72 bytes
+    expect(lengthReasons('\u{1F600}'.repeat(19))).toEqual(['too_long']);
+    expect(lengthReasons('a'.repeat(64))).toEqual([]); // ASCII: the 64-character limit decides
   });
 
   it('US-099 TC-343 the same password in two Unicode spellings counts as the same', () => {
