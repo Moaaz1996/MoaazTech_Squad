@@ -1,12 +1,19 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import { openBlob, sealToBlob, type Keyring } from '@/lib/crypto/envelope';
 import { randomToken, saltedHash, sha256Hex } from '@/lib/crypto/hash';
 import type { Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
+import { logger } from '@/lib/logger';
 import type { Clock } from '@/lib/time/clock';
 
-import { verifiedTotp, verifiedTotpFactors, type AuthFactor, type AuthProvider } from './auth-provider';
+import {
+  verifiedTotp,
+  verifiedTotpFactors,
+  type AuthFactor,
+  type AuthProvider,
+  type PasswordUpdate,
+} from './auth-provider';
 import {
   EMAIL_CODE_HOURLY_MAX,
   EMAIL_CODE_RESEND_MS,
@@ -20,6 +27,13 @@ import {
   type EmailCodePurpose,
   type SecurityCodeMailer,
 } from './email-code';
+import {
+  isShortPassword,
+  lengthReasons,
+  samePassword,
+  type LeakedPasswordCheck,
+  type PasswordReason,
+} from './password-policy';
 import * as repo from './repo';
 import type { ActivityEvent, ActivityMetadata, RequestMeta, SessionUser } from './types';
 
@@ -52,7 +66,16 @@ const AUTH_ACTIVITY_METADATA: Partial<Record<ActivityEvent, readonly string[]>> 
   mfa_enrolled: [],
   mfa_disabled: ['reason'],
   sign_out: [],
+  password_changed: [],
+  password_reset: [],
 };
+
+/** CR-017 RULE-095: a reset code is valid 10 minutes; after it is accepted the new password must follow within 10. */
+export const RESET_STEP_MS = 10 * 60 * 1000;
+/** CR-017 EC-124: the retried job ends the sessions within a minute when the request could not. */
+export const REVOCATION_JOB_DELAY_MS = 30 * 1000;
+/** DEV-160: a provider "password changed" notice this soon after the app set the password is the app's own. */
+const OWN_PASSWORD_CHANGE_WINDOW_MS = 10 * 60 * 1000;
 
 export type SignInMethod = 'email' | 'totp';
 
@@ -61,7 +84,10 @@ export type SecurityAlertTemplate =
   | 'authenticatorRepaired'
   | 'providerAuthEmailRefused'
   | 'passwordChangedOutside'
-  | 'providerAccountChanged';
+  | 'providerAccountChanged'
+  | 'authenticatorAddedOutside'
+  | 'passwordChanged'
+  | 'passwordReset';
 
 /** API-123: the hook's answer. `refused` = Supabase sends nothing and returns an error to whoever called it. */
 export type ProviderEmailOutcome = 'accepted' | 'refused';
@@ -91,6 +117,16 @@ export interface AuthDeps {
    * a factor (EC-119), and what the Supabase Send Email Hook reports (API-123). In-app always; `email: true` also
    * forces the e-mail (retried job). Called inside the change's transaction where there is one.
    */
+  /**
+   * CR-017 (RULE-092, Q-17): the app's own known-leaked-password check (Pwned Passwords range API). Missing means
+   * "unavailable": the password is accepted with a warning and a log line.
+   */
+  leakedPasswords?: LeakedPasswordCheck;
+  /**
+   * CR-017 (RULE-095, TC-354): runs the forgot-password work after the answer was sent, so the answer time does not
+   * depend on whether the address has an account. Defaults to running it at once (still never awaited by the answer).
+   */
+  runAfterResponse?: (task: () => Promise<void>) => void;
   notifySecurityAlert?: (
     input: {
       accountId: string;
@@ -128,6 +164,21 @@ export interface NewSession {
   user: SessionUser;
 }
 
+/** API-122 `PasswordChangeChallenge` (CR-017): the code itself is never returned (RULE-094). */
+export interface PasswordChangeChallenge {
+  changeToken: string;
+  methods: SignInMethod[];
+  emailCodeSent: boolean;
+  emailHint: string;
+  codeExpiresAt?: string;
+  resendAvailableAt?: string;
+  expiresAt: string;
+  warnings?: 'leaked_password_check_unavailable'[];
+}
+
+/** API-125: identical for every address (RULE-095, EC-133). */
+export const PASSWORD_RESET_ACCEPTED = { codeExpiresInSeconds: 600 } as const;
+
 export class AuthService {
   private codeKeyCache: Buffer | undefined;
 
@@ -141,6 +192,25 @@ export class AuthService {
       this.codeKeyCache = createHmac('sha256', kek).update('msq-auth-email-code-v1').digest();
     }
     return this.codeKeyCache;
+  }
+
+  private newPasswordKeyCache: Buffer | undefined;
+
+  /** Key of the new-password HMAC of a change attempt (EC-142), derived from the current key encryption key. */
+  private get newPasswordKey(): Buffer {
+    if (!this.newPasswordKeyCache) {
+      const kek = this.deps.keyring.keyFor(this.deps.keyring.currentVersion);
+      if (!kek) throw new Error('keyring has no current key');
+      this.newPasswordKeyCache = createHmac('sha256', kek).update('msq-auth-new-password-v1').digest();
+    }
+    return this.newPasswordKeyCache;
+  }
+
+  /** Binds the new password to one change attempt: the attempt's token is part of the MAC (never stored). */
+  private newPasswordHmac(changeToken: string, newPassword: string): string {
+    return createHmac('sha256', this.newPasswordKey)
+      .update(`${changeToken}\u0000${newPassword.normalize('NFC')}`)
+      .digest('hex');
   }
 
   private emailHash(email: string): string {
@@ -406,6 +476,8 @@ export class AuthService {
       ),
       expiresAt,
       now,
+      // RULE-096: counted here, in memory; only the yes/no result is kept (never the length or the password).
+      passwordChangeRequired: isShortPassword(password),
     });
     const answer: SignInChallenge = {
       challengeToken: token,
@@ -504,7 +576,13 @@ export class AuthService {
       if (emailCode && !(await repo.useEmailCode(tx, emailCode.id, now)))
         throw new AppError('MFA_CODE_INVALID');
       await repo.supersedeOpenEmailCodes(tx, 'sign_in', { challengeId: challenge.id }, now);
-      return this.createSession(tx, user, meta, { method: method === 'totp' ? 'totp' : 'email_code' });
+      return this.createSession(
+        tx,
+        user,
+        meta,
+        { method: method === 'totp' ? 'totp' : 'email_code' },
+        challenge.password_change_required === true,
+      );
     });
     await this.recordSuccess(emailHash, meta);
     if (accessToken !== NO_PROVIDER_SESSION) await provider.signOut(accessToken);
@@ -516,6 +594,7 @@ export class AuthService {
     user: repo.UserRow,
     meta: RequestMeta,
     activityMeta: ActivityMetadata,
+    passwordChangeRequired: boolean,
   ): Promise<NewSession> {
     const token = randomToken();
     const sessionId = await repo.insertSession(tx, {
@@ -525,11 +604,19 @@ export class AuthService {
       ipHash: meta.ipHash,
       userAgent: meta.userAgent,
       now: this.deps.clock.now(),
+      passwordChangeRequired,
     });
     await this.activity(tx, user.account_id, 'sign_in', meta, activityMeta);
     return {
       token,
-      user: { sessionId, userId: user.id, accountId: user.account_id, email: user.email, role: user.role },
+      user: {
+        sessionId,
+        userId: user.id,
+        accountId: user.account_id,
+        email: user.email,
+        role: user.role,
+        passwordChangeRequired,
+      },
     };
   }
 
@@ -557,7 +644,16 @@ export class AuthService {
       accountId: row.account_id,
       email: row.email,
       role: row.role,
+      passwordChangeRequired: row.password_change_required === true,
     };
+  }
+
+  /**
+   * CR-017 RULE-096: the route guard. A session opened with a password shorter than 8 characters may only use the
+   * change-password steps, the own profile (GET) and sign-out; everything else answers `403 PASSWORD_CHANGE_REQUIRED`.
+   */
+  assertPasswordChangeNotRequired(user: SessionUser): void {
+    if (user.passwordChangeRequired) throw new AppError('PASSWORD_CHANGE_REQUIRED');
   }
 
   // --- CR-012 API-008 / API-113 (FR-102, RULE-081) ---------------------------------------------------------
@@ -587,15 +683,30 @@ export class AuthService {
   // --- API-121 ------------------------------------------------------------------------------------------
 
   /**
-   * A code by e-mail for a signed-in step. `reauthenticate` (API-007): bound to this session. `change_password`
-   * needs an open change attempt of API-122, which slice B3 builds; until then none exists (`409 CONFLICT`).
-   * Locked: `423`; limits: `429`; e-mail down: `503 EMAIL_CODE_NOT_SENT`.
+   * A code by e-mail for a signed-in step. `reauthenticate` (API-007): bound to this session; refused while a
+   * password change is forced (RULE-096). `change_password` (CR-017 B3): needs the `changeToken` of an open change
+   * attempt of this session (API-122), otherwise `409 CONFLICT`; the code is bound to that attempt and session, and
+   * the attempt stays open 10 minutes after it (at most 30 after API-122). Locked: `423`; limits: `429`; e-mail
+   * down: `503 EMAIL_CODE_NOT_SENT`.
    */
   async sendEmailCode(
     user: SessionUser,
     purpose: 'reauthenticate' | 'change_password',
+    changeToken?: string,
   ): Promise<EmailCodeSent> {
-    if (purpose === 'change_password') throw new AppError('CONFLICT');
+    if (purpose === 'change_password') {
+      const attempt = changeToken ? await this.openChangeAttempt(user, changeToken) : undefined;
+      if (!attempt) throw new AppError('CONFLICT');
+      await this.assertNotLocked(this.emailHash(user.email));
+      const sent = await this.issueEmailCode(
+        { id: user.userId, account_id: user.accountId, email: user.email },
+        'change_password',
+        { challengeId: attempt.id, sessionId: user.sessionId },
+      );
+      await repo.extendChallenge(this.deps.db, attempt.id, new Date(sent.expiresAt));
+      return sent;
+    }
+    this.assertPasswordChangeNotRequired(user);
     await this.assertNotLocked(this.emailHash(user.email));
     return this.issueEmailCode(
       { id: user.userId, account_id: user.accountId, email: user.email },
@@ -801,6 +912,451 @@ export class AuthService {
     return { authenticatorAppEnabled: false };
   }
 
+  // --- CR-017 B3: change password (RULE-092; API-122, API-121 change_password, API-124) -----------------------
+
+  /** The open change attempt of this session for a `changeToken` (API-121, API-124), or undefined. */
+  private async openChangeAttempt(user: SessionUser, changeToken: string): Promise<repo.ChallengeRow | undefined> {
+    return repo.findOpenChallenge(this.deps.db, sha256Hex(changeToken), this.deps.clock.now(), {
+      purpose: 'password_change',
+      sessionId: user.sessionId,
+      userId: user.userId,
+    });
+  }
+
+  /**
+   * RULE-092 policy at the check step: 8..64 characters, not the current password, not a known leaked password.
+   * Every failed rule is collected; the leaked-password list being unreachable is a warning (Q-17), logged without
+   * any part of the password.
+   */
+  private async policyReasons(
+    newPassword: string,
+    current: { password: string } | { sameAsCurrent: boolean },
+  ): Promise<{ reasons: PasswordReason[]; checkUnavailable: boolean }> {
+    const reasons = lengthReasons(newPassword);
+    const same = 'password' in current ? samePassword(newPassword, current.password) : current.sameAsCurrent;
+    if (same) reasons.push('same_as_current');
+    let checkUnavailable = false;
+    if (!reasons.includes('too_long')) {
+      const leaked = this.deps.leakedPasswords
+        ? await this.deps.leakedPasswords.check(newPassword)
+        : ('unavailable' as const);
+      if (leaked === 'leaked') reasons.push('found_in_breach');
+      if (leaked === 'unavailable') {
+        checkUnavailable = true;
+        logger.warn({ event: 'auth.leaked_password_check_unavailable' });
+      }
+    }
+    return { reasons, checkUnavailable };
+  }
+
+  private static tooWeak(reasons: PasswordReason[]): AppError {
+    return new AppError('PASSWORD_TOO_WEAK', { extensions: { reasons } });
+  }
+
+  /**
+   * API-122 (owner decision Q-15: checks first, then the code). Lockout first (RULE-066). The current password is
+   * checked at the identity provider: wrong → `401 INVALID_CREDENTIALS`, counted, and **no code is sent**. Then the
+   * policy (`422 PASSWORD_TOO_WEAK` with every reason, not counted). On success a change attempt opens, bound to
+   * this session (an older open attempt of the person closes), holding the encrypted provider session of the check
+   * and a keyed hash of the new password (never the password). App off: the `change_password` code is e-mailed at
+   * once (sending fails → the attempt closes and `503 EMAIL_CODE_NOT_SENT`, EC-152). App on: no e-mail until the
+   * owner chooses (API-121) or uses the app. Allowed while a change is forced (RULE-096).
+   */
+  async startPasswordChange(
+    user: SessionUser,
+    currentPassword: string,
+    newPassword: string,
+    meta: RequestMeta,
+  ): Promise<PasswordChangeChallenge> {
+    const { db, provider, keyring, clock } = this.deps;
+    const row = await repo.findUserById(db, user.userId);
+    if (!row) throw new AppError('UNAUTHENTICATED');
+    const emailHash = this.emailHash(user.email);
+    await this.assertNotLocked(emailHash);
+
+    const result = await provider.signInWithPassword(user.email, currentPassword);
+    if (!result.ok || result.userId !== user.userId) {
+      await this.recordFailure(emailHash, meta, row);
+      throw new AppError('INVALID_CREDENTIALS');
+    }
+    let keepProviderSession = false;
+    try {
+      const { reasons, checkUnavailable } = await this.policyReasons(newPassword, { password: currentPassword });
+      if (reasons.length > 0) throw AuthService.tooWeak(reasons);
+      const appOn = row.totp_enabled && verifiedTotp(result.factors) !== undefined;
+
+      const now = clock.now();
+      const token = randomToken();
+      const expiresAt = new Date(now.getTime() + CHALLENGE_TTL_MS);
+      const challengeId = await db.transaction(async (tx) => {
+        await repo.closeOpenChallenges(tx, user.userId, now, ['password_change']);
+        return repo.insertChallenge(tx, {
+          tokenHash: sha256Hex(token),
+          accountId: user.accountId,
+          userId: user.userId,
+          providerSession: sealToBlob(keyring, result.accessToken, `challenge:${user.userId}`),
+          expiresAt,
+          now,
+          sessionId: user.sessionId,
+          purpose: 'password_change',
+          newPasswordHmac: this.newPasswordHmac(token, newPassword),
+        });
+      });
+      keepProviderSession = true;
+      const answer: PasswordChangeChallenge = {
+        changeToken: token,
+        methods: appOn ? ['totp', 'email'] : ['email'],
+        emailCodeSent: false,
+        emailHint: maskEmail(user.email),
+        expiresAt: expiresAt.toISOString(),
+        ...(checkUnavailable ? { warnings: ['leaked_password_check_unavailable' as const] } : {}),
+      };
+      if (appOn) return answer;
+      try {
+        const sent = await this.issueEmailCode(
+          { id: user.userId, account_id: user.accountId, email: user.email },
+          'change_password',
+          { challengeId, sessionId: user.sessionId },
+        );
+        const until = await repo.extendChallenge(db, challengeId, new Date(sent.expiresAt));
+        return {
+          ...answer,
+          emailCodeSent: true,
+          codeExpiresAt: sent.expiresAt,
+          resendAvailableAt: sent.resendAvailableAt,
+          expiresAt: until.toISOString(),
+        };
+      } catch (error) {
+        if (error instanceof AppError && error.code === 'RATE_LIMITED') {
+          // RULE-090 limits: the attempt stays open; "Send a new code" (API-121) works once the limit allows.
+          const at = new Date(now.getTime() + (error.retryAfterSeconds ?? 60) * 1000);
+          return { ...answer, resendAvailableAt: at.toISOString() };
+        }
+        // EC-152: no code could be sent: the attempt closes and nothing changes.
+        await repo.useChallenge(db, challengeId, clock.now());
+        keepProviderSession = false;
+        throw error;
+      }
+    } finally {
+      if (!keepProviderSession) await provider.signOut(result.accessToken);
+    }
+  }
+
+  /**
+   * API-124: the code confirms the change. A wrong code counts towards RULE-066 (5 wrong entries end an e-mailed
+   * code). A new password different from the one checked at API-122 closes the attempt (`409`, start again, not
+   * counted, EC-142); a closed or expired attempt is `409` (EC-141). Then, in order:
+   *   1. the attempt is claimed (exactly one of two parallel confirmations wins, EC-125) together with the retried
+   *      revocation job (EC-124), committed;
+   *   2. the password is set with the owner's own provider update (`PUT /user`, the provider's own policy applies;
+   *      its refusal → `422 PASSWORD_TOO_WEAK`, attempt closed, job cancelled);
+   *   3. one transaction: every session ends (this one included), grants, challenges and codes close, activity
+   *      `password_changed`, alert in-app + e-mail (Q-16), job cancelled. If it fails, the job does it (≤ 1 min).
+   * Telegram links are not sessions and stay.
+   */
+  async confirmPasswordChange(
+    user: SessionUser,
+    changeToken: string,
+    method: SignInMethod,
+    code: string,
+    newPassword: string,
+    meta: RequestMeta,
+  ): Promise<{ signedOut: true }> {
+    const { db, provider, keyring, clock } = this.deps;
+    const attempt = await this.openChangeAttempt(user, changeToken);
+    if (!attempt) throw new AppError('CONFLICT');
+    const row = await repo.findUserById(db, user.userId);
+    if (!row) throw new AppError('UNAUTHENTICATED');
+    const emailHash = this.emailHash(user.email);
+    await this.assertNotLocked(emailHash);
+
+    const expected = Buffer.from(attempt.new_password_hmac ?? '', 'hex');
+    const actual = Buffer.from(this.newPasswordHmac(changeToken, newPassword), 'hex');
+    if (expected.length !== 32 || !timingSafeEqual(expected, actual)) {
+      await repo.useChallenge(db, attempt.id, clock.now());
+      throw new AppError('CONFLICT', { detail: 'The new password differs from the checked one. Start again.' });
+    }
+    const accessToken = openBlob(keyring, attempt.provider_session, `challenge:${user.userId}`).toString('utf8');
+
+    let emailCode: repo.ActiveEmailCode | undefined;
+    let ok = false;
+    if (method === 'totp') {
+      if (!row.totp_enabled) throw new AppError('MFA_CODE_INVALID');
+      const factor = verifiedTotp(await provider.listFactors(accessToken));
+      ok = factor !== undefined && (await provider.verifyTotp(accessToken, factor.id, code));
+    } else {
+      emailCode = await this.matchEmailCode(
+        user.userId,
+        'change_password',
+        { challengeId: attempt.id, sessionId: user.sessionId },
+        code,
+      );
+      ok = emailCode !== undefined;
+    }
+    if (!ok) {
+      await this.recordFailure(emailHash, meta, row);
+      throw new AppError('MFA_CODE_INVALID');
+    }
+
+    await this.claimAndSetPassword(
+      { accountId: user.accountId, userId: user.userId, challengeId: attempt.id, kind: 'password_changed' },
+      emailCode,
+      () => provider.updatePassword(accessToken, newPassword),
+      false,
+    );
+    await provider.signOut(accessToken);
+    await this.recordSuccess(emailHash, meta);
+    await this.finishPasswordChangeSafely(attempt.id, user.accountId, user.userId, 'password_changed', meta);
+    return { signedOut: true };
+  }
+
+  /**
+   * Steps 1 and 2 shared by change (API-124) and reset (API-128): claim the attempt and commit the retried
+   * revocation job, then ask the provider. A refusal cancels the job (`reopen`: the reset stays usable for another
+   * password) and answers `422`. An unknown outcome (provider unreachable, 5xx) keeps the job: if the password did
+   * change, the sessions still end (fail safe); the owner is told to try again.
+   */
+  private async claimAndSetPassword(
+    args: { accountId: string; userId: string; challengeId: string; kind: 'password_changed' | 'password_reset' },
+    emailCode: repo.ActiveEmailCode | undefined,
+    setPassword: () => Promise<PasswordUpdate>,
+    reopen: boolean,
+  ): Promise<void> {
+    const { db, clock } = this.deps;
+    await db.transaction(async (tx) => {
+      const now = clock.now();
+      if (!(await repo.claimPasswordAttempt(tx, args.challengeId, now)))
+        throw new AppError(args.kind === 'password_changed' ? 'CONFLICT' : 'MFA_CODE_INVALID');
+      if (emailCode && !(await repo.useEmailCode(tx, emailCode.id, now))) throw new AppError('MFA_CODE_INVALID');
+      await repo.enqueueSessionRevocation(tx, args, new Date(now.getTime() + REVOCATION_JOB_DELAY_MS), now);
+    });
+    let outcome: Awaited<ReturnType<typeof setPassword>>;
+    try {
+      outcome = await setPassword();
+    } catch (error) {
+      logger.error({ event: 'auth.password_update_unknown', kind: args.kind });
+      throw error;
+    }
+    if (!outcome.ok) {
+      await db.transaction(async (tx) => {
+        await repo.cancelSessionRevocation(tx, args.challengeId, clock.now());
+        if (reopen) await repo.reopenPasswordAttempt(tx, args.challengeId);
+      });
+      throw AuthService.tooWeak(outcome.reasons);
+    }
+  }
+
+  /** Step 3 in the request; a failure is logged (no data) and left to the retried job (EC-124). */
+  private async finishPasswordChangeSafely(
+    challengeId: string,
+    accountId: string,
+    userId: string,
+    kind: 'password_changed' | 'password_reset',
+    meta: RequestMeta | null,
+  ): Promise<void> {
+    try {
+      await this.finishPasswordChange({ challengeId, accountId, userId, kind }, meta);
+    } catch {
+      logger.error({ event: 'auth.revoke_sessions_deferred', kind });
+    }
+  }
+
+  /**
+   * Step 3 of a change or reset, exactly once (request or job `auth.revoke_sessions`): every session of the person
+   * ends, grants, challenges and codes close, the activity entry and the alert (in-app + e-mail) are written and the
+   * job is cancelled, all in one transaction. Returns false when it had already run.
+   */
+  async finishPasswordChange(
+    args: { challengeId: string; accountId: string; userId: string; kind: 'password_changed' | 'password_reset' },
+    meta: RequestMeta | null,
+  ): Promise<boolean> {
+    const { db, clock } = this.deps;
+    return db.transaction(async (tx) => {
+      const now = clock.now();
+      if (!(await repo.completePasswordAttempt(tx, args.challengeId, now))) return false;
+      await repo.endEverySession(tx, args.userId, now);
+      await this.activity(tx, args.accountId, args.kind, meta, {});
+      await this.deps.notifySecurityAlert?.(
+        {
+          accountId: args.accountId,
+          userId: args.userId,
+          template: args.kind === 'password_changed' ? 'passwordChanged' : 'passwordReset',
+          dedupeKey: `${args.kind}:${args.challengeId}`,
+          email: true,
+        },
+        tx,
+      );
+      await repo.cancelSessionRevocation(tx, args.challengeId, now);
+      return true;
+    });
+  }
+
+  // --- CR-017 B3: forgot password (RULE-095; API-125..API-128) -------------------------------------------------
+
+  /**
+   * API-125. The answer never depends on the address: the route answers the same `202` at once and this work runs
+   * after the answer (TC-354). Only for the account's verified address (trimmed, case-insensitive), not locked, and
+   * within the RULE-090 limits: a reset attempt opens and a `password_reset` code is e-mailed. For any other address
+   * nothing is stored or sent. A newer reset ends the older one only once its own code was sent (a refused second
+   * request leaves the first code working). Failures are logged without the address or the code.
+   */
+  requestPasswordReset(email: string): void {
+    const task = async () => {
+      try {
+        await this.performPasswordReset(email);
+      } catch (error) {
+        const code = error instanceof AppError ? error.code : 'INTERNAL_ERROR';
+        logger.warn({ event: 'auth.password_reset_not_sent', code });
+      }
+    };
+    if (this.deps.runAfterResponse) this.deps.runAfterResponse(task);
+    else void task();
+  }
+
+  private async performPasswordReset(email: string): Promise<void> {
+    const { db, keyring, clock } = this.deps;
+    const user = await repo.findUserByEmail(db, email.trim());
+    if (!user || !(await repo.emailVerified(db, user.id))) return;
+    const until = await repo.lockedUntil(db, this.emailHash(user.email));
+    if (until && until > clock.now()) return; // EC-135: no code while locked
+    const now = clock.now();
+    const challengeId = await repo.insertChallenge(db, {
+      tokenHash: sha256Hex(randomToken()), // replaced at API-126; this one is never given out
+      accountId: user.account_id,
+      userId: user.id,
+      providerSession: sealToBlob(keyring, NO_PROVIDER_SESSION, `challenge:${user.id}`),
+      expiresAt: new Date(now.getTime() + RESET_STEP_MS),
+      now,
+      purpose: 'password_reset',
+    });
+    try {
+      await this.issueEmailCode(user, 'password_reset', { challengeId });
+    } catch (error) {
+      await repo.useChallenge(db, challengeId, clock.now());
+      throw error;
+    }
+    await db.query(
+      `update ops.auth_challenge set used_at = $3
+       where user_id = $1 and purpose = 'password_reset' and used_at is null and id <> $2`,
+      [user.id, challengeId, clock.now()],
+    );
+  }
+
+  /**
+   * API-126. Every failure is the same `401 MFA_CODE_INVALID` (unknown address, no open reset, wrong, expired or
+   * used code, locked account; never `423`, EC-135). A wrong code for an open reset counts towards RULE-066 (the
+   * owner gets the lockout e-mail). Success: the code is used, the reset gets a single-use `resetToken` (10 minutes,
+   * at most 30 after API-125) and says whether the app code is needed (EC-136).
+   */
+  async verifyPasswordReset(
+    email: string,
+    code: string,
+    meta: RequestMeta,
+  ): Promise<{ resetToken: string; appCodeRequired: boolean; expiresAt: string }> {
+    const { db, clock } = this.deps;
+    const user = await repo.findUserByEmail(db, email.trim());
+    if (!user) throw new AppError('MFA_CODE_INVALID');
+    const emailHash = this.emailHash(user.email);
+    const lock = await repo.lockedUntil(db, emailHash);
+    if (lock && lock > clock.now()) throw new AppError('MFA_CODE_INVALID');
+    const reset = await repo.findOpenResetForUser(db, user.id, clock.now());
+    if (!reset) throw new AppError('MFA_CODE_INVALID');
+    const emailCode = await this.matchEmailCode(user.id, 'password_reset', { challengeId: reset.id }, code);
+    if (!emailCode) {
+      await this.recordFailure(emailHash, meta, user);
+      throw new AppError('MFA_CODE_INVALID');
+    }
+    const token = randomToken();
+    const expiresAt = await db.transaction(async (tx) => {
+      const now = clock.now();
+      if (!(await repo.useEmailCode(tx, emailCode.id, now))) throw new AppError('MFA_CODE_INVALID');
+      const until = await repo.acceptResetCode(
+        tx,
+        reset.id,
+        sha256Hex(token),
+        now,
+        new Date(now.getTime() + RESET_STEP_MS),
+      );
+      if (!until) throw new AppError('MFA_CODE_INVALID');
+      return until;
+    });
+    return { resetToken: token, appCodeRequired: user.totp_enabled, expiresAt: expiresAt.toISOString() };
+  }
+
+  /**
+   * API-127 (only when the app is on, otherwise `409`). The current app code is checked at the provider with a
+   * short server-side provider session (admin magic link, no e-mail; signed out at once; never returned). A wrong
+   * code counts towards RULE-066; an unknown, used or expired `resetToken` and a locked account are `401`.
+   */
+  async verifyPasswordResetAppCode(resetToken: string, code: string, meta: RequestMeta): Promise<void> {
+    const { db, provider, clock } = this.deps;
+    const reset = await repo.findResetByToken(db, sha256Hex(resetToken), clock.now());
+    if (!reset) throw new AppError('MFA_CODE_INVALID');
+    const user = await repo.findUserById(db, reset.user_id);
+    if (!user) throw new AppError('MFA_CODE_INVALID');
+    if (!user.totp_enabled || reset.totp_verified_at) throw new AppError('CONFLICT');
+    const emailHash = this.emailHash(user.email);
+    const lock = await repo.lockedUntil(db, emailHash);
+    if (lock && lock > clock.now()) throw new AppError('MFA_CODE_INVALID');
+    const minted = await provider.mintSession(user.email);
+    let ok = false;
+    try {
+      const factor = verifiedTotp(await provider.listFactors(minted));
+      ok = factor !== undefined && (await provider.verifyTotp(minted, factor.id, code));
+    } finally {
+      await provider.signOut(minted);
+    }
+    if (!ok) {
+      await this.recordFailure(emailHash, meta, user);
+      throw new AppError('MFA_CODE_INVALID');
+    }
+    if (!(await repo.acceptResetAppCode(db, reset.id, clock.now()))) throw new AppError('MFA_CODE_INVALID');
+  }
+
+  /**
+   * API-128. Needs the accepted reset code and, while the app is on, the accepted app code (`401` otherwise, EC-136,
+   * EC-137). Policy as API-122; "not the current one" is checked by trying the new password once at the provider
+   * (not a failure; that provider session is signed out at once). `422 PASSWORD_TOO_WEAK` is not counted and the
+   * reset stays usable. Set with the admin update (no provider session exists in a reset), then every session ends,
+   * activity `password_reset`, alert "Your password was reset" (in-app + e-mail), as API-124 step 3.
+   */
+  async completePasswordReset(
+    resetToken: string,
+    newPassword: string,
+    meta: RequestMeta,
+  ): Promise<{ signedOut: true; warnings?: 'leaked_password_check_unavailable'[] }> {
+    const { db, provider, clock } = this.deps;
+    const reset = await repo.findResetByToken(db, sha256Hex(resetToken), clock.now());
+    if (!reset) throw new AppError('MFA_CODE_INVALID');
+    const user = await repo.findUserById(db, reset.user_id);
+    if (!user) throw new AppError('MFA_CODE_INVALID');
+    if (user.totp_enabled && !reset.totp_verified_at) throw new AppError('MFA_CODE_INVALID');
+
+    let sameAsCurrent = false;
+    if (lengthReasons(newPassword).length === 0) {
+      const tried = await provider.signInWithPassword(user.email, newPassword);
+      if (tried.ok) {
+        sameAsCurrent = tried.userId === user.id;
+        await provider.signOut(tried.accessToken);
+      }
+    }
+    const { reasons, checkUnavailable } = await this.policyReasons(newPassword, { sameAsCurrent });
+    if (reasons.length > 0) throw AuthService.tooWeak(reasons);
+
+    await this.claimAndSetPassword(
+      { accountId: user.account_id, userId: user.id, challengeId: reset.id, kind: 'password_reset' },
+      undefined,
+      () => provider.setPasswordAsAdmin(user.id, newPassword),
+      true,
+    );
+    await this.recordSuccess(this.emailHash(user.email), meta);
+    await this.finishPasswordChangeSafely(reset.id, user.account_id, user.id, 'password_reset', meta);
+    return {
+      signedOut: true,
+      ...(checkUnavailable ? { warnings: ['leaked_password_check_unavailable' as const] } : {}),
+    };
+  }
+
   /** Sensitive actions (API-015, API-016, API-019 …) need a fresh re-authentication of this session. */
   async assertRecentReauth(user: SessionUser, token: string | null): Promise<void> {
     if (
@@ -840,8 +1396,21 @@ export class AuthService {
       await alert('providerAuthEmailRefused', `provider_email_refused:${user.id}:${hour}`, false);
       return 'refused';
     }
+    const now = clock.now();
+    const recent = new Date(now.getTime() - OWN_PASSWORD_CHANGE_WINDOW_MS);
     if (actionType === 'password_changed_notification') {
-      await alert('passwordChangedOutside', `provider_password_changed:${randomToken()}`, true);
+      // DEV-160 (B3): the app's own change (API-124) and reset (API-128) cause this notice; they send their own
+      // "password changed" / "password reset" alert, so only a change the app did not ask for raises this one.
+      if (!(await repo.appSetPasswordSince(db, user.id, recent))) {
+        await alert('passwordChangedOutside', `provider_password_changed:${randomToken()}`, true);
+      }
+    } else if (actionType === 'mfa_factor_enrolled_notification') {
+      // SEC-028 (B3): the owner's own switch always has an `authenticator_on` set-up open (or just used) when the
+      // factor is enrolled and verified; a factor enrolled while the app is off and no set-up is open was added
+      // directly at the provider (EC-118, a bypass sign). The switch itself stays silent (Q-12).
+      if (!user.totp_enabled && !(await repo.hasOpenAuthenticatorSetup(db, user.id, recent))) {
+        await alert('authenticatorAddedOutside', `provider_factor_enrolled:${randomToken()}`, true);
+      }
     } else if (!actionType.startsWith('mfa_factor_')) {
       await alert('providerAccountChanged', `provider_account_changed:${randomToken()}`, true);
     }

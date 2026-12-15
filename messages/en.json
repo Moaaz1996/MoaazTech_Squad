@@ -72,7 +72,9 @@
     "INTERNAL_ERROR": "Something went wrong on our side. Please try again.",
     "SERVICE_UNAVAILABLE": "The service is temporarily unavailable. Please try again soon.",
     "DOCUMENT_NAME_EXISTS": "A document with this name already exists.",
-    "EMAIL_CODE_NOT_SENT": "The code could not be sent by e-mail. Please try again in a moment."
+    "EMAIL_CODE_NOT_SENT": "The code could not be sent by e-mail. Please try again in a moment.",
+    "PASSWORD_CHANGE_REQUIRED": "Your password is shorter than 8 characters. Choose a new one to continue.",
+    "PASSWORD_TOO_WEAK": "The new password does not meet the password rules."
   },
   "problemDetails": {
     "fileTooLarge": "The file is too large. The limit is {maxMb} MB per file.",
@@ -136,7 +138,10 @@
     "startOver": "Start again",
     "noSignUp": "This is a private workspace. There is no sign-up.",
     "working": "Please wait…",
-    "privacyLink": "Privacy policy"
+    "privacyLink": "Privacy policy",
+    "forgotLink": "Forgot password?",
+    "passwordChanged": "Password changed. Sign in with your new password.",
+    "passwordReset": "Your password was reset. Sign in with your new password."
   },
   "settings": {
     "title": "Settings",
@@ -184,6 +189,64 @@
     "chooseFirst": "Choose where your code comes from first.",
     "resendIn": "You can ask for a new code in {seconds} s"
   },
+  "changePassword": {
+    "title": "Change password",
+    "help": "Enter your current password and the new one twice. We check them first, then send you a one-time code to confirm. After the change every session ends, this one too, and you sign in again with the new password.",
+    "current": "Current password",
+    "new": "New password",
+    "confirm": "New password again",
+    "rules": "8 to 64 characters. Any letters, digits, spaces or symbols. Not your current password and not a known leaked password.",
+    "submit": "Check and continue",
+    "working": "Please wait…",
+    "mismatch": "The two new passwords are not the same.",
+    "reason_too_short": "It has fewer than 8 characters.",
+    "reason_too_long": "It has more than 64 characters.",
+    "reason_same_as_current": "It is the same as your current password.",
+    "reason_found_in_breach": "It appears in a list of leaked passwords. Choose another one.",
+    "reason_provider_policy": "The sign-in service does not accept it. Choose another one.",
+    "leakedUnavailable": "The leaked-password list could not be checked just now; your new password was accepted.",
+    "chooseTitle": "How do you want to get your code?",
+    "chooseHelp": "Your passwords passed the checks. Confirm the change with a one-time code.",
+    "emailMe": "E-mail me a code",
+    "useApp": "Use my app",
+    "codeTitle": "Enter the code to confirm",
+    "emailCodeHelp": "We e-mailed a 6-digit code to {hint}. It expires at {time} and works once.",
+    "emailNotSent": "No code was sent yet. Ask for a new code in a moment.",
+    "appCodeHelp": "Open your authenticator app and enter the 6-digit code.",
+    "code": "Confirmation code",
+    "resend": "Send a new code",
+    "resendIn": "You can ask for a new code in {seconds} s",
+    "switchToEmail": "E-mail me a code instead",
+    "switchToApp": "Use my app instead",
+    "startOver": "Start again",
+    "expired": "This change has expired or was started again elsewhere. Start again.",
+    "forcedTitle": "Choose a new password",
+    "forcedBody": "Your password is shorter than 8 characters. Choose a new one to continue. Until then only this screen and Sign out are available.",
+    "signOut": "Sign out"
+  },
+  "forgotPassword": {
+    "title": "Forgot password",
+    "intro": "Enter the e-mail address of your account. If it belongs to an account, we e-mail you a code to reset your password.",
+    "email": "Email",
+    "submit": "Send me a code",
+    "sent": "If this address belongs to an account, we sent a code to it. It expires in 10 minutes. Check your spam folder too.",
+    "code": "Code from your e-mail",
+    "verify": "Continue",
+    "resend": "Send a new code",
+    "appTitle": "Your authenticator app is on",
+    "appHelp": "Because your authenticator app is on, a reset also needs the 6-digit code from the app.",
+    "appCode": "Code from your authenticator app",
+    "phoneLost": "Lost your phone? You cannot reset your password without the app. Sign in with your password and \"E-mail me a code\", switch the authenticator app off in Settings, then try again; or contact the operator.",
+    "newTitle": "Choose a new password",
+    "new": "New password",
+    "confirm": "New password again",
+    "submitNew": "Reset password",
+    "working": "Please wait…",
+    "startOver": "Start again",
+    "expired": "This reset has expired. Start again.",
+    "backToSignIn": "Back to sign in",
+    "allSignedOut": "After the reset every session ends; you then sign in with the new password and a code."
+  },
   "securityCodeEmail": {
     "subject": {
       "sign_in": "Your MoaazTech Squad sign-in code",
@@ -198,7 +261,7 @@
       "password_reset": "resetting your password"
     },
     "body": "Your code is {code}. It is for: {purpose}. It expires at {time} (your time zone) and works once.",
-    "notYou": "If this was not you, someone knows your password: do not share this code, and change your password.",
+    "notYou": "If this was not you, someone knows your password: do not share this code, and change your password in Settings → Security → Change password.",
     "notYouReset": "If you did not ask for it, ignore this e-mail: your password stays the same.",
     "footer": "MoaazTech Squad never asks you for this code by phone or chat. This e-mail contains no link."
   },
@@ -633,11 +696,11 @@
     },
     "lockout": {
       "title": "Sign-in locked for 15 minutes after 5 failed attempts",
-      "body": "If this was not you, change your password after the lock ends."
+      "body": "Someone may be guessing your password: sign-in is locked for 15 minutes. If this was not you, change your password in Settings → Security → Change password once the lock ends."
     },
     "telegramLinked": {
       "title": "Telegram linked to your account",
-      "body": "The Telegram account {account} can now use MoaazTech Squad. If this was not you, unlink it in Settings now and change your password."
+      "body": "The Telegram account {account} can now use MoaazTech Squad. If this was not you, unlink it in Settings now and change your password in Settings → Security → Change password."
     },
     "emailBounced": {
       "title": "E-mail notification not delivered",
@@ -778,6 +841,18 @@
     "providerAccountChanged": {
       "title": "Your sign-in details were changed outside the app",
       "body": "The identity provider reports a change to your sign-in details that the app did not make. If this was not you, contact the operator at once."
+    },
+    "passwordChanged": {
+      "title": "Your password was changed",
+      "body": "Your password was changed and every session was signed out. If this was not you, someone has your password and access to your e-mail or authenticator app: reset your password with \"Forgot password\" and secure your mailbox."
+    },
+    "passwordReset": {
+      "title": "Your password was reset",
+      "body": "Your password was reset with a code sent to this address, and every session was signed out. If this was not you, someone can read your e-mail: secure your mailbox, then reset your password again."
+    },
+    "authenticatorAddedOutside": {
+      "title": "An authenticator was added outside the app",
+      "body": "The identity provider reports that an authenticator was added to your account while your authenticator app was off in Settings. The app did not do it; it will be removed at your next sign-in. This means your password is known: change it in Settings → Security → Change password, and check Security activity."
     }
   },
   "notifications": {

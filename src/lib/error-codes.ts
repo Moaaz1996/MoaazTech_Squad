@@ -12,6 +12,8 @@ export const ERROR_DEFINITIONS = {
   FORBIDDEN: { status: 403 },
   REAUTH_REQUIRED: { status: 403, rule: 'RULE-062' },
   CSRF_CHECK_FAILED: { status: 403 },
+  /** CR-017 (RULE-096): this session was opened with a password under 8 characters; only the change is allowed. */
+  PASSWORD_CHANGE_REQUIRED: { status: 403, rule: 'RULE-096' },
   NOT_FOUND: { status: 404 },
   CONFLICT: { status: 409 },
   IDEMPOTENCY_KEY_REUSED: { status: 409 },
@@ -54,6 +56,8 @@ export const ERROR_DEFINITIONS = {
   AI_OUT_OF_CREDIT: { status: 422, rule: 'RULE-051' },
   CHANNEL_NOT_LINKED: { status: 422, rule: 'RULE-038' },
   DELETE_CONFIRMATION_MISMATCH: { status: 422, rule: 'RULE-062' },
+  /** CR-017 (RULE-092): the new password breaks the policy; `reasons` lists every failed rule. */
+  PASSWORD_TOO_WEAK: { status: 422, rule: 'RULE-092' },
   AUTH_LOCKED: { status: 423, rule: 'RULE-066' },
   TRANSFER_NOTICE_REQUIRED: { status: 428, rule: 'RULE-012' },
   RATE_LIMITED: { status: 429 },

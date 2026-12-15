@@ -5,6 +5,11 @@ export interface SessionUser {
   accountId: string;
   email: string;
   role: 'owner' | 'admin' | 'member';
+  /**
+   * CR-017 RULE-096: the session was opened with a password shorter than 8 characters; every web request except
+   * the change-password steps, the own profile and sign-out answers `403 PASSWORD_CHANGE_REQUIRED`.
+   */
+  passwordChangeRequired?: boolean;
 }
 
 /** Request metadata kept for the activity log and counters, in hashed or truncated form only. */

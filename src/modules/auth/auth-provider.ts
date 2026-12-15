@@ -1,3 +1,5 @@
+import type { PasswordReason } from './password-policy';
+
 /**
  * Port to the identity provider (Supabase Auth, ADR-004). The provider checks the password and the TOTP code of
  * the optional authenticator app; MoaazTech Squad keeps its own server-side session, e-mailed codes, lockout and
@@ -8,6 +10,13 @@ export interface AuthFactor {
   type: string; // 'totp'
   status: 'verified' | 'unverified';
 }
+
+/**
+ * CR-017 (RULE-092, RULE-095): the identity provider's answer to a password update. A refusal under the provider's
+ * own policy (Supabase `weak_password`, `same_password`) carries the reasons in the app's vocabulary; anything else
+ * (network, 5xx, expired session) throws `SERVICE_UNAVAILABLE`.
+ */
+export type PasswordUpdate = { ok: true } | { ok: false; reasons: PasswordReason[] };
 
 export type PasswordResult =
   { ok: true; userId: string; accessToken: string; factors: AuthFactor[] } | { ok: false };
@@ -37,6 +46,16 @@ export interface AuthProvider {
    * (RULE-094). Throws when the provider refuses.
    */
   mintSession(email: string): Promise<string>;
+  /**
+   * CR-017 change password (API-124): the user's own update (`PUT /user` with the provider session of API-122), so
+   * the provider's own password policy also applies. The provider signs out the user's other provider sessions.
+   */
+  updatePassword(accessToken: string, newPassword: string): Promise<PasswordUpdate>;
+  /**
+   * CR-017 forgot password (API-128): the admin update (`PUT /admin/users/{id}` with the secret key; no provider
+   * session exists in a reset). The provider signs out every provider session of the user.
+   */
+  setPasswordAsAdmin(userId: string, newPassword: string): Promise<PasswordUpdate>;
   /** Ends the provider session; we do not keep provider sessions after sign-in. */
   signOut(accessToken: string): Promise<void>;
 }

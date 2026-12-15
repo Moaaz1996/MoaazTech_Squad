@@ -8,6 +8,7 @@ import { jsonParam, type Db } from './db/types';
 export const JOB_KINDS = [
   'notification.deliver',
   'email.lockout',
+  'auth.revoke_sessions',
   'chat.run_thread',
   'document.extract',
   'document.replace',

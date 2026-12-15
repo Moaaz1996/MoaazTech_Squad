@@ -7,7 +7,17 @@ export {
   type SignInMethod,
 } from './service';
 export { SupabaseAuthProvider, type SupabaseAuthConfig } from './supabase-auth-provider';
-export type { AuthAdmin, AuthFactor, AuthProvider, PasswordResult } from './auth-provider';
+export type { AuthAdmin, AuthFactor, AuthProvider, PasswordResult, PasswordUpdate } from './auth-provider';
+export {
+  PASSWORD_MAX,
+  PASSWORD_MIN,
+  PwnedPasswordsCheck,
+  isShortPassword,
+  lengthReasons,
+  passwordLength,
+  type LeakedPasswordCheck,
+  type PasswordReason,
+} from './password-policy';
 export {
   maskEmail,
   type EmailCodePurpose,
