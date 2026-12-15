@@ -11,6 +11,12 @@ import { POST as emailCode } from '@/app/api/v1/auth/email-code/route';
 import { POST as reauthenticate } from '@/app/api/v1/auth/reauthenticate/route';
 import { POST as signIn } from '@/app/api/v1/auth/sign-in/route';
 import { GET as activityLog } from '@/app/api/v1/activity-log/route';
+import { POST as changePassword } from '@/app/api/v1/auth/password/route';
+import { POST as confirmChange } from '@/app/api/v1/auth/password/confirm/route';
+import { POST as requestReset } from '@/app/api/v1/auth/password-reset/route';
+import { POST as resetAppCode } from '@/app/api/v1/auth/password-reset/app-code/route';
+import { POST as completeReset } from '@/app/api/v1/auth/password-reset/complete/route';
+import { POST as verifyReset } from '@/app/api/v1/auth/password-reset/verify/route';
 import { GET as me } from '@/app/api/v1/me/route';
 import { setContainerForTests } from '@/app/_server/container';
 import { createLogger, logger } from '@/lib/logger';
@@ -32,7 +38,9 @@ import {
  * re-authentication and switch flows run with right, wrong, expired, resent and mail-failure paths; every response
  * (status, headers, body), every log line (through the real redaction), every row of every table (activity log and
  * metadata, notifications, jobs, challenges, codes) is captured. The code may appear only in the fake mail adapter;
- * the database holds a 64-hex keyed hash. Change password and forgot password join this scan in slice B3.
+ * the database holds a 64-hex keyed hash. Slice B3: change password (API-122, API-121 `change_password`, API-124)
+ * and forgot password (API-125..API-128) run here too, with wrong, resent, mail-failure and app-code paths, and the
+ * passwords typed there are scanned for as well.
  */
 
 const FIXED = '739214';
@@ -192,9 +200,105 @@ describe('TC-351 codes never leak (RULE-094, NFR-025, EC-132)', () => {
         )
       ).status,
     ).toBe(200);
-    expect((await post(disable, '/auth/mfa/disable', undefined, cookie)).status).toBe(200);
-    await record(await call(me, apiRequest('GET', '/me', { cookie })));
-    await record(await call(activityLog, apiRequest('GET', '/activity-log', { cookie })));
+    // CR-017 B3: change password with the app on (choose e-mail, wrong code, resend, then the app code).
+    const NEW_PASSWORD = 'secrecy scan new passphrase';
+    const RESET_PASSWORD = 'secrecy scan reset passphrase';
+    app.clock.minutes(61); // a fresh RULE-090 hour (5 codes per person); the old session is idle by now
+    const b3 = await challenge();
+    const b3Signed = await post(verify, '/auth/mfa/verify', {
+      challengeToken: b3,
+      method: 'totp',
+      code: appCode(secret),
+    });
+    expect(b3Signed.status).toBe(200);
+    const b3Cookie = cookieFrom(b3Signed);
+    const checked = await post(
+      changePassword,
+      '/auth/password',
+      { currentPassword: OWNER_PASSWORD, newPassword: NEW_PASSWORD },
+      b3Cookie,
+    );
+    expect(checked.status).toBe(200);
+    const { changeToken } = (await checked.json()) as { changeToken: string };
+    expect(
+      (await post(emailCode, '/auth/email-code', { purpose: 'change_password', changeToken }, b3Cookie))
+        .status,
+    ).toBe(200);
+    await post(
+      confirmChange,
+      '/auth/password/confirm',
+      { changeToken, method: 'email', code: '000000', newPassword: NEW_PASSWORD },
+      b3Cookie,
+    );
+    app.clock.seconds(61);
+    app.codeMailer.failNext = true;
+    expect(
+      (await post(emailCode, '/auth/email-code', { purpose: 'change_password', changeToken }, b3Cookie))
+        .status,
+    ).toBe(503);
+    app.clock.seconds(61);
+    expect(
+      (await post(emailCode, '/auth/email-code', { purpose: 'change_password', changeToken }, b3Cookie))
+        .status,
+    ).toBe(200);
+    expect(
+      (
+        await post(
+          confirmChange,
+          '/auth/password/confirm',
+          { changeToken, method: 'totp', code: appCode(secret), newPassword: NEW_PASSWORD },
+          b3Cookie,
+        )
+      ).status,
+    ).toBe(200);
+
+    // Forgot password with the app on: wrong reset code, right one, wrong and right app code, new password.
+    app.clock.seconds(61);
+    expect((await post(requestReset, '/auth/password-reset', { email: OWNER_EMAIL })).status).toBe(202);
+    await app.settle();
+    await post(verifyReset, '/auth/password-reset/verify', { email: OWNER_EMAIL, code: '000000' });
+    const verified = await post(verifyReset, '/auth/password-reset/verify', {
+      email: OWNER_EMAIL,
+      code: FIXED,
+    });
+    expect(verified.status).toBe(200);
+    const { resetToken } = (await verified.json()) as { resetToken: string };
+    const rightApp = appCode(secret);
+    await post(resetAppCode, '/auth/password-reset/app-code', {
+      resetToken,
+      code: rightApp === '000000' ? '111111' : '000000',
+    });
+    expect(
+      (await post(resetAppCode, '/auth/password-reset/app-code', { resetToken, code: rightApp })).status,
+    ).toBe(204);
+    expect(
+      (
+        await post(completeReset, '/auth/password-reset/complete', {
+          resetToken,
+          newPassword: RESET_PASSWORD,
+        })
+      ).status,
+    ).toBe(200);
+    // A reset asked while the mail service is down: the same answer, nothing shown.
+    app.clock.seconds(61);
+    app.codeMailer.failNext = true;
+    expect((await post(requestReset, '/auth/password-reset', { email: OWNER_EMAIL })).status).toBe(202);
+    await app.settle();
+    app.provider.setPassword(app.owner.userId, OWNER_PASSWORD);
+
+    // Sign in again for the last reads (every session ended with the reset).
+    app.clock.seconds(61);
+    const e = await challenge();
+    const again = await post(verify, '/auth/mfa/verify', {
+      challengeToken: e,
+      method: 'totp',
+      code: appCode(secret),
+    });
+    expect(again.status).toBe(200);
+    const cookie2 = cookieFrom(again);
+    expect((await post(disable, '/auth/mfa/disable', undefined, cookie2)).status).toBe(200);
+    await record(await call(me, apiRequest('GET', '/me', { cookie: cookie2 })));
+    await record(await call(activityLog, apiRequest('GET', '/activity-log', { cookie: cookie2 })));
     await app.tick();
 
     // The code reached the mail adapter (so the scan is meaningful) ...
@@ -206,6 +310,14 @@ describe('TC-351 codes never leak (RULE-094, NFR-025, EC-132)', () => {
     const responses = captured.join('\n');
     const logs = logLines.join('');
     const database = await dumpDatabase();
+    // The passwords typed in the change and reset flows are never logged or stored either (RULE-094 spirit).
+    for (const password of [NEW_PASSWORD, RESET_PASSWORD]) {
+      expect(responses.includes(password), 'response holds a password').toBe(false);
+      expect(logs.includes(password), 'log holds a password').toBe(false);
+      expect(database.includes(password), 'database holds a password').toBe(false);
+    }
+    expect(app.codeMailer.sent.some((m) => m.purpose === 'change_password')).toBe(true);
+    expect(app.codeMailer.sent.some((m) => m.purpose === 'password_reset')).toBe(true);
     for (const code of [FIXED, ...appCodes]) {
       expect(contains(responses, code), `response holds ${code}`).toBe(false);
       expect(contains(logs, code), `log holds ${code}`).toBe(false);
