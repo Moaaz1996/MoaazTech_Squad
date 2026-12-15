@@ -11,6 +11,7 @@
 | 0.8 | 2026-12-11 | business-analyst (CR-014) | Knowledge file upload: the name is checked before the identical-content reuse; Replace with identical content completes at once (DEF-032) |
 | 0.9 | 2026-12-11 | business-analyst (CR-015) | Voice input: dictation language chosen next to the mic and sent as `languageHint` (`ar` / `en`), Arabic vocabulary hint added by the API (DEF-036); knowledge file upload: EC-023 message says "this content" (DEF-037) |
 | 0.10 | 2026-12-14 | developer (CR-016 slice A4) | New flow: data export with readable copies and Cancel (API-102, API-103, API-116; RULE-086, RULE-087), as built |
+| 0.11 | 2026-12-15 | developer (CR-016 slice A5) | Sign-in: password-only branch when the second factor is off (RULE-088). New flow: turn the second factor off or on (API-117, API-118, API-119; US-096), as built |
 
 One diagram per main flow plus the important failure paths. Each is labelled with `API-###`, `US-###` and the business
 rules it enforces. Participants: **W** = web app (browser), **A** = API route handlers, **J** = job runner, **DB** =
@@ -22,7 +23,7 @@ storage (Cloudflare R2, or Supabase Storage when `STORAGE_PROVIDER=supabase`, CR
 
 ## Sign-in
 
-API-002, API-003, API-004, API-005 · US-001 · RULE-065, RULE-066
+API-002, API-003, API-004, API-005 · US-001, US-096 · RULE-065, RULE-066, RULE-088
 
 ```mermaid
 sequenceDiagram
@@ -49,8 +50,12 @@ sequenceDiagram
         J-->>M: Send "sign-in locked" email (async)
       end
       A-->>W: 401 INVALID_CREDENTIALS
-    else correct
-      A-->>W: 200 challengeToken, mfaEnrollmentRequired
+    else correct, second factor off (CR-016 RULE-088, app_user.second_factor_enabled = false)
+      A->>DB: Create user_session (method password), activity_log sign_in, reset failures
+      A->>Auth: Sign out the provider session
+      A-->>W: 200 signedIn true + session cookie (no code step)
+    else correct, second factor on (default)
+      A-->>W: 200 signedIn false, challengeToken, mfaEnrollmentRequired
       alt first sign-in, no TOTP yet
         W->>A: POST /auth/mfa/enroll
         A->>Auth: Enrol TOTP factor
@@ -73,7 +78,64 @@ sequenceDiagram
     end
   end
   Note over W,A: Each later request updates last_activity_at, and after 60 idle minutes the API returns 401 SESSION_IDLE_TIMEOUT (RULE-065)
-  Note over W,A: CR-007 D-1 (TD-057) - 12 hours after sign-in the API returns 401 UNAUTHENTICATED however active the session is, and the owner signs in again with password and TOTP
+  Note over W,A: CR-007 D-1 (TD-057) - 12 hours after sign-in the API returns 401 UNAUTHENTICATED however active the session is, and the owner signs in again with password and TOTP (password alone when the second factor is off)
+```
+
+> CR-016: the rate limit (10 a minute per IP, API-002) and the lockout (RULE-066) apply the same way to the
+> password-only sign-in. A challenge from step 1 is refused at API-003/004/005 once the second factor is off.
+> Re-authentication (API-006) asks for the password and a code when the second factor is on, the password alone when it is off.
+
+## Second factor off and on (CR-016)
+
+API-117, API-118, API-119 · US-096 · FR-112 · RULE-066, RULE-088 · EC-104, EC-105, EC-106 · Q-12, Q-13 · built in slice A5
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor O as Owner
+  participant W as Web app
+  participant A as API
+  participant Auth as Supabase Auth
+  participant DB as Database
+  participant J as Job runner
+  participant M as Email provider
+  Note over O,W: Settings → Sign-in security. The switch only opens a flow.
+  alt Turn off (API-117)
+    O->>W: Accept the warning, password + current 6-digit code
+    W->>A: POST /auth/mfa/disable (session, CSRF, 5 a minute)
+    A->>DB: Setting on? (409 CONFLICT if already off), lockout check (423)
+    A->>Auth: Verify password
+    alt wrong password or wrong code
+      A->>DB: login_attempt failed (counts to RULE-066)
+      A-->>W: 401 INVALID_CREDENTIALS or MFA_CODE_INVALID
+    else ok
+      A->>Auth: Challenge + verify the TOTP factor (AAL2 token)
+      Note over A,Auth: A recovery code is never accepted here (400, the code must be 6 digits)
+      A->>Auth: DELETE /factors/{id} with the AAL2 token (refused at AAL1)
+      A->>Auth: Sign out both provider sessions
+      A->>DB: One transaction - setting off, close open sign-in challenges, delete recovery codes, revoke other sessions (Q-12), activity_log mfa_disabled, notification "second factor turned off" (e-mail forced, Q-13)
+      A-->>W: 200 secondFactorEnabled false
+      J-->>M: Alert e-mail at the next tick (retried if the e-mail service is down, EC-104)
+    end
+  else Turn on (API-118, API-119)
+    O->>W: Password
+    W->>A: POST /auth/mfa/enable (session, CSRF, 5 a minute)
+    A->>DB: Setting off? (409 if on), lockout check
+    A->>Auth: Verify password, enrol a new TOTP factor
+    A->>DB: auth_challenge (purpose enable_second_factor, bound to this session, 5 minutes)
+    A-->>W: 200 challengeToken, factorId, otpauthUri
+    W->>W: Draw the QR code and the manual key
+    O->>W: First 6-digit code
+    W->>A: POST /auth/mfa/enable/confirm
+    A->>Auth: Challenge + verify the new factor
+    alt wrong code, expired or another session's challenge
+      A->>DB: login_attempt failed
+      A-->>W: 401 MFA_CODE_INVALID (setting stays off, EC-106)
+    else ok
+      A->>DB: One transaction - use the challenge, setting on, 10 new recovery codes (hashed), revoke other sessions (Q-12), activity_log mfa_enrolled
+      A-->>W: 200 recoveryCodes (shown once)
+    end
+  end
 ```
 
 ## AI connection

@@ -17,6 +17,7 @@
 | 1.3 | 2026-12-14 | developer | CR-016 Wave A slice A2 (ENH-015, agent @-mention aliases) in review on `feat/ENH-015-agent-aliases`; slice A1 merged (PR #83) |
 | 1.4 | 2026-12-14 | developer | CR-016 Wave A slice A3 (ENH-001, agent confidentiality) in review on `feat/ENH-001-agent-confidentiality`; slice A1 is PR #83, slice A2 is PR #84 |
 | 1.5 | 2026-12-14 | developer | CR-016 slice A4 (ENH-003, ENH-004): Cancel a pending export and readable copies (PDF, CSV, README.html) in the export; in review |
+| 1.6 | 2026-12-15 | developer | CR-016 slice A5 (ENH-009, US-096): optional second factor, turned off and on in Settings; in review on `feat/ENH-009-optional-mfa` |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -2254,3 +2255,44 @@ Decisions and deviations:
 Not run or not verified: the migrations on a real Postgres (`tests/supabase/export-cancelled.test.ts` needs the Supabase CI job; the PGlite tests ran) and on staging; opening the CSV in Excel (Q-9, owner's check once); a person reading the sample PDF (TC-311 manual part, the owner reads the proof); a real run on Vercel (duration, memory, font files in the function: the build trace was checked, a deployed run was not); Cancel against real object storage (fake R2 only); mobile layout of the Cancel row was not looked at.
 
 Tech debt: the readable copies are built in the job's memory with the ZIP (TD-046 still applies; a very large account may need the multipart follow-up sooner); one PDF per chat renders slowly above a few thousand messages (3,000 take 9 s).
+
+## 3ak. CR-016 slice A5: optional second factor (`feat/ENH-009-optional-mfa`), 2026-12-15
+
+> **Plain language:** Settings now has a **Sign-in security** section with a switch for the second factor (the 6-digit
+> code from your authenticator app). It is **on** for everyone. To turn it **off** you read and accept a warning, then
+> enter your password and a current code (a recovery code is not accepted). After that, signing in and confirming
+> sensitive actions need only your password; the lockout after 5 wrong tries and the session limits stay. Turning off
+> signs out your other sessions, cancels your recovery codes and sends you an e-mail. To turn it **on** again you enter
+> your password, scan a new QR code, type the first code and get 10 new recovery codes, shown once; your other sessions
+> are signed out. Leaving half-way keeps it off.
+
+| Item | What was done | Tests |
+|---|---|---|
+| Migration `supabase/migrations/20261215000000_optional_second_factor.sql` (RULE-088, data-model §2.9) | `app_user.second_factor_enabled boolean not null default true` (existing rows: on). Not writable through the Data API: table `insert`/`update` on `app_user` revoked from `authenticated` and granted again on every other column (a column cannot be revoked while a table grant exists); `select` unchanged, so the restrictive `*_require_aal2` policies and Realtime are untouched. `activity_log_event_check` widened with `mfa_disabled` (every earlier value kept, including `export_cancelled`). `ops.auth_challenge` gains `purpose` (`sign_in` default, or `enable_second_factor`) and `session_id` (the session that started turning on), with a check that ties them together | TC-317 (`tests/integration/second-factor-migration.test.ts`, `tests/supabase/second-factor.test.ts`); the chain also applied by hand to a local Postgres 16 |
+| Sign-in (API-002, FR-112, TC-315) | After the password check the server reads the setting. **Off:** the session is created at once (`method: password`), activity `sign_in`, failures reset, provider session signed out; the answer is `{signedIn: true, mfaEnrollmentRequired: false}` with the session cookie. **On:** unchanged two steps (`signedIn: false` + challenge). Rate limit (10/min/IP) and lockout (RULE-066) run before, as before. A sign-in challenge is refused at API-003/004/005 once the setting is off | TC-315, TC-001 re-run |
+| Re-authentication (API-006, RULE-063) | Off: password alone (a code sent along is ignored). On: a missing code is a 400 on `code` before the lockout check or any provider call; wrong input still counts to the lockout. The four re-authentication forms hide the code field when off (`SecondFactorProvider` in the signed-in layout) | integration |
+| Turn off (API-117 `POST /auth/mfa/disable`, TC-314, TC-318) | Session + CSRF, 5/min per session. Order: setting on (else 409), not locked (423), password (401, counted), current TOTP code verified with the provider, which gives an AAL2 token (401 `MFA_CODE_INVALID`, counted; the body accepts only 6 digits, so a recovery code is a 400 and counts nothing), the factor removed with that AAL2 token (`DELETE /factors/{id}`; 503 if refused, nothing changes), both provider sessions signed out. Then one transaction: setting off, open sign-in challenges closed, recovery codes deleted, other sessions revoked (Q-12), activity `mfa_disabled` `{otherSessions, recoveryCodes}`, and a `system_alert` notification "Second factor turned off" with e-mail forced (Q-13; in-app always; sent at the next job tick and retried, EC-104) | 10 integration + e2e |
+| Turn on (API-118 `POST /auth/mfa/enable`, API-119 `POST /auth/mfa/enable/confirm`, TC-316) | API-118: setting off (else 409), not locked, password (counted), new TOTP factor enrolled, an `enable_second_factor` challenge bound to this session (5 minutes, provider session sealed as at sign-in) → `challengeToken`, `factorId`, `otpauthUri`. API-119: the challenge must belong to this session and user, the factor must match, the code must verify (401, counted); then one transaction: challenge used, setting on, 10 new recovery codes stored hashed (shown once), other sessions revoked, activity `mfa_enrolled` `{otherSessions}`. Leaving before the code keeps the setting off (EC-106); a new start replaces the unfinished factor | 7 integration + e2e |
+| Contract (`openapi.yaml`) | `Me.secondFactorEnabled` and `SignInChallenge.signedIn` required (CR-016 asked for both); `mfa_disabled` added to the `ActivityLogEntry.event` and `ActivityEvent` enums | contract tests, Redocly lint |
+| UI (`second-factor-settings.tsx`, Settings page) | Switch (`role="switch"`) that only opens a flow; turn-off form with the warning in an error box, a required "I understand" box, password, code (submits itself at six digits only when the form is valid, ENH-002); turn-on: password, QR code (drawn in the browser) and manual key, first code, 10 recovery codes with "I saved them". Sign-in page handles `signedIn: true`. All strings in `en` and `ar`; RTL; axe clean in light and dark | `tests/e2e/29-second-factor.spec.ts` (5 tests) |
+
+Decisions and deviations:
+
+- **`ops.auth_challenge.purpose` and `session_id` (new columns).** The CR did not list them. Without them a turn-on challenge could be used at the public sign-in steps or by another session. Same migration; data-model §2.9 (v0.14) lists them.
+- **Delete everything (RULE-062)** sets the setting back to on (the design marks it "(P)": a reset account starts as new). The current session then needs a code to re-authenticate, so the owner signs in again to set the factor up.
+- **Re-authentication without a code while on** stays a 400 `VALIDATION_FAILED` on `code`: the schema now allows no code (for the off case), so the service checks it, before the lockout check or any provider call.
+- **Alert e-mail timing:** the notification is written in the same transaction; the e-mail goes out at the next job tick (15 s on Supabase), like every other alert.
+- **Existing test changed:** `src/components/form-fields.test.ts` DEF-023 counts the re-authentication forms (still 4); the two second-factor forms are checked on their own (the turn-off form has password + code, the enrolment step has no password field, like the sign-in steps). `tests/integration/db-pooler.test.ts` fixture schema gains the column, because the session lookup now reads it. `src/lib/i18n/date-direction.test.ts` allows the manual TOTP key (`{step.secret}`) left to right.
+- **Fake GoTrue (e2e):** verify now returns an AAL2 token; enrolling a second factor and removing a verified one need AAL2, as in GoTrue.
+
+Checks run: `npm run typecheck`, `npm run lint`, `npm test` (120 files, 1,248 tests), `npm run build`, and the whole Playwright suite (205 passed, all projects).
+
+Not run or not verified: `tests/supabase/second-factor.test.ts` (needs the Supabase CI job; Docker is not available here); the migration on staging (by hand, with the owner's approval, after A4's two migrations); a real GoTrue unenroll outside the CI job; the e-mail through Resend; the mobile layout of the section was not looked at.
+
+Open risks for review:
+
+- If the database transaction fails after the provider removed the factor (turn off) or verified the new one (turn on), the provider and the app disagree until the next try; the setting in the app decides sign-in, and a new turn-on replaces the factor.
+- Unverified factors left by an abandoned turn-on are removed by GoTrue's own expiry (EC-106 "after a day" depends on the project's MFA settings).
+- New `app_user` columns will not be writable by `authenticated` unless a migration grants them (by design: the app writes through the server).
+- The privacy page line "Sign-in needs a password and an authenticator code" is not true when the factor is off (text change for the owner to decide).
+- A Realtime token already issued stays valid until it expires (as for sign-out).
