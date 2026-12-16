@@ -29,6 +29,7 @@ Mermaid flowcharts. Each `subgraph` is a swimlane (actor or system). Decision ed
 | P-21 | Switch between accounts (CR-019, Wave C) | — (new capability) | ✅ |
 | P-22 | Delete an account with 30 days to undo (CR-019, Wave C) | — (new capability) | ✅ |
 | P-23 | Leave an organization and transfer ownership (CR-019, Wave C) | — (new capability) | ✅ |
+| P-24 | Platform owner opens a customer's knowledge item (CR-019, Wave C, owner decision Q-16) | — (new capability) | ✅ |
 
 ---
 
@@ -758,7 +759,7 @@ flowchart TD
 
 ## P-19 Sign up with the account type and data region — To-be (CR-019)
 Owner decisions Q-1, Q-7, Q-11, Q-12 of 2026-12-16 (RULE-100..RULE-103, RULE-119, RULE-120). The answer to "Sign up" is the same for every
-address, so nobody learns who has a login. Google and Microsoft follow RULE-103 (second step: Q-13).
+address, so nobody learns who has a login. Google and Microsoft follow RULE-103: no e-mailed code and no authenticator code after the provider (owner decision Q-13); only e-mail sign-up is confirmed with a code.
 ```mermaid
 flowchart TD
   subgraph Visitor
@@ -779,7 +780,9 @@ flowchart TD
     LIM -- No --> REFL(["Refused for now"])
     LIM -- Yes --> EXIST{"Address already has a login? RULE-100"}
     EXIST -- Yes --> SAME["Same answer on screen; e-mail to the existing user: someone tried to sign up EC-170"]
-    EXIST -- No --> SEND["E-mail a 6-digit code, RULE-090 rules"]
+    EXIST -- No --> VIA{"Sign-up method? RULE-101"}
+    VIA -- "Google / Microsoft" --> CREATE
+    VIA -- "E-mail" --> SEND["E-mail a 6-digit code, RULE-090 rules"]
     SEND --> CODE
     CODE --> OK{"Code right and in time? EC-172"}
     OK -- No --> AGAIN(["Try again or new code; unconfirmed sign-up removed after 24 h P"])
@@ -807,7 +810,7 @@ flowchart TD
     CHK -- "Invited" --> RESEND["Send again; the old link stops working"]
     CHK -- No --> SEAT{"Members plus pending invitations below the seat limit, and under 50 today? EC-189, EC-190"}
     SEAT -- No --> R2(["Refused with the limit"])
-    SEAT -- Yes --> MAIL["E-mail the invitation, link valid 7 days P"]
+    SEAT -- Yes --> MAIL["E-mail the invitation, link valid 3 days"]
     RESEND --> MAIL
     VALID{"Link valid: not expired, cancelled or used; organization not deactivated or deleting? EC-187, EC-191"}
     VALID -- No --> R3(["This invitation is no longer valid"])
@@ -827,12 +830,11 @@ flowchart TD
 ---
 
 ## P-21 Switch between accounts — To-be (CR-019)
-Owner decision Q-1 (RULE-105, RULE-104, RULE-118, RULE-119). One active account at a time; data never mixes.
+Owner decision Q-1 (RULE-105, RULE-118, RULE-119). One active account at a time; data never mixes. No authenticator check at the switch: the app is optional for everyone (Q-14). A channel link such as Telegram stays with the account it was made for; switching on the web does not move it (Q-17).
 ```mermaid
 flowchart TD
   subgraph User
     MENU(["Account menu: My account and organizations with region and role"]) --> PICK[Choose an account]
-    SETUP["Set up the authenticator app or confirm with an app code"]
     WORK(["Works in the chosen account; its name always visible"])
   end
   subgraph Platform
@@ -840,10 +842,7 @@ flowchart TD
     MEM -- No --> GONE(["You no longer have access to the account; other accounts offered"])
     MEM -- Yes --> ST{"Account state? RULE-119"}
     ST -- "Deactivated or deleting" --> GONE
-    ST -- "Active or read-only" --> POL{"Organization requires the app and the session has no app code? RULE-104, EC-182"}
-    POL -- Yes --> SETUP
-    SETUP --> POL
-    POL -- No --> ACT["Make it the active account; only its data from now on RULE-118"]
+    ST -- "Active or read-only" --> ACT["Make it the active account; only its data from now on RULE-118"]
     ACT --> BAN{"Read-only?"}
     BAN -- Yes --> RO["Read-only banner; changes and agent calls refused"]
     BAN -- No --> WORK
@@ -868,7 +867,7 @@ flowchart TD
     EMPTY -- Yes --> NOW(["Deleted at once P"])
     EMPTY -- No --> LIST
     RA --> DEL["State deleting: members lose access and are e-mailed; sessions in the account end"]
-    DEL --> STOP["Reminders, tasks and notifications stop; Telegram links disconnected; pending export cancelled; ready export kept P EC-213"]
+    DEL --> STOP["Reminders, tasks and notifications stop; channel links (for example Telegram) disconnected; pending export cancelled; ready export kept P EC-213"]
     STOP --> MAIL["E-mail to the owner with the final date; reminders 7 days and 1 day before P"]
     MAIL --> WAIT{"Restored within 30 days?"}
     RESTORE --> WAIT
@@ -893,17 +892,42 @@ flowchart TD
     L([Leave the organization]) --> ROLE{"Is the person the owner?"}
   end
   subgraph Platform
-    ROLE -- No --> OUT["Access ends at once; live updates and the Telegram link to the organization end RULE-109"]
-    OUT --> CONTENT["Shared items stay with the organization; private chats and knowledge deleted after 30 days P, Q-16"]
+    ROLE -- No --> OUT["Access ends at once; live updates and the channel link (for example Telegram) to the organization end RULE-109"]
+    OUT --> CONTENT["Shared items stay with the organization; private chats and knowledge deleted after 30 days, export offered first, Q-16"]
     ROLE -- Yes --> CHOICE(["Transfer ownership or delete the organization first EC-193"])
     CHOICE --> T["Owner chooses an admin, confirms with password and code"]
     CHOICE --> DORG["Delete the organization: see P-22"]
-    T --> WAITA{"Admin accepts within 7 days P and is still an admin? EC-194"}
+    T --> WAITA{"Admin accepts within 7 days and is still an admin? EC-194"}
     WAITA -- No --> CANCEL(["Transfer cancelled; owner told"])
     WAITA -- Yes --> SWAP["Admin becomes owner; former owner becomes admin; both e-mailed"]
     SWAP --> FREE(["The former owner may now leave"])
   end
   subgraph New_owner["Chosen admin"]
     T --> ASK(["Asked to accept ownership"]) --> WAITA
+  end
+```
+
+---
+
+## P-24 Platform owner opens a customer's knowledge item — To-be (CR-019)
+Owner decision Q-16 (RULE-130; the only exception to RULE-116). Knowledge items only; the platform owner only; every access logged.
+```mermaid
+flowchart TD
+  subgraph Owner["Platform owner"]
+    A(["Opens an account's knowledge list in the admin portal"]) --> PICK["Chooses an item and types a reason"]
+    READ(["Reads the knowledge item"])
+  end
+  subgraph Platform
+    PICK --> WHO{"Is the person the platform owner? RULE-130, NFR-039"}
+    WHO -- No --> R1(["Refused and logged EC-227"])
+    WHO -- Yes --> WHAT{"Is it a knowledge item (not a chat, an attached file, a meeting or other content)? EC-228"}
+    WHAT -- No --> R2(["Refused and logged"])
+    WHAT -- Yes --> WHY{"Reason entered? EC-229"}
+    WHY -- No --> R3(["Enter a reason; nothing shown"])
+    WHY -- Yes --> LOG["Write the staff audit log: who, when, account, items, reason RULE-117"]
+    LOG --> READ
+  end
+  subgraph Customer["Customers"]
+    TERMS["Terms and privacy policy tell customers this access exists BR-053, FR-144"]
   end
 ```

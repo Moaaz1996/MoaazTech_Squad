@@ -24,7 +24,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-12 | Language, dates & appearance | US-050..US-052, US-063, US-064 (CR-011), US-065 (CR-012) |
 | E-13 | Regulated-domain safeguards | US-053, US-054, US-093 (CR-016) |
 | E-14 | Privacy & security | US-055..US-057, US-071 (CR-012), US-094..US-096 (CR-016; US-096 rewritten by CR-017), US-099, US-100 (CR-017), US-101, US-102 (CR-018) |
-| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-121 |
+| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14) |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
 ---
@@ -2585,7 +2585,7 @@ Scenario: The new password is never kept in clear (NFR-026)
 ---
 
 ## Epic E-15 — Accounts, organizations and the admin portal (CR-019, Release: Wave C)
-Owner decisions Q-1..Q-12 of 2026-12-16. Values marked (P) are proposals the owner may change (CR-019 §7.2). Roles: **visitor**,
+Owner decisions Q-1..Q-12 and answers Q-13..Q-20 of 2026-12-16 (CR-019 §7.1 and §7.2, all decided). Values marked (P) are analyst defaults the owner accepted on 2026-12-16. Roles: **visitor**,
 **user** (a login), **individual account user**, **organization owner / admin / member**, **platform owner**, **sub-admin**.
 
 ### US-103 — Sign up for free and choose my account type and region (CR-019)
@@ -2634,14 +2634,18 @@ Scenario: No region change later (EC-176)
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | M | FR-120, FR-063, BR-043, RULE-103, RULE-089, RULE-090, EC-177..EC-181, UC-029 |
+| Must | M | FR-120, FR-063, BR-043, RULE-103, EC-177..EC-181, UC-029 |
 
 ```gherkin
-Scenario: Google sign-in with the second step (Q-13 proposal)
+Scenario: Google sign-in has no extra step (owner decision Q-13)
   Given my Google account reports sara@x.com as verified and is linked to my login
   When I choose "Sign in with Google" and Google confirms me
-  Then the app asks for an e-mailed code (or my authenticator code when it is on)
-  And after the code I am signed in and my last used account opens
+  Then I am signed in at once, with no e-mailed code and no authenticator code
+  And my last used account opens
+
+Scenario: E-mail and password sign-in still asks the code (RULE-089)
+  When I sign in with my e-mail and password
+  Then the app e-mails me a code and signs me in only after I enter it
 
 Scenario: E-mail not verified (EC-177)
   When Microsoft gives no e-mail or an unverified e-mail
@@ -2668,7 +2672,7 @@ Scenario: Provider down (EC-181)
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | M | FR-121, BR-043, RULE-105, RULE-118, EC-175, EC-184, EC-185, EC-223, UC-030 |
+| Must | M | FR-121, BR-043, RULE-105, RULE-118, EC-175, EC-184, EC-185, EC-223, EC-231, UC-030 |
 
 ```gherkin
 Scenario: Switch shows only the active account's data
@@ -2691,18 +2695,26 @@ Scenario: Another tab switched account (EC-184)
 Scenario: Two organizations with the same name (EC-223)
   Then each is shown with its region and my role
 
+Scenario: A channel link points to one account at a time (owner decision Q-17, EC-231)
+  Given my Telegram is linked to my membership of "Alpha Co"
+  When I switch to "My account" on the web
+  Then my Telegram still talks to "Alpha Co"
+  When I link Telegram again from "My account" and confirm the move
+  Then Telegram talks to "My account" and no longer to "Alpha Co"
+  And the same holds for WhatsApp, Microsoft Teams and any future channel
+
 Scenario: Removed while working (EC-185)
   Given an admin removes me from "Alpha Co" while I work in it
   When I click anything in Alpha Co
   Then I see "You no longer have access to Alpha Co" and my other accounts are offered
 ```
 
-### US-106 — Create an organization and set its security rules (CR-019)
-**As an** organization owner or admin **I want** to create my organization and decide whether the authenticator app is required **so that** my company's data is protected the way we need.
+### US-106 — Create an organization (CR-019; the authenticator-policy part is superseded by owner decision Q-14, 2026-12-16)
+**As an** organization owner **I want** to create my organization **so that** I can invite my colleagues. ~~I want to decide whether the authenticator app is required~~ (superseded by owner decision Q-14: no organization can require the app).
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | M | FR-122, FR-129, BR-044, RULE-107, RULE-104, RULE-091, EC-182, EC-183, EC-222, UC-041, UC-028 |
+| Must | M | FR-122, FR-129, BR-044, RULE-107, RULE-104, RULE-091, EC-182 (superseded), EC-183 (superseded), EC-222, UC-041 (superseded), UC-028 |
 
 ```gherkin
 Scenario: Create an organization later from the account menu
@@ -2710,18 +2722,16 @@ Scenario: Create an organization later from the account menu
   When I choose "Create organization", name "Beta LLC" and region "EU"
   Then "Beta LLC" exists in the EU region, I am its owner, and it is read-only until activated
 
-Scenario: Require the authenticator app (RULE-104)
-  Given I am an admin of "Beta LLC" and the policy is "optional"
-  When I set it to "required"
-  Then a member without the app who switches to Beta LLC is asked to set it up before it opens
-  And (Q-14 proposal) a member signed in with an e-mailed code is asked for an app code to open Beta LLC
-  And the member's other accounts open as before
+Scenario: No organization can require the authenticator app (owner decision Q-14)
+  Given I am an admin of "Beta LLC"
+  Then the organization settings have no authenticator setting
+  And a member without the app opens Beta LLC after the normal sign-in (password and e-mailed code)
+  And platform staff are not forced to use the app either
 
-Scenario: Switching the app off is warned (EC-183)
-  Given I am a member of "Beta LLC", which requires the app
+Scenario: Switching the app off needs no organization check (RULE-091)
+  Given I am a member of "Beta LLC"
   When I switch my authenticator app off
-  Then I am first told that I will not be able to open "Beta LLC"
-  And after switching off I cannot open it until the app is on again
+  Then it is switched off and I can still open Beta LLC and my other accounts
 
 Scenario: Organization names (EC-222)
   Then an Arabic or mixed name is accepted and shown in its own direction
@@ -2739,7 +2749,7 @@ Scenario: Organization names (EC-222)
 Scenario: Invite and accept
   Given "Alpha Co" has 3 of 5 seats used and no pending invitations
   When I invite ali@y.com as a member
-  Then Ali gets an e-mail with a link valid for 7 days
+  Then Ali gets an e-mail with a link valid for 3 days
   When Ali opens it and signs up with ali@y.com (no account type asked)
   Then Ali is a member of Alpha Co and I get an in-app notice
 
@@ -2757,7 +2767,7 @@ Scenario: Duplicates (EC-186)
 Scenario: Wrong address or old link (EC-187, EC-188)
   When the link is opened by a user signed in as mona@z.com
   Then she sees "This invitation is for a•••@y.com. Sign in with that address."
-  When the link is opened after 7 days, after it was cancelled or a second time
+  When the link is opened after 3 days, after it was cancelled or a second time
   Then "This invitation is no longer valid. Ask your admin for a new one."
 
 Scenario: Daily limit and organization state (EC-190, EC-191)
@@ -2777,9 +2787,9 @@ Scenario: Daily limit and organization state (EC-190, EC-191)
 ```gherkin
 Scenario: Remove a member (RULE-109)
   When I remove Ali from "Alpha Co"
-  Then Ali's next request in Alpha Co is refused and his Telegram link to it ends
+  Then Ali's next request in Alpha Co is refused and his channel link (for example Telegram) to it ends
   And Ali gets an e-mail and keeps his other accounts
-  And the knowledge Ali shared stays; his private chats and private knowledge are deleted after 30 days (Q-16 proposal)
+  And the knowledge Ali shared stays; his private chats and private knowledge are deleted after 30 days, after an export was offered (owner decision Q-16)
 
 Scenario: Transfer ownership (RULE-110)
   Given I am the owner and Mona is an admin
@@ -2881,7 +2891,7 @@ Scenario: The guide is offered from an agent reply
 | Must | M | FR-128, BR-046, RULE-114, RULE-048, UC-036 |
 
 ```gherkin
-Scenario: Chosen members only (Q-15 proposal)
+Scenario: Chosen members only (owner decision Q-15)
   Given "Legal" is a catalogue agent available to Alpha Co
   When I set "Legal" to "chosen members: Ali, Mona"
   Then Ali and Mona can mention @Legal and other members get "Agent not found"
@@ -3002,12 +3012,12 @@ Scenario: Change limits (RULE-124, EC-217)
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | M | FR-133, FR-134, FR-129, BR-047, RULE-115, RULE-117, RULE-104, EC-205, EC-206, UC-039 |
+| Must | M | FR-133, FR-134, BR-047, RULE-115, RULE-117, EC-205, EC-206, UC-039 |
 
 ```gherkin
 Scenario: Add an operations sub-admin
   When I add ops@x.com with the role "operations"
-  Then that person must set up the authenticator app (Q-14 proposal) to open the admin portal
+  Then that person signs in with password and e-mailed code (the authenticator app is their own choice, Q-14)
   And sees accounts, usage and the Logs page, but cannot change limits or activate accounts
 
 Scenario: No permission (EC-205)
@@ -3082,7 +3092,7 @@ Scenario: Private items inside an organization
 | Should | M | FR-140, BR-044, RULE-126, RULE-076, RULE-077, EC-224, UC-036 |
 
 ```gherkin
-Scenario: Organization knowledge (Q-16 proposal)
+Scenario: Organization knowledge (owner decision Q-16)
   When I add "HR policy.pdf" for the whole organization
   Then every member's agents can use it within its agent access
 
@@ -3104,7 +3114,7 @@ Scenario: Same name in different scopes (EC-224)
 | Should | S | FR-141, BR-049, RULE-127, RULE-063, EC-225 |
 
 ```gherkin
-Scenario: Member export (EC-225, Q-16 proposal)
+Scenario: Member export (EC-225, owner decision Q-16)
   Given I am a member of Alpha Co
   When I request an export there
   Then it holds my private chats and knowledge and the organization knowledge I can use, and no other member's private items
@@ -3116,6 +3126,79 @@ Scenario: Owner export
 Scenario: Individual export
   Given I work in my individual account
   Then the export holds everything in it, and never keys
+
+Scenario: A leaving member is offered an export (RULE-109)
+  Given I leave "Alpha Co"
+  Then I am offered an export of my private items before they are deleted 30 days later
+
+Scenario: "Delete everything" in an organization is owner-only (RULE-127)
+  Given I am an admin but not the owner of "Alpha Co"
+  Then I am not offered "Delete everything"
+  When the owner runs it
+  Then members' private items are not touched
+```
+
+### US-122 — The platform owner sees which members use each agent (CR-019, owner decision Q-15)
+**As the** platform owner **I want** to see which members of an organization use which agent, with counts and dates **so that** I understand how the platform is used, without reading anything people wrote.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | S | FR-142, BR-047, RULE-129, RULE-116, RULE-117, EC-230, UC-042 |
+
+```gherkin
+Scenario: Usage per member and agent (RULE-129)
+  Given "Alpha Co" has members Ali and Mona
+  When I open "Alpha Co" in the admin portal and choose "Usage per member"
+  Then I see for each member and agent the number of messages and the date last used
+  And I see no message text, chat titles or file names
+
+Scenario: Opening the view is logged (RULE-117)
+  When I open "Usage per member"
+  Then the staff audit log has an entry with who, when and which account
+```
+
+### US-123 — The platform owner opens a customer's knowledge item with a reason (CR-019, owner decision Q-16)
+**As the** platform owner **I want** to open a customer's knowledge items, and only those, with a reason that is logged **so that** I can solve problems in how knowledge is used while customers can trust the safeguards.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-143, BR-047, BR-053, RULE-130, RULE-116, RULE-117, RULE-115, EC-226..EC-229, UC-043 |
+
+```gherkin
+Scenario: The platform owner opens a knowledge item (EC-226)
+  When I open the knowledge item "HR policy" of "Alpha Co" and type the reason "support ticket 12"
+  Then I can read the item
+  And the staff audit log has an entry with who, when, the account, the item and the reason
+
+Scenario: Only the platform owner (EC-227)
+  When a sub-admin tries to open the same item, also by a direct request
+  Then it is refused and logged
+  And the permission cannot be given to any other platform role
+
+Scenario: Knowledge only (EC-228)
+  When I try to open a chat, a file attached to a chat or a meeting of "Alpha Co"
+  Then it is refused and logged
+
+Scenario: A reason is required (EC-229)
+  When I try to open a knowledge item with an empty reason
+  Then I see "Enter a reason" and nothing is shown
+```
+
+### US-124 — Customers are told about the platform owner's knowledge access (CR-019, owner decision Q-16)
+**As a** visitor or customer **I want** the terms of service and the privacy policy to say that the platform owner can open my knowledge items **so that** I know before I accept and can decide whether to use the platform.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | S | FR-144, BR-053, RULE-130, RULE-101, UC-043 |
+
+```gherkin
+Scenario: Disclosed at sign-up
+  When I sign up
+  Then the terms of service and the privacy policy that I must accept say that the platform owner can access knowledge items only, with a recorded reason, and nothing else
+
+Scenario: Available later
+  Given I am signed in
+  Then I can read the same texts in the app at any time
 ```
 ---
 

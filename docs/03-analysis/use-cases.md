@@ -12,10 +12,10 @@
 > capital and small letter, a digit and a special character, English characters only) with the live rules list of RULE-098, and their
 > save step follows RULE-099 (saved, not saved, or "couldn't confirm yet" with a background check); UC-001 3g forces a change for any
 > password that does not meet RULE-097.
-> **CR-019 (2026-12-16, owner decisions Q-1..Q-12 in chat; Release: Wave C):** the new UC-028..UC-041 cover sign-up with the account type
+> **CR-019 (2026-12-16, owner decisions Q-1..Q-12 and answers Q-13..Q-20 in chat; Release: Wave C):** the new UC-028..UC-043 cover sign-up with the account type
 > and region, Google and Microsoft sign-in, the account switch, invitations, members and ownership, the upgrade to an organization, the
 > AI connection per account, the agent catalogue and agent availability, deleting an account or login with 30 days to undo, the admin
-> portal (accounts, sub-admins, Logs page) and the authenticator policy of an organization. UC-001, UC-002, UC-003 and UC-021 are noted.
+> portal (accounts, sub-admins, Logs page), usage per member and agent (UC-042) and the platform owner's access to knowledge items (UC-043). **UC-041 (authenticator policy of an organization) is superseded by owner decision Q-14.** UC-001, UC-002, UC-003 and UC-021 are noted.
 
 ## 1. Actors
 | Actor | Type (primary/secondary/system) | Description |
@@ -115,12 +115,15 @@ flowchart LR
     UC038((UC-038 Manage accounts))
     UC039((UC-039 Sub-admins and permissions))
     UC040((UC-040 Logs page))
-    UC041((UC-041 Authenticator policy))
+    UC041(("UC-041 Authenticator policy (superseded, Q-14)"))
+    UC042((UC-042 Usage per member and agent))
+    UC043((UC-043 Open a knowledge item))
   end
   visitor --- UC028
   user --- UC029 & UC030 & UC033 & UC034 & UC037
-  oadmin --- UC031 & UC032 & UC034 & UC036 & UC041 & UC037
-  staff --- UC035 & UC038 & UC039 & UC040
+  oadmin --- UC031 & UC032 & UC034 & UC036 & UC037
+  staff --- UC035 & UC038 & UC039 & UC040 & UC042
+  powner([Platform owner only]) --- UC043
   idp --- UC029
   UC028 -. extends .-> UC029
   UC031 -. includes .-> UC028
@@ -1110,28 +1113,28 @@ flowchart LR
 | Secondary actors | Google or Microsoft (identity provider) |
 | Preconditions | The user has a Google or Microsoft account with a verified e-mail |
 | Trigger | "Sign in with Google" or "Sign in with Microsoft" |
-| Postconditions (success) | Signed in after the second step; the last used account opens |
+| Postconditions (success) | Signed in with no further step (owner decision Q-13); the last used account opens |
 | Postconditions (failure) | Not signed in; no login created |
-| Related | FR-120, FR-063, BR-043, RULE-103, RULE-089, RULE-090, RULE-104, EC-177..EC-181, US-104 |
+| Related | FR-120, FR-063, BR-043, RULE-103, EC-177..EC-181, US-104 |
 | Priority / frequency | Must / daily |
 
 **Main success flow**
 1. User chooses Google or Microsoft; the provider confirms the person and reports a verified e-mail.
 2. System finds the login linked to that provider account (or, for a new person, continues sign-up at UC-028 step 2).
-3. System asks for the second step (proposal Q-13): an e-mailed code or, when the app is on, an authenticator code.
-4. User enters the code; system signs the user in and opens the last used account (RULE-105).
+3. System trusts the provider's own sign-in and asks for **no e-mailed code and no authenticator code** (owner decision Q-13).
+4. System signs the user in and opens the last used account (RULE-105).
 
 **Alternative flows**
 - 1a. E-mail not verified, or no e-mail given → refused (EC-177).
 - 2a. The e-mail belongs to a password login not yet linked → "Sign in with your password first, then link Google in Settings → Security" (EC-178).
 - 2b. The e-mail changed at the provider → the link by permanent identifier still works (EC-179).
-- 3a. An organization requires the app → the app code is needed to open it (UC-030, EC-182).
+- 3a. (Superseded by Q-14: no organization can require the app, EC-182.) Sign-in by e-mail and password still asks the e-mailed code (UC-001, RULE-089).
 
 **Exception flows**
 - E1. Provider down or cancelled → message; e-mail sign-in still works (EC-181).
 
 **Business rules applied**
-- RULE-103 Google and Microsoft; RULE-089, RULE-090 second step; RULE-104 authenticator policy.
+- RULE-103 Google and Microsoft (no extra step); RULE-089 stays for e-mail and password sign-in only.
 
 ### UC-030 — Switch between my accounts (CR-019, Wave C)
 | Field | Value |
@@ -1140,17 +1143,17 @@ flowchart LR
 | Preconditions | Signed in; the user has at least one account |
 | Trigger | Account menu → choose an account |
 | Postconditions (success) | The chosen account is active; only its data is shown |
-| Related | FR-121, FR-129, BR-043, RULE-105, RULE-104, RULE-118, EC-175, EC-182, EC-184, EC-185, EC-223, US-105 |
+| Related | FR-121, BR-043, RULE-105, RULE-118, EC-175, EC-184, EC-185, EC-223, US-105 |
 | Priority / frequency | Must / daily |
 
 **Main success flow**
 1. User opens the account menu: "My account" and each organization, with region and role.
 2. User chooses an organization.
-3. System checks the membership, the account state (RULE-119) and the authenticator policy (RULE-104).
+3. System checks the membership and the account state (RULE-119).
 4. System makes it the active account; every page now shows only its data; its name is visible.
 
 **Alternative flows**
-- 3a. The organization requires the authenticator app and the user has none, or the session used an e-mailed code → set up or confirm with the app first (EC-182).
+- 3a. (Superseded by Q-14: no organization requires the authenticator app; no extra check at the switch, EC-182.)
 - 3b. The account is read-only → it opens with the read-only banner (UC-038).
 - 4a. Two organizations with the same name → told apart by region and role (EC-223).
 - 4b. Another tab still shows the previous account → its actions are refused with "You switched account in another tab" (EC-184).
@@ -1159,7 +1162,7 @@ flowchart LR
 - E1. The user was removed, or the organization deactivated or deleted → "You no longer have access to ‹name›" (EC-185).
 
 **Business rules applied**
-- RULE-105 active account; RULE-118 isolation; RULE-104 authenticator policy; RULE-119 states.
+- RULE-105 active account; RULE-118 isolation; RULE-119 states.
 
 ### UC-031 — Invite a person and accept an invitation (CR-019, Wave C)
 | Field | Value |
@@ -1175,7 +1178,7 @@ flowchart LR
 **Main success flow**
 1. Admin enters an e-mail address and a role (member or admin).
 2. System checks the seat limit (members plus pending invitations), the daily limit and that the address is not a member or invited.
-3. System e-mails the invitation with a link valid 7 days (P).
+3. System e-mails the invitation with a link valid **3 days** (owner decision).
 4. The person opens the link and signs in, or creates a login, with the invited address.
 5. The person accepts; system adds the membership and tells the inviter in-app.
 
@@ -1209,7 +1212,7 @@ flowchart LR
 
 **Alternative flows**
 - A1. Change role: an admin changes a member to admin or back (never the owner).
-- A2. Remove: an admin removes a member or admin; the person's access ends at once; shared items stay, private items are deleted after 30 days (P) (EC-195).
+- A2. Remove: an admin removes a member or admin; the person's access ends at once; shared items stay, private items are deleted after 30 days (EC-195).
 - A3. Leave: a member or admin leaves (same effects as A2).
 - 3a. The admin does not accept within 7 days, leaves or is removed → transfer cancelled (EC-194).
 
@@ -1347,7 +1350,7 @@ flowchart LR
 | Field | Value |
 |---|---|
 | Primary actor | Platform owner or sub-admin (account manager) |
-| Preconditions | Signed in to the admin portal with an app code (Q-14); the needed permission |
+| Preconditions | Signed in to the admin portal (the authenticator app is optional for staff too, Q-14); the needed permission |
 | Trigger | Admin portal → Accounts |
 | Postconditions (success) | Account activated, set back to read-only, deactivated or activated; login deactivated or activated; limits changed |
 | Related | FR-130, FR-132, FR-139, BR-047, BR-049, RULE-116, RULE-119, RULE-120, RULE-123, RULE-124, RULE-117, EC-204, EC-209..EC-211, EC-217, US-114, US-116 |
@@ -1363,7 +1366,7 @@ flowchart LR
 - 2b. Change limits (seats, storage, tasks, agents); lowering below use keeps what exists (EC-217).
 
 **Exception flows**
-- E1. A staff member tries to open a chat or file → refused and logged (EC-204).
+- E1. A staff member tries to open a chat or file → refused and logged (EC-204). A sub-admin who tries to open a knowledge item is refused too (EC-227).
 
 **Business rules applied**
 - RULE-116 metadata only; RULE-119, RULE-120 states and activation; RULE-123 deactivate; RULE-124 limits; RULE-117 audit.
@@ -1372,15 +1375,15 @@ flowchart LR
 | Field | Value |
 |---|---|
 | Primary actor | Platform owner |
-| Preconditions | Signed in to the admin portal with an app code |
+| Preconditions | Signed in to the admin portal (the authenticator app is optional, Q-14) |
 | Trigger | Admin portal → Sub-admins |
 | Postconditions (success) | Sub-admin added, changed or removed; audit entry |
-| Related | FR-133, FR-134, FR-129, BR-047, RULE-115, RULE-117, RULE-104, EC-205, EC-206, US-117 |
+| Related | FR-133, FR-134, BR-047, RULE-115, RULE-117, EC-205, EC-206, US-117 |
 | Priority / frequency | Must / rare |
 
 **Main success flow**
 1. Platform owner adds a sub-admin by e-mail and chooses a role (account manager or operations); adjusts permissions if needed.
-2. The person signs in, sets up the authenticator app (Q-14) and reaches only the permitted parts of the admin portal.
+2. The person signs in (password and e-mailed code; the authenticator app is their own choice, Q-14) and reaches only the permitted parts of the admin portal.
 3. Platform owner reads the staff audit log at any time.
 
 **Exception flows**
@@ -1388,7 +1391,7 @@ flowchart LR
 - E2. Someone tries to remove the platform owner or add a second one → refused (EC-206).
 
 **Business rules applied**
-- RULE-115 roles and permissions; RULE-117 audit; RULE-104 app required for staff (Q-14).
+- RULE-115 roles and permissions; RULE-117 audit; RULE-104 app optional for staff too (Q-14).
 
 ### UC-040 — Review errors on the Logs page (CR-019, Wave C)
 | Field | Value |
@@ -1413,22 +1416,50 @@ flowchart LR
 **Business rules applied**
 - RULE-125 Logs page; RULE-116 no content; RULE-094 no codes or passwords (EC-219).
 
-### UC-041 — Set the organization's authenticator policy (CR-019, Wave C)
+### UC-041 — ~~Set the organization's authenticator policy~~ (CR-019, Wave C) — superseded
+**Superseded by owner decision Q-14 (2026-12-16).** The authenticator app stays optional for every user, organization members and platform staff included. No organization can require it and there is no "organization requires the app" setting, so this use case no longer exists. The app switch stays in UC-025 (RULE-091). Reason given by the owner: the e-mailed code is mandatory for every e-mail and password sign-in anyway (RULE-089). Related IDs kept for traceability: FR-129 (meaning replaced), RULE-104 (text replaced), EC-182, EC-183 (superseded), US-106 (superseded).
+
+### UC-042 — See which members use each agent (CR-019, Wave C)
 | Field | Value |
 |---|---|
-| Primary actor | Organization owner or admin |
-| Preconditions | Signed in in the organization |
-| Trigger | Organization settings → Security |
-| Postconditions (success) | Policy optional or required; members guided at their next switch |
-| Related | FR-129, FR-122, BR-044, RULE-104, RULE-091, EC-182, EC-183, US-106 |
+| Primary actor | Platform owner (or a sub-admin with "View usage numbers") |
+| Preconditions | Signed in to the admin portal |
+| Trigger | Admin portal → Accounts → an organization → Usage per member |
+| Postconditions (success) | The staff member sees which member used which agent, with counts and dates; no content |
+| Related | FR-142, BR-047, RULE-129, RULE-116, RULE-117, EC-230, US-122 |
+| Priority / frequency | Should / weekly |
+
+**Main success flow**
+1. Staff member opens an organization's details and chooses "Usage per member".
+2. System shows a table: member, agent, number of messages in the chosen period, last used (date).
+3. System writes the opening of this view to the staff audit log.
+
+**Exception flows**
+- E1. Staff member tries to see message text, chat titles or file names → not available; a direct request is refused and logged (RULE-116).
+
+**Business rules applied**
+- RULE-129 usage per member and agent; RULE-116 no content; RULE-117 audit.
+
+### UC-043 — Platform owner opens a customer's knowledge item (CR-019, Wave C)
+| Field | Value |
+|---|---|
+| Primary actor | Platform owner (only him) |
+| Preconditions | Signed in to the admin portal as the platform owner; the account and the knowledge item exist |
+| Trigger | Admin portal → Accounts → an account → Knowledge items → Open |
+| Postconditions (success) | The platform owner reads the knowledge item; one audit entry exists |
+| Postconditions (failure) | Nothing is shown; the attempt is logged |
+| Related | FR-143, FR-144, BR-053, RULE-130, RULE-116, RULE-117, EC-226..EC-229, US-123, US-124 |
 | Priority / frequency | Should / rare |
 
 **Main success flow**
-1. Admin chooses "required" (or back to "optional").
-2. System saves it, writes an activity entry for the organization and, at each member's next switch into it, asks members without the app to set it up and (Q-14) to confirm with an app code.
+1. Platform owner opens an account's knowledge list (names and sizes only) and chooses an item.
+2. System asks for a **reason**; the platform owner types it.
+3. System shows the knowledge item and writes the staff audit log entry: who, when, account, items, reason.
 
-**Alternative flows**
-- 2a. A member switches the app off later → warned first, then cannot open the organization until it is on (EC-183).
+**Exception flows**
+- E1. Empty or blank reason → "Enter a reason"; nothing shown (EC-229).
+- E2. A sub-admin or any other role tries it → refused, logged, no screen offered (EC-227).
+- E3. The platform owner tries a chat, a file attached to a chat, a meeting or other content → refused and logged (EC-228).
 
 **Business rules applied**
-- RULE-104 authenticator policy; RULE-091 the app switch.
+- RULE-130 platform owner only, knowledge only, reason, logged, disclosed in the terms; RULE-116 the rule it is an exception to; RULE-117 audit.
