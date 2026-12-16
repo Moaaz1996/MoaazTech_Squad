@@ -8,6 +8,8 @@ Updated by every phase. Phase 03 filled BR, FR/NFR, RULE/EC, UC, US and TC. **Ph
 
 **CR-017 (2026-12-15; every §7 question answered by the owner on 2026-12-15):** sign-in security after the CR-016 A5 security review adds RULE-089..RULE-096, EC-110..EC-152, FR-114, FR-115, FR-116, NFR-024, NFR-025, UC-026, UC-027, US-098, US-099, US-100, TC-324..TC-363 and API-120..API-128; EC-104 is superseded; RULE-088 and TC-314, TC-315, TC-316, TC-318 are superseded and API-004, API-005 deprecated; see §17 ([CR-017](change-requests/CR-017-sign-in-security.md)).
 
+**CR-018 (2026-12-16, proposed; owner decisions of 2026-12-16 in chat):** password rules and a certain save result add RULE-097..RULE-099, EC-153..EC-169, FR-117, FR-118, NFR-026, US-101, US-102, TC-364..TC-379, API-129 and P-18; RULE-065, RULE-092, RULE-095, RULE-096, EC-120, EC-138, EC-140, FR-063, FR-115, FR-116, NFR-004, UC-001, UC-026, UC-027, US-099, US-100, TC-343, TC-357, TC-358 are updated; DEV-170 is replaced; see §18 ([CR-018](change-requests/CR-018-password-rules.md)). Built into PR #92 (slice B3b); Code and TC status stay open until then.
+
 **Phase 05** fills the "Code (module)" column slice by slice (slice 0: scaffold, health endpoint, i18n shell, logging; slice 1: sign-in, settings, AI connections, transfer notices;
 slice 2: agents, instruction versions, safety baseline, model lists;
 slice 3: chat, mentions and routing, multi-agent discussion, ModelGateway, disclaimers and answer language;
@@ -271,6 +273,10 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-018, BR-020 | NFR-004 (CR-017: e-mailed code as second step; minimum length 8; Supabase settings C-1, C-2, C-4, C-15, C-16 before production) | RULE-089, RULE-096 | UC-001 | US-001 | API-002, API-003, API-007, API-123 | ADR-004, ADR-016 | Partly built (B1/B2 in PR #88, B3 minimum length 8 and forced change; B5 Supabase settings to come) | TC-325, TC-337, TC-358, TC-276 | Not run | SEC-018 (closed, R-19: e-mail is not a NIST AAL2 channel), SEC-019, SEC-027, SEC-030 | CR-017 |
 | BR-020 | NFR-024 | RULE-090, EC-110 | UC-001 | US-098 | API-002, API-120, API-121 | ADR-011 | Partly built (B1/B2 in PR #88; slices B1, B5) | TC-331, TC-350 | Not run | | CR-017 |
 | BR-018, BR-020 | NFR-025 (one-time codes never leak) | RULE-094, EC-132 | UC-001, UC-026, UC-027 | US-098, US-099, US-100 | API-002, API-003, API-007, API-118, API-120..API-128 | ADR-004, ADR-011 | Built for B1/B2 (PR #88): `lib/logger.ts` censor, `modules/auth/email-code.ts`, activity allow-list in `modules/auth/service.ts`; guard tests `tests/integration/code-secrecy.test.ts`, `modules/auth/email-code.test.ts`; B3 extends the guard to API-121 `change_password`, API-122, API-124..API-128 | TC-351 | Pass (local) | | CR-017 |
+| BR-020 | FR-115, FR-116, FR-063 (CR-018: policy RULE-097, 8 to 20 characters with four character types, English characters only; forced change for any non-compliant password) | RULE-097, RULE-096, RULE-092, RULE-095, EC-120, EC-138, EC-140, EC-153..EC-159, EC-161, EC-162 | UC-001, UC-026, UC-027 | US-099, US-100, US-101 | API-002, API-003, API-122, API-124, API-128 | ADR-004 | Planned (PR #92, slice B3b) | TC-343, TC-357, TC-358, TC-364, TC-365, TC-366, TC-370, TC-371, TC-372, TC-373 | Not run | R-24 | CR-018 |
+| BR-020 | FR-117 (CR-018: rules listed under the field, live status, button blocked, same rules on the server, Arabic and English messages, every password screen and `owner:create`) | RULE-098, RULE-097, EC-160, EC-162, EC-163 | UC-026, UC-027 | US-101 | API-122, API-124, API-128 | ADR-004 | Planned (PR #92, slice B3b) | TC-367, TC-368, TC-369, TC-373 | Not run | | CR-018 |
+| BR-020 | FR-118 (CR-018: the save result is never unknown; replaces DEV-170) | RULE-099, EC-164..EC-169 | UC-026, UC-027 | US-102 | API-124, API-128, API-129, API-008 | ADR-004, ADR-014 | Planned (PR #92, slice B3b) | TC-374, TC-375, TC-376, TC-377, TC-378, TC-368 | Not run | | CR-018 |
+| BR-018, BR-020 | NFR-026 (CR-018: save check within 30 s, background at least every 2 minutes, no password in clear, sealed copy at most 24 h, exactly once) | RULE-099, RULE-094, EC-166, EC-168, EC-169 | UC-026, UC-027 | US-102 | API-124, API-128, API-129 | ADR-004, ADR-014 | Planned (PR #92, slice B3b) | TC-378, TC-379, TC-377 | Not run | R-25 | CR-018 |
 
 ## 2. Business rules and edge cases → test cases
 
@@ -524,6 +530,27 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-150 | A ready or pending export exists when other categories are deleted (CR-017) | FR-065 | TC-363 | Not run |
 | EC-151 | "Activity log" is ticked (CR-017) | FR-065, FR-067 | TC-363 | Not run |
 | EC-152 | The change-password or reset code e-mail cannot be sent (CR-017) | FR-115, FR-116, NFR-024 | TC-355, TC-359 | Pass (local) |
+| RULE-097 | Password rules: 8 to 20 characters; an English capital letter, small letter, digit and special character; English characters only; not the current one; confirm equal; not leaked (CR-018) | FR-115, FR-116, FR-063 | TC-364, TC-365, TC-366, TC-370, TC-372, TC-373, TC-343, TC-357 | Not run |
+| RULE-098 | Rules listed under the field with a live status; button blocked until all pass; same rules on the server; Arabic and English messages; every password screen and `owner:create` (CR-018) | FR-117 | TC-367, TC-368, TC-369, TC-373 | Not run |
+| RULE-099 | The save result is never unknown: saved, not saved, or "couldn't confirm yet" with a background check that finishes exactly once (CR-018; replaces DEV-170) | FR-118, NFR-026 | TC-374, TC-375, TC-376, TC-377, TC-378, TC-379 | Not run |
+| RULE-096 (CR-018 addition) | Forced change also for any existing password that does not meet RULE-097 | FR-063, FR-115 | TC-371 (in addition to TC-343, TC-357, TC-358) | Not run |
+| EC-153 | Space, tab or line break in a new password (CR-018) | FR-115, FR-117 | TC-365 | Not run |
+| EC-154 | Arabic letters, Arabic-Indic or Persian digits, Arabic keyboard (CR-018) | FR-115, FR-117 | TC-365 | Not run |
+| EC-155 | Other non-ASCII characters (accented, full-width, emoji, invisible, non-ASCII symbols) (CR-018) | FR-115 | TC-365 | Not run |
+| EC-156 | Boundaries 7/8/20/21 and missing character types (CR-018) | FR-115, FR-116 | TC-364 | Not run |
+| EC-157 | Existing password that does not meet RULE-097 at sign-in: forced change (CR-018) | FR-063, FR-115 | TC-371 | Not run |
+| EC-158 | Sign-in and current-password fields receive an old non-compliant password (CR-018) | FR-063, FR-115 | TC-370 | Not run |
+| EC-159 | Compliant but leaked password (CR-018) | FR-115, FR-116 | TC-372 | Not run |
+| EC-160 | Browser checks bypassed (CR-018) | FR-117 | TC-369 | Not run |
+| EC-161 | Differs from the current password only in letter case (CR-018) | FR-115 | TC-373 | Not run |
+| EC-162 | Confirm empty or different (CR-018) | FR-117 | TC-373 | Not run |
+| EC-163 | `owner:create` with a non-compliant password (CR-018) | FR-117 | TC-369 | Not run |
+| EC-164 | No answer from the identity provider, password saved (CR-018) | FR-118 | TC-374 | Not run |
+| EC-165 | No answer, password not saved (CR-018) | FR-118 | TC-375 | Not run |
+| EC-166 | Identity provider unreachable for the check (CR-018) | FR-118, NFR-026 | TC-376 | Not run |
+| EC-167 | New change or reset while a save is pending (CR-018) | FR-118 | TC-377 | Not run |
+| EC-168 | Pending check outlasts the keep window (CR-018) | FR-118, NFR-026 | TC-378 | Not run |
+| EC-169 | Restart, deploy or parallel job runs during a pending save (CR-018) | FR-118, NFR-026 | TC-377 | Not run |
 
 ## 3. Phase 03 coverage check
 
@@ -671,6 +698,7 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | API-126 | POST `/auth/password-reset/verify` (CR-017: reset code) | US-100 | FR-116 |
 | API-127 | POST `/auth/password-reset/app-code` (CR-017: app code when the app is on) | US-100 | FR-116 |
 | API-128 | POST `/auth/password-reset/complete` (CR-017: new password, every session ends) | US-100 | FR-116, FR-067 |
+| API-129 | POST `/auth/password/save-status` (CR-018: result of a pending password save) | US-102 | FR-118 |
 
 ## 5. Phase 04: architecture decision records
 
@@ -968,6 +996,33 @@ OpenAPI 0.6.0: 128 operations; Redocly lint (`npm run lint:openapi`) valid and t
 2026-12-15.
 
 **CR-017 slice B3 built (2026-12-15, branch `feat/CR-017-change-password`, phase 07 review before merge):** FR-115, FR-116, RULE-092, RULE-095, RULE-096, API-121 (`change_password`), API-122, API-124..API-128 and `Me.passwordChangeRequired` are built; TC-342..TC-347 and TC-351..TC-359 are named in automated tests (integration `password-change.test.ts`, `code-secrecy.test.ts`, `password-change-migration.test.ts`; e2e `30-password.spec.ts`). TC-347 keeps a manual staging part (B5). Deviations DEV-167 and DEV-168 are in [05-development/progress.md](05-development/progress.md) §3al. The B3 migration `20261216000000_password_change.sql` is not applied anywhere.
+
+## 18. Change request CR-018 (password rules and a certain save result)
+
+[CR-018](change-requests/CR-018-password-rules.md) records the owner's decisions of 2026-12-16 (password rules, live rules list,
+messages, certain save result) and the B3-C5 document corrections of the CR-017 B3 security review. Built into PR #92 (slice B3b);
+TC status stays "Not run" until then.
+
+| Item | IDs | Built in | Test cases |
+|---|---|---|---|
+| Password rules: 8 to 20 characters, an English capital letter, small letter, digit and special character, English characters only, not the current one, confirm equal, not leaked | RULE-097, RULE-092, RULE-095, EC-120, EC-138, EC-153..EC-156, EC-158, EC-159, EC-161, EC-162, FR-115, FR-116, FR-063, NFR-004, UC-026, UC-027, US-099, US-100, US-101, API-122, API-124, API-128, `NewPassword`, `Problem.reasons`, ADR-004 amendment CR-018 §1 | PR #92, slice B3b | TC-343, TC-357, TC-364, TC-365, TC-366, TC-370, TC-372, TC-373 |
+| Forced change for any non-compliant existing password | RULE-096, EC-140, EC-157, FR-063, FR-115, UC-001, US-099 | PR #92, slice B3b | TC-358, TC-371 |
+| Rules listed and checked live, the same on the server and in `owner:create`; Arabic and English messages | RULE-098, FR-117, EC-160, EC-162, EC-163, US-101, `confirmPassword` | PR #92, slice B3b | TC-367, TC-368, TC-369, TC-373 |
+| Certain save result (replaces DEV-170): retry of the same update, pending state, background check, exactly once, status endpoint | RULE-099, FR-118, NFR-026, EC-164..EC-169, US-102, UC-026, UC-027, P-18, API-124, API-128, API-129, `Me.passwordSavePending`, `PASSWORD_NOT_SAVED`, `PASSWORD_SAVE_PENDING`, data-model §2.11, ADR-004 amendment CR-018 §3, R-25 | PR #92, slice B3b | TC-374..TC-379, TC-368 |
+| B3-C5 corrections | CR-017 §2 and §3.6 step 3, ADR-004 CR-017 amendment §6 (admin update, not `PUT /user`), RULE-092 (72 bytes; moot under RULE-097), SEC-032 closed by design | — (documents only) | — |
+| Replaced | DEV-170 (original and revised); the PR #92 test "DEV-170 no answer from the provider counts as a refusal" | — | — |
+
+Links changed in rows not edited above (to keep the CR-017 rows as PR #92 updates them): RULE-092 also TC-364..TC-366, TC-372,
+TC-373; RULE-095 also TC-357 (updated) and TC-374..TC-376; RULE-096 also TC-371; EC-120 is tested by TC-343 (updated) and TC-364,
+TC-365; EC-138 by TC-357 (updated) and TC-369; EC-140 by TC-358 and TC-371; FR-115 and FR-116 also US-101 and US-102; UC-026 and UC-027
+also US-101 and US-102; API-122, API-124 and API-128 also US-101 (API-124 and API-128 also US-102).
+
+**CR-018 coverage re-check (on paper, 2026-12-16):** RULE-097, RULE-098 and RULE-099 and EC-153..EC-169 each have at least one TC;
+FR-117 maps to US-101 and FR-118 to US-102, each US to at least one TC; US-101 and US-102 each map to at least one FR; NFR-026 has
+TC-378 and TC-379; no FR, US, RULE or EC lost a link. Counts after CR-018: business rules 96 v1 IDs (93 + 3; 95 in force, RULE-088
+superseded), edge cases 166 (149 + 17), TCs 379 (363 + 16; 4 superseded), functional requirements 90 (88 + 2), user stories 79 (77 + 2),
+non-functional 26 (25 + 1), use cases 27 (unchanged). OpenAPI 0.7.0: 129 operations; Redocly lint (`npm run lint:openapi`) valid on
+2026-12-16.
 
 ## Coverage summary (filled in phase 08, 2026-12-12)
 

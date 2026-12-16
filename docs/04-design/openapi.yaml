@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: MoaazTech Squad API
-  version: 0.6.0
+  version: 0.7.0
   license: {name: Proprietary, identifier: LicenseRef-Proprietary}
   description: |-
     Source of truth for the v1 API contract (phase 04). Every operation has `x-id` (API-###) and `x-stories` (US-###), plus `x-requirements` (FR-###), `x-rules` (RULE-###), `x-rate-limit` and `x-idempotent`.
@@ -32,6 +32,8 @@ info:
     CR-017 (2026-12-15, owner decisions on the CR-016 A5 security review and on CR-017 §7, all answered by the owner on 2026-12-15) is marked "CR-017" and describes behaviour built in the rework of PR #88 and the follow-up PRs: the password alone never signs in (RULE-089); API-002 always answers with a challenge (`SignInChallenge.signedIn` removed) and gains `methods`, `emailCodeSent`, `emailHint`, `codeExpiresAt` and `resendAvailableAt`; codes are e-mailed by the app (RULE-090) and never appear in a response, page, log or error (RULE-094): **API-120** sends or resends the sign-in code, **API-121** sends a code for re-authentication or a password change; API-003 and API-007 take `method` and always need `code`; with the app on the owner explicitly chooses an e-mailed or an app code; the authenticator app is optional and off by default (RULE-091): API-117 and API-118 are a simple switch without body, password or code (new factor and QR code on every switch-on), API-119 confirms the first app code, no recovery codes, no session revocation and no alert e-mail (activity entry only), `Me.authenticatorAppEnabled` replaces the unshipped `Me.secondFactorEnabled`; change password in two steps, checks first and then the code (**API-122**, **API-124**; every session ends, RULE-092); self-service forgot password (**API-125..API-128**, RULE-095; identical answer for every address; the app code is also needed when the app is on); passwords have at least 8 characters and a shorter existing one forces a change (RULE-096, `Me.passwordChangeRequired`); **API-123** receives Supabase's Send Email Hook and refuses Supabase's own sign-in links and reset e-mails (C-15); API-104 deletes only the ticked categories (`DeleteEverythingRequest.categories`, RULE-093) and signs no session out. API-004 and API-005 are deprecated (removed by the rework). New members are optional until the rework ships them, so responses of the current build stay valid; the codes `EMAIL_CODE_NOT_SENT`, `PASSWORD_TOO_WEAK` and `PASSWORD_CHANGE_REQUIRED` are listed after "CR-017 (when built)" until they are added to the error catalogue; the activity events `mfa_disabled`, `password_changed` and `password_reset` are added to the enums by the build. Version 0.6.0, 128 operations.
 
     CR-017 slices B1 and B2 (rework of PR #88) are built: API-002, API-003, API-007, API-117..API-121 and API-123 behave as described, the B1/B2 fields are required (`SignInChallenge`, `MfaVerifyRequest`, `ReauthRequest`, `Me.authenticatorAppEnabled`), `EMAIL_CODE_NOT_SENT` is in the error catalogue, `mfa_disabled` is in the activity enums, and API-004/API-005 are removed from the server (kept below as deprecated for the record). Slice B3 (password) is built too: API-121 `change_password`, API-122, API-124 and API-125..API-128 behave as described, `Me.passwordChangeRequired` is required, `PASSWORD_TOO_WEAK` and `PASSWORD_CHANGE_REQUIRED` are in the error catalogue, and `password_changed` and `password_reset` are in the activity enums. As built (DEV-168): a `newPassword` outside 8 to 64 characters answers `422 PASSWORD_TOO_WEAK` with `too_short` or `too_long` (counted in Unicode characters after NFC), not `400 VALIDATION_FAILED`, so every reason comes back at once; `too_long` also covers a password longer than 72 bytes in UTF-8, the identity provider's bcrypt limit (security review SEC-032: about 36 Arabic letters or 18 emoji). Slice B4 (delete by category) is still "when built".
+
+    CR-018 (2026-12-16, owner decisions in chat, **proposed**) is marked "CR-018" and describes behaviour built into PR #92 (slice B3b): a new password follows RULE-097 (8 to 20 characters; at least one English capital letter A-Z, one English small letter a-z, one digit 0-9 and one special character, the 32 printable ASCII symbols; English letters, digits and special characters only; not the current one; the confirm value equal; not a known leaked password) and the reusable `NewPassword` schema documents it (`minLength` 8, `maxLength` 20, `pattern`); as built (DEV-168, kept) every violation answers `422 PASSWORD_TOO_WEAK` with all reasons, never `400`; `Problem.reasons` gains `required`, `no_uppercase`, `no_lowercase`, `no_digit`, `no_special`, `disallowed_character` and `confirm_mismatch`; API-122 and API-128 gain `confirmPassword` (optional until B3b ships it, then required); the 72-byte note of SEC-032 is moot (at most 20 ASCII characters). The result of saving a new password is never unknown (RULE-099, replaces DEV-170): API-124 and API-128 answer `200` (saved), `202` `PasswordSavePending` (the identity provider could not be reached; a background check finishes exactly once) or `503` with the new code PASSWORD_NOT_SAVED; API-122 and API-128 answer `409` with the new code PASSWORD_SAVE_PENDING while an earlier save of the same person is still being checked; **API-129** `POST /auth/password/save-status` reports `pending`, `saved` or `not_saved` for a `saveToken`; `Me.passwordSavePending` (optional). Sign-in `password` and `currentPassword` keep accepting any existing password. Version 0.7.0, 129 operations.
 servers:
 - {url: 'https://moaaztech-squad-staging.vercel.app/api/v1', description: 'Staging (Vercel project moaaztech-squad-staging, CR-008)'}
 - {url: 'https://msq.vercel.app/api/v1', description: 'Production (placeholder host, set in phase 09)'}
@@ -613,9 +615,9 @@ paths:
       operationId: changePassword
       summary: Change password, step 1 - check the current and the new password, then send the code (CR-017)
       x-id: API-122
-      x-stories: [US-099, US-001]
-      x-requirements: [FR-115, FR-067]
-      x-rules: [RULE-092, RULE-096, RULE-089, RULE-090, RULE-066, RULE-094]
+      x-stories: [US-099, US-101, US-001]
+      x-requirements: [FR-115, FR-117, FR-067]
+      x-rules: [RULE-092, RULE-096, RULE-097, RULE-098, RULE-099, RULE-089, RULE-090, RULE-066, RULE-094]
       x-rate-limit: 5/min per session
       x-idempotent: false
       description: >-
@@ -629,6 +631,9 @@ paths:
         Authenticator app off - the `change_password` code is e-mailed at once (`emailCodeSent` true); when it cannot be sent - `503`, the attempt is closed
         (EC-152). App on - no e-mail yet; the owner chooses "E-mail me a code" (API-121 with `changeToken`) or "Use my app". Nothing changes until API-124.
         Allowed while the session is marked "password change required" (RULE-096).
+        CR-018 - the policy is RULE-097 (8 to 20 characters, the four character types, English characters only; replaces "8 to 64, any characters"); the
+        body also carries `confirmPassword`, compared on the server (`confirm_mismatch`); every failed rule is returned at once (RULE-098). While an earlier
+        save of this person is still being checked (RULE-099) - `409` PASSWORD_SAVE_PENDING.
       requestBody:
         required: true
         content:
@@ -652,6 +657,11 @@ paths:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
           description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. CR-018 (when built): PASSWORD_SAVE_PENDING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -688,9 +698,9 @@ paths:
       operationId: confirmPasswordChange
       summary: Change password, step 2 - the code confirms; every session ends (CR-017)
       x-id: API-124
-      x-stories: [US-099]
-      x-requirements: [FR-115, FR-067]
-      x-rules: [RULE-092, RULE-096, RULE-089, RULE-090, RULE-066, RULE-094]
+      x-stories: [US-099, US-102]
+      x-requirements: [FR-115, FR-118, FR-067]
+      x-rules: [RULE-092, RULE-096, RULE-097, RULE-099, RULE-089, RULE-090, RULE-066, RULE-094]
       x-rate-limit: 5/min per session
       x-idempotent: false
       description: >-
@@ -703,6 +713,11 @@ paths:
         one** (re-authentication grants with them), open challenges and codes are closed, `activity_log` (`password_changed`), security alert
         in-app and by e-mail (Q-16); if the sessions cannot be ended in the same step a retried job ends them (EC-124). Telegram links stay. The response
         clears the session cookie.
+        CR-018 (RULE-099, replaces DEV-170) - the result is never unknown. When the identity provider does not answer, the same update is sent again (it is
+        idempotent in effect); stored - `200`; refused for a reason the first call would also have hit - `503` PASSWORD_NOT_SAVED ("Your password was not
+        changed. Try again.", no session ends, no alert); still no answer within 30 s (P) - `202` PasswordSavePending with a `saveToken` ("We couldn't
+        confirm the change yet"), and a background check finishes exactly once as saved (every session ends, alert) or not saved (in-app notice); the
+        status is read with API-129. The new password is kept only as a copy sealed with the key-encryption key while pending (at most 24 h, P).
       requestBody:
         required: true
         content:
@@ -714,6 +729,11 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PasswordChanged'}
+        '202':
+          description: CR-018 (when built) - the identity provider could not be reached to confirm; the save is pending and a background check finishes it (RULE-099)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PasswordSavePending'}
         '400':
           description: 'Problem details. Codes: VALIDATION_FAILED'
           content:
@@ -757,7 +777,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '503':
-          description: 'Problem details. Codes: SERVICE_UNAVAILABLE'
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE. CR-018 (when built): PASSWORD_NOT_SAVED (the password was not changed; replaces the DEV-170 SERVICE_UNAVAILABLE)'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -921,9 +941,9 @@ paths:
       operationId: completePasswordReset
       summary: Forgot password - set the new password; every session ends (CR-017)
       x-id: API-128
-      x-stories: [US-100]
-      x-requirements: [FR-116, FR-067]
-      x-rules: [RULE-095, RULE-096, RULE-092, RULE-094]
+      x-stories: [US-100, US-101, US-102]
+      x-requirements: [FR-116, FR-117, FR-118, FR-067]
+      x-rules: [RULE-095, RULE-096, RULE-097, RULE-098, RULE-099, RULE-092, RULE-094]
       x-rate-limit: 10/min per IP (P)
       x-idempotent: false
       description: >-
@@ -933,6 +953,9 @@ paths:
         try is not a failure and its provider session is signed out at once). PASSWORD_TOO_WEAK (422, `reasons`), not counted. Set with
         the admin update. Then, in one transaction, every session ends, re-authentication grants and open attempts close, `activity_log`
         (`password_reset`), alert "Your password was reset" in-app and by e-mail. Telegram links stay. The owner then signs in with the new password and a code.
+        CR-018 - the policy is RULE-097 with `confirmPassword` compared on the server (RULE-098); the save result follows RULE-099 as API-124 (`200`, `202`
+        PasswordSavePending, `503` PASSWORD_NOT_SAVED - the reset then stays usable for another password); `409` PASSWORD_SAVE_PENDING while an earlier save
+        of this person is still being checked.
       security: []
       requestBody:
         required: true
@@ -945,6 +968,11 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PasswordResetDone'}
+        '202':
+          description: CR-018 (when built) - the identity provider could not be reached to confirm; the save is pending and a background check finishes it (RULE-099)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PasswordSavePending'}
         '400':
           description: 'Problem details. Codes: VALIDATION_FAILED'
           content:
@@ -952,6 +980,11 @@ paths:
               schema: {$ref: '#/components/schemas/Problem'}
         '401':
           description: 'Problem details. Codes: MFA_CODE_INVALID'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. CR-018 (when built): PASSWORD_SAVE_PENDING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -973,7 +1006,57 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '503':
-          description: 'Problem details. Codes: SERVICE_UNAVAILABLE'
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE. CR-018 (when built): PASSWORD_NOT_SAVED (the password was not changed; the reset stays usable)'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /auth/password/save-status:
+    post:
+      tags: [auth]
+      operationId: getPasswordSaveStatus
+      summary: Result of a pending password save (CR-018)
+      x-id: API-129
+      x-stories: [US-102]
+      x-requirements: [FR-118]
+      x-rules: [RULE-099]
+      x-rate-limit: 30/min per IP (P)
+      x-idempotent: true
+      description: >-
+        CR-018 (when built; RULE-099). Public, so the page can still read the result after "saved" has ended its session. Body `saveToken` from a `202`
+        PasswordSavePending of API-124 or API-128. Answers the state only - `pending`, `saved` or `not_saved` - and never anything about the password or
+        the account. The token is valid until 10 minutes after the result (P); an unknown, used or expired token answers `404` with the same body. The page
+        asks every 10 s (P).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PasswordSaveStatusRequest'}
+      responses:
+        '200':
+          description: State of the save
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PasswordSaveStatus'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -7221,8 +7304,8 @@ components:
           type: array
           items:
             type: string
-            enum: [too_short, too_long, same_as_current, found_in_breach]
-          description: 'CR-017 (built in B3): PASSWORD_TOO_WEAK only, every reason the new password was refused (RULE-092). Never echoes the password.'
+            enum: [required, too_short, too_long, no_uppercase, no_lowercase, no_digit, no_special, disallowed_character, confirm_mismatch, same_as_current, found_in_breach]
+          description: 'CR-017 (built in B3): PASSWORD_TOO_WEAK only, every reason the new password was refused (RULE-092). Never echoes the password. CR-018 (when built): `required`, `no_uppercase`, `no_lowercase`, `no_digit`, `no_special`, `disallowed_character` and `confirm_mismatch` added (RULE-097, RULE-098); order as listed'
         existingDocument:
           $ref: '#/components/schemas/Document'
           description: 'CR-009: DOCUMENT_NAME_EXISTS only: the live knowledge file holding the name'
@@ -7380,10 +7463,12 @@ components:
       description: >-
         CR-017 (API-122, RULE-092; owner decision Q-15: checks first, then the code). The browser asks for the new password twice and compares them before
         sending; the server checks the current password, the length (8 to 64), that the new one differs from the current one, and that it is not a known
-        leaked password. No code in this step.
+        leaked password. No code in this step. CR-018 - the new password follows RULE-097 (`NewPassword`); `confirmPassword` is sent and compared on the
+        server (optional until B3b ships it, then required); `currentPassword` accepts any existing password.
       properties:
         currentPassword: {type: string, writeOnly: true, maxLength: 256}
-        newPassword: {type: string, writeOnly: true, minLength: 8, maxLength: 64}
+        newPassword: {$ref: '#/components/schemas/NewPassword'}
+        confirmPassword: {type: string, writeOnly: true, maxLength: 256, description: 'CR-018 (RULE-098): the confirm field; must equal `newPassword` (otherwise `confirm_mismatch`)'}
     PasswordChangeChallenge:
       type: object
       required: [changeToken, methods, emailCodeSent, expiresAt]
@@ -7419,7 +7504,7 @@ components:
           type: string
           enum: [email, totp]
         code: {type: string, pattern: '^[0-9]{6}$'}
-        newPassword: {type: string, writeOnly: true, minLength: 8, maxLength: 64}
+        newPassword: {$ref: '#/components/schemas/NewPassword'}
     PasswordChanged:
       type: object
       required: [signedOut]
@@ -7468,9 +7553,46 @@ components:
       type: object
       required: [resetToken, newPassword]
       additionalProperties: false
+      description: 'CR-017 (API-128). CR-018 - the new password follows RULE-097; `confirmPassword` is compared on the server (optional until B3b ships it, then required).'
       properties:
         resetToken: {type: string}
-        newPassword: {type: string, writeOnly: true, minLength: 8, maxLength: 64}
+        newPassword: {$ref: '#/components/schemas/NewPassword'}
+        confirmPassword: {type: string, writeOnly: true, maxLength: 256, description: 'CR-018 (RULE-098): the confirm field; must equal `newPassword` (otherwise `confirm_mismatch`)'}
+    NewPassword:
+      type: string
+      writeOnly: true
+      minLength: 8
+      maxLength: 20
+      pattern: '^(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[!-/:-@\[-`{-~])[!-~]{8,20}$'
+      description: >-
+        CR-018 (RULE-097). 8 to 20 characters; at least one English capital letter (A-Z), one English small letter (a-z), one digit (0-9) and one special
+        character (the 32 printable ASCII symbols); only those characters (no spaces, no Arabic letters); not the current password; not a known leaked
+        password. The schema documents the rule: as built (DEV-168) the server answers every violation with `422 PASSWORD_TOO_WEAK` and all `reasons`, never
+        `400`. Nothing is trimmed or normalised.
+    PasswordSavePending:
+      type: object
+      required: [result, saveToken, checkAgainAfterSeconds]
+      description: 'CR-018 (API-124, API-128; RULE-099). The identity provider could not be reached to confirm the save; a background check finishes it exactly once. Never contains the password.'
+      properties:
+        result:
+          type: string
+          enum: [pending]
+        saveToken: {type: string, description: 'Opaque, single-purpose; read the result with API-129'}
+        checkAgainAfterSeconds: {type: integer, minimum: 1, example: 10}
+    PasswordSaveStatusRequest:
+      type: object
+      required: [saveToken]
+      additionalProperties: false
+      properties:
+        saveToken: {type: string, maxLength: 128}
+    PasswordSaveStatus:
+      type: object
+      required: [result]
+      description: 'CR-018 (API-129; RULE-099). `saved`: every session has ended and the alert was sent; `not_saved`: nothing changed, try again.'
+      properties:
+        result:
+          type: string
+          enum: [pending, saved, not_saved]
     PasswordResetDone:
       type: object
       required: [signedOut]
@@ -7536,6 +7658,7 @@ components:
         timeZone: {type: string, example: Asia/Riyadh}
         authenticatorAppEnabled: {type: boolean, description: 'CR-017 (RULE-091; replaces the CR-016 `secondFactorEnabled`, never built; built in B2). False by default; true when the owner turned the optional authenticator app on.'}
         passwordChangeRequired: {type: boolean, description: 'CR-017 (RULE-096, built in B3): true when this session was opened with a password shorter than 8 characters; until the password is changed every request except API-008, API-006, API-121 (`change_password`), API-122 and API-124 answers 403 PASSWORD_CHANGE_REQUIRED. Allowed while marked: GET only (PATCH /me answers 403).'}
+        passwordSavePending: {type: boolean, description: 'CR-018 (RULE-099, when built in B3b): true while a password save of this person is still being checked in the background; Settings shows "We couldn''t confirm the change yet". Optional until B3b ships it.'}
         displayName:
           type: [string, 'null']
           minLength: 1

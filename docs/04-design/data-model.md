@@ -16,6 +16,7 @@
 | 0.13 | 2026-12-14 | developer (CR-016 slice A4) | §2.9: correction, `activity_log.event` has a check list, so `export_cancelled` needs its own small migration (`20261214010000_activity_export_cancelled.sql`); both A4 migrations listed, not applied |
 | 0.14 | 2026-12-15 | business-analyst (CR-017; owner decisions of 2026-12-15 included) | §2.10 sign-in security: `app_user.totp_enabled` replaces the never-applied `second_factor_enabled`; new `ops.auth_email_code` (purposes `sign_in`, `reauthenticate`, `change_password`, `password_reset`); `ops.mfa_recovery_code` dropped; challenge purposes `sign_in`, `authenticator_on`, `password_change`, `password_reset`; `ops.user_session.password_change_required`; `public.deletion_request.categories` (delete by category); events `mfa_disabled`, `password_changed`, `password_reset`; "Delete everything" never touches sign-in data or sessions. §2.9 rows marked superseded; §3, §5 and §6 rows. **Designed, not applied**: the A5 migration of PR #88 is rewritten before it is applied anywhere |
 | 0.15 | 2026-12-15 | developer (CR-017 slice B3) | §2.10: the B3 migration `20261216000000_password_change.sql` (**not applied anywhere**; staging by hand with the owner's approval before the merge): `ops.user_session.password_change_required`; `ops.auth_challenge` gains `password_change_required`, `new_password_hmac`, `email_verified_at`, `totp_verified_at` and, as built, `password_set_at` and `completed_at` (DEV-167) with a check per purpose; RLS and grants unchanged |
+| 0.16 | 2026-12-16 | business-analyst (CR-018) | §2.11 certain save result: `ops.auth_challenge` gains `save_state`, `save_token_hash`, `save_deadline` and `pending_password` (the new password sealed with the key-encryption key, only while a save is pending, at most 24 h), job `auth.password_save_check`; §5 row. No data change for the password rules (RULE-097; the password is never stored by the app). **Designed, not applied** (version 0.15 is the CR-017 B3 as-built row of PR #92) |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **object storage**: **Cloudflare R2**, or **Supabase
@@ -895,6 +896,25 @@ erDiagram
 | `public.deletion_request.categories text[] not null` | The categories the owner ticked (check: non-empty, each value one of `chats`, `knowledge`, `notes_tasks`, `reminders`, `meetings`, `reports_tracking`, `notifications`, `agents`, `ai_connections`, `telegram`, `exports`, `activity_log`, `preferences`; no repeats). Existing rows get all 13 (they were full deletions) | RULE-093 |
 | "Delete everything" by category | `PURGE_ORDER` becomes a map from each category to its tables (CR-017 §3.7), applied in the existing fixed order for the ticked categories only; dependent clean-ups: `scheduled_task` rows of removed custom agents (FK cascade), knowledge rows visible only to removed custom agents moved to the Trash (`deleted_at` set) unless `knowledge` is ticked, `owner_settings.light_model_connection_id` and `agent.model_connection_id` nulled by their FKs when `ai_connections` is ticked; a pending `export_job` is cancelled in every case. **Never touched:** `app_user` (except `display_name` under `preferences`), `ops.user_session`, `ops.auth_challenge`, `ops.auth_email_code`, `ops.reauth_grant`, `ops.auth_lockout`, `app_user.totp_enabled` and the identity provider's factor (the A5 reset to "on" is removed, SEC-023). The guard test checks that every table holding account data is in exactly one category or in the "never removed" list (RULE-093, EC-127) | RULE-093, RULE-062 |
 | No change | The restrictive `<table>_require_aal2` policies (CR-007): an e-mailed code never produces a provider AAL2 token, and the app never uses provider tokens for data, so the policies stay as they are (ADR-016 CR-017 note); the `msq_realtime` role; `ops.auth_lockout` (codes count towards it) | RULE-065, RULE-066 |
+### 2.11 Certain save result of a new password (CR-018, designed, not applied)
+
+RULE-099 (owner decision 2026-12-16; replaces DEV-170): when the identity provider does not answer while a new password is set, the
+app retries the same update and, if it still cannot reach the provider, keeps the save **pending** and finishes it in the background
+(ADR-004 amendment CR-018 §3). The password rules of RULE-097 need no data: the app never stores a password, and the forced change keeps
+using the yes/no flag `password_change_required` (now set for any password that does not meet RULE-097).
+
+| Change | Detail | Rule |
+|---|---|---|
+| `ops.auth_challenge.save_state text` | Null until the provider was asked and gave no answer; then `pending`, finally `saved` or `not_saved`. Check: only for `password_change` and `password_reset`; values in the list. The final transaction moves it with `where save_state = 'pending'`, so exactly one of the request and the job runs finish it | RULE-099 |
+| `ops.auth_challenge.save_token_hash text` | SHA-256 (64 hex) of the `saveToken` returned with `202`; read by API-129; useless 10 minutes after the result (P) | RULE-099 |
+| `ops.auth_challenge.save_deadline timestamptz` | End of the keep window (claim + 24 h, P); the job stops retrying there (CR-018 Q-7) | RULE-099 |
+| `ops.auth_challenge.pending_password bytea` | Option A of CR-018 §3.6 (Q-6): the new password sealed with the keyring's key-encryption key (AES-256-GCM, additional data = attempt id and user id; ADR-014), written only when the request goes pending. Check: `pending_password is null or save_state = 'pending'`; set to null in the same transaction as the result, when the attempt ends and at the deadline. Never logged, never in a job payload, never returned. Not used if the owner chooses another option | RULE-099, NFR-026 |
+| Job `auth.password_save_check` | Existing `ops.job` table; payload: attempt id only; retries every 30 s for 10 minutes, then every 2 minutes (P), until an answer or the deadline. Works next to the job `auth.revoke_sessions` of B3 (EC-124) | RULE-099 |
+| `Me.passwordSavePending` | Derived from an open challenge with `save_state = 'pending'` for the person; no column | RULE-099 |
+
+Migration: added to PR #92 (or folded into its not-yet-applied `20261216000000_password_change.sql`, P), applied to staging only with
+the owner's approval at that moment, migration first and code after (SEC-025, B3-C1). RLS and grants unchanged; `ops` stays server-only.
+
 ## 3. Constraints that enforce business rules
 
 | Rule | Enforcement in the database (plus domain-layer checks) |
@@ -1004,6 +1024,7 @@ erDiagram
 | Telegram queue and confirmations (`ops.channel_inbound`, `ops.channel_action`), old link codes and update ids | Until processed / 1 hour / short-lived | Nightly job (CR-005, DEV-79) | RULE-042 |
 | Model-list cache, challenges, OAuth states, re-auth grants, idle sessions | Until expired | Nightly job (CR-005) | — |
 | E-mailed sign-in, confirmation and reset codes (`ops.auth_email_code`, CR-017) | Until 24 hours after expiry (hash only) | Nightly job; at once with their session or challenge (cascade). Not removed by "Delete everything" (sign-in data, RULE-093) | RULE-090, RULE-094 |
+| Sealed copy of a new password while a save is pending (`ops.auth_challenge.pending_password`, CR-018) | Only while `save_state = 'pending'`, at most 24 hours (P) | Set to null in the transaction that writes the result, when the attempt ends, and at the deadline by the job `auth.password_save_check` | RULE-099, NFR-026 |
 | Jobs, idempotency keys, rate buckets, login attempts | 30 days / 24 h / 1 h / 30 days | Nightly job | — |
 | Exports | 7 days | Nightly job deletes expired export files | RULE-063 |
 | Backups | 30 days rolling | R2 lifecycle (destination without R2 open until phase 09, CR-008) | RULE-062, NFR-014 |

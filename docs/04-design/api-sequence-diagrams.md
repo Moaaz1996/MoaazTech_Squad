@@ -14,6 +14,7 @@
 | 0.12 | 2026-12-15 | developer (CR-017 slices B1, B2) | Sign-in redrawn as built (password, then always a code: e-mailed at once with the app off, the owner's choice with the app on; factor repair EC-118 / EC-119); new flows: re-authentication with a code (API-007, API-121), authenticator switch (API-117..API-119), Supabase Send Email Hook (API-123) |
 | 0.13 | 2026-12-15 | developer (CR-017 slice B3) | Change password and forgot password redrawn as built: the attempt is claimed together with a retried revocation job before the identity provider is asked; a refusal cancels the job; one transaction ends every session, writes the activity entry and the alert, and cancels the job; the job does it when the request could not (EC-124). Forgot password: the work runs after the identical `202` answer |
 | 0.11 | 2026-12-15 | business-analyst (CR-017) | Two new flows, to be built in slice B3: change password (checks first, then the code; every session ends) and forgot password (identical answer, reset code, app code when the app is on, every session ends). Notes on Sign-in and Delete everything: CR-017 changes them (code every time, explicit choice, forced change; delete by category, no sign-out); those diagrams are redrawn by build slices B1 and B4 |
+| 0.14 | 2026-12-16 | business-analyst (CR-018) | New flow, to be built in PR #92 (slice B3b): confirm whether a new password was saved (RULE-099, replaces DEV-170): retry of the same admin update, pending state with a sealed copy, background check `auth.password_save_check`, exactly-once finish, API-129. The change-password and forgot-password flows keep their shape; their policy step is RULE-097 (version 0.13 is the CR-017 B3 as-built row of PR #92) |
 
 One diagram per main flow plus the important failure paths. Each is labelled with `API-###`, `US-###` and the business
 rules it enforces. Participants: **W** = web app (browser), **A** = API route handlers, **J** = job runner, **DB** =
@@ -1423,4 +1424,68 @@ sequenceDiagram
     W->>O: Password reset. Sign in with your new password and a code
   end
   Note over W,Auth: Supabase's own reset e-mails stay refused by the Send Email Hook (API-123, C-15)
+```
+
+## Confirm whether a new password was saved (CR-018)
+
+API-124, API-128, API-129 · US-102 · RULE-099, RULE-092, RULE-095, RULE-094 · EC-164..EC-169 · NFR-026 · to be built (PR #92, slice B3b).
+Starts after the attempt was claimed with the job `auth.revoke_sessions` (as built in B3) and replaces the DEV-170 handling of an
+unknown answer. Option A of CR-018 §3.6 (sealed copy) is drawn; the owner confirms it in CR-018 Q-6.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor O as Owner
+  participant W as Web app
+  participant A as API
+  participant DB as Database
+  participant J as Job auth.password_save_check
+  participant Auth as Supabase Auth
+  A->>Auth: PUT /admin/users/{id} new password (time-out 8 s, P)
+  alt stored (2xx)
+    A->>DB: BEGIN, every session ends, activity, alert, cancel revoke job, COMMIT
+    A-->>W: 200 saved
+    W->>O: Password changed. Sign in with your new password
+  else definite refusal
+    A->>DB: Cancel the revoke job, change closed or reset reopened
+    A-->>W: 422 PASSWORD_TOO_WEAK or 503 PASSWORD_NOT_SAVED
+    W->>O: Your password was not changed. Try again
+  else no answer (time-out, network, 5xx, 408, 409, 429)
+    loop up to 2 more times, within 30 s (P)
+      A->>Auth: PUT /admin/users/{id} the same new password (idempotent in effect)
+    end
+    alt a retry is stored
+      A->>DB: Same as stored above
+      A-->>W: 200 saved
+    else refused for a reason the first call would also have hit (422, 400, 401, 403, 404)
+      A->>DB: Same as refusal above
+      A-->>W: 503 PASSWORD_NOT_SAVED
+    else still no answer
+      A->>DB: BEGIN, save_state pending, save_token_hash, save_deadline 24 h (P), pending_password sealed with the KEK (AES-256-GCM, AAD attempt and user), enqueue job (ids only), COMMIT
+      A-->>W: 202 PasswordSavePending saveToken
+      W->>O: We couldn't confirm the change yet
+      loop every 10 s (P) while the page is open
+        W->>A: POST /auth/password/save-status saveToken
+        A-->>W: 200 pending
+      end
+      loop every 30 s for 10 min, then every 2 min (P), until an answer or the deadline
+        J->>DB: Open the sealed copy (memory only)
+        J->>Auth: PUT /admin/users/{id} the same new password
+      end
+      alt stored
+        J->>DB: BEGIN, save_state saved WHERE save_state pending (only one winner), every session ends, activity, alert, pending_password null, COMMIT
+        W->>A: POST /auth/password/save-status
+        A-->>W: 200 saved
+        W->>O: Password changed. Sign in with your new password
+      else refused (trusted)
+        J->>DB: BEGIN, save_state not_saved WHERE save_state pending, pending_password null, in-app notice (change) or reset reopened, COMMIT
+        A-->>W: 200 not_saved
+        W->>O: Your password was not changed. Try again
+      else deadline reached, still no answer
+        J->>DB: pending_password null, ending as decided in CR-018 Q-7 (recommended: every session ends, e-mail)
+      end
+    end
+  end
+  Note over A,DB: While pending, API-122 and API-128 of the same person answer 409 PASSWORD_SAVE_PENDING, sign-in is unchanged
+  Note over A,Auth: Supabase's "password changed" notice (API-123) during the pending save and up to 10 minutes after the result raises no second alert (DEV-160)
 ```

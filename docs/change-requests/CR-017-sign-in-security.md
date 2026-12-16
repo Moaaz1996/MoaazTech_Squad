@@ -96,8 +96,10 @@ error report (for example a debug echo, request-body logging, or an error report
   - Password settings: minimum length, required characters and **leaked-password protection (HaveIBeenPwned)**; the documentation
     says leaked-password protection is **"available on the Pro Plan and above"**. Staging is on the **free plan**
     (`docs/08-qa-uat/staging-status.md`). The check is applied by Supabase on sign-up, on the user's own password update
-    (`PUT /user`) and on admin user creation; the **admin update** (`PUT /admin/users/{id}`) does **not** run it (source
-    `internal/api/password.go`, `admin.go`). On an HIBP outage Supabase lets the password through unless "fail closed" is set.
+    (`PUT /user`) and on admin user creation; ~~the **admin update** (`PUT /admin/users/{id}`) does **not** run it (source
+    `internal/api/password.go`, `admin.go`)~~ **Corrected by CR-018 (security review condition B3-C5):** current GoTrue runs the
+    strength check in `PUT /user` **and** in the admin update (`checkPasswordStrength`, which also refuses more than 72 bytes;
+    security review §10, Context7 2026-12-15). On an HIBP outage Supabase lets the password through unless "fail closed" is set.
   - A password change through `PUT /user` with a session signs out the user's **other** provider sessions; through the admin API it
     signs out **all** of them. `same_password` is refused. (The app keeps its own sessions, so it must end them itself.)
   - **Not re-checked on 2026-12-15 for the forgot-password flow:** nothing new at Supabase is used; the app's own reset sets the
@@ -333,9 +335,13 @@ In the owner's order (Q-15). Two calls; the app never stores a password.
 2. **Confirm (API-124).** `changeToken`, `method`, `code` and `newPassword` again (the browser keeps the form values until the end).
    A wrong code counts towards RULE-066; a `newPassword` whose keyed hash differs from step 1 is refused ("start again"). The attempt
    closes 10 minutes after the last code and at most 30 minutes after step 1.
-3. The new password is set with the **user's own** Supabase update (`PUT /user` with the provider session of step 1), so Supabase's
+3. **Corrected by CR-018 (security review condition B3-C5):** the new password is set with Supabase's **admin** update
+   (`PUT /admin/users/{id}`), as in the reset: `PUT /user` is refused (`insufficient_aal`) with the AAL1 provider session whenever a
+   factor is verified (SEC-031), and the admin update runs the same Supabase policy; "not the current one" is checked at step 1 with
+   the verified current password. CR-018 also makes the save result certain (RULE-099). The original text, kept for the record:
+   ~~The new password is set with the **user's own** Supabase update (`PUT /user` with the provider session of step 1), so Supabase's
    policy and leaked-password check also apply (the admin update would skip them). Supabase refusals (`weak_password`,
-   `same_password`) become `422 PASSWORD_TOO_WEAK`.
+   `same_password`) become `422 PASSWORD_TOO_WEAK`.~~
 4. One transaction: every `ops.user_session` of the owner revoked (**including the current one**), `reauth_grant` rows gone with them,
    open challenges and e-mailed codes closed, activity `password_changed`, security alert (in-app + e-mail, retried). If this step
    fails after step 3, a retried job ends the sessions (EC-124). Provider sessions signed out.
