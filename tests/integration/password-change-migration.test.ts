@@ -143,6 +143,9 @@ describe('CR-017 B3 migration (RULE-092, RULE-095, RULE-096)', () => {
       { table_name: 'auth_challenge', column_name: 'new_password_hmac' },
       { table_name: 'auth_challenge', column_name: 'password_change_required' },
       { table_name: 'auth_challenge', column_name: 'password_set_at' },
+      // CR-018 (20261217000000): the new password sealed with the key-encryption key, only while a save is
+      // pending (never in clear; password-save-migration.test.ts checks its constraints).
+      { table_name: 'auth_challenge', column_name: 'pending_password' },
       { table_name: 'user_session', column_name: 'password_change_required' },
     ]);
   });

@@ -41,7 +41,7 @@ alter table ops.auth_challenge
     or (save_state in ('pending', 'saved', 'not_saved') and purpose in ('password_change', 'password_reset'))
   ),
   add constraint auth_challenge_pending_password_check check (
-    pending_password is null or save_state = 'pending'
+    pending_password is null or save_state is not distinct from 'pending'
   ),
   add constraint auth_challenge_save_pending_check check (
     save_state is distinct from 'pending'
@@ -51,7 +51,7 @@ alter table ops.auth_challenge
     save_token_hash is null or (save_state is not null and save_token_hash ~ '^[0-9a-f]{64}$')
   ),
   add constraint auth_challenge_save_finished_check check (
-    save_finished_at is null or save_state in ('saved', 'not_saved')
+    save_finished_at is null or coalesce(save_state in ('saved', 'not_saved'), false)
   );
 
 create unique index auth_challenge_save_token_uk on ops.auth_challenge (save_token_hash)

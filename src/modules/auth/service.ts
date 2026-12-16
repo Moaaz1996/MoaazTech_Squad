@@ -140,7 +140,14 @@ export interface AuthDeps {
    * CR-018 RULE-099 (P): time-out of one admin update and the waits before the retries in the request (default
    * 7.5 s, then 2 s and 5 s: the request answers within 30 s). Tests pass short values.
    */
-  passwordSave?: { callTimeoutMs?: number; retryDelaysMs?: number[] };
+  passwordSave?: {
+    callTimeoutMs?: number;
+    retryDelaysMs?: number[];
+    /** First background check after the claim (default 45 s; the e2e build uses a short one). */
+    firstCheckMs?: number;
+    /** `checkAgainAfterSeconds` of `202` (default 10). */
+    pollSeconds?: number;
+  };
   /**
    * CR-017 security alerts that are NOT the owner's switch (Q-12: the switch sends none): an authenticator
    * factor found at the identity provider while the app is off (EC-118, a bypass sign), a setting "on" without
@@ -1217,12 +1224,8 @@ export class AuthService {
       if (!claimed) throw new AppError(args.kind === 'password_changed' ? 'CONFLICT' : 'MFA_CODE_INVALID');
       if (emailCode && !(await repo.useEmailCode(tx, emailCode.id, now)))
         throw new AppError('MFA_CODE_INVALID');
-      await repo.enqueuePasswordSaveCheck(
-        tx,
-        args,
-        new Date(now.getTime() + PASSWORD_SAVE_FIRST_CHECK_MS),
-        now,
-      );
+      const firstCheckMs = this.deps.passwordSave?.firstCheckMs ?? PASSWORD_SAVE_FIRST_CHECK_MS;
+      await repo.enqueuePasswordSaveCheck(tx, args, new Date(now.getTime() + firstCheckMs), now);
     });
 
     const { callTimeoutMs = 7_500, retryDelaysMs = [2_000, 5_000] } = this.deps.passwordSave ?? {};
@@ -1247,7 +1250,7 @@ export class AuthService {
 
     if (answer === undefined) {
       logger.warn({ event: 'auth.password_save_pending', kind: args.kind });
-      return { result: 'pending', saveToken, checkAgainAfterSeconds: PASSWORD_SAVE_POLL_SECONDS };
+      return { result: 'pending', saveToken, checkAgainAfterSeconds: this.pollSeconds };
     }
     try {
       const state = await this.finishPasswordSave(
@@ -1262,8 +1265,12 @@ export class AuthService {
       // The answer is known but could not be written (database): the save stays pending and the background check
       // (first run 45 s after the claim) sends the same update again and writes the result.
       logger.error({ event: 'auth.password_save_finish_deferred', kind: args.kind });
-      return { result: 'pending', saveToken, checkAgainAfterSeconds: PASSWORD_SAVE_POLL_SECONDS };
+      return { result: 'pending', saveToken, checkAgainAfterSeconds: this.pollSeconds };
     }
+  }
+
+  private get pollSeconds(): number {
+    return this.deps.passwordSave?.pollSeconds ?? PASSWORD_SAVE_POLL_SECONDS;
   }
 
   /** Maps a written result to the answer: saved → `200`; not saved → `422` (provider policy) or `503`. */

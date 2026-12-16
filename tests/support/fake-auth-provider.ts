@@ -27,6 +27,14 @@ export class FakeAuthProvider implements AuthProvider, AuthAdmin {
   failNext: 'admin' | 'mint' | 'password' | null = null;
   /** Test switch (CR-017 B3): the provider's own policy refuses every new password with these reasons. */
   refusePasswords: PasswordUpdate | null = null;
+  /**
+   * Test switch (CR-018 RULE-099): the next `remaining` admin password updates give **no answer** (they throw like a
+   * time-out or a 5xx). `apply`: the provider still set the password before the answer was lost (EC-164); false: it
+   * did not (EC-165, EC-166). `Infinity` = unreachable until the test changes it.
+   */
+  silentUpdates: { remaining: number; apply: boolean } | null = null;
+  /** Every admin password update that reached the provider (answered or not); never logged anywhere else. */
+  adminPasswordCalls = 0;
   mints = 0;
 
   constructor(private readonly clock: Clock) {}
@@ -155,13 +163,25 @@ export class FakeAuthProvider implements AuthProvider, AuthAdmin {
   /** Like GoTrue `PUT /admin/users/{id}` (CR-017 API-128): every provider session of the user is signed out. */
   async setPasswordAsAdmin(userId: string, newPassword: string): Promise<PasswordUpdate> {
     this.calls.push('setPasswordAsAdmin');
+    this.adminPasswordCalls += 1;
     this.maybeFail('password');
     const user = this.users.get(userId);
     if (!user) throw new AppError('SERVICE_UNAVAILABLE', { detail: 'Identity provider error (404).' });
+    const silent = this.silentUpdates;
+    if (silent && silent.remaining > 0) {
+      silent.remaining -= 1;
+      if (silent.apply && !this.refusePasswords) this.applyPassword(user, newPassword);
+      throw new AppError('SERVICE_UNAVAILABLE', { detail: 'Identity provider error (504).' });
+    }
     if (this.refusePasswords) return this.refusePasswords;
-    user.password = newPassword;
-    for (const [token, id] of this.tokens) if (id === userId) this.tokens.delete(token);
+    this.applyPassword(user, newPassword);
     return { ok: true };
+  }
+
+  /** Like GoTrue's admin update: no same-password check; every provider session of the user ends. */
+  private applyPassword(user: FakeUser, newPassword: string): void {
+    user.password = newPassword;
+    for (const [token, id] of this.tokens) if (id === user.id) this.tokens.delete(token);
   }
 
   /** Test helper (CR-017 TC-358): the password is set directly, as an operator would in the dashboard. */

@@ -29,7 +29,11 @@ import { pgliteDb } from './pglite-db';
 
 export const APP_ORIGIN = 'https://msq.test';
 export const OWNER_EMAIL = 'owner@example.test';
-export const OWNER_PASSWORD = 'correct horse battery staple';
+/**
+ * CR-018 RULE-097: a compliant test password (8..20 ASCII characters with the four types), built from parts so no
+ * key-shaped literal is committed. A non-compliant one would force a change at every sign-in (RULE-096).
+ */
+export const OWNER_PASSWORD = ['Correct', '-', 'Horse', '7', 'Bat'].join('');
 
 export interface TestApp {
   pg: PGlite;
@@ -127,6 +131,8 @@ export async function createTestApp(
     channelAdapters: parts.telegramTransport ? { email } : { email, telegram },
     inProcessJobs: true,
     codeMailer,
+    // CR-018 RULE-099: no real waits between the retries of a password save in tests.
+    passwordSave: { callTimeoutMs: 1_000, retryDelaysMs: [0, 0] },
     ...parts,
   });
   setContainerForTests(container);

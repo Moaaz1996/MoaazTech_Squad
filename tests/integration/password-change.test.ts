@@ -5,6 +5,7 @@ import { POST as emailCode } from '@/app/api/v1/auth/email-code/route';
 import { POST as verify } from '@/app/api/v1/auth/mfa/verify/route';
 import { POST as changePassword } from '@/app/api/v1/auth/password/route';
 import { POST as confirmChange } from '@/app/api/v1/auth/password/confirm/route';
+import { POST as saveStatus } from '@/app/api/v1/auth/password/save-status/route';
 import { POST as requestReset } from '@/app/api/v1/auth/password-reset/route';
 import { POST as resetAppCode } from '@/app/api/v1/auth/password-reset/app-code/route';
 import { POST as completeReset } from '@/app/api/v1/auth/password-reset/complete/route';
@@ -39,12 +40,18 @@ import {
  * password (US-100, FR-116, UC-027, RULE-095, API-125..API-128) and the forced change of a password shorter than
  * 8 characters (RULE-096, `PASSWORD_CHANGE_REQUIRED`, `Me.passwordChangeRequired`). TC-342..TC-347, TC-352..TC-359;
  * SEC-022, SEC-028, DEV-160. The code-secrecy scan of these routes (TC-351) is in code-secrecy.test.ts.
- * Test passwords are plain words (never key-shaped literals, tests/support/fake-keys.ts convention).
+ * CR-018 (B3b): the password rules RULE-097 / RULE-098 (TC-343, TC-357, TC-358 updated; TC-364..TC-373) and the
+ * certain save result RULE-099 (TC-374..TC-378; replaces the DEV-170 test). The TC-379 scan is in code-secrecy.test.ts.
+ * Test passwords are built from parts (never key-shaped literals, tests/support/fake-keys.ts convention).
  */
 
 const HOOK_KEY = Buffer.alloc(32, 9).toString('base64');
-const NEW_PASSWORD = 'a brand new passphrase';
-const OTHER_PASSWORD = 'another fresh passphrase';
+const pw = (...parts: string[]) => parts.join('');
+/** CR-018 RULE-097 compliant (8..20 ASCII characters with the four types). */
+const NEW_PASSWORD = pw('Brand', 'New', '-', '42', 'Pass');
+const OTHER_PASSWORD = pw('Another', '#7', 'Fresh');
+/** A compliant password of exactly `n` characters (n >= 4). */
+const ofLength = (n: number) => pw('A', '1', '!', 'b'.repeat(n - 3));
 let app: TestApp;
 /** Start of the current test: activity entries and alerts are counted from here. */
 let since: Date;
@@ -75,6 +82,7 @@ beforeEach(async () => {
   app.codeMailer.failNext = false;
   app.provider.failNext = null;
   app.provider.refusePasswords = null;
+  app.provider.silentUpdates = null;
   pwnedPasswords.down = false;
   app.email.reset();
   await appOff();
@@ -143,8 +151,13 @@ async function meStatus(cookie: string): Promise<number> {
   return (await get(me, '/me', cookie)).status;
 }
 
-function check(cookie: string, newPassword = NEW_PASSWORD, currentPassword = OWNER_PASSWORD) {
-  return post(changePassword, '/auth/password', { currentPassword, newPassword }, cookie);
+function check(
+  cookie: string,
+  newPassword = NEW_PASSWORD,
+  currentPassword = OWNER_PASSWORD,
+  confirmPassword = newPassword,
+) {
+  return post(changePassword, '/auth/password', { currentPassword, newPassword, confirmPassword }, cookie);
 }
 
 function confirm(
@@ -224,8 +237,12 @@ async function resetToken(): Promise<{ resetToken: string; appCodeRequired: bool
   return body;
 }
 
-function complete(token: string, newPassword = NEW_PASSWORD) {
-  return post(completeReset, '/auth/password-reset/complete', { resetToken: token, newPassword });
+function complete(token: string, newPassword = NEW_PASSWORD, confirmPassword = newPassword) {
+  return post(completeReset, '/auth/password-reset/complete', {
+    resetToken: token,
+    newPassword,
+    confirmPassword,
+  });
 }
 
 function hook(actionType: string) {
@@ -318,9 +335,16 @@ describe('TC-342 change password in the owner order; every session ends (API-122
         app.owner.accountId,
       ]),
     ).toHaveLength(1);
-    // The retried revocation job is not needed and was cancelled (EC-124).
+    // CR-018 RULE-099: the save is "saved", the sealed copy is gone and the background check was cancelled.
     expect(
-      await app.db.query(`select 1 from ops.job where kind = 'auth.revoke_sessions' and status = 'queued'`),
+      await app.db.query(
+        `select save_state, pending_password from ops.auth_challenge where purpose = 'password_change'`,
+      ),
+    ).toEqual([{ save_state: 'saved', pending_password: null }]);
+    expect(
+      await app.db.query(
+        `select 1 from ops.job where kind = 'auth.password_save_check' and status = 'queued'`,
+      ),
     ).toEqual([]);
     await app.db.query(`delete from public.channel_link where account_id = $1`, [app.owner.accountId]);
   });
@@ -379,30 +403,37 @@ describe('TC-342 change password in the owner order; every session ends (API-122
   });
 });
 
-describe('TC-343 policy at the check step, before any code (RULE-092, RULE-096; EC-120, EC-121)', () => {
-  it('US-099 TC-343 7 refused, 8 and 64 accepted, 65 refused; same as current, leaked, every reason at once; never counted, no code sent', async () => {
+describe('TC-343 policy at the check step, before any code (RULE-097, RULE-092; EC-120, EC-121; CR-018)', () => {
+  it('US-099 TC-343 TC-364 7 refused, 8 and 20 accepted, 21 refused; each type; same as current, leaked; every reason at once; never counted, no code sent', async () => {
     const cookie = await signInWith();
     const cases: [string, string[]][] = [
-      ['seven77', ['too_short']],
-      ['x'.repeat(65), ['too_long']],
+      [ofLength(7), ['too_short']],
+      [ofLength(21), ['too_long']],
+      [pw('abcdef', '1', '!'), ['no_uppercase']],
+      [pw('ABCDEF', '1', '!'), ['no_lowercase']],
+      [pw('Abcdef', 'g', '!'), ['no_digit']],
+      [pw('Abcdef', '1', 'g'), ['no_special']],
+      [pw('Abc def', '1', '!'), ['disallowed_character']],
       [OWNER_PASSWORD, ['same_as_current']],
-      ['password123', ['found_in_breach']],
-      ['qwerty7', ['too_short']],
+      [pw('Pass', 'word', '1!'), ['found_in_breach']],
+      // Every failed rule at once (RULE-098).
+      [
+        pw('\u0628', '\u0628', ' '),
+        ['too_short', 'no_uppercase', 'no_lowercase', 'no_digit', 'no_special', 'disallowed_character'],
+      ],
     ];
+    pwnedPasswords.leaked.push(pw('Pass', 'word', '1!'));
     const sent = app.codeMailer.sent.length;
     for (const [password, reasons] of cases) {
       const res = await check(cookie, password);
       expect(res.status, password).toBe(422);
       const p = await problem(res);
       expect(p.code).toBe('PASSWORD_TOO_WEAK');
-      expect(p.reasons).toEqual(reasons);
+      expect(p.reasons, password).toEqual(reasons);
       expect(contractErrors('Problem', p)).toEqual([]);
       expect(JSON.stringify(p)).not.toContain(password);
       app.clock.seconds(13); // stays under the per-session limit (5 per minute)
     }
-    // Leaked and too short at once: both reasons.
-    pwnedPasswords.leaked.push('abc12');
-    expect((await problem(await check(cookie, 'abc12'))).reasons).toEqual(['too_short', 'found_in_breach']);
     pwnedPasswords.leaked.pop();
     expect(app.codeMailer.sent.length).toBe(sent);
     expect(await failures()).toBe(0);
@@ -410,14 +441,14 @@ describe('TC-343 policy at the check step, before any code (RULE-092, RULE-096; 
       [],
     );
 
-    for (const ok of ['eightch8', 'y'.repeat(64), 'كلمة سر عربية', 'ابتثجحخد']) {
+    for (const ok of [ofLength(8), ofLength(20), pw('aaaa', 'B', 'aa', '9', '~')]) {
       const res = await check(cookie, ok);
       expect(res.status, ok).toBe(200);
       app.clock.seconds(61);
     }
   });
 
-  it('US-099 TC-343 Q-17 the leaked-password list unreachable: accepted with a warning and a log line without the password', async () => {
+  it('US-099 TC-343 TC-372 Q-17 the leaked-password list unreachable: accepted with a warning and a log line without the password', async () => {
     const cookie = await signInWith();
     pwnedPasswords.down = true;
     const started = await startChange(cookie);
@@ -426,11 +457,20 @@ describe('TC-343 policy at the check step, before any code (RULE-092, RULE-096; 
     expect(pwnedPasswords.requests.every((p) => /^[0-9A-F]{5}$/.test(p))).toBe(true);
   });
 
-  it('US-099 TC-343 Arabic letters count once each after NFC: 8 Arabic letters are 8 characters', async () => {
+  it('US-101 TC-365 Arabic letters, digits and spaces are disallowed characters; nothing is trimmed', async () => {
     const cookie = await signInWith();
-    expect((await check(cookie, 'سبعةحرف')).status).toBe(422); // 7 letters
-    expect((await check(cookie, 'ثمانيةح')).status).toBe(422);
-    expect((await check(cookie, 'ثمانيةحر')).status).toBe(200); // 8 letters
+    for (const bad of [
+      'ثمانيةحر',
+      pw('Abcd', '\u0663', '!xy'),
+      pw(' ', NEW_PASSWORD),
+      pw(NEW_PASSWORD.slice(0, 10), ' '),
+      pw('Abcd1!', '\t', 'xy'),
+    ]) {
+      const res = await check(cookie, bad);
+      expect(res.status, bad).toBe(422);
+      expect((await problem(res)).reasons).toContain('disallowed_character');
+      app.clock.seconds(13);
+    }
   });
 });
 
@@ -479,38 +519,31 @@ describe('TC-345 provider and database steps (EC-124, EC-125)', () => {
     expect(app.provider.calls.filter((c) => c === 'setPasswordAsAdmin').length - updatesBefore).toBe(1);
   });
 
-  it('US-099 TC-345 the provider accepted the password but the session step failed: the retried job ends every session within a minute, once', async () => {
+  it('US-099 TC-345 TC-374 the provider accepted the password but the result could not be written: 202; the background check sends the same update again and finishes once', async () => {
     const other = await signInWith();
     const cookie = await signInWith();
     const started = await startChange(cookie);
-    const spy = vi
-      .spyOn(app.container.auth, 'finishPasswordChange')
-      .mockRejectedValueOnce(new Error('database unavailable'));
+    const auth = app.container.auth as unknown as { finishPasswordSave: () => Promise<unknown> };
+    const spy = vi.spyOn(auth, 'finishPasswordSave').mockRejectedValueOnce(new Error('database unavailable'));
     const res = await confirm(cookie, started.changeToken, app.codeMailer.last('change_password'));
-    expect(res.status).toBe(200); // the password did change; the owner signs in again
+    expect(res.status).toBe(202); // the password changed, but the app could not finish it yet
+    expect(contractErrors('PasswordSavePending', await res.json())).toEqual([]);
     spy.mockRestore();
     expect(app.provider.passwordOf(app.owner.userId)).toBe(NEW_PASSWORD);
     expect(await meStatus(other)).toBe(200); // not yet
-    const [job] = await app.db.query<{ run_at: Date }>(
-      `select run_at from ops.job where kind = 'auth.revoke_sessions' and status = 'queued'`,
-    );
-    expect(job).toBeDefined();
-    app.clock.seconds(31);
+    app.clock.seconds(46);
     await app.tick();
     expect(await meStatus(other)).toBe(401);
     expect(await liveSessions()).toBe(0);
     expect(await eventCount('password_changed')).toBe(1);
     expect(await alertCount('passwordChanged')).toBe(1);
-    // A repeat of the job finds the step done (exactly once).
+    // A repeat of the check finds the save finished (exactly once).
     const [{ id: challengeId }] = (await app.db.query<{ id: string }>(
       `select id from ops.auth_challenge where purpose = 'password_change' order by created_at desc limit 1`,
     )) as [{ id: string }];
-    expect(
-      await app.container.auth.finishPasswordChange(
-        { challengeId, accountId: app.owner.accountId, userId: app.owner.userId, kind: 'password_changed' },
-        null,
-      ),
-    ).toBe(false);
+    await app.container.auth.checkPasswordSave(challengeId);
+    expect(await eventCount('password_changed')).toBe(1);
+    expect(await alertCount('passwordChanged')).toBe(1);
   });
 
   it('US-099 TC-345 the provider refuses the new password (its own policy): 422, nothing changes, the job is cancelled', async () => {
@@ -523,7 +556,9 @@ describe('TC-345 provider and database steps (EC-124, EC-125)', () => {
     expect(await meStatus(cookie)).toBe(200);
     expect(await eventCount('password_changed')).toBe(0);
     expect(
-      await app.db.query(`select 1 from ops.job where kind = 'auth.revoke_sessions' and status = 'queued'`),
+      await app.db.query(
+        `select 1 from ops.job where kind = 'auth.password_save_check' and status = 'queued'`,
+      ),
     ).toEqual([]);
   });
 });
@@ -637,7 +672,7 @@ describe('TC-359 change left or altered after the checks (EC-141, EC-142, EC-152
 
 // --- Forced change (RULE-096) ------------------------------------------------------------------------------
 
-describe('TC-358 a password shorter than 8 forces a change (RULE-096; EC-140)', () => {
+describe('TC-358 TC-371 a password that breaks RULE-097 forces a change (RULE-096 amended by CR-018; EC-140, EC-157)', () => {
   it('US-099 TC-358 the session is marked; every request except API-008, API-006, API-121 change_password, API-122 and API-124 answers 403; after the change the next sign-in is not marked', async () => {
     const short = 'abc12x';
     app.provider.setPassword(app.owner.userId, short);
@@ -664,7 +699,7 @@ describe('TC-358 a password shorter than 8 forces a change (RULE-096; EC-140)', 
     const res = await post(
       changePassword,
       '/auth/password',
-      { currentPassword: short, newPassword: NEW_PASSWORD },
+      { currentPassword: short, newPassword: NEW_PASSWORD, confirmPassword: NEW_PASSWORD },
       cookie,
     );
     expect(res.status).toBe(200);
@@ -703,14 +738,32 @@ describe('TC-358 a password shorter than 8 forces a change (RULE-096; EC-140)', 
     expect(dump).not.toContain(NEW_PASSWORD);
   });
 
-  it('US-099 TC-358 sign-out is allowed while the change is forced; an 8-character Arabic password is not marked', async () => {
+  it('US-099 TC-358 sign-out is allowed while the change is forced', async () => {
     const short = 'qq7';
     app.provider.setPassword(app.owner.userId, short);
     const cookie = await signInWith(short);
     expect((await post(signOut, '/auth/sign-out', undefined, cookie)).status).toBe(204);
-    app.provider.setPassword(app.owner.userId, 'ثمانيةحر');
-    const arabic = await signInWith('ثمانيةحر');
-    expect(((await (await get(me, '/me', arabic)).json()) as Json).passwordChangeRequired).toBe(false);
+  });
+
+  it('US-099 TC-371 TC-370 EC-157 EC-158 old non-compliant passwords still sign in (and work as the current password) but are marked; a compliant one is not', async () => {
+    const marked = async (password: string) => {
+      app.provider.setPassword(app.owner.userId, password);
+      const cookie = await signInWith(password);
+      const body = (await (await get(me, '/me', cookie)).json()) as Json;
+      // The current-password field accepts it too (API-122 checks only the new password against RULE-097).
+      app.clock.seconds(13);
+      expect((await check(cookie, NEW_PASSWORD, password)).status, password).toBe(200);
+      app.clock.minutes(61); // a fresh RULE-090 hour (5 e-mailed codes per person)
+      return body.passwordChangeRequired;
+    };
+    expect(await marked('abcdefghijkl')).toBe(true); // 12 small letters
+    expect(await marked(pw('Abcdefghij', '1234567890', '!xyz'))).toBe(true); // 25 characters
+    expect(await marked(pw('Has space', '1!'))).toBe(true);
+    expect(await marked(pw('Arabic', '\u0628', '1!'))).toBe(true);
+    expect(await marked(OTHER_PASSWORD)).toBe(false);
+    // Nothing about the password is stored: only the yes/no mark on the session.
+    const dump = JSON.stringify(await app.db.query(`select * from ops.user_session`));
+    expect(dump).not.toContain('abcdefghijkl');
   });
 });
 
@@ -921,20 +974,24 @@ describe('TC-356 reset timing (RULE-095; EC-137)', () => {
 });
 
 describe('TC-357 reset policy and effects (RULE-095, RULE-092; EC-138, EC-139)', () => {
-  it('US-100 TC-357 7 and 65 characters, leaked and the current password: refused with the reason, not counted; the reset stays usable', async () => {
+  it('US-100 TC-357 7 and 21 characters, a missing type, a space, leaked and the current password: refused with the reason, not counted; the reset stays usable', async () => {
     const { resetToken: token } = await resetToken();
+    pwnedPasswords.leaked.push(pw('Pass', 'word', '1!'));
     for (const [password, reason] of [
-      ['seven77', 'too_short'],
-      ['z'.repeat(65), 'too_long'],
-      ['password123', 'found_in_breach'],
+      [ofLength(7), 'too_short'],
+      [ofLength(21), 'too_long'],
+      [pw('abcdef', '1', '!'), 'no_uppercase'],
+      [pw('Abc def', '1', '!'), 'disallowed_character'],
+      [pw('Pass', 'word', '1!'), 'found_in_breach'],
       [OWNER_PASSWORD, 'same_as_current'],
     ] as const) {
       const res = await complete(token, password);
       expect(res.status, password).toBe(422);
       expect((await problem(res)).reasons).toEqual([reason]);
     }
+    pwnedPasswords.leaked.pop();
     expect(await failures()).toBe(0);
-    expect((await complete(token)).status).toBe(200);
+    expect((await complete(token, ofLength(20))).status).toBe(200);
   });
 
   it('US-100 TC-357 success ends every session, removes re-authentication grants and closes an open change-password attempt', async () => {
@@ -1026,10 +1083,13 @@ describe('CR-017 B3 security review: SEC-031..SEC-034', () => {
     expect(await meStatus(other)).toBe(200);
     expect(await eventCount('password_changed')).toBe(0);
     expect(await alertCount('passwordChanged')).toBe(0);
+    expect((await problem(res)).code).toBe('PASSWORD_NOT_SAVED');
     expect(
-      await app.db.query(`select 1 from ops.job where kind = 'auth.revoke_sessions' and status = 'queued'`),
+      await app.db.query(
+        `select 1 from ops.job where kind = 'auth.password_save_check' and status = 'queued'`,
+      ),
     ).toEqual([]);
-    app.clock.seconds(31);
+    app.clock.seconds(46);
     await app.tick();
     expect(await meStatus(other)).toBe(200);
     // DEV-160: the app did not set the password, so a provider notice now is "changed outside the app".
@@ -1037,41 +1097,10 @@ describe('CR-017 B3 security review: SEC-031..SEC-034', () => {
     expect(await alertCount('passwordChangedOutside')).toBe(1);
   });
 
-  it('DEV-170 no answer from the provider counts as a refusal (owner decision 2026-12-16): 503 try again, no session ends, no alert, the job is cancelled', async () => {
-    const other = await signInWith();
-    const cookie = await signInWith();
-    const started = await startChange(cookie);
-    app.provider.failNext = 'password';
-    const res = await confirm(cookie, started.changeToken, app.codeMailer.last('change_password'));
-    expect(res.status).toBe(503);
-    expect(app.provider.passwordOf(app.owner.userId)).toBe(OWNER_PASSWORD);
-    expect(await meStatus(cookie)).toBe(200);
-    expect(await meStatus(other)).toBe(200);
-    expect(await eventCount('password_changed')).toBe(0);
-    expect(await alertCount('passwordChanged')).toBe(0);
-    expect(
-      await app.db.query(`select 1 from ops.job where kind = 'auth.revoke_sessions' and status = 'queued'`),
-    ).toEqual([]);
-    app.clock.seconds(31);
-    await app.tick();
-    expect(await meStatus(other)).toBe(200);
-    expect(await alertCount('passwordChanged')).toBe(0);
-  });
-
   it('SEC-031 TD-070 app off: the provider session of the check is signed out at once and nothing of it is stored', async () => {
     const cookie = await signInWith();
     await startChange(cookie);
     expect(app.provider.liveTokens()).toBe(0);
-  });
-
-  it('SEC-032 a new password over 72 bytes (37 Arabic letters) is too_long at the check step; no code is sent', async () => {
-    const cookie = await signInWith();
-    const before = app.codeMailer.sent.length;
-    const res = await check(cookie, 'ب'.repeat(37));
-    expect(res.status).toBe(422);
-    expect((await problem(res)).reasons).toEqual(['too_long']);
-    expect(app.codeMailer.sent.length).toBe(before);
-    expect((await startChange(cookie, 'ب'.repeat(36))).changeToken).toBeTruthy();
   });
 
   it('SEC-033 parallel app codes at the reset (API-127): at most 5 are compared per reset, even when all pass the lockout check together', async () => {
@@ -1153,5 +1182,323 @@ describe('CR-017 B3 security review: SEC-031..SEC-034', () => {
     const unknown = await lockStatus('nobody@example.test');
     expect(owner).toEqual([423, 'AUTH_LOCKED']);
     expect(unknown).toEqual(owner);
+  });
+});
+
+// --- CR-018 (B3b): password rules on every path, certain save result -------------------------------------------
+
+/** A change up to the code step; returns what API-124 needs. */
+async function changeUpToCode(cookie: string, newPassword = NEW_PASSWORD) {
+  const started = await startChange(cookie, newPassword);
+  return { changeToken: started.changeToken, code: app.codeMailer.last('change_password') };
+}
+
+async function status(saveToken: string) {
+  return post(saveStatus, '/auth/password/save-status', { saveToken });
+}
+
+async function saveRow() {
+  const [row] = await app.db.query<{
+    id: string;
+    save_state: string | null;
+    pending_password: unknown;
+    save_deadline: Date | null;
+  }>(
+    `select id, save_state, pending_password, save_deadline from ops.auth_challenge
+     where save_state is not null order by created_at desc limit 1`,
+  );
+  return row!;
+}
+
+/** Moves the test clock forward to `ms` (never back). */
+function advanceTo(ms: number): void {
+  const delta = ms - app.clock.now().getTime();
+  expect(delta).toBeGreaterThanOrEqual(0);
+  app.clock.advance(delta);
+}
+
+async function queuedChecks(): Promise<Date[]> {
+  const rows = await app.db.query<{ run_at: Date }>(
+    `select run_at from ops.job where kind = 'auth.password_save_check' and status = 'queued' order by run_at`,
+  );
+  return rows.map((r) => new Date(r.run_at));
+}
+
+describe('TC-369 TC-373 the same rules on every path, also without the browser (RULE-098; EC-160, EC-161, EC-162)', () => {
+  it('US-101 TC-369 EC-160 direct calls to API-122 and API-128 with bad passwords and a mismatched confirm: 422 with every reason, no code sent, nothing changed', async () => {
+    const cookie = await signInWith();
+    const sent = app.codeMailer.sent.length;
+    const res = await check(cookie, pw('short', ' '), OWNER_PASSWORD, 'different');
+    expect(res.status).toBe(422);
+    expect((await problem(res)).reasons).toEqual([
+      'too_short',
+      'no_uppercase',
+      'no_digit',
+      'no_special',
+      'disallowed_character',
+      'confirm_mismatch',
+    ]);
+    app.clock.seconds(13);
+    const mismatch = await check(cookie, NEW_PASSWORD, OWNER_PASSWORD, OTHER_PASSWORD);
+    expect((await problem(mismatch)).reasons).toEqual(['confirm_mismatch']);
+    app.clock.seconds(13);
+    // The confirm field is required by the contract (B3b): a body without it is a 400.
+    const missing = await post(
+      changePassword,
+      '/auth/password',
+      { currentPassword: OWNER_PASSWORD, newPassword: NEW_PASSWORD },
+      cookie,
+    );
+    expect(missing.status).toBe(400);
+    expect(app.codeMailer.sent.length).toBe(sent);
+
+    const { resetToken: token } = await resetToken();
+    const bad = await complete(token, ofLength(21), ofLength(20));
+    expect((await problem(bad)).reasons).toEqual(['too_long', 'confirm_mismatch']);
+    expect(app.provider.passwordOf(app.owner.userId)).toBe(OWNER_PASSWORD);
+    expect(await failures()).toBe(0);
+  });
+
+  it('US-101 TC-373 EC-161 EC-162 a case-only difference is accepted; the exact current one is refused; an empty new or confirm value is named', async () => {
+    const cookie = await signInWith();
+    expect((await problem(await check(cookie, OWNER_PASSWORD))).reasons).toEqual(['same_as_current']);
+    app.clock.seconds(13);
+    const empty = await check(cookie, '', OWNER_PASSWORD, '');
+    expect(empty.status).toBe(422);
+    expect((await problem(empty)).reasons).toEqual(['required']);
+    app.clock.seconds(13);
+    expect((await problem(await check(cookie, NEW_PASSWORD, OWNER_PASSWORD, ''))).reasons).toEqual([
+      'confirm_mismatch',
+    ]);
+    app.clock.seconds(13);
+    const caseOnly = pw(OWNER_PASSWORD[0]!.toLowerCase(), OWNER_PASSWORD.slice(1, -1), 'T');
+    expect((await check(cookie, caseOnly)).status).toBe(200);
+  });
+
+  it('US-101 TC-372 EC-159 a compliant but leaked password is refused after submit with the "weak" message', async () => {
+    const cookie = await signInWith();
+    const leaked = pw('Pass', 'word', '1!');
+    pwnedPasswords.leaked.push(leaked);
+    const res = await check(cookie, leaked);
+    pwnedPasswords.leaked.pop();
+    expect((await problem(res)).reasons).toEqual(['found_in_breach']);
+    expect(messagesFor('en').passwordRules.reason_found_in_breach).toMatch(/weak/);
+    expect(messagesFor('ar').passwordRules.reason_found_in_breach).toContain('ضعيفة');
+  });
+});
+
+describe('TC-374..TC-378 the save result is never unknown (RULE-099; replaces DEV-170)', () => {
+  it('US-102 TC-374 EC-164 change: the first call gives no answer but saved; the retry answers: saved, every session ends, one alert and one activity entry', async () => {
+    const other = await signInWith();
+    const cookie = await signInWith();
+    const { changeToken, code } = await changeUpToCode(cookie);
+    const calls = app.provider.adminPasswordCalls;
+    app.provider.silentUpdates = { remaining: 1, apply: true };
+    const res = await confirm(cookie, changeToken, code);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ signedOut: true });
+    expect(app.provider.adminPasswordCalls - calls).toBe(2);
+    expect(app.provider.passwordOf(app.owner.userId)).toBe(NEW_PASSWORD);
+    expect(await meStatus(other)).toBe(401);
+    expect(await eventCount('password_changed')).toBe(1);
+    expect(await alertCount('passwordChanged')).toBe(1);
+    expect((await saveRow()).pending_password).toBeNull();
+    expect(await queuedChecks()).toEqual([]);
+  });
+
+  it('US-102 TC-374 EC-164 reset: the same with "Password reset"', async () => {
+    const cookie = await signInWith();
+    const { resetToken: token } = await resetToken();
+    app.provider.silentUpdates = { remaining: 2, apply: true };
+    const res = await complete(token);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ signedOut: true });
+    expect(await meStatus(cookie)).toBe(401);
+    expect(await eventCount('password_reset')).toBe(1);
+    expect(await alertCount('passwordReset')).toBe(1);
+  });
+
+  it('US-102 TC-375 EC-165 no answer, then a definite refusal: "not changed", no session ends, no alert, no activity; the reset stays usable', async () => {
+    const cookie = await signInWith();
+    const { changeToken, code } = await changeUpToCode(cookie);
+    app.provider.silentUpdates = { remaining: 1, apply: false };
+    app.provider.refusePasswords = { ok: false, reasons: [] };
+    const res = await confirm(cookie, changeToken, code);
+    expect(res.status).toBe(503);
+    const p = await problem(res);
+    expect(p.code).toBe('PASSWORD_NOT_SAVED');
+    expect(p.title).toBe('Your password was not changed. Try again.');
+    expect(contractErrors('Problem', p)).toEqual([]);
+    expect(await meStatus(cookie)).toBe(200);
+    expect(await eventCount('password_changed')).toBe(0);
+    expect(await alertCount('passwordChanged')).toBe(0);
+    expect(await saveRow()).toMatchObject({ save_state: 'not_saved', pending_password: null });
+
+    app.clock.seconds(61);
+    const { resetToken: token } = await resetToken();
+    app.provider.silentUpdates = { remaining: 1, apply: false };
+    expect((await problem(await complete(token))).code).toBe('PASSWORD_NOT_SAVED');
+    app.provider.refusePasswords = null;
+    expect((await complete(token)).status).toBe(200); // the reset stays usable for another try
+    expect(await eventCount('password_reset')).toBe(1);
+  });
+
+  it('US-102 TC-376 EC-166 API-129 unreachable: 202 with a saveToken, pending; the provider comes back: the background check finishes as saved', async () => {
+    const other = await signInWith();
+    const cookie = await signInWith();
+    const { changeToken, code } = await changeUpToCode(cookie);
+    app.provider.silentUpdates = { remaining: Infinity, apply: false };
+    const res = await confirm(cookie, changeToken, code);
+    expect(res.status).toBe(202);
+    expect(res.headers.get('set-cookie')).toBeNull(); // the session continues
+    const body = (await res.json()) as { result: string; saveToken: string; checkAgainAfterSeconds: number };
+    expect(contractErrors('PasswordSavePending', body)).toEqual([]);
+    expect(body).toMatchObject({ result: 'pending', checkAgainAfterSeconds: 10 });
+    expect(JSON.stringify(body)).not.toContain(NEW_PASSWORD);
+    const pending = await status(body.saveToken);
+    expect(pending.status).toBe(200);
+    const pendingBody = await pending.json();
+    expect(pendingBody).toEqual({ result: 'pending' });
+    expect(contractErrors('PasswordSaveStatus', pendingBody)).toEqual([]);
+    const meBody = (await (await get(me, '/me', cookie)).json()) as Json;
+    expect(meBody.passwordSavePending).toBe(true);
+    expect(contractErrors('Me', meBody)).toEqual([]);
+    expect(await meStatus(other)).toBe(200);
+    const row = await saveRow();
+    expect(row.save_state).toBe('pending');
+    expect(row.pending_password).not.toBeNull();
+
+    // Still unreachable at the first check (45 s): the next check is queued 30 s later.
+    app.clock.seconds(46);
+    await app.tick();
+    const [next] = await queuedChecks();
+    expect(next!.getTime() - app.clock.now().getTime()).toBe(30_000);
+    expect((await (await status(body.saveToken)).json()) as Json).toEqual({ result: 'pending' });
+
+    app.provider.silentUpdates = null;
+    app.clock.seconds(31);
+    await app.tick();
+    expect(app.provider.passwordOf(app.owner.userId)).toBe(NEW_PASSWORD);
+    expect((await (await status(body.saveToken)).json()) as Json).toEqual({ result: 'saved' });
+    expect(await meStatus(cookie)).toBe(401);
+    expect(await meStatus(other)).toBe(401);
+    expect(await eventCount('password_changed')).toBe(1);
+    expect(await alertCount('passwordChanged')).toBe(1);
+    expect((await saveRow()).pending_password).toBeNull();
+    // The token answers until 10 minutes after the result; an unknown token is 404 with the same body.
+    app.clock.minutes(11);
+    const old = await status(body.saveToken);
+    const unknown = await status('not-a-token');
+    expect([old.status, unknown.status]).toEqual([404, 404]);
+    const [po, pu] = [await problem(old), await problem(unknown)];
+    expect([po.code, po.title]).toEqual([pu.code, pu.title]);
+  });
+
+  it('US-102 TC-376 Q-8 a background "not saved" of a change: the in-app notice, no e-mail; the status says not_saved; nothing else', async () => {
+    const cookie = await signInWith();
+    const { changeToken, code } = await changeUpToCode(cookie);
+    app.provider.silentUpdates = { remaining: Infinity, apply: false };
+    const body = (await (await confirm(cookie, changeToken, code)).json()) as { saveToken: string };
+    app.provider.silentUpdates = null;
+    app.provider.refusePasswords = { ok: false, reasons: [] };
+    app.clock.seconds(46);
+    await app.tick();
+    expect((await (await status(body.saveToken)).json()) as Json).toEqual({ result: 'not_saved' });
+    expect(app.provider.passwordOf(app.owner.userId)).toBe(OWNER_PASSWORD);
+    expect(await meStatus(cookie)).toBe(200);
+    expect(await alertCount('passwordNotSaved')).toBe(1);
+    expect(await alertCount('passwordChanged')).toBe(0);
+    await app.tick();
+    const title = messagesFor('en').notificationTemplates.passwordNotSaved.title;
+    expect(app.email.sent.some((m) => m.message.title === title)).toBe(false);
+    expect(((await (await get(me, '/me', cookie)).json()) as Json).passwordSavePending).toBe(false);
+  });
+
+  it('US-102 TC-377 EC-167 EC-169 while pending: a new change and a reset completion answer 409; the old password still signs in; parallel checks finish once', async () => {
+    const cookie = await signInWith();
+    const { changeToken, code } = await changeUpToCode(cookie);
+    app.provider.silentUpdates = { remaining: Infinity, apply: false };
+    expect((await confirm(cookie, changeToken, code)).status).toBe(202);
+    app.clock.seconds(13);
+    const again = await check(cookie, OTHER_PASSWORD);
+    expect(again.status).toBe(409);
+    const p = await problem(again);
+    expect(p.code).toBe('PASSWORD_SAVE_PENDING');
+    expect(contractErrors('Problem', p)).toEqual([]);
+    app.clock.seconds(61);
+    const { resetToken: token } = await resetToken();
+    expect((await problem(await complete(token, OTHER_PASSWORD))).code).toBe('PASSWORD_SAVE_PENDING');
+    expect(await canSignIn(OWNER_PASSWORD)).toBe(200);
+
+    // The provider answers again (it had applied a late call); the request's check and two job runs race.
+    app.provider.silentUpdates = null;
+    const { id } = await saveRow();
+    await Promise.all([
+      app.container.auth.checkPasswordSave(id),
+      app.container.auth.checkPasswordSave(id),
+      app.container.auth.checkPasswordSave(id),
+    ]);
+    expect(await eventCount('password_changed')).toBe(1);
+    expect(await alertCount('passwordChanged')).toBe(1);
+    expect(await liveSessions()).toBe(0);
+    expect((await saveRow()).save_state).toBe('saved');
+  });
+
+  it('US-102 TC-377 EC-169 a lost check chain is resumed by the hourly job', async () => {
+    const cookie = await signInWith();
+    const { changeToken, code } = await changeUpToCode(cookie);
+    app.provider.silentUpdates = { remaining: Infinity, apply: false };
+    expect((await confirm(cookie, changeToken, code)).status).toBe(202);
+    await app.db.query(`update ops.job set status = 'dead' where kind = 'auth.password_save_check'`);
+    expect(await app.container.auth.resumePendingPasswordSaves(app.owner.accountId)).toBe(1);
+    expect(await app.container.auth.resumePendingPasswordSaves(app.owner.accountId)).toBe(0);
+    app.provider.silentUpdates = null;
+    await app.tick();
+    expect((await saveRow()).save_state).toBe('saved');
+  });
+
+  it('US-102 TC-378 EC-168 NFR-026 Q-7 unreachable for the whole window: checks every 30 s, then every 2 minutes; at 24 h the copy is deleted, not saved, every session ends, e-mail to reset', async () => {
+    const other = await signInWith();
+    const cookie = await signInWith();
+    const { changeToken, code } = await changeUpToCode(cookie);
+    app.provider.silentUpdates = { remaining: Infinity, apply: false };
+    const body = (await (await confirm(cookie, changeToken, code)).json()) as { saveToken: string };
+    const { save_deadline } = await saveRow();
+    const startedAt = new Date(save_deadline!).getTime() - 24 * 3_600_000;
+    // After 10 minutes the rhythm is every 2 minutes.
+    advanceTo(startedAt + 11 * 60_000);
+    await app.tick();
+    const [next] = await queuedChecks();
+    expect(next!.getTime() - app.clock.now().getTime()).toBe(120_000);
+    // Near the end the next check is never after the deadline.
+    advanceTo(startedAt + 24 * 3_600_000 - 60_000);
+    await app.tick();
+    const [last] = await queuedChecks();
+    expect(last!.getTime()).toBe(new Date(save_deadline!).getTime());
+
+    advanceTo(new Date(save_deadline!).getTime() + 1_000);
+    await app.tick();
+    expect(await saveRow()).toMatchObject({ save_state: 'not_saved', pending_password: null });
+    expect(await meStatus(other)).toBe(401);
+    expect(await liveSessions()).toBe(0);
+    expect(await alertCount('passwordSaveUnconfirmed')).toBe(1);
+    await app.tick();
+    const title = messagesFor('en').notificationTemplates.passwordSaveUnconfirmed.title;
+    expect(app.email.sent.some((m) => m.message.title === title)).toBe(true);
+    expect((await (await status(body.saveToken)).json()) as Json).toEqual({ result: 'not_saved' });
+    expect(await queuedChecks()).toEqual([]);
+    // The provider never set it: the previous password still works.
+    app.provider.silentUpdates = null;
+    expect(await canSignIn(OWNER_PASSWORD)).toBe(200);
+  });
+
+  it('US-102 TC-376 DEV-160 a provider "password changed" notice during a pending save is the app\'s own', async () => {
+    const cookie = await signInWith();
+    const { changeToken, code } = await changeUpToCode(cookie);
+    app.provider.silentUpdates = { remaining: Infinity, apply: false };
+    expect((await confirm(cookie, changeToken, code)).status).toBe(202);
+    app.clock.minutes(30);
+    expect((await hook('password_changed_notification')).status).toBe(200);
+    expect(await alertCount('passwordChangedOutside')).toBe(0);
   });
 });

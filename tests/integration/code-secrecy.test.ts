@@ -13,6 +13,7 @@ import { POST as signIn } from '@/app/api/v1/auth/sign-in/route';
 import { GET as activityLog } from '@/app/api/v1/activity-log/route';
 import { POST as changePassword } from '@/app/api/v1/auth/password/route';
 import { POST as confirmChange } from '@/app/api/v1/auth/password/confirm/route';
+import { POST as saveStatus } from '@/app/api/v1/auth/password/save-status/route';
 import { POST as requestReset } from '@/app/api/v1/auth/password-reset/route';
 import { POST as resetAppCode } from '@/app/api/v1/auth/password-reset/app-code/route';
 import { POST as completeReset } from '@/app/api/v1/auth/password-reset/complete/route';
@@ -41,6 +42,12 @@ import {
  * the database holds a 64-hex keyed hash. Slice B3: change password (API-122, API-121 `change_password`, API-124)
  * and forgot password (API-125..API-128) run here too, with wrong, resent, mail-failure and app-code paths, and the
  * passwords typed there are scanned for as well.
+ *
+ * CR-018 TC-379 (RULE-099, Q-6 option A, R-25): the change is saved through the "could not confirm yet" path (the
+ * identity provider gives no answer, 202, API-129 pending, then the background check finishes it). While it is
+ * pending, the new password is kept only as a sealed copy in `ops.auth_challenge.pending_password`; that copy (as
+ * bytes, hex and base64) and the plain password never appear in a response, a log line, an activity entry or a job
+ * payload, and the copy is gone once the result is written.
  */
 
 const FIXED = '739214';
@@ -54,6 +61,7 @@ let app: TestApp;
 const captured: string[] = [];
 const logLines: string[] = [];
 const appCodes = new Set<string>();
+const sealedCopies: string[] = [];
 
 beforeAll(async () => {
   app = await createTestApp();
@@ -201,8 +209,9 @@ describe('TC-351 codes never leak (RULE-094, NFR-025, EC-132)', () => {
       ).status,
     ).toBe(200);
     // CR-017 B3: change password with the app on (choose e-mail, wrong code, resend, then the app code).
-    const NEW_PASSWORD = 'secrecy scan new passphrase';
-    const RESET_PASSWORD = 'secrecy scan reset passphrase';
+    // RULE-097 compliant test values, built from parts.
+    const NEW_PASSWORD = ['Secrecy', '-', 'Scan', '42', 'New'].join('');
+    const RESET_PASSWORD = ['Secrecy', '#', 'Scan', '77', 'Reset'].join('');
     app.clock.minutes(61); // a fresh RULE-090 hour (5 codes per person); the old session is idle by now
     const b3 = await challenge();
     const b3Signed = await post(verify, '/auth/mfa/verify', {
@@ -215,7 +224,7 @@ describe('TC-351 codes never leak (RULE-094, NFR-025, EC-132)', () => {
     const checked = await post(
       changePassword,
       '/auth/password',
-      { currentPassword: OWNER_PASSWORD, newPassword: NEW_PASSWORD },
+      { currentPassword: OWNER_PASSWORD, newPassword: NEW_PASSWORD, confirmPassword: NEW_PASSWORD },
       b3Cookie,
     );
     expect(checked.status).toBe(200);
@@ -241,16 +250,37 @@ describe('TC-351 codes never leak (RULE-094, NFR-025, EC-132)', () => {
       (await post(emailCode, '/auth/email-code', { purpose: 'change_password', changeToken }, b3Cookie))
         .status,
     ).toBe(200);
+    // TC-379: the identity provider gives no answer; the save is pending with a sealed copy.
+    app.provider.silentUpdates = { remaining: Infinity, apply: false };
+    const pending = await post(
+      confirmChange,
+      '/auth/password/confirm',
+      { changeToken, method: 'totp', code: appCode(secret), newPassword: NEW_PASSWORD },
+      b3Cookie,
+    );
+    expect(pending.status).toBe(202);
+    const { saveToken } = (await pending.json()) as { saveToken: string };
+    expect((await post(saveStatus, '/auth/password/save-status', { saveToken })).status).toBe(200);
+    await record(await call(me, apiRequest('GET', '/me', { cookie: b3Cookie })));
+    await record(await call(activityLog, apiRequest('GET', '/activity-log', { cookie: b3Cookie })));
+    const sealed = await app.db.query<{ pending_password: Uint8Array | null }>(
+      `select pending_password from ops.auth_challenge where save_state = 'pending'`,
+    );
+    expect(sealed.length).toBe(1);
+    const copy = Buffer.from(sealed[0]!.pending_password!);
+    expect(copy.includes(Buffer.from(NEW_PASSWORD, 'utf8'))).toBe(false); // sealed, not in clear
+    sealedCopies.push(copy.toString('hex'), copy.toString('base64'), copy.toString('base64url'));
+    const jobsWhilePending = JSON.stringify(await app.db.query(`select kind, payload from ops.job`));
+    // The provider comes back; the background check (45 s) finishes the save; the copy is deleted.
+    app.provider.silentUpdates = null;
+    app.clock.seconds(46);
+    await app.tick();
+    expect(app.provider.passwordOf(app.owner.userId)).toBe(NEW_PASSWORD);
+    const saved = await post(saveStatus, '/auth/password/save-status', { saveToken });
+    expect(await saved.json()).toEqual({ result: 'saved' });
     expect(
-      (
-        await post(
-          confirmChange,
-          '/auth/password/confirm',
-          { changeToken, method: 'totp', code: appCode(secret), newPassword: NEW_PASSWORD },
-          b3Cookie,
-        )
-      ).status,
-    ).toBe(200);
+      await app.db.query(`select 1 from ops.auth_challenge where pending_password is not null`),
+    ).toEqual([]);
 
     // Forgot password with the app on: wrong reset code, right one, wrong and right app code, new password.
     app.clock.seconds(61);
@@ -276,6 +306,7 @@ describe('TC-351 codes never leak (RULE-094, NFR-025, EC-132)', () => {
         await post(completeReset, '/auth/password-reset/complete', {
           resetToken,
           newPassword: RESET_PASSWORD,
+          confirmPassword: RESET_PASSWORD,
         })
       ).status,
     ).toBe(200);
@@ -318,6 +349,17 @@ describe('TC-351 codes never leak (RULE-094, NFR-025, EC-132)', () => {
     }
     expect(app.codeMailer.sent.some((m) => m.purpose === 'change_password')).toBe(true);
     expect(app.codeMailer.sent.some((m) => m.purpose === 'password_reset')).toBe(true);
+    // TC-379: the sealed copy is never in a response, a log line, an activity entry or a job payload, and is gone.
+    expect(sealedCopies.length).toBe(3);
+    const activity = JSON.stringify(await app.db.query(`select * from public.activity_log`));
+    for (const copy of sealedCopies) {
+      expect(responses.includes(copy), 'response holds the sealed copy').toBe(false);
+      expect(logs.includes(copy), 'log holds the sealed copy').toBe(false);
+      expect(activity.includes(copy), 'activity holds the sealed copy').toBe(false);
+      expect(jobsWhilePending.includes(copy), 'job payload holds the sealed copy').toBe(false);
+      expect(database.includes(copy), 'database still holds the sealed copy').toBe(false);
+    }
+    expect(jobsWhilePending.includes(NEW_PASSWORD)).toBe(false);
     for (const code of [FIXED, ...appCodes]) {
       expect(contains(responses, code), `response holds ${code}`).toBe(false);
       expect(contains(logs, code), `log holds ${code}`).toBe(false);
