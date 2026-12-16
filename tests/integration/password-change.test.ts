@@ -1502,3 +1502,58 @@ describe('TC-374..TC-378 the save result is never unknown (RULE-099; replaces DE
     expect(await alertCount('passwordChangedOutside')).toBe(0);
   });
 });
+
+// --- CR-018 B3b security review (security-review.md §11) ------------------------------------------------------
+
+describe('CR-018 B3b security review: SEC-037, SEC-040', () => {
+  it('SEC-037 the sealed copy has one size whatever the length of the new password, and still opens to the exact password', async () => {
+    const sizes: number[] = [];
+    const sizeOfPendingCopy = async (newPassword: string) => {
+      const cookie = await signInWith();
+      const { changeToken, code } = await changeUpToCode(cookie, newPassword);
+      app.provider.silentUpdates = { remaining: Infinity, apply: false };
+      expect((await confirm(cookie, changeToken, code, 'email', newPassword)).status).toBe(202);
+      const [row] = await app.db.query<{ n: unknown }>(
+        `select octet_length(pending_password) as n from ops.auth_challenge where save_state = 'pending'`,
+      );
+      sizes.push(Number(row!.n));
+    };
+    await sizeOfPendingCopy(ofLength(8));
+    // End the first save as "not saved" (a definite refusal at the first background check).
+    app.provider.silentUpdates = null;
+    app.provider.refusePasswords = { ok: false, reasons: [] };
+    app.clock.seconds(46);
+    await app.tick();
+    expect((await saveRow()).save_state).toBe('not_saved');
+    app.provider.refusePasswords = null;
+    app.clock.minutes(2);
+
+    const long = ofLength(20);
+    await sizeOfPendingCopy(long);
+    expect(sizes[0]).toBe(sizes[1]);
+    // The background check opens the padded copy and sends exactly the password the owner typed.
+    app.provider.silentUpdates = null;
+    app.clock.seconds(46);
+    await app.tick();
+    expect((await saveRow()).save_state).toBe('saved');
+    expect(app.provider.passwordOf(app.owner.userId)).toBe(long);
+  });
+
+  it('SEC-040 API-124 and API-128 allow the whole save window (3 calls with pauses, the leaked check, the sign-in try and the sign-out) to finish on the platform', async () => {
+    const confirmRoute = (await import('@/app/api/v1/auth/password/confirm/route')) as {
+      maxDuration?: number;
+    };
+    const completeRoute = (await import('@/app/api/v1/auth/password-reset/complete/route')) as {
+      maxDuration?: number;
+    };
+    // Worst cases in seconds (provider calls 10 s, save calls 7.5 s with 2 s and 5 s pauses, leaked check 3 s):
+    // API-124 app-code check (2 calls) + save + sign-out; API-128 sign-in try + its sign-out + leaked check + save.
+    const save = 3 * 7.5 + 2 + 5;
+    const worst = { confirm: 2 * 10 + save + 10, complete: 10 + 10 + 3 + save };
+    const margin = 15; // database round trips and a cold start
+    expect(confirmRoute.maxDuration).toBeGreaterThanOrEqual(worst.confirm + margin);
+    expect(completeRoute.maxDuration).toBeGreaterThanOrEqual(worst.complete + margin);
+    // Within the Hobby plan's maximum (300 s with fluid compute), so the deployment is accepted.
+    for (const route of [confirmRoute, completeRoute]) expect(route.maxDuration).toBeLessThanOrEqual(300);
+  });
+});

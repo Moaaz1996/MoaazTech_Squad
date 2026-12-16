@@ -85,6 +85,8 @@ export const PASSWORD_SAVE_FIRST_CHECK_MS = 45 * 1000;
 export const PASSWORD_SAVE_FAST_MS = 30 * 1000;
 export const PASSWORD_SAVE_FAST_WINDOW_MS = 10 * 60 * 1000;
 export const PASSWORD_SAVE_SLOW_MS = 2 * 60 * 1000;
+/** SEC-037: the sealed copy of a pending save is padded to a multiple of this many bytes before it is sealed. */
+const SEALED_PASSWORD_BLOCK = 64;
 
 /** CR-018 RULE-099: the answer of API-124 and API-128 once the code (and policy) passed. */
 export type PasswordSaveResult =
@@ -1183,6 +1185,27 @@ export class AuthService {
   }
 
   /**
+   * SEC-037 (CR-018 B3b security review): AES-GCM keeps the length of what it seals, so the sealed copy would tell
+   * anyone who can read the table (or a backup) the exact length of the new password. The password is sealed as
+   * `2-byte length | password | zero bytes`, padded to a multiple of 64 bytes (every RULE-097 password: one size).
+   */
+  private static padForSeal(password: string): Buffer {
+    const bytes = Buffer.from(password, 'utf8');
+    const size = Math.ceil((bytes.byteLength + 2) / SEALED_PASSWORD_BLOCK) * SEALED_PASSWORD_BLOCK;
+    const padded = Buffer.alloc(size);
+    padded.writeUInt16BE(bytes.byteLength, 0);
+    bytes.copy(padded, 2);
+    bytes.fill(0);
+    return padded;
+  }
+
+  private static unpadSealed(padded: Buffer): string {
+    const length = padded.byteLength >= 2 ? padded.readUInt16BE(0) : -1;
+    if (length < 0 || padded.byteLength < 2 + length) throw new Error('SEALED_COPY_MALFORMED');
+    return padded.subarray(2, 2 + length).toString('utf8');
+  }
+
+  /**
    * CR-018 RULE-099 (replaces DEV-170 in both its forms; owner decisions D-1..D-4, Q-6 option A): the result of
    * saving a new password is never left unknown. Shared by change (API-124) and reset (API-128).
    *   1. One transaction (per-person lock): `409 PASSWORD_SAVE_PENDING` while another save of this person is pending
@@ -1212,6 +1235,9 @@ export class AuthService {
   ): Promise<PasswordSaveResult> {
     const { db, provider, keyring, clock } = this.deps;
     const saveToken = randomToken();
+    const padded = AuthService.padForSeal(newPassword);
+    const sealedPassword = sealToBlob(keyring, padded, AuthService.saveAad(args.challengeId, args.userId));
+    padded.fill(0);
     await db.transaction(async (tx) => {
       await repo.lockPasswordSaves(tx, args.userId);
       if (await repo.hasPendingPasswordSave(tx, args.userId)) throw new AppError('PASSWORD_SAVE_PENDING');
@@ -1219,7 +1245,7 @@ export class AuthService {
       const claimed = await repo.claimPasswordAttempt(tx, args.challengeId, now, {
         tokenHash: sha256Hex(saveToken),
         deadline: new Date(now.getTime() + PASSWORD_SAVE_KEEP_MS),
-        sealedPassword: sealToBlob(keyring, newPassword, AuthService.saveAad(args.challengeId, args.userId)),
+        sealedPassword,
       });
       if (!claimed) throw new AppError(args.kind === 'password_changed' ? 'CONFLICT' : 'MFA_CODE_INVALID');
       if (emailCode && !(await repo.useEmailCode(tx, emailCode.id, now)))
@@ -1358,11 +1384,9 @@ export class AuthService {
     if (now.getTime() >= save.save_deadline.getTime()) return this.endUnconfirmedSave(save);
     let password: string;
     try {
-      password = openBlob(
-        keyring,
-        save.pending_password,
-        AuthService.saveAad(save.id, save.user_id),
-      ).toString('utf8');
+      const opened = openBlob(keyring, save.pending_password, AuthService.saveAad(save.id, save.user_id));
+      password = AuthService.unpadSealed(opened);
+      opened.fill(0);
     } catch {
       // The copy cannot be opened (a removed key): it can never be checked, so it ends as Q-7 at once.
       logger.error({ event: 'auth.password_save_copy_unreadable' });

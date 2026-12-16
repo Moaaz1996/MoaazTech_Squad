@@ -17,6 +17,7 @@ import { createInterface } from 'node:readline';
 import { postgresDb, createSqlClient } from '../src/lib/db/client';
 import { parseServerEnv } from '../src/lib/env';
 import { createOwner, ownerPasswordProblems } from '../src/modules/auth/owner-setup';
+import { PwnedPasswordsCheck } from '../src/modules/auth/password-policy';
 import { SupabaseAuthProvider } from '../src/modules/auth/supabase-auth-provider';
 
 /** CR-018 §3.5 (English texts; the script runs in an operator's terminal). */
@@ -84,6 +85,15 @@ async function main(): Promise<void> {
       `The password does not meet the rules:\n${problems.map((r) => `- ${OWNER_PASSWORD_MESSAGES[r]}`).join('\n')}`,
     );
   }
+
+  // SEC-039: RULE-097 "not a known leaked password" (k-anonymity range query; unreachable → accepted, Q-17).
+  const leaked = await new PwnedPasswordsCheck().check(password);
+  if (leaked === 'leaked')
+    throw new Error(
+      'This password appears in known data leaks and is weak. Choose a stronger password that you do not use elsewhere.',
+    );
+  if (leaked === 'unavailable')
+    process.stdout.write('The leaked-password list could not be checked; the password was accepted.\n');
 
   const sql = createSqlClient(url, 1);
   try {

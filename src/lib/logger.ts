@@ -38,6 +38,13 @@ export const REDACTED_KEYS = [
   'token_hash',
   'email_otp',
   'email_data',
+  // CR-018 (SEC-038): the confirm value of API-122 / API-128, the save token of API-124 / API-128 / API-129 and the
+  // sealed copy of a pending save (it is never logged; this is the safety net).
+  'confirmPassword',
+  'saveToken',
+  'pendingPassword',
+  'pending_password',
+  'sealedPassword',
 ] as const;
 
 const redactPaths = REDACTED_KEYS.flatMap((key) => [key, `*.${key}`, `headers["${key}"]`]);

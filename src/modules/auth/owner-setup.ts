@@ -1,9 +1,10 @@
 import { one, type Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
+import { logger } from '@/lib/logger';
 import { AgentService } from '@/modules/agents';
 
 import type { AuthAdmin } from './auth-provider';
-import { passwordRuleReasons, type PasswordRuleReason } from './password-policy';
+import { passwordRuleReasons, type LeakedPasswordCheck, type PasswordRuleReason } from './password-policy';
 import { countOwners } from './repo';
 
 /** Notification types that are always delivered in-app (RULE-038; data-model.md §8 seed defaults). */
@@ -35,11 +36,20 @@ export async function createOwner(
   db: Db,
   admin: AuthAdmin,
   input: CreateOwnerInput,
+  options: { leakedPasswords?: LeakedPasswordCheck } = {},
 ): Promise<{ accountId: string; userId: string }> {
   if ((await countOwners(db)) > 0) throw new AppError('CONFLICT', { detail: 'An owner already exists.' });
   // CR-018 EC-163: the same rules as every password screen, also when called without the script's own check.
   const reasons = passwordRuleReasons(input.password);
   if (reasons.length > 0) throw new AppError('PASSWORD_TOO_WEAK', { extensions: { reasons } });
+  // SEC-039 (CR-018 B3b security review): RULE-097 also says "not a known leaked password"; unreachable list →
+  // accepted with a log line (Q-17 fail-open), as on every other password screen.
+  if (options.leakedPasswords) {
+    const leaked = await options.leakedPasswords.check(input.password);
+    if (leaked === 'leaked')
+      throw new AppError('PASSWORD_TOO_WEAK', { extensions: { reasons: ['found_in_breach'] } });
+    if (leaked === 'unavailable') logger.warn({ event: 'auth.leaked_password_check_unavailable' });
+  }
   const { userId } = await admin.createUser(input.email.trim(), input.password);
   return db.transaction(async (tx) => {
     const accountId = one(

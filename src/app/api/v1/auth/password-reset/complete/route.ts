@@ -10,6 +10,11 @@ import { passwordResetCompleteRequestSchema } from '@/modules/auth';
 // CR-018 (US-101, US-102; RULE-097, RULE-098, RULE-099): the shared rules with `confirmPassword`; `200` saved,
 // `202 PasswordSavePending`, `503 PASSWORD_NOT_SAVED` (the reset stays usable), `409 PASSWORD_SAVE_PENDING`.
 export const dynamic = 'force-dynamic';
+// SEC-040 (CR-018 B3b security review): an explicit limit above the worst case, so the platform never cuts the
+// request before it answers `202` with the `saveToken` (whatever the project's default duration): the sign-in try and
+// its sign-out (up to 10 s each), the leaked-password check (3 s) and the save (3 calls of 7.5 s with 2 s and 5 s
+// pauses, about 30 s) take about 53 s at worst, plus the database.
+export const maxDuration = 90;
 
 export const POST = withApi('POST /api/v1/auth/password-reset/complete', async (request, ctx) => {
   const meta = await limitByIp(request, 'password-reset-complete', RATE_LIMITS.passwordReset);

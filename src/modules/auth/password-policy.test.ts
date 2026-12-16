@@ -280,3 +280,34 @@ describe('B3 request bodies (API-122, API-124, API-125, API-126, API-128)', () =
     ).toEqual({ resetToken: 't', newPassword: ' b ', confirmPassword: ' b ' });
   });
 });
+
+describe('CR-018 B3b security review: SEC-039 owner:create also refuses a known leaked password (RULE-097)', () => {
+  it('SEC-039 a compliant but leaked password is refused with found_in_breach before the identity is created; an unreachable list is accepted (Q-17)', async () => {
+    const { createOwner } = await import('./owner-setup');
+    const db = {
+      query: async () => [{ n: 0 }],
+      transaction: async () => ({ accountId: 'a', userId: 'u' }),
+    } as unknown as Parameters<typeof createOwner>[0];
+    let created = 0;
+    const admin = {
+      createUser: async () => {
+        created += 1;
+        return { userId: 'u' };
+      },
+    };
+    const input = {
+      email: 'owner@example.test',
+      password: pw('Leaked', '1', '!', 'Pass'),
+      accountName: 'X',
+      uiLanguage: 'en' as const,
+    };
+    await expect(
+      createOwner(db, admin, input, { leakedPasswords: { check: async () => 'leaked' as const } }),
+    ).rejects.toMatchObject({ code: 'PASSWORD_TOO_WEAK', extensions: { reasons: ['found_in_breach'] } });
+    expect(created).toBe(0);
+    await expect(
+      createOwner(db, admin, input, { leakedPasswords: { check: async () => 'unavailable' as const } }),
+    ).resolves.toEqual({ accountId: 'a', userId: 'u' });
+    expect(created).toBe(1);
+  });
+});
