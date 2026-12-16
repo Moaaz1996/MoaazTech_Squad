@@ -88,6 +88,12 @@ describe('TC-348 EC-127 delete categories guard (PURGE_ORDER)', () => {
       for (const [category, r] of Object.entries(rule)) {
         expect(isDeleteCategory(category), kind).toBe(true);
         if (r === true) continue;
+        if ('deliveryAbout' in r) {
+          // SEC-046: only deliveries name the notification sources of a category.
+          expect(kind).toBe('notification.deliver');
+          expect(r.deliveryAbout.length, `${kind}: ${category}`).toBeGreaterThan(0);
+          continue;
+        }
         // The item may belong to the category itself (Chats: an attachment) or to one whose removal cascades into it.
         expect(PURGE_ORDER, `${kind}: ${r.table}`).toContain(r.table);
       }

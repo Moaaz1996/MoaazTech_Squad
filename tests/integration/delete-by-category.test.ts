@@ -723,6 +723,78 @@ describe('SEC-002 TD-050 scoped to the removed categories', () => {
   });
 });
 
+describe('SEC-046 pending deliveries about removed data', () => {
+  it('SEC-046 RULE-093 TC-173 a queued e-mail or Telegram delivery about a removed reminder, meeting, report or chat is cancelled; one about kept data still goes', async () => {
+    await seedEveryArea(app);
+    const a = app.owner.accountId;
+    const queueDelivery = async (type: string, sourceType: string | null, channel: string) => {
+      const [n] = await app.db.query<{ id: string }>(
+        `insert into public.notification (account_id, type, title, source_type, source_id)
+         values ($1, $2, 'About removed data', $3, case when $3::text is null then null else gen_random_uuid() end)
+         returning id`,
+        [a, type, sourceType],
+      );
+      const [d] = await app.db.query<{ id: string }>(
+        `insert into public.notification_delivery (account_id, notification_id, channel, status, attempts)
+         values ($1, $2, $3, 'retrying', 1) returning id`,
+        [a, n!.id, channel],
+      );
+      const [j] = await app.db.query<{ id: string }>(
+        `insert into ops.job (account_id, kind, payload, run_at, status, dedupe_key)
+         values ($1, 'notification.deliver', $2::jsonb, $3, 'queued', $4) returning id`,
+        [
+          a,
+          jsonParam({ deliveryId: d!.id }),
+          new Date(app.clock.now().getTime() + 4 * 60_000),
+          `deliver:${d!.id}`,
+        ],
+      );
+      return j!.id;
+    };
+    const jobs = {
+      reminder: await queueDelivery('reminder', 'reminder', 'email'),
+      meeting: await queueDelivery('system_alert', 'meeting', 'telegram'),
+      report: await queueDelivery('daily_report', 'daily_report', 'email'),
+      tracking: await queueDelivery('scheduled_report', 'task_run', 'telegram'),
+      chatPurge: await queueDelivery('system_alert', 'thread_purge', 'email'),
+      kept: await queueDelivery('system_alert', null, 'email'),
+    };
+    const status = async (id: string) =>
+      (await app.db.query<{ status: string }>(`select status from ops.job where id = $1`, [id]))[0]!.status;
+
+    expect((await remove(['reminders', 'meetings', 'reports_tracking', 'chats'])).status).toBe(202);
+    await app.settle();
+    for (const key of ['reminder', 'meeting', 'report', 'tracking', 'chatPurge'] as const)
+      expect(await status(jobs[key]), key).toBe('cancelled');
+    expect(await status(jobs.kept)).toBe('queued');
+  });
+
+  it('SEC-046 RULE-093 only the category that owns the data cancels its delivery (Notes and tasks keep a reminder delivery)', async () => {
+    await seedEveryArea(app);
+    const a = app.owner.accountId;
+    const [n] = await app.db.query<{ id: string }>(
+      `insert into public.notification (account_id, type, title, source_type, source_id)
+       values ($1, 'reminder', 'Pay rent', 'reminder', gen_random_uuid()) returning id`,
+      [a],
+    );
+    const [d] = await app.db.query<{ id: string }>(
+      `insert into public.notification_delivery (account_id, notification_id, channel, status)
+       values ($1, $2, 'email', 'pending') returning id`,
+      [a, n!.id],
+    );
+    const [j] = await app.db.query<{ id: string }>(
+      `insert into ops.job (account_id, kind, payload, run_at, status)
+       values ($1, 'notification.deliver', $2::jsonb, $3, 'queued') returning id`,
+      [a, jsonParam({ deliveryId: d!.id }), new Date(app.clock.now().getTime() + 60_000)],
+    );
+    expect((await remove(['notes_tasks'])).status).toBe(202);
+    await app.settle();
+    expect(await app.db.query(`select status from ops.job where id = $1`, [j!.id])).toEqual([
+      { status: 'queued' },
+    ]);
+  });
+});
+
 describe('SEC-045 TD-075 late rows of a removed category', () => {
   it('SEC-045 TD-075 RULE-093 while Reminders is still being removed a new reminder is 409 CONFLICT (no late row survives); afterwards it is accepted', async () => {
     await seedEveryArea(app);

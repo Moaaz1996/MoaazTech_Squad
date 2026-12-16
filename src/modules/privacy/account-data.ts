@@ -146,21 +146,40 @@ export const KEPT_AFTER_DELETE = [
 ] as const;
 
 /** A queued job that points at an item: cancelled when the item is gone after the purge. */
-interface JobRef {
+interface ItemRef {
   key: string;
   table: string;
 }
 
 /**
+ * SEC-046: a queued `notification.deliver` job whose notification is about an item of the category (its
+ * `notification.source_type`): cancelled, so nothing about removed data is sent afterwards by e-mail or Telegram
+ * (RULE-093). The notification itself stays in the centre unless Notifications is ticked (CR-017 §3.7).
+ */
+interface DeliveryRef {
+  deliveryAbout: readonly string[];
+}
+
+type JobRef = ItemRef | DeliveryRef;
+
+/**
  * RULE-093 "jobs and deliveries of the removed categories are cancelled": for each job kind, the categories that
  * cancel it, always (`true`) or only when the item it points at was removed (a job of a kept knowledge file is not
- * cancelled when only Chats is ticked). `never`: sign-in, maintenance and the deletion itself. `any`: every deletion
+ * cancelled when only Chats is ticked), or, for a delivery, only when its notification is about the category's data
+ * (SEC-046). `never`: sign-in, maintenance and the deletion itself. `any`: every deletion
  * (a pending export is always cancelled, EC-150).
  */
 export const JOB_CANCEL_RULES: Readonly<
   Record<JobKind, 'never' | 'any' | Partial<Record<DeleteCategory, true | JobRef>>>
 > = {
-  'notification.deliver': { notifications: true },
+  'notification.deliver': {
+    notifications: true,
+    chats: { deliveryAbout: ['thread_purge'] },
+    reminders: { deliveryAbout: ['reminder'] },
+    meetings: { deliveryAbout: ['meeting'] },
+    reports_tracking: { deliveryAbout: ['daily_report', 'task_run'] },
+    telegram: { deliveryAbout: ['channel_link'] },
+  },
   'email.lockout': 'never',
   'auth.revoke_sessions': 'never',
   'auth.password_save_check': 'never',
@@ -369,11 +388,16 @@ async function cancelJobs(
     if (hits.some(([, r]) => r === true)) always.push(kind);
     else for (const [, r] of hits) if (r !== true && r) refs.push({ kind, ref: r });
   }
-  const gone = (ref: JobRef) =>
-    `not exists (select 1 from ${ref.table} t where t.account_id = j.account_id and t.id::text = j.payload ->> '${ref.key}')`;
+  const matches = (ref: JobRef) =>
+    'deliveryAbout' in ref
+      ? `exists (select 1 from public.notification_delivery nd join public.notification n
+           on n.id = nd.notification_id and n.account_id = nd.account_id
+           where nd.account_id = j.account_id and nd.id::text = j.payload ->> 'deliveryId'
+             and n.source_type in (${ref.deliveryAbout.map((t) => `'${t}'`).join(', ')}))`
+      : `not exists (select 1 from ${ref.table} t where t.account_id = j.account_id and t.id::text = j.payload ->> '${ref.key}')`;
   const conditions = [
     ...(always.length > 0 ? [`j.kind = any($2::text[])`] : []),
-    ...refs.map((r) => `(j.kind = '${r.kind}' and ${gone(r.ref)})`),
+    ...refs.map((r) => `(j.kind = '${r.kind}' and ${matches(r.ref)})`),
   ];
   if (conditions.length === 0) return;
   const match = `j.account_id = $1 and j.kind <> 'privacy.delete_everything' and (${conditions.join(' or ')})`;
