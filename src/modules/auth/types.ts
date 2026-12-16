@@ -5,6 +5,11 @@ export interface SessionUser {
   accountId: string;
   email: string;
   role: 'owner' | 'admin' | 'member';
+  /**
+   * CR-017 RULE-096 (amended by CR-018): the session was opened with a password that does not meet RULE-097; every
+   * web request except the change-password steps, the own profile and sign-out answers `403 PASSWORD_CHANGE_REQUIRED`.
+   */
+  passwordChangeRequired?: boolean;
 }
 
 /** Request metadata kept for the activity log and counters, in hashed or truncated form only. */
@@ -29,7 +34,9 @@ export type ActivityEvent =
   | 'export_cancelled'
   | 'delete_everything'
   | 'settings_changed'
-  | 'agent_deleted';
+  | 'agent_deleted'
+  | 'password_changed'
+  | 'password_reset';
 
 /** Activity-log metadata: identifiers and codes only, never content (NFR-008). */
 export type ActivityMetadata = Record<string, string | number | boolean>;

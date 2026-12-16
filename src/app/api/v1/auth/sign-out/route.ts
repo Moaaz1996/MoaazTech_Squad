@@ -3,11 +3,11 @@ import { requestMeta, requireOwner } from '@/app/_server/guards';
 import { clearedSessionCookie } from '@/lib/cookies';
 import { withApi } from '@/lib/http';
 
-// API-006 (US-001): revoke the session and clear the cookie.
+// API-006 (US-001): revoke the session and clear the cookie. Allowed while a password change is forced (RULE-096).
 export const dynamic = 'force-dynamic';
 
 export const POST = withApi('POST /api/v1/auth/sign-out', async (request) => {
-  const user = await requireOwner(request);
+  const user = await requireOwner(request, { allowWhilePasswordChangeRequired: true });
   await container().auth.signOut(user, requestMeta(request));
   return new Response(null, {
     status: 204,

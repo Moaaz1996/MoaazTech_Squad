@@ -46,7 +46,9 @@ const SCHEMA = `
     user_agent text,
     last_activity_at timestamptz not null,
     created_at timestamptz not null,
-    revoked_at timestamptz
+    revoked_at timestamptz,
+    -- CR-017 B3: the session lookup also reads the forced password change flag.
+    password_change_required boolean not null default false
   );
 `;
 

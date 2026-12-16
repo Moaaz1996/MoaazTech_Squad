@@ -18,6 +18,8 @@
 | 1.4 | 2026-12-14 | developer | CR-016 Wave A slice A3 (ENH-001, agent confidentiality) in review on `feat/ENH-001-agent-confidentiality`; slice A1 is PR #83, slice A2 is PR #84 |
 | 1.5 | 2026-12-14 | developer | CR-016 slice A4 (ENH-003, ENH-004): Cancel a pending export and readable copies (PDF, CSV, README.html) in the export; in review |
 | 1.6 | 2026-12-15 | developer | CR-017 slices B1 + B2 (reworking PR #88, which built the superseded CR-016 A5): sign-in with password + e-mailed code or authenticator app (owner's choice), re-authentication with a code, Supabase Send Email Hook, authenticator switch without password or code; in review on `feat/ENH-009-optional-mfa` |
+| 1.7 | 2026-12-15 | developer | CR-017 slice B3: change password (checks first, then the code; every session ends), forgot password (identical answer, reset code, app code when the app is on), 8 characters mandatory with a forced change for shorter existing passwords; in review on `feat/CR-017-change-password` (§3al). Migration `20261216000000_password_change.sql` **not applied anywhere** |
+| 1.8 | 2026-12-16 | developer | CR-018 built into PR #92 (slice B3b): password rules RULE-097 with a live rules list (RULE-098) on every new-password screen and `owner:create`, forced change for any non-compliant password, and a certain save result RULE-099 (retry, pending state, background check, API-129; replaces DEV-170) (§3al, CR-018 part). Migration `20261217000000_password_save_check.sql` **not applied anywhere** |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -1892,14 +1894,29 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | DEV-156 `auth_challenge.attempts` (CR-017 B2) | data-model.md §2.10 lists purpose and session_id | Extra column `attempts` (0..5) counts wrong first app codes of a set-up | EC-143 needs the count somewhere; no code row exists for an app code | Next CR: data-model §2.10 |
 | DEV-157 E-mail limits per purpose (CR-017 B1) | RULE-090: resend after 60 s, 5 per hour | 60 s per person **and purpose**; 5 per hour per person across all purposes; a send that failed is deleted and not counted | A sign-in code and a confirmation code are different steps; a failed send gave the owner nothing | — |
 | DEV-158 Sign-in send failure is not an error (CR-017 B1) | API-002 returns the challenge | When the code cannot be sent or a limit applies at the password step, API-002 still answers 200 with `emailCodeSent: false` (and `resendAvailableAt` when limited); API-120 then answers 503 / 429 | The password was right; the screen offers "Send a new code" instead of starting over | — |
-| DEV-159 Hook and factor notifications (CR-017 B1) | API-123: notifications raise an alert | `mfa_factor_*_notification` raises none | The owner's own switch causes them and Q-12 says the switch sends no alert; a factor enrolled outside the app is caught by EC-118 | Re-check in B3 |
-| DEV-160 Hook password-changed alert (CR-017 B1) | API-123 | `password_changed_notification` raises an alert in-app + e-mail | Correct while the app never changes the password through Supabase; slice B3's change password will cause it and must suppress or reword it | B3 |
+| DEV-159 Hook and factor notifications (CR-017 B1) | API-123: notifications raise an alert | `mfa_factor_*_notification` raises none | The owner's own switch causes them and Q-12 says the switch sends no alert; a factor enrolled outside the app is caught by EC-118 | **Resolved in B3** (SEC-028): a factor enrolled while the app is off and no set-up is open raises `authenticatorAddedOutside` |
+| DEV-160 Hook password-changed alert (CR-017 B1) | API-123 | `password_changed_notification` raises an alert in-app + e-mail | Correct while the app never changes the password through Supabase; slice B3's change password will cause it and must suppress or reword it | **Resolved in B3**: no alert when the app set the password in the last 10 minutes (`password_set_at`) |
 | DEV-161 Switch off closes every open sign-in challenge (CR-017 B2) | API-117: "open sign-in challenges that offered the app are closed" | All open sign-in challenges of the person are closed | Superset; an e-mail-only attempt is simply started again | — |
-| DEV-162 API-121 `change_password` (CR-017 B1) | API-121 sends change-password codes | Answers 409 CONFLICT until slice B3 builds API-122 | No change attempt can exist yet | B3 |
-| DEV-163 Code e-mail text (CR-017 B1) | §3.5 "If this was not you … change your password" | The text says to change the password without pointing to a screen | The Change password screen arrives in B3 | B3 |
+| DEV-162 API-121 `change_password` (CR-017 B1) | API-121 sends change-password codes | Answers 409 CONFLICT until slice B3 builds API-122 | No change attempt can exist yet | **Resolved in B3** |
+| DEV-163 Code e-mail text (CR-017 B1) | §3.5 "If this was not you … change your password" | The text says to change the password without pointing to a screen | The Change password screen arrives in B3 | **Resolved in B3** (the text points to Settings → Security → Change password) |
 | DEV-164 Provider session for the switch (CR-017 B2) | ADR-004 amendment §5 | A session is minted for each provider call (enrol, then verify) and signed out at once; no provider token is stored with the set-up challenge | Nothing usable at rest | — |
 | DEV-165 Code key (CR-017 B1) | ADR-004 §6d: server key | HMAC key derived from the current KEK (`ENCRYPTION_KEY`); no new secret | A KEK rotation during a code's 10 minutes makes that code fail (the owner asks for a new one) | — |
 | DEV-166 Migration bumps `updated_at` (CR-017 B1) | data-model §2.10 | Setting `totp_enabled = true` for an owner with a verified factor also moves that row's `updated_at` (the table trigger) | Honest: the row did change | — |
+| DEV-167 `auth_challenge.password_set_at`, `completed_at` (CR-017 B3) | data-model.md §2.10 lists `new_password_hmac`, `email_verified_at`, `totp_verified_at`, `used_at` | Two more nullable columns for `password_change` / `password_reset`: `password_set_at` (attempt claimed, written with the revocation job before the provider call) and `completed_at` (the one transaction that ends every session ran) | EC-125 needs a claim before the provider call; EC-124 needs the request and the retried job to run step 3 exactly once; the hook (DEV-160) needs the time the app itself set the password | data-model.md §2.10 updated in this PR (v0.15) |
+| DEV-168 New-password length answers 422, not 400 (CR-017 B3) | openapi `newPassword` `minLength: 8`, `maxLength: 64` | The request schemas accept 1..1024 characters; a length outside 8..64 (Unicode characters after NFC) answers `422 PASSWORD_TOO_WEAK` with `too_short` / `too_long` together with every other reason | RULE-092 asks for every failed rule at once; a 400 would hide `found_in_breach` or `same_as_current`, and JSON Schema lengths do not count after NFC. A client that follows the schema sees no difference | openapi.yaml info and API-122 description state it (this PR). CR-018 (B3b): kept for RULE-097 (8 to 20 characters, English characters only, no NFC counting); the request schemas accept 0..1024 characters (an empty value answers `required`) |
+| DEV-169 Provider `characters` refusal (CR-017 B3) | API-124: Supabase refusals become PASSWORD_TOO_WEAK | `weak_password` reasons `pwned` → `found_in_breach`, `length` → `too_short`; `characters` (or any unknown reason) → logged as `auth.provider_password_policy_mismatch` and `503 SERVICE_UNAVAILABLE` | The `reasons` enum has no value for a character-class rule; the app's policy is "any characters", so this only happens when the hosted setting differs from C-4 (operator fix) | — |
+| DEV-170 Unknown provider outcome (CR-017 B3; narrowed by the B3 security review, SEC-031: any 4xx is a definite refusal, no session ends, no alert) | API-124 / API-128: sessions end after the password changed | **Revised by the owner on 2026-12-16:** when the provider call fails without an answer (time-out, 5xx), it is treated like a refusal: the revocation job is cancelled, no session ends, no alert is sent, and the owner sees "The password was not changed. Try again." (`503`). Test "DEV-170 no answer from the provider counts as a refusal" | Owner's choice: a clear error and a retry over signing everyone out on an uncertain answer. Accepted residual risk: if Supabase did set the password without answering, other sessions stay signed in until the owner changes it again | **Replaced by CR-018 RULE-099 (built in PR #92, slice B3b)**: no answer is never treated as a refusal any more; the same update is sent again and a background check finishes the save (DEV-174, DEV-175). The test "DEV-170 …" was removed |
+| DEV-171 Forgot-password work after the answer (CR-017 B3) | API-125: answer time does not depend on the address | The route answers `202` at once and runs the lookup, the limits and the e-mail with `after()` (Next.js) | Equal timing without padding sleeps (TC-354: median difference < 100 ms in the integration test) | — |
+| DEV-172 Shared password rules live in `src/lib` (CR-018 B3b) | RULE-098 / CR-018 §8: one shared definition, `password-policy.ts` | The rules are in `src/lib/password-policy.ts`; `src/modules/auth/password-policy.ts` re-exports them and keeps the leaked-password check | The module-boundary lint lets components import `lib` only, not `modules/auth`; one definition is still used by the browser, the server and `owner:create` | — |
+| DEV-173 `auth_challenge.save_finished_at` (CR-018 B3b) | data-model.md §2.11 lists `save_state`, `save_token_hash`, `save_deadline`, `pending_password` | One more nullable column: when the result was written | API-129 answers the result until 10 minutes after it (P) and housekeeping keeps finished rows that long | — |
+| DEV-174 Sealed copy written before the first call (CR-018 B3b) | data-model.md §2.11: `pending_password` "written only when the request goes pending" | The attempt is claimed with `save_state = 'pending'`, the sealed copy, the token hash and the 24-hour deadline in the same transaction as the code use, **before** the first identity-provider call; the first background check is queued for +45 s. A certain answer within the request deletes the copy at once | A crash or deploy between the provider call and the result is still finished by the job (EC-169); the copy lives at most the request's 30 s in the normal case. The +45 s check also replaces the CR-017 `auth.revoke_sessions` job (the legacy handler stays for jobs queued before B3b) | — |
+| DEV-175 Background check chain (CR-018 B3b) | CR-018 §3.6: a retried job checks again | Each `auth.password_save_check` run makes one call and, if there is still no answer, queues the next check (every 30 s for the first 10 minutes, then every 2 minutes, P) until the 24-hour deadline; the hourly maintenance job re-queues a pending save that lost its chain. Payload: the attempt id only | `ops.job.max_attempts` is capped at 10, so one job cannot span 24 hours | — |
+| DEV-176 Save timing within the request (CR-018 B3b) | CR-018 §3.6: retries within 30 s (P) | Each provider call has a 7.5 s time-out; up to 3 calls with 2 s and 5 s pauses (at most about 30 s). `408`, `409`, `429` and `5xx` count as no answer | Fits the 30 s (P); the classification follows CR-018 §3.6 "what counts as an answer" | — |
+| DEV-177 `same_password` on a retry means saved (CR-018 B3b) | CR-018 §3.6 | On a retry (or a background check) after a call without an answer, the provider's `422 same_password` is taken as **saved** (the earlier call did set it). On the first call it stays a refusal (`same_as_current`) | The app has already refused a new password equal to the current one before any call, so only the lost earlier call can make them equal | — |
+| DEV-178 Leaked check only when every rule is met (CR-018 B3b) | RULE-097: "not a known leaked password" among the rules | The Pwned Passwords range call runs only when every RULE-097 rule and the confirm match pass; otherwise `found_in_breach` is never in `reasons` | No hash prefix of a password that will be refused anyway leaves the server; the owner fixes the rules first | — |
+| DEV-179 Earlier save pending: no polling (CR-018 B3b) | RULE-099: the result appears where the owner made the change | A page opened while `Me.passwordSavePending` is true shows "An earlier password change is still being confirmed…" without polling (no `saveToken` in that page); the result appears after a reload. The page that started the save polls API-129 every 10 s (P); a `404` there reloads the change page or starts the reset again | The `saveToken` is returned only once, by design | TD-074 |
+| DEV-180 Texts written by the developer (CR-018 B3b) | CR-018 §3.5 gives the owner's texts | Exact §3.5 texts are used everywhere they exist. Written by the developer (owner to read): the live-region line "n of 6 password rules met." (ar/en), the in-app titles of `passwordNotSaved` and `passwordSaveUnconfirmed`, and the Q-7 e-mail / in-app text `passwordSaveUnconfirmed` ("not saved after 24 hours, every session ended, reset your password") | §3.5 has no text for these | — |
+| DEV-181 Migration CHECKs and null (CR-018 B3b) | data-model.md §2.11: `pending_password is null or save_state = 'pending'` | Written as `save_state is not distinct from 'pending'` (and `coalesce(…, false)` for `save_finished_at`) | In SQL a CHECK passes when it is null, so the literal design text would allow a sealed copy without a save state; the migration test caught it | — |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
@@ -1984,6 +2001,11 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | TD-067 | CR-009 part 2: a Telegram knowledge card is not edited when its questions expire; expired lines show "expired" only when the card is next edited (a press or a decision), and a press on an expired line answers "expired" | Low | Edit open cards from the hourly expiry job if the owner wants it **Closed by `fix/knowledge-small-fixes`** (§3u): the hourly job edits each open card once when lines expire (expired text, no buttons; decided lines unchanged); retried by the job on retryable failures |
 | TD-068 | CR-009 part 2: the Suggestions tab does not quote the existing item's text for a chat question (the chat card does) | Low | Next Knowledge page change **Closed by `fix/knowledge-small-fixes`** (§3u): the tab quotes the existing item (API-053) next to the statement; DEV-116 resolved |
 | TD-069 | CR-011 part 1: dark mode on the existing screens relies on remapping Tailwind palette colours in `globals.css` (DEV-117) | Low | CR-011 build PR 3 moves every screen to the tokens and removes the remap **Closed by CR-011 part 3b** (§3z): no palette colour in the screens, remap removed, lint rule extended |
+| TD-070 | CR-017 B3: the provider access token of a change attempt that is abandoned after the checks (API-122, never confirmed) is not signed out; it expires with the provider's JWT lifetime (default 1 hour). **Since the B3 security review (SEC-031) only with the app on** (kept for "Use my app"); reviewer: accept as Low (sealed with the KEK, AAL1, never leaves the server) | Low | Optional: verify the app code at API-124 with a minted session (as API-127) and store nothing; do not shorten the JWT lifetime below 30 minutes while it is kept |
+| TD-071 | CR-017 B3: Telegram and background jobs are not blocked while a change is forced (owner decision); covered by design (they do not use `requireOwner`) but not by a dedicated test | Low | Add an integration test in B4 or phase 08 |
+| TD-072 | CR-017 B3: the TC-354 timing check runs against PGlite and the fake mail service; the real Resend latency is not part of the answer by design (work after the answer) but is not measured | Low | Phase 08: measure API-125 on staging for a known and an unknown address |
+| TD-073 | Security review CR-017 B3 (SEC-030 residual): API-007 re-authentication with `totp` has no challenge row, so parallel app codes are not capped per attempt (needs a live session and the password; 5/min per session) | Low | Claim an attempt on a short re-authentication challenge, as SEC-033 does for API-003/API-124/API-127 |
+| TD-074 | CR-018 B3b (DEV-179): a page opened while an earlier password save is still pending does not poll; the owner reloads to see the result (the e-mail / in-app notice also tells them) | Low | Poll `Me.passwordSavePending` on that page if the owner wants it |
 
 ### Technical debt at the end of phase 05 (every item closed or with a target)
 
@@ -2315,3 +2337,142 @@ superseded) and `recovery-codes.test.ts`.
 Not run or not verified: `tests/supabase/second-factor.test.ts` (Supabase CI job; no Docker here), including the real
 `generate_link` + `verify token_hash` exchange; the hook on the hosted plan; the migration on staging; Resend delivery
 time (TC-350).
+
+## 3al. CR-017 slice B3: change password, forgot password, forced change (`feat/CR-017-change-password`), 2026-12-15
+
+> **Plain language:** you can now change your password in Settings → Security: type the current one and the new one
+> twice; the app checks everything first (at least 8 characters, not your current one, not a password known from data
+> leaks) and only then sends you a code (or asks for your app code when the app is on). After the code, **every**
+> browser is signed out, this one too, and you get a "password changed" alert by e-mail and in the app. "Forgot
+> password?" on the sign-in page sends a code to your e-mail; it says the same thing for any address, so nobody can
+> find out which address has an account. When the authenticator app is on, a reset also needs the app code. A
+> password shorter than 8 characters still signs in, but the app then shows only the change-password screen until it
+> is changed; Telegram and the background jobs keep working. Codes never appear anywhere except in the e-mail.
+
+| Item | What was done | Tests |
+|---|---|---|
+| Migration `supabase/migrations/20261216000000_password_change.sql` (new file; the B1 migration is untouched; **not applied to any database**: staging by hand with the owner's approval before the merge, migration first, code after, SEC-025) | `ops.user_session.password_change_required boolean not null default false`; `ops.auth_challenge` gains `password_change_required` (sign_in only), `new_password_hmac` (password_change only, 64 hex), `email_verified_at`, `totp_verified_at` (password_reset only), `password_set_at`, `completed_at` (password_change and password_reset; DEV-167), each with a check constraint. RLS and grants unchanged; existing sessions stay unmarked | `tests/integration/password-change-migration.test.ts` (3) |
+| Policy (`modules/auth/password-policy.ts`; RULE-092, RULE-096) | 8..64 Unicode characters after NFC, any characters; same-as-current; leaked check with the Pwned Passwords range API (first 5 SHA-1 hex characters only, `Add-Padding`, 3 s time-out); unreachable → accepted with `warnings: [leaked_password_check_unavailable]` and a log line (Q-17). Every reason at once (`422 PASSWORD_TOO_WEAK`, `reasons[]`, not counted; DEV-168) | `password-policy.test.ts`, TC-343 |
+| Change password (API-122, API-121 `change_password`, API-124; US-099) | Lockout first; the current password is checked at Supabase (wrong → `401 INVALID_CREDENTIALS`, counted, no code); then the policy. The attempt holds the encrypted provider session and a keyed HMAC of the new password (never the password). App off: the code is e-mailed at once (fail → attempt closed, `503 EMAIL_CODE_NOT_SENT`); app on: the owner chooses. Confirm: a different new password → `409`, attempt closed (EC-142); wrong code → `401`, counted; then the attempt is claimed together with the retried job `auth.revoke_sessions` (30 s, retries 15/30/60 s), `PUT /user` with the provider session (Supabase refusal → `422`, job cancelled), and one transaction ends **every** session incl. this one, closes grants, challenges and codes, writes `password_changed` and the alert (in-app + e-mail, SEC-022 wording) and cancels the job. The cookie is cleared | TC-342, TC-343, TC-344, TC-345, TC-346, TC-359 |
+| Forgot password (API-125..API-128; US-100) | API-125 answers the same `202` at once and does the work after the answer (DEV-171): only the verified address of an unlocked account within the RULE-090 limits opens a reset and gets a `password_reset` code. API-126: every failure is the same `401 MFA_CODE_INVALID`, never `423`; success gives a single-use `resetToken` and `appCodeRequired`. API-127: app code checked with a minted, at-once signed-out provider session. API-128: needs the codes, policy incl. same-as-current (one provider sign-in try, signed out), admin update, then the same one transaction as the change (`password_reset`, alert "Your password was reset"). A refusal reopens the reset for another password | TC-352, TC-353, TC-354, TC-355, TC-356, TC-357 |
+| Forced change (RULE-096, EC-140) | The sign-in challenge stores only yes/no for "shorter than 8"; the session copies it. `requireOwner` answers `403 PASSWORD_CHANGE_REQUIRED` on every web API route except GET `/me`, sign-out, API-121 (`change_password`), API-122 and API-124; `currentUser()` sends every page to `/{locale}/change-password`. `Me.passwordChangeRequired`. Telegram and jobs do not use `requireOwner` and keep working. `owner:create` uses the same 8..64 rule | TC-358 |
+| Hook (API-123) | DEV-160 resolved: no "changed outside the app" alert within 10 minutes of the app's own change or reset. SEC-028 closed: `mfa_factor_enrolled_notification` while the app is off and no set-up is open → alert `authenticatorAddedOutside` (in-app + e-mail) | TC-347, TC-337 (updated) |
+| Code secrecy (RULE-094) | The guard test covers the new routes: change with e-mail and app code, wrong code, mail failure, resend; forgot with wrong and right reset and app codes, complete, mail down. No code or password in any response, header, log or table | TC-351 (`code-secrecy.test.ts`) |
+| UI (`en` + `ar`) | Settings → Security → Change password card (`components/change-password-form.tsx`: check → choose → code); sign-in page "Forgot password?" link and the notices "password changed" / "password reset"; `/{locale}/forgot-password` (`components/forgot-password-flow.tsx`: e-mail → code → app code → new password twice); `/{locale}/change-password` (forced screen with sign-out). Autocomplete `current-password` / `new-password` / `one-time-code` as the form-field guard expects | `30-password.spec.ts`, `form-fields.test.ts` |
+| Runbook C-14 | `docs/05-development/runbook-c14-account-recovery.md` (B5 moves it to phase 09); step 4's statement is run by the integration test | TC-347 |
+| Contract and docs | openapi: B3 marked built, `Me.passwordChangeRequired` required, `password_changed` / `password_reset` in both activity enums, DEV-168 stated; api-documentation error catalogue; api-sequence-diagrams v0.13 (both flows as built); data-model v0.15 (DEV-167); traceability matrix | contract tests, Redocly |
+
+Decisions and deviations: DEV-167 … DEV-171 (§4); DEV-159, DEV-160, DEV-162, DEV-163 resolved. Technical debt TD-070 … TD-072 (§5).
+
+**Documents that differ from the owner decisions or from the code (noted, not changed silently):**
+- CR-017 §3.6 and ADR-004 (line ~251) say Supabase's **admin** update (`PUT /admin/users/{id}`) skips the password
+  strength check. Current GoTrue source (checked through Context7) runs it there too. No effect on the build: the app
+  runs its own full policy before either call, and both refusals are mapped the same way. The CR and ADR text should
+  be corrected in the next document CR.
+- CR-017 §5 TC-343 still says "11 refused, 12 accepted" (the earlier 12-character draft). The owner decided 8
+  (RULE-096) and `test-cases.md` TC-343 already says 7 / 8 / 64 / 65; the tests follow the owner (7 refused, 8 accepted).
+- openapi `newPassword` `minLength: 8` versus the 422 answer: see DEV-168.
+
+**Open questions for the owner:**
+- None blocking. For the B3 security review: (a) DEV-170, the fail-safe alert when Supabase's answer is unknown;
+  (b) TD-070, abandoned change attempts keep a provider token until it expires (1 hour by default).
+
+**Owner steps (not done by the developer):** apply `20261216000000_password_change.sql` to staging by hand **before**
+this code is deployed there (owner approval at that moment); Resend must work, or no change or reset code can be sent.
+
+**Existing tests changed (with the reason):** `tests/integration/sign-in-security.test.ts` TC-337 (SEC-028: an
+enrolled-factor notice while the app is off now raises one alert); `tests/integration/db-pooler.test.ts` (its
+hand-written schema gains `password_change_required`, read by the session lookup); `src/components/form-fields.test.ts`
+(the two new forms: credential and one-time-code fields, keyed steps); `tests/contract/openapi.test.ts` unchanged (the
+spec gained the two events). Test helpers: fake GoTrue `PUT /user`, `PUT /admin/users/{id}` and `/__test/password`
+(`tests/e2e/support/fake-stack.ts`), Pwned Passwords range endpoint (`tests/support/fake-upstream.ts`), password
+methods on `tests/support/fake-auth-provider.ts`.
+
+**Checks (local, 2026-12-15):** `npm run typecheck` clean; `npm run lint` (ESLint, Prettier, i18n 1,487 keys in `ar` and `en`, Redocly) clean; `npm test` 1,324 tests in 124 files pass (coverage: statements 93.69 %, branches 83.22 %, functions 95.44 %, lines 96.39 %; `modules/auth` 94.58 / 98.13 lines); `npm run build` passes; Playwright, every project: 207 passed (chromium-sign-in 19, setup 1, chromium-desktop 156, chromium-mobile-360 30, chromium-delete-everything 1), none failed or flaky. B3 tests: `password-change.test.ts` 32, `password-change-migration.test.ts` 3, `code-secrecy.test.ts` (B3 flows added), `30-password.spec.ts` 4.
+
+**Phase 07 review (2026-12-15, [security-review.md §10](../07-security/security-review.md)):** pass with conditions.
+Fixed in this branch: **SEC-031** (Medium) API-124 now sets the password with the admin update (`PUT /user` is refused
+`insufficient_aal` with the AAL1 provider session whenever the app is on, so "E-mail me a code" never worked and the
+refusal ended every session with a false alert); every 4xx answer of a password update is a definite refusal (job
+cancelled, no alert, `503` "start again"), only 5xx / no answer is unknown (DEV-170 narrowed); with the app off the
+provider session of API-122 is signed out at once (TD-070 narrowed to app on). **SEC-032** (Medium) `too_long` also over
+72 bytes (Supabase bcrypt limit; en/ar texts changed). **SEC-033** (Medium) at most 5 app codes per sign-in, change or
+reset attempt (`claimAppCodeEntry` on `auth_challenge.attempts`; closes SEC-030 for API-003). **SEC-034** (Low) every
+API-126 failure counts towards RULE-066 for the typed address (no enumeration through the 423). Proposed accepted
+risks SEC-035, SEC-036; SEC-022 and SEC-028 closed. Tests "SEC-031 …".."SEC-034 …"; a Supabase-stack test for the real
+GoTrue answers (`tests/supabase/second-factor.test.ts`). Owner: read the two changed Arabic texts; decide SEC-035/SEC-036.
+
+**Not run or not verified:** the migration on staging or any real Postgres other than PGlite; Supabase's real
+`PUT /user` and admin update answers (the fake GoTrue follows the documented shapes); the real Pwned Passwords service
+(fake upstream); Resend delivery; TC-347's manual staging part (B5).
+
+### 3al (continued). CR-018: password rules and a certain save result (slice B3b, same branch and PR #92), 2026-12-16
+
+> **Plain language:** every screen where you choose a new password (Settings → Change password, the forced change
+> screen, Forgot password) now lists the six rules from your decision under the field (8 to 20 characters; an English
+> capital letter, small letter, digit and special character; English characters only, no spaces or Arabic letters).
+> Each line turns to "met" as you type, and the button stays off until every rule is met and both fields match. The
+> server checks exactly the same rules (one shared definition), and so does `npm run owner:create`. If your current
+> password does not meet the rules, the app asks you to change it after the next sign-in. When the app saves a new
+> password and Supabase does not answer, the app no longer guesses: it asks again; if there is still no answer it
+> says "We couldn't confirm the change yet" and keeps checking in the background, then shows the result (and signs
+> every session out if it was saved). While it waits it keeps only an encrypted copy of the new password, never the
+> password itself, and deletes that copy as soon as the answer comes (at the latest after 24 hours).
+
+| Item | What was done | Tests |
+|---|---|---|
+| Migration `supabase/migrations/20261217000000_password_save_check.sql` (new file; `20261215000000` and `20261216000000` untouched; **not applied to any database**: staging by hand with the owner's approval **before** PR #92 is merged and before this code is deployed, migration first, SEC-025) | `ops.auth_challenge` gains `save_state` (`pending` / `saved` / `not_saved`, change and reset only), `save_token_hash` (64 hex, unique), `save_deadline`, `pending_password` (sealed copy, only while pending) and `save_finished_at` (DEV-173); five check constraints (null-safe, DEV-181); a partial index for pending saves per person. RLS, grants and policies unchanged; existing rows untouched | `password-save-migration.test.ts` (2), `password-change-migration.test.ts` (column list) |
+| Rules (RULE-097; `src/lib/password-policy.ts`, DEV-172) | 8..20 characters; at least one A-Z, a-z, 0-9 and one of the 32 printable ASCII symbols; only those 94 characters; not the current one (exact, case-sensitive); confirm equal; leaked check (fail-open, "weak" message) only when the rules pass (DEV-178). Nothing trimmed or normalised. Every reason at once, in the documented order (`422 PASSWORD_TOO_WEAK`). Applied to change, forced change, reset and `owner:create` (CLI prints the English rules list; the hidden prompt is no longer trimmed); never to sign-in or the current password | `password-policy.test.ts` TC-364, TC-365, TC-366, TC-368, TC-369, TC-373; `password-change.test.ts` TC-343, TC-357, TC-365, TC-369, TC-370, TC-372, TC-373 |
+| Forced change (RULE-096 as extended) | A web sign-in with any password that breaks RULE-097 marks the session (evaluated in memory; only yes/no is stored). Telegram and jobs unaffected | TC-358, TC-371 (integration and e2e) |
+| Live rules list (RULE-098; `components/password-rules.tsx`) | Under every new-password field: title and L1..L6 in the UI language (CR-018 §3.5 exact), met / not met per line (with a hidden "met" / "not met" for screen readers), a polite live region "n of 6 password rules met.", the confirm hint, the button disabled until every rule and the confirm match; server-only reasons (same as current, leaked) after submit | `30-password.spec.ts` (EN desktop, AR 360 px, reset screen) |
+| Certain save (RULE-099; `service.ts` `saveNewPassword`, `checkPasswordSave`, `finishPasswordSave`) | The attempt is claimed with the sealed copy before the first call (DEV-174); admin update with a 7.5 s time-out, retried after 2 s and 5 s (DEV-176); `2xx` (or `same_password` on a retry, DEV-177) → saved: every session ends, activity entry, alert, copy deleted; a definite refusal → not saved (`503 PASSWORD_NOT_SAVED`, or `422` for a provider policy reason), nothing else; no answer → `202 PasswordSavePending` with a `saveToken`; the job `auth.password_save_check` (first at +45 s, then 30 s / 2 min, DEV-175) finishes exactly once (`where save_state = 'pending'` under a per-person advisory lock). Background "not saved": change → in-app notice, no e-mail; reset → status page only (Q-8). 24 h without an answer → copy deleted, not saved, every session ends, e-mail and in-app notice to reset (Q-7). `409 PASSWORD_SAVE_PENDING` on API-122, API-124 and API-128 while a save is pending; API-129 `POST /auth/password/save-status` (public, 30/min per IP); `Me.passwordSavePending`. DEV-170 removed | `password-change.test.ts` TC-374..TC-378 (incl. the 24 h end and restart / exactly once); `supabase-auth-provider.test.ts` (answer classes, time-out) |
+| Secrecy (TC-379) | The guard test runs the change through the pending path: the plain password and the sealed copy (bytes, hex, base64) never appear in a response, log line, activity entry or job payload; the copy is gone after the result | `code-secrecy.test.ts` |
+| Texts (`en` + `ar`) | New namespace `passwordRules` (§3.5 texts; reasons; pending / not-saved texts); `changePassword.forcedBody`, `signIn.passwordReset`, errors `PASSWORD_CHANGE_REQUIRED`, `PASSWORD_SAVE_PENDING`, `PASSWORD_NOT_SAVED` as §3.5; notices `passwordNotSaved`, `passwordSaveUnconfirmed` (DEV-180) | i18n check |
+| Contract and docs | openapi 0.7.0 marked built for CR-018 (`confirmPassword` and `Me.passwordSavePending` required, 409 on API-124); api-documentation, data-model as-built notes; traceability matrix | contract tests, Redocly |
+
+Decisions and deviations: DEV-172 … DEV-181 (§4); DEV-170 replaced; DEV-168 kept for the new rules. Technical debt TD-074 (§5).
+
+**Where CR-018 was unclear (followed §7.1, recorded here):** the data model says the sealed copy is written "only
+when the request goes pending", while §7.1 (Q-6 option A) and EC-169 ask that a restart during the save still ends
+exactly once; the copy is therefore written at the claim, before the first call (DEV-174). §3.6 says "a retried job";
+the job table caps attempts at 10, so the check is a chain of jobs (DEV-175).
+
+**Open questions for the owner (none blocking):**
+- Please read the texts the developer wrote (DEV-180): the in-app titles of "password change not saved" and "could
+  not confirm your password change", the 24-hour e-mail text, and the screen-reader line "n of 6 password rules met"
+  (Arabic and English).
+- Settings opened while an earlier save is still being checked does not refresh by itself (TD-074). Is a reload
+  acceptable?
+
+**Owner steps (not done by the developer):** apply `20261217000000_password_save_check.sql` to staging by hand
+**before** PR #92 is merged and before the B3b code runs there (both B3 migrations, `20261216000000` first, if B3 is
+not on staging yet). Supabase Auth's own password settings may stay as they are (the app's rules are stricter).
+
+**Checks (local, 2026-12-16):** `npm run typecheck` clean; `npm run lint` (ESLint, Prettier, i18n 1,513 keys in `ar`
+and `en`, Redocly) clean; `npm test` 1,407 tests in 125 files pass (coverage: statements 93.53 %, branches 83.28 %,
+functions 95.32 %, lines 96.22 %; `modules/auth` 92.82 / 96.5 lines); `npm run build` passes; Playwright, every project:
+209 passed (chromium-sign-in 19, setup 1, chromium-desktop 158, chromium-mobile-360 30, chromium-delete-everything 1),
+none failed or flaky. CR-018 tests: `password-change.test.ts` 51, `password-save-migration.test.ts` 2,
+`password-policy.test.ts`, `code-secrecy.test.ts` (TC-379 pending path), `30-password.spec.ts` 6. Not run here:
+`test:supabase` (CI only), the migration on staging or a real Postgres, Supabase's real admin update answers and time-outs.
+
+**Existing tests changed (with the reason):** tests that used passwords outside the new rules or without
+`confirmPassword` (integration owner password, e2e owner password and `14-telegram.spec.ts` unlink, `code-secrecy.test.ts`,
+`password-change.test.ts`, `password-policy.test.ts`); the DEV-170 and SEC-032 tests were replaced by TC-374..TC-378
+and the 20-character limit; `supabase-auth-provider.test.ts` (429 is now "no answer", not a refusal). Test helpers: fake
+identity provider `silentUpdates` / `adminPasswordCalls` (`tests/support/fake-auth-provider.ts`), e2e fake GoTrue
+`POST /__test/password-save` (normal / refuse / silent).
+
+**Phase 07 review (2026-12-16, [security-review.md §11](../07-security/security-review.md)):** pass with conditions; no
+Critical, High or Medium finding. Fixed in this branch (Low, tests "SEC-037 …".."SEC-040 …", each failing on `df8dfd3`):
+**SEC-037** the sealed pending password is padded to 64-byte blocks before sealing (its size showed the exact password
+length); **SEC-038** log redaction also covers `confirmPassword`, `saveToken` and the sealed copy's names; **SEC-039**
+`owner:create` runs the leaked-password check of RULE-097 (fail-open, Q-17); **SEC-040** API-124 and API-128 set
+`maxDuration = 90` (worst case about 60 s). Proposed accepted risks SEC-041 (a refusal after a lost call is trusted;
+keep Supabase's own leaked-password protection **off**, which narrows the note above that Supabase's password settings
+may stay as they are) and SEC-042 (the sealed copy is written for every save, DEV-174, and stays in backups until they
+expire); SEC-043, SEC-044 Info. DEV-174, DEV-175, DEV-177, DEV-178 and TD-074 judged acceptable. The CodeQL alert on
+`service.ts` line 239 is the keyed new-password HMAC again (false positive). Conditions B3b-C1..B3b-C4 (migration
+order, CI `supabase` job, B5 checklist, runbook). The export's description of `ops.auth_challenge` now mentions the
+pending save (SEC-042 c). Checks after the fixes: typecheck and lint clean, `npm test` 1,411 tests in 125 files,
+`npm run build`, Playwright every project 209 passed.

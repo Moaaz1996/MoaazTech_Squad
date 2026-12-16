@@ -819,7 +819,7 @@ describe('TC-337 API-123 Supabase Send Email Hook (C-15, C-16, SEC-019)', () => 
     expect(dump).not.toContain('7d5b7b1964cf');
   });
 
-  it('US-099 TC-337 notification types are accepted (200 {}); a password change outside the app raises an alert by e-mail; factor notifications raise none', async () => {
+  it('US-099 TC-337 SEC-028 notification types are accepted (200 {}); a password change outside the app raises an alert by e-mail; a factor removal raises none, a factor added while the app is off and no set-up is open raises one', async () => {
     const passwordBefore = await alertCount('passwordChangedOutside');
     const res = await hook(hookPayload('password_changed_notification'));
     expect(res.status).toBe(200);
@@ -827,10 +827,12 @@ describe('TC-337 API-123 Supabase Send Email Hook (C-15, C-16, SEC-019)', () => 
     expect(await alertCount('passwordChangedOutside')).toBe(passwordBefore + 1);
 
     const total = await notificationCount();
-    for (const type of ['mfa_factor_enrolled_notification', 'mfa_factor_unenrolled_notification']) {
-      expect((await hook(hookPayload(type))).status).toBe(200);
-    }
+    expect((await hook(hookPayload('mfa_factor_unenrolled_notification'))).status).toBe(200);
     expect(await notificationCount()).toBe(total);
+    // CR-017 B3 (SEC-028, DEV-159 re-checked): app off and no `authenticator_on` set-up open → a bypass sign.
+    const added = await alertCount('authenticatorAddedOutside');
+    expect((await hook(hookPayload('mfa_factor_enrolled_notification'))).status).toBe(200);
+    expect(await alertCount('authenticatorAddedOutside')).toBe(added + 1);
     expect((await hook(hookPayload('email_changed_notification'))).status).toBe(200);
     expect(await alertCount('providerAccountChanged')).toBeGreaterThan(0);
   });

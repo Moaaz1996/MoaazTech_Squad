@@ -1,3 +1,5 @@
+import type { PasswordReason } from './password-policy';
+
 /**
  * Port to the identity provider (Supabase Auth, ADR-004). The provider checks the password and the TOTP code of
  * the optional authenticator app; MoaazTech Squad keeps its own server-side session, e-mailed codes, lockout and
@@ -8,6 +10,16 @@ export interface AuthFactor {
   type: string; // 'totp'
   status: 'verified' | 'unverified';
 }
+
+/**
+ * CR-017 (RULE-092, RULE-095): the identity provider's answer to a password update. A refusal under the provider's
+ * own policy (Supabase `weak_password`, `same_password`) carries the reasons in the app's vocabulary. Any other
+ * definite refusal (`400`, `401`, `403`, `404`, `422`: AAL2 required, a character-class rule the app does not have …)
+ * is `{ ok: false, reasons: [] }`: the password was certainly NOT changed (SEC-031). No answer (network failure,
+ * time-out, `408`, `409`, `429`, `5xx`) throws `SERVICE_UNAVAILABLE`: the result is unknown, and the service makes it
+ * certain by sending the same update again (CR-018 RULE-099; replaces DEV-170).
+ */
+export type PasswordUpdate = { ok: true } | { ok: false; reasons: PasswordReason[] };
 
 export type PasswordResult =
   { ok: true; userId: string; accessToken: string; factors: AuthFactor[] } | { ok: false };
@@ -37,6 +49,21 @@ export interface AuthProvider {
    * (RULE-094). Throws when the provider refuses.
    */
   mintSession(email: string): Promise<string>;
+  /**
+   * CR-017: the user's own update (`PUT /user` with a provider session). Not used by API-124 since the B3 security
+   * review (SEC-031: GoTrue refuses it with `insufficient_aal` for an AAL1 session when a factor is verified); kept
+   * for the adapter contract tests. The provider signs out the user's other provider sessions.
+   */
+  updatePassword(accessToken: string, newPassword: string): Promise<PasswordUpdate>;
+  /**
+   * CR-017 forgot password (API-128) and change password (API-124, SEC-031): the admin update (`PUT /admin/users/{id}` with the secret key; no provider
+   * session exists in a reset). The provider signs out every provider session of the user.
+   */
+  setPasswordAsAdmin(
+    userId: string,
+    newPassword: string,
+    options?: { timeoutMs?: number },
+  ): Promise<PasswordUpdate>;
   /** Ends the provider session; we do not keep provider sessions after sign-in. */
   signOut(accessToken: string): Promise<void>;
 }

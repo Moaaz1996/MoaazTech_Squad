@@ -8,8 +8,9 @@ import { updateMeSchema } from '@/modules/auth';
 // API-008 (US-001, US-065) / API-113 (US-065; FR-102, RULE-081)
 export const dynamic = 'force-dynamic';
 
+// CR-017 RULE-096: GET is allowed while a password change is forced (the app shows the change screen); PATCH is not.
 export const GET = withApi('GET /api/v1/me', async (request) =>
-  jsonResponse(await profile(await requireOwner(request))),
+  jsonResponse(await profile(await requireOwner(request, { allowWhilePasswordChangeRequired: true }))),
 );
 
 export const PATCH = withApi('PATCH /api/v1/me', async (request, ctx) => {

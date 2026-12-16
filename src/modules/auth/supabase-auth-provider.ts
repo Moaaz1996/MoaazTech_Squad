@@ -1,12 +1,15 @@
 import { AppError } from '@/lib/errors';
+import { logger } from '@/lib/logger';
 
-import type { AuthAdmin, AuthFactor, AuthProvider, PasswordResult } from './auth-provider';
+import type { AuthAdmin, AuthFactor, AuthProvider, PasswordResult, PasswordUpdate } from './auth-provider';
+import type { PasswordReason } from './password-policy';
 
 /**
  * Supabase Auth (GoTrue REST API) adapter. Endpoints: POST /token?grant_type=password, GET /user,
  * POST /factors, DELETE /factors/{id}, POST /factors/{id}/challenge, POST /factors/{id}/verify,
  * POST /logout, POST /admin/users, GET /admin/users/{id}/factors, DELETE /admin/users/{id}/factors/{factorId},
- * POST /admin/generate_link + POST /verify (CR-017 server-side session for the authenticator switch). Every call
+ * POST /admin/generate_link + POST /verify (CR-017 server-side session for the authenticator switch), PUT /user
+ * and PUT /admin/users/{id} (CR-017 change and forgot password). Every call
  * has a timeout. Passwords, codes and tokens are never logged.
  */
 export interface SupabaseAuthConfig {
@@ -40,7 +43,7 @@ export class SupabaseAuthProvider implements AuthProvider, AuthAdmin {
 
   private async call(
     path: string,
-    init: { method: string; body?: unknown; accessToken?: string; admin?: boolean },
+    init: { method: string; body?: unknown; accessToken?: string; admin?: boolean; timeoutMs?: number },
   ) {
     const headers: Record<string, string> = {
       apikey: this.config.secretKey,
@@ -56,7 +59,7 @@ export class SupabaseAuthProvider implements AuthProvider, AuthAdmin {
         method: init.method,
         headers,
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
-        signal: AbortSignal.timeout(this.timeoutMs),
+        signal: AbortSignal.timeout(init.timeoutMs ?? this.timeoutMs),
         cache: 'no-store',
       });
     } catch (error) {
@@ -190,6 +193,71 @@ export class SupabaseAuthProvider implements AuthProvider, AuthAdmin {
       { method: 'DELETE', admin: true },
     );
     if (!res.ok && res.status !== 404) throw SupabaseAuthProvider.unavailable(res);
+  }
+
+  /**
+   * CR-017 (API-124): `PUT /user` with `password` and the user's provider session (GoTrue `UserUpdate`, checked in
+   * the supabase/auth source through Context7 on 2026-12-15): `422 same_password` and `422 weak_password` (with
+   * `weak_password.reasons`) are refusals; GoTrue then signs out the user's other provider sessions. If the project
+   * turns on "require current password" or "secure password change", GoTrue answers 400 and this throws (the app
+   * keeps neither the current password nor a nonce at this step; keep both settings off, B5 checklist).
+   */
+  async updatePassword(accessToken: string, newPassword: string): Promise<PasswordUpdate> {
+    const res = await this.call('/user', { method: 'PUT', accessToken, body: { password: newPassword } });
+    return SupabaseAuthProvider.passwordUpdate(res);
+  }
+
+  /**
+   * CR-017 (API-128): `PUT /admin/users/{id}` with `password` and the secret key (GoTrue `adminUserUpdate`: runs the
+   * project's password-strength check, then signs out every provider session of the user).
+   */
+  async setPasswordAsAdmin(
+    userId: string,
+    newPassword: string,
+    options: { timeoutMs?: number } = {},
+  ): Promise<PasswordUpdate> {
+    const res = await this.call(`/admin/users/${encodeURIComponent(userId)}`, {
+      method: 'PUT',
+      admin: true,
+      body: { password: newPassword },
+      timeoutMs: options.timeoutMs,
+    });
+    return SupabaseAuthProvider.passwordUpdate(res);
+  }
+
+  /**
+   * CR-018 RULE-099 (CR-018 §3.6 "what counts as an answer"): `2xx` = set; a definite refusal (`422 weak_password` /
+   * `same_password`, `400` validation, `401` / `403` key or AAL, `404` user) = certainly NOT set; `408`, `409`, `429`
+   * and `5xx` count as **no answer** (the call may still have been applied), like a time-out or a network failure,
+   * and throw `SERVICE_UNAVAILABLE`. The body is read only for GoTrue's error code and reasons (never logged); a
+   * `weak_password` reason the app does not know (`characters`) is a configuration mismatch, logged by its event only.
+   */
+  private static async passwordUpdate(res: Response): Promise<PasswordUpdate> {
+    if (res.ok) return { ok: true };
+    if (res.status >= 500 || res.status === 408 || res.status === 409 || res.status === 429)
+      throw SupabaseAuthProvider.unavailable(res);
+    const body = (await res.json().catch(() => ({}))) as {
+      error_code?: string;
+      weak_password?: { reasons?: string[] };
+    };
+    if (res.status === 422 && body.error_code === 'same_password')
+      return { ok: false, reasons: ['same_as_current'] };
+    if (res.status === 422 && body.error_code === 'weak_password') {
+      const reasons = new Set<PasswordReason>();
+      let unknown = false;
+      for (const reason of body.weak_password?.reasons ?? []) {
+        if (reason === 'pwned') reasons.add('found_in_breach');
+        else if (reason === 'length') reasons.add('too_short');
+        else unknown = true;
+      }
+      if (!unknown && reasons.size > 0) return { ok: false, reasons: [...reasons] };
+      logger.error({ event: 'auth.provider_password_policy_mismatch' });
+      return { ok: false, reasons: [] };
+    }
+    // The error code is GoTrue's own short identifier (for example `insufficient_aal`, `validation_failed`).
+    const errorCode = /^[a-z_]{1,64}$/.test(body.error_code ?? '') ? body.error_code : 'unknown';
+    logger.warn({ event: 'auth.provider_password_refused', status: res.status, errorCode });
+    return { ok: false, reasons: [] };
   }
 
   async signOut(accessToken: string): Promise<void> {

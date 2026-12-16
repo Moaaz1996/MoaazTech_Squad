@@ -45,4 +45,9 @@ export const secretInputProps = {
 } as const;
 
 /** The only `autoComplete` values allowed in `src/`, and only on the credential fields listed in the test. */
-export const CREDENTIAL_AUTOCOMPLETE = ['username', 'current-password', 'one-time-code'] as const;
+export const CREDENTIAL_AUTOCOMPLETE = [
+  'username',
+  'current-password',
+  'new-password', // CR-017 B3: change password and forgot password (the browser may offer a strong password)
+  'one-time-code',
+] as const;

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import type { AuthAdmin, AuthFactor, AuthProvider, PasswordResult } from '@/modules/auth';
+import type { AuthAdmin, AuthFactor, AuthProvider, PasswordResult, PasswordUpdate } from '@/modules/auth';
 import { AppError } from '@/lib/errors';
 import type { Clock } from '@/lib/time/clock';
 
@@ -24,7 +24,17 @@ export class FakeAuthProvider implements AuthProvider, AuthAdmin {
   private readonly aal2 = new Set<string>(); // access tokens whose session reached AAL2
   readonly calls: string[] = [];
   /** Test switches: the next admin call (list or delete factors) or session mint fails as if the provider were down. */
-  failNext: 'admin' | 'mint' | null = null;
+  failNext: 'admin' | 'mint' | 'password' | null = null;
+  /** Test switch (CR-017 B3): the provider's own policy refuses every new password with these reasons. */
+  refusePasswords: PasswordUpdate | null = null;
+  /**
+   * Test switch (CR-018 RULE-099): the next `remaining` admin password updates give **no answer** (they throw like a
+   * time-out or a 5xx). `apply`: the provider still set the password before the answer was lost (EC-164); false: it
+   * did not (EC-165, EC-166). `Infinity` = unreachable until the test changes it.
+   */
+  silentUpdates: { remaining: number; apply: boolean } | null = null;
+  /** Every admin password update that reached the provider (answered or not); never logged anywhere else. */
+  adminPasswordCalls = 0;
   mints = 0;
 
   constructor(private readonly clock: Clock) {}
@@ -42,7 +52,7 @@ export class FakeAuthProvider implements AuthProvider, AuthAdmin {
     return secret;
   }
 
-  private maybeFail(kind: 'admin' | 'mint') {
+  private maybeFail(kind: 'admin' | 'mint' | 'password') {
     if (this.failNext !== kind) return;
     this.failNext = null;
     throw new AppError('SERVICE_UNAVAILABLE', { detail: 'Identity provider error (503).' });
@@ -128,6 +138,59 @@ export class FakeAuthProvider implements AuthProvider, AuthAdmin {
     const user = this.users.get(userId);
     if (!user) throw new Error('user not found');
     user.factors = user.factors.filter((f) => f.id !== factorId);
+  }
+
+  /**
+   * Like GoTrue `PUT /user`: same password → `same_password`; the user's OTHER provider sessions
+   * are signed out, this one stays.
+   */
+  async updatePassword(accessToken: string, newPassword: string): Promise<PasswordUpdate> {
+    this.calls.push('updatePassword');
+    this.maybeFail('password');
+    const user = this.userFor(accessToken);
+    // Like GoTrue `UserUpdate`: with a verified factor an AAL1 session cannot set the password (`401
+    // insufficient_aal`), which the adapter returns as a definite refusal (SEC-031).
+    if (user.factors.some((f) => f.status === 'verified') && !this.aal2.has(accessToken))
+      return { ok: false, reasons: [] };
+    if (this.refusePasswords) return this.refusePasswords;
+    if (user.password === newPassword) return { ok: false, reasons: ['same_as_current'] };
+    user.password = newPassword;
+    for (const [token, id] of this.tokens)
+      if (id === user.id && token !== accessToken) this.tokens.delete(token);
+    return { ok: true };
+  }
+
+  /** Like GoTrue `PUT /admin/users/{id}` (CR-017 API-128): every provider session of the user is signed out. */
+  async setPasswordAsAdmin(userId: string, newPassword: string): Promise<PasswordUpdate> {
+    this.calls.push('setPasswordAsAdmin');
+    this.adminPasswordCalls += 1;
+    this.maybeFail('password');
+    const user = this.users.get(userId);
+    if (!user) throw new AppError('SERVICE_UNAVAILABLE', { detail: 'Identity provider error (404).' });
+    const silent = this.silentUpdates;
+    if (silent && silent.remaining > 0) {
+      silent.remaining -= 1;
+      if (silent.apply && !this.refusePasswords) this.applyPassword(user, newPassword);
+      throw new AppError('SERVICE_UNAVAILABLE', { detail: 'Identity provider error (504).' });
+    }
+    if (this.refusePasswords) return this.refusePasswords;
+    this.applyPassword(user, newPassword);
+    return { ok: true };
+  }
+
+  /** Like GoTrue's admin update: no same-password check; every provider session of the user ends. */
+  private applyPassword(user: FakeUser, newPassword: string): void {
+    user.password = newPassword;
+    for (const [token, id] of this.tokens) if (id === user.id) this.tokens.delete(token);
+  }
+
+  /** Test helper (CR-017 TC-358): the password is set directly, as an operator would in the dashboard. */
+  setPassword(userId: string, password: string): void {
+    this.users.get(userId)!.password = password;
+  }
+
+  passwordOf(userId: string): string {
+    return this.users.get(userId)!.password;
   }
 
   async signOut(accessToken: string): Promise<void> {

@@ -12,9 +12,13 @@ export const ERROR_DEFINITIONS = {
   FORBIDDEN: { status: 403 },
   REAUTH_REQUIRED: { status: 403, rule: 'RULE-062' },
   CSRF_CHECK_FAILED: { status: 403 },
+  /** CR-017 (RULE-096, amended by CR-018): the session's password does not meet RULE-097; only the change is allowed. */
+  PASSWORD_CHANGE_REQUIRED: { status: 403, rule: 'RULE-096' },
   NOT_FOUND: { status: 404 },
   CONFLICT: { status: 409 },
   IDEMPOTENCY_KEY_REUSED: { status: 409 },
+  /** CR-018 (RULE-099, EC-167): an earlier password save of this person is still being checked. */
+  PASSWORD_SAVE_PENDING: { status: 409, rule: 'RULE-099' },
   CONFIRMATION_REQUIRED: { status: 409, rule: 'RULE-003' },
   TURN_NOT_RUNNING: { status: 409, rule: 'RULE-004' },
   AGENT_NAME_TAKEN: { status: 409, rule: 'RULE-006' },
@@ -54,6 +58,8 @@ export const ERROR_DEFINITIONS = {
   AI_OUT_OF_CREDIT: { status: 422, rule: 'RULE-051' },
   CHANNEL_NOT_LINKED: { status: 422, rule: 'RULE-038' },
   DELETE_CONFIRMATION_MISMATCH: { status: 422, rule: 'RULE-062' },
+  /** CR-017 (RULE-092; CR-018 RULE-097): the new password breaks the policy; `reasons` lists every failed rule. */
+  PASSWORD_TOO_WEAK: { status: 422, rule: 'RULE-097' },
   AUTH_LOCKED: { status: 423, rule: 'RULE-066' },
   TRANSFER_NOTICE_REQUIRED: { status: 428, rule: 'RULE-012' },
   RATE_LIMITED: { status: 429 },
@@ -62,6 +68,8 @@ export const ERROR_DEFINITIONS = {
   SERVICE_UNAVAILABLE: { status: 503 },
   /** CR-017 (RULE-090, EC-110): the e-mailed one-time code could not be sent; the code is unusable. */
   EMAIL_CODE_NOT_SENT: { status: 503, rule: 'RULE-090' },
+  /** CR-018 (RULE-099; replaces the DEV-170 SERVICE_UNAVAILABLE): the new password was certainly not saved. */
+  PASSWORD_NOT_SAVED: { status: 503, rule: 'RULE-099' },
 } as const satisfies Record<string, { status: number; rule?: string }>;
 
 export type ErrorCode = keyof typeof ERROR_DEFINITIONS;

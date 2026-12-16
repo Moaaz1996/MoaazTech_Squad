@@ -140,3 +140,37 @@ describe('CR-017 authenticator switch provider calls against GoTrue (TC-338, TC-
     expect(await provider.listFactorsAsAdmin(userId)).toEqual([]);
   });
 });
+
+describe('CR-017 B3 security review: password updates against GoTrue (SEC-031, SEC-032)', () => {
+  it('SEC-031 SEC-032 PUT /user with an AAL1 session is refused once a factor is verified; the admin update sets the password and refuses more than 72 bytes', async () => {
+    const provider = new SupabaseAuthProvider({ url: env.apiUrl, secretKey: env.secretKey });
+    const ownerEmail = `owner-b3-${randomUUID()}@example.test`;
+    const password = `ci-only-${randomUUID()}`;
+    const { userId } = await provider.createUser(ownerEmail, password);
+    const minted = await provider.mintSession(ownerEmail);
+    const { factorId, otpauthUri } = await provider.enrollTotp(minted);
+    const secret = new URL(otpauthUri).searchParams.get('secret')!;
+    expect(await provider.verifyTotp(minted, factorId, totp(secret, new Date()))).toBe(true);
+    await provider.signOut(minted);
+
+    // API-122 keeps an AAL1 provider session (password only): GoTrue answers 401 insufficient_aal, a definite
+    // refusal, and the password stays the same.
+    const aal1 = await provider.signInWithPassword(ownerEmail, password);
+    expect(aal1.ok).toBe(true);
+    if (!aal1.ok) return;
+    await expect(provider.updatePassword(aal1.accessToken, `ci-new-${randomUUID()}`)).resolves.toEqual({
+      ok: false,
+      reasons: [],
+    });
+    expect((await provider.signInWithPassword(ownerEmail, password)).ok).toBe(true);
+
+    // The admin update (what API-124 and API-128 use) works without any session.
+    const next = `ci-next-${randomUUID()}`;
+    await expect(provider.setPasswordAsAdmin(userId, next)).resolves.toEqual({ ok: true });
+    expect((await provider.signInWithPassword(ownerEmail, next)).ok).toBe(true);
+    // 37 Arabic letters = 74 bytes: refused by the provider (the app refuses it before, as too_long).
+    await expect(provider.setPasswordAsAdmin(userId, 'ب'.repeat(37))).resolves.toMatchObject({ ok: false });
+    expect((await provider.signInWithPassword(ownerEmail, next)).ok).toBe(true);
+    await provider.deleteFactorAsAdmin(userId, factorId);
+  });
+});

@@ -4,10 +4,21 @@ export {
   type EmailCodeSent,
   type NewSession,
   type SignInChallenge,
+  type PasswordSaveResult,
   type SignInMethod,
 } from './service';
 export { SupabaseAuthProvider, type SupabaseAuthConfig } from './supabase-auth-provider';
-export type { AuthAdmin, AuthFactor, AuthProvider, PasswordResult } from './auth-provider';
+export type { AuthAdmin, AuthFactor, AuthProvider, PasswordResult, PasswordUpdate } from './auth-provider';
+export {
+  PASSWORD_MAX,
+  PASSWORD_MIN,
+  PwnedPasswordsCheck,
+  meetsPasswordRules,
+  passwordLength,
+  passwordRuleReasons,
+  type LeakedPasswordCheck,
+  type PasswordReason,
+} from './password-policy';
 export {
   maskEmail,
   type EmailCodePurpose,
@@ -15,7 +26,13 @@ export {
   type SecurityCodeMailer,
   type SecurityCodeMailResult,
 } from './email-code';
-export { createOwner, seedAccountDefaults, NOTIFICATION_TYPES, type CreateOwnerInput } from './owner-setup';
+export {
+  createOwner,
+  ownerPasswordProblems,
+  seedAccountDefaults,
+  NOTIFICATION_TYPES,
+  type CreateOwnerInput,
+} from './owner-setup';
 export * from './schemas';
 export type { ActivityEvent, ActivityMetadata, RequestMeta, SessionUser } from './types';
 export {

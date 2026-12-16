@@ -112,9 +112,11 @@ for (const locale of ['en', 'ar'] as const) {
       for (const f of fields) {
         count += 1;
         const label = `${path} <${f.tag} name=${f.name} id=${f.id}>`;
-        // Re-authentication fields (privacy centre) are credentials: password and TOTP code only.
+        // Re-authentication fields (privacy centre) are credentials: password and TOTP code only. CR-017 B3: the
+        // Change password card (Settings → Security) adds the new password twice, for password managers.
         const credential =
           (f.type === 'password' && f.autocomplete === 'current-password') ||
+          (path === '/settings' && f.type === 'password' && f.autocomplete === 'new-password') ||
           (f.name === 'otp' && f.autocomplete === 'one-time-code' && f.type === 'text');
         if (credential) continue;
         if (f.autocomplete !== 'off') problems.push(`${label} autocomplete=${f.autocomplete}`);

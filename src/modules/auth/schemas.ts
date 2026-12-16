@@ -40,3 +40,56 @@ export const mfaEnableConfirmRequestSchema = z.strictObject({
   factorId: z.uuid(),
   code: sixDigits,
 });
+
+// --- CR-017 slice B3: change password and forgot password -------------------------------------------------
+
+/**
+ * New passwords: the policy (CR-018 RULE-097, the shared definition in `src/lib/password-policy.ts`) is checked by
+ * the service so every failed rule comes back at once as `422 PASSWORD_TOO_WEAK` with `reasons`, also an empty value
+ * (`required`); the schema only bounds the body (DEV-168, kept). A password is never echoed in a validation error
+ * (toFieldErrors). Nothing is trimmed.
+ */
+const newPassword = z.string().max(1024);
+
+/** CR-018 RULE-098: the confirm field is sent and compared on the server (`confirm_mismatch`). */
+const confirmPassword = z.string().max(1024);
+const resetEmail = z.preprocess((v) => (typeof v === 'string' ? v.trim() : v), z.email().max(254));
+
+/** API-122 `ChangePasswordRequest` (CR-018: `confirmPassword` required since B3b). */
+export const changePasswordRequestSchema = z.strictObject({
+  currentPassword: z.string().min(1).max(256),
+  newPassword,
+  confirmPassword,
+});
+
+/** API-124 `ConfirmPasswordChangeRequest` (the new password is bound to API-122 by a keyed hash; no confirm). */
+export const confirmPasswordChangeRequestSchema = z.strictObject({
+  changeToken: z.string().min(1).max(200),
+  method: signInMethod,
+  code: sixDigits,
+  newPassword,
+});
+
+/** API-125 `PasswordResetRequest` (the address is trimmed; compared case-insensitively). */
+export const passwordResetRequestSchema = z.strictObject({ email: resetEmail });
+
+/** API-126 `PasswordResetVerifyRequest`. */
+export const passwordResetVerifyRequestSchema = z.strictObject({ email: resetEmail, code: sixDigits });
+
+/** API-127 `PasswordResetAppCodeRequest`. */
+export const passwordResetAppCodeRequestSchema = z.strictObject({
+  resetToken: z.string().min(1).max(200),
+  code: sixDigits,
+});
+
+/** API-128 `PasswordResetCompleteRequest` (CR-018: `confirmPassword` required since B3b). */
+export const passwordResetCompleteRequestSchema = z.strictObject({
+  resetToken: z.string().min(1).max(200),
+  newPassword,
+  confirmPassword,
+});
+
+/** API-129 `PasswordSaveStatusRequest` (CR-018 RULE-099). */
+export const passwordSaveStatusRequestSchema = z.strictObject({
+  saveToken: z.string().min(1).max(128),
+});

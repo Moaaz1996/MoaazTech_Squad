@@ -7,16 +7,18 @@ import { AppearanceSetting } from '@/components/appearance-setting';
 import { NotificationPreferencesForm } from '@/components/notification-preferences';
 import { ProfileSettings } from '@/components/profile-settings';
 import { AuthenticatorSettings } from '@/components/authenticator-settings';
+import { ChangePasswordForm } from '@/components/change-password-form';
 import { SettingsForm } from '@/components/settings-form';
 import { TelegramSettings } from '@/components/telegram-settings';
-import { PageHeader } from '@/components/ui/card';
+import { CARD, PageHeader, SectionTitle } from '@/components/ui/card';
 import { isLocale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
 import { formatDateTime, supportedTimeZones } from '@/lib/time/zones';
 
 /**
  * CR-012 US-065: Profile (display name). US-050, US-052: language, time zone, daily report time; US-063: appearance (CR-011); US-039: channels per notification type; US-041 /
- * US-043: Telegram link and expert access. CR-017 US-096: the authenticator-app switch (Sign-in security).
+ * US-043: Telegram link and expert access. CR-017 US-096: the authenticator-app switch (Sign-in security);
+ * US-099: Change password (B3).
  */
 export default async function SettingsPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
@@ -24,6 +26,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
   const user = await currentUser();
   if (!user || !isLocale(locale)) return null; // the layout redirects signed-out visitors
   const t = await getTranslations('settings');
+  const tp = await getTranslations('changePassword');
   const c = container();
   const [me, settings, prefs, channels, links] = await Promise.all([
     profile(user),
@@ -45,6 +48,16 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
       <AppearanceSetting initial={settings.uiTheme} />
       {/* CR-017 (US-096, UC-025, RULE-091): Settings → Sign-in security, the authenticator-app switch. */}
       <AuthenticatorSettings initialEnabled={me.authenticatorAppEnabled} />
+      {/* CR-017 B3 (US-099, FR-115, RULE-092; SEC-022): Settings → Security → Change password. */}
+      <section
+        id="change-password"
+        aria-labelledby="change-password-title"
+        className={`${CARD} mt-6 scroll-mt-6 p-4 sm:p-5`}
+      >
+        <SectionTitle id="change-password-title">{tp('title')}</SectionTitle>
+        {/* CR-018 (RULE-099): a save still being checked shows "We couldn't confirm the change yet". */}
+        <ChangePasswordForm savePending={me.passwordSavePending} />
+      </section>
       <NotificationPreferencesForm
         initial={prefs.items}
         telegramLinked={channels.telegramLinked}

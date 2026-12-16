@@ -87,3 +87,22 @@ describe('CR-017 RULE-094 log redaction of codes and tokens', () => {
     expect(JSON.parse(lines[2]!).nested).toEqual({ code: '[redacted]', hashed_token: '[redacted]' });
   });
 });
+
+describe('CR-018 B3b security review: SEC-038 log redaction of the new password fields', () => {
+  it('SEC-038 the confirm value, the save token and the sealed copy are redacted even if passed by mistake', () => {
+    process.env.LOG_LEVEL = 'info';
+    const { lines, stream } = capture();
+    const typed = ['Confirm', '-', 'Value', '7', 'X'].join('');
+    const token = ['save', 'token', 'value'].join('-');
+    const sealed = ['sealed', 'copy', 'bytes'].join('-');
+    createLogger(stream).info({
+      event: 'x',
+      confirmPassword: typed,
+      body: undefined,
+      nested: { saveToken: token, pending_password: sealed, pendingPassword: sealed, sealedPassword: sealed },
+    });
+    const all = lines.join('');
+    for (const leaked of [typed, token, sealed]) expect(all).not.toContain(leaked);
+    process.env.LOG_LEVEL = 'silent';
+  });
+});

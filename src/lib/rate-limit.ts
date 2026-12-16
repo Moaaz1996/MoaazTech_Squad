@@ -28,6 +28,9 @@ export const RATE_LIMITS = {
   authenticatorSwitch: { limit: 5, windowSeconds: 60 }, // API-117, API-118, API-119 (CR-017, per session)
   signInEmailCode: { limit: 10, windowSeconds: 60 }, // API-120 (CR-017, per IP; RULE-090 limits on top)
   emailCode: { limit: 5, windowSeconds: 60 }, // API-121 (CR-017, per session; RULE-090 limits on top)
+  passwordChange: { limit: 5, windowSeconds: 60 }, // API-122, API-124 (CR-017 B3, per session)
+  passwordReset: { limit: 10, windowSeconds: 60 }, // API-125..API-128 (CR-017 B3, per IP, P; RULE-090 limits on top)
+  passwordSaveStatus: { limit: 30, windowSeconds: 60 }, // API-129 (CR-018, per IP, P; the page asks every 10 s)
   aiKeyWrite: { limit: 10, windowSeconds: 60 },
   sendMessage: { limit: 30, windowSeconds: 60 }, // API-041
   realtimeToken: { limit: 30, windowSeconds: 60 }, // API-044

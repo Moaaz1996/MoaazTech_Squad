@@ -42,6 +42,8 @@ export const ACTIVITY_EVENTS = [
   'delete_everything',
   'settings_changed',
   'agent_deleted',
+  'password_changed',
+  'password_reset',
 ] as const;
 export type ActivityEvent = (typeof ACTIVITY_EVENTS)[number];
 

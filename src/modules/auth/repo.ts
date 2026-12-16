@@ -150,14 +150,25 @@ export interface ChallengeRow {
   attempts: number;
   expires_at: Date;
   created_at: Date;
+  /** CR-017 RULE-096 (sign_in): the typed password had fewer than 8 characters. */
+  password_change_required: boolean | null;
+  /** CR-017 RULE-092 (password_change): keyed HMAC of the new password checked at API-122. */
+  new_password_hmac: string | null;
+  /** CR-017 RULE-095 (password_reset): reset code accepted (API-126). */
+  email_verified_at: Date | null;
+  /** CR-017 RULE-095 (password_reset): app code accepted (API-127). */
+  totp_verified_at: Date | null;
 }
+
+export type ChallengePurpose = 'sign_in' | 'authenticator_on' | 'password_change' | 'password_reset';
 
 /**
  * CR-017: `sign_in` challenges serve the public sign-in steps (API-002, API-003, API-120); an `authenticator_on`
  * challenge (API-118, API-119) belongs to the signed-in session that started it. Neither is accepted for the other.
  */
 export type ChallengeScope =
-  { purpose: 'sign_in' } | { purpose: 'authenticator_on'; sessionId: string; userId: string };
+  | { purpose: 'sign_in' }
+  | { purpose: 'authenticator_on' | 'password_change'; sessionId: string; userId: string };
 
 export async function insertChallenge(
   db: Db,
@@ -172,12 +183,20 @@ export async function insertChallenge(
     sessionId?: string;
     /** CR-017 (API-118): the factor enrolled for this challenge. */
     enrollFactorId?: string;
+    /** CR-017 B3: defaults to `authenticator_on` with a session and `sign_in` without. */
+    purpose?: ChallengePurpose;
+    /** CR-017 RULE-096 (sign_in): the password had fewer than 8 characters. */
+    passwordChangeRequired?: boolean;
+    /** CR-017 RULE-092 (password_change): keyed HMAC of the new password. */
+    newPasswordHmac?: string;
   },
 ): Promise<string> {
+  const purpose = args.purpose ?? (args.sessionId ? 'authenticator_on' : 'sign_in');
   const rows = await db.query<{ id: string }>(
     `insert into ops.auth_challenge
-       (token_hash, account_id, user_id, provider_session, expires_at, created_at, purpose, session_id, enroll_factor_id)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
+       (token_hash, account_id, user_id, provider_session, expires_at, created_at, purpose, session_id,
+        enroll_factor_id, password_change_required, new_password_hmac)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
     [
       args.tokenHash,
       args.accountId,
@@ -185,16 +204,23 @@ export async function insertChallenge(
       args.providerSession,
       args.expiresAt,
       args.now,
-      args.sessionId ? 'authenticator_on' : 'sign_in',
+      purpose,
       args.sessionId ?? null,
       args.enrollFactorId ?? null,
+      purpose === 'sign_in' ? (args.passwordChangeRequired ?? false) : null,
+      args.newPasswordHmac ?? null,
     ],
   );
   return one(rows).id;
 }
 
 const CHALLENGE_COLUMNS =
-  'id, account_id, user_id, provider_session, enroll_factor_id, attempts, expires_at, created_at';
+  'id, account_id, user_id, provider_session, enroll_factor_id, attempts, expires_at, created_at, ' +
+  'password_change_required, new_password_hmac, email_verified_at, totp_verified_at';
+
+function challengeRow(row: ChallengeRow): ChallengeRow {
+  return { ...row, provider_session: toBuffer(row.provider_session), attempts: toNumber(row.attempts) };
+}
 
 export async function findOpenChallenge(
   db: Db,
@@ -211,13 +237,337 @@ export async function findOpenChallenge(
         )
       : await db.query<ChallengeRow>(
           `select ${CHALLENGE_COLUMNS} from ops.auth_challenge
-           where token_hash = $1 and used_at is null and expires_at > $2 and purpose = 'authenticator_on'
+           where token_hash = $1 and used_at is null and expires_at > $2 and purpose = $5
              and session_id = $3 and user_id = $4`,
-          [tokenHash, now, scope.sessionId, scope.userId],
+          [tokenHash, now, scope.sessionId, scope.userId, scope.purpose],
         );
+  return row ? challengeRow(row) : undefined;
+}
+
+// --- CR-017 B3: password change and reset attempts ------------------------------------------------------------
+
+/** RULE-095: the newest open reset of the person whose code was not yet accepted (API-126). */
+export async function findOpenResetForUser(
+  db: Db,
+  userId: string,
+  now: Date,
+): Promise<ChallengeRow | undefined> {
+  const [row] = await db.query<ChallengeRow>(
+    `select ${CHALLENGE_COLUMNS} from ops.auth_challenge
+     where user_id = $1 and purpose = 'password_reset' and used_at is null and email_verified_at is null
+       and expires_at > $2
+     order by created_at desc limit 1`,
+    [userId, now],
+  );
+  return row ? challengeRow(row) : undefined;
+}
+
+/** RULE-095: an open reset whose code was accepted, found by its reset token (API-127, API-128). */
+export async function findResetByToken(
+  db: Db,
+  tokenHash: string,
+  now: Date,
+): Promise<ChallengeRow | undefined> {
+  const [row] = await db.query<ChallengeRow>(
+    `select ${CHALLENGE_COLUMNS} from ops.auth_challenge
+     where token_hash = $1 and purpose = 'password_reset' and used_at is null and email_verified_at is not null
+       and expires_at > $2`,
+    [tokenHash, now],
+  );
+  return row ? challengeRow(row) : undefined;
+}
+
+/**
+ * API-126 success: the reset code is accepted once; the challenge gets the hash of the new reset token (the token
+ * made at API-125 was never given out) and 10 more minutes, never beyond 30 minutes after API-125 (EC-137).
+ */
+export async function acceptResetCode(
+  db: Db,
+  challengeId: string,
+  tokenHash: string,
+  now: Date,
+  until: Date,
+): Promise<Date | undefined> {
+  const [row] = await db.query<{ expires_at: Date }>(
+    `update ops.auth_challenge
+       set email_verified_at = $3, token_hash = $2,
+           expires_at = least($4::timestamptz, created_at + interval '30 minutes')
+     where id = $1 and used_at is null and email_verified_at is null and expires_at > $3
+     returning expires_at`,
+    [challengeId, tokenHash, now, until],
+  );
+  return row ? new Date(row.expires_at) : undefined;
+}
+
+/** API-127 success: the app code is accepted (once). */
+export async function acceptResetAppCode(db: Db, challengeId: string, now: Date): Promise<boolean> {
+  const rows = await db.query(
+    `update ops.auth_challenge set totp_verified_at = $2
+     where id = $1 and used_at is null and totp_verified_at is null and expires_at > $2 returning id`,
+    [challengeId, now],
+  );
+  return rows.length === 1;
+}
+
+/**
+ * Claims a change or reset attempt before the identity provider is asked to set the password: exactly one request
+ * wins (EC-125); `password_set_at` lets the Send Email Hook recognise the provider notification the app caused.
+ */
+export async function claimPasswordAttempt(
+  db: Db,
+  challengeId: string,
+  now: Date,
+  save: { tokenHash: string; deadline: Date; sealedPassword: Buffer },
+): Promise<boolean> {
+  // CR-018 RULE-099: the attempt is claimed and the save starts `pending` with the sealed copy of the new password
+  // (Q-6 option A; DEV-172: written at the claim so a crash before any answer is still finished by the job).
+  const rows = await db.query(
+    `update ops.auth_challenge
+       set used_at = $2, password_set_at = $2, save_state = 'pending', save_token_hash = $3,
+           save_deadline = $4, pending_password = $5, save_finished_at = null
+     where id = $1 and used_at is null and expires_at > $2 returning id`,
+    [challengeId, now, save.tokenHash, save.deadline, save.sealedPassword],
+  );
+  return rows.length === 1;
+}
+
+// --- CR-018 RULE-099: a certain save result ------------------------------------------------------------------
+
+export type SaveState = 'pending' | 'saved' | 'not_saved';
+
+/** Serialises the password saves of one person until the end of the transaction (409 PASSWORD_SAVE_PENDING). */
+export async function lockPasswordSaves(db: Db, userId: string): Promise<void> {
+  await db.query(`select pg_advisory_xact_lock(hashtext('msq-password-save:' || $1::text))`, [userId]);
+}
+
+/** RULE-099 / EC-167: a save of this person is still pending (also `Me.passwordSavePending`). */
+export async function hasPendingPasswordSave(db: Db, userId: string): Promise<boolean> {
+  const rows = await db.query(
+    `select 1 from ops.auth_challenge where user_id = $1 and save_state = 'pending' limit 1`,
+    [userId],
+  );
+  return rows.length > 0;
+}
+
+export interface PendingSaveRow {
+  id: string;
+  account_id: string;
+  user_id: string;
+  purpose: 'password_change' | 'password_reset';
+  pending_password: Buffer;
+  save_deadline: Date;
+}
+
+/** A pending save with its sealed copy (the background check only; the copy is opened in memory). */
+export async function findPendingSave(db: Db, challengeId: string): Promise<PendingSaveRow | undefined> {
+  const [row] = await db.query<PendingSaveRow>(
+    `select id, account_id, user_id, purpose, pending_password, save_deadline from ops.auth_challenge
+     where id = $1 and save_state = 'pending'`,
+    [challengeId],
+  );
   return row
-    ? { ...row, provider_session: toBuffer(row.provider_session), attempts: toNumber(row.attempts) }
+    ? { ...row, pending_password: toBuffer(row.pending_password), save_deadline: new Date(row.save_deadline) }
     : undefined;
+}
+
+/** Current state of a save (null before any save). */
+export async function saveStateOf(db: Db, challengeId: string): Promise<SaveState | null | undefined> {
+  const [row] = await db.query<{ save_state: SaveState | null }>(
+    `select save_state from ops.auth_challenge where id = $1`,
+    [challengeId],
+  );
+  return row?.save_state;
+}
+
+/**
+ * The result, exactly once (EC-169): moves `pending` to `saved` or `not_saved` and deletes the sealed copy in the
+ * same statement. Returns the attempt when this call wrote the result, undefined when another one did first.
+ */
+export async function finishPasswordSave(
+  db: Db,
+  challengeId: string,
+  state: 'saved' | 'not_saved',
+  now: Date,
+): Promise<
+  { account_id: string; user_id: string; purpose: 'password_change' | 'password_reset' } | undefined
+> {
+  const [row] = await db.query<{
+    account_id: string;
+    user_id: string;
+    purpose: 'password_change' | 'password_reset';
+  }>(
+    `update ops.auth_challenge
+       set save_state = $2, pending_password = null, save_finished_at = $3,
+           completed_at = case when $2 = 'saved' then $3 else completed_at end
+     where id = $1 and save_state = 'pending'
+     returning account_id, user_id, purpose`,
+    [challengeId, state, now],
+  );
+  return row;
+}
+
+/** API-129: the save behind a `saveToken` (state and result time only). */
+export async function findSaveByToken(
+  db: Db,
+  tokenHash: string,
+): Promise<{ save_state: SaveState; save_finished_at: Date | null } | undefined> {
+  const [row] = await db.query<{ save_state: SaveState; save_finished_at: Date | null }>(
+    `select save_state, save_finished_at from ops.auth_challenge
+     where save_token_hash = $1 and save_state is not null`,
+    [tokenHash],
+  );
+  return row
+    ? { ...row, save_finished_at: row.save_finished_at ? new Date(row.save_finished_at) : null }
+    : undefined;
+}
+
+/** The background check of one pending save (payload: the attempt id only, data-model.md §6). */
+export async function enqueuePasswordSaveCheck(
+  db: Db,
+  args: { accountId: string; challengeId: string },
+  runAt: Date,
+  now: Date,
+): Promise<void> {
+  await enqueueJob(
+    db,
+    {
+      accountId: args.accountId,
+      kind: 'auth.password_save_check',
+      payload: { challengeId: args.challengeId },
+      runAt,
+      dedupeKey: `password_save_check:${args.challengeId}:${runAt.getTime()}`,
+      maxAttempts: 3,
+    },
+    now,
+  );
+}
+
+/** The result is written: queued checks of this save are not needed. */
+export async function cancelPasswordSaveChecks(db: Db, challengeId: string, now: Date): Promise<void> {
+  await db.query(
+    `update ops.job set status = 'cancelled', updated_at = $2
+     where kind = 'auth.password_save_check' and status = 'queued' and payload->>'challengeId' = $1`,
+    [challengeId, now],
+  );
+}
+
+/** Hourly resume (EC-169): pending saves of the account with no queued or running check. */
+export async function pendingSavesWithoutCheck(db: Db, accountId: string): Promise<string[]> {
+  const rows = await db.query<{ id: string }>(
+    `select c.id from ops.auth_challenge c
+     where c.account_id = $1 and c.save_state = 'pending'
+       and not exists (
+         select 1 from ops.job j
+         where j.kind = 'auth.password_save_check' and j.status in ('queued', 'running')
+           and j.payload->>'challengeId' = c.id::text)`,
+    [accountId],
+  );
+  return rows.map((r) => r.id);
+}
+
+/** A reset whose new password the provider refused stays usable until it expires (another password can be tried). */
+export async function reopenPasswordAttempt(db: Db, challengeId: string): Promise<void> {
+  await db.query(
+    `update ops.auth_challenge set used_at = null, password_set_at = null
+     where id = $1 and completed_at is null`,
+    [challengeId],
+  );
+}
+
+/**
+ * DEV-160 / SEC-031: the provider refused the new password of a change, so the app did not set it; the hook must
+ * not treat a later provider "password changed" notice as the app's own.
+ */
+export async function clearPasswordSetAt(db: Db, challengeId: string): Promise<void> {
+  await db.query(
+    `update ops.auth_challenge set password_set_at = null where id = $1 and completed_at is null`,
+    [challengeId],
+  );
+}
+
+/**
+ * Marks the final step done (the row is locked until the end of the transaction): `claimed` the first time,
+ * `done` when it already ran (the request and the retried job never both run it), `missing` without a row.
+ */
+export async function completePasswordAttempt(
+  db: Db,
+  challengeId: string,
+  now: Date,
+): Promise<'claimed' | 'done' | 'missing'> {
+  const rows = await db.query(
+    `update ops.auth_challenge set completed_at = $2 where id = $1 and completed_at is null returning id`,
+    [challengeId, now],
+  );
+  if (rows.length === 1) return 'claimed';
+  const exists = await db.query(`select 1 from ops.auth_challenge where id = $1`, [challengeId]);
+  return exists.length === 1 ? 'done' : 'missing';
+}
+
+/**
+ * DEV-160: the app itself asked the provider to set this person's password since `since`. CR-018 (RULE-099): also
+ * while a save is pending (the provider may apply it at any moment) and up to 10 minutes after a "saved" result.
+ */
+export async function appSetPasswordSince(db: Db, userId: string, since: Date): Promise<boolean> {
+  const rows = await db.query(
+    `select 1 from ops.auth_challenge
+     where user_id = $1
+       and (password_set_at >= $2 or save_state = 'pending' or (save_state = 'saved' and save_finished_at >= $2))
+     limit 1`,
+    [userId, since],
+  );
+  return rows.length > 0;
+}
+
+/** SEC-028: an authenticator set-up of the app's own switch is open (the provider's "factor enrolled" is ours). */
+export async function hasOpenAuthenticatorSetup(db: Db, userId: string, since: Date): Promise<boolean> {
+  const rows = await db.query(
+    `select 1 from ops.auth_challenge
+     where user_id = $1 and purpose = 'authenticator_on' and (used_at is null or used_at >= $2) limit 1`,
+    [userId, since],
+  );
+  return rows.length > 0;
+}
+
+/** RULE-095: only the account's verified address receives a reset code (RULE-046). */
+export async function emailVerified(db: Db, userId: string): Promise<boolean> {
+  const rows = await db.query(`select 1 from auth.users where id = $1 and email_confirmed_at is not null`, [
+    userId,
+  ]);
+  return rows.length === 1;
+}
+
+/**
+ * RULE-092 / RULE-095: every app session of the person ends (the current one included); re-authentication grants
+ * go with them; every open challenge (sign-in, set-up, change, reset) is closed and every open e-mailed code ends.
+ * Returns the number of sessions ended.
+ */
+export async function endEverySession(db: Db, userId: string, now: Date): Promise<number> {
+  const sessions = await db.query(
+    `update ops.user_session set revoked_at = $2 where user_id = $1 and revoked_at is null returning id`,
+    [userId, now],
+  );
+  await db.query(
+    `delete from ops.reauth_grant g using ops.user_session s where g.session_id = s.id and s.user_id = $1`,
+    [userId],
+  );
+  await db.query(`update ops.auth_challenge set used_at = $2 where user_id = $1 and used_at is null`, [
+    userId,
+    now,
+  ]);
+  await db.query(
+    `update ops.auth_email_code set superseded_at = $2
+     where user_id = $1 and used_at is null and superseded_at is null`,
+    [userId, now],
+  );
+  return sessions.length;
+}
+
+/** The job is not needed (done in the request, or the provider refused the password). */
+export async function cancelSessionRevocation(db: Db, challengeId: string, now: Date): Promise<void> {
+  await db.query(
+    `update ops.job set status = 'cancelled', updated_at = $2 where dedupe_key = $1 and status = 'queued'`,
+    [`revoke_sessions:${challengeId}`, now],
+  );
 }
 
 /** RULE-090 / Q-5: the step stays open until `until`, but never beyond 30 minutes after the password. */
@@ -239,12 +589,27 @@ export async function addChallengeAttempt(db: Db, challengeId: string): Promise<
   return toNumber(one(rows).attempts);
 }
 
+/**
+ * SEC-033 (CR-017 B3 security review; closes SEC-030 for API-003): claims one authenticator-app code entry on an
+ * open sign-in, change or reset challenge BEFORE the code is sent to the identity provider. One conditional
+ * `UPDATE … attempts < 5` (row lock + re-checked predicate), so parallel requests can never compare more than 5
+ * app codes per challenge, whatever the RULE-066 lockout check at the start of each request saw.
+ */
+export async function claimAppCodeEntry(db: Db, challengeId: string, now: Date): Promise<boolean> {
+  const rows = await db.query(
+    `update ops.auth_challenge set attempts = attempts + 1
+     where id = $1 and used_at is null and expires_at > $2 and attempts < 5 returning id`,
+    [challengeId, now],
+  );
+  return rows.length === 1;
+}
+
 /** Ends every open challenge of the person with one of these purposes. */
 export async function closeOpenChallenges(
   db: Db,
   userId: string,
   now: Date,
-  purposes: ('sign_in' | 'authenticator_on')[],
+  purposes: ChallengePurpose[],
 ): Promise<void> {
   await db.query(
     `update ops.auth_challenge set used_at = $2
@@ -264,11 +629,15 @@ export async function useChallenge(db: Db, challengeId: string, now: Date): Prom
 
 // --- E-mailed codes (CR-017 RULE-090, RULE-094): only keyed hashes ------------------------------------------
 
-/** A code is bound to a sign-in challenge or to a signed-in session (data-model.md §2.10). */
-export type EmailCodeBinding = { challengeId: string } | { sessionId: string };
+/**
+ * A code is bound to a sign-in or reset challenge, to a signed-in session, or (change password) to both the change
+ * attempt and its session (data-model.md §2.10).
+ */
+export type EmailCodeBinding =
+  { challengeId: string; sessionId?: undefined } | { sessionId: string; challengeId?: string };
 
 function bindingParams(binding: EmailCodeBinding): [string | null, string | null] {
-  return 'challengeId' in binding ? [binding.challengeId, null] : [null, binding.sessionId];
+  return [binding.challengeId ?? null, binding.sessionId ?? null];
 }
 
 /** Takes the person's code lock until the end of the transaction (limits are checked and the row written under it). */
@@ -431,12 +800,23 @@ export async function insertSession(
     ipHash: string;
     userAgent: string | null;
     now: Date;
+    /** CR-017 RULE-096: the session was opened with a password shorter than 8 characters. */
+    passwordChangeRequired?: boolean;
   },
 ): Promise<string> {
   const rows = await db.query<{ id: string }>(
-    `insert into ops.user_session (account_id, user_id, token_hash, ip_hash, user_agent, last_activity_at, created_at)
-     values ($1, $2, $3, $4, $5, $6, $6) returning id`,
-    [args.accountId, args.userId, args.tokenHash, args.ipHash, args.userAgent, args.now],
+    `insert into ops.user_session
+       (account_id, user_id, token_hash, ip_hash, user_agent, last_activity_at, created_at, password_change_required)
+     values ($1, $2, $3, $4, $5, $6, $6, $7) returning id`,
+    [
+      args.accountId,
+      args.userId,
+      args.tokenHash,
+      args.ipHash,
+      args.userAgent,
+      args.now,
+      args.passwordChangeRequired ?? false,
+    ],
   );
   return one(rows).id;
 }
@@ -446,11 +826,14 @@ export interface SessionRow extends Omit<UserRow, 'totp_enabled'> {
   last_activity_at: Date;
   /** Sign-in time: the 12-hour maximum lifetime counts from here (RULE-065, CR-007 D-1). */
   created_at: Date;
+  /** CR-017 RULE-096. */
+  password_change_required: boolean;
 }
 
 export async function findLiveSession(db: Db, tokenHash: string): Promise<SessionRow | undefined> {
   const [row] = await db.query<SessionRow>(
-    `select s.id as session_id, s.last_activity_at, s.created_at, u.id, u.account_id, u.email, u.role
+    `select s.id as session_id, s.last_activity_at, s.created_at, s.password_change_required,
+            u.id, u.account_id, u.email, u.role
      from ops.user_session s join public.app_user u on u.id = s.user_id
      where s.token_hash = $1 and s.revoked_at is null`,
     [tokenHash],

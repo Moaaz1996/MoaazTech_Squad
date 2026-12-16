@@ -99,7 +99,8 @@ export const EXPORT_EXCLUDED: Record<string, string> = {
   'public.link_code': 'One-time Telegram link codes (hashes only, valid 10 minutes).',
   'public.chat_turn': 'Processing state of a chat turn; the messages are exported.',
   'public.document_chunk': 'Search index of the extracted text; the text itself is exported as a file.',
-  'ops.auth_challenge': 'Sign-in challenges (minutes long).',
+  'ops.auth_challenge':
+    'Sign-in, password change and reset attempts (minutes long; a pending password save up to 24 hours, encrypted).',
   'ops.auth_email_code': 'E-mailed one-time codes: keyed hashes only, valid 10 minutes (CR-017 RULE-094).',
   'ops.channel_action': 'Pending Telegram button confirmations (one hour).',
   'ops.channel_inbound': 'Telegram messages waiting to be processed (they are saved in a thread).',

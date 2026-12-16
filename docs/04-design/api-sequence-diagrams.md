@@ -12,6 +12,7 @@
 | 0.9 | 2026-12-11 | business-analyst (CR-015) | Voice input: dictation language chosen next to the mic and sent as `languageHint` (`ar` / `en`), Arabic vocabulary hint added by the API (DEF-036); knowledge file upload: EC-023 message says "this content" (DEF-037) |
 | 0.10 | 2026-12-14 | developer (CR-016 slice A4) | New flow: data export with readable copies and Cancel (API-102, API-103, API-116; RULE-086, RULE-087), as built |
 | 0.12 | 2026-12-15 | developer (CR-017 slices B1, B2) | Sign-in redrawn as built (password, then always a code: e-mailed at once with the app off, the owner's choice with the app on; factor repair EC-118 / EC-119); new flows: re-authentication with a code (API-007, API-121), authenticator switch (API-117..API-119), Supabase Send Email Hook (API-123) |
+| 0.13 | 2026-12-15 | developer (CR-017 slice B3) | Change password and forgot password redrawn as built: the attempt is claimed together with a retried revocation job before the identity provider is asked; a refusal cancels the job; one transaction ends every session, writes the activity entry and the alert, and cancels the job; the job does it when the request could not (EC-124). Forgot password: the work runs after the identical `202` answer |
 | 0.11 | 2026-12-15 | business-analyst (CR-017) | Two new flows, to be built in slice B3: change password (checks first, then the code; every session ends) and forgot password (identical answer, reset code, app code when the app is on, every session ends). Notes on Sign-in and Delete everything: CR-017 changes them (code every time, explicit choice, forced change; delete by category, no sign-out); those diagrams are redrawn by build slices B1 and B4 |
 | 0.14 | 2026-12-16 | business-analyst (CR-018) | New flow, to be built in PR #92 (slice B3b): confirm whether a new password was saved (RULE-099, replaces DEV-170): retry of the same admin update, pending state with a sealed copy, background check `auth.password_save_check`, exactly-once finish, API-129. The change-password and forgot-password flows keep their shape; their policy step is RULE-097 (version 0.13 is the CR-017 B3 as-built row of PR #92) |
 
@@ -1284,7 +1285,7 @@ sequenceDiagram
 
 ## Change password (CR-017)
 
-API-122, API-121, API-124 · US-099 · RULE-092, RULE-096, RULE-089, RULE-090, RULE-066, RULE-094 · EC-124, EC-125, EC-141, EC-142, EC-152 · to be built (slice B3)
+API-122, API-121, API-124 · US-099 · RULE-092, RULE-096, RULE-089, RULE-090, RULE-066, RULE-094 · EC-124, EC-125, EC-141, EC-142, EC-152 · as built (slice B3)
 
 ```mermaid
 sequenceDiagram
@@ -1339,22 +1340,29 @@ sequenceDiagram
         else newPassword differs from step 1, or attempt expired
           A-->>W: 409 CONFLICT, start again (EC-141, EC-142)
         else ok
-          A->>Auth: PUT /user new password with the provider session of step 1
-          A->>DB: BEGIN, revoke every user_session incl. this one, close grants, challenges and codes
-          A->>DB: activity_log password_changed, alert e-mail and in-app alert, COMMIT
-          A->>Auth: Sign out the provider sessions
-          A-->>W: 200 signedOut true, cookie cleared
-          W->>O: Password changed. Sign in with your new password
+          A->>DB: BEGIN, claim the attempt (password_set_at; a second confirmation loses, 409, EC-125), use the code, enqueue job auth.revoke_sessions (in 30 s, dedupe per attempt), COMMIT
+          A->>Auth: PUT /admin/users/{id} new password (SEC-031: PUT /user needs AAL2 when a factor is verified)
+          alt provider refuses (4xx: weak_password pwned or length → 422; anything else → 503)
+            A->>DB: Cancel the job; the attempt stays closed; no session ends, no alert
+            A-->>W: 422 PASSWORD_TOO_WEAK or 503, start again
+          else changed
+            A->>DB: BEGIN, completed_at (exactly once), revoke every user_session incl. this one, close grants, challenges and codes
+            A->>DB: activity_log password_changed, alert e-mail and in-app alert, cancel the job, COMMIT
+            A-->>W: 200 signedOut true, cookie cleared
+            W->>O: Password changed. Sign in with your new password
+          end
+          A->>Auth: Sign out the provider session of step 1
         end
       end
     end
   end
-  Note over A,DB: If revocation fails after the password changed, a retried job ends the sessions and the owner is alerted (EC-124)
+  Note over A,DB: If step 3 fails, or the provider's answer is unknown, the job auth.revoke_sessions (retries 15 s, 30 s, 60 s) runs the same transaction once (EC-124)
+  Note over A,Auth: The provider's own "password changed" notice (API-123) raises no second alert within 10 minutes of the app's own change (DEV-160)
 ```
 
 ## Forgot password (CR-017)
 
-API-125, API-126, API-127, API-128 · US-100 · RULE-095, RULE-090, RULE-091, RULE-092, RULE-096, RULE-066, RULE-094 · EC-133..EC-139, EC-152 · to be built (slice B3)
+API-125, API-126, API-127, API-128 · US-100 · RULE-095, RULE-090, RULE-091, RULE-092, RULE-096, RULE-066, RULE-094 · EC-133..EC-139, EC-152 · as built (slice B3)
 
 ```mermaid
 sequenceDiagram
@@ -1367,13 +1375,13 @@ sequenceDiagram
   participant M as Email provider
   O->>W: Sign-in page, Forgot password, e-mail address
   W->>A: POST /auth/password-reset {email}
-  alt address is the account, not locked, limits allow
+  A-->>W: 202 always the same text at once; the work below runs after the answer (EC-133, TC-354)
+  alt address is the account's verified address, not locked, limits allow
     A->>DB: auth_challenge password_reset, auth_email_code password_reset (hash only)
     A->>M: Send reset code (failure logged without the code, not shown)
   else any other case
     Note over A,DB: Nothing stored, nothing sent
   end
-  A-->>W: 202 always the same text, timing independent of the address (EC-133)
   O->>W: Enter the reset code
   W->>A: POST /auth/password-reset/verify {email, code}
   alt unknown address, wrong, expired or used code, or locked
@@ -1403,10 +1411,16 @@ sequenceDiagram
   else policy fails (8..64, leaked, same as current)
     A-->>W: 422 PASSWORD_TOO_WEAK with every reason (EC-138)
   else ok
-    A->>Auth: Admin update password
-    A->>DB: BEGIN, revoke every user_session, close grants and open attempts
-    A->>DB: activity_log password_reset, alert e-mail and in-app alert, COMMIT
-    A-->>W: 200 signedOut true
+    A->>DB: BEGIN, claim the reset (password_set_at), enqueue job auth.revoke_sessions, COMMIT
+    A->>Auth: Admin update password (PUT /admin/users/id)
+    alt provider refuses
+      A->>DB: Cancel the job, reopen the reset for another password
+      A-->>W: 422 PASSWORD_TOO_WEAK
+    else changed
+      A->>DB: BEGIN, completed_at (exactly once), revoke every user_session, close grants and open attempts
+      A->>DB: activity_log password_reset, alert e-mail and in-app alert, cancel the job, COMMIT
+      A-->>W: 200 signedOut true
+    end
     W->>O: Password reset. Sign in with your new password and a code
   end
   Note over W,Auth: Supabase's own reset e-mails stay refused by the Send Email Hook (API-123, C-15)

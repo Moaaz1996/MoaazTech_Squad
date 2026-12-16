@@ -95,10 +95,13 @@ export async function housekeepAccount(db: Db, accountId: string, now: Date): Pr
     accountId,
     now,
   ]);
-  await db.query(`delete from ops.auth_challenge where account_id = $1 and expires_at < $2`, [
-    accountId,
-    now,
-  ]);
+  // CR-018 RULE-099: a pending password save (sealed copy, at most 24 h) is never purged here; it ends through its
+  // background check. A finished save stays 10 minutes after its result for API-129.
+  await db.query(
+    `delete from ops.auth_challenge where account_id = $1 and expires_at < $2
+       and save_state is distinct from 'pending' and (save_finished_at is null or save_finished_at < $3)`,
+    [accountId, now, new Date(now.getTime() - 10 * 60_000)],
+  );
   await db.query(`delete from ops.oauth_pkce_state where account_id = $1 and expires_at < $2`, [
     accountId,
     now,
