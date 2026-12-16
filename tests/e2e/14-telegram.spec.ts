@@ -123,7 +123,7 @@ test('US-041 TC-133 unlink after re-authentication: the bot no longer processes 
   await page.goto('/en/settings');
   await page.getByTestId('telegram-link').getByRole('button', { name: en.telegram.unlink }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel(en.telegram.password).fill('e2e only password, not a secret');
+  await dialog.getByLabel(en.telegram.password).fill(E2E.ownerPassword);
   await confirmWithApp(dialog, page); // ENH-002: submits itself
   await expect(page.getByText(en.telegram.unlinked)).toBeVisible();
   await expect(page.getByTestId('telegram-link')).toHaveCount(0);

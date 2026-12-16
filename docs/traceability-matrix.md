@@ -273,10 +273,10 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-018, BR-020 | NFR-004 (CR-017: e-mailed code as second step; minimum length 8; Supabase settings C-1, C-2, C-4, C-15, C-16 before production) | RULE-089, RULE-096 | UC-001 | US-001 | API-002, API-003, API-007, API-123 | ADR-004, ADR-016 | Partly built (B1/B2 in PR #88, B3 minimum length 8 and forced change; B5 Supabase settings to come) | TC-325, TC-337, TC-358, TC-276 | Not run | SEC-018 (closed, R-19: e-mail is not a NIST AAL2 channel), SEC-019, SEC-027, SEC-030 | CR-017 |
 | BR-020 | NFR-024 | RULE-090, EC-110 | UC-001 | US-098 | API-002, API-120, API-121 | ADR-011 | Partly built (B1/B2 in PR #88; slices B1, B5) | TC-331, TC-350 | Not run | | CR-017 |
 | BR-018, BR-020 | NFR-025 (one-time codes never leak) | RULE-094, EC-132 | UC-001, UC-026, UC-027 | US-098, US-099, US-100 | API-002, API-003, API-007, API-118, API-120..API-128 | ADR-004, ADR-011 | Built for B1/B2 (PR #88): `lib/logger.ts` censor, `modules/auth/email-code.ts`, activity allow-list in `modules/auth/service.ts`; guard tests `tests/integration/code-secrecy.test.ts`, `modules/auth/email-code.test.ts`; B3 extends the guard to API-121 `change_password`, API-122, API-124..API-128 | TC-351 | Pass (local) | | CR-017 |
-| BR-020 | FR-115, FR-116, FR-063 (CR-018: policy RULE-097, 8 to 20 characters with four character types, English characters only; forced change for any non-compliant password) | RULE-097, RULE-096, RULE-092, RULE-095, EC-120, EC-138, EC-140, EC-153..EC-159, EC-161, EC-162 | UC-001, UC-026, UC-027 | US-099, US-100, US-101 | API-002, API-003, API-122, API-124, API-128 | ADR-004 | Planned (PR #92, slice B3b) | TC-343, TC-357, TC-358, TC-364, TC-365, TC-366, TC-370, TC-371, TC-372, TC-373 | Not run | R-24 | CR-018 |
-| BR-020 | FR-117 (CR-018: rules listed under the field, live status, button blocked, same rules on the server, Arabic and English messages, every password screen and `owner:create`) | RULE-098, RULE-097, EC-160, EC-162, EC-163 | UC-026, UC-027 | US-101 | API-122, API-124, API-128 | ADR-004 | Planned (PR #92, slice B3b) | TC-367, TC-368, TC-369, TC-373 | Not run | | CR-018 |
-| BR-020 | FR-118 (CR-018: the save result is never unknown; replaces DEV-170) | RULE-099, EC-164..EC-169 | UC-026, UC-027 | US-102 | API-124, API-128, API-129, API-008 | ADR-004, ADR-014 | Planned (PR #92, slice B3b) | TC-374, TC-375, TC-376, TC-377, TC-378, TC-368 | Not run | | CR-018 |
-| BR-018, BR-020 | NFR-026 (CR-018: save check within 30 s, background at least every 2 minutes, no password in clear, sealed copy at most 24 h, exactly once) | RULE-099, RULE-094, EC-166, EC-168, EC-169 | UC-026, UC-027 | US-102 | API-124, API-128, API-129 | ADR-004, ADR-014 | Planned (PR #92, slice B3b) | TC-378, TC-379, TC-377 | Not run | R-25 | CR-018 |
+| BR-020 | FR-115, FR-116, FR-063 (CR-018: policy RULE-097, 8 to 20 characters with four character types, English characters only; forced change for any non-compliant password) | RULE-097, RULE-096, RULE-092, RULE-095, EC-120, EC-138, EC-140, EC-153..EC-159, EC-161, EC-162 | UC-001, UC-026, UC-027 | US-099, US-100, US-101 | API-002, API-003, API-122, API-124, API-128 | ADR-004 | Built (PR #92, slice B3b, phase 07 review before merge): `lib/password-policy.ts` (one shared definition, DEV-172), `modules/auth/password-policy.ts`, `service.ts` (`policyReasons`, sign-in `passwordChangeRequired`), `owner-setup.ts` / `scripts/create-owner.ts`, `schemas.ts`. Tests: `password-policy.test.ts`, `password-change.test.ts`, e2e `30-password.spec.ts` | TC-343, TC-357, TC-358, TC-364, TC-365, TC-366, TC-370, TC-371, TC-372, TC-373 | Pass (local: unit, integration and e2e) | R-24 | CR-018 |
+| BR-020 | FR-117 (CR-018: rules listed under the field, live status, button blocked, same rules on the server, Arabic and English messages, every password screen and `owner:create`) | RULE-098, RULE-097, EC-160, EC-162, EC-163 | UC-026, UC-027 | US-101 | API-122, API-124, API-128 | ADR-004 | Built (PR #92, slice B3b): `components/password-rules.tsx` (rules list, live status, confirm hint), `change-password-form.tsx`, `forgot-password-flow.tsx`, `messages/{ar,en}.json` `passwordRules`. Tests: `password-policy.test.ts`, `password-change.test.ts`, e2e `30-password.spec.ts` (EN, AR 360 px) | TC-367, TC-368, TC-369, TC-373 | Pass (local: unit, integration and e2e) | | CR-018 |
+| BR-020 | FR-118 (CR-018: the save result is never unknown; replaces DEV-170) | RULE-099, EC-164..EC-169 | UC-026, UC-027 | US-102 | API-124, API-128, API-129, API-008 | ADR-004, ADR-014 | Built (PR #92, slice B3b): `service.ts` (`saveNewPassword`, `checkPasswordSave`, `finishPasswordSave`, `passwordSaveStatus`), `repo.ts`, `supabase-auth-provider.ts` (answer classes, per-call time-out), `jobs/handlers.ts` (`auth.password_save_check`), route `auth/password/save-status`, `components/password-save-status.tsx`; migration `20261217000000_password_save_check.sql` (not applied). Tests: `password-change.test.ts`, `supabase-auth-provider.test.ts`, `password-save-migration.test.ts`, e2e `30-password.spec.ts` | TC-374, TC-375, TC-376, TC-377, TC-378, TC-368 | Pass (local: unit, integration and e2e) | | CR-018 |
+| BR-018, BR-020 | NFR-026 (CR-018: save check within 30 s, background at least every 2 minutes, no password in clear, sealed copy at most 24 h, exactly once) | RULE-099, RULE-094, EC-166, EC-168, EC-169 | UC-026, UC-027 | US-102 | API-124, API-128, API-129 | ADR-004, ADR-014 | Built (PR #92, slice B3b): sealed copy (ADR-014 envelope) only while pending, deleted with the result or at 24 h; job payload = attempt id. Tests: `password-change.test.ts` TC-377, TC-378; `code-secrecy.test.ts` TC-379; `password-save-migration.test.ts` | TC-378, TC-379, TC-377 | Pass (local: unit, integration and e2e) | R-25 | CR-018 |
 
 ## 2. Business rules and edge cases → test cases
 
@@ -530,27 +530,27 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-150 | A ready or pending export exists when other categories are deleted (CR-017) | FR-065 | TC-363 | Not run |
 | EC-151 | "Activity log" is ticked (CR-017) | FR-065, FR-067 | TC-363 | Not run |
 | EC-152 | The change-password or reset code e-mail cannot be sent (CR-017) | FR-115, FR-116, NFR-024 | TC-355, TC-359 | Pass (local) |
-| RULE-097 | Password rules: 8 to 20 characters; an English capital letter, small letter, digit and special character; English characters only; not the current one; confirm equal; not leaked (CR-018) | FR-115, FR-116, FR-063 | TC-364, TC-365, TC-366, TC-370, TC-372, TC-373, TC-343, TC-357 | Not run |
-| RULE-098 | Rules listed under the field with a live status; button blocked until all pass; same rules on the server; Arabic and English messages; every password screen and `owner:create` (CR-018) | FR-117 | TC-367, TC-368, TC-369, TC-373 | Not run |
-| RULE-099 | The save result is never unknown: saved, not saved, or "couldn't confirm yet" with a background check that finishes exactly once (CR-018; replaces DEV-170) | FR-118, NFR-026 | TC-374, TC-375, TC-376, TC-377, TC-378, TC-379 | Not run |
-| RULE-096 (CR-018 addition) | Forced change also for any existing password that does not meet RULE-097 | FR-063, FR-115 | TC-371 (in addition to TC-343, TC-357, TC-358) | Not run |
-| EC-153 | Space, tab or line break in a new password (CR-018) | FR-115, FR-117 | TC-365 | Not run |
-| EC-154 | Arabic letters, Arabic-Indic or Persian digits, Arabic keyboard (CR-018) | FR-115, FR-117 | TC-365 | Not run |
-| EC-155 | Other non-ASCII characters (accented, full-width, emoji, invisible, non-ASCII symbols) (CR-018) | FR-115 | TC-365 | Not run |
-| EC-156 | Boundaries 7/8/20/21 and missing character types (CR-018) | FR-115, FR-116 | TC-364 | Not run |
-| EC-157 | Existing password that does not meet RULE-097 at sign-in: forced change (CR-018) | FR-063, FR-115 | TC-371 | Not run |
-| EC-158 | Sign-in and current-password fields receive an old non-compliant password (CR-018) | FR-063, FR-115 | TC-370 | Not run |
-| EC-159 | Compliant but leaked password (CR-018) | FR-115, FR-116 | TC-372 | Not run |
-| EC-160 | Browser checks bypassed (CR-018) | FR-117 | TC-369 | Not run |
-| EC-161 | Differs from the current password only in letter case (CR-018) | FR-115 | TC-373 | Not run |
-| EC-162 | Confirm empty or different (CR-018) | FR-117 | TC-373 | Not run |
-| EC-163 | `owner:create` with a non-compliant password (CR-018) | FR-117 | TC-369 | Not run |
-| EC-164 | No answer from the identity provider, password saved (CR-018) | FR-118 | TC-374 | Not run |
-| EC-165 | No answer, password not saved (CR-018) | FR-118 | TC-375 | Not run |
-| EC-166 | Identity provider unreachable for the check (CR-018) | FR-118, NFR-026 | TC-376 | Not run |
-| EC-167 | New change or reset while a save is pending (CR-018) | FR-118 | TC-377 | Not run |
-| EC-168 | Pending check outlasts the keep window (CR-018) | FR-118, NFR-026 | TC-378 | Not run |
-| EC-169 | Restart, deploy or parallel job runs during a pending save (CR-018) | FR-118, NFR-026 | TC-377 | Not run |
+| RULE-097 | Password rules: 8 to 20 characters; an English capital letter, small letter, digit and special character; English characters only; not the current one; confirm equal; not leaked (CR-018) | FR-115, FR-116, FR-063 | TC-364, TC-365, TC-366, TC-370, TC-372, TC-373, TC-343, TC-357 | Pass (local) |
+| RULE-098 | Rules listed under the field with a live status; button blocked until all pass; same rules on the server; Arabic and English messages; every password screen and `owner:create` (CR-018) | FR-117 | TC-367, TC-368, TC-369, TC-373 | Pass (local) |
+| RULE-099 | The save result is never unknown: saved, not saved, or "couldn't confirm yet" with a background check that finishes exactly once (CR-018; replaces DEV-170) | FR-118, NFR-026 | TC-374, TC-375, TC-376, TC-377, TC-378, TC-379 | Pass (local) |
+| RULE-096 (CR-018 addition) | Forced change also for any existing password that does not meet RULE-097 | FR-063, FR-115 | TC-371 (in addition to TC-343, TC-357, TC-358) | Pass (local) |
+| EC-153 | Space, tab or line break in a new password (CR-018) | FR-115, FR-117 | TC-365 | Pass (local) |
+| EC-154 | Arabic letters, Arabic-Indic or Persian digits, Arabic keyboard (CR-018) | FR-115, FR-117 | TC-365 | Pass (local) |
+| EC-155 | Other non-ASCII characters (accented, full-width, emoji, invisible, non-ASCII symbols) (CR-018) | FR-115 | TC-365 | Pass (local) |
+| EC-156 | Boundaries 7/8/20/21 and missing character types (CR-018) | FR-115, FR-116 | TC-364 | Pass (local) |
+| EC-157 | Existing password that does not meet RULE-097 at sign-in: forced change (CR-018) | FR-063, FR-115 | TC-371 | Pass (local) |
+| EC-158 | Sign-in and current-password fields receive an old non-compliant password (CR-018) | FR-063, FR-115 | TC-370 | Pass (local) |
+| EC-159 | Compliant but leaked password (CR-018) | FR-115, FR-116 | TC-372 | Pass (local) |
+| EC-160 | Browser checks bypassed (CR-018) | FR-117 | TC-369 | Pass (local) |
+| EC-161 | Differs from the current password only in letter case (CR-018) | FR-115 | TC-373 | Pass (local) |
+| EC-162 | Confirm empty or different (CR-018) | FR-117 | TC-373 | Pass (local) |
+| EC-163 | `owner:create` with a non-compliant password (CR-018) | FR-117 | TC-369 | Pass (local) |
+| EC-164 | No answer from the identity provider, password saved (CR-018) | FR-118 | TC-374 | Pass (local) |
+| EC-165 | No answer, password not saved (CR-018) | FR-118 | TC-375 | Pass (local) |
+| EC-166 | Identity provider unreachable for the check (CR-018) | FR-118, NFR-026 | TC-376 | Pass (local) |
+| EC-167 | New change or reset while a save is pending (CR-018) | FR-118 | TC-377 | Pass (local) |
+| EC-168 | Pending check outlasts the keep window (CR-018) | FR-118, NFR-026 | TC-378 | Pass (local) |
+| EC-169 | Restart, deploy or parallel job runs during a pending save (CR-018) | FR-118, NFR-026 | TC-377 | Pass (local) |
 
 ## 3. Phase 03 coverage check
 
@@ -1000,8 +1000,9 @@ OpenAPI 0.6.0: 128 operations; Redocly lint (`npm run lint:openapi`) valid and t
 ## 18. Change request CR-018 (password rules and a certain save result)
 
 [CR-018](change-requests/CR-018-password-rules.md) records the owner's decisions of 2026-12-16 (password rules, live rules list,
-messages, certain save result) and the B3-C5 document corrections of the CR-017 B3 security review. Built into PR #92 (slice B3b);
-TC status stays "Not run" until then.
+messages, certain save result) and the B3-C5 document corrections of the CR-017 B3 security review. **Built into PR #92 (slice B3b,
+2026-12-16)**; TC-364..TC-379 and the updated TC-343, TC-357, TC-358 pass locally (unit, PGlite integration and Playwright); see
+[progress.md §3al (CR-018)](05-development/progress.md) for the as-built notes and DEV-172..DEV-181.
 
 | Item | IDs | Built in | Test cases |
 |---|---|---|---|

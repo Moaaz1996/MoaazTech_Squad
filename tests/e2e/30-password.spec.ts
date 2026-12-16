@@ -219,7 +219,7 @@ test("US-101 TC-367 TC-368 Arabic, 360 px: the rules list in the owner's Arabic 
     hasTouch: true,
   });
   const page = await context.newPage();
-  await signIn(page, 'ar');
+  await signIn(page); // the helper picks "Use my app" by its English name; the Arabic page is opened next
   await page.goto('/ar/settings#change-password');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   const form = page.getByTestId('change-password');
