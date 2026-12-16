@@ -5,7 +5,8 @@ no blocking open questions (values marked **(P)** must be confirmed by the owner
 Definition of Done: code + tests merged, acceptance criteria pass, docs updated, traceability updated.
 
 Estimates: S (≤ 2 days), M (3–5 days), L (> 5 days), relative, refined in phase 04/05.
-The only user role in v1 is **the owner**.
+The only user role in v1 is **the owner**. **CR-019 (Release: Wave C)** adds the roles of epic E-15: visitor, user, individual account user,
+organization owner, admin and member, platform owner and sub-admin.
 
 | Epic | Name | Stories |
 |---|---|---|
@@ -23,7 +24,8 @@ The only user role in v1 is **the owner**.
 | E-12 | Language, dates & appearance | US-050..US-052, US-063, US-064 (CR-011), US-065 (CR-012) |
 | E-13 | Regulated-domain safeguards | US-053, US-054, US-093 (CR-016) |
 | E-14 | Privacy & security | US-055..US-057, US-071 (CR-012), US-094..US-096 (CR-016; US-096 rewritten by CR-017), US-099, US-100 (CR-017), US-101, US-102 (CR-018) |
-| E-90 | v2 placeholders | US-090..US-092 |
+| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-121 |
+| E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
 ---
 
@@ -334,6 +336,8 @@ Scenario: One pattern of tags (CR-016, ENH-015)
 ```
 
 ### US-008 — Add a new agent by configuration
+> **CR-019 (Wave C, Q-4):** in Wave C only platform staff add agents, in the catalogue (US-113); customer accounts cannot.
+
 **As the** owner **I want** to create new agents without rebuilding the platform **so that** I can add departments later.
 
 | Priority | Estimate | Linked |
@@ -2580,17 +2584,558 @@ Scenario: The new password is never kept in clear (NFR-026)
 ```
 ---
 
+## Epic E-15 — Accounts, organizations and the admin portal (CR-019, Release: Wave C)
+Owner decisions Q-1..Q-12 of 2026-12-16. Values marked (P) are proposals the owner may change (CR-019 §7.2). Roles: **visitor**,
+**user** (a login), **individual account user**, **organization owner / admin / member**, **platform owner**, **sub-admin**.
+
+### US-103 — Sign up for free and choose my account type and region (CR-019)
+**As a** visitor **I want** to sign up for free, choose an individual account or an organization and choose where my data is stored **so that** I can start using the platform and know my data stays in Saudi Arabia or the EU.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | L | FR-119, FR-138, BR-043, BR-050, RULE-100, RULE-101, RULE-102, RULE-119, RULE-120, EC-170..EC-176, EC-222, UC-028 |
+
+```gherkin
+Scenario: Sign up with e-mail as an organization in Saudi Arabia
+  Given I am not signed in
+  When I sign up with sara@x.com and a password that meets every rule
+  And I choose "Organization" named "Alpha Co", region "Saudi Arabia" and language "Arabic"
+  And I accept the terms and the privacy policy
+  Then I see the hint "Where your data is stored. This cannot be changed later." before I confirm
+  And a 6-digit code is e-mailed to sara@x.com
+  When I enter the code
+  Then my login and the organization "Alpha Co" exist in the Saudi Arabia region
+  And the organization is read-only and I see "Your account is waiting for activation"
+
+Scenario: The address already has a login (EC-170)
+  Given ali@y.com already has a login
+  When someone signs up with " ALI@y.com "
+  Then they see the same answer as for a new address
+  And ali@y.com gets "Someone tried to sign up with your address. Sign in or reset your password." and no code
+  And no second login exists
+
+Scenario: Only one individual account per login (EC-171)
+  Given I am signed in and already have an individual account
+  When I try to create another individual account
+  Then I see "You already have an individual account."
+  And I can still create an organization
+
+Scenario: Wrong region chosen (EC-174)
+  Given my new account was never activated and has no content
+  When I delete it
+  Then it is deleted at once and I can sign up again with the other region
+
+Scenario: No region change later (EC-176)
+  Then no screen offers to change the region of an account
+```
+
+### US-104 — Sign in with Google or Microsoft (CR-019)
+**As a** user **I want** to sign up and sign in with my Google or Microsoft account **so that** I do not need another password.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-120, FR-063, BR-043, RULE-103, RULE-089, RULE-090, EC-177..EC-181, UC-029 |
+
+```gherkin
+Scenario: Google sign-in with the second step (Q-13 proposal)
+  Given my Google account reports sara@x.com as verified and is linked to my login
+  When I choose "Sign in with Google" and Google confirms me
+  Then the app asks for an e-mailed code (or my authenticator code when it is on)
+  And after the code I am signed in and my last used account opens
+
+Scenario: E-mail not verified (EC-177)
+  When Microsoft gives no e-mail or an unverified e-mail
+  Then I am not signed in and no login is created
+
+Scenario: The e-mail already has a password login (EC-178)
+  Given ali@y.com has a login with a password and no Google link
+  When Ali chooses "Sign in with Google" with ali@y.com
+  Then he is asked to sign in with his password and code first and link Google in Settings → Security
+  And after linking both ways work
+
+Scenario: No password yet (EC-180)
+  Given I signed up with Microsoft only
+  When I complete "Forgot password" with the e-mailed reset code
+  Then my login also has a password
+
+Scenario: Provider down (EC-181)
+  When Google is not available
+  Then I see "Sign-in with Google is not available right now. Try again or use your e-mail."
+```
+
+### US-105 — Switch between my account and my organizations (CR-019)
+**As a** user with several accounts **I want** to switch between "My account" and each organization with one click **so that** I use one login and my data never mixes.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-121, BR-043, RULE-105, RULE-118, EC-175, EC-184, EC-185, EC-223, UC-030 |
+
+```gherkin
+Scenario: Switch shows only the active account's data
+  Given I have my individual account and I am a member of "Alpha Co"
+  When I switch to "Alpha Co" in the account menu
+  Then I see "Alpha Co" as the active account
+  And chats, knowledge, agents, settings, notifications and usage are only Alpha Co's
+  And nothing from my individual account is shown or copied
+
+Scenario: The last used account opens after sign-in
+  Given I last worked in "Alpha Co"
+  When I sign in again
+  Then "Alpha Co" opens
+
+Scenario: Another tab switched account (EC-184)
+  Given tab 1 shows "My account" and in tab 2 I switch to "Alpha Co"
+  When I send a message in tab 1
+  Then it is refused with "You switched account in another tab. Reload the page."
+
+Scenario: Two organizations with the same name (EC-223)
+  Then each is shown with its region and my role
+
+Scenario: Removed while working (EC-185)
+  Given an admin removes me from "Alpha Co" while I work in it
+  When I click anything in Alpha Co
+  Then I see "You no longer have access to Alpha Co" and my other accounts are offered
+```
+
+### US-106 — Create an organization and set its security rules (CR-019)
+**As an** organization owner or admin **I want** to create my organization and decide whether the authenticator app is required **so that** my company's data is protected the way we need.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-122, FR-129, BR-044, RULE-107, RULE-104, RULE-091, EC-182, EC-183, EC-222, UC-041, UC-028 |
+
+```gherkin
+Scenario: Create an organization later from the account menu
+  Given I am signed in
+  When I choose "Create organization", name "Beta LLC" and region "EU"
+  Then "Beta LLC" exists in the EU region, I am its owner, and it is read-only until activated
+
+Scenario: Require the authenticator app (RULE-104)
+  Given I am an admin of "Beta LLC" and the policy is "optional"
+  When I set it to "required"
+  Then a member without the app who switches to Beta LLC is asked to set it up before it opens
+  And (Q-14 proposal) a member signed in with an e-mailed code is asked for an app code to open Beta LLC
+  And the member's other accounts open as before
+
+Scenario: Switching the app off is warned (EC-183)
+  Given I am a member of "Beta LLC", which requires the app
+  When I switch my authenticator app off
+  Then I am first told that I will not be able to open "Beta LLC"
+  And after switching off I cannot open it until the app is on again
+
+Scenario: Organization names (EC-222)
+  Then an Arabic or mixed name is accepted and shown in its own direction
+  And a name of only spaces or over 80 characters is refused, and a duplicate name is allowed
+```
+
+### US-107 — Invite people to my organization (CR-019)
+**As an** organization owner or admin **I want** to invite people by e-mail with a role **so that** each colleague gets an own login in our organization.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-123, FR-139, BR-044, RULE-108, RULE-100, RULE-124, EC-186..EC-191, EC-216, UC-031 |
+
+```gherkin
+Scenario: Invite and accept
+  Given "Alpha Co" has 3 of 5 seats used and no pending invitations
+  When I invite ali@y.com as a member
+  Then Ali gets an e-mail with a link valid for 7 days
+  When Ali opens it and signs up with ali@y.com (no account type asked)
+  Then Ali is a member of Alpha Co and I get an in-app notice
+
+Scenario: Seat limit counts pending invitations (EC-189)
+  Given 4 members and 1 pending invitation with 5 seats
+  When I invite another person
+  Then I see "Seat limit reached (5)"
+
+Scenario: Duplicates (EC-186)
+  When I invite an address that is already a member
+  Then it is refused
+  When I invite an address with a pending invitation
+  Then I can send it again and the old link stops working
+
+Scenario: Wrong address or old link (EC-187, EC-188)
+  When the link is opened by a user signed in as mona@z.com
+  Then she sees "This invitation is for a•••@y.com. Sign in with that address."
+  When the link is opened after 7 days, after it was cancelled or a second time
+  Then "This invitation is no longer valid. Ask your admin for a new one."
+
+Scenario: Daily limit and organization state (EC-190, EC-191)
+  When the organization already sent 50 invitations today
+  Then the next one is refused until tomorrow
+  When the organization is deactivated or being deleted
+  Then its invitations no longer work
+```
+
+### US-108 — Manage members, roles and ownership (CR-019)
+**As an** organization owner or admin **I want** to change roles, remove people and hand over ownership **so that** the organization stays under control when people come and go.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-124, BR-044, RULE-107, RULE-109, RULE-110, EC-185, EC-192..EC-195, UC-032 |
+
+```gherkin
+Scenario: Remove a member (RULE-109)
+  When I remove Ali from "Alpha Co"
+  Then Ali's next request in Alpha Co is refused and his Telegram link to it ends
+  And Ali gets an e-mail and keeps his other accounts
+  And the knowledge Ali shared stays; his private chats and private knowledge are deleted after 30 days (Q-16 proposal)
+
+Scenario: Transfer ownership (RULE-110)
+  Given I am the owner and Mona is an admin
+  When I choose "Transfer ownership" to Mona and confirm with password and code
+  And Mona accepts
+  Then Mona is the owner and I am an admin
+
+Scenario: The owner cannot just leave (EC-193)
+  When I, the owner, choose "Leave"
+  Then I see "Transfer ownership or delete the organization first"
+
+Scenario: The owner always stays (EC-192)
+  When an admin tries to remove or demote the owner
+  Then it is refused
+
+Scenario: Transfer not accepted (EC-194)
+  When Mona does not accept within 7 days, or leaves first
+  Then the transfer is cancelled and I stay the owner
+```
+
+### US-109 — Upgrade my individual account to an organization (CR-019)
+**As an** individual account user **I want** to turn my account into an organization **so that** I can add colleagues without losing my data.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-125, BR-044, RULE-111, RULE-120, RULE-100, EC-196, EC-197, UC-033 |
+
+```gherkin
+Scenario: Upgrade keeps the data
+  Given my individual account has chats, knowledge, an AI key and a Telegram link
+  When I upgrade it to "Sara Consulting" and confirm with password and code
+  Then the same data, AI key, Telegram link and region are in "Sara Consulting"
+  And I am its owner and can invite members
+  And the account is read-only until it is activated (Wave D: until an organization plan is bought)
+
+Scenario: No way back, but a new individual account is possible (EC-197)
+  Then there is no "turn back into an individual account"
+  And I can create a new, empty individual account
+
+Scenario: Tasks pause while read-only (EC-196)
+  Given I had scheduled tasks
+  Then they pause until the account is active again
+```
+
+### US-110 — Use the organization's AI key or my own (CR-019)
+**As an** organization admin **I want** to set one AI key for everyone and decide whether members may use their own **so that** setup is simple and the cost is under our control.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-126, BR-045, RULE-112, RULE-113, RULE-052, EC-198..EC-201, UC-034 |
+
+```gherkin
+Scenario: One key for all members
+  Given I connected the organization's key
+  When any member asks an agent
+  Then the organization's key is used and members see only "connected by your organization"
+
+Scenario: Members' own keys when allowed
+  Given I switched on "Members may use their own AI key"
+  When Ali connects his own key
+  Then Ali's requests in this organization use Ali's key and nobody else sees it
+  When I switch the option off (EC-199)
+  Then Ali's key stops being used at once and the organization key is used
+
+Scenario: The key fails or is missing (EC-198, EC-200)
+  When the organization key is revoked and Mona has no own key
+  Then Mona's agent answers with the provider error message and admins are alerted
+  When the account has no working key at all
+  Then members see "Ask your organization admin." and no AI call is made
+
+Scenario: Never the platform owner's key (RULE-113, EC-201)
+  Then no request, job, check or demo of any account is ever sent with the platform owner's key
+```
+
+### US-111 — Connect my AI with a step-by-step guide (CR-019; replaces US-092)
+**As an** individual account user or organization admin **I want** a step-by-step guide in Arabic or English to connect an API key or OpenRouter **so that** I can start without technical help.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | S | FR-126, BR-045, RULE-112, RULE-049, RULE-051, RULE-012, UC-034, UC-002 |
+
+```gherkin
+Scenario: Guide in my language
+  Given my account has no AI connection
+  When I open Settings → AI connection
+  Then I see a numbered guide in my UI language for an API key and for OpenRouter
+  And after a successful test the key is saved for this account only
+
+Scenario: The guide is offered from an agent reply
+  When I ask an agent before connecting a key
+  Then the reply says "This account has no working AI connection." with a link to the guide
+```
+
+### US-112 — Choose which agents my members can use (CR-019)
+**As an** organization admin **I want** to make each catalogue agent available to all members or to chosen members **so that** people see the experts they need.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-128, BR-046, RULE-114, RULE-048, UC-036 |
+
+```gherkin
+Scenario: Chosen members only (Q-15 proposal)
+  Given "Legal" is a catalogue agent available to Alpha Co
+  When I set "Legal" to "chosen members: Ali, Mona"
+  Then Ali and Mona can mention @Legal and other members get "Agent not found"
+
+Scenario: Default is all members
+  When staff publish a new catalogue agent
+  Then it is available to all members of Alpha Co until I change it
+
+Scenario: Corrections stay in our account
+  When a member marks an answer "Needs correction" and confirms the correction
+  Then it becomes a knowledge item of Alpha Co and the catalogue instructions do not change
+```
+
+### US-113 — Platform staff manage the agent catalogue (CR-019)
+**As the** platform owner or a sub-admin with "Manage catalogue agents" **I want** to create, version, enable and disable agents in one catalogue **so that** every customer gets well-made agents and customers cannot create their own.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | L | FR-127, BR-046, BR-002, RULE-114, RULE-067, RULE-068, RULE-117, EC-202, EC-203, UC-035 |
+
+```gherkin
+Scenario: Publish a new catalogue agent
+  When I create "Procurement" with names, aliases, role, instructions and default model
+  Then a version is saved, the staff audit log has the entry, and accounts can use it
+
+Scenario: Customers cannot create agents (EC-202)
+  Given I am an organization admin
+  Then I see no "Add agent" action
+  And a direct request to create, copy, edit the instructions of or delete an agent is refused
+
+Scenario: Disable a catalogue agent in use (EC-203)
+  When staff disable "Procurement"
+  Then nobody can mention it, its scheduled tasks pause and its history stays
+```
+
+### US-114 — My new account is read-only until it is activated (CR-019)
+**As a** new customer **I want** to see clearly that my account is waiting for activation and what I can still do **so that** I am not confused during the closed pilot.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-130, BR-049, RULE-119, RULE-120, EC-209, UC-038 |
+
+```gherkin
+Scenario: Read-only account
+  Given my account is read-only
+  When I try to start a chat, upload a file or add a reminder
+  Then I see "This account is not active yet. The platform team will activate it."
+  And I can still view everything, export my data, change my profile and sign-in security, sign out and delete the account
+
+Scenario: The same on Telegram and for jobs (EC-209)
+  When I send a message to the bot for this account, or a scheduled task is due
+  Then the bot answers with the same message and the task does not run
+
+Scenario: Activation
+  When the platform owner activates my account
+  Then I get an e-mail and an in-app notice and agents work
+  And paused reminders and scheduled tasks resume
+```
+
+### US-115 — Delete my account with 30 days to undo (CR-019)
+**As an** account owner **I want** to delete my account and be able to undo it for 30 days **so that** I can leave safely and recover from a mistake.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | L | FR-131, BR-049, BR-039, RULE-121, RULE-122, RULE-110, EC-212..EC-216, UC-037 |
+
+```gherkin
+Scenario: Delete and restore
+  Given I own "Alpha Co" with 3 members and a Telegram link
+  When I choose "Delete account", read the list of effects, sign in again with password and code and type the phrase
+  Then the members lose access and are e-mailed, the Telegram link is disconnected and tasks stop
+  And I get an e-mail with the final date (shown in my time zone)
+  When I choose "Restore account" on day 29
+  Then everything is back and the members have access again
+
+Scenario: After 30 days (EC-212, EC-215)
+  When 30 days have passed
+  Then the account's data is deleted for good and there is nothing to restore
+  And invoices, legal records and staff audit entries are kept
+
+Scenario: Delete my login (RULE-122, EC-214)
+  Given I own an organization
+  When I try to delete my login
+  Then I am told to transfer ownership or delete the organization first
+  Given I own no organization
+  When I delete my login
+  Then I leave every organization, my individual account goes to "deleting" and my login is erased after 30 days
+```
+
+### US-116 — Platform staff manage accounts without seeing content (CR-019)
+**As an** account manager **I want** to find accounts, see their members and usage numbers, activate, deactivate and change limits **so that** I can run the platform and help customers without ever seeing their data.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | L | FR-132, FR-139, BR-047, RULE-116, RULE-123, RULE-124, RULE-117, EC-204, EC-210, EC-211, EC-217, EC-218, UC-038 |
+
+```gherkin
+Scenario: Account details are metadata only (RULE-116)
+  When I open "Alpha Co" in the admin portal
+  Then I see name, type, region, state, limits, members (name, e-mail, role, last sign-in), usage numbers and AI status
+  And I see no chat titles, messages, file names, knowledge, notes, reports or keys
+
+Scenario: Content is refused even by direct request (EC-204)
+  When I request a chat of Alpha Co by its identifier
+  Then it is refused and the attempt is in the staff audit log
+
+Scenario: Deactivate an account (EC-210)
+  When I deactivate "Beta LLC" with a reason
+  Then its members' next request is refused, its Telegram links answer "This account is deactivated." and the owner is e-mailed
+
+Scenario: Change limits (RULE-124, EC-217)
+  When I lower Alpha Co's seats from 10 to 5 while it has 7 members
+  Then the 7 members stay and no new invitation is possible until fewer than 5 seats are used
+```
+
+### US-117 — The platform owner manages sub-admins and permissions (CR-019)
+**As the** platform owner **I want** to add sub-admins with a role and permissions and see everything they did **so that** my team can help me safely.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-133, FR-134, FR-129, BR-047, RULE-115, RULE-117, RULE-104, EC-205, EC-206, UC-039 |
+
+```gherkin
+Scenario: Add an operations sub-admin
+  When I add ops@x.com with the role "operations"
+  Then that person must set up the authenticator app (Q-14 proposal) to open the admin portal
+  And sees accounts, usage and the Logs page, but cannot change limits or activate accounts
+
+Scenario: No permission (EC-205)
+  When the operations sub-admin tries to change a limit by a direct request
+  Then it is refused and logged
+
+Scenario: One platform owner (EC-206)
+  Then nobody can remove me or add a second platform owner
+
+Scenario: Staff audit log (RULE-117)
+  When a sub-admin deactivates an account with a reason
+  Then I see who, when, which account, before and after, and the reason
+  And no staff member can change or delete the entry
+```
+
+### US-118 — See errors on the Logs page (CR-019, ENH-038)
+**As the** platform owner **I want** a Logs page that lists errors with filters and a reference id **so that** I can track and fix issues quickly without seeing customer content.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-135, FR-136, BR-052, RULE-125, RULE-116, RULE-094, EC-219..EC-221, UC-040 |
+
+```gherkin
+Scenario: Find the error a user reported
+  Given a user saw "Something went wrong (ref 7F3K-92QD)"
+  When I search 7F3K-92QD on the Logs page
+  Then I see the time in my time zone, the account, the user, the region, "Send message" and the error code
+
+Scenario: Filters
+  When I filter by the last 24 hours, account "Alpha Co" and error code AI_PROVIDER_TIMEOUT
+  Then only matching errors are listed, newest first, 50 per page
+
+Scenario: No content (EC-219)
+  Then no entry shows message text, file names, knowledge, prompts, answers, keys, codes or passwords
+
+Scenario: Many identical errors and errors before sign-in (EC-220, EC-221)
+  Then identical errors show as one row with a count
+  And an error on the sign-in page shows account "none" and a masked e-mail
+
+Scenario: Error spike alert (later, Could)
+  Given I switched on the alert
+  When more than 50 errors happen within 5 minutes
+  Then I get one e-mail for that threshold
+```
+
+### US-119 — My data never mixes with another account's (CR-019)
+**As a** user **I want** to be sure that nobody in another account can ever see or change my account's data **so that** I can trust the platform with confidential work.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | L | FR-137, NFR-032, BR-048, RULE-118, EC-207, EC-208, EC-225 |
+
+```gherkin
+Scenario: Another account's identifier (EC-207)
+  Given accounts "Alpha Co" and "Beta LLC" with identical names, files and agents
+  When a user of Alpha Co sends a request with the identifier of a Beta LLC chat, file or knowledge item
+  Then the answer is "Not found", exactly as for an identifier that does not exist
+
+Scenario: Every channel and job (EC-208)
+  Then search, file links, live updates, notifications, e-mails, exports, Telegram, background jobs and AI requests of Alpha Co contain nothing of Beta LLC
+
+Scenario: Private items inside an organization
+  Given Ali and Mona are members of Alpha Co
+  Then Mona cannot see Ali's chats or private knowledge, and neither can the admins
+```
+
+### US-120 — Share knowledge in my organization (CR-019)
+**As an** organization admin **I want** to add knowledge for the whole organization or for chosen members, while members keep their own private knowledge **so that** everyone's agents use the right information.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-140, BR-044, RULE-126, RULE-076, RULE-077, EC-224, UC-036 |
+
+```gherkin
+Scenario: Organization knowledge (Q-16 proposal)
+  When I add "HR policy.pdf" for the whole organization
+  Then every member's agents can use it within its agent access
+
+Scenario: Private knowledge
+  When Ali adds "my notes.pdf"
+  Then only Ali's agents use it and admins cannot open it
+
+Scenario: Same name in different scopes (EC-224)
+  Given the organization has "Policy.pdf"
+  When Ali adds a private "Policy.pdf"
+  Then both exist and no Replace question is asked
+```
+
+### US-121 — Export my data from the right account (CR-019)
+**As a** user **I want** my export to hold the data of one account that I am allowed to take **so that** I keep my data without exposing other people's.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | S | FR-141, BR-049, RULE-127, RULE-063, EC-225 |
+
+```gherkin
+Scenario: Member export (EC-225, Q-16 proposal)
+  Given I am a member of Alpha Co
+  When I request an export there
+  Then it holds my private chats and knowledge and the organization knowledge I can use, and no other member's private items
+
+Scenario: Owner export
+  Given I am the owner of Alpha Co
+  Then my export also holds the organization's settings, member list and shared knowledge, never members' private chats
+
+Scenario: Individual export
+  Given I work in my individual account
+  Then the export holds everything in it, and never keys
+```
+---
+
 ## Epic E-90 — v2 placeholders (Release: v2, not estimated, not ready)
 These stories only reserve IDs for the v2 analysis. They have no test cases yet.
 
 ### US-090 — (v2) Subscribe to an agent, pack or full team
+> **CR-019:** sign-up is US-103 (Wave C); subscribing, plans and payment move to **Wave D** (ENH-025). Stays a placeholder.
+
 **As an** individual customer **I want** to sign up on the web app and subscribe monthly or annually **so that** I can use trained agents with my own AI account.
 Linked: FR-080, FR-082, FR-083, FR-084, FR-086, BR-030..BR-033. Acceptance criteria: to be written in the v2 analysis.
 
 ### US-091 — (v2) Organization admin manages seats
+> **Superseded by CR-019:** US-106, US-107, US-108 (organizations, invitations, members; the seat limit is a setting, RULE-124). Buying seats is Wave D. Kept for the record.
+
 **As an** organization admin **I want** to buy seats per pack and invite members **so that** my team shares agents and a Knowledge Base.
 Linked: FR-081, FR-091, FR-092, BR-031, BR-037, BR-038. Acceptance criteria: to be written in the v2 analysis.
 
 ### US-092 — (v2) Customer connects own AI with guidance
+> **Superseded by CR-019:** US-111 (guide) and US-110 (organization key, member keys). Kept for the record.
+
 **As a** customer **I want** a step-by-step guide in Arabic or English to connect an API key or OpenRouter **so that** I can start without technical help.
 Linked: FR-087, BR-036. Acceptance criteria: to be written in the v2 analysis.
