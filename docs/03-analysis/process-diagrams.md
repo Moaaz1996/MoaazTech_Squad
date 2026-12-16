@@ -21,8 +21,9 @@ Mermaid flowcharts. Each `subgraph` is a swimlane (actor or system). Decision ed
 | P-13 | Data export with cancel and readable copies (CR-016) | — (changed capability) | ✅ |
 | P-14 | Turn the authenticator app on or off (CR-016, rewritten by CR-017: a simple switch) | — (new capability) | ✅ |
 | P-15 | Sign in with a second step (CR-017) | ✅ | ✅ |
-| P-16 | Change password (CR-017: checks first, then the code) | — (new capability) | ✅ |
-| P-17 | Reset a forgotten password (CR-017) | — (new capability) | ✅ |
+| P-16 | Change password (CR-017: checks first, then the code; CR-018: RULE-097 rules shown live, certain save result) | — (new capability) | ✅ |
+| P-17 | Reset a forgotten password (CR-017; CR-018: RULE-097 rules shown live, certain save result) | — (new capability) | ✅ |
+| P-18 | Confirm whether a new password was saved (CR-018) | — (new capability) | ✅ |
 
 ---
 
@@ -637,11 +638,12 @@ flowchart TD
 
 ---
 ## P-16 Change password — To-be (CR-017)
-Owner's order of 2026-12-15: current, new, confirm → checks → then the code → confirm.
+Owner's order of 2026-12-15: current, new, confirm → checks → then the code → confirm. **CR-018:** the rules list under the new-password
+field shows each RULE-097 rule live and keeps the button disabled until all pass (RULE-098); "store the new password" follows P-18.
 ```mermaid
 flowchart TD
   subgraph Owner
-    S([Settings: Security, Change password]) --> FORM[Current password, new password, confirm]
+    S([Settings: Security, Change password]) --> FORM[Current password, new password, confirm; rules list updates live RULE-098]
     FORM --> SAME{"Both new passwords equal?"}
     SAME -- No --> FIX([Form says so; nothing sent])
     CHO{"App on: E-mail me a code, or Use my app"}
@@ -651,7 +653,7 @@ flowchart TD
   subgraph Platform
     SAME -- Yes --> OK1{"Current password correct? RULE-066"}
     OK1 -- No --> NO([Refused; failure counted; no code sent EC-122])
-    OK1 -- Yes --> POL{"8 to 64 characters, not the current one, not leaked? RULE-092"}
+    OK1 -- Yes --> POL{"RULE-097: 8 to 20, A-Z, a-z, 0-9, special, English characters only, not the current one, not leaked?"}
     POL -- No --> WEAK([Refused with every reason; no code sent EC-120])
     POL -- "Leaked list unreachable" --> WARN[Accept with a warning EC-121]
     POL -- Yes --> OPEN[Open the change attempt; keep only a keyed hash of the new password]
@@ -665,7 +667,7 @@ flowchart TD
     SEND -. cannot send .-> NS([Could not send; nothing changes EC-152])
     CODE --> OK2{"Code right and same new password? EC-142"}
     OK2 -- No --> NO2([Refused; wrong code counted; nothing changes])
-    OK2 -- Yes --> STORE[Store the new password at the identity provider]
+    OK2 -- Yes --> STORE[Store the new password at the identity provider; result certain, see P-18 RULE-099]
     STORE --> END1[End every session, including this one; re-authentication tokens gone]
     END1 --> AL[Alert e-mail, in-app alert, activity entry password_changed]
     END1 -. fails .-> JOB[Retried job ends the sessions within 1 minute EC-124]
@@ -678,13 +680,14 @@ flowchart TD
 
 ## P-17 Reset a forgotten password — To-be (CR-017)
 Owner decision of 2026-12-15 (RULE-095). The answer to step 1 is always the same, so nobody learns whether an account exists.
+**CR-018:** the new password follows RULE-097 with the live rules list (RULE-098); "store the new password" follows P-18.
 ```mermaid
 flowchart TD
   subgraph Owner
     S([Sign-in page: Forgot password]) --> EM[Enter the e-mail address]
     CODE[Enter the reset code]
     APPC[Enter an app code]
-    NEWPW[New password twice]
+    NEWPW[New password twice; rules list updates live RULE-098]
     RELOG[Sign in with the new password and a code]
   end
   subgraph Platform
@@ -702,11 +705,46 @@ flowchart TD
     OKA -- No --> BADA([Refused; counted; phone lost: sign in and switch off, or runbook EC-136])
     OKA -- Yes --> NEWPW
     APP -- No --> NEWPW
-    NEWPW --> POL{"8 to 64, not leaked, not the current one, within 10 minutes? EC-137, EC-138"}
+    NEWPW --> POL{"RULE-097 rules, not leaked, not the current one, within 10 minutes? EC-137, EC-138"}
     POL -- No --> WEAK([Refused with the reason, or start again])
-    POL -- Yes --> STORE[Store the new password]
+    POL -- Yes --> STORE[Store the new password; result certain, see P-18 RULE-099]
     STORE --> END1[End every session; close grants and open attempts EC-139]
     END1 --> AL[Alert e-mail: Your password was reset; in-app alert; activity password_reset]
     AL --> RELOG
+  end
+```
+
+---
+
+## P-18 Confirm whether a new password was saved — To-be (CR-018)
+Owner decision of 2026-12-16 (RULE-099): the result of saving a new password is never left unknown. Used by P-16 and P-17.
+```mermaid
+flowchart TD
+  subgraph Owner
+    WAITS[Sees: We couldn't confirm the change yet]
+    OKMSG([Sees: Password changed; signs in again])
+    NOMSG([Sees: Your password was not changed. Try again])
+  end
+  subgraph Platform
+    START([New password passed every check]) --> SET[Ask the identity provider to store it]
+    SET --> ANS{"Answer?"}
+    ANS -- Stored --> SAVED[Saved]
+    ANS -- Refused --> NOTSAVED[Not saved]
+    ANS -- No answer --> AGAIN[Ask again with the same password, up to 2 times within 30 s P]
+    AGAIN --> ANS2{"Answer?"}
+    ANS2 -- Stored --> SAVED
+    ANS2 -- "Refused for a reason the first try would also have hit" --> NOTSAVED
+    ANS2 -- "Still no answer" --> PEND[Pending: keep only an encrypted copy, deleted with the result, at most 24 h P]
+    PEND --> WAITS
+    PEND --> BG[Background check asks again every 30 s, then every 2 min P]
+    BG --> ANS3{"Answer?"}
+    ANS3 -- Stored --> SAVED
+    ANS3 -- Refused --> NOTSAVED
+    ANS3 -- "No answer, window not over" --> BG
+    ANS3 -- "No answer for 24 h" --> WIN[Window end: decision CR-018 Q-7]
+    SAVED --> ONCE[Exactly once: every session ends, alert e-mail and in-app alert, activity entry; encrypted copy deleted]
+    ONCE --> OKMSG
+    NOTSAVED --> NOTHING[Nothing else changes; encrypted copy deleted]
+    NOTHING --> NOMSG
   end
 ```

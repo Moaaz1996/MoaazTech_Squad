@@ -8,6 +8,10 @@
 > signs in; with the app on the owner chooses the method) and forces a change of a password under 8 characters; UC-025 is
 > rewritten as a simple authenticator switch; UC-026 is "Change password" (checks first, then the code); the new UC-027 is
 > "Reset a forgotten password"; UC-021 lets the owner choose the categories "Delete everything" removes.
+> **CR-018 (2026-12-16, owner decisions in chat):** UC-026 and UC-027 use the password rules of RULE-097 (8 to 20 characters, an English
+> capital and small letter, a digit and a special character, English characters only) with the live rules list of RULE-098, and their
+> save step follows RULE-099 (saved, not saved, or "couldn't confirm yet" with a background check); UC-001 3g forces a change for any
+> password that does not meet RULE-097.
 
 ## 1. Actors
 | Actor | Type (primary/secondary/system) | Description |
@@ -108,7 +112,7 @@ flowchart LR
 - 3d. Wrong code → the reason is shown, the field is cleared and focused for the next try; the failure counts towards RULE-066 (CR-008).
 - 3e. Code not received → after 60 seconds the owner presses "Send a new code"; the older code stops working; at most 5 codes per hour (EC-112, EC-113).
 - 3f. Code expired (10 minutes) or the sign-in step is too old → "Send a new code" or enter the password again (EC-111).
-- 3g. (CR-017, RULE-096) The typed password has fewer than 8 characters → the owner is signed in, but the session is marked "password change required" and the app opens only "Choose a new password" (UC-026); every other action is refused by the server until the password is changed (EC-140).
+- 3g. (CR-017, RULE-096; CR-018: or does not meet RULE-097 in any other way, EC-157) The typed password has fewer than 8 characters → the owner is signed in, but the session is marked "password change required" and the app opens only "Choose a new password" (UC-026); every other action is refused by the server until the password is changed (EC-140).
 - 1a. (CR-017) Owner forgot the password → "Forgot password" (UC-027).
 - ~~2b. The owner turned the second factor off (CR-016, RULE-088) → after the correct password the system signs the owner in at once, without a code~~ **Superseded by CR-017:** there is no password-only sign-in.
 
@@ -945,15 +949,15 @@ flowchart LR
 | Trigger | Settings → Security → Change password, an alert that says "change your password", or a sign-in with a password under 8 characters |
 | Postconditions (success) | New password stored at the identity provider; every session ended, including the current one; alert e-mail and in-app alert; activity entry `password_changed` |
 | Postconditions (failure) | Password and sessions unchanged |
-| Related | FR-115, FR-063, BR-020, RULE-092, RULE-096, RULE-089, RULE-090, RULE-094, RULE-066, EC-120..EC-126, EC-140, EC-141, EC-142, EC-152, US-099, US-001 |
+| Related | FR-115, FR-063, BR-020, RULE-092, RULE-096, RULE-089, RULE-090, RULE-094, RULE-066, EC-120..EC-126, EC-140, EC-141, EC-142, EC-152, US-099, US-001; CR-018: FR-117, FR-118, RULE-097, RULE-098, RULE-099, EC-153..EC-167, US-101, US-102 |
 | Priority / frequency | Must / rare |
 
 **Main success flow** (owner's order, 2026-12-15)
 1. Owner opens Settings → Security → Change password.
-2. Owner enters the current password, the new password and the new password again.
-3. System checks them: the two new values are equal, the current password is right, the new password has 8 to 64 characters, is not the current one and is not a known leaked password.
+2. Owner enters the current password, the new password and the new password again; under the new-password field the rules list shows each rule as met or not met while the owner types, and the button stays disabled until every rule passes and both values match (CR-018, RULE-098).
+3. System checks them: the two new values are equal, the current password is right, the new password meets RULE-097 (CR-018: 8 to 20 characters, an English capital letter, an English small letter, a digit and a special character, English characters only; was 8 to 64 any characters), is not the current one and is not a known leaked password.
 4. Only then system sends a one-time code: e-mailed at once when the app is off; when the app is on the owner chooses "E-mail me a code" or "Use my app".
-5. Owner enters the code; system confirms the change, stores the new password, ends every session including this one, sends an alert e-mail and an in-app alert and writes an activity entry.
+5. Owner enters the code; system confirms the change, stores the new password (CR-018: with a certain result, RULE-099), ends every session including this one, sends an alert e-mail and an in-app alert and writes an activity entry.
 6. The browser shows the sign-in page: "Password changed. Sign in with your new password." The owner signs in again (UC-001).
 
 **Alternative flows**
@@ -964,6 +968,11 @@ flowchart LR
 - 5a. Wrong code → refused, counted towards RULE-066, nothing changes (EC-122).
 - 5b. Owner leaves before the code, or the code expires → nothing changes; the attempt closes after 10 minutes (EC-141).
 - 5c. The new password sent with the code differs from the one checked → refused, start again (EC-142).
+- 2b. (CR-018) The new password breaks a rule (length, a missing character type, a space, an Arabic letter or another disallowed character) → the rules list shows which; the button stays disabled (EC-153..EC-156, EC-162).
+- 3d. (CR-018) The browser checks were bypassed → the server refuses with every reason, no code is sent (EC-160).
+- 3e. (CR-018) The new password meets every rule but is leaked → refused with the leaked-password message after submit (EC-159).
+- 5d. (CR-018) The identity provider does not answer when the password is stored → the system asks again; saved → step 5 continues (EC-164); not saved → "Your password was not changed. Try again.", nothing else (EC-165).
+- 5e. (CR-018) The identity provider cannot be reached to check → "We couldn't confirm the change yet"; the session continues; the background check later ends every session with the alert (saved) or tells the owner it was not saved (EC-166); a new change meanwhile is refused (EC-167).
 
 **Exception flows**
 - E1. The identity provider accepted the new password but the sessions could not be ended → a retried job ends them within 1 minute; the owner is told to sign in again (EC-124).
@@ -971,7 +980,7 @@ flowchart LR
 - E3. Forgotten password → "Forgot password" on the sign-in page (UC-027).
 
 **Business rules applied**
-- RULE-092: change password. RULE-096: 8 characters, forced change. RULE-089, RULE-090: password and a code. RULE-094: codes never leak. RULE-066: lockout.
+- RULE-092: change password. RULE-096: 8 characters, forced change. RULE-089, RULE-090: password and a code. RULE-094: codes never leak. RULE-066: lockout. CR-018: RULE-097 password rules, RULE-098 live rules list, RULE-099 certain save result.
 
 ### UC-027 — Reset a forgotten password (CR-017)
 | Field | Value |
@@ -982,7 +991,7 @@ flowchart LR
 | Trigger | Sign-in page → "Forgot password" |
 | Postconditions (success) | New password stored; every session ended; alert e-mail "Your password was reset" and in-app alert; activity entry `password_reset` |
 | Postconditions (failure) | Password and sessions unchanged; nothing reveals whether the account exists |
-| Related | FR-116, FR-063, BR-020, RULE-095, RULE-090, RULE-092, RULE-094, RULE-096, RULE-066, EC-133..EC-139, EC-152, US-100, UC-001 |
+| Related | FR-116, FR-063, BR-020, RULE-095, RULE-090, RULE-092, RULE-094, RULE-096, RULE-066, EC-133..EC-139, EC-152, US-100, UC-001; CR-018: FR-117, FR-118, RULE-097, RULE-098, RULE-099, EC-153..EC-169, US-101, US-102 |
 | Priority / frequency | Must / rare |
 
 **Main success flow**
@@ -990,8 +999,8 @@ flowchart LR
 2. System always answers "If this address belongs to an account, we sent a code to it. It expires in 10 minutes." Only for the account's verified address (not locked, within the limits) it e-mails a reset code.
 3. Owner enters the code.
 4. When the authenticator app is on, system asks for an app code as well; owner enters it.
-5. Owner enters the new password twice; system checks it (8 to 64 characters, not leaked, not the current one).
-6. System stores it, ends every session, closes open attempts, sends the alert e-mail and in-app alert and writes the activity entry.
+5. Owner enters the new password twice with the live rules list (RULE-098); system checks it (CR-018: RULE-097, 8 to 20 characters with the four character types, English characters only; not leaked, not the current one; was 8 to 64 any characters).
+6. System stores it (CR-018: with a certain result, RULE-099), ends every session, closes open attempts, sends the alert e-mail and in-app alert and writes the activity entry.
 7. Owner signs in with the new password and a code (UC-001).
 
 **Alternative flows**
@@ -1001,9 +1010,11 @@ flowchart LR
 - 4a. Wrong app code → refused and counted; phone lost → the screen explains signing in with "E-mail me a code" and switching the app off, or the operator runbook (EC-136).
 - 5a. New password refused → every reason shown (EC-138).
 - 5b. More than 10 minutes since the codes were accepted, or 30 minutes in all → "Start again" (EC-137).
+- 6a. (CR-018) The identity provider does not answer → the system asks again; saved → step 6 continues; not saved → "Your password was not changed. Try again." and the reset stays usable (EC-164, EC-165).
+- 6b. (CR-018) The identity provider cannot be reached to check → "We couldn't confirm the change yet"; the background check finishes as saved (every session ends, alert "Your password was reset") or not saved (the previous password still works) (EC-166, EC-168).
 
 **Exception flows**
 - E1. The reset e-mail cannot be sent → the answer stays the same; the failure is logged without the code (EC-152).
 
 **Business rules applied**
-- RULE-095: forgot password. RULE-090: code rules. RULE-092 and RULE-096: password policy. RULE-094: codes never leak. RULE-066: lockout.
+- RULE-095: forgot password. RULE-090: code rules. RULE-092 and RULE-096: password policy. RULE-094: codes never leak. RULE-066: lockout. CR-018: RULE-097 password rules, RULE-098 live rules list, RULE-099 certain save result.

@@ -4,9 +4,9 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
-| Amended | CR-005 (2026-11-27), CR-007 (2026-11-28), CR-008 (2026-12-03), CR-016 (2026-12-14), CR-017 (2026-12-15, proposed; supersedes parts of CR-016), see the amendments at the end |
+| Amended | CR-005 (2026-11-27), CR-007 (2026-11-28), CR-008 (2026-12-03), CR-016 (2026-12-14), CR-017 (2026-12-15, proposed; supersedes parts of CR-016), CR-018 (2026-12-16, proposed: password rules, certain save result; corrects CR-017 §6), see the amendments at the end |
 | Deciders | The owner, solution-architect |
-| Related | FR-063, FR-067, RULE-065, RULE-066, BR-020, NFR-004, ADR-002; CR-017: FR-112, FR-114, FR-115, FR-116, NFR-025, RULE-089..RULE-096, API-120..API-128; CR-007: FR-043, FR-064, RULE-042, RULE-063, API-098, API-102, API-103; CR-008: NFR-021, US-001, UC-001, TC-001, TC-210, TC-211 |
+| Related | CR-018: FR-117, FR-118, NFR-026, RULE-097..RULE-099, API-129; FR-063, FR-067, RULE-065, RULE-066, BR-020, NFR-004, ADR-002; CR-017: FR-112, FR-114, FR-115, FR-116, NFR-025, RULE-089..RULE-096, API-120..API-128; CR-007: FR-043, FR-064, RULE-042, RULE-063, API-098, API-102, API-103; CR-008: NFR-021, US-001, UC-001, TC-001, TC-210, TC-211 |
 
 ## Context
 Single owner account, no sign-up page (BR-020), password + second factor (RULE-065), lockout after 5 failures in 15 minutes
@@ -247,13 +247,17 @@ server; time-out 3 s; unreachable → accept with a warning and a log line). Eve
 and an HMAC of the new password (binding only; the new password is never stored). App off: a `change_password` code is e-mailed at
 once; app on: the browser offers "E-mail me a code" (API-121 with the `changeToken`) or "Use my app". **Step 2, confirm (API-124):**
 `changeToken`, `method`, `code`, `newPassword`; a wrong code counts; an HMAC mismatch → `409`, start again (not counted). The new
-password is set with the **user's own** update (`PUT /user` with the stored provider session) so Supabase's own minimum length and
+password is set with ~~the **user's own** update (`PUT /user` with the stored provider session) so Supabase's own minimum length and
 leaked-password check also apply; the admin update would skip them (source `internal/api/password.go`). Supabase errors
-`weak_password` and `same_password` become `422 PASSWORD_TOO_WEAK`. Then one transaction revokes **every** `ops.user_session` of the
+`weak_password` and `same_password` become `422 PASSWORD_TOO_WEAK`.~~ **Corrected by CR-018 (security review condition B3-C5):** the
+**admin** update (`PUT /admin/users/{id}`), as in §6b: `PUT /user` is refused with `insufficient_aal` when the provider session is AAL1
+and a factor is verified (SEC-031), and current GoTrue runs `checkPasswordStrength` in both calls; policy refusals (`weak_password`)
+become `422 PASSWORD_TOO_WEAK`, any other definite refusal `503` (not changed); an unknown result is handled by the CR-018 amendment. Then one transaction revokes **every** `ops.user_session` of the
 person (the current one too; `reauth_grant` rows depend on them), closes challenges and e-mailed codes, writes `password_changed` and
 enqueues the security alert; if that transaction fails after Supabase changed the password, a retried job `auth.revoke_sessions` ends
-the sessions (EC-124). Provider sessions are signed out. The response clears the cookie. The upper limit of Supabase's password
-length is counted in **bytes** (not verified: the exact value); the build checks it with an Arabic password. `npm run owner:create`
+the sessions (EC-124). Provider sessions are signed out. The response clears the cookie. ~~The upper limit of Supabase's password
+length is counted in **bytes** (not verified: the exact value); the build checks it with an Arabic password.~~ **CR-018:** the limit is
+72 bytes (verified, SEC-032) and no longer matters: a password now has at most 20 ASCII characters (RULE-097). `npm run owner:create`
 uses the same 8-character minimum (CR-017, owner decision 2026-12-15: minimum 8, changed from 12).
 
 **6b. Forgot password (API-125..API-128, RULE-095, owner decision Q-18).** **Ask (API-125, public):** always `202` with the same body.
@@ -312,3 +316,54 @@ behaviour; the change-password and forgot-password sequences are in `api-sequenc
 switch sequences are updated in the build PRs.
 
 Approval: pending (owner, by merging CR-017; phase 07 reviews before the build PRs are merged).
+
+## Amendment (CR-018, 2026-12-16, proposed): Password rules shown and checked live; the save result is never unknown
+
+Status stays **Accepted**. Owner decisions of 2026-12-16 in chat (CR-018 §7.1); RULE-096 (amended), RULE-097, RULE-098, RULE-099,
+FR-115, FR-116, FR-117, FR-118, NFR-026, US-101, US-102, API-122, API-124, API-128, API-129. Built into PR #92 (slice B3b) after its
+phase 07 review. Where this amendment and the CR-017 amendment differ, this one wins. The CR-017 §6 statement about `PUT /user` is
+corrected above (B3-C5).
+
+**1. One password policy (RULE-097).** One module defines the rules and is used by the forms (live list, RULE-098), by the server
+(API-122, API-124, API-128), by the sign-in check of RULE-096 and by `owner:create`. Rules: 8..20 characters; at least one of each class,
+by exact ASCII range: capital `A-Z`, small `a-z`, digit `0-9`, special = the 32 printable ASCII symbols (0x21..0x2F, 0x3A..0x40,
+0x5B..0x60, 0x7B..0x7E; CR-018 Q-1 may narrow it); any other character (space, Arabic letters, Arabic-Indic digits, accented or
+full-width letters, emoji, invisible characters) is `disallowed_character`. No trimming and no NFC normalisation; "not the current one"
+is an exact, case-sensitive comparison; the confirm value is compared on the server too. Reason order: `required`, `too_short`,
+`too_long`, `no_uppercase`, `no_lowercase`, `no_digit`, `no_special`, `disallowed_character`, `confirm_mismatch`, `same_as_current`,
+`found_in_breach`. The Pwned Passwords range check is unchanged (fail-open, CR-017 Q-17). `PASSWORD_MAX_BYTES` (SEC-032) is removed:
+20 ASCII characters are 20 bytes. Sign-in (`password`, 1..256) and `currentPassword` (up to 256) are never checked against these rules
+(EC-158). As built (DEV-168, kept), every violation answers `422 PASSWORD_TOO_WEAK` with all reasons, never `400`. Hosted Supabase
+setting C-4: minimum length 8 stays; Supabase's optional character requirement is **not relied on** (its symbol list may differ from
+ours; not verified) and stays off unless the B3b review shows it matches.
+
+**2. Forced change (RULE-096 amended).** At sign-in the server evaluates the typed password with the policy in memory (length,
+classes, allowed characters; not the leak check) and keeps only the yes/no flag `password_change_required`, as for the CR-017 under-8
+rule. Everything else of CR-017 §6c is unchanged.
+
+**3. The save result is never unknown (RULE-099; replaces DEV-170).** Steps of API-124 and API-128 after the attempt is claimed with the
+job `auth.revoke_sessions` (as built):
+
+| Step | What happens |
+|---|---|
+| Answer classes | `2xx` = stored. Definite refusal = not stored. After a call without an answer, a later refusal counts as "not stored" only when the first call would have got it too (`422 weak_password`, `400`, `401`/`403`, `404`); `408`, `409`, `429`, `5xx`, time-outs and network errors count as **no answer** |
+| In the request | First admin update with an 8 s time-out (P). No answer → retry the **same** update up to 2 times (after 2 s and 5 s, P); the request answers within 30 s (P). Stored → CR-017 step 3 (every session ends, activity, alert), `200`. Not stored → job cancelled, `422 PASSWORD_TOO_WEAK` or `503 PASSWORD_NOT_SAVED`; a change attempt closes, a reset reopens |
+| Why a retry is a check | Setting the same password again is idempotent in effect: a `2xx` to the retry means the new password is in effect whatever the earlier call did, and an earlier call that commits late sets the same value, so there is no race. The admin update has no same-password refusal. Reading `auth.users` is not used: Supabase rewrites the stored hash on some sign-ins (`internal/models/user.go` `Authenticate`, `ReEncryptPassword`, Context7 2026-12-16), so a changed hash is not proof of a change |
+| Pending | Still no answer → `ops.auth_challenge.save_state = 'pending'`, `save_token_hash`, `save_deadline` (24 h, P), and, with option A (recommended, CR-018 Q-6), `pending_password` = the new password sealed with the keyring's key-encryption key (AES-256-GCM, additional data = attempt id and user id, ADR-014); job `auth.password_save_check` (ids only in the payload); answer `202 PasswordSavePending` (`saveToken`, `checkAgainAfterSeconds`). The current session continues |
+| Background | The job opens the sealed copy in memory only, retries the admin update every 30 s for 10 minutes, then every 2 minutes (P), with the same answer classes. It never logs the password; a provider error is reduced to its status |
+| Finish exactly once | One transaction `update … set save_state = 'saved' / 'not_saved' … where save_state = 'pending'`; only the winner continues. Saved → CR-017 step 3 in the same transaction (sessions, grants, challenges, codes, activity `password_changed` / `password_reset`, alert in-app and by e-mail). Not saved → change: attempt closed, in-app notice (CR-018 Q-8); reset: reopened if within its 30 minutes. `pending_password` is set to null in the same transaction in both cases |
+| While pending | API-122 and API-128 for the same person answer `409 PASSWORD_SAVE_PENDING`; sign-in is unchanged (Supabase has whichever password is in effect). A Supabase "password changed" notice (API-123, C-16) during a pending save and up to 10 minutes after its result is the app's own (extends DEV-160) |
+| Status | API-129 `POST /auth/password/save-status` (public; body `saveToken`; answers `pending`, `saved` or `not_saved`; `404` for an unknown or expired token; 30/min per IP, P). The page polls every 10 s (P). `Me.passwordSavePending` lets Settings show the pending note after a reload |
+| Window end | Supabase unreachable for the whole window: the sealed copy is deleted; recommended ending (CR-018 Q-7): every session ends and an e-mail explains that the change could not be confirmed (try the new password first, otherwise the previous one) |
+
+Options considered for the background check (CR-018 §3.6): **A** sealed copy + retry of the same update (recommended); **B** keyed
+fingerprint of `auth.users.encrypted_password` (rejected: rewritten on some sign-ins, internal schema, late commits); **C** sealed copy +
+verify by signing in (not recommended: races, provider sessions, low Auth rate limits); **D** memory only (rejected: cannot outlive a
+request). Option A adds risk R-25 (an encrypted copy while pending); B3b is reviewed in phase 07 before PR #92 is merged.
+
+**4. Data (designed, not applied).** `ops.auth_challenge`: `save_state text` (check `in ('pending','saved','not_saved')`, only for
+`password_change` and `password_reset`), `save_token_hash text` (64 hex), `save_deadline timestamptz`, `pending_password bytea`
+(check: not null only while `save_state = 'pending'`). One small migration in PR #92, applied to staging only with the owner's approval,
+migration first (SEC-025, B3-C1). Data-model §2.11.
+
+Approval: pending (owner, by merging CR-018; phase 07 review of B3b before PR #92 is merged).
