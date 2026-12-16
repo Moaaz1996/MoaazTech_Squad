@@ -2462,3 +2462,17 @@ none failed or flaky. CR-018 tests: `password-change.test.ts` 51, `password-save
 and the 20-character limit; `supabase-auth-provider.test.ts` (429 is now "no answer", not a refusal). Test helpers: fake
 identity provider `silentUpdates` / `adminPasswordCalls` (`tests/support/fake-auth-provider.ts`), e2e fake GoTrue
 `POST /__test/password-save` (normal / refuse / silent).
+
+**Phase 07 review (2026-12-16, [security-review.md §11](../07-security/security-review.md)):** pass with conditions; no
+Critical, High or Medium finding. Fixed in this branch (Low, tests "SEC-037 …".."SEC-040 …", each failing on `df8dfd3`):
+**SEC-037** the sealed pending password is padded to 64-byte blocks before sealing (its size showed the exact password
+length); **SEC-038** log redaction also covers `confirmPassword`, `saveToken` and the sealed copy's names; **SEC-039**
+`owner:create` runs the leaked-password check of RULE-097 (fail-open, Q-17); **SEC-040** API-124 and API-128 set
+`maxDuration = 90` (worst case about 60 s). Proposed accepted risks SEC-041 (a refusal after a lost call is trusted;
+keep Supabase's own leaked-password protection **off**, which narrows the note above that Supabase's password settings
+may stay as they are) and SEC-042 (the sealed copy is written for every save, DEV-174, and stays in backups until they
+expire); SEC-043, SEC-044 Info. DEV-174, DEV-175, DEV-177, DEV-178 and TD-074 judged acceptable. The CodeQL alert on
+`service.ts` line 239 is the keyed new-password HMAC again (false positive). Conditions B3b-C1..B3b-C4 (migration
+order, CI `supabase` job, B5 checklist, runbook). The export's description of `ops.auth_challenge` now mentions the
+pending save (SEC-042 c). Checks after the fixes: typecheck and lint clean, `npm test` 1,411 tests in 125 files,
+`npm run build`, Playwright every project 209 passed.
