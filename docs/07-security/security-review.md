@@ -207,6 +207,11 @@ so none of these documents are edited in this PR.
 | D-5 | ✅ **Yes: `.gitleaksignore` entry** for the made-up key at 17d6596, plus a shared `tests/support/fake-keys.ts` so tests stop writing key-like literals | Done in this PR |
 
 ## 7. Phase 09 security configuration checklist (owner, before the first production deploy)
+
+> **Updated 2026-12-16 (CR-017 slice B5):** rows C-2 and C-4 changed (leaked-password protection is now **off** and the minimum
+> length is 8, SEC-041, CR-018) and the sign-in settings were added. The current owner list is
+> [production-settings-checklist.md](production-settings-checklist.md).
+
 | # | Where | Setting | Why |
 |---|---|---|---|
 | C-1 | Supabase (staging and production) → Project Settings → Data API | Turn the Data API off, or set **Exposed schemas** to none (as `supabase/config.toml` does locally) | SEC-001 / SEC-009: the app never uses it |
