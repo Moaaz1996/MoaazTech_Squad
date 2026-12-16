@@ -1,11 +1,13 @@
 'use client';
 
 import { useLocale, useTranslations } from 'next-intl';
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 
+import { type DeleteCategory } from '@/lib/delete-categories';
 import { intlLocaleOf, type Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
+import { DeleteCategoriesPicker, DeleteSummary } from './delete-categories-picker';
 import { FormMessage } from './form-message';
 import { reauthBody } from './one-time-code';
 import { ReauthCodeField } from './reauth-code-field';
@@ -38,15 +40,35 @@ export interface ReceiptView {
   deletionId: string;
   requestedAt: string;
   backupsPurgeBy: string;
+  categories: DeleteCategory[];
 }
 
-type DeleteStep = 'closed' | 'reauth' | 'phrase' | 'done';
+type DeleteStep = 'closed' | 'choose' | 'phrase' | 'reauth' | 'done';
+
+/** A re-authentication token is used for the delete only while it is clearly inside its 5 minutes (API-007). */
+const REAUTH_REUSE_MS = 4 * 60_000;
+
+interface HeldToken {
+  token: string;
+  until: number;
+}
+
+/** Kept outside the component: the clock is read in event handlers only. */
+function holdToken(token: string): HeldToken {
+  return { token, until: Date.now() + REAUTH_REUSE_MS };
+}
+
+function stillHeld(held: HeldToken | null): held is HeldToken {
+  return held !== null && held.until > Date.now();
+}
 
 /**
- * US-055 export (API-102, API-103; RULE-063) and US-056 delete everything (API-007, API-104; RULE-062):
- * requesting an export needs the password and authenticator code (CR-007 D-2); the export is prepared in the
- * background and kept 7 days, and each Download asks for a new 15-minute link (CR-007 D-3); deleting everything needs the
- * password and authenticator code, then the exact phrase, and shows when backups will be purged.
+ * US-055 export (API-102, API-103; RULE-063) and US-056 delete everything (API-007, API-104; RULE-062, RULE-093):
+ * requesting an export needs the password and a code (CR-007 D-2); the export is prepared in the background and kept
+ * 7 days, and each Download asks for a new 15-minute link (CR-007 D-3). Delete everything, in the order of CR-017
+ * §3.7: tick the categories (nothing ticked at first, "Select all"; Continue disabled until one is ticked) → the
+ * summary of what is removed and what stays → the exact phrase → the password and a code → delete. Nobody is signed
+ * out; the receipt names the removed categories and when backups are purged.
  */
 export function PrivacyCentre({
   exports: initialExports,
@@ -66,7 +88,10 @@ export function PrivacyCentre({
     null,
   );
   const [step, setStep] = useState<DeleteStep>('closed');
-  const [reauthToken, setReauthToken] = useState<string | null>(null);
+  const [categories, setCategories] = useState<DeleteCategory[]>([]);
+  const [typedPhrase, setTypedPhrase] = useState('');
+  // Like ai-connections-manager: a reauth token is reused for a few minutes (ADR-007 window).
+  const reauthToken = useRef<HeldToken | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<ReceiptView | null>(lastReceipt);
   const [busy, setBusy] = useState(false);
@@ -80,6 +105,8 @@ export function PrivacyCentre({
     timeZone,
   });
   const phrase = locale === 'ar' ? 'احذف كل شيء' : 'DELETE EVERYTHING';
+  const list = new Intl.ListFormat(intlLocaleOf(locale), { style: 'long', type: 'conjunction' });
+  const readyExport = exports.some((e) => e.status === 'ready');
 
   const pending = exports.find((e) => e.status === 'queued' || e.status === 'building');
   // RULE-086: Cancel is offered once the export has been pending for 3 minutes; before that a hint says so.
@@ -155,6 +182,39 @@ export function PrivacyCentre({
     if (res.data.downloadUrl) window.location.assign(res.data.downloadUrl);
   }
 
+  function startDelete() {
+    setDeleteError(null);
+    setCategories([]); // nothing ticked when the dialog opens (RULE-093, owner decision 2026-12-15)
+    setTypedPhrase('');
+    setStep('choose');
+  }
+
+  function closeDelete() {
+    setDeleteError(null);
+    setStep('closed');
+  }
+
+  function onChoose(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (categories.length === 0) return; // EC-146: the button is disabled too
+    setDeleteError(null);
+    setStep('phrase');
+  }
+
+  /** The phrase is checked by the server (422 DELETE_CONFIRMATION_MISMATCH); then the password and a code. */
+  function onPhrase(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setDeleteError(null);
+    const typed = String(new FormData(e.currentTarget).get('phrase') ?? '');
+    setTypedPhrase(typed);
+    const held = reauthToken.current;
+    if (stillHeld(held)) {
+      void submitDelete(held.token, typed);
+      return;
+    }
+    setStep('reauth');
+  }
+
   async function onReauth(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return; // ENH-002: no second submit while the first is running
@@ -171,27 +231,36 @@ export function PrivacyCentre({
       setReauthAttempt((n) => n + 1); // DEF-023: the code field is cleared and focused again
       return setDeleteError(res.problem.title);
     }
-    setReauthToken(res.data.reauthToken);
-    setStep('phrase');
+    reauthToken.current = holdToken(res.data.reauthToken);
+    await submitDelete(res.data.reauthToken, typedPhrase);
   }
 
-  async function onDelete(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setDeleteError(null);
-    const typed = String(new FormData(e.currentTarget).get('phrase') ?? '');
+  async function submitDelete(token: string, typed: string) {
     setBusy(true);
     const res = await api<ReceiptView>(locale, '/privacy/delete-everything', {
       method: 'POST',
-      body: { confirmationPhrase: typed },
-      headers: { 'X-Reauth-Token': reauthToken ?? '' },
+      body: { confirmationPhrase: typed, categories },
+      headers: { 'X-Reauth-Token': token },
     });
     setBusy(false);
     if (!res.ok) {
-      if (res.problem.code === 'REAUTH_REQUIRED') setStep('reauth');
+      if (res.problem.code === 'REAUTH_REQUIRED') {
+        reauthToken.current = null;
+        setStep('reauth');
+      } else {
+        setStep(res.problem.code === 'DELETE_CONFIRMATION_MISMATCH' ? 'phrase' : 'choose');
+      }
       return setDeleteError(res.problem.title);
     }
     setReceipt(res.data);
-    setExports([]);
+    // EC-150: a pending export was cancelled; with Data exports ticked every export is gone.
+    setExports((current) =>
+      res.data.categories.includes('exports')
+        ? []
+        : current.map((x) =>
+            x.status === 'queued' || x.status === 'building' ? { ...x, status: 'cancelled' } : x,
+          ),
+    );
     setStep('done');
   }
 
@@ -327,22 +396,93 @@ export function PrivacyCentre({
           >
             {t('deleteReceipt', {
               at: format.format(new Date(receipt.requestedAt)),
+              categories: list.format(receipt.categories.map((c) => t(`category_${c}`))),
               purgeBy: format.format(new Date(receipt.backupsPurgeBy)),
-            })}
+            })}{' '}
+            {step === 'done' ? t('deleteDoneNote') : null}
           </p>
         ) : null}
         {step === 'closed' || step === 'done' ? (
           <button
             type="button"
             className={`mt-4 ${dangerButton}`}
-            onClick={() => {
-              setDeleteError(null);
-              setStep('reauth');
-            }}
+            onClick={startDelete}
             data-testid="delete-start"
           >
             {t('deleteButton')}
           </button>
+        ) : null}
+        {step === 'choose' ? (
+          <form
+            {...nonCredentialFormProps}
+            onSubmit={onChoose}
+            className="mt-4"
+            aria-labelledby={`${ids}-choose`}
+          >
+            <h3 id={`${ids}-choose`} className="font-semibold">
+              {t('chooseTitle')}
+            </h3>
+            <p className="mt-1 text-sm text-mute">{t('chooseHelp')}</p>
+            <DeleteCategoriesPicker selected={categories} onChange={setCategories} disabled={busy} />
+            <DeleteSummary selected={categories} readyExport={readyExport} pendingExport={Boolean(pending)} />
+            <div className="mt-4 flex flex-wrap gap-3">
+              <button
+                type="submit"
+                className={dangerButton}
+                disabled={busy || categories.length === 0}
+                aria-describedby={categories.length === 0 ? `${ids}-none` : undefined}
+                data-testid="delete-continue"
+              >
+                {t('continue')}
+              </button>
+              <button type="button" className={secondaryButton} onClick={closeDelete}>
+                {t('cancel')}
+              </button>
+            </div>
+            {categories.length === 0 ? (
+              <p id={`${ids}-none`} className="mt-2 text-sm text-mute">
+                {t('nothingChosen')}
+              </p>
+            ) : null}
+          </form>
+        ) : null}
+        {step === 'phrase' ? (
+          <form
+            {...nonCredentialFormProps}
+            onSubmit={onPhrase}
+            className="mt-4"
+            aria-labelledby={`${ids}-phrase`}
+          >
+            <h3 id={`${ids}-phrase`} className="font-semibold">
+              {t('phraseTitle')}
+            </h3>
+            <DeleteSummary selected={categories} readyExport={readyExport} pendingExport={Boolean(pending)} />
+            <p className="mt-3 text-sm text-mute">
+              {t('phraseHelp')} <bdi className="font-mono font-semibold">{phrase}</bdi>
+            </p>
+            <label className="mt-3 block text-sm font-medium">
+              {t('phraseLabel')}
+              <input
+                {...nonCredentialInputProps}
+                name="phrase"
+                required
+                defaultValue={typedPhrase}
+                className={field}
+                data-testid="delete-phrase"
+              />
+            </label>
+            <div className="mt-4 flex flex-wrap gap-3">
+              <button type="submit" className={dangerButton} disabled={busy} data-testid="delete-confirm">
+                {t('deleteConfirm')}
+              </button>
+              <button type="button" className={secondaryButton} onClick={() => setStep('choose')}>
+                {t('back')}
+              </button>
+              <button type="button" className={secondaryButton} onClick={closeDelete}>
+                {t('cancel')}
+              </button>
+            </div>
+          </form>
         ) : null}
         {step === 'reauth' ? (
           <form onSubmit={onReauth} className="mt-4" aria-labelledby={`${ids}-reauth`}>
@@ -362,43 +502,10 @@ export function PrivacyCentre({
             </label>
             <ReauthCodeField attempt={reauthAttempt} busy={busy} className={field} />
             <div className="mt-4 flex flex-wrap gap-3">
-              <button type="submit" className={primaryButton} disabled={busy} data-testid="delete-reauth">
-                {t('continue')}
+              <button type="submit" className={dangerButton} disabled={busy} data-testid="delete-reauth">
+                {t('reauthDelete')}
               </button>
-              <button type="button" className={secondaryButton} onClick={() => setStep('closed')}>
-                {t('cancel')}
-              </button>
-            </div>
-          </form>
-        ) : null}
-        {step === 'phrase' ? (
-          <form
-            {...nonCredentialFormProps}
-            onSubmit={onDelete}
-            className="mt-4"
-            aria-labelledby={`${ids}-phrase`}
-          >
-            <h3 id={`${ids}-phrase`} className="font-semibold">
-              {t('phraseTitle')}
-            </h3>
-            <p className="mt-1 text-sm text-mute">
-              {t('phraseHelp')} <bdi className="font-mono font-semibold">{phrase}</bdi>
-            </p>
-            <label className="mt-3 block text-sm font-medium">
-              {t('phraseLabel')}
-              <input
-                {...nonCredentialInputProps}
-                name="phrase"
-                required
-                className={field}
-                data-testid="delete-phrase"
-              />
-            </label>
-            <div className="mt-4 flex flex-wrap gap-3">
-              <button type="submit" className={dangerButton} disabled={busy} data-testid="delete-confirm">
-                {t('deleteConfirm')}
-              </button>
-              <button type="button" className={secondaryButton} onClick={() => setStep('closed')}>
+              <button type="button" className={secondaryButton} onClick={closeDelete}>
                 {t('cancel')}
               </button>
             </div>
