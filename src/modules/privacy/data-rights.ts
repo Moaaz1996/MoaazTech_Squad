@@ -4,12 +4,14 @@ import { sqlState, type Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
 import type { JobQueue } from '@/lib/jobs';
-import { accountPrefixes, STORAGE_PREFIX, type ObjectStore } from '@/lib/storage/object-store';
+import { STORAGE_PREFIX, type ObjectStore } from '@/lib/storage/object-store';
 import type { Clock } from '@/lib/time/clock';
 import { DEFAULT_TIME_ZONE } from '@/lib/time/zones';
 import type { Notify } from '@/modules/notifications';
 
-import { purgeAccountData } from './account-data';
+import { DELETE_CATEGORIES, orderedCategories, type DeleteCategory } from '@/lib/delete-categories';
+
+import { keyOfRemovedItem, purgeCategories, sweepPlan, type SweepPlan } from './account-data';
 import {
   buildExport,
   EXPORT_MAX_BYTES,
@@ -32,10 +34,13 @@ import { effectiveMaxBytes, toMb } from '@/lib/storage/limits';
  * one wins (EC-099): the job marks the export ready only `where status = 'building'` and deletes the ZIP it just
  * stored when no row changed. A cancelled export still counts towards the 3 per day (the request was made).
  *
- * Delete everything: after re-authentication (API-007) and the exact phrase, one transaction marks the account
- * `deleting`, removes every row of the account (content, keys, channel links, queued jobs and notifications,
- * EC-036), signs out the other sessions and records the receipt; the `privacy.delete_everything` job then
- * deletes every stored object of the account and makes it active again, empty. Backups expire within 30 days.
+ * Delete everything (CR-017 RULE-093, owner decisions Q-21, Q-22): after re-authentication (API-007) and the exact
+ * phrase, one transaction marks the account `deleting`, removes the rows of the ticked categories only (with their
+ * dependencies, CR-017 §3.7; queued jobs of those categories cancelled, EC-036), cancels a pending export (EC-150),
+ * re-creates the defaults of the removed Preferences and Agents and records the receipt with the categories. **No
+ * session is signed out** and the sign-in settings are never touched (SEC-023). The `privacy.delete_everything` job
+ * then deletes the stored objects of the removed items and makes the account active again. With every category
+ * ticked this is the full reset of RULE-062. Backups expire within 30 days.
  */
 export type ActivityWriter = (
   db: Db,
@@ -51,8 +56,17 @@ export interface DataRightsDeps {
   jobs: JobQueue;
   notify: Notify;
   activity: ActivityWriter;
-  /** Default settings, notification choices and built-in agents of a new owner (in the caller's transaction). */
-  seedDefaults: (tx: Db, accountId: string, uiLanguage: 'ar' | 'en') => Promise<void>;
+  /**
+   * CR-017 RULE-093: re-creates, in the caller's transaction, the defaults of a new owner for the removed categories:
+   * settings in the current UI language and the in-app notification choices (Preferences), the 8 built-in agents in
+   * their original setup (Agents).
+   */
+  resetDefaults: (
+    tx: Db,
+    accountId: string,
+    uiLanguage: 'ar' | 'en',
+    parts: { preferences: boolean; agents: boolean },
+  ) => Promise<void>;
   /** Content cap of one export (TD-046); `EXPORT_MAX_BYTES` unless a test lowers it. */
   exportMaxBytes?: number;
   /** Readable-copy options of the export (CR-016, RULE-087); tests replace the PDF writer. */
@@ -71,18 +85,29 @@ export interface ExportApi {
   expiresAt: string | null;
 }
 
-/** openapi.yaml DeletionReceipt. */
+/** openapi.yaml DeletionReceipt (CR-017: with the removed categories, in the dialog's order). */
 export interface DeletionReceipt {
   deletionId: string;
   requestedAt: string;
   backupsPurgeBy: string;
+  categories: DeleteCategory[];
 }
 
 /** RULE-062 confirmation phrases (DeleteEverythingRequest). */
 export const DELETE_PHRASES = ['DELETE EVERYTHING', 'احذف كل شيء'] as const;
 
-/** Any string is accepted by the schema; a phrase that does not match is 422 DELETE_CONFIRMATION_MISMATCH. */
-export const deleteEverythingSchema = z.strictObject({ confirmationPhrase: z.string().max(200) });
+/**
+ * Any string is accepted as the phrase; one that does not match is 422 DELETE_CONFIRMATION_MISMATCH. CR-017 RULE-093
+ * (EC-146): `categories` is required, at least one of the 13 keys, none repeated; anything else is 400.
+ */
+export const deleteEverythingSchema = z.strictObject({
+  confirmationPhrase: z.string().max(200),
+  categories: z
+    .array(z.enum(DELETE_CATEGORIES))
+    .min(1)
+    .max(DELETE_CATEGORIES.length)
+    .refine((list) => new Set(list).size === list.length, { message: 'Each category may appear only once.' }),
+});
 export const exportIdSchema = z.uuid();
 
 /** RULE-086: Cancel is offered, and accepted, once the export has been queued or building for 3 minutes. */
@@ -434,14 +459,16 @@ export class DataRightsService {
 
   async deleteEverything(
     accountId: string,
-    sessionId: string,
-    phrase: string,
+    request: { phrase: string; categories: readonly DeleteCategory[] },
     meta: { ipHash: string | null; userAgent: string | null },
   ): Promise<DeletionReceipt> {
     const { db, clock, jobs } = this.deps;
-    if (!(DELETE_PHRASES as readonly string[]).includes(normalisePhrase(phrase))) {
+    if (!(DELETE_PHRASES as readonly string[]).includes(normalisePhrase(request.phrase))) {
       throw new AppError('DELETE_CONFIRMATION_MISMATCH');
     }
+    const categories = orderedCategories(request.categories);
+    if (categories.length === 0) throw new AppError('VALIDATION_FAILED'); // the schema refuses it first (EC-146)
+    const has = (c: DeleteCategory) => categories.includes(c);
     const now = clock.now();
     const { receipt, jobId } = await db.transaction(async (tx) => {
       await tx.query(`update public.account set status = 'deleting', updated_at = $2 where id = $1`, [
@@ -452,19 +479,36 @@ export class DataRightsService {
         `select ui_language from public.owner_settings where account_id = $1`,
         [accountId],
       );
+      // SEC-002 (TD-050): read before the purge cancels the running jobs of removed categories.
       const sweepAfter = await runningJobsEnd(tx, accountId);
-      await purgeAccountData(tx, accountId, sessionId);
-      await this.deps.seedDefaults(tx, accountId, settings?.ui_language ?? 'ar');
+      const purged = await purgeCategories(tx, accountId, categories, now);
+      await this.deps.resetDefaults(tx, accountId, settings?.ui_language ?? 'ar', {
+        preferences: has('preferences'),
+        agents: has('agents'),
+      });
       const [request] = await tx.query<{ id: string; requested_at: Date; backups_purge_by: Date }>(
-        `insert into public.deletion_request (account_id, requested_at, created_at) values ($1, $2, $2)
+        `insert into public.deletion_request (account_id, requested_at, created_at, categories, sweep_prefixes)
+         values ($1, $2, $2, $3, $4)
          returning id, requested_at, backups_purge_by`,
-        [accountId, now],
+        [accountId, now, categories, purged.itemPrefixes],
       );
       const deletion = request as { id: string; requested_at: Date; backups_purge_by: Date };
+      // FR-067, EC-151: one entry naming the removed categories (keys only, no content), written after the purge
+      // so it is there even when the Activity log was removed.
       await tx.query(
         `insert into public.activity_log (account_id, event, ip_hash, user_agent, metadata, created_at)
-         values ($1, 'delete_everything', $2, $3, '{}'::jsonb, $4)`,
-        [accountId, meta.ipHash, meta.userAgent, now],
+         values ($1, 'delete_everything', $2, $3, $4::jsonb, $5)`,
+        [
+          accountId,
+          meta.ipHash,
+          meta.userAgent,
+          JSON.stringify({
+            categories: categories.join(','),
+            count: categories.length,
+            ...(purged.exportCancelled ? { exportCancelled: true } : {}),
+          }),
+          now,
+        ],
       );
       const id = await jobs.enqueue(tx, {
         accountId,
@@ -481,31 +525,78 @@ export class DataRightsService {
           deletionId: deletion.id,
           requestedAt: new Date(deletion.requested_at).toISOString(),
           backupsPurgeBy: new Date(deletion.backups_purge_by).toISOString(),
+          categories,
         },
       };
     });
     if (jobId) jobs.start(jobId);
+    logger.info({ event: 'privacy.delete_everything', categories: categories.length });
     return receipt;
   }
 
-  /**
-   * `privacy.delete_everything` job: every object under the account's storage prefixes is deleted (documents,
-   * extracted text, meeting audio and transcripts, exports), then the account is active again, empty. Retried
-   * while storage fails; claimed even though the account is `deleting`.
-   */
-  async finishDeletion(accountId: string, deletionId: string, lastAttempt = false): Promise<void> {
-    const { db, clock, store } = this.deps;
-    const [request] = await db.query<{ completed_at: Date | null }>(
-      `select completed_at from public.deletion_request where account_id = $1 and id = $2`,
+  /** The storage plan of one deletion (CR-017: whole prefixes only where every owning category was removed). */
+  private async deletionPlan(
+    accountId: string,
+    deletionId: string,
+  ): Promise<{ completed: boolean; requestedAt: Date; plan: SweepPlan } | null> {
+    const [row] = await this.deps.db.query<{
+      completed_at: Date | null;
+      requested_at: Date;
+      categories: string[];
+      sweep_prefixes: string[];
+    }>(
+      `select completed_at, requested_at, categories, sweep_prefixes from public.deletion_request
+       where account_id = $1 and id = $2`,
       [accountId, deletionId],
     );
-    if (!request || request.completed_at) return;
-    try {
-      if (store) {
-        for (const prefix of accountPrefixes(accountId)) {
-          for (const key of await store.list(prefix)) await store.delete(key);
-        }
+    if (!row) return null;
+    const categories = orderedCategories(
+      row.categories.filter((c): c is DeleteCategory => (DELETE_CATEGORIES as readonly string[]).includes(c)),
+    );
+    return {
+      completed: Boolean(row.completed_at),
+      requestedAt: new Date(row.requested_at),
+      plan: sweepPlan(accountId, categories, row.sweep_prefixes),
+    };
+  }
+
+  /**
+   * Deletes the stored objects of a deletion: every object under a prefix owned only by removed categories, and the
+   * objects of removed items under a shared prefix (one listing of the account's prefix, never another account's).
+   * With `modifiedBefore` (TD-047 late sweep), whole prefixes keep files stored after the deletion.
+   */
+  private async sweepStorage(accountId: string, plan: SweepPlan, modifiedBefore?: Date): Promise<void> {
+    const { store } = this.deps;
+    if (!store) return;
+    for (const prefix of plan.whole) {
+      for (const key of await store.list(prefix, modifiedBefore ? { modifiedBefore } : undefined)) {
+        await store.delete(key);
       }
+    }
+    if (plan.itemPrefixes.length === 0) return;
+    const items = new Set(plan.itemPrefixes);
+    const shared = [
+      ...new Set(plan.itemPrefixes.map((p) => p.slice(0, p.indexOf('/', p.indexOf('/') + 1) + 1))),
+    ];
+    for (const prefix of shared) {
+      if (!prefix.endsWith(`/${accountId}/`)) continue; // only the account's own prefixes (also checked in the DB)
+      for (const key of await store.list(prefix)) {
+        if (keyOfRemovedItem(key, items)) await store.delete(key);
+      }
+    }
+  }
+
+  /**
+   * `privacy.delete_everything` job: the stored objects of the removed categories are deleted (documents and their
+   * extracted text, meeting audio and transcripts, exports), then the account is active again. Retried while storage
+   * fails; claimed even though the account is `deleting`.
+   */
+  async finishDeletion(accountId: string, deletionId: string, lastAttempt = false): Promise<void> {
+    const { db, clock } = this.deps;
+    const deletion = await this.deletionPlan(accountId, deletionId);
+    if (!deletion || deletion.completed) return;
+    try {
+      await this.sweepStorage(accountId, deletion.plan);
     } catch (error) {
       if (!lastAttempt) throw error;
       // Storage kept failing: the rows are gone already, so the account becomes usable again; the receipt stays
@@ -523,17 +614,23 @@ export class DataRightsService {
         `update public.deletion_request set completed_at = $3 where account_id = $1 and id = $2`,
         [accountId, deletionId, now],
       );
-      await tx.query(`update public.account set status = 'active', updated_at = $2 where id = $1`, [
-        accountId,
-        now,
-      ]);
+      // Active again once no other deletion of the account is still open (two deletions can overlap).
+      await tx.query(
+        `update public.account set status = 'active', updated_at = $2 where id = $1
+           and not exists (select 1 from public.deletion_request d where d.account_id = $1 and d.completed_at is null
+                           and exists (select 1 from ops.job j where j.account_id = $1
+                                       and j.kind = 'privacy.delete_everything' and j.status in ('queued', 'running')
+                                       and j.payload ->> 'deletionId' = d.id::text and d.id <> $3))`,
+        [accountId, now, deletionId],
+      );
     });
   }
 
   /**
    * Nightly step (TD-047): a deletion whose job gave up because storage kept failing (the account is active again,
-   * the receipt incomplete) is swept again: every object under the account's prefixes written before the deletion
-   * was requested is deleted, never a file the owner stored afterwards; then the receipt is completed.
+   * the receipt incomplete) is swept again: under a prefix owned only by removed categories every object written
+   * before the deletion was requested is deleted, never a file the owner stored afterwards; under a shared prefix
+   * only the objects of the removed items (CR-017); then the receipt is completed.
    */
   async sweepIncompleteDeletions(accountId: string): Promise<number> {
     const { db, clock, store } = this.deps;
@@ -548,10 +645,8 @@ export class DataRightsService {
       [accountId],
     );
     for (const request of open) {
-      const before = new Date(request.requested_at);
-      for (const prefix of accountPrefixes(accountId)) {
-        for (const key of await store.list(prefix, { modifiedBefore: before })) await store.delete(key);
-      }
+      const deletion = await this.deletionPlan(accountId, request.id);
+      if (deletion) await this.sweepStorage(accountId, deletion.plan, new Date(request.requested_at));
       await db.query(
         `update public.deletion_request set completed_at = $3 where account_id = $1 and id = $2 and completed_at is null`,
         [accountId, request.id, clock.now()],
@@ -570,8 +665,9 @@ export class DataRightsService {
       requested_at: Date;
       backups_purge_by: Date;
       completed_at: Date | null;
+      categories: string[];
     }>(
-      `select id, requested_at, backups_purge_by, completed_at from public.deletion_request
+      `select id, requested_at, backups_purge_by, completed_at, categories from public.deletion_request
        where account_id = $1 order by requested_at desc limit 1`,
       [accountId],
     );
@@ -580,6 +676,11 @@ export class DataRightsService {
       deletionId: row.id,
       requestedAt: new Date(row.requested_at).toISOString(),
       backupsPurgeBy: new Date(row.backups_purge_by).toISOString(),
+      categories: orderedCategories(
+        row.categories.filter((c): c is DeleteCategory =>
+          (DELETE_CATEGORIES as readonly string[]).includes(c),
+        ),
+      ),
       completedAt: iso(row.completed_at),
     };
   }

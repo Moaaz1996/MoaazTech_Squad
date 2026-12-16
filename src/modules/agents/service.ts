@@ -188,6 +188,46 @@ export class AgentService {
     return missing.length;
   }
 
+  /**
+   * CR-017 RULE-093 ("Delete everything", category Agents): every built-in agent goes back to its original setup in
+   * place (names, roles, enabled, no chosen model, no colour, the original aliases and instruction version 1), so its
+   * id stays and the data that points at it (past answers, kept tracking tasks and knowledge links) is untouched. The
+   * caller has removed the custom agents and every alias and instruction version in the same transaction. A missing
+   * built-in agent is added.
+   */
+  static async resetBuiltins(db: Db, accountId: string): Promise<void> {
+    for (const b of BUILTIN_AGENTS) {
+      const [row] = await db.query<{ id: string }>(
+        `update public.agent set name_en = $3, name_ar = $4, role_en = $5, role_ar = $6, is_coordinator = $7,
+           enabled = true, disclaimer = $8, model_connection_id = null, model_id = null, current_version = 1,
+           colour = null
+         where account_id = $1 and slug = $2 and is_builtin returning id`,
+        [accountId, b.slug, b.nameEn, b.nameAr, b.roleEn, b.roleAr, b.isCoordinator, b.disclaimer],
+      );
+      if (!row) {
+        await AgentService.insertBuiltin(db, accountId, b);
+        continue;
+      }
+      const entries = nameEntries(b);
+      const norms = await repo.normalize(
+        db,
+        entries.map((e) => e.alias),
+      );
+      await repo.replaceAliases(db, accountId, row.id, dedupe(entries, norms), { skipConflicts: true });
+      await db.query(`delete from public.agent_instruction_version where account_id = $1 and agent_id = $2`, [
+        accountId,
+        row.id,
+      ]);
+      await repo.insertVersion(db, {
+        accountId,
+        agentId: row.id,
+        versionNo: 1,
+        text: b.instructions,
+        restoredFrom: null,
+      });
+    }
+  }
+
   private static async insertBuiltin(db: Db, accountId: string, b: BuiltinAgent): Promise<void> {
     const id = await repo.insertAgent(db, {
       accountId,

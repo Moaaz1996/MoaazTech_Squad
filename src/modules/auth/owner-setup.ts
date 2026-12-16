@@ -72,6 +72,20 @@ export async function createOwner(
  * 8 built-in agents. Also used after "delete everything" (RULE-062), so the empty account works as a new one.
  */
 export async function seedAccountDefaults(tx: Db, accountId: string, uiLanguage: 'ar' | 'en'): Promise<void> {
+  await seedPreferenceDefaults(tx, accountId, uiLanguage);
+  await AgentService.seedBuiltins(tx, accountId);
+}
+
+/**
+ * Default settings in the given language (report language the same) and in-app notifications for every type.
+ * CR-017 RULE-093: re-created after "Delete everything" removed the Preferences category (the current UI language
+ * kept); the caller has deleted the old rows in the same transaction.
+ */
+export async function seedPreferenceDefaults(
+  tx: Db,
+  accountId: string,
+  uiLanguage: 'ar' | 'en',
+): Promise<void> {
   await tx.query(
     `insert into public.owner_settings (account_id, ui_language, report_language) values ($1, $2, $2)`,
     [accountId, uiLanguage],
@@ -82,5 +96,4 @@ export async function seedAccountDefaults(tx: Db, accountId: string, uiLanguage:
       [accountId, type],
     );
   }
-  await AgentService.seedBuiltins(tx, accountId);
 }

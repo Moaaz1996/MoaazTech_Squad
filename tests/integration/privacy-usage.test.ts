@@ -15,10 +15,14 @@ import { POST as requestExport } from '@/app/api/v1/privacy/exports/route';
 import { POST as createReminder } from '@/app/api/v1/reminders/route';
 import { setContainerForTests } from '@/app/_server/container';
 import {
+  ALWAYS_CLEARED,
+  CLEARED_BY_JOB_KIND,
+  DELETE_CATEGORIES,
   EXPORT_EXCLUDED,
   EXPORT_MAX_BYTES,
   EXPORT_SECTIONS,
   KEPT_AFTER_DELETE,
+  NEVER_REMOVED,
   PURGE_ORDER,
   type DataRightsDeps,
 } from '@/modules/privacy';
@@ -386,12 +390,13 @@ describe('US-056 delete everything (API-104)', () => {
     cookie = await signInOwner(app);
   });
 
-  const remove = (phrase: unknown, token: string | null) =>
+  // CR-017 RULE-093: "Select all" sends the 13 categories; the full reset of RULE-062 (TC-172).
+  const remove = (phrase: unknown, token: string | null, categories: unknown = [...DELETE_CATEGORIES]) =>
     call(
       deleteEverything,
       apiRequest('POST', '/privacy/delete-everything', {
         cookie,
-        body: { confirmationPhrase: phrase },
+        body: { confirmationPhrase: phrase, categories },
         headers: token ? { 'x-reauth-token': token } : {},
       }),
     );
@@ -422,18 +427,12 @@ describe('US-056 delete everything (API-104)', () => {
     expect(account!.status).toBe('active');
   });
 
-  it('US-056 TC-172 RULE-062 no owner data is left in any table with account_id, nor in storage', async () => {
+  it('US-056 TC-172 RULE-062 RULE-093 Select all: no owner data is left in any table with account_id, nor in storage; every session stays', async () => {
     await seedEveryArea(app);
     const tables = await accountTables(app);
-    // Every table that can hold account data is known to the purge (a new table must be added there).
-    expect(
-      tables.filter(
-        (t) =>
-          !(PURGE_ORDER as readonly string[]).includes(t) &&
-          t !== 'public.app_user' &&
-          t !== 'ops.user_session',
-      ),
-    ).toEqual([]);
+    // Every table that can hold account data is known to the purge or to a documented list (EC-127, TC-348).
+    const known = [...PURGE_ORDER, ...Object.keys(NEVER_REMOVED), ...ALWAYS_CLEARED, ...CLEARED_BY_JOB_KIND];
+    expect(tables.filter((t) => !known.includes(t))).toEqual([]);
     // "Data in all areas": every table has rows before (so the check below means something).
     const empty: string[] = [];
     for (const t of tables) if ((await countRows(app, t)) === 0) empty.push(t);
@@ -443,10 +442,25 @@ describe('US-056 delete everything (API-104)', () => {
     ).toBeGreaterThan(4);
     const current = await sessionId();
 
+    const sessionsBefore = (
+      await app.db.query<{ id: string }>(
+        `select id from ops.user_session where account_id = $1 order by id`,
+        [app.owner.accountId],
+      )
+    ).map((r) => r.id);
+    expect(sessionsBefore).toContain(current);
+    expect(sessionsBefore.length).toBeGreaterThan(1);
+
     const res = await remove('DELETE EVERYTHING', await reauth(app, cookie));
     expect(res.status).toBe(202);
-    const receipt = await json<{ deletionId: string; requestedAt: string; backupsPurgeBy: string }>(res);
+    const receipt = await json<{
+      deletionId: string;
+      requestedAt: string;
+      backupsPurgeBy: string;
+      categories: string[];
+    }>(res);
     expect(contractErrors('DeletionReceipt', receipt)).toEqual([]);
+    expect(receipt.categories).toEqual([...DELETE_CATEGORIES]);
     expect(new Date(receipt.backupsPurgeBy).getTime() - new Date(receipt.requestedAt).getTime()).toBe(
       30 * DAY,
     );
@@ -460,12 +474,19 @@ describe('US-056 delete everything (API-104)', () => {
     }
     expect(leftovers).toEqual([]);
 
-    // What stays is a new owner's defaults, the receipt and the current session; nothing of the owner's.
+    // What stays is a new owner's defaults, the receipts, the sign-in data and every session (CR-017 Q-22).
     const a = app.owner.accountId;
     expect(await countRows(app, 'public.app_user')).toBe(1);
-    expect(await app.db.query(`select id from ops.user_session where account_id = $1`, [a])).toEqual([
-      { id: current },
-    ]);
+    expect(
+      (
+        await app.db.query<{ id: string }>(
+          `select id from ops.user_session where account_id = $1 order by id`,
+          [a],
+        )
+      ).map((r) => r.id),
+    ).toEqual(sessionsBefore);
+    expect(await countRows(app, 'ops.auth_challenge')).toBeGreaterThan(0);
+    expect(await countRows(app, 'ops.auth_email_code')).toBeGreaterThan(0);
     const agents = await app.db.query<{ is_builtin: boolean; current_version: number }>(
       `select is_builtin, current_version from public.agent where account_id = $1`,
       [a],
@@ -494,17 +515,25 @@ describe('US-056 delete everything (API-104)', () => {
       await app.db.query(`select slug from public.agent where account_id = $1 and colour is not null`, [a]),
     ).toEqual([]);
     expect(await countRows(app, 'public.notification_preference')).toBe(4);
-    expect(await app.db.query(`select event from public.activity_log where account_id = $1`, [a])).toEqual([
-      { event: 'delete_everything' },
+    expect(
+      await app.db.query(`select event, metadata from public.activity_log where account_id = $1`, [a]),
+    ).toEqual([
+      { event: 'delete_everything', metadata: { categories: DELETE_CATEGORIES.join(','), count: 13 } },
     ]);
-    expect(await app.db.query(`select kind, status from ops.job where account_id = $1`, [a])).toEqual([
+    // TC-173: the queued reminder job is cancelled (kept as a cancelled row, ids only); nothing else is queued.
+    expect(
+      await app.db.query(`select kind, status from ops.job where account_id = $1 order by kind`, [a]),
+    ).toEqual([
       { kind: 'privacy.delete_everything', status: 'succeeded' },
+      { kind: 'reminder.fire', status: 'cancelled' },
     ]);
-    const [request] = await app.db.query<{ id: string; completed_at: Date | null }>(
-      `select id, completed_at from public.deletion_request where account_id = $1`,
+    const [request] = await app.db.query<{ id: string; completed_at: Date | null; categories: string[] }>(
+      `select id, completed_at, categories from public.deletion_request where account_id = $1
+       order by requested_at desc limit 1`,
       [a],
     );
     expect(request!.id).toBe(receipt.deletionId);
+    expect(request!.categories).toEqual([...DELETE_CATEGORIES]);
     expect(request!.completed_at).not.toBeNull();
     // Storage: nothing under any of the account's prefixes.
     expect([...app.store.objects.keys()].filter((k) => k.includes(a))).toEqual([]);

@@ -27,5 +27,16 @@ export {
   type DeletionReceipt,
   type ExportApi,
 } from './data-rights';
-export { KEPT_AFTER_DELETE, PURGE_ORDER } from './account-data';
+export {
+  ALWAYS_CLEARED,
+  CATEGORY_TABLES,
+  CLEARED_BY_JOB_KIND,
+  DELETE_CATEGORIES,
+  JOB_CANCEL_RULES,
+  KEPT_AFTER_DELETE,
+  NEVER_REMOVED,
+  PURGE_ORDER,
+  SPLIT_TABLES,
+  type DeleteCategory,
+} from './account-data';
 export { EXPORT_EXCLUDED, EXPORT_MAX_BYTES, EXPORT_SECTIONS } from './export';
