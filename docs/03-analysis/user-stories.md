@@ -22,7 +22,7 @@ The only user role in v1 is **the owner**.
 | E-11 | Training & insights | US-046..US-049, US-070 (CR-012) |
 | E-12 | Language, dates & appearance | US-050..US-052, US-063, US-064 (CR-011), US-065 (CR-012) |
 | E-13 | Regulated-domain safeguards | US-053, US-054, US-093 (CR-016) |
-| E-14 | Privacy & security | US-055..US-057, US-071 (CR-012), US-094..US-096 (CR-016; US-096 rewritten by CR-017), US-099, US-100 (CR-017) |
+| E-14 | Privacy & security | US-055..US-057, US-071 (CR-012), US-094..US-096 (CR-016; US-096 rewritten by CR-017), US-099, US-100 (CR-017), US-101, US-102 (CR-018) |
 | E-90 | v2 placeholders | US-090..US-092 |
 
 ---
@@ -2394,7 +2394,7 @@ Scenario: Out of step with the identity provider (EC-118, EC-119)
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | M | FR-115, BR-020, RULE-092, RULE-096, RULE-089, RULE-090, RULE-094, RULE-066, EC-120..EC-126, EC-140, EC-141, EC-142, EC-152, UC-026 |
+| Must | M | FR-115, BR-020, RULE-092, RULE-096, RULE-089, RULE-090, RULE-094, RULE-066, EC-120..EC-126, EC-140, EC-141, EC-142, EC-152, UC-026; CR-018: RULE-097, EC-157 |
 
 ```gherkin
 Scenario: Change the password in my order (RULE-092, owner decision 2026-12-15)
@@ -2409,10 +2409,11 @@ Scenario: Change the password in my order (RULE-092, owner decision 2026-12-15)
   And I get an alert e-mail and an in-app alert, and the activity log shows "password changed"
   And my Telegram link still works
 
-Scenario: Password rules are checked before any code is sent (EC-120)
-  When the new password has 7 characters, or 65, or is the current one, or is a known leaked password
+Scenario: Password rules are checked before any code is sent (EC-120; rules changed by CR-018, RULE-097)
+  When the new password has 7 characters, or 21, or lacks a capital letter, a small letter, a digit or a special character,
+    or contains a space or an Arabic letter, or is the current one, or is a known leaked password
   Then it is refused with every reason and no code is sent
-  When it has 8 characters, including Arabic letters or spaces
+  When it has 8 to 20 English characters with a capital letter, a small letter, a digit and a special character
   Then it is accepted and the code is sent
 
 Scenario: The two new passwords differ
@@ -2430,8 +2431,8 @@ Scenario: I leave before the code (EC-141)
 Scenario: Leaked-password list unreachable (EC-121)
   Then the new password is accepted with a warning
 
-Scenario: A password under 8 characters forces this screen (RULE-096, EC-140)
-  Given I signed in with a 6-character password
+Scenario: A password under 8 characters forces this screen (RULE-096, EC-140; CR-018: any password that breaks RULE-097, EC-157)
+  Given I signed in with a 6-character password, or with an old password that contains Arabic letters or has no special character
   Then only this screen and Sign out are available until I change it
   And the server refuses every other request with "password change required"
 
@@ -2446,7 +2447,7 @@ Scenario: Alerts point to this screen (SEC-022)
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | M | FR-116, FR-063, NFR-024, NFR-025, BR-020, RULE-095, RULE-090, RULE-092, RULE-094, RULE-096, RULE-066, EC-133..EC-139, EC-152, UC-027 |
+| Must | M | FR-116, FR-063, NFR-024, NFR-025, BR-020, RULE-095, RULE-090, RULE-092, RULE-094, RULE-096, RULE-066, EC-133..EC-139, EC-152, UC-027; CR-018: RULE-097 |
 
 ```gherkin
 Scenario: Reset with the e-mailed code (app off)
@@ -2478,15 +2479,104 @@ Scenario: Out of time (EC-137)
   When I enter the code after 10 minutes, or set the new password more than 10 minutes after the codes
   Then I am asked to start again
 
-Scenario: Password rules (EC-138)
-  When the new password is shorter than 8 characters, longer than 64, leaked, or my current password
-  Then it is refused with the reason
+Scenario: Password rules (EC-138; rules changed by CR-018, RULE-097)
+  When the new password is shorter than 8 characters, longer than 20, lacks one of the four character types,
+    contains a space or an Arabic letter, is leaked, or is my current password
+  Then it is refused with every reason
 
 Scenario: Phone lost while the app is on (EC-136)
   Then the screen tells me to sign in with my password and "E-mail me a code" and switch the app off, or to ask the operator if I forgot the password too
 
 Scenario: The reset code never leaks (RULE-094)
   Then the code is only in the e-mail, never in an answer, a page or a log
+```
+### US-101 — See the password rules while I type (CR-018)
+**As the** owner **I want** to see the password rules under the password field, each one turning met or not met while I type, **so that** I choose a valid password at the first try and the app never accepts one that breaks the rules.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-117, FR-115, FR-116, BR-020, RULE-097, RULE-098, RULE-096, RULE-092, RULE-095, EC-153..EC-163, UC-026, UC-027 |
+
+```gherkin
+Scenario: The rules are listed and update live (RULE-098)
+  Given I am on Change password, Forgot password (new password step) or the forced-change screen
+  Then I see under the new-password field, in my language:
+    | Arabic (owner)                                                          | English                                                      |
+    | يجب أن تتكون كلمة المرور من 8 إلى 20 خانة.                               | The password must be 8 to 20 characters long.                 |
+    | يجب أن تحتوي على حرف إنجليزي كبير واحد على الأقل (A-Z).                  | It must contain at least one English capital letter (A-Z).    |
+    | يجب أن تحتوي على حرف إنجليزي صغير واحد على الأقل (a-z).                  | It must contain at least one English small letter (a-z).      |
+    | يجب أن تحتوي على رقم واحد على الأقل (0-9).                               | It must contain at least one digit (0-9).                     |
+    | يجب أن تحتوي على رمز خاص واحد على الأقل (مثل: @، #، $، !، %، &، *).      | It must contain at least one special character (e.g. @, #, $, !, %, &, *). |
+  When I type "Squad"
+  Then the capital-letter and small-letter rules show as met and the length, digit and special-character rules as not met
+  And the button stays disabled
+
+Scenario: All rules met and both fields equal (RULE-097)
+  When I type "Squad#2026" in both fields
+  Then every rule shows as met and the button is enabled
+
+Scenario: Disallowed characters (EC-153, EC-154, EC-155)
+  When the new password contains a space, an Arabic letter, an Arabic-Indic digit or an emoji
+  Then I see that only English letters, digits and special characters are allowed
+  And the button stays disabled
+
+Scenario: The confirm value is empty or different (EC-162)
+  Then I see "Please confirm the password" or "The passwords do not match" ("كلمتا المرور غير متطابقتين.")
+  And the button stays disabled
+
+Scenario: Checks only the server can do (EC-159, EC-161)
+  When every rule is met but the password is my current one
+  Then after submit I see "The new password must be different from the current password."
+  When every rule is met but the password is a known leaked password
+  Then after submit I see the leaked-password message
+  When the new password differs from the current one only in letter case
+  Then it is accepted
+
+Scenario: The server checks the same rules (EC-160, EC-163)
+  When a request skips the browser checks with a password that breaks a rule or a confirm value that differs
+  Then the server refuses it with every reason and nothing changes
+  And "owner:create" refuses the same passwords with the same reasons
+
+Scenario: Old passwords still sign in (EC-158)
+  Given my current password has 25 characters and Arabic letters
+  Then the sign-in and "current password" fields accept it and show no rules list
+```
+
+### US-102 — Know for sure whether my new password was saved (CR-018)
+**As the** owner **I want** the app to tell me for certain whether my new password was saved, even when the sign-in service does not answer, **so that** I never wonder which password works and a saved password always signs out every other session.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-118, FR-115, FR-116, NFR-026, BR-020, RULE-099, RULE-092, RULE-095, RULE-094, EC-164..EC-169, UC-026, UC-027 |
+
+```gherkin
+Scenario: The service answers late but saved the password (EC-164)
+  Given the sign-in service does not answer my first save
+  When the app asks again and finds the new password in effect
+  Then I see "Password changed. Sign in with your new password."
+  And every session ends and I get the alert e-mail and the in-app alert, once
+
+Scenario: The service did not save it (EC-165)
+  When the app asks again and the new password is not in effect
+  Then I see "Your password was not changed. Try again."
+  And no session ends and no alert is sent
+
+Scenario: The service cannot be reached (EC-166)
+  When the app cannot reach the sign-in service to check
+  Then I see "We couldn't confirm the change yet"
+  And the app keeps checking in the background even if I close the browser
+  When the service answers and the password was saved
+  Then every session ends and I get the alert e-mail
+  When the service answers and the password was not saved
+  Then I am told it was not saved and my previous password still works
+
+Scenario: A second change while a check is pending (EC-167)
+  When I try to change or reset my password again while a check is pending
+  Then I see "An earlier password change is still being confirmed. Please try again in a few minutes."
+
+Scenario: The new password is never kept in clear (NFR-026)
+  Then while a check is pending only an encrypted copy exists, it is deleted with the result and after at most 24 hours
+  And the password never appears in a log, an error report or a job
 ```
 ---
 
