@@ -227,7 +227,7 @@ export class SupabaseAuthProvider implements AuthProvider, AuthAdmin {
    * logged by its reason only. SEC-031 / SEC-032: every 4xx answer is a definite refusal (the password did NOT
    * change) and is returned as `{ ok: false }` (empty `reasons` when no policy reason applies), so the caller cancels
    * the revocation job and sends no "password changed" alert. Only a 5xx (or no answer, see `call`) is an unknown
-   * outcome and throws (DEV-170).
+   * outcome and throws; the service treats it as a refusal too (DEV-170, owner decision 2026-12-16).
    */
   private static async passwordUpdate(res: Response): Promise<PasswordUpdate> {
     if (res.ok) return { ok: true };

@@ -1148,8 +1148,9 @@ export class AuthService {
   /**
    * Steps 1 and 2 shared by change (API-124) and reset (API-128): claim the attempt and commit the retried
    * revocation job, then ask the provider. A refusal cancels the job (`reopen`: the reset stays usable for another
-   * password) and answers `422`. An unknown outcome (provider unreachable, 5xx) keeps the job: if the password did
-   * change, the sessions still end (fail safe); the owner is told to try again.
+   * password) and answers `422`. An unknown outcome (provider unreachable, time-out, 5xx) is treated the same as a
+   * refusal (owner decision 2026-12-16, DEV-170 revised): the job is cancelled, no session ends, no alert is sent, and
+   * the owner is told to try again (`503`).
    */
   private async claimAndSetPassword(
     args: {
@@ -1171,20 +1172,28 @@ export class AuthService {
         throw new AppError('MFA_CODE_INVALID');
       await repo.enqueueSessionRevocation(tx, args, new Date(now.getTime() + REVOCATION_JOB_DELAY_MS), now);
     });
-    let outcome: Awaited<ReturnType<typeof setPassword>>;
-    try {
-      outcome = await setPassword();
-    } catch (error) {
-      logger.error({ event: 'auth.password_update_unknown', kind: args.kind });
-      throw error;
-    }
-    if (!outcome.ok) {
-      // A definite refusal: the password did NOT change, so no session ends and no alert is sent (SEC-031).
+    const notChanged = async (): Promise<void> => {
       await db.transaction(async (tx) => {
         await repo.cancelSessionRevocation(tx, args.challengeId, clock.now());
         if (reopen) await repo.reopenPasswordAttempt(tx, args.challengeId);
         else await repo.clearPasswordSetAt(tx, args.challengeId);
       });
+    };
+    let outcome: Awaited<ReturnType<typeof setPassword>>;
+    try {
+      outcome = await setPassword();
+    } catch {
+      // DEV-170 (revised by the owner 2026-12-16): no answer from the provider counts as a refusal. No session ends,
+      // no alert is sent, and the owner is asked to try again.
+      logger.error({ event: 'auth.password_update_unknown', kind: args.kind });
+      await notChanged();
+      throw new AppError('SERVICE_UNAVAILABLE', {
+        detail: 'The password was not changed. Try again.',
+      });
+    }
+    if (!outcome.ok) {
+      // A definite refusal: the password did NOT change, so no session ends and no alert is sent (SEC-031).
+      await notChanged();
       if (outcome.reasons.length > 0) throw AuthService.tooWeak(outcome.reasons);
       throw new AppError('SERVICE_UNAVAILABLE', {
         detail: 'The password was not changed. Start again.',

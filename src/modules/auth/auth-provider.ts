@@ -16,7 +16,7 @@ export interface AuthFactor {
  * own policy (Supabase `weak_password`, `same_password`) carries the reasons in the app's vocabulary. Any other
  * definite refusal (a 4xx answer: expired session, AAL2 required, too long, rate limited, a character-class rule
  * the app does not have) is `{ ok: false, reasons: [] }`: the password was certainly NOT changed (SEC-031, SEC-032).
- * Only an unknown outcome (network failure, time-out, 5xx) throws `SERVICE_UNAVAILABLE` (DEV-170: sessions still end).
+ * Only an unknown outcome (network failure, time-out, 5xx) throws `SERVICE_UNAVAILABLE`; the service treats it as a refusal (DEV-170, owner decision 2026-12-16).
  */
 export type PasswordUpdate = { ok: true } | { ok: false; reasons: PasswordReason[] };
 

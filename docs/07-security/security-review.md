@@ -882,7 +882,8 @@ Checked and found correct (no finding):
 
 ### 10.5 The developer's two questions
 
-1. **DEV-170 (unknown provider answer: sessions still end and the alert is still sent).** **Acceptable, now that it
+1. **Owner decision 2026-12-16 overrides this recommendation:** an unknown provider answer is now treated as a refusal (job cancelled, no session ends, no alert, `503` "try again"; test "DEV-170 no answer from the provider counts as a refusal"). Accepted residual risk: in the rare case Supabase did set the password but gave no answer, the other sessions stay signed in until the owner changes the password again or signs them out. The reviewer's original reasoning follows for the record.
+   **DEV-170 (unknown provider answer: sessions still end and the alert is still sent).** **Acceptable, now that it
    is limited to truly unknown outcomes.** Before this review every non-422 answer counted as "unknown", which caused
    SEC-031 and SEC-032. Now only a time-out, a network failure or a 5xx keeps the job: if the password did change,
    leaving the old sessions alive would be the worse error (EC-124), and the alert tells the owner to act only "if

@@ -1037,6 +1037,27 @@ describe('CR-017 B3 security review: SEC-031..SEC-034', () => {
     expect(await alertCount('passwordChangedOutside')).toBe(1);
   });
 
+  it('DEV-170 no answer from the provider counts as a refusal (owner decision 2026-12-16): 503 try again, no session ends, no alert, the job is cancelled', async () => {
+    const other = await signInWith();
+    const cookie = await signInWith();
+    const started = await startChange(cookie);
+    app.provider.failNext = 'password';
+    const res = await confirm(cookie, started.changeToken, app.codeMailer.last('change_password'));
+    expect(res.status).toBe(503);
+    expect(app.provider.passwordOf(app.owner.userId)).toBe(OWNER_PASSWORD);
+    expect(await meStatus(cookie)).toBe(200);
+    expect(await meStatus(other)).toBe(200);
+    expect(await eventCount('password_changed')).toBe(0);
+    expect(await alertCount('passwordChanged')).toBe(0);
+    expect(
+      await app.db.query(`select 1 from ops.job where kind = 'auth.revoke_sessions' and status = 'queued'`),
+    ).toEqual([]);
+    app.clock.seconds(31);
+    await app.tick();
+    expect(await meStatus(other)).toBe(200);
+    expect(await alertCount('passwordChanged')).toBe(0);
+  });
+
   it('SEC-031 TD-070 app off: the provider session of the check is signed out at once and nothing of it is stored', async () => {
     const cookie = await signInWith();
     await startChange(cookie);
