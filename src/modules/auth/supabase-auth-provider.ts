@@ -226,19 +226,11 @@ export class SupabaseAuthProvider implements AuthProvider, AuthAdmin {
   }
 
   /**
-   * Maps a password update answer; the body is read only for GoTrue's error code and reasons (never logged).
-   * GoTrue's `weak_password.reasons` are `length`, `characters` and `pwned`. The app's contract has no reason for
-   * required character classes (the project sets none, C-4), so a `characters` refusal is a configuration error,
-   * logged by its reason only. SEC-031 / SEC-032: every 4xx answer is a definite refusal (the password did NOT
-   * change) and is returned as `{ ok: false }` (empty `reasons` when no policy reason applies), so the caller cancels
-   * the revocation job and sends no "password changed" alert. Only a 5xx (or no answer, see `call`) is an unknown
-   * outcome and throws; the service treats it as a refusal too (DEV-170, owner decision 2026-12-16).
-   */
-  /**
    * CR-018 RULE-099 (CR-018 §3.6 "what counts as an answer"): `2xx` = set; a definite refusal (`422 weak_password` /
    * `same_password`, `400` validation, `401` / `403` key or AAL, `404` user) = certainly NOT set; `408`, `409`, `429`
    * and `5xx` count as **no answer** (the call may still have been applied), like a time-out or a network failure,
-   * and throw `SERVICE_UNAVAILABLE`.
+   * and throw `SERVICE_UNAVAILABLE`. The body is read only for GoTrue's error code and reasons (never logged); a
+   * `weak_password` reason the app does not know (`characters`) is a configuration mismatch, logged by its event only.
    */
   private static async passwordUpdate(res: Response): Promise<PasswordUpdate> {
     if (res.ok) return { ok: true };

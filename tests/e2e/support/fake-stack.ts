@@ -16,6 +16,8 @@
  *     returns the newest e-mailed one-time code, CR-017);
  *   - POST /__test/password sets the owner's password at the fake identity provider (CR-017 B3, TC-358); the fake
  *     Pwned Passwords range API (GET /range/{prefix}) comes from the shared fake upstream;
+ *   - POST /__test/password-save {mode} sets how the admin password update answers (CR-018 RULE-099): `normal`
+ *     (sets it), `refuse` (a definite 400 refusal: not set) or `silent` (503, not set: no answer);
  *   - pg_cron: every second a signed tick (API-108, JOB_HMAC_SECRET) is posted to the app, like the 15 s
  *     pg_cron job on Supabase.
  * Run with: node --import tsx tests/e2e/support/fake-stack.ts
@@ -61,6 +63,8 @@ interface User {
 const users = new Map<string, User>();
 let updateId = 1000;
 const tokens = new Map<string, string>();
+/** CR-018 RULE-099: how the admin password update answers (POST /__test/password-save). */
+let passwordSaveMode: 'normal' | 'refuse' | 'silent' = 'normal';
 const challenges = new Map<string, string>(); // challenge id → factor id
 /** Tokens at AAL2 (issued by a successful factor verify), as GoTrue tells them apart by the JWT `aal` claim. */
 const aal2 = new Set<string>();
@@ -166,6 +170,9 @@ async function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (adminUser && req.method === 'PUT') {
     const target = users.get(decodeURIComponent(adminUser[1]!));
     if (!target) return send(res, 404, {});
+    // CR-018 RULE-099 (TC-375, TC-376): a definite refusal, or no answer (the password is not set either way).
+    if (passwordSaveMode === 'refuse') return send(res, 400, { error_code: 'validation_failed' });
+    if (passwordSaveMode === 'silent') return send(res, 503, {});
     if (typeof json.password === 'string') target.password = json.password;
     for (const [token, id] of tokens) if (id === target.id) tokens.delete(token);
     return send(res, 200, { id: target.id });
@@ -296,6 +303,12 @@ async function main() {
         const { password } = JSON.parse(await readBody(req)) as { password: string };
         if (!owner || typeof password !== 'string') return send(res, 400, {});
         owner.password = password;
+        return send(res, 200, {});
+      }
+      if (url.pathname === '/__test/password-save' && req.method === 'POST') {
+        const { mode } = JSON.parse(await readBody(req)) as { mode: string };
+        if (mode !== 'normal' && mode !== 'refuse' && mode !== 'silent') return send(res, 400, {});
+        passwordSaveMode = mode;
         return send(res, 200, {});
       }
       if (url.pathname === '/__test/totp') {
