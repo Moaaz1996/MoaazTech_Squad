@@ -1,0 +1,63 @@
+# Supabase and production settings checklist (CR-017 slice B5)
+
+| Version | Date | Author | Change |
+|---|---|---|---|
+| 0.1 | 2026-12-16 | developer (CR-017 slice B5) | First text. Collects every hosted setting the sign-in security work depends on. Docs only: no code, no migration, no deploy |
+
+**What this is.** The code can only be as safe as the settings around it. These settings live in the Supabase, Vercel and
+Resend dashboards, so only the owner can change them. This list replaces rows C-2 and C-4 of
+[security-review.md](security-review.md) §7 where they differ, and adds the items from the B1 to B4 reviews
+(SEC-019, SEC-029, SEC-041, SEC-044, B-C2, B3-C4, B3b-C3, B3b-C4). Do each row on **staging now** and on **production before
+the first production sign-in**. Production stays on hold until the owner starts phase 09; this list starts nothing.
+No secret value is ever written here or pasted into chat: names only.
+
+**Status column.** "Done" means the owner said so in chat or the staging notes record it. "Check" means nobody has recorded
+it yet; the owner looks at the dashboard and says what it shows.
+
+## 1. Supabase dashboard (staging and production, each on its own project)
+
+| # | Where | Set it to | Why | Staging status (2026-12-16) |
+|---|---|---|---|---|
+| B5-1 | Project Settings → Data API (C-1) | Off, or **Exposed schemas** empty | The app never uses it (SEC-001, SEC-009) | Check |
+| B5-2 | Authentication → Rate Limits (C-2) | Lowest practical limits for sign-in, token refresh and token verifications | Direct calls to Supabase skip the app's lockout (SEC-009, SEC-019) | Check |
+| B5-3 | Authentication → Sign In / Providers (C-3) | Sign-ups **off**, e-mail provider **on**; TOTP enrol and verify **on** (the optional app factor) | ADR-004 | Check |
+| B5-4 | Authentication → Hooks → Send Email (C-15) | Enabled, HTTPS, URL `<app>/api/v1/webhooks/auth-email`; its secret in Vercel as `SUPABASE_AUTH_HOOK_SECRET` | Supabase can never e-mail a sign-in link or a reset on its own (RULE-089, SEC-019) | Done (2026-12-15) |
+| B5-5 | Authentication → Email → **OTP expiration** (SEC-029) | **300 seconds or less** | A leftover one-time value from a failed session mint dies quickly | Done: 300 s (2026-12-15) |
+| B5-6 | Authentication → Email → **OTP length** | 6 | Matches the screens | Done (2026-12-15) |
+| B5-7 | Authentication → Passwords → **Minimum length** | 8, and **no** character requirements | The app enforces RULE-097 itself; a Supabase character rule would refuse a password the app accepted and answer "not saved" (SEC-019, B3b-C3). This replaces C-4's "at least 12" | Done: 8 (2026-12-15); character requirements: Check |
+| B5-8 | Authentication → Passwords → **Leaked password protection** | **Off** | The app runs its own leaked check. If Supabase's check can change its mind after a lost call, a refusal could be read wrongly (SEC-041). This replaces C-4's "on" | Off (the security advisor lists it as disabled on 2026-12-16) |
+| B5-9 | Authentication → Passwords → **Secure password change** and **Require current password** | **Off** | The app saves passwords with the admin update, which ignores them; `PUT /user` callers would break (B3-C4) | Check |
+| B5-10 | Authentication → Notifications (C-16), only if the plan offers it | Factor enrolled and factor removed e-mails **on** | Lets the app alert when someone adds an authenticator outside the app (SEC-028) | Check |
+| B5-11 | Project Settings → API → secret key (`SUPABASE_SECRET_KEY`) | Rotate **only when no password save is pending** (see §4 check) | A rotation during a pending save makes the background check fail until the new key is in Vercel (B3b-C3) | Rule for the owner |
+
+## 2. Other services
+
+| # | Where | Set it to | Why | Staging status |
+|---|---|---|---|---|
+| B5-12 | Resend → Domains | The owner's **own domain verified** (SPF, DKIM, DMARC), not `onboarding@resend.dev` | Without e-mail there is no code, no change, no reset (B-C2). The test sender reaches only the owner's own address (ENH-037, Wave F, before production) | Not yet: ENH-037 |
+| B5-13 | Resend → Suppressions | The owner's address is **not** listed | A spam mark once suppressed every code (2026-12-15) | Done |
+| B5-14 | Vercel → Environment Variables | `SUPABASE_AUTH_HOOK_SECRET` set per environment, different values for staging and production | Environment separation (C-5, C-7) | Staging done; production: later |
+
+## 3. Checks after the settings are in (staging first, then production)
+
+1. Sign in: password, then the e-mailed code. Expect: signed in.
+2. Forgot password: the page answers the same whether the address exists or not, and an e-mailed code arrives (the app's code, not a Supabase link).
+3. In the Supabase dashboard, "Send password recovery" for the owner's user sends **nothing** (the hook refuses it, API-123; SEC-043).
+4. Change password to a value that meets RULE-097: "Password changed", other sessions end, the alert e-mail arrives.
+5. A direct call to the Supabase Auth password endpoint with the owner's address and a wrong password fails, and the app's lockout is not involved (so B5-2 is the only brake on it).
+
+## 4. Before rotating the Supabase secret key (B5-11)
+
+Run in the SQL editor of the same project. Zero rows means it is safe to rotate; any row means wait for the save to finish
+(24 hours at most) or end it by hand with runbook C-14 step 8.
+
+```sql
+select id, purpose, save_deadline from ops.auth_challenge where save_state = 'pending';
+```
+
+Rotate, put the new key in Vercel as `SUPABASE_SECRET_KEY`, redeploy, then repeat check 1 of §3.
+
+## 5. Not part of this slice
+
+- Phase 09 production work (separate projects, R2, monitoring, backups, release notes) stays in security-review.md §7 and waits for the owner's start.
+- ENH-037 (own domain) is Wave F.

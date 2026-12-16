@@ -3,6 +3,7 @@
 | Version | Date | Author | Change |
 |---|---|---|---|
 | 0.1 | 2026-12-15 | developer (CR-017 slice B3) | First text. Slice B5 moves it into the phase 09 release checklist and runbook |
+| 0.2 | 2026-12-16 | developer (CR-017 slice B5) | Step 3 uses the password rules of RULE-097 (CR-018), not RULE-096; step 8 added: end a pending password save by hand (SEC-044, B3b-C4) |
 
 **When to use it.** Only when the owner cannot get back in with the app's own screens:
 
@@ -30,7 +31,7 @@ The operator is the repository owner. Nobody pastes keys, passwords or codes int
    The app now asks for an e-mailed code at every sign-in (RULE-089, RULE-091).
 3. **Set a new password** (only if the owner cannot use "Forgot password"). From a trusted machine with the server key loaded
    from the environment (never typed into a chat or a file in the repository), call the Supabase Auth admin update for the
-   owner's user id with the new password (`auth.admin.updateUserById`). The password needs 8 to 64 characters (RULE-096). Give
+   owner's user id with the new password (`auth.admin.updateUserById`). The password must meet RULE-097 (8 to 20 characters with a capital letter, a small letter, a digit and a special character, English characters only). Give
    the new password to the owner in person; they change it in Settings → Security at once.
    The admin update sends no "password changed" e-mail and the app does not see it, so step 4 is required.
 4. **End every app session.** In the SQL editor:
@@ -52,6 +53,23 @@ The operator is the repository owner. Nobody pastes keys, passwords or codes int
 6. **The owner signs in** with the password and an e-mailed code, checks Settings → Activity for unknown entries, turns the
    authenticator app on again if wanted (a new QR code), and changes the password if step 3 was used.
 7. **Record it**: date, reason, steps used, in the release log of phase 09 (no secrets).
+8. **End a pending password save by hand** (SEC-044). Only if the owner is told "An earlier password change is still being
+   confirmed" for much longer than expected (the app ends it by itself after 24 hours). First find out whether Supabase
+   kept the new password: ask the owner to try signing in with the **new** password. Then, in the SQL editor:
+
+   ```sql
+   -- the pending save of this person (look first)
+   select id, purpose, save_deadline from ops.auth_challenge where user_id = $1 and save_state = 'pending';
+   -- end it: the sealed copy of the new password is removed in the same statement
+   update ops.auth_challenge
+      set save_state = 'not_saved', pending_password = null, save_finished_at = now()
+    where user_id = $1 and save_state = 'pending';
+   ```
+
+   If the new password **did** work at Supabase, also do step 4 (end every app session) and tell the owner: the by-hand end
+   sends no alert and no activity entry. If it did not work, nothing else is needed and the owner can try again. A deleted
+   sealed copy stays unreadable without the key encryption key, but it can remain in database backups for their retention
+   period (SEC-042).
 
 ## Checks
 
