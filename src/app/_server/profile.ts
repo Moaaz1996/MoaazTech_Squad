@@ -5,14 +5,16 @@ import { container } from './container';
 /**
  * API Me (openapi.yaml): owner profile with language and time zone from settings, the display name
  * (CR-012 FR-102; null when none is set, the app then shows the e-mail), the authenticator-app setting (CR-017
- * RULE-091) and the forced password change (CR-017 RULE-096).
+ * RULE-091), the forced password change (CR-017 RULE-096, amended by CR-018) and a pending password save (CR-018
+ * RULE-099).
  */
 export async function profile(user: SessionUser) {
   const c = container();
-  const [settings, displayName, authenticatorAppEnabled] = await Promise.all([
+  const [settings, displayName, authenticatorAppEnabled, passwordSavePending] = await Promise.all([
     c.settings.get(user.accountId),
     c.auth.displayName(user.userId),
     c.auth.authenticatorAppEnabled(user.userId),
+    c.auth.passwordSavePending(user.userId),
   ]);
   return {
     id: user.userId,
@@ -23,8 +25,10 @@ export async function profile(user: SessionUser) {
     // CR-017 (RULE-091): the Settings switch and the code choice of the re-authentication forms read it; the
     // server decides in every case.
     authenticatorAppEnabled,
-    // CR-017 (RULE-096): the session was opened with a password under 8 characters; only the change is allowed.
+    // CR-017 (RULE-096, amended by CR-018): the session's password does not meet RULE-097; only the change is allowed.
     passwordChangeRequired: user.passwordChangeRequired === true,
+    // CR-018 (RULE-099): a password save of this person is still being checked in the background.
+    passwordSavePending,
     displayName,
   };
 }

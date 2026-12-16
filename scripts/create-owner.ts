@@ -7,16 +7,41 @@
  * Auth with the server key, then creates the account, owner settings and notification preferences in the
  * database (DIRECT_DATABASE_URL, else DATABASE_URL). Refuses if an owner already exists. Nothing is written
  * to disk; the password is never printed or logged. CR-017: every sign-in needs the password and an e-mailed code
- * (the authenticator app is optional, Settings → Security); the password has 8 to 64 characters (RULE-096, counted
- * like the app counts them: Unicode characters after NFC).
+ * (the authenticator app is optional, Settings → Security). CR-018 (RULE-097, RULE-098, EC-163): the password follows
+ * the same rules as every password screen of the app (one shared definition, `ownerPasswordProblems`): 8 to 20
+ * characters, an English capital letter, a small letter, a digit and a special character, English letters, digits
+ * and special characters only; typed twice. Nothing is trimmed from a password.
  */
 import { createInterface } from 'node:readline';
 
 import { postgresDb, createSqlClient } from '../src/lib/db/client';
 import { parseServerEnv } from '../src/lib/env';
-import { createOwner } from '../src/modules/auth/owner-setup';
-import { lengthReasons } from '../src/modules/auth/password-policy';
+import { createOwner, ownerPasswordProblems } from '../src/modules/auth/owner-setup';
 import { SupabaseAuthProvider } from '../src/modules/auth/supabase-auth-provider';
+
+/** CR-018 §3.5 (English texts; the script runs in an operator's terminal). */
+const OWNER_PASSWORD_RULES = [
+  'Password rules:',
+  '- The password must be 8 to 20 characters long.',
+  '- It must contain at least one English capital letter (A-Z).',
+  '- It must contain at least one English small letter (a-z).',
+  '- It must contain at least one digit (0-9).',
+  '- It must contain at least one special character (e.g. @, #, $, !, %, &, *).',
+  '- It may contain only English letters, digits and special characters, with no spaces or Arabic letters.',
+].join('\n');
+
+const OWNER_PASSWORD_MESSAGES: Record<ReturnType<typeof ownerPasswordProblems>[number], string> = {
+  required: 'Please enter the password.',
+  too_short: 'The password must be at least 8 characters.',
+  too_long: 'The password must not be longer than 20 characters.',
+  no_uppercase: 'The password must contain at least one English capital letter.',
+  no_lowercase: 'The password must contain at least one English small letter.',
+  no_digit: 'The password must contain at least one digit.',
+  no_special: 'The password must contain at least one special character.',
+  disallowed_character:
+    'The password may contain only English letters, digits and special characters, with no spaces or Arabic letters.',
+  confirm_mismatch: 'The passwords do not match.',
+};
 
 function ask(question: string, hidden = false): Promise<string> {
   return new Promise((resolve) => {
@@ -31,7 +56,8 @@ function ask(question: string, hidden = false): Promise<string> {
     rl.question(question, (answer) => {
       rl.close();
       if (hidden) process.stdout.write('\n');
-      resolve(answer.trim());
+      // CR-018 RULE-097: a password is used exactly as typed (a space is a disallowed character, never trimmed).
+      resolve(hidden ? answer : answer.trim());
     });
   });
 }
@@ -49,11 +75,15 @@ async function main(): Promise<void> {
     throw new Error('That does not look like an e-mail address.');
   const language = (await ask('Interface language (ar/en) [ar]: ')) || 'ar';
   if (language !== 'ar' && language !== 'en') throw new Error('Choose ar or en.');
-  const password = await ask('Password (8 to 64 characters): ', true);
-  const lengthProblem = lengthReasons(password)[0];
-  if (lengthProblem === 'too_short') throw new Error('Use at least 8 characters.');
-  if (lengthProblem === 'too_long') throw new Error('Use at most 64 characters.');
-  if ((await ask('Repeat password: ', true)) !== password) throw new Error('Passwords do not match.');
+  process.stdout.write(`${OWNER_PASSWORD_RULES}\n`);
+  const password = await ask('Password: ', true);
+  const confirm = await ask('Repeat password: ', true);
+  const problems = ownerPasswordProblems(password, confirm);
+  if (problems.length > 0) {
+    throw new Error(
+      `The password does not meet the rules:\n${problems.map((r) => `- ${OWNER_PASSWORD_MESSAGES[r]}`).join('\n')}`,
+    );
+  }
 
   const sql = createSqlClient(url, 1);
   try {

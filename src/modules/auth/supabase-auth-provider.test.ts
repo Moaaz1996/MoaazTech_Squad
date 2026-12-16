@@ -271,7 +271,7 @@ describe('Supabase Auth adapter (ADR-004)', () => {
     });
   });
 
-  it('SEC-031 SEC-032 a definite 4xx refusal (AAL2 required, longer than 72 bytes, expired session, rate limit) means "not changed", never an unknown outcome', async () => {
+  it('SEC-031 TC-375 a definite 4xx refusal (AAL2 required, validation, expired session, unknown user) means "not changed", never an unknown outcome', async () => {
     let answer: [number, unknown] = [401, { error_code: 'insufficient_aal' }];
     const provider = new SupabaseAuthProvider({
       url: base,
@@ -285,13 +285,39 @@ describe('Supabase Auth adapter (ADR-004)', () => {
       [401, { error_code: 'insufficient_aal' }],
       [400, { error_code: 'validation_failed' }],
       [403, { error_code: 'session_not_found' }],
-      [429, { error_code: 'over_request_rate_limit' }],
       [404, {}],
     ] as [number, unknown][]) {
       answer = refusal;
       await expect(provider.updatePassword('user-token', 'x')).resolves.toEqual({ ok: false, reasons: [] });
       await expect(provider.setPasswordAsAdmin('u1', 'x')).resolves.toEqual({ ok: false, reasons: [] });
     }
+  });
+
+  it('TC-374 TC-376 CR-018 RULE-099 408, 409, 429 and 5xx count as no answer (the call may have been applied) and throw', async () => {
+    let answer: [number, unknown] = [429, {}];
+    const provider = new SupabaseAuthProvider({
+      url: base,
+      secretKey: 'sb_secret_x',
+      fetch: fakeFetch({ 'PUT /auth/v1/admin/users/u1': () => answer }, []),
+    });
+    for (const status of [408, 409, 429, 500, 502, 503, 504]) {
+      answer = [status, { error_code: 'over_request_rate_limit' }];
+      await expect(provider.setPasswordAsAdmin('u1', 'x')).rejects.toMatchObject({
+        code: 'SERVICE_UNAVAILABLE',
+      });
+    }
+    // A per-call time-out is passed to the request (CR-018 §3.6: the request answers within 30 s).
+    const slow = new SupabaseAuthProvider({
+      url: base,
+      secretKey: 'sb_secret_x',
+      fetch: ((_: RequestInfo | URL, init?: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('timeout', 'TimeoutError')));
+        })) as typeof fetch,
+    });
+    await expect(slow.setPasswordAsAdmin('u1', 'x', { timeoutMs: 20 })).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+    });
   });
 
   it('US-100 CR-017 setPasswordAsAdmin is PUT /admin/users/{id} with the secret key and no user token', async () => {

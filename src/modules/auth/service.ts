@@ -7,13 +7,7 @@ import { AppError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
 import type { Clock } from '@/lib/time/clock';
 
-import {
-  verifiedTotp,
-  verifiedTotpFactors,
-  type AuthFactor,
-  type AuthProvider,
-  type PasswordUpdate,
-} from './auth-provider';
+import { verifiedTotp, verifiedTotpFactors, type AuthFactor, type AuthProvider } from './auth-provider';
 import {
   EMAIL_CODE_HOURLY_MAX,
   EMAIL_CODE_RESEND_MS,
@@ -28,8 +22,9 @@ import {
   type SecurityCodeMailer,
 } from './email-code';
 import {
-  isShortPassword,
-  lengthReasons,
+  meetsPasswordRules,
+  orderPasswordReasons,
+  passwordRuleReasons,
   samePassword,
   type LeakedPasswordCheck,
   type PasswordReason,
@@ -72,10 +67,28 @@ const AUTH_ACTIVITY_METADATA: Partial<Record<ActivityEvent, readonly string[]>> 
 
 /** CR-017 RULE-095: a reset code is valid 10 minutes; after it is accepted the new password must follow within 10. */
 export const RESET_STEP_MS = 10 * 60 * 1000;
-/** CR-017 EC-124: the retried job ends the sessions within a minute when the request could not. */
-export const REVOCATION_JOB_DELAY_MS = 30 * 1000;
 /** DEV-160: a provider "password changed" notice this soon after the app set the password is the app's own. */
 const OWN_PASSWORD_CHANGE_WINDOW_MS = 10 * 60 * 1000;
+
+/** CR-018 RULE-099 / Q-7: the sealed copy of a pending save is kept at most 24 hours. */
+export const PASSWORD_SAVE_KEEP_MS = 24 * 3_600_000;
+/** CR-018 API-129: a `saveToken` answers until 10 minutes after the result (P). */
+export const PASSWORD_SAVE_STATUS_MS = 10 * 60 * 1000;
+/** CR-018 (P): the open page asks API-129 every 10 seconds. */
+export const PASSWORD_SAVE_POLL_SECONDS = 10;
+/**
+ * CR-018 (P): the first background check runs after the request's own window (30 s), so it never races the request
+ * in the normal case; it also finishes a save whose request ended without writing a result (a crash, DEV-172).
+ */
+export const PASSWORD_SAVE_FIRST_CHECK_MS = 45 * 1000;
+/** CR-018 (P): the background rhythm, every 30 s for 10 minutes after the save started, then every 2 minutes. */
+export const PASSWORD_SAVE_FAST_MS = 30 * 1000;
+export const PASSWORD_SAVE_FAST_WINDOW_MS = 10 * 60 * 1000;
+export const PASSWORD_SAVE_SLOW_MS = 2 * 60 * 1000;
+
+/** CR-018 RULE-099: the answer of API-124 and API-128 once the code (and policy) passed. */
+export type PasswordSaveResult =
+  { result: 'saved' } | { result: 'pending'; saveToken: string; checkAgainAfterSeconds: number };
 
 export type SignInMethod = 'email' | 'totp';
 
@@ -87,7 +100,9 @@ export type SecurityAlertTemplate =
   | 'providerAccountChanged'
   | 'authenticatorAddedOutside'
   | 'passwordChanged'
-  | 'passwordReset';
+  | 'passwordReset'
+  | 'passwordNotSaved'
+  | 'passwordSaveUnconfirmed';
 
 /** API-123: the hook's answer. `refused` = Supabase sends nothing and returns an error to whoever called it. */
 export type ProviderEmailOutcome = 'accepted' | 'refused';
@@ -121,6 +136,11 @@ export interface AuthDeps {
    * depend on whether the address has an account. Defaults to running it at once (still never awaited by the answer).
    */
   runAfterResponse?: (task: () => Promise<void>) => void;
+  /**
+   * CR-018 RULE-099 (P): time-out of one admin update and the waits before the retries in the request (default
+   * 7.5 s, then 2 s and 5 s: the request answers within 30 s). Tests pass short values.
+   */
+  passwordSave?: { callTimeoutMs?: number; retryDelaysMs?: number[] };
   /**
    * CR-017 security alerts that are NOT the owner's switch (Q-12: the switch sends none): an authenticator
    * factor found at the identity provider while the app is off (EC-118, a bypass sign), a setting "on" without
@@ -209,7 +229,7 @@ export class AuthService {
   /** Binds the new password to one change attempt: the attempt's token is part of the MAC (never stored). */
   private newPasswordHmac(changeToken: string, newPassword: string): string {
     return createHmac('sha256', this.newPasswordKey)
-      .update(`${changeToken}\u0000${newPassword.normalize('NFC')}`)
+      .update(`${changeToken}\u0000${newPassword}`)
       .digest('hex');
   }
 
@@ -476,8 +496,9 @@ export class AuthService {
       ),
       expiresAt,
       now,
-      // RULE-096: counted here, in memory; only the yes/no result is kept (never the length or the password).
-      passwordChangeRequired: isShortPassword(password),
+      // RULE-096 (amended by CR-018, A-6): checked here, in memory, against RULE-097; only the yes/no result is kept
+      // (never the password, its length or which rule failed).
+      passwordChangeRequired: !meetsPasswordRules(password),
     });
     const answer: SignInChallenge = {
       challengeToken: token,
@@ -652,7 +673,7 @@ export class AuthService {
   }
 
   /**
-   * CR-017 RULE-096: the route guard. A session opened with a password shorter than 8 characters may only use the
+   * CR-017 RULE-096 (amended by CR-018): the route guard. A session opened with a password that does not meet RULE-097 may only use the
    * change-password steps, the own profile (GET) and sign-out; everything else answers `403 PASSWORD_CHANGE_REQUIRED`.
    */
   assertPasswordChangeNotRequired(user: SessionUser): void {
@@ -934,15 +955,21 @@ export class AuthService {
    * Every failed rule is collected; the leaked-password list being unreachable is a warning (Q-17), logged without
    * any part of the password.
    */
+  /**
+   * CR-018 RULE-097 / RULE-098: every failed rule (the shared definition, the same as the browser's), then "not the
+   * current password" and the leaked-password check (server only). The leaked check runs only for a password that
+   * meets every rule (otherwise it is refused anyway; nothing is sent for it). Ordered as `Problem.reasons`.
+   */
   private async policyReasons(
     newPassword: string,
+    confirm: string | undefined,
     current: { password: string } | { sameAsCurrent: boolean },
   ): Promise<{ reasons: PasswordReason[]; checkUnavailable: boolean }> {
-    const reasons = lengthReasons(newPassword);
+    const reasons: PasswordReason[] = passwordRuleReasons(newPassword, confirm);
     const same = 'password' in current ? samePassword(newPassword, current.password) : current.sameAsCurrent;
     if (same) reasons.push('same_as_current');
     let checkUnavailable = false;
-    if (!reasons.includes('too_long')) {
+    if (meetsPasswordRules(newPassword)) {
       const leaked = this.deps.leakedPasswords
         ? await this.deps.leakedPasswords.check(newPassword)
         : ('unavailable' as const);
@@ -952,7 +979,7 @@ export class AuthService {
         logger.warn({ event: 'auth.leaked_password_check_unavailable' });
       }
     }
-    return { reasons, checkUnavailable };
+    return { reasons: orderPasswordReasons(reasons), checkUnavailable };
   }
 
   private static tooWeak(reasons: PasswordReason[]): AppError {
@@ -972,6 +999,7 @@ export class AuthService {
     user: SessionUser,
     currentPassword: string,
     newPassword: string,
+    confirmPassword: string,
     meta: RequestMeta,
   ): Promise<PasswordChangeChallenge> {
     const { db, provider, keyring, clock } = this.deps;
@@ -979,6 +1007,8 @@ export class AuthService {
     if (!row) throw new AppError('UNAUTHENTICATED');
     const emailHash = this.emailHash(user.email);
     await this.assertNotLocked(emailHash);
+    // CR-018 RULE-099 / EC-167: no new change while an earlier save of this person is still being checked.
+    if (await repo.hasPendingPasswordSave(db, user.userId)) throw new AppError('PASSWORD_SAVE_PENDING');
 
     const result = await provider.signInWithPassword(user.email, currentPassword);
     if (!result.ok || result.userId !== user.userId) {
@@ -988,7 +1018,7 @@ export class AuthService {
     }
     let keepProviderSession = false;
     try {
-      const { reasons, checkUnavailable } = await this.policyReasons(newPassword, {
+      const { reasons, checkUnavailable } = await this.policyReasons(newPassword, confirmPassword, {
         password: currentPassword,
       });
       if (reasons.length > 0) throw AuthService.tooWeak(reasons);
@@ -1060,14 +1090,9 @@ export class AuthService {
   /**
    * API-124: the code confirms the change. A wrong code counts towards RULE-066 (5 wrong entries end an e-mailed
    * code). A new password different from the one checked at API-122 closes the attempt (`409`, start again, not
-   * counted, EC-142); a closed or expired attempt is `409` (EC-141). Then, in order:
-   *   1. the attempt is claimed (exactly one of two parallel confirmations wins, EC-125) together with the retried
-   *      revocation job (EC-124), committed;
-   *   2. the password is set with the provider's admin update (SEC-031: `PUT /user` needs AAL2 when a factor is
-   *      verified; the admin update runs the same provider policy); a policy refusal → `422 PASSWORD_TOO_WEAK`, any
-   *      other definite refusal → `503` "start again"; attempt closed, job cancelled, no alert;
-   *   3. one transaction: every session ends (this one included), grants, challenges and codes close, activity
-   *      `password_changed`, alert in-app + e-mail (Q-16), job cancelled. If it fails, the job does it (≤ 1 min).
+   * counted, EC-142); a closed or expired attempt is `409` (EC-141). Then the new password is saved with a certain
+   * result (CR-018 RULE-099, `saveNewPassword`): `saved` (every session ends, this one included, activity, alert),
+   * `pending` (`202`, the background check finishes it) or a refusal (`422` / `503 PASSWORD_NOT_SAVED`, nothing else).
    * Telegram links are not sessions and stay.
    */
   async confirmPasswordChange(
@@ -1077,7 +1102,7 @@ export class AuthService {
     code: string,
     newPassword: string,
     meta: RequestMeta,
-  ): Promise<{ signedOut: true }> {
+  ): Promise<PasswordSaveResult> {
     const { db, provider, keyring, clock } = this.deps;
     const attempt = await this.openChangeAttempt(user, changeToken);
     if (!attempt) throw new AppError('CONFLICT');
@@ -1125,34 +1150,49 @@ export class AuthService {
       throw new AppError('MFA_CODE_INVALID');
     }
 
+    let result: PasswordSaveResult;
     try {
       // SEC-031: the admin update, not `PUT /user`. GoTrue refuses `PUT /user` with an AAL1 session whenever the
       // person has a verified factor (`insufficient_aal`), which is the case with the app on and the e-mailed code
       // chosen; the admin update runs the same provider password policy (`checkPasswordStrength`) and signs out
       // every provider session. "Not the current one" was checked at API-122 with the verified current password.
-      await this.claimAndSetPassword(
+      result = await this.saveNewPassword(
         { accountId: user.accountId, userId: user.userId, challengeId: attempt.id, kind: 'password_changed' },
         emailCode,
-        () => provider.setPasswordAsAdmin(user.userId, newPassword),
-        false,
+        newPassword,
+        meta,
       );
     } finally {
       // The attempt is closed whatever the outcome; the provider session of API-122 is no longer needed.
       if (accessToken !== NO_PROVIDER_SESSION) await provider.signOut(accessToken);
     }
     await this.recordSuccess(emailHash, meta);
-    await this.finishPasswordChangeSafely(attempt.id, user.accountId, user.userId, 'password_changed', meta);
-    return { signedOut: true };
+    return result;
+  }
+
+  /** AES-256-GCM additional data of the sealed copy: bound to one attempt and one person (CR-018 §3.6 option A). */
+  private static saveAad(challengeId: string, userId: string): string {
+    return `password-save:${challengeId}:${userId}`;
   }
 
   /**
-   * Steps 1 and 2 shared by change (API-124) and reset (API-128): claim the attempt and commit the retried
-   * revocation job, then ask the provider. A refusal cancels the job (`reopen`: the reset stays usable for another
-   * password) and answers `422`. An unknown outcome (provider unreachable, time-out, 5xx) is treated the same as a
-   * refusal (owner decision 2026-12-16, DEV-170 revised): the job is cancelled, no session ends, no alert is sent, and
-   * the owner is told to try again (`503`).
+   * CR-018 RULE-099 (replaces DEV-170 in both its forms; owner decisions D-1..D-4, Q-6 option A): the result of
+   * saving a new password is never left unknown. Shared by change (API-124) and reset (API-128).
+   *   1. One transaction (per-person lock): `409 PASSWORD_SAVE_PENDING` while another save of this person is pending
+   *      (EC-167); the attempt is claimed (exactly one of two parallel confirmations wins, EC-125) and the save
+   *      starts `pending` with the new password sealed with the key-encryption key, a fresh `saveToken` (only its
+   *      hash is stored), a 24-hour deadline and the first background check (`auth.password_save_check`, 45 s).
+   *   2. The admin update, retried with the same password while the provider gives no answer (time-out, network
+   *      failure, 408, 409, 429, 5xx): up to 3 calls, the request answers within 30 s (P). Setting the same password
+   *      again is idempotent in effect, so a `2xx` to any call means the new password is in effect; after a call
+   *      without an answer, `same_password` also means it is in effect.
+   *   3. `2xx` → `saved` (`finishPasswordSave`: every session ends, activity, alert in-app + e-mail, sealed copy
+   *      deleted, exactly once). A definite refusal → `not_saved` (sealed copy deleted; a reset stays usable) and
+   *      `422 PASSWORD_TOO_WEAK` (provider policy) or `503 PASSWORD_NOT_SAVED`. Still no answer → `pending`: `202`
+   *      with the `saveToken`; the background check finishes it (`checkPasswordSave`).
+   * The password is only ever in memory and in the sealed copy; it is never logged, returned or in a job payload.
    */
-  private async claimAndSetPassword(
+  private async saveNewPassword(
     args: {
       accountId: string;
       userId: string;
@@ -1160,66 +1200,251 @@ export class AuthService {
       kind: 'password_changed' | 'password_reset';
     },
     emailCode: repo.ActiveEmailCode | undefined,
-    setPassword: () => Promise<PasswordUpdate>,
-    reopen: boolean,
-  ): Promise<void> {
-    const { db, clock } = this.deps;
+    newPassword: string,
+    meta: RequestMeta,
+  ): Promise<PasswordSaveResult> {
+    const { db, provider, keyring, clock } = this.deps;
+    const saveToken = randomToken();
     await db.transaction(async (tx) => {
+      await repo.lockPasswordSaves(tx, args.userId);
+      if (await repo.hasPendingPasswordSave(tx, args.userId)) throw new AppError('PASSWORD_SAVE_PENDING');
       const now = clock.now();
-      if (!(await repo.claimPasswordAttempt(tx, args.challengeId, now)))
-        throw new AppError(args.kind === 'password_changed' ? 'CONFLICT' : 'MFA_CODE_INVALID');
+      const claimed = await repo.claimPasswordAttempt(tx, args.challengeId, now, {
+        tokenHash: sha256Hex(saveToken),
+        deadline: new Date(now.getTime() + PASSWORD_SAVE_KEEP_MS),
+        sealedPassword: sealToBlob(keyring, newPassword, AuthService.saveAad(args.challengeId, args.userId)),
+      });
+      if (!claimed) throw new AppError(args.kind === 'password_changed' ? 'CONFLICT' : 'MFA_CODE_INVALID');
       if (emailCode && !(await repo.useEmailCode(tx, emailCode.id, now)))
         throw new AppError('MFA_CODE_INVALID');
-      await repo.enqueueSessionRevocation(tx, args, new Date(now.getTime() + REVOCATION_JOB_DELAY_MS), now);
+      await repo.enqueuePasswordSaveCheck(
+        tx,
+        args,
+        new Date(now.getTime() + PASSWORD_SAVE_FIRST_CHECK_MS),
+        now,
+      );
     });
-    const notChanged = async (): Promise<void> => {
-      await db.transaction(async (tx) => {
-        await repo.cancelSessionRevocation(tx, args.challengeId, clock.now());
-        if (reopen) await repo.reopenPasswordAttempt(tx, args.challengeId);
-        else await repo.clearPasswordSetAt(tx, args.challengeId);
-      });
-    };
-    let outcome: Awaited<ReturnType<typeof setPassword>>;
-    try {
-      outcome = await setPassword();
-    } catch {
-      // DEV-170 (revised by the owner 2026-12-16): no answer from the provider counts as a refusal. No session ends,
-      // no alert is sent, and the owner is asked to try again.
-      logger.error({ event: 'auth.password_update_unknown', kind: args.kind });
-      await notChanged();
-      throw new AppError('SERVICE_UNAVAILABLE', {
-        detail: 'The password was not changed. Try again.',
-      });
+
+    const { callTimeoutMs = 7_500, retryDelaysMs = [2_000, 5_000] } = this.deps.passwordSave ?? {};
+    let answer: 'saved' | PasswordReason[] | undefined;
+    for (let call = 0; call <= retryDelaysMs.length && answer === undefined; call += 1) {
+      if (call > 0) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelaysMs[call - 1]));
+        // The background check may have finished it meanwhile (it never runs this early in the normal case).
+        const state = await repo.saveStateOf(db, args.challengeId);
+        if (state !== 'pending') return this.savedOrThrow(state, []);
+      }
+      try {
+        const outcome = await provider.setPasswordAsAdmin(args.userId, newPassword, {
+          timeoutMs: callTimeoutMs,
+        });
+        if (outcome.ok || (call > 0 && outcome.reasons.includes('same_as_current'))) answer = 'saved';
+        else answer = outcome.reasons;
+      } catch {
+        logger.warn({ event: 'auth.password_update_no_answer', kind: args.kind, call: call + 1 });
+      }
     }
-    if (!outcome.ok) {
-      // A definite refusal: the password did NOT change, so no session ends and no alert is sent (SEC-031).
-      await notChanged();
-      if (outcome.reasons.length > 0) throw AuthService.tooWeak(outcome.reasons);
-      throw new AppError('SERVICE_UNAVAILABLE', {
-        detail: 'The password was not changed. Start again.',
-      });
+
+    if (answer === undefined) {
+      logger.warn({ event: 'auth.password_save_pending', kind: args.kind });
+      return { result: 'pending', saveToken, checkAgainAfterSeconds: PASSWORD_SAVE_POLL_SECONDS };
+    }
+    try {
+      const state = await this.finishPasswordSave(
+        args.challengeId,
+        answer === 'saved' ? 'saved' : 'not_saved',
+        meta,
+        false,
+      );
+      return this.savedOrThrow(state, answer === 'saved' ? [] : answer);
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      // The answer is known but could not be written (database): the save stays pending and the background check
+      // (first run 45 s after the claim) sends the same update again and writes the result.
+      logger.error({ event: 'auth.password_save_finish_deferred', kind: args.kind });
+      return { result: 'pending', saveToken, checkAgainAfterSeconds: PASSWORD_SAVE_POLL_SECONDS };
     }
   }
 
-  /** Step 3 in the request; a failure is logged (no data) and left to the retried job (EC-124). */
-  private async finishPasswordChangeSafely(
-    challengeId: string,
-    accountId: string,
-    userId: string,
-    kind: 'password_changed' | 'password_reset',
-    meta: RequestMeta | null,
-  ): Promise<void> {
-    try {
-      await this.finishPasswordChange({ challengeId, accountId, userId, kind }, meta);
-    } catch {
-      logger.error({ event: 'auth.revoke_sessions_deferred', kind });
-    }
+  /** Maps a written result to the answer: saved → `200`; not saved → `422` (provider policy) or `503`. */
+  private savedOrThrow(
+    state: repo.SaveState | null | undefined,
+    reasons: PasswordReason[],
+  ): PasswordSaveResult {
+    if (state === 'saved') return { result: 'saved' };
+    if (reasons.length > 0) throw AuthService.tooWeak(orderPasswordReasons(reasons));
+    throw new AppError('PASSWORD_NOT_SAVED', {
+      detail: 'Your password was not changed. Try again.',
+    });
   }
 
   /**
-   * Step 3 of a change or reset, exactly once (request or job `auth.revoke_sessions`): every session of the person
-   * ends, grants, challenges and codes close, the activity entry and the alert (in-app + e-mail) are written and the
-   * job is cancelled, all in one transaction. Returns false when it had already run.
+   * CR-018 RULE-099: writes the result exactly once (EC-169), in one transaction, and returns the state the save
+   * ended in (also when another run wrote it first). Saved: every session of the person ends (this one included),
+   * re-authentication grants, open challenges and codes close, activity `password_changed` / `password_reset`, alert
+   * in-app and by e-mail (Q-16). Not saved: nothing else; a reset reopens for another password while it is still
+   * open; a change decided in the background gets the in-app notice of Q-8 (no e-mail). The sealed copy is deleted in
+   * the same statement and the queued checks are cancelled.
+   */
+  private async finishPasswordSave(
+    challengeId: string,
+    state: 'saved' | 'not_saved',
+    meta: RequestMeta | null,
+    background: boolean,
+  ): Promise<repo.SaveState | null | undefined> {
+    const { db, clock } = this.deps;
+    return db.transaction(async (tx) => {
+      const now = clock.now();
+      const save = await repo.finishPasswordSave(tx, challengeId, state, now);
+      if (!save) return repo.saveStateOf(tx, challengeId);
+      const kind = save.purpose === 'password_change' ? 'password_changed' : 'password_reset';
+      if (state === 'saved') {
+        await repo.endEverySession(tx, save.user_id, now);
+        await this.activity(tx, save.account_id, kind, meta, {});
+        await this.deps.notifySecurityAlert?.(
+          {
+            accountId: save.account_id,
+            userId: save.user_id,
+            template: kind === 'password_changed' ? 'passwordChanged' : 'passwordReset',
+            dedupeKey: `${kind}:${challengeId}`,
+            email: true,
+          },
+          tx,
+        );
+      } else if (save.purpose === 'password_reset') {
+        // The reset stays usable for another password until it expires (Q-8: the reset page shows the result).
+        await repo.reopenPasswordAttempt(tx, challengeId);
+      } else {
+        // DEV-160: the app did not set the password; a later provider notice is not the app's own.
+        await repo.clearPasswordSetAt(tx, challengeId);
+        if (background) {
+          await this.deps.notifySecurityAlert?.(
+            {
+              accountId: save.account_id,
+              userId: save.user_id,
+              template: 'passwordNotSaved',
+              dedupeKey: `password_not_saved:${challengeId}`,
+              email: false,
+            },
+            tx,
+          );
+        }
+      }
+      await repo.cancelPasswordSaveChecks(tx, challengeId, now);
+      await repo.cancelSessionRevocation(tx, challengeId, now);
+      return state;
+    });
+  }
+
+  /**
+   * Job `auth.password_save_check` (CR-018 RULE-099, NFR-026; EC-166, EC-168, EC-169): one background check of a
+   * pending save. The sealed copy is opened in memory and the same admin update is sent again: `2xx` (or
+   * `same_password`) → saved; a definite refusal → not saved; no answer → the next check is queued (every 30 s for
+   * 10 minutes after the save started, then every 2 minutes) until the 24-hour deadline (Q-7). A finished save and
+   * a missing row are no-ops, so parallel and repeated runs finish it exactly once.
+   */
+  async checkPasswordSave(challengeId: string): Promise<void> {
+    const { db, provider, keyring, clock } = this.deps;
+    const save = await repo.findPendingSave(db, challengeId);
+    if (!save) return;
+    const now = clock.now();
+    if (now.getTime() >= save.save_deadline.getTime()) return this.endUnconfirmedSave(save);
+    let password: string;
+    try {
+      password = openBlob(
+        keyring,
+        save.pending_password,
+        AuthService.saveAad(save.id, save.user_id),
+      ).toString('utf8');
+    } catch {
+      // The copy cannot be opened (a removed key): it can never be checked, so it ends as Q-7 at once.
+      logger.error({ event: 'auth.password_save_copy_unreadable' });
+      return this.endUnconfirmedSave(save);
+    }
+    const { callTimeoutMs = 7_500 } = this.deps.passwordSave ?? {};
+    let answer: 'saved' | 'not_saved' | undefined;
+    try {
+      const outcome = await provider.setPasswordAsAdmin(save.user_id, password, { timeoutMs: callTimeoutMs });
+      answer = outcome.ok || outcome.reasons.includes('same_as_current') ? 'saved' : 'not_saved';
+    } catch {
+      answer = undefined;
+    }
+    if (answer) {
+      const state = await this.finishPasswordSave(save.id, answer, null, true);
+      logger.info({ event: 'auth.password_save_checked', state: state ?? 'missing' });
+      return;
+    }
+    const started = save.save_deadline.getTime() - PASSWORD_SAVE_KEEP_MS;
+    const step =
+      now.getTime() - started < PASSWORD_SAVE_FAST_WINDOW_MS ? PASSWORD_SAVE_FAST_MS : PASSWORD_SAVE_SLOW_MS;
+    const next = new Date(Math.min(now.getTime() + step, save.save_deadline.getTime()));
+    await repo.enqueuePasswordSaveCheck(db, { accountId: save.account_id, challengeId: save.id }, next, now);
+    logger.warn({ event: 'auth.password_save_still_pending' });
+  }
+
+  /**
+   * CR-018 Q-7 (owner's answer of 2026-12-16): 24 hours without an answer. The sealed copy is deleted, the save is
+   * recorded as not saved, every session of the person ends and an e-mail (and in-app alert) asks them to reset the
+   * password with "Forgot password". Exactly once, like every other result.
+   */
+  private async endUnconfirmedSave(save: repo.PendingSaveRow): Promise<void> {
+    const { db, clock } = this.deps;
+    await db.transaction(async (tx) => {
+      const now = clock.now();
+      if (!(await repo.finishPasswordSave(tx, save.id, 'not_saved', now))) return;
+      await repo.endEverySession(tx, save.user_id, now);
+      await this.deps.notifySecurityAlert?.(
+        {
+          accountId: save.account_id,
+          userId: save.user_id,
+          template: 'passwordSaveUnconfirmed',
+          dedupeKey: `password_save_unconfirmed:${save.id}`,
+          email: true,
+        },
+        tx,
+      );
+      await repo.cancelPasswordSaveChecks(tx, save.id, now);
+      await repo.cancelSessionRevocation(tx, save.id, now);
+    });
+    logger.warn({ event: 'auth.password_save_unconfirmed' });
+  }
+
+  /** Hourly (EC-169): a pending save whose check chain was lost (a dead job) gets a new check at once. */
+  async resumePendingPasswordSaves(accountId: string): Promise<number> {
+    const { db, clock } = this.deps;
+    const ids = await repo.pendingSavesWithoutCheck(db, accountId);
+    const now = clock.now();
+    for (const challengeId of ids)
+      await repo.enqueuePasswordSaveCheck(db, { accountId, challengeId }, now, now);
+    return ids.length;
+  }
+
+  /**
+   * API-129 (CR-018 RULE-099): the state of the save behind a `saveToken` — `pending`, `saved` or `not_saved` —
+   * and nothing else. Unknown tokens and results older than 10 minutes answer `404` (the same body).
+   */
+  async passwordSaveStatus(saveToken: string): Promise<{ result: repo.SaveState }> {
+    const { db, clock } = this.deps;
+    const save = await repo.findSaveByToken(db, sha256Hex(saveToken));
+    if (!save) throw new AppError('NOT_FOUND');
+    if (save.save_state === 'pending') return { result: 'pending' };
+    if (
+      !save.save_finished_at ||
+      clock.now().getTime() - save.save_finished_at.getTime() > PASSWORD_SAVE_STATUS_MS
+    )
+      throw new AppError('NOT_FOUND');
+    return { result: save.save_state };
+  }
+
+  /** `Me.passwordSavePending` (CR-018): a save of this person is still being checked. */
+  async passwordSavePending(userId: string): Promise<boolean> {
+    return repo.hasPendingPasswordSave(this.deps.db, userId);
+  }
+
+  /**
+   * Job `auth.revoke_sessions` of CR-017 B3 (EC-124), kept for jobs queued before B3b: CR-018 attempts finish through
+   * `finishPasswordSave` (the background check replaces this job), so an attempt with a save state is left alone.
+   * A pre-B3b attempt is finished exactly once, as before. Returns false when nothing was done.
    */
   async finishPasswordChange(
     args: {
@@ -1231,6 +1456,8 @@ export class AuthService {
     meta: RequestMeta | null,
   ): Promise<boolean> {
     const { db, clock } = this.deps;
+    const saveState = await repo.saveStateOf(db, args.challengeId);
+    if (saveState !== null && saveState !== undefined) return false;
     return db.transaction(async (tx) => {
       const now = clock.now();
       const step = await repo.completePasswordAttempt(tx, args.challengeId, now);
@@ -1384,43 +1611,53 @@ export class AuthService {
 
   /**
    * API-128. Needs the accepted reset code and, while the app is on, the accepted app code (`401` otherwise, EC-136,
-   * EC-137). Policy as API-122; "not the current one" is checked by trying the new password once at the provider
-   * (not a failure; that provider session is signed out at once). `422 PASSWORD_TOO_WEAK` is not counted and the
-   * reset stays usable. Set with the admin update (no provider session exists in a reset), then every session ends,
-   * activity `password_reset`, alert "Your password was reset" (in-app + e-mail), as API-124 step 3.
+   * EC-137). `409 PASSWORD_SAVE_PENDING` while an earlier save of this person is pending (CR-018 EC-167). Policy as
+   * API-122 (CR-018 RULE-097 with `confirmPassword` compared here too, RULE-098); "not the current one" is checked by
+   * trying the new password once at the provider (not a failure; that provider session is signed out at once).
+   * `422 PASSWORD_TOO_WEAK` is not counted and the reset stays usable. Then the save with a certain result
+   * (`saveNewPassword`, RULE-099): saved → every session ends, activity `password_reset`, alert "Your password was
+   * reset" (in-app + e-mail); pending → `202`; not saved → `503 PASSWORD_NOT_SAVED` and the reset stays usable.
    */
   async completePasswordReset(
     resetToken: string,
     newPassword: string,
+    confirmPassword: string,
     meta: RequestMeta,
-  ): Promise<{ signedOut: true; warnings?: 'leaked_password_check_unavailable'[] }> {
+  ): Promise<
+    | { result: 'saved'; signedOut: true; warnings?: 'leaked_password_check_unavailable'[] }
+    | Extract<PasswordSaveResult, { result: 'pending' }>
+  > {
     const { db, provider, clock } = this.deps;
     const reset = await repo.findResetByToken(db, sha256Hex(resetToken), clock.now());
     if (!reset) throw new AppError('MFA_CODE_INVALID');
     const user = await repo.findUserById(db, reset.user_id);
     if (!user) throw new AppError('MFA_CODE_INVALID');
     if (user.totp_enabled && !reset.totp_verified_at) throw new AppError('MFA_CODE_INVALID');
+    if (await repo.hasPendingPasswordSave(db, user.id)) throw new AppError('PASSWORD_SAVE_PENDING');
 
     let sameAsCurrent = false;
-    if (lengthReasons(newPassword).length === 0) {
+    if (meetsPasswordRules(newPassword)) {
       const tried = await provider.signInWithPassword(user.email, newPassword);
       if (tried.ok) {
         sameAsCurrent = tried.userId === user.id;
         await provider.signOut(tried.accessToken);
       }
     }
-    const { reasons, checkUnavailable } = await this.policyReasons(newPassword, { sameAsCurrent });
+    const { reasons, checkUnavailable } = await this.policyReasons(newPassword, confirmPassword, {
+      sameAsCurrent,
+    });
     if (reasons.length > 0) throw AuthService.tooWeak(reasons);
 
-    await this.claimAndSetPassword(
+    const saved = await this.saveNewPassword(
       { accountId: user.account_id, userId: user.id, challengeId: reset.id, kind: 'password_reset' },
       undefined,
-      () => provider.setPasswordAsAdmin(user.id, newPassword),
-      true,
+      newPassword,
+      meta,
     );
     await this.recordSuccess(this.emailHash(user.email), meta);
-    await this.finishPasswordChangeSafely(reset.id, user.account_id, user.id, 'password_reset', meta);
+    if (saved.result === 'pending') return saved;
     return {
+      result: 'saved',
       signedOut: true,
       ...(checkUnavailable ? { warnings: ['leaked_password_check_unavailable' as const] } : {}),
     };

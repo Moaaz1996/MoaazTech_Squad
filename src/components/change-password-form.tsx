@@ -10,6 +10,12 @@ import { api, type Problem } from './api-client';
 import { FormMessage } from './form-message';
 import { toSubmittedCode, type CodeMethod } from './one-time-code';
 import { OneTimeCodeInput } from './one-time-code-input';
+import { ConfirmPasswordHint, PasswordReasons, PasswordRulesList, useNewPassword } from './password-rules';
+import {
+  usePasswordSaveStatus,
+  type PasswordSaveOutcome,
+  type PasswordSavePending,
+} from './password-save-status';
 import { useSecondsUntil } from './reauth-code-field';
 import { buttonClasses } from './ui/button';
 import { HINT, INPUT, LABEL, LINK } from './ui/field';
@@ -35,12 +41,10 @@ interface EmailCodeSent {
 type Step =
   | { kind: 'check' }
   | { kind: 'choose'; challenge: PasswordChangeChallenge }
-  | { kind: 'code'; challenge: PasswordChangeChallenge; method: CodeMethod; email: EmailCodeSent | null };
+  | { kind: 'code'; challenge: PasswordChangeChallenge; method: CodeMethod; email: EmailCodeSent | null }
+  | { kind: 'pending'; save: PasswordSavePending | null };
 
 const field = `mt-1 max-w-sm ${INPUT}`;
-
-/** PASSWORD_TOO_WEAK reasons the screen explains (openapi.yaml `Problem.reasons`). */
-const REASONS = ['too_short', 'too_long', 'same_as_current', 'found_in_breach'] as const;
 
 /**
  * CR-017 Settings → Security → Change password (US-099, FR-115, RULE-092; owner decision Q-15), also the forced
@@ -50,13 +54,25 @@ const REASONS = ['too_short', 'too_long', 'same_as_current', 'found_in_breach'] 
  * "Use my app" → the code confirms (API-124). Every session ends, this one too (Q-16), and the sign-in page opens.
  * The new password stays in this component until the confirmation (API-124 sends it again, bound to step 1).
  * The code is never shown or returned (RULE-094).
+ * CR-018: the rules list under the new password (RULE-098, live, the button stays disabled until every rule is met and
+ * the confirm value matches; the confirm value is sent too); the save result (RULE-099): saved → sign-in page; not
+ * saved → "not changed, try again"; pending → "couldn't confirm yet" while the page asks API-129 every 10 s
+ * (`savePending`: a save started earlier is still pending, `Me.passwordSavePending`).
  */
-export function ChangePasswordForm({ forced = false }: { forced?: boolean }) {
+export function ChangePasswordForm({
+  forced = false,
+  savePending = false,
+}: {
+  forced?: boolean;
+  savePending?: boolean;
+}) {
   const t = useTranslations('changePassword');
   const locale = useLocale() as Locale;
   const router = useRouter();
   const ids = useId();
-  const [step, setStep] = useState<Step>({ kind: 'check' });
+  const tr = useTranslations('passwordRules');
+  const [step, setStep] = useState<Step>(savePending ? { kind: 'pending', save: null } : { kind: 'check' });
+  const fields = useNewPassword();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reasons, setReasons] = useState<string[]>([]);
@@ -83,6 +99,7 @@ export function ChangePasswordForm({ forced = false }: { forced?: boolean }) {
 
   function startAgain(message: string | null = null) {
     newPassword.current = '';
+    fields.reset();
     setReasons([]);
     setWarning(null);
     setStep({ kind: 'check' });
@@ -90,30 +107,36 @@ export function ChangePasswordForm({ forced = false }: { forced?: boolean }) {
   }
 
   function showProblem(problem: Problem) {
-    if (problem.code === 'PASSWORD_TOO_WEAK') {
-      setReasons((problem.reasons ?? []).filter((r) => (REASONS as readonly string[]).includes(r)));
-      setError(problem.title);
-      return;
-    }
+    if (problem.code === 'PASSWORD_TOO_WEAK') setReasons(problem.reasons ?? []);
     setError(problem.title);
   }
+
+  function signedOut() {
+    newPassword.current = '';
+    // Every session ended, this one too (the cookie is cleared): the sign-in page with its notice.
+    router.replace(`/${locale}/sign-in?changed=1`);
+    router.refresh();
+  }
+
+  // CR-018 RULE-099: the background check's result reaches this page through API-129.
+  usePasswordSaveStatus(step.kind === 'pending' ? step.save : null, (outcome: PasswordSaveOutcome) => {
+    if (outcome === 'saved') return signedOut();
+    if (outcome === 'not_saved') return startAgain(tr('notSaved'));
+    router.refresh(); // unknown token: the page reloads its state (a gone session goes to sign-in)
+  });
 
   async function onCheck(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     const current = String(form.get('currentPassword') ?? '');
-    const next = String(form.get('newPassword') ?? '');
-    const again = String(form.get('confirmPassword') ?? '');
     setReasons([]);
     setWarning(null);
-    if (next !== again) {
-      setError(t('mismatch'));
-      return;
-    }
+    if (!fields.ready) return; // RULE-098: the button is disabled; Enter in a field does nothing either
+    const next = fields.password;
     await run(async () => {
       const res = await api<PasswordChangeChallenge>(locale, '/auth/password', {
         method: 'POST',
-        body: { currentPassword: current, newPassword: next },
+        body: { currentPassword: current, newPassword: next, confirmPassword: fields.confirm },
       });
       if (!res.ok) return showProblem(res.problem);
       newPassword.current = next;
@@ -159,7 +182,7 @@ export function ChangePasswordForm({ forced = false }: { forced?: boolean }) {
     if (step.kind !== 'code') return;
     const code = toSubmittedCode(String(new FormData(e.currentTarget).get('otp') ?? ''));
     await run(async () => {
-      const res = await api<{ signedOut: true }>(locale, '/auth/password/confirm', {
+      const res = await api<{ signedOut: true } | PasswordSavePending>(locale, '/auth/password/confirm', {
         method: 'POST',
         body: {
           changeToken: step.challenge.changeToken,
@@ -169,29 +192,24 @@ export function ChangePasswordForm({ forced = false }: { forced?: boolean }) {
         },
       });
       if (!res.ok) {
+        if (res.problem.code === 'PASSWORD_SAVE_PENDING') return startAgain(res.problem.title);
         if (res.status === 409) return startAgain(t('expired'));
         if (res.problem.code === 'PASSWORD_TOO_WEAK') {
           startAgain();
           return showProblem(res.problem);
         }
+        // RULE-099: not saved, nothing else happened; the attempt is closed, so the owner starts again.
+        if (res.problem.code === 'PASSWORD_NOT_SAVED') return startAgain(res.problem.title);
         setError(res.problem.title);
         return setAttempt((n) => n + 1); // the code field is cleared and focused again (DEF-023)
       }
-      newPassword.current = '';
-      // Every session ended, this one too (the cookie is cleared): the sign-in page with its notice.
-      router.replace(`/${locale}/sign-in?changed=1`);
-      router.refresh();
+      if (res.status === 202 && 'saveToken' in res.data) {
+        newPassword.current = '';
+        return setStep({ kind: 'pending', save: res.data });
+      }
+      signedOut();
     });
   }
-
-  const reasonList =
-    reasons.length > 0 ? (
-      <ul className="mt-2 list-inside list-disc text-sm text-err" data-testid="password-reasons">
-        {reasons.map((r) => (
-          <li key={r}>{t(`reason_${r}` as 'reason_too_short')}</li>
-        ))}
-      </ul>
-    ) : null;
 
   return (
     <div data-testid="change-password">
@@ -223,13 +241,13 @@ export function ChangePasswordForm({ forced = false }: { forced?: boolean }) {
               type="password"
               autoComplete="new-password"
               required
+              value={fields.password}
+              onChange={(e) => fields.onPassword(e.target.value)}
               aria-describedby={`${ids}-rules`}
               className={field}
             />
           </label>
-          <p id={`${ids}-rules`} className={HINT}>
-            {t('rules')}
-          </p>
+          <PasswordRulesList id={`${ids}-rules`} password={fields.password} />
           <label className={`mt-3 ${LABEL}`}>
             {t('confirm')}
             <input
@@ -237,15 +255,38 @@ export function ChangePasswordForm({ forced = false }: { forced?: boolean }) {
               type="password"
               autoComplete="new-password"
               required
+              value={fields.confirm}
+              onChange={(e) => fields.onConfirm(e.target.value)}
+              aria-describedby={`${ids}-confirm-hint`}
+              aria-invalid={fields.confirmTouched && fields.confirm !== fields.password}
               className={field}
             />
           </label>
+          <ConfirmPasswordHint
+            id={`${ids}-confirm-hint`}
+            password={fields.password}
+            confirm={fields.confirm}
+            touched={fields.confirmTouched}
+          />
           {error ? <FormMessage kind="error">{error}</FormMessage> : null}
-          {reasonList}
-          <button type="submit" className={`mt-4 ${buttonClasses('primary')}`} disabled={busy}>
+          <PasswordReasons reasons={reasons} />
+          <button
+            type="submit"
+            className={`mt-4 ${buttonClasses('primary')}`}
+            disabled={busy || !fields.ready}
+            data-testid="change-password-submit"
+          >
             {busy ? t('working') : t('submit')}
           </button>
         </form>
+      ) : null}
+
+      {step.kind === 'pending' ? (
+        <div className="mt-4" data-testid="password-save-pending">
+          <FormMessage kind="success">
+            {step.save ? tr('savePendingNow') : tr('savePendingEarlier')}
+          </FormMessage>
+        </div>
       ) : null}
 
       {step.kind === 'choose' ? (

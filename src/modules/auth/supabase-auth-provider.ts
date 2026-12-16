@@ -43,7 +43,7 @@ export class SupabaseAuthProvider implements AuthProvider, AuthAdmin {
 
   private async call(
     path: string,
-    init: { method: string; body?: unknown; accessToken?: string; admin?: boolean },
+    init: { method: string; body?: unknown; accessToken?: string; admin?: boolean; timeoutMs?: number },
   ) {
     const headers: Record<string, string> = {
       apikey: this.config.secretKey,
@@ -59,7 +59,7 @@ export class SupabaseAuthProvider implements AuthProvider, AuthAdmin {
         method: init.method,
         headers,
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
-        signal: AbortSignal.timeout(this.timeoutMs),
+        signal: AbortSignal.timeout(init.timeoutMs ?? this.timeoutMs),
         cache: 'no-store',
       });
     } catch (error) {
@@ -211,11 +211,16 @@ export class SupabaseAuthProvider implements AuthProvider, AuthAdmin {
    * CR-017 (API-128): `PUT /admin/users/{id}` with `password` and the secret key (GoTrue `adminUserUpdate`: runs the
    * project's password-strength check, then signs out every provider session of the user).
    */
-  async setPasswordAsAdmin(userId: string, newPassword: string): Promise<PasswordUpdate> {
+  async setPasswordAsAdmin(
+    userId: string,
+    newPassword: string,
+    options: { timeoutMs?: number } = {},
+  ): Promise<PasswordUpdate> {
     const res = await this.call(`/admin/users/${encodeURIComponent(userId)}`, {
       method: 'PUT',
       admin: true,
       body: { password: newPassword },
+      timeoutMs: options.timeoutMs,
     });
     return SupabaseAuthProvider.passwordUpdate(res);
   }
@@ -229,9 +234,16 @@ export class SupabaseAuthProvider implements AuthProvider, AuthAdmin {
    * the revocation job and sends no "password changed" alert. Only a 5xx (or no answer, see `call`) is an unknown
    * outcome and throws; the service treats it as a refusal too (DEV-170, owner decision 2026-12-16).
    */
+  /**
+   * CR-018 RULE-099 (CR-018 §3.6 "what counts as an answer"): `2xx` = set; a definite refusal (`422 weak_password` /
+   * `same_password`, `400` validation, `401` / `403` key or AAL, `404` user) = certainly NOT set; `408`, `409`, `429`
+   * and `5xx` count as **no answer** (the call may still have been applied), like a time-out or a network failure,
+   * and throw `SERVICE_UNAVAILABLE`.
+   */
   private static async passwordUpdate(res: Response): Promise<PasswordUpdate> {
     if (res.ok) return { ok: true };
-    if (res.status >= 500) throw SupabaseAuthProvider.unavailable(res);
+    if (res.status >= 500 || res.status === 408 || res.status === 409 || res.status === 429)
+      throw SupabaseAuthProvider.unavailable(res);
     const body = (await res.json().catch(() => ({}))) as {
       error_code?: string;
       weak_password?: { reasons?: string[] };

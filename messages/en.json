@@ -73,8 +73,10 @@
     "SERVICE_UNAVAILABLE": "The service is temporarily unavailable. Please try again soon.",
     "DOCUMENT_NAME_EXISTS": "A document with this name already exists.",
     "EMAIL_CODE_NOT_SENT": "The code could not be sent by e-mail. Please try again in a moment.",
-    "PASSWORD_CHANGE_REQUIRED": "Your password is shorter than 8 characters. Choose a new one to continue.",
-    "PASSWORD_TOO_WEAK": "The new password does not meet the password rules."
+    "PASSWORD_CHANGE_REQUIRED": "Your password does not meet the new password rules. Choose a new one to continue.",
+    "PASSWORD_TOO_WEAK": "The new password does not meet the password rules.",
+    "PASSWORD_SAVE_PENDING": "An earlier password change is still being confirmed. Please try again in a few minutes.",
+    "PASSWORD_NOT_SAVED": "Your password was not changed. Try again."
   },
   "problemDetails": {
     "fileTooLarge": "The file is too large. The limit is {maxMb} MB per file.",
@@ -141,7 +143,7 @@
     "privacyLink": "Privacy policy",
     "forgotLink": "Forgot password?",
     "passwordChanged": "Password changed. Sign in with your new password.",
-    "passwordReset": "Your password was reset. Sign in with your new password."
+    "passwordReset": "Password reset. Sign in with your new password and a code."
   },
   "settings": {
     "title": "Settings",
@@ -195,14 +197,8 @@
     "current": "Current password",
     "new": "New password",
     "confirm": "New password again",
-    "rules": "8 to 64 characters (fewer with Arabic letters or emoji: at most 72 bytes). Any letters, digits, spaces or symbols. Not your current password and not a known leaked password.",
     "submit": "Check and continue",
     "working": "Please wait…",
-    "mismatch": "The two new passwords are not the same.",
-    "reason_too_short": "It has fewer than 8 characters.",
-    "reason_too_long": "It is too long: at most 64 characters, and fewer with Arabic letters or emoji (at most 72 bytes).",
-    "reason_same_as_current": "It is the same as your current password.",
-    "reason_found_in_breach": "It appears in a list of leaked passwords. Choose another one.",
     "leakedUnavailable": "The leaked-password list could not be checked just now; your new password was accepted.",
     "chooseTitle": "How do you want to get your code?",
     "chooseHelp": "Your passwords passed the checks. Confirm the change with a one-time code.",
@@ -220,8 +216,36 @@
     "startOver": "Start again",
     "expired": "This change has expired or was started again elsewhere. Start again.",
     "forcedTitle": "Choose a new password",
-    "forcedBody": "Your password is shorter than 8 characters. Choose a new one to continue. Until then only this screen and Sign out are available.",
+    "forcedBody": "Your password does not meet the new password rules. Choose a new one to continue.",
     "signOut": "Sign out"
+  },
+  "passwordRules": {
+    "title": "Password rules",
+    "length": "The password must be 8 to 20 characters long.",
+    "uppercase": "It must contain at least one English capital letter (A-Z).",
+    "lowercase": "It must contain at least one English small letter (a-z).",
+    "digit": "It must contain at least one digit (0-9).",
+    "special": "It must contain at least one special character (e.g. @, #, $, !, %, &, *).",
+    "allowed": "It may contain only English letters, digits and special characters, with no spaces or Arabic letters.",
+    "met": "Met",
+    "notMet": "Not met",
+    "status": "{met} of {total} password rules met.",
+    "reason_required": "Please enter the password.",
+    "reason_too_short": "The password must be at least 8 characters.",
+    "reason_too_long": "The password must not be longer than 20 characters.",
+    "reason_no_uppercase": "The password must contain at least one English capital letter.",
+    "reason_no_lowercase": "The password must contain at least one English small letter.",
+    "reason_no_digit": "The password must contain at least one digit.",
+    "reason_no_special": "The password must contain at least one special character.",
+    "reason_disallowed_character": "The password may contain only English letters, digits and special characters, with no spaces or Arabic letters.",
+    "reason_confirm_mismatch": "The passwords do not match.",
+    "reason_same_as_current": "The new password must be different from the current password.",
+    "reason_found_in_breach": "This password is weak: it has appeared in a known data leak. Please choose a different one.",
+    "confirmRequired": "Please confirm the password.",
+    "currentRequired": "Please enter your current password.",
+    "savePendingNow": "We couldn't confirm the change yet. We'll keep checking and finish it automatically, and the result will appear here. If it was saved, every session will be signed out and you'll get an e-mail.",
+    "notSaved": "Your password was not changed. Try again.",
+    "savePendingEarlier": "An earlier password change is still being confirmed. Please try again in a few minutes."
   },
   "forgotPassword": {
     "title": "Forgot password",
@@ -853,6 +877,14 @@
     "authenticatorAddedOutside": {
       "title": "An authenticator was added outside the app",
       "body": "The identity provider reports that an authenticator was added to your account while your authenticator app was off in Settings. The app did not do it; it will be removed at your next sign-in. This means your password is known: change it in Settings → Security → Change password, and check Security activity."
+    },
+    "passwordNotSaved": {
+      "title": "Your password change was not saved",
+      "body": "The password change you asked for was not saved; your previous password still works. Please try again."
+    },
+    "passwordSaveUnconfirmed": {
+      "title": "We could not confirm your password change",
+      "body": "We could not confirm your password change for 24 hours, so it was recorded as not saved. For your safety every session was signed out. Reset your password with \"Forgot password\" on the sign-in page."
     }
   },
   "notifications": {

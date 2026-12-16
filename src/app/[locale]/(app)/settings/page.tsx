@@ -55,7 +55,8 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
         className={`${CARD} mt-6 scroll-mt-6 p-4 sm:p-5`}
       >
         <SectionTitle id="change-password-title">{tp('title')}</SectionTitle>
-        <ChangePasswordForm />
+        {/* CR-018 (RULE-099): a save still being checked shows "We couldn't confirm the change yet". */}
+        <ChangePasswordForm savePending={me.passwordSavePending} />
       </section>
       <NotificationPreferencesForm
         initial={prefs.items}

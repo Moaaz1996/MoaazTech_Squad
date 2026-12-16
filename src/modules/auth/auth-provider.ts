@@ -14,9 +14,10 @@ export interface AuthFactor {
 /**
  * CR-017 (RULE-092, RULE-095): the identity provider's answer to a password update. A refusal under the provider's
  * own policy (Supabase `weak_password`, `same_password`) carries the reasons in the app's vocabulary. Any other
- * definite refusal (a 4xx answer: expired session, AAL2 required, too long, rate limited, a character-class rule
- * the app does not have) is `{ ok: false, reasons: [] }`: the password was certainly NOT changed (SEC-031, SEC-032).
- * Only an unknown outcome (network failure, time-out, 5xx) throws `SERVICE_UNAVAILABLE`; the service treats it as a refusal (DEV-170, owner decision 2026-12-16).
+ * definite refusal (`400`, `401`, `403`, `404`, `422`: AAL2 required, a character-class rule the app does not have …)
+ * is `{ ok: false, reasons: [] }`: the password was certainly NOT changed (SEC-031). No answer (network failure,
+ * time-out, `408`, `409`, `429`, `5xx`) throws `SERVICE_UNAVAILABLE`: the result is unknown, and the service makes it
+ * certain by sending the same update again (CR-018 RULE-099; replaces DEV-170).
  */
 export type PasswordUpdate = { ok: true } | { ok: false; reasons: PasswordReason[] };
 
@@ -58,7 +59,11 @@ export interface AuthProvider {
    * CR-017 forgot password (API-128) and change password (API-124, SEC-031): the admin update (`PUT /admin/users/{id}` with the secret key; no provider
    * session exists in a reset). The provider signs out every provider session of the user.
    */
-  setPasswordAsAdmin(userId: string, newPassword: string): Promise<PasswordUpdate>;
+  setPasswordAsAdmin(
+    userId: string,
+    newPassword: string,
+    options?: { timeoutMs?: number },
+  ): Promise<PasswordUpdate>;
   /** Ends the provider session; we do not keep provider sessions after sign-in. */
   signOut(accessToken: string): Promise<void>;
 }

@@ -1,48 +1,30 @@
 import { createHash } from 'node:crypto';
 
-/**
- * CR-017 password policy (RULE-092, RULE-095, RULE-096; owner decision 2026-12-15: minimum 8, maximum 64).
- * Length is counted in Unicode characters after NFC normalisation (P), so an Arabic letter counts once. The
- * password itself is used as typed (never normalised before it reaches the identity provider).
- */
-export const PASSWORD_MIN = 8;
-export const PASSWORD_MAX = 64;
-/**
- * SEC-032 (CR-017 B3 security review): the identity provider stores bcrypt hashes and refuses a password longer
- * than 72 bytes in UTF-8 (supabase/auth `internal/api/password.go` `MaxPasswordLength`, checked through Context7 on
- * 2026-12-15) with `400 validation_failed`. An Arabic letter is 2 bytes and an emoji 4, so 64 characters can be up
- * to 256 bytes: such a password is refused here as `too_long` before any code is sent, never at the provider.
- */
-export const PASSWORD_MAX_BYTES = 72;
-
-/** `Problem.reasons` of PASSWORD_TOO_WEAK (openapi.yaml). Never the password. */
-export type PasswordReason = 'too_short' | 'too_long' | 'same_as_current' | 'found_in_breach';
-
-/** Unicode characters after NFC normalisation (P). */
-export function passwordLength(password: string): number {
-  return [...password.normalize('NFC')].length;
-}
-
-/** RULE-096: a password under 8 characters forces a change at the next web sign-in. */
-export function isShortPassword(password: string): boolean {
-  return passwordLength(password) < PASSWORD_MIN;
-}
+export {
+  PASSWORD_MAX,
+  PASSWORD_MIN,
+  PASSWORD_REASONS,
+  PASSWORD_RULES,
+  PASSWORD_RULE_REASONS,
+  PASSWORD_SPECIAL_CHARACTERS,
+  meetsPasswordRules,
+  orderPasswordReasons,
+  passwordCharClass,
+  passwordLength,
+  passwordRuleReasons,
+  passwordRuleStatus,
+  samePassword,
+  type PasswordReason,
+  type PasswordRuleId,
+  type PasswordRuleReason,
+} from '@/lib/password-policy';
 
 /**
- * RULE-092: the length rules only (8..64 characters), plus the provider's 72-byte limit of the password as typed
- * (SEC-032; it is sent to the provider as typed, so the bytes are counted before normalisation).
+ * CR-018 (RULE-097, RULE-098): the password rules are defined ONCE in `src/lib/password-policy.ts` and shared by the
+ * server and the browser forms (components may only import `lib`); this module re-exports them for the auth module
+ * and adds the server-only part: the known-leaked-password check. The CR-017 rules (8..64 Unicode characters after
+ * NFC, any characters, the 72-byte note of SEC-032) are replaced: at most 20 ASCII characters are at most 20 bytes.
  */
-export function lengthReasons(password: string): PasswordReason[] {
-  const n = passwordLength(password);
-  if (n < PASSWORD_MIN) return ['too_short'];
-  if (n > PASSWORD_MAX || Buffer.byteLength(password, 'utf8') > PASSWORD_MAX_BYTES) return ['too_long'];
-  return [];
-}
-
-/** Same password as typed, or the same after NFC normalisation (two spellings of one Arabic or accented text). */
-export function samePassword(a: string, b: string): boolean {
-  return a === b || a.normalize('NFC') === b.normalize('NFC');
-}
 
 /**
  * Port to a known-leaked-password list (RULE-092 "not a known leaked password"; Q-17: unreachable → accepted with

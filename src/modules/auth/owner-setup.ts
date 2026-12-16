@@ -3,6 +3,7 @@ import { AppError } from '@/lib/errors';
 import { AgentService } from '@/modules/agents';
 
 import type { AuthAdmin } from './auth-provider';
+import { passwordRuleReasons, type PasswordRuleReason } from './password-policy';
 import { countOwners } from './repo';
 
 /** Notification types that are always delivered in-app (RULE-038; data-model.md §8 seed defaults). */
@@ -13,6 +14,14 @@ export interface CreateOwnerInput {
   password: string;
   accountName: string;
   uiLanguage: 'ar' | 'en';
+}
+
+/**
+ * CR-018 RULE-097 / RULE-098 (EC-163): `owner:create` applies the same rule definition as the app, including the
+ * typed-twice check. Returns every failed rule (empty when the password may be used). Nothing is trimmed.
+ */
+export function ownerPasswordProblems(password: string, confirm: string): PasswordRuleReason[] {
+  return passwordRuleReasons(password, confirm);
 }
 
 /**
@@ -28,6 +37,9 @@ export async function createOwner(
   input: CreateOwnerInput,
 ): Promise<{ accountId: string; userId: string }> {
   if ((await countOwners(db)) > 0) throw new AppError('CONFLICT', { detail: 'An owner already exists.' });
+  // CR-018 EC-163: the same rules as every password screen, also when called without the script's own check.
+  const reasons = passwordRuleReasons(input.password);
+  if (reasons.length > 0) throw new AppError('PASSWORD_TOO_WEAK', { extensions: { reasons } });
   const { userId } = await admin.createUser(input.email.trim(), input.password);
   return db.transaction(async (tx) => {
     const accountId = one(

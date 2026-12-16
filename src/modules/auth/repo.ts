@@ -313,13 +313,156 @@ export async function acceptResetAppCode(db: Db, challengeId: string, now: Date)
  * Claims a change or reset attempt before the identity provider is asked to set the password: exactly one request
  * wins (EC-125); `password_set_at` lets the Send Email Hook recognise the provider notification the app caused.
  */
-export async function claimPasswordAttempt(db: Db, challengeId: string, now: Date): Promise<boolean> {
+export async function claimPasswordAttempt(
+  db: Db,
+  challengeId: string,
+  now: Date,
+  save: { tokenHash: string; deadline: Date; sealedPassword: Buffer },
+): Promise<boolean> {
+  // CR-018 RULE-099: the attempt is claimed and the save starts `pending` with the sealed copy of the new password
+  // (Q-6 option A; DEV-172: written at the claim so a crash before any answer is still finished by the job).
   const rows = await db.query(
-    `update ops.auth_challenge set used_at = $2, password_set_at = $2
+    `update ops.auth_challenge
+       set used_at = $2, password_set_at = $2, save_state = 'pending', save_token_hash = $3,
+           save_deadline = $4, pending_password = $5, save_finished_at = null
      where id = $1 and used_at is null and expires_at > $2 returning id`,
-    [challengeId, now],
+    [challengeId, now, save.tokenHash, save.deadline, save.sealedPassword],
   );
   return rows.length === 1;
+}
+
+// --- CR-018 RULE-099: a certain save result ------------------------------------------------------------------
+
+export type SaveState = 'pending' | 'saved' | 'not_saved';
+
+/** Serialises the password saves of one person until the end of the transaction (409 PASSWORD_SAVE_PENDING). */
+export async function lockPasswordSaves(db: Db, userId: string): Promise<void> {
+  await db.query(`select pg_advisory_xact_lock(hashtext('msq-password-save:' || $1::text))`, [userId]);
+}
+
+/** RULE-099 / EC-167: a save of this person is still pending (also `Me.passwordSavePending`). */
+export async function hasPendingPasswordSave(db: Db, userId: string): Promise<boolean> {
+  const rows = await db.query(
+    `select 1 from ops.auth_challenge where user_id = $1 and save_state = 'pending' limit 1`,
+    [userId],
+  );
+  return rows.length > 0;
+}
+
+export interface PendingSaveRow {
+  id: string;
+  account_id: string;
+  user_id: string;
+  purpose: 'password_change' | 'password_reset';
+  pending_password: Buffer;
+  save_deadline: Date;
+}
+
+/** A pending save with its sealed copy (the background check only; the copy is opened in memory). */
+export async function findPendingSave(db: Db, challengeId: string): Promise<PendingSaveRow | undefined> {
+  const [row] = await db.query<PendingSaveRow>(
+    `select id, account_id, user_id, purpose, pending_password, save_deadline from ops.auth_challenge
+     where id = $1 and save_state = 'pending'`,
+    [challengeId],
+  );
+  return row
+    ? { ...row, pending_password: toBuffer(row.pending_password), save_deadline: new Date(row.save_deadline) }
+    : undefined;
+}
+
+/** Current state of a save (null before any save). */
+export async function saveStateOf(db: Db, challengeId: string): Promise<SaveState | null | undefined> {
+  const [row] = await db.query<{ save_state: SaveState | null }>(
+    `select save_state from ops.auth_challenge where id = $1`,
+    [challengeId],
+  );
+  return row?.save_state;
+}
+
+/**
+ * The result, exactly once (EC-169): moves `pending` to `saved` or `not_saved` and deletes the sealed copy in the
+ * same statement. Returns the attempt when this call wrote the result, undefined when another one did first.
+ */
+export async function finishPasswordSave(
+  db: Db,
+  challengeId: string,
+  state: 'saved' | 'not_saved',
+  now: Date,
+): Promise<
+  { account_id: string; user_id: string; purpose: 'password_change' | 'password_reset' } | undefined
+> {
+  const [row] = await db.query<{
+    account_id: string;
+    user_id: string;
+    purpose: 'password_change' | 'password_reset';
+  }>(
+    `update ops.auth_challenge
+       set save_state = $2, pending_password = null, save_finished_at = $3,
+           completed_at = case when $2 = 'saved' then $3 else completed_at end
+     where id = $1 and save_state = 'pending'
+     returning account_id, user_id, purpose`,
+    [challengeId, state, now],
+  );
+  return row;
+}
+
+/** API-129: the save behind a `saveToken` (state and result time only). */
+export async function findSaveByToken(
+  db: Db,
+  tokenHash: string,
+): Promise<{ save_state: SaveState; save_finished_at: Date | null } | undefined> {
+  const [row] = await db.query<{ save_state: SaveState; save_finished_at: Date | null }>(
+    `select save_state, save_finished_at from ops.auth_challenge
+     where save_token_hash = $1 and save_state is not null`,
+    [tokenHash],
+  );
+  return row
+    ? { ...row, save_finished_at: row.save_finished_at ? new Date(row.save_finished_at) : null }
+    : undefined;
+}
+
+/** The background check of one pending save (payload: the attempt id only, data-model.md §6). */
+export async function enqueuePasswordSaveCheck(
+  db: Db,
+  args: { accountId: string; challengeId: string },
+  runAt: Date,
+  now: Date,
+): Promise<void> {
+  await enqueueJob(
+    db,
+    {
+      accountId: args.accountId,
+      kind: 'auth.password_save_check',
+      payload: { challengeId: args.challengeId },
+      runAt,
+      dedupeKey: `password_save_check:${args.challengeId}:${runAt.getTime()}`,
+      maxAttempts: 3,
+    },
+    now,
+  );
+}
+
+/** The result is written: queued checks of this save are not needed. */
+export async function cancelPasswordSaveChecks(db: Db, challengeId: string, now: Date): Promise<void> {
+  await db.query(
+    `update ops.job set status = 'cancelled', updated_at = $2
+     where kind = 'auth.password_save_check' and status = 'queued' and payload->>'challengeId' = $1`,
+    [challengeId, now],
+  );
+}
+
+/** Hourly resume (EC-169): pending saves of the account with no queued or running check. */
+export async function pendingSavesWithoutCheck(db: Db, accountId: string): Promise<string[]> {
+  const rows = await db.query<{ id: string }>(
+    `select c.id from ops.auth_challenge c
+     where c.account_id = $1 and c.save_state = 'pending'
+       and not exists (
+         select 1 from ops.job j
+         where j.kind = 'auth.password_save_check' and j.status in ('queued', 'running')
+           and j.payload->>'challengeId' = c.id::text)`,
+    [accountId],
+  );
+  return rows.map((r) => r.id);
 }
 
 /** A reset whose new password the provider refused stays usable until it expires (another password can be tried). */
@@ -360,10 +503,16 @@ export async function completePasswordAttempt(
   return exists.length === 1 ? 'done' : 'missing';
 }
 
-/** DEV-160: the app itself asked the provider to set this person's password since `since`. */
+/**
+ * DEV-160: the app itself asked the provider to set this person's password since `since`. CR-018 (RULE-099): also
+ * while a save is pending (the provider may apply it at any moment) and up to 10 minutes after a "saved" result.
+ */
 export async function appSetPasswordSince(db: Db, userId: string, since: Date): Promise<boolean> {
   const rows = await db.query(
-    `select 1 from ops.auth_challenge where user_id = $1 and password_set_at >= $2 limit 1`,
+    `select 1 from ops.auth_challenge
+     where user_id = $1
+       and (password_set_at >= $2 or save_state = 'pending' or (save_state = 'saved' and save_finished_at >= $2))
+     limit 1`,
     [userId, since],
   );
   return rows.length > 0;
@@ -411,32 +560,6 @@ export async function endEverySession(db: Db, userId: string, now: Date): Promis
     [userId, now],
   );
   return sessions.length;
-}
-
-/** EC-124: the retried job that ends the sessions when the request could not (ids only in the payload). */
-export async function enqueueSessionRevocation(
-  db: Db,
-  args: {
-    accountId: string;
-    userId: string;
-    challengeId: string;
-    kind: 'password_changed' | 'password_reset';
-  },
-  runAt: Date,
-  now: Date,
-): Promise<void> {
-  await enqueueJob(
-    db,
-    {
-      accountId: args.accountId,
-      kind: 'auth.revoke_sessions',
-      payload: { userId: args.userId, challengeId: args.challengeId, event: args.kind },
-      runAt,
-      dedupeKey: `revoke_sessions:${args.challengeId}`,
-      maxAttempts: 6,
-    },
-    now,
-  );
 }
 
 /** The job is not needed (done in the request, or the provider refused the password). */

@@ -54,6 +54,7 @@ const revokePayload = z.object({
   challengeId: z.uuid(),
   event: z.enum(['password_changed', 'password_reset']),
 });
+const saveCheckPayload = z.object({ challengeId: z.uuid() });
 const threadPayload = z.object({ threadId: z.uuid(), resumeTurnId: z.uuid().nullish() });
 const documentPayload = z.object({ documentId: z.uuid() });
 const replacePayload = z.object({ documentId: z.uuid(), replacesDocumentId: z.uuid() });
@@ -128,14 +129,24 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
       },
     },
 
-    // CR-017 EC-124 (RULE-092, RULE-095): the identity provider accepted a new password but the request could not end
-    // the sessions. Enqueued before the provider is asked and cancelled when the request finishes the step itself;
-    // the step runs exactly once (`auth_challenge.completed_at`), so a repeat finds it done.
+    // CR-017 EC-124 (RULE-092, RULE-095): kept only for jobs queued before CR-018 B3b; new attempts are finished by
+    // `auth.password_save_check` (RULE-099). The step runs exactly once (`auth_challenge.completed_at`).
     'auth.revoke_sessions': {
       retryDelaysMs: [15_000, 30_000, MINUTE],
       async run(ctx) {
         const { userId, challengeId, event } = payload(revokePayload, ctx);
         await auth.finishPasswordChange({ challengeId, accountId: ctx.accountId, userId, kind: event }, null);
+      },
+    },
+
+    // CR-018 RULE-099 (EC-164..EC-169, NFR-026): one background check of a pending password save. The check queues
+    // its own next run while the identity provider gives no answer (every 30 s for 10 minutes, then every 2 minutes,
+    // until the 24-hour deadline); the retries here only cover a failure of the app itself (database).
+    'auth.password_save_check': {
+      retryDelaysMs: [15_000, 30_000],
+      async run(ctx) {
+        const { challengeId } = payload(saveCheckPayload, ctx);
+        await auth.checkPasswordSave(challengeId);
       },
     },
 
@@ -387,6 +398,8 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
       retryDelaysMs: [5 * MINUTE],
       async run(ctx) {
         const { failed } = await retention.hourly(ctx.accountId);
+        // CR-018 EC-169: a pending password save whose check was lost (a dead job) gets a new check.
+        await auth.resumePendingPasswordSaves(ctx.accountId);
         if (failed.length > 0) throw new RetryableJobError('RETENTION_STEP_FAILED');
       },
     },

@@ -10,6 +10,12 @@ import { api } from './api-client';
 import { FormMessage } from './form-message';
 import { toSubmittedCode } from './one-time-code';
 import { OneTimeCodeInput } from './one-time-code-input';
+import { ConfirmPasswordHint, PasswordReasons, PasswordRulesList, useNewPassword } from './password-rules';
+import {
+  usePasswordSaveStatus,
+  type PasswordSaveOutcome,
+  type PasswordSavePending,
+} from './password-save-status';
 import { useSecondsUntil } from './reauth-code-field';
 import { buttonClasses } from './ui/button';
 import { HINT, INPUT, LABEL, LINK } from './ui/field';
@@ -18,11 +24,11 @@ type Step =
   | { kind: 'email' }
   | { kind: 'code'; email: string; resendAt: string }
   | { kind: 'app'; resetToken: string }
-  | { kind: 'new'; resetToken: string };
+  | { kind: 'new'; resetToken: string }
+  | { kind: 'pending'; resetToken: string; save: PasswordSavePending };
 
 const input = `mt-1 ${INPUT} text-base`;
 const button = `mt-5 w-full ${buttonClasses('primary')} disabled:opacity-60`;
-const REASONS = ['too_short', 'too_long', 'same_as_current', 'found_in_breach'] as const;
 
 /**
  * CR-017 forgot password (US-100, UC-027, FR-116, RULE-095; owner decision Q-18), from the sign-in page:
@@ -30,10 +36,14 @@ const REASONS = ['too_short', 'too_long', 'same_as_current', 'found_in_breach'] 
  * → the authenticator app code as well when the app is on (API-127; the mailbox alone never resets such an
  * account) → the new password twice (API-128, RULE-092 policy) → every session ends → the sign-in page.
  * The codes are never shown or returned (RULE-094).
+ * CR-018: the rules list under the new password (RULE-098, live; the button stays disabled until every rule is met
+ * and the confirm value matches; the confirm value is sent); the save result (RULE-099): saved → sign-in page; not
+ * saved → "not changed, try again" on the same step (the reset stays usable); pending → "couldn't confirm yet" while
+ * the page asks API-129 every 10 s (Q-8: a background "not saved" of a reset is shown here only).
  */
 export function ForgotPasswordFlow() {
   const t = useTranslations('forgotPassword');
-  const tp = useTranslations('changePassword');
+  const tr = useTranslations('passwordRules');
   const locale = useLocale() as Locale;
   const router = useRouter();
   const ids = useId();
@@ -43,6 +53,7 @@ export function ForgotPasswordFlow() {
   const [reasons, setReasons] = useState<string[]>([]);
   const [attempt, setAttempt] = useState(0);
   const inFlight = useRef(false);
+  const fields = useNewPassword();
   const wait = useSecondsUntil(step.kind === 'code' ? step.resendAt : null);
 
   async function run(fn: () => Promise<void>) {
@@ -60,6 +71,7 @@ export function ForgotPasswordFlow() {
 
   function startAgain(message: string | null = null) {
     setReasons([]);
+    fields.reset();
     setStep({ kind: 'email' });
     setError(message);
   }
@@ -121,29 +133,50 @@ export function ForgotPasswordFlow() {
     });
   }
 
+  function done() {
+    router.replace(`/${locale}/sign-in?reset=1`);
+    router.refresh();
+  }
+
+  // CR-018 RULE-099: the background check's result reaches this page through API-129 (Q-8: only here for a reset).
+  usePasswordSaveStatus(step.kind === 'pending' ? step.save : null, (outcome: PasswordSaveOutcome) => {
+    if (step.kind !== 'pending') return;
+    if (outcome === 'saved') return done();
+    if (outcome === 'not_saved') {
+      fields.reset();
+      setStep({ kind: 'new', resetToken: step.resetToken });
+      return setError(tr('notSaved'));
+    }
+    startAgain(t('expired'));
+  });
+
   async function onNew(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (step.kind !== 'new') return;
-    const form = new FormData(e.currentTarget);
-    const next = String(form.get('newPassword') ?? '');
     setReasons([]);
-    if (next !== String(form.get('confirmPassword') ?? '')) {
-      setError(tp('mismatch'));
-      return;
-    }
+    if (!fields.ready) return; // RULE-098: the button is disabled; Enter in a field does nothing either
     await run(async () => {
-      const res = await api<{ signedOut: true }>(locale, '/auth/password-reset/complete', {
-        method: 'POST',
-        body: { resetToken: step.resetToken, newPassword: next },
-      });
+      const res = await api<{ signedOut: true } | PasswordSavePending>(
+        locale,
+        '/auth/password-reset/complete',
+        {
+          method: 'POST',
+          body: {
+            resetToken: step.resetToken,
+            newPassword: fields.password,
+            confirmPassword: fields.confirm,
+          },
+        },
+      );
       if (!res.ok) {
         if (res.status === 401) return startAgain(t('expired'));
-        if (res.problem.code === 'PASSWORD_TOO_WEAK')
-          setReasons((res.problem.reasons ?? []).filter((r) => (REASONS as readonly string[]).includes(r)));
+        if (res.problem.code === 'PASSWORD_TOO_WEAK') setReasons(res.problem.reasons ?? []);
         return setError(res.problem.title);
       }
-      router.replace(`/${locale}/sign-in?reset=1`);
-      router.refresh();
+      if (res.status === 202 && 'saveToken' in res.data) {
+        return setStep({ kind: 'pending', resetToken: step.resetToken, save: res.data });
+      }
+      done();
     });
   }
 
@@ -251,13 +284,13 @@ export function ForgotPasswordFlow() {
               type="password"
               autoComplete="new-password"
               required
+              value={fields.password}
+              onChange={(e) => fields.onPassword(e.target.value)}
               aria-describedby={`${ids}-rules`}
               className={input}
             />
           </label>
-          <p id={`${ids}-rules`} className={HINT}>
-            {tp('rules')}
-          </p>
+          <PasswordRulesList id={`${ids}-rules`} password={fields.password} />
           <label className={`mt-3 ${LABEL}`}>
             {t('confirm')}
             <input
@@ -265,21 +298,36 @@ export function ForgotPasswordFlow() {
               type="password"
               autoComplete="new-password"
               required
+              value={fields.confirm}
+              onChange={(e) => fields.onConfirm(e.target.value)}
+              aria-describedby={`${ids}-confirm-hint`}
+              aria-invalid={fields.confirmTouched && fields.confirm !== fields.password}
               className={input}
             />
           </label>
+          <ConfirmPasswordHint
+            id={`${ids}-confirm-hint`}
+            password={fields.password}
+            confirm={fields.confirm}
+            touched={fields.confirmTouched}
+          />
           {error ? <FormMessage kind="error">{error}</FormMessage> : null}
-          {reasons.length > 0 ? (
-            <ul className="mt-2 list-inside list-disc text-sm text-err" data-testid="password-reasons">
-              {reasons.map((r) => (
-                <li key={r}>{tp(`reason_${r}` as 'reason_too_short')}</li>
-              ))}
-            </ul>
-          ) : null}
-          <button type="submit" className={button} disabled={busy}>
+          <PasswordReasons reasons={reasons} />
+          <button
+            type="submit"
+            className={button}
+            disabled={busy || !fields.ready}
+            data-testid="forgot-new-submit"
+          >
             {busy ? t('working') : t('submitNew')}
           </button>
         </form>
+      ) : null}
+
+      {step.kind === 'pending' ? (
+        <div data-testid="password-save-pending">
+          <FormMessage kind="success">{tr('savePendingNow')}</FormMessage>
+        </div>
       ) : null}
     </div>
   );

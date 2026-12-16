@@ -8,6 +8,8 @@ import { confirmPasswordChangeRequestSchema } from '@/modules/auth';
 
 // API-124 (CR-017 B3; US-099, FR-115; RULE-092, RULE-066, RULE-094): change password, step 2. The code confirms;
 // every session ends, this one included (Q-16), and the cookie is cleared. Allowed while a change is forced.
+// CR-018 (US-102, RULE-099): `200` saved (cookie cleared), `202 PasswordSavePending` (the session continues; the
+// page reads the result with API-129), `503 PASSWORD_NOT_SAVED` or `422` (nothing changed).
 export const dynamic = 'force-dynamic';
 
 export const POST = withApi('POST /api/v1/auth/password/confirm', async (request, ctx) => {
@@ -24,5 +26,9 @@ export const POST = withApi('POST /api/v1/auth/password/confirm', async (request
     body.newPassword,
     requestMeta(request),
   );
-  return jsonResponse(result, { headers: { 'Set-Cookie': clearedSessionCookie() } });
+  if (result.result === 'pending') {
+    const { saveToken, checkAgainAfterSeconds } = result;
+    return jsonResponse({ result: 'pending', saveToken, checkAgainAfterSeconds }, { status: 202 });
+  }
+  return jsonResponse({ signedOut: true }, { headers: { 'Set-Cookie': clearedSessionCookie() } });
 });

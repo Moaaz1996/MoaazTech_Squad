@@ -9,6 +9,7 @@ export const JOB_KINDS = [
   'notification.deliver',
   'email.lockout',
   'auth.revoke_sessions',
+  'auth.password_save_check',
   'chat.run_thread',
   'document.extract',
   'document.replace',
