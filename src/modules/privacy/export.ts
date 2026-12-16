@@ -89,7 +89,8 @@ export const EXPORT_SECTIONS: Record<string, Part[]> = {
   'activity-log.json': [{ table: 'public.activity_log' }],
   'privacy.json': [
     { table: 'public.export_job', omit: ['storage_key'] },
-    { table: 'public.deletion_request' },
+    // SEC-050: the storage prefixes of a deletion are internal storage layout, like the storage keys above.
+    { table: 'public.deletion_request', omit: ['sweep_prefixes'] },
   ],
 };
 

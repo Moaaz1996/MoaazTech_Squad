@@ -10,6 +10,7 @@ import { POST as reauthenticate } from '@/app/api/v1/auth/reauthenticate/route';
 import { POST as signIn } from '@/app/api/v1/auth/sign-in/route';
 import { GET as me } from '@/app/api/v1/me/route';
 import { POST as deleteEverything } from '@/app/api/v1/privacy/delete-everything/route';
+import { DELETE_CATEGORIES } from '@/lib/delete-categories';
 import { POST as realtimeToken } from '@/app/api/v1/realtime/token/route';
 import { POST as authEmailHook } from '@/app/api/v1/webhooks/auth-email/route';
 import { setContainerForTests } from '@/app/_server/container';
@@ -1188,7 +1189,7 @@ describe('SEC-023 delete everything never touches the sign-in settings (RULE-093
       deleteEverything,
       apiRequest('POST', '/privacy/delete-everything', {
         cookie,
-        body: { confirmationPhrase: 'DELETE EVERYTHING' },
+        body: { confirmationPhrase: 'DELETE EVERYTHING', categories: [...DELETE_CATEGORIES] },
         headers: { 'x-reauth-token': reauthToken },
       }),
     );

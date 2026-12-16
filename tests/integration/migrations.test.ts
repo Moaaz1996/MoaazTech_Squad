@@ -1,6 +1,8 @@
 import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { DELETE_CATEGORIES } from '@/lib/delete-categories';
+
 import { asUser, createMigratedDb, migrationFiles, seedAccount, type SeededAccount } from './support/db';
 
 /**
@@ -199,6 +201,11 @@ describe('row-level security (ADR-016)', () => {
   it('TD-050 RULE-062 while an account is being deleted, account-only rows a running job could leave are refused', async () => {
     const d = await seedAccount(db, 'Account D', 'owner-d@example.test');
     await db.query(`update public.account set status = 'deleting' where id = $1`, [d.accountId]);
+    // CR-017 B4 (DEV-184): the refusal applies to the categories of the open deletion; this one removes all 13.
+    await db.query(`insert into public.deletion_request (account_id, categories) values ($1, $2::text[])`, [
+      d.accountId,
+      [...DELETE_CATEGORIES],
+    ]);
     const writes = [
       `insert into public.notification (account_id, type, title, body) values ($1, 'system_alert', 't', 'b')`,
       `insert into public.ai_usage (account_id, job_kind, model_id, usage_month) values ($1, 'chat', 'm', date '2026-11-01')`,

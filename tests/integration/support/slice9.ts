@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { createKeyring } from '@/lib/crypto/envelope';
 import { storeSecret } from '@/lib/crypto/secrets';
 
-import { PURGE_ORDER } from '@/modules/privacy';
+import { ALWAYS_CLEARED, CLEARED_BY_JOB_KIND, PURGE_ORDER } from '@/modules/privacy';
 
 import { fakeKey } from '../../support/fake-keys';
 import type { TestApp } from './app';
@@ -51,7 +51,16 @@ export async function countRows(
 export async function clearAccount(app: TestApp): Promise<void> {
   await app.db.transaction(async (tx) => {
     await tx.query(`update public.owner_settings set light_model_connection_id = null`);
-    for (const table of PURGE_ORDER) {
+    // Every account table except the owner, the sessions and the defaults (the lists of account-data.ts).
+    const tables = [
+      ...CLEARED_BY_JOB_KIND,
+      ...ALWAYS_CLEARED,
+      ...PURGE_ORDER,
+      'ops.auth_email_code',
+      'ops.auth_challenge',
+      'public.deletion_request',
+    ];
+    for (const table of tables) {
       if (KEEP_WHEN_CLEARING.includes(table)) continue;
       await tx.query(`delete from ${table}`);
     }
@@ -302,8 +311,8 @@ export async function seedEveryArea(app: TestApp): Promise<void> {
     [a, exportKey, now],
   );
   await db.query(
-    `insert into public.deletion_request (account_id, requested_at, completed_at) values ($1, $2, $2)`,
-    [a, new Date(now.getTime() - 86_400_000)],
+    `insert into public.deletion_request (account_id, requested_at, completed_at, categories) values ($1, $2, $2, $3)`,
+    [a, new Date(now.getTime() - 86_400_000), ['chats', 'reminders']],
   );
 
   // Operational rows.

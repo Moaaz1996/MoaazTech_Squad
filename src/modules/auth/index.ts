@@ -30,6 +30,7 @@ export {
   createOwner,
   ownerPasswordProblems,
   seedAccountDefaults,
+  seedPreferenceDefaults,
   NOTIFICATION_TYPES,
   type CreateOwnerInput,
 } from './owner-setup';

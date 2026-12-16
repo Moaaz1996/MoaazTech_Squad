@@ -5,8 +5,9 @@ import { RATE_LIMITS } from '@/lib/rate-limit';
 import { parseJsonBody } from '@/lib/validation';
 import { deleteEverythingSchema } from '@/modules/privacy';
 
-// API-104 (US-056; FR-065; RULE-062, EC-036): re-authentication + exact phrase → all content, keys and channel
-// links removed at once, queued work cancelled, other sessions signed out; stored files deleted by a job.
+// API-104 (US-056; FR-065; RULE-062, RULE-093, EC-036, EC-146): re-authentication + exact phrase + the ticked
+// categories → only those removed at once (with their dependencies), their queued work and a pending export
+// cancelled; no session is signed out (CR-017 Q-22); stored files of the removed items deleted by a job.
 export const dynamic = 'force-dynamic';
 
 export const POST = withApi('POST /api/v1/privacy/delete-everything', async (request, ctx) => {
@@ -18,8 +19,7 @@ export const POST = withApi('POST /api/v1/privacy/delete-everything', async (req
   const body = await parseJsonBody(request, deleteEverythingSchema, { locale: ctx.locale });
   const receipt = await c.dataRights.deleteEverything(
     user.accountId,
-    user.sessionId,
-    body.confirmationPhrase,
+    { phrase: body.confirmationPhrase, categories: body.categories },
     requestMeta(request),
   );
   return jsonResponse(receipt, { status: 202 });

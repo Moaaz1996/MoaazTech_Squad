@@ -31,7 +31,7 @@ import {
   AuthService,
   PwnedPasswordsCheck,
   SupabaseAuthProvider,
-  seedAccountDefaults,
+  seedPreferenceDefaults,
   type AuthDeps,
   type AuthProvider,
   type LeakedPasswordCheck,
@@ -545,7 +545,10 @@ export function buildContainer(parts: ContainerParts): Container {
     jobs,
     notify: notifications.notify,
     activity: (tx, accountId, event, metadata) => auth.activity(tx, accountId, event, null, metadata),
-    seedDefaults: seedAccountDefaults,
+    resetDefaults: async (tx, accountId, uiLanguage, parts) => {
+      if (parts.preferences) await seedPreferenceDefaults(tx, accountId, uiLanguage);
+      if (parts.agents) await AgentService.resetBuiltins(tx, accountId);
+    },
   });
   const retention = new RetentionService({
     db,

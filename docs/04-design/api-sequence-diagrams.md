@@ -15,6 +15,7 @@
 | 0.13 | 2026-12-15 | developer (CR-017 slice B3) | Change password and forgot password redrawn as built: the attempt is claimed together with a retried revocation job before the identity provider is asked; a refusal cancels the job; one transaction ends every session, writes the activity entry and the alert, and cancels the job; the job does it when the request could not (EC-124). Forgot password: the work runs after the identical `202` answer |
 | 0.11 | 2026-12-15 | business-analyst (CR-017) | Two new flows, to be built in slice B3: change password (checks first, then the code; every session ends) and forgot password (identical answer, reset code, app code when the app is on, every session ends). Notes on Sign-in and Delete everything: CR-017 changes them (code every time, explicit choice, forced change; delete by category, no sign-out); those diagrams are redrawn by build slices B1 and B4 |
 | 0.14 | 2026-12-16 | business-analyst (CR-018) | New flow, to be built in PR #92 (slice B3b): confirm whether a new password was saved (RULE-099, replaces DEV-170): retry of the same admin update, pending state with a sealed copy, background check `auth.password_save_check`, exactly-once finish, API-129. The change-password and forgot-password flows keep their shape; their policy step is RULE-097 (version 0.13 is the CR-017 B3 as-built row of PR #92) |
+| 0.15 | 2026-12-16 | developer (CR-017 slice B4) | Delete everything redrawn as built: tick categories, summary, phrase, then password and code; only the ticked categories go, no session is signed out, the SEC-002 refusal applies to the ticked categories only, the job sweeps the stored files of the removed categories (DEV-182..DEV-189) |
 
 One diagram per main flow plus the important failure paths. Each is labelled with `API-###`, `US-###` and the business
 rules it enforces. Participants: **W** = web app (browser), **A** = API route handlers, **J** = job runner, **DB** =
@@ -888,9 +889,11 @@ sequenceDiagram
 
 ## Delete everything
 
-API-007, API-104 · US-056 · RULE-062, EC-036
+API-007, API-104 · US-056 · RULE-062, RULE-093, EC-036, EC-146..EC-151 · built in CR-017 slice B4
 
-> **CR-017 (to be built in slice B4, diagram redrawn then):** the request carries the ticked `categories`; only those and their dependencies are deleted, defaults are re-created only for removed categories, and **no session is signed out** (step "Sign out the other sessions" is withdrawn). Re-authentication is password + code (RULE-089). With every category ticked the result is as drawn below.
+The owner ticks the categories (nothing is ticked at first; "Select all" ticks all 13), reads the summary of what is removed and
+what stays, types the phrase, then confirms with the password and a code (RULE-089). With every category ticked the result is the
+full reset of RULE-062. No session is signed out (EC-149).
 
 ```mermaid
 sequenceDiagram
@@ -901,32 +904,37 @@ sequenceDiagram
   participant DB as Database
   participant J as Job runner
   participant R2 as Object storage
-  participant TG as Telegram
-  O->>W: Settings, Delete everything
-  W->>A: POST /auth/reauthenticate (password + TOTP)
-  A-->>W: reauthToken (5 min)
+  O->>W: Settings, Privacy, Delete everything
+  O->>W: Tick categories (Continue disabled while none is ticked, EC-146)
+  W-->>O: Summary, will be removed (with effects, EC-147), will stay, export note (EC-150)
   O->>W: Type "DELETE EVERYTHING" or «احذف كل شيء»
-  W->>A: POST /privacy/delete-everything (X-Reauth-Token, phrase)
+  O->>W: Password and a code (app or e-mail)
+  W->>A: POST /auth/reauthenticate
+  A-->>W: reauthToken (kept 4 minutes by the page)
+  W->>A: POST /privacy/delete-everything (X-Reauth-Token, phrase, categories)
   alt token missing or expired
-    A-->>W: 403 REAUTH_REQUIRED
+    A-->>W: 403 REAUTH_REQUIRED, back to the password and code
+  else categories missing, empty, unknown or repeated
+    A-->>W: 400 VALIDATION_FAILED
   else phrase wrong
-    A-->>W: 422 DELETE_CONFIRMATION_MISMATCH
+    A-->>W: 422 DELETE_CONFIRMATION_MISMATCH, back to the phrase (the token is reused)
   else ok
     A->>DB: BEGIN
     A->>DB: account.status = deleting (no job of the account is claimed)
-    A->>DB: Lock every job row of the account, take the latest locked_until of running jobs (SEC-002, TD-050)
-    A->>DB: Delete every row of the account in a fixed order, content, secrets, channel links, queued jobs and notifications, history (EC-036)
-    A->>DB: Sign out the other sessions
-    A->>DB: Re-create a new owner's defaults, settings, in-app notification choices, the 8 built-in agents
-    A->>DB: deletion_request (backups_purge_by = now + 30 days), activity_log delete_everything, privacy.delete_everything job with run_at = that locked_until
+    A->>DB: Latest locked_until of running jobs (SEC-002, TD-050)
+    A->>DB: Cancel a pending export unless Data exports is ticked (EC-150)
+    A->>DB: Delete the rows of the ticked categories only, in the fixed order, with the dependencies of section 3.7 (EC-147)
+    A->>DB: Cancel queued and running jobs of the removed data; clear completed idempotency keys
+    A->>DB: Reset built-in agents (Agents) or settings and notification choices (Preferences) when ticked
+    A->>DB: deletion_request (categories, sweep_prefixes, backups_purge_by), activity delete_everything (categories), privacy.delete_everything job at that locked_until
     A->>DB: COMMIT
-    A-->>W: 202 receipt, this session stays signed in to the fresh account (OQ-14 a, CR-005)
+    A-->>W: 202 receipt with the categories; every session stays signed in (EC-149)
     opt a job of the account was still running
-      Note over J,DB: The account stays deleting until that job's lock has expired (up to about 6 minutes). The database refuses its inserts into notification, ai_usage, budget_alert, daily_report, proposal and ops.web_search_usage (ACCOUNT_DELETING trigger)
+      Note over J,DB: While deleting, inserts into a ticked category are refused (ACCOUNT_DELETING trigger with the category as argument, DEV-184)
     end
-    J->>R2: List and delete all objects under the account prefixes
-    Note over J,TG: Nothing is sent, reminders, jobs and the Telegram link are already gone
-    J->>DB: account.status = active, deletion completed
+    J->>R2: Delete whole account prefixes of fully removed areas, and the item prefixes in sweep_prefixes (DEV-183)
+    J->>DB: deletion completed; account.status = active unless another deletion is still open
+    Note over J,DB: The nightly sweep (TD-047) repeats the storage sweep for late files
     Note over R2: Backups expire by lifecycle within 30 days (RULE-062)
   end
 ```

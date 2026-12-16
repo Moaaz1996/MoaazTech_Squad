@@ -12,6 +12,7 @@ import { POST as finish } from '@/app/api/v1/meetings/[meetingId]/finish/route';
 import { GET as getMeeting } from '@/app/api/v1/meetings/[meetingId]/route';
 import { POST as createMeeting } from '@/app/api/v1/meetings/route';
 import { POST as deleteEverything } from '@/app/api/v1/privacy/delete-everything/route';
+import { DELETE_CATEGORIES } from '@/lib/delete-categories';
 import { GET as getExport } from '@/app/api/v1/privacy/exports/[exportId]/route';
 import { POST as requestExport } from '@/app/api/v1/privacy/exports/route';
 import { setContainerForTests } from '@/app/_server/container';
@@ -397,7 +398,7 @@ describe('CR-008 Supabase Storage: export and delete everything (US-055, US-056)
       deleteEverything,
       apiRequest('POST', '/privacy/delete-everything', {
         cookie,
-        body: { confirmationPhrase: 'DELETE EVERYTHING' },
+        body: { confirmationPhrase: 'DELETE EVERYTHING', categories: [...DELETE_CATEGORIES] },
         headers: { 'x-reauth-token': await reauth(app, cookie) },
       }),
     );

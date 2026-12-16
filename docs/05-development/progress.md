@@ -20,6 +20,7 @@
 | 1.6 | 2026-12-15 | developer | CR-017 slices B1 + B2 (reworking PR #88, which built the superseded CR-016 A5): sign-in with password + e-mailed code or authenticator app (owner's choice), re-authentication with a code, Supabase Send Email Hook, authenticator switch without password or code; in review on `feat/ENH-009-optional-mfa` |
 | 1.7 | 2026-12-15 | developer | CR-017 slice B3: change password (checks first, then the code; every session ends), forgot password (identical answer, reset code, app code when the app is on), 8 characters mandatory with a forced change for shorter existing passwords; in review on `feat/CR-017-change-password` (§3al). Migration `20261216000000_password_change.sql` **not applied anywhere** |
 | 1.8 | 2026-12-16 | developer | CR-018 built into PR #92 (slice B3b): password rules RULE-097 with a live rules list (RULE-098) on every new-password screen and `owner:create`, forced change for any non-compliant password, and a certain save result RULE-099 (retry, pending state, background check, API-129; replaces DEV-170) (§3al, CR-018 part). Migration `20261217000000_password_save_check.sql` **not applied anywhere** |
+| 1.9 | 2026-12-16 | developer | CR-017 slice B4: "Delete everything" by category (13 tick boxes, Select all, summary of what goes and what stays before the phrase, then password and code; only the ticked categories are removed, nobody is signed out, sign-in settings and the app factor kept); in review on `feat/CR-017-delete-by-category` (§3am). Migration `20261218000000_delete_by_category.sql` **not applied anywhere** |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -1917,6 +1918,14 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | DEV-179 Earlier save pending: no polling (CR-018 B3b) | RULE-099: the result appears where the owner made the change | A page opened while `Me.passwordSavePending` is true shows "An earlier password change is still being confirmed…" without polling (no `saveToken` in that page); the result appears after a reload. The page that started the save polls API-129 every 10 s (P); a `404` there reloads the change page or starts the reset again | The `saveToken` is returned only once, by design | TD-074 |
 | DEV-180 Texts written by the developer (CR-018 B3b) | CR-018 §3.5 gives the owner's texts | Exact §3.5 texts are used everywhere they exist. Written by the developer (owner to read): the live-region line "n of 6 password rules met." (ar/en), the in-app titles of `passwordNotSaved` and `passwordSaveUnconfirmed`, and the Q-7 e-mail / in-app text `passwordSaveUnconfirmed` ("not saved after 24 hours, every session ended, reset your password") | §3.5 has no text for these | — |
 | DEV-181 Migration CHECKs and null (CR-018 B3b) | data-model.md §2.11: `pending_password is null or save_state = 'pending'` | Written as `save_state is not distinct from 'pending'` (and `coalesce(…, false)` for `save_finished_at`) | In SQL a CHECK passes when it is null, so the literal design text would allow a sealed copy without a save state; the migration test caught it | — |
+| DEV-182 Dependents are not ticked for the owner (CR-017 B4) | CR-017 §3.7 states the effect of each category on what stays; the B4 brief asked for "dependency hints ('ticking a parent ticks its dependents')" | Ticking a category never ticks another one. The summary shown before the phrase lists, under each category to be removed, its effect on the data that stays (EC-147: e.g. Agents → "tracking tasks of removed custom agents go with them; knowledge only they could use goes to the Trash"). The summary has no counts | §3.7 and §7 (Q-21) say only the ticked categories and their stated dependencies go, and TC-362 expects e.g. "Agents only" to keep knowledge in the Trash; auto-ticking would remove whole categories the owner did not choose. Counts were optional ("where cheap", P) and are left out | Owner question in §3am |
+| DEV-183 `deletion_request.sweep_prefixes` (CR-017 B4) | data-model.md §2.10 lists only `deletion_request.categories` | One more column, `text[] not null default '{}'`, with a check that every entry is an item prefix of the same account (`app.sweep_prefixes_valid`) | Stored files of chats and knowledge share the `documents/` and `doc-text/` prefixes, and a cancelled pending export shares `exports/` with a kept ready one: when only part of a prefix goes, the job and the nightly late sweep (TD-047) need the exact item folders, which no longer exist as rows after the purge | — |
+| DEV-184 SEC-002 refusal by category (CR-017 B4) | data-model.md §2.10 / CR-007 D-4: no new rows while the account is `deleting` | The account is still `deleting` for every deletion (no job is claimed until the sweep, and the deletion still waits for running jobs), but the insert refusal on the six guarded tables applies only when an open deletion has that table's category ticked (trigger argument) | A partial deletion must not block writes to data the owner keeps (e.g. a running chat job writing usage figures while only Reminders are deleted) | TD-075 |
+| DEV-185 Built-in agents reset in place (CR-017 B4) | §3.7 Agents: "the 8 built-in agents return to their original setup" | The 8 built-in rows keep their ids: names, roles, enabled, colour, model choice and disclaimer are set back, aliases and instruction versions are replaced by version 1; a missing built-in is inserted | Deleting and re-creating them would cascade into their tracking tasks, messages and knowledge links, which belong to other categories | — |
+| DEV-186 Knowledge files of removed custom agents (CR-017 B4) | §3.7 Agents: "knowledge that only removed custom agents could use goes to the Trash" | Knowledge **items** visible only to removed custom agents go to the Trash; knowledge **files** stay live with no agent ("choose agents"), exactly like deleting one custom agent with "Trash" (D-9, DEV-107) | Same result as the existing agent delete; files are in the Knowledge category, which was not ticked | — |
+| DEV-187 Jobs cancelled, not deleted (CR-017 B4) | §3.7: "jobs and deliveries of the removed categories are cancelled" | Queued and running jobs of the removed data (`JOB_CANCEL_RULES`: by kind, or by the row id in the payload) are set `cancelled` with `last_error_code = 'DELETE_EVERYTHING'`; finished jobs stay; completed `ops.idempotency_key` rows are cleared on every deletion | Keeping the rows keeps their dedupe keys, so nothing is queued twice; a cancelled job is never claimed again | — |
+| DEV-188 Split tables (CR-017 B4) | §3.7 assigns `secure.secret` "of the connections" to AI connections and "the chat-id secrets" to Telegram | Chat-id secrets of Telegram links → `telegram`; every other secret of the account (also one no row points at) → `ai_connections`. `document` / `document_chunk`: `purpose = 'context'` → `chats`, else `knowledge`. `ops.oauth_pkce_state` → `ai_connections` | Every row must belong to exactly one category (EC-127 guard); an orphan secret is a key and goes with the keys | — |
+| DEV-189 Activity entry and receipt (CR-017 B4) | §3.7 #12: one entry "Delete everything" with the removed categories | Activity metadata `{categories: "chats,reminders", count, exportCancelled?}` (scalars only, DEV-95); `DeletionReceipt.categories` in dialog order; the page shows the receipt's categories by name. Texts of the dialog not given in CR-017 were written by the developer (help line per category, effects, summary headings, notes) | Metadata values must be scalars | Owner to read the texts (§3am) |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
@@ -2006,6 +2015,9 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | TD-072 | CR-017 B3: the TC-354 timing check runs against PGlite and the fake mail service; the real Resend latency is not part of the answer by design (work after the answer) but is not measured | Low | Phase 08: measure API-125 on staging for a known and an unknown address |
 | TD-073 | Security review CR-017 B3 (SEC-030 residual): API-007 re-authentication with `totp` has no challenge row, so parallel app codes are not capped per attempt (needs a live session and the password; 5/min per session) | Low | Claim an attempt on a short re-authentication challenge, as SEC-033 does for API-003/API-124/API-127 |
 | TD-074 | CR-018 B3b (DEV-179): a page opened while an earlier password save is still pending does not poll; the owner reloads to see the result (the e-mail / in-app notice also tells them) | Low | Poll `Me.passwordSavePending` on that page if the owner wants it |
+| TD-075 | CR-017 B4 (DEV-184): while an account is `deleting`, only six tables refuse inserts from a still-running job (`notification`, `ai_usage`, `budget_alert`, `ops.web_search_usage`, `daily_report`, `proposal`). A job that started before the deletion could still add e.g. a note, task or reminder of a removed category until its lock expires (at most about 6 minutes). Pre-existing for the full deletion (CR-007 D-4); now scoped by category | Low | **Closed by the phase 07 B4 review (SEC-045, 2026-12-16):** `note`, `task`, `reminder`, `thread`, `kb_item` and `scheduled_task` get the per-category refusal in the (unapplied) B4 migration; the refusal answers `409 CONFLICT` |
+| TD-076 | CR-017 B4: integration tests talk to PGlite directly, which accepted a pre-stringified JSON parameter that postgres.js (staging, e2e) stores as a JSON string; the e2e suite caught it (fixed with `jsonParam`). Other places could hide the same driver difference | Low | Optionally run the integration suite once through pglite-socket + postgres.js in CI |
+| TD-077 | Security review CR-017 B4 (SEC-052): `public.deletion_request` keeps the initial schema's `insert, update, delete` grant to `authenticated` (with the owner RLS policies); a forged open receipt would steer the nightly late sweep over the account's own storage. Not reachable today (no Supabase token in the browser, §8.4 of the security review) | Low | Next migration: `revoke insert, update, delete on public.deletion_request from authenticated` (receipts are written by the server only), with the grant test updated |
 
 ### Technical debt at the end of phase 05 (every item closed or with a target)
 
@@ -2476,3 +2488,70 @@ expire); SEC-043, SEC-044 Info. DEV-174, DEV-175, DEV-177, DEV-178 and TD-074 ju
 order, CI `supabase` job, B5 checklist, runbook). The export's description of `ops.auth_challenge` now mentions the
 pending save (SEC-042 c). Checks after the fixes: typecheck and lint clean, `npm test` 1,411 tests in 125 files,
 `npm run build`, Playwright every project 209 passed.
+
+## 3am. CR-017 slice B4: delete by category (`feat/CR-017-delete-by-category`), 2026-12-16
+
+> **Plain language:** "Delete everything" in Settings → Privacy now lets you choose what goes. The dialog opens with
+> nothing ticked and shows 13 tick boxes (Chats, Knowledge, Notes and tasks, Reminders, Meetings and recordings,
+> Reports and tracking, Notifications, Agents, AI connections and keys, Telegram link, Data exports, Activity log,
+> Preferences) and "Select all". Continue stays off until you tick at least one. Below, a summary lists what will be
+> removed (with what that means for the rest, for example "tracking tasks of removed custom agents go with them") and
+> what stays. Then you type the phrase and confirm with your password and a code. Only what you ticked is removed;
+> your account, e-mail address, password, sign-in settings and authenticator app stay, and nobody is signed out.
+> A pending export is always cancelled (it may already hold the removed data); a ready one stays unless you tick
+> Data exports, and the summary warns you about it.
+
+| Item | What was done | Tests |
+|---|---|---|
+| Migration `supabase/migrations/20261218000000_delete_by_category.sql` (new file; `20261215000000`, `20261216000000`, `20261217000000` untouched; **not applied to any database**: staging by hand with the owner's approval before the merge, after `20261217000000` and before the B4 code) | `deletion_request.categories text[] not null` (existing receipts get all 13; check `app.delete_categories_valid`: 1..13 known keys, no repeats); `deletion_request.sweep_prefixes text[] not null default '{}'` with `app.sweep_prefixes_valid` (DEV-183); `app.reject_write_while_deleting()` takes the category as an argument and the six triggers are re-created with it (DEV-184). RLS, policies and grants unchanged | `delete-by-category-migration.test.ts` 3 (backfill, every refusal, scoped refusal); `migrations.test.ts` TD-050 test updated |
+| Purge per category (`src/modules/privacy/account-data.ts`) | `PURGE_PLAN` (ordered steps; `PURGE_ORDER` and `CATEGORY_TABLES` derived), `SPLIT_TABLES`, `NEVER_REMOVED`, `ALWAYS_CLEARED`, `JOB_CANCEL_RULES`, `sweepPlan`, `purgeCategories`: dependent clean-ups of CR-017 §3.7 (knowledge only removed custom agents used → Trash unless Knowledge is ticked, DEV-186; light-model connection cleared; display name under Preferences), pending export cancelled unless Data exports is ticked (EC-150), queued and running jobs of removed data cancelled (DEV-187) | `account-data.test.ts` 8 (TC-348 guard, TC-173 job rules, TC-362 sweep plan) |
+| Service and route (`data-rights.ts`, API-104) | `categories` required (zod strict: 1..13 known keys, no repeats → `400`, EC-146); one transaction: `deleting`, running-job end read first (SEC-002), purge, defaults re-created only for Preferences (settings in the current UI language, in-app choices) and Agents (built-ins reset in place, DEV-185), receipt with `categories` and `sweep_prefixes`, one activity entry (DEV-189), deletion job; **no session revoked** (EC-149, Q-22); the job and the nightly sweep delete whole prefixes only where every owning category went, else the item prefixes; the account becomes `active` unless another deletion is still open | `delete-by-category.test.ts` 32: TC-348 guard (every account table in exactly one category or a "never removed" / always-cleared list; split tables partitioned), TC-363 / EC-146 validation, TC-171, each of the 13 categories alone (exact before/after snapshot of every table, sessions unchanged, a second browser still signed in, storage per category), TC-361 combination, Select all after a partial deletion, TC-362 dependencies (Agents, Agents + Knowledge, AI connections, Chats, Knowledge, Meetings, Preferences), TC-363 late data, exports, activity log, TC-173, SEC-002 scoped, TC-349 (factor and setting kept, sign-in with app and e-mail) |
+| Dialog (`components/delete-categories-picker.tsx`, `components/privacy-centre.tsx`) | Fieldset with legend, "Select all" (mixed state while some are ticked), 13 tick boxes each with a help line (`aria-describedby`), a "never removed" note; summary (`aria-live`) of what is removed (with effects) and what stays, export notes; Continue disabled with a hint until one is ticked; then phrase (summary still shown), then password and code; a wrong phrase returns to the phrase and the fresh re-authentication is reused for 4 minutes; receipt names the categories (`Intl.ListFormat`) | `99-delete-everything.spec.ts` 2 (Arabic: nothing ticked, Select all, one category, summary, phrase, code, only it removed; English: wrong phrase, Select all, everything removed, still signed in; axe checks) |
+| Texts (`en` + `ar`, namespace `privacyCentre`) | 13 category names and help lines, effects, summary headings, notes, receipt with categories (developer-written where CR-017 gives no text, DEV-189) | i18n check |
+| Contract and docs | openapi 0.7.1: `DeleteEverythingRequest.categories` and `DeletionReceipt.categories` required, API-104 as built; api-documentation 0.16, data-model 0.18 (§2.10 as-built rows), sequence diagram "Delete everything" redrawn (0.15); traceability matrix (US-056 / RULE-093 code column) | Redocly, contract test |
+
+Decisions and deviations: DEV-182 … DEV-189 (§4). Technical debt TD-075, TD-076 (§5).
+
+**Where the spec was unclear (followed CR-017 §7 and §3.7, recorded here):** the B4 brief mentioned dependency hints
+"ticking a parent ticks its dependents"; CR-017 §3.7 and Q-21 say only the ticked categories and their stated effects
+go, so nothing is ticked for the owner and the effects are shown in the summary (DEV-182). §3.7 says built-in agents
+"return to their original setup" but deleting them would cascade into other categories, so they are reset in place
+(DEV-185). Partial deletions keep the `deleting` state (SEC-002) but refuse only writes into the removed categories
+(DEV-184).
+
+**Open questions for the owner (none blocking):**
+- Ticking a category does not tick others; the summary explains the effects instead (DEV-182). Is that what you want,
+  or should, for example, ticking Agents also tick Knowledge?
+- The summary shows no counts ("128 conversations"); they were optional in CR-017. Add them later?
+- Please read the texts the developer wrote (Arabic and English): the help line under each category, the effect lines,
+  the summary headings and notes (DEV-189).
+- A job that was already running when you delete can still add a note, task or reminder in a removed category for a
+  few minutes (TD-075, existed before for the full delete). For the B4 security review to decide.
+
+**Phase 07 B4 review (2026-12-16, [security-review.md §12](../07-security/security-review.md)):** pass with conditions;
+no Critical, High or Medium finding. Fixed in this branch: SEC-045 (closes TD-075: six more tables refuse a late insert
+of a category being removed, `409 CONFLICT` for the owner's own write in that window; the migration file changed, it is
+still applied nowhere), SEC-046 (queued deliveries about removed reminders, meetings, reports, chats and Telegram links
+are cancelled), SEC-047 (the dialog asks for the password and a code for every deletion; the reuse after a wrong phrase
+stays), SEC-050 (the export omits `sweep_prefixes`), SEC-051 (the summary says that notifications already sent about
+reminders and meetings stay unless Notifications is ticked, en/ar). Owner decision: SEC-048 (accepted risk proposed).
+New tech debt TD-077 (SEC-052). TD-076 stays open (covered for B4 by the e2e suite through postgres.js). Conditions
+B4-C1..B4-C3 (deploy order as one transaction, `test:supabase` in CI, TD-077).
+
+**Owner steps (not done by the developer):** apply `20261218000000_delete_by_category.sql` to staging by hand **before**
+this PR is merged and before the B4 code runs there (after `20261217000000`). The phase 07 B4 review (CR-017 §8) comes
+before the merge.
+
+**Existing tests changed (with the reason):** every call of API-104 now sends `categories` (the field is required):
+`privacy-usage.test.ts` (TC-172 now "Select all", every session stays, receipt and activity categories, jobs cancelled
+not deleted), `sign-in-security.test.ts`, `storage-supabase.test.ts`; `support/slice9.ts` (seeded receipt has
+categories; `clearAccount` also clears the always-cleared and job tables); `migrations.test.ts` TD-050 (opens a deletion
+of all 13 categories, DEV-184); `99-delete-everything.spec.ts` rewritten for the new dialog.
+
+**Checks (local, 2026-12-16):** `npm run typecheck` clean; `npm run lint` (ESLint, Prettier, i18n 1,564 keys in `ar`
+and `en`, Redocly) clean; `npm test` 1,454 tests in 128 files pass (coverage: statements 93.53 %, branches 83.31 %,
+functions 95.34 %, lines 96.24 %; `modules/privacy` 94.38 / 97.03 lines, `account-data.ts` 100 % lines); `npm run build`
+passes; Playwright, every project: 210 passed (chromium-sign-in 19, setup 1, chromium-desktop 158, chromium-mobile-360
+30, chromium-delete-everything 2), none failed or flaky. The B4 integration tests also pass once through pglite-socket +
+postgres.js (the staging driver, local run only, TD-076). Not run here: `test:supabase` (CI only), the migration on
+staging or a real Postgres.

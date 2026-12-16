@@ -7,6 +7,7 @@
 | CR-017 slices B1/B2 (e-mailed code, authenticator switch): `533428c`, `6be8629` on `feat/ENH-009-optional-mfa` plus the SEC-027 fix commit; see §9 | 2026-12-15 | security-reviewer | L2 (NFR-004 as amended by CR-017) |
 | CR-017 slice B3 (change password, forgot password, forced change): PR #92 head `8c488b6` on `feat/CR-017-change-password` plus the SEC-031..SEC-034 fix commits; see §10 | 2026-12-15 | security-reviewer | L2 (NFR-004 as amended by CR-017) |
 | CR-018 slice B3b (password rules, certain save result): `git diff 652146a..df8dfd3` on `feat/CR-017-change-password` (PR #92) plus the SEC-037..SEC-040 fix commit; see §11 | 2026-12-16 | security-reviewer | L2 (NFR-004 as amended by CR-018; R-24 accepted) |
+| CR-017 slice B4 (delete by category): `git diff c5a5e27...95f4566` on `feat/CR-017-delete-by-category` (PR #95) plus the SEC-045..SEC-047, SEC-050, SEC-051 fix commits; see §12 | 2026-12-16 | security-reviewer | L2 (NFR-004; RULE-062 / RULE-093 data deletion) |
 
 > **Plain language for the owner.** I reviewed the whole product as an outside security engineer would: how you sign
 > in, who can reach which data, how the app talks to Supabase, Cloudflare R2, the AI providers, Telegram and Resend,
@@ -48,6 +49,10 @@ SEC-026 closed or superseded; SEC-019, SEC-022, SEC-025 open (conditions B-C1..B
 **CR-017 slice B3 (change password, forgot password, forced change), 2026-12-15:** review in §10, verdict **pass with
 conditions**; SEC-031, SEC-032, SEC-033 (Medium) and SEC-034 (Low) fixed; SEC-035, SEC-036 (Low) accepted risk proposed;
 SEC-022 and SEC-028 closed, SEC-030 closed except API-007 (conditions B3-C1..B3-C5).
+
+**CR-017 slice B4 ("Delete everything" by category), 2026-12-16:** review in §12, verdict **pass with conditions**;
+SEC-045, SEC-046, SEC-047 (Low) fixed; SEC-048 (Low) accepted risk proposed; SEC-049..SEC-053 (Info; SEC-050 and
+SEC-051 fixed, SEC-052 → TD-077); TD-075 closed (conditions B4-C1..B4-C3).
 
 ### How the review was done
 - Read the approved design: architecture.md §8–9, data-model.md (PII and retention), openapi.yaml, ADR-004/005/006/007/
@@ -1171,3 +1176,225 @@ Owner decisions:
 | `npx playwright test` (every project; shared code changed: `lib/logger.ts`) | 209 passed (chromium-sign-in 19, setup 1, chromium-desktop 158, chromium-mobile-360 30, chromium-delete-everything 1); none failed or flaky (12.8 min) |
 | `npm run test:supabase` | **not run** (no Supabase CLI here) → B3b-C2 |
 | Secret scan of added lines (pattern search; gitleaks is not installed here and runs in CI on the PR) | nothing found (test values built from parts) |
+
+## 12. CR-017 slice B4 review: "Delete everything" by category (2026-12-16)
+
+| Reviewed | Date | Reviewer | ASVS target | Required by |
+|---|---|---|---|---|
+| `git diff c5a5e27...95f4566` on `feat/CR-017-delete-by-category` (PR #95), plus the fix commits of this review (`fix(security): SEC-045 …`, `SEC-046 …`, `SEC-047 SEC-050 SEC-051 …`) | 2026-12-16 | security-reviewer (phase 07 agent) | L2 (NFR-004; RULE-062 / RULE-093 data deletion, GDPR-style erasure of the owner's own data) | CR-017 §8 row **B4 review**: must pass before PR #95 is merged |
+
+> **Plain language for the owner.** I checked that "Delete everything" now removes exactly what you tick and nothing
+> else. The important parts are sound: a deletion still needs your password and a code, the server checks the list
+> of categories itself (empty, unknown or repeated lists are refused), every statement is limited to your own
+> account, every table belongs to exactly one category (a test fails the build when a new table has none), sessions,
+> sign-in settings and the authenticator app are never touched, a pending export is always cancelled, and stored
+> files are removed only for the items that went, never under another account.
+> I found **no Critical, High or Medium problem**. I fixed **three Low** items: (1) a background task that was still
+> running when you deleted could add a note, task, reminder, chat, knowledge item or tracking task to a category you
+> had just removed (TD-075); now the database refuses it for those few minutes, and if you add one yourself in that
+> window you get a clear "not possible right now" instead of an error; (2) an e-mail or Telegram message about a
+> removed reminder, meeting or report that was waiting for a retry could still be sent afterwards; it is now
+> cancelled; (3) after one deletion the page let you start a second one within four minutes with only the phrase; it
+> now asks for your password and a code every time. I also tidied two small things (the export no longer lists the
+> internal file paths of a deletion; the summary now says that notifications already sent about reminders and
+> meetings stay unless you tick Notifications). One item needs your yes or no (§12.6).
+
+**Verdict: PASS WITH CONDITIONS.** No Critical, High or Medium finding. SEC-045, SEC-046 and SEC-047 (Low) are fixed in
+this branch with regression tests that fail on `95f4566`; SEC-048 (Low) is proposed as an accepted risk; SEC-049..SEC-053
+are Info (SEC-050 and SEC-051 fixed, SEC-052 → TD-077). TD-075 is closed by SEC-045. Conditions B4-C1..B4-C3 in §12.6.
+
+### 12.1 Scope and method
+
+Scope (CR-017 §3.7, §7 Q-21 / Q-22, §8 row B4 review; progress.md §3am, DEV-182..DEV-189, TD-075, TD-076; API-104):
+authorization and re-authentication of API-104 and of the dialog, server validation of `categories`, account scoping,
+the exact scope of each category (tables, split tables, stored-file prefixes, dependents, the "never removed" list),
+job and delivery cancellation, the per-category insert refusal and the TD-075 window, the migration
+`20261218000000_delete_by_category.sql` on existing data (backfill, triggers, CHECKs, RLS and grants, `search_path`),
+the receipt, the activity entry and the export. Owner decisions not re-litigated: tick boxes with nothing ticked at
+first (Q-21), nobody signed out and sign-in settings kept (Q-22), a ready export kept unless Data exports is ticked
+(EC-150), dependents not ticked automatically (DEV-182, still an owner question in §3am).
+
+Method:
+- Line-by-line review of `modules/privacy/account-data.ts` (`PURGE_PLAN`, `SPLIT_TABLES`, `NEVER_REMOVED`,
+  `JOB_CANCEL_RULES`, `sweepPlan`, `keyOfRemovedItem`, `purgeCategories`, `cancelJobs`), `data-rights.ts`
+  (`deleteEverythingSchema`, `deleteEverything`, `runningJobsEnd`, `deletionPlan`, `sweepStorage`, `finishDeletion`,
+  `sweepIncompleteDeletions`), `export.ts`, the route, `auth/service.ts` `assertRecentReauth` and `repo.hasReauthGrant`,
+  `agents/service.ts` `resetBuiltins`, `owner-setup.ts`, `container.ts`, `lib/delete-categories.ts`,
+  `components/delete-categories-picker.tsx`, `components/privacy-centre.tsx`, the job runner's claim (`jobs/repo.ts`),
+  the migration and the tests.
+- Every `insert into` of the code base checked for the tables a job can write without a parent row (the TD-075
+  question); every notification `source.type` mapped to its category (SEC-046).
+- Regression tests for each fix were run against `95f4566`: all fail there (SEC-045 migration and API tests, SEC-045
+  error mapping, SEC-046, SEC-047 e2e) and pass with the fixes.
+- Secret scan of the added lines: nothing (test values built from parts). No dependency change, so `npm audit` is as
+  in §8.
+
+```mermaid
+flowchart LR
+  owner([Owner browser<br/>dialog: tick → summary → phrase → password + code]) -- "API-007 reauthenticate → token (5 min, this session)" --> app
+  owner -- "API-104 phrase + categories + X-Reauth-Token<br/>(session, CSRF, 3/h per session)" --> app
+  subgraph vercel[Trust boundary: Vercel]
+    app[Next.js app<br/>zod: 1..13 known keys, no repeats<br/>one transaction per deletion]
+    job[[privacy.delete_everything job<br/>after running jobs' locks expire]]
+    nightly[[nightly late sweep TD-047]]
+    running[[jobs already running<br/>chat, Telegram, meetings, reports]]
+  end
+  subgraph supa[Trust boundary: Supabase Postgres]
+    db[(account = deleting<br/>rows of ticked categories deleted<br/>jobs and deliveries cancelled<br/>deletion_request: categories, sweep_prefixes<br/>triggers refuse late rows per category)]
+  end
+  subgraph r2[Trust boundary: object storage]
+    store[(documents/ doc-text/ meeting-*/ exports/<br/>&lt;prefix&gt;/&lt;account&gt;/&lt;item&gt;)]
+  end
+  app --> db
+  running -. "late insert refused (SEC-002, SEC-045)" .-> db
+  job -- "whole prefix if every owner category ticked,<br/>else listed items of the own account only" --> store
+  nightly --> store
+  job --> db
+```
+
+| Flow | Threat (STRIDE) | Control as built (after this review) | Result |
+|---|---|---|---|
+| Start a deletion | **S/E** someone at an open session deletes data | Server: session + CSRF + `X-Reauth-Token` bound to the session, valid 5 minutes (API-007, password + code) + exact phrase + 3 per hour per session; dialog: the token is reused only after a wrong phrase in the same deletion | Second deletion without re-auth → **SEC-047 fixed**; server token multi-use → SEC-048 |
+| Category list | **T** unknown, empty, repeated or extra values; mass assignment | `z.strictObject`, `z.array(z.enum(DELETE_CATEGORIES)).min(1).max(13)` + no repeats → `400` before anything runs; the DB CHECK `app.delete_categories_valid` repeats it | OK (TC-363 / EC-146) |
+| Account scope | **E/I** another account's rows or files | Every statement `where account_id = $1` (the session's account); sub-queries and the job-reference checks join on the same account; table names and job keys are constants; the stored-file sweep lists only `<prefix><own account>/` and the CHECK `app.sweep_prefixes_valid` allows only `<one of 5 prefixes>/<own account>/<item>` | OK |
+| Exact scope | **I/T** data left that should go, or removed that should stay | `PURGE_PLAN` (47 steps, 13 categories); three split tables with disjoint row rules; guard test TC-348 against the schema; `NEVER_REMOVED` (account, sessions, challenges, e-mailed codes, receipts); `ops.idempotency_key` cleared, `ops.job` cancelled per kind; integration test per category with an exact before/after count of every account table and of stored files | OK; notifications and other kept data that still mention removed items → SEC-051 |
+| Running jobs | **I** late rows or files of removed categories | Deletion waits for every running job's lock before the sweep (SEC-002); late inserts refused per category in 12 tables (6 before, 6 more after SEC-045); late files of removed items swept by item prefix | TD-075 → **SEC-045 fixed** |
+| Queued work | **I** something about removed data sent afterwards | Jobs of removed categories cancelled (`JOB_CANCEL_RULES`); deliveries whose notification is about removed data cancelled | Deliveries in retry → **SEC-046 fixed** |
+| Sign-in data | **D** owner locked out, factor lost | No session, challenge, code, `totp_enabled` or provider factor touched (TC-349: sign-in with the app and by e-mail after Select all) | OK (SEC-023 stays closed) |
+| Receipt and activity | **I** content in the receipt or log | Receipt: ids, timestamps, category keys, item prefixes (ids only, CHECKed); activity metadata `{categories, count, exportCancelled?}` (keys only); log line: count only | OK; prefixes in the export → **SEC-050 fixed** |
+
+### 12.2 NFR-004, ASVS level 2 and B4
+
+| ASVS 4.0.3 | Requirement (short) | Result for B4 |
+|---|---|---|
+| 1.4.1 / 4.1.3 | Access control enforced at a trusted service layer; least privilege | Pass: the route checks the owner session, CSRF and the re-auth grant before parsing; every SQL statement is scoped to the session's account |
+| 2.2.1 / 3.7.1 | Anti-automation; re-authentication before sensitive operations | Pass: 3 per hour per session; password + code (API-007) within 5 minutes; the dialog asks again for every deletion after SEC-047 (server-side multi-use → SEC-048) |
+| 4.2.1 | Protection against IDOR | Pass: no id from the client is used; storage keys are built from the session's account and checked in the database |
+| 5.1.3 / 5.1.4 | Input validated with an allow list; structured data strongly typed | Pass: closed enum of 13 keys, length bounds, no repeats, strict object |
+| 8.3.2 | The user can remove or export their data | Pass: per category, with the dependencies of §3.7; with every category ticked the full reset of RULE-062 (TC-172) |
+| 8.3.8 | Sensitive data retention | Pass with notes: stored files of removed items swept after running jobs; backups age out within 30 days (RULE-062); residues by design listed in SEC-051 |
+| 11.1.6 | Concurrency of business logic | Pass after SEC-045: the job locks are read first, running and queued jobs of removed data are cancelled, late inserts are refused per category; concurrent writes to the split secrets table fail closed (SEC-049) |
+| 13.2.3 | CSRF protection on state-changing requests | Pass (unchanged guard) |
+
+### 12.3 Findings (CR-017 B4)
+
+| ID | Severity | OWASP / CWE | Location | Description | Evidence | Remediation | Status |
+|---|---|---|---|---|---|---|---|
+| SEC-045 | Low | A04 / CWE-459 (incomplete cleanup), CWE-362 | `20261218000000_delete_by_category.sql` (triggers), `data-rights.ts` `deleteEverything`; TD-075 | SEC-002 refused late inserts only in the six tables then judged "account-only". Six more tables have no parent row whose removal a foreign key would enforce and are written by jobs: `note`, `task`, `reminder` (the Coordinator inside `chat.run_thread` and `telegram.inbound`; `task` also from `meeting.finalize`), `thread` (`telegram.inbound` starts a chat), `kb_item` (`kb.from_document`) and `scheduled_task` (Telegram tracking requests). A job running when the deletion committed could add such a row for up to its 6-minute lock, e.g. a note summarising a chat just removed with Chats + Notes and tasks, or a new chat from a Telegram message that arrived before the confirmation (against EC-148). It existed for the full deletion; B4 makes partial deletions routine | Tests "SEC-045 TD-075 … refuse a late insert only while their category is being removed" (migration) and "SEC-045 TD-075 RULE-093 while Reminders is still being removed a new reminder is 409 CONFLICT …" fail on `95f4566` (the insert is accepted, `201`) | **Fixed:** the unapplied migration adds the per-category trigger to the six tables (note, task → `notes_tasks`; reminder → `reminders`; thread → `chats`; kb_item → `knowledge`; scheduled_task → `reports_tracking`). The refusal (`P0001 ACCOUNT_DELETING`) is now mapped by `toProblem` to `409 CONFLICT` (rule RULE-093) instead of `500`, for the owner's own writes in that window (only while a job that was running holds its lock; otherwise the window is the seconds of the sweep). Test "SEC-045 RULE-093 the database refusal … is 409 CONFLICT" in `lib/errors.test.ts`. TD-075 closed | **Fixed** |
+| SEC-046 | Low | A04 / CWE-459, CWE-359 | `account-data.ts` `JOB_CANCEL_RULES['notification.deliver']`, `cancelJobs` | RULE-093 says "jobs and deliveries of the removed categories are cancelled so nothing about them is sent afterwards", and the Reminders tick box says "Reminders and their pending deliveries". Only Notifications cancelled `notification.deliver`. A delivery waiting for a retry (1, 4, 9 minutes, then the e-mail fallback) of a reminder, meeting summary, daily report or tracking result was still sent by e-mail or Telegram after its category was removed, with the item's text | Tests "SEC-046 RULE-093 TC-173 a queued e-mail or Telegram delivery about a removed reminder, meeting, report or chat is cancelled; one about kept data still goes" fails on `95f4566` (`queued`); "… only the category that owns the data cancels its delivery" passes before and after | **Fixed:** a new rule kind `deliveryAbout` cancels a queued or running delivery whose `notification.source_type` belongs to a ticked category: `reminder` → Reminders, `meeting` → Meetings, `daily_report` and `task_run` → Reports and tracking, `thread_purge` → Chats, `channel_link` → Telegram. The notification itself stays in the centre unless Notifications is ticked (CR-017 §3.7). Unit guard updated | **Fixed** |
+| SEC-047 | Low | A07 / CWE-306 (missing re-authentication for a critical step), CWE-613 | `components/privacy-centre.tsx` (`reauthToken` ref, `REAUTH_REUSE_MS`) | The fresh re-authentication was meant to be reused only after a wrong phrase (§3am), but the held token was never dropped: after a successful deletion, after Cancel, or after going back to change the ticked categories, a second deletion in the same page within 4 minutes needed only the phrase. With routine partial deletions this turns "password and code before every deletion" (CR-017 §3.7 order) into "once per 4 minutes" for anyone at the open page | E2E "US-056 TC-348 TC-361 … Arabic" (new SEC-047 part: a second deletion must show the password field) fails on `95f4566` | **Fixed:** the token is dropped when the dialog opens or closes, when the categories are confirmed again and after a successful deletion; the reuse after a wrong phrase in the same deletion stays | **Fixed** |
+| SEC-048 | Low | A07 / CWE-294, CWE-613 | `auth/service.ts` `assertRecentReauth`, `repo.hasReauthGrant` (ADR-007 window) | Server side, the re-auth grant is a bearer token bound to the session, valid 5 minutes and **not consumed** by API-104, and the same grant opens every re-auth-gated action (export, AI keys, Telegram link, delete). SEC-047 makes the app ask for every deletion, but a caller holding the session cookie **and** a grant token (it is only in the page's memory and the request header) could send several deletions within 5 minutes. Reaching the token needs script access to the page (XSS) or the network, which already gives full control of the session | Code reading | Accept: same design as every re-auth-gated action since phase 07; the token never leaves memory and HTTPS; rate limit 3/h. Alternative (a CR): consume the grant on API-104 (one deletion per re-authentication) | **Accepted risk proposed** (owner sign-off) |
+| SEC-049 | Info | A04 / CWE-362 | `account-data.ts` `purgeCategories` (`linkSecrets` read before the purge; `secure.secret` split) | The Telegram / AI split of `secure.secret` uses the chat-id secret ids read at the start of the transaction. A Telegram link or an AI connection created by another request during the deletion makes the later secret delete hit a foreign key (`channel_link.chat_secret_id`, `ai_connection.secret_id`, no cascade), so the whole deletion fails with `500` and nothing is removed. Fails closed; needs a second browser or Telegram linking in the same second | Code reading | None now (fail-closed; the owner retries) | **Info** |
+| SEC-050 | Info | A01 / CWE-200 | `export.ts` `EXPORT_SECTIONS['privacy.json']` | The export omits every storage key (`document.storage_key`, `meeting.upload_key`, …) but listed the new `deletion_request.sweep_prefixes` (item paths in storage) | Test TC-169 (new SEC-050 lines) fails on `95f4566` | **Fixed:** `sweep_prefixes` omitted; the receipt keeps `categories` | **Fixed** |
+| SEC-051 | Info | A04 / CWE-212 (improper removal before re-use), privacy transparency | CR-017 §3.7, `messages/{en,ar}.json` effects | Data that stays by design and can still hold content of a removed category: (a) a ready export (EC-150, warned in the dialog); (b) notifications already created about a removed reminder, meeting or report (title and text) stay unless Notifications is ticked: the effect line said so only for Reports and tracking; (c) Telegram messages still waiting in `ops.channel_inbound` stay (Telegram category) when only Chats is ticked, until the 1-day clean-up (their jobs are cancelled, EC-148); (d) knowledge items learned from chats (by design, §3.7 #1); (e) backups for 30 days (RULE-062) | Code reading; `seedEveryArea` | (b) fixed: the summary now shows "Notifications already sent stay unless Notifications is ticked" under Reminders and Meetings too (en/ar); (a), (c)–(e) by design, recorded here | **Info** (b fixed) |
+| SEC-052 | Info | A01 / CWE-284 (defence in depth) | `public.deletion_request` grants (initial schema: `select, insert, update, delete … to authenticated` with the generic owner RLS policies) | A Data API caller with an AAL2 token of the owner could insert or alter a receipt, e.g. an open one with all categories and a future `requested_at`; the nightly late sweep (TD-047) would then delete the account's stored files under the receipt's plan. Limited to the own account (RLS, `sweep_prefixes` CHECK); not reachable today because the app never gives the browser a Supabase token (§8.4: the app connects as the owner; the Realtime token has role `msq_realtime`). Pre-existing since the initial schema; B4 only adds columns | Code reading; §8.4 | TD-077: revoke `insert, update, delete` on `public.deletion_request` from `authenticated` in the next migration (receipts are written by the server only). Not done here because the B4 migration test pins the grants and the change is unrelated to B4's behaviour | **Info** (TD-077) |
+| SEC-053 | Info | A05 / CWE-1188 (deployment) | `20261218000000_delete_by_category.sql` | (a) Between applying the migration and deploying the B4 code, the old code inserts a receipt without `categories` (`not null`, no default), so "Delete everything" answers `500` and removes nothing (fail-closed; the reverse order fails too, as the header says). (b) The six old triggers are dropped and re-created; between `create or replace function` and the re-creation the old triggers already refuse as before (no argument = every category), so only the instant between each `drop` and `create` is unguarded, and not at all when the file runs as one transaction (`supabase db push` does; in the SQL editor wrap it in `begin; … commit;`). (c) `app.delete_categories_valid` and `app.sweep_prefixes_valid` are revoked from `public` and used in CHECK constraints; the server connects as the owner of the functions (§8.4), so it may execute them; a future non-owner server role would need `grant execute` | Code reading | Apply the migration and deploy the code back to back (B4-C1); run the file as one transaction | **Info** |
+
+Checked and found correct (no finding):
+- **Re-authentication order.** `requireOwner` (session, CSRF, rate limit) → `assertRecentReauth` → body validation →
+  phrase → transaction. A wrong phrase (`422`) and a bad list (`400`) change nothing (TC-171, TC-363 snapshots). The
+  dialog sends the phrase only after the password and code, or with a token kept from the same deletion.
+- **Validation.** Unknown, empty, repeated, missing and non-array values are `400 VALIDATION_FAILED`; extra body
+  fields are refused (`strictObject`); `orderedCategories` re-orders and de-duplicates again; the DB CHECK repeats the
+  allow list; the job ignores unknown keys when it reads a receipt.
+- **Scope per category.** Each of the 13 categories alone leaves every other account table unchanged except the
+  documented effects (foreign keys set null; knowledge of removed custom agents to the Trash; built-ins reset in
+  place, DEV-185; the light-model connection cleared) and the deletion's own bookkeeping; the split rules of
+  `document`, `document_chunk` and `secure.secret` take every row exactly once (integration tests on data in every
+  area). Only two `document.purpose` values exist (`context`, `knowledge`). Secrets in `secure.secret` come only from
+  AI keys and Telegram chat ids (`storeSecret` callers), so "every other secret → AI connections" (DEV-188) removes no
+  sign-in material.
+- **Never removed.** Sessions, `ops.auth_challenge` (also a pending password save), `ops.auth_email_code`,
+  `app_user` (only `display_name` under Preferences), `totp_enabled` and the provider factor (TC-349), the receipts;
+  `ops.reauth_grant`, `ops.auth_lockout` and `ops.rate_limit_bucket` have no `account_id` and are not touched. The
+  old code purged challenges and codes; B4 keeping them is correct for Q-22 (a sign-in in progress continues).
+- **Storage.** Whole prefixes only when every owning category is ticked; otherwise the job lists the account's own
+  prefix once and deletes keys whose `<prefix>/<account>/<id>` matches a removed item (`keyOfRemovedItem` needs the
+  36-character account id and an exact item segment, so a longer id or another account never matches). Item prefixes
+  are built from database ids in the transaction, never from the request. Document keys are `documents/<a>/<id>` and
+  `doc-text/<a>/<id>.txt`, export keys `exports/<a>/<id>.zip`; meetings are swept whole only (sole owner category).
+- **Jobs.** Queued and running jobs of removed categories are set `cancelled` with `lock_token = null`, so a running
+  handler cannot record a result or be claimed again; payloads hold ids only (no content survives in `ops.job`); the
+  deletion job and sign-in jobs are never cancelled; a pending export is always cancelled and its late ZIP swept
+  (EC-150); dedupe keys stay, so nothing is queued twice.
+- **Account state.** The account stays `deleting` until the sweep (no other job of the account is claimed meanwhile);
+  it becomes active again only when no other deletion with a live job is open; a dead job leaves it active and the
+  nightly sweep finishes the receipt (TD-047) under the receipt's own categories.
+- **Receipt and activity.** No content: category keys, a count, a flag; the activity entry is written after the
+  purge, so it exists even when Activity log was ticked (EC-151). `DeletionReceipt.categories` is in the contract.
+- **Migration.** Additive; existing receipts (full deletions) get all 13 categories, existing rows pass both CHECKs;
+  both helper functions and the trigger function have `set search_path = ''` and schema-qualified names; the trigger
+  function stays `security definer` (it reads `account` and `deletion_request` for any inserting role) and is revoked
+  from `public`, `anon`, `authenticated`; RLS, policies and grants unchanged (migration test diff). Not applied
+  anywhere; SEC-025 deploy order applies (B4-C1).
+- **Dialog.** No raw HTML; category names, help and effect lines come from the message catalogue; the receipt
+  categories are mapped through the catalogue; Continue is disabled with nothing ticked and the server refuses it
+  anyway.
+
+**Status of earlier items in this area**
+
+| ID | Status after B4 | Evidence |
+|---|---|---|
+| SEC-002 | **Fixed, extended** by SEC-045 (12 tables, per category) | Migration tests |
+| SEC-023 | **Closed** (unchanged: factor and setting kept) | TC-349 |
+| SEC-025 | **Open → B4-C1** (deploy order for the new migration) | Migration header |
+| TD-050 | **Closed** (unchanged), scoped per category | "SEC-002 TD-050 scoped …" |
+| TD-075 | **Closed** by SEC-045 | §12.3 |
+| TD-076 | **Open (Low)**, judged below | §12.4 |
+
+### 12.4 The developer's open points
+
+- **DEV-182 (dependents not ticked automatically):** no security effect; the summary names the effects before the
+  phrase. Still an owner question (§3am).
+- **DEV-183 (`sweep_prefixes`):** needed and safe (CHECKed against the own account, ids only); now omitted from the
+  export (SEC-050).
+- **DEV-184 (refusal by category):** correct; extended to six more tables (SEC-045).
+- **DEV-185, DEV-186:** correct (built-ins keep their ids, so kept tasks and messages are not cascaded; files stay
+  live with no agent, as the single agent delete does).
+- **DEV-187 (jobs cancelled, not deleted):** correct; extended to deliveries (SEC-046).
+- **DEV-188 (split tables):** correct (see "Scope per category"); concurrency note SEC-049.
+- **DEV-189 (activity metadata scalars):** correct, no content.
+- **TD-075:** fixed now (SEC-045) rather than later, because the migration is not applied anywhere yet; after it is
+  applied the same change would need a new migration.
+- **TD-076 (integration tests on PGlite directly, not through postgres.js):** Low. For B4 the risk is covered: the
+  e2e suite runs the whole delete flow (text arrays, `jsonb` metadata, the receipt) through postgres.js over
+  pglite-socket, which is how the `jsonParam` bug was caught. Running all 47 integration files through the socket
+  needs care for the seven direct `app.pg` uses and doubles the integration time; not wired in this review. Keep it as
+  tech debt for phase 08 (an opt-in CI job).
+
+### 12.5 Documents
+
+- `progress.md` §3am (review note), §5 (TD-075 closed, TD-077 new); traceability matrix (CR-017 B4 row and phase 07
+  note). Not changed (for the next document CR): CR-017 §3.7 #4 and #5 could say that notifications already sent about
+  reminders and meetings stay unless Notifications is ticked (SEC-051); data-model §2.10 can list the six new
+  triggers (SEC-045).
+
+### 12.6 Conditions and owner decisions
+
+Conditions (verdict **pass with conditions**):
+
+| # | Condition | Who / when |
+|---|---|---|
+| B4-C1 | SEC-025 / SEC-053: apply `20261218000000_delete_by_category.sql` to staging (and later production) **after** `20261217000000_password_save_check.sql`, as one transaction, and deploy the B4 code right after it, with the owner's approval at that moment | Owner + devops, at each deploy |
+| B4-C2 | `npm run test:supabase` green in the CI `supabase` job of PR #95 | CI, before merge |
+| B4-C3 | TD-077 (SEC-052): revoke `insert, update, delete` on `public.deletion_request` from `authenticated` in the next migration | Developer, next migration |
+
+Owner decisions:
+- **SEC-048** (the 5-minute re-authentication grant is not used up by a deletion on the server; the page now asks
+  every time): accept (recommended; same as every other protected action), or ask for a CR that makes API-104 use up
+  the grant.
+
+### 12.7 Commands run (2026-12-16)
+
+
+| Command | Result |
+|---|---|
+| `scripts/gate-check.sh 7` | OK (gates 01–06 on `origin/main`) |
+| New tests against `95f4566` (stash of the fix, same test files) | **fail** before the fixes: SEC-045 migration test (the late note is accepted), SEC-045 API test (`201` instead of `409`), SEC-045 error mapping (`500`), SEC-046 (`queued` instead of `cancelled`), SEC-047 e2e proof run (the second deletion shows no password field; it deleted at once); all pass with the fixes |
+| `npm run typecheck` | pass |
+| `npm run lint` (eslint, prettier, i18n 1,565 keys in `ar` and `en`, Redocly) | pass |
+| `npm test` (vitest + coverage) | 128 files, 1,459 tests, pass (1,454 before this review + 5); coverage: statements 93.54 %, branches 83.34 %, functions 95.35 %, lines 96.24 % |
+| `npm run build` | pass (run by the Playwright web server on the final code) |
+| `npx playwright test` (every project; shared code changed: `lib/errors.ts`, the migration) | 210 passed (chromium-sign-in 19, setup 1, chromium-desktop 158, chromium-mobile-360 30, chromium-delete-everything 2); none failed or flaky (13.2 min). A run before the SEC-047 fix had two unrelated timing failures in chromium-desktop (`18-document-names` DEF-032 item count, `28-notification-count` a fourth unread alert from a late background job); both passed in the final run |
+| `npm run test:supabase` | **not run** (no Supabase CLI here) → B4-C2 |
+| Secret scan of added lines (pattern search; gitleaks runs in CI on the PR) | nothing found |
