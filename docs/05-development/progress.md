@@ -2448,6 +2448,14 @@ the job table caps attempts at 10, so the check is a chain of jobs (DEV-175).
 **before** PR #92 is merged and before the B3b code runs there (both B3 migrations, `20261216000000` first, if B3 is
 not on staging yet). Supabase Auth's own password settings may stay as they are (the app's rules are stricter).
 
+**Checks (local, 2026-12-16):** `npm run typecheck` clean; `npm run lint` (ESLint, Prettier, i18n 1,513 keys in `ar`
+and `en`, Redocly) clean; `npm test` 1,407 tests in 125 files pass (coverage: statements 93.53 %, branches 83.28 %,
+functions 95.32 %, lines 96.22 %; `modules/auth` 92.82 / 96.5 lines); `npm run build` passes; Playwright, every project:
+209 passed (chromium-sign-in 19, setup 1, chromium-desktop 158, chromium-mobile-360 30, chromium-delete-everything 1),
+none failed or flaky. CR-018 tests: `password-change.test.ts` 51, `password-save-migration.test.ts` 2,
+`password-policy.test.ts`, `code-secrecy.test.ts` (TC-379 pending path), `30-password.spec.ts` 6. Not run here:
+`test:supabase` (CI only), the migration on staging or a real Postgres, Supabase's real admin update answers and time-outs.
+
 **Existing tests changed (with the reason):** tests that used passwords outside the new rules or without
 `confirmPassword` (integration owner password, e2e owner password and `14-telegram.spec.ts` unlink, `code-secrecy.test.ts`,
 `password-change.test.ts`, `password-policy.test.ts`); the DEV-170 and SEC-032 tests were replaced by TC-374..TC-378
