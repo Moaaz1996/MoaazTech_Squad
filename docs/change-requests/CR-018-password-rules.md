@@ -240,7 +240,7 @@ in the existing `ops.job` table (ids only in the payload). One small migration i
 | Where | Arabic (proposed) | English (proposed) |
 |---|---|---|
 | `disallowed_character` | يجب أن تحتوي كلمة المرور على أحرف إنجليزية وأرقام ورموز خاصة فقط، بدون مسافات أو أحرف عربية. | The password may contain only English letters, digits and special characters, with no spaces or Arabic letters. |
-| `found_in_breach` | ظهرت كلمة المرور هذه في تسريب بيانات معروف. يرجى اختيار كلمة مرور أخرى. | This password has appeared in a known data leak. Please choose a different one. |
+| `found_in_breach` | كلمة المرور هذه ضعيفة: ظهرت في تسريب بيانات معروف. يرجى اختيار كلمة مرور أخرى. | This password is weak: it has appeared in a known data leak. Please choose a different one. |
 | Confirm field empty | يرجى تأكيد كلمة المرور. | Please confirm the password. |
 | Current-password field empty | يرجى إدخال كلمة المرور الحالية. | Please enter your current password. |
 | Forced change screen (RULE-096) | كلمة المرور الحالية لا تستوفي قواعد كلمة المرور الجديدة. يرجى اختيار كلمة مرور جديدة للمتابعة. | Your password does not meet the new password rules. Choose a new one to continue. |
@@ -367,8 +367,9 @@ EC-124, EC-125, EC-141, EC-142, NFR-021, NFR-025, SEC-031, SEC-035, SEC-036, DEV
 | D-2 | Outcomes | **Saved** → "password changed", every session ends, alert sent; **not saved** → "not changed, try again", nothing else; **Supabase fully unreachable so it cannot be checked** → "we couldn't confirm yet", the app keeps checking in the background and finishes in exactly one of the two ways once Supabase answers |
 | D-3 | Security | **Strongest security; the background check must not store the password in clear**; options with a recommendation (§3.6, Q-6) |
 | D-4 | DEV-170 | **Replaced** by D-1..D-3 in both its original and revised forms |
+| Q-1..Q-8 | Answers to §7.2 (2026-12-16, in chat) | **Q-1, Q-2, Q-4, Q-6, Q-8: approved as recommended. Q-3: keep the check, and the message must tell the user the password is weak** (text of `found_in_breach` updated in §3.5). **Q-5: keep the maximum at 20** (gap to ASVS / NIST accepted as R-24). **Q-7: approved as stated to the owner in chat:** after 24 hours without an answer the encrypted copy is deleted, the attempt is recorded as "not saved", every session of that user ends, and an e-mail asks the user to reset the password |
 
-### 7.2 Open questions (recommended answers; merging accepts the recommendations the owner does not change)
+### 7.2 Open questions (all answered by the owner on 2026-12-16, see 7.1 row Q-1..Q-8)
 
 | # | Question | Recommended answer |
 |---|---|---|
