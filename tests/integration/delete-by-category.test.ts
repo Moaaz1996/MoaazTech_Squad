@@ -10,6 +10,7 @@ import { POST as deleteEverything } from '@/app/api/v1/privacy/delete-everything
 import { POST as createReminder } from '@/app/api/v1/reminders/route';
 import { setContainerForTests } from '@/app/_server/container';
 import { DELETE_CATEGORIES, type DeleteCategory } from '@/lib/delete-categories';
+import { jsonParam } from '@/lib/db/types';
 import { BUILTIN_AGENTS } from '@/modules/agents';
 import {
   ALWAYS_CLEARED,
@@ -343,7 +344,7 @@ describe('TC-362 EC-147 dependencies between categories', () => {
     );
     await app.db.query(
       `insert into ops.job (account_id, kind, payload, run_at, status) values ($1, 'scheduled_task.run', $2::jsonb, $3, 'queued')`,
-      [a, JSON.stringify({ taskId: task!.id }), new Date(app.clock.now().getTime() + 3600_000)],
+      [a, jsonParam({ taskId: task!.id }), new Date(app.clock.now().getTime() + 3600_000)],
     );
     const items: Record<string, string> = {};
     for (const [name, agents] of [
@@ -594,7 +595,7 @@ describe('TC-363 timing, exports and the activity log', () => {
     );
     await app.db.query(
       `insert into ops.job (account_id, kind, payload, status, dedupe_key) values ($1, 'privacy.export', $2::jsonb, 'queued', $3)`,
-      [a, JSON.stringify({ exportId: building!.id }), `export:${building!.id}`],
+      [a, jsonParam({ exportId: building!.id }), `export:${building!.id}`],
     );
     // The building job stores its ZIP late; it is swept with the cancelled export.
     await app.store.put(`exports/${a}/${building!.id}.zip`, 'PK-LATE', 'application/zip');
@@ -678,7 +679,7 @@ describe('SEC-002 TD-050 scoped to the removed categories', () => {
        values ($1, 'document.extract', $2::jsonb, $3, 'running', gen_random_uuid(), $4, 1)`,
       [
         a,
-        JSON.stringify({ documentId: file!.id }),
+        jsonParam({ documentId: file!.id }),
         new Date(start.getTime() - 60_000),
         new Date(start.getTime() + 5 * 60_000),
       ],

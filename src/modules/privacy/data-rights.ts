@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { sqlState, type Db } from '@/lib/db/types';
+import { jsonParam, sqlState, type Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
 import type { JobQueue } from '@/lib/jobs';
@@ -502,7 +502,7 @@ export class DataRightsService {
           accountId,
           meta.ipHash,
           meta.userAgent,
-          JSON.stringify({
+          jsonParam({
             categories: categories.join(','),
             count: categories.length,
             ...(purged.exportCancelled ? { exportCancelled: true } : {}),
