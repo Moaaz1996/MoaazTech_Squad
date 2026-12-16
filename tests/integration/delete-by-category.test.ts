@@ -723,6 +723,37 @@ describe('SEC-002 TD-050 scoped to the removed categories', () => {
   });
 });
 
+describe('SEC-045 TD-075 late rows of a removed category', () => {
+  it('SEC-045 TD-075 RULE-093 while Reminders is still being removed a new reminder is 409 CONFLICT (no late row survives); afterwards it is accepted', async () => {
+    await seedEveryArea(app);
+    const a = app.owner.accountId;
+    const start = app.clock.now();
+    // A chat turn still running (its coordinator could add a reminder from the chat a minute later).
+    await app.db.query(
+      `insert into ops.job (account_id, kind, payload, run_at, status, lock_token, locked_until, attempts)
+       values ($1, 'chat.run_thread', '{}'::jsonb, $2, 'running', gen_random_uuid(), $3, 1)`,
+      [a, new Date(start.getTime() - 60_000), new Date(start.getTime() + 5 * 60_000)],
+    );
+    expect((await remove(['reminders'])).status).toBe(202);
+    await app.settle();
+    const addReminder = () =>
+      call(
+        createReminder,
+        apiRequest('POST', '/reminders', {
+          cookie,
+          body: { text: 'Late', dueAt: new Date(app.clock.now().getTime() + 3_600_000).toISOString() },
+          headers: { 'idempotency-key': randomUUID() },
+        }),
+      );
+    const refused = await addReminder();
+    expect(refused.status).toBe(409);
+    expect(((await refused.json()) as { code: string }).code).toBe('CONFLICT');
+    expect(await countRows(app, 'public.reminder')).toBe(0);
+    await tickAt(app, new Date(start.getTime() + 6 * 60_000));
+    expect((await addReminder()).status).toBe(201);
+  });
+});
+
 describe('TC-349 SEC-023 sign-in settings are kept', () => {
   it('US-056 TC-349 EC-128 Select all with the app on: setting and factor kept, password unchanged, sign-in with the app and by e-mail', async () => {
     await seedEveryArea(app);

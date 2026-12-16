@@ -88,11 +88,26 @@ export interface ProblemContext {
 }
 
 /**
+ * SEC-045 (RULE-062, RULE-093): the database refuses a new row of a category that "Delete everything" is still
+ * removing (trigger `app.reject_write_while_deleting`: SQLSTATE P0001, message ACCOUNT_DELETING). That is a state
+ * conflict that ends within minutes (at most a running job's lock), not a server fault.
+ */
+function isDeletingRefusal(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  return code === 'P0001' && message === 'ACCOUNT_DELETING';
+}
+
+/**
  * Maps any thrown value to a problem object. Unknown errors become INTERNAL_ERROR with no internal
  * details, so stack traces and messages never reach the client.
  */
 export function toProblem(error: unknown, context: ProblemContext): Problem {
-  const appError = isAppError(error) ? error : new AppError('INTERNAL_ERROR');
+  const appError = isAppError(error)
+    ? error
+    : isDeletingRefusal(error)
+      ? new AppError('CONFLICT', { rule: 'RULE-093' })
+      : new AppError('INTERNAL_ERROR');
   const problem: Problem = {
     ...appError.extensions,
     type: problemTypeFor(appError.code),

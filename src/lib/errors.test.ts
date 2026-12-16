@@ -59,6 +59,23 @@ describe('toProblem (RFC 9457)', () => {
     });
   });
 
+  it('SEC-045 RULE-093 the database refusal while a category is being deleted is 409 CONFLICT, other database errors stay 500', () => {
+    const refusal = Object.assign(new Error('ACCOUNT_DELETING'), { code: 'P0001' });
+    expect(toProblem(refusal, { locale: 'en' })).toMatchObject({
+      status: 409,
+      code: 'CONFLICT',
+      rule: 'RULE-093',
+    });
+    expect(
+      toProblem(Object.assign(new Error('KB_WRITE_REQUIRES_OWNER_ACTION'), { code: 'P0001' }), {
+        locale: 'en',
+      }),
+    ).toMatchObject({ status: 500, code: 'INTERNAL_ERROR' });
+    expect(
+      toProblem(Object.assign(new Error('ACCOUNT_DELETING'), { code: '23505' }), { locale: 'en' }).status,
+    ).toBe(500);
+  });
+
   it('uses the Arabic title for Arabic requests; the code never changes', () => {
     const problem = toProblem(new AppError('NOT_FOUND'), { locale: 'ar' });
     expect(problem.title).toBe(messagesFor('ar').errors.NOT_FOUND);

@@ -24,6 +24,11 @@
 --      (a notification while only "Reminders" is being removed is not refused). The six triggers are re-created
 --      with their category: notification → notifications; ai_usage, budget_alert, ops.web_search_usage →
 --      ai_connections; daily_report → reports_tracking; proposal → knowledge.
+--   4. SEC-045 (phase 07 B4 review; closes TD-075): six more tables get the same refusal, the account-only tables a
+--      job that was still running could write into after the purge (no parent row whose removal a foreign key
+--      would enforce): note, task → notes_tasks; reminder → reminders; thread → chats; kb_item → knowledge;
+--      scheduled_task → reports_tracking. A write the owner makes there while that category is still being removed
+--      (at most the lock of a running job, about 6 minutes) is answered `409 CONFLICT`.
 --
 -- RLS, grants, the restrictive `<table>_require_aal2` policies and the activity event list are not changed. The
 -- sign-in data (`app_user.totp_enabled`, `ops.user_session`, `ops.auth_challenge`, `ops.auth_email_code`,
@@ -120,3 +125,17 @@ create trigger proposal_not_while_deleting before insert on public.proposal
   for each row execute function app.reject_write_while_deleting('knowledge');
 create trigger web_search_usage_not_while_deleting before insert on ops.web_search_usage
   for each row execute function app.reject_write_while_deleting('ai_connections');
+
+-- SEC-045 (closes TD-075): the account-only tables a still-running job could write into after the purge.
+create trigger note_not_while_deleting before insert on public.note
+  for each row execute function app.reject_write_while_deleting('notes_tasks');
+create trigger task_not_while_deleting before insert on public.task
+  for each row execute function app.reject_write_while_deleting('notes_tasks');
+create trigger reminder_not_while_deleting before insert on public.reminder
+  for each row execute function app.reject_write_while_deleting('reminders');
+create trigger thread_not_while_deleting before insert on public.thread
+  for each row execute function app.reject_write_while_deleting('chats');
+create trigger kb_item_not_while_deleting before insert on public.kb_item
+  for each row execute function app.reject_write_while_deleting('knowledge');
+create trigger scheduled_task_not_while_deleting before insert on public.scheduled_task
+  for each row execute function app.reject_write_while_deleting('reports_tracking');

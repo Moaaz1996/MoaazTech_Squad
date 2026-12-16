@@ -137,4 +137,67 @@ describe('CR-017 B4 migration (RULE-093)', () => {
     await expect(insertNotification()).resolves.toBeDefined();
     await expect(insertUsage()).resolves.toBeDefined();
   });
+
+  it('SEC-045 TD-075 RULE-093 notes, tasks, reminders, chats, knowledge items and tracking tasks refuse a late insert only while their category is being removed', async () => {
+    const id = a.accountId;
+    const [agent] = (
+      await db.query<{ id: string }>(
+        `insert into public.agent (account_id, slug, name_en, name_ar, role_en, role_ar)
+         values ($1, 'late-agent', 'Late', 'Late', 'r', 'r') returning id`,
+        [id],
+      )
+    ).rows;
+    const inserts: Record<string, [string, () => Promise<unknown>]> = {
+      note: [
+        'notes_tasks',
+        () => db.query(`insert into public.note (account_id, body) values ($1, 'late')`, [id]),
+      ],
+      task: [
+        'notes_tasks',
+        () => db.query(`insert into public.task (account_id, title) values ($1, 'late')`, [id]),
+      ],
+      reminder: [
+        'reminders',
+        () =>
+          db.query(
+            `insert into public.reminder (account_id, text, due_at, time_zone) values ($1, 'late', now() + interval '1 day', 'UTC')`,
+            [id],
+          ),
+      ],
+      thread: ['chats', () => db.query(`insert into public.thread (account_id) values ($1)`, [id])],
+      kb_item: [
+        'knowledge',
+        () =>
+          db.query(
+            `insert into public.kb_item (account_id, title, body, scope, source_type, content_hash)
+             values ($1, 'late', 'late', 'shared', 'manual', md5(random()::text))`,
+            [id],
+          ),
+      ],
+      scheduled_task: [
+        'reports_tracking',
+        () =>
+          db.query(
+            `insert into public.scheduled_task (account_id, agent_id, topic, frequency, local_time)
+             values ($1, $2, 'late', 'daily', '08:00')`,
+            [id, agent!.id],
+          ),
+      ],
+    };
+    await db.query(`delete from public.deletion_request where completed_at is null`);
+    await db.query(`update public.account set status = 'deleting' where id = $1`, [id]);
+    await db.query(`select set_config('msq.kb_owner_action', 'on', false)`); // RULE-016: as the knowledge service does
+    for (const [table, [category, insert]] of Object.entries(inserts)) {
+      await db.query(`delete from public.deletion_request where completed_at is null`);
+      await receipt([category], null, false);
+      await expect(insert(), table).rejects.toThrow(/ACCOUNT_DELETING/);
+      // Another category being removed: this table's insert is accepted.
+      await db.query(`delete from public.deletion_request where completed_at is null`);
+      await receipt([category === 'chats' ? 'exports' : 'chats'], null, false);
+      await expect(insert(), table).resolves.toBeDefined();
+    }
+    await db.query(`select set_config('msq.kb_owner_action', '', false)`);
+    await db.query(`delete from public.deletion_request where completed_at is null`);
+    await db.query(`update public.account set status = 'active' where id = $1`, [id]);
+  });
 });
