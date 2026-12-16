@@ -2015,8 +2015,9 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | TD-072 | CR-017 B3: the TC-354 timing check runs against PGlite and the fake mail service; the real Resend latency is not part of the answer by design (work after the answer) but is not measured | Low | Phase 08: measure API-125 on staging for a known and an unknown address |
 | TD-073 | Security review CR-017 B3 (SEC-030 residual): API-007 re-authentication with `totp` has no challenge row, so parallel app codes are not capped per attempt (needs a live session and the password; 5/min per session) | Low | Claim an attempt on a short re-authentication challenge, as SEC-033 does for API-003/API-124/API-127 |
 | TD-074 | CR-018 B3b (DEV-179): a page opened while an earlier password save is still pending does not poll; the owner reloads to see the result (the e-mail / in-app notice also tells them) | Low | Poll `Me.passwordSavePending` on that page if the owner wants it |
-| TD-075 | CR-017 B4 (DEV-184): while an account is `deleting`, only six tables refuse inserts from a still-running job (`notification`, `ai_usage`, `budget_alert`, `ops.web_search_usage`, `daily_report`, `proposal`). A job that started before the deletion could still add e.g. a note, task or reminder of a removed category until its lock expires (at most about 6 minutes). Pre-existing for the full deletion (CR-007 D-4); now scoped by category | Low | Phase 07 B4 review to decide whether more tables get the trigger |
+| TD-075 | CR-017 B4 (DEV-184): while an account is `deleting`, only six tables refuse inserts from a still-running job (`notification`, `ai_usage`, `budget_alert`, `ops.web_search_usage`, `daily_report`, `proposal`). A job that started before the deletion could still add e.g. a note, task or reminder of a removed category until its lock expires (at most about 6 minutes). Pre-existing for the full deletion (CR-007 D-4); now scoped by category | Low | **Closed by the phase 07 B4 review (SEC-045, 2026-12-16):** `note`, `task`, `reminder`, `thread`, `kb_item` and `scheduled_task` get the per-category refusal in the (unapplied) B4 migration; the refusal answers `409 CONFLICT` |
 | TD-076 | CR-017 B4: integration tests talk to PGlite directly, which accepted a pre-stringified JSON parameter that postgres.js (staging, e2e) stores as a JSON string; the e2e suite caught it (fixed with `jsonParam`). Other places could hide the same driver difference | Low | Optionally run the integration suite once through pglite-socket + postgres.js in CI |
+| TD-077 | Security review CR-017 B4 (SEC-052): `public.deletion_request` keeps the initial schema's `insert, update, delete` grant to `authenticated` (with the owner RLS policies); a forged open receipt would steer the nightly late sweep over the account's own storage. Not reachable today (no Supabase token in the browser, §8.4 of the security review) | Low | Next migration: `revoke insert, update, delete on public.deletion_request from authenticated` (receipts are written by the server only), with the grant test updated |
 
 ### Technical debt at the end of phase 05 (every item closed or with a target)
 
@@ -2526,6 +2527,16 @@ go, so nothing is ticked for the owner and the effects are shown in the summary 
   the summary headings and notes (DEV-189).
 - A job that was already running when you delete can still add a note, task or reminder in a removed category for a
   few minutes (TD-075, existed before for the full delete). For the B4 security review to decide.
+
+**Phase 07 B4 review (2026-12-16, [security-review.md §12](../07-security/security-review.md)):** pass with conditions;
+no Critical, High or Medium finding. Fixed in this branch: SEC-045 (closes TD-075: six more tables refuse a late insert
+of a category being removed, `409 CONFLICT` for the owner's own write in that window; the migration file changed, it is
+still applied nowhere), SEC-046 (queued deliveries about removed reminders, meetings, reports, chats and Telegram links
+are cancelled), SEC-047 (the dialog asks for the password and a code for every deletion; the reuse after a wrong phrase
+stays), SEC-050 (the export omits `sweep_prefixes`), SEC-051 (the summary says that notifications already sent about
+reminders and meetings stay unless Notifications is ticked, en/ar). Owner decision: SEC-048 (accepted risk proposed).
+New tech debt TD-077 (SEC-052). TD-076 stays open (covered for B4 by the e2e suite through postgres.js). Conditions
+B4-C1..B4-C3 (deploy order as one transaction, `test:supabase` in CI, TD-077).
 
 **Owner steps (not done by the developer):** apply `20261218000000_delete_by_category.sql` to staging by hand **before**
 this PR is merged and before the B4 code runs there (after `20261217000000`). The phase 07 B4 review (CR-017 §8) comes
