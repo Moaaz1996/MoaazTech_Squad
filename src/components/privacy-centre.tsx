@@ -45,7 +45,11 @@ export interface ReceiptView {
 
 type DeleteStep = 'closed' | 'choose' | 'phrase' | 'reauth' | 'done';
 
-/** A re-authentication token is used for the delete only while it is clearly inside its 5 minutes (API-007). */
+/**
+ * A re-authentication token is reused only for the same deletion after a wrong phrase, and only while it is clearly
+ * inside its 5 minutes (API-007). SEC-047: it is dropped when the dialog opens or closes, when the categories are
+ * chosen again and after a deletion, so every deletion asks for the password and a code.
+ */
 const REAUTH_REUSE_MS = 4 * 60_000;
 
 interface HeldToken {
@@ -183,6 +187,7 @@ export function PrivacyCentre({
   }
 
   function startDelete() {
+    reauthToken.current = null; // SEC-047
     setDeleteError(null);
     setCategories([]); // nothing ticked when the dialog opens (RULE-093, owner decision 2026-12-15)
     setTypedPhrase('');
@@ -190,6 +195,7 @@ export function PrivacyCentre({
   }
 
   function closeDelete() {
+    reauthToken.current = null; // SEC-047
     setDeleteError(null);
     setStep('closed');
   }
@@ -197,6 +203,7 @@ export function PrivacyCentre({
   function onChoose(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (categories.length === 0) return; // EC-146: the button is disabled too
+    reauthToken.current = null; // SEC-047: a new choice needs a new re-authentication
     setDeleteError(null);
     setStep('phrase');
   }
@@ -252,6 +259,7 @@ export function PrivacyCentre({
       }
       return setDeleteError(res.problem.title);
     }
+    reauthToken.current = null; // SEC-047: the next deletion asks again
     setReceipt(res.data);
     // EC-150: a pending export was cancelled; with Data exports ticked every export is gone.
     setExports((current) =>

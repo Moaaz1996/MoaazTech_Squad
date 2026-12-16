@@ -141,6 +141,13 @@ describe('US-055 export all my data (API-102, API-103)', () => {
     expect(sections('meetings.json').meeting).toHaveLength(1);
     expect(sections('meetings.json').mom).toHaveLength(1);
     expect(sections('settings.json').owner_settings).toEqual([expect.objectContaining({ ui_theme: 'dark' })]); // TC-243 FR-100
+    // SEC-050: a deletion receipt is exported with its categories, without its internal storage prefixes.
+    const receipts = sections('privacy.json').deletion_request as Record<string, unknown>[];
+    expect(receipts.length).toBeGreaterThan(0);
+    for (const r of receipts) {
+      expect(r).toHaveProperty('categories');
+      expect(r).not.toHaveProperty('sweep_prefixes');
+    }
     // TC-252 RULE-081: the display name is in account.json; FR-103: the chosen colour is in agents.json.
     expect(sections('account.json').app_user).toEqual([expect.objectContaining({ display_name: 'Moaaz' })]);
     expect(sections('agents.json').agent).toContainEqual(

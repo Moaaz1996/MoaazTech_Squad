@@ -42,6 +42,7 @@ export function orderedCategories(values: Iterable<DeleteCategory>): DeleteCateg
 export const CATEGORIES_WITH_EFFECTS: readonly DeleteCategory[] = [
   'chats',
   'knowledge',
+  'reminders',
   'meetings',
   'reports_tracking',
   'agents',

@@ -60,6 +60,18 @@ test('US-056 TC-348 TC-361 CR-017 B4 Arabic: tick one category, the summary show
   await expect(page.getByTestId('delete-receipt')).toContainText(ar.privacyCentre.category_reminders);
   await expectNoSeriousA11yViolations(page);
 
+  // SEC-047: a second deletion right after the first asks for the password and a code again (the fresh
+  // re-authentication is reused only after a wrong phrase in the same deletion). Cancelled: nothing more is removed.
+  await page.getByTestId('delete-start').click();
+  await page.getByTestId('delete-category-notes_tasks').check();
+  await page.getByTestId('delete-continue').click();
+  await page.getByTestId('delete-phrase').fill('احذف كل شيء');
+  await page.getByTestId('delete-confirm').click();
+  await expect(page.getByLabel(ar.privacyCentre.password)).toBeVisible();
+  await expect(page.getByTestId('delete-reauth')).toBeVisible();
+  await page.getByRole('button', { name: ar.privacyCentre.cancel }).click();
+  await expect(page.getByTestId('delete-receipt')).toContainText(ar.privacyCentre.category_reminders);
+
   // Nothing outside Reminders went: the knowledge base and the stored files are still there.
   await page.goto('/ar/kb');
   await expect(page.getByTestId('kb-items').getByRole('listitem')).not.toHaveCount(0);
