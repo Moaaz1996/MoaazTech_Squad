@@ -278,9 +278,9 @@ describe('TC-351 codes never leak (RULE-094, NFR-025, EC-132)', () => {
     expect(app.provider.passwordOf(app.owner.userId)).toBe(NEW_PASSWORD);
     const saved = await post(saveStatus, '/auth/password/save-status', { saveToken });
     expect(await saved.json()).toEqual({ result: 'saved' });
-    expect(
-      await app.db.query(`select 1 from ops.auth_challenge where pending_password is not null`),
-    ).toEqual([]);
+    expect(await app.db.query(`select 1 from ops.auth_challenge where pending_password is not null`)).toEqual(
+      [],
+    );
 
     // Forgot password with the app on: wrong reset code, right one, wrong and right app code, new password.
     app.clock.seconds(61);
