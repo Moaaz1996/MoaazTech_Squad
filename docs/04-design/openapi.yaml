@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: MoaazTech Squad API
-  version: 0.7.0
+  version: 0.7.1
   license: {name: Proprietary, identifier: LicenseRef-Proprietary}
   description: |-
     Source of truth for the v1 API contract (phase 04). Every operation has `x-id` (API-###) and `x-stories` (US-###), plus `x-requirements` (FR-###), `x-rules` (RULE-###), `x-rate-limit` and `x-idempotent`.
@@ -31,7 +31,7 @@ info:
 
     CR-017 (2026-12-15, owner decisions on the CR-016 A5 security review and on CR-017 §7, all answered by the owner on 2026-12-15) is marked "CR-017" and describes behaviour built in the rework of PR #88 and the follow-up PRs: the password alone never signs in (RULE-089); API-002 always answers with a challenge (`SignInChallenge.signedIn` removed) and gains `methods`, `emailCodeSent`, `emailHint`, `codeExpiresAt` and `resendAvailableAt`; codes are e-mailed by the app (RULE-090) and never appear in a response, page, log or error (RULE-094): **API-120** sends or resends the sign-in code, **API-121** sends a code for re-authentication or a password change; API-003 and API-007 take `method` and always need `code`; with the app on the owner explicitly chooses an e-mailed or an app code; the authenticator app is optional and off by default (RULE-091): API-117 and API-118 are a simple switch without body, password or code (new factor and QR code on every switch-on), API-119 confirms the first app code, no recovery codes, no session revocation and no alert e-mail (activity entry only), `Me.authenticatorAppEnabled` replaces the unshipped `Me.secondFactorEnabled`; change password in two steps, checks first and then the code (**API-122**, **API-124**; every session ends, RULE-092); self-service forgot password (**API-125..API-128**, RULE-095; identical answer for every address; the app code is also needed when the app is on); passwords have at least 8 characters and a shorter existing one forces a change (RULE-096, `Me.passwordChangeRequired`); **API-123** receives Supabase's Send Email Hook and refuses Supabase's own sign-in links and reset e-mails (C-15); API-104 deletes only the ticked categories (`DeleteEverythingRequest.categories`, RULE-093) and signs no session out. API-004 and API-005 are deprecated (removed by the rework). New members are optional until the rework ships them, so responses of the current build stay valid; the codes `EMAIL_CODE_NOT_SENT`, `PASSWORD_TOO_WEAK` and `PASSWORD_CHANGE_REQUIRED` are listed after "CR-017 (when built)" until they are added to the error catalogue; the activity events `mfa_disabled`, `password_changed` and `password_reset` are added to the enums by the build. Version 0.6.0, 128 operations.
 
-    CR-017 slices B1 and B2 (rework of PR #88) are built: API-002, API-003, API-007, API-117..API-121 and API-123 behave as described, the B1/B2 fields are required (`SignInChallenge`, `MfaVerifyRequest`, `ReauthRequest`, `Me.authenticatorAppEnabled`), `EMAIL_CODE_NOT_SENT` is in the error catalogue, `mfa_disabled` is in the activity enums, and API-004/API-005 are removed from the server (kept below as deprecated for the record). Slice B3 (password) is built too: API-121 `change_password`, API-122, API-124 and API-125..API-128 behave as described, `Me.passwordChangeRequired` is required, `PASSWORD_TOO_WEAK` and `PASSWORD_CHANGE_REQUIRED` are in the error catalogue, and `password_changed` and `password_reset` are in the activity enums. As built (DEV-168): a `newPassword` outside 8 to 64 characters answers `422 PASSWORD_TOO_WEAK` with `too_short` or `too_long` (counted in Unicode characters after NFC), not `400 VALIDATION_FAILED`, so every reason comes back at once; `too_long` also covers a password longer than 72 bytes in UTF-8, the identity provider's bcrypt limit (security review SEC-032: about 36 Arabic letters or 18 emoji). Slice B4 (delete by category) is still "when built".
+    CR-017 slices B1 and B2 (rework of PR #88) are built: API-002, API-003, API-007, API-117..API-121 and API-123 behave as described, the B1/B2 fields are required (`SignInChallenge`, `MfaVerifyRequest`, `ReauthRequest`, `Me.authenticatorAppEnabled`), `EMAIL_CODE_NOT_SENT` is in the error catalogue, `mfa_disabled` is in the activity enums, and API-004/API-005 are removed from the server (kept below as deprecated for the record). Slice B3 (password) is built too: API-121 `change_password`, API-122, API-124 and API-125..API-128 behave as described, `Me.passwordChangeRequired` is required, `PASSWORD_TOO_WEAK` and `PASSWORD_CHANGE_REQUIRED` are in the error catalogue, and `password_changed` and `password_reset` are in the activity enums. As built (DEV-168): a `newPassword` outside 8 to 64 characters answers `422 PASSWORD_TOO_WEAK` with `too_short` or `too_long` (counted in Unicode characters after NFC), not `400 VALIDATION_FAILED`, so every reason comes back at once; `too_long` also covers a password longer than 72 bytes in UTF-8, the identity provider's bcrypt limit (security review SEC-032: about 36 Arabic letters or 18 emoji). Slice B4 (delete by category) is built too (DEV-182..DEV-189): API-104 needs `categories` (required), `DeletionReceipt.categories` is always returned (required), and no session is signed out. Version 0.7.1.
 
     CR-018 (2026-12-16, owner decisions in chat, **proposed**) is marked "CR-018" and describes behaviour built into PR #92 (slice B3b): a new password follows RULE-097 (8 to 20 characters; at least one English capital letter A-Z, one English small letter a-z, one digit 0-9 and one special character, the 32 printable ASCII symbols; English letters, digits and special characters only; not the current one; the confirm value equal; not a known leaked password) and the reusable `NewPassword` schema documents it (`minLength` 8, `maxLength` 20, `pattern`); as built (DEV-168, kept) every violation answers `422 PASSWORD_TOO_WEAK` with all reasons, never `400`; `Problem.reasons` gains `required`, `no_uppercase`, `no_lowercase`, `no_digit`, `no_special`, `disallowed_character` and `confirm_mismatch`; API-122 and API-128 gain `confirmPassword` (optional until B3b ships it, then required); the 72-byte note of SEC-032 is moot (at most 20 ASCII characters). The result of saving a new password is never unknown (RULE-099, replaces DEV-170): API-124 and API-128 answer `200` (saved), `202` `PasswordSavePending` (the identity provider could not be reached; a background check finishes exactly once) or `503` with the new code PASSWORD_NOT_SAVED; API-122 and API-128 answer `409` with the new code PASSWORD_SAVE_PENDING while an earlier save of the same person is still being checked; **API-129** `POST /auth/password/save-status` reports `pending`, `saved` or `not_saved` for a `saveToken`; `Me.passwordSavePending` (optional). Sign-in `password` and `currentPassword` keep accepting any existing password. Version 0.7.0, 129 operations. **Built in PR #92 (slice B3b)**: everything above behaves as described; `confirmPassword` is required on API-122 and API-128; `Me.passwordSavePending` is always returned (required); PASSWORD_SAVE_PENDING and PASSWORD_NOT_SAVED are in the error catalogue; API-124 also answers `409` PASSWORD_SAVE_PENDING when a reset started a save between API-122 and API-124; any web sign-in with a password that breaks RULE-097 sets `Me.passwordChangeRequired` (RULE-096 as extended by CR-018).
 servers:
@@ -6818,8 +6818,10 @@ paths:
         (built-in agents for `agents`, settings for `preferences`). **No session is signed out**, this one and the others included; other sessions show the
         emptied data when they refresh. Never removed this way - the account, its e-mail address, the password, the sign-in settings (authenticator-app
         setting and factor), the sessions, the receipt and the new activity entry. Always - a pending export is cancelled and jobs and deliveries of the
-        removed categories are cancelled. With every category ticked the result is the full reset of RULE-062. A request without `categories` is treated as
-        all 13 until build slice B4 makes the field required.
+        removed categories are cancelled. With every category ticked the result is the full reset of RULE-062. As built in slice B4 (DEV-182..DEV-189):
+        `categories` is required (missing, empty, unknown or repeated keys - `400 VALIDATION_FAILED`, EC-146); on screen the order is tick boxes, summary,
+        phrase, then password and code; the receipt lists the categories removed; the account is `deleting` (scheduled work paused, SEC-002) until the
+        `privacy.delete_everything` job has swept the stored files of the removed categories, and only writes into a removed category are refused meanwhile.
       parameters:
       - {$ref: '#/components/parameters/ReauthToken'}
       requestBody:
@@ -9209,7 +9211,7 @@ components:
           format: date-time
     DeleteEverythingRequest:
       type: object
-      required: [confirmationPhrase]
+      required: [confirmationPhrase, categories]
       properties:
         confirmationPhrase:
           type: string
@@ -9221,22 +9223,25 @@ components:
           minItems: 1
           uniqueItems: true
           items: {$ref: '#/components/schemas/DeleteCategory'}
-          description: 'CR-017 (RULE-093, owner decision Q-21): the ticked categories. Empty - 400 VALIDATION_FAILED. Optional until build slice B4 ships it (absent means all 13), then required.'
+          maxItems: 13
+          description: 'CR-017 (RULE-093, owner decision Q-21): the ticked categories, in any order. Missing, empty, unknown or repeated - 400 VALIDATION_FAILED (EC-146). Required since build slice B4.'
     DeleteCategory:
       type: string
       description: 'CR-017 (RULE-093). One tick box each; what each removes and its dependencies are in data-model.md §2.10. The account, e-mail address, password and sign-in settings are never a category.'
       enum: [chats, knowledge, notes_tasks, reminders, meetings, reports_tracking, notifications, agents, ai_connections, telegram, exports, activity_log, preferences]
     DeletionReceipt:
       type: object
-      required: [deletionId, requestedAt, backupsPurgeBy]
+      required: [deletionId, requestedAt, backupsPurgeBy, categories]
       properties:
         deletionId: {type: string, format: uuid}
         requestedAt: {type: string, format: date-time}
         backupsPurgeBy: {type: string, format: date-time}
         categories:
           type: array
+          minItems: 1
+          maxItems: 13
           items: {$ref: '#/components/schemas/DeleteCategory'}
-          description: 'CR-017 (when built in slice B4): the categories removed'
+          description: 'CR-017 (built in slice B4): the categories removed, in the order of the dialog'
     ActivityLogEntry:
       type: object
       required: [id, event, createdAt]

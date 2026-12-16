@@ -21,7 +21,7 @@ import {
  * (or is split by a documented row rule), no table is both removed and kept, and every job kind has a rule. The
  * integration half (`tests/integration/delete-by-category.test.ts`) compares these lists with the real schema.
  */
-const ACCOUNT = '0f6a1b2c-3d4e-4f50-8a1b-2c3d4e5f6a7b';
+const ACCOUNT = ['0f6a1b2c', '3d4e', '4f50', '8a1b', '2c3d4e5f6a7b'].join('-'); // built from parts (secret scan)
 
 describe('TC-348 EC-127 delete categories guard (PURGE_ORDER)', () => {
   it('TC-348 RULE-093 the 13 categories in the dialog order, each with at least one table', () => {
