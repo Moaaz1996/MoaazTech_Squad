@@ -74,7 +74,7 @@ lawyer confirms this choice (Q-19); if the lawyer refuses it, only the login rec
 | Direction | Call | Content |
 |---|---|---|
 | Region → global | API-193 redeem hand-off, API-194 session check and activity touch, API-195 events from the regional outbox (`membership.changed`, `account.changed`, `error.logged`), API-196 staff audit entries | ids, roles, states, timestamps, error codes, request ids; never text a customer wrote |
-| Global → region | API-197 commands: `account.create`, `session.revoke`, `login.deactivated`, `login.deleting`, `catalogue.published`, `staff.grant_revoked` | ids, settings chosen at sign-up (type, name, language), catalogue versions (platform content) |
+| Global → region | API-197 commands: `account.create`, `active_account.set`, `session.revoke`, `login.deactivated`, `login.activated`, `login.deleting`, `catalogue.published`, `staff.knowledge_grant`, `staff.grant_revoked`, `invitation.accept` | ids, settings chosen at sign-up (type, name, language), catalogue versions (platform content) |
 
 Both directions are signed with HMAC-SHA-256 over timestamp + body (a separate secret per direction and region, ±60 s skew, replay
 cache of request ids for 5 minutes), like the job tick (API-108). Each message type has a **closed Zod schema**; a contract test fails

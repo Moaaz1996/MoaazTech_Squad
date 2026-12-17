@@ -11447,7 +11447,7 @@ paths:
     post:
       tags: [region]
       operationId: internalApplyCommand
-      summary: 'Internal (global → region): apply a command (account create, session revoke, login state, catalogue, knowledge grant) (CR-020)'
+      summary: 'Internal (global → region): apply a command (account create, session revoke, login state, catalogue, knowledge grant, invitation accept) (CR-020)'
       x-id: API-197
       x-stories: [US-103, US-105, US-113, US-123]
       x-requirements: [FR-119, FR-121, FR-127, FR-143]
@@ -11456,8 +11456,8 @@ paths:
       x-idempotent: true
       x-host: internal-region
       description: 'Internal: served by each regional cell, called only by the global plane. Closed command types: `account.create`, `active_account.set`,
-        `session.revoke`, `login.deactivated`, `login.activated`, `login.deleting`, `catalogue.published`, `staff.knowledge_grant`, `staff.grant_revoked`.
-        Applied by the system step `region.command_apply`.'
+        `session.revoke`, `login.deactivated`, `login.activated`, `login.deleting`, `catalogue.published`, `staff.knowledge_grant`, `staff.grant_revoked`,
+        `invitation.accept`. Applied by the system step `region.command_apply`.'
       security:
       - globalHmac: []
       requestBody:
@@ -14436,7 +14436,7 @@ components:
         commandId: {type: string, format: uuid}
         type:
           type: string
-          enum: [account.create, active_account.set, session.revoke, login.deactivated, login.activated, login.deleting, catalogue.published, staff.knowledge_grant, staff.grant_revoked]
+          enum: [account.create, active_account.set, session.revoke, login.deactivated, login.activated, login.deleting, catalogue.published, staff.knowledge_grant, staff.grant_revoked, invitation.accept]
         issuedAt: {type: string, format: date-time}
         data: {type: object, description: 'Closed shape per type (ids, enums, timestamps)'}
     InternalCommandResult:

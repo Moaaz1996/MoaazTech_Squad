@@ -907,7 +907,7 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | API-194 | POST `/internal/region/sessions/check` (CR-020: Internal (region → global): confirm global sessions and report activity) | US-105 | FR-121, FR-063 |
 | API-195 | POST `/internal/region/events` (CR-020: Internal (region → global): events from the regional outbox (memberships, account changes, errors)) | US-105, US-118 | FR-121, FR-135 |
 | API-196 | POST `/internal/region/audit` (CR-020: Internal (region → global): write a staff audit entry before a staff view or after a staff change) | US-116, US-123 | FR-134, FR-143 |
-| API-197 | POST `/internal/global/commands` (CR-020: Internal (global → region): apply a command (account create, session revoke, login state, catalogue, knowledge grant)) | US-103, US-105, US-113, US-123 | FR-119, FR-121, FR-127, FR-143 |
+| API-197 | POST `/internal/global/commands` (CR-020: Internal (global → region): apply a command (account create, session revoke, login state, catalogue, knowledge grant, invitation accept)) | US-103, US-105, US-113, US-123 | FR-119, FR-121, FR-127, FR-143 |
 
 ## 5. Phase 04: architecture decision records
 
