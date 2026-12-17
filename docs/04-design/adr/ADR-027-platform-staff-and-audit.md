@@ -1,0 +1,97 @@
+# ADR-027 — Platform staff, permissions, metadata-only staff views and the staff audit log
+
+| Field | Value |
+|---|---|
+| Status | **Proposed** (CR-020, 2026-12-17); accepted when CR-020 is merged |
+| Date | 2026-12-17 |
+| Deciders | The owner, solution-architect |
+| Related | wave-c-plan D-3, D-10; RULE-115, RULE-116, RULE-117, RULE-120, RULE-123, RULE-124, RULE-129; FR-132..FR-134, FR-139, FR-142; NFR-035, NFR-038; EC-204..EC-206, EC-210, EC-211, EC-217, EC-230; ADR-022, ADR-024, ADR-025, ADR-028 |
+
+## Context
+
+Platform staff (one platform owner, sub-admins with the roles account manager and operations, permissions adjustable) work in an
+admin portal separate from customer accounts. They see **account details, members, usage numbers, AI connection status and errors,
+never content** (Q-6, RULE-116), with no impersonation. Every staff action, every opening of account details or a member list, and
+every refused attempt goes to a **staff audit log** (who, when, account or user, action, before/after, reason), which staff cannot change
+or delete, which only the platform owner reads, kept 2 years (P). The platform owner's knowledge access (RULE-130) is ADR-028.
+
+## Options considered
+
+| Criterion (weight) | A. **Separate platform-staff model in the global plane; staff views as metadata-only regional endpoints** | B. Staff as a customer role (`member` of every account) | C. Staff use the database console |
+|---|---|---|---|
+| Never content (RULE-116) (×3) | 5: staff endpoints return closed metadata schemas; no customer route accepts a staff session | 1: a member sees content | 0 |
+| Audit (RULE-117) (×3) | 5 | 3 | 1 |
+| Isolation (ADR-022) (×2) | 5: staff never get an account context on customer tables | 1 | 1 |
+| **Weighted score** | **5.0** | 1.75 | 0.6 |
+
+## Decision
+
+We will use **Option A**.
+
+### 1. Data (global `platform` schema)
+
+- `platform.staff`: `user_id` (PK, a login), `role` (`platform_owner` | `account_manager` | `operations`), `permissions text[]`,
+  `added_by`, `added_at`, `removed_at`.
+  - **Exactly one platform owner:** partial unique index `on platform.staff ((true)) where role = 'platform_owner' and removed_at is null`;
+    a trigger refuses insert, update or delete that would create, remove, demote or change the platform owner unless the transaction set
+    `msq.platform_owner_change = on`, which only the release migration (ADR-036) and a documented runbook script do. No API creates or
+    removes the platform owner (EC-206).
+  - **Permissions** are a closed list (check constraint): `accounts.view`, `members.view`, `usage.view`, `errors.view`,
+    `accounts.state` (activate, read-only, deactivate accounts and logins), `accounts.limits`, `catalogue.manage`. `staff.manage` is
+    implicit for the platform owner only and never stored. **There is no permission value for knowledge access**: it is not in the
+    list, cannot be stored, and is derived only from `role = 'platform_owner'` (ADR-028). A check constraint also requires
+    `permissions = '{}'` for the platform owner (his powers are implicit) and `permissions <@ <closed list>` for sub-admins.
+  - Default permissions (P, RULE-115): account manager = `accounts.view`, `members.view`, `usage.view`, `accounts.state`,
+    `accounts.limits`; operations = `accounts.view`, `usage.view`, `errors.view`, `catalogue.manage`.
+- `platform.staff_audit` (append-only): `id`, `at`, `actor_user_id`, `actor_role`, `action` (closed list, for example
+  `account.view`, `members.view`, `usage.view`, `agent_usage.view`, `account.state_change`, `login.state_change`, `limits.change`,
+  `staff.add`, `staff.change`, `staff.remove`, `catalogue.*`, `knowledge.access_start`, `knowledge.list`, `knowledge.item_open`,
+  `knowledge.file_open`, `content.refused`, `permission.refused`), `outcome` (`done` | `refused`), `region`, `target_account_id`,
+  `target_user_id`, `item_ids uuid[]`, `before jsonb` / `after jsonb` (allow-listed metadata keys only: state, limits, role,
+  permissions, catalogue version numbers), `reason` (1..500 characters, required for every change and for knowledge access, P),
+  `request_id`.
+  - Grants: `insert` and `select` only, for the global app role; **no `update` or `delete`** grant to any app role; a trigger also
+    refuses `update` and `delete` unless `msq.audit_retention = on` is set by the retention step, which deletes only rows older than
+    2 years (P) (NFR-035 test: an update or delete through the app role fails).
+  - Only the platform owner reads it (API-185); sub-admins have no read access (RULE-117). Entries hold ids and metadata, no content.
+
+### 2. Where staff work
+
+- **Global portal (`app.<domain>/admin`)**: accounts list from the directory (API-168), login search and login state (API-179,
+  API-180), staff management (API-181..API-184, platform owner only), audit log (API-185, platform owner only), Logs page (API-186,
+  ADR-033), catalogue (API-188..API-193, ADR-029). Every portal request re-reads `platform.staff` (no cached role).
+- **Regional staff pages (`<region>.<domain>/staff`)**, reached by a staff hand-off (API-169, ADR-025 §6): account details (API-170),
+  member list (API-171), usage per member and agent (API-172, RULE-129), account state (API-173), limits (API-174). They run with a
+  **separate database role `msq_staff`** (login, no `BYPASSRLS`, `STAFF_DATABASE_URL`, used only by `src/modules/staff`) that has
+  **no grant on any content table**: it can only `select` from the views of a `staff_view` schema (account summary, member list,
+  usage counts per member and agent, storage totals, AI connection status) and call two definer functions (state and limit changes,
+  knowledge access of ADR-028). The views are owned by the migration role and expose only metadata columns, so even a bug in staff
+  code **cannot read** `message.content`, `kb_item.body`, `document.filename` or a key: the database refuses it. The endpoints return
+  **closed metadata schemas** (counts, sizes, dates, names and e-mails of members, AI connection status and provider name; never
+  titles, texts, file names or keys). A contract test fails when a staff schema
+  gains a field that is not on the allow-list; a marker test seeds content with marker strings and asserts no staff response contains
+  them (with NFR-034's marker method).
+- **Audit before data:** a regional staff endpoint first writes the audit entry to the global plane (API-197, synchronous, 3 s
+  time-out); if that write fails, the endpoint answers `503` and shows nothing (fail closed). Changes write before/after in the same
+  call after the change commits; if the audit write of a change fails, the change is still kept and the entry is retried from the
+  regional outbox (the change already happened; the audit must not be lost).
+- **Refusals are logged**: a staff session calling a route without the permission, any staff attempt on a customer route (impossible by
+  cookie path and guard, but logged if tried), and any request for content (`content.refused`, EC-204, EC-228).
+- **No impersonation**: there is no "act as" route, and a staff session never receives an account context on customer tables
+  (ADR-022 §1: staff code uses metadata queries only).
+
+### 3. State and limit changes
+
+API-173 (activate, set read-only, deactivate an account) and API-180 (deactivate/activate a login) need the permission
+`accounts.state` and a reason; API-174 needs `accounts.limits` and a reason. The region applies account changes (ADR-032), the global
+plane applies login changes and pushes `login.deactivated` to every region (ADR-025 §4). The account owner (or the person) gets an
+e-mail (P) and, for activation, an in-app notice (RULE-120).
+
+## Consequences
+
+- Positive: staff power is limited by a closed permission list; "never content" is enforced by closed schemas, separate routes and
+  tests; the audit log is append-only in the database itself.
+- Negative / trade-offs: staff screens about one account need a hand-off to its region; audit writes are synchronous for views
+  (a global outage blocks staff views, not customers).
+- Follow-ups: C3 builds the portal, staff, audit, regional staff pages and usage per member and agent; the platform owner's own
+  knowledge access is ADR-028.

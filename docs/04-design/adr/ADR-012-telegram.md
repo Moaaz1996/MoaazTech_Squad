@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
-| Amended | CR-005 (2026-11-27), see the amendment at the end |
+| Amended | CR-005 (2026-11-27), see the amendment at the end; CR-020 (2026-12-17, proposed) |
 | Deciders | The owner, solution-architect |
 | Related | FR-043, FR-045, FR-047, FR-048, NFR-002, NFR-019, RULE-002, RULE-042, RULE-043, RULE-045, EC-009, EC-054, EC-057 |
 
@@ -87,3 +87,11 @@ updates through the same webhook (API-100) and `telegram.inbound` job, and are r
 kind `kb_question`, valid as long as the question (7 days, RULE-024) instead of 1 hour. The first decision on any channel wins
 (RULE-025); the buttons are removed after a decision. Built in PR #44; see
 [ADR-019](ADR-019-knowledge-files-and-attachments.md).
+
+## Amendment (CR-020, 2026-12-17, proposed): one bot per region; one link per account membership
+
+Status stays **Accepted**. Each regional cell has its own bot and webhook (P, [ADR-024](ADR-024-two-data-regions.md) §5), so message
+text of Saudi accounts reaches the Saudi cell directly. `channel_link` gains `user_id`; a link points to one membership (account +
+user); linking in another account of the same region asks to move it and ends the first (Q-17, EC-231); removal from an organization,
+account deletion or deactivation ends or silences the link (RULE-109, RULE-121, RULE-123). Telegram messages run in the link's account
+context (ADR-022).

@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
-| Amended | CR-005 (2026-11-27), see the amendment at the end |
+| Amended | CR-005 (2026-11-27), see the amendment at the end; CR-020 (2026-12-17, proposed) |
 | Deciders | The owner, solution-architect |
 | Related | FR-008, FR-012, NFR-001, RULE-004, EC-007, ADR-002, ADR-007 |
 
@@ -58,3 +58,10 @@ Status stays **Accepted**. Phase 05 built this decision with the changes below (
   0.7 s.
 
 Approval: owner decision OQ-7 (2026-11-22: "yes"); closed in slice 5 (PR #15).
+
+## Amendment (CR-020, 2026-12-17, proposed): topics per account and member; 300 ms batches
+
+Status stays **Accepted**. Topics become `thread:<accountId>:<threadId>` and `notifications:<accountId>:<userId>`; the API-044 token
+carries `account_id` and `user_id` claims and `app.realtime_topic_allowed()` checks them against `membership` and thread ownership
+([ADR-022](ADR-022-tenant-isolation-in-the-database.md) §6). Each region uses its own Realtime; the Saudi cell may run without Realtime
+(polling fallback). Deltas are batched every 300 ms (P) to stay inside Realtime limits at step 1 ([ADR-035](ADR-035-hosting-step-1.md)).

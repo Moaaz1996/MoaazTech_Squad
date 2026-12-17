@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
-| Amended | CR-005 (2026-11-27), CR-007 (2026-11-28), CR-008 (2026-12-03), CR-016 (2026-12-14), CR-017 (2026-12-15, proposed; supersedes parts of CR-016), CR-018 (2026-12-16, proposed: password rules, certain save result; corrects CR-017 §6), see the amendments at the end |
+| Amended | CR-005 (2026-11-27), CR-007 (2026-11-28), CR-008 (2026-12-03), CR-016 (2026-12-14), CR-017 (2026-12-15, proposed; supersedes parts of CR-016), CR-018 (2026-12-16, proposed: password rules, certain save result; corrects CR-017 §6), see the amendments at the end; CR-020 (2026-12-17, proposed) |
 | Deciders | The owner, solution-architect |
 | Related | CR-018: FR-117, FR-118, NFR-026, RULE-097..RULE-099, API-129; FR-063, FR-067, RULE-065, RULE-066, BR-020, NFR-004, ADR-002; CR-017: FR-112, FR-114, FR-115, FR-116, NFR-025, RULE-089..RULE-096, API-120..API-128; CR-007: FR-043, FR-064, RULE-042, RULE-063, API-098, API-102, API-103; CR-008: NFR-021, US-001, UC-001, TC-001, TC-210, TC-211 |
 
@@ -367,3 +367,22 @@ request). Option A adds risk R-25 (an encrypted copy while pending); B3b is revi
 migration first (SEC-025, B3-C1). Data-model §2.11.
 
 Approval: pending (owner, by merging CR-018; phase 07 review of B3b before PR #92 is merged).
+
+## Amendment (CR-020, 2026-12-17, proposed): one login for many accounts in two regions; Google and Microsoft
+
+Status stays **Accepted**. Wave C (CR-019, CR-020). The sign-in rules of the amendments above stay **unchanged for e-mail and password**
+(password + code every time, optional authenticator app, lockout, idle and 12-hour limits). What changes:
+
+- The sign-in endpoints run on the **global host** `app.<domain>`; the login record, the sign-in tables and `totp_enabled` are global
+  and keyed by user, not by account ([ADR-025](ADR-025-global-login-and-sessions.md)). `owner-setup.ts`'s "refuse a second owner"
+  check is replaced by sign-up ([ADR-026](ADR-026-sign-up-and-social-sign-in.md)); Supabase sign-ups stay **disabled** (our server
+  creates users with the Admin API).
+- **Google and Microsoft** sign-in through our own server-side PKCE endpoints (API-132..API-134), with **no extra code** after the
+  provider (owner decision Q-13, R-38); Supabase's automatic identity linking is neutralised by our own confirmed-method table
+  (ADR-026 §2).
+- A global session opens regional sessions by one-time hand-off (ADR-025 §3); revocation (sign-out, password change or reset, login
+  deactivated or deleting) is pushed to every region.
+- New Supabase settings for the phase 09 checklist: **C-17** Google and Azure providers (tenant `common`, optional claims `xms_edov`
+  and `email`, redirect URL only the global host).
+
+Approval: pending (owner, by merging CR-020; phase 07 review of C2).

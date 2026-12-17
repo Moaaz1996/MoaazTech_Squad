@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
-| Amended | CR-005 (2026-11-27), CR-006 (2026-11-27), CR-008 (2026-12-03), CR-016 (2026-12-14, proposed), see the amendments at the end |
+| Amended | CR-005 (2026-11-27), CR-006 (2026-11-27), CR-008 (2026-12-03), CR-016 (2026-12-14, proposed), see the amendments at the end; CR-020 (2026-12-17, proposed) |
 | Deciders | The owner, solution-architect |
 | Related | FR-004, FR-012, FR-021, FR-053..FR-056, FR-066, NFR-005, NFR-006, NFR-012, NFR-016, RULE-049..RULE-054, RULE-061, RULE-069, RULE-070 |
 
@@ -198,3 +198,9 @@ instruction text stays on the server and is never given to buyers. The phase 07 
 (Arabic and English extraction attempts).
 
 Approval: pending (owner, by merging CR-016).
+
+## Amendment (CR-020, 2026-12-17, proposed): connections per account and per member
+
+Status stays **Accepted**. Every call resolves its connection with one function inside the caller's account context: a member's own
+key when the organization allows it, else the account's connection, else **no call** ([ADR-031](ADR-031-ai-key-resolution.md)). No
+platform AI key exists or may be added (RULE-113).
