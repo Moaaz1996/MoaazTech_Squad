@@ -10,6 +10,8 @@ Updated by every phase. Phase 03 filled BR, FR/NFR, RULE/EC, UC, US and TC. **Ph
 
 **CR-018 (2026-12-16, proposed; owner decisions of 2026-12-16 in chat):** password rules and a certain save result add RULE-097..RULE-099, EC-153..EC-169, FR-117, FR-118, NFR-026, US-101, US-102, TC-364..TC-379, API-129 and P-18; RULE-065, RULE-092, RULE-095, RULE-096, EC-120, EC-138, EC-140, FR-063, FR-115, FR-116, NFR-004, UC-001, UC-026, UC-027, US-099, US-100, TC-343, TC-357, TC-358 are updated; DEV-170 is replaced; see §18 ([CR-018](change-requests/CR-018-password-rules.md)). Built into PR #92 (slice B3b); Code and TC status stay open until then.
 
+**CR-019 (2026-12-16, proposed; owner decisions Q-1..Q-12 and answers Q-13..Q-20 of 2026-12-16 in chat; Release: Wave C):** Wave C requirements for accounts, organizations and the admin portal add BR-043..BR-053, RULE-100..RULE-130, EC-170..EC-231, FR-119..FR-144, NFR-027..NFR-039, UC-028..UC-043, US-103..US-124, TC-380..TC-463 and P-19..P-24; owner answers Q-13..Q-20 supersede EC-182, EC-183, TC-394..TC-396, UC-041 and the meaning of FR-129, RULE-104 and US-106 (the authenticator app stays optional for everyone, Q-14); BR-030 is rewritten, BR-036, BR-037, FR-080, FR-081, FR-086, FR-087, FR-091, FR-092, FR-094, US-091 and US-092 are superseded; API and ADR links come with CR-W2; see §19 ([CR-019](change-requests/CR-019-wave-c-accounts-organizations.md)).
+
 **Phase 05** fills the "Code (module)" column slice by slice (slice 0: scaffold, health endpoint, i18n shell, logging; slice 1: sign-in, settings, AI connections, transfer notices;
 slice 2: agents, instruction versions, safety baseline, model lists;
 slice 3: chat, mentions and routing, multi-agent discussion, ModelGateway, disclaimers and answer language;
@@ -281,6 +283,45 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-020 | FR-117 (CR-018: rules listed under the field, live status, button blocked, same rules on the server, Arabic and English messages, every password screen and `owner:create`) | RULE-098, RULE-097, EC-160, EC-162, EC-163 | UC-026, UC-027 | US-101 | API-122, API-124, API-128 | ADR-004 | Built (PR #92, slice B3b): `components/password-rules.tsx` (rules list, live status, confirm hint), `change-password-form.tsx`, `forgot-password-flow.tsx`, `messages/{ar,en}.json` `passwordRules`. Tests: `password-policy.test.ts`, `password-change.test.ts`, e2e `30-password.spec.ts` (EN, AR 360 px) | TC-367, TC-368, TC-369, TC-373 | Pass (local: unit, integration and e2e) | SEC-038 (fixed), SEC-039 (fixed) | CR-018 |
 | BR-020 | FR-118 (CR-018: the save result is never unknown; replaces DEV-170) | RULE-099, EC-164..EC-169 | UC-026, UC-027 | US-102 | API-124, API-128, API-129, API-008 | ADR-004, ADR-014 | Built (PR #92, slice B3b): `service.ts` (`saveNewPassword`, `checkPasswordSave`, `finishPasswordSave`, `passwordSaveStatus`), `repo.ts`, `supabase-auth-provider.ts` (answer classes, per-call time-out), `jobs/handlers.ts` (`auth.password_save_check`), route `auth/password/save-status`, `components/password-save-status.tsx`; migration `20261217000000_password_save_check.sql` (not applied). Tests: `password-change.test.ts`, `supabase-auth-provider.test.ts`, `password-save-migration.test.ts`, e2e `30-password.spec.ts` | TC-374, TC-375, TC-376, TC-377, TC-378, TC-368 | Pass (local: unit, integration and e2e) | SEC-037, SEC-040 (fixed), SEC-041, SEC-042 (accepted risk proposed), SEC-043, SEC-044 (Info) | CR-018 |
 | BR-018, BR-020 | NFR-026 (CR-018: save check within 30 s, background at least every 2 minutes, no password in clear, sealed copy at most 24 h, exactly once) | RULE-099, RULE-094, EC-166, EC-168, EC-169 | UC-026, UC-027 | US-102 | API-124, API-128, API-129 | ADR-004, ADR-014 | Built (PR #92, slice B3b): sealed copy (ADR-014 envelope) only while pending, deleted with the result or at 24 h; job payload = attempt id. Tests: `password-change.test.ts` TC-377, TC-378; `code-secrecy.test.ts` TC-379; `password-save-migration.test.ts` | TC-378, TC-379, TC-377 | Pass (local: unit, integration and e2e) | R-25, SEC-037, SEC-038 (fixed), SEC-042 (accepted risk proposed) | CR-018 |
+| BR-043 | FR-119 (CR-019, Wave C) | RULE-100, RULE-101, RULE-102, RULE-119, EC-170..EC-174, EC-222 | UC-028 | US-103 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-380, TC-381, TC-382, TC-383, TC-384, TC-386 | Not run | | CR-019 |
+| BR-043 | FR-120 (CR-019, Wave C) | RULE-103, RULE-089, EC-177..EC-181 | UC-029 | US-104 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-389, TC-390, TC-391, TC-392, TC-393 | Not run | | CR-019 |
+| BR-043 | FR-121 (CR-019, Wave C) | RULE-105, RULE-118, EC-175, EC-184, EC-185, EC-223 | UC-030 | US-105 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-397, TC-398, TC-399, TC-400, TC-455 | Not run | | CR-019 |
+| BR-044 | FR-122 (CR-019, Wave C) | RULE-107, RULE-101, EC-222 | UC-028, UC-041 | US-106 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-381, TC-402 | Not run | | CR-019 |
+| BR-044 | FR-123 (CR-019, Wave C) | RULE-108, RULE-100, RULE-124, EC-186..EC-191, EC-216 | UC-031 | US-107 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-403, TC-404, TC-405, TC-406, TC-407, TC-408, TC-409 | Not run | | CR-019 |
+| BR-044 | FR-124 (CR-019, Wave C) | RULE-107, RULE-109, RULE-110, EC-192..EC-195 | UC-032 | US-108 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-402, TC-410, TC-411, TC-412, TC-413 | Not run | | CR-019 |
+| BR-044 | FR-125 (CR-019, Wave C) | RULE-111, RULE-120, EC-196, EC-197 | UC-033 | US-109 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-414, TC-415 | Not run | | CR-019 |
+| BR-045 | FR-126 (CR-019, Wave C) | RULE-112, RULE-113, RULE-012, EC-198..EC-201 | UC-034 | US-110, US-111 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-416, TC-417, TC-418, TC-419, TC-420 | Not run | | CR-019 |
+| BR-046, BR-002 | FR-127 (CR-019, Wave C) | RULE-114, RULE-067, RULE-068, EC-202, EC-203 | UC-035 | US-113 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-421, TC-422 | Not run | | CR-019 |
+| BR-046 | FR-128 (CR-019, Wave C) | RULE-114, RULE-048 | UC-036 | US-112 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-423 | Not run | | CR-019 |
+| BR-044, BR-047 | FR-129 (CR-019, Wave C; meaning replaced by owner decision Q-14: app optional for everyone) | RULE-104, RULE-091, EC-182 (superseded), EC-183 (superseded) | UC-041 (superseded), UC-039 | US-106, US-117 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-457; TC-394, TC-395, TC-396 superseded | Not run | | CR-019 |
+| BR-049 | FR-130 (CR-019, Wave C) | RULE-119, RULE-120, EC-209 | UC-038 | US-114 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-424, TC-425, TC-426 | Not run | | CR-019 |
+| BR-049, BR-039 | FR-131 (CR-019, Wave C) | RULE-121, RULE-122, EC-212..EC-216 | UC-037 | US-115 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-427, TC-428, TC-429, TC-430 | Not run | | CR-019 |
+| BR-047 | FR-132 (CR-019, Wave C) | RULE-116, RULE-123, EC-204, EC-210, EC-211 | UC-038 | US-116 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-431, TC-432, TC-433, TC-434 | Not run | | CR-019 |
+| BR-047 | FR-133 (CR-019, Wave C) | RULE-115, EC-205, EC-206 | UC-039 | US-117 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-436, TC-437 | Not run | | CR-019 |
+| BR-047 | FR-134 (CR-019, Wave C) | RULE-117 | UC-039 | US-117 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-438 | Not run | | CR-019 |
+| BR-052 | FR-135 (CR-019, Wave C) | RULE-125, RULE-116, RULE-094, EC-219..EC-221 | UC-040 | US-118 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-439, TC-440, TC-441, TC-442 | Not run | | CR-019 |
+| BR-052 | FR-136 (CR-019, Wave C) | RULE-125 | UC-040 | US-118 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-443 | Not run | | CR-019 |
+| BR-048 | FR-137 (CR-019, Wave C) | RULE-118, EC-207, EC-208 | UC-030 | US-119 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-444, TC-445, TC-446 | Not run | | CR-019 |
+| BR-050 | FR-138 (CR-019, Wave C) | RULE-102, EC-174..EC-176 | UC-028 | US-103 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-381, TC-387, TC-388 | Not run | | CR-019 |
+| BR-047 | FR-139 (CR-019, Wave C) | RULE-124, EC-189, EC-217, EC-218 | UC-038, UC-031 | US-116, US-107 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-407, TC-435 | Not run | | CR-019 |
+| BR-044, BR-037 | FR-140 (CR-019, Wave C) | RULE-126, RULE-076, EC-224 | UC-036 | US-120 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-446, TC-447 | Not run | | CR-019 |
+| BR-049, BR-039 | FR-141 (CR-019, Wave C) | RULE-127, RULE-063, EC-225 | UC-021 | US-121 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-448 | Not run | | CR-019 |
+| BR-047 | FR-142 (CR-019, Wave C) | RULE-129, RULE-116, RULE-117, EC-230 | UC-042 | US-122 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-458 | Not run | | CR-019 |
+| BR-047, BR-053 | FR-143 (CR-019, Wave C) | RULE-130, RULE-116, RULE-117, RULE-115, EC-226..EC-229 | UC-043 | US-123 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-459, TC-460, TC-461 | Not run | | CR-019 |
+| BR-053 | FR-144 (CR-019, Wave C) | RULE-130, RULE-101 | UC-043 | US-124 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-462 | Not run | | CR-019 |
+| BR-051 | NFR-027 (CR-019, Wave C) | — | — | — | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-449 | Not run | | CR-019 |
+| BR-051 | NFR-028 (CR-019, Wave C) | RULE-101 | UC-028 | — | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-449 | Not run | | CR-019 |
+| BR-051, BR-045 | NFR-029 (CR-019, Wave C) | RULE-113 | UC-034 | US-110 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-450, TC-419 | Not run | | CR-019 |
+| BR-051 | NFR-030 (CR-019, Wave C) | RULE-124 | — | — | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-451 | Not run | | CR-019 |
+| BR-051 | NFR-031 (CR-019, Wave C) | — | — | — | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-452 | Not run | | CR-019 |
+| BR-048 | NFR-032 (CR-019, Wave C) | RULE-118 | UC-030 | US-119 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-444, TC-445 | Not run | | CR-019 |
+| BR-050 | NFR-033 (CR-019, Wave C) | RULE-102 | UC-028 | US-103 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-387 | Not run | | CR-019 |
+| BR-052 | NFR-034 (CR-019, Wave C) | RULE-125 | UC-040 | US-118 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-439, TC-441 | Not run | | CR-019 |
+| BR-047 | NFR-035 (CR-019, Wave C) | RULE-117 | UC-039 | US-117 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-438 | Not run | | CR-019 |
+| BR-051 | NFR-036 (CR-019, Wave C) | — | — | — | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-453 | Not run | | CR-019 |
+| BR-043 | NFR-037 (CR-019, Wave C) | RULE-101, RULE-108, EC-173, EC-190 | UC-028, UC-031 | US-103 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-385 | Not run | | CR-019 |
+| BR-043, BR-044, BR-047 | NFR-038 (CR-019, Wave C) | — | UC-028, UC-038 | US-103 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-454 | Not run | | CR-019 |
+| BR-047, BR-053 | NFR-039 (CR-019, Wave C) | RULE-130, RULE-116, RULE-117, EC-227 | UC-043 | US-123 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-460, TC-459 | Not run | | CR-019 |
 
 ## 2. Business rules and edge cases → test cases
 
@@ -555,6 +596,99 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-167 | New change or reset while a save is pending (CR-018) | FR-118 | TC-377 | Pass (local) |
 | EC-168 | Pending check outlasts the keep window (CR-018) | FR-118, NFR-026 | TC-378 | Pass (local) |
 | EC-169 | Restart, deploy or parallel job runs during a pending save (CR-018) | FR-118, NFR-026 | TC-377 | Pass (local) |
+| RULE-100 | One login per e-mail; one individual account; many organizations (CR-019) | FR-119, FR-123 | TC-380, TC-383, TC-404, TC-415 | Not run |
+| RULE-101 | Free sign-up, read-only until activated (CR-019) | FR-119, FR-122 | TC-380, TC-381, TC-382, TC-383, TC-384, TC-385 | Not run |
+| RULE-102 | Data region, never moved (legal pending) (CR-019) | FR-119, FR-138 | TC-381, TC-386, TC-387, TC-388 | Not run |
+| RULE-103 | Google and Microsoft sign-in; no extra step after the provider (owner decision Q-13) (CR-019) | FR-120 | TC-389, TC-390, TC-391, TC-392, TC-393 | Not run |
+| RULE-104 | Authenticator app optional for everyone, no organization or staff requirement (owner decision Q-14; replaces the Q-8 policy) (CR-019) | FR-129 | TC-457 (TC-394, TC-395, TC-396 superseded) | Not run |
+| RULE-105 | Active account and switching; one channel link per account membership (owner decision Q-17) (CR-019) | FR-121 | TC-397, TC-398, TC-399, TC-400, TC-455 | Not run |
+| RULE-106 | An individual account has one user (CR-019) | FR-119 | TC-401 | Not run |
+| RULE-107 | Organization roles (CR-019) | FR-122, FR-124 | TC-381, TC-402 | Not run |
+| RULE-108 | Invitations (CR-019) | FR-123 | TC-403, TC-404, TC-405, TC-406, TC-407, TC-408, TC-409 | Not run |
+| RULE-109 | Remove a member or leave; content (owner decision Q-16) (CR-019) | FR-124 | TC-399, TC-410, TC-455 | Not run |
+| RULE-110 | Ownership transfer and the last admin (CR-019) | FR-124 | TC-411, TC-412, TC-413 | Not run |
+| RULE-111 | Upgrade individual to organization (CR-019) | FR-125 | TC-414, TC-415 | Not run |
+| RULE-112 | AI connection per account; organization key; member keys (CR-019) | FR-126 | TC-416, TC-417, TC-418, TC-420 | Not run |
+| RULE-113 | The platform owner's AI key is never used (CR-019) | FR-126, NFR-029 | TC-418, TC-419 | Not run |
+| RULE-114 | Agents only from the platform catalogue; availability (owner decision Q-15); up to 100 agents per account (Q-20) (CR-019) | FR-127, FR-128 | TC-421, TC-422, TC-423 | Not run |
+| RULE-115 | Platform roles and permissions (CR-019) | FR-133 | TC-436, TC-437 | Not run |
+| RULE-116 | Staff see account details, never content (the only exception: RULE-130) (CR-019) | FR-132, FR-135 | TC-431, TC-432, TC-441 | Not run |
+| RULE-117 | Staff audit log (CR-019) | FR-134, NFR-035 | TC-438, TC-432, TC-429 | Not run |
+| RULE-118 | Tenant data isolation (CR-019) | FR-137, NFR-032 | TC-444, TC-445, TC-446 | Not run |
+| RULE-119 | Account states (CR-019) | FR-130 | TC-424, TC-426, TC-409 | Not run |
+| RULE-120 | Closed pilot: activation by hand (CR-019) | FR-130, FR-125 | TC-425, TC-414 | Not run |
+| RULE-121 | Delete an account with 30 days to undo (CR-019) | FR-131 | TC-427, TC-428, TC-429, TC-386 | Not run |
+| RULE-122 | Delete my login (CR-019) | FR-131 | TC-430 | Not run |
+| RULE-123 | Deactivate and activate accounts and logins (CR-019) | FR-132 | TC-433, TC-434 | Not run |
+| RULE-124 | Limits are settings; pilot defaults include 100 enabled agents (owner decision Q-20) (CR-019) | FR-139, FR-123 | TC-435, TC-407 | Not run |
+| RULE-125 | Logs page for errors (CR-019) | FR-135, FR-136, NFR-034 | TC-439, TC-440, TC-441, TC-442, TC-443 | Not run |
+| RULE-126 | Knowledge sharing scopes in an organization (owner decision Q-16) (CR-019) | FR-140 | TC-447, TC-446 | Not run |
+| RULE-127 | Data export per account and role; "Delete everything" in an organization is owner-only (owner decision Q-16) (CR-019) | FR-141 | TC-448, TC-410, TC-463 | Not run |
+| RULE-128 | Today's data becomes account 1 (Q-18) (CR-019) | FR-119 | TC-456 | Not run |
+| RULE-129 | Platform owner sees which members use each agent, metadata only (owner decision Q-15) (CR-019) | FR-142 | TC-458 | Not run |
+| RULE-130 | Platform owner alone may open customers' knowledge items, with a reason, logged and disclosed (owner decision Q-16; the only exception to RULE-116) (CR-019) | FR-143, FR-144, NFR-039 | TC-459, TC-460, TC-461, TC-462 | Not run |
+| EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Not run |
+| EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Not run |
+| EC-172 | The sign-up code is wrong, expired, used twice or never arrives (CR-019) | FR-119 | TC-384 | Not run |
+| EC-173 | Many sign-ups from one network address, scripted sign-ups or throw-away addresses (CR-019) | FR-119, NFR-037 | TC-385 | Not run |
+| EC-174 | A person chose the wrong region at sign-up (CR-019) | FR-119, FR-138 | TC-386 | Not run |
+| EC-175 | A user has an individual account in one region and organizations in the other (CR-019) | FR-121, FR-138 | TC-387 | Not run |
+| EC-176 | A customer or a staff member asks to move an account to the other region (CR-019) | FR-138 | TC-388 | Not run |
+| EC-177 | Google or Microsoft reports the e-mail as not verified, or gives no e-mail (CR-019) | FR-120 | TC-390 | Not run |
+| EC-178 | A Google or Microsoft sign-in uses an e-mail that already has a password login (CR-019) | FR-120 | TC-391 | Not run |
+| EC-179 | The e-mail address changes at Google or Microsoft after the link (CR-019) | FR-120 | TC-392 | Not run |
+| EC-180 | A user who signed up with Google or Microsoft only uses "Forgot password" (CR-019) | FR-120 | TC-393 | Not run |
+| EC-181 | Google or Microsoft is down or the person cancels at their page (CR-019) | FR-120 | TC-392 | Not run |
+| EC-182 | ~~An organization requires the authenticator app and a member without it switches into that organization~~ Superseded by owner decision Q-14 (2026-12-16) (CR-019) | FR-129 | TC-457 (TC-394 superseded) | Not run |
+| EC-183 | ~~A user switches the authenticator app off while a member of an organization that requires it~~ Superseded by owner decision Q-14 (2026-12-16) (CR-019) | FR-129 | TC-457 (TC-395 superseded) | Not run |
+| EC-184 | The user switches account in one tab while another tab still shows the previous account (CR-019) | FR-121 | TC-398 | Not run |
+| EC-185 | A member is removed, or the organization deactivated or deleted, while the member is working in it (CR-019) | FR-121 | TC-399 | Not run |
+| EC-186 | An admin invites an address that is already a member, or has a pending invitation (CR-019) | FR-123 | TC-404 | Not run |
+| EC-187 | An invitation link is opened after 3 days, after it was cancelled, or a second time (CR-019) | FR-123 | TC-405 | Not run |
+| EC-188 | An invitation link is opened while signed in with a different e-mail address (CR-019) | FR-123 | TC-406 | Not run |
+| EC-189 | The seat limit is reached (members plus pending invitations), or two admins invite for the last seat at… (CR-019) | FR-123, FR-139 | TC-407 | Not run |
+| EC-190 | An admin sends many invitations to strangers (spam) (CR-019) | FR-123, NFR-037 | TC-408 | Not run |
+| EC-191 | An invitation to an organization that is read-only, deactivated or being deleted (CR-019) | FR-123 | TC-409 | Not run |
+| EC-192 | Admins try to remove each other at the same moment, or someone tries to remove or demote the owner (CR-019) | FR-124 | TC-412 | Not run |
+| EC-193 | The owner tries to leave the organization (CR-019) | FR-124 | TC-412 | Not run |
+| EC-194 | Ownership is offered to an admin who then leaves, is removed or does not accept within 7 days (CR-019) | FR-124 | TC-413 | Not run |
+| EC-195 | A member who leaves or is removed has shared and private content in the organization (CR-019) | FR-124 | TC-410 | Not run |
+| EC-196 | An individual account with scheduled tasks, a Telegram link and a pending export is upgraded to an… (CR-019) | FR-125 | TC-414 | Not run |
+| EC-197 | After an upgrade the user wants an individual account again (CR-019) | FR-125 | TC-415 | Not run |
+| EC-198 | The organization's AI key is invalid, revoked or out of credit (CR-019) | FR-126 | TC-418 | Not run |
+| EC-199 | An admin switches "Members may use their own AI key" off (CR-019) | FR-126 | TC-417 | Not run |
+| EC-200 | An account has no AI connection at all (CR-019) | FR-126 | TC-418 | Not run |
+| EC-201 | A demo, an onboarding check, a support action or a background job of a customer account would need an AI… (CR-019) | FR-126 | TC-419 | Not run |
+| EC-202 | A customer tries to create, copy, edit or delete an agent (screen or direct request) (CR-019) | FR-127 | TC-422 | Not run |
+| EC-203 | Staff disable a catalogue agent, or publish a new version, while customers use it (CR-019) | FR-127 | TC-421 | Not run |
+| EC-204 | A staff member tries to open a customer's chat, file or knowledge (direct link, request, export) (CR-019) | FR-132 | TC-432 | Not run |
+| EC-205 | A sub-admin tries an action without the permission (CR-019) | FR-133 | TC-436 | Not run |
+| EC-206 | Someone tries to remove the platform owner or make a second platform owner (CR-019) | FR-133 | TC-437 | Not run |
+| EC-207 | A request uses the identifier of another account's item (guessed, copied link, shared address) (CR-019) | FR-137 | TC-444 | Not run |
+| EC-208 | Two accounts have identical names, file names, agents and knowledge (CR-019) | FR-137 | TC-445 | Not run |
+| EC-209 | A read-only account tries an action: a direct request, a Telegram message, a scheduled task (CR-019) | FR-130 | TC-424 | Not run |
+| EC-210 | An account is deactivated while members are signed in (CR-019) | FR-132 | TC-433 | Not run |
+| EC-211 | A login is deactivated by staff (CR-019) | FR-132 | TC-434 | Not run |
+| EC-212 | The owner restores a deleted account on day 29, or tries on day 31 (CR-019) | FR-131 | TC-428 | Not run |
+| EC-213 | An account is deleted while it has members, Telegram links, scheduled tasks and a pending or ready export (CR-019) | FR-131 | TC-427 | Not run |
+| EC-214 | A user deletes an organization they own while also having an individual account, or tries to delete their… (CR-019) | FR-131 | TC-430 | Not run |
+| EC-215 | An account reaches the end of the 30 days while invoices, legal records and staff audit entries exist (CR-019) | FR-131 | TC-429 | Not run |
+| EC-216 | The 3-day invitation or the 30-day delete window crosses a time-zone or daylight-saving change (CR-019) | FR-123, FR-131 | TC-405, TC-428 | Not run |
+| EC-217 | Staff lower a limit below current use (seats, storage, tasks, agents) (CR-019) | FR-139 | TC-435 | Not run |
+| EC-218 | An upload would pass the account's storage quota (CR-019) | FR-139 | TC-435 | Not run |
+| EC-219 | An error would carry content into the Logs page (chat text, a file name, a prompt, a key, a code, a password) (CR-019) | FR-135 | TC-441 | Not run |
+| EC-220 | Thousands of the same error in a few minutes (CR-019) | FR-135 | TC-442 | Not run |
+| EC-221 | An error happens before anyone is signed in (sign-in, sign-up, invitation page) (CR-019) | FR-135 | TC-442 | Not run |
+| EC-222 | Organization names in Arabic, mixed Arabic and English, only spaces, the same as another organization, or… (CR-019) | FR-119, FR-122 | TC-381 | Not run |
+| EC-223 | Two organizations with the same name appear in a user's account menu (CR-019) | FR-121 | TC-397 | Not run |
+| EC-224 | A member's private knowledge file and an organization knowledge file have the same name (CR-019) | FR-140 | TC-447 | Not run |
+| EC-225 | A member exports data from an organization (CR-019) | FR-141 | TC-448 | Not run |
+| EC-226 | The platform owner opens a customer's knowledge item (CR-019, Q-16) | FR-143 | TC-459 | Not run |
+| EC-227 | A sub-admin or other role tries to open a customer's knowledge item (CR-019) | FR-143, NFR-039 | TC-460 | Not run |
+| EC-228 | The platform owner tries to open a chat, attached file, meeting or other non-knowledge content (CR-019) | FR-143 | TC-461 | Not run |
+| EC-229 | The platform owner submits the knowledge access with an empty reason (CR-019) | FR-143 | TC-459 | Not run |
+| EC-230 | The platform owner views usage per member and agent (CR-019, Q-15) | FR-142 | TC-458 | Not run |
+| EC-231 | A person already has a channel link and asks for a link to another account, or switches account on the web (CR-019, Q-17) | FR-121 | TC-455 | Not run |
 
 ## 3. Phase 03 coverage check
 
@@ -567,6 +701,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | Every v1 EC has ≥ 1 v1 TC | 60 / 60 |
 | No v1 story or v1 test points to a v2 item | OK |
 | v2 items | 17 FRs (FR-044, FR-046, FR-080..FR-094), 3 RULEs (RULE-039, RULE-040, RULE-041), 3 ECs (EC-010, EC-011, EC-012), 5 stories (US-042, US-044, US-090, US-091, US-092), 8 deferred TCs. Re-checked in the v2 analysis |
+| CR-019 (Wave C) | 26 FRs (FR-119..FR-144), 13 NFRs, 22 stories (US-103..US-124), 31 RULEs, 62 ECs: every FR and US has a TC, every RULE and EC has a TC (§19). Superseded v2 items: FR-080, FR-081, FR-086, FR-087, FR-091, FR-092, FR-094, US-091, US-092 |
 
 ## 4. Phase 04: API endpoints → stories and requirements
 
@@ -1028,6 +1163,40 @@ TC-378 and TC-379; no FR, US, RULE or EC lost a link. Counts after CR-018: busin
 superseded), edge cases 166 (149 + 17), TCs 379 (363 + 16; 4 superseded), functional requirements 90 (88 + 2), user stories 79 (77 + 2),
 non-functional 26 (25 + 1), use cases 27 (unchanged). OpenAPI 0.7.0: 129 operations; Redocly lint (`npm run lint:openapi`) valid on
 2026-12-16.
+
+## 19. Change request CR-019 (Wave C requirements: accounts, organizations and the admin portal)
+
+[CR-019](change-requests/CR-019-wave-c-accounts-organizations.md) records the owner's Wave C decisions Q-1..Q-12 and answers Q-13..Q-20 of 2026-12-16 and
+turns them into phase 03 requirements (**Release: Wave C**). **Requirements only:** the API and ADR columns say "(CR-W2)" because the
+design (ADRs D-1..D-12, data model, OpenAPI, threat model, hosting) is the next change request (CR-W2, wave-c-plan §7). Nothing is built
+yet; every new TC is "Not run".
+
+| Item | IDs | Test cases |
+|---|---|---|
+| Sign-up, logins, account type, region, Google and Microsoft | BR-043, BR-050, RULE-100..RULE-103, RULE-106, EC-170..EC-181, FR-119, FR-120, FR-138, NFR-033, NFR-037, UC-028, UC-029, US-103, US-104, P-19 | TC-380..TC-393 |
+| Account switch, one channel link per account membership | RULE-105, EC-175, EC-184, EC-185, EC-223, EC-231, FR-121, UC-030, US-105, P-21 | TC-397..TC-400, TC-455 |
+| Organizations, roles, invitations, members, ownership, upgrade | BR-044, RULE-107..RULE-111, EC-186..EC-197, EC-222, FR-122..FR-125, UC-031..UC-033, US-106..US-109, P-20, P-23 | TC-401..TC-415 |
+| Authenticator app optional for everyone (Q-14; replaces the organization policy) | RULE-104, EC-182, EC-183 (superseded), FR-129, UC-041 (superseded), US-106, US-117 | TC-457 (TC-394..TC-396 superseded) |
+| AI key per account; never the platform owner's key | BR-045, RULE-112, RULE-113, EC-198..EC-201, FR-126, NFR-029, UC-034, US-110, US-111 | TC-416..TC-420 |
+| Agent catalogue and availability (ENH-022 changed) | BR-046, RULE-114, EC-202, EC-203, FR-127, FR-128, UC-035, UC-036, US-112, US-113 | TC-421..TC-423 |
+| Usage per member and agent for the platform owner (Q-15) | RULE-129, EC-230, FR-142, UC-042, US-122 | TC-458 |
+| Account states, activation by hand, deletion with 30 days to undo, delete login, deactivation | BR-049, RULE-119..RULE-123, EC-209..EC-216, FR-130, FR-131, UC-037, UC-038, US-114, US-115, P-22 | TC-424..TC-434 |
+| Admin portal, sub-admins, staff audit log, limits as settings | BR-047, RULE-115..RULE-117, RULE-124, EC-204..EC-206, EC-217, EC-218, FR-132..FR-134, FR-139, NFR-035, UC-038, UC-039, US-116, US-117 | TC-431..TC-438 |
+| Logs page (ENH-038) | BR-052, RULE-125, EC-219..EC-221, FR-135, FR-136, NFR-034, UC-040, US-118 | TC-439..TC-443 |
+| Tenant isolation | BR-048, RULE-118, EC-207, EC-208, FR-137, NFR-032, US-119 | TC-444..TC-446 |
+| Knowledge scopes, export per account, organization "Delete everything" owner-only | RULE-126, RULE-127, EC-224, EC-225, FR-140, FR-141, UC-036, UC-021, US-120, US-121 | TC-446..TC-448, TC-463 |
+| Platform owner's access to knowledge items (Q-16 exception) | BR-053, RULE-130, EC-226..EC-229, FR-143, FR-144, NFR-039, UC-043, US-123, US-124, P-24 | TC-459..TC-462 |
+| Capacity step 1, growth, fairness, accessibility | BR-051, NFR-027..NFR-031, NFR-036, NFR-038 | TC-449..TC-454 |
+| Today's data becomes account 1 | RULE-128 | TC-456 |
+| Superseded or moved | BR-036, BR-037 (superseded); BR-030 (rewritten); FR-080, FR-081, FR-086, FR-087, FR-091, FR-092, FR-094 (superseded); FR-082..FR-085, FR-093 (Wave D); FR-088..FR-090 (Wave C2); US-091, US-092 (superseded by US-106..US-111); US-090 (Wave D) | — |
+| Noted, unchanged IDs | BR-002, BR-014, BR-015, BR-020, BR-031..BR-035, BR-038..BR-040, RULE-012, RULE-042, RULE-062, RULE-063, RULE-065, RULE-067, FR-002, FR-003, FR-063, US-008, UC-001, UC-002, UC-003, UC-021 | — |
+
+**CR-019 coverage check (on paper, 2026-12-16):** every new FR (FR-119..FR-144) maps to at least one US and one TC; every new US
+(US-103..US-124) maps to at least one FR and one TC; every new RULE (RULE-100..RULE-130) and EC (EC-170..EC-231) has at least one TC;
+every new NFR (NFR-027..NFR-039) has at least one TC; no existing FR, US, RULE or EC lost a link. The superseded v2 items (FR-080,
+FR-081, FR-086, FR-087, FR-091, FR-092, FR-094, US-091, US-092) had no TCs. Counts after CR-019: business requirements 53 (42 + 11;
+BR-036 and BR-037 superseded), business rules 127 v1 and Wave C IDs (96 + 31), edge cases 228 (166 + 62; EC-182 and EC-183 superseded), functional requirements 116
+(90 + 26), non-functional 39 (26 + 13), use cases 43 (27 + 16; UC-041 superseded), user stories 101 (79 + 22; US-106 partly superseded), TCs 463 (379 + 84; 7 superseded: 4 earlier and TC-394..TC-396).
 
 ## Coverage summary (filled in phase 08, 2026-12-12)
 

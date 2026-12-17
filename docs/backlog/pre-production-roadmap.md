@@ -40,11 +40,12 @@ Plan: [wave-c-plan.md](wave-c-plan.md). Wave A is change request CR-016 (`docs/c
 | ID | Item |
 |---|---|
 | ENH-019 | Sign-up for new users (changes RULE-065/BR-020 "exactly one owner account") |
-| ENH-020 | Account type chosen at sign-up: **individual** (can add members) or **organization** (org plans, add users, share agents with all or with chosen users) |
+| ENH-020 | Account type chosen at sign-up: **individual** (can add members) or **organization** (org plans, add users, share agents with all or with chosen users). **CR-019 (owner decision Q-2, 2026-12-16):** an individual account has exactly one user; members exist only in organizations |
 | ENH-021 | Per-user AI connection (own API key or OpenRouter), onboarding guide AR/EN (FR-087) |
-| ENH-022 | Each user or organization can add its own agents; sharing of agents and knowledge per user |
+| ENH-022 | Each user or organization can add its own agents; sharing of agents and knowledge per user. **Changed by CR-019 (owner decision Q-4, 2026-12-16):** only the platform owner and permitted sub-admins create agents, in a catalogue; customers use catalogue agents with their own knowledge; availability and sharing inside an organization are proposed in CR-019 Q-15 and Q-16 |
 | ENH-023 | Admin portal: **sub-admins** with permissions (account manager, operations team) |
 | ENH-024 | Data isolation between users and organizations (tenant isolation, security review again) |
+| ENH-038 | **Logs page** in the admin portal that lists errors so the platform owner can track issues (owner request 2026-12-16; CR-019: RULE-125, FR-135, US-118) |
 
 ### Wave D: commercial (CR chain after Wave C)
 | ID | Item |
@@ -54,6 +55,7 @@ Plan: [wave-c-plan.md](wave-c-plan.md). Wave A is change request CR-016 (`docs/c
 | ENH-027 | Public price page and **demo** so a visitor can see what we provide before subscribing |
 | ENH-028 | **Landing page**: modern, attractive, marketing (Arabic and English) |
 | ENH-029 | Business presentation (already on the list) |
+| ENH-039 | **Free periods, lifetime plans and free plans**, granted to an account more than once (owner decision Q-12, 2026-12-16; recorded in CR-019, built in Wave D) |
 
 ### Wave E: scale and quality (analysis and tests; fixes become CRs)
 | ID | Item |
