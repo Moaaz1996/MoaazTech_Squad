@@ -222,7 +222,7 @@ gitleaks already run. **No workflow is changed in phase 04.** (Slice 0 added `ja
 Google and Microsoft client ids and secrets are set **in the Supabase Auth dashboard** of the global plane (ADR-026), not in the app's
 environment. Lint rules (slice C1): the tenant `Db` port exposes only `withAccountContext()`; imports of the system and staff clients
 are refused outside their allow-lists; a test fails when a new table has account data but no `msq_app` policy. Test harnesses: two
-accounts (NFR-028) and two regions (NFR-030) run in CI from slice C1.
+accounts (NFR-032) and two regions (NFR-033) run in CI from slice C1.
 
 The owner's **AI provider, OpenRouter and speech keys are not environment variables**: they are entered in the app and stored
 encrypted per account (FR-053, FR-054).

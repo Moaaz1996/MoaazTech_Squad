@@ -142,7 +142,7 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 422 | `REASON_REQUIRED` | CR-020: a staff action or knowledge access without a reason (1..500 characters after trimming) | RULE-117, RULE-130, EC-229 |
 | 422 | `BOT_CHECK_FAILED` | CR-020: the sign-up bot check failed (Turnstile, P) | RULE-101 |
 | 429 | `INVITATION_LIMIT_REACHED` | CR-020: 50 invitations per organization per day (P) | RULE-108, EC-190 |
-| 500 | `TENANT_CONTEXT_MISSING` | CR-020: a tenant query ran outside `withAccountContext()`; nothing was read (a bug guard, ADR-022) | NFR-027 |
+| 500 | `TENANT_CONTEXT_MISSING` | CR-020: a tenant query ran outside `withAccountContext()`; nothing was read (a bug guard, ADR-022) | NFR-032 |
 
 Codes delivered inside system messages, notifications or the notification centre (not HTTP errors):
 
@@ -2346,7 +2346,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-103 |
+| Stories | US-103, US-124 |
 | Requirements | FR-119, FR-138, FR-144 |
 | Rules | RULE-100, RULE-101, RULE-102, RULE-097, RULE-090 |
 | Host | Global (`app.<domain>`) |
@@ -2418,7 +2418,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-103, US-104 |
+| Stories | US-103, US-104, US-124 |
 | Requirements | FR-119, FR-120, FR-138, FR-144 |
 | Rules | RULE-101, RULE-102, RULE-103 |
 | Host | Global (`app.<domain>`) |
@@ -3726,11 +3726,11 @@ These changes apply when the Wave C slices are built. Until then the endpoints b
 | API-126 | POST | `/auth/password-reset/verify` | US-100 (CR-017) |
 | API-127 | POST | `/auth/password-reset/app-code` | US-100 (CR-017) |
 | API-128 | POST | `/auth/password-reset/complete` | US-100 (CR-017) |
-| API-130 | POST | `/auth/sign-up` | US-103 (CR-020) |
+| API-130 | POST | `/auth/sign-up` | US-103, US-124 (CR-020) |
 | API-131 | POST | `/auth/sign-up/verify` | US-103, US-114 (CR-020) |
 | API-132 | GET | `/auth/oauth/{provider}/start` | US-104 (CR-020) |
 | API-133 | GET | `/auth/oauth/{provider}/callback` | US-104, US-103 (CR-020) |
-| API-134 | POST | `/auth/sign-up/complete` | US-103, US-104 (CR-020) |
+| API-134 | POST | `/auth/sign-up/complete` | US-103, US-104, US-124 (CR-020) |
 | API-135 | GET | `/me/accounts` | US-105 (CR-020) |
 | API-136 | POST | `/me/accounts` | US-103, US-106 (CR-020) |
 | API-137 | POST | `/me/active-account` | US-105 (CR-020) |

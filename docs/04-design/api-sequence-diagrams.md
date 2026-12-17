@@ -1725,7 +1725,7 @@ sequenceDiagram
 <a id="wave-c-account-context"></a>
 ## A request with account context, and why a forgotten filter cannot leak (CR-020)
 
-Every regional customer endpoint (API-001..API-129 in Wave C, API-146..API-166) · US-105, US-121 · RULE-105, RULE-109, RULE-126 · NFR-027, NFR-028 · EC-184, EC-185
+Every regional customer endpoint (API-001..API-129 in Wave C, API-146..API-166) · US-105, US-121 · RULE-105, RULE-109, RULE-126 · NFR-032 · EC-184, EC-185
 
 ```mermaid
 sequenceDiagram
@@ -1756,7 +1756,7 @@ sequenceDiagram
     end
   end
   Note over C,RDB: A tenant query outside withAccountContext() throws TENANT_CONTEXT_MISSING (500, recorded in Logs) and reads nothing, msq_app has no BYPASSRLS
-  Note over C,RDB: The two-account test harness runs every endpoint as account B and asserts zero rows of account A (NFR-028)
+  Note over C,RDB: The two-account test harness runs every endpoint as account B and asserts zero rows of account A (NFR-032)
 ```
 
 <a id="wave-c-staff-pages"></a>

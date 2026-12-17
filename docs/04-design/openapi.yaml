@@ -7235,7 +7235,7 @@ paths:
       operationId: signUp
       summary: Start a free sign-up with e-mail and password (CR-020)
       x-id: API-130
-      x-stories: [US-103]
+      x-stories: [US-103, US-124]
       x-requirements: [FR-119, FR-138, FR-144]
       x-rules: [RULE-100, RULE-101, RULE-102, RULE-097, RULE-090]
       x-rate-limit: 5/hour per IP (P) and 10/min per IP
@@ -7490,7 +7490,7 @@ paths:
       operationId: completeSocialSignUp
       summary: 'Finish a Google or Microsoft sign-up: account type, name, region, language, terms (CR-020)'
       x-id: API-134
-      x-stories: [US-103, US-104]
+      x-stories: [US-103, US-104, US-124]
       x-requirements: [FR-119, FR-120, FR-138, FR-144]
       x-rules: [RULE-101, RULE-102, RULE-103]
       x-rate-limit: 10/min per IP

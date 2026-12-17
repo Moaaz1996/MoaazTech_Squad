@@ -713,7 +713,7 @@ flowchart LR
 | Tampering | Member changing an account-wide setting or another member's item | Role check in route + RLS write policies; `owner_user_id` policies |
 | Tampering | Staff changing or deleting audit entries | Append-only table: trigger refuses update and delete except the guarded 2-year retention step |
 | Repudiation | Platform owner denies opening knowledge | Audit entry with reason written **before** any content is returned; grant id links every read |
-| Information disclosure | Code forgets `account_id` filter | RLS bound to `msq_app` + `withAccountContext()`; two-account harness on every build (NFR-028) |
+| Information disclosure | Code forgets `account_id` filter | RLS bound to `msq_app` + `withAccountContext()`; two-account harness on every build (NFR-032) |
 | Information disclosure | Customer content in the global plane or in logs | Closed event and command schemas; contract and marker tests (NFR-034); error events have no text column |
 | Information disclosure | Sub-admin reads content | `msq_staff` has no grant on content tables; no permission value for knowledge; definer function checks grant and platform owner |
 | Denial of service | One big account starves others' jobs or Realtime | Per-account job caps and priority (ADR-034); rate limits; 300 ms delta batching; seat and storage limits |

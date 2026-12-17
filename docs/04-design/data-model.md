@@ -1241,7 +1241,7 @@ policy above also enforces "removed member refused at the next request" and "dea
 | C6 | `wave_c_knowledge_scopes` | Every cell | `kb_item_member`, `document_member`; per-scope unique names (conflicts listed, not guessed) |
 | C7 | `wave_c_account_states` (M7) | Every cell | None (account 1 is already active) |
 
-Every migration **stops and lists conflicts** instead of guessing. A two-account harness (NFR-028) and a two-region harness run in CI
+Every migration **stops and lists conflicts** instead of guessing. A two-account harness (NFR-032) and a two-region harness run in CI
 from slice C1.
 
 ## 3. Constraints that enforce business rules
