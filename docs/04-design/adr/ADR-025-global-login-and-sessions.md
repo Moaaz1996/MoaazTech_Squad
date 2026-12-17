@@ -55,7 +55,7 @@ We will use **Option A**.
    `account_id`, `region`, `kind`, `expires_at = now() + 60 s`, `used_at`.
 2. The browser is sent to `https://<region>.<domain>/auth/handoff` by an auto-submitted **POST form** (the code never appears in a
    URL, a log line or a `Referer`).
-3. The regional cell redeems it server-to-server (API-194, signed): global marks it used (`update … where used_at is null and
+3. The regional cell redeems it server-to-server (API-193, signed): global marks it used (`update … where used_at is null and
    expires_at > now()`), checks the global session is valid and the login active, and returns user id, global session id, sign-in time,
    kind and, for staff, the role and permissions. The region checks `account.region = REGION` and the membership (or the staff claims),
    creates `ops.region_session`, sets the cookie and redirects to the account's home page. A code is useful once, for 60 s, only to the
@@ -64,11 +64,11 @@ We will use **Option A**.
 ### 4. Keeping the two sessions in step
 
 - **Revocation pushed:** sign-out, password change or reset, login deactivated, login deleting, or a staff role removed → the global
-  plane revokes the global session(s) and sends `session.revoke` (API-198) to every region; the region revokes matching rows at once.
-- **Safety net pulled:** each regional request whose `global_checked_at` is older than **60 s (P)** calls API-195 (batched per
+  plane revokes the global session(s) and sends `session.revoke` (API-197) to every region; the region revokes matching rows at once.
+- **Safety net pulled:** each regional request whose `global_checked_at` is older than **60 s (P)** calls API-194 (batched per
   instance) to confirm the global session; if the global plane does not answer, the region keeps serving for a **5-minute grace (P)**
   and then refuses with `503 SERVICE_UNAVAILABLE` (fail closed).
-- **Idle:** the region touches the global session at most every 5 minutes (P) through API-195, so a user active on `sa.` is not signed
+- **Idle:** the region touches the global session at most every 5 minutes (P) through API-194, so a user active on `sa.` is not signed
   out of `app.` after 60 minutes.
 - **Membership:** decided in the region itself (ADR-022 §3), so removal and leaving end access **at the next request** without any
   global call (RULE-109, EC-185).
@@ -88,10 +88,11 @@ We will use **Option A**.
 ### 6. Staff sessions
 
 Platform staff sign in like anyone (RULE-104: the app stays optional for staff). The admin portal on `app.` uses the global session
-with `kind = 'staff'` **only after** a staff re-check on every portal request (`identity.platform_staff` row active). Staff pages about
+with `kind = 'staff'` **only after** a staff re-check on every portal request (`platform.staff` row active, ADR-027). Staff pages about
 one account open the account's region through a hand-off with `kind = 'staff'` and `account_id`; the regional staff session carries the
 role and permissions as signed claims and is limited to the staff routes (`/staff/*`); it cannot call customer routes, and customer
-sessions cannot call staff routes (route guard + separate cookie path `/staff`).
+sessions cannot call staff routes (route guard + a separate cookie `__Host-msq_staff`; it keeps `Path=/` because the `__Host-` prefix requires it, so the separation is by cookie name and route guard, not by path). A regional staff session is idle-limited to 30 minutes and lives at most 2 hours (P), shorter than a customer session, and is
+revoked when the person's staff row changes (API-182, API-183).
 
 ## Consequences
 

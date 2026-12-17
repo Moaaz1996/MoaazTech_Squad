@@ -37,7 +37,7 @@ We will use **Option A**.
    `catalogue_alias` (`alias_norm` unique across the catalogue, same normalisation as RULE-006), `catalogue_agent_account`
    (`restricted` visibility allow-list of account ids). Expertise knowledge of ENH-018 (Wave B) attaches here later.
 2. **Publishing:** every change writes the audit log (ADR-027) and queues `catalogue.publish`, which sends the agent and its current
-   version (platform content, not customer content) to every region (API-198 `catalogue.published`). Each region stores a read-only
+   version (platform content, not customer content) to every region (API-197 `catalogue.published`). Each region stores a read-only
    copy (`catalogue_agent`, `catalogue_agent_version`, `catalogue_alias`, readable by `msq_app`, writable only by the command handler).
    Then, in the region, a system step makes sure every visible account has an `agent` row for it (created **disabled** when the account
    is at its enabled-agent limit, EC-217).

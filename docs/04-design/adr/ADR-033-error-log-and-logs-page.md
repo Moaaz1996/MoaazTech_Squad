@@ -41,14 +41,14 @@ We will use **Option A**.
    `http_status`, `request_id`, `reference`. There is **no message, detail, stack, URL, query string, file name or e-mail column**
    (EC-219, EC-221: before sign-in the account and user are null). Values are validated against the catalogues; anything else is
    replaced by `UNKNOWN`.
-3. **Ship:** `error.ship` (system step, every 15 s) sends new events to the global plane (API-196, batch ≤ 500, ids and codes only) and
+3. **Ship:** `error.ship` (system step, every 15 s) sends new events to the global plane (API-195, batch ≤ 500, ids and codes only) and
    marks them shipped; regional events are deleted after 7 days.
 4. **Global store (`platform.error_log`):** one row per **group** = (`region`, `account_id`, `user_id`, `action`, `error_code`,
    5-minute bucket) with `count`, `first_at`, `last_at`, and `platform.error_reference` (reference → group) so a search by reference
    finds its group (EC-220: thousands of the same error are one row with a count). Indexes: `(last_at desc)`, `(account_id, last_at
    desc)`, `(error_code, last_at desc)`, `(region, last_at desc)`, unique `reference` (NFR-034: within 3 s over 90 days). Retention:
    `maintenance.nightly` deletes groups and references older than 90 days (P).
-5. **Read:** API-186 (`errors.view`) with the filters of RULE-125; account names are shown only when the directory holds them (CR-020
+5. **Read:** API-185 (`errors.view`) with the filters of RULE-125; account names are shown only when the directory holds them (CR-020
    Q-1), otherwise the account id; times converted in the browser to the viewer's zone. Opening the Logs page is not audited per view
    (it holds no account data beyond ids) (P); a filtered view of one account is audited as `errors.view` with the account id (P).
 6. **Spike alert (FR-136, later):** `platform.error_alert_setting` (on/off, threshold, window; default 50 in 5 minutes) and a check in

@@ -36,12 +36,12 @@ We will use **Option A**.
 
 1. In the admin portal the platform owner opens an account and presses "Open knowledge"; the portal asks for a **reason** (1..500
    characters after trimming; empty or blank → `422 REASON_REQUIRED`, EC-229).
-2. **API-175 `POST /admin/knowledge-access`** (global): checks `platform.staff.role = 'platform_owner'` for the signed-in login
+2. **API-174 `POST /admin/knowledge-access`** (global): checks `platform.staff.role = 'platform_owner'` for the signed-in login
    **and** that this login's user id equals the configured `PLATFORM_OWNER_USER_ID`; anyone else → `403 FORBIDDEN`, entry
    `permission.refused` (EC-227). Then, in one global transaction: audit entry `knowledge.access_start` (account, region, reason,
    `outcome = done`) and a **grant** row `platform.knowledge_grant`: `id` (= the audit entry id), `user_id`, `account_id`, `region`,
    `expires_at = now() + 15 minutes (P)`, `revoked_at`. The grant is pushed to the account's region by a signed command
-   (API-198 `staff.knowledge_grant`, ADR-024 §3), where it is stored in `staff_view.knowledge_grant` (written only by the command
+   (API-197 `staff.knowledge_grant`, ADR-024 §3), where it is stored in `staff_view.knowledge_grant` (written only by the command
    handler). The answer is a staff hand-off (ADR-025 §6) to `<region>.<domain>/staff/knowledge` for that grant.
 3. On the regional host every knowledge request goes through **one definer function**
    `staff_view.knowledge_read(p_grant uuid, p_user uuid, p_account uuid, p_kind text, p_item uuid)` called by `msq_staff`, which:
@@ -55,7 +55,7 @@ We will use **Option A**.
      tables, ADR-027). A chat attachment (`purpose = 'context'`), a message, a meeting or any other id → refused `content.refused`
      (EC-228);
    - is called by the staff endpoint **only after** the endpoint wrote the audit entry for this exact access to the global plane
-     (`knowledge.list` / `knowledge.item_open` / `knowledge.file_open`, with `item_ids`, the grant id and the reason) through API-197
+     (`knowledge.list` / `knowledge.item_open` / `knowledge.file_open`, with `item_ids`, the grant id and the reason) through API-196
      (synchronous, 3 s); no entry, no content (fail closed).
 4. Viewing never changes the customer's knowledge (read-only; EC-226). The customer gets no notice (owner decision).
 
@@ -64,7 +64,7 @@ We will use **Option A**.
 | Lock | Where | What a mistake elsewhere cannot change |
 |---|---|---|
 | **No permission value exists** | Global DB check constraint on `platform.staff.permissions` (ADR-027): the closed list has no knowledge entry; the platform owner's row must have empty permissions | No API, migration of permissions or admin screen can store "knowledge access" for anyone |
-| **Exactly one platform owner, changeable only by a guarded script** | Global DB: unique partial index + trigger requiring `msq.platform_owner_change = on`; API-175 compares the login with `PLATFORM_OWNER_USER_ID` (environment) | A bug that writes `role = 'platform_owner'` on a second row fails; a changed role without the environment value still fails |
+| **Exactly one platform owner, changeable only by a guarded script** | Global DB: unique partial index + trigger requiring `msq.platform_owner_change = on`; API-174 compares the login with `PLATFORM_OWNER_USER_ID` (environment) | A bug that writes `role = 'platform_owner'` on a second row fails; a changed role without the environment value still fails |
 | **The region trusts only a grant pushed by the global plane for the configured owner** | Regional definer function: a grant row exists (written only by the signed command handler), not expired, same account, and the user equals both the grant's user and the regional `staff_view.platform_owner` row (set from the regional environment by a guarded migration step) | A stolen staff session of a sub-admin has no grant row for its user; a forged grant needs the global → region signing secret; a compromised global database alone cannot change the regional platform-owner row |
 
 Changing who the platform owner is (for example selling the business) therefore needs a migration with the guard setting **and** a
@@ -73,7 +73,7 @@ an app action.
 
 ### 3. Tests on every build (NFR-039)
 
-- A sub-admin of each role, a customer admin and a made-up grant id are refused at API-175 and at the regional function; each refusal
+- A sub-admin of each role, a customer admin and a made-up grant id are refused at API-174 and at the regional function; each refusal
   appears in the audit log.
 - The permission list in code, in the OpenAPI enum and in the check constraint is compared: none contains a knowledge value.
 - The regional function refuses a chat attachment id, a message id, a meeting id, an expired, revoked or other-region grant.

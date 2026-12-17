@@ -53,15 +53,15 @@ We will use **Option A**.
   - Grants: `insert` and `select` only, for the global app role; **no `update` or `delete`** grant to any app role; a trigger also
     refuses `update` and `delete` unless `msq.audit_retention = on` is set by the retention step, which deletes only rows older than
     2 years (P) (NFR-035 test: an update or delete through the app role fails).
-  - Only the platform owner reads it (API-185); sub-admins have no read access (RULE-117). Entries hold ids and metadata, no content.
+  - Only the platform owner reads it (API-184); sub-admins have no read access (RULE-117). Entries hold ids and metadata, no content.
 
 ### 2. Where staff work
 
-- **Global portal (`app.<domain>/admin`)**: accounts list from the directory (API-168), login search and login state (API-179,
-  API-180), staff management (API-181..API-184, platform owner only), audit log (API-185, platform owner only), Logs page (API-186,
-  ADR-033), catalogue (API-188..API-193, ADR-029). Every portal request re-reads `platform.staff` (no cached role).
-- **Regional staff pages (`<region>.<domain>/staff`)**, reached by a staff hand-off (API-169, ADR-025 §6): account details (API-170),
-  member list (API-171), usage per member and agent (API-172, RULE-129), account state (API-173), limits (API-174). They run with a
+- **Global portal (`app.<domain>/admin`)**: accounts list from the directory (API-167), login search and login state (API-178,
+  API-179), staff management (API-180..API-183, platform owner only), audit log (API-184, platform owner only), Logs page (API-185,
+  ADR-033), catalogue (API-187..API-192, ADR-029). Every portal request re-reads `platform.staff` (no cached role).
+- **Regional staff pages (`<region>.<domain>/staff`)**, reached by a staff hand-off (API-168, ADR-025 §6): account details (API-169),
+  member list (API-170), usage per member and agent (API-171, RULE-129), account state (API-172), limits (API-173). They run with a
   **separate database role `msq_staff`** (login, no `BYPASSRLS`, `STAFF_DATABASE_URL`, used only by `src/modules/staff`) that has
   **no grant on any content table**: it can only `select` from the views of a `staff_view` schema (account summary, member list,
   usage counts per member and agent, storage totals, AI connection status) and call two definer functions (state and limit changes,
@@ -71,19 +71,19 @@ We will use **Option A**.
   titles, texts, file names or keys). A contract test fails when a staff schema
   gains a field that is not on the allow-list; a marker test seeds content with marker strings and asserts no staff response contains
   them (with NFR-034's marker method).
-- **Audit before data:** a regional staff endpoint first writes the audit entry to the global plane (API-197, synchronous, 3 s
+- **Audit before data:** a regional staff endpoint first writes the audit entry to the global plane (API-196, synchronous, 3 s
   time-out); if that write fails, the endpoint answers `503` and shows nothing (fail closed). Changes write before/after in the same
   call after the change commits; if the audit write of a change fails, the change is still kept and the entry is retried from the
   regional outbox (the change already happened; the audit must not be lost).
 - **Refusals are logged**: a staff session calling a route without the permission, any staff attempt on a customer route (impossible by
-  cookie path and guard, but logged if tried), and any request for content (`content.refused`, EC-204, EC-228).
+  separate cookie and route guard, but logged if tried), and any request for content (`content.refused`, EC-204, EC-228).
 - **No impersonation**: there is no "act as" route, and a staff session never receives an account context on customer tables
   (ADR-022 §1: staff code uses metadata queries only).
 
 ### 3. State and limit changes
 
-API-173 (activate, set read-only, deactivate an account) and API-180 (deactivate/activate a login) need the permission
-`accounts.state` and a reason; API-174 needs `accounts.limits` and a reason. The region applies account changes (ADR-032), the global
+API-172 (activate, set read-only, deactivate an account) and API-179 (deactivate/activate a login) need the permission
+`accounts.state` and a reason; API-173 needs `accounts.limits` and a reason. The region applies account changes (ADR-032), the global
 plane applies login changes and pushes `login.deactivated` to every region (ADR-025 §4). The account owner (or the person) gets an
 e-mail (P) and, for activation, an in-app notice (RULE-120).
 

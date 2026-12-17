@@ -61,7 +61,7 @@ stateDiagram-v2
 3. **Jobs pause:** the job claim (ADR-034) skips jobs of accounts whose state is not `active` (they stay `queued`); recurring steps
    (reminders, tracking, daily report) skip such accounts; on activation nothing is replayed in bulk: overdue reminders follow the
    existing missed-run rules (RULE-026 "no catch-up") and due ones fire.
-4. **Activation (RULE-120):** staff API-173 (`accounts.state`, reason) → the region changes the state, writes the audit (ADR-027),
+4. **Activation (RULE-120):** staff API-172 (`accounts.state`, reason) → the region changes the state, writes the audit (ADR-027),
    e-mails the account owner and adds an in-app notice; outbox `account.changed` updates the global directory.
 5. **Delete account (RULE-121, API-165, API-166):** owner only; fresh re-authentication (API-007) and the confirmation phrase. One
    transaction: `state = 'deleting'`, `delete_requested_at`, `delete_after = now() + 30 days`, every regional session of the account
@@ -80,7 +80,7 @@ stateDiagram-v2
    ends. Signing in during the window shows only "Restore my login" (API-145): the login and the individual account come back,
    organization memberships do not (P). After 30 days the global purge deletes the Supabase user (Admin API), the login row becomes a
    tombstone without e-mail, and each region deletes the person's remaining profile rows.
-8. **Deactivate a login (RULE-123, API-180):** global `state = 'deactivated'`; sign-in refused with `403 LOGIN_DEACTIVATED`; commands
+8. **Deactivate a login (RULE-123, API-179):** global `state = 'deactivated'`; sign-in refused with `403 LOGIN_DEACTIVATED`; commands
    revoke every session; memberships and data kept; organizations they own keep working for others (P). Activating restores sign-in.
 
 ## Consequences
