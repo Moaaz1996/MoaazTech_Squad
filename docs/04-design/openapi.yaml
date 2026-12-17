@@ -13818,19 +13818,21 @@ components:
         deleteAfter: {type: string, format: date-time}
     AccountLimits:
       type: object
-      required: [seats, storageBytes, agents]
-      description: CR-020 (RULE-124). Defaults come from the platform defaults (ADR-027); individual accounts have 1 seat.
+      required: [seats, storageBytes, activeTasks, agents]
+      description: 'CR-020 (RULE-124, ADR-023 §10): `account_limit` columns `seat_limit`, `storage_quota_bytes`, `active_task_limit`, `enabled_agent_limit`. Defaults from `platform.limit_default` (pilot, P: organization 5 seats, individual 1; 5 GB; 20 tasks; 100 agents).'
       properties:
         seats: {type: integer, minimum: 1, maximum: 10000}
         storageBytes: {type: integer, minimum: 0}
+        activeTasks: {type: integer, minimum: 0, maximum: 1000}
         agents: {type: integer, minimum: 1, maximum: 100}
     AccountUsage:
       type: object
-      required: [members, openInvitations, storageBytes, agents]
+      required: [members, openInvitations, storageBytes, activeTasks, agents]
       properties:
         members: {type: integer}
         openInvitations: {type: integer}
         storageBytes: {type: integer}
+        activeTasks: {type: integer}
         agents: {type: integer}
     Account:
       type: object

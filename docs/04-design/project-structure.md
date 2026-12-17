@@ -7,6 +7,7 @@
 | 0.4 | 2026-11-27 | solution-architect | CR-005: layout, lint rules, test stacks (Supabase CI job, e2e fake stack) and environment variables as built in phase 05 |
 | 0.5 | 2026-12-03 | solution-architect | CR-008: records the phase 08 edits (`SESSION_MAX_HOURS` cap, PR #25; `DATABASE_URL` mode and `DATABASE_POOL_MAX` default, PR #28); deploy workflow with one Vercel project per environment (PR #26); manual staging migrations until phase 09; `STORAGE_PROVIDER` and Supabase Storage settings (per PR `feat/supabase-storage`) |
 | 0.6 | 2026-12-11 | business-analyst (CR-015) | Environment variable `SPEECH_VOCABULARY_AR` (owner's recurring words for the Arabic vocabulary hint, RULE-084) |
+| 0.7 | 2026-12-17 | solution-architect (CR-020) | Wave C environment variables (names only, §7.1), module and lint rules for the tenant, system and staff database connections, two-account and two-region test harnesses (proposed; built in slices C1..C7) |
 
 > **Plain language:** where each kind of file goes, the coding rules the developer agent must follow, how branches and
 > tests work, and which settings (by name only) the app needs. No real secret values appear in this repository.
@@ -200,6 +201,28 @@ gitleaks already run. **No workflow is changed in phase 04.** (Slice 0 added `ja
 | `BACKUP_AGE_RECIPIENT` | GitHub (backup job) | Owner's public `age` key for encrypting backups |
 | `FEATURE_*` | Vercel | Reserved for build-time feature flags; none used in phase 05 |
 | `E2E_FAKES`, `E2E_FAKE_UPSTREAM_ORIGIN` | Playwright config only | Wire the e2e fake stack; the app refuses to start on a Vercel deployment when either is set (CR-005) |
+
+### 7.1 Wave C additions (CR-020, proposed; set when each slice is built)
+
+| Name | Where | Purpose |
+|---|---|---|
+| `CELL_ROLE` | Vercel / Saudi host | `global`, `region` or `global+region` (step 1: one EU project serves `app.` and `eu.`); enables routes by host (ADR-024) |
+| `REGION` | Every regional deployment | `eu` or `sa`; must equal `account.region` for every account the cell serves |
+| `GLOBAL_APP_URL`, `REGION_URLS` | All | `https://app.<domain>`; the map of region to regional base URL (hand-off form action) |
+| `DATABASE_URL` | Regional (secret) | **Changes meaning:** connection as the RLS-bound role `msq_app` (ADR-022); transaction-mode pooler as today |
+| `SYSTEM_DATABASE_URL` | Regional (secret) | Role `msq_system` (`BYPASSRLS`); only files on the lint allow-list may import the system client |
+| `STAFF_DATABASE_URL` | Regional (secret) | Role `msq_staff`; only `src/modules/staff` may import it |
+| `GLOBAL_DATABASE_URL` | Global (secret) | Role `msq_global` for `identity` and `platform` schemas |
+| `REGION_TO_GLOBAL_SECRET_EU`, `REGION_TO_GLOBAL_SECRET_SA` | Global and the matching cell (secret) | HMAC of region-to-global calls (API-193..API-196), one per region and direction |
+| `GLOBAL_TO_REGION_SECRET_EU`, `GLOBAL_TO_REGION_SECRET_SA` | Global and the matching cell (secret) | HMAC of global-to-region commands (API-197) |
+| `PLATFORM_OWNER_USER_ID` | Global and every cell | The one platform owner's user id; compared by API-174 and by the regional knowledge function (ADR-028); changed only by a guarded migration |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Global (secret key secret) | Sign-up bot check (P, ADR-026) |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` | Each cell (secret) | **Changes scope:** one bot per region (P, ADR-012 amendment) |
+
+Google and Microsoft client ids and secrets are set **in the Supabase Auth dashboard** of the global plane (ADR-026), not in the app's
+environment. Lint rules (slice C1): the tenant `Db` port exposes only `withAccountContext()`; imports of the system and staff clients
+are refused outside their allow-lists; a test fails when a new table has account data but no `msq_app` policy. Test harnesses: two
+accounts (NFR-028) and two regions (NFR-030) run in CI from slice C1.
 
 The owner's **AI provider, OpenRouter and speech keys are not environment variables**: they are entered in the app and stored
 encrypted per account (FR-053, FR-054).

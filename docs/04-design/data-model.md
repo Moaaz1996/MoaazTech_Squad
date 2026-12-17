@@ -19,6 +19,7 @@
 | 0.16 | 2026-12-16 | business-analyst (CR-018) | §2.11 certain save result: `ops.auth_challenge` gains `save_state`, `save_token_hash`, `save_deadline` and `pending_password` (the new password sealed with the key-encryption key, only while a save is pending, at most 24 h), job `auth.password_save_check`; §5 row. No data change for the password rules (RULE-097; the password is never stored by the app). **Designed, not applied** (version 0.15 is the CR-017 B3 as-built row of PR #92) |
 | 0.17 | 2026-12-16 | developer (CR-018 B3b, PR #92) | As built: migration `20261217000000_password_save_check.sql` (**not applied**; staging by hand with the owner's approval before the merge). §2.11 as-built notes: the attempt becomes `pending` with the sealed copy when it is claimed, before the first identity-provider call (DEV-174); one more column `save_finished_at` (DEV-173); the checks are written null-safe (DEV-181) |
 | 0.18 | 2026-12-16 | developer (CR-017 slice B4) | §2.10 as built: migration `20261218000000_delete_by_category.sql` (**not applied anywhere**; staging by hand with the owner's approval before the merge): `deletion_request.categories` and `deletion_request.sweep_prefixes` (DEV-183), the SEC-002 refusal scoped to the categories being deleted (DEV-184); purge plan per category in `account-data.ts` (DEV-185..DEV-189) |
+| 0.19 | 2026-12-17 | solution-architect (CR-020) | §2.12 Wave C (**designed, not applied**): regional tables (`membership`, `invitation`, `ownership_transfer`, `account_limit`, `member_settings`, scope tables, `ops.region_session`, `ops.outbox`, `ops.command_inbox`, `ops.error_event`, `staff_view`), changed columns (`account` type/name/region/state, `owner_user_id` on private tables, `share_scope`, catalogue links, member keys), global tables (`identity.*`, `platform.*`), RLS for `msq_app`, region placement, migration plan per slice; §3, §4, §5, §6 and §9 rows |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **object storage**: **Cloudflare R2**, or **Supabase
@@ -921,6 +922,328 @@ using the yes/no flag `password_change_required` (now set for any password that 
 Migration: added to PR #92 (or folded into its not-yet-applied `20261216000000_password_change.sql`, P), applied to staging only with
 the owner's approval at that moment, migration first and code after (SEC-025, B3-C1). RLS and grants unchanged; `ops` stays server-only.
 
+### 2.12 Wave C: accounts, organizations, two regions, admin portal (CR-020, designed, not applied)
+
+ADR-022..ADR-036. Nothing here is applied anywhere; each slice writes its migration, which is rehearsed on a copy of the staging
+database and applied to staging **by hand with the owner's approval, migration first and code after** (SEC-025, ADR-036).
+
+**Where tables live (ADR-024).** Regional tables are created in every cell (`eu`, `sa`) with the same migrations; global tables only in
+the EU global plane. Customer content is **never** in a global table.
+
+#### 2.12.1 Regional tables (each cell)
+
+```mermaid
+erDiagram
+  account ||--|| account_limit : has
+  account ||--o{ membership : has
+  app_user ||--o{ membership : is
+  account ||--o{ invitation : sends
+  account ||--o{ ownership_transfer : offers
+  account ||--o{ member_settings : has
+  app_user ||--o{ member_settings : has
+  account ||--o{ agent : has
+  agent ||--o{ agent_member : "available to"
+  kb_item ||--o{ kb_item_member : "shared with"
+  document ||--o{ document_member : "shared with"
+  account ||--o{ region_session : "active in"
+  account ||--o{ outbox : emits
+  account ||--o{ error_event : logs
+  account {
+    uuid id PK
+    text type "individual or organization"
+    text name "organization only, 2..80"
+    text region "eu or sa, immutable"
+    text state "read_only, active, deactivated, deleting"
+    text status "existing purge lock"
+    timestamptz activated_at
+    timestamptz delete_after
+    text state_before_delete
+    timestamptz upgraded_at
+  }
+  membership {
+    uuid account_id PK
+    uuid user_id PK
+    text role "owner, admin, member"
+    text state "active, left, removed"
+    timestamptz joined_at
+    timestamptz ended_at
+    timestamptz private_purge_at
+  }
+  app_user {
+    uuid id PK "global login id, no FK to auth.users"
+    text email
+    text display_name
+  }
+  invitation {
+    uuid id PK
+    uuid account_id FK
+    text email_norm
+    text role "admin or member"
+    text token_hash "SHA-256"
+    timestamptz expires_at "created + 3 days"
+    timestamptz accepted_at
+    timestamptz cancelled_at
+    timestamptz superseded_at
+  }
+  ownership_transfer {
+    uuid id PK
+    uuid account_id FK
+    uuid from_user_id
+    uuid to_user_id
+    timestamptz expires_at "created + 7 days"
+    timestamptz accepted_at
+    timestamptz cancelled_at
+  }
+  account_limit {
+    uuid account_id PK
+    int seat_limit
+    bigint storage_quota_bytes
+    int active_task_limit
+    int enabled_agent_limit
+  }
+  member_settings {
+    uuid account_id PK
+    uuid user_id PK
+    text ui_language
+    text time_zone
+    text ui_theme
+  }
+  agent_member {
+    uuid agent_id PK
+    uuid user_id PK
+    uuid account_id
+  }
+  kb_item_member {
+    uuid kb_item_id PK
+    uuid user_id PK
+    uuid account_id
+  }
+  document_member {
+    uuid document_id PK
+    uuid user_id PK
+    uuid account_id
+  }
+  region_session {
+    uuid id PK
+    text token_hash
+    uuid global_session_id
+    uuid user_id
+    uuid active_account_id
+    text kind "member or staff"
+    jsonb staff_claims
+    timestamptz last_activity_at
+    timestamptz global_checked_at
+    timestamptz revoked_at
+  }
+  outbox {
+    uuid id PK
+    uuid account_id
+    text type "membership.changed, account.changed, invitation.created"
+    jsonb data "ids and enums only"
+    timestamptz shipped_at
+  }
+  error_event {
+    uuid id PK
+    timestamptz occurred_at
+    uuid account_id "nullable"
+    uuid user_id "nullable"
+    text action
+    text error_code
+    int http_status
+    text reference
+    timestamptz shipped_at
+  }
+```
+
+| Change | Detail | Rule / ADR |
+|---|---|---|
+| `account` columns | `type`, `name`, `region` (trigger refuses any update), `state`, `state_changed_at`, `activated_at`, `delete_requested_at`, `delete_after`, `state_before_delete`, `upgraded_at`; `status` keeps its RULE-062 meaning | RULE-100..RULE-102, RULE-119..RULE-121; ADR-023, ADR-032 |
+| `membership` (new) | PK `(account_id, user_id)`; partial unique `(account_id) where role = 'owner' and state = 'active'`; deferred trigger "every live account has one active owner"; individual account: one row, role owner | RULE-106, RULE-107, RULE-110; ADR-023 |
+| `app_user` | Becomes the regional person profile; `account_id` and `role` move to `membership`; FK to `auth.users` dropped; `totp_enabled` moves to `identity.login` | ADR-023 §4, ADR-025 |
+| `invitation` (new) | Token SHA-256; partial unique `(account_id, email_norm) where open`; check `expires_at = created_at + 3 days`; seat and daily limits under advisory locks | RULE-108, RULE-124; EC-186..EC-191 |
+| `ownership_transfer` (new) | Partial unique `(account_id) where accepted_at is null and cancelled_at is null`; trigger cancels when the target leaves | RULE-110; EC-194 |
+| `account_limit` (new) | 1:1; defaults from `platform.limit_default` (published to regions); RULE-026 and RULE-067 triggers read it | RULE-124 |
+| `member_settings` (new) | Per-member preferences that were in `owner_settings` (language, time zone, theme, notification channels); `owner_settings` keeps account-wide settings (retention, budget, Telegram expert access) | ADR-030 |
+| `owner_user_id uuid not null` on private tables | `thread` (and `message`, `chat_turn`, `message_citation`, `message_document`, `answer_rating`), chat attachments (`document` with `purpose = 'context'`), `reminder`, `task`, `note`, `meeting` (+ `meeting_chunk`, `mom`), `scheduled_task` (+ `task_run`, `reported_item`), `daily_report`, the member's `proposal`, `notification` (+ deliveries), `channel_link`, `export_job`, `member_settings` (list of ADR-030 §1); children by composite FK `(parent_id, account_id, owner_user_id)` | RULE-126; ADR-022 §4, ADR-030 |
+| `kb_item.share_scope`, `document.share_scope` | `private` / `members` / `account` (check); `owner_user_id` (creator); unique names per scope (EC-224) replace the per-account unique index | RULE-126; ADR-030 |
+| `kb_item_member`, `document_member` (new) | Chosen members for `share_scope = 'members'` | ADR-030 |
+| `agent.catalogue_agent_id`, `agent.catalogue_version`, `agent.availability` | Link to the global catalogue; `availability` `all` or `chosen`; `agent_member` (new) for chosen members; instructions of catalogue agents read-only for customers | RULE-114; ADR-029 |
+| `ai_connection.owner_user_id` (nullable), `account.member_keys_allowed` | Null = the account's key; set = a member's own key; `secure.secret.owner_user_id` follows | RULE-112, RULE-113; ADR-031 |
+| `ai_usage.user_id` | Usage per member and agent (counts only) for the staff page | RULE-129; ADR-029 |
+| `ops.job.user_id`, `ops.job.priority` | The member the job runs as; priority classes for fairness | ADR-034 |
+| `ops.region_session` (new) | Regional session (hash only); `ops.user_session` stays in the global plane | ADR-025 |
+| `ops.outbox` (new) | Events to the global plane, closed types, ids only | ADR-024 §3 |
+| `ops.command_inbox` (new) | Commands from the global plane, idempotent by `command_id` | ADR-024 §3 |
+| `ops.error_event` (new) | Closed columns only (no message, URL, file name, e-mail); written in its own short transaction; shipped every 15 s; deleted after 7 days | RULE-125; ADR-033 |
+| `staff_view` schema (new) | Views `account_summary`, `member_list`, `agent_usage`, `storage_totals`, `ai_connection_status`; tables `knowledge_grant` (written only by the command handler), `platform_owner` (one row, guarded); definer functions `set_account_state`, `set_account_limits`, `knowledge_read` | RULE-116, RULE-130; ADR-027, ADR-028 |
+
+#### 2.12.2 Global tables (EU global plane only)
+
+```mermaid
+erDiagram
+  login ||--o{ login_method : has
+  login ||--o{ membership_index : "member of"
+  account_directory ||--o{ membership_index : lists
+  login ||--o{ user_session : has
+  login ||--o{ region_handoff : gets
+  login ||--o{ terms_acceptance : accepts
+  login ||--o{ login_activity : logs
+  login ||--o| staff : "is staff"
+  staff ||--o{ staff_audit : writes
+  staff ||--o{ knowledge_grant : "platform owner only"
+  error_log ||--o{ error_reference : has
+  catalogue_agent ||--o{ catalogue_version : has
+  catalogue_agent ||--o{ catalogue_allowed_account : "restricted to"
+  login {
+    uuid user_id PK "= auth.users.id"
+    text email_norm UK
+    text state "active, deactivated, deleting"
+    bool password_set
+    bool totp_enabled
+    uuid last_account_id
+    timestamptz delete_after
+  }
+  login_method {
+    uuid user_id PK
+    text method PK "password, google, microsoft"
+    timestamptz confirmed_at "null = pending link"
+  }
+  membership_index {
+    uuid account_id PK
+    uuid user_id PK
+    text region
+    text account_type
+    text role
+    text state
+  }
+  account_directory {
+    uuid account_id PK
+    text region
+    text type
+    text state
+    text name "only if CR-020 Q-1 is yes"
+    uuid owner_user_id
+    timestamptz created_at
+  }
+  user_session {
+    uuid id PK
+    text token_hash
+    uuid user_id
+    uuid active_account_id
+    text kind
+  }
+  region_handoff {
+    uuid id PK
+    text code_hash
+    uuid global_session_id
+    uuid account_id
+    text region
+    timestamptz expires_at "60 s"
+    timestamptz used_at
+  }
+  staff {
+    uuid user_id PK
+    text role "platform_owner, account_manager, operations"
+    text_array permissions "closed list"
+  }
+  staff_audit {
+    uuid id PK
+    timestamptz at
+    uuid actor_user_id
+    text action
+    text outcome
+    uuid account_id
+    text reason
+    jsonb before_after
+  }
+  knowledge_grant {
+    uuid id PK
+    uuid user_id
+    uuid account_id
+    text region
+    timestamptz expires_at "15 min"
+    timestamptz revoked_at
+  }
+  error_log {
+    uuid id PK
+    text region
+    uuid account_id
+    uuid user_id
+    text action
+    text error_code
+    timestamptz bucket "5 minutes"
+    int count
+  }
+  error_reference {
+    text reference PK
+    uuid error_log_id FK
+  }
+  catalogue_agent {
+    uuid id PK
+    text name
+    text visibility "all or restricted"
+    bool enabled
+    int current_version
+  }
+  catalogue_version {
+    uuid catalogue_agent_id PK
+    int version PK
+    text instructions "8,000 max"
+  }
+```
+
+| Table | Schema | Key constraints | Rule / ADR |
+|---|---|---|---|
+| `login` | `identity` | `email_norm` unique; `state` check | RULE-100, RULE-103, RULE-122, RULE-123; ADR-025 |
+| `login_method` | `identity` | PK `(user_id, method)`; at least one confirmed method per active login (deferred trigger) | RULE-103; ADR-026 |
+| `membership_index` | `identity` | PK `(account_id, user_id)`; unique `(user_id) where account_type = 'individual' and state <> 'ended'` (one individual account) | RULE-100, EC-171; ADR-023 §3 |
+| `account_directory` | `identity` | PK `account_id`; `name` column exists only if Q-1 is yes | ADR-024 |
+| `signup_pending` | `identity` | Expires 24 h; code hash only | RULE-101; ADR-026 |
+| `region_handoff` | `identity` | Code hash; 60 s; single use by conditional update | ADR-025 §3 |
+| `terms_acceptance` | `identity` | Version and time per login | RULE-101, FR-144 |
+| `login_activity` | `identity` | Security events of the login (sign-in, method linked, deleted) | FR-067 |
+| `invitation_index` | `identity` | Token hash unique, account, region, e-mail hash, expiry (no names) | RULE-108 |
+| `user_session` | `ops` (global) | Existing; gains `active_account_id`, `kind` | ADR-025 |
+| `staff` | `platform` | Partial unique `(role) where role = 'platform_owner'`; trigger needs `msq.platform_owner_change = on` to insert, change or delete that row; check: permissions ⊆ closed list, platform owner row has empty permissions | RULE-115, RULE-130; ADR-027, ADR-028 |
+| `staff_audit` | `platform` | Append-only: trigger refuses update and delete unless `msq.audit_retention = on` and the row is older than 2 years (P) | RULE-117, NFR-035 |
+| `knowledge_grant` | `platform` | `id` = the audit entry id; 15 minutes (P) | RULE-130; ADR-028 |
+| `error_log`, `error_reference`, `error_alert_setting` | `platform` | Unique group key; unique `reference`; 90 days (P) | RULE-125; ADR-033 |
+| `catalogue_agent`, `catalogue_version`, `catalogue_allowed_account`, `limit_default` | `platform` | Names and aliases unique across the catalogue (RULE-006 normalisation); versions append-only; instructions ≤ 8,000 | RULE-114, RULE-124; ADR-029 |
+
+#### 2.12.3 RLS for the tenant role `msq_app` (ADR-022 §4)
+
+| Table group | `using` / `with check` |
+|---|---|
+| Account level (settings, account AI connections, agents, account knowledge, limits, invitations) | `account_id = (select app.current_account())`; writes to admin tables add `(select app.current_role()) in ('owner','admin')` |
+| Private to a member (list in §2.12.1) | `account_id = (select app.current_account()) and owner_user_id = (select app.current_user_id())` |
+| Knowledge with scopes (`kb_item`, knowledge `document`) | `account_id = (select app.current_account())` and (`share_scope = 'account'` or `owner_user_id = (select app.current_user_id())` or (`share_scope = 'members'` and (role in owner/admin or a row in `kb_item_member` / `document_member` for the user))) |
+| `membership` | Members read the rows of the active account (names in member lists for owner and admins only, through the route); writes only through definer functions (role change, remove, leave, transfer) |
+| `secure.secret` | `select` for `msq_app`: same account and, for a member's own key, `owner_user_id = (select app.current_user_id())` |
+| All content tables | Restrictive `<table>_account_writable` for insert, update, delete: `app.account_writable(account_id)` (state `active` and status `active`); exemptions in ADR-022 §4 |
+| `ops.job`, `ops.idempotency_key`, `ops.rate_limit_bucket`, `ops.region_session` | Explicit `msq_app` policies for its own account or session; other `ops` tables: no grant |
+| `staff_view.*` | No grant to `msq_app`; only `msq_staff` |
+
+`app.current_account()` returns the account only for an **active member** of an account in an allowed state (ADR-022 §3), so every
+policy above also enforces "removed member refused at the next request" and "deactivated account cannot be opened".
+
+#### 2.12.4 Migration plan (per slice, ADR-036)
+
+| Slice | Migration (name to be set in the slice) | Applies to | Data change for account 1 |
+|---|---|---|---|
+| C1 | `wave_c_roles_and_context` (M1) | Every cell | Roles created (passwords set by the owner in the dashboard); `app.current_account()` replaced; `msq_app` policies added |
+| C1 | `wave_c_account_model` (M2) | Every cell | Account 1: `individual`, `eu`, `active`; owner membership; limits |
+| C1 | `wave_c_private_items` (M3) | Every cell | `owner_user_id` backfilled with the owner; composite FKs after the backfill; knowledge `share_scope = 'account'` |
+| C1 | `wave_c_identity` (M4) | Global plane | `identity.login` and `login_method` from `auth.users` and `app_user`; index and directory rows |
+| C2 | `wave_c_signup_invitations` | Global plane + cells | None (new tables: `signup_pending`, `invitation`, `invitation_index`, `ownership_transfer`, `region_handoff`, `region_session`, `outbox`, `command_inbox`) |
+| C3 | `wave_c_platform_staff` (M5) | Global plane + cells | Platform owner row (guarded); `staff_view` schema; `staff_audit`; `error_event`, `error_log` |
+| C4 | `wave_c_ai_keys` | Every cell | `ai_connection.owner_user_id` null (account key) for existing connections |
+| C5 | `wave_c_catalogue` (M6) | Global plane + cells | Built-in agents become catalogue agents from account 1's current texts (P); custom agents become restricted catalogue agents allowed for account 1 (RULE-128) |
+| C6 | `wave_c_knowledge_scopes` | Every cell | `kb_item_member`, `document_member`; per-scope unique names (conflicts listed, not guessed) |
+| C7 | `wave_c_account_states` (M7) | Every cell | None (account 1 is already active) |
+
+Every migration **stops and lists conflicts** instead of guessing. A two-account harness (NFR-028) and a two-region harness run in CI
+from slice C1.
+
 ## 3. Constraints that enforce business rules
 
 | Rule | Enforcement in the database (plus domain-layer checks) |
@@ -977,6 +1300,18 @@ the owner's approval at that moment, migration first and code after (SEC-025, B3
 | Agent colour (CR-012) | `agent.colour` in the 8 palette keys or `null` (§2.8) |
 | Price table (CR-005, DEV-91) | Unique `ops.model_price (account_id, coalesce(connection_id, nil uuid), model_id)`; prices ≥ 0 |
 | Speech usage (CR-005, DEV-92) | `ai_usage.audio_seconds >= 0`; `usage_month` is the first day of a month |
+| RULE-100 one individual account per login (CR-020) | Global unique index `identity.membership_index (user_id) where account_type = 'individual' and state <> 'ended'` (§2.12.2) |
+| RULE-102 region never changes (CR-020) | Trigger on `account` refuses any update of `region` |
+| RULE-106 individual account has one member (CR-020) | Trigger: an `individual` account has one `membership` row, role `owner` |
+| RULE-110 exactly one owner (CR-020) | Partial unique `membership (account_id) where role = 'owner' and state = 'active'` + deferred trigger "every live account has one active owner" |
+| RULE-108 invitations (CR-020) | Partial unique open invitation per `(account_id, email_norm)`; `expires_at = created_at + 3 days`; single use by conditional update |
+| RULE-124 seats and limits (CR-020) | Seat check under `pg_advisory_xact_lock`; RULE-026 / RULE-067 triggers read `account_limit` |
+| RULE-118 isolation (CR-020) | `msq_app` policies with `app.current_account()` (active member, allowed state) on every account table; composite FKs `(parent_id, account_id[, owner_user_id])` |
+| RULE-119 read-only state (CR-020) | Restrictive `<table>_account_writable` policies |
+| RULE-115 one platform owner (CR-020) | Partial unique `platform.staff (role) where role = 'platform_owner'` + guard setting `msq.platform_owner_change` |
+| RULE-117 audit cannot be changed (CR-020) | Trigger on `platform.staff_audit` refuses update and delete except the guarded 2-year retention step |
+| RULE-130 no knowledge permission (CR-020) | Check: `platform.staff.permissions` ⊆ closed list without a knowledge value; regional `staff_view.knowledge_read` checks grant and `staff_view.platform_owner` |
+| RULE-126 unique names per scope (CR-020) | Unique knowledge names per `(account_id, share_scope, owner_user_id)` for private items and per account for shared items (EC-224) |
 
 ## 4. Indexes
 
@@ -1007,6 +1342,15 @@ the owner's approval at that moment, migration first and code after (SEC-025, B3
 | `ai_usage` (CR-005) | Index by time | Usage per day |
 | `thread` (CR-012) | `(account_id, pinned_at desc) where pinned and trashed_at is null` | Pinned conversations first, pin limit (RULE-080) |
 | `export_job` (CR-005) | Unique `(account_id) where status in ('queued','building')`; list index | One export at a time |
+| `membership` (CR-020) | `(user_id, state)`; partial unique owner | Account menu in the region; one owner |
+| Private tables (CR-020) | `(account_id, owner_user_id, …)` leading columns on the existing list indexes | RLS policy by column comparison |
+| `ops.job` (CR-020) | `(status, priority, run_at)` and `(account_id, status)` | Fair claim (ADR-034) |
+| `ops.region_session` (CR-020) | Unique `token_hash`; `(global_session_id)` | Session lookup, revocation |
+| `ops.error_event` (CR-020) | `(shipped_at) where shipped_at is null` | Ship every 15 s |
+| `identity.membership_index` (CR-020) | `(user_id)`; unique individual | Account menu |
+| `identity.account_directory` (CR-020) | `(region, state)`, trigram on `name` if Q-1 is yes | Admin search |
+| `platform.staff_audit` (CR-020) | `(at desc)`, `(account_id, at desc)`, `(actor_user_id, at desc)` | Audit filters |
+| `platform.error_log` (CR-020) | `(last_at desc)`, `(account_id, last_at desc)`, `(error_code, last_at desc)`, `(region, last_at desc)`; unique `error_reference.reference` | Logs page within 3 s (NFR-034) |
 
 ## 5. Data retention and deletion
 
@@ -1034,6 +1378,16 @@ the owner's approval at that moment, migration first and code after (SEC-025, B3
 | Jobs, idempotency keys, rate buckets, login attempts | 30 days / 24 h / 1 h / 30 days | Nightly job | — |
 | Exports | 7 days | Nightly job deletes expired export files | RULE-063 |
 | Backups | 30 days rolling | R2 lifecycle (destination without R2 open until phase 09, CR-008) | RULE-062, NFR-014 |
+| Staff audit log (CR-020) | 2 years (P) | Guarded retention step (`msq.audit_retention`) | RULE-117, NFR-035 |
+| Logs page groups and references (CR-020) | 90 days (P); regional `ops.error_event` 7 days after shipping | Nightly job | RULE-125 |
+| Sign-up pending rows (CR-020) | 24 hours | `signup.cleanup` (removes the unusable Supabase user too) | RULE-101 |
+| Invitations (CR-020) | Open 3 days; closed rows kept 90 days (P) for the inviter's list, then deleted | `invitation.expire`, nightly job | RULE-108 |
+| Ownership offers (CR-020) | 7 days open; closed rows 90 days (P) | `ownership.expire` | RULE-110 |
+| Region hand-off codes (CR-020) | 60 s; rows deleted after 1 day | Nightly job | ADR-025 |
+| Private items of a member who left or was removed (CR-020) | 30 days after `ended_at` | `member.private_purge` | RULE-109, EC-195 |
+| Account in `deleting` (CR-020) | 30 days, then everything of the account; a tombstone row (id, region, type, dates, no name) stays | `account.purge_due` | RULE-121 |
+| Login in `deleting` (CR-020) | 30 days, then the login, its methods and the Supabase user | Global nightly job | RULE-122 |
+| Knowledge-access grants (CR-020) | 15 minutes valid; rows kept with the audit entry | — | RULE-130 |
 | Everything on "Delete everything" | Rows deleted at once in the request's transaction; stored objects deleted by the `privacy.delete_everything` job within minutes, at the earliest when every job that was running has stopped (up to about 6 minutes, phase 07 SEC-002; CR-007); backups age out within 30 days (CR-005, DEV-89) | Request + job | RULE-062 |
 
 ## 6. PII and sensitivity classification
@@ -1044,6 +1398,7 @@ the owner's approval at that moment, migration first and code after (SEC-025, B3
 | **C — Confidential content** | The owner's own content, possibly employer/client confidential and third-party personal data (PDPL) | `message.content`, `thread.title/running_summary`, documents and text, `kb_item`, `proposal.text`, transcripts, audio, `mom`, `note`, `task.title`, `task.assignee` (names of people), `reminder.text`, `daily_report.content`, `scheduled_task.topic`, `task_run.report`, queued Telegram text (`ops.channel_inbound`), export ZIP files | Encrypted at rest (provider), RLS, never in logs/analytics (NFR-008), sent only to the owner's chosen AI provider with the transfer notice (RULE-012), minimised context (RULE-070), exported on request, deleted per §5 |
 | **P — Personal (owner identity)** | Identifies the owner | `app_user.email`, `app_user.display_name` (CR-012), Telegram `display_name`, `external_user_id`, IP **hashes** (salted SHA-256), user agent (truncated) | Minimal storage; IPs never stored raw; email used only for notifications |
 | **O — Operational** | Counts and states without content | `ai_usage`, `job` (payload holds IDs only), `notification_delivery`, `task_run.error_code`, `activity_log.event` | May appear in logs/Sentry as IDs and codes |
+| CR-020 additions | Wave C | **P:** `identity.login.email_norm`, `app_user.email` (regional copy), `invitation.email_norm`, `membership` (who belongs where), `account.name` and `account_directory.name` (organization names may identify a business; Q-1), `login_activity` IP hashes; **S:** `region_handoff.code_hash`, `invitation.token_hash`, `region_session.token_hash`, signing secrets (environment only); **C:** knowledge read through `staff_view.knowledge_read` (platform owner only); **O:** `ops.error_event`, `platform.error_log`, `staff_audit` (ids, codes, reasons written by staff) | P and S never leave their plane except the e-mail copy needed in the region; C never reaches the global plane; marker tests (NFR-034) |
 
 Meeting participants' voices and names appear in **C** data; consent is recorded per meeting (RULE-033).
 
@@ -1076,3 +1431,5 @@ Meeting participants' voices and names appear in **C** data; consent is recorded
 | DQ-2 | Keep decided proposals for audit | ✅ 90 days (RULE-072, CR-003) |
 | DQ-3 | Notification history retention | ✅ 90 days (RULE-072, CR-003) |
 | DQ-4 | Backfill choices for CR-009 (stored-only files, access of existing files, duplicate names) | Answered 2026-12-04: CR-009 D-1 (a), D-2 Business Analyst only, D-3 (a) |
+| DQ-5 | Organization name in the global directory (CR-020 Q-1) | Open: proposed yes (account details, not content); the lawyer confirms |
+| DQ-6 | Retention of closed invitations and ownership offers | Proposed 90 days (P, CR-020); owner may change |

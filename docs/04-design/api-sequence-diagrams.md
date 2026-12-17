@@ -1749,7 +1749,7 @@ sequenceDiagram
       C-->>W: 403 MEMBERSHIP_ENDED (EC-185)
     else member
       C->>RDB: SELECT * FROM thread ORDER BY updated_at (bug: no account filter)
-      RDB->>RDB: RLS: account_id = app.current_account() AND (owner_user_id IS NULL OR owner_user_id = app.current_user())
+      RDB->>RDB: RLS: account_id = app.current_account() AND (owner_user_id IS NULL OR owner_user_id = app.current_user_id())
       RDB-->>C: only A's rows, only U's private threads
       C->>RDB: COMMIT (settings end with the transaction, safe with Supavisor transaction mode)
       C-->>W: 200

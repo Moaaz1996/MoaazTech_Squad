@@ -10,6 +10,7 @@
 | 0.7 | 2026-12-05 | solution-architect | CR-010: CR-009 as built (PR #41, #43, #44): job kinds `kb.chat_check` (own job after the turn), `telegram.kb_question`, `document.copy_object` |
 | 0.8 | 2026-12-05 | solution-architect | CR-011: visual design system "Night Studio" ([ADR-020](adr/ADR-020-visual-design-system.md), [design-system.md](design-system.md)): fonts, Light / Dark / Auto themes from settings, side menu state per device, CSS-only motion |
 | 0.9 | 2026-12-06 | solution-architect | CR-012: Undo of deletions ([ADR-021](adr/ADR-021-undo-deletions.md), §8.13); owner enhancements (display name, agent colours, pinned conversations, restore several, table sorting and filters, daily chart) need no new container, service or library |
+| 0.10 | 2026-12-17 | solution-architect | CR-020 (**proposed**): Wave C design of the CR-019 requirements: tenant isolation in the database, accounts and organizations, two data regions with a global identity plane, global login and regional sessions, sign-up and social sign-in, platform staff and audit, platform owner knowledge access, agent catalogue, knowledge scopes, AI key resolution, account lifecycle, Logs page, job fairness, hosting step 1, release migration of account 1 (ADR-022..ADR-036, §13). Nothing is built until the slices C1..C7 |
 
 ## 0. Plain-language summary (for the owner)
 
@@ -27,6 +28,13 @@ contain your content, and you can export or delete everything.
 knowledge for the agents you choose for that file; deleting it keeps the knowledge. A **chat attachment** is used only in its
 conversation and is deleted with it. When you tell an agent something that repeats or contradicts what it knows, it asks you in
 the same chat (also on Telegram, with buttons) which is correct.
+
+**CR-020 (2026-12-17, proposed, Wave C):** the app becomes a service for many customers. Each customer **account** (one person, or an
+organization with members) lives in **one data region** chosen at sign-up: the EU (Frankfurt) or, when it is open, Saudi Arabia. One
+**global part** in the EU holds only logins, sessions, the list of accounts and the admin portal. The database itself makes sure a
+person can only read rows of an account they belong to, even if the code forgets a filter. Platform staff see numbers and settings,
+never customer content; only you, the platform owner, can open a customer's knowledge, with a reason, and every such look is recorded.
+Details in §13.
 
 ## 1. Summary of decisions
 
@@ -52,6 +60,21 @@ the same chat (also on Telegram, with buttons) which is correct.
 | Tenancy | `account_id` on every row + RLS | [ADR-016](adr/ADR-016-tenancy-ready-data-model.md) |
 | Live replies | Supabase Realtime Broadcast from background turns; browser token with the data-less role `msq_realtime`; polling fallback (CR-005) | [ADR-017](adr/ADR-017-realtime-streaming.md) |
 | Backups | Nightly encrypted `pg_dump` to R2 (GitHub Actions, phase 09) | [ADR-018](adr/ADR-018-backups.md) |
+| Tenancy (CR-020, Wave C) | Database-enforced isolation: RLS-bound role `msq_app` with per-transaction account context; `msq_system`, `msq_staff`, `msq_global` for the few cross-account paths | [ADR-022](adr/ADR-022-tenant-isolation-in-the-database.md) |
+| Accounts (CR-020) | Individual and organization accounts, one owner, admins and members, invitations, ownership transfer, upgrade | [ADR-023](adr/ADR-023-account-model.md) |
+| Regions (CR-020) | Regional cells `eu` and `sa` + a global identity plane in the EU; region fixed at sign-up | [ADR-024](adr/ADR-024-two-data-regions.md) |
+| Sessions (CR-020) | Global login session + regional session by a one-time hand-off; `X-Account-Id` | [ADR-025](adr/ADR-025-global-login-and-sessions.md) |
+| Sign-up and social sign-in (CR-020) | Self sign-up with e-mailed code; Google and Microsoft through Supabase Auth with server-side PKCE | [ADR-026](adr/ADR-026-sign-up-and-social-sign-in.md) |
+| Platform staff (CR-020) | Platform owner + sub-admins with a closed permission list; append-only staff audit log | [ADR-027](adr/ADR-027-platform-staff-and-audit.md) |
+| Knowledge access (CR-020) | Platform owner only, reason, 15-minute grant, regional definer function, audit first | [ADR-028](adr/ADR-028-platform-owner-knowledge-access.md) |
+| Agent catalogue (CR-020) | Global catalogue published to every region; customers choose availability only | [ADR-029](adr/ADR-029-agent-catalogue.md) |
+| Knowledge scopes (CR-020) | Private items per member; knowledge shared `private` / `members` / `account` | [ADR-030](adr/ADR-030-knowledge-scopes-and-private-items.md) |
+| AI keys (CR-020) | Account key or member's own key, by organization policy; no platform AI keys | [ADR-031](adr/ADR-031-ai-key-resolution.md) |
+| Account lifecycle (CR-020) | `read_only` → `active` → `deactivated` / `deleting` (30 days) with one guard | [ADR-032](adr/ADR-032-account-lifecycle.md) |
+| Logs page (CR-020) | Closed-column error events per region, grouped in the global plane, search by reference | [ADR-033](adr/ADR-033-error-log-and-logs-page.md) |
+| Job fairness (CR-020) | Priority classes and per-account caps in the job claim | [ADR-034](adr/ADR-034-job-fairness.md) |
+| Hosting step 1 (CR-020) | Vercel Pro + Supabase Pro for the EU cell and the global plane; Saudi cell chosen by a hosting spike | [ADR-035](adr/ADR-035-hosting-step-1.md) |
+| Release migration (CR-020) | Account 1 (the owner's data) moved into the new model in steps M1..M7, rehearsed on a staging copy | [ADR-036](adr/ADR-036-release-migration-account-1.md) |
 
 ## 2. System context (C4 level 1)
 
@@ -509,3 +532,224 @@ NFR-011 cap (owner decision 2026-11-21): **US$10/month for the platform, excludi
 | AQ-1 | CodeQL language list must add `javascript-typescript` when code exists (phase 05) | — | ✅ Done in slice 0 |
 | AR-10 | CR-009 migration backfill on staging (attachments without a thread, items linked to files only by name, duplicate names) | Wrong links or a stopped migration | Backfill rules D-1..D-3; the migration stops and lists conflicts instead of guessing; applied by hand with the owner's approval; one extra light-model call per chat turn only when the owner states something (RULE-078) |
 | AR-9 | Supabase Storage Free (CR-008): 50 MB per file, 1 GB in total, no lifecycle rules, project-wide S3 keys | Meeting files over 50 MB, exports over 50 MB and more than 1 GB of files cannot be stored; backups need another destination | Owner decisions listed in CR-008 §7; R2 stays available with `STORAGE_PROVIDER=r2`; keys server-only and per environment |
+
+## 13. Wave C architecture: accounts, two regions, admin portal (CR-020, proposed)
+
+> **Status:** design only. It describes what the Wave C slices C1..C7 build after CR-020 is merged; until then §1..§12 describe the
+> running system. Requirements: CR-019 (FR-119..FR-144, NFR-027..NFR-039, RULE-100..RULE-130, EC-170..EC-231).
+
+### 13.1 Plain-language summary (for the owner)
+
+- **Accounts.** A person has one **login** (e-mail with a password, or Google, or Microsoft). With it they can have one individual
+  account and be a member of organizations. An organization has exactly one owner, admins and members. People join an organization
+  only by invitation.
+- **Two data regions.** At sign-up the customer chooses where the account's data lives: the EU or Saudi Arabia. It never changes. All
+  chats, knowledge, files, keys and backups of the account stay in that region. A small **global part** in the EU keeps only logins,
+  sessions, the list of accounts (ids, region, state, and the name if you agree in Q-1) and the admin portal.
+- **Isolation in the database.** Every request runs with "this person, in this account" set inside the database. The database rules
+  (Row Level Security) then hide every row of other accounts and every private item of other members, **even if the code forgets a
+  filter**. Tests with two accounts prove this on every build.
+- **Admin portal.** You and your sub-admins manage accounts, logins, limits, the agent catalogue and the Logs page. Staff screens show
+  only numbers and settings. Only you can open a customer's knowledge, with a reason; every look is written to an audit log that
+  nobody can change.
+- **Cost.** This needs paid hosting (Vercel Pro and Supabase Pro, and a Saudi hosting provider for the Saudi region): see §13.9 and
+  CR-020 Q-3.
+
+### 13.2 System context (C4 level 1, Wave C)
+
+```mermaid
+flowchart LR
+  cust([Customers<br/>individuals and organization members])
+  po([Platform owner])
+  sub([Sub-admins])
+  subgraph MSQ[MoaazTech Squad]
+    global[Global identity plane<br/>app.domain, EU]
+    eu[Regional cell eu<br/>eu.domain]
+    sa[Regional cell sa<br/>sa.domain, when opened]
+  end
+  google[Google / Microsoft<br/>sign-in]
+  ai[Customers' AI providers]
+  tg[Telegram<br/>one bot per region]
+  mail[E-mail provider]
+  search[Web search providers]
+  cust -->|sign in, sign up, switch account| global
+  cust -->|use the app| eu
+  cust -->|use the app| sa
+  po -->|admin portal, knowledge access| global
+  sub -->|admin portal| global
+  global -->|OAuth| google
+  eu --> ai
+  sa --> ai
+  eu --> tg
+  sa --> tg
+  global --> mail
+  eu --> mail
+  sa --> mail
+  eu --> search
+  sa --> search
+```
+
+### 13.3 Containers (C4 level 2, Wave C)
+
+```mermaid
+flowchart TB
+  subgraph G[Global identity plane - EU]
+    gapp[Next.js app, CELL_ROLE=global<br/>sign-in, sign-up, account menu, invitations, admin portal]
+    gauth[Supabase Auth<br/>users, password, TOTP, Google, Microsoft]
+    gdb[(Global Postgres<br/>identity.*, platform.*<br/>role msq_global)]
+  end
+  subgraph EU[Regional cell eu]
+    eapp[Next.js app, CELL_ROLE=region, REGION=eu<br/>customer app, /staff pages, job runner]
+    edb[(Regional Postgres<br/>roles msq_app, msq_system, msq_staff, msq_realtime)]
+    ert[Supabase Realtime eu]
+    eobj[(Object storage eu)]
+    ecron[pg_cron tick 15 s]
+  end
+  subgraph SA[Regional cell sa - hosting per spike]
+    sapp[Same build, REGION=sa]
+    sdb[(Regional Postgres sa)]
+    srt[Realtime sa]
+    sobj[(Object storage sa)]
+  end
+  gapp --> gauth
+  gapp --> gdb
+  gapp <-->|signed commands API-197 / events, audit, hand-off API-193..API-196| eapp
+  gapp <-->|same contract| sapp
+  eapp --> edb
+  eapp --> ert
+  eapp --> eobj
+  ecron --> eapp
+  sapp --> sdb
+  sapp --> srt
+  sapp --> sobj
+```
+
+Step 1: the global plane and the `eu` cell are **one Vercel project and one Supabase project** in Frankfurt (separate schemas and
+database roles), with hosts `app.` and `eu.` routed by `CELL_ROLE` in the same code; they can be split later without code change
+(ADR-024 §2, ADR-035). The `sa` cell is a separate deployment and database in Saudi Arabia (provider from the hosting spike).
+
+### 13.4 Database roles and the account context (ADR-022)
+
+| Role | Used by | Can do |
+|---|---|---|
+| `msq_app` (default, `DATABASE_URL`) | Every customer request and account job | Only rows allowed by RLS for `app.current_account()` and `app.current_user_id()`; no `BYPASSRLS` |
+| `msq_system` (`SYSTEM_DATABASE_URL`) | Job claim, session lookup, outbox ship, purge, command handler; an allow-list of files enforced by lint | Cross-account system work (`BYPASSRLS`), never called from a customer route without the guard |
+| `msq_staff` (`STAFF_DATABASE_URL`) | Regional staff pages | Only `staff_view` views and two definer functions; no grant on content tables |
+| `msq_global` (`GLOBAL_DATABASE_URL`) | Global plane | `identity.*`, `platform.*`; no regional content exists there |
+| `msq_realtime` | Browser Realtime token | Only the topics allowed by `app.realtime_topic_allowed()` (account and user in the topic) |
+| `postgres` | Migrations only | Owner of tables, views and functions |
+
+Request path: session guard → `X-Account-Id` check → account state guard (ADR-032) → `withAccountContext(userId, accountId)` opens a
+transaction and sets `app.user_id`, `app.account_id`, `app.actor` with `set_config(..., true)` (safe with Supavisor transaction mode)
+→ queries → commit. A tenant query outside the helper throws `TENANT_CONTEXT_MISSING`. Sequence:
+[api-sequence-diagrams.md#wave-c-account-context](api-sequence-diagrams.md#wave-c-account-context).
+
+### 13.5 Environments (Wave C)
+
+| Environment | Global plane | Cell `eu` | Cell `sa` | Data |
+|---|---|---|---|---|
+| Local / CI | Supabase CLI stack (one database, global and regional schemas) | same stack, `REGION=eu` | second app process `REGION=sa` on the same stack with a separate database | Synthetic; the two-account and two-region harnesses run here |
+| Staging | Staging Vercel project + staging Supabase (EU), in the Pro team | same project | **runs in the EU with synthetic data only (P)**, so the cross-region paths are tested without paying for Saudi hosting | Synthetic and the rehearsal copy of account 1 (ADR-036) |
+| Production | `app.<domain>` (EU) | `eu.<domain>` (EU) | `sa.<domain>` in Saudi Arabia, opened only after CR-020 Q-2 | Real |
+
+Staging migrations stay manual and owner-approved (CLAUDE.md §6); each slice's migration is applied to staging **before** its PR is
+merged, migration first and code after (SEC-025).
+
+### 13.6 Deployment topology (Wave C step 1)
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    W[Web app]
+  end
+  subgraph Vercel_fra1[Vercel Pro - fra1]
+    APP[app.domain + eu.domain<br/>one project, routes by host]
+  end
+  subgraph Supabase_FRA[Supabase Pro - eu-central-1]
+    GDB[(identity, platform schemas)]
+    EDB[(regional eu schemas)]
+    AUTH[Auth]
+    RT[Realtime]
+  end
+  subgraph KSA[Saudi provider - spike]
+    SAPP[sa.domain app]
+    SDB[(Postgres sa)]
+    SOBJ[(Storage sa)]
+  end
+  R2[(EU object storage)]
+  W -->|HTTPS| APP
+  W -->|HTTPS| SAPP
+  APP --> GDB
+  APP --> EDB
+  APP --> AUTH
+  APP --> RT
+  APP --> R2
+  SAPP --> SDB
+  SAPP --> SOBJ
+  SAPP <-->|signed HTTPS| APP
+```
+
+### 13.7 Cross-cutting concerns (changes to §8)
+
+| Concern | Wave C design |
+|---|---|
+| Authentication | Global login (password + e-mailed code, or Google / Microsoft with no extra code, Q-13); global session `__Host-msq_session`; regional session `__Host-msq_rsession` by hand-off; staff regional session `__Host-msq_staff` (30 min idle, 2 h max, P). The authenticator app belongs to the login (RULE-104). ADR-025, ADR-026 |
+| Authorisation | Role in the account (`owner`, `admin`, `member`) checked in the route and again by RLS write policies; private items by `owner_user_id`; account state by the guard and the restrictive `account_writable` policy; staff by a closed permission list re-read on every call. ADR-022, ADR-027, ADR-032 |
+| Logging and errors | Every error answer carries a reference `XXXX-XXXX`; tracked errors go to `ops.error_event` (closed columns) and are grouped in the global Logs store; Sentry stays content-free. ADR-033 |
+| i18n | New screens (sign-up, account menu, members, invitations, admin portal) in Arabic and English; the organization name in any script (EC-222); dates in the viewer's time zone |
+| Caching | No cross-account cache: any server cache key starts with the account id; `Cache-Control: no-store` on regional API answers stays |
+| Rate limiting | Existing token bucket keyed per session or IP, plus per-account keys for invitations (50/day) and per-IP keys for sign-up (5/hour, P); job fairness by priority classes and per-account caps (ADR-034) |
+| Realtime | Topics `thread:<accountId>:<threadId>` and `notifications:<accountId>:<userId>`, checked by `app.realtime_topic_allowed()` with membership; deltas batched 300 ms (P) to stay inside the Realtime quota |
+| Secrets | Separate HMAC secrets per direction and region; `PLATFORM_OWNER_USER_ID` in every environment; no platform AI keys (ADR-031) |
+| Backups | Per cell, in its own region (ADR-018 amendment); the global plane backed up in the EU |
+
+### 13.8 Threat model for Wave C (STRIDE summary)
+
+| Threat | Example | Control |
+|---|---|---|
+| Spoofing | Use of another person's invitation link | E-mail must match the invited address (EC-188); token stored as SHA-256; single use, 3 days |
+| Spoofing | Google identity with an unverified e-mail taking over a login | Unverified e-mail refused; auto-linked identity stays pending until confirmed with password and code (EC-177, EC-178) |
+| Spoofing | Forged region-to-global or global-to-region call | HMAC per direction and region, 60 s skew, replay cache, closed schemas |
+| Tampering | Member changing an account-wide setting or another member's item | Role check in route + RLS write policies; `owner_user_id` policies |
+| Tampering | Staff changing or deleting audit entries | Append-only table: trigger refuses update and delete except the guarded 2-year retention step |
+| Repudiation | Platform owner denies opening knowledge | Audit entry with reason written **before** any content is returned; grant id links every read |
+| Information disclosure | Code forgets `account_id` filter | RLS bound to `msq_app` + `withAccountContext()`; two-account harness on every build (NFR-028) |
+| Information disclosure | Customer content in the global plane or in logs | Closed event and command schemas; contract and marker tests (NFR-034); error events have no text column |
+| Information disclosure | Sub-admin reads content | `msq_staff` has no grant on content tables; no permission value for knowledge; definer function checks grant and platform owner |
+| Denial of service | One big account starves others' jobs or Realtime | Per-account job caps and priority (ADR-034); rate limits; 300 ms delta batching; seat and storage limits |
+| Denial of service | Sign-up abuse | Bot check (Turnstile, P), per-IP limits, same answer for existing e-mails, pending rows expire in 24 h |
+| Elevation of privilege | Second platform owner by a bug | Unique partial index + guard setting; `PLATFORM_OWNER_USER_ID` compared in the global plane and in each region |
+| Elevation of privilege | Staff session calling customer routes | Separate cookie and route guard; staff sessions never get an account context on customer tables |
+
+OWASP ASVS level 2 stays the target (NFR-004); Wave C adds V4 multi-tenant access-control tests and V3 cross-host session tests to the
+phase 07 review.
+
+### 13.9 Cost (step 1, estimates)
+
+From [ADR-035](adr/ADR-035-hosting-step-1.md): staging about **US$20–40/month**; production about **US$180–450/month for the EU cell
+and the global plane** plus about **US$150–400/month for the Saudi cell** once it is opened. Several items are not verified (Vercel
+usage at peak, disk growth, object storage at 2.5 TB, paid e-mail plan, the Saudi provider). This is far above the NFR-011 cap of
+US$10/month: the owner decides in CR-020 Q-3. Web search for customers' agents is a separate cost decision (CR-020 Q-4). Customers keep
+paying their own AI providers.
+
+### 13.10 v2 readiness update (changes to §10)
+
+| §10 row | Wave C status |
+|---|---|
+| Customer and organisation accounts, seats | Designed (ADR-023): accounts, members, invitations, seat limits |
+| Isolation | Designed (ADR-022): database-enforced with the `msq_app` role; harness on every build |
+| One Telegram bot for all customers | Changed: one bot per region (P) so chat ids stay in the region (ADR-012 amendment) |
+| KSA residency | Designed (ADR-024): regional cell `sa`; provider chosen by a hosting spike (ADR-035) |
+| Scale | Hosting step 1 (ADR-035); Wave E load test measures it |
+| Plans, payments, packaging agents | Still open (Wave D); `account_limit` and the catalogue are the hooks |
+
+### 13.11 Risks (Wave C)
+
+| # | Risk | Impact | Mitigation |
+|---|---|---|---|
+| AR-11 | Saudi hosting not available with the needed services (Supabase has no Middle East region; Vercel has none either) | Saudi region delayed | Hosting spike before slice C2 merges; "coming soon" until ready (Q-2); the cell contract keeps the app portable |
+| AR-12 | Monthly cost far above NFR-011 | Budget | Owner decision Q-3; start with Small compute; measure before upgrading |
+| AR-13 | A route or job using `msq_system` where it should not | Cross-account read | Lint allow-list of files; review checklist; harness also runs job kinds as two accounts |
+| AR-14 | Release migration of account 1 hits unexpected data | Stopped release | Rehearsal on a staging copy; stop-and-list rule (ADR-036) |
+| AR-15 | Cross-host session bugs (hand-off, revocation lag) | Sign-in problems or a session living too long | 60 s check with 5-minute grace, pushed revocation, tests of every path in the e2e suite |
+| AR-16 | Lawyer refuses EU global plane or the name in the directory | Design change | Only the login record or the name moves; the cell design stays (Q-1, Q-19) |
