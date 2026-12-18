@@ -4,8 +4,8 @@
 |---|---|
 | Status | **Proposed** (CR-020 revision 3, 2026-12-18); accepted when CR-020 is merged. Amends [ADR-009](ADR-009-web-search.md) for Wave C; answers CR-020 Q-4 (owner decision 10 of 2026-12-18) |
 | Date | 2026-12-18 |
-| Deciders | The owner (decision 10 of 2026-12-18), solution-architect |
-| Related | RULE-013, RULE-014, RULE-015, RULE-069, RULE-113, RULE-124 (changed by CR-020 rev 3), RULE-131 (new, CR-020 rev 3); FR-017..FR-019, FR-145 (new); NFR-016; ADR-009, ADR-010, ADR-031, ADR-040 |
+| Deciders | The owner (decision 10 of 2026-12-18; D-R1, Q-8 and Q-9 answered 2026-12-18, revision 3b), solution-architect |
+| Related | RULE-013, RULE-014, RULE-015, RULE-069, RULE-113, RULE-124 (changed by CR-020 rev 3), RULE-131 (new, CR-020 rev 3), RULE-135 (add-ons, rev 3b), RULE-012; FR-017..FR-019, FR-145 (new), FR-149 (rev 3b); SEC-078, SEC-083; NFR-016; ADR-009, ADR-010, ADR-031, ADR-040 |
 
 ## Context
 
@@ -89,28 +89,32 @@ which one applies now ("On – provider search" or "On – platform search"). Ch
 - **Security review (SEC-078):** "after a provider search result" means a result block of the provider's search in **any** model call of
   the turn so far (Anthropic `web_search_tool_result`, OpenAI `web_search_call`), not only in the same response. RULE-013 cannot be enforced
   for provider search: the model writes the query and the provider sends it to its search partner, so a query may contain conversation or
-  knowledge text. This needs the owner's acceptance (security-review §14, D-R1); until then the agent instructions tell the model to write
-  short search queries without document, knowledge or personal text, and the per-account data-transfer notice of RULE-012 says that with
-  web search on, the AI provider may send search queries built from the conversation to its search partner.
+  knowledge text. **The owner accepted this on 2026-12-18 (D-R1 = yes, revision 3b):** RULE-013 is guaranteed only for platform search (BRD
+  RULE-013 note). The agent instructions still tell the model to write short search queries without document, knowledge or personal
+  text, and the per-account privacy / data-transfer notice of RULE-012 carries the owner's sentence: **"When provider search is used, your
+  question may be sent to your AI provider's search service."** (Arabic text with the other Wave C texts; the lawyer checks the wording, Q-9.)
 
 ### 3. Counting and limits
 
 - `account_search_usage` (account table area; written only by a definer function): `account_id`, `period_start` (first day of the UTC
   calendar month, P), `platform_used`, `provider_used`, `limit_reached_at`; PK `(account_id, period_start)`.
-- `account_search_pack`: `id`, `account_id`, `searches` (1..100,000), `remaining`, `granted_by`, `granted_at`, `expires_at` (`granted_at +
-  12 months`, P), `reason`. Granted by staff with `accounts.limits` (API-208; a pack above 1,000 searches only by the platform
-  owner, SEC-079); paid manually until Wave D.
+- `account_addon` (revision 3b, owner answer Q-8; was `account_search_pack`): `id`, `account_id`, `subscription_id`, `kind` (`searches` |
+  `tasks`), `quantity` (searches 1..100,000; tasks 1..1,000), `remaining` (searches only; null for tasks), `price_amount_minor` (≥ 0),
+  `price_currency` (ISO 4217), `granted_by`, `granted_at`, `expires_at` (= the end of the subscription's current plan period, ADR-040 §5a),
+  `reason`. Given by staff with `accounts.limits` (API-208), who set the size and the price; a search add-on above 1,000 or a task add-on
+  above 50 (P) only by the platform owner (SEC-079); paid manually until Wave D. **Unused add-ons expire with the plan period** (no
+  12-month validity). A task add-on raises the active-task limit for the period (ADR-040 §5); a search add-on is consumed below.
 - **Reservation is atomic:** one definer function `app.reserve_platform_search()` (for the active account context) locks the usage row
   (`select … for update`, transaction-level), compares `platform_used` with the plan's `platform_search_monthly_limit` (effective value,
-  ADR-040 §5); if room, increments it; otherwise takes one from the oldest unexpired pack with `remaining > 0`; otherwise returns "limit
+  ADR-040 §5); if room, increments it; otherwise takes one from the oldest unexpired search add-on with `remaining > 0`; otherwise returns "limit
   reached". Concurrent turns can never exceed the cap. `app.release_platform_search()` undoes a reservation whose lookup failed.
 - **No double spend (SEC-083):** the month's usage row is created race-free (`insert … on conflict (account_id, period_start) do nothing`,
-  then `select … for update`); a pack is taken with a conditional update (`remaining = remaining - 1 where remaining > 0 and expires_at >
-  now()`, oldest first) after the usage row lock, always in that order (no deadlock). Every reservation is a row
-  (`ops.search_reservation`: `id`, `account_id`, `period_start`, `source` = `plan` or the pack id, `state` = `reserved` | `used` |
+  then `select … for update`); a search add-on is taken with a conditional update (`remaining = remaining - 1 where kind = 'searches' and remaining > 0
+  and expires_at > now()`, oldest first) after the usage row lock, always in that order (no deadlock). Every reservation is a row
+  (`ops.search_reservation`: `id`, `account_id`, `period_start`, `source` = `plan` or the add-on id, `state` = `reserved` | `used` |
   `released`, kept 90 days) and its id is passed to the adapter call; `app.release_platform_search(reservation_id)` changes `reserved` to
   `released` once (a second release, a retry or a release after the month changed does nothing more) and gives the search back to the same
-  source and period, never below 0 and never to an expired pack; a fallback retry of the same lookup uses the same reservation. Both
+  source and period, never below 0 and never to an expired add-on; a fallback retry of the same lookup uses the same reservation. Both
   functions are `security definer`, check `app.account_writable()` themselves (ADR-040 §2) and work only for the caller's account context.
   A test runs 50 concurrent reservations against a limit of 10 and double releases.
 - An account without a live subscription has no agent calls at all (ADR-040 §3), so no searches.
@@ -118,16 +122,16 @@ which one applies now ("On – provider search" or "On – platform search"). Ch
 ### 4. Usage pages
 
 - **Customer** (API-210 `GET /account/search-usage`; owner and admins of an organization, the individual account's owner): this month's
-  platform searches used and the limit, pack searches left and their expiry, provider searches (for information, billed by the provider),
+  platform searches used and the limit, add-on searches left and their expiry (the plan period end), provider searches (for information, billed by the provider),
   the reset date, and the definition text of one search.
 - **Platform owner and staff with `usage.view`** (API-209 `GET /admin/search-usage`): per account and month, platform and provider
-  searches, limit, packs, and accounts at or near the limit; totals for the owner's Tavily cost estimate (counts only, no queries, RULE-116).
+  searches, limit, add-ons, and accounts at or near the limit; totals for the owner's Tavily cost estimate (counts only, no queries, RULE-116).
 
 ### 5. Cost (estimate)
 
 At the pilot cap every account can cost the owner at most 300 basic Tavily credits a month: about **US$1.50–2.40** at the listed credit
 prices; 100 pilot accounts at the cap = 30,000 credits ≈ **US$170–240/month** (worst case; real use is expected to be lower). The owner
-recovers it through plan prices (Wave D) and packs.
+recovers it through plan prices (Wave D) and add-ons.
 
 ### 6. Future options (not in Wave C)
 
@@ -142,4 +146,4 @@ recovers it through plan prices (Wave D) and packs.
 - Negative / trade-offs: provider search queries cannot be checked against RULE-013 before they are sent (the customer's own provider
   receives them, but so does its search partner); a support list per model to maintain; a counter row per account and month.
 - Follow-ups: C4 (AI keys) adds the support flags and provider tools; C5 the mode on agent rows and API-211; C3 the admin usage page and
-  packs (API-208, API-209); API-210 with C5.
+  add-ons (API-208, API-209); API-210 with C5.

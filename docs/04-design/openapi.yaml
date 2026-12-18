@@ -35,7 +35,7 @@ info:
 
     CR-018 (2026-12-16, owner decisions in chat, **proposed**) is marked "CR-018" and describes behaviour built into PR #92 (slice B3b): a new password follows RULE-097 (8 to 20 characters; at least one English capital letter A-Z, one English small letter a-z, one digit 0-9 and one special character, the 32 printable ASCII symbols; English letters, digits and special characters only; not the current one; the confirm value equal; not a known leaked password) and the reusable `NewPassword` schema documents it (`minLength` 8, `maxLength` 20, `pattern`); as built (DEV-168, kept) every violation answers `422 PASSWORD_TOO_WEAK` with all reasons, never `400`; `Problem.reasons` gains `required`, `no_uppercase`, `no_lowercase`, `no_digit`, `no_special`, `disallowed_character` and `confirm_mismatch`; API-122 and API-128 gain `confirmPassword` (optional until B3b ships it, then required); the 72-byte note of SEC-032 is moot (at most 20 ASCII characters). The result of saving a new password is never unknown (RULE-099, replaces DEV-170): API-124 and API-128 answer `200` (saved), `202` `PasswordSavePending` (the identity provider could not be reached; a background check finishes exactly once) or `503` with the new code PASSWORD_NOT_SAVED; API-122 and API-128 answer `409` with the new code PASSWORD_SAVE_PENDING while an earlier save of the same person is still being checked; **API-129** `POST /auth/password/save-status` reports `pending`, `saved` or `not_saved` for a `saveToken`; `Me.passwordSavePending` (optional). Sign-in `password` and `currentPassword` keep accepting any existing password. Version 0.7.0, 129 operations. **Built in PR #92 (slice B3b)**: everything above behaves as described; `confirmPassword` is required on API-122 and API-128; `Me.passwordSavePending` is always returned (required); PASSWORD_SAVE_PENDING and PASSWORD_NOT_SAVED are in the error catalogue; API-124 also answers `409` PASSWORD_SAVE_PENDING when a reset started a save between API-122 and API-124; any web sign-in with a password that breaks RULE-097 sets `Me.passwordChangeRequired` (RULE-096 as extended by CR-018).
 
-    CR-020 (2026-12-17, Wave C design of the CR-019 requirements, **proposed**; revision 3 of 2026-12-18 follows the owner's decisions of that day) adds Wave C operations marked "CR-020" and describes behaviour built in Wave C slices C1..C7 after the CR is merged. Revision 3: EU only (ADR-037), no Google / Microsoft sign-in (ADR-039), a customer host and a separate admin host (ADR-038), plans and trials (ADR-040), web search modes and limits (ADR-041), catalogue drafts approved by the platform owner. **Deferred, not in Wave C (ids reserved, never reused):** API-132, API-133, API-134, API-138, API-141, API-142, API-143, API-168, API-193..API-197. **Added in revision 3:** API-198..API-213. Hosts (`x-host`): `app` = the customer host `APP_HOST` (sign-in, sign-up, the customer app and every customer endpoint; `cookieAuth` `__Host-msq_session`, idle 30 minutes) and `admin` = the admin host `ADMIN_HOST` (staff sign-in and the whole admin portal, including the staff pages about one account; `staffCookieAuth` `__Host-msq_staff`, idle 30 minutes, at most 2 hours). Host names are configuration, never hard-coded. Customer endpoints that touch account data need `X-Account-Id` equal to the session's active account, else `409 ACCOUNT_SWITCHED`; every account query runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). Staff pages use only the `staff_view` views (ADR-027); customer knowledge (private and shared) is opened only by the platform owner under a 15-minute grant (ADR-028). New error codes: see api-documentation.md §2 (CR-020). Version 0.8.0 (unchanged while CR-020 is open).
+    CR-020 (2026-12-17, Wave C design of the CR-019 requirements, **proposed**; revision 3 of 2026-12-18 follows the owner's decisions of that day) adds Wave C operations marked "CR-020" and describes behaviour built in Wave C slices C1..C7 after the CR is merged. Revision 3: EU only (ADR-037), no Google / Microsoft sign-in (ADR-039), a customer host and a separate admin host (ADR-038), plans and trials (ADR-040), web search modes and limits (ADR-041), catalogue drafts approved by the platform owner. **Deferred, not in Wave C (ids reserved, never reused):** API-132, API-133, API-134, API-138, API-141, API-142, API-143, API-168, API-193..API-197. **Added in revision 3:** API-198..API-213. **Revision 3b (owner answers of 2026-12-18):** staff sign in and re-authenticate on the admin host with the password and the **authenticator app code only** (no e-mailed code for staff sign-in); staff onboarding by a one-time set-up link (API-214, API-215), mandatory app enrolment before any admin action (API-216, API-217; until then every other admin endpoint answers `403 AUTHENTICATOR_APP_REQUIRED`), sub-admin app reset by the platform owner (API-218); add-ons of type `searches` or `tasks` that expire with the plan period (API-208). Hosts (`x-host`): `app` = the customer host `APP_HOST` (sign-in, sign-up, the customer app and every customer endpoint; `cookieAuth` `__Host-msq_session`, idle 30 minutes) and `admin` = the admin host `ADMIN_HOST` (staff sign-in and the whole admin portal, including the staff pages about one account; `staffCookieAuth` `__Host-msq_staff`, idle 30 minutes, at most 2 hours). Host names are configuration, never hard-coded. Customer endpoints that touch account data need `X-Account-Id` equal to the session's active account, else `409 ACCOUNT_SWITCHED`; every account query runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). Staff pages use only the `staff_view` views (ADR-027); customer knowledge (private and shared) is opened only by the platform owner under a 15-minute grant (ADR-028). New error codes: see api-documentation.md §2 (CR-020). Version 0.8.0 (unchanged while CR-020 is open).
 servers:
 - {url: 'https://moaaztech-squad-staging.vercel.app/api/v1', description: 'Staging (Vercel project moaaztech-squad-staging, CR-008)'}
 - {url: 'https://msq.vercel.app/api/v1', description: 'Production (placeholder host, set in phase 09)'}
@@ -65,8 +65,8 @@ tags:
 - {name: organization, description: 'CR-020: the active account, members, invitations, ownership, upgrade, AI key policy, agent availability, delete account, web search mode and usage (customer host)'}
 - {name: admin, description: 'CR-020: platform admin portal on the admin host (accounts, logins, staff, audit log, Logs page, agent catalogue)'}
 - {name: staff, description: 'CR-020: staff pages about one account on the admin host (metadata only; knowledge only for the platform owner)'}
-- {name: staff-auth, description: 'CR-020 revision 3: staff sign-in, re-authentication and sign-out on the admin host'}
-- {name: plans, description: 'CR-020 revision 3: plan settings, subscriptions, search packs and search usage (admin host)'}
+- {name: staff-auth, description: 'CR-020 revision 3: staff sign-in, re-authentication and sign-out on the admin host; revision 3b: authenticator app code only, staff set-up link and app enrolment'}
+- {name: plans, description: 'CR-020 revision 3: plan settings, subscriptions, add-ons (searches or tasks, revision 3b) and search usage (admin host)'}
 paths:
   /health:
     get:
@@ -314,7 +314,7 @@ paths:
       x-id: API-117
       x-stories: [US-096]
       x-requirements: [FR-112]
-      x-rules: [RULE-091, RULE-094]
+      x-rules: [RULE-091, RULE-094, RULE-134]
       x-rate-limit: 5/min per session
       x-idempotent: false
       description: >-
@@ -324,7 +324,9 @@ paths:
         (`DELETE /admin/users/{id}/factors/{factorId}`), then `totp_enabled = false` and open sign-in challenges that offered the app are closed. Only an
         `activity_log` entry is written (`mfa_disabled`, when built). **No alert e-mail, no in-app alert, no session is signed out** (Q-12): the e-mailed code
         still protects every sign-in. Consequence (R-22): someone using an open session can switch the app off without a code, but cannot sign in anywhere
-        without an e-mailed code. Identity provider unreachable - `503`, nothing changes.
+        without an e-mailed code. Identity provider unreachable - `503`, nothing changes. CR-020 revision 3b (RULE-134, ADR-038 §3a, EC-242): for a login
+        with an active `platform.staff` row the switch is refused with `403 AUTHENTICATOR_APP_REQUIRED` (staff logins keep the app; the platform owner
+        resets a lost app with API-218).
       responses:
         '200':
           description: Authenticator app is off
@@ -337,7 +339,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED. CR-020 (when built): AUTHENTICATOR_APP_REQUIRED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -9916,7 +9918,7 @@ paths:
       x-idempotent: true
       x-host: admin
       x-permission: platform owner only
-      description: Admin host (`ADMIN_HOST`, ADR-038). Platform owner only. Staff session on the admin host (`staffCookieAuth`, ADR-038 §3); `platform.staff` is re-read and the permission checked on every call (ADR-027).
+      description: Admin host (`ADMIN_HOST`, ADR-038). Platform owner only. Lists staff and open staff invitations with their `status` (`invited`, `app_pending`, `active`; revision 3b). Staff session on the admin host (`staffCookieAuth`, ADR-038 §3); `platform.staff` is re-read and the permission checked on every call (ADR-027).
       security:
       - staffCookieAuth: []
       responses:
@@ -9950,19 +9952,23 @@ paths:
     post:
       tags: [admin]
       operationId: addStaff
-      summary: 'Platform owner: add a sub-admin by e-mail with a role (CR-020)'
+      summary: 'Platform owner: invite a sub-admin by e-mail with a role; a one-time set-up link is e-mailed (CR-020; revision 3b)'
       x-id: API-181
-      x-stories: [US-117]
-      x-requirements: [FR-133]
-      x-rules: [RULE-115, RULE-117]
+      x-stories: [US-117, US-130]
+      x-requirements: [FR-133, FR-148]
+      x-rules: [RULE-115, RULE-117, RULE-134]
       x-rate-limit: 10/min per session
       x-idempotent: true
       x-host: admin
       x-permission: platform owner only
-      description: Admin host (`ADMIN_HOST`, ADR-038). The e-mail must belong to an active login (`404` otherwise; the person signs up first).
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Revision 3b (owner decision D-R2, ADR-038 §3a): the e-mail does **not** need a login; the
+        server creates a `platform.staff_invitation` (purpose `invitation`) and e-mails a one-time set-up link (`https://ADMIN_HOST/setup/<token>`, valid 24
+        hours (P), single use, stored as SHA-256). Calling again for an open invitation of the same e-mail supersedes the old link and sends a new one; an
+        e-mail that is already active staff → `409 CONFLICT`; a deactivated or deleting login → `409 CONFLICT`. The staff row is created when the person finishes
+        set-up (API-215) and gets portal access only after enrolling the authenticator app (API-217). Audit `staff.invite`.
         Role `account_manager` or `operations`; permissions default per role (ADR-027 §1) and only from the closed list (knowledge access does not exist as
         a value). `platform_owner` cannot be given (`409 CONFLICT`, EC-206). Staff session on the admin host (`staffCookieAuth`, ADR-038 §3); `platform.staff` is re-read and the permission checked on every call (ADR-027).
-        Needs a fresh re-authentication (password + code, API-007, `X-Reauth-Token`), else `403 REAUTH_REQUIRED` (SEC-054).
+        Needs a fresh re-authentication on the admin host (password + app code, API-201, `X-Reauth-Token`), else `403 REAUTH_REQUIRED` (SEC-054).'
       security:
       - staffCookieAuth: []
       parameters:
@@ -9975,7 +9981,7 @@ paths:
             schema: {$ref: '#/components/schemas/StaffCreate'}
       responses:
         '201':
-          description: Sub-admin added
+          description: Invitation created and set-up link e-mailed (`status = invited`)
           content:
             application/json:
               schema: {$ref: '#/components/schemas/StaffMember'}
@@ -9991,11 +9997,6 @@ paths:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
           description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, REAUTH_REQUIRED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '404':
-          description: 'Problem details. Codes: NOT_FOUND'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -10802,8 +10803,8 @@ paths:
       summary: 'Admin host: start staff sign-in with e-mail and password (CR-020 revision 3)'
       x-id: API-198
       x-stories: [US-128]
-      x-requirements: [FR-147, FR-063]
-      x-rules: [RULE-133, RULE-065, RULE-066, RULE-089, RULE-090]
+      x-requirements: [FR-147, FR-148, FR-063]
+      x-rules: [RULE-133, RULE-134, RULE-065, RULE-066, RULE-089]
       x-rate-limit: 10/min per IP + RULE-066 lockout (shared with the customer sign-in of the same login)
       x-idempotent: false
       x-host: admin
@@ -10811,9 +10812,11 @@ paths:
         password of a login **without an active `platform.staff` row** gets the same `401 INVALID_CREDENTIALS` as a wrong password, no code is e-mailed,
         it does not count towards the lockout, and `permission.refused` is written to the staff audit log (at most once per login per 15 minutes, with
         a count). A wrong password, an unknown e-mail, a login without an active staff row and a deactivated or deleting login all get the same `401
-        INVALID_CREDENTIALS` after the same constant minimum time; the admin host never answers `LOGIN_DEACTIVATED` (SEC-080). For a staff login a
-        challenge is returned and the e-mailed code is queued after the answer (or, when the authenticator app is on, the person may choose the app
-        code). No session is created at this step.'
+        INVALID_CREDENTIALS` after the same constant minimum time; the admin host never answers `LOGIN_DEACTIVATED` (SEC-080). For a staff login
+        whose authenticator app is enrolled a challenge is returned with `methods: [totp]` and `emailCodeSent: false`: revision 3b (owner decision D-R2,
+        RULE-134) has **no e-mailed code for staff sign-in**, so no e-mail is sent at this step. A staff login whose app is not enrolled (set-up not
+        finished, or reset by the platform owner) gets `403 AUTHENTICATOR_APP_REQUIRED` ("ask the platform owner for a new set-up link", EC-241); only a
+        holder of the correct password learns that the login is staff (accepted, security review §14.3). No session is created at this step.'
       security: []
       requestBody:
         required: true
@@ -10837,7 +10840,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED. CR-020 (when built): AUTHENTICATOR_APP_REQUIRED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -10862,16 +10865,16 @@ paths:
     post:
       tags: [staff-auth]
       operationId: staffVerifyMfa
-      summary: 'Admin host: finish staff sign-in with the e-mailed code or the authenticator app code (CR-020 revision 3)'
+      summary: 'Admin host: finish staff sign-in with the authenticator app code (CR-020 revision 3; app code only since revision 3b)'
       x-id: API-199
       x-stories: [US-128]
       x-requirements: [FR-147]
-      x-rules: [RULE-133, RULE-065, RULE-066, RULE-089, RULE-090, RULE-104]
+      x-rules: [RULE-133, RULE-134, RULE-065, RULE-066, RULE-089]
       x-rate-limit: 10/min per IP
       x-idempotent: false
       x-host: admin
-      description: 'Admin host (`ADMIN_HOST`, ADR-038 §3). Same body and code rules as API-003 (`method` `email` always available, `totp` when the
-        app is on; the person chooses). Re-checks the active `platform.staff` row, then creates `platform.staff_session` and sets `__Host-msq_staff`
+      description: 'Admin host (`ADMIN_HOST`, ADR-038 §3). Revision 3b (owner decision D-R2, RULE-134): the **authenticator app code only** (`method:
+        totp`); an e-mailed code is never accepted for staff sign-in (`method: email` → `400 VALIDATION_FAILED`). Code rules and lockout as API-003. Re-checks the active `platform.staff` row, then creates `platform.staff_session` and sets `__Host-msq_staff`
         (HttpOnly, Secure, SameSite=Strict, Path=/, no Domain). Idle 30 minutes, at most 2 hours. Does not create or touch a customer session. Audit
         entry `staff.sign_in`; `identity.login_activity` `sign_in` with `host: admin`.'
       security: []
@@ -10879,7 +10882,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/MfaVerifyRequest'}
+            schema: {$ref: '#/components/schemas/StaffMfaVerifyRequest'}
       responses:
         '200':
           description: Signed in to the admin portal; staff cookie set
@@ -10922,16 +10925,18 @@ paths:
     post:
       tags: [staff-auth]
       operationId: staffSendEmailCode
-      summary: 'Admin host: send or resend an e-mailed code for staff sign-in or staff re-authentication (CR-020 revision 3)'
+      summary: 'Admin host: send or resend the e-mailed code that confirms a staff member''s first set-up (CR-020 revision 3; revision 3b)'
       x-id: API-200
-      x-stories: [US-128]
-      x-requirements: [FR-147]
-      x-rules: [RULE-090, RULE-133]
+      x-stories: [US-128, US-130]
+      x-requirements: [FR-147, FR-148]
+      x-rules: [RULE-090, RULE-133, RULE-134]
       x-rate-limit: RULE-090 (60 s between codes, 5 per login per 60 minutes, shared with the customer host)
       x-idempotent: false
       x-host: admin
-      description: 'Admin host (`ADMIN_HOST`, ADR-038 §3). `purpose: sign_in` needs the `challengeToken` of API-198 (like API-120); `purpose:
-        reauthenticate` needs a staff session (like API-121). RULE-090 limits are counted per login across both hosts.'
+      description: 'Admin host (`ADMIN_HOST`, ADR-038 §3a). Revision 3b (owner decision D-R2): the purposes `sign_in` and `reauthenticate` are
+        **removed** (staff sign in and re-authenticate with the authenticator app code only). The only purpose is `staff_setup`: it resends the one-time
+        code of a set-up attempt started with API-214 and needs its `setupChallengeToken`; the earlier code stops working. RULE-090 limits are counted per
+        login (or per invited address) across both hosts.'
       security: []
       requestBody:
         required: true
@@ -10984,20 +10989,21 @@ paths:
       x-id: API-201
       x-stories: [US-123, US-128, US-129]
       x-requirements: [FR-143, FR-147]
-      x-rules: [RULE-130, RULE-133, RULE-089]
+      x-rules: [RULE-130, RULE-133, RULE-134, RULE-089]
       x-rate-limit: 5/min per staff session; failures count towards RULE-066
       x-idempotent: false
       x-host: admin
       security:
       - staffCookieAuth: []
-      description: 'Admin host (`ADMIN_HOST`, ADR-038 §3). Same body as API-007 (password + e-mailed code from API-200 or the app code). Returns a
-        token valid 5 minutes, bound to this staff session, required as `X-Reauth-Token` by API-174, API-181, API-182 and API-212 (SEC-054, SEC-065).
+      description: 'Admin host (`ADMIN_HOST`, ADR-038 §3). Revision 3b (RULE-134): the password and the **authenticator app code** (`method: totp`);
+        the e-mailed code is not accepted. Returns a token valid 5 minutes, bound to this staff session, required as `X-Reauth-Token` by API-174, API-181,
+        API-182, API-212 and API-218 (SEC-054, SEC-065). Never moves the session''s `expires_at`.
         The customer re-authentication (API-007) is never accepted on the admin host.'
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ReauthRequest'}
+            schema: {$ref: '#/components/schemas/StaffReauthRequest'}
       responses:
         '200':
           description: Re-authenticated
@@ -11085,7 +11091,8 @@ paths:
       security:
       - staffCookieAuth: []
       description: 'Admin host (`ADMIN_HOST`, ADR-038 §3). Re-reads `platform.staff`; a removed staff member → `401 UNAUTHENTICATED` (the session is
-        revoked). Does not count as activity for the idle limit (polling).'
+        revoked). Does not count as activity for the idle limit (polling). Revision 3b: also answers for an enrolment-only session (`enrolmentOnly: true`),
+        so the portal can show the app set-up screen (API-216, API-217).'
       responses:
         '200':
           description: Staff session
@@ -11099,6 +11106,364 @@ paths:
               schema: {$ref: '#/components/schemas/Problem'}
         '500':
           description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/auth/setup:
+    post:
+      tags: [staff-auth]
+      operationId: staffSetupStart
+      summary: 'Admin host: staff set-up step 1 from the one-time link: new password and confirmation; the first-set-up code is e-mailed (CR-020 revision 3b)'
+      x-id: API-214
+      x-stories: [US-130, US-131]
+      x-requirements: [FR-148]
+      x-rules: [RULE-134, RULE-097, RULE-098, RULE-090]
+      x-rate-limit: 10/min per IP; 5 attempts per set-up link
+      x-idempotent: false
+      x-host: admin
+      description: 'Admin host (`ADMIN_HOST`, ADR-038 §3a, owner decision D-R2). The set-up page `https://ADMIN_HOST/setup/<token>` (a page navigation,
+        `Referrer-Policy: no-referrer`, path redacted in request logs) opens directly at **new password + confirm new password** and posts here. The link
+        (`platform.staff_invitation`, purpose `invitation` from API-181 or `reenrol` from API-218) must exist, be unused, not superseded and younger than 24
+        hours (P), else `410 INVITATION_INVALID` ("This link is no longer valid. Ask the platform owner for a new one", EC-240). The new password follows
+        RULE-097 / RULE-098 (every failed rule at once, `422 PASSWORD_TOO_WEAK`; `confirmPassword` compared on the server). On success the link is
+        **consumed** (single use, conditional update), a set-up attempt opens for 15 minutes (P) holding only a keyed hash of the new password (as API-122),
+        and a one-time `staff_setup` code is e-mailed to the invited address (RULE-090 limits). This e-mailed code confirms the first set-up only; it is
+        never accepted for staff sign-in. Nothing about the password or the login changes yet.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StaffSetupRequest'}
+      responses:
+        '202':
+          description: Link accepted; the first-set-up code was e-mailed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StaffSetupChallenge'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '410':
+          description: 'Problem details. CR-020 (when built): INVITATION_INVALID'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '422':
+          description: 'Problem details. Codes: PASSWORD_TOO_WEAK'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: EMAIL_CODE_NOT_SENT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/auth/setup/verify:
+    post:
+      tags: [staff-auth]
+      operationId: staffSetupVerify
+      summary: 'Admin host: staff set-up step 2: the e-mailed code confirms the first set-up; the password is set and an enrolment-only staff session starts (CR-020 revision 3b)'
+      x-id: API-215
+      x-stories: [US-130, US-131]
+      x-requirements: [FR-148]
+      x-rules: [RULE-134, RULE-090, RULE-097, RULE-099, RULE-100]
+      x-rate-limit: 10/min per IP; 5 wrong codes end the attempt
+      x-idempotent: false
+      x-host: admin
+      description: 'Admin host (`ADMIN_HOST`, ADR-038 §3a). Body: `setupChallengeToken`, the e-mailed `code` and `newPassword` (sent again; its keyed
+        hash must equal step 1, else `409 CONFLICT` "start again"). Wrong, expired or used code → `401 MFA_CODE_INVALID`; after 5 wrong codes or 15
+        minutes (P) the attempt ends and the platform owner sends a new link. On success: the password is set with the identity provider''s admin update
+        (a new login and Supabase user are created for an address without a login; for an existing customer login the password is replaced as a password
+        reset would, every session of the login ends and the "password changed" alert is sent, RULE-100) (P); the save result follows RULE-099 as API-128;
+        the `platform.staff` row is created from the invitation (or kept for `reenrol`) with `app_enrolled_at = null`; an **enrolment-only** staff session
+        starts (`__Host-msq_staff`, at most 30 minutes, P), which can call only API-216, API-217, API-202 and API-203 (every other admin endpoint →
+        `403 AUTHENTICATOR_APP_REQUIRED`). Audit `staff.setup_done`; `identity.login_activity` `staff_setup`.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StaffSetupVerifyRequest'}
+      responses:
+        '201':
+          description: Password set; enrolment-only staff session started (`enrolmentOnly = true`)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StaffSession'}
+        '202':
+          description: 'The identity provider did not answer; the save is checked in the background (RULE-099, as API-128)'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PasswordSavePending'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: MFA_CODE_INVALID'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '422':
+          description: 'Problem details. Codes: PASSWORD_TOO_WEAK'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE, PASSWORD_NOT_SAVED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/auth/app/enrol:
+    post:
+      tags: [staff-auth]
+      operationId: staffStartAppEnrolment
+      summary: 'Admin host: start the mandatory authenticator app enrolment of a staff member (new QR code) (CR-020 revision 3b)'
+      x-id: API-216
+      x-stories: [US-130, US-131]
+      x-requirements: [FR-148]
+      x-rules: [RULE-134, RULE-094]
+      x-rate-limit: 5/min per staff session
+      x-idempotent: false
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'Admin host (`ADMIN_HOST`, ADR-038 §3a). Only an enrolment-only staff session (API-215) whose login has **no** verified app; otherwise
+        `409 CONFLICT` (a login that already has the app confirms it with API-217 without a QR code). Starts the identity provider''s TOTP enrolment as
+        API-118 (earlier unverified factors removed first); the secret is shown once and never logged (RULE-094).'
+      responses:
+        '200':
+          description: New QR code to scan
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MfaEnableStart'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED, SESSION_IDLE_TIMEOUT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/auth/app/enrol/confirm:
+    post:
+      tags: [staff-auth]
+      operationId: staffConfirmAppEnrolment
+      summary: 'Admin host: confirm the authenticator app with its first code; the enrolment-only session becomes a normal staff session (CR-020 revision 3b)'
+      x-id: API-217
+      x-stories: [US-130, US-131]
+      x-requirements: [FR-148]
+      x-rules: [RULE-134, RULE-133, RULE-066]
+      x-rate-limit: 5/min per staff session; 5 wrong codes end the enrolment
+      x-idempotent: false
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'Admin host (`ADMIN_HOST`, ADR-038 §3a). Only an enrolment-only staff session. With `factorId`: confirms the factor started by API-216
+        (as API-119); without `factorId`: confirms the login''s already verified app with a current code. Wrong code → `401 MFA_CODE_INVALID` (counted as
+        EC-143: not towards the sign-in lockout; 5 wrong codes end the enrolment, P). On success, in one transaction: `platform.staff.app_enrolled_at` and
+        `identity.login.totp_enabled` set, the enrolment-only session revoked and a **normal staff session** started (new `__Host-msq_staff`, idle 30
+        minutes, at most 2 hours). Audit `staff.app_enrolled`. If Q-10 is accepted, the platform owner''s backup codes would be shown once here (not
+        designed until the owner answers).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StaffAppEnrolConfirmRequest'}
+      responses:
+        '200':
+          description: App enrolled; signed in to the admin portal
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StaffSession'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED, SESSION_IDLE_TIMEOUT, MFA_CODE_INVALID'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/staff/{userId}/authenticator-reset:
+    post:
+      tags: [admin]
+      operationId: resetStaffAuthenticator
+      summary: 'Platform owner: reset a sub-admin''s lost authenticator app; forces re-enrolment through a new set-up link (CR-020 revision 3b)'
+      x-id: API-218
+      x-stories: [US-131]
+      x-requirements: [FR-148, FR-133]
+      x-rules: [RULE-134, RULE-115, RULE-117]
+      x-rate-limit: 10/min per staff session
+      x-idempotent: true
+      x-host: admin
+      x-permission: platform owner only
+      security:
+      - staffCookieAuth: []
+      description: 'Admin host (`ADMIN_HOST`, ADR-038 §3a). Platform owner only (role and `PLATFORM_OWNER_USER_ID`); needs a fresh re-authentication
+        (API-201, `X-Reauth-Token`), else `403 REAUTH_REQUIRED`, and a reason (`422 REASON_REQUIRED`). The target must be an active sub-admin; the platform
+        owner''s own row → `409 PLATFORM_OWNER_PROTECTED` (his recovery is open question Q-10). In one step: every TOTP factor of the login is removed at the
+        identity provider (as API-117), `app_enrolled_at` cleared, every staff session of the login revoked, any open set-up link superseded and a new
+        set-up link (purpose `reenrol`, 24 hours, P) e-mailed; the person then sets a new password, confirms with the e-mailed code and enrols a new app
+        (API-214..API-217). The customer session of the login is not ended by the reset itself (the new password at API-215 ends it). Audit
+        `staff.app_reset` with the reason; e-mail to the sub-admin. Repeating the call with the same `Idempotency-Key` returns the first answer.'
+      parameters:
+      - {$ref: '#/components/parameters/ReauthToken'}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      - name: userId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StaffAppResetRequest'}
+      responses:
+        '200':
+          description: App reset; set-up link e-mailed (`status = app_pending`)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StaffMember'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, REAUTH_REQUIRED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: IDEMPOTENCY_KEY_REUSED. CR-020 (when built): PLATFORM_OWNER_PROTECTED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '422':
+          description: 'Problem details. CR-020 (when built): REASON_REQUIRED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -11334,23 +11699,28 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
-  /admin/accounts/{accountId}/search-packs:
+  /admin/accounts/{accountId}/add-ons:
     post:
       tags: [plans]
-      operationId: grantSearchPack
-      summary: 'Add a platform-search pack to an account (manual until Wave D) (CR-020 revision 3)'
+      operationId: grantAddOn
+      summary: 'Add an add-on (extra platform searches or extra active tasks) to an account, valid until the end of the plan period (manual until Wave D) (CR-020 revision 3; generalized in revision 3b)'
       x-id: API-208
-      x-stories: [US-126]
-      x-requirements: [FR-145]
-      x-rules: [RULE-131]
+      x-stories: [US-126, US-132]
+      x-requirements: [FR-145, FR-149]
+      x-rules: [RULE-131, RULE-135, RULE-026]
       x-rate-limit: 30/min per staff session
       x-idempotent: false
       x-host: admin
       security:
       - staffCookieAuth: []
-      description: 'Admin host (`ADMIN_HOST`, ADR-038). Permission `accounts.limits`; a pack above 1,000 searches (P) is platform owner only (`403
-        FORBIDDEN`, SEC-079). Adds `searches` (1..100,000) valid 12 months (P), used after the monthly plan allowance, oldest pack first (ADR-041 §3). Through `staff_view.grant_search_pack`. E-mail to the account owner (P). Audit
-        `search_pack.grant` with the number and the reason.'
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Revision 3b (owner answer Q-8, RULE-135; was "search pack" with 12 months validity): `kind`
+        `searches` (1..100,000 extra platform searches, used after the monthly plan allowance, oldest add-on first, ADR-041 §3) or `tasks` (1..1,000 extra
+        active tasks; raises the account''s active-task limit for the period, ADR-040 §5). Staff set the size (`quantity`) and the `price` (recorded for the
+        manual invoice; no payment in Wave C). Permission `accounts.limits`; a search add-on above 1,000 or a task add-on above 50 (P) is platform owner
+        only (`403 FORBIDDEN`, SEC-079). The account needs a live subscription (`403 SUBSCRIPTION_INACTIVE`); the add-on **expires with the current plan
+        period** (`expiresAt` = the subscription''s end, or the end of the current UTC month for a subscription without an end, P); unused add-ons are not
+        carried into a new subscription. Through `staff_view.grant_addon`. E-mail to the account owner (P). Audit `addon.grant` with kind, quantity, price
+        and the reason.'
       parameters:
       - name: accountId
         in: path
@@ -11361,13 +11731,13 @@ paths:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/SearchPackGrant'}
+            schema: {$ref: '#/components/schemas/AddOnGrant'}
       responses:
         '201':
-          description: Pack added
+          description: Add-on added
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SearchPack'}
+              schema: {$ref: '#/components/schemas/AddOn'}
         '400':
           description: 'Problem details. Codes: VALIDATION_FAILED'
           content:
@@ -11379,7 +11749,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED. CR-020 (when built): SUBSCRIPTION_INACTIVE'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -11413,7 +11783,7 @@ paths:
       security:
       - staffCookieAuth: []
       description: 'Admin host (`ADMIN_HOST`, ADR-038). Permission `usage.view` (the platform owner always). Per account: platform searches used and
-        the limit, pack searches left, provider searches (counted, billed to the customer), and the share of the limit used; totals for the month (for the
+        the limit, add-on searches left (until the plan period end), provider searches (counted, billed to the customer), and the share of the limit used; totals for the month (for the
         Tavily cost). Counts only: no queries, no results (RULE-116). Sorted by share used, highest first. ADR-041 §4.'
       parameters:
       - name: month
@@ -11463,7 +11833,7 @@ paths:
       security:
       - cookieAuth: []
       description: 'Customer host (`APP_HOST`, ADR-038). Owner of an individual account, owner or admin of an organization (members `403 FORBIDDEN`).
-        This month''s platform searches used and the limit, pack searches left and their expiry, provider searches (for information: billed by the AI
+        This month''s platform searches used and the limit, add-on searches left and their expiry (the plan period end), provider searches (for information: billed by the AI
         provider to the account''s key), the reset date, and `definition` = the text "One search = one web lookup an agent makes. Answers from knowledge
         files or from the AI itself don''t count." in the user''s language. Runs inside `withAccountContext()` as `msq_app` (ADR-022). ADR-041 §4.'
       parameters:
@@ -11722,9 +12092,11 @@ components:
     internalHmac: {type: apiKey, in: header, name: X-MSQ-Signature, description: 'HMAC-SHA256(JOB_HMAC_SECRET, timestamp + ''.'' + body) with X-MSQ-Timestamp; skew
         ≤ 60 s.'}
     staffCookieAuth: {type: apiKey, in: cookie, name: __Host-msq_staff, description: 'CR-020 revision 3 (ADR-038 §3). Staff session cookie set only by the
-        admin host `ADMIN_HOST` after password + code (API-198, API-199): HttpOnly, Secure, SameSite=Strict, Path=/, no Domain (the `__Host-` prefix, so the
+        admin host `ADMIN_HOST` after password + authenticator app code (API-198, API-199; revision 3b: app code only, RULE-134), or as an enrolment-only
+        session after a staff set-up (API-215) that allows only API-216, API-217, API-202 and API-203 until the app is enrolled (every other admin endpoint
+        answers `403 AUTHENTICATOR_APP_REQUIRED`): HttpOnly, Secure, SameSite=Strict, Path=/, no Domain (the `__Host-` prefix, so the
         customer host can neither set nor receive it). Opaque token for `platform.staff_session` (SHA-256 stored). Idle 30 minutes, at most 2 hours after
-        sign-in, then the person signs in again with password + code. Every request re-reads the `platform.staff` row (no stored claims); every staff session
+        sign-in, then the person signs in again with password + app code. Every request re-reads the `platform.staff` row (no stored claims); every staff session
         of the login is revoked when the staff row changes, the password is changed or reset, or the login is deactivated or deleting. Admin-host API calls also
         need `Sec-Fetch-Site: same-origin` (when sent) and, for every method other than GET, `Origin` equal to the admin origin, else `403 CSRF_CHECK_FAILED`;
         page navigations are allowed from anywhere and no GET changes state; the admin host reads only `__Host-` cookies (SEC-081).
@@ -14182,10 +14554,12 @@ components:
     StaffMember:
       type: object
       required: [userId, email, role, permissions]
-      description: CR-020 (ADR-027). Platform staff row.
+      description: CR-020 (ADR-027). Platform staff row, or an open staff invitation (revision 3b; `userId` is null until set-up is finished).
       properties:
-        userId: {type: string, format: uuid}
+        userId: {type: [string, 'null'], format: uuid}
         email: {type: string, format: email}
+        status: {type: string, enum: [invited, app_pending, active], description: 'CR-020 revision 3b (ADR-038 §3a): `invited` = set-up link sent, not used; `app_pending` = password set or app reset, authenticator app not enrolled yet; `active` = app enrolled'}
+        setupLinkExpiresAt: {type: [string, 'null'], format: date-time, description: 'CR-020 revision 3b. Expiry of the open set-up link, if any'}
         role: {type: string, enum: [platform_owner, account_manager, operations]}
         permissions:
           type: array
@@ -14374,7 +14748,7 @@ components:
         at: {type: string, format: date-time}
         actorUserId: {type: string, format: uuid}
         actorRole: {type: string, enum: [platform_owner, account_manager, operations]}
-        action: {type: string, maxLength: 60, examples: [account.view, account.state_change, knowledge.access_start, knowledge.item_open, permission.refused, staff.sign_in, plan.change, subscription.change, search_pack.grant, catalogue.submit, catalogue.publish, catalogue.reject]}
+        action: {type: string, maxLength: 60, examples: [account.view, account.state_change, knowledge.access_start, knowledge.item_open, permission.refused, staff.sign_in, plan.change, subscription.change, addon.grant, catalogue.submit, catalogue.publish, catalogue.reject]}
         outcome: {type: string, enum: [done, refused]}
         accountId: {type: [string, 'null'], format: uuid}
         region: {type: [string, 'null'], enum: [eu, null]}
@@ -14518,15 +14892,77 @@ components:
           items: {$ref: '#/components/schemas/StaffPermission'}
           description: Empty for the platform owner (his powers are implicit)
         idleTimeoutSeconds: {type: integer, example: 1800}
-        expiresAt: {type: string, format: date-time, description: 2 hours after sign-in}
+        expiresAt: {type: string, format: date-time, description: '2 hours after sign-in (an enrolment-only session at most 30 minutes, P)'}
+        enrolmentOnly: {type: boolean, description: 'CR-020 revision 3b (ADR-038 §3a): true until the authenticator app is enrolled (API-217); only API-216, API-217, API-202 and API-203 work, every other admin endpoint answers 403 AUTHENTICATOR_APP_REQUIRED'}
     StaffEmailCodeRequest:
       type: object
-      required: [purpose]
+      required: [purpose, setupChallengeToken]
       additionalProperties: false
-      description: CR-020 revision 3 (API-200). `challengeToken` for `sign_in`; the staff session for `reauthenticate`.
+      description: CR-020 revision 3b (API-200, ADR-038 §3a). Only the first-set-up code can be resent; the revision 3 purposes `sign_in` and `reauthenticate` are removed (staff use the authenticator app code).
       properties:
-        purpose: {type: string, enum: [sign_in, reauthenticate]}
+        purpose: {type: string, enum: [staff_setup]}
+        setupChallengeToken: {type: string}
+    StaffMfaVerifyRequest:
+      type: object
+      required: [challengeToken, method, code]
+      additionalProperties: false
+      description: CR-020 revision 3b (API-199, RULE-134). Staff sign-in accepts only the authenticator app code.
+      properties:
         challengeToken: {type: string}
+        method: {type: string, enum: [totp]}
+        code: {type: string, pattern: '^[0-9]{6}$'}
+    StaffReauthRequest:
+      type: object
+      required: [password, method, code]
+      additionalProperties: false
+      description: 'CR-020 revision 3b (API-201, RULE-134). Staff re-authentication: the password and the authenticator app code; the e-mailed code is not accepted.'
+      properties:
+        password: {type: string, writeOnly: true, maxLength: 256}
+        method: {type: string, enum: [totp]}
+        code: {type: string, pattern: '^[0-9]{6}$'}
+    StaffSetupRequest:
+      type: object
+      required: [setupToken, newPassword, confirmPassword]
+      additionalProperties: false
+      description: CR-020 revision 3b (API-214, ADR-038 §3a). The token of the one-time set-up link and the new password typed twice (RULE-097, RULE-098).
+      properties:
+        setupToken: {type: string, minLength: 43, maxLength: 128}
+        newPassword: {type: string, writeOnly: true, minLength: 8, maxLength: 20}
+        confirmPassword: {type: string, writeOnly: true, minLength: 8, maxLength: 20}
+    StaffSetupChallenge:
+      type: object
+      required: [setupChallengeToken, emailHint, codeExpiresAt, resendAvailableAt, expiresAt]
+      description: CR-020 revision 3b (API-214). The code itself is never returned.
+      properties:
+        setupChallengeToken: {type: string}
+        emailHint: {type: string, example: 'm***@e***.com'}
+        codeExpiresAt: {type: string, format: date-time, description: 10 minutes after sending (RULE-089)}
+        resendAvailableAt: {type: string, format: date-time, description: 60 seconds after sending (RULE-089)}
+        expiresAt: {type: string, format: date-time, description: The set-up attempt ends 15 minutes after the link was used (P)}
+    StaffSetupVerifyRequest:
+      type: object
+      required: [setupChallengeToken, code, newPassword]
+      additionalProperties: false
+      description: CR-020 revision 3b (API-215). The e-mailed first-set-up code and the new password sent again (its keyed hash must match step 1).
+      properties:
+        setupChallengeToken: {type: string}
+        code: {type: string, pattern: '^[0-9]{6}$'}
+        newPassword: {type: string, writeOnly: true, minLength: 8, maxLength: 20}
+    StaffAppEnrolConfirmRequest:
+      type: object
+      required: [code]
+      additionalProperties: false
+      description: CR-020 revision 3b (API-217). With `factorId` the factor started by API-216; without it the login's already verified app.
+      properties:
+        factorId: {type: string, format: uuid}
+        code: {type: string, pattern: '^[0-9]{6}$'}
+    StaffAppResetRequest:
+      type: object
+      required: [reason]
+      additionalProperties: false
+      description: CR-020 revision 3b (API-218).
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 500}
     WebSearchMode:
       type: string
       enum: [auto, provider, platform, 'off']
@@ -14623,41 +15059,60 @@ components:
         agents: {type: [integer, 'null'], minimum: 1, maximum: 100}
         invitationsPerDay: {type: [integer, 'null'], minimum: 0, maximum: 50}
         platformSearchesPerMonth: {type: [integer, 'null'], minimum: 0, maximum: 100000}
-    SearchPackGrant:
+    AddOnKind:
+      type: string
+      enum: [searches, tasks]
+      description: 'CR-020 revision 3b (RULE-135): `searches` = extra platform searches (consumed); `tasks` = extra active tasks (raises the limit for the period)'
+    Money:
       type: object
-      required: [searches, reason]
+      required: [amountMinor, currency]
       additionalProperties: false
+      description: CR-020 revision 3b. Amount in the currency's minor unit (for example halalas or cents); recorded only, no payment in Wave C.
       properties:
-        searches: {type: integer, minimum: 1, maximum: 100000}
-        reason: {type: string, minLength: 1, maxLength: 500}
-    SearchPack:
+        amountMinor: {type: integer, minimum: 0}
+        currency: {type: string, pattern: '^[A-Z]{3}$', examples: [SAR, USD, EUR]}
+    AddOnGrant:
       type: object
-      required: [id, searches, remaining, grantedAt, expiresAt]
+      required: [kind, quantity, price, reason]
+      additionalProperties: false
+      description: CR-020 revision 3b (API-208; replaces `SearchPackGrant`). Staff set the size and the price.
+      properties:
+        kind: {$ref: '#/components/schemas/AddOnKind'}
+        quantity: {type: integer, minimum: 1, maximum: 100000, description: 'searches 1..100,000; tasks 1..1,000 (more → 400 VALIDATION_FAILED)'}
+        price: {$ref: '#/components/schemas/Money'}
+        reason: {type: string, minLength: 1, maxLength: 500}
+    AddOn:
+      type: object
+      required: [id, kind, quantity, remaining, price, grantedAt, expiresAt]
+      description: CR-020 revision 3b (replaces `SearchPack`). Valid until the end of the plan period it was given in; unused add-ons expire with it.
       properties:
         id: {type: string, format: uuid}
-        searches: {type: integer}
-        remaining: {type: integer}
+        kind: {$ref: '#/components/schemas/AddOnKind'}
+        quantity: {type: integer}
+        remaining: {type: [integer, 'null'], description: Searches left; null for `tasks`}
+        price: {$ref: '#/components/schemas/Money'}
         grantedAt: {type: string, format: date-time}
-        expiresAt: {type: string, format: date-time, description: 12 months after the grant (P)}
+        expiresAt: {type: string, format: date-time, description: 'End of the subscription''s current plan period (for a subscription without an end: end of the current UTC month, P)'}
     AccountSearchUsage:
       type: object
-      required: [periodStart, resetsAt, platformUsed, platformLimit, packRemaining, providerUsed, definition]
+      required: [periodStart, resetsAt, platformUsed, platformLimit, addOnSearchesRemaining, providerUsed, definition]
       description: CR-020 revision 3 (API-210, ADR-041 §4). Only platform searches count against the limit.
       properties:
         periodStart: {type: string, format: date}
         resetsAt: {type: string, format: date-time}
         platformUsed: {type: integer}
         platformLimit: {type: integer}
-        packRemaining: {type: integer}
-        packs:
+        addOnSearchesRemaining: {type: integer, description: CR-020 revision 3b (was `packRemaining`). Searches left in live search add-ons}
+        addOns:
           type: array
-          items: {$ref: '#/components/schemas/SearchPack'}
+          description: CR-020 revision 3b (was `packs`). Live search add-ons with their expiry (the plan period end)
+          items: {$ref: '#/components/schemas/AddOn'}
         providerUsed: {type: integer, description: Provider searches (billed by the AI provider to the account's key); for information}
         limitReachedAt: {type: [string, 'null'], format: date-time}
         definition: {type: string, description: '"One search = one web lookup an agent makes. Answers from knowledge files or from the AI itself don''t count." in the user''s language'}
     SearchUsageRow:
       type: object
-      required: [accountId, type, platformUsed, platformLimit, packRemaining, providerUsed]
+      required: [accountId, type, platformUsed, platformLimit, addOnSearchesRemaining, providerUsed]
       properties:
         accountId: {type: string, format: uuid}
         type: {$ref: '#/components/schemas/AccountType'}
@@ -14665,7 +15120,7 @@ components:
         planName: {type: [string, 'null']}
         platformUsed: {type: integer}
         platformLimit: {type: integer}
-        packRemaining: {type: integer}
+        addOnSearchesRemaining: {type: integer, description: CR-020 revision 3b (was `packRemaining`)}
         providerUsed: {type: integer}
         limitReachedAt: {type: [string, 'null'], format: date-time}
     SearchUsagePage:

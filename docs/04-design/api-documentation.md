@@ -19,6 +19,7 @@
 | 0.16 | 2026-12-16 | developer (CR-017 slice B4) | API-104 as built: `categories` required, `DeletionReceipt.categories` always returned, no sign-out, refusal of writes scoped to the ticked categories (DEV-182..DEV-189); contract 0.7.1, 129 operations |
 | 0.17 | 2026-12-17 | solution-architect (CR-020) | Wave C design of the CR-019 requirements (**proposed**, to be built in slices C1..C7): **API-130..API-145** sign-up with account type and region, Google and Microsoft sign-in, account menu and switch, regional hand-off, invitations, sign-in methods, delete login (global host, §3.20); **API-146..API-166** the active account, members, invitations, ownership transfer, upgrade, AI key policy, agent availability, knowledge sharing scope, delete and restore account (regional host, §3.21); **API-167..API-192** admin portal and staff pages (directory, logins, staff, audit log, Logs page, agent catalogue, platform owner knowledge access; §3.22, §3.23); **API-193..API-197** signed calls between the regions and the global plane (§3.24); hosts, `X-Account-Id`, regional and staff cookies (§1); new error codes (§2); changes to existing endpoints (§3.25). Contract 0.8.0, 197 operations |
 | 0.18 | 2026-12-18 | solution-architect (CR-020 revision 3) | Owner decisions of 2026-12-18 (**proposed**): EU only and two hosts, the customer host `APP_HOST` and the admin host `ADMIN_HOST` (ADR-037, ADR-038); idle sign-out after 30 minutes for everyone (RULE-065); no Google or Microsoft sign-in (ADR-039); **deferred** API-132..API-134, API-138, API-141..API-143, API-168, API-193..API-197 (§3.24); **added** API-198..API-203 staff sign-in and staff session on the admin host, API-204..API-208 plans, trials, subscriptions and search packs (ADR-040), API-209..API-211 web search usage and modes (ADR-041), API-212, API-213 catalogue publish and reject by the platform owner; sections §3.20..§3.23 regenerated from `openapi.yaml`; new codes `SUBSCRIPTION_INACTIVE`, `WEB_SEARCH_MODE_UNSUPPORTED`, system code `PLATFORM_SEARCH_LIMIT_REACHED`. Contract 0.8.0, 200 operations |
+| 0.18b | 2026-12-18 | solution-architect (CR-020 revision 3b) | Owner answers of 2026-12-18 (**proposed**): staff sign in and re-authenticate on the admin host with the password and the **authenticator app code only** (API-198..API-201 changed; API-200 now only resends the first-set-up code); staff onboarding by a one-time set-up link and mandatory app enrolment (**added** API-214..API-217), sub-admin app reset by the platform owner (**added** API-218); API-181 invites by e-mail without an existing login; API-117 refused for staff logins; API-208 generalized to add-ons (`searches` or `tasks`, size and price set by staff, expire with the plan period); new code `AUTHENTICATOR_APP_REQUIRED`. Contract 0.8.0, 205 operations |
 
 The machine-readable contract is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, 200 operations since CR-020 revision 3 (197 in CR-020 revision 1, 129 since CR-018, 128 since CR-017, 119 since CR-016, 115 since CR-012), lints clean with Redocly).
 This document explains the conventions and gives one section per endpoint for humans. Each endpoint has a stable
@@ -49,7 +50,7 @@ architecture is in [architecture.md](architecture.md); flows are in [api-sequenc
 | Webhooks in | Telegram (API-100, secret-token header), email provider (API-101, Svix signature), scheduler (API-108/109, HMAC). All verify before parsing and answer fast; work is queued; CR-017: Supabase Auth Send Email Hook (API-123, Standard Webhooks signature) |
 | Hosts (CR-020) | Wave C has two hosts (`x-host` in `openapi.yaml`), both in the one EU deployment (ADR-037, ADR-038): the **customer host** `APP_HOST` (`app` in `x-host`: sign-in, sign-up, account menu, invitations and every customer endpoint of API-001..API-166, API-210, API-211) and the **admin host** `ADMIN_HOST` (`admin`: staff sign-in API-198..API-203 and the whole admin portal, including the staff pages of one account under `/staff/*`). Host names are configuration (`APP_HOST`, `ADMIN_HOST`), never hard-coded. Each host refuses the other host's paths with `404 NOT_FOUND`. There is no region choice and no internal calls between hosts; the region of an account is `eu` and never changes (RULE-102). How a second region can be added later: ADR-037 §5 |
 | Account context (CR-020) | A customer request carries `__Host-msq_session` and the header `X-Account-Id` = the account the page was loaded for; the session stores the active account (`user_session.active_account_id`), so a different value → `409 ACCOUNT_SWITCHED` (EC-184); a membership that ended → `403 MEMBERSHIP_ENDED` (EC-185). The server runs every query of the request inside `withAccountContext()` as the database role `msq_app`, which Row Level Security binds to that account, so a missing filter in code cannot show another account's rows (ADR-022). Account guard: `403 ACCOUNT_READ_ONLY`, `ACCOUNT_DEACTIVATED`, `ACCOUNT_DELETING` (ADR-032) and, for writes, `403 SUBSCRIPTION_INACTIVE` when the account has no live subscription (trial or plan ended, ADR-040). **Idle sign-out after 30 minutes** without activity for every user (RULE-065, CR-020 revision 3); background polling does not count as activity and the page warns 2 minutes before |
-| Platform staff (CR-020) | Staff sign in on the admin host only (API-198, API-199: password and then the e-mailed code, or the authenticator app code when it is on). The staff session cookie is `__Host-msq_staff` (HttpOnly, Secure, SameSite=Strict, `Path=/`, no `Domain`), separate from the customer session even for the same e-mail; idle 30 minutes, at most **2 hours**, then password and code again (D-W1). `platform.staff` is re-read on every call and the permission is checked from a closed list (ADR-027); a change to the staff row ends that person's staff sessions. Staff pages of one account read only the `staff_view` views as the database role `msq_staff` (metadata and counts). Every staff view of one account and every staff change is written to the append-only staff audit log in the same transaction; when it cannot be written the call fails (`503`). Powerful actions (API-174, API-181, API-182, API-212) need a fresh staff re-authentication (API-201, 5 minutes). Customer knowledge, private and shared, can be opened only by the platform owner with a reason, under a 15-minute grant bound to the staff session (ADR-028, RULE-130); never chats or files of chats. Same-site requests from the customer host are refused: API calls need `Sec-Fetch-Site: same-origin` (when sent) and non-GET calls also `Origin` = the admin origin; page navigations are allowed from anywhere and no GET changes state; the admin host reads only `__Host-` cookies (ADR-038 §5, SEC-081) |
+| Platform staff (CR-020) | Staff sign in on the admin host only (API-198, API-199: password and then the **authenticator app code only**; revision 3b, owner decision D-R2: no e-mailed code for staff sign-in or re-authentication). A new staff member is invited by a one-time set-up link (API-181 → API-214, API-215: new password, an e-mailed code that confirms the first set-up only) and must enrol the app (API-216, API-217) before any admin action; until then every other admin endpoint answers `403 AUTHENTICATOR_APP_REQUIRED`. A sub-admin's lost app is reset by the platform owner (API-218). The staff session cookie is `__Host-msq_staff` (HttpOnly, Secure, SameSite=Strict, `Path=/`, no `Domain`), separate from the customer session even for the same e-mail; idle 30 minutes, at most **2 hours**, then password and code again (D-W1). `platform.staff` is re-read on every call and the permission is checked from a closed list (ADR-027); a change to the staff row ends that person's staff sessions. Staff pages of one account read only the `staff_view` views as the database role `msq_staff` (metadata and counts). Every staff view of one account and every staff change is written to the append-only staff audit log in the same transaction; when it cannot be written the call fails (`503`). Powerful actions (API-174, API-181, API-182, API-212) need a fresh staff re-authentication (API-201, 5 minutes). Customer knowledge, private and shared, can be opened only by the platform owner with a reason, under a 15-minute grant bound to the staff session (ADR-028, RULE-130); never chats or files of chats. Same-site requests from the customer host are refused: API calls need `Sec-Fetch-Site: same-origin` (when sent) and non-GET calls also `Origin` = the admin origin; page navigations are allowed from anywhere and no GET changes state; the admin host reads only `__Host-` cookies (ADR-038 §5, SEC-081) |
 | Content safety | Request/response bodies are never logged. Keys are write-only (`apiKey` is never returned; only `keyLast4`) |
 
 ## 2. Error codes
@@ -124,6 +125,7 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 403 | `ACCOUNT_DEACTIVATED` | CR-020: platform staff deactivated the account | RULE-123, EC-210 |
 | 403 | `ACCOUNT_DELETING` | CR-020: the account is in its 30-day deletion window; only the owner can restore it | RULE-121 |
 | 403 | `SUBSCRIPTION_INACTIVE` | CR-020 revision 3: the account has no live subscription (trial or plan ended, or not activated yet): the write is refused, reading, export, profile, security and leaving still work; an invitation is refused too (SEC-074) | RULE-132, EC-232 |
+| 403 | `AUTHENTICATOR_APP_REQUIRED` | CR-020 revision 3b: the staff login has no enrolled authenticator app (API-198: "ask the platform owner for a new set-up link"), or the staff session is enrolment-only and the app must be set up first (every admin endpoint except API-202, API-203, API-216, API-217), or a staff login tries to switch the app off on the customer host (API-117) | RULE-134, EC-241, EC-242 |
 | 403 | `LOGIN_DEACTIVATED` | CR-020: platform staff deactivated this login; sign-in and every session refused | RULE-123, EC-211 |
 | 403 | `INVITATION_EMAIL_MISMATCH` | CR-020: the signed-in e-mail is not the invited address (only the masked address is shown) | RULE-108, EC-188 |
 | 409 | `ACCOUNT_SWITCHED` | CR-020: `X-Account-Id` differs from the session's active account: "You switched account in another tab. Reload the page." | RULE-105, EC-184 |
@@ -150,7 +152,7 @@ Codes delivered inside system messages, notifications or the notification centre
 
 | code | Meaning | Rule / EC |
 |---|---|---|
-| `PLATFORM_SEARCH_LIMIT_REACHED` | CR-020 revision 3: the account used its platform web searches for the month (plan limit plus packs): the agent still answers without web search and the reply shows "This account has used its web searches for this month. The answer was written without a web search. An admin can add a search pack." (ADR-041) | RULE-131, EC-234 |
+| `PLATFORM_SEARCH_LIMIT_REACHED` | CR-020 revision 3: the account used its platform web searches for the month (plan limit plus search add-ons): the agent still answers without web search and the reply shows "This account has used its web searches for this month. The answer was written without a web search. An admin can add a search pack." (ADR-041) | RULE-131, EC-234 |
 | `ACCOUNT_NOT_ACTIVE` | CR-020: an agent (web or Telegram) was asked to work in a read-only, deactivated or deleting account, or one with no live subscription (ADR-040): it answers with the read-only text in the user's language, no AI call (reply `systemCode`) | RULE-119, RULE-123 |
 | `NO_AI_CONNECTION` (audience) | CR-020: in an organization the text names who can fix it (the member's own key, or "ask your admin"); see ADR-031 | RULE-113 |
 | `AI_KEY_INVALID` | Key invalid or revoked: calls to that connection stop; owner alerted; backup used if configured | RULE-052, EC-014 |
@@ -295,6 +297,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 **Request:** No body. A simple switch: **no warning, no password, no code** (owner decision Q-11).  
 **Validation & business rules:** Allowed only while the app is on (`409 CONFLICT` otherwise, e.g. the switch was used in another tab, EC-144). **Every** TOTP factor of the user is removed at the identity provider with the admin key (`DELETE /admin/users/{id}/factors/{factorId}`), then `app_user.totp_enabled = false`; open sign-in challenges that offered the app are closed. **No alert e-mail, no in-app alert and no session is signed out** (Q-12): the e-mailed code still protects every sign-in. Security consequence (R-22): someone using an open session can switch the app off without a code, but still cannot sign in anywhere without an e-mailed code. Identity provider unreachable → `503 SERVICE_UNAVAILABLE`, nothing changes.  
 **Responses:** `200` `AuthenticatorState` (`{authenticatorAppEnabled: false}`). **Errors:** `401 UNAUTHENTICATED`, `401 SESSION_IDLE_TIMEOUT`, `403 CSRF_CHECK_FAILED`, `409 CONFLICT`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.  
+**CR-020 revision 3b (RULE-134, EC-242):** for a login with an active `platform.staff` row the switch is refused with `403 AUTHENTICATOR_APP_REQUIRED` ("Staff logins keep the authenticator app. Ask the platform owner to reset it"); staff use the app code on the admin host (ADR-038 §3a).\
 **Side effects:** `activity_log` (`mfa_disabled`, added to the event list by the build) only. **Needs the phase 07 re-review of PR #88 before merge** (CR-017 §8, B1/B2 review).  
 
 #### API-118 — Start turning the authenticator app on with the switch - new QR code (CR-016, reworked by CR-017) — `POST /auth/mfa/enable`
@@ -2900,7 +2903,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 60/min per session |
 
 **Request:** No body; parameters header `X-Account-Id`*.\
-**Validation & business rules:** Owner of an individual account, owner or admin of an organization (members `403 FORBIDDEN`). This month's platform searches used and the limit, pack searches left and their expiry, provider searches (for information: billed by the AI provider to the account's key), the reset date, and `definition` = the text "One search = one web lookup an agent makes. Answers from knowledge files or from the AI itself don't count." in the user's language. Runs inside `withAccountContext()` as `msq_app` (ADR-022). ADR-041 §4.\
+**Validation & business rules:** Owner of an individual account, owner or admin of an organization (members `403 FORBIDDEN`). This month's platform searches used and the limit, add-on searches left and their expiry (the plan period end, revision 3b), provider searches (for information: billed by the AI provider to the account's key), the reset date, and `definition` = the text "One search = one web lookup an agent makes. Answers from knowledge files or from the AI itself don't count." in the user's language. Runs inside `withAccountContext()` as `msq_app` (ADR-022). ADR-041 §4.\
 **Responses:** `200` Search usage of the active account. **Errors:** `401 UNAUTHENTICATED`, `401 SESSION_IDLE_TIMEOUT`, `403 FORBIDDEN`, `409 ACCOUNT_SWITCHED`.\
 **Side effects:** None.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-web-search](api-sequence-diagrams.md#wave-c-web-search)
@@ -2927,74 +2930,74 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 Staff sign in on the admin host only, with their own session cookie; the customer session is never accepted there and the staff session is never accepted on the customer host (ADR-038). A person whose e-mail is both a staff login and a customer login has two separate sessions.
 
-#### API-198 — Admin host: start staff sign-in with e-mail and password (CR-020 revision 3) — `POST /admin/auth/sign-in`
+#### API-198 — Admin host: start staff sign-in with e-mail and password (CR-020 revision 3; revision 3b) — `POST /admin/auth/sign-in`
 
 | Field | Value |
 |---|---|
 | Stories | US-128 |
-| Requirements | FR-147, FR-063 |
-| Rules | RULE-133, RULE-065, RULE-066, RULE-089, RULE-090 |
+| Requirements | FR-147, FR-148, FR-063 |
+| Rules | RULE-133, RULE-134, RULE-065, RULE-066, RULE-089 |
 | Host | Admin (`ADMIN_HOST`) |
 | Auth | None (public) |
 | Idempotent | No |
 | Rate limit | 10/min per IP + RULE-066 lockout (shared with the customer sign-in of the same login) |
 
 **Request:** JSON `SignInRequest`: `email`*, `password`*.\
-**Validation & business rules:** Same body and same CR-017 rules as API-002. The password is checked first; a correct password of a login **without an active `platform.staff` row** gets the same `401 INVALID_CREDENTIALS` as a wrong password, no code is e-mailed, it does not count towards the lockout, and `permission.refused` is written to the staff audit log (at most once per login per 15 minutes, with a count). A wrong password, an unknown e-mail, a login without an active staff row and a deactivated or deleting login all get the same `401 INVALID_CREDENTIALS` after the same constant minimum time; the admin host never answers `LOGIN_DEACTIVATED` (SEC-080). For a staff login a challenge is returned and the e-mailed code is queued after the answer (or, when the authenticator app is on, the person may choose the app code). No session is created at this step.\
-**Responses:** `200` Password accepted for a staff login; a second step is required. **Errors:** `400 VALIDATION_FAILED`, `401 INVALID_CREDENTIALS`, `403 CSRF_CHECK_FAILED`, `423 AUTH_LOCKED`, `429 RATE_LIMITED`.\
+**Validation & business rules:** Same body and same CR-017 rules as API-002. The password is checked first; a correct password of a login **without an active `platform.staff` row** gets the same `401 INVALID_CREDENTIALS` as a wrong password, it does not count towards the lockout, and `permission.refused` is written to the staff audit log (at most once per login per 15 minutes, with a count). A wrong password, an unknown e-mail, a login without an active staff row and a deactivated or deleting login all get the same `401 INVALID_CREDENTIALS` after the same constant minimum time; the admin host never answers `LOGIN_DEACTIVATED` (SEC-080). **Revision 3b (owner decision D-R2, RULE-134):** for a staff login whose authenticator app is enrolled a challenge is returned with `methods: [totp]` and `emailCodeSent: false`; **no e-mailed code exists for staff sign-in**, so no e-mail is sent. A staff login whose app is not enrolled (set-up not finished, or reset) → `403 AUTHENTICATOR_APP_REQUIRED` ("ask the platform owner for a new set-up link", EC-241). No session is created at this step.\
+**Responses:** `200` Password accepted for a staff login; the app code is required. **Errors:** `400 VALIDATION_FAILED`, `401 INVALID_CREDENTIALS`, `403 CSRF_CHECK_FAILED`, `403 AUTHENTICATOR_APP_REQUIRED`, `423 AUTH_LOCKED`, `429 RATE_LIMITED`.\
 **Side effects:** Security-relevant steps add a `login_activity` entry; a refused staff sign-in adds `permission.refused` to the staff audit log (ADR-038).\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-sign-in](api-sequence-diagrams.md#wave-c-staff-sign-in)
 
-#### API-199 — Admin host: finish staff sign-in with the e-mailed code or the authenticator app code (CR-020 revision 3) — `POST /admin/auth/mfa/verify`
+#### API-199 — Admin host: finish staff sign-in with the authenticator app code (CR-020 revision 3; app code only since revision 3b) — `POST /admin/auth/mfa/verify`
 
 | Field | Value |
 |---|---|
 | Stories | US-128 |
 | Requirements | FR-147 |
-| Rules | RULE-133, RULE-065, RULE-066, RULE-089, RULE-090, RULE-104 |
+| Rules | RULE-133, RULE-134, RULE-065, RULE-066, RULE-089 |
 | Host | Admin (`ADMIN_HOST`) |
 | Auth | None (public) |
 | Idempotent | No |
 | Rate limit | 10/min per IP |
 
-**Request:** JSON `MfaVerifyRequest`: `challengeToken`*, `code`*, `method`*.\
-**Validation & business rules:** Same body and code rules as API-003 (`method` `email` always available, `totp` when the app is on; the person chooses). Re-checks the active `platform.staff` row, then creates `platform.staff_session` and sets `__Host-msq_staff` (HttpOnly, Secure, SameSite=Strict, Path=/, no Domain). Idle 30 minutes, at most 2 hours. Does not create or touch a customer session. Audit entry `staff.sign_in`; `identity.login_activity` `sign_in` with `host: admin`.\
+**Request:** JSON `StaffMfaVerifyRequest`: `challengeToken`*, `method`* (`totp`), `code`*.\
+**Validation & business rules:** **Revision 3b:** the authenticator app code only; `method: email` → `400 VALIDATION_FAILED`. Code rules and lockout as API-003. Re-checks the active `platform.staff` row and `app_enrolled_at`, then creates `platform.staff_session` and sets `__Host-msq_staff` (HttpOnly, Secure, SameSite=Strict, Path=/, no Domain). Idle 30 minutes, at most 2 hours. Does not create or touch a customer session. Audit entry `staff.sign_in`; `identity.login_activity` `sign_in` with `host: admin`.\
 **Responses:** `200` Signed in to the admin portal; staff cookie set. **Errors:** `400 VALIDATION_FAILED`, `401 MFA_CODE_INVALID`, `403 CSRF_CHECK_FAILED`, `423 AUTH_LOCKED`, `429 RATE_LIMITED`.\
 **Side effects:** Security-relevant steps add a `login_activity` entry; a refused staff sign-in adds `permission.refused` to the staff audit log (ADR-038).\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-sign-in](api-sequence-diagrams.md#wave-c-staff-sign-in)
 
-#### API-200 — Admin host: send or resend an e-mailed code for staff sign-in or staff re-authentication (CR-020 revision 3) — `POST /admin/auth/email-code`
+#### API-200 — Admin host: send or resend the e-mailed code that confirms a staff member's first set-up (CR-020 revision 3; revision 3b) — `POST /admin/auth/email-code`
 
 | Field | Value |
 |---|---|
-| Stories | US-128 |
-| Requirements | FR-147 |
-| Rules | RULE-090, RULE-133 |
+| Stories | US-128, US-130 |
+| Requirements | FR-147, FR-148 |
+| Rules | RULE-090, RULE-133, RULE-134 |
 | Host | Admin (`ADMIN_HOST`) |
 | Auth | None (public) |
 | Idempotent | No |
 | Rate limit | RULE-090 (60 s between codes, 5 per login per 60 minutes, shared with the customer host) |
 
-**Request:** JSON `StaffEmailCodeRequest`: `purpose`*, `challengeToken`.\
-**Validation & business rules:** `purpose: sign_in` needs the `challengeToken` of API-198 (like API-120); `purpose: reauthenticate` needs a staff session (like API-121). RULE-090 limits are counted per login across both hosts.\
+**Request:** JSON `StaffEmailCodeRequest`: `purpose`* (`staff_setup`), `setupChallengeToken`*.\
+**Validation & business rules:** **Revision 3b (owner decision D-R2):** the purposes `sign_in` and `reauthenticate` are removed (staff use the app code). The only purpose is `staff_setup`: it resends the one-time code of a set-up attempt started with API-214; the earlier code stops working. RULE-090 limits are counted per login (or per invited address) across both hosts.\
 **Responses:** `202` Code sent (or the same answer when the limits apply, with `resendAvailableAt`). **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 CSRF_CHECK_FAILED`, `429 RATE_LIMITED`, `503 EMAIL_CODE_NOT_SENT`.\
-**Side effects:** Security-relevant steps add a `login_activity` entry; a refused staff sign-in adds `permission.refused` to the staff audit log (ADR-038).\
-**Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-sign-in](api-sequence-diagrams.md#wave-c-staff-sign-in)
+**Side effects:** One `auth_email_code` row and one e-mail.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-onboarding](api-sequence-diagrams.md#wave-c-staff-onboarding)
 
-#### API-201 — Admin host: re-enter the password and a code for a powerful staff action (CR-020 revision 3) — `POST /admin/auth/reauthenticate`
+#### API-201 — Admin host: re-enter the password and the authenticator app code for a powerful staff action (CR-020 revision 3; revision 3b) — `POST /admin/auth/reauthenticate`
 
 | Field | Value |
 |---|---|
 | Stories | US-123, US-128, US-129 |
 | Requirements | FR-143, FR-147 |
-| Rules | RULE-130, RULE-133, RULE-089 |
+| Rules | RULE-130, RULE-133, RULE-134, RULE-089 |
 | Host | Admin (`ADMIN_HOST`) |
 | Auth | Staff session `__Host-msq_staff` (admin host) |
 | Idempotent | No |
 | Rate limit | 5/min per staff session; failures count towards RULE-066 |
 
-**Request:** JSON `ReauthRequest`: `password`*, `code`*, `method`*.\
-**Validation & business rules:** Same body as API-007 (password + e-mailed code from API-200 or the app code). Returns a token valid 5 minutes, bound to this staff session, required as `X-Reauth-Token` by API-174, API-181, API-182 and API-212 (SEC-054, SEC-065). The customer re-authentication (API-007) is never accepted on the admin host.\
+**Request:** JSON `StaffReauthRequest`: `password`*, `method`* (`totp`), `code`*.\
+**Validation & business rules:** **Revision 3b (RULE-134):** the password and the authenticator app code; the e-mailed code is not accepted. Returns a token valid 5 minutes, bound to this staff session, required as `X-Reauth-Token` by API-174, API-181, API-182, API-212 and API-218 (SEC-054, SEC-065). Never moves the session's `expires_at`. The customer re-authentication (API-007) is never accepted on the admin host.\
 **Responses:** `200` Re-authenticated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `401 INVALID_CREDENTIALS`, `403 CSRF_CHECK_FAILED`, `403 FORBIDDEN`, `423 AUTH_LOCKED`, `429 RATE_LIMITED`.\
 **Side effects:** Security-relevant steps add a `login_activity` entry; a refused staff sign-in adds `permission.refused` to the staff audit log (ADR-038).\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-sign-in](api-sequence-diagrams.md#wave-c-staff-sign-in)
@@ -3012,7 +3015,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Rate limit | 10/min per staff session |
 
 **Request:** No body.\
-**Validation & business rules:** Revokes this staff session and clears `__Host-msq_staff`; the customer session of the same login (if any, on the customer host) is not touched (ADR-038 §4).\
+**Validation & business rules:** Revokes this staff session (also an enrolment-only one) and clears `__Host-msq_staff`; the customer session of the same login (if any, on the customer host) is not touched (ADR-038 §4).\
 **Responses:** `204` Signed out. **Errors:** `401 UNAUTHENTICATED`, `403 CSRF_CHECK_FAILED`.\
 **Side effects:** Security-relevant steps add a `login_activity` entry; a refused staff sign-in adds `permission.refused` to the staff audit log (ADR-038).\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-sign-in](api-sequence-diagrams.md#wave-c-staff-sign-in)
@@ -3030,10 +3033,100 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Rate limit | 60/min per staff session |
 
 **Request:** No body.\
-**Validation & business rules:** Re-reads `platform.staff`; a removed staff member → `401 UNAUTHENTICATED` (the session is revoked). Does not count as activity for the idle limit (polling).\
+**Validation & business rules:** Re-reads `platform.staff`; a removed staff member → `401 UNAUTHENTICATED` (the session is revoked). Does not count as activity for the idle limit (polling). Revision 3b: also answers for an enrolment-only session (`enrolmentOnly: true`) so the portal shows the app set-up screen.\
 **Responses:** `200` Staff session. **Errors:** `401 UNAUTHENTICATED`, `401 SESSION_IDLE_TIMEOUT`.\
 **Side effects:** Security-relevant steps add a `login_activity` entry; a refused staff sign-in adds `permission.refused` to the staff audit log (ADR-038).\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-sign-in](api-sequence-diagrams.md#wave-c-staff-sign-in)
+
+#### API-214 — Admin host: staff set-up step 1 from the one-time link: new password and confirmation; the first-set-up code is e-mailed (CR-020 revision 3b) — `POST /admin/auth/setup`
+
+| Field | Value |
+|---|---|
+| Stories | US-130, US-131 |
+| Requirements | FR-148 |
+| Rules | RULE-134, RULE-097, RULE-098, RULE-090 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | None (public; the set-up link token) |
+| Idempotent | No |
+| Rate limit | 10/min per IP; 5 attempts per set-up link |
+
+**Request:** JSON `StaffSetupRequest`: `setupToken`*, `newPassword`*, `confirmPassword`*.\
+**Validation & business rules:** The set-up page `https://ADMIN_HOST/setup/<token>` (page navigation, `Referrer-Policy: no-referrer`, path redacted in request logs) opens directly at new password + confirm new password. The link (`platform.staff_invitation`, purpose `invitation` from API-181 or `reenrol` from API-218) must exist, be unused, not superseded and younger than 24 hours (P), else `410 INVITATION_INVALID` ("This link is no longer valid. Ask the platform owner for a new one", EC-240). The password follows RULE-097 / RULE-098 (every failed rule at once, `422 PASSWORD_TOO_WEAK`; `confirmPassword` compared on the server). On success the link is consumed (single use), a set-up attempt opens for 15 minutes (P) holding only a keyed hash of the new password, and a one-time `staff_setup` code is e-mailed to the invited address. This e-mailed code confirms the first set-up only; it is never accepted for staff sign-in. Nothing about the password or the login changes yet.\
+**Responses:** `202` `StaffSetupChallenge` (`setupChallengeToken`, `emailHint`, `codeExpiresAt`, `resendAvailableAt`, `expiresAt`). **Errors:** `400 VALIDATION_FAILED`, `403 CSRF_CHECK_FAILED`, `410 INVITATION_INVALID`, `422 PASSWORD_TOO_WEAK`, `429 RATE_LIMITED`, `503 EMAIL_CODE_NOT_SENT`.\
+**Side effects:** The link is marked used; one `auth_email_code` row and one e-mail.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-onboarding](api-sequence-diagrams.md#wave-c-staff-onboarding)
+
+#### API-215 — Admin host: staff set-up step 2: the e-mailed code confirms the first set-up; the password is set and an enrolment-only staff session starts (CR-020 revision 3b) — `POST /admin/auth/setup/verify`
+
+| Field | Value |
+|---|---|
+| Stories | US-130, US-131 |
+| Requirements | FR-148 |
+| Rules | RULE-134, RULE-090, RULE-097, RULE-099, RULE-100 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | None (public; the set-up challenge token) |
+| Idempotent | No |
+| Rate limit | 10/min per IP; 5 wrong codes end the attempt |
+
+**Request:** JSON `StaffSetupVerifyRequest`: `setupChallengeToken`*, `code`*, `newPassword`* (sent again; its keyed hash must equal step 1, else `409 CONFLICT`).\
+**Validation & business rules:** Wrong, expired or used code → `401 MFA_CODE_INVALID`; after 5 wrong codes or 15 minutes (P) the attempt ends and the platform owner sends a new link. On success the password is set with the identity provider's admin update: a new login and Supabase user for an address without a login; for an existing customer login the password is replaced as a password reset would, every session of the login ends and the "password changed" alert is sent (RULE-100) (P). The save result follows RULE-099 as API-128 (`202 PasswordSavePending`, `503 PASSWORD_NOT_SAVED`). The `platform.staff` row is created from the invitation (or kept for `reenrol`) with `app_enrolled_at = null`, and an **enrolment-only** staff session starts (`__Host-msq_staff`, at most 30 minutes, P) that can call only API-216, API-217, API-202 and API-203.\
+**Responses:** `201` `StaffSession` with `enrolmentOnly: true`; `202` save pending. **Errors:** `400 VALIDATION_FAILED`, `401 MFA_CODE_INVALID`, `403 CSRF_CHECK_FAILED`, `409 CONFLICT`, `422 PASSWORD_TOO_WEAK`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`, `503 PASSWORD_NOT_SAVED`.\
+**Side effects:** Staff audit `staff.setup_done`; `identity.login_activity` `staff_setup`; for an existing login every session revoked and the alert e-mail sent.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-onboarding](api-sequence-diagrams.md#wave-c-staff-onboarding)
+
+#### API-216 — Admin host: start the mandatory authenticator app enrolment of a staff member (new QR code) (CR-020 revision 3b) — `POST /admin/auth/app/enrol`
+
+| Field | Value |
+|---|---|
+| Stories | US-130, US-131 |
+| Requirements | FR-148 |
+| Rules | RULE-134, RULE-094 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | Enrolment-only staff session `__Host-msq_staff` (admin host) |
+| Idempotent | No |
+| Rate limit | 5/min per staff session |
+
+**Request:** No body.\
+**Validation & business rules:** Only an enrolment-only session whose login has no verified app; otherwise `409 CONFLICT` (a login that already has the app confirms it with API-217 without a QR code). Starts the identity provider's TOTP enrolment as API-118 (earlier unverified factors removed first); the secret is shown once and never logged (RULE-094).\
+**Responses:** `200` `MfaEnableStart` (QR code). **Errors:** `401 UNAUTHENTICATED`, `401 SESSION_IDLE_TIMEOUT`, `403 CSRF_CHECK_FAILED`, `409 CONFLICT`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.\
+**Side effects:** One unverified factor at the identity provider.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-onboarding](api-sequence-diagrams.md#wave-c-staff-onboarding)
+
+#### API-217 — Admin host: confirm the authenticator app with its first code; the enrolment-only session becomes a normal staff session (CR-020 revision 3b) — `POST /admin/auth/app/enrol/confirm`
+
+| Field | Value |
+|---|---|
+| Stories | US-130, US-131 |
+| Requirements | FR-148 |
+| Rules | RULE-134, RULE-133, RULE-066 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | Enrolment-only staff session `__Host-msq_staff` (admin host) |
+| Idempotent | No |
+| Rate limit | 5/min per staff session; 5 wrong codes end the enrolment |
+
+**Request:** JSON `StaffAppEnrolConfirmRequest`: `factorId`, `code`*.\
+**Validation & business rules:** With `factorId`: confirms the factor started by API-216 (as API-119); without it: confirms the login's already verified app with a current code. Wrong code → `401 MFA_CODE_INVALID` (as EC-143, not towards the sign-in lockout; 5 wrong codes end the enrolment, P). On success, in one transaction: `platform.staff.app_enrolled_at` and `identity.login.totp_enabled` set, the enrolment-only session revoked and a normal staff session started (idle 30 minutes, at most 2 hours). If Q-10 is accepted, the platform owner's backup codes would be shown once here (not designed until the owner answers).\
+**Responses:** `200` `StaffSession` (normal). **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `401 SESSION_IDLE_TIMEOUT`, `401 MFA_CODE_INVALID`, `403 CSRF_CHECK_FAILED`, `409 CONFLICT`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.\
+**Side effects:** Staff audit `staff.app_enrolled`; `identity.login_activity` `mfa_enabled` with `host: admin`.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-onboarding](api-sequence-diagrams.md#wave-c-staff-onboarding)
+
+#### API-218 — Platform owner: reset a sub-admin's lost authenticator app; forces re-enrolment through a new set-up link (CR-020 revision 3b) — `POST /admin/staff/{userId}/authenticator-reset`
+
+| Field | Value |
+|---|---|
+| Stories | US-131 |
+| Requirements | FR-148, FR-133 |
+| Rules | RULE-134, RULE-115, RULE-117 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | Staff session `__Host-msq_staff` (admin host); platform owner only |
+| Idempotent | Yes |
+| Rate limit | 10/min per staff session |
+
+**Request:** JSON `StaffAppResetRequest`: `reason`*; parameters `userId` (path), header `X-Reauth-Token`*, header `Idempotency-Key`*.\
+**Validation & business rules:** Platform owner only (role and `PLATFORM_OWNER_USER_ID`); fresh re-authentication (API-201), else `403 REAUTH_REQUIRED`; reason required. The target must be an active sub-admin; the platform owner's own row → `409 PLATFORM_OWNER_PROTECTED` (his recovery is open question Q-10). In one step: every TOTP factor of the login removed at the identity provider (as API-117), `app_enrolled_at` cleared, every staff session of the login revoked, any open set-up link superseded and a new set-up link (purpose `reenrol`, 24 hours, P) e-mailed; the person then sets a new password, confirms with the e-mailed code and enrols a new app (API-214..API-217).\
+**Responses:** `200` `StaffMember` with `status: app_pending`. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `403 REAUTH_REQUIRED`, `404 NOT_FOUND`, `409 IDEMPOTENCY_KEY_REUSED`, `409 PLATFORM_OWNER_PROTECTED`, `422 REASON_REQUIRED`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.\
+**Side effects:** Staff audit `staff.app_reset` with the reason (append-only, ADR-027); e-mail to the sub-admin.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-onboarding](api-sequence-diagrams.md#wave-c-staff-onboarding)
 
 #### API-167 — Admin portal: list and search accounts (metadata only) (CR-020) — `GET /admin/accounts`
 
@@ -3264,26 +3357,26 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Rate limit | 60/min per session |
 
 **Request:** No body.\
-**Validation & business rules:** Platform owner only. Staff session on the admin host (`staffCookieAuth`, ADR-038 §3); `platform.staff` is re-read and the permission checked on every call (ADR-027).\
+**Validation & business rules:** Platform owner only. Lists staff and open staff invitations with their `status` (`invited`, `app_pending`, `active`; revision 3b). Staff session on the admin host (`staffCookieAuth`, ADR-038 §3); `platform.staff` is re-read and the permission checked on every call (ADR-027).\
 **Responses:** `200` Staff. **Errors:** `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `429 RATE_LIMITED`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-pages](api-sequence-diagrams.md#wave-c-staff-pages)
 
-#### API-181 — Platform owner: add a sub-admin by e-mail with a role (CR-020) — `POST /admin/staff`
+#### API-181 — Platform owner: invite a sub-admin by e-mail with a role; a one-time set-up link is e-mailed (CR-020; revision 3b) — `POST /admin/staff`
 
 | Field | Value |
 |---|---|
-| Stories | US-117 |
-| Requirements | FR-133 |
-| Rules | RULE-115, RULE-117 |
+| Stories | US-117, US-130 |
+| Requirements | FR-133, FR-148 |
+| Rules | RULE-115, RULE-117, RULE-134 |
 | Host | Admin (`ADMIN_HOST`) |
 | Auth | Staff session `__Host-msq_staff` (admin host); platform owner only |
 | Idempotent | Yes |
 | Rate limit | 10/min per session |
 
 **Request:** JSON `StaffCreate`: `email`*, `role`*, `permissions`, `reason`*; parameters header `X-Reauth-Token`*, header `Idempotency-Key`*.\
-**Validation & business rules:** The e-mail must belong to an active login (`404` otherwise; the person signs up first). Role `account_manager` or `operations`; permissions default per role (ADR-027 §1) and only from the closed list (knowledge access does not exist as a value). `platform_owner` cannot be given (`409 CONFLICT`, EC-206). Staff session on the admin host (`staffCookieAuth`, ADR-038 §3); `platform.staff` is re-read and the permission checked on every call (ADR-027). Needs a fresh re-authentication (password + code, API-007, `X-Reauth-Token`), else `403 REAUTH_REQUIRED` (SEC-054).\
-**Responses:** `201` Sub-admin added. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `403 REAUTH_REQUIRED`, `404 NOT_FOUND`, `409 IDEMPOTENCY_KEY_REUSED`, `409 CONFLICT`, `422 REASON_REQUIRED`, `429 RATE_LIMITED`.\
+**Validation & business rules:** **Revision 3b (owner decision D-R2, ADR-038 §3a):** the e-mail does not need a login. The server creates a `platform.staff_invitation` (purpose `invitation`) and e-mails a one-time set-up link (`https://ADMIN_HOST/setup/<token>`, 24 hours (P), single use, stored as SHA-256); calling again for an open invitation of the same e-mail supersedes the old link and sends a new one; an e-mail that is already active staff, or a deactivated or deleting login → `409 CONFLICT`. The staff row is created when the person finishes set-up (API-215); portal access starts only after the app is enrolled (API-217). Audit `staff.invite`. Role `account_manager` or `operations`; permissions default per role (ADR-027 §1) and only from the closed list (knowledge access does not exist as a value). `platform_owner` cannot be given (`409 CONFLICT`, EC-206). Staff session on the admin host (`staffCookieAuth`, ADR-038 §3); `platform.staff` is re-read and the permission checked on every call (ADR-027). Needs a fresh re-authentication on the admin host (password + app code, API-201, `X-Reauth-Token`), else `403 REAUTH_REQUIRED` (SEC-054).\
+**Responses:** `201` Invitation created and set-up link e-mailed (`status: invited`). **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `403 REAUTH_REQUIRED`, `409 IDEMPOTENCY_KEY_REUSED`, `409 CONFLICT`, `422 REASON_REQUIRED`, `429 RATE_LIMITED`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-pages](api-sequence-diagrams.md#wave-c-staff-pages)
 
@@ -3449,22 +3542,22 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-plans-trials](api-sequence-diagrams.md#wave-c-plans-trials)
 
-#### API-208 — Add a platform-search pack to an account (manual until Wave D) (CR-020 revision 3) — `POST /admin/accounts/{accountId}/search-packs`
+#### API-208 — Add an add-on (extra platform searches or extra active tasks) to an account, valid until the end of the plan period (manual until Wave D) (CR-020 revision 3; generalized in revision 3b) — `POST /admin/accounts/{accountId}/add-ons`
 
 | Field | Value |
 |---|---|
-| Stories | US-126 |
-| Requirements | FR-145 |
-| Rules | RULE-131 |
+| Stories | US-126, US-132 |
+| Requirements | FR-145, FR-149 |
+| Rules | RULE-131, RULE-135, RULE-026 |
 | Host | Admin (`ADMIN_HOST`) |
 | Auth | Staff session `__Host-msq_staff` (admin host) |
 | Idempotent | No |
 | Rate limit | 30/min per staff session |
 
-**Request:** JSON `SearchPackGrant`: `searches`*, `reason`*; parameters `accountId` (path), header `Idempotency-Key`*.\
-**Validation & business rules:** Permission `accounts.limits`; a pack above 1,000 searches (P) is platform owner only (`403 FORBIDDEN`, SEC-079). Adds `searches` (1..100,000) valid 12 months (P), used after the monthly plan allowance, oldest pack first (ADR-041 §3). Through `staff_view.grant_search_pack`. E-mail to the account owner (P). Audit `search_pack.grant` with the number and the reason.\
-**Responses:** `201` Pack added. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 IDEMPOTENCY_KEY_REUSED`.\
-**Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
+**Request:** JSON `AddOnGrant`: `kind`* (`searches` or `tasks`), `quantity`*, `price`* (`amountMinor`, `currency`), `reason`*; parameters `accountId` (path), header `Idempotency-Key`*.\
+**Validation & business rules:** **Revision 3b (owner answer Q-8, RULE-135; was "search pack" valid 12 months):** `searches` = 1..100,000 extra platform searches, used after the monthly plan allowance, oldest add-on first (ADR-041 §3); `tasks` = 1..1,000 extra active tasks, raising the account's active-task limit for the period (ADR-040 §5). Staff set the size and the price (recorded for the manual invoice; no payment in Wave C). Permission `accounts.limits`; a search add-on above 1,000 or a task add-on above 50 (P) is platform owner only (`403 FORBIDDEN`, SEC-079). The account needs a live subscription (`403 SUBSCRIPTION_INACTIVE`); the add-on **expires with the current plan period** (`expiresAt` = the subscription's end, or the end of the current UTC month for a subscription without an end, P); unused add-ons are not carried into a new subscription. Through `staff_view.grant_addon`. E-mail to the account owner (P). Audit `addon.grant` with kind, quantity, price and the reason.\
+**Responses:** `201` `AddOn`. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `403 SUBSCRIPTION_INACTIVE`, `404 NOT_FOUND`, `409 IDEMPOTENCY_KEY_REUSED`.\
+**Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-web-search](api-sequence-diagrams.md#wave-c-web-search)
 
 #### API-209 — Web search usage across accounts for a month (counts only) (CR-020 revision 3) — `GET /admin/search-usage`
@@ -3480,7 +3573,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Rate limit | 60/min per staff session |
 
 **Request:** No body; parameters `month`, `atLeastPercent`, `cursor`, `limit`.\
-**Validation & business rules:** Permission `usage.view` (the platform owner always). Per account: platform searches used and the limit, pack searches left, provider searches (counted, billed to the customer), and the share of the limit used; totals for the month (for the Tavily cost). Counts only: no queries, no results (RULE-116). Sorted by share used, highest first. ADR-041 §4.\
+**Validation & business rules:** Permission `usage.view` (the platform owner always). Per account: platform searches used and the limit, add-on searches left (until the plan period end), provider searches (counted, billed to the customer), and the share of the limit used; totals for the month (for the Tavily cost). Counts only: no queries, no results (RULE-116). Sorted by share used, highest first. ADR-041 §4.\
 **Responses:** `200` Usage per account. **Errors:** `401 UNAUTHENTICATED`, `403 FORBIDDEN`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-web-search](api-sequence-diagrams.md#wave-c-web-search)
@@ -3650,8 +3743,8 @@ These changes apply when the Wave C slices are built. Until then the endpoints b
 | API | Change | ADR |
 |---|---|---|
 | API-001..API-129 (customer endpoints) | Served by the customer host `APP_HOST` (revision 3: one EU deployment, no regional host); need `__Host-msq_session` and `X-Account-Id`; run inside `withAccountContext()` (role `msq_app`); answer `409 ACCOUNT_SWITCHED`, `403 MEMBERSHIP_ENDED`, the account state codes and, for writes, `403 SUBSCRIPTION_INACTIVE` (ADR-040). Idle sign-out after 30 minutes (RULE-065). Owner-only actions in an organization (settings that belong to the account, API-104 "Delete everything" for the whole account) need the role named in each row below | ADR-022, ADR-038, ADR-032, ADR-040 |
-| API-002, API-003, API-120, API-125..API-129 | Customer host only; on success they create the customer session with the last used account as the active account (no hand-off, revision 3). A deactivated login → `403 LOGIN_DEACTIVATED`. Staff use API-198..API-200 on the admin host instead; a customer sign-in never creates a staff session | ADR-038 |
-| API-004, API-005, API-007, API-117..API-119, API-121..API-124 | Login-level (password, authenticator app, e-mailed codes, re-authentication, the Supabase e-mail hook): customer host, keyed by user, never by account. The re-authentication grant of API-007 is bound to the customer session and is checked in the same deployment (SEC-064 moot, revision 3). Staff re-authenticate with API-201 on the admin host; a customer re-authentication token is never accepted there | ADR-038, ADR-007 |
+| API-002, API-003, API-120, API-125..API-129 | Customer host only; on success they create the customer session with the last used account as the active account (no hand-off, revision 3). A deactivated login → `403 LOGIN_DEACTIVATED`. Staff use API-198, API-199 on the admin host instead (authenticator app code only, revision 3b); a customer sign-in never creates a staff session | ADR-038 |
+| API-004, API-005, API-007, API-117..API-119, API-121..API-124 | Login-level (password, authenticator app, e-mailed codes, re-authentication, the Supabase e-mail hook): customer host, keyed by user, never by account. The re-authentication grant of API-007 is bound to the customer session and is checked in the same deployment (SEC-064 moot, revision 3). Staff re-authenticate with API-201 on the admin host; a customer re-authentication token is never accepted there. Revision 3b: API-117 refuses to switch the app off for a login with an active staff row (`403 AUTHENTICATOR_APP_REQUIRED`, RULE-134) | ADR-038, ADR-007 |
 | API-006 | Signs out the customer session only; the staff session on the admin host is separate and ends with API-202 | ADR-038 |
 | API-008 `GET /me` | Adds `activeAccountId` (the customer session's active account) and `platformRole`; `role` is the role in the active account (`owner`, `admin`, `member`) | ADR-025 |
 | API-014..API-021 | A connection is either the account's (owner and admins) or a member's own (`owner_user_id`, allowed by API-160); the reply uses the resolver of ADR-031 | ADR-031 |
@@ -3661,7 +3754,7 @@ These changes apply when the Wave C slices are built. Until then the endpoints b
 | API-044 | Realtime topics become `thread:<accountId>:<threadId>` and `notifications:<accountId>:<userId>`; the token carries the account and user; deltas batched 300 ms (P) | ADR-022, ADR-035 |
 | API-046..API-059, API-110..API-112 | Knowledge items and knowledge files carry a sharing scope (`private`, `members`, `account`; API-163, API-164); names are unique per scope | ADR-030 |
 | API-097..API-100 | One Telegram bot (EU only, revision 3); a link belongs to one member in one account | ADR-012 amendment |
-| API-021, API-030..API-033 (agent settings and chat) | Each agent has a web search mode (API-211: `auto` default, `provider`, `platform`, `off`); platform searches count against the plan limit and packs, at the limit the reply carries `PLATFORM_SEARCH_LIMIT_REACHED` and the agent answers without search (RULE-131) | ADR-041 |
+| API-021, API-030..API-033 (agent settings and chat) | Each agent has a web search mode (API-211: `auto` default, `provider`, `platform`, `off`); platform searches count against the plan limit and search add-ons, at the limit the reply carries `PLATFORM_SEARCH_LIMIT_REACHED` and the agent answers without search (RULE-131) | ADR-041 |
 | API-102, API-103 | Export kinds: a member exports their own data; the account owner exports the account | ADR-030 |
 | API-104 | In an organization "Delete everything" for the whole account is owner-only; a member deletes only their own private data | ADR-030 |
 
@@ -3849,7 +3942,7 @@ These changes apply when the Wave C slices are built. Until then the endpoints b
 | API-178 | GET | `/admin/logins` | US-116 (CR-020) |
 | API-179 | POST | `/admin/logins/{userId}/state` | US-116 (CR-020) |
 | API-180 | GET | `/admin/staff` | US-117 (CR-020) |
-| API-181 | POST | `/admin/staff` | US-117 (CR-020) |
+| API-181 | POST | `/admin/staff` | US-117, US-130 (CR-020; set-up link in rev. 3b) |
 | API-182 | PATCH | `/admin/staff/{userId}` | US-117 (CR-020) |
 | API-183 | DELETE | `/admin/staff/{userId}` | US-117 (CR-020) |
 | API-184 | GET | `/admin/audit-log` | US-117, US-123 (CR-020) |
@@ -3876,9 +3969,14 @@ These changes apply when the Wave C slices are built. Until then the endpoints b
 | API-205 | POST | `/admin/plans` | US-127 (CR-020 rev. 3) |
 | API-206 | PATCH | `/admin/plans/{planId}` | US-127 (CR-020 rev. 3) |
 | API-207 | PUT | `/admin/accounts/{accountId}/subscription` | US-127 (CR-020 rev. 3) |
-| API-208 | POST | `/admin/accounts/{accountId}/search-packs` | US-126 (CR-020 rev. 3) |
+| API-208 | POST | `/admin/accounts/{accountId}/add-ons` | US-126, US-132 (CR-020 rev. 3; path and body changed in rev. 3b) |
 | API-209 | GET | `/admin/search-usage` | US-126 (CR-020 rev. 3) |
 | API-210 | GET | `/account/search-usage` | US-126 (CR-020 rev. 3) |
 | API-211 | PUT | `/account/agents/{agentId}/web-search` | US-125 (CR-020 rev. 3) |
 | API-212 | POST | `/admin/catalogue/agents/{catalogueAgentId}/versions/{version}/publish` | US-129 (CR-020 rev. 3) |
 | API-213 | POST | `/admin/catalogue/agents/{catalogueAgentId}/versions/{version}/reject` | US-129 (CR-020 rev. 3) |
+| API-214 | POST | `/admin/auth/setup` | US-130, US-131 (CR-020 rev. 3b) |
+| API-215 | POST | `/admin/auth/setup/verify` | US-130, US-131 (CR-020 rev. 3b) |
+| API-216 | POST | `/admin/auth/app/enrol` | US-130, US-131 (CR-020 rev. 3b) |
+| API-217 | POST | `/admin/auth/app/enrol/confirm` | US-130, US-131 (CR-020 rev. 3b) |
+| API-218 | POST | `/admin/staff/{userId}/authenticator-reset` | US-131 (CR-020 rev. 3b) |

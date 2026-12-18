@@ -24,7 +24,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-12 | Language, dates & appearance | US-050..US-052, US-063, US-064 (CR-011), US-065 (CR-012) |
 | E-13 | Regulated-domain safeguards | US-053, US-054, US-093 (CR-016) |
 | E-14 | Privacy & security | US-055..US-057, US-071 (CR-012), US-094..US-096 (CR-016; US-096 rewritten by CR-017), US-099, US-100 (CR-017), US-101, US-102 (CR-018) |
-| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020) |
+| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-130..US-132 (CR-020 rev 3b) |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
 ---
@@ -3255,10 +3255,13 @@ Scenario: Limit reached (EC-234)
   When an agent needs a web search
   Then it answers without web search and shows the limit message
 
-Scenario: The platform owner adds a pack
-  When the platform owner adds a pack of 500 searches to "Alpha Co" with a reason
-  Then "Alpha Co" can make 500 more platform searches within 12 months and the audit log has the entry
+Scenario: The platform owner adds a search add-on (CR-020 rev 3b: replaces "pack, 12 months")
+  Given the plan period of "Alpha Co" ends on 31 March
+  When the platform owner adds a search add-on of 500 searches with a price and a reason on 10 March
+  Then "Alpha Co" can make 500 more platform searches until 31 March, the unused rest expires then, and the audit log has the entry
 ```
+
+> **CR-020 rev 3b (owner answer Q-8, 2026-12-18):** packs are **add-ons** (RULE-135, US-132) that expire with the plan period.
 
 ### US-127 — Plans with a trial (CR-020, owner decision 2026-12-18)
 **As the** platform owner **I want** to set plans with trial days and limits, and give every activated account its trial **so that** no account acts without a subscription and I control what a trial includes.
@@ -3294,10 +3297,16 @@ Scenario: Change the plan by hand
 |---|---|---|
 | Must | M | FR-147, BR-047, RULE-133, RULE-065, RULE-089, EC-236, EC-237 |
 
+> **CR-020 rev 3b (owner decision D-R2, 2026-12-18):** the code on the admin host is the **authenticator app code only** (RULE-134); onboarding is US-130.
+
 ```gherkin
 Scenario: Staff sign-in
-  When I enter my e-mail and password on the admin host and then the e-mailed code
+  When I enter my e-mail and password on the admin host and then my authenticator app code
   Then I am in the admin portal
+
+Scenario: No e-mailed code for staff (CR-020 rev 3b)
+  When I try to use an e-mailed code to sign in on the admin host
+  Then it is refused and no code is e-mailed
 
 Scenario: Not staff
   When a customer enters a correct password on the admin host
@@ -3311,7 +3320,7 @@ Scenario: Two separate sessions (EC-236)
 Scenario: Two hours (EC-237)
   Given I signed in to the admin portal 2 hours ago
   When I save a change
-  Then I am asked for my password and a code again and my unsaved form stays
+  Then I am asked for my password and my app code again and my unsaved form stays
 ```
 
 ### US-129 — The platform owner approves catalogue changes (CR-020, owner decision 2026-12-18)
@@ -3336,6 +3345,82 @@ Scenario: One waiting draft (EC-238)
   Given a draft of "Research" is waiting
   When a sub-admin submits another one
   Then it is refused with "A version is already waiting for approval"
+```
+
+### US-130 — A new staff member sets up the staff login from a one-time link (CR-020 rev 3b, owner decision D-R2 2026-12-18)
+**As an** invited staff member **I want** to open the link in my invitation e-mail, choose my password, confirm with a code and set up the authenticator app **so that** my admin access is protected by the app and not only by my mailbox.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-148, BR-047, RULE-134, RULE-097, RULE-098, EC-240, EC-241 |
+
+```gherkin
+Scenario: First set-up
+  Given the platform owner invited me as a sub-admin
+  When I open the link in the invitation e-mail
+  Then I see "New password" and "Confirm new password"
+  When I enter a valid password twice
+  Then a one-time code is e-mailed to me
+  When I enter the code
+  Then I must set up the authenticator app before anything else
+  When I scan the QR code and enter the first app code
+  Then I am in the admin portal
+
+Scenario: No portal before the app (EC-241)
+  Given I set my password but did not set up the app
+  When I open any admin page or sign in again
+  Then I am refused until I set up the app, and after the session ends I need a new link from the platform owner
+
+Scenario: Link used or expired (EC-240)
+  When I open the link a second time, after 24 hours, or after a newer link was sent
+  Then I see "This link is no longer valid. Ask the platform owner for a new one"
+
+Scenario: The app stays on (EC-242)
+  When I try to switch the authenticator app off on the customer host
+  Then it is refused with "Staff logins keep the authenticator app. Ask the platform owner to reset it"
+```
+
+### US-131 — The platform owner resets a sub-admin's lost authenticator app (CR-020 rev 3b, owner decision D-R2 2026-12-18)
+**As the** platform owner **I want** to reset the authenticator app of a sub-admin who lost it **so that** they can get back in safely, and every reset is logged.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | S | FR-148, BR-047, RULE-134, RULE-117, EC-244 |
+
+```gherkin
+Scenario: Reset and re-enrol
+  Given sub-admin "Sara" lost her phone
+  When I reset her authenticator app with a reason after entering my password and app code
+  Then her admin sessions end, the reset is in the audit log, and she gets a new one-time link
+  When she opens it, sets a new password, enters the e-mailed code and sets up a new app
+  Then she is back in the admin portal
+
+Scenario: Not for the platform owner (EC-244)
+  When anyone tries to reset the platform owner's app in the admin portal
+  Then it is refused (the platform owner's recovery is open question Q-10)
+```
+
+### US-132 — Staff give add-ons for searches or tasks (CR-020 rev 3b, owner answer Q-8 2026-12-18)
+**As a** staff member with the limits permission **I want** to give an account an add-on of extra searches or extra tasks with a size and a price **so that** a customer can do more until the end of the current plan period.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-149, BR-047, RULE-135, RULE-131, RULE-026, EC-243 |
+
+```gherkin
+Scenario: Task add-on
+  Given "Alpha Co" has a plan with 5 active tasks and its plan period ends on 31 March
+  When I give a task add-on of 3 tasks with a price and a reason
+  Then "Alpha Co" can have 8 active tasks until 31 March
+
+Scenario: Add-ons expire with the plan period (EC-243)
+  Given "Alpha Co" has 50 unused add-on searches and 8 active tasks with the task add-on
+  When the plan period ends
+  Then the 50 searches expire, the 8 tasks keep running, and a 9th or a new task is refused until it is under the limit
+
+Scenario: Large add-on
+  When a sub-admin gives more than 1,000 searches or more than 50 tasks in one add-on
+  Then it is refused; only the platform owner can
 ```
 ---
 

@@ -1901,6 +1901,13 @@ Checked and found correct (no finding):
   (only the admin address, not the customer app) require the authenticator app for staff? *Recommended: yes, at least for you.* If you
   prefer to keep the e-mailed code there too, please accept the risk in writing in the PR.
 
+> **Owner decisions recorded (2026-12-18, 20:54 UTC; CR-020 revision 3b, solution-architect):** **D-R2 = yes, stronger:** on the
+> admin host every staff member signs in and re-authenticates with the password and the authenticator app code only (no e-mailed code);
+> new staff set up their login from a one-time link and must enrol the app before any admin action; a sub-admin's lost app is reset by the
+> platform owner (ADR-038 §3a, RULE-134, API-214..API-218). **SEC-086: resolved by owner decision** (the platform owner's own recovery is
+> CR-020 Q-10, open; W-C3c tests the decided design). **D-R1 = yes:** SEC-078's open part is answered (BRD RULE-013 note, RULE-012
+> sentence); condition R-M1 is met. The rest of this section is unchanged; phase 07 checks the new design in slice C3.
+
 ### 14.7 Commands run (2026-12-18)
 
 | Command | Result |

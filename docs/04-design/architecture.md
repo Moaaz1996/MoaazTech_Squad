@@ -12,6 +12,7 @@
 | 0.9 | 2026-12-06 | solution-architect | CR-012: Undo of deletions ([ADR-021](adr/ADR-021-undo-deletions.md), §8.13); owner enhancements (display name, agent colours, pinned conversations, restore several, table sorting and filters, daily chart) need no new container, service or library |
 | 0.10 | 2026-12-17 | solution-architect | CR-020 (**proposed**): Wave C design of the CR-019 requirements: tenant isolation in the database, accounts and organizations, two data regions with a global identity plane, global login and regional sessions, sign-up and social sign-in, platform staff and audit, platform owner knowledge access, agent catalogue, knowledge scopes, AI key resolution, account lifecycle, Logs page, job fairness, hosting step 1, release migration of account 1 (ADR-022..ADR-036, §13). Nothing is built until the slices C1..C7 |
 | 0.11 | 2026-12-18 | solution-architect | CR-020 revision 3 (**proposed**), owner decisions of 2026-12-18: EU only (ADR-037), customer host and separate admin host with 30-minute idle (ADR-038), e-mail and password sign-up only (ADR-039), plans and trials (ADR-040), web search modes and limits (ADR-041); §13 rewritten |
+| 0.11b | 2026-12-18 | solution-architect | CR-020 revision 3b (**proposed**), owner answers of 2026-12-18: staff sign in on the admin host with password + authenticator app code only, one-time set-up link and app enrolment, recovery by the platform owner (ADR-038 §3a, D-R2); RULE-013 for platform search only and the provider-search notice sentence (D-R1); add-ons of type searches or tasks that expire with the plan period (ADR-040 §5a, ADR-041 §3) |
 
 ## 0. Plain-language summary (for the owner)
 
@@ -68,7 +69,7 @@ a customer's knowledge, with a reason, and every such look is recorded. Details 
 | Sessions (CR-020) | ~~Global login session + regional session by a one-time hand-off~~ (ADR-025 superseded) Customer host and separate admin host; customer session `__Host-msq_session` and staff session `__Host-msq_staff`, host-only; 30-minute idle for everyone; staff at most 2 hours; `X-Account-Id` | [ADR-038](adr/ADR-038-customer-and-staff-hosts-and-sessions.md) |
 | Sign-up (CR-020) | Self sign-up with e-mail, password and an e-mailed code; ~~Google and Microsoft~~ deferred (ADR-026 superseded) | [ADR-039](adr/ADR-039-sign-up-email-and-password-only.md) |
 | Plans and trials (CR-020 rev 3) | No account acts without a live subscription; trial plan on activation; limits from plan settings | [ADR-040](adr/ADR-040-plans-and-trials.md) |
-| Web search modes (CR-020 rev 3) | Per agent: Off / provider search (customer's key) / platform search (Tavily); monthly platform-search limit per plan; add-on packs | [ADR-041](adr/ADR-041-web-search-modes-and-limits.md) |
+| Web search modes (CR-020 rev 3) | Per agent: Off / provider search (customer's key) / platform search (Tavily); monthly platform-search limit per plan; add-ons (searches or tasks, expire with the plan period, rev 3b) | [ADR-041](adr/ADR-041-web-search-modes-and-limits.md) |
 | Platform staff (CR-020) | Platform owner + sub-admins with a closed permission list; append-only staff audit log | [ADR-027](adr/ADR-027-platform-staff-and-audit.md) |
 | Knowledge access (CR-020) | Platform owner only, reason, 15-minute grant, regional definer function, audit first | [ADR-028](adr/ADR-028-platform-owner-knowledge-access.md) |
 | Agent catalogue (CR-020) | Global catalogue published to every region; customers choose availability only | [ADR-029](adr/ADR-029-agent-catalogue.md) |
@@ -542,13 +543,13 @@ NFR-011 cap (owner decision 2026-11-21): **US$10/month for the platform, excludi
 
 > **Status:** design only. It describes what the Wave C slices C1..C7 build after CR-020 is merged; until then §1..§12 describe the
 > running system. Requirements: CR-019 (FR-119..FR-144, NFR-027..NFR-039, RULE-100..RULE-130, EC-170..EC-231) as changed by the owner's
-> decisions of 2026-12-18 (CR-020 §12: RULE-131..RULE-133, FR-145..FR-147). Revision 3 (2026-12-18) replaced the two-region design
+> decisions of 2026-12-18 (CR-020 §12: RULE-131..RULE-133, FR-145..FR-147; revision 3b: RULE-134, RULE-135, FR-148, FR-149). Revision 3 (2026-12-18) replaced the two-region design
 > (ADR-024, ADR-025 and ADR-026 superseded by ADR-037, ADR-038 and ADR-039).
 
 ### 13.1 Plain-language summary (for the owner)
 
 - **Accounts.** A person has one **login** (e-mail and password; every sign-in also needs a code: the e-mailed code always works, the
-  authenticator app is optional and, when it is on, the person picks app code or e-mailed code each time). With it they can have one
+  authenticator app is optional and, when it is on, the person picks app code or e-mailed code each time; on the admin address staff always use the app code). With it they can have one
   individual account and be a member of organizations. An organization has exactly one owner, admins and members. People join an
   organization only by invitation.
 - **One data region: the EU (Frankfurt).** All chats, knowledge, files, keys and backups are stored there. There is no region choice at
@@ -556,12 +557,15 @@ NFR-011 cap (owner decision 2026-11-21): **US$10/month for the platform, excludi
   exists.
 - **Two addresses.** Customers use the **customer address** (for example `app.<product>.<domain>`); you and your sub-admins use the
   **admin address** (for example `admin.<product>.<domain>`). The two sessions are completely separate: signing in on one never signs you in
-  on the other, and the admin session lasts at most 2 hours. Everybody is signed out after **30 minutes** without activity.
+  on the other, and the admin session lasts at most 2 hours. Everybody is signed out after **30 minutes** without activity. On the admin
+  address you and your sub-admins sign in with your password and the **authenticator app code only** (no e-mailed code); a new sub-admin
+  gets a one-time set-up link, chooses a password, confirms once with an e-mailed code and must set up the app before doing anything.
 - **Plans and trials.** A new account can only look around until you activate it; it then gets a **trial plan**. You set the trial length
   and its limits (members, agents, invitations, storage, tasks, web searches) in plan settings. Until payments arrive (Wave D) you give paid
   plans by hand.
 - **Web search per agent.** Off, the AI provider's own search (paid by the customer's AI key) or the platform's search (Tavily, paid by you
-  and limited per plan, 300 a month in the pilot, with extra packs). New agents have search on.
+  and limited per plan, 300 a month in the pilot). Staff can add **add-ons** (extra searches or extra tasks, with a size and a price) that
+  expire at the end of the current plan period. New agents have search on.
 - **Isolation in the database.** Every request runs with "this person, in this account" set inside the database; the database rules hide
   every row of other accounts and every private item of other members, **even if the code forgets a filter**. Tests with two accounts
   prove this on every build.
@@ -631,7 +635,7 @@ functions; that boundary is what allows a second region later (ADR-037 "How a se
 |---|---|---|
 | `msq_app` (default, `DATABASE_URL`) | Every customer request and account job | Only rows allowed by RLS for `app.current_account()` and `app.current_user_id()`; no `BYPASSRLS`; the writable check also needs a live subscription (ADR-040) |
 | `msq_system` (`SYSTEM_DATABASE_URL`) | Job claim, purges, catalogue publish, maintenance; an allow-list of files enforced by lint (session and Telegram-link look-ups use narrow definer functions, SEC-070) | Cross-account system work (`BYPASSRLS`), never from a customer route |
-| `msq_staff` (`STAFF_DATABASE_URL`) | Staff pages on the admin host | Only `staff_view` views and the definer functions (state, limits, subscription, packs, knowledge read); no grant on content tables |
+| `msq_staff` (`STAFF_DATABASE_URL`) | Staff pages on the admin host | Only `staff_view` views and the definer functions (state, limits, subscription, add-ons, knowledge read); no grant on content tables |
 | `msq_global` (`GLOBAL_DATABASE_URL`) | Sign-in, sign-up, sessions, staff portal shell | `identity.*`, `platform.*` (staff audit: insert and select only) |
 | `msq_realtime` | Browser Realtime token | Only topics allowed by `app.realtime_topic_allowed()` |
 | `postgres` | Migrations only | Owner of tables, views and functions |
@@ -688,7 +692,7 @@ flowchart LR
 
 | Concern | Wave C design |
 |---|---|
-| Authentication | E-mail + password + code for everyone (CR-017 rules; e-mailed code always available, app code by choice when the app is on). Customer session on the customer host (`__Host-msq_session`, idle 30 minutes, 12 hours max); staff session on the admin host only (`__Host-msq_staff`, `SameSite=Strict`, idle 30 minutes, 2 hours max); fresh re-authentication for knowledge access, staff powers and catalogue publishing. No Google / Microsoft (deferred). ADR-038, ADR-039 |
+| Authentication | E-mail + password + code for customers (CR-017 rules; e-mailed code always available, app code by choice when the app is on). Customer session on the customer host (`__Host-msq_session`, idle 30 minutes, 12 hours max); staff session on the admin host only (`__Host-msq_staff`, `SameSite=Strict`, idle 30 minutes, 2 hours max) with **password + authenticator app code only** (revision 3b, D-R2): staff onboarding by a one-time set-up link (24 h, P, single use) → new password → e-mailed code for the first set-up only → mandatory app enrolment before any admin action; sub-admin app reset by the platform owner (API-218); the platform owner's recovery is Q-10; staff logins keep the app on (customer host refuses the switch-off); fresh re-authentication (password + app code) for knowledge access, staff powers and catalogue publishing. No Google / Microsoft (deferred). ADR-038, ADR-039 |
 | Authorisation | Role in the account (`owner`, `admin`, `member`) checked in the route and again by RLS write policies; private items by `owner_user_id`; account state **and live subscription** by the guard and the restrictive `account_writable` policy; staff by a closed permission list re-read on every request; plan settings and catalogue publishing platform-owner only. ADR-022, ADR-027, ADR-032, ADR-040 |
 | Host separation | Host guard before routing; customer routes `404` on the admin host and the reverse; `__Host-` cookies only (no `Domain=` anywhere, lint and test); admin API needs `Sec-Fetch-Site: same-origin` (when sent) and `Origin = ADMIN_ORIGIN` for writes; no GET changes state; only `__Host-` cookies are read (cookie tossing from other subdomains); staging on its own domain; no other product or user-content host under the parent domain without review; no CORS headers; `frame-ancestors 'none'`. ADR-038 §5, SEC-081 |
 | Logging and errors | Every error answer carries a reference `XXXX-XXXX`; tracked errors go to `ops.error_event` (closed columns) and are grouped for the Logs page (same database); Sentry stays content-free. ADR-033 |
@@ -704,19 +708,21 @@ flowchart LR
 | Threat | Example | Control |
 |---|---|---|
 | Spoofing | Use of another person's invitation link | E-mail must match the invited address (EC-188); token stored as SHA-256; single use, 3 days; `Referrer-Policy: no-referrer` on the page |
-| Spoofing | Admin portal opened with a stolen customer session or a customer-host script | Separate host and cookie; staff sign-in only with password + code on the admin host; `Sec-Fetch-Site` / `Origin` checks; session at most 2 hours (SEC-055, SEC-066) |
-| Spoofing | Knowledge access or new staff powers with a stolen staff cookie | Fresh re-authentication (API-201) for API-174, API-181, API-182, API-212 (SEC-054) |
+| Spoofing | Admin portal opened with a stolen customer session or a customer-host script | Separate host and cookie; staff sign-in only with password + authenticator app code on the admin host (revision 3b); `Sec-Fetch-Site` / `Origin` checks; session at most 2 hours (SEC-055, SEC-066) |
+| Spoofing | Knowledge access or new staff powers with a stolen staff cookie | Fresh re-authentication (API-201, password + app code) for API-174, API-181, API-182, API-212, API-218 (SEC-054) |
+| Spoofing | Admin portal taken over through a staff member's mailbox (password reset and e-mailed codes) | No e-mailed code for staff sign-in or re-authentication; staff logins keep the app (API-117 refused, RULE-095 reset asks for the app code); the e-mailed code only confirms a first set-up from a one-time link the platform owner sent; re-enrolment only by the platform owner's reset, audited (SEC-086 resolved by owner decision D-R2) |
+| Spoofing | A leaked or forwarded staff set-up link | Single use, 24 hours (P), superseded by a new link, stored as SHA-256, `Referrer-Policy: no-referrer`, path redacted in logs; the e-mailed code is still needed; app enrolment before any action |
 | Tampering | Member changing an account-wide setting or another member's item | Role check in route + RLS write policies; `owner_user_id` policies |
 | Tampering | Account extends its own trial or raises its limits | Subscription and limit columns writable only by definer functions for staff; `msq_app` has `select` only (SEC-058 pattern) |
-| Elevation of privilege | A sub-admin restarts trials or gives permanent free plans, large packs or search overrides | Activation starts a subscription only once; internal plans, plans without end, trial restarts, packs above 1,000 and search overrides above the plan are platform owner only; daily summary to the owner (SEC-079) |
+| Elevation of privilege | A sub-admin restarts trials or gives permanent free plans, large add-ons or search overrides | Activation starts a subscription only once; internal plans, plans without end, trial restarts, search add-ons above 1,000, task add-ons above 50 (P) and search overrides above the plan are platform owner only; daily summary to the owner (SEC-079) |
 | Tampering | Staff changing or deleting audit entries | Append-only table; trigger and one definer retention function; no custom-setting guard (SEC-060) |
 | Tampering | One sub-admin changes every customer's agent instructions | Drafts only; the platform owner approves and publishes with re-authentication; e-mails on submit and decision (SEC-065) |
 | Repudiation | Platform owner denies opening knowledge | Audit entry with reason written **before** any content is returned; the grant id links every read |
 | Information disclosure | Code forgets `account_id` filter | RLS bound to `msq_app` + `withAccountContext()`; two-account harness on every build (NFR-032) |
 | Information disclosure | Customer content in identity / platform tables or logs | Closed columns; contract and marker tests (NFR-034); error events have no text column |
 | Information disclosure | Sub-admin reads content | `msq_staff` has no grant on content tables; no permission value for knowledge; definer function checks grant, staff session and platform owner |
-| Information disclosure | Provider web search sends a query built by the model with private text | The customer's own provider already receives the conversation; provider search is a customer-chosen processor (API-013); RULE-013 checks platform-search queries; for provider search RULE-013 cannot be enforced: owner decision D-R1 and the RULE-012 notice text ([security-review.md §14](../07-security/security-review.md), SEC-078) |
-| Denial of service / cost | Platform-search cost runaway; concurrent turns pass the cap; a double release gives searches back twice | Atomic reservation per account and month with a reservation row released once (SEC-083); packs; RULE-015 at most 5 per reply across the tool loop; no searches without a live subscription |
+| Information disclosure | Provider web search sends a query built by the model with private text | The customer's own provider already receives the conversation; provider search is a customer-chosen processor (API-013); RULE-013 checks platform-search queries; for provider search RULE-013 cannot be enforced: accepted by the owner (D-R1 = yes, 2026-12-18) with the RULE-012 notice sentence "When provider search is used, your question may be sent to your AI provider's search service" ([security-review.md §14](../07-security/security-review.md), SEC-078) |
+| Denial of service / cost | Platform-search cost runaway; concurrent turns pass the cap; a double release gives searches back twice | Atomic reservation per account and month with a reservation row released once (SEC-083); add-ons expire with the plan period; RULE-015 at most 5 per reply across the tool loop; no searches without a live subscription |
 | Denial of service | Sign-up abuse; invitation spam from fresh organizations | Bot check (Turnstile, P), per-IP limits, same answer for existing e-mails; no invitations without a live subscription; trial invitations per day from the plan (SEC-074) |
 | Elevation of privilege | Second platform owner by a bug | Unique partial index + trigger that needs the migration role (SEC-060); `PLATFORM_OWNER_USER_ID` |
 | Elevation of privilege | Staff session calling customer routes or the reverse | Different hosts, cookies and route guards; staff sessions never get an account context on customer tables |
@@ -751,7 +757,7 @@ for the owner, §12.5). Customers pay their own AI providers, including provider
 | # | Risk | Impact | Mitigation |
 |---|---|---|---|
 | AR-11 | ~~Saudi hosting not available~~ Saudi customers want data in Saudi Arabia before the later region CR | Lost or delayed Saudi customers | Sign-up states "stored in the EU"; region-ready design (ADR-037); lawyer's view (R-26) |
-| AR-12 | Monthly cost above NFR-011, plus platform-search cost | Budget | Plans decided; per-account search cap and packs; start with Small compute; measure before upgrading |
+| AR-12 | Monthly cost above NFR-011, plus platform-search cost | Budget | Plans decided; per-account search cap and add-ons; start with Small compute; measure before upgrading |
 | AR-13 | A route or job using `msq_system` where it should not | Cross-account read | Lint allow-list of files; review checklist; harness runs job kinds as two accounts |
 | AR-14 | Release migration of account 1 hits unexpected data | Stopped release | Rehearsal on a staging copy; stop-and-list rule (ADR-036) |
 | AR-15 | Host guard or cookie misconfiguration lets a session reach the other host | Staff power from the customer side | `__Host-` cookies only, host guard before routing, e2e tests for both directions, phase 07 check |

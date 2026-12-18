@@ -21,6 +21,7 @@
 | 0.18 | 2026-12-16 | developer (CR-017 slice B4) | §2.10 as built: migration `20261218000000_delete_by_category.sql` (**not applied anywhere**; staging by hand with the owner's approval before the merge): `deletion_request.categories` and `deletion_request.sweep_prefixes` (DEV-183), the SEC-002 refusal scoped to the categories being deleted (DEV-184); purge plan per category in `account-data.ts` (DEV-185..DEV-189) |
 | 0.19 | 2026-12-17 | solution-architect (CR-020) | §2.12 Wave C (**designed, not applied**): regional tables (`membership`, `invitation`, `ownership_transfer`, `account_limit`, `member_settings`, scope tables, `ops.region_session`, `ops.outbox`, `ops.command_inbox`, `ops.error_event`, `staff_view`), changed columns (`account` type/name/region/state, `owner_user_id` on private tables, `share_scope`, catalogue links, member keys), global tables (`identity.*`, `platform.*`), RLS for `msq_app`, region placement, migration plan per slice; §3, §4, §5, §6 and §9 rows |
 | 0.20 | 2026-12-18 | solution-architect (CR-020 rev 3) | §2.12 rewritten for the owner decisions of 2026-12-18 (**designed, not applied**): one EU database (no regional / global split, no projections, no hand-off), `platform.staff_session`, plans (`platform.plan`, `account_subscription`, `account_limit` as overrides), search counters and packs, `agent.web_search_mode`, catalogue version states; Google / Microsoft tables deferred |
+| 0.20b | 2026-12-18 | solution-architect (CR-020 rev 3b) | Owner answers of 2026-12-18 (**designed, not applied**): `account_search_pack` becomes `account_addon` (kind `searches` or `tasks`, size and price set by staff, expires with the subscription's plan period, task add-ons raise the active-task limit); `platform.staff_invitation` (one-time set-up link), `platform.staff.app_enrolled_at`, `platform.staff_session.enrolment_only` (staff authenticator app required, ADR-038 §3a); `platform.staff_backup_code` only if Q-10 is accepted |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **object storage**: **Cloudflare R2**, or **Supabase
@@ -942,7 +943,8 @@ erDiagram
   account ||--o{ account_subscription : has
   plan ||--o{ account_subscription : "used by"
   account ||--o{ account_search_usage : counts
-  account ||--o{ account_search_pack : has
+  account ||--o{ account_addon : has
+  account_subscription ||--o{ account_addon : "valid in period of"
   account ||--o{ membership : has
   app_user ||--o{ membership : is
   account ||--o{ invitation : sends
@@ -992,13 +994,17 @@ erDiagram
     int provider_used
     timestamptz limit_reached_at
   }
-  account_search_pack {
+  account_addon {
     uuid id PK
     uuid account_id FK
-    int searches
-    int remaining
+    uuid subscription_id FK
+    text kind "searches or tasks"
+    int quantity
+    int remaining "searches only"
+    bigint price_amount_minor
+    text price_currency "ISO 4217"
     timestamptz granted_at
-    timestamptz expires_at "granted + 12 months"
+    timestamptz expires_at "end of the plan period"
     uuid granted_by
     text reason
   }
@@ -1087,9 +1093,9 @@ erDiagram
 | `invitation` (new) | Token SHA-256; partial unique `(account_id, email_norm) where open`; `expires_at = created_at + 3 days`; seat and daily limits (from the plan) under transaction-level advisory locks; insert needs a live subscription | RULE-108, RULE-124, RULE-132; EC-186..EC-191 |
 | `ownership_transfer` (new) | Partial unique `(account_id) where accepted_at is null and cancelled_at is null`; trigger cancels when the target leaves | RULE-110; EC-194 |
 | `account_subscription` (new) | Partial unique `(account_id) where status in ('trial','active')`; FK `plan_id → platform.plan`; check `ends_at > starts_at`; written only by definer functions (`staff_view.activate_account`, `staff_view.set_account_subscription`, upgrade); `msq_app` `select` for the active account | RULE-120, RULE-132; ADR-040 |
-| `account_limit` | 1:1; columns become **nullable overrides** of the plan (`null` = plan value); effective values from `app.account_entitlements()`; RULE-026 and RULE-067 triggers read the effective value; written only by `staff_view.set_account_limits` | RULE-124; ADR-040 §5 |
+| `account_limit` | 1:1; columns become **nullable overrides** of the plan (`null` = plan value); effective values from `app.account_entitlements()` (rev 3b: `active_task_limit` plus the live task add-ons); RULE-026 and RULE-067 triggers read the effective value; written only by `staff_view.set_account_limits` | RULE-124; ADR-040 §5 |
 | `account_search_usage` (new) | PK `(account_id, period_start)`; counters ≥ 0; written only by `app.reserve_platform_search()` / `app.release_platform_search()` (definer, row lock) and the provider-search counter step | RULE-131; ADR-041 §3 |
-| `account_search_pack` (new) | `remaining between 0 and searches`; `expires_at = granted_at + 12 months` (P); written only by `staff_view.grant_search_pack` and the reservation function | RULE-131; ADR-041 §3 |
+| `account_addon` (new; rev 3b, was `account_search_pack`) | `kind in ('searches','tasks')`; `quantity` 1..100,000 for searches, 1..1,000 for tasks; `remaining between 0 and quantity` when `kind = 'searches'`, `remaining is null` when `kind = 'tasks'`; `price_amount_minor >= 0`, `price_currency ~ '^[A-Z]{3}$'`; FK `(subscription_id, account_id)` to the account's subscription, which must be live at insert; `expires_at` = the subscription's `ends_at`, or the end of the current UTC month when it has none (P), moved with a trial extension, ended when the subscription is replaced (P); index `(account_id, kind, expires_at)`; written only by `staff_view.grant_addon`, the subscription functions and the search reservation function | RULE-131, RULE-135; ADR-040 §5a, ADR-041 §3 |
 | `member_settings` (new) | Per-member preferences that were in `owner_settings` (language, time zone, theme, notification channels); `owner_settings` keeps account-wide settings | ADR-030 |
 | `owner_user_id uuid not null` on private tables | `thread` (and `message`, `chat_turn`, `message_citation`, `message_document`, `answer_rating`), chat attachments (`document` with `purpose = 'context'`), `reminder`, `task`, `note`, `meeting` (+ `meeting_chunk`, `mom`), `scheduled_task` (+ `task_run`, `reported_item`), `daily_report`, the member's `proposal`, `notification` (+ deliveries), `channel_link`, `export_job`, `member_settings` (ADR-030 §1); children by composite FK `(parent_id, account_id, owner_user_id)` | RULE-126; ADR-022 §4, ADR-030 |
 | `kb_item.share_scope`, `document.share_scope` | `private` / `members` / `account` (check); `owner_user_id` (creator); unique names per scope (EC-224) | RULE-126; ADR-030 |
@@ -1101,7 +1107,7 @@ erDiagram
 | `ops.user_session.active_account_id` | The customer session's active account; idle limit 30 minutes (setting) | RULE-065, RULE-105; ADR-038 |
 | `ops.job.user_id`, `ops.job.priority` | The member the job runs as; priority classes for fairness | ADR-034 |
 | `ops.error_event` (new) | Closed columns only (no message, URL, file name, e-mail); written in its own short transaction; grouped into `platform.error_log` every 15 s; deleted after 7 days | RULE-125; ADR-033 |
-| `staff_view` schema (new) | Views `account_summary` (incl. plan, subscription status and trial end), `member_list`, `agent_usage`, `storage_totals`, `ai_connection_status`, `search_usage`; table `platform_owner` (one row, guarded migration step); definer functions `activate_account`, `set_account_state`, `set_account_limits`, `set_account_subscription`, `grant_search_pack`, `knowledge_read` | RULE-116, RULE-130, RULE-132; ADR-027, ADR-028, ADR-040 |
+| `staff_view` schema (new) | Views `account_summary` (incl. plan, subscription status and trial end), `member_list`, `agent_usage`, `storage_totals`, `ai_connection_status`, `search_usage`; table `platform_owner` (one row, guarded migration step); definer functions `activate_account`, `set_account_state`, `set_account_limits`, `set_account_subscription`, `grant_addon` (rev 3b, was `grant_search_pack`), `knowledge_read` | RULE-116, RULE-130, RULE-132; ADR-027, ADR-028, ADR-040 |
 | **Not built (deferred, ADR-037 / ADR-039)** | `ops.region_session`, `ops.outbox` (plane events), `ops.command_inbox`, `staff_view.knowledge_grant` (the grant is `platform.knowledge_grant`) | — |
 
 #### 2.12.2 Identity and platform tables (same database, `msq_global`)
@@ -1113,6 +1119,7 @@ erDiagram
   login ||--o{ login_activity : logs
   login ||--o| staff : "is staff"
   staff ||--o{ staff_session : has
+  staff ||--o{ staff_invitation : "sends (platform owner)"
   staff ||--o{ staff_audit : writes
   staff ||--o{ knowledge_grant : "platform owner only"
   staff_session ||--o{ knowledge_grant : "bound to"
@@ -1140,11 +1147,26 @@ erDiagram
     uuid user_id PK
     text role "platform_owner, account_manager, operations"
     text_array permissions "closed list"
+    timestamptz app_enrolled_at "null = must enrol, rev 3b"
+  }
+  staff_invitation {
+    uuid id PK
+    text email_norm
+    uuid user_id "set for reenrol"
+    text purpose "invitation or reenrol"
+    text role
+    text_array permissions
+    text token_hash UK
+    timestamptz expires_at "created + 24 h"
+    timestamptz used_at
+    timestamptz superseded_at
+    uuid created_by
   }
   staff_session {
     uuid id PK
     text token_hash UK
     uuid user_id
+    bool enrolment_only "rev 3b"
     timestamptz last_activity_at "idle 30 min"
     timestamptz expires_at "created + 2 h"
     timestamptz reauth_at
@@ -1221,7 +1243,10 @@ erDiagram
 | `login_activity` | `identity` | Security events of the login (sign-in on either host, password changed, deleted) | FR-067 |
 | `user_session` | `ops` (existing) | Gains `active_account_id`; idle 30 minutes, 12 hours max | RULE-065; ADR-038 §2 |
 | `staff` | `platform` | Partial unique `(role) where role = 'platform_owner'`; trigger needs `session_user` = the migration role **and** `msq.platform_owner_change = on` (SEC-060); check: permissions ⊆ closed list, platform owner row has empty permissions | RULE-115, RULE-130; ADR-027, ADR-028 |
-| `staff_session` (new) | `platform` | Unique `token_hash`; `expires_at = created_at + 2 hours`; idle 30 minutes checked against `last_activity_at`; revoked on staff change, password change or reset, login deactivated or deleting; only the admin host reads it (`platform.staff_session_by_token()`) | RULE-133; ADR-038 §3 |
+| `staff_session` (new) | `platform` | Unique `token_hash`; `expires_at = created_at + 2 hours` (an `enrolment_only` session: at most 30 minutes, P, and only the enrolment endpoints API-216, API-217, API-202, API-203); idle 30 minutes checked against `last_activity_at`; revoked on staff change, password change or reset, app reset (API-218), login deactivated or deleting; only the admin host reads it (`platform.staff_session_by_token()`); a normal session is created only when `staff.app_enrolled_at is not null` and the second step was the app code | RULE-133, RULE-134; ADR-038 §3, §3a |
+| `staff_invitation` (new, rev 3b) | `platform` | Unique `token_hash` (SHA-256 of a 256-bit token); `purpose in ('invitation','reenrol')`; `expires_at = created_at + 24 hours` (P); single use (`used_at` set by a conditional update); a new link for the same e-mail or login sets `superseded_at` on the open one (partial unique `(email_norm) where used_at is null and superseded_at is null`); `role` and `permissions` follow the `staff` checks (never `platform_owner`); holds the keyed hash of the new password and the e-mailed code state of the set-up attempt (15 minutes, P); written only by `msq_global` for the platform owner (API-181, API-218) and the set-up endpoints (API-214, API-215) | RULE-134; ADR-038 §3a |
+| `staff.app_enrolled_at` (rev 3b) | `platform` | Set by API-217 when the authenticator app is confirmed; cleared by API-218; while null the login gets no normal staff session; for a login with an active staff row the customer host refuses to switch the app off | RULE-134; ADR-038 §3a |
+| `staff_backup_code` (**only if Q-10 is accepted**, not designed further now) | `platform` | Platform owner only; 10 codes (P) shown once at app enrolment, stored as hashes, each used once, all replaced when new codes are made | Q-10; ADR-038 §3a |
 | `staff_audit` | `platform` | Append-only: no `update` / `delete` grant to app roles; trigger refuses every update, and every delete except of rows older than 2 years (P) through the one `security definer` retention function (SEC-060) | RULE-117, NFR-035 |
 | `knowledge_grant` | `platform` | `id` = the audit entry id; `staff_session_id` FK (the grant works only in that session, SEC-077 a); 15 minutes (P) | RULE-130; ADR-028 |
 | `plan` (new) | `platform` | `code` unique; check ranges of ADR-040 §1 (`enabled_agent_limit` 1..100, `invitations_per_day` 0..50, `platform_search_monthly_limit` 0..100,000, `seat_limit = 1` for individual plans); `trial_days` required iff `kind = 'trial'`; partial unique `(account_type) where kind = 'trial' and is_default_trial and archived_at is null`; written only by `msq_global` for the platform owner (API-205, API-206) | RULE-124, RULE-132; ADR-040 |
@@ -1234,7 +1259,7 @@ erDiagram
 | Table group | `using` / `with check` |
 |---|---|
 | Account level (settings, account AI connections, agents, account knowledge, invitations) | `account_id = (select app.current_account())`; writes to admin tables add `(select app.current_member_role()) in ('owner','admin')`; `invitation` is also **read** by owner and admins only (SEC-059); `agent.web_search_mode` is in the owner / admin column grant only |
-| `account`, `account_limit`, `account_subscription`, `account_search_usage`, `account_search_pack` (SEC-058) | `account`: `id = (select app.current_account())`; `msq_app` has only the column grant `update (name, member_keys_allowed)`; the other four: `select` for the active account (subscription and usage pages), **no write grant**; changes only through `security definer` functions |
+| `account`, `account_limit`, `account_subscription`, `account_search_usage`, `account_addon` (SEC-058) | `account`: `id = (select app.current_account())`; `msq_app` has only the column grant `update (name, member_keys_allowed)`; the other four: `select` for the active account (subscription and usage pages), **no write grant**; changes only through `security definer` functions |
 | `app_user` (SEC-059) | `id = (select app.current_user_id())` or an active `membership` of that person in `(select app.current_account())` (read); update only the own row (`display_name`) |
 | Private to a member (list in §2.12.1) | `account_id = (select app.current_account()) and owner_user_id = (select app.current_user_id())` |
 | Knowledge with scopes (`kb_item`, knowledge `document`) | `account_id = (select app.current_account())` and (`share_scope = 'account'` or `owner_user_id = (select app.current_user_id())` or (`share_scope = 'members'` and (role in owner/admin or a row in `kb_item_member` / `document_member` for the user))) |
@@ -1257,7 +1282,7 @@ policy above also enforces "removed member refused at the next request" and "dea
 | C1 | `wave_c_private_items` (M3) | `owner_user_id` backfilled with the owner; composite FKs after the backfill; knowledge `share_scope = 'account'` |
 | C1 | `wave_c_identity` (M4) | `identity.login` from `auth.users` and `app_user` (no method or index rows) |
 | C2 | `wave_c_signup_invitations` | None (new tables: `signup_pending`, `invitation`, `ownership_transfer`; `user_session.active_account_id`) |
-| C3 | `wave_c_platform_staff` (M5) | Platform owner row (guarded); `staff_session`; `staff_view` schema; `staff_audit`; `error_event`, `error_log`; `account_subscription`, `account_limit` overrides, search packs |
+| C3 | `wave_c_platform_staff` (M5) | Platform owner row (guarded); `staff_session`; `staff_view` schema; `staff_audit`; `error_event`, `error_log`; `account_subscription`, `account_limit` overrides, add-ons (`account_addon`); `staff_invitation`, `staff.app_enrolled_at`, `staff_session.enrolment_only` (rev 3b) |
 | C4 | `wave_c_ai_keys` | `ai_connection.owner_user_id` null (account key) for existing connections |
 | C5 | `wave_c_catalogue` (M6) | Built-in agents become catalogue agents from account 1's current texts (published, P); custom agents become restricted catalogue agents allowed for account 1; `agent.web_search_mode = 'auto'`; `account_search_usage` |
 | C6 | `wave_c_knowledge_scopes` | `kb_item_member`, `document_member`; per-scope unique names (conflicts listed, not guessed) |
@@ -1328,7 +1353,9 @@ Every migration **stops and lists conflicts** instead of guessing. The two-accou
 | RULE-108 invitations (CR-020) | Partial unique open invitation per `(account_id, email_norm)`; `expires_at = created_at + 3 days`; single use by conditional update |
 | RULE-124 seats and limits (CR-020) | Seat check under `pg_advisory_xact_lock`; RULE-026 / RULE-067 triggers read the effective limit (`account_limit` override or plan value, `app.account_entitlements()`) |
 | RULE-132 no action without a live subscription (CR-020 rev 3) | `app.account_writable()` requires a live `account_subscription`; partial unique current subscription per account |
-| RULE-131 platform-search cap (CR-020 rev 3) | `app.reserve_platform_search()` locks the usage row and refuses above the plan limit plus packs; counters ≥ 0 |
+| RULE-131 platform-search cap (CR-020 rev 3) | `app.reserve_platform_search()` locks the usage row and refuses above the plan limit plus live search add-ons; counters ≥ 0 |
+| RULE-135 add-ons (CR-020 rev 3b) | `account_addon` checks (kind, quantity, remaining, price); `expires_at` from the live subscription's period; `app.account_entitlements()` adds live task add-ons to `active_task_limit`, read by the RULE-026 trigger |
+| RULE-134 staff authenticator app (CR-020 rev 3b) | `platform.staff_session_by_token()` returns a normal session only when `staff.app_enrolled_at is not null`; `staff_invitation` single use by conditional update; set-up token stored as SHA-256 |
 | RULE-114 catalogue drafts (CR-020 rev 3) | `catalogue_agent_version.state` check; published / rejected set only by the platform-owner endpoints |
 | RULE-118 isolation (CR-020) | `msq_app` policies with `app.current_account()` (active member, allowed state) on every account table; composite FKs `(parent_id, account_id[, owner_user_id])` |
 | RULE-119 read-only state (CR-020) | Restrictive `<table>_account_writable` policies |
@@ -1408,7 +1435,8 @@ Every migration **stops and lists conflicts** instead of guessing. The two-accou
 | Invitations (CR-020) | Open 3 days; closed rows kept 90 days (P) for the inviter's list, then deleted | `invitation.expire`, nightly job | RULE-108 |
 | Ownership offers (CR-020) | 7 days open; closed rows 90 days (P) | `ownership.expire` | RULE-110 |
 | Staff sessions (CR-020 rev 3) | 2 hours valid; rows deleted after 30 days | Nightly job | ADR-038 |
-| Search usage counters (CR-020 rev 3) | 24 months (P); packs 12 months after grant | Nightly job | ADR-041 |
+| Search usage counters (CR-020 rev 3) | 24 months (P); add-ons kept 24 months after they expired at the end of their plan period (rev 3b, P) | Nightly job | ADR-041 |
+| Staff set-up links (CR-020 rev 3b) | Valid 24 hours (P), single use; rows deleted 90 days after use, expiry or supersession (P) | Nightly job | ADR-038 §3a |
 | Private items of a member who left or was removed (CR-020) | 30 days after `ended_at` | `member.private_purge` | RULE-109, EC-195 |
 | Account in `deleting` (CR-020) | 30 days, then everything of the account; a tombstone row (id, region, type, dates, no name) stays | `account.purge_due` | RULE-121 |
 | Login in `deleting` (CR-020) | 30 days, then the login and the Supabase user | Nightly job | RULE-122 |

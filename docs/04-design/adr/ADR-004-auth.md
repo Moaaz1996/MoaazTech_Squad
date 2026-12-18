@@ -397,3 +397,6 @@ Status stays **Accepted**. CR-020 revision 3 changes the CR-020 amendment above:
   for staff sessions ([ADR-038](ADR-038-customer-and-staff-hosts-and-sessions.md)).
 - Sign-in runs on the **customer host**; staff sign in on the **admin host** with the same login, password and code rules; there is no
   global host and no hand-off (ADR-037).
+- **Revision 3b (owner decision D-R2, SEC-086):** on the admin host staff use the **authenticator app code only** (no e-mailed code for
+  staff sign-in or re-authentication); a staff login keeps the app on (the customer host refuses the switch-off for it); onboarding by a
+  one-time set-up link and recovery by the platform owner are in ADR-038 §3a. Customers are unchanged.

@@ -18,6 +18,7 @@
 | 0.15 | 2026-12-16 | developer (CR-017 slice B4) | Delete everything redrawn as built: tick categories, summary, phrase, then password and code; only the ticked categories go, no session is signed out, the SEC-002 refusal applies to the ticked categories only, the job sweeps the stored files of the removed categories (DEV-182..DEV-189) |
 | 0.16 | 2026-12-17 | solution-architect (CR-020) | Wave C flows, proposed, to be built in slices C1..C7: sign-up with region choice, Google or Microsoft sign-in and sign-up, invitation, account menu and switch with the regional hand-off and session check, request with account context (RLS), staff pages and state change, platform owner knowledge access, Logs write path, delete account with 30 days to restore |
 | 0.17 | 2026-12-18 | solution-architect (CR-020 revision 3) | Owner decisions of 2026-12-18: Wave C redrawn for one EU deployment with a customer host and an admin host (no hand-off, no internal calls); sign-up without region; Google or Microsoft flow deferred; account switch on one host; idle sign-out after 30 minutes; new flows: staff sign-in with the 2-hour limit (`wave-c-staff-sign-in`), plans and trials (`wave-c-plans-trials`), web search with the monthly limit (`wave-c-web-search`), catalogue approval by the platform owner (`wave-c-catalogue-approval`); knowledge access with re-authentication and a session-bound grant |
+| 0.17b | 2026-12-18 | solution-architect (CR-020 revision 3b) | Staff sign-in redrawn with the authenticator app code only (no e-mailed code, no `LOGIN_DEACTIVATED` on the admin host); new flow wave-c-staff-onboarding (set-up link, new password, first-set-up code, app enrolment, app reset by the platform owner); web search: add-ons and the D-R1 note |
 
 One diagram per main flow plus the important failure paths. Each is labelled with `API-###`, `US-###` and the business
 rules it enforces. Participants: **W** = web app (browser), **A** = API route handlers, **J** = job runner, **DB** =
@@ -1687,9 +1688,9 @@ sequenceDiagram
 ```
 
 <a id="wave-c-staff-sign-in"></a>
-## Staff sign-in, re-authentication and the 2-hour limit on the admin host (CR-020 revision 3)
+## Staff sign-in, re-authentication and the 2-hour limit on the admin host (CR-020 revision 3; authenticator app only since revision 3b)
 
-API-198..API-203 · US-128 · RULE-133, RULE-065, RULE-066, RULE-089, RULE-090 · EC-236, EC-237 · D-W1, SEC-055, SEC-066
+API-198, API-199, API-201..API-203 · US-128 · RULE-133, RULE-134, RULE-065, RULE-066, RULE-089 · EC-236, EC-237, EC-241 · D-W1, D-R2, SEC-055, SEC-066, SEC-080, SEC-086
 
 ```mermaid
 sequenceDiagram
@@ -1699,46 +1700,120 @@ sequenceDiagram
   participant AD
   participant DB
   participant Auth
-  participant M
   S->>W: admin host sign-in page, e-mail and password
   W->>AD: POST /admin/auth/sign-in (Sec-Fetch-Site same-origin, Origin = ADMIN_ORIGIN)
   AD->>AD: Host = ADMIN_HOST? rate limit 10/min per IP, RULE-066 lockout shared with the customer sign-in
   AD->>Auth: check the password (session discarded at once)
-  alt wrong password
-    AD->>DB: failed attempt +1 (lockout counter)
-    AD-->>W: 401 INVALID_CREDENTIALS
+  alt wrong password, unknown e-mail, deactivated or deleting login
+    AD->>DB: failed attempt +1 where a login exists (lockout counter)
+    AD-->>W: 401 INVALID_CREDENTIALS (constant minimum time, never LOGIN_DEACTIVATED)
   else correct password but no active platform.staff row
-    AD->>DB: staff audit permission.refused (no lockout count, no code sent)
+    AD->>DB: staff audit permission.refused (at most once per login per 15 min, no lockout count)
     AD-->>W: 401 INVALID_CREDENTIALS (same body and timing)
-  else staff login, login deactivated
-    AD-->>W: 403 LOGIN_DEACTIVATED
-  else staff login
-    AD->>M: e-mailed sign_in code (RULE-090)
-    AD-->>W: 200 SignInChallenge (app code also offered when the authenticator app is on)
+  else staff login, authenticator app not enrolled (set-up unfinished or reset)
+    AD-->>W: 403 AUTHENTICATOR_APP_REQUIRED, ask the platform owner for a new set-up link (EC-241)
+  else staff login with the app enrolled
+    AD-->>W: 200 SignInChallenge methods [totp], emailCodeSent false (no e-mail is sent)
   end
-  S->>W: code (e-mailed, or app code)
-  W->>AD: POST /admin/auth/mfa/verify
-  alt wrong or expired code
+  S->>W: authenticator app code
+  W->>AD: POST /admin/auth/mfa/verify method totp
+  alt method email
+    AD-->>W: 400 VALIDATION_FAILED (no e-mailed code for staff sign-in, D-R2)
+  else wrong or expired app code
+    AD->>DB: failed attempt +1 (RULE-066)
     AD-->>W: 401 MFA_CODE_INVALID
   else correct
-    AD->>DB: platform.staff_session (token hash, idle 30 min, expires now()+2 h), login_activity staff_sign_in
+    AD->>DB: re-read platform.staff (active, app_enrolled_at set)
+    AD->>DB: platform.staff_session (token hash, idle 30 min, expires now()+2 h), audit staff.sign_in, login_activity sign_in host admin
     AD-->>W: 200 StaffSession, cookie __Host-msq_staff (SameSite=Strict, Path=/, no Domain)
   end
   Note over W,AD: The customer cookie __Host-msq_session belongs to APP_HOST only and is never sent here, the same e-mail may be signed in on both hosts with two separate sessions (EC-236)
   W->>AD: GET /admin/accounts (cookie __Host-msq_staff)
-  AD->>DB: platform.staff_session_by_token: idle under 30 min and before expires_at?
+  AD->>DB: platform.staff_session_by_token: idle under 30 min, before expires_at, not enrolment-only?
   AD->>DB: platform.staff row re-read: active? permission accounts.view?
   AD-->>W: 200
   S->>W: Add a sub-admin (powerful action)
   W->>AD: POST /admin/staff (no X-Reauth-Token)
   AD-->>W: 403 REAUTH_REQUIRED
-  W->>AD: POST /admin/auth/reauthenticate (password and code)
-  AD->>DB: staff_reauth bound to this staff_session (5 min)
+  W->>AD: POST /admin/auth/reauthenticate (password and app code, method totp)
+  AD->>DB: staff_reauth bound to this staff_session (5 min), expires_at unchanged
   AD-->>W: 200 ReauthResponse
   W->>AD: POST /admin/staff (X-Reauth-Token)
-  AD-->>W: 201
-  Note over W,AD: Two hours after the staff sign-in the next call answers 401 UNAUTHENTICATED, whatever the activity, the page asks for password and code again and keeps the unsaved form (EC-237)
-  Note over AD,DB: A change to a staff row (role, permissions, removal) deletes that person's staff sessions at once (ADR-038 §3)
+  AD-->>W: 201 invitation created, set-up link e-mailed (see wave-c-staff-onboarding)
+  Note over W,AD: Two hours after the staff sign-in the next call answers 401 UNAUTHENTICATED, whatever the activity, the page asks for password and app code again and keeps the unsaved form (EC-237)
+  Note over AD,DB: A change to a staff row (role, permissions, removal, app reset) deletes that person's staff sessions at once (ADR-038 §3)
+```
+
+<a id="wave-c-staff-onboarding"></a>
+## Staff onboarding: one-time set-up link, new password, first-set-up code, mandatory app enrolment; app reset (CR-020 revision 3b)
+
+API-181, API-214..API-218, API-200, API-203 · US-130, US-131 · RULE-134, RULE-097, RULE-098, RULE-090 · EC-240, EC-241, EC-242, EC-244 · D-R2, SEC-086
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor PO as Platform owner
+  actor N as New sub-admin
+  participant W as Browser on ADMIN_HOST
+  participant AD
+  participant DB
+  participant Auth
+  participant M as Mail service
+  PO->>AD: POST /admin/staff (e-mail, role, reason, X-Reauth-Token from API-201)
+  AD->>DB: platform.staff_invitation purpose invitation (token SHA-256, expires now()+24 h P, an open link for the same e-mail superseded), audit staff.invite
+  AD->>M: e-mail with https://ADMIN_HOST/setup/token (single use)
+  AD-->>PO: 201 StaffMember status invited
+  N->>W: opens the link (page navigation, Referrer-Policy no-referrer, path redacted in logs)
+  W->>AD: GET /setup/token (page)
+  alt link unknown, expired, used or superseded (EC-240)
+    AD-->>W: page "This link is no longer valid. Ask the platform owner for a new one"
+  else valid
+    AD-->>W: form: new password, confirm new password
+  end
+  N->>W: new password twice
+  W->>AD: POST /admin/auth/setup (setupToken, newPassword, confirmPassword)
+  alt password rules fail or the two differ
+    AD-->>W: 422 PASSWORD_TOO_WEAK with every reason (RULE-097, RULE-098), link still unused
+  else link no longer valid
+    AD-->>W: 410 INVITATION_INVALID
+  else ok
+    AD->>DB: link used (conditional update), set-up attempt 15 min P with a keyed hash of the new password
+    AD->>M: one-time staff_setup code (RULE-090), confirms this first set-up only
+    AD-->>W: 202 StaffSetupChallenge
+  end
+  N->>W: e-mailed code (resend with POST /admin/auth/email-code purpose staff_setup)
+  W->>AD: POST /admin/auth/setup/verify (setupChallengeToken, code, newPassword again)
+  alt wrong or expired code
+    AD-->>W: 401 MFA_CODE_INVALID (5 wrong codes end the attempt, a new link is needed)
+  else ok
+    AD->>Auth: admin update: create the login and user, or replace the password of an existing customer login (P)
+    AD->>DB: identity.login, platform.staff row (app_enrolled_at null), enrolment-only staff_session (at most 30 min P), audit staff.setup_done
+    opt the address already had a customer login
+      AD->>DB: revoke every session of the login, alert "password changed"
+    end
+    AD-->>W: 201 StaffSession enrolmentOnly true
+  end
+  W->>AD: GET /admin/accounts (enrolment-only session)
+  AD-->>W: 403 AUTHENTICATOR_APP_REQUIRED (no portal access until enrolled)
+  W->>AD: POST /admin/auth/app/enrol
+  AD->>Auth: start TOTP enrolment (unverified factors removed first)
+  AD-->>W: 200 QR code (shown once, never logged)
+  N->>W: first app code
+  W->>AD: POST /admin/auth/app/enrol/confirm (factorId, code)
+  alt wrong code
+    AD-->>W: 401 MFA_CODE_INVALID (5 wrong codes end the enrolment P)
+  else ok
+    AD->>Auth: verify the factor
+    AD->>DB: staff.app_enrolled_at, login.totp_enabled, revoke the enrolment-only session, new normal staff_session (idle 30 min, 2 h), audit staff.app_enrolled
+    AD-->>W: 200 StaffSession, the admin portal opens
+  end
+  Note over N,AD: If N leaves before enrolling, API-198 later answers 403 AUTHENTICATOR_APP_REQUIRED and the platform owner sends a new link (EC-241). On the customer host a staff login cannot switch the app off, API-117 answers 403 AUTHENTICATOR_APP_REQUIRED (EC-242)
+  PO->>AD: POST /admin/staff/{userId}/authenticator-reset (reason, X-Reauth-Token), the sub-admin lost the phone
+  AD->>Auth: remove every TOTP factor of the login
+  AD->>DB: app_enrolled_at null, revoke the sub-admin's staff sessions, open link superseded, staff_invitation purpose reenrol (24 h P), audit staff.app_reset
+  AD->>M: e-mail with the new set-up link, then the same steps as above (new password, e-mailed code, new app)
+  AD-->>PO: 200 StaffMember status app_pending
+  Note over PO,AD: The platform owner's own row cannot be reset through the API (409 PLATFORM_OWNER_PROTECTED). His lost app is open question Q-10 (proposed one-time backup codes), until then the documented runbook with the migration role (EC-244)
 ```
 
 <a id="wave-c-staff-pages"></a>
@@ -1863,7 +1938,7 @@ sequenceDiagram
 <a id="wave-c-web-search"></a>
 ## Web search in a reply: provider search, platform search and the monthly limit (CR-020 revision 3)
 
-API-211, API-210, API-209, API-208 · US-125, US-126 · RULE-131, RULE-013, RULE-069 · EC-234, EC-235
+API-211, API-210, API-209, API-208 · US-125, US-126, US-132 · RULE-131, RULE-135, RULE-013, RULE-069 · EC-234, EC-235 · D-R1, SEC-078
 
 ```mermaid
 sequenceDiagram
@@ -1891,7 +1966,7 @@ sequenceDiagram
   else platform mode, or auto and the provider has no built-in search
     A->>AI: request with the platform web_search tool
     AI-->>A: tool call web_search(query)
-    A->>DB: app.reserve_platform_search(account, month) (atomic: used below plan limit + packs?)
+    A->>DB: app.reserve_platform_search(account, month) (atomic: used below plan limit + live search add-ons?)
     alt limit reached (EC-234)
       A->>AI: tool result "web search not available"
       A->>DB: reply systemCode PLATFORM_SEARCH_LIMIT_REACHED
@@ -1911,8 +1986,9 @@ sequenceDiagram
   A-->>W: answer, when the limit was reached: "This account has used its web searches for this month. The answer was written without a web search. An admin can add a search pack."
   O->>W: Settings, Usage, Web search
   W->>A: GET /account/search-usage
-  A-->>W: 200 used, limit, packs, resets on the 1st (UTC)
+  A-->>W: 200 used, limit, add-on searches left until the plan period end, resets on the 1st (UTC)
   Note over A,T: One search = one web lookup an agent makes, answers from knowledge files or the AI itself do not count. Provider searches are shown but never count against the platform limit
+  Note over A,AI: D-R1 (owner, 2026-12-18): RULE-013 is checked only for platform search. In provider search the model writes the query, the RULE-012 notice says "When provider search is used, your question may be sent to your AI provider's search service"
 ```
 
 <a id="wave-c-catalogue-approval"></a>

@@ -4,8 +4,8 @@
 |---|---|
 | Status | **Proposed** (CR-020 revision 3, 2026-12-18); accepted when CR-020 is merged. **Supersedes [ADR-025](ADR-025-global-login-and-sessions.md)** for Wave C (the hand-off and regional sessions are deferred with the second region, [ADR-037](ADR-037-eu-region-only-at-launch.md)) |
 | Date | 2026-12-18 |
-| Deciders | The owner (decisions 1, 2 and 3 of 2026-12-18), solution-architect |
-| Related | RULE-065, RULE-066, RULE-089..RULE-091, RULE-100, RULE-104, RULE-105, RULE-109, RULE-115..RULE-117, RULE-122, RULE-123, RULE-130 (new idle and staff-host text in CR-020 rev 3); FR-063, FR-121, FR-132; EC-184, EC-185; SEC-054, SEC-055, SEC-063, SEC-064, SEC-066; ADR-004, ADR-022, ADR-027, ADR-028, ADR-039 |
+| Deciders | The owner (decisions 1, 2 and 3 of 2026-12-18; decision D-R2 of 2026-12-18 20:54 UTC, revision 3b), solution-architect |
+| Related | RULE-065, RULE-066, RULE-089..RULE-091, RULE-100, RULE-104, RULE-105, RULE-109, RULE-115..RULE-117, RULE-122, RULE-123, RULE-130 (new idle and staff-host text in CR-020 rev 3), RULE-134 (staff authenticator app, rev 3b); FR-063, FR-121, FR-132, FR-148; EC-184, EC-185, EC-240..EC-242, EC-244; SEC-054, SEC-055, SEC-063, SEC-064, SEC-066, SEC-086; ADR-004, ADR-022, ADR-027, ADR-028, ADR-039 |
 
 ## Context
 
@@ -39,7 +39,7 @@ We will use **Option A**. One deployment serves both hosts ([ADR-037](ADR-037-eu
 | Host (configured, never hard-coded) | Serves | Never serves |
 |---|---|---|
 | **Customer host** `APP_HOST` (origin `APP_ORIGIN`) | Sign-in, sign-up, password reset, the customer app and every customer endpoint (API-001..API-129, API-130, API-131, API-135..API-137, API-139, API-140, API-144..API-166, API-210, API-211), Telegram and e-mail webhooks, the job tick | Any `/admin/*` page or endpoint (answers `404`) |
-| **Admin host** `ADMIN_HOST` (origin `ADMIN_ORIGIN`) | Staff sign-in and re-authentication (API-198..API-203), the admin portal and every staff endpoint (API-167, API-169..API-192 except API-168, API-204..API-209, API-212, API-213) | Customer pages and endpoints, sign-up, webhooks, the job tick (answer `404`) |
+| **Admin host** `ADMIN_HOST` (origin `ADMIN_ORIGIN`) | Staff sign-in and re-authentication (API-198..API-203), staff set-up and app enrolment (API-214..API-217, revision 3b), the admin portal and every staff endpoint (API-167, API-169..API-192 except API-168, API-204..API-209, API-212, API-213, API-218) | Customer pages and endpoints, sign-up, webhooks, the job tick (answer `404`) |
 
 The domain is a parent domain at Cloudflare with product subdomains (DNS and TLS at Cloudflare, owner decision 8); `APP_HOST`,
 `ADMIN_HOST` and their origins are environment variables, checked at start-up (they must differ, both `https`). Middleware compares the
@@ -73,26 +73,80 @@ production). Both hosts send the strict CSP of §8.11 with `frame-ancestors 'non
   (= `created_at + 2 hours`), `reauth_at`, `revoked_at`, `ip_hash`, `user_agent`. Cookie **`__Host-msq_staff`**, set only by the admin
   host (HttpOnly, Secure, **SameSite=Strict**, Path=/, no Domain).
 - **Staff sign-in only on the admin host:** API-198 (`POST /admin/auth/sign-in`, e-mail + password) → API-199 (`POST /admin/auth/mfa/verify`,
-  e-mailed code or, when the app is on, the person's choice of the app code or the e-mailed code). Same login, same password, same
-  authenticator app and the **same RULE-066 lockout counter** as the customer sign-in (it is one login, RULE-100). API-198 checks the
+  **authenticator app code only**; revision 3b, owner decision D-R2: there is **no e-mailed code for staff sign-in**, §3a). Same login,
+  same password, same authenticator app and the **same RULE-066 lockout counter** as the customer sign-in (it is one login, RULE-100). API-198 checks the
   password first; a correct password of a login **without an active `platform.staff` row** gets the same `401 INVALID_CREDENTIALS` as a
   wrong password, no code is e-mailed, it does not count towards the lockout, and a `permission.refused` entry is written to the staff
   audit log. A deactivated or deleting login is refused as on the customer host.
 - **The answer never tells who is staff** (SEC-080): on the admin host, a wrong password, an unknown e-mail, a login without an active
   staff row and a deactivated or deleting login all get the same `401 INVALID_CREDENTIALS` (the admin host never answers
-  `LOGIN_DEACTIVATED`); every API-198 answer is sent after the same constant minimum time, and the code e-mail for a staff login is queued
-  after the answer, so timing does not differ. The `permission.refused` entry for a correct password without a staff row is written at most
+  `LOGIN_DEACTIVATED`); every API-198 answer is sent after the same constant minimum time, so timing does not differ (revision 3b: no code
+  e-mail is sent at staff sign-in any more). A staff login whose authenticator app is not enrolled gets `403 AUTHENTICATOR_APP_REQUIRED`
+  ("ask the platform owner for a new set-up link", §3a); this tells only a holder of the correct password that the login is staff, which
+  §14.3 of the security review accepts. The `permission.refused` entry for a correct password without a staff row is written at most
   once per login per 15 minutes (with a count), so customers cannot flood the append-only staff audit log with their own passwords.
 - **Lifetime:** idle **30 minutes** (owner decision 2), **at most 2 hours** after sign-in; then the person signs in again with password +
   code (D-W1, SEC-055). The admin portal warns 2 minutes before either end. Both limits are checked by the server on every admin request
   as in §2 (SEC-082); a re-authentication (API-201) never moves `expires_at`, so the 2 hours cannot be stretched.
-- **Fresh re-authentication** (API-201, password + code, a token valid 5 minutes, bound to the staff session) is still required for the
+- **Fresh re-authentication** (API-201, password + **authenticator app code** (revision 3b), a token valid 5 minutes, bound to the staff session) is still required for the
   most powerful actions: knowledge access (API-174), adding or widening staff powers (API-181, API-182) and publishing a catalogue version
   (API-212) (SEC-054, SEC-065). The customer re-authentication (API-007) is not accepted on the admin host and the staff one is not
   accepted on the customer host (separate tables).
 - **Every staff request re-reads** the `platform.staff` row (active, role, permissions); there are no stored claims. Removing or changing
   a staff member (API-182, API-183), deactivating or deleting the login, and a password change or reset **revoke every staff session of
   that login at once**.
+
+### 3a. Staff authenticator app, onboarding and recovery (revision 3b, owner decision D-R2, SEC-086)
+
+The owner decided on 2026-12-18 (D-R2, "yes, stronger") that on the admin host **staff sign in and re-authenticate with the password and
+the authenticator app code only**; the e-mailed code is never accepted for staff sign-in or staff re-authentication. The customer host
+is unchanged (RULE-089..RULE-091, RULE-104: the app stays optional for customers, and a staff member signing in to their own customer
+account there may still use the e-mailed code). RULE-134.
+
+**Onboarding of a new staff member** (platform owner only, API-181):
+
+1. The platform owner adds the person by e-mail and role (API-181, fresh re-authentication). The server creates a
+   `platform.staff_invitation` (purpose `invitation`) and e-mails a **one-time set-up link** to that address: `https://ADMIN_HOST/setup/<token>`,
+   a 256-bit random token stored only as its SHA-256, **valid 24 hours (P)**, **single use**; a new link for the same person supersedes the
+   old one. The set-up page sends `Referrer-Policy: no-referrer` and its path is redacted in request logs (as SEC-077 b). An invalid,
+   expired, used or superseded link → `410 INVITATION_INVALID` ("This link is no longer valid. Ask the platform owner for a new one",
+   EC-240).
+2. The link opens the set-up page directly at **new password + confirm new password** (API-214). The password follows RULE-097 / RULE-098
+   (same checks as API-128). The link is consumed at this step; the server keeps only a keyed hash of the new password (as API-122) and
+   e-mails a **one-time code** (`staff_setup`, RULE-090 limits; resend with API-200). This e-mailed code confirms **this first set-up only**.
+3. The code (API-215, with the new password sent again) confirms the set-up: the password is set with the identity provider's admin
+   update (a new login and Supabase user are created when the address has no login; when it already has a customer login, its password is
+   replaced as a password reset would, every session of the login ends and the "password changed" alert is sent, RULE-100) (P); the
+   `platform.staff` row is created (or kept, for a re-enrolment) with `app_enrolled_at = null`, and an **enrolment-only staff session**
+   starts (`platform.staff_session.enrolment_only = true`, at most 30 minutes (P)).
+4. **No portal access until the app is enrolled:** an enrolment-only session may call only API-216, API-217, API-202 and API-203; every
+   other admin endpoint answers `403 AUTHENTICATOR_APP_REQUIRED`. API-216 starts the identity provider's TOTP enrolment (QR code, as
+   API-118); API-217 confirms it with the first app code (as API-119), sets `platform.staff.app_enrolled_at` and `identity.login.totp_enabled`,
+   ends the enrolment-only session and starts a normal staff session (idle 30 minutes, at most 2 hours from now). When the login already
+   has a verified app (a customer who switched it on), API-217 confirms that app with a current code instead of a new QR code.
+5. If the person leaves before enrolling, the login has a password but no staff access: API-198 answers `403 AUTHENTICATOR_APP_REQUIRED`
+   and the platform owner sends a new set-up link (EC-241). A password alone never opens an admin session.
+
+**Keeping the app** (EC-242): for a login with an active `platform.staff` row, the customer host refuses to switch the app off (API-117 →
+`403 AUTHENTICATOR_APP_REQUIRED`, "Staff logins keep the authenticator app. Ask the platform owner to reset it"); otherwise a stolen
+mailbox could reset the password (RULE-095, which already asks for the app code while the app is on) or an open customer session could
+switch the app off and leave the admin host without its second factor.
+
+**Recovery of a sub-admin who lost the app** (API-218, platform owner only, fresh re-authentication, reason): every TOTP factor of the
+login is removed at the identity provider (as API-117), `app_enrolled_at` is cleared, every staff session of the login is revoked, and a new
+set-up link (purpose `reenrol`) is e-mailed; the person goes through steps 2..4 again (new password, e-mailed code, new app) (P: a new
+password at re-enrolment, because a lost phone may also hold the password). Staff audit `staff.app_reset` with the reason; the
+sub-admin is told by e-mail. A sub-admin cannot reset another staff member's app, and nobody can reset the platform owner's app through
+the API.
+
+**The platform owner's own lost app** is **open question Q-10** (CR-020 §12.5). Proposed (recommended, not decided): **one-time backup
+codes** (10 (P), shown once when the platform owner enrols the app, stored only as hashes in `platform.staff_backup_code`, each usable once
+in place of the app code at API-199 and API-201, all replaced when new codes are made; using one is audited and e-mailed). Until Q-10 is
+answered, the only recovery is the documented runbook step run by the owner himself with the migration role (as the platform owner
+change of ADR-027 §1), which clears his factor and issues a `reenrol` link (EC-244).
+
+**At release** (ADR-036 M5): the platform owner's row is created by the migration; if his login has no verified app, the runbook issues a
+`reenrol` set-up link for him, so his first admin sign-in already uses the app.
 
 ### 4. Two sessions for one person
 
@@ -140,4 +194,4 @@ C** ([ADR-039](ADR-039-sign-up-email-and-password-only.md)). The authenticator a
 - Negative / trade-offs: staff sign in twice when they also use their own customer account; a second session table; the host guard must
   be right in every environment (tested in e2e for both hosts, including a customer cookie sent to the admin host and the reverse).
 - Follow-ups: C1 adds the host guard and `APP_HOST` / `ADMIN_HOST`; C2 the customer session changes (active account, 30 minutes); C3 the
-  staff session, API-198..API-203 and the re-read of `platform.staff`; phase 07 re-checks SEC-055, SEC-063, SEC-064, SEC-066.
+  staff session, API-198..API-203, the staff set-up, app enrolment and reset (API-214..API-218, §3a) and the re-read of `platform.staff`; phase 07 re-checks SEC-055, SEC-063, SEC-064, SEC-066.

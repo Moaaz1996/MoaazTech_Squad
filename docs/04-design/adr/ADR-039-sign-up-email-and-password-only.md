@@ -60,7 +60,7 @@ ADR-026 §2 (Google and Microsoft through server-side PKCE, the callback decisio
 API-141, API-142, API-143, `identity.login_method`, the OAuth state rows for providers, redirect reasons `PROVIDER_UNAVAILABLE`,
 `PROVIDER_EMAIL_NOT_VERIFIED`, `LINK_CONFIRMATION_REQUIRED`, error code `LAST_SIGN_IN_METHOD`, checklist row C-17, RULE-103, the
 Google / Microsoft part of RULE-101 and FR-120, EC-177..EC-181, risks R-27 and R-38. If a later CR re-introduces them, the security fixes
-recorded for them (SEC-061 b, SEC-062) and the staff rule of ADR-038 (staff sign in on the admin host with password + code only) apply.
+recorded for them (SEC-061 b, SEC-062) and the staff rule of ADR-038 (staff sign in on the admin host with password + authenticator app code only, revision 3b) apply.
 
 ## Consequences
 
@@ -70,3 +70,10 @@ recorded for them (SEC-061 b, SEC-062) and the staff rule of ADR-038 (staff sign
   about re-authentication without a password disappears).
 - Follow-ups: C2 builds API-130 and API-131 (with the SEC-061 a / c clean-up tests); verify in C2 with current docs that the Turnstile
   server check and CSP origins are as assumed.
+
+## Amendment (CR-020 revision 3b, 2026-12-18, proposed): staff sign-in
+
+Status unchanged (**Proposed**). Owner decision D-R2 (SEC-086): on the admin host, staff sign in and re-authenticate with the password and
+the **authenticator app code only**; the e-mailed code is used there only once, to confirm a staff member's first set-up from the one-time
+set-up link ([ADR-038](ADR-038-customer-and-staff-hosts-and-sessions.md) §3a, RULE-134). Sign-up and sign-in on the customer host are
+unchanged (password, then the e-mailed code or, when the person turned it on, the app code).

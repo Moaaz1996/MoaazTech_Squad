@@ -4,8 +4,8 @@
 |---|---|
 | Status | **Proposed** (CR-020 revision 3, 2026-12-18); accepted when CR-020 is merged. Replaces the D-W3 proposal of the security review (SEC-074) and the `platform.limit_default` design of ADR-023 / ADR-027 |
 | Date | 2026-12-18 |
-| Deciders | The owner (decision 5 of 2026-12-18), solution-architect |
-| Related | RULE-111, RULE-119, RULE-120, RULE-124 (changed by CR-020 rev 3), RULE-108, RULE-067, RULE-026; FR-130, FR-131, FR-139; EC-191, EC-217; SEC-058, SEC-074; ADR-022, ADR-023, ADR-027, ADR-032, ADR-036, ADR-041 |
+| Deciders | The owner (decision 5 of 2026-12-18; Q-7 and Q-8 answered 2026-12-18, revision 3b), solution-architect |
+| Related | RULE-111, RULE-119, RULE-120, RULE-124 (changed by CR-020 rev 3), RULE-108, RULE-067, RULE-026, RULE-135 (add-ons, rev 3b); FR-130, FR-149, FR-131, FR-139; EC-191, EC-217; SEC-058, SEC-074; ADR-022, ADR-023, ADR-027, ADR-032, ADR-036, ADR-041 |
 
 ## Context
 
@@ -37,18 +37,18 @@ We will use **Option A**.
 (`individual` | `organization`), `trial_days` (1..365, required when `kind = 'trial'`, null otherwise), `is_default_trial` (partial unique
 per `account_type` among live trial plans), and the **limits** (all `not null`, checked ranges):
 
-| Limit | Meaning | Range | Pilot default of the trial plans (P) |
+| Limit | Meaning | Range | Day-1 value of the trial plans (owner accepted Q-7 on 2026-12-18; changeable in plan settings) |
 |---|---|---|---|
 | `seat_limit` | Active members incl. owner and open invitations | individual: exactly 1; organization: 2..10,000 | organization trial: 5 |
 | `enabled_agent_limit` | Enabled catalogue agents in the account (RULE-067, RULE-124) | 1..100 | 10 |
 | `invitations_per_day` | Invitations sent per organization per UTC day (RULE-108) | 0..50 | 5 |
 | `storage_quota_bytes` | Files of the account | ≥ 0 | 1 GB |
-| `active_task_limit` | Active scheduled and tracking tasks (RULE-026) | 0..1,000 | 5 |
+| `active_task_limit` | Active scheduled and tracking tasks (RULE-026); task add-ons raise it for the plan period (§5) | 0..1,000 | 5 |
 | `platform_search_monthly_limit` | Platform searches per account per calendar month (ADR-041) | 0..100,000 | 300 (owner's pilot cap) |
 
 Plus `archived_at` (an archived plan cannot be given to new accounts; accounts on it keep it), `created_at`, `updated_at`. Only the platform
 owner creates and edits plans (API-204..API-206); every change is in the staff audit log with before/after values (ADR-027). Trial and
-paid plans' prices are **not** stored in Wave C (Wave D). Day-1 rows (P): "Trial – individual" (14 days), "Trial – organization" (14
+paid plans' prices are **not** stored in Wave C (Wave D). Day-1 rows (accepted with Q-7): "Trial – individual" (14 days), "Trial – organization" (14
 days), and "Internal" (`kind = 'internal'`, highest limits, for account 1).
 
 ### 2. Subscription of an account
@@ -99,7 +99,7 @@ stateDiagram-v2
   account again after `read_only` restores the state and leaves the subscription as it is (an expired trial stays expired), so setting an
   account read-only and back can never restart a trial. Extending or restarting a trial (API-207), giving an `internal` plan, giving a paid
   plan **without** `ends_at` or with `ends_at` more than 12 months ahead (P), a per-account `platform_search_monthly_limit` override above
-  the plan's value (API-173) and a search pack above 1,000 searches (API-208, P) are **platform owner only**; a sub-admin with
+  the plan's value (API-173) and a search add-on above 1,000 searches or a task add-on above 50 (API-208, P; revision 3b) are **platform owner only**; a sub-admin with
   `accounts.state` may choose at activation only a `trial` plan of the account's type, and a sub-admin with `accounts.limits` only `trial`
   or time-limited `paid` plans. Every subscription change, override and pack given by a sub-admin is in the staff audit log and in a daily
   e-mail summary to the platform owner (P).
@@ -113,8 +113,22 @@ stateDiagram-v2
 `account_limit` keeps one row per account but its columns become **nullable overrides** (`null` = use the plan). The effective value is
 `coalesce(override, plan value)`, served by one definer function `app.account_entitlements()` (for the active account) that every limit
 check uses: seats and invitations (ADR-023), the enabled-agent trigger (RULE-067), the storage quota, the active-task trigger (RULE-026)
-and the platform-search counter (ADR-041). Overrides are set by staff with `accounts.limits` and a reason (API-173). Lowering a plan or an
+and the platform-search counter (ADR-041). **Revision 3b (Q-8):** the effective `active_task_limit` is `coalesce(override, plan value)`
+**plus** the `quantity` of every live **task add-on** of the account (`account_addon` with `kind = 'tasks'`, [ADR-041](ADR-041-web-search-modes-and-limits.md)
+§3); search add-ons are consumed by the search counter instead. Overrides are set by staff with `accounts.limits` and a reason (API-173). Lowering a plan or an
 override **never deletes or disables** anything that exists; new items are refused until the account is under the limit (P).
+
+### 5a. Add-ons and the plan period (revision 3b, owner answer Q-8)
+
+- Add-ons are of type **`searches`** (extra platform searches) or **`tasks`** (extra active tasks). Staff with `accounts.limits` set the
+  **size and the price** when they give one (API-208); the price is recorded for the manual invoice (no payment in Wave C, Wave D connects
+  payments). Limits on what a sub-admin may give stay as in §4 (searches above 1,000 and tasks above 50 (P) are platform owner only).
+- An add-on is given only to an account with a live subscription and **belongs to that subscription's current period**: `expires_at` = the
+  subscription's `ends_at`, or, for a subscription without an end, the end of the current UTC calendar month (P). **When the plan period
+  ends, unused add-ons expire with it**; they are not carried into a new subscription (a plan change before the end also ends them, P);
+  when the platform owner extends a trial, the add-ons of that subscription follow the new end.
+- A task add-on that expires lowers the effective limit; as in §5 nothing that exists is disabled, new tasks are refused until the account
+  is under the limit (EC-243).
 
 ### 6. Invitation abuse (SEC-074)
 
@@ -127,5 +141,5 @@ plain text in e-mails, never as a link. Creating organizations stays rate limite
 - Positive: one place for the owner to set trials and limits; expiry is exact; invitation spam from unactivated organizations is
   impossible; Wave D adds payments to an existing subscription row.
 - Negative / trade-offs: one more check in the guard and the RLS second wall; staff must activate and extend by hand until Wave D.
-- Follow-ups: C3 builds plan settings and activation with a trial (API-172, API-204..API-207); C7 the guard condition and the reminders;
+- Follow-ups: C3 builds plan settings and activation with a trial (API-172, API-204..API-207) and add-ons (API-208, revision 3b); C7 the guard condition and the reminders;
   Wave D connects payments.

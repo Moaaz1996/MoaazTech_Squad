@@ -127,3 +127,19 @@ Status unchanged (**Proposed**).
   (API-208) need `accounts.limits`; activation (API-172) starts the trial. Limits on what a sub-admin may give (internal plans, plans
   without end, trial restarts, large packs and search overrides are platform owner only) are in ADR-040 §4 (SEC-079). New audit actions: `plan.create`, `plan.change`,
   `subscription.change`, `search_pack.grant`, `catalogue.submit`, `catalogue.publish`, `catalogue.reject`, `staff.sign_in`.
+
+## Amendment (CR-020 revision 3b, 2026-12-18, proposed): staff authenticator app and add-ons
+
+Status unchanged (**Proposed**). Owner answers of 2026-12-18 (20:54 UTC):
+
+- **Staff sign-in (D-R2, SEC-086):** staff sign in and re-authenticate on the admin host with the password and the **authenticator app
+  code only**. Adding a sub-admin (API-181) no longer needs an existing login: it e-mails a **one-time set-up link** (24 hours (P), single
+  use; table `platform.staff_invitation`); the person sets a new password, confirms it with a one-time e-mailed code (first set-up only) and
+  must enrol the authenticator app before any admin action. The `platform.staff` row is created at set-up with `app_enrolled_at`, set when
+  the app is enrolled; until then only the enrolment endpoints work. A sub-admin who loses the app is reset by the platform owner (API-218,
+  re-authentication, reason, forces re-enrolment). Details: [ADR-038](ADR-038-customer-and-staff-hosts-and-sessions.md) §3a. The platform
+  owner's own recovery (backup codes) is open question Q-10. New audit actions: `staff.invite`, `staff.setup_done`, `staff.app_enrolled`,
+  `staff.app_reset`.
+- **Add-ons (Q-8):** search packs become **add-ons** of type `searches` or `tasks` (API-208, [ADR-041](ADR-041-web-search-modes-and-limits.md)
+  §3, [ADR-040](ADR-040-plans-and-trials.md) §5); staff with `accounts.limits` set the size and the price; the audit action
+  `search_pack.grant` is renamed `addon.grant`.

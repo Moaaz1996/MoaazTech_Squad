@@ -7,8 +7,13 @@
 | Date | 2026-12-17 |
 | Affects approved phase(s) | 04 (ADRs, architecture, data model, OpenAPI, API documentation, sequence diagrams, technical options, project structure, traceability matrix) and, from revision 3, **03** (the owner's decisions of 2026-12-18 change CR-019 decisions Q-7 and Q-13 and add requirements: §12.2) |
 | Priority | High (every Wave C build slice C1..C7 waits for this CR) |
-| Status | Proposed, revision 3. The owner's decisions of 2026-12-18 are applied (§12); they answer or make moot §7 Q-1..Q-5. Remaining open questions in §12.5 |
+| Status | Proposed, revision 3b. The owner's decisions of 2026-12-18 are applied (§12); they answer or make moot §7 Q-1..Q-5. The owner's answers of 2026-12-18 20:54 UTC (D-R1, D-R2, Q-7, Q-8, Q-9) are applied (§12.7). Still open: Q-6 (budget) and Q-10 (platform owner's backup codes), §12.5 |
 
+> **Revision 3b (2026-12-18, evening): your answers are applied (§12.7).** D-R1 yes (provider-search sentence in the privacy notice);
+> D-R2 yes, stronger: on the admin address staff use the **authenticator app only**, new staff set up their login from a one-time link and
+> must enrol the app before doing anything, you reset a sub-admin's lost app; Q-7 trial defaults accepted; Q-8 add-ons for **searches and
+> tasks** that expire with the plan period. Open: Q-6 (per-service budget sent, awaiting you) and new Q-10 (your own backup codes).
+>
 > **Revision 3 (2026-12-18): your decisions of today are applied (§12).** Simpler than revision 1: **EU only**, no region choice;
 > **no Google or Microsoft sign-in**; a **separate admin host** with its own sign-in, idle sign-out after 30 minutes for everyone and
 > staff password + code every 2 hours; **plans with a trial** (no account acts without one; you set the trial days and limits);
@@ -259,6 +264,7 @@ providers and their prices.
 | 2 | 2026-12-18 | security-reviewer | Design security review ([security-review.md §13](../07-security/security-review.md)): SEC-054..SEC-077; targeted fixes in ADR-022..ADR-028, ADR-030, ADR-034, architecture §13, data-model §2.12, api-documentation and openapi (existing error codes only); owner decisions D-W1 (SEC-055, before merge), D-W2..D-W4 |
 | 3 | 2026-12-18 | solution-architect | Owner decisions of 2026-12-18 applied (§12): ADR-037..ADR-041, ADR-024..ADR-026 superseded, 14 ADRs amended, API-198..API-213 added, 13 operations deferred, phase 03 changes (§12.2), SEC impact list (§12.4) |
 | 3a | 2026-12-18 | security-reviewer | Re-review of revision 3 ([security-review.md §14](../07-security/security-review.md)): §12.4 statuses confirmed with corrections (SEC-061 b kept, a / c moot; SEC-064 resolved; SEC-077 c moot because the invitation index is not built); new SEC-078..SEC-088; targeted fixes in ADR-022, ADR-027, ADR-038, ADR-040, ADR-041, architecture §13, openapi and api-documentation (existing error codes only); owner decisions D-R1 (SEC-078, before merge) and D-R2 (SEC-086, before C3) |
+| 3b | 2026-12-18 | solution-architect | Owner answers of 2026-12-18 20:54 UTC applied (§12.7): D-R1 (RULE-013 note, provider-search sentence in the RULE-012 notice), D-R2 (staff authenticator app only on the admin host, one-time set-up link, mandatory app enrolment, sub-admin app reset; SEC-086 resolved by owner decision), Q-7 accepted, Q-8 changed (add-ons of type searches or tasks, size and price by staff, expire with the plan period), Q-9 answered; new RULE-134, RULE-135, FR-148, FR-149, US-130..US-132, EC-240..EC-244, TC-477..TC-485, API-214..API-218, code `AUTHENTICATOR_APP_REQUIRED`; API-117, API-180, API-181, API-198..API-201, API-203, API-208..API-210 changed; Q-10 added; Q-6 still open. Gate revisions unchanged (03 and 04 stay 16) |
 
 ## 12. Owner decisions of 2026-12-18 (revision 3)
 
@@ -355,13 +361,15 @@ parent domain, so `SameSite` alone does not separate them; ADR-038 §5); (4) the
 
 ### 12.5 Open questions for the owner (revision 3)
 
-| # | Question | Proposed answer (P) |
-|---|---|---|
-| Q-6 | The new monthly budget that replaces NFR-011 (US$10): production is estimated at about US$180–400 plus platform search, staging about US$10–30 (ADR-035 amendment) | Accept as the Wave C budget; a phase 03 CR updates NFR-011 with the measured figure after the first pilot month |
-| Q-7 | Trial defaults: 14 days; individual 1 seat, organization 5 seats; 10 agents; 5 invitations per day; 1 GB storage; 5 active tasks; 300 platform searches per month (ADR-040) | Accept as the day-1 plan settings (you can change them any time in plan settings) |
-| Q-8 | Search packs: staff enter the number of searches per pack; a pack is valid 12 months and is given manually until Wave D (ADR-041) | Accept |
-| Q-9 | Provider built-in search sends the search query to the customer's AI provider under the customer's key: add one line to the terms and the privacy notice for the lawyer's check (with R-26 and OQ-29) | Yes, the lawyer checks it with the other Wave C texts |
-| D-R1, D-R2 | Security re-review decisions ([security-review.md §14.6](../07-security/security-review.md)): D-R1 (before merge) accept that RULE-013 is guaranteed only for platform search (can be answered with Q-9); D-R2 (before C3) require the authenticator app for staff on the admin host | D-R1: yes, with the data-transfer notice sentence; D-R2: yes, at least for the platform owner |
+| # | Question | Proposed answer (P) | Owner answer |
+|---|---|---|---|
+| Q-6 | The new monthly budget that replaces NFR-011 (US$10): production is estimated at about US$180–400 plus platform search, staging about US$10–30 (ADR-035 amendment) | Accept as the Wave C budget; a phase 03 CR updates NFR-011 with the measured figure after the first pilot month | **Open.** The owner asked for a per-service breakdown on 2026-12-18; breakdown sent 2026-12-18, awaiting owner |
+| Q-7 | Trial defaults: 14 days; individual 1 seat, organization 5 seats; 10 agents; 5 invitations per day; 1 GB storage; 5 active tasks; 300 platform searches per month (ADR-040) | Accept as the day-1 plan settings (you can change them any time in plan settings) | **Accepted** (2026-12-18): day-1 plan settings; the owner changes them later in plan settings (ADR-040 §1) |
+| Q-8 | Search packs: staff enter the number of searches per pack; a pack is valid 12 months and is given manually until Wave D (ADR-041) | Accept | **Changed** (2026-12-18): add-ons are **not** valid 12 months; an add-on **expires with the current main plan period** (unused add-ons expire with it). Add-ons cover **searches and tasks**; staff set the size and the price. Applied: RULE-135, FR-149, US-132, ADR-040 §5a, ADR-041 §3, data-model `account_addon`, API-208 (now `/admin/accounts/{accountId}/add-ons`) |
+| Q-9 | Provider built-in search sends the search query to the customer's AI provider under the customer's key: add one line to the terms and the privacy notice for the lawyer's check (with R-26 and OQ-29) | Yes, the lawyer checks it with the other Wave C texts | **Answered with D-R1** (2026-12-18): the sentence "When provider search is used, your question may be sent to your AI provider's search service." goes into the privacy / data-transfer notice (RULE-012); the lawyer still checks the wording (BRD OQ-31) |
+| D-R1 | Security re-review decision ([security-review.md §14.6](../07-security/security-review.md)): accept that RULE-013 is guaranteed only for platform search (SEC-078, before merge) | Yes, with the data-transfer notice sentence | **Yes** (2026-12-18): BRD RULE-013 note and RULE-012 sentence added; ADR-041 §2; condition R-M1 met |
+| D-R2 | Security re-review decision: require the authenticator app for staff on the admin host (SEC-086, before C3) | Yes, at least for the platform owner | **Yes, stronger** (2026-12-18): every staff member (platform owner and sub-admins) signs in and re-authenticates on the admin host with password + **authenticator app code only**, no e-mailed code; onboarding by a one-time set-up link (new password + confirm, an e-mailed code for the first set-up only), the app must be enrolled before any admin action; a sub-admin's lost app is reset by the platform owner (logged, forces re-enrolment). Applied: RULE-134, FR-148, US-130, US-131, ADR-038 §3a, API-214..API-218. SEC-086 resolved by owner decision |
+| Q-10 | (new, revision 3b) How does the **platform owner** get back in if he loses his own authenticator app? Nobody can reset his app in the admin portal (RULE-134, EC-244) | **Recommended:** one-time **backup codes** (10, P), shown once when he enrols the app, stored only as hashes, each usable once in place of the app code, all replaced when new ones are made, every use audited and e-mailed. Until answered: the documented recovery step that only the owner can run with the migration role (ADR-038 §3a) | **Open** (needed before slice C3) |
 
 ### 12.6 Build plan changes
 
@@ -376,3 +384,31 @@ parent domain, so `SameSite` alone does not separate them; ADR-038 §5); (4) the
 - **New C8 Web search modes and limits** (API-208..API-211, adapter, counters, usage pages), after C3 and C5; developer, strongest
   model, high (prompt-injection surface and billing counter).
 - QA: UAT with a second test account on the one staging deployment (no second region).
+
+### 12.7 Owner answers of 2026-12-18, 20:54 UTC (revision 3b)
+
+The owner answered in chat on 2026-12-18 at 20:54 UTC; the answers are final and approved by him. This revision applies them; it does
+not bump the gate revisions again (03 and 04 stay at 16 for CR-020).
+
+| # | Answer | Applied in |
+|---|---|---|
+| 1 | **D-R1 = yes (SEC-078):** RULE-013 is guaranteed only for platform search; the privacy / data-transfer notice says "When provider search is used, your question may be sent to your AI provider's search service." Answers Q-9; the lawyer still checks the wording | BRD RULE-013 note, RULE-012 note, OQ-31; ADR-041 §2; architecture §13.8; api-sequence-diagrams wave-c-web-search; TC-485 |
+| 2 | **D-R2 = yes, stronger (SEC-086):** staff use password + authenticator app code only on the admin host; one-time set-up link → new password + confirm → e-mailed code for the first set-up only → mandatory app enrolment before any admin action; sub-admin app reset by the platform owner (logged, forces re-enrolment); the platform owner's own recovery is Q-10 (proposed backup codes) | RULE-134, notes on RULE-104 and RULE-133; FR-148, FR-147 note; US-130, US-131, US-128 note; EC-240..EC-242, EC-244; TC-477, TC-478, TC-480..TC-484; ADR-038 §3a, ADR-004, ADR-027, ADR-028, ADR-039 amendments; architecture §13.1, §13.7, §13.8; data-model `platform.staff_invitation`, `staff.app_enrolled_at`, `staff_session.enrolment_only`; openapi and api-documentation API-117, API-180, API-181, API-198..API-201, API-203, new API-214..API-218, code `AUTHENTICATOR_APP_REQUIRED`; api-sequence-diagrams wave-c-staff-sign-in (redrawn), wave-c-staff-onboarding (new) |
+| 3 | **Q-7 accepted:** the trial defaults are the day-1 plan settings | ADR-040 §1 |
+| 4 | **Q-8 changed:** add-ons for searches and tasks, size and price set by staff, expire with the current plan period | RULE-135, notes on RULE-026, RULE-124, RULE-131; FR-149, FR-145 note; US-132, US-126 note; EC-243; TC-479; ADR-040 §5, §5a, ADR-041 §3, ADR-027 amendment; data-model `account_addon` (was `account_search_pack`); API-208 path and body, API-209, API-210 fields (`addOnSearchesRemaining`, `addOns`) |
+| 5 | **Q-6:** the owner asked for a per-service breakdown and has not accepted yet | §12.5 (open) |
+
+Design details chosen by the architect for these answers, marked (P): set-up link valid **24 hours**; set-up attempt 15 minutes; an
+enrolment-only staff session lasts at most 30 minutes; a re-enrolment after a reset also sets a new password; for an e-mail that already
+has a customer login the new password replaces that login's password (one login per e-mail, RULE-100) and every session of the login
+ends; a staff login without an enrolled app gets `403 AUTHENTICATOR_APP_REQUIRED` at the admin sign-in (this tells only someone who has the
+correct password that the login is staff, accepted in security-review §14.3); a staff login cannot switch the app off on the customer host;
+an add-on given for a subscription without an end expires at the end of the current UTC month; a plan change before the end of the period
+also ends the add-ons of that period; a sub-admin may give at most 1,000 searches or 50 tasks in one add-on.
+
+**Affected IDs (revision 3b).** New: RULE-134, RULE-135, FR-148, FR-149, US-130..US-132, EC-240..EC-244, TC-477..TC-485,
+API-214..API-218, error code `AUTHENTICATOR_APP_REQUIRED`, tables `platform.staff_invitation` (and, only if Q-10 is accepted,
+`platform.staff_backup_code`), audit actions `staff.invite`, `staff.setup_done`, `staff.app_enrolled`, `staff.app_reset`, `addon.grant`
+(was `search_pack.grant`), BRD OQ-30, OQ-31. Changed: RULE-012, RULE-013, RULE-026, RULE-104, RULE-124, RULE-131, RULE-133 (notes),
+FR-145, FR-147 (notes), US-126, US-128, TC-466, TC-468, TC-472, TC-473 (notes), API-117, API-180, API-181, API-198..API-201, API-203,
+API-208..API-210, `account_search_pack` → `account_addon`. openapi.yaml stays 0.8.0 with **205** operations.

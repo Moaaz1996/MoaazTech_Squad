@@ -104,7 +104,7 @@ Status unchanged (**Proposed**). The three locks of §2 and "logged before shown
   — can open a customer's knowledge, **both private and shared items** (every `kb_item` and every knowledge `document` of the account,
   whatever its `share_scope`), and **never** chats, chat attachments, meetings or any other content. The private access log stays visible
   only to him; the terms and privacy policy keep the one general sentence decided in CR-019 (RULE-130).
-- **One database, admin host:** API-174 runs on the admin host with the staff session (password + code at most 2 hours old) **and** a fresh
+- **One database, admin host:** API-174 runs on the admin host with the staff session (password + authenticator app code at most 2 hours old, revision 3b) **and** a fresh
   re-authentication (API-201, SEC-054). The grant row is written to `platform.knowledge_grant` in the same transaction as the audit entry
   and is bound to the staff session that created it (`staff_session_id`); there is no command to a region and no hand-off. The definer
   function `staff_view.knowledge_read()` checks the grant (not expired, not revoked, same account, same staff session), the platform-owner
