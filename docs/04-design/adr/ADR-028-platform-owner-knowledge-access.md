@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed** (CR-020, 2026-12-17); accepted when CR-020 is merged. **Legal dependency:** OQ-29 / R-39 (the lawyer confirms the wording and the access itself) |
+| Status | **Proposed** (CR-020, 2026-12-17); accepted when CR-020 is merged. CR-020 revision 3d: the platform owner's staff identity has its own staff id ([ADR-042](ADR-042-separate-staff-identities.md)). **Legal dependency:** OQ-29 / R-39 (the lawyer confirms the wording and the access itself) |
 | Date | 2026-12-17 |
 | Deciders | The owner, solution-architect (security-reviewer reviews it in the CR-020 PR and in phase 07 of Wave C) |
 | Related | RULE-130, RULE-115, RULE-116, RULE-117, RULE-126; FR-143, FR-144, FR-132; NFR-039; EC-226..EC-229; UC-043, US-123, US-124, P-24; Q-16; ADR-022, ADR-024, ADR-025, ADR-027 |
@@ -39,7 +39,7 @@ We will use **Option A**.
 2. **API-174 `POST /admin/knowledge-access`** (global): needs a **fresh re-authentication** (password + code, API-007,
    `X-Reauth-Token`; SEC-054), so a stolen session or a Google / Microsoft sign-in alone cannot open customers' knowledge; checks
    `platform.staff.role = 'platform_owner'` for the signed-in login
-   **and** that this login's user id equals the configured `PLATFORM_OWNER_USER_ID`; anyone else → `403 FORBIDDEN`, entry
+   **and** that this login's user id equals the configured `PLATFORM_OWNER_STAFF_ID`; anyone else → `403 FORBIDDEN`, entry
    `permission.refused` (EC-227). Then, in one global transaction: audit entry `knowledge.access_start` (account, region, reason,
    `outcome = done`) and a **grant** row `platform.knowledge_grant`: `id` (= the audit entry id), `user_id`, `account_id`, `region`,
    `expires_at = now() + 15 minutes (P)`, `revoked_at`. The grant is pushed to the account's region by a signed command
@@ -49,7 +49,7 @@ We will use **Option A**.
    `staff_view.knowledge_read(p_grant uuid, p_user uuid, p_account uuid, p_kind text, p_item uuid)` called by `msq_staff`, which:
    - finds the grant row in `staff_view.knowledge_grant` (not expired, not revoked, same account) and checks that `p_user` equals the
      grant's user **and** the single row of `staff_view.platform_owner` (the configured platform owner's user id, written only by a
-     guarded migration step from `PLATFORM_OWNER_USER_ID`); the staff endpoint passes `p_user` from the regional staff session, never
+     guarded migration step from `PLATFORM_OWNER_STAFF_ID`); the staff endpoint passes `p_user` from the regional staff session, never
      from the request, and refuses a `grantId` other than the grant whose hand-off opened that session (SEC-077);
    - accepts only `p_kind` in (`list`, `item`, `file`): `list` returns titles of `kb_item` and names of documents with
      `purpose = 'knowledge'` of that account; `item` returns one `kb_item`; `file` returns the metadata of one knowledge file and a
@@ -68,11 +68,11 @@ We will use **Option A**.
 | Lock | Where | What a mistake elsewhere cannot change |
 |---|---|---|
 | **No permission value exists** | Global DB check constraint on `platform.staff.permissions` (ADR-027): the closed list has no knowledge entry; the platform owner's row must have empty permissions | No API, migration of permissions or admin screen can store "knowledge access" for anyone |
-| **Exactly one platform owner, changeable only by a guarded script** | Global DB: unique partial index + trigger requiring `msq.platform_owner_change = on`; API-174 compares the login with `PLATFORM_OWNER_USER_ID` (environment) | A bug that writes `role = 'platform_owner'` on a second row fails; a changed role without the environment value still fails |
+| **Exactly one platform owner, changeable only by a guarded script** | Global DB: unique partial index + trigger requiring `msq.platform_owner_change = on`; API-174 compares the login with `PLATFORM_OWNER_STAFF_ID` (environment) | A bug that writes `role = 'platform_owner'` on a second row fails; a changed role without the environment value still fails |
 | **The region trusts only a grant pushed by the global plane for the configured owner** | Regional definer function: a grant row exists (written only by the signed command handler), not expired, same account, and the user equals both the grant's user and the regional `staff_view.platform_owner` row (set from the regional environment by a guarded migration step) | A stolen staff session of a sub-admin has no grant row for its user; a forged grant needs the global → region signing secret; a compromised global database alone cannot change the regional platform-owner row |
 
 Changing who the platform owner is (for example selling the business) therefore needs a migration with the guard setting **and** a
-change of `PLATFORM_OWNER_USER_ID` in the global and every regional environment: a deliberate operation by the repository owner, never
+change of `PLATFORM_OWNER_STAFF_ID` in the global and every regional environment: a deliberate operation by the repository owner, never
 an app action.
 
 ### 3. Tests on every build (NFR-039)
@@ -108,7 +108,16 @@ Status unchanged (**Proposed**). The three locks of §2 and "logged before shown
   re-authentication (API-201, SEC-054). The grant row is written to `platform.knowledge_grant` in the same transaction as the audit entry
   and is bound to the staff session that created it (`staff_session_id`); there is no command to a region and no hand-off. The definer
   function `staff_view.knowledge_read()` checks the grant (not expired, not revoked, same account, same staff session), the platform-owner
-  row and `PLATFORM_OWNER_USER_ID`, and is called only after the per-access audit entry was inserted. API-174 returns the `grantId` and
+  row and `PLATFORM_OWNER_STAFF_ID`, and is called only after the per-access audit entry was inserted. API-174 returns the `grantId` and
   its expiry; API-175..API-177 are admin-host endpoints that take it (SEC-077 a).
 - **Lock 3 in one database:** the separate regional `staff_view.platform_owner` row stays (written only by the guarded migration step from
   the environment value), so a bug in the `platform.staff` table alone still gives no knowledge access.
+
+## Amendment (CR-020 revision 3d, 2026-12-18, proposed): staff id instead of user id
+
+Status unchanged (**Proposed**). Staff are separate identities ([ADR-042](ADR-042-separate-staff-identities.md)). Every check above that
+compares "the signed-in login's user id" compares the **staff id** of the staff session (`platform.staff_session.staff_id`) with
+`platform.staff.role = 'platform_owner'` and with **`PLATFORM_OWNER_STAFF_ID`** (was `PLATFORM_OWNER_USER_ID`); `knowledge_grant.user_id`
+becomes `staff_id`, the function parameter `p_user` becomes `p_staff`, and `staff_view.platform_owner` holds the staff id. The platform
+owner's customer login (account 1) gives no knowledge access and is never checked here. The locks, the reason, the audit-first rule and the
+15-minute grant are unchanged.

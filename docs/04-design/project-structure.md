@@ -139,7 +139,7 @@ also checked once on a real `postgres:17` container (docs/05-development/progres
 
 The existing `.github/workflows/ci.yml` is stack-agnostic:
 - `detect` sets `node=true` because `package.json` exists at the repo root (Python/.NET jobs stay skipped).
-- `node` job: `actions/setup-node` reads `.nvmrc` (Node 22); `package-lock.json` → **`npm ci`** (with npm caching);
+- `node` job: `actions/setup-node` reads `.nvmrc` (Node 22; CR-020 rev 3d: Node 24 LTS from slice C3 for the built-in Argon2id, ADR-042 §2); `package-lock.json` → **`npm ci`** (with npm caching);
   then runs the `lint`, `typecheck`, `test` and `build` scripts. `npm test` runs unit, contract and PGlite database tests
   with coverage thresholds. Coverage is measured on server code (`src/lib`, `src/modules`, `src/app/api`, `src/app/_server`,
   `src/jobs`, `src/channels`); pages and client components are covered by Playwright (DEV-09).
@@ -212,7 +212,7 @@ gitleaks already run. **No workflow is changed in phase 04.** (Slice 0 added `ja
 | `SYSTEM_DATABASE_URL` | Vercel (secret) | Role `msq_system` (`BYPASSRLS`); only files on the lint allow-list may import the system client |
 | `STAFF_DATABASE_URL` | Vercel (secret) | Role `msq_staff`; only `src/modules/staff` may import it |
 | `GLOBAL_DATABASE_URL` | Vercel (secret) | Role `msq_global` for the `identity` and `platform` schemas (same EU database) |
-| `PLATFORM_OWNER_USER_ID` | Vercel | The one platform owner's user id; compared by API-174, API-205, API-206, API-212 and by the knowledge function (ADR-028); changed only by a guarded migration |
+| `PLATFORM_OWNER_STAFF_ID` | Vercel | The one platform owner's **staff id** (CR-020 rev 3d, ADR-042; was `PLATFORM_OWNER_USER_ID`); compared by API-174, API-205, API-206, API-212, API-218 and by the knowledge function (ADR-028); changed only by a guarded migration |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Vercel (secret key secret) | Sign-up bot check (P, ADR-039) |
 | `TAVILY_API_KEY` | Vercel (secret) | **Changes scope:** platform web search paid by the owner, behind the search adapter (ADR-041); `BRAVE_SEARCH_API_KEY` stays reserved for a later adapter |
 | `STORAGE_PROVIDER` | Vercel | **Changes value:** `r2` in staging and production (existing R2 variables above; ADR-035 amendment) |

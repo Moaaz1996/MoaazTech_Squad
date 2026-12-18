@@ -23,6 +23,7 @@
 | 0.20 | 2026-12-18 | solution-architect (CR-020 rev 3) | §2.12 rewritten for the owner decisions of 2026-12-18 (**designed, not applied**): one EU database (no regional / global split, no projections, no hand-off), `platform.staff_session`, plans (`platform.plan`, `account_subscription`, `account_limit` as overrides), search counters and packs, `agent.web_search_mode`, catalogue version states; Google / Microsoft tables deferred |
 | 0.20b | 2026-12-18 | solution-architect (CR-020 rev 3b) | Owner answers of 2026-12-18 (**designed, not applied**): `account_search_pack` becomes `account_addon` (kind `searches` or `tasks`, size and price set by staff, expires with the subscription's plan period, task add-ons raise the active-task limit); `platform.staff_invitation` (one-time set-up link), `platform.staff.app_enrolled_at`, `platform.staff_session.enrolment_only` (staff authenticator app required, ADR-038 §3a); `platform.staff_backup_code` only if Q-10 is accepted |
 | 0.20c | 2026-12-18 | solution-architect (CR-020 rev 3c) | Owner answer to Q-10 of 2026-12-18 22:29 UTC (**designed, not applied**): `identity.mfa_backup_code` for **every** login that uses the authenticator app (replaces the reserved, never designed `platform.staff_backup_code`); login activity events `mfa_backup_code_used`, `mfa_backup_codes_created`; staff audit actions `staff.backup_code_used`, `staff.backup_codes_created`, `staff.app_replaced` |
+| 0.20d | 2026-12-18 | solution-architect (CR-020 rev 3d) | Owner decisions of 2026-12-18 22:44 UTC (**designed, not applied**): staff are **separate identities** (ADR-042): `platform.staff` keyed by its own `id` with `email_norm`; new `staff_credential` (Argon2id with keyring pepper), `staff_totp_factor` (sealed secret, replay guard), `staff_backup_code`, `staff_lockout`, `staff_password_reset`; `identity.login` and `identity.mfa_backup_code` hold customer logins only; staff references renamed to `staff_id` |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **object storage**: **Cloudflare R2**, or **Supabase
@@ -1118,8 +1119,10 @@ erDiagram
   login ||--o{ user_session : has
   login ||--o{ terms_acceptance : accepts
   login ||--o{ login_activity : logs
-  login ||--o| staff : "is staff"
   login ||--o{ mfa_backup_code : "has (app on)"
+  staff ||--|| staff_credential : "password, rev 3d"
+  staff ||--o{ staff_totp_factor : "app, rev 3d"
+  staff ||--o{ staff_backup_code : "has, rev 3d"
   staff ||--o{ staff_session : has
   staff ||--o{ staff_invitation : "sends (platform owner)"
   staff ||--o{ staff_audit : writes
@@ -1154,15 +1157,52 @@ erDiagram
     timestamptz last_activity_at "idle 30 min"
   }
   staff {
-    uuid user_id PK
+    uuid id PK "staff id, rev 3d (was user_id)"
+    text email_norm UK "among staff only"
+    text state "active, removed"
     text role "platform_owner, account_manager, operations"
     text_array permissions "closed list"
     timestamptz app_enrolled_at "null = must enrol, rev 3b"
   }
+  staff_credential {
+    uuid staff_id PK
+    text password_hash "argon2id PHC string, rev 3d"
+    int pepper_version "keyring version"
+    timestamptz password_changed_at
+  }
+  staff_totp_factor {
+    uuid id PK
+    uuid staff_id FK
+    bytea ciphertext "sealed secret, keyring"
+    int kek_version
+    timestamptz verified_at "null = pending, 10 min"
+    bigint last_used_step "replay guard"
+  }
+  staff_backup_code {
+    uuid id PK
+    uuid staff_id FK
+    uuid set_id
+    text code_hash "HMAC-SHA-256, own purpose label"
+    timestamptz used_at
+  }
+  staff_lockout {
+    text email_key PK "keyed hash of the e-mail"
+    int failures
+    timestamptz window_start
+    timestamptz locked_until
+  }
+  staff_password_reset {
+    uuid id PK
+    uuid staff_id FK
+    text code_hash
+    int attempts
+    timestamptz expires_at "15 min"
+    timestamptz used_at
+  }
   staff_invitation {
     uuid id PK
     text email_norm
-    uuid user_id "set for reenrol"
+    uuid staff_id "set for reenrol (rev 3d, was user_id)"
     text purpose "invitation or reenrol"
     text role
     text_array permissions
@@ -1175,7 +1215,7 @@ erDiagram
   staff_session {
     uuid id PK
     text token_hash UK
-    uuid user_id
+    uuid staff_id "rev 3d, was user_id"
     bool enrolment_only "rev 3b"
     timestamptz last_activity_at "idle 30 min"
     timestamptz expires_at "created + 2 h"
@@ -1185,7 +1225,7 @@ erDiagram
   staff_audit {
     uuid id PK
     timestamptz at
-    uuid actor_user_id
+    uuid actor_staff_id "rev 3d"
     text action
     text outcome
     uuid account_id
@@ -1194,7 +1234,7 @@ erDiagram
   }
   knowledge_grant {
     uuid id PK
-    uuid user_id
+    uuid staff_id "rev 3d"
     uuid account_id
     uuid staff_session_id
     timestamptz expires_at "15 min"
@@ -1239,26 +1279,31 @@ erDiagram
     uuid catalogue_agent_id PK
     int version PK
     text state "draft, pending_approval, published, rejected"
-    uuid author_user_id
-    uuid decided_by
+    uuid author_staff_id "rev 3d"
+    uuid decided_by "staff id"
     text instructions "8,000 max"
   }
 ```
 
 | Table | Schema | Key constraints | Rule / ADR |
 |---|---|---|---|
-| `login` | `identity` | `email_norm` unique; `state` check; `password_set` true | RULE-100, RULE-122, RULE-123; ADR-038, ADR-039 |
+| `login` | `identity` | **Customer logins only** (revision 3d, ADR-042: a staff identity with the same e-mail is a separate `platform.staff` row and never a row here); `email_norm` unique; `state` check; `password_set` true | RULE-100, RULE-122, RULE-123; ADR-038, ADR-039 |
 | `signup_pending` | `identity` | Expires 24 h; code hash only; no region column | RULE-101; ADR-039 |
 | `terms_acceptance` | `identity` | Version and time per login | RULE-101, FR-144 |
-| `login_activity` | `identity` | Security events of the login (sign-in on either host, password changed, deleted) | FR-067 |
+| `login_activity` | `identity` | Security events of the customer login (sign-in, password changed, deleted; revision 3d: staff events go only to `staff_audit`) | FR-067 |
 | `user_session` | `ops` (existing) | Gains `active_account_id`; idle 30 minutes, 12 hours max | RULE-065; ADR-038 §2 |
-| `staff` | `platform` | Partial unique `(role) where role = 'platform_owner'`; trigger needs `session_user` = the migration role **and** `msq.platform_owner_change = on` (SEC-060); check: permissions ⊆ closed list, platform owner row has empty permissions | RULE-115, RULE-130; ADR-027, ADR-028 |
-| `staff_session` (new) | `platform` | Unique `token_hash`; `expires_at = created_at + 2 hours` (an `enrolment_only` session: at most 30 minutes, P, and only the enrolment endpoints API-216, API-217, API-202, API-203); idle 30 minutes checked against `last_activity_at`; revoked on staff change, password change or reset, app reset (API-218), login deactivated or deleting; only the admin host reads it (`platform.staff_session_by_token()`); a normal session is created only when `staff.app_enrolled_at is not null` and the second step was the app code | RULE-133, RULE-134; ADR-038 §3, §3a |
+| `staff` | `platform` | **Revision 3d (ADR-042, RULE-137):** a separate staff identity: `id` PK (the staff id; replaces `user_id`), `email_norm` unique among staff (the same address may exist in `identity.login`; never joined or compared), `state`; no foreign key to `identity.login` or `auth.users`. Partial unique `(role) where role = 'platform_owner'`; trigger needs `session_user` = the migration role **and** `msq.platform_owner_change = on` (SEC-060); check: permissions ⊆ closed list, platform owner row has empty permissions | RULE-115, RULE-130; ADR-027, ADR-028 |
+| `staff_session` (new) | `platform` | `staff_id` FK → `platform.staff` (revision 3d; was `user_id`). Unique `token_hash`; `expires_at = created_at + 2 hours` (an `enrolment_only` session: at most 30 minutes, P, and only the enrolment endpoints API-216, API-217, API-202, API-203); idle 30 minutes checked against `last_activity_at`; revoked on staff change or removal, staff password change (other sessions) or reset (API-223, API-225), app reset (API-218); revision 3d: never by a customer-login change; only the admin host reads it (`platform.staff_session_by_token()`); a normal session is created only when `staff.app_enrolled_at is not null` and the second step was the staff app code or a staff backup code | RULE-133, RULE-134, RULE-137; ADR-038 §3, §3a; ADR-042 |
+| `staff_credential` (new, rev 3d) | `platform` | One row per staff identity (`staff_id` PK, FK → `staff` on delete cascade); `password_hash` is a self-describing string `$argon2id$v=19$m=65536,t=3,p=1$<salt>$<hash>` (or the scrypt fallback `$scrypt$ln=17,r=8,p=1$…`) computed with a keyring-derived pepper (`pepper_version` = the KEK version, HKDF purpose `staff_password`); re-hashed after a successful sign-in when the parameters or the KEK version are old; written only by API-215, API-223, API-225; no plain password, no grant to `msq_app`, `msq_staff` or the Data API; the row of a removed staff member is deleted with the factor and codes (P) | RULE-137, RULE-097, RULE-094; ADR-042 §2 |
+| `staff_totp_factor` (new, rev 3d) | `platform` | `staff_id` FK; the secret (160 bits, new for every enrolment) sealed with the envelope encryption of ADR-014 (`ciphertext`, `iv`, `wrapped_dek`, `kek_version`; associated data `staff_totp:<staff_id>:<id>`); at most one verified and one unverified row per staff member (partial unique indexes); an unverified row is deleted after 10 minutes or at the next start; `last_used_step` advanced only by `update … where last_used_step is null or last_used_step < $step` (a code is used once); API-218, a replacement (API-217) and the runbook delete the old rows | RULE-134, RULE-137; ADR-042 §3 |
+| `staff_backup_code` (new, rev 3d; the reserved name of rev 3b, now built) | `platform` | Same rules as `identity.mfa_backup_code` (10 rows per set, one `set_id`, conditional single use, set replaced in one transaction with the `staff` row locked), keyed by `staff_id` FK, HMAC-SHA-256 with its **own** keyring purpose label `staff_backup_code` (a customer code can never match); deleted by API-218, the runbook and an app replacement; never touched by the customer host | RULE-136, RULE-137; ADR-042 §3 |
+| `staff_lockout` (new, rev 3d) | `platform` | Keyed by a keyed hash of the normalised e-mail (also for e-mails that are not staff, so the lock reveals nothing); RULE-066 numbers (5 failures in 15 minutes → locked 15 minutes); counts wrong passwords and codes on API-198, API-199, API-201, API-225; separate from the customer `ops.auth_lockout`; rows older than 24 hours are deleted by the cleanup job | RULE-066, RULE-137; ADR-042 §4 |
+| `staff_password_reset` (new, rev 3d) | `platform` | One open row per staff member (a new request supersedes it); `code_hash` (keyring HMAC, as `ops.auth_email_code`), 15 minutes, 5 wrong attempts end it; consumed by a conditional update at API-225; only for an active staff member with an enrolled app | RULE-137, RULE-090; ADR-042 §5 |
 | `staff_invitation` (new, rev 3b) | `platform` | Unique `token_hash` (SHA-256 of a 256-bit token); `purpose in ('invitation','reenrol')`; `expires_at = created_at + 24 hours` (P); single use (`used_at` set by a conditional update); a new link for the same e-mail or login sets `superseded_at` on the open one (partial unique `(email_norm) where used_at is null and superseded_at is null`); `role` and `permissions` follow the `staff` checks (never `platform_owner`); holds the keyed hash of the new password and the e-mailed code state of the set-up attempt (15 minutes, P); written only by `msq_global` for the platform owner (API-181, API-218) and the set-up endpoints (API-214, API-215) | RULE-134; ADR-038 §3a |
-| `staff.app_enrolled_at` (rev 3b) | `platform` | Set by API-217 when the authenticator app is confirmed; cleared by API-218; while null the login gets no normal staff session; for a login with an active staff row the customer host refuses to switch the app off | RULE-134; ADR-038 §3a |
-| `mfa_backup_code` (new, rev 3c; replaces the reserved `platform.staff_backup_code`, never built) | `identity` | One table for every login that uses the authenticator app (customers and staff; the app belongs to the login, RULE-100, RULE-104). `user_id` FK → `identity.login` on delete cascade; `code_hash` 64 hex, HMAC-SHA-256 with a key derived from the keyring (no new secret), unique per `user_id`; at most one `set_id` per login (rows are replaced only by one transaction that locks the `identity.login` row, deletes every row of the login and inserts 10 new rows with a new `set_id`; check trigger: an insert whose `set_id` differs from an existing row of the login is refused); `used_at` set once by `update … where used_at is null` (single use under concurrency); every row of the login is deleted in the transaction that sets `login.totp_enabled = false` (switch-off, API-218 reset, EC-119 repair, runbook) and when a new set is made (API-119, API-217, API-220, API-222). Read and written only by `msq_global` in the auth module; no grant to `msq_app`, `msq_staff` or the Data API; never in `staff_view`. Used rows stay until the next set or deletion (P); the plain codes are never stored | RULE-136, RULE-094; ADR-004 (rev 3c), ADR-038 §3a |
+| `staff.app_enrolled_at` (rev 3b) | `platform` | Set by API-217 when the authenticator app is confirmed; cleared by API-218; while null the staff identity gets no normal staff session; ~~for a login with an active staff row the customer host refuses to switch the app off~~ (revision 3d: withdrawn, the customer login is a separate identity) | RULE-134; ADR-038 §3a |
+| `mfa_backup_code` (new, rev 3c) | `identity` | **Revision 3d: customer logins only**; staff codes are in `platform.staff_backup_code` (ADR-042 §3). ~~One table for every login that uses the authenticator app (customers and staff; the app belongs to the login, RULE-100, RULE-104).~~ `user_id` FK → `identity.login` on delete cascade; `code_hash` 64 hex, HMAC-SHA-256 with a key derived from the keyring (no new secret), unique per `user_id`; at most one `set_id` per login (rows are replaced only by one transaction that locks the `identity.login` row, deletes every row of the login and inserts 10 new rows with a new `set_id`; check trigger: an insert whose `set_id` differs from an existing row of the login is refused); `used_at` set once by `update … where used_at is null` (single use under concurrency); every row of the login is deleted in the transaction that sets `login.totp_enabled = false` (switch-off API-117, EC-119 repair) and when a new set is made (API-119, API-220). Read and written only by `msq_global` in the auth module; no grant to `msq_app`, `msq_staff` or the Data API; never in `staff_view`. Used rows stay until the next set or deletion (P); the plain codes are never stored | RULE-136, RULE-094; ADR-004 (rev 3c), ADR-038 §3a |
 | `staff_audit` | `platform` | Append-only: no `update` / `delete` grant to app roles; trigger refuses every update, and every delete except of rows older than 2 years (P) through the one `security definer` retention function (SEC-060) | RULE-117, NFR-035 |
-| `knowledge_grant` | `platform` | `id` = the audit entry id; `staff_session_id` FK (the grant works only in that session, SEC-077 a); 15 minutes (P) | RULE-130; ADR-028 |
+| `knowledge_grant` | `platform` | `staff_id` (revision 3d; was `user_id`); `id` = the audit entry id; `staff_session_id` FK (the grant works only in that session, SEC-077 a); 15 minutes (P) | RULE-130; ADR-028 |
 | `plan` (new) | `platform` | `code` unique; check ranges of ADR-040 §1 (`enabled_agent_limit` 1..100, `invitations_per_day` 0..50, `platform_search_monthly_limit` 0..100,000, `seat_limit = 1` for individual plans); `trial_days` required iff `kind = 'trial'`; partial unique `(account_type) where kind = 'trial' and is_default_trial and archived_at is null`; written only by `msq_global` for the platform owner (API-205, API-206) | RULE-124, RULE-132; ADR-040 |
 | `error_log`, `error_reference`, `error_alert_setting` | `platform` | Unique group key; unique `reference`; 90 days (P) | RULE-125; ADR-033 |
 | `catalogue_agent`, `catalogue_agent_version`, `catalogue_alias`, `catalogue_agent_account` | `platform` | Names and aliases unique across the catalogue; versions append-only; `state` check; one `published` version is current; a version moves `draft → pending_approval → published | rejected` only through API-190, API-212, API-213 (published / rejected only by the platform owner); instructions ≤ 8,000 | RULE-114; ADR-029 |
@@ -1292,7 +1337,7 @@ policy above also enforces "removed member refused at the next request" and "dea
 | C1 | `wave_c_private_items` (M3) | `owner_user_id` backfilled with the owner; composite FKs after the backfill; knowledge `share_scope = 'account'` |
 | C1 | `wave_c_identity` (M4) | `identity.login` from `auth.users` and `app_user` (no method or index rows) |
 | C2 | `wave_c_signup_invitations` | None (new tables: `signup_pending`, `invitation`, `ownership_transfer`; `user_session.active_account_id`) |
-| C3 | `wave_c_platform_staff` (M5) | Platform owner row (guarded); `staff_session`; `staff_view` schema; `staff_audit`; `error_event`, `error_log`; `account_subscription`, `account_limit` overrides, add-ons (`account_addon`); `staff_invitation`, `staff.app_enrolled_at`, `staff_session.enrolment_only` (rev 3b); `identity.mfa_backup_code` (rev 3c; no rows: logins that already have the app make their first set from the security page, P) |
+| C3 | `wave_c_platform_staff` (M5) | Platform owner row (guarded); `staff_session`; `staff_view` schema; `staff_audit`; `error_event`, `error_log`; `account_subscription`, `account_limit` overrides, add-ons (`account_addon`); `staff_invitation`, `staff.app_enrolled_at`, `staff_session.enrolment_only` (rev 3b); `identity.mfa_backup_code` (rev 3c; no rows: logins that already have the app make their first set from the security page, P); rev 3d: `platform.staff` keyed by its own `id` with `email_norm`, `staff_credential`, `staff_totp_factor`, `staff_backup_code`, `staff_lockout`, `staff_password_reset`; the platform owner's staff row has no credential until his `reenrol` link is used (ADR-036 amendment) |
 | C4 | `wave_c_ai_keys` | `ai_connection.owner_user_id` null (account key) for existing connections |
 | C5 | `wave_c_catalogue` (M6) | Built-in agents become catalogue agents from account 1's current texts (published, P); custom agents become restricted catalogue agents allowed for account 1; `agent.web_search_mode = 'auto'`; `account_search_usage` |
 | C6 | `wave_c_knowledge_scopes` | `kb_item_member`, `document_member`; per-scope unique names (conflicts listed, not guessed) |
@@ -1366,6 +1411,7 @@ Every migration **stops and lists conflicts** instead of guessing. The two-accou
 | RULE-131 platform-search cap (CR-020 rev 3) | `app.reserve_platform_search()` locks the usage row and refuses above the plan limit plus live search add-ons; counters ≥ 0 |
 | RULE-135 add-ons (CR-020 rev 3b) | `account_addon` checks (kind, quantity, remaining, price); `expires_at` from the live subscription's period; `app.account_entitlements()` adds live task add-ons to `active_task_limit`, read by the RULE-026 trigger |
 | RULE-134 staff authenticator app (CR-020 rev 3b) | `platform.staff_session_by_token()` returns a normal session only when `staff.app_enrolled_at is not null`; `staff_invitation` single use by conditional update; set-up token stored as SHA-256 |
+| RULE-137 separate staff identities (CR-020 rev 3d) | No foreign key or join between `platform.staff*` and `identity.login` / `auth.users`; `staff.email_norm` unique among staff only; `staff_totp_factor.last_used_step` advanced by a conditional update (each code once); one verified factor per staff member; staff and customer backup codes in different tables with different HMAC purpose labels |
 | RULE-114 catalogue drafts (CR-020 rev 3) | `catalogue_agent_version.state` check; published / rejected set only by the platform-owner endpoints |
 | RULE-118 isolation (CR-020) | `msq_app` policies with `app.current_account()` (active member, allowed state) on every account table; composite FKs `(parent_id, account_id[, owner_user_id])` |
 | RULE-119 read-only state (CR-020) | Restrictive `<table>_account_writable` policies |
@@ -1406,11 +1452,12 @@ Every migration **stops and lists conflicts** instead of guessing. The two-accou
 | `membership` (CR-020) | `(user_id, state)`; partial unique owner | Account menu in the region; one owner |
 | Private tables (CR-020) | `(account_id, owner_user_id, …)` leading columns on the existing list indexes | RLS policy by column comparison |
 | `ops.job` (CR-020) | `(status, priority, run_at)` and `(account_id, status)` | Fair claim (ADR-034) |
-| `platform.staff_session` (CR-020 rev 3) | Unique `token_hash`; `(user_id) where revoked_at is null` | Staff session lookup, revocation |
+| `platform.staff_session` (CR-020 rev 3) | Unique `token_hash`; `(staff_id) where revoked_at is null` (rev 3d) | Staff session lookup, revocation |
 | `account_subscription` (CR-020 rev 3) | Partial unique current per account; `(status, ends_at)` | Guard, trial reminders |
 | `ops.error_event` (CR-020) | `(shipped_at) where shipped_at is null` | Grouping every 15 s |
 | `account` (CR-020 rev 3) | trigram on `name` | Admin search (`staff_view.account_summary`) |
-| `platform.staff_audit` (CR-020) | `(at desc)`, `(account_id, at desc)`, `(actor_user_id, at desc)` | Audit filters |
+| `platform.staff_audit` (CR-020) | `(at desc)`, `(account_id, at desc)`, `(actor_staff_id, at desc)` (rev 3d) | Audit filters |
+| `platform.staff` (CR-020 rev 3d) | Unique `email_norm`; partial unique `(staff_id) where verified_at is not null` and `(staff_id) where verified_at is null` on `staff_totp_factor`; unique `(staff_id, code_hash)` on `staff_backup_code` | Staff sign-in lookup, one factor, single-use codes |
 | `platform.error_log` (CR-020) | `(last_at desc)`, `(account_id, last_at desc)`, `(error_code, last_at desc)`, `(region, last_at desc)`; unique `error_reference.reference` | Logs page within 3 s (NFR-034) |
 
 ## 5. Data retention and deletion
@@ -1461,7 +1508,7 @@ Every migration **stops and lists conflicts** instead of guessing. The two-accou
 | **C — Confidential content** | The owner's own content, possibly employer/client confidential and third-party personal data (PDPL) | `message.content`, `thread.title/running_summary`, documents and text, `kb_item`, `proposal.text`, transcripts, audio, `mom`, `note`, `task.title`, `task.assignee` (names of people), `reminder.text`, `daily_report.content`, `scheduled_task.topic`, `task_run.report`, queued Telegram text (`ops.channel_inbound`), export ZIP files | Encrypted at rest (provider), RLS, never in logs/analytics (NFR-008), sent only to the owner's chosen AI provider with the transfer notice (RULE-012), minimised context (RULE-070), exported on request, deleted per §5 |
 | **P — Personal (owner identity)** | Identifies the owner | `app_user.email`, `app_user.display_name` (CR-012), Telegram `display_name`, `external_user_id`, IP **hashes** (salted SHA-256), user agent (truncated) | Minimal storage; IPs never stored raw; email used only for notifications |
 | **O — Operational** | Counts and states without content | `ai_usage`, `job` (payload holds IDs only), `notification_delivery`, `task_run.error_code`, `activity_log.event` | May appear in logs/Sentry as IDs and codes |
-| CR-020 additions | Wave C | **P:** `identity.login.email_norm`, `app_user.email`, `invitation.email_norm`, `membership` (who belongs where), `account.name` (organization names may identify a business), `login_activity` IP hashes; **S:** `identity.mfa_backup_code.code_hash` (rev 3c), `invitation.token_hash`, `user_session.token_hash`, `staff_session.token_hash` (CR-020 rev 3); **O:** `account_subscription`, `account_search_usage`, `account_search_pack`, `platform.plan` (counts and settings, no content); **C:** knowledge read through `staff_view.knowledge_read` (platform owner only); **O:** `ops.error_event`, `platform.error_log`, `staff_audit` (ids, codes, reasons written by staff) | P and S never leave their plane except the e-mail copy needed in the region; C never reaches the global plane; marker tests (NFR-034) |
+| CR-020 additions | Wave C | **P:** `identity.login.email_norm`, `app_user.email`, `invitation.email_norm`, `membership` (who belongs where), `account.name` (organization names may identify a business), `login_activity` IP hashes; **S:** `identity.mfa_backup_code.code_hash` (rev 3c), `platform.staff_credential.password_hash`, `platform.staff_totp_factor` (sealed secret), `platform.staff_backup_code.code_hash`, `platform.staff_password_reset.code_hash` (rev 3d), `platform.staff.email_norm` (P, rev 3d), `invitation.token_hash`, `user_session.token_hash`, `staff_session.token_hash` (CR-020 rev 3); **O:** `account_subscription`, `account_search_usage`, `account_search_pack`, `platform.plan` (counts and settings, no content); **C:** knowledge read through `staff_view.knowledge_read` (platform owner only); **O:** `ops.error_event`, `platform.error_log`, `staff_audit` (ids, codes, reasons written by staff) | P and S never leave their plane except the e-mail copy needed in the region; C never reaches the global plane; marker tests (NFR-034) |
 
 Meeting participants' voices and names appear in **C** data; consent is recorded per meeting (RULE-033).
 

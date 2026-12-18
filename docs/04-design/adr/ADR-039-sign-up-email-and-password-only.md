@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed** (CR-020 revision 3, 2026-12-18); accepted when CR-020 is merged. **Supersedes [ADR-026](ADR-026-sign-up-and-social-sign-in.md)** for Wave C: its e-mail sign-up (§1) is kept here without the region field; its Google / Microsoft part (§2) is **deferred, not in Wave C** (owner decision 1 of 2026-12-18, reversing CR-019 Q-7 and Q-13) |
+| Status | **Proposed** (CR-020 revision 3, 2026-12-18); accepted when CR-020 is merged. CR-020 revision 3d: staff identities are separate (amendment at the end). **Supersedes [ADR-026](ADR-026-sign-up-and-social-sign-in.md)** for Wave C: its e-mail sign-up (§1) is kept here without the region field; its Google / Microsoft part (§2) is **deferred, not in Wave C** (owner decision 1 of 2026-12-18, reversing CR-019 Q-7 and Q-13) |
 | Date | 2026-12-18 |
 | Deciders | The owner (decisions 1, 5 and 7 of 2026-12-18), solution-architect |
 | Related | RULE-101, RULE-103 (deferred), RULE-089, RULE-090, RULE-095, RULE-097, RULE-104, RULE-120; FR-119, FR-120 (deferred part), FR-144; NFR-028, NFR-037; EC-170..EC-174, EC-177..EC-181 (deferred); SEC-054, SEC-055, SEC-061, SEC-062, SEC-064; ADR-004, ADR-011, ADR-037, ADR-038, ADR-040 |
@@ -77,3 +77,12 @@ Status unchanged (**Proposed**). Owner decision D-R2 (SEC-086): on the admin hos
 the **authenticator app code only**; the e-mailed code is used there only once, to confirm a staff member's first set-up from the one-time
 set-up link ([ADR-038](ADR-038-customer-and-staff-hosts-and-sessions.md) §3a, RULE-134). Sign-up and sign-in on the customer host are
 unchanged (password, then the e-mailed code or, when the person turned it on, the app code).
+
+## Amendment (CR-020 revision 3d, 2026-12-18, proposed): staff identities are separate from sign-up
+
+Status unchanged (**Proposed**). Owner decision of 2026-12-18 22:44 UTC ([ADR-042](ADR-042-separate-staff-identities.md), RULE-137): staff
+and customer accounts are separate identities. Sign-up (API-130, API-131) checks and creates only **customer** logins (`identity.login`,
+Supabase Auth); an e-mail that is also a staff identity can sign up as a customer, and the sign-up never reads, creates or changes a staff
+identity (EC-248). The staff set-up link (ADR-038 §3a) never creates a customer login or Supabase user. The "one login per e-mail" check
+(RULE-100) is among customer logins only. Where the text above says "for customers and staff" about the one sign-in method, staff use the
+same method (password, then a code) with their **own** staff password and staff app on the admin host.

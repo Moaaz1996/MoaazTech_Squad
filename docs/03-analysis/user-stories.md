@@ -24,7 +24,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-12 | Language, dates & appearance | US-050..US-052, US-063, US-064 (CR-011), US-065 (CR-012) |
 | E-13 | Regulated-domain safeguards | US-053, US-054, US-093 (CR-016) |
 | E-14 | Privacy & security | US-055..US-057, US-071 (CR-012), US-094..US-096 (CR-016; US-096 rewritten by CR-017), US-099, US-100 (CR-017), US-101, US-102 (CR-018) |
-| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c) |
+| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c), US-135 (CR-020 rev 3d) |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
 ---
@@ -3298,6 +3298,7 @@ Scenario: Change the plan by hand
 | Must | M | FR-147, BR-047, RULE-133, RULE-065, RULE-089, EC-236, EC-237 |
 
 > **CR-020 rev 3b (owner decision D-R2, 2026-12-18):** the code on the admin host is the **authenticator app code only** (RULE-134); onboarding is US-130.
+> **CR-020 rev 3d (owner decision 2026-12-18 22:44 UTC):** the staff login is a **separate identity** with its own password, app and backup codes, also when the e-mail is a customer login (RULE-137, US-135); "Not staff" below means an e-mail without a staff login.
 
 ```gherkin
 Scenario: Staff sign-in
@@ -3375,9 +3376,12 @@ Scenario: Link used or expired (EC-240)
   When I open the link a second time, after 24 hours, or after a newer link was sent
   Then I see "This link is no longer valid. Ask the platform owner for a new one"
 
-Scenario: The app stays on (EC-242)
-  When I try to switch the authenticator app off on the customer host
-  Then it is refused with "Staff logins keep the authenticator app. Ask the platform owner to reset it"
+Scenario: My customer login is separate (EC-242 changed by CR-020 rev 3d, EC-248)
+  Given my e-mail is also a customer login
+  When I finish the staff set-up
+  Then my customer password, app, backup codes and sessions are unchanged
+  When I switch the authenticator app off on the customer host
+  Then only my customer app is switched off and my staff app still works on the admin host
 ```
 
 ### US-131 — The platform owner resets a sub-admin's lost authenticator app (CR-020 rev 3b, owner decision D-R2 2026-12-18)
@@ -3480,6 +3484,38 @@ Scenario: Recover with a backup code (EC-244)
 Scenario: Last resort
   Given I lost my phone and every backup code
   Then the only way back is the documented recovery step that only I can run
+```
+
+### US-135 — My staff login is separate from my customer login, with its own password change and reset (CR-020 rev 3d, owner decisions 2026-12-18 22:44 UTC)
+**As a** staff member who may also be a customer with the same e-mail **I want** my staff login to have its own password, authenticator app, backup codes and reset **so that** a change or a problem on one never affects the other.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-151, FR-148, FR-150, BR-047, RULE-137, RULE-134, RULE-136, RULE-066, EC-248..EC-251 |
+
+```gherkin
+Scenario: Change my staff password
+  Given I am signed in on the admin address
+  When I enter my staff password and app code again and then a new password twice
+  Then my staff password changes, my other admin sessions end, and my customer password is unchanged
+
+Scenario: Forgot my staff password (EC-251)
+  When I choose "Forgot password" on the admin address and enter my e-mail
+  And I enter the e-mailed code, my authenticator app code (or a backup code) and a new password twice
+  Then my staff password changes and every admin session ends; I sign in again
+
+Scenario: The mailbox alone is not enough (EC-251)
+  When I enter the e-mailed code but no correct app code or backup code
+  Then the reset is refused; without the app or a code, the platform owner must reset my staff login
+
+Scenario: One host never changes the other (EC-249)
+  When I reset my customer password, or my staff sign-in is locked after 5 wrong passwords
+  Then my staff password and sessions, or my customer sign-in, are not affected
+
+Scenario: Switching the app on again gives a new secret (EC-250)
+  Given I switched my customer authenticator app off
+  When I switch it on again
+  Then I see a new QR code and new backup codes, and codes from my old authenticator entry are refused
 ```
 ---
 

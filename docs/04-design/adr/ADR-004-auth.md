@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
-| Amended | CR-005 (2026-11-27), CR-007 (2026-11-28), CR-008 (2026-12-03), CR-016 (2026-12-14), CR-017 (2026-12-15, proposed; supersedes parts of CR-016), CR-018 (2026-12-16, proposed: password rules, certain save result; corrects CR-017 §6), see the amendments at the end; CR-020 (2026-12-17, proposed); CR-020 revision 3 (2026-12-18, proposed); CR-020 revision 3c (2026-12-18, proposed: backup codes for every authenticator-app user) |
+| Amended | CR-005 (2026-11-27), CR-007 (2026-11-28), CR-008 (2026-12-03), CR-016 (2026-12-14), CR-017 (2026-12-15, proposed; supersedes parts of CR-016), CR-018 (2026-12-16, proposed: password rules, certain save result; corrects CR-017 §6), see the amendments at the end; CR-020 (2026-12-17, proposed); CR-020 revision 3 (2026-12-18, proposed); CR-020 revision 3c (2026-12-18, proposed: backup codes for every authenticator-app user); CR-020 revision 3d (2026-12-18, proposed: customer logins only; staff identities separate; a new secret on every re-enable) |
 | Deciders | The owner, solution-architect |
 | Related | CR-018: FR-117, FR-118, NFR-026, RULE-097..RULE-099, API-129; FR-063, FR-067, RULE-065, RULE-066, BR-020, NFR-004, ADR-002; CR-017: FR-112, FR-114, FR-115, FR-116, NFR-025, RULE-089..RULE-096, API-120..API-128; CR-007: FR-043, FR-064, RULE-042, RULE-063, API-098, API-102, API-103; CR-008: NFR-021, US-001, UC-001, TC-001, TC-210, TC-211 |
 
@@ -464,5 +464,33 @@ verified. So the codes stay in the app's own table (P); the provider switches st
 Contract: `openapi.yaml` 0.8.0 (API-003, API-007, API-117, API-119, API-124, API-127, API-199, API-201, API-216..API-218; new API-219..API-222)
 and `api-documentation.md` §3.26; sequence diagram [wave-c-backup-codes](../api-sequence-diagrams.md#wave-c-backup-codes). Built in slice C3
 (staff) and, for the customer host, in the same slice (P: one shared module); reviewed in phase 07 before merge.
+
+Approval: pending (owner, by merging CR-020).
+
+## Amendment (CR-020 revision 3d, 2026-12-18, proposed): customer logins only; a new secret every time the app is turned on
+
+Status stays **Accepted**. Owner decisions of 2026-12-18 22:44 UTC in chat. RULE-137, FR-151, EC-242 (changed), EC-248..EC-250.
+
+**1. This ADR covers customer logins only.** Staff and customer accounts are **separate identities**, also for the same e-mail
+([ADR-042](ADR-042-separate-staff-identities.md)): Supabase Auth, `identity.login`, `identity.mfa_backup_code`, `ops.user_session` and
+`ops.auth_lockout` hold customer logins only; a staff identity has its own password hash, TOTP factor, backup codes, lockout counter and
+sessions in the `platform` schema and is never a Supabase user. Where the revision 3, 3b and 3c amendments above say that staff sign in
+"with the same login", that "a staff login keeps the app on (the customer host refuses the switch-off for it)", that "a staff login makes a
+new set only on the admin host" (§4), that the switch-off deletes codes for "non-staff only" (§5), or that a use on the customer host writes
+`staff.backup_code_used` (§6), those parts are **withdrawn**: the customer host never asks whether a login is staff. API-117, API-119 and
+API-220 treat every login the same; the backup-code rules of §1..§8 above apply unchanged to customer logins, and ADR-042 §3 applies the
+same rules to staff in a separate table with its own HMAC purpose label.
+
+**2. Re-enabling the app always creates a new secret (owner decision 2; checked).** The CR-016 / CR-017 design already does this, and it
+is now an explicit rule: switching **off** (API-117) removes every TOTP factor of the user at Supabase with the admin key and, since
+revision 3c, deletes the login's backup codes in the same transaction that sets `totp_enabled = false`; switching **on** (API-118) first
+removes **every** factor of the user (verified or not; SEC-020 fix kept) and then enrols a **new** factor, so Supabase generates a new secret
+and a new QR code; API-119 confirms it with its first code and returns a new backup-code set. No path re-uses or re-confirms an old factor.
+After a switch-off and switch-on, codes from the old authenticator entry and old backup codes are refused (`401 MFA_CODE_INVALID`). The
+EC-119 repair to off also deletes the codes; the next switch-on is again a new secret. Test: TC-495.
+
+**3. Password reset and change touch only the customer login.** API-122..API-128 change only the Supabase user's password and end only
+customer sessions (`ops.user_session`); they never change a staff identity with the same e-mail or end a staff session (EC-249). The
+lockout of RULE-066 is counted per customer login; failures on the admin host never count here.
 
 Approval: pending (owner, by merging CR-020).

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed** (CR-020, 2026-12-17); accepted when CR-020 is merged |
+| Status | **Proposed** (CR-020, 2026-12-17); accepted when CR-020 is merged. Amended by CR-020 revision 3d ([ADR-042](ADR-042-separate-staff-identities.md): a staff member is a separate identity with its own id) |
 | Date | 2026-12-17 |
 | Deciders | The owner, solution-architect |
 | Related | wave-c-plan D-3, D-10; RULE-115, RULE-116, RULE-117, RULE-120, RULE-123, RULE-124, RULE-129; FR-132..FR-134, FR-139, FR-142; NFR-035, NFR-038; EC-204..EC-206, EC-210, EC-211, EC-217, EC-230; ADR-022, ADR-024, ADR-025, ADR-028 |
@@ -38,7 +38,7 @@ We will use **Option A**.
     documented runbook script do. The setting alone is no guard: Postgres accepts any two-part setting name from **any** role, so
     `msq_global` could set it with `set_config` (SEC-060). The app roles are members of no other role (catalogue test). No API creates or
     removes the platform owner (EC-206). Every platform-owner-only endpoint (API-174, API-180..API-184) compares the login with
-    `PLATFORM_OWNER_USER_ID` as well as the role, so a wrong row alone gives no owner power.
+    `PLATFORM_OWNER_STAFF_ID` as well as the role, so a wrong row alone gives no owner power.
   - **Permissions** are a closed list (check constraint): `accounts.view`, `members.view`, `usage.view`, `errors.view`,
     `accounts.state` (activate, read-only, deactivate accounts and logins), `accounts.limits`, `catalogue.manage`. `staff.manage` is
     implicit for the platform owner only and never stored. **There is no permission value for knowledge access**: it is not in the
@@ -143,7 +143,26 @@ Status unchanged (**Proposed**). Owner answers of 2026-12-18 (20:54 UTC):
 - **Backup codes (revision 3c, owner answer to Q-10 of 2026-12-18 22:29 UTC, RULE-136):** every login that uses the authenticator app,
   staff included, gets 10 one-time backup codes (ADR-004 amendment CR-020 revision 3c, ADR-038 §3a). The platform owner's lost app is
   recovered with a backup code and a self-service app replacement; the migration-role runbook step is the last resort only. New audit
-  actions: `staff.backup_code_used` (a staff login used a code on either host), `staff.backup_codes_created`, `staff.app_replaced`.
+  actions: `staff.backup_code_used` (a staff login used a code on either host; revision 3d: only staff codes on the admin host), `staff.backup_codes_created`, `staff.app_replaced`.
 - **Add-ons (Q-8):** search packs become **add-ons** of type `searches` or `tasks` (API-208, [ADR-041](ADR-041-web-search-modes-and-limits.md)
   §3, [ADR-040](ADR-040-plans-and-trials.md) §5); staff with `accounts.limits` set the size and the price; the audit action
   `search_pack.grant` is renamed `addon.grant`.
+
+## Amendment (CR-020 revision 3d, 2026-12-18, proposed): staff are separate identities
+
+Status unchanged (**Proposed**). Owner decision of 2026-12-18 22:44 UTC: staff and customer accounts are fully separate identities, also
+for the same e-mail ([ADR-042](ADR-042-separate-staff-identities.md), RULE-137).
+
+- **§1 Data:** `platform.staff` is keyed by its **own `id`** (the staff id), not by a login's `user_id`; it gains `email_norm` (unique among
+  staff, never compared with `identity.login`) and `state`; credentials are in `platform.staff_credential`, `platform.staff_totp_factor`,
+  `platform.staff_backup_code` and `platform.staff_lockout` (data-model §2.12.2). `staff_audit.actor_user_id` becomes `actor_staff_id`;
+  `target_user_id` stays for customer-login targets and `target_staff_id` is added for staff targets. The environment value
+  `PLATFORM_OWNER_USER_ID` becomes **`PLATFORM_OWNER_STAFF_ID`** (the same "role **and** configured id" check).
+- **§3 State changes:** API-179 deactivates or activates **customer logins only**; it never affects a staff identity, so the rule that "the
+  login of a person with an active `platform.staff` row can be deactivated or activated only by the platform owner" is no longer needed for
+  SEC-072: one sub-admin still cannot lock out another, because removing or changing staff (API-182, API-183) and resetting a staff app
+  (API-218) stay platform-owner only.
+- **Audit actions:** new `staff.password_changed` (API-223) and `staff.password_reset` (API-225); `staff.backup_code_used` is written only
+  for a staff backup code on the admin host; the `permission.refused` entry for "a correct customer password on the admin host" is no
+  longer written (a customer password is never checked there). Staff security events go only to the staff audit log, never to
+  `identity.login_activity`.

@@ -75,7 +75,7 @@ Status unchanged (**Proposed**).
   - A sub-admin with `catalogue.manage` creates agents (API-188, created **disabled and not visible** until a first version is published)
     and versions (API-190); a sub-admin's version is saved as `draft` and submitted as `pending_approval`; customer-visible agent fields a
     sub-admin edits (names, role text, aliases, disclaimer) are stored **in the draft version**, not on the live agent.
-  - Only the platform owner publishes (API-212, fresh re-authentication, `PLATFORM_OWNER_USER_ID` check) or rejects with a reason
+  - Only the platform owner publishes (API-212, fresh re-authentication, `PLATFORM_OWNER_STAFF_ID` check) or rejects with a reason
     (API-213); enabling, disabling, deleting (API-191) and the account allow-list (API-192) are platform-owner only.
   - E-mails: to the platform owner when a draft is submitted (agent name, author, a link to the admin host, no instructions in the
     e-mail); to the author when it is published or rejected. Every step is in the staff audit log.

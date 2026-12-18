@@ -20,6 +20,7 @@
 | 0.17 | 2026-12-18 | solution-architect (CR-020 revision 3) | Owner decisions of 2026-12-18: Wave C redrawn for one EU deployment with a customer host and an admin host (no hand-off, no internal calls); sign-up without region; Google or Microsoft flow deferred; account switch on one host; idle sign-out after 30 minutes; new flows: staff sign-in with the 2-hour limit (`wave-c-staff-sign-in`), plans and trials (`wave-c-plans-trials`), web search with the monthly limit (`wave-c-web-search`), catalogue approval by the platform owner (`wave-c-catalogue-approval`); knowledge access with re-authentication and a session-bound grant |
 | 0.17b | 2026-12-18 | solution-architect (CR-020 revision 3b) | Staff sign-in redrawn with the authenticator app code only (no e-mailed code, no `LOGIN_DEACTIVATED` on the admin host); new flow wave-c-staff-onboarding (set-up link, new password, first-set-up code, app enrolment, app reset by the platform owner); web search: add-ons and the D-R1 note |
 | 0.17c | 2026-12-18 | solution-architect (CR-020 revision 3c) | New flow wave-c-backup-codes (owner answer to Q-10): backup codes shown once when the app is turned on, used instead of the app code at sign-in, alert e-mail and staff audit, a new set after re-authentication, the platform owner replacing his lost app; onboarding note updated |
+| 0.17d | 2026-12-18 | solution-architect (CR-020 revision 3d) | Separate staff identities (ADR-042): staff sign-in, onboarding and backup codes redrawn on the staff credential store (no Supabase Auth on the admin host, staff lockout per e-mail, set-up never touches a customer login, every enrolment a new secret); new flow wave-c-staff-password-reset (API-223..API-225) |
 
 One diagram per main flow plus the important failure paths. Each is labelled with `API-###`, `US-###` and the business
 rules it enforces. Participants: **W** = web app (browser), **A** = API route handlers, **J** = job runner, **DB** =
@@ -1691,7 +1692,7 @@ sequenceDiagram
 <a id="wave-c-staff-sign-in"></a>
 ## Staff sign-in, re-authentication and the 2-hour limit on the admin host (CR-020 revision 3; authenticator app only since revision 3b)
 
-API-198, API-199, API-201..API-203 · US-128 · RULE-133, RULE-134, RULE-065, RULE-066, RULE-089 · EC-236, EC-237, EC-241 · D-W1, D-R2, SEC-055, SEC-066, SEC-080, SEC-086
+API-198, API-199, API-201..API-203 · US-128, US-135 · RULE-133, RULE-134, RULE-137, RULE-065, RULE-066, RULE-089 · EC-236, EC-237, EC-241, EC-248 · D-W1, D-R2, SEC-055, SEC-066, SEC-080, SEC-086 · revision 3d: separate staff identities (ADR-042)
 
 ```mermaid
 sequenceDiagram
@@ -1700,35 +1701,39 @@ sequenceDiagram
   participant W as Browser on ADMIN_HOST
   participant AD
   participant DB
-  participant Auth
   S->>W: admin host sign-in page, e-mail and password
   W->>AD: POST /admin/auth/sign-in (Sec-Fetch-Site same-origin, Origin = ADMIN_ORIGIN)
-  AD->>AD: Host = ADMIN_HOST? rate limit 10/min per IP, RULE-066 lockout shared with the customer sign-in
-  AD->>Auth: check the password (session discarded at once)
-  alt wrong password, unknown e-mail, deactivated or deleting login
-    AD->>DB: failed attempt +1 where a login exists (lockout counter)
+  AD->>DB: Host = ADMIN_HOST? rate limit 10/min per IP, platform.staff_lockout for the keyed e-mail hash (separate from the customer counter)
+  alt e-mail locked (5 failures in 15 min, known or unknown e-mail)
+    AD-->>W: 423 AUTH_LOCKED
+  end
+  AD->>DB: platform.staff by email_norm, platform.staff_credential (never identity.login, never Supabase Auth)
+  AD->>AD: Argon2id verify with the keyring pepper (a dummy hash for an unknown e-mail)
+  alt wrong password, unknown e-mail or removed staff member
+    AD->>DB: staff_lockout failures +1 for the e-mail
     AD-->>W: 401 INVALID_CREDENTIALS (constant minimum time, never LOGIN_DEACTIVATED)
-  else correct password but no active platform.staff row
-    AD->>DB: staff audit permission.refused (at most once per login per 15 min, no lockout count)
-    AD-->>W: 401 INVALID_CREDENTIALS (same body and timing)
-  else staff login, authenticator app not enrolled (set-up unfinished or reset)
+  else app not enrolled (set-up unfinished or reset)
     AD-->>W: 403 AUTHENTICATOR_APP_REQUIRED, ask the platform owner for a new set-up link (EC-241)
-  else staff login with the app enrolled
-    AD-->>W: 200 SignInChallenge methods [totp], emailCodeSent false (no e-mail is sent)
+  else app enrolled
+    opt hash parameters or KEK version old
+      AD->>DB: re-hash with the current parameters
+    end
+    AD-->>W: 200 SignInChallenge methods [totp, backup_code], emailCodeSent false (no e-mail is sent)
   end
   S->>W: authenticator app code
   W->>AD: POST /admin/auth/mfa/verify method totp
   alt method email
     AD-->>W: 400 VALIDATION_FAILED (no e-mailed code for staff sign-in, D-R2)
-  else wrong or expired app code
-    AD->>DB: failed attempt +1 (RULE-066)
+  else wrong code, or a step not newer than last_used_step (replay)
+    AD->>DB: staff_lockout failures +1
     AD-->>W: 401 MFA_CODE_INVALID
-  else correct
+  else correct (RFC 6238, secret opened with the keyring, window 1 step)
+    AD->>DB: update staff_totp_factor set last_used_step where last_used_step < step (one winner)
     AD->>DB: re-read platform.staff (active, app_enrolled_at set)
-    AD->>DB: platform.staff_session (token hash, idle 30 min, expires now()+2 h), audit staff.sign_in, login_activity sign_in host admin
+    AD->>DB: platform.staff_session (staff_id, token hash, idle 30 min, expires now()+2 h), audit staff.sign_in
     AD-->>W: 200 StaffSession, cookie __Host-msq_staff (SameSite=Strict, Path=/, no Domain)
   end
-  Note over W,AD: The customer cookie __Host-msq_session belongs to APP_HOST only and is never sent here, the same e-mail may be signed in on both hosts with two separate sessions (EC-236)
+  Note over W,AD: The customer cookie __Host-msq_session belongs to APP_HOST only and is never sent here. The same e-mail may also be a customer login, a separate identity with its own password, app, codes and lock (EC-236, EC-248)
   W->>AD: GET /admin/accounts (cookie __Host-msq_staff)
   AD->>DB: platform.staff_session_by_token: idle under 30 min, before expires_at, not enrolment-only?
   AD->>DB: platform.staff row re-read: active? permission accounts.view?
@@ -1736,19 +1741,19 @@ sequenceDiagram
   S->>W: Add a sub-admin (powerful action)
   W->>AD: POST /admin/staff (no X-Reauth-Token)
   AD-->>W: 403 REAUTH_REQUIRED
-  W->>AD: POST /admin/auth/reauthenticate (password and app code, method totp)
+  W->>AD: POST /admin/auth/reauthenticate (staff password and staff app code, method totp)
   AD->>DB: staff_reauth bound to this staff_session (5 min), expires_at unchanged
   AD-->>W: 200 ReauthResponse
   W->>AD: POST /admin/staff (X-Reauth-Token)
   AD-->>W: 201 invitation created, set-up link e-mailed (see wave-c-staff-onboarding)
   Note over W,AD: Two hours after the staff sign-in the next call answers 401 UNAUTHENTICATED, whatever the activity, the page asks for password and app code again and keeps the unsaved form (EC-237)
-  Note over AD,DB: A change to a staff row (role, permissions, removal, app reset) deletes that person's staff sessions at once (ADR-038 §3)
+  Note over AD,DB: A change to a staff row (role, permissions, removal, app reset) or a staff password reset deletes that person's staff sessions at once (ADR-038 §3), a customer password change never does (ADR-042)
 ```
 
 <a id="wave-c-staff-onboarding"></a>
 ## Staff onboarding: one-time set-up link, new password, first-set-up code, mandatory app enrolment; app reset (CR-020 revision 3b)
 
-API-181, API-214..API-218, API-200, API-203 · US-130, US-131 · RULE-134, RULE-097, RULE-098, RULE-090 · EC-240, EC-241, EC-242, EC-244 · D-R2, SEC-086
+API-181, API-214..API-218, API-200, API-203 · US-130, US-131 · RULE-134, RULE-137, RULE-097, RULE-098, RULE-090 · EC-240, EC-241, EC-242, EC-244, EC-248, EC-250 · D-R2, SEC-086 · revision 3d: separate staff identity, a new secret at every enrolment (ADR-042)
 
 ```mermaid
 sequenceDiagram
@@ -1758,7 +1763,6 @@ sequenceDiagram
   participant W as Browser on ADMIN_HOST
   participant AD
   participant DB
-  participant Auth
   participant M as Mail service
   PO->>AD: POST /admin/staff (e-mail, role, reason, X-Reauth-Token from API-201)
   AD->>DB: platform.staff_invitation purpose invitation (token SHA-256, expires now()+24 h P, an open link for the same e-mail superseded), audit staff.invite
@@ -1787,32 +1791,27 @@ sequenceDiagram
   alt wrong or expired code
     AD-->>W: 401 MFA_CODE_INVALID (5 wrong codes end the attempt, a new link is needed)
   else ok
-    AD->>Auth: admin update: create the login and user, or replace the password of an existing customer login (P)
-    AD->>DB: identity.login, platform.staff row (app_enrolled_at null), enrolment-only staff_session (at most 30 min P), audit staff.setup_done
-    opt the address already had a customer login
-      AD->>DB: revoke every session of the login, alert "password changed"
-    end
+    AD->>DB: one transaction: platform.staff row (own staff id, app_enrolled_at null), staff_credential Argon2id hash with the keyring pepper, enrolment-only staff_session (at most 30 min P), audit staff.setup_done
+    Note over AD,DB: No Supabase user is created or changed, a customer login with the same e-mail keeps its password, app, codes and sessions (revision 3d, EC-248)
     AD-->>W: 201 StaffSession enrolmentOnly true
   end
   W->>AD: GET /admin/accounts (enrolment-only session)
   AD-->>W: 403 AUTHENTICATOR_APP_REQUIRED (no portal access until enrolled)
   W->>AD: POST /admin/auth/app/enrol
-  AD->>Auth: start TOTP enrolment (unverified factors removed first)
-  AD-->>W: 200 QR code (shown once, never logged)
+  AD->>DB: new staff_totp_factor with a new 160-bit random secret sealed with the keyring (unverified factors removed first)
+  AD-->>W: 200 QR code, issuer "product Admin" (shown once, never logged, always a new secret)
   N->>W: first app code
   W->>AD: POST /admin/auth/app/enrol/confirm (factorId, code)
   alt wrong code
     AD-->>W: 401 MFA_CODE_INVALID (5 wrong codes end the enrolment P)
   else ok
-    AD->>Auth: verify the factor
-    AD->>DB: staff.app_enrolled_at, login.totp_enabled, revoke the enrolment-only session, new normal staff_session (idle 30 min, 2 h), audit staff.app_enrolled
+    AD->>DB: verify the code against the new factor, verified_at and last_used_step set, staff.app_enrolled_at, 10 staff backup codes, revoke the enrolment-only session, new normal staff_session (idle 30 min, 2 h), audit staff.app_enrolled
     AD-->>W: 200 StaffSession, the admin portal opens
   end
-  Note over N,AD: If N leaves before enrolling, API-198 later answers 403 AUTHENTICATOR_APP_REQUIRED and the platform owner sends a new link (EC-241). On the customer host a staff login cannot switch the app off, API-117 answers 403 AUTHENTICATOR_APP_REQUIRED (EC-242)
-  PO->>AD: POST /admin/staff/{userId}/authenticator-reset (reason, X-Reauth-Token), the sub-admin lost the phone
-  AD->>Auth: remove every TOTP factor of the login
-  AD->>DB: app_enrolled_at null, revoke the sub-admin's staff sessions, open link superseded, staff_invitation purpose reenrol (24 h P), audit staff.app_reset
-  AD->>M: e-mail with the new set-up link, then the same steps as above (new password, e-mailed code, new app)
+  Note over N,AD: If N leaves before enrolling, API-198 later answers 403 AUTHENTICATOR_APP_REQUIRED and the platform owner sends a new link (EC-241). Revision 3d: the customer login with the same e-mail is separate and may switch its own app off (EC-242 changed)
+  PO->>AD: POST /admin/staff/{staffId}/authenticator-reset (reason, X-Reauth-Token), the sub-admin lost the phone
+  AD->>DB: delete every staff_totp_factor row and staff backup code of the sub-admin (the old secret is gone), app_enrolled_at null, revoke the sub-admin's staff sessions, open link superseded, staff_invitation purpose reenrol (24 h P), audit staff.app_reset
+  AD->>M: e-mail with the new set-up link, then the same steps as above (new password, e-mailed code, new app with a new QR code)
   AD-->>PO: 200 StaffMember status app_pending
   Note over PO,AD: The platform owner's own row cannot be reset through the API (409 PLATFORM_OWNER_PROTECTED). Revision 3c: he recovers a lost app with a backup code and replaces it himself (wave-c-backup-codes), the runbook with the migration role is only the last resort (EC-244)
 ```
@@ -1820,7 +1819,7 @@ sequenceDiagram
 <a id="wave-c-backup-codes"></a>
 ## Backup codes: shown once, used instead of the app code, a new set, the platform owner's lost app (CR-020 revision 3c)
 
-API-119, API-217, API-003, API-199, API-201, API-216, API-219..API-222 · US-133, US-134 · RULE-136, RULE-134, RULE-066, RULE-094 · EC-244..EC-247 · owner answer to Q-10 (2026-12-18)
+API-117..API-119, API-217, API-003, API-199, API-201, API-216, API-219..API-222 · US-133, US-134, US-135 · RULE-136, RULE-134, RULE-137, RULE-066, RULE-094 · EC-244..EC-247, EC-250 · owner answer to Q-10 (2026-12-18); revision 3d: customer codes in identity.mfa_backup_code, staff codes in platform.staff_backup_code (separate sets, separate HMAC labels)
 
 ```mermaid
 sequenceDiagram
@@ -1833,19 +1832,21 @@ sequenceDiagram
   participant M as Mail service
   P->>W: confirm the app with its first code
   W->>A: POST /auth/mfa/enable/confirm (customer) or /admin/auth/app/enrol/confirm (staff)
-  A->>Auth: verify the new factor
-  A->>DB: lock identity.login, delete old mfa_backup_code rows, insert 10 HMAC hashes with a new set_id, totp_enabled true
+  A->>Auth: verify the new factor (customer: Supabase, staff: our staff_totp_factor, no Supabase call)
+  A->>DB: lock the login (customer) or staff row, delete the old set of that identity only, insert 10 HMAC hashes with a new set_id
   A-->>W: 200 with backupCodes (10 codes, shown once, no-store), never returned again
   Note over P,W: Later the phone is lost
   P->>W: password, then "Use a backup code" (typed by hand, never sent automatically)
   W->>A: POST /auth/mfa/verify or /admin/auth/mfa/verify method backup_code
-  A->>DB: HMAC of the normalised code, constant-time compare with the unused hashes of the login
+  A->>DB: HMAC of the normalised code, constant-time compare with the unused hashes of this identity only (a customer code never matches a staff hash)
   alt no match, already used or from an old set
-    A->>DB: failed attempt +1 (RULE-066 lockout, same as a wrong app code)
+    A->>DB: failed attempt +1 (RULE-066 numbers on the lockout counter of that host)
     A-->>W: 401 MFA_CODE_INVALID
   else match
-    A->>DB: update used_at where used_at is null (one winner), session created, login_activity mfa_backup_code_used
-    opt staff login (either host)
+    A->>DB: update used_at where used_at is null (one winner), session created
+    alt customer host
+      A->>DB: login_activity mfa_backup_code_used
+    else admin host (staff code)
       A->>DB: staff audit staff.backup_code_used (the platform owner sees it)
     end
     A->>M: alert e-mail "A backup code was used ... n codes are left" (sent whatever the notification choices)
@@ -1855,19 +1856,67 @@ sequenceDiagram
   W->>A: POST /admin/auth/reauthenticate (password and another backup code)
   A-->>W: 200 X-Reauth-Token (5 min)
   W->>A: POST /admin/auth/app/enrol, then /enrol/confirm with factorId (X-Reauth-Token)
-  A->>Auth: new factor verified, every other factor removed
+  A->>DB: new staff factor (new secret) verified, every other staff factor deleted
   A->>DB: new backup-code set, audit staff.app_replaced
   A->>M: alert e-mail "your authenticator app was replaced"
   A-->>W: 200 with the new backupCodes
   P->>W: make new codes (Settings, Security)
   W->>A: POST /auth/mfa/backup-codes or /admin/auth/backup-codes (X-Reauth-Token)
-  alt no fresh re-authentication, app off, or a staff login on the customer host
+  alt no fresh re-authentication, app off, or an enrolment-only staff session
     A-->>W: 403 REAUTH_REQUIRED, 409 CONFLICT, or 403 AUTHENTICATOR_APP_REQUIRED
   else ok
     A->>DB: same replace transaction, old set stops working at once
     A-->>W: 200 BackupCodeSet (shown once)
   end
-  Note over A,DB: Switching the app off (customer host, not staff), a platform-owner reset of a sub-admin (API-218) and the EC-119 repair delete every code of the login in the same transaction (EC-247). The platform owner's migration-role runbook is used only when both the app and every code are lost (EC-244)
+  Note over A,DB: Switching the app off (customer host), a platform-owner reset of a sub-admin (API-218) and the EC-119 repair delete the factor and every code of that identity in the same transaction (EC-247), switching on again always shows a new QR code and a new set, the old entry is refused (EC-250). The platform owner's migration-role runbook is used only when both the app and every code are lost (EC-244)
+```
+
+<a id="wave-c-staff-password-reset"></a>
+## Staff password change and forgotten-password reset on the admin host (CR-020 revision 3d)
+
+API-223, API-224, API-225, API-201, API-218 · US-135 · RULE-137, RULE-134, RULE-136, RULE-066, RULE-090, RULE-097, RULE-098 · EC-249, EC-251 · ADR-042 §5
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor S as Staff member
+  participant W as Browser on ADMIN_HOST
+  participant AD
+  participant DB
+  participant M as Mail service
+  S->>W: Security, change my staff password
+  W->>AD: POST /admin/auth/reauthenticate (staff password and staff app code or staff backup code)
+  AD-->>W: 200 X-Reauth-Token (5 min, bound to this staff session)
+  W->>AD: POST /admin/auth/password (newPassword, confirmPassword, X-Reauth-Token)
+  alt rules fail (RULE-097, RULE-098, same as current staff password)
+    AD-->>W: 422 PASSWORD_TOO_WEAK with every reason
+  else ok
+    AD->>DB: one transaction: new Argon2id hash in staff_credential, revoke every other staff session, audit staff.password_changed
+    AD->>M: alert e-mail "your staff password was changed"
+    AD-->>W: 204 (this session continues, the customer login of the same e-mail is untouched, EC-249)
+  end
+  Note over S,W: Later the staff member forgets the staff password
+  S->>W: Forgot password on the admin host, e-mail
+  W->>AD: POST /admin/auth/password-reset (email)
+  AD->>DB: active staff member with an enrolled app and not locked?
+  opt yes
+    AD->>DB: staff_password_reset (code hash, 15 min P, an open one superseded)
+    AD->>M: one-time staff_reset code (RULE-090)
+  end
+  AD-->>W: 202 StaffPasswordResetChallenge (same answer and timing for every e-mail)
+  S->>W: e-mailed code, authenticator app code (or a staff backup code), new password twice
+  W->>AD: POST /admin/auth/password-reset/complete
+  alt any part wrong, challenge expired, used or dummy
+    AD->>DB: staff_lockout failures +1, reset attempts +1 (5 end it)
+    AD-->>W: 401 MFA_CODE_INVALID (the mailbox alone is never enough)
+  else password rules fail
+    AD-->>W: 422 PASSWORD_TOO_WEAK
+  else ok
+    AD->>DB: one transaction: new Argon2id hash, reset consumed, backup code consumed if used, revoke every staff session, audit staff.password_reset
+    AD->>M: alert e-mail "your staff password was reset"
+    AD-->>W: 204, sign in again with API-198 and API-199
+  end
+  Note over S,AD: Without the app and without a staff backup code the reset cannot succeed: the platform owner resets the staff login (API-218, new link, new password, new app). The platform owner himself uses the last-resort runbook (EC-251)
 ```
 
 <a id="wave-c-staff-pages"></a>

@@ -1913,6 +1913,18 @@ Checked and found correct (no finding):
 > `identity.mfa_backup_code`). Not reviewed here; the phase 07 review of slice C3 must check them (keyed hash and constant-time compare, single
 > use under concurrency, lockout, no leaks, staff-only new set on the admin host, self-service app replacement).
 
+> **Note (2026-12-18, 22:44 UTC; CR-020 revision 3d, solution-architect):** by owner decision **staff and customer accounts are separate
+> identities** (same e-mail allowed; separate password, authenticator app, backup codes, sessions and reset), and re-enabling the app always
+> makes a new secret. Because Supabase Auth allows one user per e-mail, staff credentials move to **our own staff credential store** in the
+> `platform` schema (ADR-042: Argon2id 64 MiB / 3 passes with a keyring pepper, TOTP secrets sealed with the keyring and a `last_used_step`
+> replay guard, separate staff backup codes, a staff lockout keyed by e-mail, staff password change and reset API-223..API-225 where the reset
+> needs the e-mailed code plus the app code or a staff backup code). This replaces parts of what §14.3 and SEC-080 / SEC-086 assumed (the
+> shared login and lockout counter, the API-117 staff refusal) and is **not reviewed here**. The phase 07 review of slice C3 must check the
+> staff credential store: hash parameters and pepper handling (including KEK rotation and re-hash), the Node 24 move or the scrypt fallback,
+> TOTP verification against the RFC 6238 vectors, replay and parallel use, the dummy hash and constant timing for unknown e-mails, the lockout
+> for unknown e-mails, the reset flow, no Supabase Auth call and no `identity.*` read on the admin host, and that a customer password change or
+> reset never touches staff sessions and the reverse (TC-493..TC-497).
+
 ### 14.7 Commands run (2026-12-18)
 
 | Command | Result |

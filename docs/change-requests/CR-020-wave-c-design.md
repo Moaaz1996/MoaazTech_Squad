@@ -7,8 +7,16 @@
 | Date | 2026-12-17 |
 | Affects approved phase(s) | 04 (ADRs, architecture, data model, OpenAPI, API documentation, sequence diagrams, technical options, project structure, traceability matrix) and, from revision 3, **03** (the owner's decisions of 2026-12-18 change CR-019 decisions Q-7 and Q-13 and add requirements: §12.2) |
 | Priority | High (every Wave C build slice C1..C7 waits for this CR) |
-| Status | Proposed, revision 3c. The owner's decisions of 2026-12-18 are applied (§12); they answer or make moot §7 Q-1..Q-5. The owner's answers of 2026-12-18 20:54 UTC (D-R1, D-R2, Q-7, Q-8, Q-9) are applied (§12.7); his answer to Q-10 of 22:29 UTC (backup codes for every authenticator-app user) is applied (§12.8). Still open: Q-6 (budget), §12.5 |
+| Status | Proposed, revision 3d. The owner's decisions of 2026-12-18 are applied (§12); they answer or make moot §7 Q-1..Q-5. The owner's answers of 2026-12-18 20:54 UTC (D-R1, D-R2, Q-7, Q-8, Q-9) are applied (§12.7); his answer to Q-10 of 22:29 UTC (backup codes for every authenticator-app user) is applied (§12.8); his decisions of 22:44 UTC (separate staff identities; a new authenticator secret on every re-enable) are applied (§12.9). Still open: Q-6 (budget) and Q-11 (staff credential store, recommendation given), §12.5 |
 
+> **Revision 3d (2026-12-18, 22:44 UTC): your decisions are applied (§12.9).** A staff login and a customer login are now **two separate
+> accounts, even with the same e-mail**: different passwords, authenticator entries, backup codes, sessions and password resets; changing or
+> resetting one never touches the other. Because Supabase allows only one user per e-mail, staff logins are kept in our own database
+> (strong password hashing, app secrets encrypted with the existing key), not in a second Supabase project: **no extra cost** (a second
+> project would cost about US$10 a month more). Staff can now change and reset their own staff password on the admin address (the reset needs
+> the e-mailed code **and** the app or a backup code). Switching the authenticator app on again **always** shows a new QR code. Open: Q-6
+> (budget) and **Q-11** (please confirm the staff login store; recommendation: yes).
+>
 > **Revision 3c (2026-12-18, 22:29 UTC): your answer to Q-10 is applied (§12.8).** Backup codes for **everyone** who uses the
 > authenticator app (customers, organization members, staff, sub-admins and you): 10 one-time codes shown once when the app is turned on,
 > usable instead of the app code, a new set at any time after re-authentication, an e-mail on every use (and the staff audit log for staff).
@@ -271,6 +279,7 @@ providers and their prices.
 | 3a | 2026-12-18 | security-reviewer | Re-review of revision 3 ([security-review.md §14](../07-security/security-review.md)): §12.4 statuses confirmed with corrections (SEC-061 b kept, a / c moot; SEC-064 resolved; SEC-077 c moot because the invitation index is not built); new SEC-078..SEC-088; targeted fixes in ADR-022, ADR-027, ADR-038, ADR-040, ADR-041, architecture §13, openapi and api-documentation (existing error codes only); owner decisions D-R1 (SEC-078, before merge) and D-R2 (SEC-086, before C3) |
 | 3b | 2026-12-18 | solution-architect | Owner answers of 2026-12-18 20:54 UTC applied (§12.7): D-R1 (RULE-013 note, provider-search sentence in the RULE-012 notice), D-R2 (staff authenticator app only on the admin host, one-time set-up link, mandatory app enrolment, sub-admin app reset; SEC-086 resolved by owner decision), Q-7 accepted, Q-8 changed (add-ons of type searches or tasks, size and price by staff, expire with the plan period), Q-9 answered; new RULE-134, RULE-135, FR-148, FR-149, US-130..US-132, EC-240..EC-244, TC-477..TC-485, API-214..API-218, code `AUTHENTICATOR_APP_REQUIRED`; API-117, API-180, API-181, API-198..API-201, API-203, API-208..API-210 changed; Q-10 added; Q-6 still open. Gate revisions unchanged (03 and 04 stay 16) |
 | 3c | 2026-12-18 | solution-architect | Owner answer to Q-10 of 2026-12-18 22:29 UTC applied (§12.8): backup codes for **every** login that uses the authenticator app (wider than proposed); new RULE-136, FR-150, US-133, US-134, EC-245..EC-247, TC-486..TC-492, API-219..API-222, table `identity.mfa_backup_code` (replaces the reserved `platform.staff_backup_code`); EC-244 and OQ-30 answered; API-003, API-007, API-117, API-119, API-124, API-127, API-199, API-201, API-216..API-218 changed; ADR-004 amendment, ADR-038 §3a, ADR-027; no new error code; dated note in security-review §14.6. Gate revisions unchanged (03 and 04 stay 16) |
+| 3d | 2026-12-18 | solution-architect | Owner decisions of 2026-12-18 22:44 UTC applied (§12.9): staff and customer accounts are separate identities; re-enabling the app always makes a new secret. New ADR-042 (staff credential store in the `platform` schema, US$0/month), RULE-137, FR-151, US-135, EC-248..EC-251, TC-493..TC-497, API-223..API-225, tables `platform.staff_credential`, `staff_totp_factor`, `staff_backup_code`, `staff_lockout`, `staff_password_reset`; amendments to ADR-004, ADR-027, ADR-028, ADR-036, ADR-038, ADR-039; API-104, API-117, API-118, API-179, API-181..API-183, API-198..API-203, API-214..API-218, API-220..API-222 changed (staff paths `{staffId}`); EC-242, TC-483 changed; `PLATFORM_OWNER_STAFF_ID`; Q-11 added; no new error code; dated note in security-review §14.6. Gate revisions unchanged (03 and 04 stay 16) |
 
 ## 12. Owner decisions of 2026-12-18 (revision 3)
 
@@ -376,6 +385,7 @@ parent domain, so `SameSite` alone does not separate them; ADR-038 §5); (4) the
 | D-R1 | Security re-review decision ([security-review.md §14.6](../07-security/security-review.md)): accept that RULE-013 is guaranteed only for platform search (SEC-078, before merge) | Yes, with the data-transfer notice sentence | **Yes** (2026-12-18): BRD RULE-013 note and RULE-012 sentence added; ADR-041 §2; condition R-M1 met |
 | D-R2 | Security re-review decision: require the authenticator app for staff on the admin host (SEC-086, before C3) | Yes, at least for the platform owner | **Yes, stronger** (2026-12-18): every staff member (platform owner and sub-admins) signs in and re-authenticates on the admin host with password + **authenticator app code only**, no e-mailed code; onboarding by a one-time set-up link (new password + confirm, an e-mailed code for the first set-up only), the app must be enrolled before any admin action; a sub-admin's lost app is reset by the platform owner (logged, forces re-enrolment). Applied: RULE-134, FR-148, US-130, US-131, ADR-038 §3a, API-214..API-218. SEC-086 resolved by owner decision |
 | Q-10 | (new, revision 3b) How does the **platform owner** get back in if he loses his own authenticator app? Nobody can reset his app in the admin portal (RULE-134, EC-244) | **Recommended:** one-time **backup codes** (10, P), shown once when he enrols the app, stored only as hashes, each usable once in place of the app code, all replaced when new ones are made, every use audited and e-mailed. Until answered: the documented recovery step that only the owner can run with the migration role (ADR-038 §3a) | **Answered, wider** (owner, 2026-12-18 22:29 UTC): backup codes apply to **every login that uses the authenticator app** (customers, organization members, staff, sub-admins and the platform owner), not only to the platform owner. Applied in revision 3c (§12.8): RULE-136, FR-150, US-133, US-134, ADR-004 amendment, ADR-038 §3a, API-219..API-222 |
+| Q-11 | (new, revision 3d) Where staff logins are kept now that they are separate from customer logins. Supabase allows one user per e-mail per project, so a staff login with a customer's e-mail cannot be a second Supabase user in our project. Options: **(a)** a second Supabase project only for staff sign-in: about **US$10/month more** in production (one more compute instance; a free project would pause after a week without use, which is not acceptable for sign-in), plus a second set of auth settings, keys and backups; **(b)** staff logins in our own database (`platform` schema): **US$0**, strong password hashing (Argon2id) with a secret pepper, app secrets encrypted with the existing key, our own lockout and reset, reusing helpers already reviewed; risk: a small amount of our own security code, which the phase 07 review of slice C3 must check (ADR-042) | **Recommended: (b)**, applied in revision 3d. Needed before slice C3; until answered the design follows (b) | **Open** (asked 2026-12-18) |
 
 ### 12.6 Build plan changes
 
@@ -407,8 +417,8 @@ not bump the gate revisions again (03 and 04 stay at 16 for CR-020).
 Design details chosen by the architect for these answers, marked (P): set-up link valid **24 hours**; set-up attempt 15 minutes; an
 enrolment-only staff session lasts at most 30 minutes; a re-enrolment after a reset also sets a new password; for an e-mail that already
 has a customer login the new password replaces that login's password (one login per e-mail, RULE-100) and every session of the login
-ends; a staff login without an enrolled app gets `403 AUTHENTICATOR_APP_REQUIRED` at the admin sign-in (this tells only someone who has the
-correct password that the login is staff, accepted in security-review §14.3); a staff login cannot switch the app off on the customer host;
+ends (**revision 3d: replaced**, the staff set-up never touches a customer login, §12.9); a staff login without an enrolled app gets `403 AUTHENTICATOR_APP_REQUIRED` at the admin sign-in (this tells only someone who has the
+correct password that the login is staff, accepted in security-review §14.3); a staff login cannot switch the app off on the customer host (revision 3d: withdrawn, §12.9);
 an add-on given for a subscription without an end expires at the end of the current UTC month; a plan change before the end of the period
 also ends the add-ons of that period; a sub-admin may give at most 1,000 searches or 50 tasks in one add-on.
 
@@ -433,7 +443,7 @@ sub-admins and the platform owner). This revision applies it; it does not bump t
 | 4 | Every use sends an **alert e-mail**; for staff also the staff audit log the platform owner sees | ADR-004 §6, ADR-027 (`staff.backup_code_used`); TC-487 |
 | 5 | Stored hashed, constant-time compare, rate-limited like codes, never logged, never returned after the first display; switching the app off (customer host, non-staff) or the platform owner's reset of a sub-admin (API-218) deletes the codes | data-model `identity.mfa_backup_code`; ADR-004 §3, §5, §7; API-117, API-218; TC-490, TC-491 |
 | 6 | The platform owner's lost app: backup codes replace the migration-role runbook as the normal path (the runbook stays as last resort) | EC-244, US-134; ADR-038 §3a; API-216, API-217 (replacement); TC-492, TC-484 note |
-| 7 | Kept: staff cannot switch the app off on the customer host | API-117 (unchanged), EC-242 |
+| 7 | Kept: staff cannot switch the app off on the customer host (**revision 3d: withdrawn**, staff are separate identities, §12.9) | API-117 (unchanged), EC-242 |
 
 Design details chosen by the architect, marked (P): codes of **10 characters** from the Crockford base-32 alphabet, shown `XXXXX-XXXXX` (about
 50 bits each), input case-insensitive with spaces and hyphens ignored, never submitted automatically; **HMAC-SHA-256 with a keyring-derived key**
@@ -457,3 +467,42 @@ RULE-134 (notes), FR-112, FR-148 (notes), US-131 (note), EC-244, OQ-30 (answered
 API-127, API-199, API-201, API-216..API-218, schemas `MfaVerifyRequest`, `ReauthRequest`, `ConfirmPasswordChangeRequest`,
 `PasswordResetAppCodeRequest`, `StaffMfaVerifyRequest`, `StaffReauthRequest`, `AuthenticatorState`, `StaffSession`. No new error code.
 openapi.yaml stays 0.8.0 with **209** operations. The phase 07 review of slice C3 checks this design (security-review §14.6 note).
+
+### 12.9 Owner decisions of 2026-12-18, 22:44 UTC (revision 3d)
+
+The owner decided in chat on 2026-12-18 at 22:44 UTC; the decisions are final. This revision applies them; it does not bump the gate
+revisions (03 and 04 stay at 16 for CR-020).
+
+| # | Decision (owner) | Applied in |
+|---|---|---|
+| 1 | **Staff and customer accounts are fully separate identities.** The same e-mail may be a customer login and a staff login; separate password, authenticator app (secret), backup codes, sessions and password reset; changing or resetting one never affects the other. Reverses the revision 3b "one login per e-mail" for staff, the "new password replaces the customer password" set-up rule and the API-117 staff refusal (removed) | ADR-042 (new), ADR-038 §3, §3a, §4, ADR-004, ADR-027, ADR-028, ADR-036, ADR-039 amendments; RULE-137, notes on RULE-100, RULE-133, RULE-134, RULE-136; FR-151; US-135; EC-242 (changed), EC-248, EC-249, EC-251; TC-483 (rewritten), TC-493, TC-494, TC-496, TC-497; data-model `platform.staff` (own id), `staff_credential`, `staff_totp_factor`, `staff_backup_code`, `staff_lockout`, `staff_password_reset`; openapi API-104, API-117, API-179, API-181..API-183, API-198..API-203, API-214..API-218, API-220..API-222, new API-223..API-225; architecture §13.1, §13.7, §13.8, §13.9, AR-18 |
+| 2 | **Re-enabling the authenticator app always creates a new secret** (customers and staff): switching off deletes the secret and codes; switching on shows a new QR code and a new code set; the old entry stops working | Checked: the CR-016 / CR-017 design already does this for customers (API-118 removes every factor before enrolling a new one; API-117 removes every factor; revision 3c deletes the codes); recorded explicitly in the ADR-004 amendment revision 3d §2. For staff the revision 3b path "API-217 confirms an already verified app without a QR code" is **removed** (it existed only because staff shared the customer login); every staff enrolment is a new secret (ADR-042 §3). RULE-137, FR-112 note, EC-250, TC-495 |
+
+**Key design question: where staff credentials live (ADR-042).** Supabase Auth keeps one user per e-mail per project (`email_exists`,
+checked with Context7 on 2026-12-18), so a staff login for a customer's e-mail cannot be a second user in our project. Chosen: **a staff
+credential store in our `platform` schema** (option B, US$0/month): Argon2id (64 MiB, 3 passes, parallelism 1) with a keyring-derived pepper
+via Node's built-in `crypto.argon2` (Node 24 LTS from slice C3; built-in scrypt N = 2^17, r = 8, p = 1 as the fallback, re-hashed later);
+RFC 6238 TOTP with a new 160-bit secret per enrolment, sealed with the existing envelope encryption, each code accepted once
+(`last_used_step` by conditional update); staff backup codes in their own table with their own HMAC label; a staff lockout counter keyed by
+the e-mail (RULE-066 numbers, also for unknown e-mails, separate from the customer counter); no Supabase call on the admin host. Rejected: a
+second Supabase project (about US$10/month more in production, a second auth configuration; a free project pauses after a week), staff as
+synthetic-e-mail users in the same project (not really separate), a hosted identity provider (cost, a new processor). The owner confirms
+in Q-11 (§12.5).
+
+Design details chosen by the architect, marked (P): staff change their own password with a fresh staff re-authentication (API-223; other
+staff sessions end); a forgotten staff password is reset on the admin host with an e-mailed code **plus** the staff app code or a staff
+backup code (API-224, API-225; the same answer for every e-mail; every staff session ends; no session is started), so a mailbox alone never
+resets a staff password; a staff member without the app and codes asks the platform owner for API-218; API-215 is one database transaction
+(no `202` save-pending answer any more); the platform owner's staff row is created by M5 without a password and he always gets a `reenrol`
+link (ADR-036 amendment); staff security events go only to the staff audit log; the authenticator entry for staff uses the issuer
+"<product> Admin" so it is distinguishable from the customer entry; the environment value becomes `PLATFORM_OWNER_STAFF_ID`.
+
+**Affected IDs (revision 3d).** New: ADR-042, RULE-137, FR-151, US-135, EC-248..EC-251, TC-493..TC-497, API-223..API-225, schemas
+`StaffPasswordChangeRequest`, `StaffPasswordResetRequest`, `StaffPasswordResetChallenge`, `StaffPasswordResetCompleteRequest`, tables
+`platform.staff_credential`, `platform.staff_totp_factor`, `platform.staff_backup_code`, `platform.staff_lockout`,
+`platform.staff_password_reset`, audit actions `staff.password_changed`, `staff.password_reset`, Q-11. Changed: RULE-100, RULE-133, RULE-134,
+RULE-136 (notes), FR-112, FR-147, FR-148, FR-150 (notes), US-128, US-130 (notes), EC-236 (note), EC-242, TC-483, TC-490 (note), API-104,
+API-117, API-118, API-179, API-181..API-183, API-198..API-203, API-214..API-218, API-220..API-222, schemas `StaffMember`, `StaffSession`
+(`userId` → `staffId`), `StaffAppEnrolConfirmRequest` (`factorId` required), `StaffMfaVerifyRequest`, `StaffReauthRequest`;
+`PLATFORM_OWNER_USER_ID` → `PLATFORM_OWNER_STAFF_ID`. No new error code. openapi.yaml stays 0.8.0 with **212** operations. The phase 07
+review of slice C3 checks the staff credential store (security-review §14.6 note of 2026-12-18, revision 3d).
