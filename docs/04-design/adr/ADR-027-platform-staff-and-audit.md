@@ -107,3 +107,22 @@ e-mail (P) and, for activation, an in-app notice (RULE-120).
   (a global outage blocks staff views, not customers).
 - Follow-ups: C3 builds the portal, staff, audit, regional staff pages and usage per member and agent; the platform owner's own
   knowledge access is ADR-028.
+
+## Amendment (CR-020 revision 3, 2026-12-18, proposed): owner decisions of 2026-12-18
+
+Status unchanged (**Proposed**).
+
+- **Where staff work:** the whole staff portal, including the account pages that §2 put on regional hosts (API-169..API-177), is served
+  on the **admin host** only ([ADR-038](ADR-038-customer-and-staff-hosts-and-sessions.md) §1). There is no staff hand-off (API-168 is
+  deferred with the second region) and no regional staff session: staff pages run as `msq_staff` on the admin host against the
+  `staff_view` views, and the "audit before data" rule writes the entry to `platform.staff_audit` in the **same database** before the view
+  is read (no API-196 call; still fail closed: if the insert fails, nothing is shown).
+- **Staff sign-in and sessions:** password + code on the admin host, idle 30 minutes, at most 2 hours, re-read of `platform.staff` on
+  every request, every staff session revoked when the staff row changes (ADR-038 §3). This resolves SEC-055 (no portal access without a
+  code), SEC-063 (no stored claims) and the separate-host part of SEC-066.
+- **Catalogue publishing (D-W2, owner decision 4):** a sub-admin with `catalogue.manage` creates and edits **drafts** only; only the platform
+  owner publishes (API-212, fresh re-authentication) or rejects (API-213); the owner gets an e-mail when a draft is submitted, the author
+  when it is published or rejected ([ADR-029](ADR-029-agent-catalogue.md) amendment). This resolves SEC-065.
+- **Plans (ADR-040):** plan settings (API-204..API-206) are platform-owner only; giving an account a plan (API-207) and search packs
+  (API-208) need `accounts.limits`; activation (API-172) starts the trial. New audit actions: `plan.create`, `plan.change`,
+  `subscription.change`, `search_pack.grant`, `catalogue.submit`, `catalogue.publish`, `catalogue.reject`, `staff.sign_in`.

@@ -93,3 +93,18 @@ We will use **Option A**. Tables live in the account's **regional** database (AD
 - Follow-ups: C1 builds `account` columns, `membership`, `account_limit` and the `app_user` change with the account-1 migration
   (ADR-036); C2 builds invitations, transfer and upgrade; the two-account harness (ADR-022) gains organization cases (owner, admin,
   member, removed member).
+
+## Amendment (CR-020 revision 3, 2026-12-18, proposed): owner decisions of 2026-12-18
+
+Status unchanged (**Proposed**).
+
+- **One region:** tables live in the one EU database; `account.region` stays with `check (region in ('eu'))` (ADR-037). "One individual
+  account per login" (RULE-100, EC-171) is enforced by a **unique partial index on `membership`**: `(user_id) where account_type =
+  'individual' and state = 'active'` (`account_type` denormalised on `membership`, kept by trigger), in the same transaction that creates
+  the account; the global index and the saga are not built.
+- **Limits from plans (ADR-040):** `platform.limit_default` is replaced by plan settings; `account_limit` columns become nullable
+  per-account overrides; seat and invitation checks use `app.account_entitlements()`. **Invitations need a live subscription** and follow
+  the plan's `invitations_per_day` (SEC-074, replaces the fixed 50 per day for unactivated organizations).
+- **Upgrade (§9):** the individual account's subscription is cancelled; the organization waits for activation and a plan (ADR-040 §4).
+- **Account menu (§11):** read from `app.my_accounts()` (ADR-037 §4); two organizations with the same name are told apart by role and the
+  creation date (no region).

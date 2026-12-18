@@ -47,3 +47,10 @@ same, after the staging rehearsal and with a backup taken just before.
 - Positive: nothing leaves the EU; the owner keeps all data, sign-in and history; risk is spread over small rehearsed steps.
 - Negative / trade-offs: several staging migrations across slices, each needing the owner's approval at that moment.
 - Follow-ups: TC-456 runs on the rehearsal copy and again after each step on staging.
+
+## Amendment (CR-020 revision 3, 2026-12-18, proposed): owner decisions of 2026-12-18
+
+Status unchanged (**Proposed**). M2 also gives account 1 the **"Internal" plan without an end date** (ADR-040, P) so the
+owner's own account never needs a trial; M4 creates `identity.login` without `login_method` rows (no Google / Microsoft, ADR-039) and no
+index or directory rows (ADR-037). The owner's login also gets the platform-owner staff row (M5) and signs in to the admin host
+separately (ADR-038 §4).

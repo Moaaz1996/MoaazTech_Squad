@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
-| Amended | CR-005 (2026-11-27), see the amendment at the end |
+| Amended | CR-005 (2026-11-27), see the amendment at the end; CR-020 revision 3 (2026-12-18, proposed) |
 | Deciders | The owner, solution-architect |
 | Related | FR-017, FR-018, FR-019, FR-029, RULE-013, RULE-014, RULE-015, RULE-029, RULE-069 |
 
@@ -55,3 +55,10 @@ Status stays **Accepted**. Phase 05 built this decision with the changes below (
   It is built in phase 08 only if the free quota is not enough during UAT. The 80 % quota alert is built (TD-025).
 
 Approval: accepted by the owner with slices 7 and 9 (PRs #17 and #19); TD-028 target recorded in the phase 05 gate slice.
+
+## Amendment (CR-020 revision 3, 2026-12-18, proposed): owner decisions of 2026-12-18
+
+Status stays **Accepted**. For Wave C, [ADR-041](ADR-041-web-search-modes-and-limits.md) makes web search a **per-agent setting**
+(Off / provider search on the customer's key / platform search on Tavily), on by default, with a monthly platform-search limit per plan
+and add-on packs. Tavily stays the platform search provider behind the adapter; the Brave adapter stays built but **off** by default (P).
+RULE-013, RULE-014 and RULE-015 apply to platform search unchanged; provider search uses `max_uses = 5`.

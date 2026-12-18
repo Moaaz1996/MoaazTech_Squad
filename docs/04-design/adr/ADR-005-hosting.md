@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
-| Amended | CR-008 (2026-12-03), see the amendment at the end; CR-020 (2026-12-17, proposed) |
+| Amended | CR-008 (2026-12-03), see the amendment at the end; CR-020 (2026-12-17, proposed); CR-020 revision 3 (2026-12-18, proposed) |
 | Deciders | The owner, solution-architect |
 | Related | NFR-001, NFR-003, NFR-007, NFR-011, BR-018, ADR-003, ADR-006, ADR-007 |
 
@@ -82,3 +82,9 @@ Hobby and Supabase Free are personal / free tiers and cannot serve customers: th
 and **Supabase Pro** (Frankfurt), and a **Saudi cell** is added on Saudi hosting chosen by a spike (Azure Saudi Arabia East is still
 "coming soon" in Microsoft's region list, checked 2026-12-17). The NFR-011 cost cap of US$10/month no longer fits (CR-020 Q-3). The
 v1 decision text above is kept for the record.
+
+## Amendment (CR-020 revision 3, 2026-12-18, proposed): owner decisions of 2026-12-18
+
+The CR-020 amendment above is narrowed: Wave C runs **in the EU only** (Vercel Pro + Supabase Pro, Frankfurt; files on Cloudflare
+R2; DNS and TLS at Cloudflare). The Saudi cell is deferred to a later CR ([ADR-037](ADR-037-eu-region-only-at-launch.md),
+[ADR-035](ADR-035-hosting-step-1.md) amendment).

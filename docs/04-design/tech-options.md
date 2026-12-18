@@ -390,3 +390,18 @@ are marked "verified"; others say "not verified".
 
 Owner questions raised by these options are in [CR-020](../change-requests/CR-020-wave-c-design.md) §7 (Q-1..Q-5): the account name
 in the directory, when to open the Saudi region, the new monthly budget, web search cost for customers, and the Saudi hosting choice.
+
+### 8.1 Owner decisions of 2026-12-18 (CR-020 revision 3)
+
+The owner chose simpler options on 2026-12-18 (CR-020 §12). Rows of the table above that changed:
+
+| Decision | Chosen now | Was | ADR |
+|---|---|---|---|
+| Regions | **EU only** at launch, one Vercel project and one Supabase Pro project (Frankfurt); Saudi deferred until Saudi hosting and a lawyer check exist; no region choice at sign-up | Regional cells + global plane | ADR-037 (supersedes ADR-024) |
+| Login and hosts | **One customer host and one separate admin host**, each with its own `__Host-` cookie; no hand-off; idle sign-out after 30 minutes for everyone; staff sessions at most 2 hours | Global + regional sessions with hand-off | ADR-038 (supersedes ADR-025) |
+| Social sign-in | **None at launch**: e-mail + password, then the e-mailed code or the authenticator app code | Google and Microsoft through Supabase Auth | ADR-039 (supersedes ADR-026) |
+| Plans | **Plans with a trial**: no account acts without a subscription; activation starts the trial; manual until Wave D | Free read-only until staff activation | ADR-040 |
+| Web search | **Per agent: Off / provider built-in (customer's key) / platform via Tavily (owner pays)**, default on, monthly platform limit per plan (pilot 300) plus packs (verified 2026-12-18: Claude web search tool and OpenAI Responses `web_search` US$10 per 1,000 searches on the customer's key; Tavily basic search 1 credit, US$0.008 per credit pay-as-you-go) | Platform search only, one owner key | ADR-041 (amends ADR-009) |
+| Files and DNS | **Cloudflare R2** for stored files (verified: US$0.015 per GB-month after 10 GB, no egress fee); DNS and TLS at Cloudflare with the domain configurable | R2 for large files, DNS not decided | ADR-035 amendment |
+| AI keys | **Customers' own keys only**; "Sign in with ChatGPT" is a future option only | Own keys, platform key not excluded | ADR-031 amendment |
+| Saudi hosting | Not needed for Wave C (Q-5 moot) | Hosting spike before C2 | ADR-037 |

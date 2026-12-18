@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed** (CR-020, 2026-12-17); accepted when CR-020 is merged |
+| Status | **Superseded by [ADR-039](ADR-039-sign-up-email-and-password-only.md)** (CR-020 revision 3, 2026-12-18): owner decision 1 of 2026-12-18 reverses CR-019 Q-7 and Q-13: Google and Microsoft sign-in is **deferred, not in Wave C**. §1 (e-mail sign-up) continues in ADR-039 without the region field; §2 is kept for a later CR, with the security fixes SEC-061 and SEC-062 already in it. Was: **Proposed** (CR-020, 2026-12-17); accepted when CR-020 is merged |
 | Date | 2026-12-17 |
 | Deciders | The owner, solution-architect |
 | Related | wave-c-plan D-7; RULE-101, RULE-103, RULE-089, RULE-090, RULE-095, RULE-097, RULE-104, RULE-120; FR-119, FR-120, FR-144; NFR-028, NFR-037; EC-170..EC-174, EC-177..EC-181; Q-7, Q-13; ADR-004 (amended), ADR-011, ADR-024, ADR-025 |

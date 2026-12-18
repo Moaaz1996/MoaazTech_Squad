@@ -95,3 +95,20 @@ the owner's general sentence (final text from the lawyer, OQ-29). The design add
 - Negative / trade-offs: one more command type and an environment value per cell; changing the platform owner is a manual
   operation; a global outage blocks the access (fail closed).
 - Follow-ups: C3 builds it (after C1's roles); phase 07 reviews it; the lawyer's answer (OQ-29) is needed before production.
+
+## Amendment (CR-020 revision 3, 2026-12-18, proposed): owner decisions of 2026-12-18
+
+Status unchanged (**Proposed**). The three locks of §2 and "logged before shown" stay; no hidden or unlogged access is designed.
+
+- **Scope (D-W4, owner decision 6, resolves SEC-076):** the platform owner — **only** the platform owner, never sub-admins or other staff
+  — can open a customer's knowledge, **both private and shared items** (every `kb_item` and every knowledge `document` of the account,
+  whatever its `share_scope`), and **never** chats, chat attachments, meetings or any other content. The private access log stays visible
+  only to him; the terms and privacy policy keep the one general sentence decided in CR-019 (RULE-130).
+- **One database, admin host:** API-174 runs on the admin host with the staff session (password + code at most 2 hours old) **and** a fresh
+  re-authentication (API-201, SEC-054). The grant row is written to `platform.knowledge_grant` in the same transaction as the audit entry
+  and is bound to the staff session that created it (`staff_session_id`); there is no command to a region and no hand-off. The definer
+  function `staff_view.knowledge_read()` checks the grant (not expired, not revoked, same account, same staff session), the platform-owner
+  row and `PLATFORM_OWNER_USER_ID`, and is called only after the per-access audit entry was inserted. API-174 returns the `grantId` and
+  its expiry; API-175..API-177 are admin-host endpoints that take it (SEC-077 a).
+- **Lock 3 in one database:** the separate regional `staff_view.platform_owner` row stays (written only by the guarded migration step from
+  the environment value), so a bug in the `platform.staff` table alone still gives no knowledge access.

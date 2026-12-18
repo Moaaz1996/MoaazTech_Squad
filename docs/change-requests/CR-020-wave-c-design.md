@@ -1,15 +1,22 @@
-# Change Request CR-020 — Wave C design: tenancy, two regions and the admin portal
+# Change Request CR-020 — Wave C design: tenancy, EU region, admin host, plans and the admin portal
 
 | Field | Value |
 |---|---|
 | Raised by | solution-architect, step **CR-W2** of `docs/backlog/wave-c-plan.md` §7, designing the requirements approved in CR-019 (merged to `main` on 2026-12-17) |
 | Raised in phase | Pre-production (after phase 08 UAT), Wave C planning |
 | Date | 2026-12-17 |
-| Affects approved phase(s) | 04 only (ADRs, architecture, data model, OpenAPI, API documentation, sequence diagrams, technical options, project structure, traceability matrix). Phase 03 is not changed; no owner decision of CR-019 is reopened |
+| Affects approved phase(s) | 04 (ADRs, architecture, data model, OpenAPI, API documentation, sequence diagrams, technical options, project structure, traceability matrix) and, from revision 3, **03** (the owner's decisions of 2026-12-18 change CR-019 decisions Q-7 and Q-13 and add requirements: §12.2) |
 | Priority | High (every Wave C build slice C1..C7 waits for this CR) |
-| Status | Proposed. Five owner questions in §7 (Q-1..Q-5), each with a proposed answer (P) |
+| Status | Proposed, revision 3. The owner's decisions of 2026-12-18 are applied (§12); they answer or make moot §7 Q-1..Q-5. Remaining open questions in §12.5 |
 
-> **Summary for the owner**
+> **Revision 3 (2026-12-18): your decisions of today are applied (§12).** Simpler than revision 1: **EU only**, no region choice;
+> **no Google or Microsoft sign-in**; a **separate admin host** with its own sign-in, idle sign-out after 30 minutes for everyone and
+> staff password + code every 2 hours; **plans with a trial** (no account acts without one; you set the trial days and limits);
+> sub-admins' agent changes are **drafts you approve**; only you open customers' knowledge (private and shared, never chats or files);
+> **web search per agent** with a monthly platform limit; Vercel Pro + Supabase Pro in Frankfurt, files on Cloudflare R2, DNS at
+> Cloudflare. Points 3, 4 and 7 below are replaced by ADR-037..ADR-041; the rest stands.
+>
+> **Summary for the owner (revision 1)**
 >
 > CR-019 said **what** Wave C must do. This CR says **how** we will build it. It changes documents only: no code, no database change,
 > nothing on staging.
@@ -116,6 +123,19 @@ These are design details, not owner decisions of CR-019. Each is marked (P) in t
 | `docs/traceability-matrix.md` | header, §1, §4, §5, new §20 | "(CR-W2)" | API and ADR columns filled for FR-119..FR-144 and NFR-027..NFR-039; API-130..API-197; ADR-022..ADR-036; coverage check |
 | `docs/backlog/wave-c-plan.md` | §7 table, row CR-W2 | Planned | "Written as CR-020" |
 | `gates/04-design.approved` | `revision:` | 15 | **16**, CR-020 added to the list; ADR-022..ADR-036 added to the deliverables |
+| **Revision 3 (2026-12-18)** | | | |
+| `docs/04-design/adr/ADR-037..ADR-041` | new | — | EU only (supersedes ADR-024), customer and staff hosts and sessions (supersedes ADR-025), sign-up with e-mail and password only (supersedes ADR-026), plans and trials, web search modes and limits |
+| ADR-024, ADR-025, ADR-026 | Status | Proposed | Superseded by ADR-037, ADR-038, ADR-039 |
+| ADR-004, ADR-005, ADR-009, ADR-012, ADR-022, ADR-023, ADR-027, ADR-028, ADR-029, ADR-031, ADR-032, ADR-033, ADR-035, ADR-036 | Amendment sections | Revision 1 | "Amendment (CR-020 revision 3)" |
+| `architecture.md` | v0.11, §0, §1, §13 | Two regions and a global plane | One EU deployment, two hosts, plans, web search, revised cost, AR-17 |
+| `data-model.md` | v0.20, §2.12, §3..§6 | Regional and global tables | One EU database; subscriptions, plans, limit overrides, search usage and packs, staff sessions, catalogue version states; no region projections |
+| `openapi.yaml` | 0.8.0 (unchanged) | 197 operations | **200** operations: API-198..API-213 added; API-132..API-134, API-138, API-141..API-143, API-168, API-193..API-197 removed (deferred, ids reserved); `x-host` `app` / `admin`; schemes `cookieAuth`, `staffCookieAuth` only |
+| `api-documentation.md` | v0.18 | §3.20..§3.24 regional and global | Sections regenerated from `openapi.yaml`; §3.24 deferred list; §1, §2, §3.25, §4 updated |
+| `api-sequence-diagrams.md` | v0.17 | Wave C with hand-off | Redrawn for two hosts; new staff sign-in, plans and trials, web search, catalogue approval flows |
+| `tech-options.md` §8.1, `project-structure.md` §7.1 | | | Owner decisions table; host and search variables, region variables removed |
+| Phase 03: BRD, PRD, use cases, user stories, test cases, process diagrams, impact analysis | CR-020 notes | CR-019 text | Owner decisions of 2026-12-18 (§12.2) |
+| `gates/03-analysis.approved` | `revision:` | 15 | **16**, CR-020 added |
+| `gates/04-design.approved` | deliverables | ADR-022..ADR-036 | ADR-037..ADR-041 added (revision stays 16) |
 
 ## 4. Impact
 
@@ -142,6 +162,13 @@ These are design details, not owner decisions of CR-019. Each is marked (P) in t
   API-014..API-021, API-024, API-026..API-033, API-034..API-043, API-044, API-046..API-059, API-060..API-092, API-097..API-100, API-102..API-104,
   API-110..API-112 (behaviour in Wave C, api-documentation §3.25).
 - **Linked (unchanged):** FR-119..FR-144, NFR-027..NFR-039, US-103..US-124, RULE-100..RULE-130, EC-170..EC-231, R-26..R-39.
+- **Revision 3 (2026-12-18):** new ADR-037..ADR-041, API-198..API-213, RULE-131..RULE-133, FR-145..FR-147, US-125..US-129,
+  EC-232..EC-239, TC-464..TC-476, codes `SUBSCRIPTION_INACTIVE`, `WEB_SEARCH_MODE_UNSUPPORTED`, system code
+  `PLATFORM_SEARCH_LIMIT_REACHED`, risk AR-17; superseded ADR-024, ADR-025, ADR-026; deferred (ids reserved, never reused) API-132..API-134,
+  API-138, API-141..API-143, API-168, API-193..API-197, RULE-103, US-104, EC-177..EC-181, the redirect reasons `PROVIDER_*` and
+  `LINK_CONFIRMATION_REQUIRED`, the codes `REGION_NOT_AVAILABLE` and `LAST_SIGN_IN_METHOD`, the job kinds `region.outbox_ship`,
+  `region.command_apply`, `error.ship` (replaced by `error.group`) and C-17; changed RULE-065, RULE-101, RULE-102, RULE-114, RULE-120,
+  RULE-124, RULE-130, FR-063, FR-119, FR-120, FR-121, FR-127, FR-130, FR-139, FR-143, NFR-033 (§12.2).
 
 ## 6. Decision (owner)
 
@@ -149,6 +176,11 @@ Merging this CR PR = approval of the design. Gate file `gates/04-design.approved
 §7 can be given in the PR or in chat; the architect then updates the same PR (CLAUDE.md §2.6).
 
 ## 7. Questions for the owner
+
+**Revision 3:** the owner's decisions of 2026-12-18 settle this table: Q-1 **moot** (one EU database, the name stays with the
+account), Q-2 **answered** (Saudi deferred until Saudi hosting and a lawyer check exist), Q-3 **partly answered** (Vercel Pro +
+Supabase Pro in Frankfurt, review at about 12 months; the new budget figure is still open, §12.5), Q-4 **answered** (the platform pays
+for platform search with a monthly limit per plan and packs; provider search is on the customer's key, ADR-041), Q-5 **moot**.
 
 Each question has a proposed answer (P). Cost figures are estimates from [ADR-035](../04-design/adr/ADR-035-hosting-step-1.md); figures
 marked "not verified" still need a price check.
@@ -162,6 +194,8 @@ marked "not verified" still need a price check.
 | Q-5 | How do we choose the **Saudi hosting**? | **A short hosting spike** (solution-architect, about 1–2 days, before slice C2 is merged): compare Azure Saudi Arabia East (listed as "coming soon / preview" in the docs read on 2026-12-17), self-hosted Supabase on virtual machines in a Saudi data centre, and other providers with a Saudi region, against the "regional cell contract" of ADR-035 §4. A throwaway test deployment outside `src/` needs your approval and your cloud account. You choose from the spike report; the choice is recorded as an amendment to ADR-035 | A small test cost on your cloud account during the spike (not verified); then about US$150–400/month once the region is opened (Q-2) |
 
 ## 8. Build plan (after this CR is merged)
+
+**Revision 3:** the slice contents change as listed in §12.6; the table below is revision 1.
 
 Each slice is its own PR from `phase/05-development-c<N>-<slice>` (CLAUDE.md §2.3), references story IDs, and ships its migration. Each
 migration is **rehearsed on a copy of the staging database** (row counts and failed checks recorded in `docs/08-qa-uat/staging-status.md`)
@@ -217,3 +251,116 @@ providers and their prices.
 |---|---|---|---|
 | 1 | 2026-12-17 | solution-architect | First version |
 | 2 | 2026-12-18 | security-reviewer | Design security review ([security-review.md §13](../07-security/security-review.md)): SEC-054..SEC-077; targeted fixes in ADR-022..ADR-028, ADR-030, ADR-034, architecture §13, data-model §2.12, api-documentation and openapi (existing error codes only); owner decisions D-W1 (SEC-055, before merge), D-W2..D-W4 |
+| 3 | 2026-12-18 | solution-architect | Owner decisions of 2026-12-18 applied (§12): ADR-037..ADR-041, ADR-024..ADR-026 superseded, 14 ADRs amended, API-198..API-213 added, 13 operations deferred, phase 03 changes (§12.2), SEC impact list (§12.4) |
+
+## 12. Owner decisions of 2026-12-18 (revision 3)
+
+The owner reviewed revision 2 and decided the points below in chat on 2026-12-18. They are final; this revision applies them. Where a
+decision reverses a CR-019 decision (Q-7, Q-13), the phase 03 documents are updated in this same PR (CLAUDE.md §2.7) and
+`gates/03-analysis.approved` goes to revision 16.
+
+### 12.1 Decisions and where they are applied
+
+| # | Decision | Applied in |
+|---|---|---|
+| 1 | **No SSO at launch.** Google and Microsoft sign-in are dropped (reverses CR-019 Q-7 and Q-13). Sign-in is e-mail + password, then a code: the e-mailed code is always available; the authenticator app is optional, and when it is on the person chooses the app code or the e-mailed code at each sign-in (CR-017 behaviour) | ADR-039 (supersedes ADR-026), ADR-004 amendment; API-132..API-134, API-141..API-143 deferred; RULE-103, US-104, EC-177..EC-181 deferred |
+| 2 | **Idle sign-out after 30 minutes** of inactivity for all users (was 60) | ADR-038 §2, §3; RULE-065, FR-063; API-documentation §1 |
+| 3 | **Separate admin host** (for example `admin.<product>.<domain>`) with host-only `__Host-` cookies and no parent-domain cookie; staff and customer sessions stay separate, also for one e-mail that is both; staff sign in again with password + code every **2 hours** (D-W1). Resolves SEC-055 and SEC-066 | ADR-038 (supersedes ADR-025), ADR-027 amendment; API-198..API-203; RULE-133, FR-147, US-128, EC-236, EC-237 |
+| 4 | **D-W2:** a sub-admin's catalogue changes are drafts; only the platform owner approves and publishes, with an e-mail notice | ADR-029 amendment; API-190 (draft and submit), API-212 (publish), API-213 (reject); RULE-114 note; US-129; EC-238 |
+| 5 | **Plans and trials** (replaces D-W3): no account acts without a subscription; on activation the account gets a TRIAL plan; the owner sets trial days and features (limits) in plan settings; activation is manual until Wave D; SEC-074 is controlled by plan limits | ADR-040, ADR-032 amendment; API-172 (activation starts the trial), API-204..API-207; RULE-132, FR-146, US-127, EC-232, EC-233 |
+| 6 | **D-W4 / RULE-130:** only the platform owner can open customers' knowledge, private and shared items; never chats or files; the private access log and the one general terms sentence stay; no hidden or unlogged access | ADR-028 amendment; API-174..API-177; RULE-130 note |
+| 7 | **EU only.** Saudi region deferred (needs Saudi hosting and a lawyer check); no region choice at sign-up; routing simplified; a later region can be added without a rewrite | ADR-037 (supersedes ADR-024) §5 "How a second region can be added later"; API-138, API-168, API-193..API-197 deferred; RULE-102, NFR-033 notes |
+| 8 | **Hosting:** Vercel Pro + Supabase Pro (Frankfurt), review at about 12 months; files on Cloudflare R2; DNS and SSL at Cloudflare, domain configurable | ADR-035 amendment, ADR-005 amendment; architecture §13.5..§13.9 |
+| 9 | **AI keys:** customers' own keys only; OpenAI "Sign in with ChatGPT" is a future option only | ADR-031 amendment; ADR-041 §8 |
+| 10 | **Web search per agent:** Off / Provider built-in (customer's key) / Platform via Tavily (owner pays); default on (provider search when supported, otherwise platform); owner or admin can switch it off per agent; a monthly platform-search limit per plan (pilot 300 per account per month) plus add-on packs; at the limit the agent answers without search and shows a clear message; usage page for customers, the owner sees usage across accounts; "one search = one web lookup an agent makes; answers from knowledge files or the AI itself don't count"; search provider behind an adapter (Brave possible later) | ADR-041, ADR-009 amendment; API-208..API-211; RULE-131, FR-145, US-125, US-126, EC-234, EC-235 |
+
+### 12.2 Phase 03 changes (same PR)
+
+New requirements (full text in the BRD, PRD, user stories and test cases; each marked "CR-020 (owner decision 2026-12-18)"):
+
+| ID | Short text |
+|---|---|
+| RULE-131 | Web search per agent: modes Off / Provider / Platform, default on; platform searches count against the plan's monthly limit plus packs; at the limit the agent answers without search and says so; provider searches use the customer's key and never count; the definition of one search |
+| RULE-132 | No account acts without a live subscription; activation starts the trial plan of the account type; the owner sets trial days and limits per plan; when the subscription ends writes are refused (reading, export, profile, security, leaving still work) and scheduled work pauses |
+| RULE-133 | Staff use only the admin host with their own sign-in (password + code) and their own host-only session: idle 30 minutes, at most 2 hours; powerful staff actions need a fresh password + code; a login that is not staff gets the same answer as a wrong password |
+| FR-145 | Web search modes per agent, monthly platform-search limit with packs, usage page for customers and usage across accounts for the owner |
+| FR-146 | Plan settings (trial days and limits), subscription per account, trial start on activation, reminders and trial end, manual plan change until Wave D |
+| FR-147 | Admin host with staff sign-in, staff session limits and staff re-authentication |
+| US-125 | As an owner or admin, I set an agent's web search mode (or switch it off) |
+| US-126 | As an account owner, I see how many web searches my account used this month; as the platform owner I see usage across accounts and add packs |
+| US-127 | As the platform owner, I set plans with trial days and limits, and activation gives the account its trial |
+| US-128 | As a staff member, I sign in on the admin host with password and code, separately from my customer login |
+| US-129 | As the platform owner, I approve or reject catalogue changes that sub-admins submit as drafts |
+| EC-232 | A write in an account whose trial or plan has ended (or that was never activated): refused with a clear message; reading and export still work |
+| EC-233 | The trial ends while scheduled tasks and reminders are waiting: they pause and are not run back-dated when a plan is given |
+| EC-234 | The platform-search limit is reached during a reply: the reply finishes without search and shows the limit message |
+| EC-235 | The agent's AI provider or model has no built-in search, or the customer's provider organization has search switched off: `auto` falls back to platform search; `provider` answers without search and says so |
+| EC-236 | One e-mail is both a staff login and a customer login: two separate sessions on two hosts; signing out of one leaves the other |
+| EC-237 | A staff session reaches its 2-hour maximum during work: the next call asks for password and code again; the unsaved form stays in the page |
+| EC-238 | A sub-admin submits a second draft of an agent while one is waiting for approval: refused, the waiting draft must be decided first |
+| EC-239 | Only background requests (polling, live updates) for 30 minutes: the person is signed out; an answer that was being generated is still saved |
+| TC-464..TC-476 | One test case per new story and edge case (test-cases.md) |
+
+Changed by a note (text kept, note added): RULE-065 (idle 30 minutes for all users), RULE-101 (no SSO sign-up), RULE-102 (EU only, no
+choice), RULE-114 (sub-admin drafts, owner publishes), RULE-120 (activation starts the trial), RULE-124 (limits come from the plan with
+per-account overrides), RULE-130 (private and shared knowledge, never chats or files), FR-063, FR-119, FR-120, FR-121, FR-127, FR-130,
+FR-139, FR-143, NFR-033 (no second region to test in Wave C), EC-174..EC-176, EC-191, P-19, UC-036, R-26, R-27, R-38.
+Deferred (ids reserved): RULE-103, US-104, EC-177..EC-181 and their test cases.
+
+### 12.3 Deferred design items (ids reserved, never reused)
+
+API-132, API-133, API-134, API-138, API-141, API-142, API-143, API-168, API-193..API-197; ADR-024, ADR-025, ADR-026 (superseded, kept
+for history and for a later region or SSO); the region projections, saga, hand-off, internal HMAC calls and two-region harness;
+the job kinds `region.outbox_ship`, `region.command_apply` and `error.ship`; `identity.login_method`, `ops.oauth_pkce_state`; C-17.
+
+### 12.4 Effect on the design security review (SEC-054..SEC-077)
+
+The security review (security-review.md §13) is not rewritten here; the security-reviewer confirms these statuses when it reviews
+revision 3.
+
+| Finding | Effect of revision 3 | Proposed status |
+|---|---|---|
+| SEC-055 | Separate admin host, staff password + code at sign-in and every 2 hours, staff session idle 30 minutes (ADR-038 §3, D-W1) | Resolved by design |
+| SEC-066 | Staff pages no longer share an origin with the customer app: everything staff-facing is on `ADMIN_HOST` with its own `__Host-msq_staff` cookie (SameSite=Strict); `Sec-Fetch-Site` + `Origin` check (ADR-038 §5) | Resolved by design |
+| SEC-065 | Sub-admin catalogue changes are drafts; only the platform owner publishes, after re-authentication (API-212, API-201) | Resolved by design |
+| SEC-074 | Invitations need a live subscription; the per-day and seat limits come from the plan (trial 5 per day, 5 seats, P) (ADR-040) | Resolved by design |
+| SEC-076 | The owner confirmed private **and** shared knowledge items; never chats, chat attachments or meetings (ADR-028 amendment) | Resolved (owner decision) |
+| SEC-063 | No regional staff session, no claims copied into a hand-off; `platform.staff` re-read on every call; staff sessions revoked on change (ADR-038 §3) | Resolved (most of it moot) |
+| SEC-064 | All login-level endpoints and the re-authentication grant are on the one customer host; staff re-authenticate on the admin host (API-201); no SSO-only logins exist | Moot |
+| SEC-056, SEC-067 | No hand-off and no inter-plane HMAC calls | Moot (deferred with ADR-037) |
+| SEC-061 (b), SEC-062 | No Google or Microsoft identities | Moot (deferred with ADR-039) |
+| SEC-077 (c) | Concerned the hand-off code | Moot |
+| SEC-054 | Kept: re-authentication for API-174, API-181, API-182; extended to API-212 | Kept, extended |
+| SEC-061 (a), (c) | Kept: the pending Supabase user is cleaned before a new sign-up (API-130) | Kept |
+| SEC-077 (a) | The knowledge grant is now bound to the staff session (`staff_session_id`) | Kept, design changed |
+| SEC-077 (b) | Invitation token in the URL path: unchanged | Kept (C2) |
+| SEC-057..SEC-060, SEC-068..SEC-073, SEC-075 | Not affected by these decisions | Kept |
+
+New items for the security-reviewer in revision 3: (1) provider-side web search and RULE-013 / RULE-069 (search results are untrusted
+text; no state-changing tool call after a search result in the same turn; ADR-041 §4); (2) staff sign-in must not reveal which logins
+are staff (same answer and timing, no lockout count, API-198); (3) same-site requests between `APP_HOST` and `ADMIN_HOST` (both under one
+parent domain, so `SameSite` alone does not separate them; ADR-038 §5); (4) the atomic platform-search counter and its release on failure
+(ADR-041 §5); (5) the subscription guard checks `ends_at` at request time so a missed expiry job never lets an ended trial act (ADR-040).
+
+### 12.5 Open questions for the owner (revision 3)
+
+| # | Question | Proposed answer (P) |
+|---|---|---|
+| Q-6 | The new monthly budget that replaces NFR-011 (US$10): production is estimated at about US$180–400 plus platform search, staging about US$10–30 (ADR-035 amendment) | Accept as the Wave C budget; a phase 03 CR updates NFR-011 with the measured figure after the first pilot month |
+| Q-7 | Trial defaults: 14 days; individual 1 seat, organization 5 seats; 10 agents; 5 invitations per day; 1 GB storage; 5 active tasks; 300 platform searches per month (ADR-040) | Accept as the day-1 plan settings (you can change them any time in plan settings) |
+| Q-8 | Search packs: staff enter the number of searches per pack; a pack is valid 12 months and is given manually until Wave D (ADR-041) | Accept |
+| Q-9 | Provider built-in search sends the search query to the customer's AI provider under the customer's key: add one line to the terms and the privacy notice for the lawyer's check (with R-26 and OQ-29) | Yes, the lawyer checks it with the other Wave C texts |
+
+### 12.6 Build plan changes
+
+- **C1** adds the host guard (`APP_HOST`, `ADMIN_HOST`) and drops the two-region harness; the identity split stays (schemas `identity`
+  and `platform` in the one EU database, role `msq_global`).
+- **No hosting spike** (Q-5 moot).
+- **C2** becomes "Sign-up, account menu, invitations": API-130, API-131, API-135..API-137, API-139, API-140, API-146..API-158; idle
+  30 minutes; Turnstile. No Google / Microsoft, no hand-off, no C-17.
+- **C3** adds the admin host sign-in and staff sessions (API-198..API-203), plans and subscriptions (API-204..API-207, API-172
+  activation), and keeps the portal, audit, Logs page and knowledge access (no API-168, no API-196).
+- **C5** adds the draft / approve / publish flow (API-190, API-212, API-213).
+- **New C8 Web search modes and limits** (API-208..API-211, adapter, counters, usage pages), after C3 and C5; developer, strongest
+  model, high (prompt-injection surface and billing counter).
+- QA: UAT with a second test account on the one staging deployment (no second region).

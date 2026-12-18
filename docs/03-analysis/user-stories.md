@@ -24,7 +24,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-12 | Language, dates & appearance | US-050..US-052, US-063, US-064 (CR-011), US-065 (CR-012) |
 | E-13 | Regulated-domain safeguards | US-053, US-054, US-093 (CR-016) |
 | E-14 | Privacy & security | US-055..US-057, US-071 (CR-012), US-094..US-096 (CR-016; US-096 rewritten by CR-017), US-099, US-100 (CR-017), US-101, US-102 (CR-018) |
-| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14) |
+| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020) |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
 ---
@@ -2591,6 +2591,8 @@ Owner decisions Q-1..Q-12 and answers Q-13..Q-20 of 2026-12-16 (CR-019 §7.1 and
 ### US-103 — Sign up for free and choose my account type and region (CR-019)
 **As a** visitor **I want** to sign up for free, choose an individual account or an organization and choose where my data is stored **so that** I can start using the platform and know my data stays in Saudi Arabia or the EU.
 
+> **CR-020 (owner decision 2026-12-18):** no region choice (EU only) and no Google or Microsoft sign-up; scenarios about the region or a provider are deferred. The new account waits for activation without a subscription (US-127).
+
 | Priority | Estimate | Linked |
 |---|---|---|
 | Must | L | FR-119, FR-138, BR-043, BR-050, RULE-100, RULE-101, RULE-102, RULE-119, RULE-120, EC-170..EC-176, EC-222, UC-028 |
@@ -2632,6 +2634,8 @@ Scenario: No region change later (EC-176)
 ### US-104 — Sign in with Google or Microsoft (CR-019)
 **As a** user **I want** to sign up and sign in with my Google or Microsoft account **so that** I do not need another password.
 
+> **CR-020 (owner decision 2026-12-18):** **Deferred, not in Wave C** (no SSO at launch, RULE-103). Kept for a later release; its test cases are not run in Wave C.
+
 | Priority | Estimate | Linked |
 |---|---|---|
 | Must | M | FR-120, FR-063, BR-043, RULE-103, EC-177..EC-181, UC-029 |
@@ -2669,6 +2673,8 @@ Scenario: Provider down (EC-181)
 
 ### US-105 — Switch between my account and my organizations (CR-019)
 **As a** user with several accounts **I want** to switch between "My account" and each organization with one click **so that** I use one login and my data never mixes.
+
+> **CR-020 (owner decision 2026-12-18):** one customer host: switching changes the active account of the same session (no new sign-in, no hand-off); idle sign-out after 30 minutes (RULE-065).
 
 | Priority | Estimate | Linked |
 |---|---|---|
@@ -2908,6 +2914,8 @@ Scenario: Corrections stay in our account
 ### US-113 — Platform staff manage the agent catalogue (CR-019)
 **As the** platform owner or a sub-admin with "Manage catalogue agents" **I want** to create, version, enable and disable agents in one catalogue **so that** every customer gets well-made agents and customers cannot create their own.
 
+> **CR-020 (owner decision 2026-12-18):** sub-admins submit drafts; only the platform owner publishes or rejects (US-129, RULE-114).
+
 | Priority | Estimate | Linked |
 |---|---|---|
 | Must | L | FR-127, BR-046, BR-002, RULE-114, RULE-067, RULE-068, RULE-117, EC-202, EC-203, UC-035 |
@@ -2929,6 +2937,8 @@ Scenario: Disable a catalogue agent in use (EC-203)
 
 ### US-114 — My new account is read-only until it is activated (CR-019)
 **As a** new customer **I want** to see clearly that my account is waiting for activation and what I can still do **so that** I am not confused during the closed pilot.
+
+> **CR-020 (owner decision 2026-12-18):** activation gives the account its trial plan (US-127, RULE-132).
 
 | Priority | Estimate | Linked |
 |---|---|---|
@@ -2983,6 +2993,8 @@ Scenario: Delete my login (RULE-122, EC-214)
 
 ### US-116 — Platform staff manage accounts without seeing content (CR-019)
 **As an** account manager **I want** to find accounts, see their members and usage numbers, activate, deactivate and change limits **so that** I can run the platform and help customers without ever seeing their data.
+
+> **CR-020 (owner decision 2026-12-18):** staff work only on the admin host with their own sign-in (US-128, RULE-133).
 
 | Priority | Estimate | Linked |
 |---|---|---|
@@ -3160,6 +3172,8 @@ Scenario: Opening the view is logged (RULE-117)
 ### US-123 — The platform owner opens a customer's knowledge item with a reason (CR-019, owner decision Q-16)
 **As the** platform owner **I want** to open a customer's knowledge items, and only those, with a reason that is logged **so that** I can solve problems in how knowledge is used while customers can trust the safeguards.
 
+> **CR-020 (owner decision 2026-12-18):** private and shared knowledge items; the platform owner enters the password and a code again before opening knowledge (RULE-130, RULE-133).
+
 | Priority | Estimate | Linked |
 |---|---|---|
 | Should | M | FR-143, BR-047, BR-053, RULE-130, RULE-116, RULE-117, RULE-115, EC-226..EC-229, UC-043 |
@@ -3199,6 +3213,129 @@ Scenario: Disclosed at sign-up
 Scenario: Available later
   Given I am signed in
   Then I can read the same texts in the app at any time
+```
+### US-125 — Choose how an agent searches the web (CR-020, owner decision 2026-12-18)
+**As an** account owner or admin **I want** to set each agent's web search to on, provider search, platform search or off **so that** I control cost and where my questions go.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-145, BR-047, RULE-131, RULE-013, RULE-069, EC-235 |
+
+```gherkin
+Scenario: On by default
+  Given a new agent "Research" whose AI provider has built-in web search
+  Then its web search mode is "On" and it uses the provider's search on my AI key
+
+Scenario: Provider without built-in search (EC-235)
+  Given the agent's provider has no built-in web search
+  When the mode is "On"
+  Then the agent uses the platform search
+  And choosing "Provider" for this agent is refused with a clear message
+
+Scenario: Switch off
+  When an admin sets the mode to "Off"
+  Then the agent answers without web search
+```
+
+### US-126 — See and extend my web search usage (CR-020, owner decision 2026-12-18)
+**As an** account owner **I want** to see how many platform web searches my account used this month **so that** I am not surprised when the limit is reached; **as the** platform owner I see usage across accounts and add packs.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-145, BR-047, RULE-131, RULE-116, EC-234 |
+
+```gherkin
+Scenario: Usage page
+  When I open Settings, Usage, Web search
+  Then I see platform searches used, the monthly limit, pack searches left and the reset date
+  And the text "One search = one web lookup an agent makes; answers from knowledge files or the AI itself don't count."
+
+Scenario: Limit reached (EC-234)
+  Given my account used 300 of 300 platform searches this month and has no pack
+  When an agent needs a web search
+  Then it answers without web search and shows the limit message
+
+Scenario: The platform owner adds a pack
+  When the platform owner adds a pack of 500 searches to "Alpha Co" with a reason
+  Then "Alpha Co" can make 500 more platform searches within 12 months and the audit log has the entry
+```
+
+### US-127 — Plans with a trial (CR-020, owner decision 2026-12-18)
+**As the** platform owner **I want** to set plans with trial days and limits, and give every activated account its trial **so that** no account acts without a subscription and I control what a trial includes.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | L | FR-146, BR-047, BR-049, RULE-132, RULE-120, RULE-124, EC-232, EC-233 |
+
+```gherkin
+Scenario: Activation starts the trial
+  Given the trial plan "Trial – organization" has 14 days
+  When staff activate "Alpha Co" on 1 March
+  Then "Alpha Co" is on a trial that ends on 15 March and the owner gets an e-mail with that date
+
+Scenario: Trial ended (EC-232)
+  Given the trial of "Alpha Co" ended yesterday
+  When a member creates a note
+  Then it is refused with "Your trial has ended. Reading and export still work."
+
+Scenario: Scheduled work pauses (EC-233)
+  Given a daily task of "Alpha Co" is due after the trial ended
+  Then it does not run, and when a plan is given it continues from the next due time
+
+Scenario: Change the plan by hand
+  When the platform owner gives "Alpha Co" a plan or extends the trial with a reason
+  Then writes work again and the change is in the audit log
+```
+
+### US-128 — Staff sign in on the admin host (CR-020, owner decision 2026-12-18)
+**As a** staff member **I want** to sign in to the admin portal on its own host with my password and a code **so that** staff power is never reachable from a customer session.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-147, BR-047, RULE-133, RULE-065, RULE-089, EC-236, EC-237 |
+
+```gherkin
+Scenario: Staff sign-in
+  When I enter my e-mail and password on the admin host and then the e-mailed code
+  Then I am in the admin portal
+
+Scenario: Not staff
+  When a customer enters a correct password on the admin host
+  Then the answer is the same as for a wrong password and no code is sent
+
+Scenario: Two separate sessions (EC-236)
+  Given my e-mail is also a customer login and I am signed in on the customer host
+  When I open the admin host
+  Then I must sign in as staff, and signing out of one leaves the other
+
+Scenario: Two hours (EC-237)
+  Given I signed in to the admin portal 2 hours ago
+  When I save a change
+  Then I am asked for my password and a code again and my unsaved form stays
+```
+
+### US-129 — The platform owner approves catalogue changes (CR-020, owner decision 2026-12-18)
+**As the** platform owner **I want** sub-admins' changes to catalogue agents to wait for my approval **so that** no instructions reach every customer without my check.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-127, BR-046, RULE-114, EC-238 |
+
+```gherkin
+Scenario: Draft and approval
+  When a sub-admin changes the instructions of "Research" and submits them
+  Then customers still use the published version and I get an e-mail
+  When I publish the draft after entering my password and a code
+  Then every account uses the new version from the next reply and the sub-admin gets an e-mail
+
+Scenario: Reject
+  When I reject the draft with a reason
+  Then nothing changes for customers and the sub-admin gets the reason by e-mail
+
+Scenario: One waiting draft (EC-238)
+  Given a draft of "Research" is waiting
+  When a sub-admin submits another one
+  Then it is refused with "A version is already waiting for approval"
 ```
 ---
 

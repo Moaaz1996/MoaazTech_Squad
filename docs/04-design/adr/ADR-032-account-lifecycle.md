@@ -89,3 +89,15 @@ stateDiagram-v2
 - Negative / trade-offs: the tombstone and global projections must be kept in step (outbox); "no content" detection relies on the purge
   plan's table list (guard test keeps it complete).
 - Follow-ups: C7 builds states, activation, deactivation, delete and restore, delete login; C1 already adds the column and the RLS wall.
+
+## Amendment (CR-020 revision 3, 2026-12-18, proposed): owner decisions of 2026-12-18
+
+Status unchanged (**Proposed**).
+
+- **Subscription in the guard (ADR-040):** `assertAccountAllows(action)` and the job claim treat an account **without a live
+  subscription** exactly like `read_only` (`403 SUBSCRIPTION_INACTIVE`; agents answer with the system text). The `read_only` state now
+  means "waiting for activation" (or set by staff); a trial that ends does not change `account.state`.
+- **Activation (§4):** API-172 `activate` sets `state = 'active'` **and** starts the default trial plan of the account type (or a chosen
+  plan) in one definer call; the e-mail states the trial end date.
+- **One region:** "every regional session of the account revoked" reads "every customer session whose active account is this account";
+  the global directory and index updates are not built (ADR-037); the purge marks nothing outside the one database.

@@ -17,6 +17,7 @@
 | 0.14 | 2026-12-16 | business-analyst (CR-018) | New flow, to be built in PR #92 (slice B3b): confirm whether a new password was saved (RULE-099, replaces DEV-170): retry of the same admin update, pending state with a sealed copy, background check `auth.password_save_check`, exactly-once finish, API-129. The change-password and forgot-password flows keep their shape; their policy step is RULE-097 (version 0.13 is the CR-017 B3 as-built row of PR #92) |
 | 0.15 | 2026-12-16 | developer (CR-017 slice B4) | Delete everything redrawn as built: tick categories, summary, phrase, then password and code; only the ticked categories go, no session is signed out, the SEC-002 refusal applies to the ticked categories only, the job sweeps the stored files of the removed categories (DEV-182..DEV-189) |
 | 0.16 | 2026-12-17 | solution-architect (CR-020) | Wave C flows, proposed, to be built in slices C1..C7: sign-up with region choice, Google or Microsoft sign-in and sign-up, invitation, account menu and switch with the regional hand-off and session check, request with account context (RLS), staff pages and state change, platform owner knowledge access, Logs write path, delete account with 30 days to restore |
+| 0.17 | 2026-12-18 | solution-architect (CR-020 revision 3) | Owner decisions of 2026-12-18: Wave C redrawn for one EU deployment with a customer host and an admin host (no hand-off, no internal calls); sign-up without region; Google or Microsoft flow deferred; account switch on one host; idle sign-out after 30 minutes; new flows: staff sign-in with the 2-hour limit (`wave-c-staff-sign-in`), plans and trials (`wave-c-plans-trials`), web search with the monthly limit (`wave-c-web-search`), catalogue approval by the platform owner (`wave-c-catalogue-approval`); knowledge access with re-authentication and a session-bound grant |
 
 One diagram per main flow plus the important failure paths. Each is labelled with `API-###`, `US-###` and the business
 rules it enforces. Participants: **W** = web app (browser), **A** = API route handlers, **J** = job runner, **DB** =
@@ -1503,394 +1504,482 @@ sequenceDiagram
 
 # Wave C flows (CR-020, proposed, to be built in slices C1..C7)
 
-Extra participants for Wave C: **G** = global plane on `app.<domain>` (EU: logins, sessions, account directory, admin portal),
-**GDB** = global database, **C** = the regional cell that holds the account (`eu.<domain>` or `sa.<domain>`), **RDB** = that cell's
-database, **Auth** = Supabase Auth of the global plane, **P** = Google or Microsoft, **O** = the person using the web app.
-ADRs: ADR-022 (isolation), ADR-023 (accounts), ADR-024 (regions), ADR-025 (sessions), ADR-026 (sign-up), ADR-027 (staff),
-ADR-028 (knowledge access), ADR-032 (lifecycle), ADR-033 (Logs).
+Revision 3 (owner decisions of 2026-12-18): one EU deployment, two hosts, no Google or Microsoft sign-in, no hand-off and no
+calls between regions. Participants for Wave C: **O** = the person using the web app, **W** = the web app in the browser,
+**A** = route handlers on the customer host `APP_HOST`, **AD** = route handlers on the admin host `ADMIN_HOST` (same Vercel
+project, a host guard picks the routes), **DB** = the EU Postgres (roles `msq_app`, `msq_staff`, `msq_global`, `msq_system`),
+**Auth** = Supabase Auth, **M** = e-mail provider, **J** = job runner, **AI** = the customer's AI provider, **T** = the platform
+search provider (Tavily behind an adapter). ADRs: ADR-022 (isolation), ADR-023 (accounts), ADR-027 (staff), ADR-028
+(knowledge access), ADR-029 (catalogue), ADR-032 (lifecycle), ADR-033 (Logs), ADR-037 (EU only), ADR-038 (hosts and sessions),
+ADR-039 (sign-up), ADR-040 (plans and trials), ADR-041 (web search).
 
 <a id="wave-c-sign-up"></a>
-## Sign-up with e-mail and region choice (CR-020)
+## Sign-up with e-mail and password (CR-020 revision 3)
 
-API-130, API-131, API-138, API-193, API-197 · US-103, US-114 · RULE-100..RULE-102, RULE-119, RULE-120, RULE-090 · EC-170, EC-172, EC-174
+API-130, API-131 · US-103, US-114, US-127 · RULE-100, RULE-101, RULE-119, RULE-120, RULE-132, RULE-090 · EC-170, EC-172, EC-174
 
 ```mermaid
 sequenceDiagram
   autonumber
   actor O
   participant W
-  participant G
-  participant GDB
+  participant A
+  participant DB
   participant Auth
   participant M
-  participant C
-  participant RDB
-  O->>W: Type, (organization name), region, language, e-mail, password, terms
-  W->>G: POST /auth/sign-up (botToken)
-  G->>G: Rate limit 5/hour per IP, bot check, RULE-097 password, fields
-  alt region = sa and the Saudi cell is not open (CR-020 Q-2)
-    G-->>W: 409 REGION_NOT_AVAILABLE
-  else e-mail already has a login (EC-170)
-    G->>M: "Someone tried to sign up with your address" (no code)
-    G-->>W: 202 SignUpAccepted (decoy token, same body and timing)
+  O->>W: Type, (organization name), language, e-mail, password, terms (no region choice, EU only)
+  W->>A: POST /auth/sign-up (botToken)
+  A->>A: Rate limit 5/hour per IP, bot check, RULE-097 password, fields
+  alt e-mail already has a login (EC-170)
+    A->>M: "Someone tried to sign up with your address" (no code)
+    A-->>W: 202 SignUpAccepted (decoy token, same body and timing)
+  else Supabase user exists but no login (SEC-061)
+    A->>Auth: delete that user, delete its pending row, then continue as a new e-mail
   else new e-mail
-    G->>Auth: Admin createUser (email_confirm false, random password, no sign-in possible)
-    G->>GDB: identity.signup_pending (24 h), sign_up code hash (RULE-090)
-    G->>M: 6-digit sign_up code (never in a response or log, RULE-094)
-    G-->>W: 202 SignUpAccepted
+    A->>Auth: Admin createUser (email_confirm false, random password, no sign-in possible)
+    A->>DB: identity.signup_pending (24 h), sign_up code hash (RULE-090)
+    A->>M: 6-digit sign_up code (never in a response or log, RULE-094)
+    A-->>W: 202 SignUpAccepted
   end
   O->>W: Code from the e-mail
-  W->>G: POST /auth/sign-up/verify
+  W->>A: POST /auth/sign-up/verify
   alt wrong, expired, used or decoy
-    G-->>W: 401 MFA_CODE_INVALID (same answer)
+    A-->>W: 401 MFA_CODE_INVALID (same answer)
   else code correct
-    G->>Auth: Admin update: e-mail confirmed, real password set
-    G->>GDB: BEGIN identity.login, login_method password, terms_acceptance, directory and index rows state creating, global session, COMMIT
-    G->>C: POST /internal/global/commands account.create (signed, API-197)
-    C->>RDB: account (state read_only, region fixed), app_user, membership owner, account_limit defaults
-    C-->>G: 200 applied
-    G->>GDB: directory and index state ready
-    G->>GDB: identity.region_handoff (code hash, 60 s)
-    G-->>W: 201 SignedIn + handoff, cookie __Host-msq_session
-    W->>C: auto-submitted form POST /auth/handoff code
-    C->>G: POST /internal/region/handoff/redeem (signed, API-193)
-    G->>GDB: UPDATE region_handoff SET used_at WHERE used_at IS NULL AND expires_at > now()
-    G-->>C: user, global session, sign-in time, kind member
-    C->>RDB: ops.region_session, cookie __Host-msq_rsession
-    C-->>W: 303 to the account home: "This account is not active yet" banner (RULE-120)
+    A->>Auth: Admin update: e-mail confirmed, real password set
+    A->>DB: BEGIN identity.login, terms_acceptance, account (region eu, state read_only, no subscription), owner membership, member profile, settings, catalogue agent rows, user_session (active_account_id), COMMIT
+    A-->>W: 201 SignedIn, cookie __Host-msq_session
+    W->>O: Account home with the banner "This account is waiting for activation" (RULE-120)
   end
-  Note over G,C: If account.create fails or times out the directory row stays creating, the step is retried (same command id), after 1 hour it is marked failed and the login sees "Create an account" again (ADR-024 §4)
+  Note over A,DB: If the transaction fails nothing is kept and the person can try again, there is no saga (ADR-039). Activation by staff starts the trial (wave-c-plans-trials)
 ```
 
 <a id="wave-c-social-sign-in"></a>
-## Google or Microsoft sign-in and sign-up (CR-020)
+## Google or Microsoft sign-in (deferred, not in Wave C)
 
-API-132, API-133, API-134, API-141, API-142 · US-103, US-104 · RULE-103, RULE-104 · EC-177..EC-181 · owner decision Q-13 (no extra code)
-
-```mermaid
-sequenceDiagram
-  autonumber
-  actor O
-  participant W
-  participant G
-  participant GDB
-  participant Auth
-  participant P
-  O->>W: Continue with Google (or Microsoft)
-  W->>G: GET /auth/oauth/google/start?intent=sign_in
-  G->>GDB: ops.oauth_pkce_state (verifier, 10 min), cookie __Host-msq_oauth
-  G-->>W: 302 to Supabase Auth authorize (PKCE)
-  W->>Auth: authorize
-  Auth->>P: OAuth / OpenID Connect
-  P-->>Auth: identity (e-mail, verified flag)
-  Auth-->>W: 302 /auth/oauth/google/callback?code&state
-  W->>G: GET callback
-  G->>GDB: check state cookie and PKCE row (single use)
-  G->>Auth: exchange code server-side, read user and identity, then sign the provider session out
-  alt provider error or time-out (EC-181)
-    G-->>W: 302 sign-in page reason PROVIDER_UNAVAILABLE
-  else e-mail missing or not verified by the provider (EC-177)
-    G->>Auth: remove the new identity
-    G-->>W: 302 sign-in page reason PROVIDER_EMAIL_NOT_VERIFIED
-  else login exists, this method confirmed
-    alt login deactivated
-      G-->>W: 302 sign-in page reason LOGIN_DEACTIVATED
-    else active
-      G->>GDB: global session (no e-mailed or app code, Q-13), login_activity sign_in google
-      G-->>W: 302 auto-submit hand-off to the last used account
-    end
-  else login exists, identity not confirmed (Supabase linked it by the same e-mail, EC-178)
-    G->>GDB: login_method google confirmed_at null (pending)
-    G-->>W: 302 sign-in page reason LINK_CONFIRMATION_REQUIRED (sign in with the password and code, then confirm)
-  else new e-mail
-    G->>GDB: signup token (30 min, single use)
-    G-->>W: 302 complete-sign-up page
-    O->>W: type, (name), region, language, terms
-    W->>G: POST /auth/sign-up/complete
-    G->>GDB: login (password_set false), login_method google confirmed, account saga as in e-mail sign-up
-    G-->>W: 201 SignedIn + handoff
-  end
-  Note over O,G: Confirming a pending method later: Settings, Security, Confirm, password and code (API-007), POST /me/sign-in-methods/google/confirm
-```
+The owner decided on 2026-12-18 that there is no SSO at launch (ADR-039). API-132..API-134 and API-141..API-143 are deferred;
+their ids stay reserved. Sign-in stays e-mail and password, then the e-mailed code or, when the person turned the authenticator
+app on, their choice of the app code or the e-mailed code (CR-017).
 
 <a id="wave-c-invitation"></a>
 ## Invitation: invite, accept, and failure paths (CR-020)
 
-API-153, API-139, API-140 · US-107 · RULE-108, RULE-124 · EC-186..EC-191
+API-153, API-139, API-140 · US-107 · RULE-108, RULE-124, RULE-132 · EC-186..EC-191, EC-232
 
 ```mermaid
 sequenceDiagram
   autonumber
   actor Admin as Owner or admin
   participant W
-  participant C
-  participant RDB
+  participant A
+  participant DB
   participant M
-  participant G
-  participant GDB
   actor I as Invited person
   Admin->>W: Invite e-mail, role
-  W->>C: POST /account/invitations (X-Account-Id, Idempotency-Key)
-  C->>RDB: BEGIN withAccountContext, pg_advisory_xact_lock(account)
-  alt already a member
-    C-->>W: 409 ALREADY_MEMBER
+  W->>A: POST /account/invitations (X-Account-Id, Idempotency-Key)
+  A->>DB: BEGIN withAccountContext, pg_advisory_xact_lock(account)
+  alt no live subscription (trial or plan ended, SEC-074)
+    A-->>W: 403 SUBSCRIPTION_INACTIVE
+  else already a member
+    A-->>W: 409 ALREADY_MEMBER
   else open invitation exists
-    C-->>W: 409 INVITATION_PENDING (use Resend)
-  else members + open invitations >= seats
-    C-->>W: 422 SEAT_LIMIT_REACHED
-  else 50 today
-    C-->>W: 429 INVITATION_LIMIT_REACHED
+    A-->>W: 409 INVITATION_PENDING (use Resend)
+  else members + open invitations >= plan seats
+    A-->>W: 422 SEAT_LIMIT_REACHED
+  else plan invitations per day used (trial 5)
+    A-->>W: 429 INVITATION_LIMIT_REACHED
   else ok
-    C->>RDB: invitation (token SHA-256, expires 3 days), outbox invitation.created (ids, e-mail hash), COMMIT
-    C->>M: e-mail with the link (token only in the link)
-    C-->>W: 201 Invitation
+    A->>DB: invitation (token SHA-256, expires 3 days), COMMIT
+    A->>M: e-mail with the link (token only in the link)
+    A-->>W: 201 Invitation
   end
-  C->>G: outbox ship: invitation index (token hash, account, region, e-mail hash, expiry)
   I->>W: opens the link
-  W->>G: GET /invitations/{token}
+  W->>A: GET /invitations/{token}
+  A->>DB: app.invitation_preview(token hash) (definer, msq_global)
   alt not found, expired, cancelled, superseded, used, account deactivated or deleting
-    G-->>W: 410 INVITATION_INVALID "Ask your admin for a new one"
+    A-->>W: 410 INVITATION_INVALID "Ask your admin for a new one"
   else valid
-    G-->>W: 200 organization name, role, masked e-mail
+    A-->>W: 200 organization name, role, masked e-mail
   end
   I->>W: Accept (signs in or signs up first, no account type asked)
-  W->>G: POST /invitations/{token}/accept
+  W->>A: POST /invitations/{token}/accept
   alt signed-in e-mail differs
-    G-->>W: 403 INVITATION_EMAIL_MISMATCH (masked address)
+    A-->>W: 403 INVITATION_EMAIL_MISMATCH (masked address)
   else same e-mail
-    G->>C: command invitation.accept (signed)
-    C->>RDB: UPDATE invitation SET accepted_at WHERE accepted_at IS NULL AND cancelled_at IS NULL AND expires_at > now()
+    A->>DB: UPDATE invitation SET accepted_at WHERE accepted_at IS NULL AND cancelled_at IS NULL AND expires_at > now()
     alt 0 rows
-      C-->>G: invalid
-      G-->>W: 410 INVITATION_INVALID
+      A-->>W: 410 INVITATION_INVALID
     else claimed
-      C->>RDB: seat re-check under the lock, upsert app_user, membership (role, read-only if the account is read-only), notice to the inviter
-      C-->>G: applied, outbox membership.changed
-      G->>GDB: membership_index
-      G-->>W: 200 ActiveAccountResult + handoff to the organization region
+      A->>DB: seat re-check under the lock, membership (role), member profile, notice to the inviter, user_session.active_account_id = the organization, COMMIT
+      A-->>W: 200 ActiveAccountResult (the web app reloads its data)
     end
   end
 ```
 
 <a id="wave-c-account-switch"></a>
-## Account menu, switch, regional hand-off and session check (CR-020)
+## Account menu and switch (CR-020 revision 3)
 
-API-135, API-137, API-138, API-193, API-194, API-197 · US-105 · RULE-104, RULE-105 · EC-183, EC-184
+API-135, API-137 · US-105 · RULE-104, RULE-105 · EC-183, EC-184
 
 ```mermaid
 sequenceDiagram
   autonumber
   actor O
-  participant W
-  participant G
-  participant GDB
-  participant CE as Cell eu
-  participant CS as Cell sa
-  O->>W: Open the account menu
-  W->>G: GET /me/accounts
-  G->>GDB: membership_index + account_directory (both regions), pending invitations, last_account_id
-  G-->>W: 200 MyAccounts
-  O->>W: Choose an account
-  W->>G: POST /me/active-account accountId
-  G->>GDB: index: active membership? account not deactivated?
-  alt same region as the current regional session (eu)
-    G->>CE: command active_account.set (signed)
-    CE->>CE: region_session.active_account_id = new, after membership check
-    G-->>W: 200 sameRegion true
-    W->>W: reload data with X-Account-Id = new account
-  else other region (sa)
-    G->>GDB: region_handoff (60 s, single use)
-    G-->>W: 200 handoff
-    W->>CS: form POST /auth/handoff code
-    CS->>G: POST /internal/region/handoff/redeem (API-193)
-    G-->>CS: user, global session, sign-in time
-    CS->>CS: account.region = sa? membership active? create region_session, cookie
-    CS-->>W: 303 account home
-  end
-  Note over W,CE: A second tab still sends the old X-Account-Id: 409 ACCOUNT_SWITCHED "You switched account in another tab. Reload the page."
-  loop each regional request when global_checked_at is older than 60 s (P)
-    CE->>G: POST /internal/region/sessions/check (batched, activity)
-    alt global session valid
-      G-->>CE: valid (idle clock touched at most every 5 min)
-    else revoked or expired
-      G-->>CE: revoked
-      CE-->>W: 401 UNAUTHENTICATED, sign in again
-    else global plane unreachable
-      CE->>CE: keep serving up to 5 minutes (P), then 503 SERVICE_UNAVAILABLE (fail closed)
-    end
-  end
-  Note over G,CS: Sign-out, password change, login deactivated: G revokes and pushes session.revoke (API-197) to every cell at once
+  participant W1 as Tab 1
+  participant W2 as Tab 2
+  participant A
+  participant DB
+  O->>W1: Open the account menu
+  W1->>A: GET /me/accounts
+  A->>DB: app.my_accounts() (definer: memberships of the session user, names, roles, subscription status)
+  A-->>W1: 200 AccountMenu (last used first, pending invitations)
+  O->>W1: Choose organization B
+  W1->>A: POST /me/active-account accountId B
+  A->>DB: membership of U in B active? then user_session.active_account_id = B, login.last_account_id = B
+  A-->>W1: 200 ActiveAccountResult, the page reloads its data for B
+  W2->>A: POST /notes (X-Account-Id A, page still loaded for A)
+  A->>DB: session active_account_id = B
+  A-->>W2: 409 ACCOUNT_SWITCHED "You switched account in another tab. Reload the page." (EC-184)
+  Note over W1,A: No new sign-in, no hand-off and no second cookie: one customer session on one host (ADR-038 §2)
 ```
 
 <a id="wave-c-account-context"></a>
-## A request with account context, and why a forgotten filter cannot leak (CR-020)
+## A request with account context, idle sign-out, and why a forgotten filter cannot leak (CR-020)
 
-Every regional customer endpoint (API-001..API-129 in Wave C, API-146..API-166) · US-105, US-121 · RULE-105, RULE-109, RULE-126 · NFR-032 · EC-184, EC-185
+Every customer endpoint (API-001..API-129 in Wave C, API-146..API-166, API-210, API-211) · US-105, US-121, US-127 · RULE-065, RULE-105, RULE-109, RULE-126, RULE-132 · NFR-032 · EC-184, EC-185, EC-232
 
 ```mermaid
 sequenceDiagram
   autonumber
   participant W
-  participant C as Cell route handler
-  participant MW as Session and context guard
-  participant RDB as Regional Postgres (role msq_app)
-  W->>C: GET /threads (cookie __Host-msq_rsession, X-Account-Id A)
-  C->>MW: resolve session
-  MW->>RDB: region_session by token hash (system connection, ids only)
-  alt X-Account-Id differs from active_account_id
+  participant A as Customer route handler
+  participant MW as Host, session and context guard
+  participant DB as Postgres (role msq_app)
+  W->>A: POST /notes (cookie __Host-msq_session, X-Account-Id A)
+  A->>MW: resolve session
+  MW->>MW: Host = APP_HOST? (an /admin or /staff path here answers 404)
+  MW->>DB: app.user_session_by_token(hash) (definer, ids and times only)
+  alt no activity for 30 minutes (RULE-065) or 12 hours since sign-in
+    MW-->>W: 401 SESSION_IDLE_TIMEOUT or 401 UNAUTHENTICATED
+  else X-Account-Id differs from active_account_id
     MW-->>W: 409 ACCOUNT_SWITCHED
   else account state forbids the action (ADR-032 guard)
     MW-->>W: 403 ACCOUNT_READ_ONLY / ACCOUNT_DEACTIVATED / ACCOUNT_DELETING
+  else a write and no live subscription (trial or plan ended, ADR-040)
+    MW-->>W: 403 SUBSCRIPTION_INACTIVE (EC-232)
   else ok
-    C->>RDB: BEGIN, set_config('app.user_id', U, true), set_config('app.account_id', A, true)
-    RDB->>RDB: app.current_account(): membership of U in A active? state allowed? else NULL
+    A->>DB: BEGIN, set_config('app.user_id', U, true), set_config('app.account_id', A, true)
+    DB->>DB: app.current_account(): membership of U in A active? state allowed? else NULL
     alt membership ended (removed or left)
-      RDB-->>C: current_account() is NULL
-      C-->>W: 403 MEMBERSHIP_ENDED (EC-185)
+      DB-->>A: current_account() is NULL
+      A-->>W: 403 MEMBERSHIP_ENDED (EC-185)
     else member
-      C->>RDB: SELECT * FROM thread ORDER BY updated_at (bug: no account filter)
-      RDB->>RDB: RLS: account_id = app.current_account() AND (owner_user_id IS NULL OR owner_user_id = app.current_user_id())
-      RDB-->>C: only A's rows, only U's private threads
-      C->>RDB: COMMIT (settings end with the transaction, safe with Supavisor transaction mode)
-      C-->>W: 200
+      A->>DB: SELECT * FROM thread ORDER BY updated_at (bug: no account filter)
+      DB->>DB: RLS: account_id = app.current_account() AND (owner_user_id IS NULL OR owner_user_id = app.current_user_id())
+      DB-->>A: only A's rows, only U's private threads
+      A->>DB: last_seen_at = now() (only for requests the person made, not background polling), COMMIT
+      A-->>W: 200
     end
   end
-  Note over C,RDB: A tenant query outside withAccountContext() throws TENANT_CONTEXT_MISSING (500, recorded in Logs) and reads nothing, msq_app has no BYPASSRLS
-  Note over C,RDB: The two-account test harness runs every endpoint as account B and asserts zero rows of account A (NFR-032)
+  Note over W,A: The web app shows "You will be signed out in 2 minutes" after 28 idle minutes, Stay signed in sends one request
+  Note over A,DB: A tenant query outside withAccountContext() throws TENANT_CONTEXT_MISSING (500, recorded in Logs) and reads nothing, msq_app has no BYPASSRLS
+  Note over A,DB: The two-account test harness runs every endpoint as account B and asserts zero rows of account A (NFR-032)
+```
+
+<a id="wave-c-staff-sign-in"></a>
+## Staff sign-in, re-authentication and the 2-hour limit on the admin host (CR-020 revision 3)
+
+API-198..API-203 · US-128 · RULE-133, RULE-065, RULE-066, RULE-089, RULE-090 · EC-236, EC-237 · D-W1, SEC-055, SEC-066
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor S as Staff member
+  participant W as Browser on ADMIN_HOST
+  participant AD
+  participant DB
+  participant Auth
+  participant M
+  S->>W: admin host sign-in page, e-mail and password
+  W->>AD: POST /admin/auth/sign-in (Sec-Fetch-Site same-origin, Origin = ADMIN_ORIGIN)
+  AD->>AD: Host = ADMIN_HOST? rate limit 10/min per IP, RULE-066 lockout shared with the customer sign-in
+  AD->>Auth: check the password (session discarded at once)
+  alt wrong password
+    AD->>DB: failed attempt +1 (lockout counter)
+    AD-->>W: 401 INVALID_CREDENTIALS
+  else correct password but no active platform.staff row
+    AD->>DB: staff audit permission.refused (no lockout count, no code sent)
+    AD-->>W: 401 INVALID_CREDENTIALS (same body and timing)
+  else staff login, login deactivated
+    AD-->>W: 403 LOGIN_DEACTIVATED
+  else staff login
+    AD->>M: e-mailed sign_in code (RULE-090)
+    AD-->>W: 200 SignInChallenge (app code also offered when the authenticator app is on)
+  end
+  S->>W: code (e-mailed, or app code)
+  W->>AD: POST /admin/auth/mfa/verify
+  alt wrong or expired code
+    AD-->>W: 401 MFA_CODE_INVALID
+  else correct
+    AD->>DB: platform.staff_session (token hash, idle 30 min, expires now()+2 h), login_activity staff_sign_in
+    AD-->>W: 200 StaffSession, cookie __Host-msq_staff (SameSite=Strict, Path=/, no Domain)
+  end
+  Note over W,AD: The customer cookie __Host-msq_session belongs to APP_HOST only and is never sent here, the same e-mail may be signed in on both hosts with two separate sessions (EC-236)
+  W->>AD: GET /admin/accounts (cookie __Host-msq_staff)
+  AD->>DB: platform.staff_session_by_token: idle under 30 min and before expires_at?
+  AD->>DB: platform.staff row re-read: active? permission accounts.view?
+  AD-->>W: 200
+  S->>W: Add a sub-admin (powerful action)
+  W->>AD: POST /admin/staff (no X-Reauth-Token)
+  AD-->>W: 403 REAUTH_REQUIRED
+  W->>AD: POST /admin/auth/reauthenticate (password and code)
+  AD->>DB: staff_reauth bound to this staff_session (5 min)
+  AD-->>W: 200 ReauthResponse
+  W->>AD: POST /admin/staff (X-Reauth-Token)
+  AD-->>W: 201
+  Note over W,AD: Two hours after the staff sign-in the next call answers 401 UNAUTHENTICATED, whatever the activity, the page asks for password and code again and keeps the unsaved form (EC-237)
+  Note over AD,DB: A change to a staff row (role, permissions, removal) deletes that person's staff sessions at once (ADR-038 §3)
 ```
 
 <a id="wave-c-staff-pages"></a>
-## Staff opens an account and changes its state (CR-020)
+## Staff opens an account and activates it (CR-020)
 
-API-167, API-168, API-138, API-169, API-172, API-196 · US-114, US-116 · RULE-115..RULE-117, RULE-120 · EC-204, EC-210
+API-167, API-169, API-172 · US-114, US-116, US-127 · RULE-115..RULE-117, RULE-120, RULE-132 · EC-204, EC-210
 
 ```mermaid
 sequenceDiagram
   autonumber
   actor S as Sub-admin (account_manager)
-  participant W
-  participant G
-  participant GDB
-  participant C
-  participant RDB as RDB (role msq_staff)
+  participant W as Browser on ADMIN_HOST
+  participant AD
+  participant DB as DB (role msq_staff)
+  participant M
   S->>W: Admin portal, Accounts
-  W->>G: GET /admin/accounts?q=
-  G->>GDB: platform.staff row and permission accounts.view (every call)
-  G-->>W: 200 DirectoryPage (ids, region, type, state, dates, name per Q-1)
+  W->>AD: GET /admin/accounts?q=
+  AD->>DB: staff session valid, platform.staff row and permission accounts.view (every call)
+  AD-->>W: 200 DirectoryPage (ids, type, state, subscription, dates, name)
   S->>W: Open account X
-  W->>G: POST /admin/region-handoff accountId X
-  G->>GDB: staff region_handoff (kind staff, claims: role, permissions)
-  G-->>W: 200 handoff to X's region
-  W->>C: form POST /auth/handoff, cookie __Host-msq_staff (staff routes only)
-  W->>C: GET /staff/accounts/X
-  C->>G: POST /internal/region/audit account.view (synchronous, 3 s)
+  W->>AD: GET /staff/accounts/X
+  AD->>DB: BEGIN, INSERT staff audit account.view
   alt audit cannot be written
-    C-->>W: 503 SERVICE_UNAVAILABLE, nothing shown (fail closed)
+    AD-->>W: 503 SERVICE_UNAVAILABLE, nothing shown (fail closed)
   else written
-    C->>RDB: SELECT FROM staff_view.account_summary WHERE id = X (no grant on content tables)
-    C-->>W: 200 metadata and counts only
+    AD->>DB: SELECT FROM staff_view.account_summary WHERE id = X (no grant on content tables), COMMIT
+    AD-->>W: 200 metadata, plan, subscription and counts only
   end
   S->>W: Activate, reason
-  W->>C: POST /staff/accounts/X/state active, reason
-  C->>C: claims include accounts.state? reason 1..500?
-  C->>RDB: staff_view.set_account_state(X, active, reason) definer: allowed transition?
-  C->>G: audit account.state_change before/after (retried from the outbox if it fails, the change is kept)
-  C->>C: e-mail the owner, in-app notice (RULE-120), outbox account.changed
-  C-->>W: 200
-  Note over S,C: A staff session calling a customer route, or a sub-admin asking for content: 403, logged as permission.refused or content.refused
+  W->>AD: POST /staff/accounts/X/state active, reason (Sec-Fetch-Site same-origin)
+  AD->>AD: permission accounts.state? reason 1..500?
+  AD->>DB: BEGIN staff_view.set_account_state(X, active, reason) definer: allowed transition? subscription trial from the default trial plan (ADR-040 §4), audit before/after, COMMIT
+  AD->>M: e-mail the owner with the trial end date, in-app notice (RULE-120, RULE-132)
+  AD-->>W: 200
+  Note over S,AD: A staff cookie on a customer path, or a sub-admin asking for content: 404 or 403, logged as permission.refused or content.refused
 ```
 
 <a id="wave-c-knowledge-access"></a>
-## Platform owner opens a customer's knowledge (CR-020)
+## Platform owner opens a customer's knowledge (CR-020 revision 3)
 
-API-174, API-175, API-176, API-177, API-196, API-197 · US-123 · RULE-130, RULE-117 · NFR-039 · EC-226..EC-229
+API-201, API-174, API-175, API-176, API-177 · US-123 · RULE-130, RULE-117 · NFR-039 · EC-226..EC-229 · D-W4
 
 ```mermaid
 sequenceDiagram
   autonumber
   actor PO as Platform owner
-  participant W
-  participant G
-  participant GDB
-  participant C
-  participant RDB as RDB (role msq_staff)
+  participant W as Browser on ADMIN_HOST
+  participant AD
+  participant DB as DB (role msq_staff)
   PO->>W: Account X, Open knowledge, reason
-  W->>G: POST /admin/knowledge-access accountId, reason
+  W->>AD: POST /admin/auth/reauthenticate (password and code)
+  AD-->>W: 200 ReauthResponse (5 min, bound to the staff session)
+  W->>AD: POST /admin/knowledge-access accountId, reason (X-Reauth-Token)
   alt login is not platform_owner or differs from PLATFORM_OWNER_USER_ID
-    G->>GDB: audit permission.refused
-    G-->>W: 403 FORBIDDEN (EC-227)
+    AD->>DB: audit permission.refused
+    AD-->>W: 403 FORBIDDEN (EC-227)
   else reason empty after trimming
-    G-->>W: 422 REASON_REQUIRED (EC-229)
+    AD-->>W: 422 REASON_REQUIRED (EC-229)
   else allowed
-    G->>GDB: BEGIN audit knowledge.access_start (reason), platform.knowledge_grant (15 min, P), COMMIT
-    G->>C: command staff.knowledge_grant (signed, API-197)
-    C->>RDB: staff_view.knowledge_grant row (written only by the command handler)
-    G-->>W: 201 grant + staff hand-off
+    AD->>DB: BEGIN audit knowledge.access_start (reason), platform.knowledge_grant (15 min, staff_session_id), COMMIT
+    AD-->>W: 201 KnowledgeAccessGrant
   end
-  W->>C: GET /staff/knowledge/items?grantId
-  C->>G: POST /internal/region/audit knowledge.list (grant id, synchronous)
-  alt grant unknown, expired, revoked or for another user
-    G-->>C: 404
-    C-->>W: 403 FORBIDDEN (logged)
-  else audit written
-    C->>RDB: staff_view.knowledge_read(grant, user from the staff session, X, 'list')
-    RDB->>RDB: grant row valid? user = grant user = staff_view.platform_owner row?
-    RDB-->>C: titles of kb items and names of knowledge files only
-    C-->>W: 200 StaffKnowledgeList
+  W->>AD: GET /staff/knowledge/items?grantId
+  AD->>DB: BEGIN audit knowledge.list, staff_view.knowledge_read(grant, staff session, X, 'list')
+  DB->>DB: grant valid, not expired, same staff session, user = platform owner?
+  alt grant unknown, expired, revoked or from another staff session
+    AD-->>W: 403 FORBIDDEN (logged)
+  else valid
+    DB-->>AD: titles of private and shared knowledge items and names of knowledge files only, COMMIT
+    AD-->>W: 200 StaffKnowledgeList
   end
   PO->>W: Open one item or file
-  W->>C: GET /staff/knowledge/items/{id}?grantId
-  C->>G: audit knowledge.item_open (item id, reason)
-  C->>RDB: knowledge_read(..., 'item', id)
-  alt id is a message, chat attachment or meeting (EC-228)
-    RDB-->>C: refused
-    C->>G: audit content.refused
-    C-->>W: 403 FORBIDDEN
-  else knowledge item
-    RDB-->>C: item (read-only, nothing changes, EC-226)
-    C-->>W: 200
+  W->>AD: GET /staff/knowledge/items/{id}?grantId
+  AD->>DB: audit knowledge.item_open (item id, reason), knowledge_read(..., 'item', id)
+  alt id is a message, chat attachment, chat file or meeting (EC-228)
+    DB-->>AD: refused
+    AD->>DB: audit content.refused
+    AD-->>W: 403 FORBIDDEN
+  else knowledge item (private or shared)
+    DB-->>AD: item (read-only, nothing changes, EC-226)
+    AD-->>W: 200
   end
-  Note over G,C: Sub-admins cannot even ask: no permission value exists (check constraint), only the platform owner reads the audit log (API-184)
+  Note over AD,DB: Sub-admins cannot even ask: no permission value exists (check constraint). The access log is private to the platform owner (API-184), the terms hold one general sentence (RULE-130). No hidden or unlogged path exists
 ```
 
-<a id="wave-c-logs"></a>
-## Logs page: write path and search by reference (CR-020)
+<a id="wave-c-plans-trials"></a>
+## Plans, trial start, trial end and manual plan change (CR-020 revision 3)
 
-API-195, API-185 · US-118, US-119 · RULE-125, RULE-094, RULE-116 · NFR-034 · EC-219..EC-221
+API-204..API-207, API-172 · US-127 · RULE-132, RULE-120, RULE-124 · EC-232, EC-233 · SEC-074
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor PO as Platform owner
+  participant W as Browser on ADMIN_HOST
+  participant AD
+  participant DB
+  participant J
+  participant M
+  actor Own as Account owner
+  PO->>W: Plan settings, Trial organization: 14 days, seats, agents, storage, invitations per day, platform searches 300
+  W->>AD: PATCH /admin/plans/{planId}
+  AD->>DB: platform.plan updated (new trials use it, running trials keep their end date), audit plan.change
+  AD-->>W: 200 Plan
+  Note over AD,DB: Staff activation (wave-c-staff-pages) creates account_subscription status trial, ends_at = now() + trial days
+  loop maintenance.hourly
+    J->>DB: subscriptions with ends_at in 3 days or 1 day, not yet reminded
+    J->>M: "Your trial ends on (date)" to the account owner
+    J->>DB: subscriptions with status trial or active and ends_at <= now()
+    J->>DB: status ended, pause scheduled tasks of the account (EC-233)
+    J->>M: "Your trial ended, reading and export still work" to the owner
+  end
+  Own->>Own: next write in the app
+  Note over Own,DB: The guard checks ends_at at request time too, so a missed job never lets an ended trial act: 403 SUBSCRIPTION_INACTIVE (EC-232), agents answer ACCOUNT_NOT_ACTIVE
+  PO->>W: Account X, Subscription: plan Organization, or extend the trial, reason
+  W->>AD: PUT /admin/accounts/X/subscription (manual until Wave D payments)
+  AD->>DB: BEGIN account_subscription updated, audit subscription.change (before/after, reason), COMMIT
+  AD->>M: e-mail the owner
+  AD-->>W: 200 SubscriptionSummary
+```
+
+<a id="wave-c-web-search"></a>
+## Web search in a reply: provider search, platform search and the monthly limit (CR-020 revision 3)
+
+API-211, API-210, API-209, API-208 · US-125, US-126 · RULE-131, RULE-013, RULE-069 · EC-234, EC-235
 
 ```mermaid
 sequenceDiagram
   autonumber
   actor O
   participant W
-  participant C
-  participant RDB
-  participant J
-  participant G
-  participant GDB
-  actor S as Staff (errors.view)
-  O->>W: Action fails
-  W->>C: request
-  C->>C: error (5xx or a tracked code), requestId, reference 7F3K-92QD
-  C->>RDB: own short transaction: INSERT ops.error_event (occurred_at, region, account_id, user_id, action id, error_code, http_status, request_id, reference) - closed columns, no text
-  C-->>W: problem+json with reference
-  W->>O: "Something went wrong. Reference 7F3K-92QD"
-  loop every 15 s (error.ship system step)
-    J->>RDB: unshipped events (batch <= 500)
-    J->>G: POST /internal/region/events error.logged (signed, ids and codes only)
-    alt accepted
-      G->>GDB: upsert platform.error_log group (region, account, user, action, code, 5-min bucket) count+1, platform.error_reference
-      G-->>J: accepted ids
-      J->>RDB: mark shipped (deleted after 7 days)
-    else global plane unreachable
-      J->>J: keep and retry next tick (no loss)
+  participant A
+  participant DB
+  participant AI as AI provider (customer's key)
+  participant T as Platform search (Tavily adapter)
+  O->>W: Question to agent G
+  W->>A: POST /threads/{id}/messages
+  A->>DB: agent.web_search_mode (auto by default), model capabilities
+  alt mode off
+    A->>AI: request without web search
+  else provider mode, or auto and the provider supports built-in search (Anthropic, OpenAI)
+    A->>AI: request with the provider web search tool (max uses per turn, P)
+    alt provider refuses search (disabled by the customer's organization, EC-235)
+      AI-->>A: 400 web search not allowed
+      A->>A: auto mode: continue as platform search, provider mode: answer without search and say so
+    else ok
+      AI-->>A: answer with citations (searches billed on the customer's key)
+      A->>A: RULE-069: no state-changing tool call after a search result in this turn
+    end
+  else platform mode, or auto and the provider has no built-in search
+    A->>AI: request with the platform web_search tool
+    AI-->>A: tool call web_search(query)
+    A->>DB: app.reserve_platform_search(account, month) (atomic: used below plan limit + packs?)
+    alt limit reached (EC-234)
+      A->>AI: tool result "web search not available"
+      A->>DB: reply systemCode PLATFORM_SEARCH_LIMIT_REACHED
+    else reserved
+      A->>T: search(query) (timeout 10 s)
+      alt search fails or times out
+        A->>DB: app.release_platform_search (the search does not count)
+        A->>AI: tool result "search failed"
+      else results
+        T-->>A: results (title, url, snippet)
+        A->>AI: tool result (untrusted text, RULE-013)
+      end
     end
   end
+  AI-->>A: final answer
+  A->>DB: message, message_citation (source provider or platform)
+  A-->>W: answer, when the limit was reached: "This account has used its web searches for this month. The answer was written without a web search. An admin can add a search pack."
+  O->>W: Settings, Usage, Web search
+  W->>A: GET /account/search-usage
+  A-->>W: 200 used, limit, packs, resets on the 1st (UTC)
+  Note over A,T: One search = one web lookup an agent makes, answers from knowledge files or the AI itself do not count. Provider searches are shown but never count against the platform limit
+```
+
+<a id="wave-c-catalogue-approval"></a>
+## Catalogue: sub-admin draft, platform owner approval and publish (CR-020 revision 3)
+
+API-190, API-212, API-213, API-201 · US-113, US-129 · RULE-114 · EC-238 · D-W2, SEC-054
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor SA as Sub-admin (catalogue.edit)
+  actor PO as Platform owner
+  participant W as Browser on ADMIN_HOST
+  participant AD
+  participant DB
+  participant M
+  SA->>W: Catalogue, agent G, new instructions, Submit for approval
+  W->>AD: POST /admin/catalogue/agents/G/versions (submit true)
+  alt a version of G is already waiting (EC-238)
+    AD-->>W: 409 CONFLICT "A version is already waiting for approval"
+  else ok
+    AD->>DB: catalogue_agent_version (state pending_approval, created_by), audit catalogue.version_submit
+    AD->>M: e-mail the platform owner "A catalogue change is waiting for your approval"
+    AD-->>W: 201 version pending
+  end
+  PO->>W: Catalogue, G, review the difference
+  W->>AD: POST /admin/auth/reauthenticate (password and code)
+  W->>AD: POST /admin/catalogue/agents/G/versions/{v}/publish (X-Reauth-Token)
+  alt caller is not the platform owner
+    AD-->>W: 403 FORBIDDEN (audit permission.refused)
+  else owner
+    AD->>DB: BEGIN version state published, catalogue_agent.current_version = v, audit catalogue.publish, COMMIT
+    AD->>M: e-mail the sub-admin who wrote it "Published"
+    AD-->>W: 200 CatalogueAgent
+  end
+  Note over AD,DB: Every account uses version v from the next reply. A reject (API-213) sets state rejected with a reason and e-mails the author, nothing changes for customers
+```
+
+<a id="wave-c-logs"></a>
+## Logs page: write path and search by reference (CR-020)
+
+API-185 · US-118, US-119 · RULE-125, RULE-094, RULE-116 · NFR-034 · EC-219..EC-221
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor O
+  participant W
+  participant A
+  participant DB
+  participant J
+  participant AD
+  actor S as Staff (errors.view)
+  O->>W: Action fails
+  W->>A: request
+  A->>A: error (5xx or a tracked code), requestId, reference 7F3K-92QD
+  A->>DB: own short transaction: INSERT ops.error_event (occurred_at, account_id, user_id, action id, error_code, http_status, request_id, reference) - closed columns, no text
+  A-->>W: problem+json with reference
+  W->>O: "Something went wrong. Reference 7F3K-92QD"
+  loop every 15 s (error.group system step, same database)
+    J->>DB: ungrouped events (batch <= 500)
+    J->>DB: upsert platform.error_log group (account, user, action, code, 5-min bucket) count+1, platform.error_reference, mark grouped (deleted after 7 days)
+  end
   O->>S: tells the reference
-  S->>W: Logs page, search 7F3K-92QD
-  W->>G: GET /admin/error-logs?reference=7F3K-92QD
-  G->>GDB: error_reference to group (within 3 s over 90 days, NFR-034)
-  G-->>W: 200 group: time, account, user, action, code, count
+  S->>AD: Logs page, search 7F3K-92QD (admin host)
+  AD->>DB: error_reference to group (within 3 s over 90 days, NFR-034)
+  AD-->>S: 200 group: time, account, user, action, code, count
 ```
 
 <a id="wave-c-delete-account"></a>
@@ -1903,37 +1992,34 @@ sequenceDiagram
   autonumber
   actor Own as Account owner
   participant W
-  participant C
-  participant RDB
+  participant A
+  participant DB
   participant J
   participant M
-  participant G
   Own->>W: Settings, Delete account, phrase
-  W->>C: POST /auth/reauthenticate (password and code), then POST /account/delete (X-Reauth-Token, phrase)
+  W->>A: POST /auth/reauthenticate (password and code), then POST /account/delete (X-Reauth-Token, phrase)
   alt phrase wrong
-    C-->>W: 422 DELETE_CONFIRMATION_MISMATCH
+    A-->>W: 422 DELETE_CONFIRMATION_MISMATCH
   else never activated and no content (EC-174)
-    C->>RDB: delete at once (tombstone row)
-    C-->>W: 200 state deleted
+    A->>DB: delete at once (tombstone row)
+    A-->>W: 200 state deleted
   else delete with undo
-    C->>RDB: BEGIN state deleting, state_before_delete, delete_after now()+30 days, revoke regional sessions of the account, disconnect Telegram links, cancel pending export, outbox account.changed, COMMIT
-    C->>M: e-mail every member and the owner with the final date in their time zone (EC-216)
-    C-->>W: 200 AccountDeletion
-    C->>G: outbox: directory state deleting, index
+    A->>DB: BEGIN state deleting, state_before_delete, delete_after now()+30 days, revoke the account's customer sessions, disconnect Telegram links, cancel pending export, COMMIT
+    A->>M: e-mail every member and the owner with the final date in their time zone (EC-216)
+    A-->>W: 200 AccountDeletion
   end
-  Note over W,C: Members now get 403 ACCOUNT_DELETING, only the owner can open it, to restore or download a ready export
+  Note over W,A: Members now get 403 ACCOUNT_DELETING, only the owner can open it, to restore or download a ready export
   J->>M: reminders 7 days and 1 day before (maintenance.hourly)
   alt owner restores within 30 days
     Own->>W: Restore account
-    W->>C: POST /account/restore
-    C->>RDB: state = state_before_delete, delete_after null (paused tasks stay paused, P)
-    C-->>W: 200 Account
+    W->>A: POST /account/restore
+    A->>DB: state = state_before_delete, delete_after null (paused tasks stay paused, P)
+    A-->>W: 200 Account
   else 30 days over
-    J->>RDB: account.purge_due: purge plan with all categories (RULE-093), memberships, invitations, stored objects, account becomes a tombstone
-    J->>G: outbox: directory and index rows deleted
+    J->>DB: account.purge_due: purge plan with all categories (RULE-093), memberships, invitations, stored objects (R2), account becomes a tombstone
     Own->>W: Restore account (late)
-    W->>C: POST /account/restore
-    C-->>W: 410 GONE (EC-212)
+    W->>A: POST /account/restore
+    A-->>W: 410 GONE (EC-212)
   end
-  Note over Own,G: Delete login (API-144) is refused with 409 OWNS_ORGANIZATION while the person owns an organization, also one in deleting (EC-214)
+  Note over Own,A: Delete login (API-144) is refused with 409 OWNS_ORGANIZATION while the person owns an organization, also one in deleting (EC-214)
 ```

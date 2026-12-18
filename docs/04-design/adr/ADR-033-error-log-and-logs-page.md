@@ -62,3 +62,11 @@ We will use **Option A**.
   reference finds the entry.
 - Negative / trade-offs: the action and code catalogues must be kept complete (a test fails on an unknown value in development).
 - Follow-ups: C3 builds it; ADR-013's structured logs and Sentry keep their own redaction rules.
+
+## Amendment (CR-020 revision 3, 2026-12-18, proposed): one EU database
+
+With EU only (ADR-037) the events and the groups live in the same database. Step 3 "Ship" becomes **`error.group`** (system step,
+every 15 s): it reads ungrouped `ops.error_event` rows (batch ≤ 500), upserts the `platform.error_log` groups and
+`platform.error_reference`, and marks the events grouped (`shipped_at` keeps its name; events deleted after 7 days). There is no
+API-195 call and no `region` value other than `eu`. The Logs page (API-185) and the alert (API-186) are served on the admin host
+(ADR-038). Everything else in this ADR stays.

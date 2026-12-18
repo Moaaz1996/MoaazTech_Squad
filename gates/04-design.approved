@@ -40,6 +40,11 @@ deliverables:
   - docs/04-design/adr/ADR-034-job-fairness.md
   - docs/04-design/adr/ADR-035-hosting-step-1.md
   - docs/04-design/adr/ADR-036-release-migration-account-1.md
+  - docs/04-design/adr/ADR-037-eu-region-only-at-launch.md
+  - docs/04-design/adr/ADR-038-customer-and-staff-hosts-and-sessions.md
+  - docs/04-design/adr/ADR-039-sign-up-email-and-password-only.md
+  - docs/04-design/adr/ADR-040-plans-and-trials.md
+  - docs/04-design/adr/ADR-041-web-search-modes-and-limits.md
   - docs/04-design/architecture.md
   - docs/04-design/data-model.md
   - docs/04-design/openapi.yaml

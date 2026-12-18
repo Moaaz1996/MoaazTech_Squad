@@ -1073,6 +1073,9 @@ flowchart LR
 - RULE-095: forgot password. RULE-090: code rules. RULE-092 and RULE-096: password policy. RULE-094: codes never leak. RULE-066: lockout. CR-018: RULE-097 password rules, RULE-098 live rules list, RULE-099 certain save result.
 
 ### UC-028 — Sign up and choose the account type and region (CR-019, Wave C)
+
+> **CR-020 (owner decision 2026-12-18):** no region choice (EU only, RULE-102) and no Google or Microsoft (step 1 is e-mail and password only; step 3 and alternative 3a are moot). The account waits for activation without a subscription; activation starts the trial (RULE-132).
+
 | Field | Value |
 |---|---|
 | Primary actor | Visitor |
@@ -1107,6 +1110,9 @@ flowchart LR
 - RULE-100 one login per e-mail; RULE-101 free sign-up; RULE-102 region; RULE-119, RULE-120 read-only until activated.
 
 ### UC-029 — Sign in with Google or Microsoft (CR-019, Wave C)
+
+> **CR-020 (owner decision 2026-12-18):** **deferred, not in Wave C** (no SSO at launch, RULE-103).
+
 | Field | Value |
 |---|---|
 | Primary actor | User |

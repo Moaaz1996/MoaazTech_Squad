@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
-| Amended | CR-005 (2026-11-27), CR-007 (2026-11-28), CR-008 (2026-12-03), CR-016 (2026-12-14), CR-017 (2026-12-15, proposed; supersedes parts of CR-016), CR-018 (2026-12-16, proposed: password rules, certain save result; corrects CR-017 §6), see the amendments at the end; CR-020 (2026-12-17, proposed) |
+| Amended | CR-005 (2026-11-27), CR-007 (2026-11-28), CR-008 (2026-12-03), CR-016 (2026-12-14), CR-017 (2026-12-15, proposed; supersedes parts of CR-016), CR-018 (2026-12-16, proposed: password rules, certain save result; corrects CR-017 §6), see the amendments at the end; CR-020 (2026-12-17, proposed); CR-020 revision 3 (2026-12-18, proposed) |
 | Deciders | The owner, solution-architect |
 | Related | CR-018: FR-117, FR-118, NFR-026, RULE-097..RULE-099, API-129; FR-063, FR-067, RULE-065, RULE-066, BR-020, NFR-004, ADR-002; CR-017: FR-112, FR-114, FR-115, FR-116, NFR-025, RULE-089..RULE-096, API-120..API-128; CR-007: FR-043, FR-064, RULE-042, RULE-063, API-098, API-102, API-103; CR-008: NFR-021, US-001, UC-001, TC-001, TC-210, TC-211 |
 
@@ -386,3 +386,14 @@ Status stays **Accepted**. Wave C (CR-019, CR-020). The sign-in rules of the ame
   and `email`, redirect URL only the global host).
 
 Approval: pending (owner, by merging CR-020; phase 07 review of C2).
+
+## Amendment (CR-020 revision 3, 2026-12-18, proposed): owner decisions of 2026-12-18
+
+Status stays **Accepted**. CR-020 revision 3 changes the CR-020 amendment above:
+
+- **No Google or Microsoft sign-in** in Wave C (owner decision 1, [ADR-039](ADR-039-sign-up-email-and-password-only.md)); Supabase sign-ups
+  stay disabled exactly as built (C-3); checklist row C-17 is not written.
+- **Idle timeout 30 minutes for every session** (customers and staff; owner decision 2), maximum 12 hours for customer sessions and 2 hours
+  for staff sessions ([ADR-038](ADR-038-customer-and-staff-hosts-and-sessions.md)).
+- Sign-in runs on the **customer host**; staff sign in on the **admin host** with the same login, password and code rules; there is no
+  global host and no hand-off (ADR-037).

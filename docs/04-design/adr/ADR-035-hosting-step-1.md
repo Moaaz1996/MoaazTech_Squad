@@ -92,3 +92,30 @@ cover it.
   to confirm; the Saudi cell may need a storage adapter (Azure Blob) or server operations (self-hosted) work.
 - Follow-ups: the owner upgrades the Vercel and Supabase plans when C1 is ready for staging (the owner's action, with his payment card);
   the hosting spike; phase 09 checklist rows for both cells; Wave E load test replaces the estimates.
+
+## Amendment (CR-020 revision 3, 2026-12-18, proposed): owner decisions of 2026-12-18
+
+Status unchanged (**Proposed**). Owner decisions 7 and 8 of 2026-12-18 (answer Q-3's plan question and remove Q-5):
+
+- **EU only:** production = **Vercel Pro** (`fra1`) + **Supabase Pro** (`eu-central-1`, Frankfurt), **one** project each; review the
+  hosting choice after about **12 months** of operation (or earlier if the Wave E load test says so). The Saudi cell, the hosting spike
+  (§4) and the Saudi cost line are **deferred** to the later region CR ([ADR-037](ADR-037-eu-region-only-at-launch.md)).
+- **Files on Cloudflare R2** (EU jurisdiction bucket) in production; Supabase Storage stays possible for local and staging
+  (`STORAGE_PROVIDER`, ADR-006). Checked (Context7, `/websites/developers_cloudflare_r2`, 2026-12-18): Standard storage US$0.015 per
+  GB-month after 10 GB free, Class A US$4.50 and Class B US$0.36 per million operations, no egress fee → about **US$37/month at 2.5 TB**
+  plus operations.
+- **Domain, DNS and TLS at Cloudflare:** one parent domain with product subdomains (customer host and admin host, ADR-038); the domain name
+  is configuration (`APP_HOST`, `ADMIN_HOST`), never hard-coded.
+- **Staging:** one staging Vercel project and one staging Supabase project in the Pro team (no second staging project for a Saudi cell).
+
+Revised monthly estimate at step 1 (US$, estimates):
+
+| Item | Staging | Production |
+|---|---|---|
+| Vercel Pro (incl. 1 seat, US$20 usage) + usage above the credit | shared | 20 + 20–150 (usage not verified) |
+| Supabase Pro + compute (Small → Medium, minus US$10 credit) | shared / Micro ~10 | 25 + 5 → 50 |
+| Realtime above quota (estimate) | — | 70–100 |
+| Cloudflare R2 (2.5 TB at the end of step 1) | ~0 | ~37 + operations |
+| E-mail (paid Resend plan, not verified) | 0 | not verified |
+| Platform web search (Tavily, at most 300 per account per month, ADR-041) | 0 (free credits) | up to ~170–240 for 100 pilot accounts at the cap |
+| **Total (rough)** | **~10–30** | **~180–400 plus search use** |

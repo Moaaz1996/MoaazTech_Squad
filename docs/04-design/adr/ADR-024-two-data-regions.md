@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed** (CR-020, 2026-12-17); accepted when CR-020 is merged. **Legal dependency:** the owner's lawyer must confirm the residency model for PDPL and GDPR (R-26, AS-9, Q-19); this ADR does not assume the answer beyond what the owner decided |
+| Status | **Superseded by [ADR-037](ADR-037-eu-region-only-at-launch.md)** (CR-020 revision 3, 2026-12-18): owner decision 7 of 2026-12-18: EU only for now. The Saudi region, the regional cells, the global plane split, the signed calls API-193..API-197 and the account-directory projections are **deferred to a later CR** (needs Saudi hosting and the lawyer's check); this text is kept as the design for that CR, with the security fixes SEC-067 already in it. Was: **Proposed** (CR-020, 2026-12-17); accepted when CR-020 is merged. **Legal dependency:** the owner's lawyer must confirm the residency model for PDPL and GDPR (R-26, AS-9, Q-19); this ADR does not assume the answer beyond what the owner decided |
 | Date | 2026-12-17 |
 | Deciders | The owner, solution-architect |
 | Related | RULE-102, RULE-105, RULE-118, RULE-125, RULE-128; FR-138, FR-121; NFR-033, NFR-027..NFR-031; EC-174..EC-176; Q-11, Q-19; ADR-005 (amended), ADR-012, ADR-017, ADR-022, ADR-025, ADR-033, ADR-035 |

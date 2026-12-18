@@ -202,27 +202,26 @@ gitleaks already run. **No workflow is changed in phase 04.** (Slice 0 added `ja
 | `FEATURE_*` | Vercel | Reserved for build-time feature flags; none used in phase 05 |
 | `E2E_FAKES`, `E2E_FAKE_UPSTREAM_ORIGIN` | Playwright config only | Wire the e2e fake stack; the app refuses to start on a Vercel deployment when either is set (CR-005) |
 
-### 7.1 Wave C additions (CR-020, proposed; set when each slice is built)
+### 7.1 Wave C additions (CR-020 revision 3, proposed; set when each slice is built)
 
 | Name | Where | Purpose |
 |---|---|---|
-| `CELL_ROLE` | Vercel / Saudi host | `global`, `region` or `global+region` (step 1: one EU project serves `app.` and `eu.`); enables routes by host (ADR-024) |
-| `REGION` | Every regional deployment | `eu` or `sa`; must equal `account.region` for every account the cell serves |
-| `GLOBAL_APP_URL`, `REGION_URLS` | All | `https://app.<domain>`; the map of region to regional base URL (hand-off form action) |
-| `DATABASE_URL` | Regional (secret) | **Changes meaning:** connection as the RLS-bound role `msq_app` (ADR-022); transaction-mode pooler as today |
-| `SYSTEM_DATABASE_URL` | Regional (secret) | Role `msq_system` (`BYPASSRLS`); only files on the lint allow-list may import the system client |
-| `STAFF_DATABASE_URL` | Regional (secret) | Role `msq_staff`; only `src/modules/staff` may import it |
-| `GLOBAL_DATABASE_URL` | Global (secret) | Role `msq_global` for `identity` and `platform` schemas |
-| `REGION_TO_GLOBAL_SECRET_EU`, `REGION_TO_GLOBAL_SECRET_SA` | Global and the matching cell (secret) | HMAC of region-to-global calls (API-193..API-196), one per region and direction |
-| `GLOBAL_TO_REGION_SECRET_EU`, `GLOBAL_TO_REGION_SECRET_SA` | Global and the matching cell (secret) | HMAC of global-to-region commands (API-197) |
-| `PLATFORM_OWNER_USER_ID` | Global and every cell | The one platform owner's user id; compared by API-174 and by the regional knowledge function (ADR-028); changed only by a guarded migration |
-| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Global (secret key secret) | Sign-up bot check (P, ADR-026) |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` | Each cell (secret) | **Changes scope:** one bot per region (P, ADR-012 amendment) |
+| `APP_HOST`, `APP_ORIGIN` | Vercel | The customer host (for example `app.<product>.<domain>`) and its `https` origin; the host guard serves customer routes only here (ADR-038) |
+| `ADMIN_HOST`, `ADMIN_ORIGIN` | Vercel | The admin host (for example `admin.<product>.<domain>`) and its origin; only staff routes are served here; must differ from `APP_HOST` (checked at start-up) |
+| `DATABASE_URL` | Vercel (secret) | **Changes meaning:** connection as the RLS-bound role `msq_app` (ADR-022); transaction-mode pooler as today |
+| `SYSTEM_DATABASE_URL` | Vercel (secret) | Role `msq_system` (`BYPASSRLS`); only files on the lint allow-list may import the system client |
+| `STAFF_DATABASE_URL` | Vercel (secret) | Role `msq_staff`; only `src/modules/staff` may import it |
+| `GLOBAL_DATABASE_URL` | Vercel (secret) | Role `msq_global` for the `identity` and `platform` schemas (same EU database) |
+| `PLATFORM_OWNER_USER_ID` | Vercel | The one platform owner's user id; compared by API-174, API-205, API-206, API-212 and by the knowledge function (ADR-028); changed only by a guarded migration |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Vercel (secret key secret) | Sign-up bot check (P, ADR-039) |
+| `TAVILY_API_KEY` | Vercel (secret) | **Changes scope:** platform web search paid by the owner, behind the search adapter (ADR-041); `BRAVE_SEARCH_API_KEY` stays reserved for a later adapter |
+| `STORAGE_PROVIDER` | Vercel | **Changes value:** `r2` in staging and production (existing R2 variables above; ADR-035 amendment) |
 
-Google and Microsoft client ids and secrets are set **in the Supabase Auth dashboard** of the global plane (ADR-026), not in the app's
-environment. Lint rules (slice C1): the tenant `Db` port exposes only `withAccountContext()`; imports of the system and staff clients
-are refused outside their allow-lists; a test fails when a new table has account data but no `msq_app` policy. Test harnesses: two
-accounts (NFR-032) and two regions (NFR-033) run in CI from slice C1.
+Not used in Wave C (deferred with ADR-037 and ADR-039): `CELL_ROLE`, `REGION`, `GLOBAL_APP_URL`, `REGION_URLS`, the region-to-global
+and global-to-region HMAC secrets, and Google or Microsoft client settings. `TELEGRAM_BOT_TOKEN` keeps one bot. Lint rules (slice C1):
+the tenant `Db` port exposes only `withAccountContext()`; imports of the system and staff clients are refused outside their
+allow-lists; a test fails when a new table has account data but no `msq_app` policy; a route test fails when a customer route answers
+on `ADMIN_HOST` or a staff route on `APP_HOST`. Test harness: two accounts (NFR-032) in CI from slice C1.
 
 The owner's **AI provider, OpenRouter and speech keys are not environment variables**: they are entered in the app and stored
 encrypted per account (FR-053, FR-054).

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed** (CR-020, 2026-12-17); accepted when CR-020 is merged |
+| Status | **Superseded by [ADR-038](ADR-038-customer-and-staff-hosts-and-sessions.md)** (CR-020 revision 3, 2026-12-18): owner decisions 1–3 of 2026-12-18: no Google / Microsoft, 30-minute idle for everyone, staff on a separate admin host. The hand-off, regional sessions and regional staff sessions are **deferred with the second region** (ADR-037); this text is kept for that CR, with the security fixes SEC-056 and SEC-063 already in it. Was: **Proposed** (CR-020, 2026-12-17); accepted when CR-020 is merged |
 | Date | 2026-12-17 |
 | Deciders | The owner, solution-architect |
 | Related | RULE-100, RULE-104, RULE-105, RULE-109, RULE-122, RULE-123, RULE-065, RULE-089..RULE-099; FR-121, FR-063; EC-175, EC-184, EC-185, EC-210, EC-211, EC-223; ADR-004 (amended), ADR-022..ADR-024, ADR-026 |

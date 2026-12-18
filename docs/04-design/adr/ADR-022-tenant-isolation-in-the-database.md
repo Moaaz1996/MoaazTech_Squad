@@ -229,3 +229,19 @@ that other members can read; C1 lists these job kinds and the two-account harnes
 - Follow-ups: C1 builds the roles, the helper, the policies and the harness **first**, before any other Wave C slice; **verify on
   staging** that the pooler accepts the `msq_app.<project-ref>` user in transaction mode and that `set_config(…, true)` does not
   leak between pooled transactions (a test opens two interleaved transactions with different contexts); phase 07 reviews all of Wave C.
+
+## Amendment (CR-020 revision 3, 2026-12-18, proposed): owner decisions of 2026-12-18
+
+Status unchanged (**Proposed**). EU only ([ADR-037](ADR-037-eu-region-only-at-launch.md)) and the separate admin host
+([ADR-038](ADR-038-customer-and-staff-hosts-and-sessions.md)) change only the edges of this decision; the isolation core (roles,
+`withAccountContext()`, `app.current_account()`, policies, SEC-057..SEC-075 fixes) stays exactly as written.
+
+- **Roles.** `msq_app`, `msq_system`, `msq_staff` and `msq_global` stay. `msq_global` serves the `identity` and `platform` schemas in the
+  same database (no other plane exists in Wave C); keeping it separate is what lets those schemas move to their own host later (ADR-037).
+  `msq_staff` is used by the **admin host** (not a regional host) and keeps only `staff_view` and the definer functions.
+- **Not built in Wave C:** the region side of global commands, `region.outbox_ship`, `region.command_apply`, `src/modules/region/**`,
+  `ops.region_session` and `app.region_session_by_token()`. The session look-up uses `app.user_session_by_token(p_token_hash)` (customer
+  host) and `platform.staff_session_by_token(p_token_hash)` (admin host, `msq_global`), each returning the ids of one row (SEC-070 pattern).
+- **Second wall extended (ADR-040):** `app.account_writable(account_id)` also requires a **live subscription**, so an account whose trial
+  ended cannot write content even if a route forgets the guard.
+- **Test harness:** the two-account harness stays on every route, job and channel; the two-region harness is **not built** (deferred).

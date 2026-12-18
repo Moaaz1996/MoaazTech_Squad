@@ -63,3 +63,23 @@ We will use **Option A**.
 - Positive: one source of truth; customers cannot change agents; no FK rewrite of history; replies never call across regions.
 - Negative / trade-offs: a publish job and copies per region; eager `agent` rows per account (about 10 × 10,000 rows at step 1).
 - Follow-ups: C5 builds it (migration part on the strongest model); ENH-018 expertise knowledge attaches to the catalogue later.
+
+## Amendment (CR-020 revision 3, 2026-12-18, proposed): owner decisions of 2026-12-18
+
+Status unchanged (**Proposed**).
+
+- **One region:** the catalogue is read directly by the EU database's `msq_app` through read-only views; `catalogue.publish` no longer
+  sends copies to regions, it only makes sure every visible account has its `agent` row (step 2 without API-197).
+- **Drafts and owner approval (D-W2, owner decision 4, resolves SEC-065):** `catalogue_agent_version` gains `state` (`draft` |
+  `pending_approval` | `published` | `rejected`), `author_user_id`, `submitted_at`, `decided_by`, `decided_at`, `decision_reason`.
+  - A sub-admin with `catalogue.manage` creates agents (API-188, created **disabled and not visible** until a first version is published)
+    and versions (API-190); a sub-admin's version is saved as `draft` and submitted as `pending_approval`; customer-visible agent fields a
+    sub-admin edits (names, role text, aliases, disclaimer) are stored **in the draft version**, not on the live agent.
+  - Only the platform owner publishes (API-212, fresh re-authentication, `PLATFORM_OWNER_USER_ID` check) or rejects with a reason
+    (API-213); enabling, disabling, deleting (API-191) and the account allow-list (API-192) are platform-owner only.
+  - E-mails: to the platform owner when a draft is submitted (agent name, author, a link to the admin host, no instructions in the
+    e-mail); to the author when it is published or rejected. Every step is in the staff audit log.
+  - The platform owner's own versions can be published directly with API-212.
+- **Web search mode:** the per-account agent row gains `web_search_mode` ([ADR-041](ADR-041-web-search-modes-and-limits.md)); it is an
+  account setting like `enabled` and `model_id`, not catalogue content.
+- **Limit:** the RULE-067 trigger reads the plan's `enabled_agent_limit` through `app.account_entitlements()` (ADR-040).

@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
-| Amended | CR-005 (2026-11-27), see the amendment at the end; CR-020 (2026-12-17, proposed) |
+| Amended | CR-005 (2026-11-27), see the amendment at the end; CR-020 (2026-12-17, proposed); CR-020 revision 3 (2026-12-18, proposed) |
 | Deciders | The owner, solution-architect |
 | Related | FR-043, FR-045, FR-047, FR-048, NFR-002, NFR-019, RULE-002, RULE-042, RULE-043, RULE-045, EC-009, EC-054, EC-057 |
 
@@ -95,3 +95,8 @@ text of Saudi accounts reaches the Saudi cell directly. `channel_link` gains `us
 user); linking in another account of the same region asks to move it and ends the first (Q-17, EC-231); removal from an organization,
 account deletion or deactivation ends or silences the link (RULE-109, RULE-121, RULE-123). Telegram messages run in the link's account
 context (ADR-022).
+
+## Amendment (CR-020 revision 3, 2026-12-18, proposed): owner decisions of 2026-12-18
+
+Status stays **Accepted**. With one region ([ADR-037](ADR-037-eu-region-only-at-launch.md)) there is **one bot** (as today); "one bot
+per region" applies only when a second region is added. The "one link per account membership" part above is unchanged.

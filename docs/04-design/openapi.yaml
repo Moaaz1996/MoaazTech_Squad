@@ -35,7 +35,7 @@ info:
 
     CR-018 (2026-12-16, owner decisions in chat, **proposed**) is marked "CR-018" and describes behaviour built into PR #92 (slice B3b): a new password follows RULE-097 (8 to 20 characters; at least one English capital letter A-Z, one English small letter a-z, one digit 0-9 and one special character, the 32 printable ASCII symbols; English letters, digits and special characters only; not the current one; the confirm value equal; not a known leaked password) and the reusable `NewPassword` schema documents it (`minLength` 8, `maxLength` 20, `pattern`); as built (DEV-168, kept) every violation answers `422 PASSWORD_TOO_WEAK` with all reasons, never `400`; `Problem.reasons` gains `required`, `no_uppercase`, `no_lowercase`, `no_digit`, `no_special`, `disallowed_character` and `confirm_mismatch`; API-122 and API-128 gain `confirmPassword` (optional until B3b ships it, then required); the 72-byte note of SEC-032 is moot (at most 20 ASCII characters). The result of saving a new password is never unknown (RULE-099, replaces DEV-170): API-124 and API-128 answer `200` (saved), `202` `PasswordSavePending` (the identity provider could not be reached; a background check finishes exactly once) or `503` with the new code PASSWORD_NOT_SAVED; API-122 and API-128 answer `409` with the new code PASSWORD_SAVE_PENDING while an earlier save of the same person is still being checked; **API-129** `POST /auth/password/save-status` reports `pending`, `saved` or `not_saved` for a `saveToken`; `Me.passwordSavePending` (optional). Sign-in `password` and `currentPassword` keep accepting any existing password. Version 0.7.0, 129 operations. **Built in PR #92 (slice B3b)**: everything above behaves as described; `confirmPassword` is required on API-122 and API-128; `Me.passwordSavePending` is always returned (required); PASSWORD_SAVE_PENDING and PASSWORD_NOT_SAVED are in the error catalogue; API-124 also answers `409` PASSWORD_SAVE_PENDING when a reset started a save between API-122 and API-124; any web sign-in with a password that breaks RULE-097 sets `Me.passwordChangeRequired` (RULE-096 as extended by CR-018).
 
-    CR-020 (2026-12-17, Wave C design of the CR-019 requirements, **proposed**) adds API-130..API-197 (68 operations, marked "CR-020"; 197 in total) and describes behaviour built in Wave C slices C1..C7 after the CR is merged. Hosts (`x-host`): `global` = `app.<domain>` (EU identity plane: sign-in, sign-up, account menu, invitations, admin portal); `region` = `eu.<domain>` or `sa.<domain>` (the cell that holds the account: every customer endpoint of API-001..API-129 except sign-in, sign-up and the global auth endpoints moves to the regional host in Wave C); `internal-global` and `internal-region` = signed server-to-server calls between the cells and the global plane (ADR-024 §3). Regional customer endpoints need the regional session cookie `__Host-msq_rsession` (regionCookieAuth) and the header `X-Account-Id` equal to the session's active account, else `409 ACCOUNT_SWITCHED` (ADR-025). Every regional query runs inside `withAccountContext()` as the RLS-bound role `msq_app`, so a missing filter in code cannot show another account's rows (ADR-022). Staff pages on a regional host use `__Host-msq_staff` (staffCookieAuth) and only the `staff_view` views (ADR-027); customer knowledge is opened only by the platform owner under a 15-minute grant (ADR-028). New error codes: see api-documentation.md §2 (CR-020). Version 0.8.0.
+    CR-020 (2026-12-17, Wave C design of the CR-019 requirements, **proposed**; revision 3 of 2026-12-18 follows the owner's decisions of that day) adds Wave C operations marked "CR-020" and describes behaviour built in Wave C slices C1..C7 after the CR is merged. Revision 3: EU only (ADR-037), no Google / Microsoft sign-in (ADR-039), a customer host and a separate admin host (ADR-038), plans and trials (ADR-040), web search modes and limits (ADR-041), catalogue drafts approved by the platform owner. **Deferred, not in Wave C (ids reserved, never reused):** API-132, API-133, API-134, API-138, API-141, API-142, API-143, API-168, API-193..API-197. **Added in revision 3:** API-198..API-213. Hosts (`x-host`): `app` = the customer host `APP_HOST` (sign-in, sign-up, the customer app and every customer endpoint; `cookieAuth` `__Host-msq_session`, idle 30 minutes) and `admin` = the admin host `ADMIN_HOST` (staff sign-in and the whole admin portal, including the staff pages about one account; `staffCookieAuth` `__Host-msq_staff`, idle 30 minutes, at most 2 hours). Host names are configuration, never hard-coded. Customer endpoints that touch account data need `X-Account-Id` equal to the session's active account, else `409 ACCOUNT_SWITCHED`; every account query runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). Staff pages use only the `staff_view` views (ADR-027); customer knowledge (private and shared) is opened only by the platform owner under a 15-minute grant (ADR-028). New error codes: see api-documentation.md §2 (CR-020). Version 0.8.0 (unchanged while CR-020 is open).
 servers:
 - {url: 'https://moaaztech-squad-staging.vercel.app/api/v1', description: 'Staging (Vercel project moaaztech-squad-staging, CR-008)'}
 - {url: 'https://msq.vercel.app/api/v1', description: 'Production (placeholder host, set in phase 09)'}
@@ -61,11 +61,12 @@ tags:
 - {name: notifications, description: Notification centre}
 - {name: channels, description: Telegram linking and webhooks}
 - {name: internal, description: Scheduler/job runner (not public)}
-- {name: accounts, description: 'CR-020: sign-up, Google and Microsoft sign-in, account menu and switch, sign-in methods, delete login (global host)'}
-- {name: organization, description: 'CR-020: the active account, members, invitations, ownership, upgrade, AI key policy, agent availability, delete account (regional host)'}
-- {name: admin, description: 'CR-020: platform admin portal on the global host (accounts directory, logins, staff, audit log, Logs page, agent catalogue)'}
-- {name: staff, description: 'CR-020: platform staff pages on the account''s regional host (metadata only; knowledge only for the platform owner)'}
-- {name: region, description: 'CR-020: signed calls between the regional cells and the global plane (not public)'}
+- {name: accounts, description: 'CR-020: sign-up, account menu and switch, delete login (customer host)'}
+- {name: organization, description: 'CR-020: the active account, members, invitations, ownership, upgrade, AI key policy, agent availability, delete account, web search mode and usage (customer host)'}
+- {name: admin, description: 'CR-020: platform admin portal on the admin host (accounts, logins, staff, audit log, Logs page, agent catalogue)'}
+- {name: staff, description: 'CR-020: staff pages about one account on the admin host (metadata only; knowledge only for the platform owner)'}
+- {name: staff-auth, description: 'CR-020 revision 3: staff sign-in, re-authentication and sign-out on the admin host'}
+- {name: plans, description: 'CR-020 revision 3: plan settings, subscriptions, search packs and search usage (admin host)'}
 paths:
   /health:
     get:
@@ -7240,11 +7241,12 @@ paths:
       x-rules: [RULE-100, RULE-101, RULE-102, RULE-097, RULE-090]
       x-rate-limit: 5/hour per IP (P) and 10/min per IP
       x-idempotent: false
-      x-host: global
-      description: 'Global host `app.<domain>` (EU identity plane). Checks the rate limit, the bot check (Turnstile, P) and the fields, then: new address
-        → Supabase user created with the Admin API (not usable), `identity.signup_pending` (24 h) and a 6-digit `sign_up` code e-mailed (RULE-090 rules);
-        existing address → nothing created, the "someone tried to sign up" e-mail (EC-170). Always the same `202` body and timing. `region = sa` answers `409
-        REGION_NOT_AVAILABLE` until the Saudi cell is opened (ADR-024 §6). ADR-026 §1.'
+      x-host: app
+      description: 'Customer host (`APP_HOST`, ADR-038). Checks the rate limit, the bot check (Turnstile, P) and the fields, then: new address →
+        Supabase user created with the Admin API (not usable), `identity.signup_pending` (24 h) and a 6-digit `sign_up` code e-mailed (RULE-090
+        rules); existing address → nothing created, the "someone tried to sign up" e-mail (EC-170); an address with a Supabase user but no login →
+        that user and its pending row are deleted first and the sign-up starts again (SEC-061). Always the same `202` body and timing. CR-020 revision
+        3: no region field (EU only, ADR-037). ADR-039.'
       security: []
       requestBody:
         required: true
@@ -7259,11 +7261,6 @@ paths:
               schema: {$ref: '#/components/schemas/SignUpAccepted'}
         '400':
           description: 'Problem details. Codes: VALIDATION_FAILED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '409':
-          description: 'Problem details. CR-020 (when built): REGION_NOT_AVAILABLE'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -7300,11 +7297,12 @@ paths:
       x-rules: [RULE-101, RULE-119, RULE-120, RULE-090]
       x-rate-limit: 10/min per IP
       x-idempotent: false
-      x-host: global
-      description: 'Global host `app.<domain>` (EU identity plane). Wrong, expired, used or decoy token/code → the same `401 MFA_CODE_INVALID`. On success:
-        Supabase e-mail confirmed (Admin API), `identity.login` + `login_method` (password) + terms acceptance, account saga (directory and index `creating`
-        → region `account.create` → `ready`, ADR-024 §4), global session (this counts as the first sign-in: password + e-mailed code), hand-off to the region
-        (ADR-025 §3). The account starts `read_only` (RULE-120).'
+      x-host: app
+      description: 'Customer host (`APP_HOST`, ADR-038). Wrong, expired, used or decoy token/code → the same `401 MFA_CODE_INVALID`. On success:
+        Supabase e-mail confirmed (Admin API), then one database transaction: `identity.login` + terms acceptance, the account (`region = eu`, state
+        `read_only`, no subscription until activation, RULE-120, RULE-132), the owner membership, the member profile, default settings and catalogue
+        agent rows; a customer session is created (this counts as the first sign-in: password + e-mailed code). CR-020 revision 3: no saga and no
+        hand-off (ADR-037, ADR-039).'
       security: []
       requestBody:
         required: true
@@ -7313,7 +7311,7 @@ paths:
             schema: {$ref: '#/components/schemas/SignUpVerifyRequest'}
       responses:
         '201':
-          description: Login, account (read-only) and global session created; `__Host-msq_session` set; the body carries the hand-off to the account region
+          description: Login, account (waiting for activation) and customer session created; `__Host-msq_session` set
           content:
             application/json:
               schema: {$ref: '#/components/schemas/SignedIn'}
@@ -7324,11 +7322,6 @@ paths:
               schema: {$ref: '#/components/schemas/Problem'}
         '401':
           description: 'Problem details. Codes: MFA_CODE_INVALID'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '409':
-          description: 'Problem details. CR-020 (when built): REGION_NOT_AVAILABLE'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -7349,194 +7342,6 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
-  /auth/oauth/{provider}/start:
-    get:
-      tags: [accounts]
-      operationId: startOAuth
-      summary: Start Google or Microsoft sign-in, sign-up or linking (CR-020)
-      x-id: API-132
-      x-stories: [US-104]
-      x-requirements: [FR-120]
-      x-rules: [RULE-103]
-      x-rate-limit: 20/min per IP
-      x-idempotent: true
-      x-host: global
-      description: Global host `app.<domain>` (EU identity plane). Server-side PKCE (`ops.oauth_pkce_state`, 10 minutes, bound to a `__Host-` state cookie).
-        `intent = link` needs a signed-in global session and a fresh re-authentication (API-007, `X-Reauth-Token`), otherwise `401` / `403`. ADR-026 §2.
-      security: []
-      parameters:
-      - name: provider
-        in: path
-        required: true
-        schema:
-          type: string
-          enum: [google, microsoft]
-      - name: intent
-        in: query
-        required: false
-        schema:
-          type: string
-          enum: [sign_in, sign_up, link]
-          default: sign_in
-      responses:
-        '302':
-          description: Redirect to the provider through Supabase Auth (server-side PKCE; state cookie `__Host-msq_oauth`)
-          headers:
-            Location:
-              description: Where the browser goes next
-              schema: {type: string}
-        '400':
-          description: 'Problem details. Codes: VALIDATION_FAILED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '401':
-          description: 'Problem details. Codes: UNAUTHENTICATED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '403':
-          description: 'Problem details. Codes: REAUTH_REQUIRED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '429':
-          description: 'Problem details. Codes: RATE_LIMITED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-          headers:
-            Retry-After: {$ref: '#/components/headers/RetryAfter'}
-        '500':
-          description: 'Problem details. Codes: INTERNAL_ERROR'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        default:
-          description: Problem details when the request cannot be handled as a browser redirect (for example a call without a browser); codes as listed above
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-  /auth/oauth/{provider}/callback:
-    get:
-      tags: [accounts]
-      operationId: oauthCallback
-      summary: 'Google or Microsoft callback: sign in with no extra code, or continue sign-up, or ask to confirm a link (CR-020)'
-      x-id: API-133
-      x-stories: [US-104, US-103]
-      x-requirements: [FR-120, FR-119]
-      x-rules: [RULE-103, RULE-100, RULE-123]
-      x-rate-limit: 20/min per IP
-      x-idempotent: false
-      x-host: global
-      description: 'Global host `app.<domain>` (EU identity plane). Exchanges the code server-side, reads the Supabase user and identity, signs the provider
-        session out at once. Decision table in ADR-026 §2: confirmed method → **signed in with no e-mailed or app code** (owner decision Q-13, R-38); unverified
-        or missing e-mail → refused, identity removed (EC-177); existing login and unconfirmed identity → not signed in, `LINK_CONFIRMATION_REQUIRED` (EC-178);
-        new e-mail → complete-sign-up page (API-134); provider error → `PROVIDER_UNAVAILABLE` (EC-181). Reasons are carried as a short code in the redirect,
-        never an e-mail address.'
-      security: []
-      parameters:
-      - name: provider
-        in: path
-        required: true
-        schema:
-          type: string
-          enum: [google, microsoft]
-      - name: code
-        in: query
-        required: false
-        schema: {type: string, maxLength: 512}
-      - name: state
-        in: query
-        required: true
-        schema: {type: string, maxLength: 256}
-      - name: error
-        in: query
-        required: false
-        schema: {type: string, maxLength: 200}
-      responses:
-        '302':
-          description: 'Redirect: signed in (hand-off to the last used account), or the complete-sign-up page, or the sign-in page with a reason code (`PROVIDER_UNAVAILABLE`,
-            `PROVIDER_EMAIL_NOT_VERIFIED`, `LINK_CONFIRMATION_REQUIRED`, `LOGIN_DEACTIVATED`)'
-          headers:
-            Location:
-              description: Where the browser goes next
-              schema: {type: string}
-        '400':
-          description: 'Problem details. Codes: VALIDATION_FAILED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '429':
-          description: 'Problem details. Codes: RATE_LIMITED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-          headers:
-            Retry-After: {$ref: '#/components/headers/RetryAfter'}
-        '500':
-          description: 'Problem details. Codes: INTERNAL_ERROR'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        default:
-          description: Problem details when the request cannot be handled as a browser redirect (for example a call without a browser); codes as listed above
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-  /auth/sign-up/complete:
-    post:
-      tags: [accounts]
-      operationId: completeSocialSignUp
-      summary: 'Finish a Google or Microsoft sign-up: account type, name, region, language, terms (CR-020)'
-      x-id: API-134
-      x-stories: [US-103, US-104, US-124]
-      x-requirements: [FR-119, FR-120, FR-138, FR-144]
-      x-rules: [RULE-101, RULE-102, RULE-103]
-      x-rate-limit: 10/min per IP
-      x-idempotent: false
-      x-host: global
-      description: Global host `app.<domain>` (EU identity plane). `signupToken` comes from API-133 (30 minutes, single use). Creates the login (`password_set
-        = false`) and the account as API-131. ADR-026 §2.3.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/SignUpCompleteRequest'}
-      responses:
-        '201':
-          description: Login with a confirmed Google or Microsoft method, read-only account and global session; no code asked (Q-13)
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/SignedIn'}
-        '400':
-          description: 'Problem details. Codes: VALIDATION_FAILED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '401':
-          description: 'Problem details. Codes: UNAUTHENTICATED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '409':
-          description: 'Problem details. Codes: CONFLICT. CR-020 (when built): REGION_NOT_AVAILABLE'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '429':
-          description: 'Problem details. Codes: RATE_LIMITED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-          headers:
-            Retry-After: {$ref: '#/components/headers/RetryAfter'}
-        '500':
-          description: 'Problem details. Codes: INTERNAL_ERROR'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
   /me/accounts:
     get:
       tags: [accounts]
@@ -7548,10 +7353,11 @@ paths:
       x-rules: [RULE-105, RULE-100]
       x-rate-limit: 120/min per session
       x-idempotent: true
-      x-host: global
-      description: Global host `app.<domain>` (EU identity plane). Lists name (CR-020 Q-1), type, region, the user's role and the account state for every
-        active membership, plus pending invitations to the user's e-mail and `lastAccountId`. Two organizations with the same name are told apart by region
-        and role (EC-223). Read from the global projection; the region still decides access (ADR-024 §4).
+      x-host: app
+      description: 'Customer host (`APP_HOST`, ADR-038). Lists name, type, the user''s role, the account state and the plan status (trial with end
+        date, active, expired, waiting for activation) for every active membership, read through `app.my_accounts()` (ADR-037 §4), plus pending
+        invitations to the user''s e-mail and `lastAccountId`. Two organizations with the same name are told apart by role and creation date
+        (EC-223).'
       security:
       - cookieAuth: []
       responses:
@@ -7587,9 +7393,10 @@ paths:
       x-rules: [RULE-100, RULE-101, RULE-102, RULE-107, RULE-119]
       x-rate-limit: 10/hour per session
       x-idempotent: true
-      x-host: global
-      description: Global host `app.<domain>` (EU identity plane). Same choices as sign-up (type, organization name 2..80, region, language). A second individual
-        account → `409 INDIVIDUAL_ACCOUNT_EXISTS` (EC-171; enforced by the global unique index). Account saga as API-131 (ADR-024 §4).
+      x-host: app
+      description: 'Customer host (`APP_HOST`, ADR-038). Same choices as sign-up (type, organization name 2..80, language; no region, EU only). A
+        second individual account → `409 INDIVIDUAL_ACCOUNT_EXISTS` (EC-171; partial unique index on `membership`). One transaction (ADR-037 §5). The
+        new account waits for activation (state `read_only`, no subscription, RULE-120, RULE-132).'
       security:
       - cookieAuth: []
       parameters:
@@ -7601,7 +7408,7 @@ paths:
             schema: {$ref: '#/components/schemas/CreateAccountRequest'}
       responses:
         '201':
-          description: Account created read-only; hand-off to its region
+          description: Account created, waiting for activation; it is now the active account
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ActiveAccountResult'}
@@ -7621,7 +7428,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. Codes: IDEMPOTENCY_KEY_REUSED. CR-020 (when built): INDIVIDUAL_ACCOUNT_EXISTS, REGION_NOT_AVAILABLE'
+          description: 'Problem details. Codes: IDEMPOTENCY_KEY_REUSED. CR-020 (when built): INDIVIDUAL_ACCOUNT_EXISTS'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -7646,17 +7453,17 @@ paths:
     post:
       tags: [accounts]
       operationId: switchAccount
-      summary: 'Switch the active account (same region: no reload of the sign-in; other region: one-time hand-off) (CR-020)'
+      summary: 'Switch the active account (CR-020)'
       x-id: API-137
       x-stories: [US-105]
       x-requirements: [FR-121]
       x-rules: [RULE-105, RULE-104]
       x-rate-limit: 60/min per session
       x-idempotent: false
-      x-host: global
-      description: Global host `app.<domain>` (EU identity plane). Checks the index; same region → the regional session's `active_account_id` is changed by
-        a signed command and the page reloads its data; other region → new hand-off (60 s, single use; ADR-025 §3). Updates `identity.login.last_account_id`.
-        Never asks for a code (RULE-104). Every later regional request must send `X-Account-Id` equal to the active account, else `409 ACCOUNT_SWITCHED` (EC-184).
+      x-host: app
+      description: 'Customer host (`APP_HOST`, ADR-038). Checks the membership with `app.my_accounts()` and sets the customer session''s
+        `active_account_id`; the web app reloads its data (no new sign-in, no hand-off). Updates `identity.login.last_account_id`. Never asks for a
+        code (RULE-104). Every later customer request must send `X-Account-Id` equal to the active account, else `409 ACCOUNT_SWITCHED` (EC-184).'
       security:
       - cookieAuth: []
       requestBody:
@@ -7666,7 +7473,7 @@ paths:
             schema: {$ref: '#/components/schemas/ActiveAccountRequest'}
       responses:
         '200':
-          description: Switched (same region) or a hand-off to the other region
+          description: Switched; the web app reloads its data
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ActiveAccountResult'}
@@ -7702,68 +7509,6 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
-  /auth/handoff:
-    post:
-      tags: [accounts]
-      operationId: redeemHandoff
-      summary: 'Regional host: redeem a one-time hand-off code and open the regional session (CR-020)'
-      x-id: API-138
-      x-stories: [US-105, US-103]
-      x-requirements: [FR-121]
-      x-rules: [RULE-105, RULE-102, RULE-118]
-      x-rate-limit: 30/min per IP
-      x-idempotent: false
-      x-host: region
-      description: Regional host `<region>.<domain>` (the cell that holds the account). Posted by an auto-submitted form from the global host, so the code
-        never appears in a URL. The cell redeems the code server-to-server (API-193), checks `account.region = REGION` and the membership (or the staff claims),
-        creates `ops.region_session` and sets the regional cookie. A used, expired or other-region code → `401 UNAUTHENTICATED` (sign in again). Login CSRF
-        guard (SEC-056) - accepted only when `Origin` is exactly the global host `https://app.<domain>` (and `Sec-Fetch-Site` is `same-site` when the browser
-        sends it), else `403 CSRF_CHECK_FAILED` and the code is not redeemed; a regional session of another user on this host is revoked first. ADR-025 §3.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/x-www-form-urlencoded:
-            schema: {$ref: '#/components/schemas/HandoffRedeemForm'}
-      responses:
-        '303':
-          description: Redirect to the account home (or the staff page for a staff hand-off); `__Host-msq_rsession` or `__Host-msq_staff` set
-          headers:
-            Location:
-              description: Where the browser goes next
-              schema: {type: string}
-        '400':
-          description: 'Problem details. Codes: VALIDATION_FAILED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '401':
-          description: 'Problem details. Codes: UNAUTHENTICATED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '429':
-          description: 'Problem details. Codes: RATE_LIMITED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-          headers:
-            Retry-After: {$ref: '#/components/headers/RetryAfter'}
-        '500':
-          description: 'Problem details. Codes: INTERNAL_ERROR'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        default:
-          description: Problem details when the request cannot be handled as a browser redirect (for example a call without a browser); codes as listed above
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
   /invitations/{token}:
     get:
       tags: [organization]
@@ -7775,11 +7520,11 @@ paths:
       x-rules: [RULE-108]
       x-rate-limit: 30/min per IP
       x-idempotent: true
-      x-host: global
-      description: Global host `app.<domain>` (EU identity plane). The token is looked up by its SHA-256 hash in the global invitation index (account id,
-        region, e-mail hash, expiry; no content), and the organization name is read from the directory (Q-1). Expired (3 days), cancelled, superseded, used,
-        or account deactivated or deleting → `410 INVITATION_INVALID` "This invitation is no longer valid. Ask your admin for a new one." (EC-187, EC-191).
-        Only the masked address is shown (EC-188).
+      x-host: app
+      description: 'Customer host (`APP_HOST`, ADR-038). The token is looked up by its SHA-256 hash in `invitation` (through a definer function:
+        organization name, role, masked e-mail, expiry; no content). Expired (3 days), cancelled, superseded, used, or account deactivated or deleting
+        → `410 INVITATION_INVALID` "This invitation is no longer valid. Ask your admin for a new one." (EC-187, EC-191). Only the masked address is
+        shown (EC-188). The page sends `Referrer-Policy: no-referrer` and the path is redacted in request logs (SEC-077 b).'
       security: []
       parameters:
       - name: token
@@ -7825,11 +7570,11 @@ paths:
       x-rules: [RULE-108, RULE-100, RULE-124]
       x-rate-limit: 10/min per session
       x-idempotent: false
-      x-host: global
-      description: Global host `app.<domain>` (EU identity plane). The signed-in login's e-mail must equal the invited address, else `403 INVITATION_EMAIL_MISMATCH`
-        with the masked address (EC-188). A person without a login signs up first (no account type asked). The region claims the invitation with a conditional
-        update (single use), upserts `app_user` and `membership`, notifies the inviter in-app; outbox → global index (ADR-023 §7). In a read-only organization
-        the new member is read-only too (EC-191).
+      x-host: app
+      description: 'Customer host (`APP_HOST`, ADR-038). The signed-in login''s e-mail must equal the invited address, else `403
+        INVITATION_EMAIL_MISMATCH` with the masked address (EC-188). A person without a login signs up first (no account type asked). One transaction
+        claims the invitation with a conditional update (single use), upserts `app_user` and `membership` and notifies the inviter in-app (ADR-023
+        §7). Invitations exist only for accounts with a live subscription (RULE-132).'
       security:
       - cookieAuth: []
       parameters:
@@ -7839,7 +7584,7 @@ paths:
         schema: {type: string, minLength: 43, maxLength: 64}
       responses:
         '200':
-          description: Member at once with the invited role; hand-off to the organization region
+          description: Member at once with the invited role; the organization is now the active account
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ActiveAccountResult'}
@@ -7885,173 +7630,6 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
-  /me/sign-in-methods:
-    get:
-      tags: [accounts]
-      operationId: listSignInMethods
-      summary: 'Settings → Security: my sign-in methods (password, Google, Microsoft) and pending links (CR-020)'
-      x-id: API-141
-      x-stories: [US-104]
-      x-requirements: [FR-120]
-      x-rules: [RULE-103]
-      x-rate-limit: 60/min per session
-      x-idempotent: true
-      x-host: global
-      description: Global host `app.<domain>` (EU identity plane). Pending (unconfirmed) Google or Microsoft identities are listed with "Confirm" (EC-178).
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          description: Methods of the login
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/SignInMethodList'}
-        '401':
-          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '429':
-          description: 'Problem details. Codes: RATE_LIMITED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-          headers:
-            Retry-After: {$ref: '#/components/headers/RetryAfter'}
-        '500':
-          description: 'Problem details. Codes: INTERNAL_ERROR'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-  /me/sign-in-methods/{method}/confirm:
-    post:
-      tags: [accounts]
-      operationId: confirmSignInMethod
-      summary: Confirm linking Google or Microsoft to my login (CR-020)
-      x-id: API-142
-      x-stories: [US-104]
-      x-requirements: [FR-120]
-      x-rules: [RULE-103, RULE-089]
-      x-rate-limit: 10/min per session
-      x-idempotent: false
-      x-host: global
-      description: Global host `app.<domain>` (EU identity plane). Needs a fresh re-authentication (password + code, API-007). Sets `confirmed_at` on the
-        pending method; from then on that provider signs in with no extra code (Q-13). `login_activity` `sign_in_method_linked`; security e-mail to the login.
-      security:
-      - cookieAuth: []
-      parameters:
-      - {$ref: '#/components/parameters/ReauthToken'}
-      - name: method
-        in: path
-        required: true
-        schema:
-          type: string
-          enum: [google, microsoft]
-      responses:
-        '200':
-          description: Method confirmed
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/SignInMethodList'}
-        '400':
-          description: 'Problem details. Codes: VALIDATION_FAILED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '401':
-          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED, REAUTH_REQUIRED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '404':
-          description: 'Problem details. Codes: NOT_FOUND'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '429':
-          description: 'Problem details. Codes: RATE_LIMITED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-          headers:
-            Retry-After: {$ref: '#/components/headers/RetryAfter'}
-        '500':
-          description: 'Problem details. Codes: INTERNAL_ERROR'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-  /me/sign-in-methods/{method}:
-    delete:
-      tags: [accounts]
-      operationId: removeSignInMethod
-      summary: Remove a sign-in method (at least one stays) (CR-020)
-      x-id: API-143
-      x-stories: [US-104]
-      x-requirements: [FR-120]
-      x-rules: [RULE-103]
-      x-rate-limit: 10/min per session
-      x-idempotent: true
-      x-host: global
-      description: Global host `app.<domain>` (EU identity plane). Refused when it is the last method (`409 LAST_SIGN_IN_METHOD`). Removing Google or Microsoft
-        also unlinks the identity at Supabase. Removing the password is allowed only when Google or Microsoft is confirmed.
-      security:
-      - cookieAuth: []
-      parameters:
-      - {$ref: '#/components/parameters/ReauthToken'}
-      - name: method
-        in: path
-        required: true
-        schema:
-          type: string
-          enum: [password, google, microsoft]
-      responses:
-        '200':
-          description: Method removed
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/SignInMethodList'}
-        '400':
-          description: 'Problem details. Codes: VALIDATION_FAILED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '401':
-          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED, REAUTH_REQUIRED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '404':
-          description: 'Problem details. Codes: NOT_FOUND'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '409':
-          description: 'Problem details. CR-020 (when built): LAST_SIGN_IN_METHOD'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '429':
-          description: 'Problem details. Codes: RATE_LIMITED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-          headers:
-            Retry-After: {$ref: '#/components/headers/RetryAfter'}
-        '500':
-          description: 'Problem details. Codes: INTERNAL_ERROR'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
   /me/delete-login:
     post:
       tags: [accounts]
@@ -8063,10 +7641,10 @@ paths:
       x-rules: [RULE-122, RULE-121, RULE-109]
       x-rate-limit: 3/hour per session
       x-idempotent: false
-      x-host: global
-      description: 'Global host `app.<domain>` (EU identity plane). Refused while the user owns any organization, including one in `deleting` (`409 OWNS_ORGANIZATION`,
-        EC-214). On confirmation: login `deleting`, `delete_after = +30 days`; commands to regions: the individual account follows API-165, the user leaves
-        every organization, every session ends (ADR-032 §7).'
+      x-host: app
+      description: 'Customer host (`APP_HOST`, ADR-038). Refused while the user owns any organization, including one in `deleting` (`409
+        OWNS_ORGANIZATION`, EC-214). On confirmation: login `deleting`, `delete_after = +30 days`; the individual account follows API-165, the user
+        leaves every organization, every customer and staff session of the login ends (ADR-032 §7, ADR-038 §4).'
       security:
       - cookieAuth: []
       parameters:
@@ -8130,8 +7708,8 @@ paths:
       x-rules: [RULE-122]
       x-rate-limit: 3/hour per session
       x-idempotent: false
-      x-host: global
-      description: Global host `app.<domain>` (EU identity plane). Allowed only for a session opened on a `deleting` login (such a session can call only API-008,
+      x-host: app
+      description: Customer host (`APP_HOST`, ADR-038). Allowed only for a session opened on a `deleting` login (such a session can call only API-008,
         API-006 and this endpoint). After 30 days → `410 GONE`.
       security:
       - cookieAuth: []
@@ -8179,11 +7757,12 @@ paths:
       x-rules: [RULE-105, RULE-102, RULE-119, RULE-124]
       x-rate-limit: 120/min per session
       x-idempotent: true
-      x-host: region
-      description: Regional host `<region>.<domain>` (the cell that holds the account). The region is read-only everywhere; there is no field or endpoint
-        to change it (RULE-102, EC-176). Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022).
+      x-host: app
+      description: 'Customer host (`APP_HOST`, ADR-038). The region is read-only everywhere (always `eu` in Wave C, ADR-037); there is no field or
+        endpoint to change it (RULE-102, EC-176). The answer includes the plan, the subscription status and end date, and the effective limits with
+        their use (ADR-040). Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022).'
       security:
-      - regionCookieAuth: []
+      - cookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       responses:
@@ -8229,12 +7808,11 @@ paths:
       x-rules: [RULE-107, RULE-101]
       x-rate-limit: 20/min per session
       x-idempotent: true
-      x-host: region
-      description: Regional host `<region>.<domain>` (the cell that holds the account). Name 2..80 characters after trimming, not only spaces, any script
-        (EC-222). Individual accounts have no name (`403 FORBIDDEN`). Outbox `account.changed` updates the directory (Q-1). Runs inside `withAccountContext()`
-        as the RLS-bound role `msq_app` (ADR-022). Owner and admins only.
+      x-host: app
+      description: 'Customer host (`APP_HOST`, ADR-038). Name 2..80 characters after trimming, not only spaces, any script (EC-222). Individual
+        accounts have no name (`403 FORBIDDEN`). Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). Owner and admins only.'
       security:
-      - regionCookieAuth: []
+      - cookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       requestBody:
@@ -8291,11 +7869,11 @@ paths:
       x-rules: [RULE-107]
       x-rate-limit: 60/min per session
       x-idempotent: true
-      x-host: region
-      description: Regional host `<region>.<domain>` (the cell that holds the account). Name, e-mail, role, state, joined. Members (role `member`) get `403
+      x-host: app
+      description: Customer host (`APP_HOST`, ADR-038). Name, e-mail, role, state, joined. Members (role `member`) get `403
         FORBIDDEN`. Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). Owner and admins only.
       security:
-      - regionCookieAuth: []
+      - cookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       - {$ref: '#/components/parameters/Cursor'}
@@ -8344,11 +7922,11 @@ paths:
       x-rules: [RULE-107, RULE-110]
       x-rate-limit: 30/min per session
       x-idempotent: true
-      x-host: region
-      description: Regional host `<region>.<domain>` (the cell that holds the account). The owner cannot be demoted (`409 OWNER_PROTECTED`, EC-192); ownership
+      x-host: app
+      description: Customer host (`APP_HOST`, ADR-038). The owner cannot be demoted (`409 OWNER_PROTECTED`, EC-192); ownership
         moves only by transfer (API-156). Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). Owner and admins only.
       security:
-      - regionCookieAuth: []
+      - cookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       - name: userId
@@ -8413,13 +7991,13 @@ paths:
       x-rules: [RULE-109, RULE-110]
       x-rate-limit: 30/min per session
       x-idempotent: true
-      x-host: region
-      description: Regional host `<region>.<domain>` (the cell that holds the account). Access ends at the person's next request (ADR-022 §3); their running
+      x-host: app
+      description: Customer host (`APP_HOST`, ADR-038). Access ends at the person's next request (ADR-022 §3); their running
         turns stop; their channel link to this account ends; e-mail to the person; shared items stay, private items are deleted 30 days later (`private_purge_at`,
         RULE-109, EC-195); an open ownership transfer to them is cancelled (EC-194). Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022).
         Owner and admins only.
       security:
-      - regionCookieAuth: []
+      - cookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       - name: userId
@@ -8477,12 +8055,12 @@ paths:
       x-rules: [RULE-109, RULE-110]
       x-rate-limit: 5/min per session
       x-idempotent: false
-      x-host: region
-      description: Regional host `<region>.<domain>` (the cell that holds the account). The owner gets `409 OWNER_MUST_TRANSFER` "Transfer ownership or delete
+      x-host: app
+      description: Customer host (`APP_HOST`, ADR-038). The owner gets `409 OWNER_MUST_TRANSFER` "Transfer ownership or delete
         the organization first" (EC-193). Same effects as API-150 for the person. Allowed in a read-only account. Runs inside `withAccountContext()` as the
         RLS-bound role `msq_app` (ADR-022).
       security:
-      - regionCookieAuth: []
+      - cookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       responses:
@@ -8529,11 +8107,11 @@ paths:
       x-rules: [RULE-108]
       x-rate-limit: 60/min per session
       x-idempotent: true
-      x-host: region
-      description: Regional host `<region>.<domain>` (the cell that holds the account). Open = not accepted, cancelled, superseded or expired. Runs inside
+      x-host: app
+      description: Customer host (`APP_HOST`, ADR-038). Open = not accepted, cancelled, superseded or expired. Runs inside
         `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). Owner and admins only.
       security:
-      - regionCookieAuth: []
+      - cookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       - {$ref: '#/components/parameters/Cursor'}
@@ -8581,13 +8159,13 @@ paths:
       x-rules: [RULE-108, RULE-124, RULE-100]
       x-rate-limit: 30/min per session; 50 per organization per day (P)
       x-idempotent: true
-      x-host: region
-      description: 'Regional host `<region>.<domain>` (the cell that holds the account). Under a per-account lock: already a member → `409 ALREADY_MEMBER`;
+      x-host: app
+      description: 'Customer host (`APP_HOST`, ADR-038). Under a per-account lock: already a member → `409 ALREADY_MEMBER`;
         open invitation → `409 INVITATION_PENDING` (use resend, EC-186); members + open invitations ≥ seat limit → `422 SEAT_LIMIT_REACHED` (EC-189); 50 per
         day → `429 INVITATION_LIMIT_REACHED` (EC-190). Individual accounts → `403 FORBIDDEN` (RULE-106). Works in a read-only organization (EC-191). The token
         is in the e-mail link only (SHA-256 stored). Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). Owner and admins only.'
       security:
-      - regionCookieAuth: []
+      - cookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -8650,11 +8228,11 @@ paths:
       x-rules: [RULE-108]
       x-rate-limit: 10/min per session
       x-idempotent: false
-      x-host: region
-      description: Regional host `<region>.<domain>` (the cell that holds the account). Supersedes the old row and inserts a new one in one transaction (EC-186,
+      x-host: app
+      description: Customer host (`APP_HOST`, ADR-038). Supersedes the old row and inserts a new one in one transaction (EC-186,
         EC-187); counts toward the daily limit. Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). Owner and admins only.
       security:
-      - regionCookieAuth: []
+      - cookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       - name: invitationId
@@ -8715,11 +8293,11 @@ paths:
       x-rules: [RULE-108]
       x-rate-limit: 30/min per session
       x-idempotent: true
-      x-host: region
-      description: Regional host `<region>.<domain>` (the cell that holds the account). The link stops working at once (EC-187); the seat is free again. Runs
+      x-host: app
+      description: Customer host (`APP_HOST`, ADR-038). The link stops working at once (EC-187); the seat is free again. Runs
         inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). Owner and admins only.
       security:
-      - regionCookieAuth: []
+      - cookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       - name: invitationId
@@ -8777,12 +8355,12 @@ paths:
       x-rules: [RULE-110, RULE-089]
       x-rate-limit: 5/hour per session
       x-idempotent: false
-      x-host: region
-      description: Regional host `<region>.<domain>` (the cell that holds the account). Target must be an active admin (`409 CONFLICT` otherwise); one open
+      x-host: app
+      description: Customer host (`APP_HOST`, ADR-038). Target must be an active admin (`409 CONFLICT` otherwise); one open
         offer per organization (`409 TRANSFER_PENDING`); valid 7 days (P); cancelled when the admin leaves or is removed (EC-194). ADR-023 §8. Runs inside
         `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). Account owner only.
       security:
-      - regionCookieAuth: []
+      - cookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       - {$ref: '#/components/parameters/ReauthToken'}
@@ -8845,11 +8423,11 @@ paths:
       x-rules: [RULE-110]
       x-rate-limit: 10/min per session
       x-idempotent: true
-      x-host: region
-      description: Regional host `<region>.<domain>` (the cell that holds the account). The owner stays the owner and is told (EC-194). Runs inside `withAccountContext()`
+      x-host: app
+      description: Customer host (`APP_HOST`, ADR-038). The owner stays the owner and is told (EC-194). Runs inside `withAccountContext()`
         as the RLS-bound role `msq_app` (ADR-022).
       security:
-      - regionCookieAuth: []
+      - cookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       responses:
@@ -8898,11 +8476,11 @@ paths:
       x-rules: [RULE-110]
       x-rate-limit: 5/min per session
       x-idempotent: false
-      x-host: region
-      description: Regional host `<region>.<domain>` (the cell that holds the account). Swaps roles in one transaction under the one-owner constraint; expired
+      x-host: app
+      description: Customer host (`APP_HOST`, ADR-038). Swaps roles in one transaction under the one-owner constraint; expired
         or cancelled → `410 GONE`; the former owner is told. Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022).
       security:
-      - regionCookieAuth: []
+      - cookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       responses:
@@ -8959,13 +8537,13 @@ paths:
       x-rules: [RULE-111, RULE-120, RULE-102]
       x-rate-limit: 3/hour per session
       x-idempotent: false
-      x-host: region
-      description: Regional host `<region>.<domain>` (the cell that holds the account). Only for an individual account (`409 CONFLICT` otherwise). Data, settings,
-        AI connection, Telegram link and region stay; state `read_only` until staff activate it (RULE-120); scheduled work pauses (EC-196); the user may create
-        a new individual account later (EC-197). Cannot be undone (P). ADR-023 §9. Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022).
-        Account owner only.
+      x-host: app
+      description: 'Customer host (`APP_HOST`, ADR-038). Only for an individual account (`409 CONFLICT` otherwise). Data, settings, AI connection and
+        Telegram link stay; the individual subscription is cancelled and the organization waits for activation with an organization plan (state
+        `read_only`, RULE-120, RULE-132, ADR-040 §4); scheduled work pauses (EC-196); the user may create a new individual account later (EC-197).
+        Cannot be undone (P). ADR-023 §9. Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). Account owner only.'
       security:
-      - regionCookieAuth: []
+      - cookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       - {$ref: '#/components/parameters/ReauthToken'}
@@ -9023,12 +8601,12 @@ paths:
       x-rules: [RULE-112]
       x-rate-limit: 20/min per session
       x-idempotent: true
-      x-host: region
-      description: Regional host `<region>.<domain>` (the cell that holds the account). Switching off takes effect at the next AI call; members' own keys
+      x-host: app
+      description: Customer host (`APP_HOST`, ADR-038). Switching off takes effect at the next AI call; members' own keys
         stay stored until they delete them (EC-199). Organization accounts only. ADR-031. Runs inside `withAccountContext()` as the RLS-bound role `msq_app`
         (ADR-022). Owner and admins only.
       security:
-      - regionCookieAuth: []
+      - cookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       requestBody:
@@ -9085,11 +8663,11 @@ paths:
       x-rules: [RULE-114]
       x-rate-limit: 60/min per session
       x-idempotent: true
-      x-host: region
-      description: Regional host `<region>.<domain>` (the cell that holds the account). `all` (default) or `chosen` with member ids. Runs inside `withAccountContext()`
+      x-host: app
+      description: Customer host (`APP_HOST`, ADR-038). `all` (default) or `chosen` with member ids. Runs inside `withAccountContext()`
         as the RLS-bound role `msq_app` (ADR-022). Owner and admins only.
       security:
-      - regionCookieAuth: []
+      - cookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       - name: agentId
@@ -9149,12 +8727,12 @@ paths:
       x-rules: [RULE-114]
       x-rate-limit: 30/min per session
       x-idempotent: true
-      x-host: region
-      description: Regional host `<region>.<domain>` (the cell that holds the account). Members outside the list can no longer mention the agent (routing
+      x-host: app
+      description: Customer host (`APP_HOST`, ADR-038). Members outside the list can no longer mention the agent (routing
         treats it as unavailable, RULE-005); their history stays. Every listed id must be an active member. Runs inside `withAccountContext()` as the RLS-bound
         role `msq_app` (ADR-022). Owner and admins only.
       security:
-      - regionCookieAuth: []
+      - cookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       - name: agentId
@@ -9220,12 +8798,12 @@ paths:
       x-rules: [RULE-126]
       x-rate-limit: 30/min per session
       x-idempotent: true
-      x-host: region
-      description: 'Regional host `<region>.<domain>` (the cell that holds the account). Admins and the owner may set `account` or `members` (chosen member
+      x-host: app
+      description: 'Customer host (`APP_HOST`, ADR-038). Admins and the owner may set `account` or `members` (chosen member
         ids); members may only keep their own items `private` (`403 FORBIDDEN` otherwise). Individual accounts: always `account`. Items taken from a knowledge
         file follow the file (use API-164). ADR-030 §2. Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022).'
       security:
-      - regionCookieAuth: []
+      - cookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       - name: itemId
@@ -9291,12 +8869,12 @@ paths:
       x-rules: [RULE-126, RULE-076, RULE-077]
       x-rate-limit: 30/min per session
       x-idempotent: true
-      x-host: region
-      description: 'Regional host `<region>.<domain>` (the cell that holds the account). As API-163 for knowledge files (`purpose = knowledge`); chat attachments
+      x-host: app
+      description: 'Customer host (`APP_HOST`, ADR-038). As API-163 for knowledge files (`purpose = knowledge`); chat attachments
         have no sharing (`404`). Names are unique per scope (EC-224): a clash in the target scope → `409 DOCUMENT_NAME_EXISTS`. Runs inside `withAccountContext()`
         as the RLS-bound role `msq_app` (ADR-022).'
       security:
-      - regionCookieAuth: []
+      - cookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       - name: documentId
@@ -9362,13 +8940,13 @@ paths:
       x-rules: [RULE-121, RULE-062]
       x-rate-limit: 3/hour per session
       x-idempotent: false
-      x-host: region
-      description: 'Regional host `<region>.<domain>` (the cell that holds the account). One transaction: state `deleting`, `delete_after = +30 days`, sessions
+      x-host: app
+      description: 'Customer host (`APP_HOST`, ADR-038). One transaction: state `deleting`, `delete_after = +30 days`, sessions
         of the account revoked, Telegram links disconnected, pending export cancelled (a ready export stays for the owner), members and owner e-mailed with
         the final date in their time zone (EC-213, EC-216); reminder e-mails 7 and 1 days before. A never-activated account with no content is deleted at
         once (EC-174). ADR-032 §5. Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). Account owner only.'
       security:
-      - regionCookieAuth: []
+      - cookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       - {$ref: '#/components/parameters/ReauthToken'}
@@ -9431,11 +9009,11 @@ paths:
       x-rules: [RULE-121]
       x-rate-limit: 3/hour per session
       x-idempotent: false
-      x-host: region
-      description: Regional host `<region>.<domain>` (the cell that holds the account). After 30 days → `410 GONE` (EC-212). Runs inside `withAccountContext()`
+      x-host: app
+      description: Customer host (`APP_HOST`, ADR-038). After 30 days → `410 GONE` (EC-212). Runs inside `withAccountContext()`
         as the RLS-bound role `msq_app` (ADR-022). Account owner only.
       security:
-      - regionCookieAuth: []
+      - cookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       responses:
@@ -9487,13 +9065,13 @@ paths:
       x-rules: [RULE-116, RULE-115]
       x-rate-limit: 60/min per session
       x-idempotent: true
-      x-host: global
+      x-host: admin
       x-permission: accounts.view
-      description: Global host `app.<domain>` (EU identity plane). From `identity.account_directory` (ids, region, type, state, dates, name if Q-1 allows).
-        Opening the list is not audited; opening one account is (API-170). No content (RULE-116). Global session of a platform staff login (`platform.staff`);
-        the permission is checked on every call (ADR-027).
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). From `staff_view.account_summary` (ids, type, state, plan and subscription status, trial end,
+        dates, name). Opening the list is not audited; opening one account is (API-169). No content (RULE-116). Staff session on the admin host
+        (`staffCookieAuth`); `platform.staff` is re-read and the permission checked on every call (ADR-027, ADR-038 §3).'
       security:
-      - cookieAuth: []
+      - staffCookieAuth: []
       parameters:
       - name: q
         in: query
@@ -9501,13 +9079,7 @@ paths:
         schema:
           type: string
           maxLength: 120
-          description: Account id, name (CR-020 Q-1) or owner e-mail
-      - name: region
-        in: query
-        required: false
-        schema:
-          type: string
-          enum: [eu, sa]
+          description: Account id, organization name or owner e-mail
       - name: state
         in: query
         required: false
@@ -9555,84 +9127,23 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
-  /admin/region-handoff:
-    post:
-      tags: [admin]
-      operationId: adminRegionHandoff
-      summary: 'Admin portal: open an account''s staff pages in its region (CR-020)'
-      x-id: API-168
-      x-stories: [US-116, US-122]
-      x-requirements: [FR-132, FR-142]
-      x-rules: [RULE-115, RULE-116, RULE-102]
-      x-rate-limit: 30/min per session
-      x-idempotent: false
-      x-host: global
-      x-permission: accounts.view
-      description: Global host `app.<domain>` (EU identity plane). Creates a staff hand-off (ADR-025 §6) whose regional session carries the role and permissions
-        as claims and can call only `/staff/*`. Account details are served by the region, so members' names and e-mails never pass through the global plane.
-        Global session of a platform staff login (`platform.staff`); the permission is checked on every call (ADR-027).
-      security:
-      - cookieAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/StaffHandoffRequest'}
-      responses:
-        '200':
-          description: Staff hand-off to the account's regional host
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/RegionHandoff'}
-        '400':
-          description: 'Problem details. Codes: VALIDATION_FAILED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '401':
-          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '403':
-          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '404':
-          description: 'Problem details. Codes: NOT_FOUND'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '429':
-          description: 'Problem details. Codes: RATE_LIMITED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-          headers:
-            Retry-After: {$ref: '#/components/headers/RetryAfter'}
-        '500':
-          description: 'Problem details. Codes: INTERNAL_ERROR'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
   /staff/accounts/{accountId}:
     get:
       tags: [staff]
       operationId: staffGetAccount
-      summary: 'Regional staff page: account details and usage numbers (no content) (CR-020)'
+      summary: 'Staff page: account details and usage numbers (no content) (CR-020)'
       x-id: API-169
       x-stories: [US-116]
       x-requirements: [FR-132, FR-139]
       x-rules: [RULE-116, RULE-117, RULE-124]
       x-rate-limit: 60/min per session
       x-idempotent: true
-      x-host: region
+      x-host: admin
       x-permission: accounts.view
-      description: Regional host `<region>.<domain>` (the cell that holds the account). Runs as `msq_staff` on the `staff_view` views only (ADR-027 §2). Writes
-        `account.view` to the staff audit log **before** answering (API-196); audit unreachable → `503`. Name, type, region, state, dates, limits, counts
-        (messages, AI tokens and estimated cost, storage, files, agents, tasks), AI connection status and provider name; never titles, texts, file names or
-        keys.
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Runs as `msq_staff` on the `staff_view` views only (ADR-027 §2). Inserts `account.view` into
+        the staff audit log **before** reading the view (same database); if the insert fails → `503` and nothing shown. Name, type, state, plan,
+        subscription status and end, dates, effective limits, counts (messages, AI tokens and estimated cost, storage, files, agents, tasks, platform
+        and provider searches this month), AI connection status and provider name; never titles, texts, file names or keys.'
       security:
       - staffCookieAuth: []
       parameters:
@@ -9687,17 +9198,17 @@ paths:
     get:
       tags: [staff]
       operationId: staffListMembers
-      summary: 'Regional staff page: member list (CR-020)'
+      summary: 'Staff page: member list (CR-020)'
       x-id: API-170
       x-stories: [US-116]
       x-requirements: [FR-132]
       x-rules: [RULE-116, RULE-117]
       x-rate-limit: 60/min per session
       x-idempotent: true
-      x-host: region
+      x-host: admin
       x-permission: members.view
-      description: Regional host `<region>.<domain>` (the cell that holds the account). Name, e-mail, role, state, last sign-in, authenticator on or off (from
-        the global login state passed as claims). Audited (`members.view`) before answering.
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Name, e-mail, role, state, last sign-in, authenticator on or off (from `identity.login`).
+        Audited (`members.view`) before answering.'
       security:
       - staffCookieAuth: []
       parameters:
@@ -9754,16 +9265,16 @@ paths:
     get:
       tags: [staff]
       operationId: staffAgentUsage
-      summary: 'Regional staff page: which members use which agent (counts and dates only) (CR-020)'
+      summary: 'Staff page: which members use which agent (counts and dates only) (CR-020)'
       x-id: API-171
       x-stories: [US-122]
       x-requirements: [FR-142]
       x-rules: [RULE-129, RULE-116, RULE-117]
       x-rate-limit: 60/min per session
       x-idempotent: true
-      x-host: region
+      x-host: admin
       x-permission: usage.view
-      description: Regional host `<region>.<domain>` (the cell that holds the account). From `staff_view.agent_usage` (counts from `ai_usage` and message
+      description: Admin host (`ADMIN_HOST`, ADR-038). From `staff_view.agent_usage` (counts from `ai_usage` and message
         counts, no text, no titles, no file names; EC-230). Audited (`agent_usage.view`) before answering.
       security:
       - staffCookieAuth: []
@@ -9829,18 +9340,19 @@ paths:
     post:
       tags: [staff]
       operationId: staffSetAccountState
-      summary: 'Regional staff action: activate, set read-only or deactivate an account (reason required) (CR-020)'
+      summary: 'Staff action: activate (starts the trial), set read-only or deactivate an account (reason required) (CR-020)'
       x-id: API-172
       x-stories: [US-114, US-116]
       x-requirements: [FR-130, FR-132]
       x-rules: [RULE-120, RULE-123, RULE-117, RULE-119]
       x-rate-limit: 30/min per session
       x-idempotent: false
-      x-host: region
+      x-host: admin
       x-permission: accounts.state
-      description: Regional host `<region>.<domain>` (the cell that holds the account). Allowed transitions in ADR-032 §1 (`409 CONFLICT` otherwise; a `deleting`
-        account cannot be changed by staff). Activation e-mails the owner and adds an in-app notice (RULE-120); deactivation ends every session in the account
-        and silences its Telegram links (EC-210). Audit entry with before/after and reason; outbox → directory.
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Allowed transitions in ADR-032 §1 (`409 CONFLICT` otherwise; a `deleting` account cannot be
+        changed by staff). **Activation starts the subscription** in the same definer call: the default trial plan of the account type, or `planId`
+        when given (ADR-040 §4); the owner gets an e-mail with the trial end date and an in-app notice (RULE-120, RULE-132). Deactivation ends every
+        session in the account and silences its Telegram links (EC-210). Audit entry with before/after and reason.'
       security:
       - staffCookieAuth: []
       parameters:
@@ -9905,17 +9417,18 @@ paths:
     put:
       tags: [staff]
       operationId: staffSetLimits
-      summary: 'Regional staff action: change account limits (reason required) (CR-020)'
+      summary: 'Staff action: change per-account limit overrides (reason required) (CR-020)'
       x-id: API-173
       x-stories: [US-116]
       x-requirements: [FR-139]
       x-rules: [RULE-124, RULE-117]
       x-rate-limit: 30/min per session
       x-idempotent: true
-      x-host: region
+      x-host: admin
       x-permission: accounts.limits
-      description: Regional host `<region>.<domain>` (the cell that holds the account). Lowering below current use keeps everything and refuses new items
-        (EC-217). Individual accounts keep a seat limit of 1. Audit with before/after and reason.
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Per-account **overrides** of the plan limits (`null` = follow the plan, ADR-040 §5). Lowering
+        below current use keeps everything and refuses new items (EC-217). Individual accounts keep a seat limit of 1. Audit with before/after and
+        reason.'
       security:
       - staffCookieAuth: []
       parameters:
@@ -9982,15 +9495,16 @@ paths:
       x-rules: [RULE-130, RULE-115, RULE-117]
       x-rate-limit: 20/hour per session
       x-idempotent: false
-      x-host: global
+      x-host: admin
       x-permission: platform owner only (no permission value exists)
-      description: Global host `app.<domain>` (EU identity plane). Only when the signed-in login is `platform.staff.role = platform_owner` **and** equals
-        `PLATFORM_OWNER_USER_ID`; anyone else → `403 FORBIDDEN` and an audit entry `permission.refused` (EC-227). Reason 1..500 characters after trimming,
-        else `422 REASON_REQUIRED` (EC-229). Writes `knowledge.access_start`, creates a 15-minute grant (P) and pushes it to the region (API-197). ADR-028.
-        Global session of a platform staff login (`platform.staff`); the permission is checked on every call (ADR-027).
-        Needs a fresh re-authentication (password + code, API-007, `X-Reauth-Token`), else `403 REAUTH_REQUIRED` (SEC-054).
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Only when the signed-in login is `platform.staff.role = platform_owner` **and** equals
+        `PLATFORM_OWNER_USER_ID`; anyone else → `403 FORBIDDEN` and an audit entry `permission.refused` (EC-227). Reason 1..500 characters after
+        trimming, else `422 REASON_REQUIRED` (EC-229). In one transaction: audit entry `knowledge.access_start` and a 15-minute grant (P) in
+        `platform.knowledge_grant` bound to this staff session (SEC-077 a). Returns the grant id; no hand-off (ADR-028 amendment). Covers the
+        account''s private and shared knowledge items and knowledge files, never chats, attachments or meetings (D-W4). Needs a fresh
+        re-authentication on the admin host (password + code, API-201, `X-Reauth-Token`), else `403 REAUTH_REQUIRED` (SEC-054).'
       security:
-      - cookieAuth: []
+      - staffCookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/ReauthToken'}
       requestBody:
@@ -10000,7 +9514,7 @@ paths:
             schema: {$ref: '#/components/schemas/KnowledgeAccessRequest'}
       responses:
         '201':
-          description: Audit entry written, grant pushed to the region, staff hand-off returned
+          description: Audit entry and grant written (bound to this staff session)
           content:
             application/json:
               schema: {$ref: '#/components/schemas/KnowledgeAccessGrant'}
@@ -10050,18 +9564,18 @@ paths:
     get:
       tags: [staff]
       operationId: staffListKnowledge
-      summary: 'Platform owner only, regional: list a customer''s knowledge items and files under a grant (CR-020)'
+      summary: 'Platform owner only: list a customer''s knowledge items and files under a grant (CR-020)'
       x-id: API-175
       x-stories: [US-123]
       x-requirements: [FR-143]
       x-rules: [RULE-130, RULE-117]
       x-rate-limit: 60/min per session
       x-idempotent: true
-      x-host: region
+      x-host: admin
       x-permission: platform owner grant
-      description: Regional host `<region>.<domain>` (the cell that holds the account). Through `staff_view.knowledge_read(grant, user, account, 'list')`
-        only (ADR-028 §1.3). Audit `knowledge.list` written before answering; no grant row, expired grant, other user or not the configured platform owner
-        → `403 FORBIDDEN` (logged).
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Through `staff_view.knowledge_read(grant, user, account, ''list'')` only (ADR-028 §1.3): every
+        knowledge item and knowledge file of the account, private and shared (D-W4). Audit `knowledge.list` written before answering; no grant row,
+        expired grant, a grant of another staff session, other user or not the configured platform owner → `403 FORBIDDEN` (logged).'
       security:
       - staffCookieAuth: []
       parameters:
@@ -10118,16 +9632,16 @@ paths:
     get:
       tags: [staff]
       operationId: staffOpenKnowledgeItem
-      summary: 'Platform owner only, regional: open one knowledge item under a grant (CR-020)'
+      summary: 'Platform owner only: open one knowledge item under a grant (CR-020)'
       x-id: API-176
       x-stories: [US-123]
       x-requirements: [FR-143]
       x-rules: [RULE-130, RULE-117]
       x-rate-limit: 60/min per session
       x-idempotent: true
-      x-host: region
+      x-host: admin
       x-permission: platform owner grant
-      description: Regional host `<region>.<domain>` (the cell that holds the account). Audit `knowledge.item_open` with the item id and the reason before
+      description: Admin host (`ADMIN_HOST`, ADR-038). Audit `knowledge.item_open` with the item id and the reason before
         answering. Any id that is not a knowledge item of that account (a message, a chat attachment, a meeting) → `403 FORBIDDEN` and `content.refused` (EC-228).
         Viewing changes nothing (EC-226).
       security:
@@ -10188,16 +9702,16 @@ paths:
     get:
       tags: [staff]
       operationId: staffOpenKnowledgeFile
-      summary: 'Platform owner only, regional: open one knowledge file under a grant (5-minute download link) (CR-020)'
+      summary: 'Platform owner only: open one knowledge file under a grant (5-minute download link) (CR-020)'
       x-id: API-177
       x-stories: [US-123]
       x-requirements: [FR-143]
       x-rules: [RULE-130, RULE-117]
       x-rate-limit: 30/min per session
       x-idempotent: true
-      x-host: region
+      x-host: admin
       x-permission: platform owner grant
-      description: Regional host `<region>.<domain>` (the cell that holds the account). Only `purpose = knowledge`; a chat attachment → `403 FORBIDDEN` and
+      description: Admin host (`ADMIN_HOST`, ADR-038). Only `purpose = knowledge`; a chat attachment → `403 FORBIDDEN` and
         `content.refused` (EC-228). Audit `knowledge.file_open` before the link is made.
       security:
       - staffCookieAuth: []
@@ -10264,13 +9778,13 @@ paths:
       x-rules: [RULE-123, RULE-116]
       x-rate-limit: 60/min per session
       x-idempotent: true
-      x-host: global
+      x-host: admin
       x-permission: accounts.state
-      description: Global host `app.<domain>` (EU identity plane). Exact match on the normalised e-mail; returns state, methods, authenticator on or off,
-        created and last sign-in, and the list of account ids with region and role. Audited (`login.view`). Global session of a platform staff login (`platform.staff`);
-        the permission is checked on every call (ADR-027).
+      description: Admin host (`ADMIN_HOST`, ADR-038). Exact match on the normalised e-mail; returns state, methods, authenticator on or off,
+        created and last sign-in, and the list of account ids with type and role. Audited (`login.view`). Staff session on the admin host (`staffCookieAuth`, ADR-038 §3);
+        `platform.staff` is re-read and the permission checked on every call (ADR-027).
       security:
-      - cookieAuth: []
+      - staffCookieAuth: []
       parameters:
       - name: email
         in: query
@@ -10320,15 +9834,15 @@ paths:
       x-rules: [RULE-123, RULE-117]
       x-rate-limit: 30/min per session
       x-idempotent: false
-      x-host: global
+      x-host: admin
       x-permission: accounts.state
-      description: Global host `app.<domain>` (EU identity plane). Deactivation ends every session (global and regional, pushed by command), sign-in answers
-        `403 LOGIN_DEACTIVATED`; memberships and data kept; organizations the person owns keep working (EC-211). The platform owner's login cannot be deactivated
-        (`409 PLATFORM_OWNER_PROTECTED`); the login of a person with an active `platform.staff` row can be changed only by the platform owner (`403 FORBIDDEN`,
-        entry `permission.refused`, SEC-072). E-mail to the person (P). Audit with reason. Global session of a platform staff login (`platform.staff`); the
-        permission is checked on every call (ADR-027).
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Deactivation ends every customer and staff session of the login, sign-in answers `403
+        LOGIN_DEACTIVATED`; memberships and data kept; organizations the person owns keep working (EC-211). The platform owner''s login cannot be
+        deactivated (`409 PLATFORM_OWNER_PROTECTED`); the login of a person with an active `platform.staff` row can be changed only by the platform
+        owner (`403 FORBIDDEN`, entry `permission.refused`, SEC-072). E-mail to the person (P). Audit with reason. Staff session on the admin host;
+        the permission is checked on every call (ADR-027).'
       security:
-      - cookieAuth: []
+      - staffCookieAuth: []
       parameters:
       - name: userId
         in: path
@@ -10398,12 +9912,11 @@ paths:
       x-rules: [RULE-115]
       x-rate-limit: 60/min per session
       x-idempotent: true
-      x-host: global
+      x-host: admin
       x-permission: platform owner only
-      description: Global host `app.<domain>` (EU identity plane). Platform owner only. Global session of a platform staff login (`platform.staff`); the permission
-        is checked on every call (ADR-027).
+      description: Admin host (`ADMIN_HOST`, ADR-038). Platform owner only. Staff session on the admin host (`staffCookieAuth`, ADR-038 §3); `platform.staff` is re-read and the permission checked on every call (ADR-027).
       security:
-      - cookieAuth: []
+      - staffCookieAuth: []
       responses:
         '200':
           description: Staff
@@ -10442,15 +9955,14 @@ paths:
       x-rules: [RULE-115, RULE-117]
       x-rate-limit: 10/min per session
       x-idempotent: true
-      x-host: global
+      x-host: admin
       x-permission: platform owner only
-      description: Global host `app.<domain>` (EU identity plane). The e-mail must belong to an active login (`404` otherwise; the person signs up first).
+      description: Admin host (`ADMIN_HOST`, ADR-038). The e-mail must belong to an active login (`404` otherwise; the person signs up first).
         Role `account_manager` or `operations`; permissions default per role (ADR-027 §1) and only from the closed list (knowledge access does not exist as
-        a value). `platform_owner` cannot be given (`409 CONFLICT`, EC-206). Global session of a platform staff login (`platform.staff`); the permission is
-        checked on every call (ADR-027).
+        a value). `platform_owner` cannot be given (`409 CONFLICT`, EC-206). Staff session on the admin host (`staffCookieAuth`, ADR-038 §3); `platform.staff` is re-read and the permission checked on every call (ADR-027).
         Needs a fresh re-authentication (password + code, API-007, `X-Reauth-Token`), else `403 REAUTH_REQUIRED` (SEC-054).
       security:
-      - cookieAuth: []
+      - staffCookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/ReauthToken'}
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -10518,14 +10030,13 @@ paths:
       x-rules: [RULE-115, RULE-117]
       x-rate-limit: 20/min per session
       x-idempotent: true
-      x-host: global
+      x-host: admin
       x-permission: platform owner only
-      description: Global host `app.<domain>` (EU identity plane). The platform owner's own row cannot be changed (`409 PLATFORM_OWNER_PROTECTED`). Active
-        regional staff sessions of that person are revoked so new claims apply. Global session of a platform staff login (`platform.staff`); the permission
-        is checked on every call (ADR-027).
-        Needs a fresh re-authentication (password + code, API-007, `X-Reauth-Token`), else `403 REAUTH_REQUIRED` (SEC-054).
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). The platform owner''s own row cannot be changed (`409 PLATFORM_OWNER_PROTECTED`). Every staff
+        session of that person is revoked (ADR-038 §3). Staff session on the admin host; the permission is checked on every call (ADR-027). Needs a
+        fresh re-authentication on the admin host (password + code, API-201, `X-Reauth-Token`), else `403 REAUTH_REQUIRED` (SEC-054).'
       security:
-      - cookieAuth: []
+      - staffCookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/ReauthToken'}
       - name: userId
@@ -10595,12 +10106,12 @@ paths:
       x-rules: [RULE-115, RULE-117]
       x-rate-limit: 20/min per session
       x-idempotent: true
-      x-host: global
+      x-host: admin
       x-permission: platform owner only
-      description: Global host `app.<domain>` (EU identity plane). The platform owner cannot be removed (EC-206). Staff sessions of the person end at once.
-        Global session of a platform staff login (`platform.staff`); the permission is checked on every call (ADR-027).
+      description: Admin host (`ADMIN_HOST`, ADR-038). The platform owner cannot be removed (EC-206). Staff sessions of the person end at once.
+        Staff session on the admin host (`staffCookieAuth`, ADR-038 §3); `platform.staff` is re-read and the permission checked on every call (ADR-027).
       security:
-      - cookieAuth: []
+      - staffCookieAuth: []
       parameters:
       - name: userId
         in: path
@@ -10666,13 +10177,12 @@ paths:
       x-rules: [RULE-117, RULE-130]
       x-rate-limit: 60/min per session
       x-idempotent: true
-      x-host: global
+      x-host: admin
       x-permission: platform owner only
-      description: 'Global host `app.<domain>` (EU identity plane). Only the platform owner (sub-admins → `403 FORBIDDEN`, logged). Knowledge-access entries
-        are therefore visible only to him (RULE-130). Read-only: there is no endpoint to change or delete entries (NFR-035). Global session of a platform
-        staff login (`platform.staff`); the permission is checked on every call (ADR-027).'
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Only the platform owner (sub-admins → `403 FORBIDDEN`, logged). Knowledge-access entries
+        are therefore visible only to him (RULE-130). Read-only: there is no endpoint to change or delete entries (NFR-035). Staff session on the admin host (`staffCookieAuth`, ADR-038 §3); `platform.staff` is re-read and the permission checked on every call (ADR-027).'
       security:
-      - cookieAuth: []
+      - staffCookieAuth: []
       parameters:
       - name: actor
         in: query
@@ -10746,13 +10256,12 @@ paths:
       x-rules: [RULE-125, RULE-116, RULE-094]
       x-rate-limit: 60/min per session
       x-idempotent: true
-      x-host: global
+      x-host: admin
       x-permission: errors.view
-      description: 'Global host `app.<domain>` (EU identity plane). From `platform.error_log` (ADR-033): one row per group with count, first and last time;
-        search by reference finds its group (EC-220). Kept 90 days (P). A filter on one account is audited (`errors.view`). Global session of a platform staff
-        login (`platform.staff`); the permission is checked on every call (ADR-027).'
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). From `platform.error_log` (ADR-033): one row per group with count, first and last time;
+        search by reference finds its group (EC-220). Kept 90 days (P). A filter on one account is audited (`errors.view`). Staff session on the admin host (`staffCookieAuth`, ADR-038 §3); `platform.staff` is re-read and the permission checked on every call (ADR-027).'
       security:
-      - cookieAuth: []
+      - staffCookieAuth: []
       parameters:
       - name: reference
         in: query
@@ -10774,12 +10283,6 @@ paths:
         in: query
         required: false
         schema: {type: string, maxLength: 60}
-      - name: region
-        in: query
-        required: false
-        schema:
-          type: string
-          enum: [eu, sa]
       - name: from
         in: query
         required: false
@@ -10837,12 +10340,12 @@ paths:
       x-rules: [RULE-125]
       x-rate-limit: 10/min per session
       x-idempotent: true
-      x-host: global
+      x-host: admin
       x-permission: platform owner only
-      description: Global host `app.<domain>` (EU identity plane). Default off; threshold 50 errors in 5 minutes (P); one e-mail per crossing. Built after
-        the first Wave C build (FR-136 Could). Global session of a platform staff login (`platform.staff`); the permission is checked on every call (ADR-027).
+      description: Admin host (`ADMIN_HOST`, ADR-038). Default off; threshold 50 errors in 5 minutes (P); one e-mail per crossing. Built after
+        the first Wave C build (FR-136 Could). Staff session on the admin host (`staffCookieAuth`, ADR-038 §3); `platform.staff` is re-read and the permission checked on every call (ADR-027).
       security:
-      - cookieAuth: []
+      - staffCookieAuth: []
       requestBody:
         required: true
         content:
@@ -10892,12 +10395,11 @@ paths:
       x-rules: [RULE-114]
       x-rate-limit: 60/min per session
       x-idempotent: true
-      x-host: global
+      x-host: admin
       x-permission: catalogue.manage
-      description: Global host `app.<domain>` (EU identity plane). Includes disabled and restricted agents with their allow-list size. Global session of a
-        platform staff login (`platform.staff`); the permission is checked on every call (ADR-027).
+      description: Admin host (`ADMIN_HOST`, ADR-038). Includes disabled and restricted agents with their allow-list size. Staff session on the admin host (`staffCookieAuth`, ADR-038 §3); `platform.staff` is re-read and the permission checked on every call (ADR-027).
       security:
-      - cookieAuth: []
+      - staffCookieAuth: []
       responses:
         '200':
           description: Agents
@@ -10936,13 +10438,14 @@ paths:
       x-rules: [RULE-114, RULE-067, RULE-006, RULE-047]
       x-rate-limit: 20/min per session
       x-idempotent: true
-      x-host: global
+      x-host: admin
       x-permission: catalogue.manage
-      description: Global host `app.<domain>` (EU identity plane). Names and aliases unique across the catalogue (RULE-006 normalisation); instructions ≤
-        8,000 characters. Audit with reason; `catalogue.publish` sends it to every region (ADR-029 §2). Global session of a platform staff login (`platform.staff`);
-        the permission is checked on every call (ADR-027).
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Names and aliases unique across the catalogue (RULE-006 normalisation); instructions ≤ 8,000
+        characters. CR-020 revision 3 (D-W2): the agent is created **disabled and not visible**, with its first version as a draft; a sub-admin''s
+        draft is submitted for approval and the platform owner gets an e-mail; it reaches customers only when the platform owner publishes it
+        (API-212). Audit with reason. Staff session on the admin host; `catalogue.manage` checked on every call (ADR-027).'
       security:
-      - cookieAuth: []
+      - staffCookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
       requestBody:
@@ -11004,12 +10507,15 @@ paths:
       x-rules: [RULE-114, RULE-068]
       x-rate-limit: 30/min per session
       x-idempotent: true
-      x-host: global
+      x-host: admin
       x-permission: catalogue.manage
-      description: Global host `app.<domain>` (EU identity plane). Disabling stops mentions and pauses tracking tasks of that agent in every account (EC-203);
-        history kept. Global session of a platform staff login (`platform.staff`); the permission is checked on every call (ADR-027).
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). CR-020 revision 3 (D-W2): `enabled` and `visibility` are platform-owner only (`403 FORBIDDEN`
+        for a sub-admin); a sub-admin''s changes to names, aliases, role text or default model are saved into a new draft version (answer `202`,
+        submitted for approval) and reach customers only when published (API-212); the platform owner''s changes apply at once. Disabling stops
+        mentions and pauses tracking tasks of that agent in every account (EC-203); history kept. Staff session on the admin host; the permission is
+        checked on every call (ADR-027).'
       security:
-      - cookieAuth: []
+      - staffCookieAuth: []
       parameters:
       - name: catalogueAgentId
         in: path
@@ -11023,6 +10529,11 @@ paths:
       responses:
         '200':
           description: Changed and queued for publishing
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CatalogueAgent'}
+        '202':
+          description: A sub-admin's change saved as a draft version and submitted for the platform owner's approval (D-W2)
           content:
             application/json:
               schema: {$ref: '#/components/schemas/CatalogueAgent'}
@@ -11078,13 +10589,13 @@ paths:
       x-rules: [RULE-114, RULE-067]
       x-rate-limit: 10/min per session
       x-idempotent: true
-      x-host: global
+      x-host: admin
       x-permission: catalogue.manage
-      description: Global host `app.<domain>` (EU identity plane). The Coordinator cannot be deleted. In each account the agent row is disabled and its tracking
-        tasks stop; knowledge scoped only to it goes to the Trash as today (DEV-20); messages keep the agent name. Global session of a platform staff login
-        (`platform.staff`); the permission is checked on every call (ADR-027).
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Platform owner only (D-W2; a sub-admin → `403 FORBIDDEN`). The Coordinator cannot be deleted.
+        In each account the agent row is disabled and its tracking tasks stop; knowledge scoped only to it goes to the Trash as today (DEV-20);
+        messages keep the agent name. Staff session on the admin host (ADR-027).'
       security:
-      - cookieAuth: []
+      - staffCookieAuth: []
       parameters:
       - name: catalogueAgentId
         in: path
@@ -11137,20 +10648,22 @@ paths:
   /admin/catalogue/agents/{catalogueAgentId}/versions:
     post:
       tags: [admin]
-      operationId: publishCatalogueVersion
-      summary: 'Catalogue: save new instructions as a new version (CR-020)'
+      operationId: createCatalogueVersion
+      summary: 'Catalogue: save new instructions as a draft version and submit it for approval (CR-020)'
       x-id: API-190
       x-stories: [US-113]
       x-requirements: [FR-127]
       x-rules: [RULE-114, RULE-047]
       x-rate-limit: 20/min per session
       x-idempotent: true
-      x-host: global
+      x-host: admin
       x-permission: catalogue.manage
-      description: Global host `app.<domain>` (EU identity plane). Append-only versions; applies from the next reply in every account (EC-203). Global session
-        of a platform staff login (`platform.staff`); the permission is checked on every call (ADR-027).
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Append-only versions. CR-020 revision 3 (D-W2): a new version is saved as `draft`; with
+        `submit = true` (default) it becomes `pending_approval` and the platform owner gets an e-mail (agent name, author, link to the admin host; no
+        instructions in the e-mail). It applies to customers only after the platform owner publishes it (API-212), from the next reply in every
+        account (EC-203). Staff session on the admin host; `catalogue.manage` checked on every call (ADR-027).'
       security:
-      - cookieAuth: []
+      - staffCookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
       - name: catalogueAgentId
@@ -11221,12 +10734,12 @@ paths:
       x-rules: [RULE-114, RULE-128]
       x-rate-limit: 20/min per session
       x-idempotent: true
-      x-host: global
+      x-host: admin
       x-permission: catalogue.manage
-      description: Global host `app.<domain>` (EU identity plane). For `visibility = restricted` (for example account 1's former custom agents, RULE-128).
-        Global session of a platform staff login (`platform.staff`); the permission is checked on every call (ADR-027).
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Platform owner only (D-W2). For `visibility = restricted` (for example account 1''s former
+        custom agents, RULE-128). Staff session on the admin host (ADR-027).'
       security:
-      - cookieAuth: []
+      - staffCookieAuth: []
       parameters:
       - name: catalogueAgentId
         in: path
@@ -11280,33 +10793,153 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
-  /internal/region/handoff/redeem:
+  /admin/auth/sign-in:
     post:
-      tags: [region]
-      operationId: internalRedeemHandoff
-      summary: 'Internal (region → global): redeem a hand-off code (CR-020)'
-      x-id: API-193
-      x-stories: [US-105]
-      x-requirements: [FR-121]
-      x-rules: [RULE-105, RULE-118]
-      x-rate-limit: 600/min per region
+      tags: [staff-auth]
+      operationId: staffSignIn
+      summary: 'Admin host: start staff sign-in with e-mail and password (CR-020 revision 3)'
+      x-id: API-198
+      x-stories: [US-128]
+      x-requirements: [FR-147, FR-063]
+      x-rules: [RULE-133, RULE-065, RULE-066, RULE-089, RULE-090]
+      x-rate-limit: 10/min per IP + RULE-066 lockout (shared with the customer sign-in of the same login)
       x-idempotent: false
-      x-host: internal-global
-      description: 'Internal: served by the global plane, called only by a regional cell. Signed request (ADR-024 §3). Marks the code used with a conditional
-        update; unknown, used, expired or other-region → `404`. Ids and claims only.'
-      security:
-      - regionHmac: []
+      x-host: admin
+      description: 'Admin host (`ADMIN_HOST`, ADR-038 §3). Same body and same CR-017 rules as API-002. The password is checked first; a correct
+        password of a login **without an active `platform.staff` row** gets the same `401 INVALID_CREDENTIALS` as a wrong password, no code is e-mailed,
+        it does not count towards the lockout, and `permission.refused` is written to the staff audit log. A deactivated or deleting login is refused as
+        on the customer host. For a staff login a challenge is returned and the e-mailed code is sent (or, when the authenticator app is on, the person
+        may choose the app code). No session is created at this step.'
+      security: []
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/InternalHandoffRedeem'}
+            schema: {$ref: '#/components/schemas/SignInRequest'}
       responses:
         '200':
-          description: User, global session, sign-in time, kind and staff claims
+          description: Password accepted for a staff login; a second step is required
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/InternalHandoffResult'}
+              schema: {$ref: '#/components/schemas/SignInChallenge'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: INVALID_CREDENTIALS'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED. CR-020 (when built): LOGIN_DEACTIVATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '423':
+          description: 'Problem details. Codes: AUTH_LOCKED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/auth/mfa/verify:
+    post:
+      tags: [staff-auth]
+      operationId: staffVerifyMfa
+      summary: 'Admin host: finish staff sign-in with the e-mailed code or the authenticator app code (CR-020 revision 3)'
+      x-id: API-199
+      x-stories: [US-128]
+      x-requirements: [FR-147]
+      x-rules: [RULE-133, RULE-065, RULE-066, RULE-089, RULE-090, RULE-104]
+      x-rate-limit: 10/min per IP
+      x-idempotent: false
+      x-host: admin
+      description: 'Admin host (`ADMIN_HOST`, ADR-038 §3). Same body and code rules as API-003 (`method` `email` always available, `totp` when the
+        app is on; the person chooses). Re-checks the active `platform.staff` row, then creates `platform.staff_session` and sets `__Host-msq_staff`
+        (HttpOnly, Secure, SameSite=Strict, Path=/, no Domain). Idle 30 minutes, at most 2 hours. Does not create or touch a customer session. Audit
+        entry `staff.sign_in`; `identity.login_activity` `sign_in` with `host: admin`.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MfaVerifyRequest'}
+      responses:
+        '200':
+          description: Signed in to the admin portal; staff cookie set
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StaffSession'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: MFA_CODE_INVALID'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '423':
+          description: 'Problem details. Codes: AUTH_LOCKED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/auth/email-code:
+    post:
+      tags: [staff-auth]
+      operationId: staffSendEmailCode
+      summary: 'Admin host: send or resend an e-mailed code for staff sign-in or staff re-authentication (CR-020 revision 3)'
+      x-id: API-200
+      x-stories: [US-128]
+      x-requirements: [FR-147]
+      x-rules: [RULE-090, RULE-133]
+      x-rate-limit: RULE-090 (60 s between codes, 5 per login per 60 minutes, shared with the customer host)
+      x-idempotent: false
+      x-host: admin
+      description: 'Admin host (`ADMIN_HOST`, ADR-038 §3). `purpose: sign_in` needs the `challengeToken` of API-198 (like API-120); `purpose:
+        reauthenticate` needs a staff session (like API-121). RULE-090 limits are counted per login across both hosts.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StaffEmailCodeRequest'}
+      responses:
+        '202':
+          description: Code sent (or the same answer when the limits apply, with `resendAvailableAt`)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EmailCodeSent'}
         '400':
           description: 'Problem details. Codes: VALIDATION_FAILED'
           content:
@@ -11317,127 +10950,226 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
-        '404':
-          description: 'Problem details. Codes: NOT_FOUND'
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
         '500':
           description: 'Problem details. Codes: INTERNAL_ERROR'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
-  /internal/region/sessions/check:
+        '503':
+          description: 'Problem details. Codes: EMAIL_CODE_NOT_SENT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/auth/reauthenticate:
     post:
-      tags: [region]
-      operationId: internalCheckSessions
-      summary: 'Internal (region → global): confirm global sessions and report activity (CR-020)'
-      x-id: API-194
-      x-stories: [US-105]
-      x-requirements: [FR-121, FR-063]
-      x-rules: [RULE-065, RULE-109, RULE-123]
-      x-rate-limit: 600/min per region
-      x-idempotent: true
-      x-host: internal-global
-      description: 'Internal: served by the global plane, called only by a regional cell. Batched (≤ 500 ids). Updates the global idle clock with the reported
-        activity (at most every 5 minutes per session). ADR-025 §4.'
+      tags: [staff-auth]
+      operationId: staffReauthenticate
+      summary: 'Admin host: re-enter the password and a code for a powerful staff action (CR-020 revision 3)'
+      x-id: API-201
+      x-stories: [US-123, US-128, US-129]
+      x-requirements: [FR-143, FR-147]
+      x-rules: [RULE-130, RULE-133, RULE-089]
+      x-rate-limit: 5/min per staff session; failures count towards RULE-066
+      x-idempotent: false
+      x-host: admin
       security:
-      - regionHmac: []
+      - staffCookieAuth: []
+      description: 'Admin host (`ADMIN_HOST`, ADR-038 §3). Same body as API-007 (password + e-mailed code from API-200 or the app code). Returns a
+        token valid 5 minutes, bound to this staff session, required as `X-Reauth-Token` by API-174, API-181, API-182 and API-212 (SEC-054, SEC-065).
+        The customer re-authentication (API-007) is never accepted on the admin host.'
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/InternalSessionCheck'}
+            schema: {$ref: '#/components/schemas/ReauthRequest'}
       responses:
         '200':
-          description: Which global sessions are still valid
+          description: Re-authenticated
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/InternalSessionCheckResult'}
+              schema: {$ref: '#/components/schemas/ReauthResponse'}
         '400':
           description: 'Problem details. Codes: VALIDATION_FAILED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '401':
-          description: 'Problem details. Codes: UNAUTHENTICATED'
+          description: 'Problem details. Codes: UNAUTHENTICATED, INVALID_CREDENTIALS'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, FORBIDDEN'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '423':
+          description: 'Problem details. Codes: AUTH_LOCKED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
         '500':
           description: 'Problem details. Codes: INTERNAL_ERROR'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
-  /internal/region/events:
+  /admin/auth/sign-out:
     post:
-      tags: [region]
-      operationId: internalRegionEvents
-      summary: 'Internal (region → global): events from the regional outbox (memberships, account changes, errors) (CR-020)'
-      x-id: API-195
-      x-stories: [US-105, US-118]
-      x-requirements: [FR-121, FR-135]
-      x-rules: [RULE-102, RULE-125]
-      x-rate-limit: 600/min per region
+      tags: [staff-auth]
+      operationId: staffSignOut
+      summary: 'Admin host: sign out of the admin portal (CR-020 revision 3)'
+      x-id: API-202
+      x-stories: [US-128]
+      x-requirements: [FR-147]
+      x-rules: [RULE-133]
+      x-rate-limit: 10/min per staff session
       x-idempotent: true
-      x-host: internal-global
-      description: 'Internal: served by the global plane, called only by a regional cell. Closed event types only (`membership.changed`, `account.changed`,
-        `error.logged`); a contract test refuses any free-text field. Updates the index, the directory and the Logs store (ADR-033).'
+      x-host: admin
       security:
-      - regionHmac: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/InternalEventBatch'}
+      - staffCookieAuth: []
+      description: 'Admin host (`ADMIN_HOST`, ADR-038 §3). Revokes this staff session and clears `__Host-msq_staff`; the customer session of the same
+        login (if any, on the customer host) is not touched (ADR-038 §4).'
       responses:
-        '200':
-          description: Accepted event ids (idempotent by event id)
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/InternalEventAck'}
-        '400':
-          description: 'Problem details. Codes: VALIDATION_FAILED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
+        '204':
+          description: Signed out
         '401':
           description: 'Problem details. Codes: UNAUTHENTICATED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
         '500':
           description: 'Problem details. Codes: INTERNAL_ERROR'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
-  /internal/region/audit:
-    post:
-      tags: [region]
-      operationId: internalWriteAudit
-      summary: 'Internal (region → global): write a staff audit entry before a staff view or after a staff change (CR-020)'
-      x-id: API-196
-      x-stories: [US-116, US-123]
-      x-requirements: [FR-134, FR-143]
-      x-rules: [RULE-117, RULE-130]
-      x-rate-limit: 600/min per region
+  /admin/me:
+    get:
+      tags: [staff-auth]
+      operationId: getStaffMe
+      summary: 'Admin host: the signed-in staff member, role, permissions and session limits (CR-020 revision 3)'
+      x-id: API-203
+      x-stories: [US-128]
+      x-requirements: [FR-147, FR-132]
+      x-rules: [RULE-115, RULE-133]
+      x-rate-limit: 60/min per staff session
       x-idempotent: true
-      x-host: internal-global
-      description: 'Internal: served by the global plane, called only by a regional cell. Synchronous (3 s). For knowledge access the grant id must be valid
-        for that user and account, else `404` and nothing is shown (ADR-028).'
+      x-host: admin
       security:
-      - regionHmac: []
+      - staffCookieAuth: []
+      description: 'Admin host (`ADMIN_HOST`, ADR-038 §3). Re-reads `platform.staff`; a removed staff member → `401 UNAUTHENTICATED` (the session is
+        revoked). Does not count as activity for the idle limit (polling).'
+      responses:
+        '200':
+          description: Staff session
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StaffSession'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED, SESSION_IDLE_TIMEOUT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/plans:
+    get:
+      tags: [plans]
+      operationId: listPlans
+      summary: 'Plan settings: list plans with their trial length and limits (CR-020 revision 3)'
+      x-id: API-204
+      x-stories: [US-127]
+      x-requirements: [FR-146]
+      x-rules: [RULE-124, RULE-132]
+      x-rate-limit: 60/min per staff session
+      x-idempotent: true
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Any staff member (read only; needed to activate accounts and give plans); archived plans
+        only with `includeArchived=true`. Each plan carries the number of accounts on it. ADR-040 §1.'
+      parameters:
+      - name: includeArchived
+        in: query
+        required: false
+        schema: {type: boolean, default: false}
+      responses:
+        '200':
+          description: Plans
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlanList'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+    post:
+      tags: [plans]
+      operationId: createPlan
+      summary: 'Plan settings: create a plan (platform owner only) (CR-020 revision 3)'
+      x-id: API-205
+      x-stories: [US-127]
+      x-requirements: [FR-146]
+      x-rules: [RULE-124, RULE-132]
+      x-rate-limit: 10/min per staff session
+      x-idempotent: false
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Platform owner only (`PLATFORM_OWNER_USER_ID` and role; anyone else `403 FORBIDDEN`,
+        `permission.refused`). Ranges of ADR-040 §1 (`400 VALIDATION_FAILED`); `trialDays` required for `kind = trial` and refused otherwise; individual
+        plans have `seatLimit = 1`; a second default trial plan for the same account type → `409 CONFLICT`. Audit `plan.create` with the values and the
+        reason. Prices are not stored (Wave D).'
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/InternalAuditWrite'}
+            schema: {$ref: '#/components/schemas/PlanCreate'}
       responses:
         '201':
-          description: Entry id
+          description: Plan created
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/InternalAuditAck'}
+              schema: {$ref: '#/components/schemas/Plan'}
         '400':
           description: 'Problem details. Codes: VALIDATION_FAILED'
           content:
@@ -11448,8 +11180,13 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
-        '404':
-          description: 'Problem details. Codes: NOT_FOUND'
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT, IDEMPOTENCY_KEY_REUSED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -11458,34 +11195,40 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
-  /internal/global/commands:
-    post:
-      tags: [region]
-      operationId: internalApplyCommand
-      summary: 'Internal (global → region): apply a command (account create, session revoke, login state, catalogue, knowledge grant, invitation accept) (CR-020)'
-      x-id: API-197
-      x-stories: [US-103, US-105, US-113, US-123]
-      x-requirements: [FR-119, FR-121, FR-127, FR-143]
-      x-rules: [RULE-102, RULE-109, RULE-114, RULE-123, RULE-130]
-      x-rate-limit: 600/min
+  /admin/plans/{planId}:
+    patch:
+      tags: [plans]
+      operationId: updatePlan
+      summary: 'Plan settings: change a plan''s name, trial length, limits or archive it (platform owner only) (CR-020 revision 3)'
+      x-id: API-206
+      x-stories: [US-127]
+      x-requirements: [FR-146]
+      x-rules: [RULE-124, RULE-132]
+      x-rate-limit: 10/min per staff session
       x-idempotent: true
-      x-host: internal-region
-      description: 'Internal: served by each regional cell, called only by the global plane. Closed command types: `account.create`, `active_account.set`,
-        `session.revoke`, `login.deactivated`, `login.activated`, `login.deleting`, `catalogue.published`, `staff.knowledge_grant`, `staff.grant_revoked`,
-        `invitation.accept`. Applied by the system step `region.command_apply`.'
+      x-host: admin
       security:
-      - globalHmac: []
+      - staffCookieAuth: []
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Platform owner only. New limits apply to every account on the plan from its next request;
+        lowering never deletes or disables anything, new items are refused until the account is under the limit (EC-217, ADR-040 §5). A new `trialDays`
+        applies to trials started afterwards. Archiving keeps the plan for accounts already on it; the last default trial plan of an account type cannot be
+        archived (`409 CONFLICT`). Audit `plan.change` with before/after and the reason.'
+      parameters:
+      - name: planId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/InternalCommand'}
+            schema: {$ref: '#/components/schemas/PlanPatch'}
       responses:
         '200':
-          description: Applied (idempotent by command id)
+          description: Plan changed
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/InternalCommandResult'}
+              schema: {$ref: '#/components/schemas/Plan'}
         '400':
           description: 'Problem details. Codes: VALIDATION_FAILED'
           content:
@@ -11493,6 +11236,16 @@ paths:
               schema: {$ref: '#/components/schemas/Problem'}
         '401':
           description: 'Problem details. Codes: UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -11506,12 +11259,455 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /admin/accounts/{accountId}/subscription:
+    put:
+      tags: [plans]
+      operationId: setAccountSubscription
+      summary: 'Give an account a plan, or extend or restart its trial (manual until Wave D) (CR-020 revision 3)'
+      x-id: API-207
+      x-stories: [US-127]
+      x-requirements: [FR-146, FR-130]
+      x-rules: [RULE-120, RULE-132]
+      x-rate-limit: 30/min per staff session
+      x-idempotent: true
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Permission `accounts.limits`; extending or restarting a **trial** is platform owner only.
+        Only for an `active` account (activation itself is API-172). In one definer call (`staff_view.set_account_subscription`): the current subscription
+        is closed (`cancelled`, or `expired` if past its end) and a new one starts on `planId` (not archived, same account type, else `400
+        VALIDATION_FAILED`) with `endsAt` (required for a trial: now + the plan''s trial days unless given; optional for a paid plan). E-mail and in-app
+        notice to the account owner. Audit `subscription.change` with before/after and the reason.'
+      parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SubscriptionChange'}
+      responses:
+        '200':
+          description: Subscription changed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SubscriptionSummary'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '422':
+          description: 'Problem details. CR-020 (when built): REASON_REQUIRED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/accounts/{accountId}/search-packs:
+    post:
+      tags: [plans]
+      operationId: grantSearchPack
+      summary: 'Add a platform-search pack to an account (manual until Wave D) (CR-020 revision 3)'
+      x-id: API-208
+      x-stories: [US-126]
+      x-requirements: [FR-145]
+      x-rules: [RULE-131]
+      x-rate-limit: 30/min per staff session
+      x-idempotent: false
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Permission `accounts.limits`. Adds `searches` (1..100,000) valid 12 months (P), used after the
+        monthly plan allowance, oldest pack first (ADR-041 §3). Through `staff_view.grant_search_pack`. E-mail to the account owner (P). Audit
+        `search_pack.grant` with the number and the reason.'
+      parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SearchPackGrant'}
+      responses:
+        '201':
+          description: Pack added
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SearchPack'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: IDEMPOTENCY_KEY_REUSED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/search-usage:
+    get:
+      tags: [plans]
+      operationId: listSearchUsage
+      summary: 'Web search usage across accounts for a month (counts only) (CR-020 revision 3)'
+      x-id: API-209
+      x-stories: [US-126]
+      x-requirements: [FR-145]
+      x-rules: [RULE-131, RULE-116]
+      x-rate-limit: 60/min per staff session
+      x-idempotent: true
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Permission `usage.view` (the platform owner always). Per account: platform searches used and
+        the limit, pack searches left, provider searches (counted, billed to the customer), and the share of the limit used; totals for the month (for the
+        Tavily cost). Counts only: no queries, no results (RULE-116). Sorted by share used, highest first. ADR-041 §4.'
+      parameters:
+      - name: month
+        in: query
+        required: false
+        description: First day of the UTC month; default the current month
+        schema: {type: string, format: date}
+      - name: atLeastPercent
+        in: query
+        required: false
+        schema: {type: integer, minimum: 0, maximum: 100}
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Usage per account
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SearchUsagePage'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /account/search-usage:
+    get:
+      tags: [organization]
+      operationId: getAccountSearchUsage
+      summary: 'Web searches used this month against the plan limit (CR-020 revision 3)'
+      x-id: API-210
+      x-stories: [US-126]
+      x-requirements: [FR-145]
+      x-rules: [RULE-131]
+      x-rate-limit: 60/min per session
+      x-idempotent: true
+      x-host: app
+      security:
+      - cookieAuth: []
+      description: 'Customer host (`APP_HOST`, ADR-038). Owner of an individual account, owner or admin of an organization (members `403 FORBIDDEN`).
+        This month''s platform searches used and the limit, pack searches left and their expiry, provider searches (for information: billed by the AI
+        provider to the account''s key), the reset date, and `definition` = the text "One search = one web lookup an agent makes. Answers from knowledge
+        files or from the AI itself don''t count." in the user''s language. Runs inside `withAccountContext()` as `msq_app` (ADR-022). ADR-041 §4.'
+      parameters:
+      - $ref: '#/components/parameters/AccountId'
+      responses:
+        '200':
+          description: Search usage of the active account
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AccountSearchUsage'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED, SESSION_IDLE_TIMEOUT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. CR-020 (when built): ACCOUNT_SWITCHED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /account/agents/{agentId}/web-search:
+    put:
+      tags: [organization]
+      operationId: setAgentWebSearch
+      summary: 'Set an agent''s web search mode: on (default), provider search, platform search or off (CR-020 revision 3)'
+      x-id: API-211
+      x-stories: [US-125]
+      x-requirements: [FR-145, FR-017]
+      x-rules: [RULE-131, RULE-013, RULE-015]
+      x-rate-limit: 30/min per session
+      x-idempotent: true
+      x-host: app
+      security:
+      - cookieAuth: []
+      description: 'Customer host (`APP_HOST`, ADR-038). Owner of an individual account, owner or admin of an organization (members `403 FORBIDDEN`).
+        `mode`: `auto` ("On", the default for a new agent: provider search when the agent''s connection and model support it, otherwise platform search),
+        `provider`, `platform` or `off`. `provider` when the current connection or model has no provider search → `422 WEB_SEARCH_MODE_UNSUPPORTED`. The
+        answer says which search applies now (`effective`). Needs a live subscription (`403
+        SUBSCRIPTION_INACTIVE`, RULE-132). Activity log entry. Runs inside `withAccountContext()` as `msq_app` (ADR-022). ADR-041 §1.'
+      parameters:
+      - name: agentId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - $ref: '#/components/parameters/AccountId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AgentWebSearchUpdate'}
+      responses:
+        '200':
+          description: Mode saved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentWebSearch'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED, SESSION_IDLE_TIMEOUT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED. CR-020 (when built): SUBSCRIPTION_INACTIVE'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. CR-020 (when built): ACCOUNT_SWITCHED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '422':
+          description: 'Problem details. CR-020 (when built): WEB_SEARCH_MODE_UNSUPPORTED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/catalogue/agents/{catalogueAgentId}/versions/{version}/publish:
+    post:
+      tags: [admin]
+      operationId: publishCatalogueVersion
+      summary: 'Catalogue: publish a version to every account (platform owner only) (CR-020 revision 3)'
+      x-id: API-212
+      x-stories: [US-129]
+      x-requirements: [FR-127]
+      x-rules: [RULE-114]
+      x-rate-limit: 10/min per staff session
+      x-idempotent: true
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Platform owner only (role and `PLATFORM_OWNER_USER_ID`; anyone else `403 FORBIDDEN`,
+        `permission.refused`). Needs a fresh re-authentication (API-201, `X-Reauth-Token`), else `403 REAUTH_REQUIRED` (SEC-065). The version must be
+        `draft` or `pending_approval` (else `409 CONFLICT`); it becomes `published` and current, applies from the next reply in every account (EC-203);
+        a first published version makes a new agent visible (still disabled until the owner enables it, API-189). E-mail to the author when it is a
+        sub-admin. Audit `catalogue.publish` with the version numbers. ADR-029 amendment (D-W2).'
+      parameters:
+      - name: catalogueAgentId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: version
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1}
+      - $ref: '#/components/parameters/ReauthToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CatalogueDecision'}
+      responses:
+        '200':
+          description: Published
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CatalogueAgent'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN, REAUTH_REQUIRED, CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/catalogue/agents/{catalogueAgentId}/versions/{version}/reject:
+    post:
+      tags: [admin]
+      operationId: rejectCatalogueVersion
+      summary: 'Catalogue: reject a version waiting for approval (platform owner only) (CR-020 revision 3)'
+      x-id: API-213
+      x-stories: [US-129]
+      x-requirements: [FR-127]
+      x-rules: [RULE-114]
+      x-rate-limit: 10/min per staff session
+      x-idempotent: true
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Platform owner only. The version must be `pending_approval` (else `409 CONFLICT`); it becomes
+        `rejected` with the reason (1..500 characters, required), the live version stays. E-mail to the author. Audit `catalogue.reject`. ADR-029
+        amendment (D-W2).'
+      parameters:
+      - name: catalogueAgentId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: version
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CatalogueDecision'}
+      responses:
+        '200':
+          description: Rejected
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CatalogueAgent'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '422':
+          description: 'Problem details. CR-020 (when built): REASON_REQUIRED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
 components:
   securitySchemes:
     cookieAuth: {type: apiKey, in: cookie, name: __Host-msq_session, description: 'HttpOnly, Secure, SameSite=Lax session cookie with Path=/ and no Domain (the `__Host-`
         prefix, so no sub-domain can set it), set by API-003/API-005 after Supabase Auth has checked the password and the TOTP code (AAL2). The cookie holds an opaque
         random token for a server-side session (`ops.user_session`, only its SHA-256 hash is stored); the provider session is signed out right after sign-in (CR-005,
-        DEV-10). Idle timeout 60 min, and at most 12 hours after sign-in whatever the activity, then `401 UNAUTHENTICATED` and the owner signs in again with
+        DEV-10). Idle timeout 60 min (CR-020 revision 3, owner decision 2 of 2026-12-18: **30 min** for every session from Wave C, ADR-038), and at most 12 hours after sign-in whatever the activity, then `401 UNAUTHENTICATED` and the owner signs in again with
         password and TOTP (RULE-065); revoking the row ends the session at once. CR-007 (owner decisions D-1 and D-3, 2026-11-28): the name was `msq_session`
         and there was no maximum lifetime; both built in the phase 08 fixes (TD-057, TD-059).'}
     telegramSecret: {type: apiKey, in: header, name: X-Telegram-Bot-Api-Secret-Token, description: Secret set with setWebhook; compared in constant time.}
@@ -11520,21 +11716,13 @@ components:
         webhook-id, webhook-timestamp, webhook-signature), checked with the hook secret; timestamp skew ≤ 5 min.'}
     internalHmac: {type: apiKey, in: header, name: X-MSQ-Signature, description: 'HMAC-SHA256(JOB_HMAC_SECRET, timestamp + ''.'' + body) with X-MSQ-Timestamp; skew
         ≤ 60 s.'}
-    regionCookieAuth: {type: apiKey, in: cookie, name: __Host-msq_rsession, description: 'CR-020 (ADR-025 §2). Regional session cookie on `<region>.<domain>`: HttpOnly,
-        Secure, SameSite=Lax, Path=/, no Domain. Opaque token for `ops.region_session` (SHA-256 stored), opened by a one-time hand-off (API-138) from the global
-        session; the region confirms the global session at least every 60 seconds (5-minute grace when the global plane cannot be reached) and ends with it.'}
-    staffCookieAuth: {type: apiKey, in: cookie, name: __Host-msq_staff, description: 'CR-020 (ADR-025 §6, ADR-027). Separate regional cookie for platform staff
-        (HttpOnly, Secure, SameSite=Strict, Path=/ as the `__Host-` prefix requires, no Domain). Opened by a staff hand-off (API-168, API-174); carries the staff
-        role and permissions as claims, refreshed by every 60-second session check, with no grace period when the global plane cannot be reached; bound to
-        the one account named in the hand-off (another `accountId` → `403 FORBIDDEN`, audited); can call only `/staff/*`; idle 30 minutes (P), at most 2 hours
-        (SEC-063).'}
-    regionHmac: {type: apiKey, in: header, name: X-MSQ-Region-Signature, description: 'CR-020 (ADR-024 §3). Region to global: HMAC-SHA256 with the secret of that
-        region and direction over timestamp.region.method.path.requestId.body (SEC-067), with X-MSQ-Timestamp, X-MSQ-Region and X-MSQ-Request-Id; skew ≤ 60
-        s; a request id seen again is refused by a unique row in the global database (no in-memory cache); the region in the header must be the region of
-        the key, and every account id in the body must belong to that region in the directory.'}
-    globalHmac: {type: apiKey, in: header, name: X-MSQ-Global-Signature, description: 'CR-020 (ADR-024 §3). Global to region: HMAC-SHA256 with the secret of that
-        region and direction over timestamp.region.method.path.commandId.body (SEC-067), with X-MSQ-Timestamp and X-MSQ-Command-Id; skew ≤ 60 s; a command
-        id seen again is refused by the unique key of `ops.command_inbox` (no in-memory cache).'}
+    staffCookieAuth: {type: apiKey, in: cookie, name: __Host-msq_staff, description: 'CR-020 revision 3 (ADR-038 §3). Staff session cookie set only by the
+        admin host `ADMIN_HOST` after password + code (API-198, API-199): HttpOnly, Secure, SameSite=Strict, Path=/, no Domain (the `__Host-` prefix, so the
+        customer host can neither set nor receive it). Opaque token for `platform.staff_session` (SHA-256 stored). Idle 30 minutes, at most 2 hours after
+        sign-in, then the person signs in again with password + code. Every request re-reads the `platform.staff` row (no stored claims); every staff session
+        of the login is revoked when the staff row changes, the password is changed or reset, or the login is deactivated or deleting. Admin-host requests also
+        need `Sec-Fetch-Site: same-origin` (when sent) and, for every method other than GET, `Origin` equal to the admin origin, else `403 CSRF_CHECK_FAILED`.
+        A customer session (`cookieAuth`) is never accepted on the admin host, and this cookie never on the customer host.'}
   parameters:
     IdempotencyKey:
       name: Idempotency-Key
@@ -11563,8 +11751,8 @@ components:
       name: X-Account-Id
       in: header
       required: true
-      description: 'CR-020 (ADR-025 §5, EC-184). The account the page was loaded for. Must equal the regional session''s active account, else 409 ACCOUNT_SWITCHED
-        ("You switched account in another tab. Reload the page."). In Wave C every regional customer endpoint of API-001..API-129 requires it too.'
+      description: 'CR-020 (ADR-038 §2, EC-184). The account the page was loaded for. Must equal the customer session''s active account, else 409 ACCOUNT_SWITCHED
+        ("You switched account in another tab. Reload the page."). In Wave C every customer endpoint of API-001..API-129 that reads or changes account data requires it too.'
       schema: {type: string, format: uuid}
   headers:
     RetryAfter:
@@ -11961,7 +12149,7 @@ components:
           type: string
           enum: [owner, admin, member]
           description: 'CR-020 (RULE-107): the role in the active account. Until Wave C slice C1 is built the only value is `owner`.'
-        activeAccountId: {type: string, format: uuid, description: 'CR-020 (ADR-025): the active account of the regional session; present from slice C1.'}
+        activeAccountId: {type: string, format: uuid, description: 'CR-020 (ADR-038 §2): the active account of the customer session; present from slice C1.'}
         platformRole:
           type: [string, 'null']
           enum: [platform_owner, account_manager, operations, null]
@@ -13660,8 +13848,8 @@ components:
     # ---------- CR-020 (Wave C design: tenancy, two regions, admin portal) ----------
     Region:
       type: string
-      enum: [eu, sa]
-      description: 'CR-020 (RULE-102, ADR-024). Data region of an account, chosen once at creation and never changed. `sa` answers `409 REGION_NOT_AVAILABLE` until the Saudi cell is opened (CR-020 Q-2).'
+      enum: [eu]
+      description: 'CR-020 revision 3 (RULE-102, ADR-037). Data region of an account, never changed. Always `eu` in Wave C (EU only, owner decision 7 of 2026-12-18); kept so that a later CR can add a region without changing the account model. There is no region choice at sign-up.'
     AccountType:
       type: string
       enum: [individual, organization]
@@ -13676,19 +13864,18 @@ components:
       description: CR-020 (RULE-107). Exactly one `owner` per account.
     SignUpRequest:
       type: object
-      required: [email, password, accountType, region, uiLanguage, acceptTerms, botToken]
+      required: [email, password, accountType, uiLanguage, acceptTerms, botToken]
       additionalProperties: false
-      description: CR-020 (API-130, RULE-101). The password follows RULE-097.
+      description: CR-020 (API-130, RULE-101). The password follows RULE-097. CR-020 revision 3 - no region field (EU only, ADR-037).
       properties:
         email: {type: string, format: email, maxLength: 320}
         password: {type: string, minLength: 8, maxLength: 20, writeOnly: true}
         accountType: {$ref: '#/components/schemas/AccountType'}
         organizationName: {type: string, minLength: 2, maxLength: 80, description: 'Required when `accountType = organization`; trimmed, not only spaces, any script (EC-222).'}
-        region: {$ref: '#/components/schemas/Region'}
         uiLanguage: {type: string, enum: [ar, en]}
         timeZone: {type: string, maxLength: 64, description: IANA time zone from the browser; default Asia/Riyadh}
         acceptTerms: {type: boolean, const: true, description: Terms and privacy notice accepted (version stored with the login)}
-        botToken: {type: string, maxLength: 2048, description: 'Bot-check token (Cloudflare Turnstile, P; ADR-026 §1)'}
+        botToken: {type: string, maxLength: 2048, description: 'Bot-check token (Cloudflare Turnstile, P; ADR-039 §1)'}
     SignUpAccepted:
       type: object
       required: [signUpToken, codeSentTo]
@@ -13703,46 +13890,25 @@ components:
       properties:
         signUpToken: {type: string, maxLength: 128}
         code: {type: string, pattern: '^[0-9]{6}$'}
-    RegionHandoff:
-      type: object
-      required: [action, code, expiresAt]
-      description: 'CR-020 (ADR-025 §3). The web app posts `code` with an auto-submitted HTML form to `action` (the regional `POST /auth/handoff`, API-138). Single use, 60 seconds; never put in a URL.'
-      properties:
-        action: {type: string, format: uri, description: 'For example https://eu.<domain>/api/v1/auth/handoff'}
-        code: {type: string, maxLength: 128}
-        expiresAt: {type: string, format: date-time}
     SignedIn:
       type: object
-      required: [loginId, accountId, handoff]
-      description: CR-020 (API-131, API-134). The global session cookie `__Host-msq_session` is set; the regional session is opened by the hand-off.
+      required: [loginId, accountId]
+      description: CR-020 (API-131). The customer session cookie `__Host-msq_session` is set on the customer host (ADR-038 §2); no hand-off (revision 3).
       properties:
         loginId: {type: string, format: uuid}
         accountId: {type: string, format: uuid}
-        handoff: {$ref: '#/components/schemas/RegionHandoff'}
-    SignUpCompleteRequest:
-      type: object
-      required: [signupToken, accountType, region, uiLanguage, acceptTerms]
-      additionalProperties: false
-      description: CR-020 (API-134). For a Google or Microsoft sign-up; no password and no code.
-      properties:
-        signupToken: {type: string, maxLength: 128, description: 'From the API-133 redirect; 30 minutes, single use'}
-        accountType: {$ref: '#/components/schemas/AccountType'}
-        organizationName: {type: string, minLength: 2, maxLength: 80}
-        region: {$ref: '#/components/schemas/Region'}
-        uiLanguage: {type: string, enum: [ar, en]}
-        timeZone: {type: string, maxLength: 64}
-        acceptTerms: {type: boolean, const: true}
     AccountSummary:
       type: object
-      required: [accountId, type, region, role, state]
-      description: CR-020 (API-135). One entry of the account menu, from the global index.
+      required: [accountId, type, role, state, subscription]
+      description: CR-020 (API-135). One entry of the account menu, read through `app.my_accounts()` (ADR-037 §4).
       properties:
         accountId: {type: string, format: uuid}
         type: {$ref: '#/components/schemas/AccountType'}
-        name: {type: [string, 'null'], description: 'Organization name (CR-020 Q-1); null for an individual account'}
-        region: {$ref: '#/components/schemas/Region'}
+        name: {type: [string, 'null'], description: 'Organization name; null for an individual account'}
         role: {$ref: '#/components/schemas/MemberRole'}
         state: {$ref: '#/components/schemas/AccountState'}
+        subscription: {$ref: '#/components/schemas/SubscriptionSummary'}
+        createdAt: {type: string, format: date-time, description: Tells apart two organizations with the same name (EC-223)}
     PendingInvitationSummary:
       type: object
       required: [invitationId, organizationName, role, expiresAt]
@@ -13771,12 +13937,12 @@ components:
         accountId: {type: [string, 'null'], format: uuid}
     CreateAccountRequest:
       type: object
-      required: [accountType, region, uiLanguage]
+      required: [accountType, uiLanguage]
       additionalProperties: false
+      description: CR-020 (API-136). No region (EU only, ADR-037).
       properties:
         accountType: {$ref: '#/components/schemas/AccountType'}
         organizationName: {type: string, minLength: 2, maxLength: 80}
-        region: {$ref: '#/components/schemas/Region'}
         uiLanguage: {type: string, enum: [ar, en]}
     ActiveAccountRequest:
       type: object
@@ -13786,19 +13952,11 @@ components:
         accountId: {type: string, format: uuid}
     ActiveAccountResult:
       type: object
-      required: [accountId, region, sameRegion]
-      description: 'CR-020 (API-136, API-137, API-140). `sameRegion = true`: the regional session already points to the account, reload the data. Otherwise post `handoff`.'
+      required: [accountId]
+      description: 'CR-020 (API-136, API-137, API-140). The customer session now points to this account; the web app reloads its data (no hand-off, revision 3).'
       properties:
         accountId: {type: string, format: uuid}
-        region: {$ref: '#/components/schemas/Region'}
-        sameRegion: {type: boolean}
-        handoff: {$ref: '#/components/schemas/RegionHandoff'}
-    HandoffRedeemForm:
-      type: object
-      required: [code]
-      additionalProperties: false
-      properties:
-        code: {type: string, maxLength: 128}
+        subscription: {$ref: '#/components/schemas/SubscriptionSummary'}
     InvitationPreview:
       type: object
       required: [organizationName, role, emailMasked, expiresAt]
@@ -13808,21 +13966,6 @@ components:
         role: {type: string, enum: [admin, member]}
         emailMasked: {type: string}
         expiresAt: {type: string, format: date-time}
-        region: {$ref: '#/components/schemas/Region'}
-    SignInMethod:
-      type: object
-      required: [method, confirmed]
-      properties:
-        method: {type: string, enum: [password, google, microsoft]}
-        confirmed: {type: boolean, description: 'False for a pending Google or Microsoft identity that the user must confirm (EC-178)'}
-        linkedAt: {type: [string, 'null'], format: date-time}
-    SignInMethodList:
-      type: object
-      required: [items]
-      properties:
-        items:
-          type: array
-          items: {$ref: '#/components/schemas/SignInMethod'}
     ConfirmPhraseRequest:
       type: object
       required: [confirmationPhrase]
@@ -13838,13 +13981,15 @@ components:
         deleteAfter: {type: string, format: date-time}
     AccountLimits:
       type: object
-      required: [seats, storageBytes, activeTasks, agents]
-      description: 'CR-020 (RULE-124, ADR-023 §10): `account_limit` columns `seat_limit`, `storage_quota_bytes`, `active_task_limit`, `enabled_agent_limit`. Defaults from `platform.limit_default` (pilot, P: organization 5 seats, individual 1; 5 GB; 20 tasks; 100 agents).'
+      required: [seats, storageBytes, activeTasks, agents, invitationsPerDay, platformSearchesPerMonth]
+      description: 'CR-020 (RULE-124, ADR-023 §10). CR-020 revision 3 (ADR-040 §5): the **effective** limits = the per-account override (`account_limit`) or else the plan value (`platform.plan`).'
       properties:
         seats: {type: integer, minimum: 1, maximum: 10000}
         storageBytes: {type: integer, minimum: 0}
         activeTasks: {type: integer, minimum: 0, maximum: 1000}
         agents: {type: integer, minimum: 1, maximum: 100}
+        invitationsPerDay: {type: integer, minimum: 0, maximum: 50}
+        platformSearchesPerMonth: {type: integer, minimum: 0, maximum: 100000}
     AccountUsage:
       type: object
       required: [members, openInvitations, storageBytes, activeTasks, agents]
@@ -13856,8 +14001,8 @@ components:
         agents: {type: integer}
     Account:
       type: object
-      required: [id, type, region, state, myRole, limits, usage, createdAt]
-      description: CR-020 (API-146). The region is read-only (RULE-102).
+      required: [id, type, region, state, myRole, limits, usage, subscription, createdAt]
+      description: CR-020 (API-146). The region is read-only (RULE-102; always `eu` in Wave C).
       properties:
         id: {type: string, format: uuid}
         type: {$ref: '#/components/schemas/AccountType'}
@@ -13868,6 +14013,7 @@ components:
         memberKeysAllowed: {type: boolean, description: Organization only (RULE-112)}
         limits: {$ref: '#/components/schemas/AccountLimits'}
         usage: {$ref: '#/components/schemas/AccountUsage'}
+        subscription: {$ref: '#/components/schemas/SubscriptionSummary'}
         deleteAfter: {type: [string, 'null'], format: date-time, description: Set while `state = deleting`}
         createdAt: {type: string, format: date-time}
         activatedAt: {type: [string, 'null'], format: date-time}
@@ -13987,13 +14133,13 @@ components:
         deleteAfter: {type: [string, 'null'], format: date-time, description: 'Null when the account was deleted at once (never activated and empty, EC-174)'}
     DirectoryEntry:
       type: object
-      required: [accountId, type, region, state, createdAt]
-      description: CR-020 (API-167). Global directory row; metadata only (RULE-116).
+      required: [accountId, type, state, subscription, createdAt]
+      description: CR-020 (API-167). Row of `staff_view.account_summary`; metadata only (RULE-116).
       properties:
         accountId: {type: string, format: uuid}
         type: {$ref: '#/components/schemas/AccountType'}
-        name: {type: [string, 'null'], description: CR-020 Q-1}
-        region: {$ref: '#/components/schemas/Region'}
+        name: {type: [string, 'null']}
+        subscription: {$ref: '#/components/schemas/SubscriptionSummary'}
         state: {$ref: '#/components/schemas/AccountState'}
         ownerEmail: {type: string, format: email}
         createdAt: {type: string, format: date-time}
@@ -14006,12 +14152,6 @@ components:
           type: array
           items: {$ref: '#/components/schemas/DirectoryEntry'}
         nextCursor: {type: [string, 'null']}
-    StaffHandoffRequest:
-      type: object
-      required: [accountId]
-      additionalProperties: false
-      properties:
-        accountId: {type: string, format: uuid}
     StaffAccountDetails:
       type: object
       required: [account, counts, aiConnection]
@@ -14092,13 +14232,15 @@ components:
       additionalProperties: false
       properties:
         state: {type: string, enum: [active, read_only, deactivated]}
+        planId: {type: string, format: uuid, description: 'CR-020 revision 3 (ADR-040 §4). Only with `state = active` on an account without a live subscription; default = the default trial plan of the account type'}
         reason: {type: string, minLength: 1, maxLength: 500}
     LimitsChange:
       type: object
       required: [limits, reason]
       additionalProperties: false
+      description: CR-020 revision 3 (ADR-040 §5). Per-account overrides; `null` = follow the plan.
       properties:
-        limits: {$ref: '#/components/schemas/AccountLimits'}
+        limits: {$ref: '#/components/schemas/LimitOverrides'}
         reason: {type: string, minLength: 1, maxLength: 500}
     KnowledgeAccessRequest:
       type: object
@@ -14110,12 +14252,12 @@ components:
         reason: {type: string, minLength: 1, maxLength: 500}
     KnowledgeAccessGrant:
       type: object
-      required: [grantId, accountId, expiresAt, handoff]
+      required: [grantId, accountId, expiresAt]
+      description: CR-020 revision 3 (ADR-028 amendment). Bound to the staff session that created it; pass `grantId` to API-175..API-177 on the admin host.
       properties:
         grantId: {type: string, format: uuid}
         accountId: {type: string, format: uuid}
         expiresAt: {type: string, format: date-time, description: 15 minutes (P)}
-        handoff: {$ref: '#/components/schemas/RegionHandoff'}
     StaffKnowledgeList:
       type: object
       required: [items, nextCursor]
@@ -14154,14 +14296,11 @@ components:
         expiresAt: {type: string, format: date-time, description: 5 minutes}
     LoginSummary:
       type: object
-      required: [userId, email, state, methods, authenticatorAppEnabled, createdAt, accounts]
+      required: [userId, email, state, authenticatorAppEnabled, createdAt, accounts]
       properties:
         userId: {type: string, format: uuid}
         email: {type: string, format: email}
         state: {type: string, enum: [active, deactivated, deleting]}
-        methods:
-          type: array
-          items: {type: string, enum: [password, google, microsoft]}
         authenticatorAppEnabled: {type: boolean}
         createdAt: {type: string, format: date-time}
         lastSignInAt: {type: [string, 'null'], format: date-time}
@@ -14229,10 +14368,10 @@ components:
         at: {type: string, format: date-time}
         actorUserId: {type: string, format: uuid}
         actorRole: {type: string, enum: [platform_owner, account_manager, operations]}
-        action: {type: string, maxLength: 60, examples: [account.view, account.state_change, knowledge.access_start, knowledge.item_open, permission.refused]}
+        action: {type: string, maxLength: 60, examples: [account.view, account.state_change, knowledge.access_start, knowledge.item_open, permission.refused, staff.sign_in, plan.change, subscription.change, search_pack.grant, catalogue.submit, catalogue.publish, catalogue.reject]}
         outcome: {type: string, enum: [done, refused]}
         accountId: {type: [string, 'null'], format: uuid}
-        region: {type: [string, 'null'], enum: [eu, sa, null]}
+        region: {type: [string, 'null'], enum: [eu, null]}
         targetId: {type: [string, 'null'], format: uuid}
         reason: {type: [string, 'null'], maxLength: 500}
         before: {type: [object, 'null']}
@@ -14285,7 +14424,7 @@ components:
     CatalogueAgent:
       type: object
       required: [id, name, aliases, role, version, enabled, visibility]
-      description: CR-020 (RULE-114, ADR-029). Platform agent template published to every region.
+      description: CR-020 (RULE-114, ADR-029). Platform agent template. CR-020 revision 3 (D-W2) - `pendingVersion` is a version waiting for the platform owner's approval.
       properties:
         id: {type: string, format: uuid}
         name: {type: string, maxLength: 40}
@@ -14300,6 +14439,7 @@ components:
         visibility: {type: string, enum: [all, restricted]}
         allowedAccounts: {type: integer, description: Size of the allow-list when restricted}
         builtin: {type: boolean, description: True for the Coordinator}
+        pendingVersion: {type: [integer, 'null'], description: 'CR-020 revision 3: newest version in state `pending_approval`, if any'}
         updatedAt: {type: string, format: date-time}
     CatalogueAgentList:
       type: object
@@ -14342,8 +14482,10 @@ components:
       type: object
       required: [instructions, reason]
       additionalProperties: false
+      description: CR-020 revision 3 (D-W2). Saved as `draft`; `submit = true` sends it to the platform owner for approval.
       properties:
         instructions: {type: string, maxLength: 8000}
+        submit: {type: boolean, default: true}
         reason: {type: string, minLength: 1, maxLength: 500}
     CatalogueAgentAccounts:
       type: object
@@ -14356,112 +14498,203 @@ components:
           uniqueItems: true
           items: {type: string, format: uuid}
         reason: {type: string, minLength: 1, maxLength: 500}
-    InternalHandoffRedeem:
+    StaffSession:
       type: object
-      required: [code, region]
-      additionalProperties: false
+      required: [userId, email, role, permissions, idleTimeoutSeconds, expiresAt]
+      description: CR-020 revision 3 (API-199, API-203, ADR-038 §3). The staff session on the admin host; separate from any customer session of the same login.
       properties:
-        code: {type: string, maxLength: 128}
-        region: {$ref: '#/components/schemas/Region'}
-    InternalHandoffResult:
-      type: object
-      required: [kind, userId, globalSessionId, signedInAt]
-      description: CR-020 (API-193). Ids and claims only.
-      properties:
-        kind: {type: string, enum: [member, staff]}
         userId: {type: string, format: uuid}
-        globalSessionId: {type: string, format: uuid}
-        signedInAt: {type: string, format: date-time}
-        accountId: {type: [string, 'null'], format: uuid}
-        staffRole: {type: [string, 'null'], enum: [platform_owner, account_manager, operations, null]}
-        staffPermissions:
+        email: {type: string, format: email}
+        displayName: {type: [string, 'null']}
+        role: {type: string, enum: [platform_owner, account_manager, operations]}
+        permissions:
           type: array
           items: {$ref: '#/components/schemas/StaffPermission'}
-    InternalSessionCheck:
+          description: Empty for the platform owner (his powers are implicit)
+        idleTimeoutSeconds: {type: integer, example: 1800}
+        expiresAt: {type: string, format: date-time, description: 2 hours after sign-in}
+    StaffEmailCodeRequest:
       type: object
-      required: [sessions]
+      required: [purpose]
+      additionalProperties: false
+      description: CR-020 revision 3 (API-200). `challengeToken` for `sign_in`; the staff session for `reauthenticate`.
+      properties:
+        purpose: {type: string, enum: [sign_in, reauthenticate]}
+        challengeToken: {type: string}
+    WebSearchMode:
+      type: string
+      enum: [auto, provider, platform, 'off']
+      description: 'CR-020 revision 3 (RULE-131, ADR-041 §1). `auto` = "On" (default for a new agent): provider search when the connection and model support it, otherwise platform search.'
+    PlanLimits:
+      type: object
+      required: [seatLimit, enabledAgentLimit, invitationsPerDay, storageQuotaBytes, activeTaskLimit, platformSearchMonthlyLimit]
+      description: CR-020 revision 3 (ADR-040 §1). Ranges are checked by the database too.
+      properties:
+        seatLimit: {type: integer, minimum: 1, maximum: 10000, description: Exactly 1 for individual plans}
+        enabledAgentLimit: {type: integer, minimum: 1, maximum: 100}
+        invitationsPerDay: {type: integer, minimum: 0, maximum: 50}
+        storageQuotaBytes: {type: integer, minimum: 0}
+        activeTaskLimit: {type: integer, minimum: 0, maximum: 1000}
+        platformSearchMonthlyLimit: {type: integer, minimum: 0, maximum: 100000, description: 'Pilot cap 300 (owner decision 10)'}
+    Plan:
+      type: object
+      required: [id, code, nameEn, nameAr, kind, accountType, isDefaultTrial, limits, accountCount, createdAt]
+      description: CR-020 revision 3 (API-204..API-206, ADR-040). No prices in Wave C.
+      properties:
+        id: {type: string, format: uuid}
+        code: {type: string, pattern: '^[a-z0-9-]{2,40}$'}
+        nameEn: {type: string, maxLength: 60}
+        nameAr: {type: string, maxLength: 60}
+        kind: {type: string, enum: [trial, paid, internal]}
+        accountType: {$ref: '#/components/schemas/AccountType'}
+        trialDays: {type: [integer, 'null'], minimum: 1, maximum: 365}
+        isDefaultTrial: {type: boolean}
+        limits: {$ref: '#/components/schemas/PlanLimits'}
+        accountCount: {type: integer, description: Accounts with a current subscription on this plan}
+        archivedAt: {type: [string, 'null'], format: date-time}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+    PlanList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/Plan'}
+    PlanCreate:
+      type: object
+      required: [code, nameEn, nameAr, kind, accountType, limits, reason]
       additionalProperties: false
       properties:
-        sessions:
-          type: array
-          maxItems: 500
-          items:
-            type: object
-            required: [globalSessionId]
-            properties:
-              globalSessionId: {type: string, format: uuid}
-              lastActivityAt: {type: string, format: date-time}
-    InternalSessionCheckResult:
+        code: {type: string, pattern: '^[a-z0-9-]{2,40}$'}
+        nameEn: {type: string, minLength: 1, maxLength: 60}
+        nameAr: {type: string, minLength: 1, maxLength: 60}
+        kind: {type: string, enum: [trial, paid]}
+        accountType: {$ref: '#/components/schemas/AccountType'}
+        trialDays: {type: integer, minimum: 1, maximum: 365, description: Required when `kind = trial`}
+        isDefaultTrial: {type: boolean, default: false}
+        limits: {$ref: '#/components/schemas/PlanLimits'}
+        reason: {type: string, minLength: 1, maxLength: 500}
+    PlanPatch:
       type: object
-      required: [valid, revoked]
-      properties:
-        valid:
-          type: array
-          items: {type: string, format: uuid}
-        revoked:
-          type: array
-          items: {type: string, format: uuid}
-    InternalEventBatch:
-      type: object
-      required: [region, events]
-      additionalProperties: false
-      description: CR-020 (API-195). Closed event types; no free-text field is accepted (contract test).
-      properties:
-        region: {$ref: '#/components/schemas/Region'}
-        events:
-          type: array
-          maxItems: 500
-          items:
-            type: object
-            required: [eventId, type, occurredAt, data]
-            additionalProperties: false
-            properties:
-              eventId: {type: string, format: uuid}
-              type: {type: string, enum: [membership.changed, account.changed, error.logged]}
-              occurredAt: {type: string, format: date-time}
-              data: {type: object, description: 'Closed shape per type (ids, enums, counts, the organization name for account.changed per CR-020 Q-1)'}
-    InternalEventAck:
-      type: object
-      required: [accepted]
-      properties:
-        accepted:
-          type: array
-          items: {type: string, format: uuid}
-    InternalAuditWrite:
-      type: object
-      required: [actorUserId, action, outcome, accountId, region]
+      required: [reason]
       additionalProperties: false
       properties:
-        actorUserId: {type: string, format: uuid}
-        action: {type: string, maxLength: 60}
-        outcome: {type: string, enum: [done, refused]}
+        nameEn: {type: string, minLength: 1, maxLength: 60}
+        nameAr: {type: string, minLength: 1, maxLength: 60}
+        trialDays: {type: integer, minimum: 1, maximum: 365}
+        isDefaultTrial: {type: boolean}
+        limits: {$ref: '#/components/schemas/PlanLimits'}
+        archived: {type: boolean}
+        reason: {type: string, minLength: 1, maxLength: 500}
+    SubscriptionSummary:
+      type: object
+      required: [status]
+      description: 'CR-020 revision 3 (RULE-132, ADR-040 §2). `status = none`: waiting for activation. An account acts only when `live = true`.'
+      properties:
+        status: {type: string, enum: [none, trial, active, expired, cancelled]}
+        live: {type: boolean}
+        planId: {type: [string, 'null'], format: uuid}
+        planName: {type: [string, 'null']}
+        startsAt: {type: [string, 'null'], format: date-time}
+        endsAt: {type: [string, 'null'], format: date-time}
+    SubscriptionChange:
+      type: object
+      required: [planId, reason]
+      additionalProperties: false
+      properties:
+        planId: {type: string, format: uuid}
+        endsAt: {type: [string, 'null'], format: date-time, description: 'Trial: default now + trial days; paid: optional'}
+        reason: {type: string, minLength: 1, maxLength: 500}
+    LimitOverrides:
+      type: object
+      additionalProperties: false
+      description: CR-020 revision 3 (API-173, ADR-040 §5). `null` = follow the plan.
+      properties:
+        seats: {type: [integer, 'null'], minimum: 1, maximum: 10000}
+        storageBytes: {type: [integer, 'null'], minimum: 0}
+        activeTasks: {type: [integer, 'null'], minimum: 0, maximum: 1000}
+        agents: {type: [integer, 'null'], minimum: 1, maximum: 100}
+        invitationsPerDay: {type: [integer, 'null'], minimum: 0, maximum: 50}
+        platformSearchesPerMonth: {type: [integer, 'null'], minimum: 0, maximum: 100000}
+    SearchPackGrant:
+      type: object
+      required: [searches, reason]
+      additionalProperties: false
+      properties:
+        searches: {type: integer, minimum: 1, maximum: 100000}
+        reason: {type: string, minLength: 1, maxLength: 500}
+    SearchPack:
+      type: object
+      required: [id, searches, remaining, grantedAt, expiresAt]
+      properties:
+        id: {type: string, format: uuid}
+        searches: {type: integer}
+        remaining: {type: integer}
+        grantedAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time, description: 12 months after the grant (P)}
+    AccountSearchUsage:
+      type: object
+      required: [periodStart, resetsAt, platformUsed, platformLimit, packRemaining, providerUsed, definition]
+      description: CR-020 revision 3 (API-210, ADR-041 §4). Only platform searches count against the limit.
+      properties:
+        periodStart: {type: string, format: date}
+        resetsAt: {type: string, format: date-time}
+        platformUsed: {type: integer}
+        platformLimit: {type: integer}
+        packRemaining: {type: integer}
+        packs:
+          type: array
+          items: {$ref: '#/components/schemas/SearchPack'}
+        providerUsed: {type: integer, description: Provider searches (billed by the AI provider to the account's key); for information}
+        limitReachedAt: {type: [string, 'null'], format: date-time}
+        definition: {type: string, description: '"One search = one web lookup an agent makes. Answers from knowledge files or from the AI itself don''t count." in the user''s language'}
+    SearchUsageRow:
+      type: object
+      required: [accountId, type, platformUsed, platformLimit, packRemaining, providerUsed]
+      properties:
         accountId: {type: string, format: uuid}
-        region: {$ref: '#/components/schemas/Region'}
-        targetId: {type: [string, 'null'], format: uuid}
-        grantId: {type: [string, 'null'], format: uuid, description: Required for knowledge actions}
-        reason: {type: [string, 'null'], maxLength: 500}
-        before: {type: [object, 'null']}
-        after: {type: [object, 'null']}
-    InternalAuditAck:
+        type: {$ref: '#/components/schemas/AccountType'}
+        name: {type: [string, 'null']}
+        planName: {type: [string, 'null']}
+        platformUsed: {type: integer}
+        platformLimit: {type: integer}
+        packRemaining: {type: integer}
+        providerUsed: {type: integer}
+        limitReachedAt: {type: [string, 'null'], format: date-time}
+    SearchUsagePage:
       type: object
-      required: [auditId]
+      required: [periodStart, totals, items, nextCursor]
       properties:
-        auditId: {type: string, format: uuid}
-    InternalCommand:
+        periodStart: {type: string, format: date}
+        totals:
+          type: object
+          required: [platformUsed, providerUsed, accountsAtLimit]
+          properties:
+            platformUsed: {type: integer}
+            providerUsed: {type: integer}
+            accountsAtLimit: {type: integer}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/SearchUsageRow'}
+        nextCursor: {type: [string, 'null']}
+    AgentWebSearchUpdate:
       type: object
-      required: [commandId, type, issuedAt, data]
+      required: [mode]
       additionalProperties: false
-      description: CR-020 (API-197). Closed command types; applied idempotently by `commandId`.
       properties:
-        commandId: {type: string, format: uuid}
-        type:
-          type: string
-          enum: [account.create, active_account.set, session.revoke, login.deactivated, login.activated, login.deleting, catalogue.published, staff.knowledge_grant, staff.grant_revoked, invitation.accept]
-        issuedAt: {type: string, format: date-time}
-        data: {type: object, description: 'Closed shape per type (ids, enums, timestamps)'}
-    InternalCommandResult:
+        mode: {$ref: '#/components/schemas/WebSearchMode'}
+    AgentWebSearch:
       type: object
-      required: [commandId, status]
+      required: [agentId, mode, effective, providerSupported]
       properties:
-        commandId: {type: string, format: uuid}
-        status: {type: string, enum: [applied, already_applied]}
+        agentId: {type: string, format: uuid}
+        mode: {$ref: '#/components/schemas/WebSearchMode'}
+        effective: {type: string, enum: [provider, platform, 'off'], description: Which search the agent uses now}
+        providerSupported: {type: boolean, description: The agent's current connection and model offer provider search}
+    CatalogueDecision:
+      type: object
+      required: [reason]
+      additionalProperties: false
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 500}

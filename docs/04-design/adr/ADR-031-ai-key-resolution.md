@@ -54,3 +54,10 @@ We will use **Option A**.
 - Positive: one function decides every AI call; another account's key cannot be read even by a bug; no platform key exists to misuse.
 - Negative / trade-offs: one more lookup per reply (cached for the duration of a turn).
 - Follow-ups: C4 builds it; TC-416..TC-420 and the two-account harness cover it.
+
+## Amendment (CR-020 revision 3, 2026-12-18, proposed): owner decisions of 2026-12-18
+
+Status unchanged (**Proposed**). Owner decision 9: AI connections use **customers' own API keys only** (RULE-113 unchanged).
+Anthropic does not allow third-party products to use Claude subscription logins, so Claude stays API-key only. OpenAI's "Sign in with
+ChatGPT" for third-party apps is a limited partner programme today: a **possible future option**, not designed in Wave C. Provider web
+search runs on the same resolved key and is billed to it ([ADR-041](ADR-041-web-search-modes-and-limits.md)).

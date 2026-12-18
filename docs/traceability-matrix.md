@@ -14,6 +14,8 @@ Updated by every phase. Phase 03 filled BR, FR/NFR, RULE/EC, UC, US and TC. **Ph
 
 **CR-020 (2026-12-17, proposed; Wave C design of CR-019):** adds ADR-022..ADR-036 and API-130..API-197 and fills the API and ADR columns of FR-119..FR-144 and NFR-027..NFR-039 (the "(CR-W2)" placeholders are gone); amends ADR-004, ADR-005, ADR-007, ADR-010, ADR-012, ADR-013, ADR-016, ADR-017, ADR-018. Nothing is built; the Code column says "Wave C slices C1..C7". See §20 ([CR-020](change-requests/CR-020-wave-c-design.md)).
 
+**CR-020 revision 3 (2026-12-18, owner decisions of that day):** adds ADR-037..ADR-041, API-198..API-213, RULE-131..RULE-133, EC-232..EC-239, FR-145..FR-147, US-125..US-129 and TC-464..TC-476; supersedes ADR-024..ADR-026; defers API-132..API-134, API-138, API-141..API-143, API-168, API-193..API-197, RULE-103, FR-120, US-104, EC-177..EC-181 and TC-389..TC-393 (§20.1).
+
 **Phase 05** fills the "Code (module)" column slice by slice (slice 0: scaffold, health endpoint, i18n shell, logging; slice 1: sign-in, settings, AI connections, transfer notices;
 slice 2: agents, instruction versions, safety baseline, model lists;
 slice 3: chat, mentions and routing, multi-agent discussion, ModelGateway, disclaimers and answer language;
@@ -286,7 +288,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-020 | FR-118 (CR-018: the save result is never unknown; replaces DEV-170) | RULE-099, EC-164..EC-169 | UC-026, UC-027 | US-102 | API-124, API-128, API-129, API-008 | ADR-004, ADR-014 | Built (PR #92, slice B3b): `service.ts` (`saveNewPassword`, `checkPasswordSave`, `finishPasswordSave`, `passwordSaveStatus`), `repo.ts`, `supabase-auth-provider.ts` (answer classes, per-call time-out), `jobs/handlers.ts` (`auth.password_save_check`), route `auth/password/save-status`, `components/password-save-status.tsx`; migration `20261217000000_password_save_check.sql` (not applied). Tests: `password-change.test.ts`, `supabase-auth-provider.test.ts`, `password-save-migration.test.ts`, e2e `30-password.spec.ts` | TC-374, TC-375, TC-376, TC-377, TC-378, TC-368 | Pass (local: unit, integration and e2e) | SEC-037, SEC-040 (fixed), SEC-041, SEC-042 (accepted risk proposed), SEC-043, SEC-044 (Info) | CR-018 |
 | BR-018, BR-020 | NFR-026 (CR-018: save check within 30 s, background at least every 2 minutes, no password in clear, sealed copy at most 24 h, exactly once) | RULE-099, RULE-094, EC-166, EC-168, EC-169 | UC-026, UC-027 | US-102 | API-124, API-128, API-129 | ADR-004, ADR-014 | Built (PR #92, slice B3b): sealed copy (ADR-014 envelope) only while pending, deleted with the result or at 24 h; job payload = attempt id. Tests: `password-change.test.ts` TC-377, TC-378; `code-secrecy.test.ts` TC-379; `password-save-migration.test.ts` | TC-378, TC-379, TC-377 | Pass (local: unit, integration and e2e) | R-25, SEC-037, SEC-038 (fixed), SEC-042 (accepted risk proposed) | CR-018 |
 | BR-043 | FR-119 (CR-019, Wave C) | RULE-100, RULE-101, RULE-102, RULE-119, EC-170..EC-174, EC-222 | UC-028 | US-103 | API-130, API-131, API-133, API-134, API-136, API-197 | ADR-023, ADR-024, ADR-026 | — (Wave C slices C1..C7, CR-020) | TC-380, TC-381, TC-382, TC-383, TC-384, TC-386 | Not run | | CR-019, CR-020 |
-| BR-043 | FR-120 (CR-019, Wave C) | RULE-103, RULE-089, EC-177..EC-181 | UC-029 | US-104 | API-132..API-134, API-141..API-143 | ADR-026, ADR-025 | — (Wave C slices C1..C7, CR-020) | TC-389, TC-390, TC-391, TC-392, TC-393 | Not run | | CR-019, CR-020 |
+| BR-043 | FR-120 (CR-019, Wave C; **deferred by CR-020 revision 3, no SSO at launch**) | RULE-103, RULE-089, EC-177..EC-181 | UC-029 | US-104 | API-132..API-134, API-141..API-143 (deferred) | ADR-026, ADR-025 (superseded by ADR-039, ADR-038) | — (Wave C slices C1..C7, CR-020) | TC-389, TC-390, TC-391, TC-392, TC-393 | Not run | | CR-019, CR-020 |
 | BR-043 | FR-121 (CR-019, Wave C) | RULE-105, RULE-118, EC-175, EC-184, EC-185, EC-223 | UC-030 | US-105 | API-135, API-137, API-138, API-146, API-193..API-195, API-197 | ADR-025, ADR-022, ADR-024 | — (Wave C slices C1..C7, CR-020) | TC-397, TC-398, TC-399, TC-400, TC-455 | Not run | | CR-019, CR-020 |
 | BR-044 | FR-122 (CR-019, Wave C) | RULE-107, RULE-101, EC-222 | UC-028, UC-041 | US-106 | API-136, API-146..API-148 | ADR-023, ADR-022 | — (Wave C slices C1..C7, CR-020) | TC-381, TC-402 | Not run | | CR-019, CR-020 |
 | BR-044 | FR-123 (CR-019, Wave C) | RULE-108, RULE-100, RULE-124, EC-186..EC-191, EC-216 | UC-031 | US-107 | API-139, API-140, API-152..API-155 | ADR-023 | — (Wave C slices C1..C7, CR-020) | TC-403, TC-404, TC-405, TC-406, TC-407, TC-408, TC-409 | Not run | | CR-019, CR-020 |
@@ -311,6 +313,9 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-047 | FR-142 (CR-019, Wave C) | RULE-129, RULE-116, RULE-117, EC-230 | UC-042 | US-122 | API-168, API-171 | ADR-027, ADR-029 | — (Wave C slices C1..C7, CR-020) | TC-458 | Not run | | CR-019, CR-020 |
 | BR-047, BR-053 | FR-143 (CR-019, Wave C) | RULE-130, RULE-116, RULE-117, RULE-115, EC-226..EC-229 | UC-043 | US-123 | API-174..API-177, API-184, API-196, API-197 | ADR-028 | — (Wave C slices C1..C7, CR-020) | TC-459, TC-460, TC-461 | Not run | | CR-019, CR-020 |
 | BR-053 | FR-144 (CR-019, Wave C) | RULE-130, RULE-101 | UC-043 | US-124 | API-130, API-134 | ADR-028, ADR-026 | — (Wave C slices C1..C7, CR-020) | TC-462 | Not run | | CR-019, CR-020 |
+| BR-047 | FR-145 (CR-020 revision 3, Wave C) | RULE-131, RULE-013, RULE-069, EC-234, EC-235 | — | US-125, US-126 | API-208, API-209, API-210, API-211 | ADR-041, ADR-009 | — (Wave C slice C8, CR-020) | TC-464..TC-468 | Not run | | CR-020 |
+| BR-047, BR-049 | FR-146 (CR-020 revision 3, Wave C) | RULE-132, RULE-120, RULE-124, EC-232, EC-233 | — | US-127 | API-172, API-204, API-205, API-206, API-207 | ADR-040, ADR-032 | — (Wave C slices C3, C7, CR-020) | TC-469..TC-471 | Not run | | CR-020 |
+| BR-047 | FR-147 (CR-020 revision 3, Wave C) | RULE-133, RULE-065, RULE-066, RULE-089, EC-236, EC-237 | — | US-128 | API-198..API-203 | ADR-038, ADR-027 | — (Wave C slice C3, CR-020) | TC-472..TC-474 | Not run | | CR-020 |
 | BR-051 | NFR-027 (CR-019, Wave C) | — | — | — | API-001..API-197 (capacity of every endpoint; Wave E load test) | ADR-035, ADR-024, ADR-022 | — (Wave C slices C1..C7, CR-020) | TC-449 | Not run | | CR-019, CR-020 |
 | BR-051 | NFR-028 (CR-019, Wave C) | RULE-101 | UC-028 | — | API-002, API-003, API-130, API-131, API-133 | ADR-035, ADR-026, ADR-025 | — (Wave C slices C1..C7, CR-020) | TC-449 | Not run | | CR-019, CR-020 |
 | BR-051, BR-045 | NFR-029 (CR-019, Wave C) | RULE-113 | UC-034 | US-110 | API-040..API-044 (replies and live updates) | ADR-035, ADR-017 (amended), ADR-031 | — (Wave C slices C1..C7, CR-020) | TC-450, TC-419 | Not run | | CR-019, CR-020 |
@@ -601,7 +606,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-100 | One login per e-mail; one individual account; many organizations (CR-019) | FR-119, FR-123 | TC-380, TC-383, TC-404, TC-415 | Not run |
 | RULE-101 | Free sign-up, read-only until activated (CR-019) | FR-119, FR-122 | TC-380, TC-381, TC-382, TC-383, TC-384, TC-385 | Not run |
 | RULE-102 | Data region, never moved (legal pending) (CR-019) | FR-119, FR-138 | TC-381, TC-386, TC-387, TC-388 | Not run |
-| RULE-103 | Google and Microsoft sign-in; no extra step after the provider (owner decision Q-13) (CR-019) | FR-120 | TC-389, TC-390, TC-391, TC-392, TC-393 | Not run |
+| RULE-103 | **Deferred (CR-020 revision 3, no SSO at launch).** Google and Microsoft sign-in; no extra step after the provider (owner decision Q-13) (CR-019) | FR-120 | TC-389, TC-390, TC-391, TC-392, TC-393 | Not run |
 | RULE-104 | Authenticator app optional for everyone, no organization or staff requirement (owner decision Q-14; replaces the Q-8 policy) (CR-019) | FR-129 | TC-457 (TC-394, TC-395, TC-396 superseded) | Not run |
 | RULE-105 | Active account and switching; one channel link per account membership (owner decision Q-17) (CR-019) | FR-121 | TC-397, TC-398, TC-399, TC-400, TC-455 | Not run |
 | RULE-106 | An individual account has one user (CR-019) | FR-119 | TC-401 | Not run |
@@ -629,6 +634,9 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-128 | Today's data becomes account 1 (Q-18) (CR-019) | FR-119 | TC-456 | Not run |
 | RULE-129 | Platform owner sees which members use each agent, metadata only (owner decision Q-15) (CR-019) | FR-142 | TC-458 | Not run |
 | RULE-130 | Platform owner alone may open customers' knowledge items, with a reason, logged and disclosed (owner decision Q-16; the only exception to RULE-116) (CR-019) | FR-143, FR-144, NFR-039 | TC-459, TC-460, TC-461, TC-462 | Not run |
+| RULE-131 | Web search per agent: Off / Provider / Platform, default on; monthly platform limit per plan plus packs; answer without search at the limit (CR-020 revision 3) | FR-145 | TC-464, TC-465, TC-466, TC-467, TC-468 | Not run |
+| RULE-132 | No account acts without a live subscription; activation starts the trial; plan settings set trial days and limits (CR-020 revision 3) | FR-146, FR-130 | TC-469, TC-470, TC-471 | Not run |
+| RULE-133 | Separate admin host, staff sign-in and staff sessions (idle 30 minutes, 2 hours maximum, re-authentication) (CR-020 revision 3) | FR-147 | TC-472, TC-473, TC-474 | Not run |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Not run |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Not run |
 | EC-172 | The sign-up code is wrong, expired, used twice or never arrives (CR-019) | FR-119 | TC-384 | Not run |
@@ -691,6 +699,14 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-229 | The platform owner submits the knowledge access with an empty reason (CR-019) | FR-143 | TC-459 | Not run |
 | EC-230 | The platform owner views usage per member and agent (CR-019, Q-15) | FR-142 | TC-458 | Not run |
 | EC-231 | A person already has a channel link and asks for a link to another account, or switches account on the web (CR-019, Q-17) | FR-121 | TC-455 | Not run |
+| EC-232 | A write in an account without a live subscription (CR-020 revision 3) | FR-146 | TC-470 | Not run |
+| EC-233 | The trial ends while scheduled work is waiting (CR-020 revision 3) | FR-146 | TC-471 | Not run |
+| EC-234 | The platform-search limit is reached during a reply (CR-020 revision 3) | FR-145 | TC-467 | Not run |
+| EC-235 | The provider or model has no built-in search, or search is off at the provider (CR-020 revision 3) | FR-145 | TC-465 | Not run |
+| EC-236 | One e-mail is both a staff login and a customer login (CR-020 revision 3) | FR-147 | TC-474 | Not run |
+| EC-237 | A staff session reaches its 2-hour maximum during work (CR-020 revision 3) | FR-147 | TC-473 | Not run |
+| EC-238 | A second catalogue draft while one is waiting for approval (CR-020 revision 3) | FR-127 | TC-475 | Not run |
+| EC-239 | Only background requests for 30 minutes; a running answer is saved (CR-020 revision 3) | FR-063 | TC-476 | Not run |
 
 ## 3. Phase 03 coverage check
 
@@ -1283,7 +1299,7 @@ FR-081, FR-086, FR-087, FR-091, FR-092, FR-094, US-091, US-092) had no TCs. Coun
 BR-036 and BR-037 superseded), business rules 127 v1 and Wave C IDs (96 + 31), edge cases 228 (166 + 62; EC-182 and EC-183 superseded), functional requirements 116
 (90 + 26), non-functional 39 (26 + 13), use cases 43 (27 + 16; UC-041 superseded), user stories 101 (79 + 22; US-106 partly superseded), TCs 463 (379 + 84; 7 superseded: 4 earlier and TC-394..TC-396).
 
-## 20. Change request CR-020 (Wave C design: tenancy, two regions and the admin portal)
+## 20. Change request CR-020 (Wave C design: tenancy, EU region, admin host, plans and the admin portal)
 
 [CR-020](change-requests/CR-020-wave-c-design.md) designs the CR-019 requirements (phase 04 documents only). New IDs: **ADR-022..ADR-036**,
 **API-130..API-197** (68 operations; contract 0.8.0, 197 operations), Wave C job kinds, error codes and environment names. The API and
@@ -1322,6 +1338,25 @@ and SEC-066 (Medium, partly fixed: cross-host re-auth → C2, separate staff hos
 publishing), SEC-067..SEC-075 (Low, fixed except SEC-074, owner decision D-W3), SEC-076 (Info, owner question D-W4), SEC-077 (Info,
 partly fixed). Linked: ADR-022..ADR-028, ADR-030, ADR-034; API-138, API-174, API-179, API-181, API-182, API-193..API-197; RULE-103,
 RULE-104, RULE-115..RULE-118, RULE-130; NFR-032, NFR-035, NFR-039. Conditions W-M1, W-M2, W-C1a..W-C7.
+
+### 20.1 CR-020 revision 3 (owner decisions of 2026-12-18)
+
+| Item | IDs | ADR | API | Test cases |
+|---|---|---|---|---|
+| EU only, no region choice | RULE-102, FR-138, NFR-033 (notes) | ADR-037 (supersedes ADR-024), ADR-035 amendment | API-130, API-136 (no region); API-138, API-193..API-197 deferred | TC-386..TC-388 (notes) |
+| Customer host and admin host, idle 30 minutes | RULE-065, RULE-133, FR-063, FR-147, US-128, EC-236, EC-237, EC-239 | ADR-038 (supersedes ADR-025), ADR-027 amendment | API-198..API-203; API-168 deferred | TC-003 (note), TC-472..TC-474, TC-476 |
+| Sign-up with e-mail and password only | RULE-101, RULE-103 (deferred), FR-119, FR-120 (deferred), US-103, US-104 (deferred), EC-177..EC-181 (deferred) | ADR-039 (supersedes ADR-026), ADR-004 amendment | API-130, API-131; API-132..API-134, API-141..API-143 deferred | TC-381 (note); TC-389..TC-393 deferred |
+| Plans and trials | RULE-132, RULE-120, RULE-124, FR-146, FR-130, FR-139, US-127, EC-232, EC-233 | ADR-040, ADR-032 amendment | API-172, API-204..API-207 | TC-469..TC-471 |
+| Web search per agent and limits | RULE-131, FR-145, US-125, US-126, EC-234, EC-235 | ADR-041, ADR-009 amendment | API-208..API-211 | TC-464..TC-468 |
+| Catalogue drafts approved by the platform owner | RULE-114, FR-127, US-129, EC-238 | ADR-029 amendment | API-190, API-212, API-213 | TC-475 |
+| Platform owner knowledge access (private and shared) | RULE-130, FR-143, US-123 | ADR-028 amendment | API-201, API-174..API-177 | TC-459..TC-461 |
+| Own AI keys only | FR-126 | ADR-031 amendment | — | — |
+
+**Coverage check revision 3 (on paper, 2026-12-18):** FR-145, FR-146 and FR-147 each map to at least one API, one ADR, one US and one TC
+(3 / 3); US-125..US-129 each have at least one API and one TC (5 / 5); API-198..API-213 each map to at least one US and one FR (16 / 16);
+RULE-131..RULE-133 and EC-232..EC-239 each have at least one TC. Counts after revision 3: ADRs 41 (36 + 5; ADR-024..ADR-026 superseded),
+API operations 200 (197 + 16 − 13 deferred). The SEC-054..SEC-077 effects are listed in CR-020 §12.4 (to be confirmed by the
+security-reviewer).
 
 ## Coverage summary (filled in phase 08, 2026-12-12)
 
