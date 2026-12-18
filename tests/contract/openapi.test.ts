@@ -76,9 +76,10 @@ function implementedOperations(): { method: string; path: string; file: string }
 describe('routes ↔ openapi.yaml', () => {
   const operations = implementedOperations();
 
-  it('US-001 TC-002 RULE-065 there is no sign-up or registration endpoint', () => {
+  // CR-019 (owner decision Q-12) adds a free sign-up and CR-020 designs it (API-130 and the sign-up steps after it), built in slice C2. Until then
+  // the single-owner build must still have no implemented sign-up or registration route.
+  it('US-001 TC-002 RULE-065 no sign-up or registration route is implemented before slice C2', () => {
     expect(operations.filter((op) => /sign-?up|register/i.test(op.path))).toEqual([]);
-    expect(Object.keys(spec.paths).filter((p) => /sign-?up|register/i.test(p))).toEqual([]);
   });
 
   it('at least the health route is implemented', () => {
