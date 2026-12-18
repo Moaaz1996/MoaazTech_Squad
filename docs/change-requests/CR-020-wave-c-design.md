@@ -252,6 +252,7 @@ providers and their prices.
 | 1 | 2026-12-17 | solution-architect | First version |
 | 2 | 2026-12-18 | security-reviewer | Design security review ([security-review.md §13](../07-security/security-review.md)): SEC-054..SEC-077; targeted fixes in ADR-022..ADR-028, ADR-030, ADR-034, architecture §13, data-model §2.12, api-documentation and openapi (existing error codes only); owner decisions D-W1 (SEC-055, before merge), D-W2..D-W4 |
 | 3 | 2026-12-18 | solution-architect | Owner decisions of 2026-12-18 applied (§12): ADR-037..ADR-041, ADR-024..ADR-026 superseded, 14 ADRs amended, API-198..API-213 added, 13 operations deferred, phase 03 changes (§12.2), SEC impact list (§12.4) |
+| 3a | 2026-12-18 | security-reviewer | Re-review of revision 3 ([security-review.md §14](../07-security/security-review.md)): §12.4 statuses confirmed with corrections (SEC-061 b kept, a / c moot; SEC-064 resolved; SEC-077 c moot because the invitation index is not built); new SEC-078..SEC-088; targeted fixes in ADR-022, ADR-027, ADR-038, ADR-040, ADR-041, architecture §13, openapi and api-documentation (existing error codes only); owner decisions D-R1 (SEC-078, before merge) and D-R2 (SEC-086, before C3) |
 
 ## 12. Owner decisions of 2026-12-18 (revision 3)
 
@@ -336,6 +337,10 @@ revision 3.
 | SEC-077 (b) | Invitation token in the URL path: unchanged | Kept (C2) |
 | SEC-057..SEC-060, SEC-068..SEC-073, SEC-075 | Not affected by these decisions | Kept |
 
+**Confirmed by the security-reviewer** in [security-review.md §14.2](../07-security/security-review.md) with three corrections: SEC-061 (b)
+(no squatting, orphan clean-up) is the part that is kept, (a) and (c) are moot; SEC-064 is resolved by design; SEC-077 (c) is moot because
+`identity.invitation_index` is not built. The five items below are answered in §14.3 (new findings SEC-078..SEC-088, decisions D-R1, D-R2).
+
 New items for the security-reviewer in revision 3: (1) provider-side web search and RULE-013 / RULE-069 (search results are untrusted
 text; no state-changing tool call after a search result in the same turn; ADR-041 §4); (2) staff sign-in must not reveal which logins
 are staff (same answer and timing, no lockout count, API-198); (3) same-site requests between `APP_HOST` and `ADMIN_HOST` (both under one
@@ -350,6 +355,7 @@ parent domain, so `SameSite` alone does not separate them; ADR-038 §5); (4) the
 | Q-7 | Trial defaults: 14 days; individual 1 seat, organization 5 seats; 10 agents; 5 invitations per day; 1 GB storage; 5 active tasks; 300 platform searches per month (ADR-040) | Accept as the day-1 plan settings (you can change them any time in plan settings) |
 | Q-8 | Search packs: staff enter the number of searches per pack; a pack is valid 12 months and is given manually until Wave D (ADR-041) | Accept |
 | Q-9 | Provider built-in search sends the search query to the customer's AI provider under the customer's key: add one line to the terms and the privacy notice for the lawyer's check (with R-26 and OQ-29) | Yes, the lawyer checks it with the other Wave C texts |
+| D-R1, D-R2 | Security re-review decisions ([security-review.md §14.6](../07-security/security-review.md)): D-R1 (before merge) accept that RULE-013 is guaranteed only for platform search (can be answered with Q-9); D-R2 (before C3) require the authenticator app for staff on the admin host | D-R1: yes, with the data-transfer notice sentence; D-R2: yes, at least for the platform owner |
 
 ### 12.6 Build plan changes
 

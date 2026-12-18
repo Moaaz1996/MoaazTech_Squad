@@ -245,3 +245,10 @@ Status unchanged (**Proposed**). EU only ([ADR-037](ADR-037-eu-region-only-at-la
 - **Second wall extended (ADR-040):** `app.account_writable(account_id)` also requires a **live subscription**, so an account whose trial
   ended cannot write content even if a route forgets the guard.
 - **Test harness:** the two-account harness stays on every route, job and channel; the two-region harness is **not built** (deferred).
+- **One database, separate grants (SEC-085, security review §14):** with the `identity` and `platform` schemas in the same database as
+  account content, the catalogue test also checks the cross-schema grants: `msq_app` has no privilege on any table or view of `identity`,
+  `platform` or `staff_view` (only `execute` on the named definer look-ups); `msq_staff` has only `select` on the `staff_view` views and
+  `execute` on its definer functions; `msq_global` has no privilege on account content tables; `msq_system` has no `update` / `delete` on
+  `platform.staff_audit` or `platform.knowledge_grant`; default privileges of the new schemas grant nothing to `anon`, `authenticated` or
+  any app role. Recommended (architect, C3): the `msq_staff` connection string is set only where the admin host runs, so a flaw in a
+  customer route cannot open a staff connection.

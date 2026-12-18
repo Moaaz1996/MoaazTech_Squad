@@ -56,6 +56,12 @@ production). Both hosts send the strict CSP of §8.11 with `frame-ancestors 'non
   an authenticated request from the person (page or API call made by the user; background polling and Realtime heart-beats do **not**
   count, so an open tab nobody uses ends after 30 minutes). The web app shows a warning 2 minutes before the end with "Stay signed in"
   (one authenticated request). Telegram links are not sessions and are not affected.
+- **Idle and maximum are enforced by the server** (SEC-082): every request, background ones included, is refused with
+  `401 SESSION_IDLE_TIMEOUT` once `last_activity_at + 30 minutes` has passed (and `401 UNAUTHENTICATED` after the maximum). Which requests
+  count as activity is decided **by the server from a closed list of routes** (polling and status routes, API-203, the Realtime token
+  refresh, never update `last_activity_at`); no client header can make a request count or not count. The Realtime token (API-044) is issued
+  only to a session that is not idle and expires at the earliest of its normal 10 minutes, the session's idle deadline and its maximum, so
+  an open live-update channel ends with the session. A reply that is already being generated is still saved (EC-239).
 - **Active account** (RULE-105): after sign-in the last used account opens (`identity.login.last_account_id`), or the picker. API-137
   checks the membership with `app.my_accounts()` and sets `active_account_id`; no page reload of the session is needed. Every customer
   request carries `X-Account-Id` = the account the screen was rendered for; another value → `409 ACCOUNT_SWITCHED` (EC-184). Membership
@@ -72,8 +78,14 @@ production). Both hosts send the strict CSP of §8.11 with `frame-ancestors 'non
   password first; a correct password of a login **without an active `platform.staff` row** gets the same `401 INVALID_CREDENTIALS` as a
   wrong password, no code is e-mailed, it does not count towards the lockout, and a `permission.refused` entry is written to the staff
   audit log. A deactivated or deleting login is refused as on the customer host.
+- **The answer never tells who is staff** (SEC-080): on the admin host, a wrong password, an unknown e-mail, a login without an active
+  staff row and a deactivated or deleting login all get the same `401 INVALID_CREDENTIALS` (the admin host never answers
+  `LOGIN_DEACTIVATED`); every API-198 answer is sent after the same constant minimum time, and the code e-mail for a staff login is queued
+  after the answer, so timing does not differ. The `permission.refused` entry for a correct password without a staff row is written at most
+  once per login per 15 minutes (with a count), so customers cannot flood the append-only staff audit log with their own passwords.
 - **Lifetime:** idle **30 minutes** (owner decision 2), **at most 2 hours** after sign-in; then the person signs in again with password +
-  code (D-W1, SEC-055). The admin portal warns 2 minutes before either end.
+  code (D-W1, SEC-055). The admin portal warns 2 minutes before either end. Both limits are checked by the server on every admin request
+  as in §2 (SEC-082); a re-authentication (API-201) never moves `expires_at`, so the 2 hours cannot be stretched.
 - **Fresh re-authentication** (API-201, password + code, a token valid 5 minutes, bound to the staff session) is still required for the
   most powerful actions: knowledge access (API-174), adding or widening staff powers (API-181, API-182) and publishing a catalogue version
   (API-212) (SEC-054, SEC-065). The customer re-authentication (API-007) is not accepted on the admin host and the staff one is not
@@ -99,6 +111,21 @@ a page on the customer host to the admin host. Therefore every admin-host endpoi
 (`403 CSRF_CHECK_FAILED`); the customer host applies the same rule with `APP_ORIGIN` (the existing CSRF guard, now host-aware). With no
 CORS headers, a script on the customer host can neither send a staff request with the staff cookie that passes these checks nor read an
 answer (SEC-066).
+
+Precise rule and the other same-site hosts (SEC-081):
+
+- **API calls** (every admin endpoint that is not a page navigation): `Sec-Fetch-Site` must be `same-origin` when the browser sends it,
+  whatever the method; methods other than `GET` also need `Origin` = `ADMIN_ORIGIN`. **Page navigations** (`GET` with
+  `Sec-Fetch-Mode: navigate`, for example a bookmark or the link in the "draft submitted" e-mail) are allowed from anywhere; no `GET`
+  changes state on either host. The customer host applies the same rule with `APP_ORIGIN`.
+- **Cookie tossing:** any host under the parent domain can set a cookie with `Domain=<parent>` that the admin host receives. The admin host
+  therefore reads **only `__Host-` cookies** (which no other host can set) and ignores every other cookie; any CSRF or preference cookie it
+  ever needs is `__Host-` too. The same applies to the customer host.
+- **Every host under the parent domain is same-site** with both hosts. **Staging uses a separate registrable domain** (not a subdomain of
+  the production parent domain), so code deployed to staging on every merge is never same-site with production. No other product, no
+  host that serves customer files or user content (the storage stays on the R2 S3 endpoint with signed URLs, never a custom domain under
+  the parent) and no wildcard DNS record is added under the parent domain without a security review; C1 adds a check for dangling DNS
+  records, and HSTS with `includeSubDomains` on the parent domain once every subdomain serves HTTPS.
 
 ### 6. Sign-in methods
 

@@ -66,8 +66,10 @@ which one applies now ("On – provider search" or "On – platform search"). Ch
 
 ### 2. One turn
 
-- **Provider search:** the gateway (ADR-010) adds the provider's tool with **`max_uses = 5`** (RULE-015) to the request made with the
-  customer's key. Citations come from the provider's result blocks or URL annotations and are stored in `message_citation` as today
+- **Provider search:** the gateway (ADR-010) adds the provider's tool with **`max_uses = 5`** (Anthropic) or **`max_tool_calls = 5`**
+  (OpenAI Responses API, shared by all built-in tools) (RULE-015) to the request made with the customer's key. RULE-015's 5 per reply is
+  counted across **every model call of the turn** (tool loop), both modes together: the gateway lowers the limit of each further call to
+  what is left and stops offering a search tool at 0 (SEC-078). Citations come from the provider's result blocks or URL annotations and are stored in `message_citation` as today
   (RULE-014). The searches are billed by the provider to the customer; the platform **counts** them for the usage page
   (`provider_used`), they never count against the plan limit.
 - **Platform search:** the agent gets the existing `web_search(query)` tool; the gateway validates the query (RULE-013: ≤ 200 characters,
@@ -84,17 +86,33 @@ which one applies now ("On – provider search" or "On – platform search"). Ch
   search today), and (b) relies on RULE-013 only for platform search. The customer's provider already receives the conversation (RULE-012);
   provider search adds the provider's search partner as a further processor of the customer's choice, listed in the processor list
   (API-013). (Flagged for the security reviewer, CR-020 §12.4.)
+- **Security review (SEC-078):** "after a provider search result" means a result block of the provider's search in **any** model call of
+  the turn so far (Anthropic `web_search_tool_result`, OpenAI `web_search_call`), not only in the same response. RULE-013 cannot be enforced
+  for provider search: the model writes the query and the provider sends it to its search partner, so a query may contain conversation or
+  knowledge text. This needs the owner's acceptance (security-review §14, D-R1); until then the agent instructions tell the model to write
+  short search queries without document, knowledge or personal text, and the per-account data-transfer notice of RULE-012 says that with
+  web search on, the AI provider may send search queries built from the conversation to its search partner.
 
 ### 3. Counting and limits
 
 - `account_search_usage` (account table area; written only by a definer function): `account_id`, `period_start` (first day of the UTC
   calendar month, P), `platform_used`, `provider_used`, `limit_reached_at`; PK `(account_id, period_start)`.
 - `account_search_pack`: `id`, `account_id`, `searches` (1..100,000), `remaining`, `granted_by`, `granted_at`, `expires_at` (`granted_at +
-  12 months`, P), `reason`. Granted by staff with `accounts.limits` (API-208); paid manually until Wave D.
+  12 months`, P), `reason`. Granted by staff with `accounts.limits` (API-208; a pack above 1,000 searches only by the platform
+  owner, SEC-079); paid manually until Wave D.
 - **Reservation is atomic:** one definer function `app.reserve_platform_search()` (for the active account context) locks the usage row
   (`select … for update`, transaction-level), compares `platform_used` with the plan's `platform_search_monthly_limit` (effective value,
   ADR-040 §5); if room, increments it; otherwise takes one from the oldest unexpired pack with `remaining > 0`; otherwise returns "limit
   reached". Concurrent turns can never exceed the cap. `app.release_platform_search()` undoes a reservation whose lookup failed.
+- **No double spend (SEC-083):** the month's usage row is created race-free (`insert … on conflict (account_id, period_start) do nothing`,
+  then `select … for update`); a pack is taken with a conditional update (`remaining = remaining - 1 where remaining > 0 and expires_at >
+  now()`, oldest first) after the usage row lock, always in that order (no deadlock). Every reservation is a row
+  (`ops.search_reservation`: `id`, `account_id`, `period_start`, `source` = `plan` or the pack id, `state` = `reserved` | `used` |
+  `released`, kept 90 days) and its id is passed to the adapter call; `app.release_platform_search(reservation_id)` changes `reserved` to
+  `released` once (a second release, a retry or a release after the month changed does nothing more) and gives the search back to the same
+  source and period, never below 0 and never to an expired pack; a fallback retry of the same lookup uses the same reservation. Both
+  functions are `security definer`, check `app.account_writable()` themselves (ADR-040 §2) and work only for the caller's account context.
+  A test runs 50 concurrent reservations against a limit of 10 and double releases.
 - An account without a live subscription has no agent calls at all (ADR-040 §3), so no searches.
 
 ### 4. Usage pages

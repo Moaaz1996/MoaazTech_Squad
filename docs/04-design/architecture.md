@@ -648,7 +648,7 @@ re-read of `platform.staff` and the permission → audit entry (views first, fai
 | Environment | Hosts | Database | Data |
 |---|---|---|---|
 | Local / CI | `app.localhost` and `admin.localhost` (both served by the dev server) | Supabase CLI stack | Synthetic; the two-account harness and the host-separation e2e tests run here |
-| Staging | Staging customer host and staging admin host (subdomains of the parent domain at Cloudflare), one staging Vercel project in the Pro team | One staging Supabase project | Synthetic and the rehearsal copy of account 1 (ADR-036) |
+| Staging | Staging customer host and staging admin host on a **separate staging domain** (never subdomains of the production parent domain, so staging is not same-site with production, SEC-081), one staging Vercel project in the Pro team | One staging Supabase project | Synthetic and the rehearsal copy of account 1 (ADR-036) |
 | Production | `APP_HOST`, `ADMIN_HOST` | One production Supabase Pro project (Frankfurt) | Real |
 
 Staging migrations stay manual and owner-approved (CLAUDE.md §6); each slice's migration is applied to staging **before** its PR is
@@ -690,7 +690,7 @@ flowchart LR
 |---|---|
 | Authentication | E-mail + password + code for everyone (CR-017 rules; e-mailed code always available, app code by choice when the app is on). Customer session on the customer host (`__Host-msq_session`, idle 30 minutes, 12 hours max); staff session on the admin host only (`__Host-msq_staff`, `SameSite=Strict`, idle 30 minutes, 2 hours max); fresh re-authentication for knowledge access, staff powers and catalogue publishing. No Google / Microsoft (deferred). ADR-038, ADR-039 |
 | Authorisation | Role in the account (`owner`, `admin`, `member`) checked in the route and again by RLS write policies; private items by `owner_user_id`; account state **and live subscription** by the guard and the restrictive `account_writable` policy; staff by a closed permission list re-read on every request; plan settings and catalogue publishing platform-owner only. ADR-022, ADR-027, ADR-032, ADR-040 |
-| Host separation | Host guard before routing; customer routes `404` on the admin host and the reverse; `__Host-` cookies only (no `Domain=` anywhere, lint and test); admin API needs `Sec-Fetch-Site: same-origin` (when sent) and `Origin = ADMIN_ORIGIN` for writes; no CORS headers; `frame-ancestors 'none'`. ADR-038 §5 |
+| Host separation | Host guard before routing; customer routes `404` on the admin host and the reverse; `__Host-` cookies only (no `Domain=` anywhere, lint and test); admin API needs `Sec-Fetch-Site: same-origin` (when sent) and `Origin = ADMIN_ORIGIN` for writes; no GET changes state; only `__Host-` cookies are read (cookie tossing from other subdomains); staging on its own domain; no other product or user-content host under the parent domain without review; no CORS headers; `frame-ancestors 'none'`. ADR-038 §5, SEC-081 |
 | Logging and errors | Every error answer carries a reference `XXXX-XXXX`; tracked errors go to `ops.error_event` (closed columns) and are grouped for the Logs page (same database); Sentry stays content-free. ADR-033 |
 | i18n | New screens (sign-up, account menu, members, invitations, plan and search usage, admin portal) in Arabic and English; the definition of "one search" shown with every search counter; dates in the viewer's time zone |
 | Caching | No cross-account cache: any server cache key starts with the account id, and with the user id for anything derived from private items or scoped knowledge (SEC-073); `Cache-Control: no-store` on API answers |
@@ -708,14 +708,15 @@ flowchart LR
 | Spoofing | Knowledge access or new staff powers with a stolen staff cookie | Fresh re-authentication (API-201) for API-174, API-181, API-182, API-212 (SEC-054) |
 | Tampering | Member changing an account-wide setting or another member's item | Role check in route + RLS write policies; `owner_user_id` policies |
 | Tampering | Account extends its own trial or raises its limits | Subscription and limit columns writable only by definer functions for staff; `msq_app` has `select` only (SEC-058 pattern) |
+| Elevation of privilege | A sub-admin restarts trials or gives permanent free plans, large packs or search overrides | Activation starts a subscription only once; internal plans, plans without end, trial restarts, packs above 1,000 and search overrides above the plan are platform owner only; daily summary to the owner (SEC-079) |
 | Tampering | Staff changing or deleting audit entries | Append-only table; trigger and one definer retention function; no custom-setting guard (SEC-060) |
 | Tampering | One sub-admin changes every customer's agent instructions | Drafts only; the platform owner approves and publishes with re-authentication; e-mails on submit and decision (SEC-065) |
 | Repudiation | Platform owner denies opening knowledge | Audit entry with reason written **before** any content is returned; the grant id links every read |
 | Information disclosure | Code forgets `account_id` filter | RLS bound to `msq_app` + `withAccountContext()`; two-account harness on every build (NFR-032) |
 | Information disclosure | Customer content in identity / platform tables or logs | Closed columns; contract and marker tests (NFR-034); error events have no text column |
 | Information disclosure | Sub-admin reads content | `msq_staff` has no grant on content tables; no permission value for knowledge; definer function checks grant, staff session and platform owner |
-| Information disclosure | Provider web search sends a query built by the model with private text | The customer's own provider already receives the conversation; provider search is a customer-chosen processor (API-013); RULE-013 checks platform-search queries; flagged for review (CR-020 §12.4) |
-| Denial of service / cost | Platform-search cost runaway; concurrent turns pass the cap | Atomic reservation per account and month; packs; RULE-015 at most 5 per reply; no searches without a live subscription |
+| Information disclosure | Provider web search sends a query built by the model with private text | The customer's own provider already receives the conversation; provider search is a customer-chosen processor (API-013); RULE-013 checks platform-search queries; for provider search RULE-013 cannot be enforced: owner decision D-R1 and the RULE-012 notice text ([security-review.md §14](../07-security/security-review.md), SEC-078) |
+| Denial of service / cost | Platform-search cost runaway; concurrent turns pass the cap; a double release gives searches back twice | Atomic reservation per account and month with a reservation row released once (SEC-083); packs; RULE-015 at most 5 per reply across the tool loop; no searches without a live subscription |
 | Denial of service | Sign-up abuse; invitation spam from fresh organizations | Bot check (Turnstile, P), per-IP limits, same answer for existing e-mails; no invitations without a live subscription; trial invitations per day from the plan (SEC-074) |
 | Elevation of privilege | Second platform owner by a bug | Unique partial index + trigger that needs the migration role (SEC-060); `PLATFORM_OWNER_USER_ID` |
 | Elevation of privilege | Staff session calling customer routes or the reverse | Different hosts, cookies and route guards; staff sessions never get an account context on customer tables |
@@ -723,8 +724,8 @@ flowchart LR
 | Elevation of privilege | Customer-written text runs script in a staff page | Separate admin host (customer pages never render there), inert rendering, strict CSP (SEC-066) |
 | Elevation of privilege | State-changing tool runs because of web content | RULE-069: no state-changing tool call after a web result in the same turn, in both search modes (ADR-041 §2) |
 
-Security review: [security-review.md §13](../07-security/security-review.md) (SEC-054..SEC-077), to be re-checked for revision 3 (CR-020
-§12.4). OWASP ASVS level 2 stays the target (NFR-004); Wave C adds V4 multi-tenant access-control tests and V3 host-separation tests.
+Security review: [security-review.md §13](../07-security/security-review.md) (SEC-054..SEC-077) and §14, the re-review of revision 3
+(SEC-078..SEC-088). OWASP ASVS level 2 stays the target (NFR-004); Wave C adds V4 multi-tenant access-control tests and V3 host-separation tests.
 
 ### 13.9 Cost (step 1, estimates)
 

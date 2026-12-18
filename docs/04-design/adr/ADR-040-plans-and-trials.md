@@ -62,6 +62,13 @@ An account has a **live subscription** when its current row has `status in ('tri
 The check is made **at request time** (and in the job claim), so a trial ends exactly on time; `maintenance.hourly` only marks rows
 `expired` and sends the e-mails of §4.
 
+**No path around the check (SEC-084):** the comparison uses the database clock (`now()`), never the app server's; the subscription and
+`app.account_entitlements()` are read in the request's own transaction and **never cached across requests** (a cache, if one is ever
+added, expires at the earliest of 60 s and `ends_at`); every `security definer` function that writes for an account (the search
+reservation of ADR-041, seat and invitation functions, task and agent triggers) checks `app.account_writable(account_id)` itself, because
+RLS policies, including the restrictive second wall, do not apply inside a definer function; system steps on `msq_system` (which bypasses
+RLS) call the same guard before acting for an account. Covered by the two-account harness with one account whose trial ended a second ago.
+
 ### 3. What "cannot act" means
 
 The state guard of ADR-032 (`assertAccountAllows(action)`) treats an account **without a live subscription exactly like `read_only`**:
@@ -87,6 +94,15 @@ stateDiagram-v2
 - **Activation (RULE-120, API-172 `activate`)** in one definer call: `account.state = 'active'` and a subscription on the default trial
   plan of the account's type (or the `planId` given by the staff member), with a reason; audit entry; e-mail and in-app notice to the owner
   with the trial end date in the owner's time zone.
+- **Who may give which plan (SEC-079):** activation starts a subscription **only when the account has never had one** for its current account type (no
+  subscription row since `upgraded_at`; an upgraded organization gets one organization trial); activating an
+  account again after `read_only` restores the state and leaves the subscription as it is (an expired trial stays expired), so setting an
+  account read-only and back can never restart a trial. Extending or restarting a trial (API-207), giving an `internal` plan, giving a paid
+  plan **without** `ends_at` or with `ends_at` more than 12 months ahead (P), a per-account `platform_search_monthly_limit` override above
+  the plan's value (API-173) and a search pack above 1,000 searches (API-208, P) are **platform owner only**; a sub-admin with
+  `accounts.state` may choose at activation only a `trial` plan of the account's type, and a sub-admin with `accounts.limits` only `trial`
+  or time-limited `paid` plans. Every subscription change, override and pack given by a sub-admin is in the staff audit log and in a daily
+  e-mail summary to the platform owner (P).
 - **Trial reminders (P):** e-mail to the account owner 3 days and 1 day before the trial ends, and when it has ended.
 - **Upgrade (RULE-111):** the individual account's subscription is `cancelled`; the organization waits for activation (state
   `read_only`), then gets an organization plan.

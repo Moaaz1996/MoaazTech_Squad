@@ -7362,7 +7362,7 @@ paths:
       - cookieAuth: []
       responses:
         '200':
-          description: Accounts from the global index (both regions)
+          description: Accounts of the login from `app.my_accounts()` (active memberships only)
           content:
             application/json:
               schema: {$ref: '#/components/schemas/MyAccounts'}
@@ -9351,7 +9351,9 @@ paths:
       x-permission: accounts.state
       description: 'Admin host (`ADMIN_HOST`, ADR-038). Allowed transitions in ADR-032 §1 (`409 CONFLICT` otherwise; a `deleting` account cannot be
         changed by staff). **Activation starts the subscription** in the same definer call: the default trial plan of the account type, or `planId`
-        when given (ADR-040 §4); the owner gets an e-mail with the trial end date and an in-app notice (RULE-120, RULE-132). Deactivation ends every
+        when given (ADR-040 §4); the owner gets an e-mail with the trial end date and an in-app notice (RULE-120, RULE-132). A subscription is started
+        only when the account never had one for its current type (none since `upgraded_at`); activating again after `read_only` restores the state and leaves the subscription as it is, so it never
+        restarts a trial. A sub-admin may give only a `trial` plan here; other plans are platform owner only (SEC-079). Deactivation ends every
         session in the account and silences its Telegram links (EC-210). Audit entry with before/after and reason.'
       security:
       - staffCookieAuth: []
@@ -9427,8 +9429,8 @@ paths:
       x-host: admin
       x-permission: accounts.limits
       description: 'Admin host (`ADMIN_HOST`, ADR-038). Per-account **overrides** of the plan limits (`null` = follow the plan, ADR-040 §5). Lowering
-        below current use keeps everything and refuses new items (EC-217). Individual accounts keep a seat limit of 1. Audit with before/after and
-        reason.'
+        below current use keeps everything and refuses new items (EC-217). Individual accounts keep a seat limit of 1. A `platformSearchMonthlyLimit`
+        override above the plan''s value is platform owner only (`403 FORBIDDEN`, SEC-079). Audit with before/after and reason.'
       security:
       - staffCookieAuth: []
       parameters:
@@ -10807,9 +10809,11 @@ paths:
       x-host: admin
       description: 'Admin host (`ADMIN_HOST`, ADR-038 §3). Same body and same CR-017 rules as API-002. The password is checked first; a correct
         password of a login **without an active `platform.staff` row** gets the same `401 INVALID_CREDENTIALS` as a wrong password, no code is e-mailed,
-        it does not count towards the lockout, and `permission.refused` is written to the staff audit log. A deactivated or deleting login is refused as
-        on the customer host. For a staff login a challenge is returned and the e-mailed code is sent (or, when the authenticator app is on, the person
-        may choose the app code). No session is created at this step.'
+        it does not count towards the lockout, and `permission.refused` is written to the staff audit log (at most once per login per 15 minutes, with
+        a count). A wrong password, an unknown e-mail, a login without an active staff row and a deactivated or deleting login all get the same `401
+        INVALID_CREDENTIALS` after the same constant minimum time; the admin host never answers `LOGIN_DEACTIVATED` (SEC-080). For a staff login a
+        challenge is returned and the e-mailed code is queued after the answer (or, when the authenticator app is on, the person may choose the app
+        code). No session is created at this step.'
       security: []
       requestBody:
         required: true
@@ -10833,7 +10837,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED. CR-020 (when built): LOGIN_DEACTIVATED'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -11273,8 +11277,9 @@ paths:
       x-host: admin
       security:
       - staffCookieAuth: []
-      description: 'Admin host (`ADMIN_HOST`, ADR-038). Permission `accounts.limits`; extending or restarting a **trial** is platform owner only.
-        Only for an `active` account (activation itself is API-172). In one definer call (`staff_view.set_account_subscription`): the current subscription
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Permission `accounts.limits`; extending or restarting a **trial**, giving an `internal` plan,
+        and a paid plan without `endsAt` or ending more than 12 months ahead (P) are platform owner only (`403 FORBIDDEN`, `permission.refused`;
+        SEC-079); a change by a sub-admin is listed in the daily summary e-mail to the platform owner (P). Only for an `active` account (activation itself is API-172). In one definer call (`staff_view.set_account_subscription`): the current subscription
         is closed (`cancelled`, or `expired` if past its end) and a new one starts on `planId` (not archived, same account type, else `400
         VALIDATION_FAILED`) with `endsAt` (required for a trial: now + the plan''s trial days unless given; optional for a paid plan). E-mail and in-app
         notice to the account owner. Audit `subscription.change` with before/after and the reason.'
@@ -11343,8 +11348,8 @@ paths:
       x-host: admin
       security:
       - staffCookieAuth: []
-      description: 'Admin host (`ADMIN_HOST`, ADR-038). Permission `accounts.limits`. Adds `searches` (1..100,000) valid 12 months (P), used after the
-        monthly plan allowance, oldest pack first (ADR-041 §3). Through `staff_view.grant_search_pack`. E-mail to the account owner (P). Audit
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Permission `accounts.limits`; a pack above 1,000 searches (P) is platform owner only (`403
+        FORBIDDEN`, SEC-079). Adds `searches` (1..100,000) valid 12 months (P), used after the monthly plan allowance, oldest pack first (ADR-041 §3). Through `staff_view.grant_search_pack`. E-mail to the account owner (P). Audit
         `search_pack.grant` with the number and the reason.'
       parameters:
       - name: accountId
@@ -11720,8 +11725,9 @@ components:
         admin host `ADMIN_HOST` after password + code (API-198, API-199): HttpOnly, Secure, SameSite=Strict, Path=/, no Domain (the `__Host-` prefix, so the
         customer host can neither set nor receive it). Opaque token for `platform.staff_session` (SHA-256 stored). Idle 30 minutes, at most 2 hours after
         sign-in, then the person signs in again with password + code. Every request re-reads the `platform.staff` row (no stored claims); every staff session
-        of the login is revoked when the staff row changes, the password is changed or reset, or the login is deactivated or deleting. Admin-host requests also
-        need `Sec-Fetch-Site: same-origin` (when sent) and, for every method other than GET, `Origin` equal to the admin origin, else `403 CSRF_CHECK_FAILED`.
+        of the login is revoked when the staff row changes, the password is changed or reset, or the login is deactivated or deleting. Admin-host API calls also
+        need `Sec-Fetch-Site: same-origin` (when sent) and, for every method other than GET, `Origin` equal to the admin origin, else `403 CSRF_CHECK_FAILED`;
+        page navigations are allowed from anywhere and no GET changes state; the admin host reads only `__Host-` cookies (SEC-081).
         A customer session (`cookieAuth`) is never accepted on the admin host, and this cookie never on the customer host.'}
   parameters:
     IdempotencyKey:
@@ -14232,7 +14238,7 @@ components:
       additionalProperties: false
       properties:
         state: {type: string, enum: [active, read_only, deactivated]}
-        planId: {type: string, format: uuid, description: 'CR-020 revision 3 (ADR-040 §4). Only with `state = active` on an account without a live subscription; default = the default trial plan of the account type'}
+        planId: {type: string, format: uuid, description: 'CR-020 revision 3 (ADR-040 §4). Only with `state = active` on an account that never had a subscription for its current type (none since `upgraded_at`); default = the default trial plan of the account type; a sub-admin may give only a `trial` plan (SEC-079)'}
         reason: {type: string, minLength: 1, maxLength: 500}
     LimitsChange:
       type: object

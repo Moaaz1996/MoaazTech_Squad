@@ -1355,8 +1355,26 @@ RULE-104, RULE-115..RULE-118, RULE-130; NFR-032, NFR-035, NFR-039. Conditions W-
 **Coverage check revision 3 (on paper, 2026-12-18):** FR-145, FR-146 and FR-147 each map to at least one API, one ADR, one US and one TC
 (3 / 3); US-125..US-129 each have at least one API and one TC (5 / 5); API-198..API-213 each map to at least one US and one FR (16 / 16);
 RULE-131..RULE-133 and EC-232..EC-239 each have at least one TC. Counts after revision 3: ADRs 41 (36 + 5; ADR-024..ADR-026 superseded),
-API operations 200 (197 + 16 − 13 deferred). The SEC-054..SEC-077 effects are listed in CR-020 §12.4 (to be confirmed by the
-security-reviewer).
+API operations 200 (197 + 16 − 13 deferred). The SEC-054..SEC-077 effects are listed in CR-020 §12.4 and confirmed in
+[security-review.md §14.2](07-security/security-review.md).
+
+**Phase 07 re-review of CR-020 revision 3 (2026-12-18)** ([security-review.md §14](07-security/security-review.md)): SEC-055 resolved
+by design (W-M1 met); SEC-056, SEC-062, SEC-067 moot (deferred); SEC-063, SEC-064, SEC-065, SEC-066, SEC-074 resolved by design; SEC-076
+resolved by owner decision; SEC-061 (b) kept, (a) and (c) moot; SEC-077 (a) fixed, (b) open (C2), (c) moot.
+
+| SEC | Severity | Requirement / rule | ADR | API | Status | Condition |
+|---|---|---|---|---|---|---|
+| SEC-078 | Medium | RULE-013, RULE-015, RULE-069, RULE-131, RULE-012 | ADR-041 §2 | API-211 | Partly fixed; open: owner decision D-R1 before merge | R-M1, W-C8 |
+| SEC-079 | Medium | RULE-120, RULE-124, RULE-132, RULE-115 | ADR-040 §4, ADR-041 §3, ADR-027 | API-172, API-173, API-207, API-208 | Fixed (design) | W-C3c |
+| SEC-080 | Low | RULE-133, RULE-066 | ADR-038 §3 | API-198 | Fixed (design) | W-C3c |
+| SEC-081 | Low | RULE-133, NFR-004 | ADR-038 §5 | API-198..API-213 (`staffCookieAuth`) | Fixed (design) | W-C1c |
+| SEC-082 | Low | RULE-065, RULE-133, EC-237, EC-239 | ADR-038 §2, §3 | API-044, API-201, API-203 | Fixed (design) | W-C2e, W-C3c |
+| SEC-083 | Low | RULE-131, RULE-015, EC-234 | ADR-041 §3 | API-208, API-210 | Fixed (design) | W-C8 |
+| SEC-084 | Low | RULE-132, EC-232, EC-233 | ADR-040 §2, ADR-022 | — | Fixed (design) | W-C7 |
+| SEC-085 | Low | RULE-118, NFR-032, NFR-035 | ADR-022, ADR-037 §3 | — | Fixed (design) | W-C1a |
+| SEC-086 | Medium | RULE-104, RULE-091, RULE-095, RULE-130, RULE-133 | ADR-038 §3 | API-198..API-201, API-174 | Open: owner decision D-R2 before C3 | W-C3c |
+| SEC-087 | Info | RULE-130, NFR-035 | ADR-028, ADR-027 | API-174..API-177 | Open (optional, C3) | — |
+| SEC-088 | Info | RULE-102, RULE-012, NFR-033 | ADR-037, ADR-035, ADR-041 | API-013 | Open (C1, lawyer's list) | — |
 
 ## Coverage summary (filled in phase 08, 2026-12-12)
 

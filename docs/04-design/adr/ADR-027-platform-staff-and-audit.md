@@ -124,5 +124,6 @@ Status unchanged (**Proposed**).
   owner publishes (API-212, fresh re-authentication) or rejects (API-213); the owner gets an e-mail when a draft is submitted, the author
   when it is published or rejected ([ADR-029](ADR-029-agent-catalogue.md) amendment). This resolves SEC-065.
 - **Plans (ADR-040):** plan settings (API-204..API-206) are platform-owner only; giving an account a plan (API-207) and search packs
-  (API-208) need `accounts.limits`; activation (API-172) starts the trial. New audit actions: `plan.create`, `plan.change`,
+  (API-208) need `accounts.limits`; activation (API-172) starts the trial. Limits on what a sub-admin may give (internal plans, plans
+  without end, trial restarts, large packs and search overrides are platform owner only) are in ADR-040 §4 (SEC-079). New audit actions: `plan.create`, `plan.change`,
   `subscription.change`, `search_pack.grant`, `catalogue.submit`, `catalogue.publish`, `catalogue.reject`, `staff.sign_in`.
