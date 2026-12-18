@@ -54,7 +54,12 @@ where j.id in (select id from ops.job where id in (select id from picked) and st
 returning j.id, j.lock_token;
 ```
 
-   Accounts not `active` are skipped (ADR-032 §3). Jobs of the platform's own system steps have no account and are claimed separately.
+   Accounts not `active` are skipped (ADR-032 §3), **except job kinds the state guard allows in that state** (SEC-068): in `read_only`
+   the claim still takes exports, e-mails (invitations, sign-in and security e-mails) and notification delivery, and in `deleting` the
+   deletion e-mails, reminders and the owner's ready export (the join condition becomes `a.state = 'active' or j.kind = any(<kinds
+   allowed in a.state>)`, one list shared with `assertAccountAllows`), so a read-only account can export and the members of an account
+   being deleted really get the notices of ADR-032 §5. Jobs of the platform's own system steps have no account and are claimed
+   separately.
 3. **Per-account rate limits** (ENH-031, Wave E) will use the same account context; this ADR leaves room (`ops.rate_limit_bucket` keys
    already include the session; Wave C adds `account:<id>` keys for messages and uploads with generous pilot values, P).
 4. **Proof (NFR-036, TC-453):** a test queues 1,000 bulk jobs for account A and one reminder and one chat turn for account B; B's

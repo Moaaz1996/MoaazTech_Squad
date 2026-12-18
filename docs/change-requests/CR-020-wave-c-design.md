@@ -216,3 +216,4 @@ providers and their prices.
 | Rev | Date | Author | Change |
 |---|---|---|---|
 | 1 | 2026-12-17 | solution-architect | First version |
+| 2 | 2026-12-18 | security-reviewer | Design security review ([security-review.md §13](../07-security/security-review.md)): SEC-054..SEC-077; targeted fixes in ADR-022..ADR-028, ADR-030, ADR-034, architecture §13, data-model §2.12, api-documentation and openapi (existing error codes only); owner decisions D-W1 (SEC-055, before merge), D-W2..D-W4 |

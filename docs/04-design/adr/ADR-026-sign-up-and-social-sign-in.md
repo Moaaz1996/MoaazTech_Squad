@@ -64,6 +64,13 @@ We will use **Option A**. All endpoints are on the global host `app.<domain>` (A
    The terms version and time are stored on the login (`identity.terms_acceptance`).
 3. `maintenance.hourly` deletes pending rows older than 24 hours **and their Supabase users** (Admin API; only users without an
    `identity.login`).
+4. **No squatting on an address, no password left behind (SEC-061).** A pending sign-up proves nothing about the address, and with
+   Google and Microsoft enabled a Supabase user can also appear without our callback (see §2.5). So: (a) API-130 for an address that has
+   a Supabase user but **no** `identity.login` deletes that user and any pending row first and starts again (same answer, rate limits
+   still apply); (b) when a Google or Microsoft sign-up completes (API-134) on a Supabase user that came from a pending e-mail sign-up,
+   that pending row is deleted and the Supabase password is replaced by a random one that nobody knows (`password_set = false`), so no
+   password chosen before the address was proved survives; (c) the hourly clean-up also deletes Supabase users that have neither a login
+   nor a live pending row and are older than 24 hours, and never touches a user with a live pending row.
 
 ### 2. Google and Microsoft (API-132, API-133, API-134)
 
@@ -76,7 +83,7 @@ We will use **Option A**. All endpoints are on the global host `app.<domain>` (A
 | Situation | Result |
 |---|---|
 | Provider error, cancel or time-out (EC-181) | Back to sign-in: "Sign-in with Google is not available right now. Try again or use your e-mail." Nothing created |
-| No e-mail, or the e-mail is not verified by the provider (EC-177) | Refused, nothing kept: the app deletes the Supabase identity it just got (or the user, if it was created by this callback); `PROVIDER_EMAIL_NOT_VERIFIED` |
+| No e-mail, or the e-mail is not verified by the provider (EC-177). **Verified means a positive signal, checked by the app itself (SEC-062):** Google `email_verified = true`; Microsoft only when the identity data says the e-mail is verified **and** the token carried `xms_edov` (with tenant `common` any Entra tenant admin can put any address in `email`); a missing signal counts as **not verified**. C2 records the claims seen for a personal and a work Microsoft account | Refused, nothing kept: the app deletes the Supabase identity it just got (or the user, if it was created by this callback); `PROVIDER_EMAIL_NOT_VERIFIED` |
 | `(provider, subject)` is a **confirmed** `login_method` | **Signed in, no code** (Q-13): global session; lockout and e-mailed code do not apply; the login must be `active` (`403 LOGIN_DEACTIVATED` otherwise); `login_activity` `sign_in` with `method: google|microsoft` |
 | The e-mail belongs to an existing login and this identity is **not confirmed** (EC-178) | **Not signed in.** Supabase may already have linked the identity (automatic linking); the app records `login_method` with `confirmed_at = null` and shows "This e-mail already has a login. Sign in with your password and code, then confirm Google in Settings → Security." The unconfirmed method is ignored by every sign-in until confirmed; it is removed after 7 days if not confirmed (P) |
 | New e-mail, `intent = sign_up` or `sign_in` | `identity.signup_pending` with the Supabase user id and provider identity (30 minutes); the browser goes to the "complete sign-up" page (type, name, region, language, terms) |
@@ -90,6 +97,11 @@ We will use **Option A**. All endpoints are on the global host `app.<domain>` (A
 5. The login is tied to `(provider, subject)`, **not** to the provider's e-mail: a later e-mail change at Google or Microsoft changes
    nothing (EC-179). Supabase settings: Google and Azure providers enabled; Azure tenant `common`; optional claims `xms_edov` and `email`
    in the Entra manifest (Supabase docs); redirect URLs only the global host. These join the phase 09 checklist (C-17, new).
+   **Sign-up switches (SEC-061):** Supabase's "Allow new users to sign up" refuses **every** new user, OAuth included (Supabase docs,
+   general configuration), so today's checklist C-3 ("sign-ups off") would break Google / Microsoft sign-up. C-17 therefore sets: "Allow
+   new users to sign up" **on**, e-mail sign-up **off** (`auth.email.enable_signup = false`, so Supabase's public e-mail sign-up stays
+   closed and only our Admin API creates e-mail users), "Confirm email" on, anonymous sign-ins off, manual linking off, and the Data API
+   off (C-1). C2 verifies with current docs that the Admin API still creates users with e-mail sign-up off.
 
 ### 3. What stays from ADR-004
 

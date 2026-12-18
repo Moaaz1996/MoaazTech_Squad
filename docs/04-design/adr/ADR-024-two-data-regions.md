@@ -76,8 +76,12 @@ lawyer confirms this choice (Q-19); if the lawyer refuses it, only the login rec
 | Region → global | API-193 redeem hand-off, API-194 session check and activity touch, API-195 events from the regional outbox (`membership.changed`, `account.changed`, `error.logged`), API-196 staff audit entries | ids, roles, states, timestamps, error codes, request ids; never text a customer wrote |
 | Global → region | API-197 commands: `account.create`, `active_account.set`, `session.revoke`, `login.deactivated`, `login.activated`, `login.deleting`, `catalogue.published`, `staff.knowledge_grant`, `staff.grant_revoked`, `invitation.accept` | ids, settings chosen at sign-up (type, name, language), catalogue versions (platform content) |
 
-Both directions are signed with HMAC-SHA-256 over timestamp + body (a separate secret per direction and region, ±60 s skew, replay
-cache of request ids for 5 minutes), like the job tick (API-108). Each message type has a **closed Zod schema**; a contract test fails
+Both directions are signed with HMAC-SHA-256 (a separate secret per direction and region, ±60 s skew), like the job tick (API-108).
+The signed text is `timestamp.region.method.path.requestId.body` (SEC-067), so a captured message cannot be replayed to another
+endpoint or under a new id; a request id (commands: the command id) seen again is refused by a **unique row in the receiving
+database** (`ops.command_inbox` in the region, a replay table kept 10 minutes in the global plane), never by an in-memory cache,
+because serverless instances share no memory. The global plane takes the region from the key that verified the signature, not from the
+body, and accepts an event, audit entry or hand-off redemption only for accounts that the directory places in that region. Each message type has a **closed Zod schema**; a contract test fails
 when a schema gains a free-text field. Regional writes to the global plane go through an **outbox** table in the regional database
 (written in the same transaction as the change, shipped every 15 s by `region.outbox_ship` with retries), so a global outage never
 loses an event and never blocks a customer action.

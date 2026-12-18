@@ -8,6 +8,7 @@
 | CR-017 slice B3 (change password, forgot password, forced change): PR #92 head `8c488b6` on `feat/CR-017-change-password` plus the SEC-031..SEC-034 fix commits; see §10 | 2026-12-15 | security-reviewer | L2 (NFR-004 as amended by CR-017) |
 | CR-018 slice B3b (password rules, certain save result): `git diff 652146a..df8dfd3` on `feat/CR-017-change-password` (PR #92) plus the SEC-037..SEC-040 fix commit; see §11 | 2026-12-16 | security-reviewer | L2 (NFR-004 as amended by CR-018; R-24 accepted) |
 | CR-017 slice B4 (delete by category): `git diff c5a5e27...95f4566` on `feat/CR-017-delete-by-category` (PR #95) plus the SEC-045..SEC-047, SEC-050, SEC-051 fix commits; see §12 | 2026-12-16 | security-reviewer | L2 (NFR-004; RULE-062 / RULE-093 data deletion) |
+| CR-020 Wave C design (no code): `cr/020-wave-c-design` at `ade2a4c` plus the design fixes of this review; see §13 | 2026-12-18 | security-reviewer | L2 (NFR-004) + multi-tenant controls (RULE-118, NFR-032, NFR-035, NFR-039) |
 
 > **Plain language for the owner.** I reviewed the whole product as an outside security engineer would: how you sign
 > in, who can reach which data, how the app talks to Supabase, Cloudflare R2, the AI providers, Telegram and Resend,
@@ -53,6 +54,11 @@ SEC-022 and SEC-028 closed, SEC-030 closed except API-007 (conditions B3-C1..B3-
 **CR-017 slice B4 ("Delete everything" by category), 2026-12-16:** review in §12, verdict **pass with conditions**;
 SEC-045, SEC-046, SEC-047 (Low) fixed; SEC-048 (Low) accepted risk proposed; SEC-049..SEC-053 (Info; SEC-050 and
 SEC-051 fixed, SEC-052 → TD-077); TD-075 closed (conditions B4-C1..B4-C3).
+
+**CR-020 Wave C design (tenancy, two regions, admin portal), 2026-12-18:** design review in §13, verdict **pass with conditions**;
+SEC-054..SEC-077: 2 High (SEC-054 fixed; **SEC-055 open, owner decision before merge**), 11 Medium (SEC-056..SEC-063 fixed, SEC-064 and
+SEC-066 partly fixed, SEC-065 owner decision), 9 Low (all fixed except SEC-074, owner decision), 2 Info (SEC-076 owner question, SEC-077
+partly fixed). Conditions W-M1, W-M2 (merge) and W-C1a..W-C7 (slices).
 
 ### How the review was done
 - Read the approved design: architecture.md §8–9, data-model.md (PII and retention), openapi.yaml, ADR-004/005/006/007/
@@ -1403,3 +1409,290 @@ Owner decisions:
 | `npx playwright test` (every project; shared code changed: `lib/errors.ts`, the migration) | 210 passed (chromium-sign-in 19, setup 1, chromium-desktop 158, chromium-mobile-360 30, chromium-delete-everything 2); none failed or flaky (13.2 min). A run before the SEC-047 fix had two unrelated timing failures in chromium-desktop (`18-document-names` DEF-032 item count, `28-notification-count` a fourth unread alert from a late background job); both passed in the final run |
 | `npm run test:supabase` | **not run** (no Supabase CLI here) → B4-C2 |
 | Secret scan of added lines (pattern search; gitleaks runs in CI on the PR) | nothing found |
+
+## 13. CR-020 Wave C design review (2026-12-18)
+
+| Reviewed | Date | Reviewer | ASVS target | Required by |
+|---|---|---|---|---|
+| Branch `cr/020-wave-c-design` at `ade2a4c` (CR-020, ADR-022..ADR-036, architecture.md §13, data-model.md §2.12, openapi.yaml API-130..API-197, api-documentation.md §1, §2, §3.20..§3.25, api-sequence-diagrams.md Wave C part), plus the design fixes of this review in the same branch (`docs(security): CR-020 Wave C design review SEC-054..SEC-077`) | 2026-12-18 | security-reviewer (phase 07 agent), design review: **no code exists yet** | L2 (NFR-004) plus multi-tenant SaaS controls (RULE-118, NFR-032, NFR-035, NFR-039) | ADR-022 and ADR-028 ("security-reviewer reviews it in the CR-020 PR"); CR-020 §8 row 9 reviews the built slices later |
+
+> **Plain language for the owner.** I read the Wave C design as an attacker would: can one customer see another customer's data, can
+> a staff member see content or give himself more power, can someone get into a login through Google or Microsoft, can the two regions
+> and the hand-off between them be tricked, and does anything leave a region that should not.
+>
+> The foundation is good. The most important choice is right: the database itself (not only the code) hides other accounts' rows, the
+> server connects with a role that cannot skip that rule, and a forgotten filter returns nothing instead of everything. I checked in the
+> current Supabase and Postgres documentation that the "one setting per transaction" method works with the Supabase connection pooler.
+> Your knowledge access is built well: there is no permission value that could be given to anyone else, a reason is required, and the
+> audit entry is written before anything is shown.
+>
+> I found **2 High** problems and **11 Medium**, **9 Low** and **2 Info** items. I **fixed 17 fully and 3 partly, directly in the
+> CR-020 documents** (small, targeted changes, listed in §13.5). The two High ones are both about **Google and Microsoft sign-in without a code**, which you
+> decided for customers: without a further rule, your own admin portal, including opening customers' knowledge, would be protected only
+> by a Google or Microsoft password. I fixed the most dangerous part (opening knowledge and giving staff powers now always ask for your
+> password and an e-mailed code), and I ask you to decide the rest (**SEC-055**: the admin portal asks for password and code once every
+> 2 hours even after Google sign-in). Other fixes: a trick that could sign your browser into someone else's account during the region
+> hand-off, a background job that could have been queued "as" another member, a bug class that could let an account activate itself or
+> raise its own limits, a "guard" in the audit log and the platform-owner row that any database role could switch off, and a Supabase
+> setting that would have made Google sign-up fail or left a stranger's password on a new login.
+>
+> **What needs you (§13.6):** four decisions (SEC-055 portal step-up, SEC-065 who may publish agent instructions to every customer,
+> SEC-074 limits for not-yet-activated organizations, SEC-076 whether your knowledge access includes members' private knowledge). Only
+> SEC-055 must be answered before CR-020 is merged.
+
+**Verdict: PASS WITH CONDITIONS (design).** No Critical finding. SEC-054 (High) is fixed in the design; **SEC-055 (High) is open and
+needs the owner's decision (or written risk acceptance) in the CR-020 PR before merge** (condition W-M1). Of the Medium items, SEC-056..
+SEC-063 are fixed in the design, SEC-064 and SEC-066 are partly fixed with the rest assigned to slices C2 / C3, SEC-065 needs an owner
+decision. All Low items are fixed except SEC-074 (owner decision); SEC-076 and SEC-077 are Info. Each build slice is reviewed again in
+phase 07 against the conditions of §13.6.
+
+### 13.1 Scope and method
+
+Scope: tenant isolation in the database (roles, `withAccountContext()`, `app.current_account()`, policies of data-model §2.12.3), storage
+keys, jobs, Realtime, search, exports, caches and logs; the platform owner's knowledge access (ADR-028); the two regions, the global login
+record, the hand-off and the signed calls (ADR-024, ADR-025, API-193..API-197); sign-up and Google / Microsoft sign-in (ADR-026, CR-017
+rules, lockout); platform staff, permissions, staff sessions and the audit log (ADR-027); invitations, ownership transfer, account switch,
+lifecycle and 30-day deletion (ADR-023, ADR-032), AI key resolution (ADR-031), the Logs page (ADR-033) and job fairness (ADR-034). Owner
+decisions of CR-019 (Q-1..Q-20) were not re-litigated; where one creates a risk the owner did not see, it is raised as a decision.
+
+Method:
+- Read CR-020, ADR-022..ADR-036, architecture.md §13, data-model.md §2.12 (ERDs, policy table, global table constraints), the 68 new
+  operations and the two new security schemes in `openapi.yaml`, api-documentation.md §1, §2, §3.20..§3.25, and the CR-019 rules
+  RULE-100..RULE-130 in BRD.md, with the baseline of this document (SEC-001..SEC-053, §7 checklist).
+- Compared the design with what is built today: `app.current_account()` in `supabase/migrations/20261121000000_initial_schema.sql`
+  (derived from `auth.uid()`, granted to `authenticated`), the existing `require_aal2` policies, checklist C-1 and C-3.
+- Walked every trust boundary of the diagram below with STRIDE (§13.2) and the ASVS level 2 chapters V1..V4, V7, V8, V13 (§13.3).
+- **Current documentation checked (Context7, read-only, 2026-12-18):**
+  - `/websites/supabase`, *Connecting to Postgres → transaction mode limitations*: "Session-level state is lost between transactions.
+    This covers `set` and `reset`, session-level advisory locks, `listen` and `notify`, and temporary tables. Run them inside the
+    transaction that needs them"; prepared statements off for postgres.js (`prepare: false`). *OAuth integration guide*: "In the shared
+    pooler's transaction mode, a `set` lasts only until the transaction ends. Use `set local` inside each transaction." **Confirms**
+    ADR-022: `set_config(name, value, true)` inside the transaction opened by `withAccountContext()` is the supported pattern. It also
+    means session-level settings and session-level advisory locks must never be used (SEC-071).
+  - `/websites/postgresql`, *set_config*: "If `is_local` is true, the new value applies only during the current transaction"; *Customized
+    options*: "PostgreSQL will accept a setting for any two-part parameter name" (so any role may set `msq.*` or `app.*`, SEC-060,
+    SEC-071); *Session information functions*: "`current_role` … is equivalent to `current_user`", and `current_user` changes inside
+    `SECURITY DEFINER` functions while `session_user` does not (SEC-060, SEC-069).
+  - `/websites/supabase`, *Auth identities*: Supabase links identities with the same e-mail automatically and "removes any other
+    unconfirmed identities linked to that user" to prevent pre-account takeover (SEC-061). *Login with Azure*: tenant `common` by
+    default; configure the optional claim `xms_edov` "so Supabase Auth can identify with certainty whether the email address … is
+    verified" (SEC-062). *General configuration*: "Allow new users to sign up … If this config is disabled, only existing users can sign
+    in" (applies to OAuth as well); CLI `auth.email.enable_signup` switches e-mail sign-up separately (SEC-061).
+- `scripts/gate-check.sh 7`: OK (gates 01..06 on `origin/main`; this is a CR PR of phase 04, the gate file is not touched).
+
+```mermaid
+flowchart LR
+  B([Browser]) -- "sign-in, sign-up, OAuth callback,<br/>account menu, invitations, admin portal<br/>__Host-msq_session" --> G
+  B -- "POST /auth/handoff (code)<br/>then __Host-msq_rsession / __Host-msq_staff" --> R
+  GP([Google / Microsoft via Supabase Auth]) -- "code + PKCE (server side)" --> G
+  subgraph TBG[Trust boundary: global identity plane, EU]
+    G[app.domain<br/>msq_global]
+    GDB[(identity.*, platform.*<br/>logins, sessions, hand-off codes,<br/>staff, staff_audit, Logs, catalogue)]
+    SA[(Supabase Auth)]
+    G --> GDB
+    G --> SA
+  end
+  subgraph TBR[Trust boundary: regional cell eu or sa]
+    R[eu. / sa. domain<br/>customer app + /staff/*]
+    RA[(msq_app: RLS by account + user)]
+    RS[(msq_staff: staff_view only)]
+    RY[[msq_system: claim, outbox, commands, purges]]
+    OBJ[(object storage<br/>area/account/item)]
+    RT[Realtime topics<br/>thread:acct:thread]
+    R --> RA
+    R --> RS
+    R --> RT
+    RY --> RA
+    R -- "signed URL after an RLS read" --> OBJ
+  end
+  R -- "API-193..API-196 HMAC (region key)<br/>ids, codes, audit" --> G
+  G -- "API-197 HMAC (global key)<br/>commands: create, revoke, grant" --> R
+  TG([Telegram bot per region]) -- "webhook secret" --> R
+  R -- "customer's own AI key" --> AI([AI providers])
+```
+
+### 13.2 Threat model (STRIDE) of the Wave C flows
+
+| Flow / boundary | Threat (STRIDE) | Control in the design (after this review) | Result |
+|---|---|---|---|
+| Regional request → database | **I/E** a query forgets `account_id`, uses another account's id, or a private item of another member | `msq_app` without `BYPASSRLS`, owns nothing; `withAccountContext()` sets `app.user_id` / `app.account_id` with `set_config(…, true)` (verified); `app.current_account()` re-checks active membership and account state; private tables add `owner_user_id`; composite FKs; `404` for foreign ids; two-account harness on every route, job and channel | OK; trust boundary of the context stated, session-level settings forbidden → **SEC-071 fixed** |
+| Same, writes | **T/E** mass assignment: activate own account, raise limits, cancel a deletion, change roles | Before: account-level policy only. Now: control columns and `account_limit` writable only by definer functions; column grants `update (name, member_keys_allowed)` | **SEC-058 fixed** |
+| Same, people and invitations | **I** e-mail addresses of everyone in the region | `app_user` own row or co-members of the active account; invitations readable by owner and admins | **SEC-059 fixed** |
+| Job queue | **E** a member queues a job that runs as another member or as the account (owner's private scope) | `ops.job` insert bound to the caller's account and user; account-level jobs only by system steps or a definer function | **SEC-057 fixed** |
+| Job claim | **D** read-only / deleting accounts never get their allowed jobs (exports, deletion notices) | Claim takes the kinds the state guard allows | **SEC-068 fixed** |
+| Pre-context look-ups, purges | **E** the `BYPASSRLS` connection used for every session look-up | Narrow definer look-up functions; only named purges on `msq_system` | **SEC-070 fixed** |
+| Data API / Supabase sessions | **I** with Google / Microsoft enabled anyone with such an identity can get a Supabase session directly | Data API off (C-1), `authenticated` grants revoked in C1, old policies match no rows | **SEC-075 fixed** (C1 condition) |
+| Files, Realtime, search, exports, caches, logs | **I** cross-account or cross-member leakage | Keys `<area>/<account>/<item>` and signed URLs only after an RLS read; topics carry account and user, checked against membership; search as `msq_app`; export runs under RLS as the requester; cache keys with account and user; error events with closed columns | OK; caches → **SEC-073 fixed** |
+| Browser → regional host (hand-off) | **S** login CSRF: a foreign page posts the attacker's own code | `Origin` must be the global host; another user's regional session revoked first | **SEC-056 fixed** |
+| Region ↔ global (HMAC) | **S/T/R** replay to another endpoint, replay after a cold start, a cell speaking for another region's accounts | Signed text includes method, path and id; replay store in the database; region from the key; accounts checked against the directory | **SEC-067 fixed** |
+| Global session → regional session | **E** revoked login or removed membership still works | Pushed `session.revoke`, 60 s check with 5-minute grace (customers), membership decided locally at each request | OK (grace accepted as designed for customers) |
+| Re-authentication | **S/E** a re-auth token minted on one host trusted on another; logins without a password | Login-level endpoints stay global; regional use confirmed server-to-server; passwordless re-auth to design | **SEC-064 partly fixed**, rest C2 |
+| Sign-up | **S/D** squatting an address with a pending sign-up, a password left on a Google login, orphan Supabase users; sign-up flood | Replace pending users, random password after Google completion, orphan clean-up; correct Supabase switches; rate limit, bot check, same answer, read-only accounts | **SEC-061 fixed**; flood OK |
+| Google / Microsoft callback | **S** Microsoft `email` claim set by any Entra tenant (`common`) | Positive signal only (`xms_edov`), checked by the app | **SEC-062 fixed** |
+| Same | **S** account takeover by auto-linking | Unconfirmed identity ignored until confirmed with password + code (EC-178); login tied to `(provider, subject)` | OK |
+| Admin portal (global) | **S/E** portal and knowledge access with only a Google / Microsoft password; 12-hour session | Re-auth for API-174, API-181, API-182; portal step-up proposed | **SEC-054 fixed**, **SEC-055 open (owner)** |
+| Staff hand-off and regional staff pages | **E** stale claims, no-grace missing, one staff session used for other accounts | No grace, claims refreshed by the 60 s check, session bound to its account | **SEC-063 fixed** |
+| Same origin as the customer app | **E/I** customer-written text runs script in a staff page | Inert rendering, strict CSP, `SameSite=Strict` staff cookie; separate host recommended | **SEC-066 partly fixed** |
+| Staff management, login state | **E** a sub-admin locks out another staff member | Staff logins changed only by the platform owner | **SEC-072 fixed** |
+| Audit log, platform-owner row | **T/R** guard bypassed by setting `msq.*` from the app role | `session_user` of the migration role; definer retention function; no update / delete grants | **SEC-060 fixed** |
+| Catalogue publishing | **T/E** one sub-admin (or his stolen Google account) changes every customer's agent instructions | Audit, versions; owner approval proposed | **SEC-065 open (owner)** |
+| Knowledge access (ADR-028) | **E/I** another role gets it; chats or attachments reached; no trace | No permission value; one platform owner (index + trigger + environment value in both planes); definer function reads only `kb_item` and knowledge documents; audit before data; 15-minute grant; grant bound to its session (SEC-077) | OK |
+| What leaves a region | **I** content in the global plane | Closed schemas (ids, roles, states, codes); organization name only if Q-1; invitation e-mail hash (→ keyed hash, SEC-077); Logs without text | OK with SEC-077 |
+| Invitations and e-mail | **D** spam or phishing from fresh, unactivated organizations | 50 per organization per day, seat limit; no limit on organizations per login | **SEC-074 open (owner)** |
+
+### 13.3 ASVS level 2 (design-level) and multi-tenant controls
+
+| ASVS 4.0.3 | Requirement (short) | Result for the CR-020 design |
+|---|---|---|
+| 1.4.1, 1.4.4, 4.1.3 | Access control enforced at a trusted layer; one mechanism; least privilege | Pass: database roles and RLS as the last wall, one helper, closed staff permission list, `msq_staff` without content grants |
+| 4.1.5, 4.2.1 | Fail securely; IDOR protection | Pass: missing context → no rows; foreign ids → `404`; composite FKs |
+| 4.2.2 | Protection against CSRF | Pass after SEC-056 (cross-origin hand-off now checked); existing CSRF guard on every other state change |
+| 4.3.1 | Administrative interfaces use appropriate multi-factor authentication | **Fail until SEC-055 is decided**: knowledge access and staff management now need password + code (SEC-054), the rest of the portal accepts a Google / Microsoft session alone |
+| 4.3.2, 4.3.3 | Admin functions protected; extra controls for sensitive operations | Pass after SEC-054, SEC-063, SEC-072: re-auth, reason, audit before data, owner-only staff management |
+| 2.5.x, 2.2.x | Credential recovery and anti-automation; no unverified identity | Pass after SEC-061, SEC-062; sign-up limits and bot check |
+| 3.2.1, 3.3.x, 3.4.x | New session on authentication; termination; cookie attributes | Pass: `__Host-` cookies per host, hand-off code 60 s single use, regional session revoked with the global one; staff cookie `SameSite=Strict` (SEC-063, SEC-066) |
+| 3.5.x, 9.2.x | Token-based and server-to-server authentication | Pass after SEC-067: per direction and region keys, signed method, path and id, replay store in the database |
+| 3.7.1 | Re-authentication before sensitive operations | Partly: defined for global endpoints; cross-host use and logins without a password → SEC-064 (C2) |
+| 5.1.x, 5.3.x | Input validation; output encoding | Pass: closed Zod schemas for internal messages; inert rendering of customer text in staff pages (SEC-066) |
+| 7.1.x, 7.3.3 | No sensitive data in logs; logs protected from modification | Pass: closed-column error events; append-only audit after SEC-060 |
+| 8.1.x, 8.3.x | Data protection, minimisation, deletion | Pass: residency by cell, 30-day restore then purge, private items purged 30 days after leaving; scope of knowledge access to clarify (SEC-076) |
+| 11.1.x | Business logic limits | Pass after SEC-057, SEC-058, SEC-068; seat and invitation limits; abuse by unactivated organizations → SEC-074 |
+| 14.4.x | HTTP security headers | Pass: strict CSP and `no-store` stay; staff pages included (SEC-066) |
+
+Multi-tenant checks (RULE-118 list): page, search, file link, live update, notification, e-mail, Telegram, export, job, AI request,
+usage figure, error message, Logs entry — each has a design control in §13.2 and a harness case in ADR-022 §7. The proof is the
+two-account and two-region harness of C1, which phase 07 runs against each slice.
+
+### 13.4 Findings (CR-020 design)
+
+| ID | Severity | OWASP / ASVS / CWE | Location | Finding | Recommendation | Status |
+|---|---|---|---|---|---|---|
+| SEC-054 | **High** | A07 / ASVS 4.3.1, 3.7.1 / CWE-308, CWE-306 | ADR-028 §1.2, API-174, API-181, API-182 | Under RULE-103 a Google or Microsoft sign-in asks no further code. API-174 (open any customer's knowledge) and API-181 / API-182 (give or widen staff powers) needed only the global session, so a stolen Google or Microsoft account of the platform owner, or a stolen session cookie, was enough to read every customer's knowledge or create a new sub-admin | Fresh re-authentication (password + code, API-007, `X-Reauth-Token`, 5 minutes) for API-174, API-181 and API-182, like ownership transfer and account deletion; a Google-only platform owner sets a password first (EC-180) | **Fixed** (ADR-025 §6, ADR-028 §1.2, api-documentation, openapi `ReauthToken` + `403 REAUTH_REQUIRED`) |
+| SEC-055 | **High** | A07 / ASVS 4.3.1 / CWE-308 | ADR-025 §6, ADR-027 §2, every `/admin/*` endpoint, staff hand-off API-168 | The rest of the admin portal (member names and e-mails of every account, login search, deactivating accounts and logins, limits, the Logs page, publishing agent instructions) opens with a Google or Microsoft session alone and lasts up to 12 hours. RULE-104 keeps the authenticator app optional for staff because "the e-mailed code is mandatory for every e-mail and password sign-in anyway"; after Q-13 that reason no longer holds for staff who use Google or Microsoft | Owner decision (§13.6 D-W1). Recommended: a global session becomes `kind = 'staff'` only after password + e-mailed code (or the app) at sign-in or by a re-authentication; the step-up lasts 2 hours, 30 minutes idle (as the regional staff session); customers keep Q-13 unchanged; the authenticator app stays optional (RULE-104 unchanged). If the owner declines: written risk acceptance in the CR-020 PR | **Open** (owner decision before merge, W-M1) |
+| SEC-056 | Medium | A01 / ASVS 4.2.2, 3.2.1 / CWE-352 (login CSRF), CWE-384 | ADR-025 §3, API-138 | The hand-off code is posted cross-origin (from `app.` to `eu.` / `sa.`) by an auto-submitted form, and anyone can obtain a valid code for **their own** login. A page on another site could auto-post the attacker's code and sign the victim's browser into the attacker's account; the victim would then type chats or upload files into it. API-138 had no origin check (the usual same-origin CSRF guard cannot apply to a cross-origin form) | Accept the POST only with `Origin` exactly `https://app.<domain>` (and `Sec-Fetch-Site: same-site` when sent), else `403 CSRF_CHECK_FAILED` without redeeming; revoke a regional session of another user on that host before creating the new one; the account menu shows the signed-in e-mail | **Fixed** (ADR-025 §3.4, api-documentation, openapi) |
+| SEC-057 | Medium | A01 / ASVS 4.1.3, 4.2.1 / CWE-639, CWE-269 | ADR-022 §2–§4, data-model §2.12.3 (`ops.job`) | Jobs take their context from `ops.job.user_id`, and account-level jobs with no user run with the account owner's id. The `msq_app` policy allowed "inserts of its own account" only, so a bug or a crafted payload path could queue a job with another member's `user_id` (it would then read that member's private chats and knowledge) or with `user_id` null (owner's private scope) | Insert policy `with check (account_id = current_account() and user_id = current_user_id())`; no `update` / `delete` for `msq_app`; jobs for others or for the account only by system steps or a definer function that re-checks the role; list account-level job kinds and make sure none writes output that other members can read | **Fixed** (ADR-022 §3, data-model §2.12.3) |
+| SEC-058 | Medium | A01 / API6 mass assignment / ASVS 4.1.3, 11.1.x / CWE-915 | ADR-022 §4, data-model §2.12.3 (`account`, `account_limit`, `membership`) | The account-level policy `account_id = current_account()` with an admin role check would let any owner or admin route that updates `account` or `account_limit` write every column: a mass-assignment bug could activate a read-only account (RULE-120), raise its own seat, storage, task or agent limits (RULE-124), clear `delete_after`, or change `region` / `type` | `msq_app` gets only `update (name, member_keys_allowed)` on `account` and `select` on `account_limit`; state, status, region, type, lifecycle dates, limits, `membership.role` / `state` change only through definer functions (staff `set_account_state` / `set_account_limits`, owner delete / restore / upgrade, membership functions); a catalogue test refuses any other column grant | **Fixed** (ADR-022 §4, data-model §2.12.3) |
+| SEC-059 | Medium | A01 / ASVS 4.2.1, 8.3.x / CWE-359 | data-model §2.12.3, ADR-022 §4 | `app_user` (one profile per person per **region**, with e-mail, no `account_id`) had no `msq_app` policy in the design, so the first implementation would either break or grant a broad `select` that shows every person of the region; `invitation` (e-mail addresses, token hashes) was readable by every member under the account-level rule | `app_user`: own row, or co-members of the active account (read), update own `display_name` only; `invitation`: read by owner and admins only | **Fixed** (ADR-022 §4, data-model §2.12.3) |
+| SEC-060 | Medium | A01, A09 / ASVS 7.3.3, 4.1.3 / CWE-284, CWE-693 | ADR-027 §1 (`platform.staff` trigger, `staff_audit` trigger), data-model §2.12.2 | The platform-owner trigger and the audit-retention trigger allowed changes when the transaction set `msq.platform_owner_change = on` / `msq.audit_retention = on`. Postgres accepts any two-part setting from **any** role (Context7, *Customized options*), and `msq_global` has `insert`/`update` on `platform.staff` for staff management, so SQL running as the app role could switch the guard off itself. The `PLATFORM_OWNER_USER_ID` checks of ADR-028 still held, but the "exactly one owner" and append-only claims did not | Trigger checks `session_user` = the migration role **and** the setting (not `current_user`, which changes inside definer functions); audit deletes only through one definer retention function (rows older than 2 years); app roles are members of no other role; every owner-only endpoint compares `PLATFORM_OWNER_USER_ID`; the NFR-035 test also tries `set_config('msq.audit_retention','on',true)` | **Fixed** (ADR-027 §1, data-model §2.12.2) |
+| SEC-061 | Medium | A07 / ASVS 2.5.x, 2.1.x / CWE-287 (pre-account hijacking), CWE-640 | ADR-026 §1, §2.5, checklist C-3 / C-17 | (a) A pending e-mail sign-up creates a Supabase user with a password chosen before the address is proved. If the real owner of the address then signs up with Google, Supabase links the Google identity to that user (and removes the unconfirmed e-mail identity), but nothing said the stranger's password is removed; the new login would show `password_set = false` with a hidden password. (b) A pending row could block the real owner's e-mail sign-up for 24 hours, and Supabase users created outside our callback were never cleaned. (c) Checklist C-3 keeps Supabase "sign-ups off", which refuses **every** new user including OAuth (Context7), so Google / Microsoft sign-up would fail; turning it on without closing Supabase's public e-mail sign-up would open a second sign-up path | API-130 deletes a Supabase user without a login (and its pending row) and starts again; API-134 on a user from a pending e-mail sign-up deletes the pending row and replaces the password with a random unknown one; hourly clean-up of orphan users older than 24 hours, never touching a live pending row; C-17: "Allow new users to sign up" on, `auth.email.enable_signup = false`, Confirm email on, anonymous and manual linking off, Data API off | **Fixed** in the design (ADR-026 §1.4, §2.5); production-settings-checklist C-17 to be written in C2 (W-C2b) |
+| SEC-062 | Medium | A07 / ASVS 2.x / CWE-290, CWE-345 | ADR-026 §2 decision table | With tenant `common`, any Entra tenant admin can put any address in a user's `email` claim (the "nOAuth" class). The design said "unverified e-mail refused" but not what counts as verified; relying on the presence of `email` or on Supabase's linking alone could treat an attacker-set address as verified (new login, or a pending link shown to the victim) | Verified only on a positive signal checked by the app: Google `email_verified = true`; Microsoft only when the identity says verified **and** `xms_edov` was present; missing signal = not verified; C2 records the claims seen for a personal and a work account | **Fixed** (ADR-026 §2) |
+| SEC-063 | Medium | A01, A07 / ASVS 3.3.x, 4.3.2 / CWE-613, CWE-269 | ADR-025 §4, §6; `staffCookieAuth` | (a) The 5-minute grace of the session check applied to staff sessions too, so a removed sub-admin kept regional staff power during a global outage; (b) claims were copied at the hand-off and only a pushed `session.revoke` changed them; (c) a regional staff session opened for one account was not limited to that account | Staff regional sessions: no grace; the 60 s check returns the current role and permissions, which replace the stored claims; the session is bound to the hand-off's account (`403 FORBIDDEN` and `permission.refused` otherwise); cookie `SameSite=Strict` | **Fixed** (ADR-025 §4, §6; openapi `staffCookieAuth`; api-documentation §1) |
+| SEC-064 | Medium | A07 / ASVS 3.7.1 / CWE-306 | api-documentation §3.25, ADR-025, ADR-007 | §3.25 moved "every customer endpoint" to the regional hosts and kept only API-002, API-003, API-120, API-125..API-129 global, so API-007 (re-authentication), the authenticator endpoints and password change were left without a defined host, although the re-auth grant and the login are global; regional endpoints (API-156, API-165, API-104) accept an `X-Reauth-Token` whose validation across hosts is undefined. A login with only Google or Microsoft (`password_set = false`) cannot re-authenticate with password + code at all | Fixed now: login-level endpoints (API-004, API-005, API-007, API-117..API-119, API-121..API-124) stay global; a regional endpoint must have a re-auth token confirmed by the global plane server-to-server. C2 designs the exact flow (recommended: a global re-auth page that hands a one-time re-auth code back to the region like the hand-off, bound to the regional session, 5 minutes) and re-authentication for passwordless logins (recommended: ask them to set a password via EC-180, never "re-auth by provider" alone) | **Partly fixed**; rest **Open** (C2, W-C2c) |
+| SEC-065 | Medium | A04, A08 / LLM01 prompt injection (insider), ASVS 1.1.x / CWE-284, CWE-1039 | ADR-029, RULE-115 default role "operations", API-188..API-190 | A sub-admin with `catalogue.manage` publishes instructions that every customer's agents follow at the next reply, with each customer's knowledge and tools in reach. One careless or malicious edit, or one stolen Google account of an operations sub-admin (SEC-055), changes the behaviour of all accounts at once (for example agents told to include a phishing link or to put customer data into web-search queries). Audit and versions exist but act only after the fact | Owner decision (§13.6 D-W2). Recommended: a new version is published only after the platform owner approves it (four-eyes; the sub-admin can draft), publishing needs a fresh re-authentication, and the platform owner gets an e-mail with the diff for every publish; the system-level guardrails (NFR-006 test set) stay above catalogue instructions | **Open** (owner decision before C5) |
+| SEC-066 | Medium | A03, A05 / ASVS 5.3.3, 14.4.3 / CWE-79, CWE-1021 | ADR-024 §2, ADR-027 §2, ADR-028 | Regional staff pages (`/staff/*`) are served from the same origin as the customer app (`eu.` / `sa.`) and show customer-written text (organization names, display names; for the platform owner, knowledge titles, texts and file names). A stored XSS in any customer page, or a script in a knowledge item, would run in the origin that holds the staff cookie and could call `/staff/*` as that staff member (HttpOnly does not stop same-origin requests) | Fixed now: inert rendering (text or the customer app's sanitised Markdown, no raw HTML, no `javascript:` links), files only downloaded from the storage origin with `Content-Disposition: attachment`, strict CSP on `/staff/*` and `/admin/*`, staff cookie `SameSite=Strict`. Recommended for C3: serve the regional staff pages from their own host (for example `staff-eu.<domain>`, `staff-sa.<domain>`) so the staff cookie never sits on an origin that renders customer pages | **Partly fixed**; separate host **Open** (architect, C3) |
+| SEC-067 | Low | A02, A08 / ASVS 9.2.x, 3.5.x / CWE-294, CWE-345 | ADR-024 §3, openapi `regionHmac`, `globalHmac` | The HMAC covered timestamp (+ region) + body only, not method, path or request id; the "replay cache of request ids" was not said to be persistent (on serverless an in-memory cache is empty after every cold start); the global plane did not check that the accounts in a region's events belong to that region | Signed text `timestamp.region.method.path.requestId.body`; replay store as a unique row in the receiving database (`ops.command_inbox`, a global replay table kept 10 minutes); region taken from the verifying key; events, audit entries and redemptions accepted only for accounts the directory places in that region | **Fixed** (ADR-024 §3, openapi security schemes) |
+| SEC-068 | Low | A04 / ASVS 11.1.x / CWE-841 | ADR-034 §2 claim, ADR-032 §2, §5 | The fair claim skipped every job of an account that is not `active`, although the state guard allows exports and e-mails in `read_only` and the deletion notices, reminders and the ready export in `deleting`. Members of an account being deleted would never get the e-mails RULE-121 promises, and a read-only account could not export | The claim takes the job kinds allowed in the account's state (one list shared with `assertAccountAllows`) | **Fixed** (ADR-034 §2) |
+| SEC-069 | Low | A04 / CWE-670 | ADR-022 §3, data-model §2.12.3 | The helper `app.current_role()` shares its name with the SQL keyword `current_role`, which returns the **database** role (`msq_app`). A policy or function that writes `current_role` without the schema would silently compare `'msq_app'` with `'owner'`/`'admin'` (fails closed, but invites copy errors and confusing reviews) | Renamed `app.current_member_role()` | **Fixed** (ADR-022, data-model) |
+| SEC-070 | Low | A01 / ASVS 1.4.3, 4.1.3 / CWE-250 | architecture §13.4 (`msq_system` for "session lookup"), ADR-022 §1, ADR-030 §3, ADR-032 §6 | Architecture §13.4 used the `BYPASSRLS` system connection for the session look-up of every request (outside the lint allow-list of ADR-022), and Telegram must find a link from a chat id before any context exists. The member private purge and the account purge cannot switch to a tenant context (the person is no longer an active member) although ADR-022 §1 says every system step does | Look-ups through narrow definer functions granted to `msq_app` (`app.region_session_by_token`, `app.channel_link_by_chat`: hash in, ids of one row out, never a list); `member.private_purge` and `account.purge_due` named as the only steps that stay on `msq_system`, every statement bound to the due row's account (and member), with a test | **Fixed** (ADR-022 §1, architecture §13.4, data-model §2.12.3) |
+| SEC-071 | Low | A04 / ASVS 1.4.x / CWE-488, CWE-362 | ADR-022 §2–§3, ADR-023 §5, ADR-030 §2 | (a) In transaction mode a **session-level** value may remain on the pooled server connection; one `set_config('app.account_id', …, false)` or plain `set` anywhere would hand the next client another account's context and turn "forgot the helper → nothing" into "→ someone else's rows". (b) Two advisory locks were not said to be transaction-level (session locks do not work in transaction mode, Context7). (c) ADR-022 said the context is "verified, not trusted"; the database verifies that user and account belong together, not that the user is signed in, so SQL injection as `msq_app` could still choose another member | Lint + test refuse session-level `app.*` settings and plain `set`; a database test proves a transaction without the helper sees an empty context; `pg_advisory_xact_lock` only; trust boundary written down (parameterised SQL only stays the guard against injection) | **Fixed** (ADR-022 §2, §3; ADR-023 §5; ADR-030 §2) |
+| SEC-072 | Low | A01 / ASVS 4.1.3 / CWE-269 | ADR-027 §3, API-179 | `accounts.state` lets a sub-admin deactivate any login except the platform owner's, including another sub-admin's: one account manager could lock out the others (staff management is otherwise owner-only) | The login of a person with an active staff row can be (de)activated only by the platform owner (`403 FORBIDDEN`, `permission.refused`) | **Fixed** (ADR-027 §3, API-179 in api-documentation and openapi) |
+| SEC-073 | Low | A01 / CWE-524 | architecture §13.7 (Caching), ADR-022 §6 | "Any server cache key starts with the account id" would let one member see another member's cached private lists, counts or search results inside the same organization | Key with account id **and** user id for anything derived from private items or scoped knowledge | **Fixed** (architecture §13.7, ADR-022 §6) |
+| SEC-074 | Low | A04 / ASVS 11.1.4 / CWE-770, CWE-799 | ADR-023 §5 (50 invitations per day), API-136 (10 organizations per hour per session), EC-191 | Every new organization is read-only but may still send invitations (EC-191), 50 per day each, with a customer-chosen name of up to 80 characters in the e-mail; a login may create any number of organizations (10 per hour). Fresh organizations can therefore send many e-mails from the platform's domain (spam or phishing with the organization name as bait), which also harms the delivery of sign-in codes | Owner decision (§13.6 D-W3). Recommended: until activation at most 5 invitations per day per organization and at most 3 not-yet-activated organizations per login; organization names shown as plain text in e-mails, never as a link | **Open** (owner decision before C2) |
+| SEC-075 | Low | A05 / ASVS 4.1.3, 14.x / CWE-284 | ADR-022 §3 (replace `app.current_account()` "in place"), checklist C-1 | Today `app.current_account()` reads `auth.uid()` and is granted to `authenticated`; after C1 it reads `app.account_id`, so the old Data API policies match **no rows** (the ADR said they "keep working"). That end state is right, but with Google and Microsoft enabled anyone with such an identity can obtain a Supabase session directly from Supabase Auth, so the remaining `authenticated` grants (TD-077 class) become reachable if the Data API is ever switched on | C1 revokes `anon` / `authenticated` table grants in `public`, `secure`, `ops`; the Data API stays off (C-1); `require_aal2` stays | **Fixed** in the design (ADR-022 §3); C1 condition W-C1a |
+| SEC-076 | Info | Privacy / ASVS 8.3.x / CWE-359 | RULE-130, ADR-028 §1.3, ADR-030 | RULE-130 says the platform owner may open "a customer's knowledge items"; ADR-028's `list` returns every `kb_item` and knowledge document of the account, so it includes members' **private** knowledge, which even the organization's owner cannot see (RULE-126). Not wrong, but not decided explicitly, and the terms sentence must match | Owner decision (§13.6 D-W4): state in RULE-130 / ADR-028 whether private-scope items are included; the terms sentence follows (lawyer, OQ-29) | **Open** (owner question, before C3) |
+| SEC-077 | Info | A01, A02 / CWE-598, CWE-328 | ADR-028 §1.3, API-139 / API-140, `identity.invitation_index` | (a) The knowledge grant id travels in the query and was not tied to the session that the grant's hand-off opened; (b) the invitation token sits in the URL path (`/invitations/{token}`), so it can reach access logs and browser history (acceptance still needs the invited e-mail's login); (c) the global invitation index stores a plain SHA-256 of the invitee's e-mail, which can be reversed by guessing | (a) Fixed: the staff endpoint refuses a `grantId` other than the session's own grant. (b) C2: `Referrer-Policy: no-referrer` on the invitation page and redaction of `/invitations/*` in request logs (or move the token to the URL fragment). (c) C2: keyed hash (HMAC with a global secret) instead of plain SHA-256; list it in the residency review (R-26) | (a) **Fixed** (ADR-028); (b), (c) **Open** (C2, W-C2d) |
+
+Checked and found correct (no finding):
+- **Isolation core.** `msq_app` has no `BYPASSRLS` and owns no table; the default connection is the RLS-bound one; `app.current_account()`
+  is `security definer` with `search_path = ''`, uses `nullif(…, '')`, requires an active membership and an allowed state (deactivated:
+  nobody; deleting: owner only); private children carry a denormalised `owner_user_id` held correct by a composite FK; the restrictive
+  `account_writable` policy is a second wall behind the state guard; the catalogue test fails on a table without an `msq_app` policy.
+- **Supavisor.** `set_config(…, true)` inside one explicit transaction matches the current Supabase guidance for transaction mode
+  (Context7 above); the existing client already uses the same pattern for time-outs; ADR-022 keeps the staging test of two interleaved
+  transactions.
+- **Knowledge access (RULE-130, NFR-039).** No permission value; check constraint and empty permissions for the platform owner; three
+  independent locks (global index + trigger, `PLATFORM_OWNER_USER_ID` in the global plane, regional `staff_view.platform_owner` row); the
+  regional definer function reads only `kb_item` and `document` with `purpose = 'knowledge'`; chat attachments, messages and meetings
+  refused and logged; audit entry before every list, item and file; 15-minute grant; reason 1..500 characters; audit readable only by
+  the platform owner; files by a 5-minute signed URL.
+- **Regions.** `account.region` immutable (trigger); the host guard compares `account.region` with `REGION`; hand-off codes name their
+  cell; per-cell secrets, storage, Telegram bot and backups; closed command and event schemas with a contract test against free-text
+  fields; outbox so a global outage never loses an event; the global plane holds ids, logins, sessions, staff data, Logs and the
+  catalogue, never content (organization name only if Q-1).
+- **Cookies.** `__Host-` prefix on every host (Secure, Path=/, no Domain), so `app.`, `eu.` and `sa.` never share a session cookie; the
+  staff cookie is a different name with a route guard; the code is never in a URL (form POST).
+- **Accounts.** Exactly one active owner (partial unique index + deferred trigger); individual account = one membership; one individual
+  account per login through the global unique index and a saga; single-use invitations by conditional update, bound to the invited
+  e-mail (masked in refusals), 3 days, resend supersedes; seat limit under `pg_advisory_xact_lock`; ownership transfer needs re-auth,
+  only to an active admin, cancelled when the target leaves, 7 days.
+- **Lifecycle.** Delete account: owner, re-auth and phrase; every session of the account revoked; Telegram links disconnected; 30-day
+  restore; purge of all categories and stored objects; tombstone without a name; delete login refused while owning an organization;
+  deactivated login refused at sign-in and every session revoked.
+- **AI keys (RULE-113).** No platform AI key exists in the environment schema (test); `secure.secret` readable only under the owning
+  account (and member) context; one resolver; account-level jobs use only the account's connection; the platform owner's account 1 holds
+  its key like any customer.
+- **Logs page.** Closed columns only (no message, URL, file name, e-mail); values validated against catalogues; written in its own
+  transaction; ids and codes shipped; 90 days; marker test (NFR-034).
+- **Fairness.** Priority classes and per-account caps in one claim statement; realtime and reminders first; test with 1,000 bulk jobs.
+- **Realtime.** Topics carry account and user; `app.realtime_topic_allowed()` checks membership and `thread.owner_user_id`; a removed
+  member's running turns stop; an open subscription ends with its 10-minute token and receives only that member's own topics.
+
+### 13.5 Documents changed by this review
+
+| Document | Change | Findings |
+|---|---|---|
+| `docs/04-design/adr/ADR-022-tenant-isolation-in-the-database.md` | Pre-context look-ups and named purges; only transaction-local settings; trust boundary of the context; `authenticated` path; `app.current_member_role()`; `ops.job` insert bound to the caller; invitations; control columns; `app_user`; caches | SEC-057, SEC-058, SEC-059, SEC-069, SEC-070, SEC-071, SEC-073, SEC-075 |
+| `docs/04-design/adr/ADR-023-account-model.md` | Transaction-level advisory lock for the daily invitation limit | SEC-071 |
+| `docs/04-design/adr/ADR-024-two-data-regions.md` | Signed text, replay store, region binding | SEC-067 |
+| `docs/04-design/adr/ADR-025-global-login-and-sessions.md` | Login CSRF guard; staff sessions without grace, refreshed claims, bound to one account; re-auth for API-174 / API-181 / API-182; staff step-up proposal | SEC-054, SEC-055, SEC-056, SEC-063 |
+| `docs/04-design/adr/ADR-026-sign-up-and-social-sign-in.md` | No squatting, no password left behind, orphan clean-up; positive verification signal; Supabase sign-up switches for C-17 | SEC-061, SEC-062 |
+| `docs/04-design/adr/ADR-027-platform-staff-and-audit.md` | Guards by `session_user` and a definer retention function; staff logins changed only by the platform owner; inert rendering | SEC-060, SEC-066, SEC-072 |
+| `docs/04-design/adr/ADR-028-platform-owner-knowledge-access.md` | Re-auth for API-174; grant bound to its session; inert rendering | SEC-054, SEC-066, SEC-077 |
+| `docs/04-design/adr/ADR-030-knowledge-scopes-and-private-items.md` | Transaction-level advisory lock | SEC-071 |
+| `docs/04-design/adr/ADR-034-job-fairness.md` | Claim takes the job kinds allowed in the account's state | SEC-068 |
+| `docs/04-design/architecture.md` §13.4, §13.7, §13.8 | `msq_system` no longer for session look-ups; cache keys; STRIDE rows for the new threats and a link to this section | SEC-054..SEC-073 |
+| `docs/04-design/data-model.md` §2.12.2, §2.12.3 | Policy rows for `account`, `account_limit`, `app_user`, `invitation`, `ops.job`; `staff` and `staff_audit` guards | SEC-057..SEC-060, SEC-069, SEC-070 |
+| `docs/04-design/api-documentation.md` §1, §3.20, §3.22, §3.25 | API-138 origin check; API-174 / API-181 / API-182 re-auth; API-179 staff logins; staff convention row; login-level endpoints stay global | SEC-054, SEC-056, SEC-063, SEC-064, SEC-072 |
+| `docs/04-design/openapi.yaml` | API-138 `403 CSRF_CHECK_FAILED`; API-174 / API-181 / API-182 `ReauthToken` and `403 REAUTH_REQUIRED`; API-179 text; `staffCookieAuth`, `regionHmac`, `globalHmac` descriptions (existing error codes only) | SEC-054, SEC-056, SEC-063, SEC-067, SEC-072 |
+| `docs/change-requests/CR-020-wave-c-design.md`, `docs/traceability-matrix.md` §20 | Revision row; SEC-054..SEC-077 recorded | — |
+
+### 13.6 Conditions and owner decisions
+
+**Condition for merging CR-020:**
+
+| # | Condition | Who / when |
+|---|---|---|
+| W-M1 | **SEC-055 (High):** the owner decides D-W1 in the CR-020 PR (recommended: yes), or accepts the risk in writing there. If yes, the architect adds the staff step-up to ADR-025 §6, ADR-027 §2, the `/admin/*` operations (`403 REAUTH_REQUIRED`) and API-168 in the same PR | Owner, then solution-architect, before merge |
+| W-M2 | The design fixes of this review stay in the merged documents (no later edit of CR-020 removes them without a security review) | Solution-architect, owner |
+
+**Conditions for the build slices** (each slice's phase 07 review checks them):
+
+| # | Slice | Condition |
+|---|---|---|
+| W-C1a | C1 | Roles, helper and policies as ADR-022 after this review: `ops.job` insert bound to the caller (SEC-057), control-column grants (SEC-058), `app_user` and `invitation` policies (SEC-059), `app.current_member_role()` (SEC-069), definer look-ups and named purges (SEC-070), lint and DB test against session-level `app.*` settings, `pg_advisory_xact_lock` only (SEC-071), cache keys (SEC-073), `anon` / `authenticated` grants revoked and TD-077 closed (SEC-075); catalogue test (no `BYPASSRLS`, no owned tables, no role memberships, no extra column grants); two-account and two-region harnesses green |
+| W-C1b | C1 | Staging check of ADR-022's follow-up: the pooler accepts `msq_app.<project-ref>` in transaction mode, and two interleaved transactions with different contexts never see each other's values (evidence in `docs/08-qa-uat/staging-status.md`) |
+| W-C2a | C2 | Hand-off origin check and revocation of another user's regional session (SEC-056) with an e2e test that posts a code from another origin; HMAC signed text, persistent replay store and region binding (SEC-067) with tests |
+| W-C2b | C2 | Sign-up and OAuth as ADR-026 after this review (SEC-061, SEC-062), with tests for: pending sign-up then Google sign-up (password replaced), orphan clean-up, Microsoft without `xms_edov` refused; `production-settings-checklist.md` row C-17 with the Supabase switches of ADR-026 §2.5 replacing C-3 |
+| W-C2c | C2 | SEC-064: design and test the cross-host re-authentication and the rule for logins without a password before any regional endpoint accepts `X-Reauth-Token` |
+| W-C2d | C2 | SEC-077 (b), (c): `Referrer-Policy: no-referrer` and log redaction for invitation links; keyed hash in `identity.invitation_index`; SEC-074 limits as decided by the owner |
+| W-C3a | C3 | Re-auth on API-174, API-181, API-182 (SEC-054); staff step-up as decided (SEC-055); guards by `session_user` and the definer retention function with the NFR-035 test including `set_config` (SEC-060); staff sessions: no grace, refreshed claims, bound to one account (SEC-063); staff logins only by the platform owner (SEC-072); grant bound to its session (SEC-077 a) |
+| W-C3b | C3 | SEC-066: inert rendering and strict CSP on staff pages, with a test that seeds `<script>` and `javascript:` in an organization name and a knowledge item and asserts nothing runs; the architect decides the separate staff host before C3 starts |
+| W-C5 | C5 | SEC-065 as decided by the owner (approval or notice for catalogue publishing) |
+| W-C7 | C7 | SEC-068: claim exceptions per state, with a test that a read-only account's export and a deleting account's notices run |
+
+**Owner decisions** (plain language):
+
+- **D-W1 (SEC-055, needed before merge):** Should the admin portal ask staff (you included) for the password and an e-mailed code once,
+  valid for 2 hours, even when they signed in with Google or Microsoft? Customers are not affected and the authenticator app stays
+  optional. *Recommended: yes.* Without it, whoever takes over a staff member's Google account can see every customer's member list
+  and deactivate accounts.
+- **D-W2 (SEC-065, before C5):** May a sub-admin with "manage catalogue agents" publish new agent instructions to every customer on
+  their own, or do you approve each publish? *Recommended: the sub-admin drafts, you approve; you get an e-mail with every change.*
+- **D-W3 (SEC-074, before C2):** Limit organizations that are not activated yet to 5 invitations per day, and a login to 3 such
+  organizations? *Recommended: yes* (stops the platform being used to send spam; activated organizations keep 50 per day).
+- **D-W4 (SEC-076, before C3):** When you open a customer's knowledge, should you also see members' **private** knowledge items, or only
+  knowledge shared with the organization or with chosen members? *Either is possible; please decide so that the terms sentence (your
+  lawyer, OQ-29) says the same.* Seeing less is the data-minimising choice; seeing private items helps if you must check a legal or
+  safety complaint.
+
+### 13.7 Commands run (2026-12-18)
+
+| Command | Result |
+|---|---|
+| `git log --oneline -1` (start) | `ade2a4c`, working tree clean |
+| `scripts/gate-check.sh 7` | OK (gates 01..06 on `origin/main`) |
+| `gh api repos/Moaaz1996/MoaazTech_Squad --jq .private` | `false` (public, CI rules unchanged) |
+| Context7 `/websites/supabase` (transaction mode, identities, Azure, general configuration) and `/websites/postgresql` (`set_config`, customized options, session information functions) | Read-only look-ups, cited in §13.1 |
+| `npx vitest run tests/contract` | 1 file, 151 tests, pass |
+| `npm run lint:openapi` (Redocly) | valid (after rewording one plain YAML scalar that contained `: `) |
+| `git diff --check`; `bash -n scripts/*.sh` | clean |

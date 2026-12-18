@@ -633,7 +633,7 @@ database roles), with hosts `app.` and `eu.` routed by `CELL_ROLE` in the same c
 | Role | Used by | Can do |
 |---|---|---|
 | `msq_app` (default, `DATABASE_URL`) | Every customer request and account job | Only rows allowed by RLS for `app.current_account()` and `app.current_user_id()`; no `BYPASSRLS` |
-| `msq_system` (`SYSTEM_DATABASE_URL`) | Job claim, session lookup, outbox ship, purge, command handler; an allow-list of files enforced by lint | Cross-account system work (`BYPASSRLS`), never called from a customer route without the guard |
+| `msq_system` (`SYSTEM_DATABASE_URL`) | Job claim, outbox ship, purge, command handler; an allow-list of files enforced by lint (the session and Telegram-link look-ups use narrow definer functions instead, SEC-070) | Cross-account system work (`BYPASSRLS`), never called from a customer route without the guard |
 | `msq_staff` (`STAFF_DATABASE_URL`) | Regional staff pages | Only `staff_view` views and two definer functions; no grant on content tables |
 | `msq_global` (`GLOBAL_DATABASE_URL`) | Global plane | `identity.*`, `platform.*`; no regional content exists there |
 | `msq_realtime` | Browser Realtime token | Only the topics allowed by `app.realtime_topic_allowed()` (account and user in the topic) |
@@ -697,7 +697,7 @@ flowchart LR
 | Authorisation | Role in the account (`owner`, `admin`, `member`) checked in the route and again by RLS write policies; private items by `owner_user_id`; account state by the guard and the restrictive `account_writable` policy; staff by a closed permission list re-read on every call. ADR-022, ADR-027, ADR-032 |
 | Logging and errors | Every error answer carries a reference `XXXX-XXXX`; tracked errors go to `ops.error_event` (closed columns) and are grouped in the global Logs store; Sentry stays content-free. ADR-033 |
 | i18n | New screens (sign-up, account menu, members, invitations, admin portal) in Arabic and English; the organization name in any script (EC-222); dates in the viewer's time zone |
-| Caching | No cross-account cache: any server cache key starts with the account id; `Cache-Control: no-store` on regional API answers stays |
+| Caching | No cross-account cache: any server cache key starts with the account id, and with the user id for anything derived from private items or scoped knowledge (SEC-073); `Cache-Control: no-store` on regional API answers stays |
 | Rate limiting | Existing token bucket keyed per session or IP, plus per-account keys for invitations (50/day) and per-IP keys for sign-up (5/hour, P); job fairness by priority classes and per-account caps (ADR-034) |
 | Realtime | Topics `thread:<accountId>:<threadId>` and `notifications:<accountId>:<userId>`, checked by `app.realtime_topic_allowed()` with membership; deltas batched 300 ms (P) to stay inside the Realtime quota |
 | Secrets | Separate HMAC secrets per direction and region; `PLATFORM_OWNER_USER_ID` in every environment; no platform AI keys (ADR-031) |
@@ -709,17 +709,24 @@ flowchart LR
 |---|---|---|
 | Spoofing | Use of another person's invitation link | E-mail must match the invited address (EC-188); token stored as SHA-256; single use, 3 days |
 | Spoofing | Google identity with an unverified e-mail taking over a login | Unverified e-mail refused; auto-linked identity stays pending until confirmed with password and code (EC-177, EC-178) |
-| Spoofing | Forged region-to-global or global-to-region call | HMAC per direction and region, 60 s skew, replay cache, closed schemas |
+| Spoofing | Forged region-to-global or global-to-region call | HMAC per direction and region over timestamp, region, method, path, id and body; 60 s skew; replay refused by a unique row in the receiving database; closed schemas (SEC-067) |
+| Spoofing | Login CSRF: a foreign page posts the attacker's own hand-off code to a regional host | `/auth/handoff` accepts only `Origin: https://app.<domain>`; another user's regional session is revoked first (SEC-056) |
+| Spoofing | Admin portal or knowledge access opened with a stolen Google / Microsoft account (no code after the provider, RULE-103) | Fresh re-authentication for API-174, API-181, API-182 (SEC-054); staff step-up for the whole portal proposed to the owner (SEC-055) |
 | Tampering | Member changing an account-wide setting or another member's item | Role check in route + RLS write policies; `owner_user_id` policies |
-| Tampering | Staff changing or deleting audit entries | Append-only table: trigger refuses update and delete except the guarded 2-year retention step |
+| Tampering | Staff changing or deleting audit entries | Append-only table: no update / delete grant; trigger refuses update and delete except through one definer retention function for rows older than 2 years; no custom-setting guard (SEC-060) |
+| Tampering | Mass assignment: a member's request activates its account, raises its limits or queues a job as another member | Control columns and limits writable only by definer functions; `ops.job` insert bound to the caller's user (SEC-057, SEC-058) |
 | Repudiation | Platform owner denies opening knowledge | Audit entry with reason written **before** any content is returned; grant id links every read |
 | Information disclosure | Code forgets `account_id` filter | RLS bound to `msq_app` + `withAccountContext()`; two-account harness on every build (NFR-032) |
 | Information disclosure | Customer content in the global plane or in logs | Closed event and command schemas; contract and marker tests (NFR-034); error events have no text column |
 | Information disclosure | Sub-admin reads content | `msq_staff` has no grant on content tables; no permission value for knowledge; definer function checks grant and platform owner |
 | Denial of service | One big account starves others' jobs or Realtime | Per-account job caps and priority (ADR-034); rate limits; 300 ms delta batching; seat and storage limits |
 | Denial of service | Sign-up abuse | Bot check (Turnstile, P), per-IP limits, same answer for existing e-mails, pending rows expire in 24 h |
-| Elevation of privilege | Second platform owner by a bug | Unique partial index + guard setting; `PLATFORM_OWNER_USER_ID` compared in the global plane and in each region |
+| Elevation of privilege | Second platform owner by a bug | Unique partial index + trigger that needs the migration role (SEC-060); `PLATFORM_OWNER_USER_ID` compared in the global plane and in each region |
 | Elevation of privilege | Staff session calling customer routes | Separate cookie and route guard; staff sessions never get an account context on customer tables |
+| Elevation of privilege | A removed or reduced staff member keeps power; one staff session used for many accounts | Staff regional sessions: no grace, claims refreshed every 60 s, bound to the hand-off's account (SEC-063) |
+| Elevation of privilege | Customer-written text runs script in a staff page | Inert rendering, strict CSP, `SameSite=Strict` staff cookie (SEC-066); separate staff host recommended |
+
+Security review: [security-review.md §13](../07-security/security-review.md) (SEC-054..SEC-077).
 
 OWASP ASVS level 2 stays the target (NFR-004); Wave C adds V4 multi-tenant access-control tests and V3 cross-host session tests to the
 phase 07 review.

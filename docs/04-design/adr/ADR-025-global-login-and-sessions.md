@@ -60,6 +60,12 @@ We will use **Option A**.
    kind and, for staff, the role and permissions. The region checks `account.region = REGION` and the membership (or the staff claims),
    creates `ops.region_session`, sets the cookie and redirects to the account's home page. A code is useful once, for 60 s, only to the
    cell named in it.
+4. **Login CSRF guard (SEC-056).** Anyone can get a valid code for **their own** login, so a page on another site could auto-post its
+   own code to `/auth/handoff` and sign the victim's browser into the attacker's account (the victim would then type chats or upload
+   files into it). The regional endpoint therefore accepts the POST only when `Origin` is exactly `https://app.<domain>` (and, when the
+   browser sends it, `Sec-Fetch-Site` is `same-site`); a missing or other `Origin` → `403 CSRF_CHECK_FAILED` and the code is not
+   redeemed. A regional session of **another** user on that host is revoked before the new one is created, and the account menu always
+   shows the signed-in e-mail.
 
 ### 4. Keeping the two sessions in step
 
@@ -67,7 +73,10 @@ We will use **Option A**.
   plane revokes the global session(s) and sends `session.revoke` (API-197) to every region; the region revokes matching rows at once.
 - **Safety net pulled:** each regional request whose `global_checked_at` is older than **60 s (P)** calls API-194 (batched per
   instance) to confirm the global session; if the global plane does not answer, the region keeps serving for a **5-minute grace (P)**
-  and then refuses with `503 SERVICE_UNAVAILABLE` (fail closed).
+  and then refuses with `503 SERVICE_UNAVAILABLE` (fail closed). **Staff regional sessions get no grace** (SEC-063): when the check
+  cannot be made they are refused at once, and the check answer carries the staff row's current role and permissions, which replace the
+  claims stored at the hand-off, so a removed or reduced staff member loses the power within 60 s even if the pushed `session.revoke` was
+  lost.
 - **Idle:** the region touches the global session at most every 5 minutes (P) through API-194, so a user active on `sa.` is not signed
   out of `app.` after 60 minutes.
 - **Membership:** decided in the region itself (ADR-022 §3), so removal and leaving end access **at the next request** without any
@@ -92,7 +101,15 @@ with `kind = 'staff'` **only after** a staff re-check on every portal request (`
 one account open the account's region through a hand-off with `kind = 'staff'` and `account_id`; the regional staff session carries the
 role and permissions as signed claims and is limited to the staff routes (`/staff/*`); it cannot call customer routes, and customer
 sessions cannot call staff routes (route guard + a separate cookie `__Host-msq_staff`; it keeps `Path=/` because the `__Host-` prefix requires it, so the separation is by cookie name and route guard, not by path). A regional staff session is idle-limited to 30 minutes and lives at most 2 hours (P), shorter than a customer session, and is
-revoked when the person's staff row changes (API-182, API-183).
+revoked when the person's staff row changes (API-182, API-183). A regional staff session is **bound to the one account named in its
+hand-off**: a `/staff/*` call for another `accountId` is refused (`403 FORBIDDEN`, audit entry `permission.refused`) (SEC-063).
+
+**Sign-in strength for staff (SEC-054, SEC-055).** Under RULE-103 a Google or Microsoft sign-in asks no further code. Decided in this
+design: **API-174 (knowledge access) and API-181 / API-182 (giving staff powers) always need a fresh re-authentication** (password +
+code, API-007), like ownership transfer and account deletion. **Proposed to the owner (security review §13, SEC-055, open):** a global
+session becomes `kind = 'staff'` only when it was opened with password + e-mailed code (or the authenticator app), or after a fresh
+re-authentication, and that staff step-up lasts at most 2 hours (30 minutes idle) like the regional staff session; a Google or
+Microsoft session of a staff login opens the customer app as usual, but the admin portal first asks for the re-authentication.
 
 ## Consequences
 

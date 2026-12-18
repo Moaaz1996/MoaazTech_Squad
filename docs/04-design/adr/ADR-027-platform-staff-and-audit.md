@@ -33,9 +33,12 @@ We will use **Option A**.
 - `platform.staff`: `user_id` (PK, a login), `role` (`platform_owner` | `account_manager` | `operations`), `permissions text[]`,
   `added_by`, `added_at`, `removed_at`.
   - **Exactly one platform owner:** partial unique index `on platform.staff ((true)) where role = 'platform_owner' and removed_at is null`;
-    a trigger refuses insert, update or delete that would create, remove, demote or change the platform owner unless the transaction set
-    `msq.platform_owner_change = on`, which only the release migration (ADR-036) and a documented runbook script do. No API creates or
-    removes the platform owner (EC-206).
+    a trigger refuses insert, update or delete that would create, remove, demote or change the platform owner unless `session_user` is
+    the migration role **and** the transaction set `msq.platform_owner_change = on`, which only the release migration (ADR-036) and a
+    documented runbook script do. The setting alone is no guard: Postgres accepts any two-part setting name from **any** role, so
+    `msq_global` could set it with `set_config` (SEC-060). The app roles are members of no other role (catalogue test). No API creates or
+    removes the platform owner (EC-206). Every platform-owner-only endpoint (API-174, API-180..API-184) compares the login with
+    `PLATFORM_OWNER_USER_ID` as well as the role, so a wrong row alone gives no owner power.
   - **Permissions** are a closed list (check constraint): `accounts.view`, `members.view`, `usage.view`, `errors.view`,
     `accounts.state` (activate, read-only, deactivate accounts and logins), `accounts.limits`, `catalogue.manage`. `staff.manage` is
     implicit for the platform owner only and never stored. **There is no permission value for knowledge access**: it is not in the
@@ -51,8 +54,10 @@ We will use **Option A**.
   permissions, catalogue version numbers), `reason` (1..500 characters, required for every change and for knowledge access, P),
   `request_id`.
   - Grants: `insert` and `select` only, for the global app role; **no `update` or `delete`** grant to any app role; a trigger also
-    refuses `update` and `delete` unless `msq.audit_retention = on` is set by the retention step, which deletes only rows older than
-    2 years (P) (NFR-035 test: an update or delete through the app role fails).
+    refuses every `update`, and every `delete` except of rows older than 2 years (P) made through one `security definer` retention
+    function owned by the migration role (the only way to delete; the retention step may execute it, nothing else). A custom setting is
+    not used as the guard (SEC-060). NFR-035 test: an update or delete through the app role fails, also after
+    `set_config('msq.audit_retention', 'on', true)`, and the retention function never deletes a row younger than 2 years.
   - Only the platform owner reads it (API-184); sub-admins have no read access (RULE-117). Entries hold ids and metadata, no content.
 
 ### 2. Where staff work
@@ -79,11 +84,18 @@ We will use **Option A**.
   separate cookie and route guard, but logged if tried), and any request for content (`content.refused`, EC-204, EC-228).
 - **No impersonation**: there is no "act as" route, and a staff session never receives an account context on customer tables
   (ADR-022 §1: staff code uses metadata queries only).
+- **Customer-written text is shown inertly (SEC-066).** Organization names, display names, e-mail addresses and (for the platform
+  owner, ADR-028) knowledge titles, texts and file names are customer input shown to staff, on the admin portal and on the regional
+  host that also serves the customer app. Staff pages render them as text (or the customer app's sanitised Markdown, no raw HTML, no
+  `javascript:` links), never as HTML; knowledge files are downloaded from the storage origin with `Content-Disposition: attachment`,
+  never rendered in the page; `/staff/*` and `/admin/*` carry the app's strict CSP; the staff cookie is `SameSite=Strict`.
 
 ### 3. State and limit changes
 
 API-172 (activate, set read-only, deactivate an account) and API-179 (deactivate/activate a login) need the permission
-`accounts.state` and a reason; API-173 needs `accounts.limits` and a reason. The region applies account changes (ADR-032), the global
+`accounts.state` and a reason; the login of a person with an active `platform.staff` row can be deactivated or activated only by the
+platform owner (`403 FORBIDDEN` for a sub-admin, entry `permission.refused`), so one sub-admin cannot lock out another (SEC-072);
+API-173 needs `accounts.limits` and a reason. The region applies account changes (ADR-032), the global
 plane applies login changes and pushes `login.deactivated` to every region (ADR-025 §4). The account owner (or the person) gets an
 e-mail (P) and, for activation, an in-app notice (RULE-120).
 

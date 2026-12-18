@@ -7716,7 +7716,9 @@ paths:
       x-host: region
       description: Regional host `<region>.<domain>` (the cell that holds the account). Posted by an auto-submitted form from the global host, so the code
         never appears in a URL. The cell redeems the code server-to-server (API-193), checks `account.region = REGION` and the membership (or the staff claims),
-        creates `ops.region_session` and sets the regional cookie. A used, expired or other-region code → `401 UNAUTHENTICATED` (sign in again). ADR-025 §3.
+        creates `ops.region_session` and sets the regional cookie. A used, expired or other-region code → `401 UNAUTHENTICATED` (sign in again). Login CSRF
+        guard (SEC-056) - accepted only when `Origin` is exactly the global host `https://app.<domain>` (and `Sec-Fetch-Site` is `same-site` when the browser
+        sends it), else `403 CSRF_CHECK_FAILED` and the code is not redeemed; a regional session of another user on this host is revoked first. ADR-025 §3.
       security: []
       requestBody:
         required: true
@@ -7737,6 +7739,11 @@ paths:
               schema: {$ref: '#/components/schemas/Problem'}
         '401':
           description: 'Problem details. Codes: UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -9981,8 +9988,11 @@ paths:
         `PLATFORM_OWNER_USER_ID`; anyone else → `403 FORBIDDEN` and an audit entry `permission.refused` (EC-227). Reason 1..500 characters after trimming,
         else `422 REASON_REQUIRED` (EC-229). Writes `knowledge.access_start`, creates a 15-minute grant (P) and pushes it to the region (API-197). ADR-028.
         Global session of a platform staff login (`platform.staff`); the permission is checked on every call (ADR-027).
+        Needs a fresh re-authentication (password + code, API-007, `X-Reauth-Token`), else `403 REAUTH_REQUIRED` (SEC-054).
       security:
       - cookieAuth: []
+      parameters:
+      - {$ref: '#/components/parameters/ReauthToken'}
       requestBody:
         required: true
         content:
@@ -10005,7 +10015,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, REAUTH_REQUIRED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -10314,8 +10324,9 @@ paths:
       x-permission: accounts.state
       description: Global host `app.<domain>` (EU identity plane). Deactivation ends every session (global and regional, pushed by command), sign-in answers
         `403 LOGIN_DEACTIVATED`; memberships and data kept; organizations the person owns keep working (EC-211). The platform owner's login cannot be deactivated
-        (`409 PLATFORM_OWNER_PROTECTED`). E-mail to the person (P). Audit with reason. Global session of a platform staff login (`platform.staff`); the permission
-        is checked on every call (ADR-027).
+        (`409 PLATFORM_OWNER_PROTECTED`); the login of a person with an active `platform.staff` row can be changed only by the platform owner (`403 FORBIDDEN`,
+        entry `permission.refused`, SEC-072). E-mail to the person (P). Audit with reason. Global session of a platform staff login (`platform.staff`); the
+        permission is checked on every call (ADR-027).
       security:
       - cookieAuth: []
       parameters:
@@ -10437,9 +10448,11 @@ paths:
         Role `account_manager` or `operations`; permissions default per role (ADR-027 §1) and only from the closed list (knowledge access does not exist as
         a value). `platform_owner` cannot be given (`409 CONFLICT`, EC-206). Global session of a platform staff login (`platform.staff`); the permission is
         checked on every call (ADR-027).
+        Needs a fresh re-authentication (password + code, API-007, `X-Reauth-Token`), else `403 REAUTH_REQUIRED` (SEC-054).
       security:
       - cookieAuth: []
       parameters:
+      - {$ref: '#/components/parameters/ReauthToken'}
       - {$ref: '#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
@@ -10463,7 +10476,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, REAUTH_REQUIRED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -10510,9 +10523,11 @@ paths:
       description: Global host `app.<domain>` (EU identity plane). The platform owner's own row cannot be changed (`409 PLATFORM_OWNER_PROTECTED`). Active
         regional staff sessions of that person are revoked so new claims apply. Global session of a platform staff login (`platform.staff`); the permission
         is checked on every call (ADR-027).
+        Needs a fresh re-authentication (password + code, API-007, `X-Reauth-Token`), else `403 REAUTH_REQUIRED` (SEC-054).
       security:
       - cookieAuth: []
       parameters:
+      - {$ref: '#/components/parameters/ReauthToken'}
       - name: userId
         in: path
         required: true
@@ -10539,7 +10554,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, REAUTH_REQUIRED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -11509,12 +11524,17 @@ components:
         Secure, SameSite=Lax, Path=/, no Domain. Opaque token for `ops.region_session` (SHA-256 stored), opened by a one-time hand-off (API-138) from the global
         session; the region confirms the global session at least every 60 seconds (5-minute grace when the global plane cannot be reached) and ends with it.'}
     staffCookieAuth: {type: apiKey, in: cookie, name: __Host-msq_staff, description: 'CR-020 (ADR-025 §6, ADR-027). Separate regional cookie for platform staff
-        (Path=/, as the `__Host-` prefix requires). Opened by a staff hand-off (API-168, API-174); carries the staff role and permissions as claims; can call only
-        `/staff/*`; idle 30 minutes (P), at most 2 hours.'}
+        (HttpOnly, Secure, SameSite=Strict, Path=/ as the `__Host-` prefix requires, no Domain). Opened by a staff hand-off (API-168, API-174); carries the staff
+        role and permissions as claims, refreshed by every 60-second session check, with no grace period when the global plane cannot be reached; bound to
+        the one account named in the hand-off (another `accountId` → `403 FORBIDDEN`, audited); can call only `/staff/*`; idle 30 minutes (P), at most 2 hours
+        (SEC-063).'}
     regionHmac: {type: apiKey, in: header, name: X-MSQ-Region-Signature, description: 'CR-020 (ADR-024 §3). Region to global: HMAC-SHA256 with the secret of that
-        region and direction over timestamp + ''.'' + region + ''.'' + body, with X-MSQ-Timestamp and X-MSQ-Region; skew ≤ 60 s; replay refused by request id.'}
+        region and direction over timestamp.region.method.path.requestId.body (SEC-067), with X-MSQ-Timestamp, X-MSQ-Region and X-MSQ-Request-Id; skew ≤ 60
+        s; a request id seen again is refused by a unique row in the global database (no in-memory cache); the region in the header must be the region of
+        the key, and every account id in the body must belong to that region in the directory.'}
     globalHmac: {type: apiKey, in: header, name: X-MSQ-Global-Signature, description: 'CR-020 (ADR-024 §3). Global to region: HMAC-SHA256 with the secret of that
-        region and direction over timestamp + ''.'' + body, with X-MSQ-Timestamp; skew ≤ 60 s; replay refused by command id.'}
+        region and direction over timestamp.region.method.path.commandId.body (SEC-067), with X-MSQ-Timestamp and X-MSQ-Command-Id; skew ≤ 60 s; a command
+        id seen again is refused by the unique key of `ops.command_inbox` (no in-memory cache).'}
   parameters:
     IdempotencyKey:
       name: Idempotency-Key

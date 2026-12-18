@@ -48,7 +48,7 @@ architecture is in [architecture.md](architecture.md); flows are in [api-sequenc
 | Webhooks in | Telegram (API-100, secret-token header), email provider (API-101, Svix signature), scheduler (API-108/109, HMAC). All verify before parsing and answer fast; work is queued; CR-017: Supabase Auth Send Email Hook (API-123, Standard Webhooks signature) |
 | Hosts (CR-020) | Wave C has three kinds of host (`x-host` in `openapi.yaml`): **global** `app.<domain>` (EU identity plane: sign-in, sign-up, account menu, invitations, admin portal), **regional** `eu.<domain>` and `sa.<domain>` (the cell that holds the account's data; every customer endpoint of API-001..API-129 except the sign-in and password endpoints moves there), and **internal** signed calls between the cells and the global plane. The region of an account never changes (RULE-102, ADR-024) |
 | Account context (CR-020) | A regional request carries the regional session cookie `__Host-msq_rsession` (opened by a one-time hand-off, API-138) and the header `X-Account-Id` = the account the page was loaded for; a different value → `409 ACCOUNT_SWITCHED` (EC-184); a membership that ended → `403 MEMBERSHIP_ENDED` (EC-185). The server runs every query of the request inside `withAccountContext()` as the database role `msq_app`, which Row Level Security binds to that account, so a missing filter in code cannot show another account's rows (ADR-022). Account state guard: `403 ACCOUNT_READ_ONLY`, `ACCOUNT_DEACTIVATED`, `ACCOUNT_DELETING` (ADR-032) |
-| Platform staff (CR-020) | Admin portal endpoints (`/admin/*`) use the global session of a login listed in `platform.staff`; the permission is checked on every call from a closed list (ADR-027). Staff pages of one account (`/staff/*`) run on that account's regional host with a separate cookie `__Host-msq_staff` and the database role `msq_staff`, which can read only the `staff_view` views (metadata and counts). Every staff view of one account and every staff change is written to the append-only staff audit log first; when it cannot be written the call fails (`503`). Customer knowledge can be opened only by the platform owner with a reason, under a 15-minute grant (ADR-028) |
+| Platform staff (CR-020) | Admin portal endpoints (`/admin/*`) use the global session of a login listed in `platform.staff`; the permission is checked on every call from a closed list (ADR-027). Staff pages of one account (`/staff/*`) run on that account's regional host with a separate cookie `__Host-msq_staff` and the database role `msq_staff`, which can read only the `staff_view` views (metadata and counts). Every staff view of one account and every staff change is written to the append-only staff audit log first; when it cannot be written the call fails (`503`). Customer knowledge can be opened only by the platform owner with a reason and a fresh re-authentication, under a 15-minute grant (ADR-028, SEC-054). The staff cookie is `SameSite=Strict`, bound to the account of its hand-off, refreshed every 60 s with no grace (SEC-063) |
 | Content safety | Request/response bodies are never logged. Keys are write-only (`apiKey` is never returned; only `keyLast4`) |
 
 ## 2. Error codes
@@ -2624,8 +2624,8 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 30/min per IP |
 
 **Request:** Form `HandoffRedeemForm`: `code`*.\
-**Validation & business rules:** Posted by an auto-submitted form from the global host, so the code never appears in a URL. The cell redeems the code server-to-server (API-193), checks `account.region = REGION` and the membership (or the staff claims), creates `ops.region_session` and sets the regional cookie. A used, expired or other-region code → `401 UNAUTHENTICATED` (sign in again). ADR-025 §3.\
-**Responses:** `303` Redirect to the account home (or the staff page for a staff hand-off); `__Host-msq_rsession` or `__Host-msq_staff` set. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `429 RATE_LIMITED`.\
+**Validation & business rules:** Posted by an auto-submitted form from the global host, so the code never appears in a URL. The cell redeems the code server-to-server (API-193), checks `account.region = REGION` and the membership (or the staff claims), creates `ops.region_session` and sets the regional cookie. A used, expired or other-region code → `401 UNAUTHENTICATED` (sign in again). Login CSRF guard (SEC-056): accepted only when `Origin` is exactly `https://app.<domain>` (and `Sec-Fetch-Site` is `same-site` when sent), else `403 CSRF_CHECK_FAILED` and the code is not redeemed; a regional session of another user on this host is revoked first. ADR-025 §3.\
+**Responses:** `303` Redirect to the account home (or the staff page for a staff hand-off); `__Host-msq_rsession` or `__Host-msq_staff` set. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 CSRF_CHECK_FAILED`, `429 RATE_LIMITED`.\
 **Side effects:** As described above; security-relevant steps add a `login_activity` entry (ADR-025).\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-account-switch](api-sequence-diagrams.md#wave-c-account-switch)
 
@@ -3055,13 +3055,13 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Requirements | FR-143 |
 | Rules | RULE-130, RULE-115, RULE-117 |
 | Host | Global (`app.<domain>`) |
-| Auth | Global session of platform staff; platform owner only (no permission value exists) |
+| Auth | Global session of platform staff; platform owner only (no permission value exists) + `X-Reauth-Token` (API-007) |
 | Idempotent | No |
 | Rate limit | 20/hour per session |
 
 **Request:** JSON `KnowledgeAccessRequest`: `accountId`*, `reason`*.\
-**Validation & business rules:** Only when the signed-in login is `platform.staff.role = platform_owner` **and** equals `PLATFORM_OWNER_USER_ID`; anyone else → `403 FORBIDDEN` and an audit entry `permission.refused` (EC-227). Reason 1..500 characters after trimming, else `422 REASON_REQUIRED` (EC-229). Writes `knowledge.access_start`, creates a 15-minute grant (P) and pushes it to the region (API-197). ADR-028.\
-**Responses:** `201` Audit entry written, grant pushed to the region, staff hand-off returned. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `422 REASON_REQUIRED`, `503 SERVICE_UNAVAILABLE`, `429 RATE_LIMITED`.\
+**Validation & business rules:** Only when the signed-in login is `platform.staff.role = platform_owner` **and** equals `PLATFORM_OWNER_USER_ID`; anyone else → `403 FORBIDDEN` and an audit entry `permission.refused` (EC-227). Reason 1..500 characters after trimming, else `422 REASON_REQUIRED` (EC-229). Needs a fresh re-authentication (password + code, API-007), else `403 REAUTH_REQUIRED` (SEC-054). Writes `knowledge.access_start`, creates a 15-minute grant (P) and pushes it to the region (API-197). ADR-028.\
+**Responses:** `201` Audit entry written, grant pushed to the region, staff hand-off returned. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `403 REAUTH_REQUIRED`, `404 NOT_FOUND`, `422 REASON_REQUIRED`, `503 SERVICE_UNAVAILABLE`, `429 RATE_LIMITED`.\
 **Side effects:** Staff audit entry (append-only, ADR-027); for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-knowledge-access](api-sequence-diagrams.md#wave-c-knowledge-access)
 
@@ -3096,7 +3096,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 30/min per session |
 
 **Request:** JSON `LoginStateChange`: `state`*, `reason`*.\
-**Validation & business rules:** Deactivation ends every session (global and regional, pushed by command), sign-in answers `403 LOGIN_DEACTIVATED`; memberships and data kept; organizations the person owns keep working (EC-211). The platform owner's login cannot be deactivated (`409 PLATFORM_OWNER_PROTECTED`). E-mail to the person (P). Audit with reason.\
+**Validation & business rules:** Deactivation ends every session (global and regional, pushed by command), sign-in answers `403 LOGIN_DEACTIVATED`; memberships and data kept; organizations the person owns keep working (EC-211). The platform owner's login cannot be deactivated (`409 PLATFORM_OWNER_PROTECTED`); the login of a person with an active `platform.staff` row can be changed only by the platform owner (`403 FORBIDDEN`, entry `permission.refused`, SEC-072). E-mail to the person (P). Audit with reason.\
 **Responses:** `200` Changed. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 PLATFORM_OWNER_PROTECTED`, `422 REASON_REQUIRED`, `429 RATE_LIMITED`.\
 **Side effects:** Staff audit entry (append-only, ADR-027); for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-pages](api-sequence-diagrams.md#wave-c-staff-pages)
@@ -3127,13 +3127,13 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Requirements | FR-133 |
 | Rules | RULE-115, RULE-117 |
 | Host | Global (`app.<domain>`) |
-| Auth | Global session of platform staff; platform owner only |
+| Auth | Global session of platform staff; platform owner only + `X-Reauth-Token` (API-007) |
 | Idempotent | Yes (`Idempotency-Key`) |
 | Rate limit | 10/min per session |
 
 **Request:** JSON `StaffCreate`: `email`*, `role`*, `permissions`, `reason`*.\
-**Validation & business rules:** The e-mail must belong to an active login (`404` otherwise; the person signs up first). Role `account_manager` or `operations`; permissions default per role (ADR-027 §1) and only from the closed list (knowledge access does not exist as a value). `platform_owner` cannot be given (`409 CONFLICT`, EC-206).\
-**Responses:** `201` Sub-admin added. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 IDEMPOTENCY_KEY_REUSED`, `409 CONFLICT`, `422 REASON_REQUIRED`, `429 RATE_LIMITED`.\
+**Validation & business rules:** The e-mail must belong to an active login (`404` otherwise; the person signs up first). Role `account_manager` or `operations`; permissions default per role (ADR-027 §1) and only from the closed list (knowledge access does not exist as a value). `platform_owner` cannot be given (`409 CONFLICT`, EC-206). Needs a fresh re-authentication (password + code, API-007), else `403 REAUTH_REQUIRED` (SEC-054).\
+**Responses:** `201` Sub-admin added. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `403 REAUTH_REQUIRED`, `404 NOT_FOUND`, `409 IDEMPOTENCY_KEY_REUSED`, `409 CONFLICT`, `422 REASON_REQUIRED`, `429 RATE_LIMITED`.\
 **Side effects:** Staff audit entry (append-only, ADR-027); for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-pages](api-sequence-diagrams.md#wave-c-staff-pages)
 
@@ -3145,13 +3145,13 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Requirements | FR-133 |
 | Rules | RULE-115, RULE-117 |
 | Host | Global (`app.<domain>`) |
-| Auth | Global session of platform staff; platform owner only |
+| Auth | Global session of platform staff; platform owner only + `X-Reauth-Token` (API-007) |
 | Idempotent | Yes |
 | Rate limit | 20/min per session |
 
 **Request:** JSON `StaffPatch`: `role`, `permissions`, `reason`*.\
-**Validation & business rules:** The platform owner's own row cannot be changed (`409 PLATFORM_OWNER_PROTECTED`). Active regional staff sessions of that person are revoked so new claims apply.\
-**Responses:** `200` Changed. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 PLATFORM_OWNER_PROTECTED`, `422 REASON_REQUIRED`, `429 RATE_LIMITED`.\
+**Validation & business rules:** The platform owner's own row cannot be changed (`409 PLATFORM_OWNER_PROTECTED`). Active regional staff sessions of that person are revoked so new claims apply. Needs a fresh re-authentication (password + code, API-007), else `403 REAUTH_REQUIRED` (SEC-054).\
+**Responses:** `200` Changed. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `403 REAUTH_REQUIRED`, `404 NOT_FOUND`, `409 PLATFORM_OWNER_PROTECTED`, `422 REASON_REQUIRED`, `429 RATE_LIMITED`.\
 **Side effects:** Staff audit entry (append-only, ADR-027); for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-pages](api-sequence-diagrams.md#wave-c-staff-pages)
 
@@ -3581,6 +3581,7 @@ These changes apply when the Wave C slices are built. Until then the endpoints b
 |---|---|---|
 | API-001..API-129 (customer endpoints) | Served by the regional host of the active account; need `__Host-msq_rsession` and `X-Account-Id`; run inside `withAccountContext()` (role `msq_app`); answer `409 ACCOUNT_SWITCHED`, `403 MEMBERSHIP_ENDED` and the account state codes. Owner-only actions in an organization (settings that belong to the account, API-104 "Delete everything" for the whole account) need the role named in each row below | ADR-022, ADR-025, ADR-032 |
 | API-002, API-003, API-120, API-125..API-129 | Stay on the global host; on success they create the global session and return a hand-off to the last used account (`SignedIn`-like body). A deactivated login → `403 LOGIN_DEACTIVATED` | ADR-025 |
+| API-004, API-005, API-007, API-117..API-119, API-121..API-124 | Login-level (password, authenticator app, e-mailed codes, re-authentication, the Supabase e-mail hook): stay on the **global** host, keyed by user, never by account. A re-authentication grant is bound to the global session; a regional endpoint that needs `X-Reauth-Token` (API-156, API-165, API-104, …) must have it confirmed by the global plane server-to-server, never trust it from the browser alone (exact flow, and re-authentication for a login without a password, to be designed in C2: SEC-064) | ADR-025, ADR-007 |
 | API-006 | Signs out the global session and every regional session of that login (revocation command) | ADR-025 §4 |
 | API-008 `GET /me` | Adds `activeAccountId` and `platformRole`; `role` is the role in the active account (`owner`, `admin`, `member`) | ADR-025 |
 | API-014..API-021 | A connection is either the account's (owner and admins) or a member's own (`owner_user_id`, allowed by API-160); the reply uses the resolver of ADR-031 | ADR-031 |

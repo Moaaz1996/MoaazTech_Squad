@@ -1314,6 +1314,15 @@ API-160 and the changed API-014..API-021, US-119 through every regional endpoint
 through the terms acceptance of API-130 and API-134); no existing API or ADR lost a link. Counts after CR-020: ADRs 36 (21 + 15),
 API operations 197 (129 + 68).
 
+**Phase 07 design review of CR-020 (2026-12-18)** ([security-review.md §13](07-security/security-review.md)): SEC-054 (High, fixed:
+re-authentication for API-174, API-181, API-182), **SEC-055 (High, open: staff step-up for the admin portal, owner decision D-W1 before
+merge)**, SEC-056..SEC-063 (Medium, fixed: hand-off login CSRF, `ops.job` bound to the caller, control columns, `app_user` and
+invitation policies, guards by `session_user`, sign-up squatting and Supabase switches, Microsoft `xms_edov`, staff sessions), SEC-064
+and SEC-066 (Medium, partly fixed: cross-host re-auth → C2, separate staff host → C3), SEC-065 (Medium, owner decision D-W2: catalogue
+publishing), SEC-067..SEC-075 (Low, fixed except SEC-074, owner decision D-W3), SEC-076 (Info, owner question D-W4), SEC-077 (Info,
+partly fixed). Linked: ADR-022..ADR-028, ADR-030, ADR-034; API-138, API-174, API-179, API-181, API-182, API-193..API-197; RULE-103,
+RULE-104, RULE-115..RULE-118, RULE-130; NFR-032, NFR-035, NFR-039. Conditions W-M1, W-M2, W-C1a..W-C7.
+
 ## Coverage summary (filled in phase 08, 2026-12-12)
 
 Source and method: [08-qa-uat/test-report.md](08-qa-uat/test-report.md) sections 4 and 6. A requirement counts as covered when at least

@@ -36,7 +36,9 @@ We will use **Option A**.
 
 1. In the admin portal the platform owner opens an account and presses "Open knowledge"; the portal asks for a **reason** (1..500
    characters after trimming; empty or blank → `422 REASON_REQUIRED`, EC-229).
-2. **API-174 `POST /admin/knowledge-access`** (global): checks `platform.staff.role = 'platform_owner'` for the signed-in login
+2. **API-174 `POST /admin/knowledge-access`** (global): needs a **fresh re-authentication** (password + code, API-007,
+   `X-Reauth-Token`; SEC-054), so a stolen session or a Google / Microsoft sign-in alone cannot open customers' knowledge; checks
+   `platform.staff.role = 'platform_owner'` for the signed-in login
    **and** that this login's user id equals the configured `PLATFORM_OWNER_USER_ID`; anyone else → `403 FORBIDDEN`, entry
    `permission.refused` (EC-227). Then, in one global transaction: audit entry `knowledge.access_start` (account, region, reason,
    `outcome = done`) and a **grant** row `platform.knowledge_grant`: `id` (= the audit entry id), `user_id`, `account_id`, `region`,
@@ -48,7 +50,7 @@ We will use **Option A**.
    - finds the grant row in `staff_view.knowledge_grant` (not expired, not revoked, same account) and checks that `p_user` equals the
      grant's user **and** the single row of `staff_view.platform_owner` (the configured platform owner's user id, written only by a
      guarded migration step from `PLATFORM_OWNER_USER_ID`); the staff endpoint passes `p_user` from the regional staff session, never
-     from the request;
+     from the request, and refuses a `grantId` other than the grant whose hand-off opened that session (SEC-077);
    - accepts only `p_kind` in (`list`, `item`, `file`): `list` returns titles of `kb_item` and names of documents with
      `purpose = 'knowledge'` of that account; `item` returns one `kb_item`; `file` returns the metadata of one knowledge file and a
      5-minute signed download URL; **any other table is unreachable** (there is no code path; `msq_staff` has no grant on content
@@ -58,6 +60,8 @@ We will use **Option A**.
      (`knowledge.list` / `knowledge.item_open` / `knowledge.file_open`, with `item_ids`, the grant id and the reason) through API-196
      (synchronous, 3 s); no entry, no content (fail closed).
 4. Viewing never changes the customer's knowledge (read-only; EC-226). The customer gets no notice (owner decision).
+5. Titles, texts and file names are customer input: they are rendered inertly and files are downloaded, never shown in the page
+   (ADR-027 §2, SEC-066).
 
 ### 2. Why no other role can ever get it (three independent locks)
 

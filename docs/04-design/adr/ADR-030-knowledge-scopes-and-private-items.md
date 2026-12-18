@@ -45,8 +45,8 @@ We will use **Option A**.
    - Individual accounts: every new item is `account` scope (one user).
    - **Agent access inside the scope** (RULE-076): retrieval adds the scope rule of the **caller** to the existing agent-scope filter,
      so an agent answering Ali uses only items Ali may read.
-   - **Unique names per scope** (RULE-077 per scope): the per-account advisory lock becomes per `(account, share_scope, owner_user_id
-     when private)`.
+   - **Unique names per scope** (RULE-077 per scope): the per-account advisory lock (transaction-level `pg_advisory_xact_lock`,
+     SEC-071) becomes per `(account, share_scope, owner_user_id when private)`.
 3. **Leaving or removal (RULE-109, EC-195):** `membership.private_purge_at = ended_at + 30 days`; `maintenance.nightly` (system step,
    per account) deletes that member's private rows of §1 and §2 after the date with the existing purge plan of RULE-093
    (`PURGE_PLAN`, objects included); shared items stay (their `owner_user_id` stays for history; the creator just has no access any more).

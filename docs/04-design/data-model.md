@@ -1204,8 +1204,8 @@ erDiagram
 | `login_activity` | `identity` | Security events of the login (sign-in, method linked, deleted) | FR-067 |
 | `invitation_index` | `identity` | Token hash unique, account, region, e-mail hash, expiry (no names) | RULE-108 |
 | `user_session` | `ops` (global) | Existing; gains `active_account_id`, `kind` | ADR-025 |
-| `staff` | `platform` | Partial unique `(role) where role = 'platform_owner'`; trigger needs `msq.platform_owner_change = on` to insert, change or delete that row; check: permissions ⊆ closed list, platform owner row has empty permissions | RULE-115, RULE-130; ADR-027, ADR-028 |
-| `staff_audit` | `platform` | Append-only: trigger refuses update and delete unless `msq.audit_retention = on` and the row is older than 2 years (P) | RULE-117, NFR-035 |
+| `staff` | `platform` | Partial unique `(role) where role = 'platform_owner'`; trigger needs `session_user` = the migration role **and** `msq.platform_owner_change = on` to insert, change or delete that row (a custom setting alone can be set by any role, SEC-060); check: permissions ⊆ closed list, platform owner row has empty permissions | RULE-115, RULE-130; ADR-027, ADR-028 |
+| `staff_audit` | `platform` | Append-only: no `update` / `delete` grant to app roles; trigger refuses every update, and every delete except of rows older than 2 years (P) through the one `security definer` retention function (SEC-060) | RULE-117, NFR-035 |
 | `knowledge_grant` | `platform` | `id` = the audit entry id; 15 minutes (P) | RULE-130; ADR-028 |
 | `error_log`, `error_reference`, `error_alert_setting` | `platform` | Unique group key; unique `reference`; 90 days (P) | RULE-125; ADR-033 |
 | `catalogue_agent`, `catalogue_version`, `catalogue_allowed_account`, `limit_default` | `platform` | Names and aliases unique across the catalogue (RULE-006 normalisation); versions append-only; instructions ≤ 8,000 | RULE-114, RULE-124; ADR-029 |
@@ -1214,13 +1214,15 @@ erDiagram
 
 | Table group | `using` / `with check` |
 |---|---|
-| Account level (settings, account AI connections, agents, account knowledge, limits, invitations) | `account_id = (select app.current_account())`; writes to admin tables add `(select app.current_role()) in ('owner','admin')` |
+| Account level (settings, account AI connections, agents, account knowledge, limits, invitations) | `account_id = (select app.current_account())`; writes to admin tables add `(select app.current_member_role()) in ('owner','admin')`; `invitation` is also **read** by owner and admins only (SEC-059) |
+| `account`, `account_limit` (SEC-058) | `account`: `id = (select app.current_account())`; `msq_app` has only the column grant `update (name, member_keys_allowed)` (owner or admin by policy); `state`, `status`, `region`, `type`, lifecycle dates and every `account_limit` column change only through `security definer` functions |
+| `app_user` (SEC-059) | `id = (select app.current_user_id())` or an active `membership` of that person in `(select app.current_account())` (read); update only the own row (`display_name`) |
 | Private to a member (list in §2.12.1) | `account_id = (select app.current_account()) and owner_user_id = (select app.current_user_id())` |
 | Knowledge with scopes (`kb_item`, knowledge `document`) | `account_id = (select app.current_account())` and (`share_scope = 'account'` or `owner_user_id = (select app.current_user_id())` or (`share_scope = 'members'` and (role in owner/admin or a row in `kb_item_member` / `document_member` for the user))) |
 | `membership` | Members read the rows of the active account (names in member lists for owner and admins only, through the route); writes only through definer functions (role change, remove, leave, transfer) |
 | `secure.secret` | `select` for `msq_app`: same account and, for a member's own key, `owner_user_id = (select app.current_user_id())` |
 | All content tables | Restrictive `<table>_account_writable` for insert, update, delete: `app.account_writable(account_id)` (state `active` and status `active`); exemptions in ADR-022 §4 |
-| `ops.job`, `ops.idempotency_key`, `ops.rate_limit_bucket`, `ops.region_session` | Explicit `msq_app` policies for its own account or session; other `ops` tables: no grant |
+| `ops.job`, `ops.idempotency_key`, `ops.rate_limit_bucket`, `ops.region_session` | Explicit `msq_app` policies for its own account or session; `ops.job` insert only `with check (account_id = (select app.current_account()) and user_id = (select app.current_user_id()))`, no `update` or `delete` (SEC-057); the session is found by the definer function `app.region_session_by_token()` (SEC-070); other `ops` tables: no grant |
 | `staff_view.*` | No grant to `msq_app`; only `msq_staff` |
 
 `app.current_account()` returns the account only for an **active member** of an account in an allowed state (ADR-022 §3), so every

@@ -58,7 +58,8 @@ We will use **Option A**. Tables live in the account's **regional** database (AD
    `accepted_at`, `accepted_user_id`, `cancelled_at`, `superseded_at`. Partial unique `(account_id, email_norm) where open` (open = none of
    accepted/cancelled/superseded and not expired), so an address with a pending invitation cannot be invited twice; **resend** sets
    `superseded_at` on the old row and inserts a new one with a new token in one transaction (old link invalid, EC-186, EC-187).
-   Daily limit: count of rows `created_at >= now() - 1 day` per account ≤ 50 (P) checked under a per-account advisory lock (EC-190).
+   Daily limit: count of rows `created_at >= now() - 1 day` per account ≤ 50 (P) checked under a per-account **transaction-level**
+   advisory lock (`pg_advisory_xact_lock`; session-level locks do not work in Supavisor transaction mode, SEC-071) (EC-190).
 6. **Seat limit (RULE-124, EC-189)**: `active memberships + open invitations ≤ account_limit.seat_limit`, checked in the same
    transaction as the insert under `pg_advisory_xact_lock(hashtext('seats:' || account_id))`, so of two invitations for the last seat
    exactly one succeeds. Lowering a limit below use keeps everything and refuses new seats (EC-217).

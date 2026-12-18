@@ -67,6 +67,14 @@ that import only from `src/jobs/system/**` and `src/modules/region/**` (same pat
 as soon as it knows the account it works on, **switches to the tenant connection with that account's context** for the actual work
 (for example the tick claims a job with `msq_system`, the handler runs it with `msq_app` and the job's own `account_id`).
 
+**Look-ups before a context exists and purges (SEC-070).** A request must find its session before it knows the user and the account,
+and Telegram must find the link from a chat id. These look-ups do **not** use `msq_system`: they call narrow `security definer`
+functions granted to `msq_app` (`app.region_session_by_token(p_token_hash)`, `app.channel_link_by_chat(p_chat_hash)`), which take a hash,
+return only the ids and flags of one row and never list. Two system steps cannot switch to a tenant context because the person they
+work for is no longer an active member: `member.private_purge` (ADR-030 §3) and `account.purge_due` (ADR-032 §6). They stay on
+`msq_system` with every statement bound to the account (and the departed member) taken from the due row, and a test proves they
+touch no other account or member.
+
 ### 2. The account context: one helper, one transaction
 
 Every tenant query runs inside `withAccountContext(ctx, fn)`, which opens one transaction and first runs
@@ -82,6 +90,14 @@ select set_config('app.user_id',    $1, true),   -- from the server-side session
 The tenant `Db` port exposes **only** `withAccountContext()`; a plain `query()` outside it throws `TENANT_CONTEXT_MISSING` (a
 programming error, `500`), and a lint rule forbids `getSql()` outside `src/lib/db`. Jobs set the context from the **job row**
 (`ops.job.account_id`, `ops.job.user_id`), never from the payload. Telegram sets it from the active `channel_link`.
+
+**Only transaction-local settings (SEC-071).** In Supavisor transaction mode session-level state is not kept for the client between
+transactions (Supabase docs); the pooler does not promise to reset it either, so a session-level value may stay on the server
+connection and be seen by the **next client** that gets it, and a tenant query outside the helper would then see another account's
+context instead of an empty one.
+So `app.*` is set **only** with `set_config(…, true)` inside `withAccountContext()`; a lint rule and a test refuse `set_config('app.…',
+…, false)` and a plain `set app.…` anywhere, and a database test checks that a transaction without the helper sees an empty context.
+Advisory locks follow the same rule: only `pg_advisory_xact_lock` (ADR-023 §5 and §6, ADR-030 §2), never session-level locks.
 
 ### 3. The context is verified by the database, not trusted
 
@@ -101,22 +117,40 @@ as $$
          or (a.state = 'deleting' and m.role = 'owner'))   -- deleting: only the owner (restore, ready export; RULE-121)
 $$;
 
-create function app.current_role() returns text language sql stable security definer set search_path = ''
+create function app.current_member_role() returns text language sql stable security definer set search_path = ''
 as $$ select m.role from public.membership m
       where m.account_id = (select app.current_account()) and m.user_id = (select app.current_user_id()) $$;
 ```
+
+**What the database checks, and what it does not (SEC-071).** It checks that the user and the account in the context belong together
+(active member, allowed state). It does not know who is signed in: the user id comes from the server's session. The wall therefore
+stops a forgotten filter, a wrong identifier or a confused job, but not SQL injection running as `msq_app` (such SQL could set another
+member's id); that stays prevented by parameterised queries only (no SQL built from strings), as today.
 
 So a request whose `X-Account-Id` names an account the user is **not an active member of** gets `null` from `app.current_account()`
 and therefore sees **no rows**: the database itself enforces "active member of the active account" (RULE-118), "removed member
 refused at the next click" (RULE-109, EC-185), "deactivated account cannot be opened" (RULE-123) and "while deleting, only the
 owner can reach it, to restore it or download a ready export" (RULE-121). Jobs run as the member they
 belong to (`app.actor = 'job'`, user = the job's `user_id`); account-level jobs with no user use the account owner's id, set by the
-system step that created them. `app.current_account()` is replaced in place (same name), so the existing policies of ADR-016 keep
-working for `authenticated` while the new `msq_app` policies are added.
+system step that created them. `app.current_account()` is replaced in place (same name). The existing policies of ADR-016 for
+`authenticated` then match **no rows** (the Data API never sets `app.account_id`), which is the intended end state: the app never gives
+the browser a Supabase token, and once Google and Microsoft are enabled anyone with such an identity can obtain a Supabase session
+directly from Supabase Auth. C1 therefore also revokes `authenticated` and `anon` table grants in `public`, `secure` and `ops` (closing
+TD-077), and the Data API stays off (checklist C-1) (SEC-075). The role function is named `app.current_member_role()`, not
+`current_role`: `current_role` is a SQL keyword that returns the **database** role (`msq_app`), so an unqualified call would silently
+compare the wrong value (SEC-069).
+
+**Who a job runs as is fixed by who queued it (SEC-057).** Because a job takes its context from `ops.job.user_id`, the `msq_app`
+insert policy on `ops.job` is `with check (account_id = (select app.current_account()) and user_id = (select app.current_user_id()))`:
+a request can queue work only **for itself in its own account**. Jobs for another member or for the account as a whole (`user_id`
+null, run with the owner's id) are created only by system steps or by a `security definer` function that re-checks the caller's role;
+`update` and `delete` on `ops.job` are not granted to `msq_app`. Account-level jobs that run with the owner's id must not write output
+that other members can read; C1 lists these job kinds and the two-account harness covers each one.
 
 ### 4. Policies for `msq_app` on every table that holds account data
 
-- **Account level** (settings, AI connections of the account, agents, account knowledge, invitations, limits): `account_id = (select app.current_account())`.
+- **Account level** (settings, AI connections of the account, agents, account knowledge, limits): `account_id = (select app.current_account())`.
+  `invitation` rows (e-mail addresses, token hashes) are readable only by owner and admins (SEC-059).
 - **Private to a member** (threads and their messages, turns, citations, ratings, attachments, reminders, tasks, notes, meetings,
   tracking tasks, daily reports, notifications, channel links, own AI keys, own exports; ADR-030): additionally
   `owner_user_id = (select app.current_user_id())`. High-volume children (`message`, `chat_turn`, `message_citation`,
@@ -125,7 +159,7 @@ working for `authenticated` while the new `msq_app` policies are added.
 - **Knowledge with sharing scopes** (`kb_item`, `document` with `purpose = 'knowledge'`): the scope rule of ADR-030
   (`private` → owner only; `members` → owner, admins and listed members; `account` → every active member).
 - **Role-gated writes**: admin-only tables (invitations, AI policy, agent availability, account knowledge) add
-  `(select app.current_role()) in ('owner','admin')` to `with check`; owner-only actions (transfer, delete account) are checked in the
+  `(select app.current_member_role()) in ('owner','admin')` to `with check`; owner-only actions (transfer, delete account) are checked in the
   domain layer **and** by a `security definer` function that re-reads the role.
 - **State-gated writes** (RULE-119): a **restrictive** policy `<table>_account_writable` for `insert, update, delete` to `msq_app` on
   every content table: `with check (app.account_writable(account_id))`, where `account_writable` = `account.state = 'active' and
@@ -136,7 +170,16 @@ working for `authenticated` while the new `msq_app` policies are added.
 - `secure.secret` gets a `select` policy for `msq_app` (`account_id = (select app.current_account())` and, for a member's own key,
   `owner_user_id = (select app.current_user_id())`): **another account's AI key is unreadable even by a bug** (RULE-113).
 - The restrictive `<table>_require_aal2` policies of CR-007 stay; they target `authenticated` only and do not affect `msq_app`.
-- `ops` tables keep RLS on; those the tenant role needs (`ops.job` inserts of its own account, `ops.idempotency_key`,
+- **Account control columns are not writable by `msq_app` (SEC-058).** `account.state`, `status`, `region`, `type`, `activated_at`,
+  `delete_requested_at`, `delete_after`, `state_before_delete`, `upgraded_at`, every column of `account_limit`, and `membership.role` / `state` change only through `security definer` functions that re-check who may make the change
+  (staff `set_account_state` / `set_account_limits` called by `msq_staff`; the owner's delete, restore and upgrade; the membership
+  functions). `msq_app` gets `select` on `account_limit` and column grants `update (name, member_keys_allowed)` on `account` only
+  (owner or admin by policy), so a mass-assignment bug cannot activate a read-only account (RULE-120), raise its own limits (RULE-124)
+  or cancel a deletion. A catalogue test fails when `msq_app` gains another column grant on these tables.
+- **People (SEC-059).** `app_user` has no `account_id` (one profile per person per region), so it gets its own policy: `id = (select
+  app.current_user_id())`, or the person has an active `membership` in `(select app.current_account())` (read only). No other person
+  in the region is visible; writes only to the own row (`display_name`).
+- `ops` tables keep RLS on; those the tenant role needs (`ops.job` inserts of its own account **and user**, `ops.idempotency_key`,
   `ops.rate_limit_bucket`, `ops.region_session`) get explicit `msq_app` policies; the rest have no grant to `msq_app`.
 
 ### 5. Identifiers and errors
@@ -158,6 +201,9 @@ working for `authenticated` while the new `msq_app` policies are added.
 - **Files**: object keys stay `<area>/<account_id>/<item>`; signed URLs are only issued after the row was read through `msq_app`
   (so through RLS). Storage credentials are server-only (ADR-006).
 - **Search and retrieval** run as `msq_app`, so full-text, trigram and (later) vector search only see rows the policies allow.
+- **Caches** (SEC-073): a server cache key starts with the account id **and**, for anything derived from private items or shared
+  knowledge (lists, counts, search results, the resolved AI connection), the user id; nothing read under one context is served to
+  another.
 
 ### 7. Proof (NFR-032)
 
