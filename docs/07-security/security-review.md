@@ -1908,6 +1908,11 @@ Checked and found correct (no finding):
 > CR-020 Q-10, open; W-C3c tests the decided design). **D-R1 = yes:** SEC-078's open part is answered (BRD RULE-013 note, RULE-012
 > sentence); condition R-M1 is met. The rest of this section is unchanged; phase 07 checks the new design in slice C3.
 
+> **Note (2026-12-18, 22:29 UTC; CR-020 revision 3c, solution-architect):** by owner decision (answer to CR-020 Q-10) **backup codes were
+> added for every login that uses the authenticator app**, customers and staff (RULE-136, ADR-004 amendment, ADR-038 §3a, API-219..API-222,
+> `identity.mfa_backup_code`). Not reviewed here; the phase 07 review of slice C3 must check them (keyed hash and constant-time compare, single
+> use under concurrency, lockout, no leaks, staff-only new set on the admin host, self-service app replacement).
+
 ### 14.7 Commands run (2026-12-18)
 
 | Command | Result |

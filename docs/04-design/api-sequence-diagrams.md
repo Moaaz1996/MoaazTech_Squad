@@ -19,6 +19,7 @@
 | 0.16 | 2026-12-17 | solution-architect (CR-020) | Wave C flows, proposed, to be built in slices C1..C7: sign-up with region choice, Google or Microsoft sign-in and sign-up, invitation, account menu and switch with the regional hand-off and session check, request with account context (RLS), staff pages and state change, platform owner knowledge access, Logs write path, delete account with 30 days to restore |
 | 0.17 | 2026-12-18 | solution-architect (CR-020 revision 3) | Owner decisions of 2026-12-18: Wave C redrawn for one EU deployment with a customer host and an admin host (no hand-off, no internal calls); sign-up without region; Google or Microsoft flow deferred; account switch on one host; idle sign-out after 30 minutes; new flows: staff sign-in with the 2-hour limit (`wave-c-staff-sign-in`), plans and trials (`wave-c-plans-trials`), web search with the monthly limit (`wave-c-web-search`), catalogue approval by the platform owner (`wave-c-catalogue-approval`); knowledge access with re-authentication and a session-bound grant |
 | 0.17b | 2026-12-18 | solution-architect (CR-020 revision 3b) | Staff sign-in redrawn with the authenticator app code only (no e-mailed code, no `LOGIN_DEACTIVATED` on the admin host); new flow wave-c-staff-onboarding (set-up link, new password, first-set-up code, app enrolment, app reset by the platform owner); web search: add-ons and the D-R1 note |
+| 0.17c | 2026-12-18 | solution-architect (CR-020 revision 3c) | New flow wave-c-backup-codes (owner answer to Q-10): backup codes shown once when the app is turned on, used instead of the app code at sign-in, alert e-mail and staff audit, a new set after re-authentication, the platform owner replacing his lost app; onboarding note updated |
 
 One diagram per main flow plus the important failure paths. Each is labelled with `API-###`, `US-###` and the business
 rules it enforces. Participants: **W** = web app (browser), **A** = API route handlers, **J** = job runner, **DB** =
@@ -1813,7 +1814,60 @@ sequenceDiagram
   AD->>DB: app_enrolled_at null, revoke the sub-admin's staff sessions, open link superseded, staff_invitation purpose reenrol (24 h P), audit staff.app_reset
   AD->>M: e-mail with the new set-up link, then the same steps as above (new password, e-mailed code, new app)
   AD-->>PO: 200 StaffMember status app_pending
-  Note over PO,AD: The platform owner's own row cannot be reset through the API (409 PLATFORM_OWNER_PROTECTED). His lost app is open question Q-10 (proposed one-time backup codes), until then the documented runbook with the migration role (EC-244)
+  Note over PO,AD: The platform owner's own row cannot be reset through the API (409 PLATFORM_OWNER_PROTECTED). Revision 3c: he recovers a lost app with a backup code and replaces it himself (wave-c-backup-codes), the runbook with the migration role is only the last resort (EC-244)
+```
+
+<a id="wave-c-backup-codes"></a>
+## Backup codes: shown once, used instead of the app code, a new set, the platform owner's lost app (CR-020 revision 3c)
+
+API-119, API-217, API-003, API-199, API-201, API-216, API-219..API-222 · US-133, US-134 · RULE-136, RULE-134, RULE-066, RULE-094 · EC-244..EC-247 · owner answer to Q-10 (2026-12-18)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor P as Person (customer or staff)
+  participant W as Browser
+  participant A as API (customer or admin host)
+  participant DB
+  participant Auth
+  participant M as Mail service
+  P->>W: confirm the app with its first code
+  W->>A: POST /auth/mfa/enable/confirm (customer) or /admin/auth/app/enrol/confirm (staff)
+  A->>Auth: verify the new factor
+  A->>DB: lock identity.login, delete old mfa_backup_code rows, insert 10 HMAC hashes with a new set_id, totp_enabled true
+  A-->>W: 200 with backupCodes (10 codes, shown once, no-store), never returned again
+  Note over P,W: Later the phone is lost
+  P->>W: password, then "Use a backup code" (typed by hand, never sent automatically)
+  W->>A: POST /auth/mfa/verify or /admin/auth/mfa/verify method backup_code
+  A->>DB: HMAC of the normalised code, constant-time compare with the unused hashes of the login
+  alt no match, already used or from an old set
+    A->>DB: failed attempt +1 (RULE-066 lockout, same as a wrong app code)
+    A-->>W: 401 MFA_CODE_INVALID
+  else match
+    A->>DB: update used_at where used_at is null (one winner), session created, login_activity mfa_backup_code_used
+    opt staff login (either host)
+      A->>DB: staff audit staff.backup_code_used (the platform owner sees it)
+    end
+    A->>M: alert e-mail "A backup code was used ... n codes are left" (sent whatever the notification choices)
+    A-->>W: 200 session (admin host: signedInWithBackupCode true)
+  end
+  P->>W: replace my app (staff) or switch the app off and on (customer)
+  W->>A: POST /admin/auth/reauthenticate (password and another backup code)
+  A-->>W: 200 X-Reauth-Token (5 min)
+  W->>A: POST /admin/auth/app/enrol, then /enrol/confirm with factorId (X-Reauth-Token)
+  A->>Auth: new factor verified, every other factor removed
+  A->>DB: new backup-code set, audit staff.app_replaced
+  A->>M: alert e-mail "your authenticator app was replaced"
+  A-->>W: 200 with the new backupCodes
+  P->>W: make new codes (Settings, Security)
+  W->>A: POST /auth/mfa/backup-codes or /admin/auth/backup-codes (X-Reauth-Token)
+  alt no fresh re-authentication, app off, or a staff login on the customer host
+    A-->>W: 403 REAUTH_REQUIRED, 409 CONFLICT, or 403 AUTHENTICATOR_APP_REQUIRED
+  else ok
+    A->>DB: same replace transaction, old set stops working at once
+    A-->>W: 200 BackupCodeSet (shown once)
+  end
+  Note over A,DB: Switching the app off (customer host, not staff), a platform-owner reset of a sub-admin (API-218) and the EC-119 repair delete every code of the login in the same transaction (EC-247). The platform owner's migration-role runbook is used only when both the app and every code are lost (EC-244)
 ```
 
 <a id="wave-c-staff-pages"></a>

@@ -35,7 +35,7 @@ info:
 
     CR-018 (2026-12-16, owner decisions in chat, **proposed**) is marked "CR-018" and describes behaviour built into PR #92 (slice B3b): a new password follows RULE-097 (8 to 20 characters; at least one English capital letter A-Z, one English small letter a-z, one digit 0-9 and one special character, the 32 printable ASCII symbols; English letters, digits and special characters only; not the current one; the confirm value equal; not a known leaked password) and the reusable `NewPassword` schema documents it (`minLength` 8, `maxLength` 20, `pattern`); as built (DEV-168, kept) every violation answers `422 PASSWORD_TOO_WEAK` with all reasons, never `400`; `Problem.reasons` gains `required`, `no_uppercase`, `no_lowercase`, `no_digit`, `no_special`, `disallowed_character` and `confirm_mismatch`; API-122 and API-128 gain `confirmPassword` (optional until B3b ships it, then required); the 72-byte note of SEC-032 is moot (at most 20 ASCII characters). The result of saving a new password is never unknown (RULE-099, replaces DEV-170): API-124 and API-128 answer `200` (saved), `202` `PasswordSavePending` (the identity provider could not be reached; a background check finishes exactly once) or `503` with the new code PASSWORD_NOT_SAVED; API-122 and API-128 answer `409` with the new code PASSWORD_SAVE_PENDING while an earlier save of the same person is still being checked; **API-129** `POST /auth/password/save-status` reports `pending`, `saved` or `not_saved` for a `saveToken`; `Me.passwordSavePending` (optional). Sign-in `password` and `currentPassword` keep accepting any existing password. Version 0.7.0, 129 operations. **Built in PR #92 (slice B3b)**: everything above behaves as described; `confirmPassword` is required on API-122 and API-128; `Me.passwordSavePending` is always returned (required); PASSWORD_SAVE_PENDING and PASSWORD_NOT_SAVED are in the error catalogue; API-124 also answers `409` PASSWORD_SAVE_PENDING when a reset started a save between API-122 and API-124; any web sign-in with a password that breaks RULE-097 sets `Me.passwordChangeRequired` (RULE-096 as extended by CR-018).
 
-    CR-020 (2026-12-17, Wave C design of the CR-019 requirements, **proposed**; revision 3 of 2026-12-18 follows the owner's decisions of that day) adds Wave C operations marked "CR-020" and describes behaviour built in Wave C slices C1..C7 after the CR is merged. Revision 3: EU only (ADR-037), no Google / Microsoft sign-in (ADR-039), a customer host and a separate admin host (ADR-038), plans and trials (ADR-040), web search modes and limits (ADR-041), catalogue drafts approved by the platform owner. **Deferred, not in Wave C (ids reserved, never reused):** API-132, API-133, API-134, API-138, API-141, API-142, API-143, API-168, API-193..API-197. **Added in revision 3:** API-198..API-213. **Revision 3b (owner answers of 2026-12-18):** staff sign in and re-authenticate on the admin host with the password and the **authenticator app code only** (no e-mailed code for staff sign-in); staff onboarding by a one-time set-up link (API-214, API-215), mandatory app enrolment before any admin action (API-216, API-217; until then every other admin endpoint answers `403 AUTHENTICATOR_APP_REQUIRED`), sub-admin app reset by the platform owner (API-218); add-ons of type `searches` or `tasks` that expire with the plan period (API-208). Hosts (`x-host`): `app` = the customer host `APP_HOST` (sign-in, sign-up, the customer app and every customer endpoint; `cookieAuth` `__Host-msq_session`, idle 30 minutes) and `admin` = the admin host `ADMIN_HOST` (staff sign-in and the whole admin portal, including the staff pages about one account; `staffCookieAuth` `__Host-msq_staff`, idle 30 minutes, at most 2 hours). Host names are configuration, never hard-coded. Customer endpoints that touch account data need `X-Account-Id` equal to the session's active account, else `409 ACCOUNT_SWITCHED`; every account query runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). Staff pages use only the `staff_view` views (ADR-027); customer knowledge (private and shared) is opened only by the platform owner under a 15-minute grant (ADR-028). New error codes: see api-documentation.md §2 (CR-020). Version 0.8.0 (unchanged while CR-020 is open).
+    CR-020 (2026-12-17, Wave C design of the CR-019 requirements, **proposed**; revision 3 of 2026-12-18 follows the owner's decisions of that day) adds Wave C operations marked "CR-020" and describes behaviour built in Wave C slices C1..C7 after the CR is merged. Revision 3: EU only (ADR-037), no Google / Microsoft sign-in (ADR-039), a customer host and a separate admin host (ADR-038), plans and trials (ADR-040), web search modes and limits (ADR-041), catalogue drafts approved by the platform owner. **Deferred, not in Wave C (ids reserved, never reused):** API-132, API-133, API-134, API-138, API-141, API-142, API-143, API-168, API-193..API-197. **Added in revision 3:** API-198..API-213. **Revision 3b (owner answers of 2026-12-18):** staff sign in and re-authenticate on the admin host with the password and the **authenticator app code only** (no e-mailed code for staff sign-in); staff onboarding by a one-time set-up link (API-214, API-215), mandatory app enrolment before any admin action (API-216, API-217; until then every other admin endpoint answers `403 AUTHENTICATOR_APP_REQUIRED`), sub-admin app reset by the platform owner (API-218); add-ons of type `searches` or `tasks` that expire with the plan period (API-208). **Revision 3c (owner answer to Q-10 of 2026-12-18 22:29 UTC):** backup codes for every login that uses the authenticator app (customers and staff): 10 one-time codes shown once when the app is turned on (API-119, API-217), accepted with `method: backup_code` wherever the app code is accepted (API-003, API-007, API-124, API-127, API-199, API-201; never to confirm a new app), a count and a new set on each host (API-219, API-220 customer host; API-221, API-222 admin host), deleted when the app is switched off or reset (API-117, API-218); staff can replace their own app (API-216, API-217 with a fresh re-authentication). Operations: 209. Hosts (`x-host`): `app` = the customer host `APP_HOST` (sign-in, sign-up, the customer app and every customer endpoint; `cookieAuth` `__Host-msq_session`, idle 30 minutes) and `admin` = the admin host `ADMIN_HOST` (staff sign-in and the whole admin portal, including the staff pages about one account; `staffCookieAuth` `__Host-msq_staff`, idle 30 minutes, at most 2 hours). Host names are configuration, never hard-coded. Customer endpoints that touch account data need `X-Account-Id` equal to the session's active account, else `409 ACCOUNT_SWITCHED`; every account query runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). Staff pages use only the `staff_view` views (ADR-027); customer knowledge (private and shared) is opened only by the platform owner under a 15-minute grant (ADR-028). New error codes: see api-documentation.md §2 (CR-020). Version 0.8.0 (unchanged while CR-020 is open).
 servers:
 - {url: 'https://moaaztech-squad-staging.vercel.app/api/v1', description: 'Staging (Vercel project moaaztech-squad-staging, CR-008)'}
 - {url: 'https://msq.vercel.app/api/v1', description: 'Production (placeholder host, set in phase 09)'}
@@ -162,12 +162,12 @@ paths:
       operationId: verifyMfa
       summary: Complete sign-in with an e-mailed code or an authenticator app code
       x-id: API-003
-      x-stories: [US-001, US-098]
-      x-requirements: [FR-063, FR-067, FR-114]
-      x-rules: [RULE-065, RULE-066, RULE-089, RULE-090]
+      x-stories: [US-001, US-098, US-133]
+      x-requirements: [FR-063, FR-067, FR-114, FR-150]
+      x-rules: [RULE-065, RULE-066, RULE-089, RULE-090, RULE-136]
       x-rate-limit: 10/min per IP
       x-idempotent: false
-      description: The challenge token is valid 5 minutes (CR-017 - 10 minutes after the last e-mailed code, at most 30 minutes after the password). Wrong codes count towards the RULE-066 lockout. Sets HttpOnly, Secure, SameSite=Lax cookies. CR-017 - `method` `email` checks the newest unused `sign_in` code of this challenge (5 wrong entries end it); `totp` is accepted only while the authenticator app is on; recovery codes are no longer accepted (built in B1; `totp` while the app is off answers `401 MFA_CODE_INVALID` and is not counted). The activity entry records the method. A challenge marked "password change required" (RULE-096) gives a session with the same mark, and every request except API-008, API-006, API-121 (`change_password`), API-122 and API-124 then answers `403` with the code PASSWORD_CHANGE_REQUIRED (CR-017, built in B3).
+      description: The challenge token is valid 5 minutes (CR-017 - 10 minutes after the last e-mailed code, at most 30 minutes after the password). Wrong codes count towards the RULE-066 lockout. Sets HttpOnly, Secure, SameSite=Lax cookies. CR-017 - `method` `email` checks the newest unused `sign_in` code of this challenge (5 wrong entries end it); `totp` is accepted only while the authenticator app is on; recovery codes are no longer accepted (built in B1; `totp` while the app is off answers `401 MFA_CODE_INVALID` and is not counted). The activity entry records the method. CR-020 revision 3c (RULE-136, when built) - `method` `backup_code` accepts one unused backup code of the login while the app is on (single use; a wrong, used or old-set code is `401 MFA_CODE_INVALID` and counts towards RULE-066; alert e-mail and `mfa_backup_code_used`). A challenge marked "password change required" (RULE-096) gives a session with the same mark, and every request except API-008, API-006, API-121 (`change_password`), API-122 and API-124 then answers `403` with the code PASSWORD_CHANGE_REQUIRED (CR-017, built in B3).
       security: []
       requestBody:
         required: true
@@ -314,7 +314,7 @@ paths:
       x-id: API-117
       x-stories: [US-096]
       x-requirements: [FR-112]
-      x-rules: [RULE-091, RULE-094, RULE-134]
+      x-rules: [RULE-091, RULE-094, RULE-134, RULE-136]
       x-rate-limit: 5/min per session
       x-idempotent: false
       description: >-
@@ -326,7 +326,8 @@ paths:
         still protects every sign-in. Consequence (R-22): someone using an open session can switch the app off without a code, but cannot sign in anywhere
         without an e-mailed code. Identity provider unreachable - `503`, nothing changes. CR-020 revision 3b (RULE-134, ADR-038 §3a, EC-242): for a login
         with an active `platform.staff` row the switch is refused with `403 AUTHENTICATOR_APP_REQUIRED` (staff logins keep the app; the platform owner
-        resets a lost app with API-218).
+        resets a lost app with API-218). CR-020 revision 3c (RULE-136): the switch-off also deletes every backup code of the login in the same
+        transaction.
       responses:
         '200':
           description: Authenticator app is off
@@ -428,9 +429,9 @@ paths:
       operationId: confirmMfaEnable
       summary: Confirm the scan with the first app code; the authenticator app is on (CR-016, reworked by CR-017)
       x-id: API-119
-      x-stories: [US-096]
-      x-requirements: [FR-112]
-      x-rules: [RULE-091, RULE-094]
+      x-stories: [US-096, US-133]
+      x-requirements: [FR-112, FR-150]
+      x-rules: [RULE-091, RULE-094, RULE-136]
       x-rate-limit: 5/min per session
       x-idempotent: false
       description: >-
@@ -438,7 +439,9 @@ paths:
         session of API-118 (signed out afterwards), then `totp_enabled = true`, and `activity_log` (`mfa_enrolled`). A wrong code answers `401` and is **not**
         counted towards the RULE-066 lockout (the person is signed in and no password is involved); the 5th wrong code cancels the attempt (`409 CONFLICT`, the
         unconfirmed factor is removed and the app stays off, EC-143). **No recovery codes, no alert e-mail, no in-app alert, no session is signed out**
-        (owner decision Q-12 of 2026-12-15).
+        (owner decision Q-12 of 2026-12-15). CR-020 revision 3c (owner answer to Q-10, RULE-136, when built; supersedes "no recovery codes"): on
+        success the answer also carries `backupCodes`, 10 one-time backup codes shown once (an earlier set of the login is replaced); only keyed hashes
+        are stored (`identity.mfa_backup_code`); `mfa_backup_codes_created`.
       requestBody:
         required: true
         content:
@@ -545,6 +548,96 @@ paths:
               schema: {$ref: '#/components/schemas/Problem'}
         '503':
           description: 'Problem details. Codes: SERVICE_UNAVAILABLE, EMAIL_CODE_NOT_SENT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /auth/mfa/backup-codes:
+    get:
+      tags: [auth]
+      operationId: getBackupCodeStatus
+      summary: 'How many backup codes are left (CR-020 revision 3c)'
+      x-id: API-219
+      x-stories: [US-133]
+      x-requirements: [FR-150]
+      x-rules: [RULE-136, RULE-091]
+      x-rate-limit: 30/min per session
+      x-idempotent: true
+      x-host: app
+      description: 'Customer host. CR-020 revision 3c (owner answer to Q-10, RULE-136, ADR-004 amendment). Settings → Security: whether the authenticator
+        app is on and how many backup codes of the current set are unused (never the codes, which are shown only once). A login that turned the app on
+        before revision 3c has `remaining: 0` and `createdAt: null` until it makes a set (API-220). Does not need `X-Account-Id` (login level).'
+      responses:
+        '200':
+          description: Backup code count
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BackupCodeStatus'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED, SESSION_IDLE_TIMEOUT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+    post:
+      tags: [auth]
+      operationId: regenerateBackupCodes
+      summary: 'Make a new set of 10 backup codes; the old set stops working at once (CR-020 revision 3c)'
+      x-id: API-220
+      x-stories: [US-133]
+      x-requirements: [FR-150]
+      x-rules: [RULE-136, RULE-094, RULE-134]
+      x-rate-limit: 5/min per session
+      x-idempotent: false
+      x-host: app
+      description: 'Customer host. CR-020 revision 3c (RULE-136, ADR-004 amendment §4). Needs a fresh re-authentication (API-007, `X-Reauth-Token`, 5
+        minutes), else `403 REAUTH_REQUIRED`, and the authenticator app on, else `409 CONFLICT`. In one transaction (the login row locked) every backup
+        code of the login is deleted and 10 new ones are stored as keyed hashes; the answer shows them once (`Cache-Control: no-store`), never again.
+        A login with an active `platform.staff` row is refused with `403 AUTHENTICATOR_APP_REQUIRED` ("Staff make new backup codes on the admin
+        address"; API-222), because API-007 also accepts the e-mailed code (D-R2). `login_activity` `mfa_backup_codes_created` (reason `regenerated`);
+        no e-mail (P: the person is signed in and re-authenticated). No body.'
+      parameters:
+      - {$ref: '#/components/parameters/ReauthToken'}
+      responses:
+        '200':
+          description: New backup codes, shown once
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BackupCodeSet'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED, SESSION_IDLE_TIMEOUT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, REAUTH_REQUIRED. CR-020 (when built): AUTHENTICATOR_APP_REQUIRED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -708,13 +801,13 @@ paths:
       operationId: confirmPasswordChange
       summary: Change password, step 2 - the code confirms; every session ends (CR-017)
       x-id: API-124
-      x-stories: [US-099, US-102]
-      x-requirements: [FR-115, FR-118, FR-067]
-      x-rules: [RULE-092, RULE-096, RULE-097, RULE-099, RULE-089, RULE-090, RULE-066, RULE-094]
+      x-stories: [US-099, US-102, US-133]
+      x-requirements: [FR-115, FR-118, FR-067, FR-150]
+      x-rules: [RULE-092, RULE-096, RULE-097, RULE-099, RULE-089, RULE-090, RULE-066, RULE-094, RULE-136]
       x-rate-limit: 5/min per session
       x-idempotent: false
       description: >-
-        CR-017. Body `changeToken`, `method` (`email`, or `totp` while the app is on), `code` and `newPassword` again (the browser keeps the form values). A
+        CR-017. Body `changeToken`, `method` (`email`, or `totp` while the app is on; CR-020 revision 3c: or `backup_code` while the app is on, RULE-136), `code` and `newPassword` again (the browser keeps the form values). A
         wrong code answers `401` and counts towards RULE-066 (5 wrong entries end the code). A `newPassword` whose keyed hash differs from step 1 is refused
         (`409 CONFLICT`, "start again", not counted, EC-142). The attempt closes 10 minutes after the last code and at most 30 minutes after step 1 (`409`,
         EC-141). The new password is set with the identity provider's admin update (`PUT /admin/users/{id}`; SEC-031: `PUT /user` needs an AAL2
@@ -894,9 +987,9 @@ paths:
       operationId: verifyPasswordResetAppCode
       summary: Forgot password - the authenticator app code, when the app is on (CR-017)
       x-id: API-127
-      x-stories: [US-100]
-      x-requirements: [FR-116]
-      x-rules: [RULE-095, RULE-091, RULE-066, RULE-094]
+      x-stories: [US-100, US-133]
+      x-requirements: [FR-116, FR-150]
+      x-rules: [RULE-095, RULE-091, RULE-066, RULE-094, RULE-136]
       x-rate-limit: 10/min per IP (P)
       x-idempotent: false
       description: >-
@@ -904,7 +997,9 @@ paths:
         code is checked at the identity provider with a short provider session the server mints (`POST /admin/generate_link` type `magiclink`, no e-mail;
         exchanged server-side and signed out at once; never returned, ADR-004 amendment CR-017 §5). A wrong code answers `401` and counts towards RULE-066;
         an expired or used `resetToken` answers the same `401`. Without this step API-128 refuses: the mailbox alone never resets an account whose app is on
-        (EC-136). A lost phone cannot be recovered here (manual recovery, runbook C-14).
+        (EC-136). A lost phone cannot be recovered here (manual recovery, runbook C-14). CR-020 revision 3c (RULE-136, when built): `method`
+        `backup_code` accepts one unused backup code instead of the app code (single use, counts towards RULE-066 when wrong, alert e-mail), so a lost
+        phone is recovered here when the person kept the codes.
       security: []
       requestBody:
         required: true
@@ -1111,13 +1206,13 @@ paths:
       operationId: reauthenticate
       summary: Re-enter the password and a code for a sensitive action
       x-id: API-007
-      x-stories: [US-056, US-002, US-098]
-      x-requirements: [FR-065, FR-054, FR-114]
-      x-rules: [RULE-062, RULE-089, RULE-090]
+      x-stories: [US-056, US-002, US-098, US-133]
+      x-requirements: [FR-065, FR-054, FR-114, FR-150]
+      x-rules: [RULE-062, RULE-089, RULE-090, RULE-136]
       x-rate-limit: 5/min per session
       x-idempotent: false
       description: Needed by delete-everything (API-104), adding/removing AI keys (API-015, API-019), OpenRouter connect (API-016) and unlinking channels (API-099); CR-007 (owner decision D-2, 2026-11-28) adds creating a Telegram linking code (API-098) and requesting an export (API-102) (TD-058). Failures count towards RULE-066. CR-017 (RULE-089) - always the password and a code
-        (`method` `email` with a code e-mailed for `reauthenticate` by API-121, or `totp` while the authenticator app is on); the CR-016 password-only re-authentication is superseded.
+        (`method` `email` with a code e-mailed for `reauthenticate` by API-121, or `totp` while the authenticator app is on); the CR-016 password-only re-authentication is superseded. CR-020 revision 3c (RULE-136, when built) - `backup_code` while the app is on (single use, alert e-mail). The token also allows a new backup-code set (API-220).
       requestBody:
         required: true
         content:
@@ -10867,14 +10962,16 @@ paths:
       operationId: staffVerifyMfa
       summary: 'Admin host: finish staff sign-in with the authenticator app code (CR-020 revision 3; app code only since revision 3b)'
       x-id: API-199
-      x-stories: [US-128]
-      x-requirements: [FR-147]
-      x-rules: [RULE-133, RULE-134, RULE-065, RULE-066, RULE-089]
+      x-stories: [US-128, US-133, US-134]
+      x-requirements: [FR-147, FR-150]
+      x-rules: [RULE-133, RULE-134, RULE-065, RULE-066, RULE-089, RULE-136]
       x-rate-limit: 10/min per IP
       x-idempotent: false
       x-host: admin
       description: 'Admin host (`ADMIN_HOST`, ADR-038 §3). Revision 3b (owner decision D-R2, RULE-134): the **authenticator app code only** (`method:
-        totp`); an e-mailed code is never accepted for staff sign-in (`method: email` → `400 VALIDATION_FAILED`). Code rules and lockout as API-003. Re-checks the active `platform.staff` row, then creates `platform.staff_session` and sets `__Host-msq_staff`
+        totp`); an e-mailed code is never accepted for staff sign-in (`method: email` → `400 VALIDATION_FAILED`). Revision 3c (RULE-136): `method:
+        backup_code` accepts one unused backup code of the login (single use; wrong, used or old-set → `401 MFA_CODE_INVALID`, counted); the session
+        is normal and `signedInWithBackupCode` is true; alert e-mail, `login_activity` `mfa_backup_code_used` and staff audit `staff.backup_code_used`. Code rules and lockout as API-003. Re-checks the active `platform.staff` row, then creates `platform.staff_session` and sets `__Host-msq_staff`
         (HttpOnly, Secure, SameSite=Strict, Path=/, no Domain). Idle 30 minutes, at most 2 hours. Does not create or touch a customer session. Audit
         entry `staff.sign_in`; `identity.login_activity` `sign_in` with `host: admin`.'
       security: []
@@ -10987,17 +11084,17 @@ paths:
       operationId: staffReauthenticate
       summary: 'Admin host: re-enter the password and a code for a powerful staff action (CR-020 revision 3)'
       x-id: API-201
-      x-stories: [US-123, US-128, US-129]
-      x-requirements: [FR-143, FR-147]
-      x-rules: [RULE-130, RULE-133, RULE-134, RULE-089]
+      x-stories: [US-123, US-128, US-129, US-133, US-134]
+      x-requirements: [FR-143, FR-147, FR-150]
+      x-rules: [RULE-130, RULE-133, RULE-134, RULE-089, RULE-136]
       x-rate-limit: 5/min per staff session; failures count towards RULE-066
       x-idempotent: false
       x-host: admin
       security:
       - staffCookieAuth: []
       description: 'Admin host (`ADMIN_HOST`, ADR-038 §3). Revision 3b (RULE-134): the password and the **authenticator app code** (`method: totp`);
-        the e-mailed code is not accepted. Returns a token valid 5 minutes, bound to this staff session, required as `X-Reauth-Token` by API-174, API-181,
-        API-182, API-212 and API-218 (SEC-054, SEC-065). Never moves the session''s `expires_at`.
+        the e-mailed code is not accepted; revision 3c: or a backup code (`method: backup_code`, single use, alert e-mail, staff audit). Returns a token valid 5 minutes, bound to this staff session, required as `X-Reauth-Token` by API-174, API-181,
+        API-182, API-212 and API-218 (SEC-054, SEC-065), and by API-222 and an app replacement (API-216, API-217) since revision 3c. Never moves the session''s `expires_at`.
         The customer re-authentication (API-007) is never accepted on the admin host.'
       requestBody:
         required: true
@@ -11263,9 +11360,9 @@ paths:
       operationId: staffStartAppEnrolment
       summary: 'Admin host: start the mandatory authenticator app enrolment of a staff member (new QR code) (CR-020 revision 3b)'
       x-id: API-216
-      x-stories: [US-130, US-131]
-      x-requirements: [FR-148]
-      x-rules: [RULE-134, RULE-094]
+      x-stories: [US-130, US-131, US-134]
+      x-requirements: [FR-148, FR-150]
+      x-rules: [RULE-134, RULE-094, RULE-136]
       x-rate-limit: 5/min per staff session
       x-idempotent: false
       x-host: admin
@@ -11273,7 +11370,15 @@ paths:
       - staffCookieAuth: []
       description: 'Admin host (`ADMIN_HOST`, ADR-038 §3a). Only an enrolment-only staff session (API-215) whose login has **no** verified app; otherwise
         `409 CONFLICT` (a login that already has the app confirms it with API-217 without a QR code). Starts the identity provider''s TOTP enrolment as
-        API-118 (earlier unverified factors removed first); the secret is shown once and never logged (RULE-094).'
+        API-118 (earlier unverified factors removed first); the secret is shown once and never logged (RULE-094). Revision 3c (ADR-038 §3a, P):
+        **replacing one''s own app** - a normal staff session with a fresh `X-Reauth-Token` (API-201, which may use a backup code) may also start a new
+        factor; the old verified factor stays until API-217 confirms the new one. Without the token a normal session gets `403 REAUTH_REQUIRED`.'
+      parameters:
+      - name: X-Reauth-Token
+        in: header
+        required: false
+        description: 'Revision 3c: token from API-201 (5 minutes); required only to replace the app from a normal staff session'
+        schema: {type: string}
       responses:
         '200':
           description: New QR code to scan
@@ -11286,7 +11391,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, REAUTH_REQUIRED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -11318,9 +11423,9 @@ paths:
       operationId: staffConfirmAppEnrolment
       summary: 'Admin host: confirm the authenticator app with its first code; the enrolment-only session becomes a normal staff session (CR-020 revision 3b)'
       x-id: API-217
-      x-stories: [US-130, US-131]
-      x-requirements: [FR-148]
-      x-rules: [RULE-134, RULE-133, RULE-066]
+      x-stories: [US-130, US-131, US-133, US-134]
+      x-requirements: [FR-148, FR-150]
+      x-rules: [RULE-134, RULE-133, RULE-066, RULE-136]
       x-rate-limit: 5/min per staff session; 5 wrong codes end the enrolment
       x-idempotent: false
       x-host: admin
@@ -11330,8 +11435,16 @@ paths:
         (as API-119); without `factorId`: confirms the login''s already verified app with a current code. Wrong code → `401 MFA_CODE_INVALID` (counted as
         EC-143: not towards the sign-in lockout; 5 wrong codes end the enrolment, P). On success, in one transaction: `platform.staff.app_enrolled_at` and
         `identity.login.totp_enabled` set, the enrolment-only session revoked and a **normal staff session** started (new `__Host-msq_staff`, idle 30
-        minutes, at most 2 hours). Audit `staff.app_enrolled`. If Q-10 is accepted, the platform owner''s backup codes would be shown once here (not
-        designed until the owner answers).'
+        minutes, at most 2 hours). Audit `staff.app_enrolled`. Revision 3c (owner answer to Q-10, RULE-136): the answer carries `backupCodes`, 10
+        one-time backup codes shown once (any earlier set of the login is replaced; `staff.backup_codes_created`). **Replacement** (P): from a normal
+        staff session with a fresh `X-Reauth-Token` and the `factorId` of API-216, the new factor is verified, every other factor of the login is
+        removed, a new set of codes is returned, the session continues, audit `staff.app_replaced` and an alert e-mail.'
+      parameters:
+      - name: X-Reauth-Token
+        in: header
+        required: false
+        description: 'Revision 3c: token from API-201 (5 minutes); required only to replace the app from a normal staff session'
+        schema: {type: string}
       requestBody:
         required: true
         content:
@@ -11354,7 +11467,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, REAUTH_REQUIRED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -11387,8 +11500,8 @@ paths:
       summary: 'Platform owner: reset a sub-admin''s lost authenticator app; forces re-enrolment through a new set-up link (CR-020 revision 3b)'
       x-id: API-218
       x-stories: [US-131]
-      x-requirements: [FR-148, FR-133]
-      x-rules: [RULE-134, RULE-115, RULE-117]
+      x-requirements: [FR-148, FR-133, FR-150]
+      x-rules: [RULE-134, RULE-115, RULE-117, RULE-136]
       x-rate-limit: 10/min per staff session
       x-idempotent: true
       x-host: admin
@@ -11397,8 +11510,8 @@ paths:
       - staffCookieAuth: []
       description: 'Admin host (`ADMIN_HOST`, ADR-038 §3a). Platform owner only (role and `PLATFORM_OWNER_USER_ID`); needs a fresh re-authentication
         (API-201, `X-Reauth-Token`), else `403 REAUTH_REQUIRED`, and a reason (`422 REASON_REQUIRED`). The target must be an active sub-admin; the platform
-        owner''s own row → `409 PLATFORM_OWNER_PROTECTED` (his recovery is open question Q-10). In one step: every TOTP factor of the login is removed at the
-        identity provider (as API-117), `app_enrolled_at` cleared, every staff session of the login revoked, any open set-up link superseded and a new
+        owner''s own row → `409 PLATFORM_OWNER_PROTECTED` (revision 3c: he recovers with a backup code and replaces his app himself, API-216, API-217). In one step: every TOTP factor of the login is removed at the
+        identity provider (as API-117), every backup code of the login deleted (revision 3c), `app_enrolled_at` cleared, every staff session of the login revoked, any open set-up link superseded and a new
         set-up link (purpose `reenrol`, 24 hours, P) e-mailed; the person then sets a new password, confirms with the e-mailed code and enrols a new app
         (API-214..API-217). The customer session of the login is not ended by the reset itself (the new password at API-215 ends it). Audit
         `staff.app_reset` with the reason; e-mail to the sub-admin. Repeating the call with the same `Idempotency-Key` returns the first answer.'
@@ -11464,6 +11577,103 @@ paths:
               schema: {$ref: '#/components/schemas/Problem'}
         '503':
           description: 'Problem details. Codes: SERVICE_UNAVAILABLE'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/auth/backup-codes:
+    get:
+      tags: [staff-auth]
+      operationId: getStaffBackupCodeStatus
+      summary: 'Admin host: how many backup codes the signed-in staff member has left (CR-020 revision 3c)'
+      x-id: API-221
+      x-stories: [US-133, US-134]
+      x-requirements: [FR-150, FR-148]
+      x-rules: [RULE-136, RULE-134]
+      x-rate-limit: 30/min per staff session
+      x-idempotent: true
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'Admin host (`ADMIN_HOST`, ADR-038 §3a). CR-020 revision 3c (RULE-136). The count of the login''s unused backup codes (the same set as
+        on the customer host: the codes belong to the login); never the codes. An enrolment-only session → `403 AUTHENTICATOR_APP_REQUIRED`.'
+      responses:
+        '200':
+          description: Backup code count
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BackupCodeStatus'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED, SESSION_IDLE_TIMEOUT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. CR-020 (when built): AUTHENTICATOR_APP_REQUIRED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+    post:
+      tags: [staff-auth]
+      operationId: regenerateStaffBackupCodes
+      summary: 'Admin host: make a new set of 10 backup codes; the old set stops working at once (CR-020 revision 3c)'
+      x-id: API-222
+      x-stories: [US-133, US-134]
+      x-requirements: [FR-150, FR-148]
+      x-rules: [RULE-136, RULE-134, RULE-094, RULE-117]
+      x-rate-limit: 5/min per staff session
+      x-idempotent: false
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'Admin host (`ADMIN_HOST`, ADR-038 §3a). CR-020 revision 3c (RULE-136). Normal staff session only (enrolment-only →
+        `403 AUTHENTICATOR_APP_REQUIRED`); fresh staff re-authentication (API-201, `X-Reauth-Token`: password + app code or a backup code), else
+        `403 REAUTH_REQUIRED`. Same transaction as API-220: every code of the login deleted, 10 new keyed hashes stored, the codes shown once
+        (`Cache-Control: no-store`). Staff audit `staff.backup_codes_created`, `login_activity` `mfa_backup_codes_created` (reason `regenerated`). The only
+        place where a staff login makes a new set. No body.'
+      parameters:
+      - {$ref: '#/components/parameters/ReauthToken'}
+      responses:
+        '200':
+          description: New backup codes, shown once
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BackupCodeSet'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED, SESSION_IDLE_TIMEOUT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, REAUTH_REQUIRED. CR-020 (when built): AUTHENTICATOR_APP_REQUIRED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -12228,11 +12438,11 @@ components:
       required: [challengeToken, method, code]
       properties:
         challengeToken: {type: string}
-        code: {type: string, pattern: '^[0-9]{6}$', description: '6-digit code. CR-017 (built in B1): recovery codes are removed (RULE-091)'}
+        code: {type: string, pattern: '^([0-9]{6}|[0-9A-Za-z]{5}-?[0-9A-Za-z]{5})$', description: '6-digit code. CR-017 (built in B1): recovery codes are removed (RULE-091). 6-digit e-mailed or app code; CR-020 revision 3c (when built, RULE-136): with `method: backup_code` a backup code of 10 characters (`XXXXX-XXXXX`, Crockford base 32; case, spaces and the hyphen are ignored; never submitted automatically)'}
         method:
           type: string
-          enum: [email, totp]
-          description: 'CR-017 (built in B1): which code this is; required (the only client always sends it). `totp` is accepted only while the authenticator app is on'
+          enum: [email, totp, backup_code]
+          description: 'CR-017 (built in B1): which code this is; required (the only client always sends it). `totp` is accepted only while the authenticator app is on. CR-020 revision 3c (when built): `backup_code` likewise only while the app is on (RULE-136)'
     MfaEnrollRequest:
       type: object
       required: [challengeToken]
@@ -12277,17 +12487,43 @@ components:
         with API-121 (`purpose: reauthenticate`, `method: email`), or, when the authenticator app is on, the app code (`method: totp`).
       properties:
         password: {type: string, writeOnly: true, maxLength: 256}
-        code: {type: string, pattern: '^[0-9]{6}$'}
+        code: {type: string, pattern: '^([0-9]{6}|[0-9A-Za-z]{5}-?[0-9A-Za-z]{5})$', description: '6-digit e-mailed or app code; CR-020 revision 3c (when built, RULE-136): with `method: backup_code` a backup code of 10 characters (`XXXXX-XXXXX`, Crockford base 32; case, spaces and the hyphen are ignored; never submitted automatically)'}
         method:
           type: string
-          enum: [email, totp]
-          description: 'CR-017 (built in B1): which code this is; required. `totp` is accepted only while the authenticator app is on'
+          enum: [email, totp, backup_code]
+          description: 'CR-017 (built in B1): which code this is; required. `totp` is accepted only while the authenticator app is on. CR-020 revision 3c (when built): `backup_code` likewise only while the app is on (RULE-136)'
     AuthenticatorState:
       type: object
       required: [authenticatorAppEnabled]
       description: 'CR-017 (replaces the CR-016 `SecondFactorState`, never built). The e-mailed code is always on; this is only the optional authenticator app.'
       properties:
         authenticatorAppEnabled: {type: boolean}
+        backupCodes:
+          $ref: '#/components/schemas/BackupCodeSet'
+          description: 'CR-020 revision 3c (when built, RULE-136): only in the answer of API-119 (the app was just turned on); shown once, never returned again'
+    BackupCodeSet:
+      type: object
+      required: [codes, createdAt]
+      additionalProperties: false
+      description: 'CR-020 revision 3c (RULE-136, ADR-004 amendment). A new set of 10 one-time backup codes, returned once (API-119, API-217, API-220, API-222) with `Cache-Control: no-store`; only keyed hashes are stored; the earlier set of the login stops working at once.'
+      properties:
+        codes:
+          type: array
+          minItems: 10
+          maxItems: 10
+          items: {type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$', example: 7K3QD-M9X2P}
+        createdAt: {type: string, format: date-time}
+    BackupCodeStatus:
+      type: object
+      required: [authenticatorAppEnabled, remaining, total]
+      additionalProperties: false
+      description: 'CR-020 revision 3c (API-219, API-221, RULE-136). How many backup codes are left; never the codes.'
+      properties:
+        authenticatorAppEnabled: {type: boolean}
+        remaining: {type: integer, minimum: 0, maximum: 10, description: 'Unused codes of the current set; 0 when the app is off or no set was made yet'}
+        total: {type: integer, enum: [10]}
+        createdAt: {type: [string, 'null'], format: date-time, description: 'When the current set was made; null when there is none'}
+        lowWarning: {type: boolean, description: 'True when 2 or fewer codes are left (P): the page suggests a new set'}
     MfaEnableStart:
       type: object
       required: [challengeToken, factorId, otpauthUri]
@@ -12376,8 +12612,9 @@ components:
         changeToken: {type: string}
         method:
           type: string
-          enum: [email, totp]
-        code: {type: string, pattern: '^[0-9]{6}$'}
+          enum: [email, totp, backup_code]
+          description: 'CR-020 revision 3c (when built): `backup_code` only while the authenticator app is on (RULE-136)'
+        code: {type: string, pattern: '^([0-9]{6}|[0-9A-Za-z]{5}-?[0-9A-Za-z]{5})$', description: '6-digit e-mailed or app code; CR-020 revision 3c (when built, RULE-136): with `method: backup_code` a backup code of 10 characters (`XXXXX-XXXXX`, Crockford base 32; case, spaces and the hyphen are ignored; never submitted automatically)'}
         newPassword: {$ref: '#/components/schemas/NewPassword'}
     PasswordChanged:
       type: object
@@ -12422,7 +12659,12 @@ components:
       additionalProperties: false
       properties:
         resetToken: {type: string}
-        code: {type: string, pattern: '^[0-9]{6}$'}
+        method:
+          type: string
+          enum: [totp, backup_code]
+          default: totp
+          description: 'CR-020 revision 3c (when built, RULE-136): `backup_code` sends one of the login''s backup codes instead of the app code (the lost-phone path); absent means `totp`'
+        code: {type: string, pattern: '^([0-9]{6}|[0-9A-Za-z]{5}-?[0-9A-Za-z]{5})$', description: '6-digit e-mailed or app code; CR-020 revision 3c (when built, RULE-136): with `method: backup_code` a backup code of 10 characters (`XXXXX-XXXXX`, Crockford base 32; case, spaces and the hyphen are ignored; never submitted automatically)'}
     PasswordResetCompleteRequest:
       type: object
       required: [resetToken, newPassword, confirmPassword]
@@ -14894,6 +15136,10 @@ components:
         idleTimeoutSeconds: {type: integer, example: 1800}
         expiresAt: {type: string, format: date-time, description: '2 hours after sign-in (an enrolment-only session at most 30 minutes, P)'}
         enrolmentOnly: {type: boolean, description: 'CR-020 revision 3b (ADR-038 §3a): true until the authenticator app is enrolled (API-217); only API-216, API-217, API-202 and API-203 work, every other admin endpoint answers 403 AUTHENTICATOR_APP_REQUIRED'}
+        signedInWithBackupCode: {type: boolean, description: 'CR-020 revision 3c (ADR-038 §3a): true when API-199 accepted a backup code; the portal shows how many are left and offers to replace the app'}
+        backupCodes:
+          $ref: '#/components/schemas/BackupCodeSet'
+          description: 'CR-020 revision 3c (RULE-136): only in the answer of API-217 (an app was confirmed); shown once, never returned again'
     StaffEmailCodeRequest:
       type: object
       required: [purpose, setupChallengeToken]
@@ -14906,20 +15152,20 @@ components:
       type: object
       required: [challengeToken, method, code]
       additionalProperties: false
-      description: CR-020 revision 3b (API-199, RULE-134). Staff sign-in accepts only the authenticator app code.
+      description: 'CR-020 revision 3b (API-199, RULE-134). Staff sign-in accepts only the authenticator app code; revision 3c (RULE-136) also one of the login''s backup codes (`method` `backup_code`). The e-mailed code is never accepted.'
       properties:
         challengeToken: {type: string}
-        method: {type: string, enum: [totp]}
-        code: {type: string, pattern: '^[0-9]{6}$'}
+        method: {type: string, enum: [totp, backup_code]}
+        code: {type: string, pattern: '^([0-9]{6}|[0-9A-Za-z]{5}-?[0-9A-Za-z]{5})$', description: '6-digit app code, or with `backup_code` a 10-character backup code (`XXXXX-XXXXX`)'}
     StaffReauthRequest:
       type: object
       required: [password, method, code]
       additionalProperties: false
-      description: 'CR-020 revision 3b (API-201, RULE-134). Staff re-authentication: the password and the authenticator app code; the e-mailed code is not accepted.'
+      description: 'CR-020 revision 3b (API-201, RULE-134). Staff re-authentication: the password and the authenticator app code; revision 3c (RULE-136) or one of the login''s backup codes; the e-mailed code is not accepted.'
       properties:
         password: {type: string, writeOnly: true, maxLength: 256}
-        method: {type: string, enum: [totp]}
-        code: {type: string, pattern: '^[0-9]{6}$'}
+        method: {type: string, enum: [totp, backup_code]}
+        code: {type: string, pattern: '^([0-9]{6}|[0-9A-Za-z]{5}-?[0-9A-Za-z]{5})$', description: '6-digit app code, or with `backup_code` a 10-character backup code (`XXXXX-XXXXX`)'}
     StaffSetupRequest:
       type: object
       required: [setupToken, newPassword, confirmPassword]

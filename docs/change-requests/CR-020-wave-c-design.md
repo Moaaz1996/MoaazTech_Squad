@@ -7,8 +7,13 @@
 | Date | 2026-12-17 |
 | Affects approved phase(s) | 04 (ADRs, architecture, data model, OpenAPI, API documentation, sequence diagrams, technical options, project structure, traceability matrix) and, from revision 3, **03** (the owner's decisions of 2026-12-18 change CR-019 decisions Q-7 and Q-13 and add requirements: §12.2) |
 | Priority | High (every Wave C build slice C1..C7 waits for this CR) |
-| Status | Proposed, revision 3b. The owner's decisions of 2026-12-18 are applied (§12); they answer or make moot §7 Q-1..Q-5. The owner's answers of 2026-12-18 20:54 UTC (D-R1, D-R2, Q-7, Q-8, Q-9) are applied (§12.7). Still open: Q-6 (budget) and Q-10 (platform owner's backup codes), §12.5 |
+| Status | Proposed, revision 3c. The owner's decisions of 2026-12-18 are applied (§12); they answer or make moot §7 Q-1..Q-5. The owner's answers of 2026-12-18 20:54 UTC (D-R1, D-R2, Q-7, Q-8, Q-9) are applied (§12.7); his answer to Q-10 of 22:29 UTC (backup codes for every authenticator-app user) is applied (§12.8). Still open: Q-6 (budget), §12.5 |
 
+> **Revision 3c (2026-12-18, 22:29 UTC): your answer to Q-10 is applied (§12.8).** Backup codes for **everyone** who uses the
+> authenticator app (customers, organization members, staff, sub-admins and you): 10 one-time codes shown once when the app is turned on,
+> usable instead of the app code, a new set at any time after re-authentication, an e-mail on every use (and the staff audit log for staff).
+> If you lose your own phone you sign in with a backup code and set up the app again yourself. Still open: Q-6 (budget).
+>
 > **Revision 3b (2026-12-18, evening): your answers are applied (§12.7).** D-R1 yes (provider-search sentence in the privacy notice);
 > D-R2 yes, stronger: on the admin address staff use the **authenticator app only**, new staff set up their login from a one-time link and
 > must enrol the app before doing anything, you reset a sub-admin's lost app; Q-7 trial defaults accepted; Q-8 add-ons for **searches and
@@ -265,6 +270,7 @@ providers and their prices.
 | 3 | 2026-12-18 | solution-architect | Owner decisions of 2026-12-18 applied (§12): ADR-037..ADR-041, ADR-024..ADR-026 superseded, 14 ADRs amended, API-198..API-213 added, 13 operations deferred, phase 03 changes (§12.2), SEC impact list (§12.4) |
 | 3a | 2026-12-18 | security-reviewer | Re-review of revision 3 ([security-review.md §14](../07-security/security-review.md)): §12.4 statuses confirmed with corrections (SEC-061 b kept, a / c moot; SEC-064 resolved; SEC-077 c moot because the invitation index is not built); new SEC-078..SEC-088; targeted fixes in ADR-022, ADR-027, ADR-038, ADR-040, ADR-041, architecture §13, openapi and api-documentation (existing error codes only); owner decisions D-R1 (SEC-078, before merge) and D-R2 (SEC-086, before C3) |
 | 3b | 2026-12-18 | solution-architect | Owner answers of 2026-12-18 20:54 UTC applied (§12.7): D-R1 (RULE-013 note, provider-search sentence in the RULE-012 notice), D-R2 (staff authenticator app only on the admin host, one-time set-up link, mandatory app enrolment, sub-admin app reset; SEC-086 resolved by owner decision), Q-7 accepted, Q-8 changed (add-ons of type searches or tasks, size and price by staff, expire with the plan period), Q-9 answered; new RULE-134, RULE-135, FR-148, FR-149, US-130..US-132, EC-240..EC-244, TC-477..TC-485, API-214..API-218, code `AUTHENTICATOR_APP_REQUIRED`; API-117, API-180, API-181, API-198..API-201, API-203, API-208..API-210 changed; Q-10 added; Q-6 still open. Gate revisions unchanged (03 and 04 stay 16) |
+| 3c | 2026-12-18 | solution-architect | Owner answer to Q-10 of 2026-12-18 22:29 UTC applied (§12.8): backup codes for **every** login that uses the authenticator app (wider than proposed); new RULE-136, FR-150, US-133, US-134, EC-245..EC-247, TC-486..TC-492, API-219..API-222, table `identity.mfa_backup_code` (replaces the reserved `platform.staff_backup_code`); EC-244 and OQ-30 answered; API-003, API-007, API-117, API-119, API-124, API-127, API-199, API-201, API-216..API-218 changed; ADR-004 amendment, ADR-038 §3a, ADR-027; no new error code; dated note in security-review §14.6. Gate revisions unchanged (03 and 04 stay 16) |
 
 ## 12. Owner decisions of 2026-12-18 (revision 3)
 
@@ -369,7 +375,7 @@ parent domain, so `SameSite` alone does not separate them; ADR-038 §5); (4) the
 | Q-9 | Provider built-in search sends the search query to the customer's AI provider under the customer's key: add one line to the terms and the privacy notice for the lawyer's check (with R-26 and OQ-29) | Yes, the lawyer checks it with the other Wave C texts | **Answered with D-R1** (2026-12-18): the sentence "When provider search is used, your question may be sent to your AI provider's search service." goes into the privacy / data-transfer notice (RULE-012); the lawyer still checks the wording (BRD OQ-31) |
 | D-R1 | Security re-review decision ([security-review.md §14.6](../07-security/security-review.md)): accept that RULE-013 is guaranteed only for platform search (SEC-078, before merge) | Yes, with the data-transfer notice sentence | **Yes** (2026-12-18): BRD RULE-013 note and RULE-012 sentence added; ADR-041 §2; condition R-M1 met |
 | D-R2 | Security re-review decision: require the authenticator app for staff on the admin host (SEC-086, before C3) | Yes, at least for the platform owner | **Yes, stronger** (2026-12-18): every staff member (platform owner and sub-admins) signs in and re-authenticates on the admin host with password + **authenticator app code only**, no e-mailed code; onboarding by a one-time set-up link (new password + confirm, an e-mailed code for the first set-up only), the app must be enrolled before any admin action; a sub-admin's lost app is reset by the platform owner (logged, forces re-enrolment). Applied: RULE-134, FR-148, US-130, US-131, ADR-038 §3a, API-214..API-218. SEC-086 resolved by owner decision |
-| Q-10 | (new, revision 3b) How does the **platform owner** get back in if he loses his own authenticator app? Nobody can reset his app in the admin portal (RULE-134, EC-244) | **Recommended:** one-time **backup codes** (10, P), shown once when he enrols the app, stored only as hashes, each usable once in place of the app code, all replaced when new ones are made, every use audited and e-mailed. Until answered: the documented recovery step that only the owner can run with the migration role (ADR-038 §3a) | **Open** (needed before slice C3) |
+| Q-10 | (new, revision 3b) How does the **platform owner** get back in if he loses his own authenticator app? Nobody can reset his app in the admin portal (RULE-134, EC-244) | **Recommended:** one-time **backup codes** (10, P), shown once when he enrols the app, stored only as hashes, each usable once in place of the app code, all replaced when new ones are made, every use audited and e-mailed. Until answered: the documented recovery step that only the owner can run with the migration role (ADR-038 §3a) | **Answered, wider** (owner, 2026-12-18 22:29 UTC): backup codes apply to **every login that uses the authenticator app** (customers, organization members, staff, sub-admins and the platform owner), not only to the platform owner. Applied in revision 3c (§12.8): RULE-136, FR-150, US-133, US-134, ADR-004 amendment, ADR-038 §3a, API-219..API-222 |
 
 ### 12.6 Build plan changes
 
@@ -408,7 +414,46 @@ also ends the add-ons of that period; a sub-admin may give at most 1,000 searche
 
 **Affected IDs (revision 3b).** New: RULE-134, RULE-135, FR-148, FR-149, US-130..US-132, EC-240..EC-244, TC-477..TC-485,
 API-214..API-218, error code `AUTHENTICATOR_APP_REQUIRED`, tables `platform.staff_invitation` (and, only if Q-10 is accepted,
-`platform.staff_backup_code`), audit actions `staff.invite`, `staff.setup_done`, `staff.app_enrolled`, `staff.app_reset`, `addon.grant`
+`platform.staff_backup_code`; revision 3c: replaced by `identity.mfa_backup_code`, §12.8), audit actions `staff.invite`, `staff.setup_done`, `staff.app_enrolled`, `staff.app_reset`, `addon.grant`
 (was `search_pack.grant`), BRD OQ-30, OQ-31. Changed: RULE-012, RULE-013, RULE-026, RULE-104, RULE-124, RULE-131, RULE-133 (notes),
 FR-145, FR-147 (notes), US-126, US-128, TC-466, TC-468, TC-472, TC-473 (notes), API-117, API-180, API-181, API-198..API-201, API-203,
 API-208..API-210, `account_search_pack` → `account_addon`. openapi.yaml stays 0.8.0 with **205** operations.
+
+### 12.8 Owner answer to Q-10 of 2026-12-18, 22:29 UTC (revision 3c)
+
+The owner answered Q-10 in chat on 2026-12-18 at 22:29 UTC; the answer is final. It is **wider than proposed**: backup codes apply to
+**every login that uses the authenticator app**, on the customer host and on the admin host (customers, organization members, staff,
+sub-admins and the platform owner). This revision applies it; it does not bump the gate revisions (03 and 04 stay at 16 for CR-020).
+
+| # | Behaviour (owner, approved in chat) | Applied in |
+|---|---|---|
+| 1 | When the app is turned on (customer host API-119) or enrolled (admin host API-217), **10 one-time backup codes are shown once**, never retrievable again | RULE-136, FR-150, US-133; ADR-004 amendment §1; openapi `backupCodes` on API-119 and API-217; TC-486 |
+| 2 | A backup code may be used **instead of the app code** at sign-in (customer second step, staff API-199) and re-authentication (API-007, API-201); each code once; the person sees how many are left | RULE-136; ADR-004 §2, §3; ADR-038 §3a; API-003, API-007, API-124, API-127, API-199, API-201 (`method: backup_code`), API-219, API-221; TC-487, TC-488 |
+| 3 | A **new set** at any time after a fresh re-authentication; the old set stops working at once | API-220, API-222; ADR-004 §4; TC-489 |
+| 4 | Every use sends an **alert e-mail**; for staff also the staff audit log the platform owner sees | ADR-004 §6, ADR-027 (`staff.backup_code_used`); TC-487 |
+| 5 | Stored hashed, constant-time compare, rate-limited like codes, never logged, never returned after the first display; switching the app off (customer host, non-staff) or the platform owner's reset of a sub-admin (API-218) deletes the codes | data-model `identity.mfa_backup_code`; ADR-004 §3, §5, §7; API-117, API-218; TC-490, TC-491 |
+| 6 | The platform owner's lost app: backup codes replace the migration-role runbook as the normal path (the runbook stays as last resort) | EC-244, US-134; ADR-038 §3a; API-216, API-217 (replacement); TC-492, TC-484 note |
+| 7 | Kept: staff cannot switch the app off on the customer host | API-117 (unchanged), EC-242 |
+
+Design details chosen by the architect, marked (P): codes of **10 characters** from the Crockford base-32 alphabet, shown `XXXXX-XXXXX` (about
+50 bits each), input case-insensitive with spaces and hyphens ignored, never submitted automatically; **HMAC-SHA-256 with a keyring-derived key**
+(no new secret) instead of a slow hash, compared in constant time with the login's unused hashes and consumed by a conditional update; **one
+table for every login** (`identity.mfa_backup_code`: `user_id`, `set_id`, `code_hash`, `created_at`, `used_at`), because the app belongs to the
+login; a backup code is accepted **wherever the app code is accepted** (also change password API-124 and the reset app step API-127, so a lost
+phone can be recovered there), never to confirm a new app; a new set replaces the old one in one transaction with the login row locked;
+**staff make a new set only on the admin host** (API-220 refuses a staff login with `403 AUTHENTICATOR_APP_REQUIRED`), because the customer
+re-authentication also accepts the e-mailed code (D-R2); a staff member's use on **either** host writes `staff.backup_code_used`; the alert
+e-mail is sent whatever the notification choices and suggests a new set at **2 or fewer** codes; making a set sends no e-mail; API-217 always
+shows a new set (also when the login already had codes from the customer host); **every staff member can replace their own app** (API-216,
+API-217 from a normal session with a fresh API-201 re-authentication; old factor kept until the new one is confirmed; `staff.app_replaced`,
+alert e-mail); the EC-119 repair and the runbook also delete the codes; used rows stay until the next set; logins that turned the app on before
+revision 3c have no codes until they make a set (the platform owner is asked to make one before anything else); Supabase Auth's own MFA
+recovery codes (v2.197.0, off by default) are not used (ADR-004 amendment §8).
+
+**Affected IDs (revision 3c).** New: RULE-136, FR-150, US-133, US-134, EC-245..EC-247, TC-486..TC-492, API-219..API-222, schemas
+`BackupCodeSet`, `BackupCodeStatus`, table `identity.mfa_backup_code`, login activity events `mfa_backup_code_used`,
+`mfa_backup_codes_created`, audit actions `staff.backup_code_used`, `staff.backup_codes_created`, `staff.app_replaced`. Changed: RULE-091,
+RULE-134 (notes), FR-112, FR-148 (notes), US-131 (note), EC-244, OQ-30 (answered), TC-484 (note), API-003, API-007, API-117, API-119, API-124,
+API-127, API-199, API-201, API-216..API-218, schemas `MfaVerifyRequest`, `ReauthRequest`, `ConfirmPasswordChangeRequest`,
+`PasswordResetAppCodeRequest`, `StaffMfaVerifyRequest`, `StaffReauthRequest`, `AuthenticatorState`, `StaffSession`. No new error code.
+openapi.yaml stays 0.8.0 with **209** operations. The phase 07 review of slice C3 checks this design (security-review §14.6 note).

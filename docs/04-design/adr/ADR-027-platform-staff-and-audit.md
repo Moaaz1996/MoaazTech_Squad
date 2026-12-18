@@ -140,6 +140,10 @@ Status unchanged (**Proposed**). Owner answers of 2026-12-18 (20:54 UTC):
   re-authentication, reason, forces re-enrolment). Details: [ADR-038](ADR-038-customer-and-staff-hosts-and-sessions.md) §3a. The platform
   owner's own recovery (backup codes) is open question Q-10. New audit actions: `staff.invite`, `staff.setup_done`, `staff.app_enrolled`,
   `staff.app_reset`.
+- **Backup codes (revision 3c, owner answer to Q-10 of 2026-12-18 22:29 UTC, RULE-136):** every login that uses the authenticator app,
+  staff included, gets 10 one-time backup codes (ADR-004 amendment CR-020 revision 3c, ADR-038 §3a). The platform owner's lost app is
+  recovered with a backup code and a self-service app replacement; the migration-role runbook step is the last resort only. New audit
+  actions: `staff.backup_code_used` (a staff login used a code on either host), `staff.backup_codes_created`, `staff.app_replaced`.
 - **Add-ons (Q-8):** search packs become **add-ons** of type `searches` or `tasks` (API-208, [ADR-041](ADR-041-web-search-modes-and-limits.md)
   §3, [ADR-040](ADR-040-plans-and-trials.md) §5); staff with `accounts.limits` set the size and the price; the audit action
   `search_pack.grant` is renamed `addon.grant`.

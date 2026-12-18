@@ -24,7 +24,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-12 | Language, dates & appearance | US-050..US-052, US-063, US-064 (CR-011), US-065 (CR-012) |
 | E-13 | Regulated-domain safeguards | US-053, US-054, US-093 (CR-016) |
 | E-14 | Privacy & security | US-055..US-057, US-071 (CR-012), US-094..US-096 (CR-016; US-096 rewritten by CR-017), US-099, US-100 (CR-017), US-101, US-102 (CR-018) |
-| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-130..US-132 (CR-020 rev 3b) |
+| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c) |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
 ---
@@ -3397,7 +3397,7 @@ Scenario: Reset and re-enrol
 
 Scenario: Not for the platform owner (EC-244)
   When anyone tries to reset the platform owner's app in the admin portal
-  Then it is refused (the platform owner's recovery is open question Q-10)
+  Then it is refused (the platform owner's recovery is open question Q-10; CR-020 rev 3c: he uses a backup code, US-134)
 ```
 
 ### US-132 — Staff give add-ons for searches or tasks (CR-020 rev 3b, owner answer Q-8 2026-12-18)
@@ -3421,6 +3421,65 @@ Scenario: Add-ons expire with the plan period (EC-243)
 Scenario: Large add-on
   When a sub-admin gives more than 1,000 searches or more than 50 tasks in one add-on
   Then it is refused; only the platform owner can
+```
+
+### US-133 — I keep backup codes for my authenticator app and can sign in with one (CR-020 rev 3c, owner answer to Q-10 2026-12-18)
+**As a** person who uses the authenticator app (customer, organization member, staff member or the platform owner) **I want** one-time backup codes **so that** I can still get in when my phone is lost or broken.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-150, BR-047, BR-020, RULE-136, RULE-091, RULE-134, RULE-066, EC-245, EC-246, EC-247 |
+
+```gherkin
+Scenario: Codes shown once
+  When I turn the authenticator app on and confirm it with the first app code
+  Then I see 10 backup codes with "Save these codes now. They will not be shown again"
+  When I reload the page
+  Then I see only "10 backup codes left"
+
+Scenario: Sign in with a backup code
+  Given my phone is lost
+  When I enter my password and choose "Use a backup code" and type one of my codes
+  Then I am signed in, I see "9 backup codes left", and I get an e-mail that a backup code was used
+
+Scenario: A code works once (EC-245)
+  When I type a backup code I have already used, or a code from an old set
+  Then it is refused like a wrong app code and counts towards the lockout
+
+Scenario: New set
+  When I choose "Make new backup codes" and enter my password and a code again
+  Then I see 10 new codes once and every old code stops working
+
+Scenario: Staff on the admin address
+  Given I am a sub-admin
+  When I sign in on the admin address with my password and a backup code
+  Then I am signed in, the platform owner sees "backup code used" in the staff audit log, and I get the alert e-mail
+  And I can make new codes only on the admin address
+
+Scenario: App switched off (EC-247)
+  Given I am a customer
+  When I switch the authenticator app off
+  Then my backup codes are deleted, and switching the app on again gives me a new set
+```
+
+### US-134 — The platform owner gets back in after losing his authenticator app (CR-020 rev 3c, owner answer to Q-10 2026-12-18)
+**As the** platform owner **I want** to use a backup code and set up my authenticator app again myself **so that** I am never locked out of the admin portal, because nobody can reset my app for me.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | S | FR-150, FR-148, BR-047, RULE-136, RULE-134, EC-244 |
+
+```gherkin
+Scenario: Recover with a backup code (EC-244)
+  Given I lost my phone
+  When I sign in on the admin address with my password and a backup code
+  And I choose "Replace my authenticator app" and enter my password and another backup code
+  And I scan the new QR code and enter the first code of the new app
+  Then my old app no longer works, I see 10 new backup codes once, and the change is in the audit log
+
+Scenario: Last resort
+  Given I lost my phone and every backup code
+  Then the only way back is the documented recovery step that only I can run
 ```
 ---
 

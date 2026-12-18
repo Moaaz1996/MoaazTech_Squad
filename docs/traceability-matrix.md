@@ -18,6 +18,8 @@ Updated by every phase. Phase 03 filled BR, FR/NFR, RULE/EC, UC, US and TC. **Ph
 
 **CR-020 revision 3b (2026-12-18, owner answers of 20:54 UTC):** adds RULE-134 (staff authenticator app, one-time set-up link), RULE-135 (add-ons that expire with the plan period), FR-148, FR-149, US-130..US-132, EC-240..EC-244, TC-477..TC-485 and API-214..API-218; changes API-117, API-180, API-181, API-198..API-201, API-203, API-208..API-210; SEC-086 resolved by owner decision (D-R2), SEC-078 D-R1 answered (§20.2).
 
+**CR-020 revision 3c (2026-12-18, owner answer to Q-10 of 22:29 UTC):** adds RULE-136 (backup codes for every authenticator-app user), FR-150, US-133, US-134, EC-245..EC-247, TC-486..TC-492 and API-219..API-222; changes API-003, API-007, API-117, API-119, API-124, API-127, API-199, API-201, API-216..API-218, EC-244 (answered), ADR-004 (amendment), ADR-038 §3a, ADR-027 (§20.3).
+
 **Phase 05** fills the "Code (module)" column slice by slice (slice 0: scaffold, health endpoint, i18n shell, logging; slice 1: sign-in, settings, AI connections, transfer notices;
 slice 2: agents, instruction versions, safety baseline, model lists;
 slice 3: chat, mentions and routing, multi-agent discussion, ModelGateway, disclaimers and answer language;
@@ -320,6 +322,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-047 | FR-147 (CR-020 revision 3, Wave C; rev 3b note) | RULE-133, RULE-134, RULE-065, RULE-066, RULE-089, EC-236, EC-237 | — | US-128 | API-198..API-203 | ADR-038, ADR-027 | — (Wave C slice C3, CR-020) | TC-472..TC-474, TC-480 | Not run | | CR-020 |
 | BR-047 | FR-148 (CR-020 revision 3b, Wave C) | RULE-134, RULE-133, RULE-104, RULE-097, EC-240, EC-241, EC-242, EC-244 | — | US-130, US-131 | API-117, API-181, API-198, API-199, API-200, API-201, API-214..API-218 | ADR-038 §3a, ADR-027, ADR-004, ADR-039 | — (Wave C slice C3, CR-020) | TC-477, TC-478, TC-480..TC-484 | Not run | | CR-020 |
 | BR-047 | FR-149 (CR-020 revision 3b, Wave C) | RULE-135, RULE-131, RULE-026, RULE-124, EC-243 | — | US-132, US-126 | API-208, API-209, API-210 | ADR-040 §5a, ADR-041 §3 | — (Wave C slices C3, C8, CR-020) | TC-479 | Not run | | CR-020 |
+| BR-047, BR-020 | FR-150 (CR-020 revision 3c, Wave C) | RULE-136, RULE-134, RULE-091, RULE-066, RULE-094, EC-244, EC-245, EC-246, EC-247 | — | US-133, US-134 | API-003, API-007, API-117, API-119, API-124, API-127, API-199, API-201, API-216, API-217, API-218, API-219..API-222 | ADR-004 (rev 3c amendment), ADR-038 §3a, ADR-027 | — (Wave C slice C3, CR-020) | TC-486..TC-492 | Not run | | CR-020 |
 | BR-051 | NFR-027 (CR-019, Wave C) | — | — | — | API-001..API-213 (capacity of every endpoint; Wave E load test) | ADR-035, ADR-037, ADR-022 | — (Wave C slices C1..C7, CR-020) | TC-449 | Not run | | CR-019, CR-020 |
 | BR-051 | NFR-028 (CR-019, Wave C) | RULE-101 | UC-028 | — | API-002, API-003, API-130, API-131 | ADR-035, ADR-039, ADR-038 | — (Wave C slices C1..C7, CR-020) | TC-449 | Not run | | CR-019, CR-020 |
 | BR-051, BR-045 | NFR-029 (CR-019, Wave C) | RULE-113 | UC-034 | US-110 | API-040..API-044 (replies and live updates) | ADR-035, ADR-017 (amended), ADR-031 | — (Wave C slices C1..C7, CR-020) | TC-450, TC-419 | Not run | | CR-019, CR-020 |
@@ -643,6 +646,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-133 | Separate admin host, staff sign-in and staff sessions (idle 30 minutes, 2 hours maximum, re-authentication) (CR-020 revision 3; rev 3b: app code only) | FR-147 | TC-472, TC-473, TC-474, TC-480 | Not run |
 | RULE-134 | Staff use password + authenticator app code only on the admin host; one-time set-up link, first-set-up e-mailed code, app enrolment before any admin action; sub-admin app reset by the platform owner (CR-020 revision 3b) | FR-148, FR-147 | TC-477, TC-478, TC-480, TC-481, TC-482, TC-483, TC-484 | Not run |
 | RULE-135 | Add-ons of type searches or tasks, size and price set by staff, expire with the current plan period (CR-020 revision 3b) | FR-149, FR-145 | TC-479 | Not run |
+| RULE-136 | Backup codes for every login that uses the authenticator app: 10 shown once, used instead of the app code, single use, count, new set after re-authentication, alert e-mail, staff audit, deleted on switch-off or reset (CR-020 revision 3c) | FR-150, FR-148, FR-112 | TC-486, TC-487, TC-488, TC-489, TC-490, TC-491, TC-492 | Not run |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Not run |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Not run |
 | EC-172 | The sign-up code is wrong, expired, used twice or never arrives (CR-019) | FR-119 | TC-384 | Not run |
@@ -717,7 +721,10 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-241 | New staff member leaves before enrolling the authenticator app (CR-020 revision 3b) | FR-148 | TC-482 | Not run |
 | EC-242 | A staff login tries to switch the app off on the customer host (CR-020 revision 3b) | FR-148 | TC-483 | Not run |
 | EC-243 | Plan period ends with unused add-ons; task add-on expires with more active tasks than allowed (CR-020 revision 3b) | FR-149 | TC-479 | Not run |
-| EC-244 | The platform owner loses his own authenticator app (CR-020 revision 3b; Q-10 open) | FR-148 | TC-484 | Not run |
+| EC-244 | The platform owner loses his own authenticator app (CR-020 revision 3b; answered in revision 3c: backup code and self-service app replacement) | FR-148, FR-150 | TC-484, TC-492 | Not run |
+| EC-245 | A used, old-set or wrong backup code; two parallel uses of one code (CR-020 revision 3c) | FR-150 | TC-488 | Not run |
+| EC-246 | Every backup code used, or no set made yet (CR-020 revision 3c) | FR-150 | TC-486, TC-487 | Not run |
+| EC-247 | App switched off, reset or repaired: every backup code deleted (CR-020 revision 3c) | FR-150 | TC-490 | Not run |
 
 ## 3. Phase 03 coverage check
 
@@ -956,6 +963,10 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | API-216 | POST `/admin/auth/app/enrol` (CR-020 rev 3b: start the mandatory authenticator app enrolment) | US-130, US-131 | FR-148 |
 | API-217 | POST `/admin/auth/app/enrol/confirm` (CR-020 rev 3b: confirm the app; normal staff session) | US-130, US-131 | FR-148 |
 | API-218 | POST `/admin/staff/{userId}/authenticator-reset` (CR-020 rev 3b: platform owner resets a sub-admin's lost app; forces re-enrolment) | US-131 | FR-148, FR-133 |
+| API-219 | GET `/auth/mfa/backup-codes` (CR-020 rev 3c: how many backup codes are left, customer host) | US-133 | FR-150 |
+| API-220 | POST `/auth/mfa/backup-codes` (CR-020 rev 3c: a new set of backup codes after re-authentication; refused for staff logins) | US-133 | FR-150 |
+| API-221 | GET `/admin/auth/backup-codes` (CR-020 rev 3c: admin host, backup codes left) | US-133, US-134 | FR-150, FR-148 |
+| API-222 | POST `/admin/auth/backup-codes` (CR-020 rev 3c: admin host, a new set after staff re-authentication) | US-133, US-134 | FR-150, FR-148 |
 
 ## 5. Phase 04: architecture decision records
 
@@ -964,7 +975,7 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | ADR-001 | Frontend: Next.js (React) + TypeScript + Tailwind CSS + next-intl | Accepted (owner, 2026-11-21) | [ADR-001-frontend.md](04-design/adr/ADR-001-frontend.md) |
 | ADR-002 | Backend: Next.js Route Handlers as a modular monolith with a REST `/api/v1` contract | Accepted (owner, 2026-11-21) | [ADR-002-backend-api.md](04-design/adr/ADR-002-backend-api.md) |
 | ADR-003 | Database: Supabase Postgres; KB search = full-text + trigram, optional pgvector | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details), CR-008 (database client settings, DEF-017) and CR-009 (knowledge files and chat attachments) | [ADR-003-database-and-kb-search.md](04-design/adr/ADR-003-database-and-kb-search.md) |
-| ADR-004 | Authentication: Supabase Auth (password + TOTP) behind our own sign-in API | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details), CR-007 (owner decisions D-1..D-3, 2026-11-28) and CR-008 (one-time-code field and automatic verification, no autofill outside credential fields, `SESSION_MAX_HOURS` cap); CR-016 and **CR-017** (owner decisions 2026-12-15): password and a code every time, app-issued e-mailed codes that never leak, optional authenticator app as a simple switch (server-minted provider session), change password in two steps, forgot password, 8 characters and forced change, Supabase settings C-15/C-16; **CR-020**: login, Google and Microsoft sign-in, sessions move to the global plane (ADR-025, ADR-026) | [ADR-004-auth.md](04-design/adr/ADR-004-auth.md) |
+| ADR-004 | Authentication: Supabase Auth (password + TOTP) behind our own sign-in API | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details), CR-007 (owner decisions D-1..D-3, 2026-11-28) and CR-008 (one-time-code field and automatic verification, no autofill outside credential fields, `SESSION_MAX_HOURS` cap); CR-016 and **CR-017** (owner decisions 2026-12-15): password and a code every time, app-issued e-mailed codes that never leak, optional authenticator app as a simple switch (server-minted provider session), change password in two steps, forgot password, 8 characters and forced change, Supabase settings C-15/C-16; **CR-020**: login, Google and Microsoft sign-in, sessions move to the global plane (ADR-025, ADR-026); CR-020 revision 3c (proposed): backup codes for every authenticator-app user | [ADR-004-auth.md](04-design/adr/ADR-004-auth.md) |
 | ADR-005 | Hosting: Vercel Hobby (fra1) + Supabase Free (Frankfurt); Azure Saudi Arabia East as the v2/residency path | Accepted (owner, 2026-11-21); amended by CR-008 (one Vercel project per environment, 2026-11-28); **CR-020**: partly superseded by ADR-024 and ADR-035 (Vercel Hobby is non-commercial) | [ADR-005-hosting.md](04-design/adr/ADR-005-hosting.md) |
 | ADR-006 | File storage: Cloudflare R2 (EU jurisdiction), direct browser upload via signed URLs | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details), CR-007 (15-minute export links, 2026-11-28) and CR-008 (Supabase Storage as an alternative, `STORAGE_PROVIDER`, 2026-12-03) and CR-009 (purge of chat attachments and knowledge files) | [ADR-006-file-storage.md](04-design/adr/ADR-006-file-storage.md) |
 | ADR-007 | Background jobs: Postgres job table driven by Supabase pg_cron ticks (every 15 s) | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) and CR-008 (`RUN_TIMEOUT`, `maxDuration`, staging migrations by hand until phase 09); **CR-020**: new job kinds, fairness (ADR-034) | [ADR-007-jobs-and-scheduler.md](04-design/adr/ADR-007-jobs-and-scheduler.md) |
@@ -998,7 +1009,7 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | ADR-035 | Hosting step 1: Vercel Pro + Supabase Pro; Saudi cell by a hosting spike; cost estimate | Proposed (CR-020, 2026-12-17); accepted when CR-020 is merged | [ADR-035-hosting-step-1.md](04-design/adr/ADR-035-hosting-step-1.md) |
 | ADR-036 | Release migration of account 1 in steps M1..M7, rehearsed on a staging copy | Proposed (CR-020, 2026-12-17); accepted when CR-020 is merged | [ADR-036-release-migration-account-1.md](04-design/adr/ADR-036-release-migration-account-1.md) |
 | ADR-037 | One data region (EU) at launch, built so a second region can be added later without a rewrite; supersedes ADR-024 | Proposed (CR-020 rev 3, 2026-12-18); accepted when CR-020 is merged | [ADR-037-eu-region-only-at-launch.md](04-design/adr/ADR-037-eu-region-only-at-launch.md) |
-| ADR-038 | Customer host and separate admin host; separate customer and staff sessions; 30-minute idle sign-out; supersedes ADR-025 (rev 3b §3a: staff authenticator app only, set-up link, app reset) | Proposed (CR-020 rev 3, 2026-12-18); accepted when CR-020 is merged | [ADR-038-customer-and-staff-hosts-and-sessions.md](04-design/adr/ADR-038-customer-and-staff-hosts-and-sessions.md) |
+| ADR-038 | Customer host and separate admin host; separate customer and staff sessions; 30-minute idle sign-out; supersedes ADR-025 (rev 3b §3a: staff authenticator app only, set-up link, app reset; rev 3c: backup codes, self-service app replacement, the platform owner's recovery) | Proposed (CR-020 rev 3, 2026-12-18); accepted when CR-020 is merged | [ADR-038-customer-and-staff-hosts-and-sessions.md](04-design/adr/ADR-038-customer-and-staff-hosts-and-sessions.md) |
 | ADR-039 | Sign-up with e-mail and password only; Google and Microsoft sign-in deferred; supersedes ADR-026 | Proposed (CR-020 rev 3, 2026-12-18); accepted when CR-020 is merged | [ADR-039-sign-up-email-and-password-only.md](04-design/adr/ADR-039-sign-up-email-and-password-only.md) |
 | ADR-040 | Plans and trials: no account acts without a subscription; trial on activation; limits from plan settings (rev 3b: Q-7 day-1 values accepted, §5a add-ons) | Proposed (CR-020 rev 3, 2026-12-18); accepted when CR-020 is merged | [ADR-040-plans-and-trials.md](04-design/adr/ADR-040-plans-and-trials.md) |
 | ADR-041 | Web search per agent: three modes, platform-search limits per plan, add-on packs, usage page; amends ADR-009 (rev 3b: add-ons of searches or tasks expire with the plan period; D-R1 accepted) | Proposed (CR-020 rev 3, 2026-12-18); accepted when CR-020 is merged | [ADR-041-web-search-modes-and-limits.md](04-design/adr/ADR-041-web-search-modes-and-limits.md) |
@@ -1421,12 +1432,23 @@ resolved by owner decision; SEC-061 (b) kept, (a) and (c) moot; SEC-077 (a) fixe
 | D-R2: staff authenticator app only, one-time set-up link, app enrolment, sub-admin app reset | RULE-134, RULE-133, RULE-104 (notes), FR-148, FR-147 (note), US-130, US-131, US-128 (note), EC-240..EC-242, EC-244, SEC-086 | ADR-038 §3a, ADR-027, ADR-004, ADR-028, ADR-039 amendments | API-117, API-180, API-181, API-198..API-201, API-203, API-214..API-218 | TC-477, TC-478, TC-480..TC-484 |
 | Q-7: trial defaults accepted as day-1 plan settings | RULE-132 | ADR-040 §1 | API-204..API-206 | TC-469 |
 | Q-8: add-ons for searches and tasks, size and price by staff, expire with the plan period | RULE-135, RULE-026, RULE-124, RULE-131 (notes), FR-149, FR-145 (note), US-132, US-126 (note), EC-243 | ADR-040 §5, §5a, ADR-041 §3 | API-208..API-210 | TC-479, TC-466, TC-468 (notes) |
-| Q-6 budget (open), Q-10 platform owner's backup codes (open) | NFR-011; RULE-134, EC-244 | ADR-035; ADR-038 §3a | — | TC-484 |
+| Q-6 budget (open), Q-10 platform owner's backup codes (answered in revision 3c, §20.3) | NFR-011; RULE-134, EC-244 | ADR-035; ADR-038 §3a | — | TC-484 |
 
 **Coverage check revision 3b (on paper, 2026-12-18):** FR-148 and FR-149 each map to at least one API, one ADR, one US and one TC (2 / 2);
 US-130..US-132 each have at least one API and one TC (3 / 3); API-214..API-218 each map to at least one US and one FR (5 / 5);
 RULE-134, RULE-135 and EC-240..EC-244 each have at least one TC. Counts after revision 3b: ADRs 41 (unchanged); API operations **205**
 (200 + 5).
+
+### 20.3 CR-020 revision 3c (owner answer to Q-10 of 2026-12-18, 22:29 UTC)
+
+| Item | IDs | ADR | API | Test cases |
+|---|---|---|---|---|
+| Q-10 answered, wider than proposed: backup codes for every login that uses the authenticator app (customers, organization members, staff, sub-admins, the platform owner) | RULE-136, RULE-091, RULE-134 (notes), FR-150, FR-112, FR-148 (notes), US-133, US-134, US-131 (note), EC-244 (answered), EC-245..EC-247, OQ-30 (answered) | ADR-004 amendment CR-020 revision 3c, ADR-038 §3a, ADR-027 | API-003, API-007, API-117, API-119, API-124, API-127, API-199, API-201, API-216..API-218 (changed); API-219..API-222 (new) | TC-486..TC-492, TC-484 (note) |
+
+**Coverage check revision 3c (on paper, 2026-12-18):** FR-150 maps to APIs, ADRs, US-133, US-134 and TC-486..TC-492 (1 / 1); US-133 and US-134
+each have at least one API and one TC (2 / 2); API-219..API-222 each map to at least one US and one FR (4 / 4); RULE-136 and EC-245..EC-247
+each have at least one TC. No new error code (existing codes and `AUTHENTICATOR_APP_REQUIRED`, listed after "CR-020 (when built):"). Counts after
+revision 3c: ADRs 41 (unchanged); API operations **209** (205 + 4).
 
 ## Coverage summary (filled in phase 08, 2026-12-12)
 

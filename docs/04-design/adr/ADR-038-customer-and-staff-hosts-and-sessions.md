@@ -4,8 +4,8 @@
 |---|---|
 | Status | **Proposed** (CR-020 revision 3, 2026-12-18); accepted when CR-020 is merged. **Supersedes [ADR-025](ADR-025-global-login-and-sessions.md)** for Wave C (the hand-off and regional sessions are deferred with the second region, [ADR-037](ADR-037-eu-region-only-at-launch.md)) |
 | Date | 2026-12-18 |
-| Deciders | The owner (decisions 1, 2 and 3 of 2026-12-18; decision D-R2 of 2026-12-18 20:54 UTC, revision 3b), solution-architect |
-| Related | RULE-065, RULE-066, RULE-089..RULE-091, RULE-100, RULE-104, RULE-105, RULE-109, RULE-115..RULE-117, RULE-122, RULE-123, RULE-130 (new idle and staff-host text in CR-020 rev 3), RULE-134 (staff authenticator app, rev 3b); FR-063, FR-121, FR-132, FR-148; EC-184, EC-185, EC-240..EC-242, EC-244; SEC-054, SEC-055, SEC-063, SEC-064, SEC-066, SEC-086; ADR-004, ADR-022, ADR-027, ADR-028, ADR-039 |
+| Deciders | The owner (decisions 1, 2 and 3 of 2026-12-18; decision D-R2 of 2026-12-18 20:54 UTC, revision 3b; answer to Q-10 of 2026-12-18 22:29 UTC, revision 3c), solution-architect |
+| Related | RULE-065, RULE-066, RULE-089..RULE-091, RULE-100, RULE-104, RULE-105, RULE-109, RULE-115..RULE-117, RULE-122, RULE-123, RULE-130 (new idle and staff-host text in CR-020 rev 3), RULE-134 (staff authenticator app, rev 3b), RULE-136 (backup codes, rev 3c); FR-063, FR-121, FR-132, FR-148, FR-150; EC-184, EC-185, EC-240..EC-242, EC-244..EC-247; SEC-054, SEC-055, SEC-063, SEC-064, SEC-066, SEC-086; ADR-004, ADR-022, ADR-027, ADR-028, ADR-039 |
 
 ## Context
 
@@ -73,7 +73,7 @@ production). Both hosts send the strict CSP of §8.11 with `frame-ancestors 'non
   (= `created_at + 2 hours`), `reauth_at`, `revoked_at`, `ip_hash`, `user_agent`. Cookie **`__Host-msq_staff`**, set only by the admin
   host (HttpOnly, Secure, **SameSite=Strict**, Path=/, no Domain).
 - **Staff sign-in only on the admin host:** API-198 (`POST /admin/auth/sign-in`, e-mail + password) → API-199 (`POST /admin/auth/mfa/verify`,
-  **authenticator app code only**; revision 3b, owner decision D-R2: there is **no e-mailed code for staff sign-in**, §3a). Same login,
+  **authenticator app code only**; revision 3b, owner decision D-R2: there is **no e-mailed code for staff sign-in**, §3a; revision 3c: or one of the login's **backup codes**, §3a). Same login,
   same password, same authenticator app and the **same RULE-066 lockout counter** as the customer sign-in (it is one login, RULE-100). API-198 checks the
   password first; a correct password of a login **without an active `platform.staff` row** gets the same `401 INVALID_CREDENTIALS` as a
   wrong password, no code is e-mailed, it does not count towards the lockout, and a `permission.refused` entry is written to the staff
@@ -88,7 +88,7 @@ production). Both hosts send the strict CSP of §8.11 with `frame-ancestors 'non
 - **Lifetime:** idle **30 minutes** (owner decision 2), **at most 2 hours** after sign-in; then the person signs in again with password +
   code (D-W1, SEC-055). The admin portal warns 2 minutes before either end. Both limits are checked by the server on every admin request
   as in §2 (SEC-082); a re-authentication (API-201) never moves `expires_at`, so the 2 hours cannot be stretched.
-- **Fresh re-authentication** (API-201, password + **authenticator app code** (revision 3b), a token valid 5 minutes, bound to the staff session) is still required for the
+- **Fresh re-authentication** (API-201, password + **authenticator app code** (revision 3b) or a backup code (revision 3c), a token valid 5 minutes, bound to the staff session) is still required for the
   most powerful actions: knowledge access (API-174), adding or widening staff powers (API-181, API-182) and publishing a catalogue version
   (API-212) (SEC-054, SEC-065). The customer re-authentication (API-007) is not accepted on the admin host and the staff one is not
   accepted on the customer host (separate tables).
@@ -139,14 +139,33 @@ password at re-enrolment, because a lost phone may also hold the password). Staf
 sub-admin is told by e-mail. A sub-admin cannot reset another staff member's app, and nobody can reset the platform owner's app through
 the API.
 
-**The platform owner's own lost app** is **open question Q-10** (CR-020 §12.5). Proposed (recommended, not decided): **one-time backup
-codes** (10 (P), shown once when the platform owner enrols the app, stored only as hashes in `platform.staff_backup_code`, each usable once
-in place of the app code at API-199 and API-201, all replaced when new codes are made; using one is audited and e-mailed). Until Q-10 is
-answered, the only recovery is the documented runbook step run by the owner himself with the migration role (as the platform owner
-change of ADR-027 §1), which clears his factor and issues a `reenrol` link (EC-244).
+**Backup codes (revision 3c, owner answer to Q-10 of 2026-12-18 22:29 UTC; RULE-136).** Backup codes apply to **every** login that uses
+the authenticator app, staff included; the shared rules (format, keyed hash, single use, new set, alert e-mail, deletion) are in
+[ADR-004](ADR-004-auth.md), amendment CR-020 revision 3c. On the admin host:
+
+- API-217 shows **10 backup codes once** whenever it confirms an app (first enrolment, re-enrolment after a reset, or a replacement); the old
+  set of the login is replaced (P: also when the login already had codes from the customer host, so every staff member has seen a current set
+  on the admin host).
+- API-199 (sign-in) and API-201 (re-authentication) accept `method: backup_code` instead of `totp`; the e-mailed code stays refused. A staff
+  session opened with a backup code is a normal session; the portal shows "You signed in with a backup code; <n> left" with links to replace
+  the app and to make new codes (P).
+- API-221 shows how many codes are left; API-222 makes a new set (fresh API-201 re-authentication, 5 minutes). A staff login makes a new set
+  only here, never on the customer host.
+- Every use, on either host, writes `staff.backup_code_used` to the staff audit log (the platform owner sees it) besides the alert e-mail.
+- **Replacing one's own app (P):** in a normal staff session with a fresh re-authentication (`X-Reauth-Token` from API-201, which may itself
+  use a backup code), API-216 starts a new factor while the old one stays, and API-217 with that `factorId` verifies it, removes every other
+  factor of the login, makes a new set of codes, and writes `staff.app_replaced`; an alert e-mail goes to the person. An abandoned replacement
+  leaves the old app and codes working (the unverified factor is removed after 10 minutes or at the next start). This works for every staff
+  member; the platform owner's reset of a sub-admin (API-218) stays for a sub-admin who has neither the app nor a code.
+- API-218 deletes the sub-admin's backup codes with the factors.
+
+**The platform owner's own lost app (EC-244, decided).** He signs in with his password and a **backup code** (API-198, API-199), re-authenticates
+with password + another backup code (API-201) and replaces his app (API-216, API-217); this is the normal path. The documented runbook step
+run by the owner himself with the migration role (as the platform owner change of ADR-027 §1), which clears his factor and codes and issues
+a `reenrol` link, stays only as the **last resort** when both the app and every backup code are lost.
 
 **At release** (ADR-036 M5): the platform owner's row is created by the migration; if his login has no verified app, the runbook issues a
-`reenrol` set-up link for him, so his first admin sign-in already uses the app.
+`reenrol` set-up link for him, so his first admin sign-in already uses the app. Revision 3c: if his login already has a verified app, the portal asks him to make his first backup-code set (API-222) before anything else (P); logins that turned the app on before revision 3c make their first set from the security page.
 
 ### 4. Two sessions for one person
 
@@ -194,4 +213,4 @@ C** ([ADR-039](ADR-039-sign-up-email-and-password-only.md)). The authenticator a
 - Negative / trade-offs: staff sign in twice when they also use their own customer account; a second session table; the host guard must
   be right in every environment (tested in e2e for both hosts, including a customer cookie sent to the admin host and the reverse).
 - Follow-ups: C1 adds the host guard and `APP_HOST` / `ADMIN_HOST`; C2 the customer session changes (active account, 30 minutes); C3 the
-  staff session, API-198..API-203, the staff set-up, app enrolment and reset (API-214..API-218, §3a) and the re-read of `platform.staff`; phase 07 re-checks SEC-055, SEC-063, SEC-064, SEC-066.
+  staff session, API-198..API-203, the staff set-up, app enrolment and reset (API-214..API-218, §3a), backup codes (API-221, API-222, revision 3c) and the re-read of `platform.staff`; phase 07 re-checks SEC-055, SEC-063, SEC-064, SEC-066.

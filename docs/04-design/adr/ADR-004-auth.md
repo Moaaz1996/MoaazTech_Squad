@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
-| Amended | CR-005 (2026-11-27), CR-007 (2026-11-28), CR-008 (2026-12-03), CR-016 (2026-12-14), CR-017 (2026-12-15, proposed; supersedes parts of CR-016), CR-018 (2026-12-16, proposed: password rules, certain save result; corrects CR-017 §6), see the amendments at the end; CR-020 (2026-12-17, proposed); CR-020 revision 3 (2026-12-18, proposed) |
+| Amended | CR-005 (2026-11-27), CR-007 (2026-11-28), CR-008 (2026-12-03), CR-016 (2026-12-14), CR-017 (2026-12-15, proposed; supersedes parts of CR-016), CR-018 (2026-12-16, proposed: password rules, certain save result; corrects CR-017 §6), see the amendments at the end; CR-020 (2026-12-17, proposed); CR-020 revision 3 (2026-12-18, proposed); CR-020 revision 3c (2026-12-18, proposed: backup codes for every authenticator-app user) |
 | Deciders | The owner, solution-architect |
 | Related | CR-018: FR-117, FR-118, NFR-026, RULE-097..RULE-099, API-129; FR-063, FR-067, RULE-065, RULE-066, BR-020, NFR-004, ADR-002; CR-017: FR-112, FR-114, FR-115, FR-116, NFR-025, RULE-089..RULE-096, API-120..API-128; CR-007: FR-043, FR-064, RULE-042, RULE-063, API-098, API-102, API-103; CR-008: NFR-021, US-001, UC-001, TC-001, TC-210, TC-211 |
 
@@ -400,3 +400,69 @@ Status stays **Accepted**. CR-020 revision 3 changes the CR-020 amendment above:
 - **Revision 3b (owner decision D-R2, SEC-086):** on the admin host staff use the **authenticator app code only** (no e-mailed code for
   staff sign-in or re-authentication); a staff login keeps the app on (the customer host refuses the switch-off for it); onboarding by a
   one-time set-up link and recovery by the platform owner are in ADR-038 §3a. Customers are unchanged.
+
+## Amendment (CR-020 revision 3c, 2026-12-18, proposed): backup codes for every authenticator-app user
+
+Status stays **Accepted**. Owner decision of 2026-12-18 22:29 UTC in chat (answer to CR-020 Q-10, wider than proposed): **backup codes apply
+to every login that uses the authenticator app** (customers, organization members, staff, sub-admins and the platform owner). RULE-136,
+FR-150, US-133, US-134, EC-244..EC-247, API-219..API-222. Where this amendment and the CR-017 amendment differ ("4. Recovery codes are
+removed", "No recovery codes" in RULE-091), this one wins. The staff side (admin host) is in
+[ADR-038](ADR-038-customer-and-staff-hosts-and-sessions.md) §3a; this amendment holds the rules shared by both hosts.
+
+**1. What the person sees (owner decision).** When the authenticator app is turned on (customer host: API-119; admin host: API-217) the
+answer carries **10 one-time backup codes, shown once** and never retrievable again (only the count is). A backup code may be typed
+**instead of the app code** to sign in or re-authenticate. Each code works once; Settings → Security (and the admin host's security page)
+shows how many are left. A **new set** can be made at any time after a fresh re-authentication; the old set stops working at once. Every use
+sends an **alert e-mail** to the person; for a staff login it is also written to the staff audit log the platform owner sees.
+
+**2. Where a backup code is accepted (P).** Wherever the authenticator app code is accepted as the second factor: customer sign-in
+(API-003), customer re-authentication (API-007), change password (API-124), the app-code step of a password reset (API-127), staff sign-in
+(API-199) and staff re-authentication (API-201). The request sends `method: backup_code`. It is **never** accepted to confirm a new app
+(API-119, API-217: the first code must prove the scan), and never while the app is off (the codes do not exist then). The browser never
+submits a backup code automatically (as recovery codes under CR-008).
+
+**3. Format and storage (P).** 10 codes of 10 characters from the Crockford base-32 alphabet (digits and capital letters without I, L, O,
+U), about 50 bits each, shown as `XXXXX-XXXXX`, generated from a cryptographic random source. Input is case-insensitive; spaces and
+hyphens are removed and O, I, L are read as 0, 1, 1. Table `identity.mfa_backup_code` (one table for every login, because the app belongs
+to the login, RULE-100, RULE-104; [data-model.md §2.12.2](../data-model.md)): `user_id`, `set_id`, `code_hash`, `created_at`, `used_at`.
+`code_hash` is an **HMAC-SHA-256 with a key derived from the existing keyring** (purpose label `mfa_backup_code`, no new secret), as for
+`ops.auth_email_code`. A slow password hash is not needed: the codes are random (not chosen by people) and a database copy without the
+keyring key cannot be tested offline. Checking: the server computes the HMAC of the normalised input and compares it in **constant time**
+with each unused hash of that login (at most 10); a match is consumed by `update … set used_at = now() where id = $1 and used_at is null`
+(only one of two parallel requests wins). A wrong, used or old-set code is the same `401 MFA_CODE_INVALID` as a wrong app code and counts
+towards the RULE-066 lockout at the same places; the endpoints' rate limits are unchanged.
+
+**4. A new set (P).** API-220 (customer host) and API-222 (admin host) need a fresh re-authentication token (API-007 or API-201, 5 minutes)
+and the app on (`409 CONFLICT` otherwise). In one transaction, with the `identity.login` row locked: every row of the login is deleted and
+10 new rows with a new `set_id` are inserted; the codes are returned once with `Cache-Control: no-store`. **A staff login makes a new set
+only on the admin host** (the customer host answers `403 AUTHENTICATOR_APP_REQUIRED`), so the customer host's re-authentication, which also
+accepts the e-mailed code, can never produce codes that open the admin host (D-R2).
+
+**5. When the codes are deleted.** In the same transaction that turns `identity.login.totp_enabled` false: the customer switch-off (API-117,
+non-staff only, EC-242 unchanged), the platform owner's reset of a sub-admin's app (API-218), the repair to off of EC-119, and the
+last-resort runbook step for the platform owner (ADR-038 §3a). Turning the app on again or replacing it always makes a new set. "Delete
+everything" (API-104) never touches them (sign-in data, as SEC-023).
+
+**6. Alerts and records.** Using a code writes `identity.login_activity` `mfa_backup_code_used` (host, codes left; never the code) and
+enqueues an alert e-mail that is sent whatever the notification choices (like the lockout e-mail): "A backup code was used to sign in to
+your account on <host> at <time>. <n> codes are left. If this was not you, change your password and make new codes." With 2 or fewer codes
+left (P) the e-mail and the security page suggest a new set. For a login with an active `platform.staff` row, a use on **either** host also
+writes the staff audit entry `staff.backup_code_used` (P). Making a set writes `mfa_backup_codes_created` (reason `enrolled`,
+`regenerated` or `replaced`); staff also `staff.backup_codes_created`.
+
+**7. Never leak (RULE-094).** The codes exist in plain text only in the one function that makes them and in the single response that shows
+them; `code` stays on the redaction list of §6d (it already covers every code field); the activity and audit metadata allow-list holds only
+the host, the count and the reason; tests read codes only from that response.
+
+**8. Option not chosen: Supabase Auth's own recovery codes.** Supabase Auth v2.197.0 (2026-09-03) added MFA recovery codes
+(`/factors/recovery-codes`, off by default: `GOTRUE_MFA_RECOVERY_CODES_ENROLL_ENABLED` / `_VERIFY_ENABLED`; Context7 `/supabase/auth`
+`internal/api/recovery_codes.go`, `example.env`, 2026-12-18). They need a provider **user session** and their verify step upgrades that
+session to AAL2 and revokes the person's AAL1 provider sessions. The app keeps no provider session (CR-005), the public reset step (API-127)
+and the admin host need the same check, and the alert, audit and count are app-side anyway; availability on the hosted plan is not
+verified. So the codes stay in the app's own table (P); the provider switches stay off.
+
+Contract: `openapi.yaml` 0.8.0 (API-003, API-007, API-117, API-119, API-124, API-127, API-199, API-201, API-216..API-218; new API-219..API-222)
+and `api-documentation.md` §3.26; sequence diagram [wave-c-backup-codes](../api-sequence-diagrams.md#wave-c-backup-codes). Built in slice C3
+(staff) and, for the customer host, in the same slice (P: one shared module); reviewed in phase 07 before merge.
+
+Approval: pending (owner, by merging CR-020).
