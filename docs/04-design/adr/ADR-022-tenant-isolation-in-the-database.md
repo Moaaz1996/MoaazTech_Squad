@@ -134,7 +134,7 @@ owner can reach it, to restore it or download a ready export" (RULE-121). Jobs r
 belong to (`app.actor = 'job'`, user = the job's `user_id`); account-level jobs with no user use the account owner's id, set by the
 system step that created them. `app.current_account()` is replaced in place (same name). The existing policies of ADR-016 for
 `authenticated` then match **no rows** (the Data API never sets `app.account_id`), which is the intended end state: the app never gives
-the browser a Supabase token, and once Google and Microsoft are enabled anyone with such an identity can obtain a Supabase session
+the browser a Supabase token, and if a provider sign-in (Google or Microsoft, deferred by ADR-039) is ever enabled, anyone with such an identity can obtain a Supabase session
 directly from Supabase Auth. C1 therefore also revokes `authenticated` and `anon` table grants in `public`, `secure` and `ops` (closing
 TD-077), and the Data API stays off (checklist C-1) (SEC-075). The role function is named `app.current_member_role()`, not
 `current_role`: `current_role` is a SQL keyword that returns the **database** role (`msq_app`), so an unqualified call would silently

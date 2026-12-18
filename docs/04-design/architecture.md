@@ -501,7 +501,7 @@ the server; RLS as a second wall); (3) app ↔ external processors (owner keys, 
 | One Telegram bot for all customers (FR-088) | `channel_link` unique per external user globally, mapped to an account |
 | WhatsApp (Coordinator only), Teams (FR-044, FR-046, FR-089, FR-090) | `ChannelAdapter` capability flags (`coordinatorOnly`, window, templates, daily cap) |
 | Customer BYO-AI onboarding (FR-087) | Connections are per account; OpenRouter PKCE already built |
-| KSA residency for enterprise buyers | App is portable (Node + Postgres + S3 API) → Azure Saudi Arabia East |
+| KSA residency for enterprise buyers | App is portable (Node + Postgres + S3 API) → Azure Saudi Arabia East (deferred; a later region is added as ADR-037 §5 describes) |
 | Scale | Move to Vercel Pro + Supabase Pro (~US$45/month) without code changes |
 
 ## 11. Estimated running cost

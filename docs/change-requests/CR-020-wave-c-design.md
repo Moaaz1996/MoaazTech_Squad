@@ -67,6 +67,8 @@ made before any Wave C code.
 
 ### 3.1 Decisions
 
+> Revision 1 text, kept for history. Revision 3 (§12) replaced rows D-7 (Google and Microsoft part), D-11 (Saudi cell), D-13, D-14, D-15 and D-18 (regional parts); ADR-024, ADR-025 and ADR-026 are superseded by ADR-037, ADR-038 and ADR-039.
+
 | # | Decision (wave-c-plan) | Options compared | Chosen (proposed) and why | ADR |
 |---|---|---|---|---|
 | D-1 | How isolation is enforced | A. code filters only; **B. RLS-bound role + account context per transaction**; C. schema per account; D. database per account | **B.** The database refuses other accounts' rows even when code forgets a filter; works with Supavisor transaction mode (`set_config(..., true)` inside the transaction, verified); tenant role `msq_app` has no `BYPASSRLS`; only a lint-fenced `msq_system`, a content-free `msq_staff` and the global `msq_global` roles exist besides it | [ADR-022](../04-design/adr/ADR-022-tenant-isolation-in-the-database.md) |
@@ -108,6 +110,8 @@ These are design details, not owner decisions of CR-019. Each is marked (P) in t
 | Login restore | Organization memberships are not restored (CR-019 decision), the individual account is | API-145 |
 
 ### 3.3 Documents changed
+
+> Revision 1 table. Revision 3 raised architecture to v0.11, data-model to v0.20, api-documentation to v0.18, api-sequence-diagrams to v0.17 and openapi.yaml stays 0.8.0 with 200 operations (API-198..API-213 added; 13 deferred; no `regionCookieAuth`, `regionHmac` or `globalHmac`). tech-options (v0.4) and project-structure (v0.7) carry a revision 3 section or note.
 
 | Document | Section | Current | Proposed |
 |---|---|---|---|
@@ -195,7 +199,7 @@ marked "not verified" still need a price check.
 
 ## 8. Build plan (after this CR is merged)
 
-**Revision 3:** the slice contents change as listed in §12.6; the table below is revision 1.
+**Revision 3:** the slice contents change as listed in §12.6; the table below is revision 1 (its Saudi region, Google / Microsoft, hand-off and API-193..API-197 items are deferred, see §12.3).
 
 Each slice is its own PR from `phase/05-development-c<N>-<slice>` (CLAUDE.md §2.3), references story IDs, and ships its migration. Each
 migration is **rehearsed on a copy of the staging database** (row counts and failed checks recorded in `docs/08-qa-uat/staging-status.md`)
@@ -219,6 +223,8 @@ Dependencies: C2 and C3 need C1; C4 and C5 need C2; C6 needs C5; C7 needs C3 (wa
 until Q-2 is met.
 
 ## 9. Risks
+
+> Revision 1 text. R-26, R-38, AR-11 and AR-15 no longer apply in Wave C (EU only, no SSO, no hand-off); R-26 stays as the EU legal check (§12.5).
 
 | # | Risk | Mitigation |
 |---|---|---|

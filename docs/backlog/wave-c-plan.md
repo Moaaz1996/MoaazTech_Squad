@@ -4,6 +4,9 @@ Status: **plan for the owner's review, not approved.** It turns Wave C of
 [pre-production-roadmap.md](pre-production-roadmap.md) into a chain of change requests (CRs) and build slices. No requirement
 changes until a Wave C CR is merged (CLAUDE.md rule 2.7). Production (phase 09) stays on hold.
 
+> **Historical plan.** The owner's decisions of 2026-12-18 (CR-020 revision 3) changed Q-7 (no Google or Microsoft sign-in at launch) and
+> Q-11 (EU only, no region choice; Saudi region deferred). Where this plan differs, CR-020 §12 rules.
+
 > **Summary for the owner**
 >
 > - Wave C turns the single-owner app into a platform: **sign-up, individual and organization accounts, members with their own

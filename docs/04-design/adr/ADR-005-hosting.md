@@ -77,7 +77,7 @@ Cost: unchanged (two Hobby projects, US$0). Approval: owner decision 2026-11-28,
 
 ## Amendment (CR-020, 2026-12-17, proposed): commercial plans and two regions
 
-Status: **partly superseded** by [ADR-035](ADR-035-hosting-step-1.md) and [ADR-024](ADR-024-two-data-regions.md) for Wave C. Vercel
+Status: **partly superseded** by [ADR-035](ADR-035-hosting-step-1.md) for Wave C (the two-region part of this amendment was superseded by [ADR-037](ADR-037-eu-region-only-at-launch.md), see the revision 3 amendment below). Vercel
 Hobby and Supabase Free are personal / free tiers and cannot serve customers: the EU cell and the global plane move to **Vercel Pro**
 and **Supabase Pro** (Frankfurt), and a **Saudi cell** is added on Saudi hosting chosen by a spike (Azure Saudi Arabia East is still
 "coming soon" in Microsoft's region list, checked 2026-12-17). The NFR-011 cost cap of US$10/month no longer fits (CR-020 Q-3). The

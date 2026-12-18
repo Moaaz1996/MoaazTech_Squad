@@ -89,7 +89,7 @@ We will use **Option A**. Tables live in the account's **regional** database (AD
 - Positive: one unit for data, region, state, limits and (Wave D) billing; upgrade is a column change; the database enforces "one
   owner", "individual = one user", "once per organization", seat limits and single-use invitations.
 - Negative / trade-offs: `app_user.account_id` and `role` disappear, so C1 rewrites every query that used them; the one-individual
-  rule needs a global check (saga) because accounts live in two regions.
+  rule needs a global check (saga) because accounts live in two regions (CR-020 rev 3: EU only, so one database checks it; ADR-037).
 - Follow-ups: C1 builds `account` columns, `membership`, `account_limit` and the `app_user` change with the account-1 migration
   (ADR-036); C2 builds invitations, transfer and upgrade; the two-account harness (ADR-022) gains organization cases (owner, admin,
   member, removed member).

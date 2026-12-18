@@ -13,7 +13,7 @@
 > save step follows RULE-099 (saved, not saved, or "couldn't confirm yet" with a background check); UC-001 3g forces a change for any
 > password that does not meet RULE-097.
 > **CR-019 (2026-12-16, owner decisions Q-1..Q-12 and answers Q-13..Q-20 in chat; Release: Wave C):** the new UC-028..UC-043 cover sign-up with the account type
-> and region, Google and Microsoft sign-in, the account switch, invitations, members and ownership, the upgrade to an organization, the
+> and region (CR-020 rev 3: EU only; Google and Microsoft sign-in deferred), Google and Microsoft sign-in, the account switch, invitations, members and ownership, the upgrade to an organization, the
 > AI connection per account, the agent catalogue and agent availability, deleting an account or login with 30 days to undo, the admin
 > portal (accounts, sub-admins, Logs page), usage per member and agent (UC-042) and the platform owner's access to knowledge items (UC-043). **UC-041 (authenticator policy of an organization) is superseded by owner decision Q-14.** UC-001, UC-002, UC-003 and UC-021 are noted.
 
@@ -33,7 +33,7 @@
 | User (Wave C) | Primary | A login (one e-mail); individual account user, organization owner, admin or member |
 | Organization owner / admin (Wave C) | Primary | Runs an organization (RULE-107) |
 | Platform owner / sub-admin (Wave C) | Primary | Platform staff in the admin portal (RULE-115) |
-| Google / Microsoft (Wave C) | Secondary (external) | Identity providers for sign-in (RULE-103) |
+| Google / Microsoft (CR-019; **deferred by CR-020 rev 3**) | Secondary (external) | Identity providers for sign-in (RULE-103) |
 
 ## 2. Use case overview
 ```mermaid
@@ -132,7 +132,7 @@ flowchart LR
 ## 3. Use case specifications
 
 ### UC-001 — Sign in and keep the session secure
-> **CR-019 (Wave C):** every user signs in this way (no longer only the single owner); Google and Microsoft sign-in is UC-029; after sign-in the last used account opens (UC-030).
+> **CR-019 (Wave C):** every user signs in this way (no longer only the single owner); Google and Microsoft sign-in is UC-029 (deferred by CR-020 rev 3); after sign-in the last used account opens (UC-030).
 
 | Field | Value |
 |---|---|

@@ -459,7 +459,7 @@ CR-020 (2026-12-18, owner decisions, Release: Wave C): TC-464..TC-476 added afte
 | TC-379 | The new password is never kept in clear (CR-018) | US-102, RULE-099, NFR-026, RULE-094 | S | High | A fixed test password `Squad#2026`; logs, error reports, job payloads and responses captured | Pending and finished saves; a provider error | 1. Make saves pending, finish them as saved and as not saved 2. Search every captured item and every table for `Squad#2026` 3. Read the pending row | 2: found nowhere (only the fake provider received it); 3: `pending_password` is ciphertext (AES-256-GCM with the key-encryption key, bound to the attempt), absent once the result is written | Security (Integration) | Not run | |
 
 ## 14d. Accounts, organizations and the admin portal (CR-019, Release: Wave C)
-Written for the Wave C build after CR-W2; status "Not run". "Two-account fixture" = accounts **Alpha Co** (Saudi Arabia) and **Beta LLC**
+Written for the Wave C build after CR-W2; status "Not run". "Two-account fixture" = accounts **Alpha Co** (Saudi Arabia in CR-019; CR-020 rev 3: both accounts are in the EU in Wave C) and **Beta LLC**
 (EU) with identical agent names, file names, knowledge and chat titles, plus an individual account of a user who is also an Alpha Co
 member. The owner decided Q-13..Q-20 on 2026-12-16 (CR-019 §7.2); values marked (P) are analyst defaults he accepted (invitation links last 3 days). If the owner changes one, the test data follows the decision. TC-394..TC-396 are superseded by Q-14; TC-457..TC-463 were added for the answers of 2026-12-16.
 

@@ -647,7 +647,7 @@ erDiagram
     text token_hash UK "SHA-256 of the opaque cookie token (DEV-10)"
     text ip_hash
     text user_agent
-    timestamptz last_activity_at "60-minute idle timeout"
+    timestamptz last_activity_at "idle timeout: 60 min as built, 30 min from Wave C (RULE-065)"
     timestamptz created_at "sign-in time, 12-hour maximum session (CR-007)"
     timestamptz revoked_at
   }

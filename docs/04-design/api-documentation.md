@@ -238,7 +238,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 **Validation & business rules:** The challenge token is valid 5 minutes. Wrong codes count towards the RULE-066 lockout. Sets HttpOnly, Secure, SameSite=Lax cookies.  
 **CR-017:** optional `method` (`email` or `totp`; required when the app is on, because the owner chose). `email`: the code must match the newest unused, unexpired `sign_in` code of this challenge (constant-time hash comparison); 5 wrong entries end the code; each wrong entry counts towards RULE-066. `totp`: accepted only while the authenticator app is on (verified at the identity provider). Recovery codes are no longer accepted once the rework ships. The challenge is open 10 minutes after the last code, at most 30 minutes after the password. The used code is marked used in the same transaction that creates the session. A challenge marked "password change required" gives a session with the same mark (RULE-096).  
 **Responses:** `200` Signed in; session cookies set. **Errors:** `400 VALIDATION_FAILED`, `401 MFA_CODE_INVALID`, `423 AUTH_LOCKED`, `429 RATE_LIMITED`.  
-**Side effects:** Creates `user_session` (idle timeout 60 min; ends at the latest 12 hours after sign-in, CR-007); writes `activity_log` (`sign_in`; CR-017: with the method used, `email` or `totp`).  
+**Side effects:** Creates `user_session` (idle timeout 30 min from Wave C, CR-020 rev 3, was 60 min; ends at the latest 12 hours after sign-in, CR-007); writes `activity_log` (`sign_in`; CR-017: with the method used, `email` or `totp`).
 **Sequence diagram:** [api-sequence-diagrams.md#sign-in](api-sequence-diagrams.md#sign-in)
 
 #### API-004 — Start TOTP enrolment (first sign-in only) — `POST /auth/mfa/enroll`

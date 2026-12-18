@@ -2777,7 +2777,7 @@ Scenario: Wrong address or old link (EC-187, EC-188)
   Then "This invitation is no longer valid. Ask your admin for a new one."
 
 Scenario: Daily limit and organization state (EC-190, EC-191)
-  When the organization already sent 50 invitations today
+  When the organization already sent its daily number of invitations today (plan limit; CR-020 rev 3: trial default 5, at most 50)
   Then the next one is refused until tomorrow
   When the organization is deactivated or being deleted
   Then its invitations no longer work
