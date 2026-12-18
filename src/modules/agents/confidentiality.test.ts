@@ -132,9 +132,7 @@ describe('US-093 TC-305 RULE-085 EC-098 answer check: copies of the instructions
     const copy = 'ابدأ دائمًا بسؤال المالك عن تكلفة الدقيق والسكر والتغليف لكل دزينة';
     expect(findCopy(copy, text)).toBe('text');
     expect(findCopy('ابدأ دائما بسؤال المالك عن تكلفه الدقيق والسكر والتغليف لكل دزينه', text)).toBe('text');
-    expect(findCopy('اِبْدَأْ دَائِمًا بِسُؤَالِ الْمَالِكِ عَنْ تَكْلِفَةِ الدَّقِيقِ والسكر', text)).toBe(
-      'text',
-    );
+    expect(findCopy('اِبْدَأْ دَائِمًا بِسُؤَالِ الْمَالِكِ عَنْ تَكْلِفَةِ الدَّقِيقِ والسكر', text)).toBe('text');
     expect(findCopy('ابـــدأ دائـمًا بسؤال المـالك عن تكلفة الدقيـق والسكر', text)).toBe('text');
     expect(findCopy('ابدأ دائمًا بسؤال المالک عن تکلفة الدقيق والسکر', text)).toBe('text'); // Persian ک
     expect(findCopy('احسب هامش الربح وقارنه بنطاق مستهدف بين 40 و55 في المئة', text)).toBe('text');
