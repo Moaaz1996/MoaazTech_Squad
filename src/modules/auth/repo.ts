@@ -542,10 +542,8 @@ export async function hasOpenAuthenticatorSetup(db: Db, userId: string, since: D
 
 /** RULE-095: only the account's verified address receives a reset code (RULE-046). */
 export async function emailVerified(db: Db, userId: string): Promise<boolean> {
-  const rows = await db.query(`select 1 from auth.users where id = $1 and email_confirmed_at is not null`, [
-    userId,
-  ]);
-  return rows.length === 1;
+  const [row] = await db.query<{ ok: boolean }>(`select app.login_email_verified($1) as ok`, [userId]);
+  return row?.ok === true;
 }
 
 /**

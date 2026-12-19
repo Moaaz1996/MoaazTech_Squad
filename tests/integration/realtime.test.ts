@@ -65,15 +65,17 @@ describe('Realtime policy on realtime.messages (role msq_realtime)', () => {
 
   it('ADR-017 the owner reads broadcasts of their own threads only; nobody can send with the token', async () => {
     const [own] = (
-      await app.pg.query<{ id: string }>(`insert into public.thread (account_id) values ($1) returning id`, [
-        app.owner.accountId,
-      ])
+      await app.pg.query<{ id: string }>(
+        `insert into public.thread (account_id, owner_user_id) values ($1, $2) returning id`,
+        [app.owner.accountId, app.owner.userId],
+      )
     ).rows;
     const other = await seedAccount(app.pg, 'Other', 'other@example.test');
     const [foreign] = (
-      await app.pg.query<{ id: string }>(`insert into public.thread (account_id) values ($1) returning id`, [
-        other.accountId,
-      ])
+      await app.pg.query<{ id: string }>(
+        `insert into public.thread (account_id, owner_user_id) values ($1, $2) returning id`,
+        [other.accountId, other.userId],
+      )
     ).rows;
     for (const t of [own!.id, foreign!.id]) {
       await app.pg.query(

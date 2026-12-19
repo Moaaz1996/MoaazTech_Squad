@@ -471,10 +471,8 @@ export class DataRightsService {
     const has = (c: DeleteCategory) => categories.includes(c);
     const now = clock.now();
     const { receipt, jobId } = await db.transaction(async (tx) => {
-      await tx.query(`update public.account set status = 'deleting', updated_at = $2 where id = $1`, [
-        accountId,
-        now,
-      ]);
+      // C1: the account row is written only through its definer function (SEC-058), in the context's account.
+      await tx.query(`select app.set_deletion_lock(true, $1)`, [now]);
       const [settings] = await tx.query<{ ui_language: 'ar' | 'en' }>(
         `select ui_language from public.owner_settings where account_id = $1`,
         [accountId],
@@ -602,10 +600,7 @@ export class DataRightsService {
       // Storage kept failing: the rows are gone already, so the account becomes usable again; the receipt stays
       // incomplete and the runner alerts the owner (the job is dead). The nightly sweep (TD-047) deletes the files
       // written before the deletion once storage works again.
-      await db.query(`update public.account set status = 'active', updated_at = $2 where id = $1`, [
-        accountId,
-        clock.now(),
-      ]);
+      await db.query(`select app.set_deletion_lock(false, $1)`, [clock.now()]);
       throw error;
     }
     const now = clock.now();
@@ -615,14 +610,7 @@ export class DataRightsService {
         [accountId, deletionId, now],
       );
       // Active again once no other deletion of the account is still open (two deletions can overlap).
-      await tx.query(
-        `update public.account set status = 'active', updated_at = $2 where id = $1
-           and not exists (select 1 from public.deletion_request d where d.account_id = $1 and d.completed_at is null
-                           and exists (select 1 from ops.job j where j.account_id = $1
-                                       and j.kind = 'privacy.delete_everything' and j.status in ('queued', 'running')
-                                       and j.payload ->> 'deletionId' = d.id::text and d.id <> $3))`,
-        [accountId, now, deletionId],
-      );
+      await tx.query(`select app.set_deletion_lock(false, $1, $2)`, [now, deletionId]);
     });
   }
 

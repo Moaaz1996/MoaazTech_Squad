@@ -72,7 +72,7 @@ describe('TC-348 EC-127 delete categories guard (PURGE_ORDER)', () => {
     const all = lists.flat();
     expect(new Set(all).size).toBe(all.length);
     // The sign-in data and the sessions are never removed (SEC-023, Q-22).
-    for (const t of ['public.app_user', 'ops.user_session', 'ops.auth_challenge', 'ops.auth_email_code']) {
+    for (const t of ['public.membership', 'ops.user_session', 'ops.auth_challenge', 'ops.auth_email_code']) {
       expect(Object.keys(NEVER_REMOVED)).toContain(t);
       expect(PURGE_ORDER).not.toContain(t);
     }

@@ -1,3 +1,4 @@
+import { withAccountContext } from '@/lib/db/context';
 import type { SessionUser } from '@/modules/auth';
 
 import { container } from './container';
@@ -11,7 +12,10 @@ import { container } from './container';
 export async function profile(user: SessionUser) {
   const c = container();
   const [settings, displayName, authenticatorAppEnabled, passwordSavePending] = await Promise.all([
-    c.settings.get(user.accountId),
+    // C1: right after sign-in no request context exists yet; the answer is read in the session's account.
+    withAccountContext({ accountId: user.accountId, userId: user.userId, actor: 'member' }, () =>
+      c.settings.get(user.accountId),
+    ),
     c.auth.displayName(user.userId),
     c.auth.authenticatorAppEnabled(user.userId),
     c.auth.passwordSavePending(user.userId),

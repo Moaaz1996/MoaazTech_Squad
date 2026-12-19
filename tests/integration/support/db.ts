@@ -8,6 +8,11 @@ import { unaccent } from '@electric-sql/pglite/contrib/unaccent';
 
 const root = path.resolve(import.meta.dirname, '../../..');
 export const MIGRATIONS_DIR = path.join(root, 'supabase/migrations');
+/**
+ * CR-020 C1: the first Wave C migration. Tests of earlier migrations stop before it (their "policies and grants
+ * unchanged" checks are about their own step); the C1 steps have their own rehearsal test.
+ */
+export const WAVE_C_FIRST = '20261219000000_wave_c_roles_and_context.sql';
 
 /** Migration files in the order Supabase applies them (timestamp prefix, lexical order). */
 export function migrationFiles(): string[] {
@@ -34,15 +39,47 @@ export interface SeededAccount {
   userId: string;
 }
 
-/** Inserts one account with its owner user, as the service role would. */
+/**
+ * Inserts one active individual account with its owner (person, membership, login), as the owner bootstrap does
+ * (CR-020 C1: the person is no longer a column of the account; `membership` links them, ADR-027).
+ */
 export async function seedAccount(db: PGlite, name: string, email: string): Promise<SeededAccount> {
-  const user = await db.query<{ id: string }>('insert into auth.users (email) values ($1) returning id', [
-    email,
-  ]);
+  const user = await db.query<{ id: string }>(
+    'insert into auth.users (email, email_confirmed_at) values ($1, now()) returning id',
+    [email],
+  );
   const account = await db.query<{ id: string }>(
-    'insert into public.account (name) values ($1) returning id',
+    `insert into public.account (name, type, region, state, activated_at, state_changed_at)
+     values ($1, 'individual', 'eu', 'active', now(), now()) returning id`,
     [name],
   );
+  const userId = user.rows[0]!.id;
+  const accountId = account.rows[0]!.id;
+  await db.query('insert into public.app_user (id, email) values ($1, $2)', [userId, email]);
+  await db.query(
+    `insert into public.membership (account_id, user_id, role, account_type) values ($1, $2, 'owner', 'individual')`,
+    [accountId, userId],
+  );
+  await db.query(
+    `insert into identity.login (user_id, email_norm, last_account_id) values ($1, lower(btrim($2)), $3)`,
+    [userId, email, accountId],
+  );
+  await db.query('insert into public.owner_settings (account_id) values ($1)', [accountId]);
+  return { accountId, userId };
+}
+
+/**
+ * The pre-C1 shape (account with its owner in `app_user.account_id`), for the tests of earlier migrations that stop
+ * before CR-020 C1 (`20261219…_wave_c_*`), and for the C1 rehearsal itself.
+ */
+export async function seedLegacyAccount(db: PGlite, name: string, email: string): Promise<SeededAccount> {
+  const user = await db.query<{ id: string }>(
+    'insert into auth.users (email, email_confirmed_at) values ($1, now()) returning id',
+    [email],
+  );
+  const account = await db.query<{ id: string }>('insert into public.account (name) values ($1) returning id', [
+    name,
+  ]);
   const userId = user.rows[0]!.id;
   const accountId = account.rows[0]!.id;
   await db.query('insert into public.app_user (id, account_id, email) values ($1, $2, $3)', [
@@ -52,6 +89,48 @@ export async function seedAccount(db: PGlite, name: string, email: string): Prom
   ]);
   await db.query('insert into public.owner_settings (account_id) values ($1)', [accountId]);
   return { accountId, userId };
+}
+
+/** Adds a second person to an account as a plain member (two-member isolation tests, ADR-030). */
+export async function seedMember(
+  db: PGlite,
+  accountId: string,
+  email: string,
+  role: 'admin' | 'member' = 'member',
+): Promise<string> {
+  const user = await db.query<{ id: string }>(
+    'insert into auth.users (email, email_confirmed_at) values ($1, now()) returning id',
+    [email],
+  );
+  const userId = user.rows[0]!.id;
+  await db.query('insert into public.app_user (id, email) values ($1, $2)', [userId, email]);
+  await db.query(`update public.account set type = 'organization', name = coalesce(name, 'Org') where id = $1`, [
+    accountId,
+  ]);
+  await db.query(
+    `insert into public.membership (account_id, user_id, role, account_type) values ($1, $2, $3, 'organization')`,
+    [accountId, userId, role],
+  );
+  await db.query(`insert into identity.login (user_id, email_norm) values ($1, lower(btrim($2)))`, [userId, email]);
+  return userId;
+}
+
+/**
+ * Runs `fn` as the tenant role `msq_app` with an account context (CR-020 C1), the way every request, job and
+ * webhook reaches the database.
+ */
+export async function asMember<T>(
+  db: PGlite,
+  ctx: { accountId: string; userId: string; actor?: 'member' | 'job' | 'channel' },
+  fn: (tx: TxLike) => Promise<T>,
+): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.exec('set local role msq_app');
+    await tx.query(`select set_config('app.account_id', $1, true)`, [ctx.accountId]);
+    await tx.query(`select set_config('app.user_id', $1, true)`, [ctx.userId]);
+    await tx.query(`select set_config('app.actor', $1, true)`, [ctx.actor ?? 'member']);
+    return fn(tx);
+  });
 }
 
 /**

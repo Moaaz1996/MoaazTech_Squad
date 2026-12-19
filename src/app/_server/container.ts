@@ -280,8 +280,9 @@ export function buildContainer(parts: ContainerParts): Container {
     // Send Email Hook reports (API-123). In-app always; e-mail forced where asked (retried delivery job).
     // CR-020 C1: the alert is written on the tenant connection in the login's account context, after the sign-in
     // transaction (the global connection) has finished; a failure is logged, never shown to the person.
-    notifySecurityAlert: async ({ accountId, userId, template, dedupeKey, email }) => {
-      (parts.schedule ?? afterResponse)(() =>
+    // Inside a sign-in transaction the alert follows it (scheduled); without one it is written at once.
+    notifySecurityAlert: async ({ accountId, userId, template, dedupeKey, email }, tx) => {
+      const write = () =>
         withAccountContext({ accountId, userId, actor: 'member' }, async () => {
           await notifications.notify({
             accountId,
@@ -291,8 +292,9 @@ export function buildContainer(parts: ContainerParts): Container {
             dedupeKey,
             ...(email ? { forceChannels: ['email' as const] } : { channels: [] }),
           });
-        }),
-      );
+        });
+      if (tx) (parts.schedule ?? afterResponse)(write);
+      else await write();
     },
   });
   const notices = new TransferNoticeService({ db, clock, currentNoticeVersion: env.TRANSFER_NOTICE_VERSION });
@@ -368,6 +370,7 @@ export function buildContainer(parts: ContainerParts): Container {
       : noopPublisher);
   const notifications = new NotificationService({
     db,
+    globalDb,
     clock,
     jobs,
     adapters,
@@ -568,6 +571,7 @@ export function buildContainer(parts: ContainerParts): Container {
   });
   const retention = new RetentionService({
     db,
+    system: systemDb,
     clock,
     store,
     nightlySteps: [
@@ -640,6 +644,7 @@ export function buildContainer(parts: ContainerParts): Container {
   // Slice 8: Telegram (US-041, US-043, US-045; ADR-012, ADR-015).
   const channels = new ChannelService({
     db,
+    globalDb,
     clock,
     keyring,
     jobs,

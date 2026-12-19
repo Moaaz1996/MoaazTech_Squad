@@ -175,6 +175,114 @@ create policy owner_settings_global_select on public.owner_settings for select t
 grant update (display_name) on public.app_user to msq_global;
 create policy app_user_global_update on public.app_user for update to msq_global using (true) with check (true);
 
+-- -----------------------------------------------------------------------------------------------------
+-- 5. Webhooks before an account is known (ADR-022 §3: look-ups that return ids, then the account context)
+-- -----------------------------------------------------------------------------------------------------
+-- Telegram update ids and unlinked senders are not account data (no account id): the ingress keeps them.
+grant select, insert, update, delete on public.inbound_event, public.unlinked_contact to msq_global;
+create policy inbound_event_global on public.inbound_event for all to msq_global using (true) with check (true);
+create policy unlinked_contact_global on public.unlinked_contact for all to msq_global using (true) with check (true);
+
+-- The active link of a Telegram user: ids only, for a member who can still open the account.
+create function app.channel_link_by_external(p_external text)
+returns table (link_id uuid, account_id uuid, user_id uuid)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select l.id, l.account_id, l.owner_user_id from public.channel_link l
+  where l.channel = 'telegram' and l.external_user_id = p_external and l.status = 'active'
+    and app.can_open_account(l.owner_user_id, l.account_id)
+  order by l.linked_at desc
+  limit 1
+$$;
+
+-- RULE-042: a linking code is used once, within 10 minutes; the member who created it is linked.
+create function app.channel_claim_link_code(p_hash text, p_now timestamptz)
+returns table (account_id uuid, user_id uuid)
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  update public.link_code c set used_at = p_now
+  where c.code_hash = p_hash and c.used_at is null and c.expires_at > p_now and c.channel = 'telegram'
+    and app.can_open_account(c.owner_user_id, c.account_id)
+  returning c.account_id, c.owner_user_id
+$$;
+
+-- v1: one active link per Telegram user. Links of this Telegram user in other accounts end, and their
+-- encrypted chat ids are deleted, when the user links somewhere else (the code proved control of the chat).
+create function app.channel_end_external_links(p_external text, p_keep_account uuid, p_now timestamptz)
+returns integer
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  n integer;
+begin
+  with ended as (
+    update public.channel_link l set status = 'unlinked', chat_secret_id = null, updated_at = p_now
+    from (select id, chat_secret_id from public.channel_link
+          where channel = 'telegram' and status = 'active' and external_user_id = p_external
+            and account_id <> p_keep_account
+          for update) old
+    where l.id = old.id
+    returning l.account_id, old.chat_secret_id
+  ), gone as (
+    delete from secure.secret s using ended e where s.id = e.chat_secret_id and s.account_id = e.account_id
+    returning s.id
+  )
+  select count(*) into n from ended;
+  return n;
+end
+$$;
+
+-- E-mail bounce or complaint (provider webhook): the delivery's account and member, ids only.
+create function app.notification_delivery_by_provider_id(p_provider_id text)
+returns table (delivery_id uuid, account_id uuid, user_id uuid)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select d.id, d.account_id, d.owner_user_id from public.notification_delivery d
+  where d.channel = 'email' and d.provider_message_id = p_provider_id
+  limit 1
+$$;
+
+revoke execute on function app.channel_link_by_external(text), app.channel_claim_link_code(text, timestamptz),
+  app.channel_end_external_links(text, uuid, timestamptz), app.notification_delivery_by_provider_id(text)
+  from public, msq_app;
+grant execute on function app.channel_link_by_external(text), app.channel_claim_link_code(text, timestamptz),
+  app.channel_end_external_links(text, uuid, timestamptz), app.notification_delivery_by_provider_id(text)
+  to msq_global;
+
+-- Whether a person's e-mail address is confirmed (Supabase Auth). Neither app role reads `auth.users`:
+-- the sign-in service asks about one login (RULE-095), a member's e-mail notification about itself (RULE-046).
+create function app.login_email_verified(p_user uuid) returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from auth.users u where u.id = p_user and u.email_confirmed_at is not null)
+$$;
+create function app.current_user_email_verified() returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select app.login_email_verified((select app.current_user_id()))
+$$;
+revoke execute on function app.login_email_verified(uuid), app.current_user_email_verified() from public, msq_app;
+grant execute on function app.login_email_verified(uuid) to msq_global, msq_system;
+grant execute on function app.current_user_email_verified() to msq_app;
+
 -- The owner bootstrap (`npm run owner:create`) and later login purges are named system steps.
 grant usage on schema identity to msq_system;
 grant select, insert, update, delete on identity.login to msq_system;

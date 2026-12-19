@@ -51,8 +51,8 @@ const saveName = (displayName: unknown, options: { csrf?: boolean } = {}) =>
 
 async function storedName(): Promise<string | null> {
   const [row] = await app.db.query<{ display_name: string | null }>(
-    `select display_name from public.app_user where account_id = $1`,
-    [app.owner.accountId],
+    `select display_name from public.app_user where id = $1`,
+    [app.owner.userId],
   );
   return row!.display_name;
 }

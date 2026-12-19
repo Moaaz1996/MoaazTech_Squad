@@ -95,7 +95,7 @@ beforeEach(async () => {
 type Json = Record<string, unknown>;
 
 async function appOff(): Promise<void> {
-  await app.db.query(`update public.app_user set totp_enabled = false where id = $1`, [app.owner.userId]);
+  await app.db.query(`update identity.login set totp_enabled = false where user_id = $1`, [app.owner.userId]);
   app.provider.users.get(app.owner.userId)!.factors = [];
 }
 

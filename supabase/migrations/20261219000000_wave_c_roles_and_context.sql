@@ -160,7 +160,7 @@ declare
   t text;
 begin
   foreach t in array array['idempotency_key', 'model_price', 'model_list_cache', 'web_search_usage',
-                           'channel_action', 'channel_inbound']
+                           'channel_action', 'channel_inbound', 'oauth_pkce_state']
   loop
     execute format('grant select, insert, update, delete on ops.%I to msq_app', t);
     execute format(

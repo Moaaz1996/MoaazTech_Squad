@@ -47,7 +47,7 @@ begin
     'thread', 'message', 'chat_turn', 'message_citation', 'message_document', 'answer_rating',
     'document', 'kb_item', 'reminder', 'task', 'note', 'meeting', 'meeting_chunk', 'mom',
     'scheduled_task', 'task_run', 'reported_item', 'daily_report', 'proposal',
-    'notification', 'notification_delivery', 'channel_link', 'export_job']
+    'notification', 'notification_delivery', 'channel_link', 'link_code', 'export_job']
   loop
     execute format('alter table public.%I add column owner_user_id uuid', t);
     execute format(
@@ -116,7 +116,7 @@ begin
     'thread', 'message', 'chat_turn', 'message_citation', 'message_document', 'answer_rating',
     'reminder', 'task', 'note', 'meeting', 'meeting_chunk', 'mom',
     'scheduled_task', 'task_run', 'reported_item', 'daily_report', 'proposal',
-    'notification', 'notification_delivery', 'channel_link', 'export_job']
+    'notification', 'notification_delivery', 'channel_link', 'link_code', 'export_job']
   loop
     execute format('drop policy %I on public.%I', t || '_tenant', t);
     execute format(
@@ -170,6 +170,17 @@ create policy job_tenant_select on ops.job for select to msq_app
   using (account_id = (select app.current_account()) and user_id = (select app.current_user_id()));
 create policy job_tenant_insert on ops.job for insert to msq_app
   with check (account_id = (select app.current_account()) and user_id = (select app.current_user_id()));
+
+-- Deviation D-C1-3 (progress.md §C1; question Q-C1-2 in the C1 PR): features cancel or bring forward their own
+-- queued work (reminders, tracking tasks, document parsing, exports, delete everything). `msq_app` may change only
+-- the scheduling columns of its own jobs, and only to `queued` or `cancelled`: it can never change who a job runs
+-- as, its kind or its payload, which is the risk SEC-057 closes.
+grant update (status, last_error_code, run_at, lock_token, updated_at) on ops.job to msq_app;
+create policy job_tenant_update on ops.job for update to msq_app
+  using (account_id = (select app.current_account()) and user_id = (select app.current_user_id())
+         and status in ('queued', 'running'))
+  with check (account_id = (select app.current_account()) and user_id = (select app.current_user_id())
+              and status in ('queued', 'cancelled'));
 
 -- The owner of an account, for the system steps that queue account-level work (ADR-022 §3: run with the owner's id).
 create function app.account_owner(p_account uuid) returns uuid

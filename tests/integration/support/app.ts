@@ -10,6 +10,7 @@ import {
 } from '@/app/_server/container';
 import { SESSION_COOKIE } from '@/lib/cookies';
 import { createKeyring } from '@/lib/crypto/envelope';
+import { setAmbientContextForTests } from '@/lib/db/context';
 import type { Db } from '@/lib/db/types';
 import type { LiveEvent, LivePublisher } from '@/modules/chat';
 import { parseServerEnv } from '@/lib/env';
@@ -25,7 +26,7 @@ import { createFakeFetch, type UpstreamCall } from '../../support/fake-upstream'
 import { MutableClock } from '../../support/mutable-clock';
 import { totp } from '../../support/totp';
 import { createMigratedDb } from './db';
-import { pgliteDb } from './pglite-db';
+import { pgliteDb, pgliteGlobalDb, pgliteSystemDb, pgliteTenantDb } from './pglite-db';
 
 export const APP_ORIGIN = 'https://msq.test';
 export const OWNER_EMAIL = 'owner@example.test';
@@ -37,6 +38,7 @@ export const OWNER_PASSWORD = ['Correct', '-', 'Horse', '7', 'Bat'].join('');
 
 export interface TestApp {
   pg: PGlite;
+  /** Superuser connection for test set-up and assertions (bypasses RLS; the app itself never uses it). */
   db: Db;
   clock: MutableClock;
   provider: FakeAuthProvider;
@@ -106,9 +108,14 @@ export async function createTestApp(
     LOG_LEVEL: 'silent',
     ...envOverrides,
   });
+  // CR-020 C1: the app runs on the three roles exactly as in production (tenant `msq_app` under RLS with an
+  // account context, `msq_system` for named platform steps, `msq_global` for logins).
+  const systemDb = pgliteSystemDb(pg);
   const container = buildContainer({
     env,
-    db,
+    db: pgliteTenantDb(pg),
+    systemDb,
+    globalDb: pgliteGlobalDb(pg),
     clock,
     keyring: createKeyring(Buffer.alloc(32, 7).toString('base64'), 1),
     authProvider: provider,
@@ -148,12 +155,14 @@ export async function createTestApp(
       return created;
     },
   };
-  const owner = await createOwner(db, admin, {
+  const owner = await createOwner(systemDb, admin, {
     email: OWNER_EMAIL,
     password: OWNER_PASSWORD,
     accountName: 'Owner',
     uiLanguage: 'en',
   });
+  // Service calls a test makes directly run as the owner (requests, jobs and webhooks set their own context).
+  setAmbientContextForTests({ ...owner, actor: 'member' });
   return {
     pg,
     db,
@@ -181,6 +190,7 @@ export async function createTestApp(
     },
     async close() {
       setContainerForTests(undefined);
+      setAmbientContextForTests(undefined);
       await pg.close();
     },
   };
@@ -243,7 +253,7 @@ export async function ensureAuthenticatorOn(app: TestApp): Promise<void> {
   if (!app.provider.users.get(app.owner.userId)!.factors.some((f) => f.status === 'verified')) {
     app.provider.addVerifiedFactor(app.owner.userId);
   }
-  await app.db.query(`update public.app_user set totp_enabled = true where id = $1`, [app.owner.userId]);
+  await app.db.query(`update identity.login set totp_enabled = true where user_id = $1`, [app.owner.userId]);
 }
 
 /** API-002 with the owner's password: the sign-in challenge (CR-017, never a session). */

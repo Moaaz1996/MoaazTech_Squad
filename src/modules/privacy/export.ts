@@ -31,10 +31,13 @@ interface Part {
   table: string;
   /** Columns removed besides `account_id` and the search vectors. */
   omit?: string[];
+  /** C1: the person's own row (`id` = the member of the context), for tables that are not account data. */
+  self?: boolean;
 }
 
 export const EXPORT_SECTIONS: Record<string, Part[]> = {
-  'account.json': [{ table: 'public.app_user' }],
+  // C1 (ADR-027): the person and the memberships of this account (in C1 the owner alone).
+  'account.json': [{ table: 'public.app_user', self: true }, { table: 'public.membership' }],
   'settings.json': [
     { table: 'public.owner_settings' },
     { table: 'public.notification_preference' },
@@ -97,6 +100,7 @@ export const EXPORT_SECTIONS: Record<string, Part[]> = {
 /** Tables with an `account_id` that are not exported, and why. */
 export const EXPORT_EXCLUDED: Record<string, string> = {
   'secure.secret': 'Encrypted API keys and channel credentials (RULE-050, RULE-063).',
+  'public.account_limit': 'Plan limits set by the platform (C1, ADR-040); not data the owner entered.',
   'public.link_code': 'One-time Telegram link codes (hashes only, valid 10 minutes).',
   'public.chat_turn': 'Processing state of a chat turn; the messages are exported.',
   'public.document_chunk': 'Search index of the extracted text; the text itself is exported as a file.',
@@ -148,7 +152,10 @@ function safeName(name: string): string {
 
 async function rows(db: Db, accountId: string, part: Part): Promise<unknown[]> {
   const result = await db.query<{ row: unknown }>(
-    `select to_jsonb(t) - $2::text[] as row from ${part.table} t where t.account_id = $1`,
+    part.self
+      ? `select to_jsonb(t) - $2::text[] as row from ${part.table} t
+         where t.id = app.current_user_id() and $1::uuid is not null`
+      : `select to_jsonb(t) - $2::text[] as row from ${part.table} t where t.account_id = $1`,
     [accountId, [...ALWAYS_OMIT, ...(part.omit ?? [])]],
   );
   return result.map((r) => r.row);

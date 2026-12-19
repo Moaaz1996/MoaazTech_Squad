@@ -1,6 +1,6 @@
 import type { PGlite, Transaction } from '@electric-sql/pglite';
 
-import { tenantDb } from '@/lib/db/context';
+import { contextSettings, currentAccountContext, tenantDb } from '@/lib/db/context';
 import { asGlobalDb } from '@/lib/db/global';
 import { asSystemDb } from '@/lib/db/system';
 import type { Db, GlobalDb, SystemDb, TransactionOptions } from '@/lib/db/types';
@@ -9,11 +9,16 @@ type Queryable = Pick<PGlite | Transaction, 'query'>;
 
 const ROLE = /^[a-z_]+$/;
 
-function wrap(q: Queryable, root?: PGlite, defaultRole?: string): Db {
+function wrap(q: Queryable, root?: PGlite, defaultRole?: string, ambient = false): Db {
   return {
     async query<T extends object>(text: string, params: readonly unknown[] = []) {
-      if (root && defaultRole) return this.transaction((tx) => tx.query<T>(text, params));
-      const res = await q.query<T>(text, params as unknown[]);
+      if (root && (defaultRole || (ambient && currentAccountContext()))) {
+        return this.transaction((tx) => tx.query<T>(text, params));
+      }
+      const res = await q.query<T>(text, params as unknown[]).catch((e: unknown) => {
+        if (process.env.C1_DEBUG) console.error('C1_SQL', text); // TEMP-C1-DEBUG
+        throw e;
+      });
       return res.rows;
     },
     async transaction<T>(fn: (tx: Db) => Promise<T>, options: TransactionOptions = {}): Promise<T> {
@@ -24,7 +29,9 @@ function wrap(q: Queryable, root?: PGlite, defaultRole?: string): Db {
           if (!ROLE.test(role)) throw new TypeError('bad role');
           await tx.query(`set local role ${role}`);
         }
-        for (const [name, value] of Object.entries(options.settings ?? {})) {
+        const ctx = ambient ? currentAccountContext() : undefined;
+        const settings = options.settings ?? (ctx ? contextSettings(ctx) : {});
+        for (const [name, value] of Object.entries(settings)) {
           await tx.query(`select set_config($1, $2, true)`, [name, value]);
         }
         return fn(wrap(tx));
@@ -33,9 +40,13 @@ function wrap(q: Queryable, root?: PGlite, defaultRole?: string): Db {
   };
 }
 
-/** PGlite adapter for the repository port (the superuser connection: seeding and migration tests). */
+/**
+ * PGlite adapter for the repository port (the superuser connection: seeding, assertions and migration tests).
+ * When an account context is current (the test app's owner), it is written too, so column defaults such as
+ * `owner_user_id default app.current_user_id()` fill in for rows a test inserts directly.
+ */
 export function pgliteDb(pg: PGlite): Db {
-  return wrap(pg, pg);
+  return wrap(pg, pg, undefined, true);
 }
 
 /**

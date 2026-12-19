@@ -59,6 +59,7 @@ export function withApi<P = unknown>(
     } catch (error) {
       const problem = toProblem(error, { locale: context.locale, requestId: context.requestId });
       code = problem.code;
+      if (process.env.C1_DEBUG && problem.status >= 500) console.error('C1_DEBUG', error); // TEMP-C1-DEBUG
       if (problem.status >= 500) {
         // Error class and code only; messages may contain data and are not logged.
         log.error({

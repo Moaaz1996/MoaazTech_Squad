@@ -73,10 +73,20 @@ export function registerContextHolder(holder: ContextHolder | undefined): void {
   fallback = holder;
 }
 
+let ambientForTests: AccountContext | undefined;
+/**
+ * Tests only (like `setContainerForTests`): the context of service calls a test makes directly, outside any
+ * request, job or webhook. Never consulted inside a scope, so requests and jobs stay strict.
+ */
+export function setAmbientContextForTests(ctx: AccountContext | undefined): void {
+  if (process.env.NODE_ENV === 'production') throw new Error('test-only');
+  ambientForTests = ctx ? checked(ctx) : undefined;
+}
+
 export function currentAccountContext(): AccountContext | undefined {
   const scope = storage.getStore();
   if (scope) return scope.ctx;
-  return fallback?.get();
+  return fallback?.get() ?? ambientForTests;
 }
 
 /** The settings written at the start of each tenant transaction. */

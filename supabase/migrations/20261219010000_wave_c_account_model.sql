@@ -125,6 +125,9 @@ create index membership_user_idx on public.membership (user_id) where state = 'a
 create trigger membership_set_updated_at before update on public.membership
   for each row execute function app.set_updated_at();
 alter table public.membership enable row level security;
+-- CR-007 rule kept for every public table: the Data API role needs AAL2 (it has no grant here anyway, SEC-075).
+create policy membership_require_aal2 on public.membership as restrictive for all to authenticated
+  using ((select auth.jwt() ->> 'aal') = 'aal2') with check ((select auth.jwt() ->> 'aal') = 'aal2');
 
 -- `account_type` is a copy of `account.type`, kept by triggers (one-individual index).
 create function app.membership_copy_account_type() returns trigger
@@ -217,6 +220,9 @@ create table public.account_limit (
   updated_at                     timestamptz not null default now()
 );
 alter table public.account_limit enable row level security;
+-- CR-007 rule kept for every public table: the Data API role needs AAL2 (it has no grant here anyway, SEC-075).
+create policy account_limit_require_aal2 on public.account_limit as restrictive for all to authenticated
+  using ((select auth.jwt() ->> 'aal') = 'aal2') with check ((select auth.jwt() ->> 'aal') = 'aal2');
 insert into public.account_limit (account_id) select id from public.account;
 
 create function app.account_limit_row() returns trigger
@@ -429,6 +435,38 @@ begin
 end
 $$;
 
+-- The deletion lock of "Delete everything" (RULE-062, RULE-093: `account.status`). `msq_app` cannot write the
+-- account row (SEC-058), so the owner's request and the deletion job switch it here, for the context's account
+-- only. Off: active again, unless another deletion of the account is still open (`p_finished` names the one
+-- that just finished; null switches it off at once, after storage kept failing).
+create function app.set_deletion_lock(p_on boolean, p_now timestamptz, p_finished uuid default null)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_account uuid := (select app.current_account());
+begin
+  if v_account is null or (select app.current_member_role()) is distinct from 'owner' then
+    raise exception 'FORBIDDEN' using errcode = '42501';
+  end if;
+  if p_on then
+    update public.account set status = 'deleting', updated_at = p_now where id = v_account;
+  elsif p_finished is null then
+    update public.account set status = 'active', updated_at = p_now where id = v_account;
+  else
+    update public.account set status = 'active', updated_at = p_now where id = v_account
+      and not exists (select 1 from public.deletion_request d where d.account_id = v_account and d.completed_at is null
+                      and exists (select 1 from ops.job j where j.account_id = v_account
+                                  and j.kind = 'privacy.delete_everything' and j.status in ('queued', 'running')
+                                  and j.payload ->> 'deletionId' = d.id::text and d.id <> p_finished));
+  end if;
+end
+$$;
+
 grant execute on all functions in schema app to msq_system;
-grant execute on function app.current_member_role(), app.account_writable(uuid), app.account_state(uuid)
+grant execute on function app.current_member_role(), app.account_writable(uuid), app.account_state(uuid),
+  app.set_deletion_lock(boolean, timestamptz, uuid)
   to msq_app;

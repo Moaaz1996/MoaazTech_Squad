@@ -27,6 +27,10 @@ const POOL_MAX = REAL_PG ? 3 : 1;
 
 const SCHEMA = `
   create schema if not exists ops;
+  create schema if not exists app;
+  -- CR-020 C1: the session lookup asks for the login's role in the session's account (stub: always owner).
+  create or replace function app.open_account_role(p_user uuid, p_account uuid) returns text
+    language sql stable as $fn$ select 'owner'::text $fn$;
   drop table if exists ops.user_session;
   drop table if exists public.app_user;
   create table public.app_user (

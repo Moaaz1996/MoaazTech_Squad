@@ -7,7 +7,14 @@ import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { unaccent } from '@electric-sql/pglite/contrib/unaccent';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { asUser, MIGRATIONS_DIR, migrationFiles, seedAccount, type SeededAccount } from './support/db';
+import {
+  asUser,
+  MIGRATIONS_DIR,
+  migrationFiles,
+  seedLegacyAccount,
+  type SeededAccount,
+  WAVE_C_FIRST,
+} from './support/db';
 
 /**
  * CR-016 migration 20261214000000_export_cancelled.sql (data-model.md §2.9, ENH-003, RULE-086) applied on top of
@@ -74,9 +81,9 @@ beforeAll(async () => {
   for (const file of files.filter((f) => f < CR016)) {
     await db.exec(readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'));
   }
-  a = await seedAccount(db, 'Account A', 'owner-a@example.test');
-  b = await seedAccount(db, 'Account B', 'owner-b@example.test');
-  c = await seedAccount(db, 'Account C', 'owner-c@example.test');
+  a = await seedLegacyAccount(db, 'Account A', 'owner-a@example.test');
+  b = await seedLegacyAccount(db, 'Account B', 'owner-b@example.test');
+  c = await seedLegacyAccount(db, 'Account C', 'owner-c@example.test');
   // One export per earlier status; queued and building in different accounts (one in progress per account).
   await insertExport(a.accountId, 'queued');
   await insertExport(b.accountId, 'building');
@@ -86,7 +93,7 @@ beforeAll(async () => {
   before.grants = (await grants()).rows;
   before.policies = (await policies()).rows;
   before.indexes = (await indexes()).rows;
-  for (const file of files.filter((f) => f >= CR016)) {
+  for (const file of files.filter((f) => f >= CR016 && f < WAVE_C_FIRST)) {
     await db.exec(readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'));
   }
 }, 60_000);

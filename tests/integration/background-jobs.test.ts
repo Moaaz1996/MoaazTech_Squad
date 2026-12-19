@@ -11,6 +11,7 @@ import { AppError } from '@/lib/errors';
 import { JobRunner, withRunTimeout, type JobHandlers } from '@/jobs/runner';
 
 import { apiRequest, call, createTestApp, signInOwner, type TestApp } from './support/app';
+import { pgliteSystemDb, pgliteTenantDb } from './support/pglite-db';
 
 /**
  * Slice 5 background work on the job runner: nightly retention (DEV-39, TD-026: TC-188, TC-189, TC-190,
@@ -311,7 +312,8 @@ describe('TD-016 chat turns as jobs', () => {
 describe('DEF-017 a job that cannot finish fails clearly (no silent LOCK_EXPIRED)', () => {
   const runnerWith = (handlers: JobHandlers) =>
     new JobRunner({
-      db: app.db,
+      db: pgliteTenantDb(app.pg),
+      system: pgliteSystemDb(app.pg),
       clock: app.clock,
       handlers,
       dispatch: () => undefined,

@@ -836,7 +836,7 @@ describe('TC-349 SEC-023 sign-in settings are kept', () => {
     expect(factorsBefore.length).toBeGreaterThan(0);
     expect((await remove(ALL)).status).toBe(202);
     await app.settle();
-    expect(await app.db.query(`select totp_enabled from public.app_user`)).toEqual([{ totp_enabled: true }]);
+    expect(await app.db.query(`select totp_enabled from identity.login`)).toEqual([{ totp_enabled: true }]);
     expect(app.provider.users.get(app.owner.userId)!.factors.filter((f) => f.status === 'verified')).toEqual(
       factorsBefore,
     );
@@ -865,6 +865,6 @@ describe('TC-349 SEC-023 sign-in settings are kept', () => {
       }),
     );
     expect(verified.status).toBe(200);
-    expect(await app.db.query(`select totp_enabled from public.app_user`)).toEqual([{ totp_enabled: true }]);
+    expect(await app.db.query(`select totp_enabled from identity.login`)).toEqual([{ totp_enabled: true }]);
   });
 });

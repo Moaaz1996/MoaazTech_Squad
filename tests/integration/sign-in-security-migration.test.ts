@@ -7,7 +7,14 @@ import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { unaccent } from '@electric-sql/pglite/contrib/unaccent';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { asUser, MIGRATIONS_DIR, migrationFiles, seedAccount, type SeededAccount } from './support/db';
+import {
+  asUser,
+  MIGRATIONS_DIR,
+  migrationFiles,
+  seedLegacyAccount,
+  type SeededAccount,
+  WAVE_C_FIRST,
+} from './support/db';
 
 /**
  * CR-017 slices B1/B2 migration 20261215000000_sign_in_security.sql (data-model.md §2.10, RULE-089..RULE-091,
@@ -54,8 +61,8 @@ beforeAll(async () => {
   for (const file of files.filter((f) => f < B1)) {
     await db.exec(readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'));
   }
-  a = await seedAccount(db, 'Account A', 'owner-a@example.test');
-  b = await seedAccount(db, 'Account B', 'owner-b@example.test');
+  a = await seedLegacyAccount(db, 'Account A', 'owner-a@example.test');
+  b = await seedLegacyAccount(db, 'Account B', 'owner-b@example.test');
   // Supabase Auth's factor table (types as in supabase/auth migrations): A has a verified TOTP factor (the staging
   // owner, Q-9), B only an unverified one (an abandoned set-up) and a verified non-TOTP factor.
   await db.exec(`
@@ -103,7 +110,7 @@ beforeAll(async () => {
   before.grants = (await tableGrants()).rows;
   before.activity = (await activityRows()).rows;
   before.challenges = (await challengeRows()).rows;
-  for (const file of files.filter((f) => f >= B1)) {
+  for (const file of files.filter((f) => f >= B1 && f < WAVE_C_FIRST)) {
     await db.exec(readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'));
   }
 }, 60_000);
@@ -137,7 +144,7 @@ describe('CR-017 B1/B2 migration on existing data (RULE-091, data-model.md §2.1
     await expect(
       db.query(`update public.app_user set totp_enabled = null where id = $1`, [a.userId]),
     ).rejects.toThrow(/null/);
-    const fresh = await seedAccount(db, 'Account C', 'owner-c@example.test');
+    const fresh = await seedLegacyAccount(db, 'Account C', 'owner-c@example.test');
     const [row] = (
       await db.query<{ totp_enabled: boolean }>(`select totp_enabled from public.app_user where id = $1`, [
         fresh.userId,

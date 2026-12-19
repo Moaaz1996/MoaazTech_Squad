@@ -117,8 +117,10 @@ export const SPLIT_TABLES: Readonly<Record<string, Partial<Record<DeleteCategory
 
 /** Never removed by "Delete everything" (no tick box), and why (RULE-093, Q-22, SEC-023). */
 export const NEVER_REMOVED: Readonly<Record<string, string>> = {
-  'public.app_user':
-    'the account owner, e-mail address and sign-in setting (only the display name, under Preferences)',
+  // C1: the person (`app_user`, `identity.login`) is not account data any more and is never touched; only the
+  // display name is a preference. The membership and the plan limits belong to the account itself.
+  'public.membership': 'who belongs to the account and with which role (the person is never removed)',
+  'public.account_limit': 'the plan limits of the account (set by the platform)',
   'ops.user_session': 'no session is signed out (Q-22)',
   'ops.auth_challenge': 'sign-in, change-password and reset attempts (sign-in data)',
   'ops.auth_email_code': 'e-mailed codes (sign-in data)',
@@ -333,7 +335,7 @@ export async function purgeCategories(
   }
   // CR-012 (RULE-081): the app_user row is never removed, but the display name is a preference.
   if (has('preferences')) {
-    await db.query(`update public.app_user set display_name = null where account_id = $1`, [accountId]);
+    await db.query(`update public.app_user set display_name = null where id = app.current_user_id()`);
   }
   await db.query(`delete from ops.idempotency_key where account_id = $1 and status = 'completed'`, [
     accountId,

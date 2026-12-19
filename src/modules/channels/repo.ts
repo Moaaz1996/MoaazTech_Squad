@@ -1,4 +1,4 @@
-import { jsonParam, type Db } from '@/lib/db/types';
+import { jsonParam, type Db, type GlobalDb } from '@/lib/db/types';
 
 /** SQL of the channels module (ADR-016: every function takes the account explicitly where there is one). */
 
@@ -34,13 +34,34 @@ export async function activeLink(db: Db, accountId: string): Promise<LinkRow | u
 }
 
 /** Inbound lookup: the active link of a Telegram user (unique per external user, any account). */
-export async function linkByExternal(db: Db, externalUserId: string): Promise<LinkRow | undefined> {
-  const [row] = await db.query<LinkRow>(
-    `select ${LINK_COLUMNS} from public.channel_link
-     where channel = 'telegram' and external_user_id = $1 and status = 'active' limit 1`,
+export interface ExternalLink {
+  link_id: string;
+  account_id: string;
+  user_id: string;
+}
+
+/** The active link of a Telegram user (login-level connection, ids only; US-119). */
+export async function linkByExternal(db: GlobalDb, externalUserId: string): Promise<ExternalLink | undefined> {
+  const [row] = await db.query<ExternalLink>(
+    `select link_id, account_id, user_id from app.channel_link_by_external($1)`,
     [externalUserId],
   );
   return row;
+}
+
+/** Ends the Telegram user's links in other accounts and deletes their chat ids (v1: one active link each). */
+export async function endExternalLinks(
+  db: GlobalDb | Db,
+  externalUserId: string,
+  keepAccountId: string,
+  now: Date,
+): Promise<number> {
+  const [row] = await db.query<{ n: number }>(`select app.channel_end_external_links($1, $2, $3) as n`, [
+    externalUserId,
+    keepAccountId,
+    now,
+  ]);
+  return Number(row?.n ?? 0);
 }
 
 export async function findLink(db: Db, accountId: string, id: string): Promise<LinkRow | undefined> {
@@ -51,7 +72,7 @@ export async function findLink(db: Db, accountId: string, id: string): Promise<L
   return row;
 }
 
-/** Ends every active Telegram link of the account and of this Telegram user (v1: one active link each). */
+/** Ends every active Telegram link of the account (and, when given, of this Telegram user in the account). */
 export async function endLinks(
   db: Db,
   accountId: string,
@@ -134,20 +155,23 @@ export async function replaceCode(
 }
 
 /** Single use within 10 minutes (data-model.md §3, RULE-042): returns the account, or nothing. */
-export async function claimCode(db: Db, codeHash: string, now: Date): Promise<string | null> {
-  const [row] = await db.query<{ account_id: string }>(
-    `update public.link_code set used_at = $2
-     where code_hash = $1 and used_at is null and expires_at > $2 and channel = 'telegram'
-     returning account_id`,
+/** RULE-042: uses the code once; the account and the member who created it (login-level look-up, US-119). */
+export async function claimCode(
+  db: GlobalDb | Db,
+  codeHash: string,
+  now: Date,
+): Promise<{ accountId: string; userId: string } | null> {
+  const [row] = await db.query<{ account_id: string; user_id: string }>(
+    `select account_id, user_id from app.channel_claim_link_code($1, $2)`,
     [codeHash, now],
   );
-  return row?.account_id ?? null;
+  return row ? { accountId: row.account_id, userId: row.user_id } : null;
 }
 
 // --- Inbound (API-100) -------------------------------------------------------------------------------------
 
 /** De-duplication by update_id: false when the update was seen before. */
-export async function recordEvent(db: Db, eventId: string, now: Date): Promise<boolean> {
+export async function recordEvent(db: GlobalDb, eventId: string, now: Date): Promise<boolean> {
   const rows = await db.query<{ external_event_id: string }>(
     `insert into public.inbound_event (channel, external_event_id, received_at) values ('telegram', $1, $2)
      on conflict do nothing returning external_event_id`,
@@ -157,7 +181,7 @@ export async function recordEvent(db: Db, eventId: string, now: Date): Promise<b
 }
 
 /** RULE-042: true when a generic reply may be sent now (none in the last 24 hours), and records it. */
-export async function claimGenericReply(db: Db, userHash: string, now: Date): Promise<boolean> {
+export async function claimGenericReply(db: GlobalDb, userHash: string, now: Date): Promise<boolean> {
   const rows = await db.query<{ channel: string }>(
     `insert into public.unlinked_contact (channel, external_user_hash, last_generic_reply_at)
      values ('telegram', $1, $2)
@@ -226,6 +250,7 @@ export async function deleteInbound(db: Db, accountId: string, id: string): Prom
 
 /** Nightly: inbound rows a dead job left behind, used or expired confirmations, old update ids. */
 export async function purgeOld(db: Db, accountId: string, now: Date): Promise<void> {
+  // Telegram update ids (login-level, no account) are purged by the nightly system housekeeping (C1).
   await db.query(
     `delete from ops.channel_inbound where account_id = $1 and created_at < $2::timestamptz - interval '1 day'`,
     [accountId, now],
@@ -234,9 +259,6 @@ export async function purgeOld(db: Db, accountId: string, now: Date): Promise<vo
     `delete from ops.channel_action where account_id = $1 and expires_at < $2::timestamptz - interval '1 day'`,
     [accountId, now],
   );
-  await db.query(`delete from public.inbound_event where received_at < $1::timestamptz - interval '7 days'`, [
-    now,
-  ]);
   await db.query(
     `delete from public.link_code where account_id = $1 and expires_at < $2::timestamptz - interval '1 day'`,
     [accountId, now],

@@ -3,7 +3,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { DELETE_CATEGORIES } from '@/lib/delete-categories';
 
-import { asUser, createMigratedDb, migrationFiles, seedAccount, type SeededAccount } from './support/db';
+import {
+  asMember,
+  asUser,
+  createMigratedDb,
+  migrationFiles,
+  seedAccount,
+  type SeededAccount,
+} from './support/db';
 
 /**
  * Applies every migration in supabase/migrations to an in-memory Postgres and checks that the schema
@@ -18,6 +25,9 @@ beforeAll(async () => {
   db = await createMigratedDb();
   a = await seedAccount(db, 'Account A', 'owner-a@example.test');
   b = await seedAccount(db, 'Account B', 'owner-b@example.test');
+  // CR-020 C1: rows private to a member take `owner_user_id default app.current_user_id()`. The business-rule
+  // checks below insert as the superuser, so this test connection (only) carries a user for those defaults.
+  await db.query(`select set_config('app.user_id', $1, false)`, [a.userId]);
 }, 60_000);
 
 afterAll(async () => {
@@ -45,10 +55,10 @@ async function insertAgent(
   return res.rows[0]!.id;
 }
 
-async function insertThread(accountId: string): Promise<string> {
+async function insertThread(accountId: string, ownerUserId = a.userId): Promise<string> {
   const res = await db.query<{ id: string }>(
-    `insert into public.thread (account_id, title) values ($1, 'Test thread') returning id`,
-    [accountId],
+    `insert into public.thread (account_id, owner_user_id, title) values ($1, $2, 'Test thread') returning id`,
+    [accountId, ownerUserId],
   );
   return res.rows[0]!.id;
 }
@@ -79,6 +89,8 @@ describe('migrations', () => {
       'public.budget_alert', 'public.activity_log', 'public.export_job', 'public.deletion_request',
       'ops.job', 'ops.idempotency_key', 'ops.rate_limit_bucket', 'ops.login_attempt', 'ops.user_session',
       'ops.auth_email_code', 'ops.model_price', 'ops.oauth_pkce_state',
+      // CR-020 C1 (ADR-027, ADR-036 M2): who belongs to an account, and the account's limits.
+      'public.membership', 'public.account_limit',
     ]; // prettier-ignore
     for (const t of expected) expect(tables, t).toContain(t);
   });
@@ -87,7 +99,7 @@ describe('migrations', () => {
     const missingAccount = await db.query<{ table_name: string }>(
       `select t.table_name from information_schema.tables t
        where t.table_schema = 'public' and t.table_type = 'BASE TABLE'
-         and t.table_name not in ('account', 'unlinked_contact', 'inbound_event')
+         and t.table_name not in ('account', 'app_user', 'unlinked_contact', 'inbound_event')
          and not exists (select 1 from information_schema.columns c
                          where c.table_schema = 'public' and c.table_name = t.table_name and c.column_name = 'account_id')`,
     );
@@ -114,35 +126,48 @@ describe('migrations', () => {
   });
 });
 
-describe('row-level security (ADR-016)', () => {
-  it('an owner sees only their own account rows', async () => {
-    await insertThread(a.accountId);
-    await insertThread(b.accountId);
-    const rows = await asUser(db, a.userId, (tx) =>
+describe('row-level security (CR-020 C1, ADR-022: role msq_app with a per-transaction account context)', () => {
+  it('US-119 TC-444 RULE-118 a member sees only the rows of the account in the context', async () => {
+    await insertThread(a.accountId, a.userId);
+    await insertThread(b.accountId, b.userId);
+    const rows = await asMember(db, a, (tx) =>
       tx.query<{ account_id: string }>('select account_id from public.thread'),
     );
     expect(rows.rows.length).toBeGreaterThan(0);
     expect(rows.rows.every((r) => r.account_id === a.accountId)).toBe(true);
-
-    const accounts = await asUser(db, a.userId, (tx) =>
-      tx.query<{ id: string }>('select id from public.account'),
-    );
+    const accounts = await asMember(db, a, (tx) => tx.query<{ id: string }>('select id from public.account'));
     expect(accounts.rows).toEqual([{ id: a.accountId }]);
   });
 
-  it("an owner cannot write into another account's rows", async () => {
+  it("US-119 RULE-118 a member cannot write into another account's rows", async () => {
     await expect(
-      asUser(db, a.userId, (tx) =>
+      asMember(db, a, (tx) =>
         tx.query(`insert into public.note (account_id, body) values ($1, 'x')`, [b.accountId]),
       ),
     ).rejects.toThrow(/row-level security/);
   });
 
-  it('a request without a signed-in user sees nothing', async () => {
+  it('US-119 EC-184 without an account context msq_app reads nothing and writes nothing', async () => {
     const rows = await db.transaction(async (tx) => {
-      await tx.exec('set local role authenticated');
+      await tx.exec('set local role msq_app');
       return tx.query('select id from public.thread');
     });
+    expect(rows.rows).toEqual([]);
+    await expect(
+      db.transaction(async (tx) => {
+        await tx.exec('set local role msq_app');
+        await tx.query(`insert into public.note (account_id, owner_user_id, body) values ($1, $2, 'x')`, [
+          a.accountId,
+          a.userId,
+        ]);
+      }),
+    ).rejects.toThrow(/row-level security/);
+  });
+
+  it('US-119 EC-185 a context naming an account the person is not a member of opens nothing', async () => {
+    const rows = await asMember(db, { accountId: b.accountId, userId: a.userId }, (tx) =>
+      tx.query('select id from public.thread'),
+    );
     expect(rows.rows).toEqual([]);
   });
 
@@ -155,40 +180,26 @@ describe('row-level security (ADR-016)', () => {
     ).rejects.toThrow(/permission denied/);
   });
 
-  it('secrets are not readable by a signed-in owner', async () => {
-    await expect(asUser(db, a.userId, (tx) => tx.query('select id from secure.secret'))).rejects.toThrow(
-      /permission denied/,
+  it('SEC-075 the Data API role (authenticated) has no privilege on any app table, not even with aal2', async () => {
+    for (const sql of [
+      'select id from public.thread',
+      'select id from secure.secret',
+      'select id from ops.job',
+    ]) {
+      await expect(
+        asUser(db, a.userId, (tx) => tx.query(sql)),
+        sql,
+      ).rejects.toThrow(/permission denied/);
+    }
+    const grants = await db.query<{ n: number }>(
+      `select count(*)::int as n from information_schema.role_table_grants
+       where table_schema in ('public', 'ops', 'secure', 'identity', 'platform')
+         and grantee in ('anon', 'authenticated')`,
     );
+    expect(grants.rows[0]!.n).toBe(0);
   });
 
-  it('SEC-001 a password-only (aal1) token reads and writes nothing, even in its own account', async () => {
-    await insertThread(a.accountId);
-    const seen = await asUser(db, a.userId, (tx) => tx.query('select id from public.thread'), 'aal1');
-    expect(seen.rows).toEqual([]);
-    const account = await asUser(db, a.userId, (tx) => tx.query('select id from public.account'), 'aal1');
-    expect(account.rows).toEqual([]);
-    await expect(
-      asUser(
-        db,
-        a.userId,
-        (tx) => tx.query(`insert into public.note (account_id, body) values ($1, 'x')`, [a.accountId]),
-        'aal1',
-      ),
-    ).rejects.toThrow(/row-level security/);
-    const changed = await asUser(
-      db,
-      a.userId,
-      (tx) =>
-        tx.query(`update public.owner_settings set retention_days = 30 where account_id = $1`, [a.accountId]),
-      'aal1',
-    );
-    expect(changed.affectedRows ?? 0).toBe(0);
-    // The same user after the second factor (aal2) sees the account's rows.
-    const full = await asUser(db, a.userId, (tx) => tx.query('select id from public.thread'));
-    expect(full.rows.length).toBeGreaterThan(0);
-  });
-
-  it('SEC-001 every public table with row-level security requires aal2 for the authenticated role', async () => {
+  it('SEC-001 every public table with row-level security keeps the aal2 policy for the authenticated role', async () => {
     const missing = await db.query<{ relname: string }>(
       `select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
        where c.relkind = 'r' and n.nspname = 'public' and c.relrowsecurity
@@ -207,25 +218,33 @@ describe('row-level security (ADR-016)', () => {
       [...DELETE_CATEGORIES],
     ]);
     const writes = [
-      `insert into public.notification (account_id, type, title, body) values ($1, 'system_alert', 't', 'b')`,
+      `insert into public.notification (account_id, owner_user_id, type, title, body) values ($1, $2, 'system_alert', 't', 'b')`,
       `insert into public.ai_usage (account_id, job_kind, model_id, usage_month) values ($1, 'chat', 'm', date '2026-11-01')`,
       `insert into ops.web_search_usage (account_id, usage_month, provider, lookups, failures) values ($1, date '2026-11-01', 'tavily', 1, 0)`,
     ];
+    const params = (sql: string) => (sql.includes('$2') ? [d.accountId, d.userId] : [d.accountId]);
     for (const sql of writes)
-      await expect(db.query(sql, [d.accountId]), sql).rejects.toThrow(/ACCOUNT_DELETING/);
-    // Once the account is active again, the same writes work.
+      await expect(
+        asMember(db, d, (tx) => tx.query(sql, params(sql))),
+        sql,
+      ).rejects.toThrow(/ACCOUNT_DELETING/);
+    // Once the account is active again, the same writes work (as the member, under RLS).
     await db.query(`update public.account set status = 'active' where id = $1`, [d.accountId]);
-    for (const sql of writes) await db.query(sql, [d.accountId]);
+    for (const sql of writes) await asMember(db, d, (tx) => tx.query(sql, params(sql)));
   });
 
-  it('RULE-062 an account being deleted accepts no writes', async () => {
+  it('US-119 RULE-062 an account outside the active state accepts no writes (restrictive account_writable)', async () => {
     const c = await seedAccount(db, 'Account C', 'owner-c@example.test');
-    await db.query(`update public.account set status = 'deleting' where id = $1`, [c.accountId]);
+    await db.query(`update public.account set state = 'read_only' where id = $1`, [c.accountId]);
     await expect(
-      asUser(db, c.userId, (tx) =>
+      asMember(db, c, (tx) =>
         tx.query(`insert into public.note (account_id, body) values ($1, 'x')`, [c.accountId]),
       ),
     ).rejects.toThrow(/row-level security/);
+    // Reading still works in a read-only account.
+    const seen = await asMember(db, c, (tx) => tx.query('select account_id from public.owner_settings'));
+    expect(seen.rows.length).toBe(1);
+    await db.query(`update public.account set state = 'active' where id = $1`, [c.accountId]);
   });
 });
 
