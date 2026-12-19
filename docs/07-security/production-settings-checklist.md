@@ -34,7 +34,7 @@ it yet; the owner looks at the dashboard and says what it shows.
 
 | # | Where | Set it to | Why | Staging status |
 |---|---|---|---|---|
-| B5-12 | Resend → Domains | The owner's **own domain verified** (SPF, DKIM, DMARC), not `onboarding@resend.dev` | Without e-mail there is no code, no change, no reset (B-C2). The test sender reaches only the owner's own address (ENH-037, Wave F, before production) | Not yet: ENH-037 |
+| B5-12 | Resend → Domains | The owner's **own domain verified** (SPF, DKIM, DMARC), not `onboarding@resend.dev` | Without e-mail there is no code, no change, no reset (B-C2). The test sender reaches only the owner's own address (ENH-037, Wave F, before production) | Not yet: ENH-037. Domain bought by the owner on 2026-12-19: **moaaztech.com** (parent domain; product hosts such as `squad.moaaztech.com` and `admin.squad.moaaztech.com`). Verify it in Resend before production |
 | B5-13 | Resend → Suppressions | The owner's address is **not** listed | A spam mark once suppressed every code (2026-12-15) | Done |
 | B5-14 | Vercel → Environment Variables | `SUPABASE_AUTH_HOOK_SECRET` set per environment, different values for staging and production | Environment separation (C-5, C-7) | Staging done; production: later |
 

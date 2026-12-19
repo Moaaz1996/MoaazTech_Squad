@@ -506,3 +506,5 @@ API-117, API-118, API-179, API-181..API-183, API-198..API-203, API-214..API-218,
 (`userId` → `staffId`), `StaffAppEnrolConfirmRequest` (`factorId` required), `StaffMfaVerifyRequest`, `StaffReauthRequest`;
 `PLATFORM_OWNER_USER_ID` → `PLATFORM_OWNER_STAFF_ID`. No new error code. openapi.yaml stays 0.8.0 with **212** operations. The phase 07
 review of slice C3 checks the staff credential store (security-review §14.6 note of 2026-12-18, revision 3d).
+
+> **Note (2026-12-19):** the owner bought the parent domain **moaaztech.com**. Production hosts follow ADR-038, for example `squad.moaaztech.com` (customers) and `admin.squad.moaaztech.com` (staff). The domain stays configuration (`APP_HOST`, `ADMIN_HOST`). Staging keeps a separate registrable domain (SEC-081), for example the default `*.vercel.app` hosts.
