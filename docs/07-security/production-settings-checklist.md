@@ -3,6 +3,7 @@
 | Version | Date | Author | Change |
 |---|---|---|---|
 | 0.1 | 2026-12-16 | developer (CR-017 slice B5) | First text. Collects every hosted setting the sign-in security work depends on. Docs only: no code, no migration, no deploy |
+| 0.2 | 2026-12-19 | main session | Adds §2a, the Cloudflare checks (account, registrar lock, DNS, SSL/TLS) for the owner's domain moaaztech.com. Docs only |
 
 **What this is.** The code can only be as safe as the settings around it. These settings live in the Supabase, Vercel and
 Resend dashboards, so only the owner can change them. This list replaces rows C-2 and C-4 of
@@ -37,6 +38,30 @@ it yet; the owner looks at the dashboard and says what it shows.
 | B5-12 | Resend → Domains | The owner's **own domain verified** (SPF, DKIM, DMARC), not `onboarding@resend.dev` | Without e-mail there is no code, no change, no reset (B-C2). The test sender reaches only the owner's own address (ENH-037, Wave F, before production) | Not yet: ENH-037. Domain bought by the owner on 2026-12-19: **moaaztech.com** (parent domain; product hosts such as `squad.moaaztech.com` and `admin.squad.moaaztech.com`). Verify it in Resend before production |
 | B5-13 | Resend → Suppressions | The owner's address is **not** listed | A spam mark once suppressed every code (2026-12-15) | Done |
 | B5-14 | Vercel → Environment Variables | `SUPABASE_AUTH_HOOK_SECRET` set per environment, different values for staging and production | Environment separation (C-5, C-7) | Staging done; production: later |
+
+## 2a. Cloudflare (domain moaaztech.com: registrar, DNS, SSL/TLS)
+
+Owner action in the Cloudflare dashboard. Production hosts follow ADR-038 (`squad.moaaztech.com` for customers,
+`admin.squad.moaaztech.com` for staff). Staging uses a separate domain (SEC-081). Names only, no secrets.
+
+| # | Where | Set it to | Why | Status (2026-12-19) |
+|---|---|---|---|---|
+| CF-1 | My Profile → Authentication | Two-factor sign-in with an **authenticator app**, a strong unique password, and no other admins on the account | Whoever controls this account controls the domain, the DNS and the certificates | Check |
+| CF-2 | Domain Registration → Manage Domains → moaaztech.com → Configuration | **Locked** (button shows "Unlock"), **auto-renew on**, a payment card that does not expire | The lock stops a transfer to another registrar; renewal stops the domain lapsing | Auto-renew done (owner, 2026-12-19); lock: Check |
+| CF-3 | DNS → Settings | **DNSSEC** enabled and showing active | Stops forged DNS answers for the domain | Check |
+| CF-4 | DNS → Records | One record per live host only; **no record that points to a removed Vercel project or service** (dangling record); SPF, DKIM and DMARC records from Resend (B5-12); no wildcard record unless a decision says so | A dangling record lets someone else take over a subdomain (subdomain takeover) | Later, with production |
+| CF-5 | DNS → Records, "Proxy status" of each Vercel host | Decide once in slice C1: **DNS only** (grey cloud, Vercel issues and renews the certificate) or **proxied** (orange cloud, then CF-6 applies and Cloudflare is a data processor, SEC-088). Recommended: DNS only | A proxy sees all traffic; DNS only keeps the path simple | Decision in C1 |
+| CF-6 | SSL/TLS → Overview (only if proxied) | Encryption mode **Full (strict)**, never "Flexible" or "Off" | "Flexible" leaves the last hop unencrypted | Only if CF-5 = proxied |
+| CF-7 | SSL/TLS → Edge Certificates | **Always Use HTTPS** on; **Minimum TLS version 1.2**; **TLS 1.3** on; **HSTS** on only after every host answers over HTTPS, starting with a short max-age, and `includeSubDomains` only after all subdomains (including future products) are confirmed HTTPS | HSTS cannot be undone quickly once browsers have stored it | Later, with production |
+| CF-8 | Vercel → project → Domains | Each host shows **valid configuration** and a valid certificate; the apex and `www` redirect decision is written down | Vercel issues the certificate when DNS is correct | Later, with production |
+
+**Check after the settings are in (production hosts):**
+
+1. Open each host in a browser: the padlock shows, no warning.
+2. `curl -sI http://squad.moaaztech.com` answers a redirect to `https://`.
+3. `curl -sI https://squad.moaaztech.com` shows a `strict-transport-security` header (the app sets it; CF-7 may add it).
+4. Run the host through an SSL test (for example SSL Labs, "Test your server"): expect grade A or better, and TLS 1.0 and 1.1 refused.
+5. Repeat for `admin.squad.moaaztech.com`. A customer page must not open on the admin host, and the reverse (ADR-038).
 
 ## 3. Checks after the settings are in (staging first, then production)
 
