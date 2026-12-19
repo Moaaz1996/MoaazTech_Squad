@@ -24,9 +24,13 @@ function fakeSearch(
 function run(tools: ReturnType<typeof webSearchTool>['tools'], query: string): Promise<string> {
   const execute = tools.web_search!.execute as (
     input: { query: string },
-    o: ToolExecutionOptions,
+    o: ToolExecutionOptions<unknown>,
   ) => Promise<string>;
-  return execute({ query }, { toolCallId: 't', messages: [] } as ToolExecutionOptions);
+  return execute({ query }, {
+    toolCallId: 't',
+    messages: [],
+    context: undefined,
+  } as ToolExecutionOptions<unknown>);
 }
 
 const five = Array.from({ length: 5 }, (_, i) => ({

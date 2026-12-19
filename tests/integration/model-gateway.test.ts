@@ -1,4 +1,4 @@
-import { APICallError } from 'ai';
+import { APICallError, StreamProviderError } from 'ai';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createKeyring } from '@/lib/crypto/envelope';
@@ -115,6 +115,21 @@ describe('ModelGateway', () => {
     expect(result).toMatchObject({ status: 'failed', code: 'AI_OUT_OF_CREDIT', attempts: 2 });
   });
 
+  it('US-004 RULE-052 a provider error object inside the stream is classified from its payload', async () => {
+    // AI SDK 7 wraps such objects in StreamProviderError; the billing code in the payload must still count.
+    const id = await connection('sk-valid-a');
+    models.use({
+      streamError: { error: { code: 'insufficient_quota', message: 'You exceeded your current quota.' } },
+    });
+    const result = await gateway().stream(request());
+    expect(result).toMatchObject({ status: 'failed', code: 'AI_OUT_OF_CREDIT', attempts: 1 });
+    const [row] = await app.db.query<{ status: string }>(
+      `select status from public.ai_connection where id = $1`,
+      [id],
+    );
+    expect(row?.status).toBe('out_of_credit');
+  });
+
   it('US-004 TC-015 EC-017 a stream that stalls part-way times out and keeps the text (incomplete)', async () => {
     await connection('sk-valid-gw');
     models.use({ chunks: ['one ', 'two ', 'three'], stallAfter: 2 });
@@ -180,5 +195,15 @@ describe('ModelGateway', () => {
     expect(classifyError(api(undefined)).failure).toBe('retryable');
     expect(classifyError(api(400)).failure).toBe('rejected');
     expect(classifyError(new TypeError('fetch failed')).failure).toBe('retryable');
+    // In-stream provider errors (AI SDK 7 StreamProviderError): the original payload is classified.
+    const inStream = (data: unknown, message = 'x') => new StreamProviderError({ message, data });
+    expect(classifyError(inStream({ error: { code: 'insufficient_quota', message: 'quota' } })).failure).toBe(
+      'no_credit',
+    );
+    expect(classifyError(inStream({ error: { type: 'rate_limit_exceeded', message: 'slow' } })).failure).toBe(
+      'rate_limited',
+    );
+    expect(classifyError(inStream(undefined, 'Request too large for model')).failure).toBe('too_large');
+    expect(classifyError(inStream(undefined, 'Internal error')).failure).toBe('retryable');
   });
 });

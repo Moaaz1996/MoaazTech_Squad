@@ -1,4 +1,11 @@
-import { APICallError, stepCountIs, streamText, type ModelMessage, type ToolSet } from 'ai';
+import {
+  APICallError,
+  isStepCount,
+  StreamProviderError,
+  streamText,
+  type ModelMessage,
+  type ToolSet,
+} from 'ai';
 
 import type { Keyring } from '@/lib/crypto/envelope';
 import { revealSecret } from '@/lib/crypto/secrets';
@@ -174,6 +181,11 @@ export function classifyError(error: unknown): { failure: Failure; retryAfterMs?
       body: error.responseBody,
       headers: error.responseHeaders,
     });
+  }
+  if (StreamProviderError.isInstance(error)) {
+    // AI SDK 7 wraps a provider error object that arrives inside the stream; classify the original payload
+    // (as AI SDK 6 passed it through), so billing / rate-limit codes in it are still read.
+    return classifyProviderError({ status: undefined, body: error.data ?? { message: error.message } });
   }
   if (error instanceof Error) {
     // Network errors, timeouts, broken streams; a provider error object may arrive inside the stream.
@@ -516,15 +528,15 @@ export class ModelGateway {
       arm();
       const stream = streamText({
         model,
-        system: request.system,
+        instructions: request.system,
         messages: request.messages,
         maxOutputTokens: Math.min(request.maxOutputTokens ?? cap, cap),
-        ...(request.tools ? { tools: request.tools, stopWhen: stepCountIs(request.maxSteps ?? 1) } : {}),
+        ...(request.tools ? { tools: request.tools, stopWhen: isStepCount(request.maxSteps ?? 1) } : {}),
         maxRetries: 0, // the RULE-052 policy above owns retries
         abortSignal: controller.signal,
         onError: () => undefined, // handled from the stream parts below
       });
-      for await (const part of stream.fullStream) {
+      for await (const part of stream.stream) {
         arm();
         if (part.type === 'text-delta') {
           text += part.text;

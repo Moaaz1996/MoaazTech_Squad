@@ -1,5 +1,5 @@
 import { createAnthropic } from '@ai-sdk/anthropic';
-import { createGoogleGenerativeAI } from '@ai-sdk/google';
+import { createGoogle } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createOpenAICompatible, type MetadataExtractor } from '@ai-sdk/openai-compatible';
 import type { LanguageModel } from 'ai';
@@ -89,7 +89,7 @@ export const createLanguageModel: ModelFactory = (target, http) => {
       // Chat Completions: the same streaming format as every OpenAI-compatible provider.
       return createOpenAI(common).chat(target.modelId);
     case 'google':
-      return createGoogleGenerativeAI(common)(target.modelId);
+      return createGoogle(common)(target.modelId);
     case 'openrouter':
       return createOpenAICompatible({
         ...common,
