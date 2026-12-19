@@ -236,7 +236,7 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
     expect(fns).toEqual([]);
   });
 
-  it('US-119 SEC-071 no session-level account setting anywhere in the code or the migrations', () => {
+  it('US-119 SEC-071 no session-level account setting or advisory lock anywhere in the code or the migrations', () => {
     const files = [
       ...walk(path.join(root, 'src')).filter((f) => /\.(ts|tsx)$/u.test(f) && !f.endsWith('.test.ts')),
       ...walk(path.join(root, 'supabase/migrations')),
@@ -245,7 +245,9 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
       const text = readFileSync(f, 'utf8');
       return (
         /set_config\(\s*'app\.[a-z_]+'\s*,[^)]*,\s*false\s*\)/iu.test(text) ||
-        /\bset\s+(session\s+)?app\./iu.test(text)
+        /\bset\s+(session\s+)?app\./iu.test(text) ||
+        // Session-level advisory locks outlive the transaction on a pooled connection; only *_xact_lock.
+        /\bpg_(try_)?advisory_lock(_shared)?\s*\(/iu.test(text)
       );
     });
     expect(offenders).toEqual([]);
@@ -326,7 +328,7 @@ describe('US-119 TC-444 two accounts: every table, every route (NFR-032, RULE-11
     expect(own.rows[0]!.n).toBeGreaterThan(0);
   });
 
-  it('US-119 TC-444 every route answers 404 for account B ids and B rows stay unchanged', async () => {
+  it('US-119 TC-444 thread, note and task routes answer 404 for account B ids and B rows stay unchanged (full sweep: tenancy-c1-routes)', async () => {
     setContainerForTests(app.container);
     cookie = await signInOwner(app);
     const thread = await call(getThread, apiRequest('GET', `/threads/${ids.thread}`, { cookie }), {
