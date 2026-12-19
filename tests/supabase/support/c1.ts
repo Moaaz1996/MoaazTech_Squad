@@ -33,7 +33,10 @@ export async function seedOwnerAccount(
 }
 
 /** Removes what {@link seedOwnerAccount} created (the account cascade takes the account rows). */
-export async function dropOwnerAccount(sql: postgres.Sql, ids: { accountId: string; userId: string }): Promise<void> {
+export async function dropOwnerAccount(
+  sql: postgres.Sql,
+  ids: { accountId: string; userId: string },
+): Promise<void> {
   await sql`delete from public.account where id = ${ids.accountId}`;
   await sql`delete from identity.login where user_id = ${ids.userId}`;
   await sql`delete from public.app_user where id = ${ids.userId}`;

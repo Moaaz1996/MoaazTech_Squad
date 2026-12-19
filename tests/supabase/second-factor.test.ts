@@ -69,7 +69,10 @@ describe('CR-017 / CR-020 C1 identity.login.totp_enabled (real Postgres)', () =>
 
   it('US-096 TC-317 SEC-075 the Data API role reaches neither the setting nor the person, even at AAL2', async () => {
     await expect(
-      asAuthenticated('aal2', (tx) => tx`update identity.login set totp_enabled = true where user_id = ${user}`),
+      asAuthenticated(
+        'aal2',
+        (tx) => tx`update identity.login set totp_enabled = true where user_id = ${user}`,
+      ),
     ).rejects.toMatchObject({ code: '42501' }); // insufficient_privilege
     await expect(
       asAuthenticated('aal2', (tx) => tx`update public.app_user set display_name = 'A5' where id = ${user}`),
