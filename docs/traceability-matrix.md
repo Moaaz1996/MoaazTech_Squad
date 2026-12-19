@@ -18,6 +18,8 @@ Updated by every phase. Phase 03 filled BR, FR/NFR, RULE/EC, UC, US and TC. **Ph
 
 **CR-020 revision 3b (2026-12-18, owner answers of 20:54 UTC):** adds RULE-134 (staff authenticator app, one-time set-up link), RULE-135 (add-ons that expire with the plan period), FR-148, FR-149, US-130..US-132, EC-240..EC-244, TC-477..TC-485 and API-214..API-218; changes API-117, API-180, API-181, API-198..API-201, API-203, API-208..API-210; SEC-086 resolved by owner decision (D-R2), SEC-078 D-R1 answered (§20.2).
 
+**CR-020 slice C1 (2026-12-19, developer, in review on `phase/05-development-c1-tenancy-core`):** builds US-119 (FR-137, NFR-032, RULE-118, EC-207; server checks for EC-184, EC-185) and the groundwork of US-120 (RULE-126 columns and policies); RULE-128 rehearsed (TC-456 on PGlite and PostgreSQL 16). Code columns of FR-137 and NFR-032 updated; deviations DEV-190..DEV-194 in progress.md §4.
+
 **CR-020 revision 3c (2026-12-18, owner answer to Q-10 of 22:29 UTC):** adds RULE-136 (backup codes for every authenticator-app user), FR-150, US-133, US-134, EC-245..EC-247, TC-486..TC-492 and API-219..API-222; changes API-003, API-007, API-117, API-119, API-124, API-127, API-199, API-201, API-216..API-218, EC-244 (answered), ADR-004 (amendment), ADR-038 §3a, ADR-027 (§20.3).
 
 **CR-020 revision 3d (2026-12-18, owner decisions of 22:44 UTC):** adds ADR-042 (separate staff identities, staff credential store in the `platform` schema), RULE-137, FR-151, US-135, EC-248..EC-251, TC-493..TC-497 and API-223..API-225; changes ADR-004, ADR-027, ADR-028, ADR-036, ADR-038, ADR-039 (amendments), API-104, API-117, API-118, API-179, API-181..API-183, API-198..API-203, API-214..API-218, API-220..API-222 (staff paths take `{staffId}`), EC-242 and TC-483; `PLATFORM_OWNER_USER_ID` becomes `PLATFORM_OWNER_STAFF_ID`.
@@ -311,7 +313,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-047 | FR-134 (CR-019, Wave C) | RULE-117 | UC-039 | US-117 | API-184 | ADR-027 | — (Wave C slices C1..C7, CR-020) | TC-438 | Not run | | CR-019, CR-020 |
 | BR-052 | FR-135 (CR-019, Wave C) | RULE-125, RULE-116, RULE-094, EC-219..EC-221 | UC-040 | US-118 | API-185 | ADR-033 | — (Wave C slices C1..C7, CR-020) | TC-439, TC-440, TC-441, TC-442 | Not run | | CR-019, CR-020 |
 | BR-052 | FR-136 (CR-019, Wave C) | RULE-125 | UC-040 | US-118 | API-186 | ADR-033 | — (Wave C slices C1..C7, CR-020) | TC-443 | Not run | | CR-019, CR-020 |
-| BR-048 | FR-137 (CR-019, Wave C) | RULE-118, EC-207, EC-208 | UC-030 | US-119 | All regional endpoints (API-001..API-129 in Wave C, API-146..API-166, API-169..API-177): `X-Account-Id`, `withAccountContext()` | ADR-022 | — (Wave C slices C1..C7, CR-020) | TC-444, TC-445, TC-446 | Not run | | CR-019, CR-020 |
+| BR-048 | FR-137 (CR-019, Wave C) | RULE-118, EC-207, EC-208 | UC-030 | US-119 | All regional endpoints (API-001..API-129 in Wave C, API-146..API-166, API-169..API-177): `X-Account-Id`, `withAccountContext()` | ADR-022 | Built (slice C1, CR-020): migrations M1..M4 `20261219000000`..`20261219030000` (not applied anywhere yet), `lib/db/context.ts` (`withAccountContext`), `lib/db/system.ts`, `lib/db/global.ts`, `app/_server/guards.ts` (`X-Account-Id`, state guard), `lib/account-state.ts`, `lib/host-guard.ts`, `proxy.ts`, lint fences in `eslint.config.mjs`; API-001..API-129 run as `msq_app` with the account context | TC-444, TC-445, TC-446 | TC-444 Pass (C1, local: `tenancy-c1.test.ts`, `tenancy-c1-routes.test.ts`); TC-445 partly (list routes; search, files, Realtime, exports, Telegram, jobs, AI bodies in later slices); TC-446 groundwork (`tenancy-c1.test.ts` US-120 block) | | CR-019, CR-020 |
 | BR-050 | FR-138 (CR-019, Wave C) | RULE-102, EC-174..EC-176 | UC-028 | US-103 | API-130, API-136, API-146 | ADR-037, ADR-035 | — (Wave C slices C1..C7, CR-020) | TC-381, TC-387, TC-388 | Not run | | CR-019, CR-020 |
 | BR-047 | FR-139 (CR-019, Wave C) | RULE-124, EC-189, EC-217, EC-218 | UC-038, UC-031 | US-116, US-107 | API-146, API-153, API-169, API-173 | ADR-023, ADR-027 | — (Wave C slices C1..C7, CR-020) | TC-407, TC-435 | Not run | | CR-019, CR-020 |
 | BR-044, BR-037 | FR-140 (CR-019, Wave C) | RULE-126, RULE-076, EC-224 | UC-036 | US-120 | API-163, API-164 | ADR-030, ADR-022 | — (Wave C slices C1..C7, CR-020) | TC-446, TC-447 | Not run | | CR-019, CR-020 |
@@ -331,7 +333,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-051, BR-045 | NFR-029 (CR-019, Wave C) | RULE-113 | UC-034 | US-110 | API-040..API-044 (replies and live updates) | ADR-035, ADR-017 (amended), ADR-031 | — (Wave C slices C1..C7, CR-020) | TC-450, TC-419 | Not run | | CR-019, CR-020 |
 | BR-051 | NFR-030 (CR-019, Wave C) | RULE-124 | — | — | API-046, API-047, API-173 (storage quota) | ADR-035, ADR-006, ADR-023 | — (Wave C slices C1..C7, CR-020) | TC-451 | Not run | | CR-019, CR-020 |
 | BR-051 | NFR-031 (CR-019, Wave C) | — | — | — | — (design property) | ADR-037, ADR-035, ADR-022 | — (Wave C slices C1..C7, CR-020) | TC-452 | Not run | | CR-019, CR-020 |
-| BR-048 | NFR-032 (CR-019, Wave C) | RULE-118 | UC-030 | US-119 | All regional endpoints; harness over 100 % of routes | ADR-022 | — (Wave C slices C1..C7, CR-020) | TC-444, TC-445 | Not run | | CR-019, CR-020 |
+| BR-048 | NFR-032 (CR-019, Wave C) | RULE-118 | UC-030 | US-119 | All regional endpoints; harness over 100 % of routes | ADR-022 | Built (slice C1): two-account harness over every customer route with a path parameter (`tests/integration/tenancy-c1-routes.test.ts`, fails on a new route without a case) and over every table (`tenancy-c1.test.ts`) | TC-444, TC-445 | TC-444 Pass (C1, local); TC-445 partly | | CR-019, CR-020 |
 | BR-050 | NFR-033 (CR-019, Wave C) | RULE-102 | UC-028 | US-103 | API-130, API-136 (no region choice, EU only) | ADR-037, ADR-035, ADR-018 (amended) | — (Wave C slices C1..C7, CR-020) | TC-387 | Not run | | CR-019, CR-020 |
 | BR-052 | NFR-034 (CR-019, Wave C) | RULE-125 | UC-040 | US-118 | API-185, API-195 | ADR-033 | — (Wave C slices C1..C7, CR-020) | TC-439, TC-441 | Not run | | CR-019, CR-020 |
 | BR-047 | NFR-035 (CR-019, Wave C) | RULE-117 | UC-039 | US-117 | API-184 | ADR-027 | — (Wave C slices C1..C7, CR-020) | TC-438 | Not run | | CR-019, CR-020 |
@@ -631,7 +633,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-115 | Platform roles and permissions (CR-019) | FR-133 | TC-436, TC-437 | Not run |
 | RULE-116 | Staff see account details, never content (the only exception: RULE-130) (CR-019) | FR-132, FR-135 | TC-431, TC-432, TC-441 | Not run |
 | RULE-117 | Staff audit log (CR-019) | FR-134, NFR-035 | TC-438, TC-432, TC-429 | Not run |
-| RULE-118 | Tenant data isolation (CR-019) | FR-137, NFR-032 | TC-444, TC-445, TC-446 | Not run |
+| RULE-118 | Tenant data isolation (CR-019) | FR-137, NFR-032 | TC-444, TC-445, TC-446 | TC-444 Pass (C1, local); TC-445, TC-446 partly |
 | RULE-119 | Account states (CR-019) | FR-130 | TC-424, TC-426, TC-409 | Not run |
 | RULE-120 | Closed pilot: activation by hand (CR-019) | FR-130, FR-125 | TC-425, TC-414 | Not run |
 | RULE-121 | Delete an account with 30 days to undo (CR-019) | FR-131 | TC-427, TC-428, TC-429, TC-386 | Not run |
@@ -641,7 +643,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-125 | Logs page for errors (CR-019) | FR-135, FR-136, NFR-034 | TC-439, TC-440, TC-441, TC-442, TC-443 | Not run |
 | RULE-126 | Knowledge sharing scopes in an organization (owner decision Q-16) (CR-019) | FR-140 | TC-447, TC-446 | Not run |
 | RULE-127 | Data export per account and role; "Delete everything" in an organization is owner-only (owner decision Q-16) (CR-019) | FR-141 | TC-448, TC-410, TC-463 | Not run |
-| RULE-128 | Today's data becomes account 1 (Q-18) (CR-019) | FR-119 | TC-456 | Not run |
+| RULE-128 | Today's data becomes account 1 (Q-18) (CR-019) | FR-119 | TC-456 | Rehearsed (C1: PGlite `wave-c-migration.test.ts` and a real PostgreSQL 16, progress.md §3an); staging copy pending owner approval |
 | RULE-129 | Platform owner sees which members use each agent, metadata only (owner decision Q-15) (CR-019) | FR-142 | TC-458 | Not run |
 | RULE-130 | Platform owner alone may open customers' knowledge items, with a reason, logged and disclosed (owner decision Q-16; the only exception to RULE-116) (CR-019) | FR-143, FR-144, NFR-039 | TC-459, TC-460, TC-461, TC-462 | Not run |
 | RULE-131 | Web search per agent: Off / Provider / Platform, default on; monthly platform limit per plan plus add-ons (rev 3b: expire with the plan period); answer without search at the limit (CR-020 revision 3) | FR-145 | TC-464, TC-465, TC-466, TC-467, TC-468 | Not run |
@@ -665,8 +667,8 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-181 | Google or Microsoft is down or the person cancels at their page (CR-019) | FR-120 | TC-392 | Deferred (CR-020 rev 3, no SSO) |
 | EC-182 | ~~An organization requires the authenticator app and a member without it switches into that organization~~ Superseded by owner decision Q-14 (2026-12-16) (CR-019) | FR-129 | TC-457 (TC-394 superseded) | Not run |
 | EC-183 | ~~A user switches the authenticator app off while a member of an organization that requires it~~ Superseded by owner decision Q-14 (2026-12-16) (CR-019) | FR-129 | TC-457 (TC-395 superseded) | Not run |
-| EC-184 | The user switches account in one tab while another tab still shows the previous account (CR-019) | FR-121 | TC-398 | Not run |
-| EC-185 | A member is removed, or the organization deactivated or deleted, while the member is working in it (CR-019) | FR-121 | TC-399 | Not run |
+| EC-184 | The user switches account in one tab while another tab still shows the previous account (CR-019) | FR-121 | TC-398 | Server check built in C1 (`409 ACCOUNT_SWITCHED`, `tenancy-c1.test.ts`); TC-398 runs with the switch (C2) |
+| EC-185 | A member is removed, or the organization deactivated or deleted, while the member is working in it (CR-019) | FR-121 | TC-399 | Server check built in C1 (`403 MEMBERSHIP_ENDED` on deactivation, `tenancy-c1.test.ts`); TC-399 runs with members (C2) |
 | EC-186 | An admin invites an address that is already a member, or has a pending invitation (CR-019) | FR-123 | TC-404 | Not run |
 | EC-187 | An invitation link is opened after 3 days, after it was cancelled, or a second time (CR-019) | FR-123 | TC-405 | Not run |
 | EC-188 | An invitation link is opened while signed in with a different e-mail address (CR-019) | FR-123 | TC-406 | Not run |
@@ -688,7 +690,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-204 | A staff member tries to open a customer's chat, file or knowledge (direct link, request, export) (CR-019) | FR-132 | TC-432 | Not run |
 | EC-205 | A sub-admin tries an action without the permission (CR-019) | FR-133 | TC-436 | Not run |
 | EC-206 | Someone tries to remove the platform owner or make a second platform owner (CR-019) | FR-133 | TC-437 | Not run |
-| EC-207 | A request uses the identifier of another account's item (guessed, copied link, shared address) (CR-019) | FR-137 | TC-444 | Not run |
+| EC-207 | A request uses the identifier of another account's item (guessed, copied link, shared address) (CR-019) | FR-137 | TC-444 | Pass (C1, local) |
 | EC-208 | Two accounts have identical names, file names, agents and knowledge (CR-019) | FR-137 | TC-445 | Not run |
 | EC-209 | A read-only account tries an action: a direct request, a Telegram message, a scheduled task (CR-019) | FR-130 | TC-424 | Not run |
 | EC-210 | An account is deactivated while members are signed in (CR-019) | FR-132 | TC-433 | Not run |

@@ -5,7 +5,7 @@
 > service is connected, a setting is added, a decision is made or a phase 08 step finishes.
 > **Never put secret values here.** Only names, places and non-secret identifiers.
 
-Last updated: 2026-12-11
+Last updated: 2026-12-19 (CR-020 slice C1: pending staging migrations listed in §2)
 
 ## 1. Where the project is
 | Item | State |
@@ -44,6 +44,45 @@ Last updated: 2026-12-11
 - `20261218000000_delete_by_category.sql` (CR-017 slice B4, PR #95) was applied to staging on 2026-12-16 through the Supabase connector with the owner's approval, **before** PR #95 was merged (SEC-025: the B4 code writes `categories` and `sweep_prefixes` on every deletion). Verified: `public.deletion_request.categories` (not null) and `sweep_prefixes` (default `{}`) exist with their 2 checks (staging had no deletion requests, so nothing to backfill); `app.delete_categories_valid` and `app.sweep_prefixes_valid` exist (`search_path=""`, not executable by `anon` / `authenticated`); `app.reject_write_while_deleting()` re-created; all 12 insert-refusal triggers exist with their category (the 6 re-created plus the 6 SEC-045 ones on note, task, reminder, thread, kb_item, scheduled_task); no new security advisor findings. TD-077 (revoke Data API write on `deletion_request`) goes in the next migration.
 - **Any new file in `supabase/migrations/` must be applied to staging by hand** (with owner approval), until phase 09 adds the migration step to the deploy pipeline.
 - One-off staging correction (2026-11-29, owner-approved): `app.normalize_alias` was re-created to match `main` exactly, after a copy error during the first apply. Verified with 7 checks.
+
+### Pending staging migrations — await owner approval (CR-020 Wave C slice C1, PR "Wave C tenancy core")
+
+Not applied anywhere yet. Rehearsed on PGlite and on a real PostgreSQL 16 (progress.md §3an). Apply **in this order**,
+each as **one transaction**, with the owner's approval, **right before** the C1 PR is merged (the merge deploys the code
+that needs them). Take a backup or `pg_dump` of staging first (R-37).
+
+1. `20261219000000_wave_c_roles_and_context.sql` (M1): roles `msq_app`, `msq_system`, `msq_staff`, `msq_global` (login,
+   **no password**); account-context functions; tenant policies on every account table; revokes every `anon` /
+   `authenticated` table grant in `public`, `secure`, `ops` (closes TD-077). No DROP of tables or columns.
+2. `20261219010000_wave_c_account_model.sql` (M2): stops and lists conflicts first; account type / region / state
+   (account 1 = individual, EU, active); `membership`, `account_limit`; state wall policies. **Contains DROP:** policies
+   `app_user_owner_*` and `app_user_tenant`, constraint `app_user_id_fkey`, columns `app_user.account_id` and
+   `app_user.role` (copied into `membership` first), `account_name_check` (re-created); `account.name` becomes nullable.
+3. `20261219020000_wave_c_private_items.sql` (M3): stops if an account has no owner; `owner_user_id` on 24 private
+   tables (backfilled with the owner), `share_scope` on knowledge, `ops.job.user_id`. **Contains DROP POLICY** (the M1
+   tenant policies of those tables, replaced by member-private ones); no table or column dropped.
+4. `20261219030000_wave_c_identity.sql` (M4): stops and lists conflicts first; schemas `identity`, `platform`;
+   `identity.login` (from `auth.users` + `app_user`); sign-in tables keyed by the login; `msq_global` grants.
+   **Contains DROP:** column `app_user.totp_enabled` (moved to `identity.login` first) and three foreign keys
+   (`user_session_user_id_fkey`, `auth_challenge_user_id_fkey`, `auth_email_code_user_id_fkey`, re-created on the login).
+
+**Deploy order matters (SEC-025 class):** after M2 the code now on `main` fails (it reads `app_user.account_id`), so
+merge the C1 PR immediately after M4. Until the owner switches the connection strings (next block) the app keeps
+connecting as the database owner, which works but does not yet use the RLS wall.
+
+**After the merge (owner steps, names only, never values in chat or in the repo):**
+- In the Supabase SQL editor set a password for each of `msq_app`, `msq_system`, `msq_global` (`alter role … with
+  password '…'`), kept in the password manager. `msq_staff` stays without a password until C3.
+- Vercel staging: `DATABASE_URL` → user `msq_app.<project-ref>` on the 6543 transaction pooler; add
+  `SYSTEM_DATABASE_URL` (user `msq_system.<project-ref>`) and `GLOBAL_DATABASE_URL` (user `msq_global.<project-ref>`);
+  redeploy. The app refuses to start if `DATABASE_URL` is `msq_app` without the other two. `scripts/create-owner.ts`
+  uses `SYSTEM_DATABASE_URL` (or the direct owner connection).
+- **W-C1b (security condition):** check that the pooler accepts `msq_app.<project-ref>` in transaction mode and that two
+  interleaved transactions with different account contexts never see each other's values; record the evidence here.
+- `APP_HOST` / `ADMIN_HOST`: leave unset on staging until staging has its own domain (SEC-081: a separate registrable
+  domain, not a subdomain of production); when set, any other host (including `*.vercel.app`) answers 404, so update
+  `SMOKE_URL_STAGING` at the same time. Before that: decide DNS-only or proxied for the hosts (SEC-088, written in
+  ADR-035) and run the dangling-DNS check (W-C1c).
 
 ## 3. Settings in place (names only)
 | Where | Names |
