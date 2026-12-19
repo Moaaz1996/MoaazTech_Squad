@@ -169,6 +169,14 @@ export function parseServerEnv(source: Record<string, string | undefined>): Serv
   ) {
     throw new EnvError(['ADMIN_HOST', 'APP_HOST']);
   }
+  // CR-020 C1 (ADR-022 §1): once the tenant connection is the RLS-bound `msq_app`, the system and login
+  // connections must be set too; otherwise they would fall back to `msq_app` and the platform steps would fail.
+  if (
+    databaseUser(env.DATABASE_URL) === 'msq_app' &&
+    (!env.SYSTEM_DATABASE_URL || !env.GLOBAL_DATABASE_URL)
+  ) {
+    throw new EnvError(['GLOBAL_DATABASE_URL', 'SYSTEM_DATABASE_URL']);
+  }
   // CR-008: backups never share the live bucket.
   if (
     env.SUPABASE_STORAGE_BACKUP_BUCKET &&
@@ -196,4 +204,14 @@ export function serverEnv(): ServerEnv {
 /** For tests only: forget the cached environment. */
 export function resetServerEnvCache(): void {
   cached = undefined;
+}
+
+/** The database role of a connection string (`msq_app.<project-ref>` on the Supabase pooler → `msq_app`). */
+function databaseUser(url: string | undefined): string | undefined {
+  if (!url) return undefined;
+  try {
+    return decodeURIComponent(new URL(url).username).split('.')[0] || undefined;
+  } catch {
+    return undefined;
+  }
 }

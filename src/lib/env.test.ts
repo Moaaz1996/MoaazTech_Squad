@@ -160,3 +160,36 @@ describe('deployment environment', () => {
     expect(parseServerEnv({ STORAGE_PROVIDER: 'supabase' }).SUPABASE_STORAGE_BUCKET).toBeUndefined();
   });
 });
+
+describe('CR-020 C1 hosts and database roles', () => {
+  const pooler = (user: string) => `postgresql://${user}.projectref:pw@pooler.example.test:6543/postgres`;
+
+  it('US-119 ADR-038 §1 APP_HOST and ADMIN_HOST come together and differ', () => {
+    expect(parseServerEnv({}).APP_HOST).toBeUndefined();
+    const env = parseServerEnv({ APP_HOST: 'app.example.test', ADMIN_HOST: 'admin.example.test' });
+    expect([env.APP_HOST, env.ADMIN_HOST]).toEqual(['app.example.test', 'admin.example.test']);
+    for (const source of [
+      { APP_HOST: 'app.example.test' },
+      { ADMIN_HOST: 'admin.example.test' },
+      { APP_HOST: 'same.example.test', ADMIN_HOST: 'same.example.test' },
+      { APP_HOST: 'https://app.example.test', ADMIN_HOST: 'admin.example.test' },
+    ]) {
+      expect(() => parseServerEnv(source), JSON.stringify(source)).toThrowError(EnvError);
+    }
+  });
+
+  it('US-119 ADR-022 §1 a msq_app tenant connection needs the system and login connections too', () => {
+    expect(() => parseServerEnv({ DATABASE_URL: pooler('msq_app') })).toThrowError(EnvError);
+    expect(() =>
+      parseServerEnv({ DATABASE_URL: pooler('msq_app'), SYSTEM_DATABASE_URL: pooler('msq_system') }),
+    ).toThrowError(EnvError);
+    const env = parseServerEnv({
+      DATABASE_URL: pooler('msq_app'),
+      SYSTEM_DATABASE_URL: pooler('msq_system'),
+      GLOBAL_DATABASE_URL: pooler('msq_global'),
+    });
+    expect(env.GLOBAL_DATABASE_URL).toContain('msq_global');
+    // Before the switch the one owner connection serves everything (unchanged behaviour).
+    expect(parseServerEnv({ DATABASE_URL: pooler('postgres') }).SYSTEM_DATABASE_URL).toBeUndefined();
+  });
+});
