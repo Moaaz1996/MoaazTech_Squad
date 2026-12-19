@@ -32,7 +32,6 @@ import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { unaccent } from '@electric-sql/pglite/contrib/unaccent';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
-import postgres from 'postgres';
 
 import { createOwner } from '../../../src/modules/auth/owner-setup';
 import { pgliteDb } from '../../integration/support/pglite-db';
@@ -86,29 +85,29 @@ async function startDatabase(): Promise<PGlite> {
   }
   const server = new PGLiteSocketServer({ db, port: E2E.dbPort, host: '127.0.0.1', maxConnections: 8 });
   await server.start();
+  sharedDb = db;
   return db;
 }
 
 /**
- * CR-020 C1: test seeds go through the socket server, like the app's own statements. pglite-socket queues each
- * connection's statements and keeps an open transaction to its connection; a direct `db.query` on the shared
- * PGlite instance skips that queue and can land inside one of the app's short tenant transactions (and vanish
- * with its rollback). One connection, created on first use.
+ * CR-020 C1: test seeds run on the shared PGlite session, which the app also uses through the socket server. Since
+ * C1 the app wraps its statements in short tenant transactions; a seed that started inside one of them would vanish
+ * with its rollback. So a seed first waits until no transaction is open on the session (the app's statements
+ * themselves are queued by pglite-socket).
  */
-let seedSql: postgres.Sql | undefined;
 const seed = {
   async query<T extends object = Record<string, unknown>>(
     text: string,
     params: unknown[] = [],
   ): Promise<{ rows: T[] }> {
-    seedSql ??= postgres(`postgres://postgres:postgres@127.0.0.1:${E2E.dbPort}/postgres`, {
-      max: 1,
-      onnotice: () => {},
-    });
-    const rows = await seedSql.unsafe(text, params as postgres.ParameterOrJSON<never>[]);
-    return { rows: rows as unknown as T[] };
+    const db = sharedDb!;
+    for (let waited = 0; db.isInTransaction() && waited < 5_000; waited += 10) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    return db.query<T>(text, params);
   },
 };
+let sharedDb: PGlite | undefined;
 
 function send(res: ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { 'content-type': 'application/json' });

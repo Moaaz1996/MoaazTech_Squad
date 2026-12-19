@@ -2642,6 +2642,8 @@ re-run locally against the pre-installed Chromium (affected specs green; the ear
 3. **Telegram reply to an unlinked sender failed.** The bot transport took its send slots (rate limits, bot-wide,
    no account data) through the tenant connection, and the generic RULE-042 reply has no account. The transport now
    uses the global connection, as the webhook's own rate limit already did (TC-133).
-4. **Test harness race.** The fake stack serves one PGlite session to every connection; its seeds now go through
-   the socket queue like the app's statements, the KB seed in `05-agents.spec.ts` is retried until it lands (one
-   atomic statement), and a failing fixture writes the database's reason to stderr.
+4. **Test harness race.** The fake stack serves one PGlite session to every connection. A seed that started inside
+   one of the app's short tenant transactions vanished with its rollback; seeds now wait until no transaction is
+   open on the session (`isInTransaction`). Sending seeds over a second socket connection was tried first and made
+   things worse (unnamed prepared statements clash on the shared session). The KB seed in `05-agents.spec.ts` is
+   retried until it lands (one atomic statement), and a failing fixture writes the database's reason to stderr.
