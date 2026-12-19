@@ -21,7 +21,7 @@ export const POST = withApi('POST /api/v1/privacy/exports', async (request) => {
     { accountId: user.accountId, key, requestHash: requestHash({}), clock: c.clock },
     async () => {
       // 3 per day per account (x-rate-limit); a replayed request does not count again.
-      await enforceRateLimit(c.db, `account:${user.accountId}:export`, RATE_LIMITS.exportRequest, c.clock);
+      await enforceRateLimit(c.globalDb, `account:${user.accountId}:export`, RATE_LIMITS.exportRequest, c.clock);
       return { status: 202, body: await c.dataRights.requestExport(user.accountId) };
     },
   );

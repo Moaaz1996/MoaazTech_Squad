@@ -76,7 +76,13 @@
     "PASSWORD_CHANGE_REQUIRED": "Your password does not meet the new password rules. Choose a new one to continue.",
     "PASSWORD_TOO_WEAK": "The new password does not meet the password rules.",
     "PASSWORD_SAVE_PENDING": "An earlier password change is still being confirmed. Please try again in a few minutes.",
-    "PASSWORD_NOT_SAVED": "Your password was not changed. Try again."
+    "PASSWORD_NOT_SAVED": "Your password was not changed. Try again.",
+    "MEMBERSHIP_ENDED": "You no longer have access to this account.",
+    "ACCOUNT_READ_ONLY": "This account is read-only. You can still read and export your data.",
+    "ACCOUNT_DEACTIVATED": "This account has been deactivated.",
+    "ACCOUNT_DELETING": "This account is being deleted. Only the owner can restore it.",
+    "ACCOUNT_SWITCHED": "You switched account in another tab. Reload the page.",
+    "TENANT_CONTEXT_MISSING": "Something went wrong on our side. Nothing was read or changed."
   },
   "problemDetails": {
     "fileTooLarge": "The file is too large. The limit is {maxMb} MB per file.",

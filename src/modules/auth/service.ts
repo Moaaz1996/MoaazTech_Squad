@@ -671,6 +671,9 @@ export class AuthService {
       throw new AppError('SESSION_IDLE_TIMEOUT');
     }
     if (idleMs >= TOUCH_INTERVAL_MS) await repo.touchSession(db, row.session_id, now);
+    // CR-020 C1 (EC-185, RULE-109): the database decides at each request whether the login may still open the
+    // session's account (active membership, allowed account state).
+    if (!row.role) throw new AppError('MEMBERSHIP_ENDED');
     return {
       sessionId: row.session_id,
       userId: row.id,
@@ -1409,7 +1412,12 @@ export class AuthService {
     const step =
       now.getTime() - started < PASSWORD_SAVE_FAST_WINDOW_MS ? PASSWORD_SAVE_FAST_MS : PASSWORD_SAVE_SLOW_MS;
     const next = new Date(Math.min(now.getTime() + step, save.save_deadline.getTime()));
-    await repo.enqueuePasswordSaveCheck(db, { accountId: save.account_id, challengeId: save.id }, next, now);
+    await repo.enqueuePasswordSaveCheck(
+      db,
+      { accountId: save.account_id, userId: save.user_id, challengeId: save.id },
+      next,
+      now,
+    );
     logger.warn({ event: 'auth.password_save_still_pending' });
   }
 
@@ -1443,11 +1451,11 @@ export class AuthService {
   /** Hourly (EC-169): a pending save whose check chain was lost (a dead job) gets a new check at once. */
   async resumePendingPasswordSaves(accountId: string): Promise<number> {
     const { db, clock } = this.deps;
-    const ids = await repo.pendingSavesWithoutCheck(db, accountId);
+    const saves = await repo.pendingSavesWithoutCheck(db, accountId);
     const now = clock.now();
-    for (const challengeId of ids)
-      await repo.enqueuePasswordSaveCheck(db, { accountId, challengeId }, now, now);
-    return ids.length;
+    for (const save of saves)
+      await repo.enqueuePasswordSaveCheck(db, { accountId, userId: save.user_id, challengeId: save.id }, now, now);
+    return saves.length;
   }
 
   /**

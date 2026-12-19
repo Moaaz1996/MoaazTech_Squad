@@ -6,8 +6,28 @@
 export interface Db {
   query<T extends object = Record<string, unknown>>(text: string, params?: readonly unknown[]): Promise<T[]>;
   /** Runs `fn` in one transaction; commits when it resolves, rolls back when it throws. */
-  transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T>;
+  transaction<T>(fn: (tx: Db) => Promise<T>, options?: TransactionOptions): Promise<T>;
 }
+
+/**
+ * Settings made at the start of a transaction (CR-020 C1, ADR-022 §2). Only transaction-local values exist
+ * (`set_config(name, value, true)`, SEC-071); a nested call inside a transaction ignores them.
+ */
+export interface TransactionOptions {
+  /** `app.user_id`, `app.account_id`, `app.actor`: written as parameters, never into the SQL text. */
+  settings?: Readonly<Record<string, string>>;
+  /** Tests only: `set local role` (PGlite has one login; production connects as the role itself). */
+  role?: string;
+}
+
+/**
+ * CR-020 C1: the connections besides the tenant one (ADR-022 §1). Branded so a module cannot pass the tenant
+ * `Db` where the system or global one is meant, and the other way round.
+ *  - `SystemDb` (`msq_system`, BYPASSRLS): only the named platform steps in `src/jobs/system` (lint allow-list).
+ *  - `GlobalDb` (`msq_global`): logins, sessions, sign-in challenges, codes, lockouts and rate limits.
+ */
+export type SystemDb = Db & { readonly plane: 'system' };
+export type GlobalDb = Db & { readonly plane: 'global' };
 
 /** Postgres SQLSTATE of a driver error, if any (both drivers expose `code`). */
 export function sqlState(error: unknown): string | undefined {

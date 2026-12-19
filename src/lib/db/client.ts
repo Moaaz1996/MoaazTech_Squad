@@ -3,7 +3,8 @@ import postgres, { type Sql } from 'postgres';
 import { AppError } from '../errors';
 import { serverEnv } from '../env';
 import { logger } from '../logger';
-import type { Db } from './types';
+import { tenantDb } from './context';
+import type { Db, TransactionOptions } from './types';
 
 /**
  * Pooled Postgres client (ADR-003). Works through the Supabase pooler in transaction mode (port 6543) and in
@@ -47,7 +48,11 @@ export const DEFAULT_DB_TIMEOUTS: DbTimeouts = {
  * One pool per server process. Next.js can load this module more than once (separate bundles for pages and
  * route handlers), so the pool lives on `globalThis` instead of module scope.
  */
-const shared = globalThis as typeof globalThis & { __msqSql?: Sql; __msqDb?: Db };
+const shared = globalThis as typeof globalThis & {
+  __msqSql?: Sql;
+  __msqDb?: Db;
+  __msqPools?: Map<string, Sql>;
+};
 
 export function createSqlClient(url: string, max = 3, timeouts: Partial<DbTimeouts> = {}): Sql {
   const t = { ...DEFAULT_DB_TIMEOUTS, ...timeouts };
@@ -74,12 +79,32 @@ export function createSqlClient(url: string, max = 3, timeouts: Partial<DbTimeou
   });
 }
 
+/**
+ * The tenant connection's pool (`DATABASE_URL`: role `msq_app` once the owner has switched it, CR-020 C1). Only
+ * `src/lib/db` may call it (lint): modules get the tenant {@link getDb} instead.
+ */
 export function getSql(): Sql {
   if (shared.__msqSql) return shared.__msqSql;
   const { DATABASE_URL: url, DATABASE_POOL_MAX: max } = serverEnv();
   if (!url) throw new AppError('SERVICE_UNAVAILABLE', { detail: 'Database is not configured.' });
   shared.__msqSql = createSqlClient(url, max);
   return shared.__msqSql;
+}
+
+/**
+ * A pool for another connection string (system, global). The same URL as `DATABASE_URL`, or none, reuses the
+ * tenant pool: before the owner sets the role-specific strings every connection is the one owner connection.
+ */
+export function poolFor(url: string | undefined): Sql {
+  const { DATABASE_URL: tenantUrl, DATABASE_POOL_MAX: max } = serverEnv();
+  if (!url || url === tenantUrl) return getSql();
+  shared.__msqPools ??= new Map();
+  let pool = shared.__msqPools.get(url);
+  if (!pool) {
+    pool = createSqlClient(url, max);
+    shared.__msqPools.set(url, pool);
+  }
+  return pool;
 }
 
 /** Driver codes that mean "the database did not answer in time / the connection was lost". */
@@ -123,6 +148,14 @@ function ms(value: number): string {
   return `${value}ms`;
 }
 
+/** `app.*` settings of a transaction as [name, value] pairs; names are checked (they are written into the SQL). */
+export function settingsList(options: TransactionOptions): [string, string][] {
+  return Object.entries(options.settings ?? {}).map(([name, value]) => {
+    if (!/^app\.[a-z_]+$/.test(name)) throw new TypeError('only app.* settings are allowed');
+    return [name, value];
+  });
+}
+
 export interface PostgresDbOptions {
   /** Server-side limits set at the start of each transaction (all pooler modes). */
   statementMs?: number;
@@ -140,17 +173,22 @@ function wrap(sql: Queryable, begin: Sql['begin'] | undefined, options: Required
         throw toDbError(error);
       }
     },
-    async transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T> {
-      if (!begin) return fn(this); // already inside a transaction
+    async transaction<T>(fn: (tx: Db) => Promise<T>, txOptions: TransactionOptions = {}): Promise<T> {
+      if (!begin) return fn(this); // already inside a transaction (its settings stay)
+      const settings = settingsList(txOptions);
       try {
         return (await begin(async (tx) => {
           // Local to this transaction, so it is safe in Supavisor transaction mode (nothing leaks to the
-          // next client of the server connection).
-          // The values are integers from configuration (never user input), written into the text so this
-          // takes one round trip (a parameterised query is described first).
+          // next client of the server connection, SEC-071). The time limits are integers from configuration
+          // (never user input) written into the text; the account context (CR-020 C1) is sent as parameters.
+          // One round trip either way.
           await tx.unsafe(
-            `select set_config('statement_timeout', '${ms(options.statementMs)}', true), ` +
+            [
+              `select set_config('statement_timeout', '${ms(options.statementMs)}', true)`,
               `set_config('idle_in_transaction_session_timeout', '${ms(options.idleInTransactionMs)}', true)`,
+              ...settings.map(([name], i) => `set_config('${name}', $` + String(i + 1) + `, true)`),
+            ].join(', '),
+            settings.map(([, value]) => value) as never[],
           );
           return fn(wrap(tx, undefined, options));
         })) as T;
@@ -169,8 +207,16 @@ export function postgresDb(sql: Sql, options: PostgresDbOptions = {}): Db {
   });
 }
 
-/** The application database (lazy). */
+/**
+ * The application's tenant database (lazy): every statement runs in the current account context (CR-020 C1,
+ * ADR-022); outside a context it throws `TENANT_CONTEXT_MISSING`.
+ */
 export function getDb(): Db {
-  shared.__msqDb ??= postgresDb(getSql());
+  shared.__msqDb ??= tenantDb(postgresDb(getSql()));
   return shared.__msqDb;
+}
+
+/** API-001: the database answers (no table is read, so no account context is needed). */
+export async function pingDatabase(): Promise<void> {
+  await getSql()`select 1`;
 }

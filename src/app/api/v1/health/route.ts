@@ -1,5 +1,6 @@
 import { saltedHash } from '@/lib/crypto/hash';
-import { getDb, getSql } from '@/lib/db/client';
+import { pingDatabase } from '@/lib/db/client';
+import { getGlobalDb } from '@/lib/db/global';
 import { serverEnv } from '@/lib/env';
 import { isAppError } from '@/lib/errors';
 import { getHealth } from '@/lib/health';
@@ -18,7 +19,7 @@ export const GET = withApi('GET /api/v1/health', async (request) => {
   try {
     const salt = serverEnv().IP_HASH_SALT ?? 'msq-local-development-salt';
     await enforceRateLimit(
-      getDb(),
+      getGlobalDb(),
       `ip:${saltedHash(salt, 'ip', clientIp(request))}:health`,
       RATE_LIMITS.health,
       systemClock,
@@ -27,9 +28,7 @@ export const GET = withApi('GET /api/v1/health', async (request) => {
     if (isAppError(error) && error.code === 'RATE_LIMITED') throw error;
   }
   const body = await getHealth({
-    ping: async () => {
-      await getSql()`select 1`;
-    },
+    ping: pingDatabase,
     clock: systemClock,
   });
   return jsonResponse(body);

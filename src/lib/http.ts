@@ -1,5 +1,6 @@
 import type { Logger } from 'pino';
 
+import { runInRequestScope } from './db/context';
 import { toProblem, problemResponse } from './errors';
 import { negotiateLocale, type Locale } from './i18n/config';
 import { logger as defaultLogger } from './logger';
@@ -53,7 +54,8 @@ export function withApi<P = unknown>(
     let response: Response;
     let code: string | undefined;
     try {
-      response = await handler(request, context, routeContext);
+      // CR-020 C1: one account-context scope per request; the session guard fills it (ADR-022 §2).
+      response = await runInRequestScope(() => handler(request, context, routeContext));
     } catch (error) {
       const problem = toProblem(error, { locale: context.locale, requestId: context.requestId });
       code = problem.code;

@@ -7,10 +7,13 @@ import { TelegramBotApi } from '@/channels/telegram/bot-api';
 import { TelegramBotTransport } from '@/channels/telegram/transport';
 import { createJobHandlers } from '@/jobs/handlers';
 import { JobRunner, type JobHandlers, type RunnerOptions } from '@/jobs/runner';
+import { dailyReportAccounts, dueTaskOwners, forEachContext, getSystemDb } from '@/jobs/system';
 
 import { createKeyring, type Keyring } from '@/lib/crypto/envelope';
 import { getDb } from '@/lib/db/client';
-import type { Db } from '@/lib/db/types';
+import { withAccountContext } from '@/lib/db/context';
+import { getGlobalDb } from '@/lib/db/global';
+import type { Db, GlobalDb, SystemDb } from '@/lib/db/types';
 import { e2eUpstreamOrigin, serverEnv, type ServerEnv } from '@/lib/env';
 import { AppError } from '@/lib/errors';
 import { signedHeaders } from '@/lib/crypto/request-signature';
@@ -73,7 +76,10 @@ import { WebSearch, searchProvidersFromEnv, type SearchProvider } from '@/module
  */
 export interface Container {
   env: ServerEnv;
+  /** The tenant connection (`msq_app`): every query runs in the request's or job's account context (CR-020 C1). */
   db: Db;
+  /** CR-020 C1: login-level tables (sessions, challenges, codes, lockouts, rate limits), role `msq_global`. */
+  globalDb: GlobalDb;
   clock: Clock;
   auth: AuthService;
   settings: SettingsService;
@@ -111,7 +117,12 @@ export type BackgroundScheduler = (task: () => Promise<void>) => void;
 
 export interface ContainerParts {
   env: ServerEnv;
+  /** Tenant connection (`msq_app`). */
   db: Db;
+  /** CR-020 C1 (ADR-022 §1): the system connection for the named platform steps (job claims, due sweeps). */
+  systemDb: SystemDb;
+  /** CR-020 C1: the global connection for the sign-in service and rate limits. */
+  globalDb: GlobalDb;
   clock: Clock;
   keyring: Keyring;
   authProvider: AuthProvider;
@@ -229,7 +240,7 @@ function correctedInstructions(current: string, correction: string): string {
 }
 
 export function buildContainer(parts: ContainerParts): Container {
-  const { env, db, clock, keyring } = parts;
+  const { env, db, clock, keyring, systemDb, globalDb } = parts;
   const upstreamOrigin = e2eUpstreamOrigin(env);
   // ADR-011: one Resend adapter for notifications (queued, retried) and, CR-017, security codes (sent at once).
   const resend =
@@ -242,7 +253,8 @@ export function buildContainer(parts: ContainerParts): Container {
         })
       : null;
   const auth = new AuthService({
-    db,
+    // CR-020 C1: the sign-in service works on login-level tables before any account context exists.
+    db: globalDb,
     clock,
     keyring,
     provider: parts.authProvider,
@@ -266,17 +278,20 @@ export function buildContainer(parts: ContainerParts): Container {
     // CR-017: security alerts that are not the owner's authenticator switch (that one sends none, Q-12): a factor
     // found at the provider while the app is off (EC-118), "on" without a factor (EC-119), and what the Supabase
     // Send Email Hook reports (API-123). In-app always; e-mail forced where asked (retried delivery job).
-    notifySecurityAlert: async ({ accountId, template, dedupeKey, email }, tx) => {
-      await notifications.notify(
-        {
-          accountId,
-          type: 'system_alert',
-          template,
-          link: '/settings',
-          dedupeKey,
-          ...(email ? { forceChannels: ['email' as const] } : { channels: [] }),
-        },
-        tx,
+    // CR-020 C1: the alert is written on the tenant connection in the login's account context, after the sign-in
+    // transaction (the global connection) has finished; a failure is logged, never shown to the person.
+    notifySecurityAlert: async ({ accountId, userId, template, dedupeKey, email }) => {
+      (parts.schedule ?? afterResponse)(() =>
+        withAccountContext({ accountId, userId, actor: 'member' }, async () => {
+          await notifications.notify({
+            accountId,
+            type: 'system_alert',
+            template,
+            link: '/settings',
+            dedupeKey,
+            ...(email ? { forceChannels: ['email' as const] } : { channels: [] }),
+          });
+        }),
       );
     },
   });
@@ -292,6 +307,7 @@ export function buildContainer(parts: ContainerParts): Container {
   const recurring: { name: string; run: () => Promise<unknown> }[] = [];
   const jobs: JobRunner = new JobRunner({
     db,
+    system: systemDb,
     clock,
     handlers,
     recurring,
@@ -642,9 +658,20 @@ export function buildContainer(parts: ContainerParts): Container {
     gateway,
   });
   channelsRef.current = channels;
+  // CR-020 C1: the system step finds the accounts with due work; each runs in its own account context.
   recurring.push(
-    { name: 'daily_report', run: () => reports.materialiseDue() },
-    { name: 'scheduled_tasks', run: () => scheduler.materialiseDue() },
+    {
+      name: 'daily_report',
+      run: async () =>
+        forEachContext('daily_report', await dailyReportAccounts(systemDb), () => reports.materialiseDue()),
+    },
+    {
+      name: 'scheduled_tasks',
+      run: async () =>
+        forEachContext('scheduled_tasks', await dueTaskOwners(systemDb, clock.now()), () =>
+          scheduler.materialiseDue(),
+        ),
+    },
   );
   Object.assign(
     handlers,
@@ -667,6 +694,7 @@ export function buildContainer(parts: ContainerParts): Container {
   return {
     env,
     db,
+    globalDb,
     clock,
     jobs,
     notifications,
@@ -720,6 +748,8 @@ function fromEnvironment(): Container {
   return buildContainer({
     env,
     db: getDb(),
+    systemDb: getSystemDb(),
+    globalDb: getGlobalDb(),
     clock: systemClock,
     keyring: createKeyring(env.APP_KEK, env.APP_KEK_VERSION ?? 1),
     authProvider: new SupabaseAuthProvider({

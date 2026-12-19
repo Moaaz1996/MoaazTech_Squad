@@ -14,9 +14,17 @@ export const ERROR_DEFINITIONS = {
   CSRF_CHECK_FAILED: { status: 403 },
   /** CR-017 (RULE-096, amended by CR-018): the session's password does not meet RULE-097; only the change is allowed. */
   PASSWORD_CHANGE_REQUIRED: { status: 403, rule: 'RULE-096' },
+  /** CR-020 C1 (EC-185): the session's account is no longer one the user belongs to. */
+  MEMBERSHIP_ENDED: { status: 403, rule: 'RULE-109' },
+  /** CR-020 C1 account state guard (ADR-032): the account is not active yet; reading, export and security work. */
+  ACCOUNT_READ_ONLY: { status: 403, rule: 'RULE-119' },
+  ACCOUNT_DEACTIVATED: { status: 403, rule: 'RULE-123' },
+  ACCOUNT_DELETING: { status: 403, rule: 'RULE-121' },
   NOT_FOUND: { status: 404 },
   CONFLICT: { status: 409 },
   IDEMPOTENCY_KEY_REUSED: { status: 409 },
+  /** CR-020 C1 (EC-184): `X-Account-Id` differs from the session's active account (a stale tab). */
+  ACCOUNT_SWITCHED: { status: 409, rule: 'RULE-105' },
   /** CR-018 (RULE-099, EC-167): an earlier password save of this person is still being checked. */
   PASSWORD_SAVE_PENDING: { status: 409, rule: 'RULE-099' },
   CONFIRMATION_REQUIRED: { status: 409, rule: 'RULE-003' },
@@ -65,6 +73,8 @@ export const ERROR_DEFINITIONS = {
   RATE_LIMITED: { status: 429 },
   AI_RATE_LIMITED: { status: 429, rule: 'RULE-052' },
   INTERNAL_ERROR: { status: 500 },
+  /** CR-020 C1 (ADR-022): a tenant query ran outside `withAccountContext()`; nothing was read (a bug guard). */
+  TENANT_CONTEXT_MISSING: { status: 500, rule: 'NFR-032' },
   SERVICE_UNAVAILABLE: { status: 503 },
   /** CR-017 (RULE-090, EC-110): the e-mailed one-time code could not be sent; the code is unusable. */
   EMAIL_CODE_NOT_SENT: { status: 503, rule: 'RULE-090' },

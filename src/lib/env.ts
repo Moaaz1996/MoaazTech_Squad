@@ -20,6 +20,11 @@ const bucketName = z
   .string()
   .regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/u, { message: 'must be a valid bucket name' });
 
+/** A host name with an optional port (`squad.example.com`, `localhost:3000`); lower case, no scheme or path. */
+const hostName = z
+  .string()
+  .regex(/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:\d{1,5})?$/u, { message: 'must be a host name' });
+
 export const serverEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
@@ -36,6 +41,20 @@ export const serverEnvSchema = z.object({
     .string()
     .regex(/^postgres(ql)?:\/\//, { message: 'must be a postgres:// URL' })
     .optional(),
+  // CR-020 C1 (ADR-022 §1, project-structure §7.1): role-specific connections. Unset = the DATABASE_URL connection
+  // (the owner connection before the owner switches DATABASE_URL to `msq_app`; see staging-status.md).
+  SYSTEM_DATABASE_URL: z
+    .string()
+    .regex(/^postgres(ql)?:\/\//, { message: 'must be a postgres:// URL' })
+    .optional(),
+  GLOBAL_DATABASE_URL: z
+    .string()
+    .regex(/^postgres(ql)?:\/\//, { message: 'must be a postgres:// URL' })
+    .optional(),
+  // CR-020 C1 (ADR-038 §1): the customer host and the admin host (host names, no scheme). Both or neither; they
+  // must differ. When set, the host guard answers 404 for any other host and for the other host's routes.
+  APP_HOST: hostName.optional(),
+  ADMIN_HOST: hostName.optional(),
   APP_KEK: base64Key32.optional(),
   APP_KEK_VERSION: z.coerce.number().int().positive().optional(),
   JOB_HMAC_SECRET: z.string().min(32).optional(),
@@ -142,6 +161,10 @@ export function parseServerEnv(source: Record<string, string | undefined>): Serv
     // RULE-065 (CR-007 D-1): on a deployment the 12-hour maximum may only be lowered, never raised.
     // Tests raise it to run whole days on a test clock; they never set VERCEL_ENV.
     if (env.SESSION_MAX_HOURS > SESSION_MAX_HOURS_CAP) throw new EnvError(['SESSION_MAX_HOURS']);
+  }
+  // CR-020 C1 (ADR-038 §1): both hosts or neither, and never the same host.
+  if ((env.APP_HOST === undefined) !== (env.ADMIN_HOST === undefined) || (env.APP_HOST && env.APP_HOST === env.ADMIN_HOST)) {
+    throw new EnvError(['ADMIN_HOST', 'APP_HOST']);
   }
   // CR-008: backups never share the live bucket.
   if (
