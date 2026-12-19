@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { container } from '@/app/_server/container';
 import { currentUser } from '@/app/_server/session';
 import { themeForRequest } from '@/app/_server/theme';
+import { ACCOUNT_META_NAME } from '@/components/account-header';
 import { AppShell } from '@/components/app-shell';
 import { NotificationProvider } from '@/components/notification-state';
 import { AuthenticatorProvider } from '@/components/authenticator-state';
@@ -43,6 +44,8 @@ export default async function AppLayout({
 
   return (
     <>
+      {/* CR-020 C1 (EC-184): the account this page was rendered for; api-client sends it as X-Account-Id. */}
+      <meta name={ACCOUNT_META_NAME} content={user.accountId} />
       <ThemeSync theme={theme} />
       <a
         href="#main"

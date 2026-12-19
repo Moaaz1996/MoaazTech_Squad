@@ -139,6 +139,103 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
     }
   });
 
+  it('US-119 W-C1a SEC-085 cross-schema grants: each role reaches only its own plane', async () => {
+    const PRIVS = ['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger'];
+    const privileged = async (role: string, schemas: string[]) =>
+      (
+        await one<{ t: string; p: string }>(
+          `select n.nspname || '.' || c.relname as t, p.p
+           from pg_class c join pg_namespace n on n.oid = c.relnamespace
+           cross join unnest($3::text[]) as p(p)
+           where c.relkind in ('r', 'v', 'm', 'p') and n.nspname = any($2::text[])
+             and (has_table_privilege($1, c.oid, p.p)
+                  or (p.p in ('select', 'insert', 'update')
+                      and exists (select 1 from pg_attribute a
+                                  where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+                                    and has_column_privilege($1, c.oid, a.attnum, p.p))))
+           order by 1, 2`,
+          [role, schemas, PRIVS],
+        )
+      ).map((r) => `${r.t}:${r.p}`);
+
+    // The tenant has nothing in the login and platform schemas, not even schema usage.
+    expect(await privileged('msq_app', ['identity', 'platform'])).toEqual([]);
+    const usage = await one<{ s: string }>(
+      `select nspname as s from pg_namespace where nspname in ('identity', 'platform')
+         and (has_schema_privilege('msq_app', oid, 'usage') or has_schema_privilege('msq_staff', oid, 'usage'))`,
+    );
+    expect(usage).toEqual([]);
+    // Nobody but the system role may truncate, reference or add triggers to app tables.
+    for (const role of ['msq_app', 'msq_global', 'msq_staff']) {
+      const extra = (await privileged(role, ['public', 'ops', 'secure', 'identity', 'platform'])).filter(
+        (x) => /:(truncate|references|trigger)$/u.test(x),
+      );
+      expect(extra, role).toEqual([]);
+    }
+    // The staff role has no grant until C3 brings `staff_view` (ADR-027).
+    expect(await privileged('msq_staff', ['public', 'ops', 'secure', 'identity', 'platform'])).toEqual([]);
+    // The login role: login-level tables, the person profile, and the closed list of D-C1-2 (no account content).
+    const allowedGlobal = new Set([
+      'identity.login:delete',
+      'identity.login:insert',
+      'identity.login:select',
+      'identity.login:update',
+      ...[
+        'user_session',
+        'auth_challenge',
+        'auth_email_code',
+        'auth_lockout',
+        'login_attempt',
+        'reauth_grant',
+        'rate_limit_bucket',
+      ].flatMap((t) => ['delete', 'insert', 'select', 'update'].map((p) => `ops.${t}:${p}`)),
+      'public.app_user:select',
+      'public.app_user:update',
+      'public.activity_log:insert',
+      'ops.job:insert',
+      'ops.job:select',
+      'ops.job:update',
+      'public.owner_settings:select',
+      ...['inbound_event', 'unlinked_contact'].flatMap((t) =>
+        ['delete', 'insert', 'select', 'update'].map((p) => `public.${t}:${p}`),
+      ),
+    ]);
+    const global = await privileged('msq_global', ['public', 'ops', 'secure', 'identity', 'platform']);
+    expect(global).toEqual(expect.arrayContaining(['identity.login:select', 'public.activity_log:insert']));
+    expect(global.filter((x) => !allowedGlobal.has(x))).toEqual([]);
+    expect(await privileged('msq_app', ['public'])).toContain('public.note:select'); // the query is not vacuous
+    // Column grants of the login role on the profile and settings stay narrow.
+    const columns = await one<{ c: string }>(
+      `select table_name || '.' || column_name || ':' || lower(privilege_type) as c
+       from information_schema.column_privileges
+       where grantee = 'msq_global' and table_schema = 'public' and table_name in ('app_user', 'owner_settings')
+       order by 1`,
+    );
+    expect(columns.map((r) => r.c)).toEqual([
+      'app_user.created_at:select',
+      'app_user.display_name:select',
+      'app_user.display_name:update',
+      'app_user.email:select',
+      'app_user.id:select',
+      'owner_settings.account_id:select',
+      'owner_settings.time_zone:select',
+      'owner_settings.ui_language:select',
+    ]);
+    // Default privileges of the new schemas give nothing to client or app roles (future tables included).
+    const defaults = await one<{ acl: string }>(
+      `select d.defaclacl::text as acl from pg_default_acl d join pg_namespace n on n.oid = d.defaclnamespace
+       where n.nspname in ('identity', 'platform')`,
+    );
+    for (const row of defaults)
+      expect(row.acl).not.toMatch(/\b(anon|authenticated|msq_app|msq_global|msq_staff)=/u);
+    // The tenant runs no function of the login and platform schemas.
+    const fns = await one<{ f: string }>(
+      `select p.oid::regprocedure::text as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname in ('identity', 'platform') and has_function_privilege('msq_app', p.oid, 'execute')`,
+    );
+    expect(fns).toEqual([]);
+  });
+
   it('US-119 SEC-071 no session-level account setting anywhere in the code or the migrations', () => {
     const files = [
       ...walk(path.join(root, 'src')).filter((f) => /\.(ts|tsx)$/u.test(f) && !f.endsWith('.test.ts')),
@@ -334,6 +431,49 @@ describe('US-119 TC-444 two accounts: every table, every route (NFR-032, RULE-11
         code: 'TENANT_CONTEXT_MISSING',
       }),
     );
+  });
+
+  it('US-119 W-C1c SEC-081 a session token under any name but __Host-msq_session is ignored (cookie tossing)', async () => {
+    setContainerForTests(app.container);
+    cookie = await signInOwner(app);
+    const token = cookie.slice(cookie.indexOf('=') + 1);
+    // A sibling host can set `Domain=<parent>` cookies, but never a `__Host-` one: those names are not read.
+    for (const tossed of [
+      `msq_session=${token}`,
+      `__Secure-msq_session=${token}`,
+      `__host-msq_session=${token}`,
+    ]) {
+      const res = await call(listNotes, apiRequest('GET', '/notes', { cookie: tossed }));
+      expect(res.status, tossed).toBe(401);
+    }
+    expect((await call(listNotes, apiRequest('GET', '/notes', { cookie }))).status).toBe(200);
+  });
+
+  it('US-119 W-C1c ADR-038 §1 customer routes answer 404 on the admin host and on any unknown host', async () => {
+    setContainerForTests(app.container);
+    cookie = await signInOwner(app);
+    const saved = { app: process.env.APP_HOST, admin: process.env.ADMIN_HOST };
+    const onHost = (host: string) =>
+      new Request(`https://${host}/api/v1/notes`, {
+        headers: { cookie, 'accept-language': 'en', 'x-forwarded-for': '198.51.100.7' },
+      });
+    try {
+      process.env.APP_HOST = 'msq.test';
+      process.env.ADMIN_HOST = 'admin.msq.test';
+      expect((await call(listNotes, onHost('msq.test'))).status).toBe(200);
+      for (const host of ['admin.msq.test', 'msq-git-branch.vercel.app', '203.0.113.9', 'evil.test']) {
+        const res = await call(listNotes, onHost(host));
+        expect(res.status, host).toBe(404);
+        expect(((await res.json()) as { code: string }).code).toBe('NOT_FOUND');
+      }
+      // The customer session cookie sent to the admin host opens nothing there either.
+      expect((await call(getMe, onHost('admin.msq.test'))).status).toBe(404);
+    } finally {
+      if (saved.app === undefined) delete process.env.APP_HOST;
+      else process.env.APP_HOST = saved.app;
+      if (saved.admin === undefined) delete process.env.ADMIN_HOST;
+      else process.env.ADMIN_HOST = saved.admin;
+    }
   });
 });
 
