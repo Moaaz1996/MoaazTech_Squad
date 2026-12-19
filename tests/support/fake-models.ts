@@ -1,5 +1,5 @@
 import { APICallError } from 'ai';
-import { MockLanguageModelV3 } from 'ai/test';
+import { MockLanguageModelV4 } from 'ai/test';
 
 import type { ModelFactory, ModelTarget } from '@/modules/ai';
 
@@ -15,6 +15,8 @@ export interface Script {
   /** Response body for `status` (e.g. an insufficient_quota body). */
   responseBody?: string;
   retryAfterSeconds?: number;
+  /** Send this provider error object inside the stream before any text (as OpenAI-compatible streams do). */
+  streamError?: unknown;
   /** Fail after this many chunks (stream dropped part-way, EC-017). */
   failAfter?: number;
   /** Stop sending after this many chunks and never finish (timeout). */
@@ -73,7 +75,7 @@ function promptText(content: unknown): string {
 function imageCount(content: unknown): number {
   return Array.isArray(content)
     ? content.filter(
-        (p: { type?: string; mediaType?: string }) => p.type === 'file' && p.mediaType?.startsWith('image/'),
+        (p: { type?: string; mediaType?: string }) => p.type === 'file' && p.mediaType?.startsWith('image'),
       ).length
     : 0;
 }
@@ -99,7 +101,7 @@ export class FakeModels {
   }
 
   readonly factory: ModelFactory = (target) =>
-    new MockLanguageModelV3({
+    new MockLanguageModelV4({
       provider: target.provider,
       modelId: target.modelId,
       doStream: async (options) => {
@@ -162,6 +164,11 @@ export class FakeModels {
                     outputTokens: { total: usage.output, text: usage.output, reasoning: undefined },
                   },
                 });
+                controller.close();
+                return;
+              }
+              if (script.streamError !== undefined) {
+                controller.enqueue({ type: 'error', error: script.streamError });
                 controller.close();
                 return;
               }

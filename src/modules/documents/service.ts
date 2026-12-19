@@ -681,7 +681,7 @@ export class DocumentService {
           role: 'user',
           content: [
             { type: 'text', text: IMAGE_TEXT_PROMPT },
-            { type: 'image', image: bytes, mediaType: row.mime_type },
+            { type: 'file', data: bytes, mediaType: row.mime_type },
           ],
         },
       ],
