@@ -337,7 +337,8 @@ export function buildContainer(parts: ContainerParts): Container {
       : env.TELEGRAM_BOT_TOKEN
         ? new TelegramBotTransport({
             api: new TelegramBotApi({ token: env.TELEGRAM_BOT_TOKEN, fetch: parts.fetch, upstreamOrigin }),
-            db,
+            // CR-020 C1: send slots are bot-wide, not account data; replies to unlinked senders have no account.
+            db: globalDb,
             clock,
             sleep,
           })

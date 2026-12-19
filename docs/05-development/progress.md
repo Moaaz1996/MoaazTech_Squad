@@ -2627,3 +2627,21 @@ Supabase-stack tests seed accounts with `tests/supabase/support/c1.ts`.
 
 **Checks (local, 2026-12-19):** see the C1 PR body (lint, typecheck, `npm test` with coverage, `db:test`, build). Not
 run here: Playwright e2e (CI), `test:supabase` (CI, needs Docker).
+
+### 3an.1 CI fixes after the first push (2026-12-19)
+
+The first CI run of PR 104 failed in e2e (the built app; the local run had skipped e2e). Four causes, all fixed and
+re-run locally against the pre-installed Chromium (affected specs green; the earlier full run left only these):
+
+1. **Pages lost the account context (`TENANT_CONTEXT_MISSING`).** The bundler loads `src/lib/db/context.ts` twice
+   (route handlers and page rendering), so the page holder registered by `session.ts` was invisible to the tenant
+   connection. The scope storage and the holder now live on `globalThis` under one registered key; a unit test loads
+   a second copy of the module and proves it shares the context (NFR-032).
+2. **Seed rows without an owner.** Since M3, private rows need `owner_user_id`; the fake stack's KB item and
+   notification seeds and the export-job insert in `15-usage-privacy.spec.ts` now set the account owner.
+3. **Telegram reply to an unlinked sender failed.** The bot transport took its send slots (rate limits, bot-wide,
+   no account data) through the tenant connection, and the generic RULE-042 reply has no account. The transport now
+   uses the global connection, as the webhook's own rate limit already did (TC-133).
+4. **Test harness race.** The fake stack serves one PGlite session to every connection; its seeds now go through
+   the socket queue like the app's statements, the KB seed in `05-agents.spec.ts` is retried until it lands (one
+   atomic statement), and a failing fixture writes the database's reason to stderr.

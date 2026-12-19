@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   contextSettings,
@@ -109,5 +109,25 @@ describe('CR-020 C1 ADR-022 §2 account context (withAccountContext)', () => {
     expect(currentAccountContext()).toEqual(A);
     await runInRequestScope(async () => expect(currentAccountContext()).toBeUndefined());
     await withAccountContext(B, async () => expect(currentAccountContext()).toEqual(B));
+  });
+});
+
+describe('NFR-032 a second copy of the module (as the bundler makes for pages and routes) shares the context', () => {
+  it('a page holder registered in one copy is used by the tenant Db of another copy', async () => {
+    const first = await import('./context');
+    vi.resetModules();
+    const second = await import('./context');
+    expect(second).not.toBe(first);
+    let held: AccountContext | undefined;
+    first.registerContextHolder({ get: () => held, set: (ctx) => (held = ctx) });
+    try {
+      first.setRequestAccountContext(A);
+      const { base, opened } = recordingDb();
+      await second.tenantDb(base).query('select 1');
+      expect(opened[0]?.settings).toEqual(contextSettings(A));
+      expect(await second.runInRequestScope(async () => second.currentAccountContext())).toBeUndefined();
+    } finally {
+      first.registerContextHolder(undefined);
+    }
   });
 });

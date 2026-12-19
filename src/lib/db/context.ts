@@ -22,7 +22,22 @@ interface Scope {
   ctx?: AccountContext;
 }
 
-const storage = new AsyncLocalStorage<Scope>();
+/**
+ * The bundler may load this module more than once in one server process (one copy for route handlers, one for
+ * page rendering). The scope storage and the page holder must be the same for every copy, or a context set while
+ * rendering a page is invisible to the tenant connection; so both live on `globalThis` under one registered key.
+ */
+interface SharedState {
+  storage: AsyncLocalStorage<Scope>;
+  fallback?: ContextHolder;
+}
+const SHARED_KEY = Symbol.for('msq.db.accountContext');
+const shared: SharedState =
+  ((globalThis as Record<symbol, unknown>)[SHARED_KEY] as SharedState | undefined) ??
+  ((globalThis as Record<symbol, unknown>)[SHARED_KEY] = {
+    storage: new AsyncLocalStorage<Scope>(),
+  } as SharedState);
+const storage = shared.storage;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ACTORS: readonly AccountActor[] = ['member', 'job', 'channel'];
 
@@ -59,8 +74,8 @@ export function setRequestAccountContext(ctx: AccountContext): void {
     scope.ctx = checked(ctx);
     return;
   }
-  if (fallback) {
-    fallback.set(checked(ctx));
+  if (shared.fallback) {
+    shared.fallback.set(checked(ctx));
     return;
   }
   throw new AppError('TENANT_CONTEXT_MISSING', { detail: 'No request scope.' });
@@ -74,9 +89,8 @@ export interface ContextHolder {
   get(): AccountContext | undefined;
   set(ctx: AccountContext): void;
 }
-let fallback: ContextHolder | undefined;
 export function registerContextHolder(holder: ContextHolder | undefined): void {
-  fallback = holder;
+  shared.fallback = holder;
 }
 
 let ambientForTests: AccountContext | undefined;
@@ -92,7 +106,7 @@ export function setAmbientContextForTests(ctx: AccountContext | undefined): void
 export function currentAccountContext(): AccountContext | undefined {
   const scope = storage.getStore();
   if (scope) return scope.ctx;
-  return fallback?.get() ?? ambientForTests;
+  return shared.fallback?.get() ?? ambientForTests;
 }
 
 /** The settings written at the start of each tenant transaction. */
