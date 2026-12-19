@@ -1,4 +1,4 @@
-import { toNumber, type Db } from '@/lib/db/types';
+import { toNumber, type Db, type GlobalDb } from '@/lib/db/types';
 
 import type { Channel, ExternalChannel, NotificationType } from './schemas';
 
@@ -43,12 +43,12 @@ export async function recipient(db: Db, accountId: string): Promise<Recipient | 
     report_language: 'ar' | 'en';
     telegram: boolean;
   }>(
-    `select u.email, au.email_confirmed_at, s.report_language,
+    `select u.email, case when app.current_user_email_verified() then now() end as email_confirmed_at,
+       s.report_language,
        exists (select 1 from public.channel_link l
                where l.account_id = s.account_id and l.channel = 'telegram' and l.status = 'active') as telegram
      from public.owner_settings s
-     left join public.app_user u on u.account_id = s.account_id and u.role = 'owner'
-     left join auth.users au on au.id = u.id
+     left join public.app_user u on u.id = app.current_user_id()
      where s.account_id = $1
      limit 1`,
     [accountId],
@@ -192,13 +192,13 @@ export async function updateDelivery(
 }
 
 /** API-101: the delivery an e-mail provider event is about (any account: the webhook has no session). */
+/** The delivery of a provider message id: ids only, before the account is known (login-level look-up). */
 export async function deliveryByProviderId(
-  db: Db,
+  db: GlobalDb,
   providerMessageId: string,
-): Promise<DeliveryRow | undefined> {
-  const [row] = await db.query<DeliveryRow>(
-    `select id, account_id, notification_id, channel, status, attempts, last_error_code, provider_message_id
-     from public.notification_delivery where channel = 'email' and provider_message_id = $1 limit 1`,
+): Promise<{ delivery_id: string; account_id: string; user_id: string } | undefined> {
+  const [row] = await db.query<{ delivery_id: string; account_id: string; user_id: string }>(
+    `select delivery_id, account_id, user_id from app.notification_delivery_by_provider_id($1)`,
     [providerMessageId],
   );
   return row;

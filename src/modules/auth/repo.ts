@@ -5,30 +5,40 @@ import { jsonParam, one, toBuffer, toNumber } from '@/lib/db/types';
 import type { EmailCodePurpose } from './email-code';
 import type { ActivityEvent, ActivityMetadata, SessionUser } from './types';
 
-/** SQL for the auth module. Every function takes explicit ids (ADR-016); no string-built SQL. */
+/**
+ * SQL for the auth module. Every function takes explicit ids (ADR-016); no string-built SQL.
+ * CR-020 C1: runs on the global connection (`msq_global`): logins (`identity.login`), sessions, challenges, codes,
+ * lockouts. The account of a login is found by the definer look-ups `app.default_account_for()` and
+ * `app.open_account_role()` (SEC-070); a login with no account it can open is not found here.
+ */
 
 export interface UserRow {
   id: string;
+  /** CR-020 C1: the account a sign-in opens (the last used one, else the individual account). */
   account_id: string;
   email: string;
+  /** CR-020 C1: the role in that account (`membership.role`). */
   role: SessionUser['role'];
   /** CR-017 (RULE-091): the optional authenticator app; read on the server only, never taken from the browser. */
   totp_enabled: boolean;
 }
 
+const USER_SELECT = `
+  select x.id, x.account_id, x.email, app.open_account_role(x.id, x.account_id) as role, x.totp_enabled
+  from (select u.id, u.email, l.totp_enabled, app.default_account_for(u.id) as account_id
+        from public.app_user u join identity.login l on l.user_id = u.id
+        where l.state = 'active' and %WHERE%) x
+  where x.account_id is not null`;
+
 export async function findUserByEmail(db: Db, email: string): Promise<UserRow | undefined> {
-  const [row] = await db.query<UserRow>(
-    `select id, account_id, email, role, totp_enabled from public.app_user where lower(email) = lower($1)`,
-    [email],
-  );
+  const [row] = await db.query<UserRow>(USER_SELECT.replace('%WHERE%', 'lower(u.email) = lower($1)'), [
+    email,
+  ]);
   return row;
 }
 
 export async function findUserById(db: Db, userId: string): Promise<UserRow | undefined> {
-  const [row] = await db.query<UserRow>(
-    `select id, account_id, email, role, totp_enabled from public.app_user where id = $1`,
-    [userId],
-  );
+  const [row] = await db.query<UserRow>(USER_SELECT.replace('%WHERE%', 'u.id = $1'), [userId]);
   return row;
 }
 
@@ -38,7 +48,7 @@ export async function findUserById(db: Db, userId: string): Promise<UserRow | un
  */
 export async function setTotpEnabled(db: Db, userId: string, enabled: boolean): Promise<boolean> {
   const rows = await db.query(
-    `update public.app_user set totp_enabled = $2 where id = $1 and totp_enabled <> $2 returning id`,
+    `update identity.login set totp_enabled = $2 where user_id = $1 and totp_enabled <> $2 returning user_id`,
     [userId, enabled],
   );
   return rows.length === 1;
@@ -72,7 +82,7 @@ export async function updateDisplayName(db: Db, userId: string, displayName: str
 
 export async function countOwners(db: Db): Promise<number> {
   return toNumber(
-    one(await db.query<{ n: unknown }>(`select count(*) as n from public.app_user where role = 'owner'`)).n,
+    one(await db.query<{ n: unknown }>(`select count(*) as n from public.membership where role = 'owner'`)).n,
   );
 }
 
@@ -131,6 +141,7 @@ export async function enqueueLockoutEmail(
     db,
     {
       accountId: user.account_id,
+      userId: user.id,
       kind: 'email.lockout',
       payload: { userId: user.id },
       dedupeKey: `lockout:${user.id}:${lockedUntilAt.toISOString()}`,
@@ -424,7 +435,7 @@ export async function findSaveByToken(
 /** The background check of one pending save (payload: the attempt id only, data-model.md §6). */
 export async function enqueuePasswordSaveCheck(
   db: Db,
-  args: { accountId: string; challengeId: string },
+  args: { accountId: string; userId: string; challengeId: string },
   runAt: Date,
   now: Date,
 ): Promise<void> {
@@ -432,6 +443,7 @@ export async function enqueuePasswordSaveCheck(
     db,
     {
       accountId: args.accountId,
+      userId: args.userId,
       kind: 'auth.password_save_check',
       payload: { challengeId: args.challengeId },
       runAt,
@@ -452,9 +464,12 @@ export async function cancelPasswordSaveChecks(db: Db, challengeId: string, now:
 }
 
 /** Hourly resume (EC-169): pending saves of the account with no queued or running check. */
-export async function pendingSavesWithoutCheck(db: Db, accountId: string): Promise<string[]> {
-  const rows = await db.query<{ id: string }>(
-    `select c.id from ops.auth_challenge c
+export async function pendingSavesWithoutCheck(
+  db: Db,
+  accountId: string,
+): Promise<{ id: string; user_id: string }[]> {
+  return db.query<{ id: string; user_id: string }>(
+    `select c.id, c.user_id from ops.auth_challenge c
      where c.account_id = $1 and c.save_state = 'pending'
        and not exists (
          select 1 from ops.job j
@@ -462,7 +477,6 @@ export async function pendingSavesWithoutCheck(db: Db, accountId: string): Promi
            and j.payload->>'challengeId' = c.id::text)`,
     [accountId],
   );
-  return rows.map((r) => r.id);
 }
 
 /** A reset whose new password the provider refused stays usable until it expires (another password can be tried). */
@@ -530,10 +544,8 @@ export async function hasOpenAuthenticatorSetup(db: Db, userId: string, since: D
 
 /** RULE-095: only the account's verified address receives a reset code (RULE-046). */
 export async function emailVerified(db: Db, userId: string): Promise<boolean> {
-  const rows = await db.query(`select 1 from auth.users where id = $1 and email_confirmed_at is not null`, [
-    userId,
-  ]);
-  return rows.length === 1;
+  const [row] = await db.query<{ ok: boolean }>(`select app.login_email_verified($1) as ok`, [userId]);
+  return row?.ok === true;
 }
 
 /**
@@ -821,7 +833,9 @@ export async function insertSession(
   return one(rows).id;
 }
 
-export interface SessionRow extends Omit<UserRow, 'totp_enabled'> {
+export interface SessionRow extends Omit<UserRow, 'totp_enabled' | 'role'> {
+  /** CR-020 C1: null when the login can no longer open the session's account (`403 MEMBERSHIP_ENDED`, EC-185). */
+  role: SessionUser['role'] | null;
   session_id: string;
   last_activity_at: Date;
   /** Sign-in time: the 12-hour maximum lifetime counts from here (RULE-065, CR-007 D-1). */
@@ -833,7 +847,7 @@ export interface SessionRow extends Omit<UserRow, 'totp_enabled'> {
 export async function findLiveSession(db: Db, tokenHash: string): Promise<SessionRow | undefined> {
   const [row] = await db.query<SessionRow>(
     `select s.id as session_id, s.last_activity_at, s.created_at, s.password_change_required,
-            u.id, u.account_id, u.email, u.role
+            u.id, s.account_id, u.email, app.open_account_role(s.user_id, s.account_id) as role
      from ops.user_session s join public.app_user u on u.id = s.user_id
      where s.token_hash = $1 and s.revoked_at is null`,
     [tokenHash],

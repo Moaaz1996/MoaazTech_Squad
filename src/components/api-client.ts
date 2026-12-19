@@ -2,7 +2,12 @@
 
 import type { Locale } from '@/lib/i18n/config';
 
-/** Browser → /api/v1 helper: CSRF header, JSON, error language (api-documentation.md §1). */
+import { accountHeader } from './account-header';
+
+/**
+ * Browser → /api/v1 helper: CSRF header, JSON, error language (api-documentation.md §1) and, on signed-in pages,
+ * the account the page was rendered for (`X-Account-Id`, CR-020 C1).
+ */
 export interface Problem {
   code: string;
   title: string;
@@ -44,6 +49,7 @@ export async function api<T>(
     headers: {
       'X-Requested-With': 'msq',
       'Accept-Language': locale,
+      ...accountHeader(),
       ...(init.body === undefined ? {} : { 'Content-Type': 'application/json' }),
       ...init.headers,
     },

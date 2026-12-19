@@ -1,4 +1,5 @@
-import type { Db } from '@/lib/db/types';
+import { withAccountContext } from '@/lib/db/context';
+import type { Db, GlobalDb } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
 import { messagesFor } from '@/lib/i18n/messages';
 import type { JobQueue } from '@/lib/jobs';
@@ -94,6 +95,8 @@ export interface NotificationApi {
 
 export interface NotificationDeps {
   db: Db;
+  /** Login-level connection: the e-mail provider webhook finds the delivery's account first (US-119, C1). */
+  globalDb: GlobalDb;
   clock: Clock;
   jobs: JobQueue;
   adapters: Partial<Record<ExternalChannel, ChannelAdapter>>;
@@ -337,20 +340,23 @@ export class NotificationService {
     if (event.type !== 'email.bounced' && event.type !== 'email.complained') return;
     const providerId = event.data.email_id;
     if (!providerId) return;
-    const delivery = await repo.deliveryByProviderId(this.deps.db, providerId);
+    const delivery = await repo.deliveryByProviderId(this.deps.globalDb, providerId);
     if (!delivery) return;
-    await repo.updateDelivery(this.deps.db, delivery.account_id, delivery.id, {
-      status: 'failed',
-      errorCode: 'EMAIL_BOUNCED',
-      now: this.deps.clock.now(),
-    });
-    await this.notify({
-      accountId: delivery.account_id,
-      type: 'system_alert',
-      template: 'emailBounced',
-      link: '/settings',
-      dedupeKey: `email_bounced:${delivery.id}`,
-      excludeChannels: ['email'],
+    const context = { accountId: delivery.account_id, userId: delivery.user_id, actor: 'channel' as const };
+    await withAccountContext(context, async () => {
+      await repo.updateDelivery(this.deps.db, delivery.account_id, delivery.delivery_id, {
+        status: 'failed',
+        errorCode: 'EMAIL_BOUNCED',
+        now: this.deps.clock.now(),
+      });
+      await this.notify({
+        accountId: delivery.account_id,
+        type: 'system_alert',
+        template: 'emailBounced',
+        link: '/settings',
+        dedupeKey: `email_bounced:${delivery.delivery_id}`,
+        excludeChannels: ['email'],
+      });
     });
   }
 

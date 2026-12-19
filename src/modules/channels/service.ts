@@ -3,7 +3,8 @@ import { randomInt, randomUUID } from 'node:crypto';
 import type { Keyring } from '@/lib/crypto/envelope';
 import { sha256Hex } from '@/lib/crypto/hash';
 import { deleteSecret, revealSecret, storeSecret } from '@/lib/crypto/secrets';
-import type { Db } from '@/lib/db/types';
+import { withAccountContext } from '@/lib/db/context';
+import type { Db, GlobalDb } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
 import { messagesFor } from '@/lib/i18n/messages';
 import type { JobQueue } from '@/lib/jobs';
@@ -63,6 +64,8 @@ import type { TelegramButton, TelegramTransport } from './types';
  */
 export interface ChannelDeps {
   db: Db;
+  /** Login-level connection: Telegram ingress before the account is known (update ids, codes, links; C1). */
+  globalDb: GlobalDb;
   clock: Clock;
   keyring: Keyring;
   jobs: JobQueue;
@@ -199,9 +202,9 @@ export class ChannelService {
    * are ignored. Linking and unlinked senders are answered after the response; linked messages are queued.
    */
   async receive(update: TelegramUpdate): Promise<void> {
-    const { db, clock, jobs } = this.deps;
+    const { db, globalDb, clock, jobs } = this.deps;
     const now = clock.now();
-    if (!(await repo.recordEvent(db, String(update.update_id), now))) return;
+    if (!(await repo.recordEvent(globalDb, String(update.update_id), now))) return;
     const callback = update.callback_query;
     const message = callback ? callback.message : update.message;
     const from = callback ? callback.from : update.message?.from;
@@ -218,32 +221,36 @@ export class ChannelService {
       return;
     }
 
-    const link = await repo.linkByExternal(db, userId);
+    const link = await repo.linkByExternal(globalDb, userId);
     if (!link) {
       // RULE-042 / EC-009: one generic reply per 24 hours, no processing, no owner data.
       if (callback) return;
-      if (await repo.claimGenericReply(db, this.userHash(userId), now)) {
+      if (await repo.claimGenericReply(globalDb, this.userHash(userId), now)) {
         this.reply(chatId, `${text('en', 'privateAssistant')}\n${text('ar', 'privateAssistant')}`, 'en');
       }
       return;
     }
     if (callback?.data === undefined && callback) return;
     if (!callback && textIn === null) return; // stickers, photos, voice: text only in v1 (ADR-012)
-    const inboundId = await repo.insertInbound(db, {
-      accountId: link.account_id,
-      linkId: link.id,
-      kind: callback ? 'callback' : 'message',
-      text: textIn,
-      callbackId: callback?.id ?? null,
-      callbackData: callback?.data ?? null,
-      messageId: message?.message_id ?? null,
-      now,
-    });
-    const jobId = await jobs.enqueue(db, {
-      accountId: link.account_id,
-      kind: 'telegram.inbound',
-      payload: { inboundId },
-      maxAttempts: 2,
+    // US-119: the linked member's account context for everything that lands in the account.
+    const context = { accountId: link.account_id, userId: link.user_id, actor: 'channel' as const };
+    const jobId = await withAccountContext(context, async () => {
+      const inboundId = await repo.insertInbound(db, {
+        accountId: link.account_id,
+        linkId: link.link_id,
+        kind: callback ? 'callback' : 'message',
+        text: textIn,
+        callbackId: callback?.id ?? null,
+        callbackData: callback?.data ?? null,
+        messageId: message?.message_id ?? null,
+        now,
+      });
+      return jobs.enqueue(db, {
+        accountId: link.account_id,
+        kind: 'telegram.inbound',
+        payload: { inboundId },
+        maxAttempts: 2,
+      });
     });
     if (jobId) jobs.start(jobId);
   }
@@ -262,64 +269,65 @@ export class ChannelService {
     code: string,
     who: { userId: string; chatId: string; lang: Lang; from: { username?: string; first_name?: string } },
   ): Promise<void> {
-    const { db, clock, keyring } = this.deps;
+    const { db, globalDb, clock, keyring } = this.deps;
     const now = clock.now();
-    const linked = await db.transaction(async (tx) => {
-      const accountId = /^[A-Z0-9]{8}$/u.test(code)
-        ? await repo.claimCode(tx, this.codeHash(code), now)
-        : null;
-      if (!accountId) return null;
-      // v1: one active link per account and per Telegram user; earlier ones end here.
-      const [old] = await tx.query<{ ids: string[] }>(
-        `select coalesce(array_agg(id), '{}') as ids from public.channel_link
-         where channel = 'telegram' and status = 'active' and (account_id = $1 or external_user_id = $2)`,
-        [accountId, who.userId],
-      );
-      await repo.endLinks(tx, accountId, who.userId, now);
-      for (const id of old?.ids ?? []) {
-        const [row] = await tx.query<{ account_id: string }>(
-          `select account_id from public.channel_link where id = $1`,
-          [id],
-        );
-        if (row) await this.dropSecret(tx, row.account_id, id);
-      }
-      const secretId = await storeSecret(tx, keyring, accountId, who.chatId);
-      const display = who.from.username ? `@${who.from.username}` : (who.from.first_name ?? null);
-      const displayName = display ? display.slice(0, 100) : null;
-      const row = await repo.insertLink(tx, {
-        accountId,
-        externalUserId: who.userId,
-        chatSecretId: secretId,
-        displayName,
-        now,
+    // US-119: the code is found before any account is known (login-level look-up, ids only); the member who
+    // created it is linked in that member's account context. Links of this Telegram user in other accounts end.
+    const claimed = /^[A-Z0-9]{8}$/u.test(code)
+      ? await globalDb.transaction(async (tx) => {
+          const owner = await repo.claimCode(tx, this.codeHash(code), now);
+          if (owner) await repo.endExternalLinks(tx, who.userId, owner.accountId, now);
+          return owner;
+        })
+      : null;
+    if (claimed) {
+      const { accountId } = claimed;
+      await withAccountContext({ accountId, userId: claimed.userId, actor: 'channel' }, async () => {
+        await db.transaction(async (tx) => {
+          // v1: one active link per account; earlier ones of this account end here.
+          const old = await repo.endLinks(tx, accountId, null, now);
+          for (const id of old) await this.dropSecret(tx, accountId, id);
+          const secretId = await storeSecret(tx, keyring, accountId, who.chatId);
+          const display = who.from.username ? `@${who.from.username}` : (who.from.first_name ?? null);
+          const displayName = display ? display.slice(0, 100) : null;
+          const row = await repo.insertLink(tx, {
+            accountId,
+            externalUserId: who.userId,
+            chatSecretId: secretId,
+            displayName,
+            now,
+          });
+          await this.deps.activity(tx, accountId, 'channel_linked', { channel: 'telegram' });
+          // RULE-042 (CR-007 D-2, TD-058, SEC-006): a security alert, in-app and always by e-mail whatever the
+          // notification choices (like the lockout alert, RULE-066). Same transaction: no link without its alert.
+          await this.deps.notify(
+            {
+              accountId,
+              type: 'system_alert',
+              template: 'telegramLinked',
+              params: { account: displayName ?? `#${who.userId.slice(-4)}` },
+              link: '/settings',
+              source: { type: 'channel_link', id: row.id },
+              dedupeKey: `telegram_linked:${row.id}`,
+              forceChannels: ['email'],
+            },
+            tx,
+          );
+        });
+        const settings = await repo.settings(db, accountId);
+        const lang = settings?.uiLanguage ?? who.lang;
+        this.reply(who.chatId, text(lang, 'linked'), lang);
       });
-      await this.deps.activity(tx, accountId, 'channel_linked', { channel: 'telegram' });
-      // RULE-042 (CR-007 D-2, TD-058, SEC-006): a security alert, in-app and always by e-mail whatever the
-      // notification choices (like the lockout alert, RULE-066). Same transaction: no link without its alert.
-      await this.deps.notify(
-        {
-          accountId,
-          type: 'system_alert',
-          template: 'telegramLinked',
-          params: { account: displayName ?? `#${who.userId.slice(-4)}` },
-          link: '/settings',
-          source: { type: 'channel_link', id: row.id },
-          dedupeKey: `telegram_linked:${row.id}`,
-          forceChannels: ['email'],
-        },
-        tx,
-      );
-      return accountId;
-    });
-    if (linked) {
-      const settings = await repo.settings(db, linked);
-      const lang = settings?.uiLanguage ?? who.lang;
-      this.reply(who.chatId, text(lang, 'linked'), lang);
-      logger.info({ event: 'telegram.linked', accountId: linked });
+      logger.info({ event: 'telegram.linked', accountId });
       return;
     }
     // EC-057: expired or used code. Replies are limited per sender so codes cannot be probed quickly.
-    const allowed = await consumeToken(db, `tg:code:${this.userHash(who.userId)}`, WRONG_CODE_REPLIES, clock);
+    const allowed = await consumeToken(
+      globalDb,
+      `tg:code:${this.userHash(who.userId)}`,
+      WRONG_CODE_REPLIES,
+      clock,
+    );
     if (allowed.allowed) this.reply(who.chatId, text(who.lang, 'codeInvalid'), who.lang);
   }
 

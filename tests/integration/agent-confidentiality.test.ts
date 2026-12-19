@@ -300,7 +300,9 @@ describe('US-093 TC-305 RULE-085 EC-098 the answer check in the chat path', () =
       const [reply] = await replies(thread);
       expect(reply!.content, `${n} words`).toBe(kept ? answer : CONFIDENTIALITY_DECLINE.en);
       if (kept) expect(liveText(reply!.id)).toBe(answer);
-      else expect(liveText(reply!.id)).toBe('Here is my advice. ');
+      // Only text before the copied words was ever shown (how much of it depends on the flush timing; C1 adds a
+      // transaction per flush, so the first flush can still be running when the guard stops the reply).
+      else expect('Here is my advice. '.startsWith(liveText(reply!.id))).toBe(true);
     }
   });
 

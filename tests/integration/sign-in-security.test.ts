@@ -79,7 +79,7 @@ beforeEach(async () => {
 type Json = Record<string, unknown>;
 
 async function appOff(): Promise<void> {
-  await app.db.query(`update public.app_user set totp_enabled = false where id = $1`, [app.owner.userId]);
+  await app.db.query(`update identity.login set totp_enabled = false where user_id = $1`, [app.owner.userId]);
   app.provider.users.get(app.owner.userId)!.factors = [];
 }
 
@@ -90,7 +90,7 @@ async function appOn(): Promise<void> {
 
 async function setting(): Promise<boolean> {
   const [row] = await app.db.query<{ totp_enabled: boolean }>(
-    `select totp_enabled from public.app_user where id = $1`,
+    `select totp_enabled from identity.login where user_id = $1`,
     [app.owner.userId],
   );
   return row!.totp_enabled;
@@ -771,7 +771,9 @@ describe('TC-337 / TC-341 factors kept in step with the setting (EC-118, EC-119,
 
   it('US-096 TC-341 EC-119 the setting on without a verified factor is repaired to off at the next sign-in, with an activity entry and an alert', async () => {
     await appOff();
-    await app.db.query(`update public.app_user set totp_enabled = true where id = $1`, [app.owner.userId]);
+    await app.db.query(`update identity.login set totp_enabled = true where user_id = $1`, [
+      app.owner.userId,
+    ]);
     const before = await alertCount('authenticatorRepaired');
     const answer = await challenge();
     expect(answer).toMatchObject({ methods: ['email'], emailCodeSent: true });

@@ -190,6 +190,19 @@ test('US-009 API-030 a custom agent can be deleted after confirmation', async ()
   await expect(card('marketing')).toHaveCount(0);
 });
 
+/**
+ * Adds one KB item only `slug` can see. The fake stack serves one PGlite session to every connection, so the seed
+ * can collide with the app's own background statements (refused with 500, nothing written: it is one statement);
+ * it is retried until it lands.
+ */
+async function seedKbItem(slug: string): Promise<void> {
+  await expect
+    .poll(async () => (await page.request.post(`${upstreamOrigin}/__test/kb-item?slug=${slug}`)).status(), {
+      timeout: 10_000,
+    })
+    .toBe(201);
+}
+
 /** Creates an agent through API-027 from the signed-in page (the session cookie is Secure, so the browser sends it). */
 async function createAgentViaApi(nameEn: string, nameAr: string, alias: string): Promise<void> {
   // Wait until the page's own requests are done: the fake stack serves one PGlite instance to every
@@ -221,9 +234,7 @@ async function kbSummary(slug: string): Promise<{ items: number; trashed: number
 test('US-009 OQ-5 deleting an agent with private knowledge: transfer to UX, or Trash by default', async () => {
   // CR-016 (ENH-015): «Research» is now a UX alias (RULE-006), so the test agent uses another name.
   await createAgentViaApi('Insights', 'الرؤى', 'Insights');
-  for (let i = 0; i < 2; i++) {
-    expect((await page.request.post(`${upstreamOrigin}/__test/kb-item?slug=insights`)).status()).toBe(201);
-  }
+  for (let i = 0; i < 2; i++) await seedKbItem('insights');
   const uxBefore = (await kbSummary('ux')).items;
   await open('/en/agents');
   await card('insights').getByRole('link', { name: /Edit/ }).click();
@@ -243,7 +254,7 @@ test('US-009 OQ-5 deleting an agent with private knowledge: transfer to UX, or T
 
   // Default choice: Trash.
   await createAgentViaApi('Research Two', 'البحث الثاني', 'Research2');
-  await page.request.post(`${upstreamOrigin}/__test/kb-item?slug=research-two`);
+  await seedKbItem('research-two');
   const trashedBefore = (await kbSummary('ux')).trashed;
   await open('/en/agents');
   await card('research-two').getByRole('link', { name: /Edit/ }).click();

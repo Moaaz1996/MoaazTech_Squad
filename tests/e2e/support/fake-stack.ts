@@ -85,8 +85,29 @@ async function startDatabase(): Promise<PGlite> {
   }
   const server = new PGLiteSocketServer({ db, port: E2E.dbPort, host: '127.0.0.1', maxConnections: 8 });
   await server.start();
+  sharedDb = db;
   return db;
 }
+
+/**
+ * CR-020 C1: test seeds run on the shared PGlite session, which the app also uses through the socket server. Since
+ * C1 the app wraps its statements in short tenant transactions; a seed that started inside one of them would vanish
+ * with its rollback. So a seed first waits until no transaction is open on the session (the app's statements
+ * themselves are queued by pglite-socket).
+ */
+const seed = {
+  async query<T extends object = Record<string, unknown>>(
+    text: string,
+    params: unknown[] = [],
+  ): Promise<{ rows: T[] }> {
+    const db = sharedDb!;
+    for (let waited = 0; db.isInTransaction() && waited < 5_000; waited += 10) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    return db.query<T>(text, params);
+  },
+};
+let sharedDb: PGlite | undefined;
 
 function send(res: ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { 'content-type': 'application/json' });
@@ -320,11 +341,14 @@ async function main() {
         const slug = url.searchParams.get('slug') ?? '';
         // One statement (the deferred RULE-017 check runs at its end); no explicit transaction on the shared
         // PGlite instance, which the app also uses through the socket server.
-        const inserted = await db.query(
+        const inserted = await seed.query(
           `with g as (select set_config('msq.kb_owner_action', 'on', true) as owner_action), -- RULE-016
                 a as (select id, account_id from public.agent, g where slug = $1 and g.owner_action = 'on'),
-                k as (insert into public.kb_item (account_id, body, scope, source_type, content_hash)
-                      select account_id, 'E2E fact for ' || $1, 'agents', 'manual', $2 from a returning id, account_id)
+                k as (insert into public.kb_item (account_id, owner_user_id, body, scope, source_type, content_hash)
+                      select a.account_id, m.user_id, 'E2E fact for ' || $1, 'agents', 'manual', $2
+                      from a join public.membership m
+                        on m.account_id = a.account_id and m.role = 'owner' and m.state = 'active'
+                      returning id, account_id)
            insert into public.kb_item_agent (account_id, kb_item_id, agent_id)
            select k.account_id, k.id, a.id from k, a returning kb_item_id`,
           [slug, randomUUID()],
@@ -390,7 +414,7 @@ async function main() {
       // (60 s resend, 5 per hour) of earlier specs do not starve later ones. Test-only (this fake stack only); the
       // app's limits are untouched. The e2e app runs on the real clock, so there is no clock to move.
       if (url.pathname === '/__test/email-codes' && req.method === 'DELETE') {
-        await db.query(`delete from ops.auth_email_code`);
+        await seed.query(`delete from ops.auth_email_code`);
         lastHandedCodeMail = emails.length - 1; // codes e-mailed before this point are stale
         return send(res, 200, {});
       }
@@ -412,7 +436,7 @@ async function main() {
           }[];
         };
         for (const row of input.rows) {
-          await db.query(
+          await seed.query(
             `insert into public.ai_usage (account_id, agent_id, job_kind, model_id, tokens_in, tokens_out,
                cost_micros_usd, usage_month, created_at)
              select acc.id, (select id from public.agent where account_id = acc.id and slug = $1), 'e2e_seed', $2, $3,
@@ -424,13 +448,13 @@ async function main() {
         return send(res, 201, {});
       }
       if (url.pathname === '/__test/usage' && req.method === 'DELETE') {
-        await db.query(`delete from public.ai_usage where job_kind = 'e2e_seed'`);
+        await seed.query(`delete from public.ai_usage where job_kind = 'e2e_seed'`);
         return send(res, 200, {});
       }
       if (url.pathname === '/__test/activity' && req.method === 'POST') {
         const input = JSON.parse(await readBody(req)) as { entries: { event: string; at: string }[] };
         for (const entry of input.entries) {
-          await db.query(
+          await seed.query(
             `insert into public.activity_log (account_id, event, user_agent, created_at)
              select id, $1, 'E2E seeded entry', $2::timestamptz from public.account order by created_at limit 1`,
             [entry.event, entry.at],
@@ -439,7 +463,7 @@ async function main() {
         return send(res, 201, {});
       }
       if (url.pathname === '/__test/activity' && req.method === 'DELETE') {
-        await db.query(`delete from public.activity_log where user_agent = 'E2E seeded entry'`);
+        await seed.query(`delete from public.activity_log where user_agent = 'E2E seeded entry'`);
         return send(res, 200, {});
       }
       // CR-016 (DEF-038, TC-319, TC-320): unread notifications created while a page is open, marked so DELETE removes
@@ -447,21 +471,23 @@ async function main() {
       if (url.pathname === '/__test/notification' && req.method === 'POST') {
         const input = JSON.parse(await readBody(req)) as { count?: number; title?: string };
         for (let i = 0; i < (input.count ?? 1); i++) {
-          await db.query(
-            `insert into public.notification (account_id, type, title, body, source_type)
-             select id, 'reminder', $1, 'E2E seeded notification', 'e2e_seed'
-             from public.account order by created_at limit 1`,
+          await seed.query(
+            `insert into public.notification (account_id, owner_user_id, type, title, body, source_type)
+             select a.id, m.user_id, 'reminder', $1, 'E2E seeded notification', 'e2e_seed'
+             from public.account a
+             join public.membership m on m.account_id = a.id and m.role = 'owner' and m.state = 'active'
+             order by a.created_at limit 1`,
             [`${input.title ?? 'E2E reminder'} ${i + 1}`],
           );
         }
         return send(res, 201, {});
       }
       if (url.pathname === '/__test/notification' && req.method === 'DELETE') {
-        await db.query(`delete from public.notification where source_type = 'e2e_seed'`);
+        await seed.query(`delete from public.notification where source_type = 'e2e_seed'`);
         return send(res, 200, {});
       }
       if (url.pathname === '/__test/kb-summary') {
-        const r = await db.query<{ items: number; trashed: number }>(
+        const r = await seed.query<{ items: number; trashed: number }>(
           `select count(*) filter (where k.trashed_at is null)::int as items,
                   (select count(*)::int from public.kb_item where trashed_at is not null) as trashed
            from public.kb_item k join public.kb_item_agent ka on ka.kb_item_id = k.id
@@ -521,7 +547,9 @@ async function main() {
       } catch {
         return res.destroy();
       }
-    } catch {
+    } catch (error) {
+      // Test harness only: say why a fixture failed (the message is the database's or the fake's own).
+      process.stderr.write(`[fake-stack] ${req.method} ${req.url} ${(error as Error).message}\n`);
       return send(res, 500, { error: 'fake stack error' });
     }
   });
@@ -533,7 +561,7 @@ async function main() {
       const id = randomUUID();
       users.set(id, { id, email: email.toLowerCase(), password, factors: [] });
       // Created with email_confirm, as scripts/create-owner.ts does: a verified address (RULE-046).
-      await db.query(`insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())`, [
+      await seed.query(`insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())`, [
         id,
         email,
       ]);

@@ -6,10 +6,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SupabaseAuthProvider } from '@/modules/auth';
 
 import { totp } from '../support/totp';
+import { dropOwnerAccount, seedOwnerAccount, withTestUser } from './support/c1';
 
 /**
  * CR-017 slices B1/B2 on the Supabase local stack (real Postgres and real GoTrue, the versions staging runs):
- * migration 20261215000000_sign_in_security.sql (data-model.md §2.10, RULE-091) and the provider calls of the
+ * migration 20261215000000_sign_in_security.sql (data-model.md §2.10, RULE-091; the column moved to `identity.login`
+ * in CR-020 C1, migration M4) and the provider calls of the
  * authenticator switch (API-117..API-119). TC-317: the new column is off for new owners and not writable by
  * `authenticated`, even at AAL2 (the role the Data API uses; the local stack also exposes no schema,
  * `supabase/config.toml` `[api] schemas = []`); an AAL1 claim reads nothing (`<table>_require_aal2`); `msq_realtime`
@@ -29,7 +31,7 @@ const env = {
   secretKey: need('SUPABASE_SECRET_KEY'),
 };
 
-const sql = postgres(env.dbUrl, { max: 2, onnotice: () => undefined });
+const sql = postgres(withTestUser(env.dbUrl), { max: 2, onnotice: () => undefined });
 const account = randomUUID();
 const user = randomUUID();
 const email = `a5-${user}@example.test`;
@@ -45,59 +47,50 @@ async function asAuthenticated<T>(aal: 'aal1' | 'aal2', fn: (tx: postgres.Transa
 
 beforeAll(async () => {
   await sql`insert into auth.users (id, email, aud, role) values (${user}, ${email}, 'authenticated', 'authenticated')`;
-  await sql`insert into public.account (id, name) values (${account}, 'CR-016 A5 CI')`;
-  await sql`insert into public.app_user (id, account_id, email) values (${user}, ${account}, ${email})`;
+  await seedOwnerAccount(sql, { accountId: account, userId: user, email, name: 'CR-016 A5 CI' });
 });
 
 afterAll(async () => {
-  await sql`delete from public.app_user where id = ${user}`;
-  await sql`delete from public.account where id = ${account}`;
+  await dropOwnerAccount(sql, { accountId: account, userId: user });
   await sql`delete from auth.users where id = ${user}`;
   await sql.end();
 });
 
-describe('CR-017 app_user.totp_enabled (real Postgres)', () => {
-  it('US-096 RULE-091 Q-8 a new owner starts with the authenticator app off', async () => {
+describe('CR-017 / CR-020 C1 identity.login.totp_enabled (real Postgres)', () => {
+  it('US-096 RULE-091 Q-8 a new owner starts with the authenticator app off (moved to identity.login in C1)', async () => {
     const [row] = await sql<{ totp_enabled: boolean }[]>`
-      select totp_enabled from public.app_user where id = ${user}`;
+      select totp_enabled from identity.login where user_id = ${user}`;
     expect(row?.totp_enabled).toBe(false);
+    const [column] = await sql<{ n: number }[]>`
+      select count(*)::int as n from information_schema.columns
+      where table_schema = 'public' and table_name = 'app_user' and column_name = 'totp_enabled'`;
+    expect(column?.n).toBe(0);
   });
 
-  it('US-096 TC-317 authenticated cannot change it, even at AAL2; the display name stays writable', async () => {
-    await expect(
-      asAuthenticated('aal2', (tx) => tx`update public.app_user set totp_enabled = true where id = ${user}`),
-    ).rejects.toMatchObject({ code: '42501' }); // insufficient_privilege
+  it('US-096 TC-317 SEC-075 the Data API role reaches neither the setting nor the person, even at AAL2', async () => {
     await expect(
       asAuthenticated(
         'aal2',
-        (tx) => tx`insert into public.app_user (id, account_id, email, totp_enabled)
-                   values (${randomUUID()}, ${account}, 'x@example.test', false)`,
+        (tx) => tx`update identity.login set totp_enabled = true where user_id = ${user}`,
       ),
+    ).rejects.toMatchObject({ code: '42501' }); // insufficient_privilege
+    await expect(
+      asAuthenticated('aal2', (tx) => tx`update public.app_user set display_name = 'A5' where id = ${user}`),
     ).rejects.toMatchObject({ code: '42501' });
-    const named = await asAuthenticated(
-      'aal2',
-      (tx) => tx`update public.app_user set display_name = 'A5' where id = ${user}`,
-    );
-    expect(named.count).toBe(1);
     const [row] = await sql<{ totp_enabled: boolean }[]>`
-      select totp_enabled from public.app_user where id = ${user}`;
+      select totp_enabled from identity.login where user_id = ${user}`;
     expect(row?.totp_enabled).toBe(false);
-    const [privileges] = await sql<{ realtime: boolean; anon: boolean }[]>`
-      select has_column_privilege('msq_realtime', 'public.app_user', 'totp_enabled', 'SELECT,UPDATE') as realtime,
-             has_column_privilege('anon', 'public.app_user', 'totp_enabled', 'SELECT,UPDATE') as anon`;
-    expect(privileges).toEqual({ realtime: false, anon: false });
+    const [privileges] = await sql<{ realtime: boolean; anon: boolean; tenant: boolean }[]>`
+      select has_column_privilege('msq_realtime', 'identity.login', 'totp_enabled', 'SELECT,UPDATE') as realtime,
+             has_column_privilege('anon', 'identity.login', 'totp_enabled', 'SELECT,UPDATE') as anon,
+             has_column_privilege('msq_app', 'identity.login', 'totp_enabled', 'SELECT,UPDATE') as tenant`;
+    expect(privileges).toEqual({ realtime: false, anon: false, tenant: false });
   });
 
-  it('US-096 TC-317 NFR-004 an AAL1 claim reads and changes nothing; the same owner at AAL2 reads their row', async () => {
-    const aal1 = await asAuthenticated('aal1', (tx) => tx`select id from public.app_user`);
-    expect(aal1).toHaveLength(0);
-    const changed = await asAuthenticated(
-      'aal1',
-      (tx) => tx`update public.app_user set display_name = 'AAL1' where id = ${user}`,
-    );
-    expect(changed.count).toBe(0);
-    const aal2 = await asAuthenticated('aal2', (tx) => tx`select id from public.app_user`);
-    expect(aal2.map((r) => r.id)).toEqual([user]);
+  it('US-096 TC-317 NFR-004 every public table with RLS keeps its aal2 policy for the authenticated role', async () => {
+    await expect(asAuthenticated('aal1', (tx) => tx`select id from public.app_user`)).rejects.toMatchObject({
+      code: '42501',
+    });
     const missing = await sql<{ relname: string }[]>`
       select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity

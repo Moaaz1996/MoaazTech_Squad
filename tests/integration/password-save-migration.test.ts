@@ -7,7 +7,13 @@ import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { unaccent } from '@electric-sql/pglite/contrib/unaccent';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { MIGRATIONS_DIR, migrationFiles, seedAccount, type SeededAccount } from './support/db';
+import {
+  MIGRATIONS_DIR,
+  migrationFiles,
+  seedLegacyAccount,
+  type SeededAccount,
+  WAVE_C_FIRST,
+} from './support/db';
 
 /**
  * CR-018 migration 20261217000000_password_save_check.sql (data-model.md §2.11; RULE-099, NFR-026) applied on top
@@ -68,7 +74,7 @@ beforeAll(async () => {
   for (const file of files.filter((f) => f < B3B)) {
     await db.exec(readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'));
   }
-  a = await seedAccount(db, 'Account A', 'owner-a@example.test');
+  a = await seedLegacyAccount(db, 'Account A', 'owner-a@example.test');
   const s = await db.query<{ id: string }>(
     `insert into ops.user_session (account_id, user_id, token_hash, ip_hash, last_activity_at)
      values ($1, $2, 'session-hash', null, now()) returning id`,
@@ -82,7 +88,7 @@ beforeAll(async () => {
   before.grants = (await tableGrants()).rows;
   before.challenges = (await challenges()).rows;
   await db.exec(readFileSync(path.join(MIGRATIONS_DIR, B3B), 'utf8'));
-  for (const file of files.filter((f) => f > B3B)) {
+  for (const file of files.filter((f) => f > B3B && f < WAVE_C_FIRST)) {
     await db.exec(readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'));
   }
 });

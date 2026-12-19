@@ -33,6 +33,7 @@ export function ownerPasswordProblems(password: string, confirm: string): Passwo
  * Refuses when an owner already exists (single owner in v1, RULE-065).
  */
 export async function createOwner(
+  /** CR-020 C1: a system connection (`msq_system` or the migration role); the owner bootstrap is a named system step. */
   db: Db,
   admin: AuthAdmin,
   input: CreateOwnerInput,
@@ -52,16 +53,24 @@ export async function createOwner(
   }
   const { userId } = await admin.createUser(input.email.trim(), input.password);
   return db.transaction(async (tx) => {
+    // CR-020 C1 (ADR-036 M2, M4): the owner's account is an active individual account in the EU, with his
+    // membership as owner and his customer login in `identity.login`.
     const accountId = one(
-      await tx.query<{ id: string }>(`insert into public.account (name) values ($1) returning id`, [
-        input.accountName,
-      ]),
+      await tx.query<{ id: string }>(
+        `insert into public.account (name, type, region, state, activated_at, state_changed_at)
+         values ($1, 'individual', 'eu', 'active', now(), now()) returning id`,
+        [input.accountName],
+      ),
     ).id;
-    await tx.query(`insert into public.app_user (id, account_id, email, role) values ($1, $2, $3, 'owner')`, [
-      userId,
-      accountId,
-      input.email.trim(),
-    ]);
+    await tx.query(`insert into public.app_user (id, email) values ($1, $2)`, [userId, input.email.trim()]);
+    await tx.query(
+      `insert into public.membership (account_id, user_id, role, account_type) values ($1, $2, 'owner', 'individual')`,
+      [accountId, userId],
+    );
+    await tx.query(
+      `insert into identity.login (user_id, email_norm, last_account_id) values ($1, lower(btrim($2)), $3)`,
+      [userId, input.email, accountId],
+    );
     await seedAccountDefaults(tx, accountId, input.uiLanguage);
     return { accountId, userId };
   });

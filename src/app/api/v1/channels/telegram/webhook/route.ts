@@ -19,7 +19,7 @@ export const POST = withApi('POST /api/v1/channels/telegram/webhook', async (req
   const secret = c.env.TELEGRAM_WEBHOOK_SECRET;
   const given = request.headers.get('x-telegram-bot-api-secret-token') ?? '';
   if (!secret || !safeEqual(given, secret)) throw new AppError('WEBHOOK_SIGNATURE_INVALID');
-  await enforceRateLimit(c.db, 'webhook:telegram', RATE_LIMITS.telegramWebhook, c.clock);
+  await enforceRateLimit(c.globalDb, 'webhook:telegram', RATE_LIMITS.telegramWebhook, c.clock);
   // TD-052: the body is read only up to the cap; a larger update is acknowledged and ignored.
   const body = await readTextCapped(request, MAX_BYTES);
   let json: unknown = null;

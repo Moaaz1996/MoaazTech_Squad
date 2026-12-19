@@ -20,6 +20,11 @@ const bucketName = z
   .string()
   .regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/u, { message: 'must be a valid bucket name' });
 
+/** A host name with an optional port (`squad.example.com`, `localhost:3000`); lower case, no scheme or path. */
+const hostName = z
+  .string()
+  .regex(/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:\d{1,5})?$/u, { message: 'must be a host name' });
+
 export const serverEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
@@ -36,6 +41,20 @@ export const serverEnvSchema = z.object({
     .string()
     .regex(/^postgres(ql)?:\/\//, { message: 'must be a postgres:// URL' })
     .optional(),
+  // CR-020 C1 (ADR-022 §1, project-structure §7.1): role-specific connections. Unset = the DATABASE_URL connection
+  // (the owner connection before the owner switches DATABASE_URL to `msq_app`; see staging-status.md).
+  SYSTEM_DATABASE_URL: z
+    .string()
+    .regex(/^postgres(ql)?:\/\//, { message: 'must be a postgres:// URL' })
+    .optional(),
+  GLOBAL_DATABASE_URL: z
+    .string()
+    .regex(/^postgres(ql)?:\/\//, { message: 'must be a postgres:// URL' })
+    .optional(),
+  // CR-020 C1 (ADR-038 §1): the customer host and the admin host (host names, no scheme). Both or neither; they
+  // must differ. When set, the host guard answers 404 for any other host and for the other host's routes.
+  APP_HOST: hostName.optional(),
+  ADMIN_HOST: hostName.optional(),
   APP_KEK: base64Key32.optional(),
   APP_KEK_VERSION: z.coerce.number().int().positive().optional(),
   JOB_HMAC_SECRET: z.string().min(32).optional(),
@@ -143,6 +162,21 @@ export function parseServerEnv(source: Record<string, string | undefined>): Serv
     // Tests raise it to run whole days on a test clock; they never set VERCEL_ENV.
     if (env.SESSION_MAX_HOURS > SESSION_MAX_HOURS_CAP) throw new EnvError(['SESSION_MAX_HOURS']);
   }
+  // CR-020 C1 (ADR-038 §1): both hosts or neither, and never the same host.
+  if (
+    (env.APP_HOST === undefined) !== (env.ADMIN_HOST === undefined) ||
+    (env.APP_HOST && env.APP_HOST === env.ADMIN_HOST)
+  ) {
+    throw new EnvError(['ADMIN_HOST', 'APP_HOST']);
+  }
+  // CR-020 C1 (ADR-022 §1): once the tenant connection is the RLS-bound `msq_app`, the system and login
+  // connections must be set too; otherwise they would fall back to `msq_app` and the platform steps would fail.
+  if (
+    databaseUser(env.DATABASE_URL) === 'msq_app' &&
+    (!env.SYSTEM_DATABASE_URL || !env.GLOBAL_DATABASE_URL)
+  ) {
+    throw new EnvError(['GLOBAL_DATABASE_URL', 'SYSTEM_DATABASE_URL']);
+  }
   // CR-008: backups never share the live bucket.
   if (
     env.SUPABASE_STORAGE_BACKUP_BUCKET &&
@@ -170,4 +204,14 @@ export function serverEnv(): ServerEnv {
 /** For tests only: forget the cached environment. */
 export function resetServerEnvCache(): void {
   cached = undefined;
+}
+
+/** The database role of a connection string (`msq_app.<project-ref>` on the Supabase pooler → `msq_app`). */
+function databaseUser(url: string | undefined): string | undefined {
+  if (!url) return undefined;
+  try {
+    return decodeURIComponent(new URL(url).username).split('.')[0] || undefined;
+  } catch {
+    return undefined;
+  }
 }

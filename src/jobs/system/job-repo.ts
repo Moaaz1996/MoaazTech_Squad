@@ -1,10 +1,16 @@
-import type { Db } from '@/lib/db/types';
+import type { SystemDb as Db } from '@/lib/db/types';
 
-/** SQL of the job runner (ADR-007): claim with SKIP LOCKED, lock tokens, retry, dead letter, recurring jobs. */
+/**
+ * SQL of the job runner (ADR-007): claim with SKIP LOCKED, lock tokens, retry, dead letter, recurring jobs.
+ * CR-020 C1 (ADR-022 §1): named platform steps on the system connection (`msq_system`); every job then runs on
+ * the tenant connection in the account context of its own row (`account_id`, `user_id`).
+ */
 
 export interface ClaimedJob {
   id: string;
   account_id: string;
+  /** CR-020 C1: the member the job runs as (null only for rows of accounts removed meanwhile). */
+  user_id: string | null;
   kind: string;
   lock_token: string;
 }
@@ -15,7 +21,7 @@ export interface RunnableJob extends ClaimedJob {
   max_attempts: number;
 }
 
-const CLAIM_RETURNING = 'returning j.id, j.account_id, j.kind, j.lock_token';
+const CLAIM_RETURNING = 'returning j.id, j.account_id, j.user_id, j.kind, j.lock_token';
 
 /**
  * Claims due jobs: queued with `run_at` reached, or running with an expired lock (crash or timeout), on
@@ -66,7 +72,7 @@ export async function deadExpired(db: Db, now: Date): Promise<ClaimedJob[]> {
     `update ops.job j set status = 'dead', last_error_code = 'LOCK_EXPIRED', lock_token = null,
        locked_until = null, updated_at = $1
      where j.status = 'running' and j.locked_until < $1 and j.attempts >= j.max_attempts
-     returning j.id, j.account_id, j.kind, '' as lock_token`,
+     returning j.id, j.account_id, j.user_id, j.kind, '' as lock_token`,
     [now],
   );
 }
@@ -74,7 +80,7 @@ export async function deadExpired(db: Db, now: Date): Promise<ClaimedJob[]> {
 /** The job if this lock token still holds it (idempotent runs: a re-claimed job has a new token). */
 export async function loadClaimed(db: Db, id: string, lockToken: string): Promise<RunnableJob | undefined> {
   const [row] = await db.query<RunnableJob>(
-    `select id, account_id, kind, lock_token, payload, attempts, max_attempts from ops.job
+    `select id, account_id, user_id, kind, lock_token, payload, attempts, max_attempts from ops.job
      where id = $1 and status = 'running' and lock_token = $2`,
     [id, lockToken],
   );
@@ -124,17 +130,17 @@ export async function reschedule(
  */
 export async function ensureRecurring(db: Db, now: Date): Promise<void> {
   await db.query(
-    `insert into ops.job (account_id, kind, payload, run_at, dedupe_key, max_attempts, created_at, updated_at)
-     select a.id, 'maintenance.nightly', '{}'::jsonb,
+    `insert into ops.job (account_id, user_id, kind, payload, run_at, dedupe_key, max_attempts, created_at, updated_at)
+     select a.id, app.account_owner(a.id), 'maintenance.nightly', '{}'::jsonb,
             ((($1::timestamptz at time zone s.time_zone)::date + time '03:00') at time zone s.time_zone),
             'nightly:' || a.id || ':' || to_char(($1::timestamptz at time zone s.time_zone)::date, 'YYYY-MM-DD'),
             3, $1, $1
      from public.account a join public.owner_settings s on s.account_id = a.id
-     where a.status = 'active'
+     where a.status = 'active' and app.account_owner(a.id) is not null
      union all
-     select a.id, 'maintenance.hourly', '{}'::jsonb, $1,
+     select a.id, app.account_owner(a.id), 'maintenance.hourly', '{}'::jsonb, $1,
             'hourly:' || a.id || ':' || to_char($1::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24'), 3, $1, $1
-     from public.account a where a.status = 'active'
+     from public.account a where a.status = 'active' and app.account_owner(a.id) is not null
      on conflict do nothing`,
     [now],
   );
@@ -146,8 +152,8 @@ export async function ensureRecurring(db: Db, now: Date): Promise<void> {
  */
 export async function sweepChatQueues(db: Db, now: Date, staleSeconds: number): Promise<number> {
   const rows = await db.query(
-    `insert into ops.job (account_id, kind, payload, run_at, dedupe_key, created_at, updated_at)
-     select t.account_id, 'chat.run_thread', jsonb_build_object('threadId', t.thread_id), $1,
+    `insert into ops.job (account_id, user_id, kind, payload, run_at, dedupe_key, created_at, updated_at)
+     select t.account_id, t.owner_user_id, 'chat.run_thread', jsonb_build_object('threadId', t.thread_id), $1,
             'chat-sweep:' || t.id, $1, $1
      from public.chat_turn t
      where (t.status = 'queued' and t.created_at < now() - interval '30 seconds'
@@ -160,4 +166,12 @@ export async function sweepChatQueues(db: Db, now: Date, staleSeconds: number): 
     [now, staleSeconds],
   );
   return rows.length;
+}
+
+/** CR-020 C1: the account owner, for a job row without a user (queued before M3 for an account still present). */
+export async function accountOwner(db: Db, accountId: string): Promise<string | null> {
+  const [row] = await db.query<{ user_id: string | null }>(`select app.account_owner($1) as user_id`, [
+    accountId,
+  ]);
+  return row?.user_id ?? null;
 }

@@ -42,6 +42,11 @@ export interface NewJob {
   /** Unique forever (ops.job keeps rows 30 days): a second enqueue with the same key does nothing. */
   dedupeKey?: string;
   maxAttempts?: number;
+  /**
+   * CR-020 C1 (ADR-022 §3, SEC-057): the member the job runs as. Default: the user of the current account context
+   * (a request may queue work only for itself). The sign-in service, which has no account context, passes it.
+   */
+  userId?: string;
 }
 
 /**
@@ -50,8 +55,8 @@ export interface NewJob {
  */
 export async function enqueueJob(db: Db, job: NewJob, now: Date): Promise<string | null> {
   const rows = await db.query<{ id: string }>(
-    `insert into ops.job (account_id, kind, payload, run_at, dedupe_key, max_attempts, created_at, updated_at)
-     values ($1, $2, $3::jsonb, $4, $5, coalesce($6::int, 4), $7, $7)
+    `insert into ops.job (account_id, kind, payload, run_at, dedupe_key, max_attempts, created_at, updated_at, user_id)
+     values ($1, $2, $3::jsonb, $4, $5, coalesce($6::int, 4), $7, $7, coalesce($8::uuid, app.current_user_id()))
      on conflict do nothing
      returning id`,
     [
@@ -62,6 +67,7 @@ export async function enqueueJob(db: Db, job: NewJob, now: Date): Promise<string
       job.dedupeKey ?? null,
       job.maxAttempts ?? null,
       now,
+      job.userId ?? null,
     ],
   );
   return rows[0]?.id ?? null;

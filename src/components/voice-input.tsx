@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { Locale } from '@/lib/i18n/config';
 
+import { accountHeader } from './account-header';
 import { nonCredentialInputProps } from './form-fields';
 
 import { Icon } from './ui/icons';
@@ -176,7 +177,7 @@ export function MicButton({
     try {
       const res = await fetch('/api/v1/speech/transcriptions', {
         method: 'POST',
-        headers: { 'X-Requested-With': 'msq', 'Accept-Language': locale },
+        headers: { 'X-Requested-With': 'msq', 'Accept-Language': locale, ...accountHeader() },
         body: form,
         credentials: 'same-origin',
       });

@@ -5,7 +5,15 @@ import type * as RateLimit from '@/lib/rate-limit';
 
 const sqlMock = vi.fn();
 const limitMock = vi.fn();
-vi.mock('@/lib/db/client', () => ({ getSql: () => sqlMock, getDb: () => ({}) }));
+vi.mock('@/lib/db/client', () => ({
+  getSql: () => sqlMock,
+  getDb: () => ({}),
+  pingDatabase: async () => {
+    await sqlMock();
+  },
+}));
+// CR-020 C1: the limiter runs on the login-level connection.
+vi.mock('@/lib/db/global', () => ({ getGlobalDb: () => ({}) }));
 vi.mock('@/lib/rate-limit', async (original) => ({
   ...(await original<typeof RateLimit>()),
   enforceRateLimit: (...args: unknown[]) => limitMock(...args),

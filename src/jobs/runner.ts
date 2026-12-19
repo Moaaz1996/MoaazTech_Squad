@@ -1,10 +1,11 @@
-import type { Db } from '@/lib/db/types';
+import { withAccountContext } from '@/lib/db/context';
+import type { Db, SystemDb } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
 import { enqueueJob, type JobKind, type JobQueue, type NewJob } from '@/lib/jobs';
 import { logger } from '@/lib/logger';
 import type { Clock } from '@/lib/time/clock';
 
-import * as repo from './repo';
+import * as repo from './system/job-repo';
 
 /**
  * Job runner (ADR-007, API-108/109). The tick claims due jobs (`FOR UPDATE SKIP LOCKED`, lock 6 minutes) and
@@ -35,6 +36,8 @@ export class PermanentJobError extends Error {
 export interface JobRunContext {
   jobId: string;
   accountId: string;
+  /** CR-020 C1: the member the job runs as; every tenant query of the handler runs in this account context. */
+  userId: string;
   kind: JobKind;
   payload: Record<string, unknown>;
   /** 1-based attempt number of this run. */
@@ -64,7 +67,10 @@ export interface JobRunResult {
 }
 
 export interface RunnerDeps {
+  /** The tenant connection (follow-up jobs are queued in the job's own account context). */
   db: Db;
+  /** CR-020 C1 (ADR-022 §1): claims, locks and the recurring sweeps run on the system connection. */
+  system: SystemDb;
   clock: Clock;
   handlers: JobHandlers;
   /** Runs a claimed job in its own invocation (HTTP to API-109 in production; in-process in tests). */
@@ -122,7 +128,7 @@ export class JobRunner implements JobQueue {
 
   /** API-108: recurring jobs, the chat safety net, dead locks, then claim and dispatch due jobs. */
   async tick(): Promise<{ claimed: number }> {
-    const { db, clock } = this.deps;
+    const { system: db, clock } = this.deps;
     const now = clock.now();
     await repo.ensureRecurring(db, now);
     for (const step of this.deps.recurring ?? []) {
@@ -134,7 +140,10 @@ export class JobRunner implements JobQueue {
     }
     await repo.sweepChatQueues(db, now, this.options.chatStaleSeconds);
     for (const job of await repo.deadExpired(db, now)) {
-      await this.alertDead({ id: job.id, accountId: job.account_id, kind: job.kind, code: 'LOCK_EXPIRED' });
+      await this.alertDead(
+        { id: job.id, accountId: job.account_id, kind: job.kind, code: 'LOCK_EXPIRED' },
+        job.user_id,
+      );
     }
     const claimed = await repo.claimDue(db, now, this.options.batch, this.options.lockMs);
     for (const job of claimed) this.deps.dispatch({ jobId: job.id, lockToken: job.lock_token });
@@ -144,19 +153,19 @@ export class JobRunner implements JobQueue {
 
   /** Claims one queued job and runs it here (a job started by a request). */
   async runNow(jobId: string): Promise<JobRunResult | null> {
-    const claim = await repo.claimOne(this.deps.db, jobId, this.deps.clock.now(), this.options.lockMs);
+    const claim = await repo.claimOne(this.deps.system, jobId, this.deps.clock.now(), this.options.lockMs);
     return claim ? this.run(claim.id, claim.lock_token) : null;
   }
 
   /** Claims one queued job and dispatches it to a new invocation. */
   private async claimAndDispatch(jobId: string): Promise<void> {
-    const claim = await repo.claimOne(this.deps.db, jobId, this.deps.clock.now(), this.options.lockMs);
+    const claim = await repo.claimOne(this.deps.system, jobId, this.deps.clock.now(), this.options.lockMs);
     if (claim) this.deps.dispatch({ jobId: claim.id, lockToken: claim.lock_token });
   }
 
   /** API-109: runs a claimed job if `lockToken` still holds it. */
   async run(jobId: string, lockToken: string): Promise<JobRunResult> {
-    const { db, clock } = this.deps;
+    const { system: db, clock } = this.deps;
     const job = await repo.loadClaimed(db, jobId, lockToken);
     if (!job) throw new AppError((await repo.exists(db, jobId)) ? 'CONFLICT' : 'NOT_FOUND');
     const kind = job.kind as JobKind;
@@ -167,9 +176,17 @@ export class JobRunner implements JobQueue {
       logger.error({ event: 'jobs.unknown_kind', jobId, kind });
       return { jobId, status: 'failed', nextRunAt: null };
     }
+    // CR-020 C1 (ADR-022 §3): the context comes from the job row, never from the payload.
+    const userId = job.user_id ?? (await repo.accountOwner(db, job.account_id));
+    if (!userId) {
+      await repo.finish(db, jobId, lockToken, 'failed', 'ACCOUNT_NOT_ACTIVE', clock.now());
+      logger.warn({ event: 'jobs.no_account_user', jobId, kind });
+      return { jobId, status: 'failed', nextRunAt: null };
+    }
     const ctx: JobRunContext = {
       jobId,
       accountId: job.account_id,
+      userId,
       kind,
       payload: job.payload,
       attempt: job.attempts,
@@ -177,12 +194,14 @@ export class JobRunner implements JobQueue {
       lastAttempt: job.attempts >= job.max_attempts,
       deadline: started + this.options.runBudgetMs,
       followUp: async (next) => {
-        const id = await this.enqueue(db, next);
+        const id = await this.enqueue(this.deps.db, next);
         if (id) await this.claimAndDispatch(id);
       },
     };
     try {
-      await withRunTimeout(handler.run(ctx), this.options.runTimeoutMs);
+      await withAccountContext({ accountId: job.account_id, userId, actor: 'job' }, () =>
+        withRunTimeout(handler.run(ctx), this.options.runTimeoutMs),
+      );
       await repo.finish(db, jobId, lockToken, 'succeeded', null, clock.now());
       logger.info({
         event: 'jobs.succeeded',
@@ -219,16 +238,24 @@ export class JobRunner implements JobQueue {
       }
       await repo.finish(db, jobId, lockToken, 'dead', code, clock.now());
       if (handler.alertWhenDead !== false) {
-        await this.alertDead({ id: jobId, accountId: job.account_id, kind, code });
+        await this.alertDead({ id: jobId, accountId: job.account_id, kind, code }, userId);
       }
       return { jobId, status: 'failed', nextRunAt: null };
     }
   }
 
-  private async alertDead(job: { id: string; accountId: string; kind: string; code: string }): Promise<void> {
+  private async alertDead(
+    job: { id: string; accountId: string; kind: string; code: string },
+    userId: string | null,
+  ): Promise<void> {
     logger.error({ event: 'jobs.dead', jobId: job.id, kind: job.kind, code: job.code });
     if (job.kind === 'notification.deliver') return; // the delivery fallback is the alert (RULE-044)
-    await this.deps.onDead?.(job).catch(() => undefined);
+    // CR-020 C1: the alert is written in the job's own account context (the member it ran for).
+    const user = userId ?? (await repo.accountOwner(this.deps.system, job.accountId));
+    if (!user) return;
+    await withAccountContext({ accountId: job.accountId, userId: user, actor: 'job' }, async () => {
+      await this.deps.onDead?.(job);
+    }).catch(() => undefined);
   }
 }
 

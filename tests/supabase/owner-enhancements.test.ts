@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createSqlClient } from '@/lib/db/client';
+import { dropOwnerAccount, seedOwnerAccount, withTestUser } from './support/c1';
 
 /**
  * CR-012 on a real Postgres (the version staging runs): migration 20261207000000_owner_enhancements.sql
@@ -14,16 +15,15 @@ import { createSqlClient } from '@/lib/db/client';
 const url = process.env.SUPABASE_DB_URL;
 if (!url) throw new Error('SUPABASE_DB_URL is not set (run supabase status -o env)');
 
-const sql = createSqlClient(url, 6);
+const sql = createSqlClient(withTestUser(url), 6);
 const account = randomUUID();
 const userId = randomUUID();
 const email = `cr012-${userId}@example.test`;
 let agentId = '';
 
 beforeAll(async () => {
-  await sql`insert into public.account (id, name) values (${account}, 'CR-012 CI')`;
   await sql`insert into auth.users (id, email) values (${userId}, ${email})`;
-  await sql`insert into public.app_user (id, account_id, email) values (${userId}, ${account}, ${email})`;
+  await seedOwnerAccount(sql, { accountId: account, userId, email, name: 'CR-012 CI' });
   const [agent] = await sql<{ id: string }[]>`
     insert into public.agent (account_id, slug, name_en, name_ar, role_en, role_ar)
     values (${account}, 'cr012-colour', 'Colour', 'لون', 'Role', 'دور') returning id`;
@@ -32,9 +32,8 @@ beforeAll(async () => {
 afterAll(async () => {
   await sql`delete from public.thread where account_id = ${account}`;
   await sql`delete from public.agent where account_id = ${account}`;
-  await sql`delete from public.app_user where id = ${userId}`;
+  await dropOwnerAccount(sql, { accountId: account, userId });
   await sql`delete from auth.users where id = ${userId}`;
-  await sql`delete from public.account where id = ${account}`;
   await sql.end();
 });
 

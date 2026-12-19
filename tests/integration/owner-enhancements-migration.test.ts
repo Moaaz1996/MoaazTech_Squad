@@ -7,7 +7,14 @@ import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { unaccent } from '@electric-sql/pglite/contrib/unaccent';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { asUser, MIGRATIONS_DIR, migrationFiles, seedAccount, type SeededAccount } from './support/db';
+import {
+  asUser,
+  MIGRATIONS_DIR,
+  migrationFiles,
+  seedLegacyAccount,
+  type SeededAccount,
+  WAVE_C_FIRST,
+} from './support/db';
 
 /**
  * CR-012 migration 20261207000000_owner_enhancements.sql (data-model.md §2.8) applied on top of a database that
@@ -42,12 +49,12 @@ beforeAll(async () => {
   for (const file of files.filter((f) => f < CR012)) {
     await db.exec(readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'));
   }
-  a = await seedAccount(db, 'Account A', 'owner-a@example.test');
-  b = await seedAccount(db, 'Account B', 'owner-b@example.test');
+  a = await seedLegacyAccount(db, 'Account A', 'owner-a@example.test');
+  b = await seedLegacyAccount(db, 'Account B', 'owner-b@example.test');
   threads.pinnedLive = await thread(a.accountId, true, false);
   threads.pinnedTrashed = await thread(a.accountId, true, true);
   threads.plain = await thread(a.accountId, false, false);
-  for (const file of files.filter((f) => f >= CR012)) {
+  for (const file of files.filter((f) => f >= CR012 && f < WAVE_C_FIRST)) {
     await db.exec(readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'));
   }
 }, 60_000);

@@ -35,8 +35,13 @@ export async function countRows(
   table: string,
   accountId = app.owner.accountId,
 ): Promise<number> {
+  // C1: the person is not account data; it belongs to the account through its membership.
+  const where =
+    table === 'public.app_user'
+      ? `id in (select user_id from public.membership where account_id = $1)`
+      : `account_id = $1`;
   const [row] = await app.db.query<{ n: string | number }>(
-    `select count(*) as n from ${table} where account_id = $1`,
+    `select count(*) as n from ${table} where ${where}`,
     [accountId],
   );
   return Number(row?.n ?? 0);
@@ -89,7 +94,7 @@ export async function seedEveryArea(app: TestApp): Promise<void> {
   // CR-011 FR-100: a chosen appearance, exported and reset to `auto` by "delete everything".
   await db.query(`update public.owner_settings set ui_theme = 'dark' where account_id = $1`, [a]);
   // CR-012 (RULE-081, FR-103): the owner's display name and a chosen agent colour.
-  await db.query(`update public.app_user set display_name = 'Moaaz' where account_id = $1`, [a]);
+  await db.query(`update public.app_user set display_name = 'Moaaz' where id = $1`, [app.owner.userId]);
   await db.query(`update public.agent set colour = 'lime' where account_id = $1 and slug = 'finance'`, [a]);
 
   // Keys: replace the connection's secret by the known key; a speech connection; a Telegram link with its chat id.

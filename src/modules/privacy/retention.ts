@@ -1,4 +1,4 @@
-import type { Db } from '@/lib/db/types';
+import type { Db, SystemDb } from '@/lib/db/types';
 import { logger } from '@/lib/logger';
 import type { ObjectStore } from '@/lib/storage/object-store';
 import type { Clock } from '@/lib/time/clock';
@@ -16,6 +16,11 @@ export interface RetentionStep {
 
 export interface RetentionDeps {
   db: Db;
+  /**
+   * C1 (ADR-022 §1): queue rows, sessions, sign-in state and caches are platform housekeeping, a named system step
+   * (`msq_system`), handed in by the container; the account steps run on the tenant connection.
+   */
+  system: SystemDb;
   clock: Clock;
   store: ObjectStore | null;
   /** Steps owned by other modules (chat retention, Trash, proposals, notifications), in order. */
@@ -78,7 +83,7 @@ export class RetentionService {
 
   async housekeeping(accountId: string): Promise<void> {
     const now = this.deps.clock.now();
-    await repo.housekeepAccount(this.deps.db, accountId, now);
-    await repo.housekeepGlobal(this.deps.db, now);
+    await repo.housekeepAccount(this.deps.system, accountId, now);
+    await repo.housekeepGlobal(this.deps.system, now);
   }
 }

@@ -136,8 +136,11 @@ test('US-094 TC-307 TC-309 RULE-086 a pending export shows a hint, then Cancel a
   const sql = postgres(`postgres://postgres:postgres@127.0.0.1:${E2E.dbPort}/postgres`, { max: 1 });
   try {
     await sql`delete from public.export_job where status in ('queued', 'building')`;
-    await sql`insert into public.export_job (account_id, status, created_at, updated_at)
-      select id, 'building', now() - interval '170 seconds', now() - interval '170 seconds' from public.account limit 1`;
+    await sql`insert into public.export_job (account_id, owner_user_id, status, created_at, updated_at)
+      select a.id, m.user_id, 'building', now() - interval '170 seconds', now() - interval '170 seconds'
+      from public.account a
+      join public.membership m on m.account_id = a.id and m.role = 'owner' and m.state = 'active'
+      limit 1`;
   } finally {
     await sql.end();
   }

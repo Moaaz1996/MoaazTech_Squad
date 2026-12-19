@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createSqlClient } from '@/lib/db/client';
+import { withTestUser } from './support/c1';
 
 /**
  * CR-009 part 2 on a real Postgres (the version staging runs): the schema rules of migration
@@ -14,7 +15,7 @@ import { createSqlClient } from '@/lib/db/client';
 const url = process.env.SUPABASE_DB_URL;
 if (!url) throw new Error('SUPABASE_DB_URL is not set (run supabase status -o env)');
 
-const sql = createSqlClient(url, 4);
+const sql = createSqlClient(withTestUser(url), 4);
 const account = randomUUID();
 const other = randomUUID();
 let threadId = '';

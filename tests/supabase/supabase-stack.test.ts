@@ -11,6 +11,7 @@ import { SupabaseAuthProvider } from '@/modules/auth';
 import { SupabaseBroadcastPublisher, signRealtimeToken } from '@/modules/chat';
 
 import { totp } from '../support/totp';
+import { seedOwnerAccount, withTestUser } from './support/c1';
 
 /**
  * DEV-15 / TD-011 / OQ-7: the parts PGlite cannot run, against the Supabase CLI local stack with this
@@ -31,7 +32,7 @@ const env = {
   jwtSecret: need('SUPABASE_JWT_SECRET'),
 };
 
-const sql = postgres(env.dbUrl, { max: 2, onnotice: () => undefined });
+const sql = postgres(withTestUser(env.dbUrl), { max: 2, onnotice: () => undefined });
 const account = randomUUID();
 const user = randomUUID();
 const thread = randomUUID();
@@ -45,11 +46,11 @@ beforeAll(async () => {
     [otherUser, otherAccount, `rt-${otherUser}@example.test`],
   ] as const) {
     await sql`insert into auth.users (id, email, aud, role) values (${id}, ${email}, 'authenticated', 'authenticated')`;
-    await sql`insert into public.account (id, name) values (${acc}, 'Supabase CI')`;
-    await sql`insert into public.app_user (id, account_id, email) values (${id}, ${acc}, ${email})`;
+    await seedOwnerAccount(sql, { accountId: acc, userId: id, email, name: 'Supabase CI' });
   }
-  await sql`insert into public.thread (id, account_id) values (${thread}, ${account})`;
-  await sql`insert into public.thread (id, account_id) values (${otherThread}, ${otherAccount})`;
+  // CR-020 C1: a thread topic is open only to the thread's owner (ADR-022 §6).
+  await sql`insert into public.thread (id, account_id, owner_user_id) values (${thread}, ${account}, ${user})`;
+  await sql`insert into public.thread (id, account_id, owner_user_id) values (${otherThread}, ${otherAccount}, ${otherUser})`;
 });
 
 afterAll(async () => {

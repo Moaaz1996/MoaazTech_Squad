@@ -22,6 +22,7 @@
 | 1.8 | 2026-12-16 | developer | CR-018 built into PR #92 (slice B3b): password rules RULE-097 with a live rules list (RULE-098) on every new-password screen and `owner:create`, forced change for any non-compliant password, and a certain save result RULE-099 (retry, pending state, background check, API-129; replaces DEV-170) (§3al, CR-018 part). Migration `20261217000000_password_save_check.sql` **not applied anywhere** |
 | 1.9 | 2026-12-16 | developer | CR-017 slice B4: "Delete everything" by category (13 tick boxes, Select all, summary of what goes and what stays before the phrase, then password and code; only the ticked categories are removed, nobody is signed out, sign-in settings and the app factor kept); in review on `feat/CR-017-delete-by-category` (§3am). Migration `20261218000000_delete_by_category.sql` **not applied anywhere** |
 | 1.10 | 2026-12-16 | developer | CR-017 slice B5: owner checklist of the Supabase, Resend and Vercel settings behind the sign-in work (`docs/07-security/production-settings-checklist.md`), runbook C-14 step 8 (end a pending password save by hand); docs only, in review on `docs/CR-017-b5-checklist` |
+| 1.11 | 2026-12-19 | developer | CR-020 Wave C slice C1 (tenancy core): database roles and per-transaction account context, RLS for `msq_app` on every table, membership and account columns, `owner_user_id` on private tables, identity split, `X-Account-Id`, account state guard skeleton, host guard, two-account harness, lint fences (§3an). Migrations M1..M4 (`20261219000000`..`20261219030000`) **not applied anywhere**; in review on `phase/05-development-c1-tenancy-core` |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -1927,6 +1928,11 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | DEV-187 Jobs cancelled, not deleted (CR-017 B4) | §3.7: "jobs and deliveries of the removed categories are cancelled" | Queued and running jobs of the removed data (`JOB_CANCEL_RULES`: by kind, or by the row id in the payload) are set `cancelled` with `last_error_code = 'DELETE_EVERYTHING'`; finished jobs stay; completed `ops.idempotency_key` rows are cleared on every deletion | Keeping the rows keeps their dedupe keys, so nothing is queued twice; a cancelled job is never claimed again | — |
 | DEV-188 Split tables (CR-017 B4) | §3.7 assigns `secure.secret` "of the connections" to AI connections and "the chat-id secrets" to Telegram | Chat-id secrets of Telegram links → `telegram`; every other secret of the account (also one no row points at) → `ai_connections`. `document` / `document_chunk`: `purpose = 'context'` → `chats`, else `knowledge`. `ops.oauth_pkce_state` → `ai_connections` | Every row must belong to exactly one category (EC-127 guard); an orphan secret is a key and goes with the keys | — |
 | DEV-189 Activity entry and receipt (CR-017 B4) | §3.7 #12: one entry "Delete everything" with the removed categories | Activity metadata `{categories: "chats,reminders", count, exportCancelled?}` (scalars only, DEV-95); `DeletionReceipt.categories` in dialog order; the page shows the receipt's categories by name. Texts of the dialog not given in CR-017 were written by the developer (help line per category, effects, summary headings, notes) | Metadata values must be scalars | Owner to read the texts (§3am) |
+| DEV-190 No subscription or plan rows in C1 (CR-020 C1, D-C1-1) | ADR-036 amendment M2: plan rows and an "Internal" subscription for account 1; ADR-022 §4 `app.account_writable()` = active state **and** a live subscription | M2 sets account 1 `active` and `app.account_writable()` checks the state only; no `account_subscription` or plan tables | data-model §2.12.4 places `plan` / `account_subscription` in C3 (with ADR-040); creating them in C1 would split one design across two slices. C3 adds the subscription check to `account_writable()` and the "Internal" subscription for account 1 | Question Q-C1-1 in the C1 PR |
+| DEV-191 Narrow content grants for `msq_global` (CR-020 C1, D-C1-2) | ADR-022 amendment rev 3 / SEC-085: `msq_global` has no privilege on content tables | `msq_global` may also: insert (never read) the login's security events in `public.activity_log`; insert, read and cancel its own auth jobs in `ops.job` (kinds `email.lockout`, `auth.revoke_sessions`, `auth.password_save_check` only, by policy); read `owner_settings` language and time zone (column grant) for security e-mails; update `app_user.display_name`. Owns Telegram ingress rows (`inbound_event`, `unlinked_contact`, no account id) | The sign-in service works before an account context exists (lockout e-mail, revoke sessions, password save check) and must record security events in every state. A closed, tested list (`tenancy-c1.test.ts` SEC-085 catalogue) instead of a third connection | Security review C1 to confirm |
+| DEV-192 Tenant may reschedule or cancel its own jobs (CR-020 C1, D-C1-3) | ADR-022 §3 / SEC-057: `ops.job` insert and select only for `msq_app` | Column grant `update (status, last_error_code, run_at, lock_token, updated_at)` and a policy: own account, own user, only from `queued` / `running` to `queued` / `cancelled`. Kind, payload and `user_id` stay unchangeable | Existing features cancel or bring forward their own queued work (reminders, tracking tasks, document parsing, exports, delete everything). The SEC-057 risk (queueing work as someone else or changing a payload) stays closed | Question Q-C1-2 in the C1 PR |
+| DEV-193 `X-Account-Id` checked when sent (CR-020 C1, D-C1-4) | openapi `AccountId` header `required: true` on customer endpoints | The signed-in layout renders `<meta name="msq-account-id">` and `api-client` / voice input send the header on every call; the server refuses a header that differs from the session's account (`409 ACCOUNT_SWITCHED`) but still accepts a request **without** it | In C1 every login has one account, so a mismatch cannot happen yet; a mandatory header would break browser tabs that are open during the deploy, scripts and the e2e request fixtures. C2 (account switch) makes it mandatory | Question Q-C1-3 in the C1 PR |
+| DEV-194 Deletion lock stays separate from the account state (CR-020 C1) | ADR-032: one state per account (`read_only`, `active`, `deactivated`, `deleting`) | New column `account.state`; the existing per-category "Delete everything" lock (`account.status = 'deleting'`, RULE-062 / RULE-093, B4) stays in its `*_not_while_deleting` triggers and is switched by the definer function `app.set_deletion_lock()` (the tenant cannot write the account row, SEC-058) | The owner keeps writing the categories he did not tick during a partial deletion; mapping that lock onto `state = 'deleting'` (account deletion with 30 days to undo, C7) would block every write | — (C7 revisits) |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
@@ -2018,7 +2024,7 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | TD-074 | CR-018 B3b (DEV-179): a page opened while an earlier password save is still pending does not poll; the owner reloads to see the result (the e-mail / in-app notice also tells them) | Low | Poll `Me.passwordSavePending` on that page if the owner wants it |
 | TD-075 | CR-017 B4 (DEV-184): while an account is `deleting`, only six tables refuse inserts from a still-running job (`notification`, `ai_usage`, `budget_alert`, `ops.web_search_usage`, `daily_report`, `proposal`). A job that started before the deletion could still add e.g. a note, task or reminder of a removed category until its lock expires (at most about 6 minutes). Pre-existing for the full deletion (CR-007 D-4); now scoped by category | Low | **Closed by the phase 07 B4 review (SEC-045, 2026-12-16):** `note`, `task`, `reminder`, `thread`, `kb_item` and `scheduled_task` get the per-category refusal in the (unapplied) B4 migration; the refusal answers `409 CONFLICT` |
 | TD-076 | CR-017 B4: integration tests talk to PGlite directly, which accepted a pre-stringified JSON parameter that postgres.js (staging, e2e) stores as a JSON string; the e2e suite caught it (fixed with `jsonParam`). Other places could hide the same driver difference | Low | Optionally run the integration suite once through pglite-socket + postgres.js in CI |
-| TD-077 | Security review CR-017 B4 (SEC-052): `public.deletion_request` keeps the initial schema's `insert, update, delete` grant to `authenticated` (with the owner RLS policies); a forged open receipt would steer the nightly late sweep over the account's own storage. Not reachable today (no Supabase token in the browser, §8.4 of the security review) | Low | Next migration: `revoke insert, update, delete on public.deletion_request from authenticated` (receipts are written by the server only), with the grant test updated |
+| TD-077 | Security review CR-017 B4 (SEC-052): `public.deletion_request` keeps the initial schema's `insert, update, delete` grant to `authenticated` (with the owner RLS policies); a forged open receipt would steer the nightly late sweep over the account's own storage. Not reachable today (no Supabase token in the browser, §8.4 of the security review) | Low | **Closed by CR-020 C1 (M1, 2026-12-19):** `revoke all on all tables in schema public, secure, ops from anon, authenticated` and default privileges revoked (SEC-075); catalogue test in `tenancy-c1.test.ts` |
 
 ### Technical debt at the end of phase 05 (every item closed or with a target)
 
@@ -2557,3 +2563,87 @@ passes; Playwright, every project: 210 passed (chromium-sign-in 19, setup 1, chr
 30, chromium-delete-everything 2), none failed or flaky. The B4 integration tests also pass once through pglite-socket +
 postgres.js (the staging driver, local run only, TD-076). Not run here: `test:supabase` (CI only), the migration on
 staging or a real Postgres.
+
+## 3an. CR-020 Wave C slice C1: tenancy core (`phase/05-development-c1-tenancy-core`), 2026-12-19
+
+Design: [CR-020](../change-requests/CR-020-wave-c-design.md) §8 row C1 as changed by §12.6 (host guard added, two-region
+harness dropped, identity split kept in the one EU database), ADR-022 (+ amendment rev 3), ADR-023, ADR-030 §1–§2,
+ADR-032 (skeleton), ADR-036 M1..M4, ADR-037 §3, ADR-038 §1–§2, architecture §13, data-model §2.12, security review
+§13.6 / §14.6 conditions W-C1a and W-C1c. Owner's go: 2026-12-19. Stories: US-119 (built), US-120 (groundwork only:
+`owner_user_id`, `share_scope`, the member-private policies; the sharing endpoints come in C6).
+
+> **Plain language:** this slice changes nothing you see. Underneath, the app is now ready for many customers: every
+> piece of data belongs to an account, and the database itself refuses to show one account's rows to another, even if a
+> line of code forgets a filter. Inside one account, a member's own chats, notes, tasks and meetings are private to that
+> member. Your existing data becomes "account 1" (an active individual account in the EU) with you as its only member.
+> Customer pages and the future admin portal will each answer only on their own web address. Four database changes
+> come with it; they must be applied to staging, with your approval, right before this PR is merged.
+
+| Item | What was done | Tests |
+|---|---|---|
+| Migration M1 `20261219000000_wave_c_roles_and_context.sql` | Roles `msq_app` (RLS-bound, owns nothing), `msq_system` (BYPASSRLS, named steps only), `msq_staff` (no grant until C3), `msq_global` (logins); created with LOGIN and **no password** (idempotent). `app.current_user_id()`, `app.current_actor()`, `app.current_account()` replaced in place (verifies user and account belong together). A `<table>_tenant` policy for `msq_app` on every account table of `public`, `secure.secret` and the tenant `ops` tables; `ops.job` insert + select (SEC-057). `anon` / `authenticated` lose every table grant in `public`, `secure`, `ops` and execute on `app` functions (SEC-075, closes TD-077) | `tenancy-c1.test.ts` catalogue (no BYPASSRLS for `msq_app`, owns nothing, no role memberships, every account table has a tenant policy or no grant) |
+| Migration M2 `20261219010000_wave_c_account_model.sql` | Stop-and-list of conflicts (no owner, several owners, several people in an individual account, person without account). `account.type`, `region`, `state` (+ timestamps); `membership` (one active owner, one individual account per login, individual = one user, owner required at commit); `account_limit`; `app.current_account()` by membership and state; `app.current_member_role()` (SEC-069), `app.account_writable()`, `app.can_open_account()`, `app.default_account_for()`, `app.account_state()`, `app.set_deletion_lock()`; `app_user.account_id` / `role` and the FK to `auth.users` dropped; `app_user` policies (SEC-059); column grant `account.name` only (SEC-058); restrictive `*_account_writable_*` policies (state wall, RULE-119); Realtime topic check by membership | `wave-c-migration.test.ts` (TC-456 counts, account 1, stop and list); catalogue SEC-058 |
+| Migration M3 `20261219020000_wave_c_private_items.sql` | `owner_user_id` (backfilled with the account owner, default `app.current_user_id()`, not null) on 24 private tables; composite FKs so children carry their parent's owner; `share_scope` on `kb_item` and `document` (existing = `account`); member-private tenant policies; knowledge read and write rule (ADR-030 §2); `ops.job.user_id` and its policies (SEC-057); `app.account_owner()` (system only); Realtime thread topic only for the thread's owner | `tenancy-c1.test.ts` US-120 block (a second member sees none of the first member's private rows, cannot write as them; knowledge shared with the account is visible, private is not) |
+| Migration M4 `20261219030000_wave_c_identity.sql` | Stop-and-list (person without Supabase login, two people with one normalised e-mail). Schemas `identity` and `platform` with no default grants (SEC-085); `identity.login` (from `auth.users` + `app_user`, `totp_enabled` moved, `last_account_id`); sign-in tables keyed by the login; `msq_global` grants and policies; look-ups before a context exists (SEC-070: Telegram link by external id, link-code claim, end other links, e-mail delivery by provider id, e-mail verified) | Catalogue SEC-085 (cross-schema grants for each role, default privileges, functions); identity split test |
+| Database clients and context (`src/lib/db/context.ts`, `client.ts`, `system.ts`, `global.ts`, `types.ts`) | `withAccountContext()` / request scope (AsyncLocalStorage, React `cache` holder for pages); every tenant statement runs in a transaction that sets `app.user_id`, `app.account_id`, `app.actor` with `set_config(…, true)`; no context → `TENANT_CONTEXT_MISSING` (fail closed). Separate `SYSTEM_DATABASE_URL` / `GLOBAL_DATABASE_URL` pools (fallback: `DATABASE_URL`); env refuses a `msq_app` tenant URL without the other two | `context.test.ts` 6; `env.test.ts` C1 block |
+| Entry points | `withApi` opens a request scope; `requireOwner` sets the context from the session, checks `X-Account-Id` (`409 ACCOUNT_SWITCHED`) and the account state for writes; pages set it in `sessionUser()`; jobs run as the queuing member (`ops.job.user_id`), system steps in `src/jobs/system` only; Telegram and e-mail webhooks find the account through the look-ups and then work in the member's context; the sign-in service, rate limits and sessions use `msq_global`; `owner:create` is a system step that writes account, person, membership and login | Whole integration suite now runs on the three roles (`support/app.ts`) |
+| Host guard (`src/lib/host-guard.ts`, `proxy.ts`, `http.ts`, `env.ts`) | `APP_HOST` / `ADMIN_HOST` (both or neither, must differ): customer routes 404 on the admin host, staff routes (`/admin`, `/api/v1/admin`, `/api/v1/staff`) 404 on the customer host, any other host (preview, IP) 404; off while the two are unset. Session cookie stays `__Host-msq_session` (no `Domain`); any other cookie name is ignored | `host-guard.test.ts` 7, `proxy.test.ts` 3, `tenancy-c1.test.ts` W-C1c (tossed cookie names, real routes on four hosts) |
+| `X-Account-Id` (client) | `<meta name="msq-account-id">` in the signed-in layout; `api-client` and voice input send the header | `account-header.test.ts` 3 |
+| Account state guard skeleton (`src/lib/account-state.ts`) | One guard before writes (`ACCOUNT_READ_ONLY`, `ACCOUNT_DEACTIVATED`, `ACCOUNT_DELETING`, `MEMBERSHIP_ENDED`); exempt: `/api/v1/auth/*`, `/api/v1/me`, `/api/v1/privacy/exports`; the database refuses the same writes (restrictive policies). C7 adds the per-state exceptions, C3 the subscription | `tenancy-c1.test.ts` (read-only reads and refuses writes; deactivated → `403 MEMBERSHIP_ENDED`) |
+| Two-account harness (TC-444, TC-445) | Every table: as account B, `msq_app` sees and changes no row of A. Every customer route with a path parameter (read from `src/app/api/v1` at run time; a new parameter without a case fails the test) called by B with A's ids and valid bodies: 50 answers `404`, the two deletions behind a fresh re-authentication `403`; no answer carries an id of A; every row of A byte-for-byte unchanged. Every list route of B shows nothing of A; body and query ids (trash restore, bulk decisions, knowledge from a document, model list) | `tenancy-c1-routes.test.ts` 3, `tenancy-c1.test.ts` TC-444 block |
+| Lint fences (`eslint.config.mjs`) | `@/lib/db/system` only in `src/jobs/system`; `@/jobs/system` only in the runner and the container; `@/lib/db/global` only in `src/app/_server` and the health route; raw SQL clients (`getSql`, `createSqlClient`, `postgresDb`, `poolFor`) only in `src/lib/db`; secrets fence kept. Static test: no session-level `app.*` setting, no plain `set app.`, no session-level advisory lock (SEC-071) | `npm run lint`; `tenancy-c1.test.ts` SEC-071 |
+| Texts (`en` + `ar`) | `MEMBERSHIP_ENDED`, `ACCOUNT_READ_ONLY`, `ACCOUNT_DEACTIVATED`, `ACCOUNT_DELETING`, `ACCOUNT_SWITCHED`, `TENANT_CONTEXT_MISSING` (wording from api-documentation §2) | i18n check |
+
+Decisions and deviations: DEV-190 … DEV-194 (§4). TD-077 closed by M1 (§5).
+
+**Migration rehearsal (2026-12-19):**
+- **PGlite** (Postgres 17 WASM, `wave-c-migration.test.ts`, part of `npm run db:test`): two pre-C1 accounts with a
+  thread, message, note, queued job and session each; M1..M4 applied; row counts of every existing table unchanged; one
+  membership and one empty `account_limit` per account; logins with normalised e-mails and the moved `totp_enabled`;
+  every private row and job owned by the account owner; stop-and-list for M2 and M4 leaves the data unchanged.
+- **Real PostgreSQL 16.15** (scratch cluster on this machine, the test shim for `auth.users`, the 23 earlier migrations
+  first, each migration with `psql -1 -v ON_ERROR_STOP=1`, i.e. one transaction as `supabase db push` does): M1 86 ms,
+  M2 103 ms, M3 148 ms, M4 73 ms on two accounts; 58 existing tables, **no row count changed**; 2 new tables (2 rows each);
+  accounts `individual/eu/active`; 2 owner memberships; 2 logins (`totp` moved); 0 ownerless private rows; 0 jobs without
+  a user; `app_user` = `id, email, display_name, created_at, updated_at`. As `msq_app`: no context → 0 notes; A's context
+  → A's note only; A's user naming account B → 0 rows; the next transaction has no context. Roles: `msq_app`,
+  `msq_global`, `msq_staff` without BYPASSRLS, `msq_system` with it, none with a password. Stop-and-list rehearsal: an
+  account without owner plus a second person in an individual account → M2 refused with both ids listed, nothing
+  changed (counts equal, `app_user.account_id` still there, no `membership` table); M1 re-run with the roles already
+  present succeeded (idempotent).
+- Not rehearsed here: the Supabase local stack (`npm run test:supabase`, Docker is not available on this machine; CI
+  runs it) and a copy of staging (TC-456 step 1 on real data: done when the owner approves the staging apply).
+
+**Owner steps (not done by the developer), in this order; see staging-status §2:** apply M1, M2, M3, M4 to staging
+(each as one transaction) **and merge this PR right after** (M2 drops `app_user.account_id`, which the code on `main`
+reads: between the two, sign-in and every page fail); then set the three role passwords and the role-specific
+connection strings; then the W-C1b pooler check.
+
+**Existing tests changed (with the reason):** the integration support runs the container on the three roles and seeds
+accounts as the owner bootstrap now does (person, membership, login); earlier migration tests stop before
+`20261219000000` (their "grants unchanged" checks are about their own step); tests that insert private rows give
+`owner_user_id`; tests that read `app_user.account_id` / `totp_enabled` read `membership` / `identity.login`; the
+Supabase-stack tests seed accounts with `tests/supabase/support/c1.ts`.
+
+**Checks (local, 2026-12-19):** see the C1 PR body (lint, typecheck, `npm test` with coverage, `db:test`, build). Not
+run here: Playwright e2e (CI), `test:supabase` (CI, needs Docker).
+
+### 3an.1 CI fixes after the first push (2026-12-19)
+
+The first CI run of PR 104 failed in e2e (the built app; the local run had skipped e2e). Four causes, all fixed and
+re-run locally against the pre-installed Chromium (affected specs green; the earlier full run left only these):
+
+1. **Pages lost the account context (`TENANT_CONTEXT_MISSING`).** The bundler loads `src/lib/db/context.ts` twice
+   (route handlers and page rendering), so the page holder registered by `session.ts` was invisible to the tenant
+   connection. The scope storage and the holder now live on `globalThis` under one registered key; a unit test loads
+   a second copy of the module and proves it shares the context (NFR-032).
+2. **Seed rows without an owner.** Since M3, private rows need `owner_user_id`; the fake stack's KB item and
+   notification seeds and the export-job insert in `15-usage-privacy.spec.ts` now set the account owner.
+3. **Telegram reply to an unlinked sender failed.** The bot transport took its send slots (rate limits, bot-wide,
+   no account data) through the tenant connection, and the generic RULE-042 reply has no account. The transport now
+   uses the global connection, as the webhook's own rate limit already did (TC-133).
+4. **Test harness race.** The fake stack serves one PGlite session to every connection. A seed that started inside
+   one of the app's short tenant transactions vanished with its rollback; seeds now wait until no transaction is
+   open on the session (`isInTransaction`). Sending seeds over a second socket connection was tried first and made
+   things worse (unnamed prepared statements clash on the shared session). The KB seed in `05-agents.spec.ts` is
+   retried until it lands (one atomic statement), and a failing fixture writes the database's reason to stderr.

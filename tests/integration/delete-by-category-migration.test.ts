@@ -9,7 +9,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { DELETE_CATEGORIES } from '@/modules/privacy';
 
-import { MIGRATIONS_DIR, migrationFiles, seedAccount, type SeededAccount } from './support/db';
+import {
+  MIGRATIONS_DIR,
+  migrationFiles,
+  seedLegacyAccount,
+  type SeededAccount,
+  WAVE_C_FIRST,
+} from './support/db';
 
 /**
  * CR-017 B4 migration 20261218000000_delete_by_category.sql (data-model.md §2.10; RULE-093, SEC-002) applied on top
@@ -51,7 +57,7 @@ beforeAll(async () => {
   for (const file of files.filter((f) => f < B4)) {
     await db.exec(readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'));
   }
-  a = await seedAccount(db, 'Account A', 'owner-a@example.test');
+  a = await seedLegacyAccount(db, 'Account A', 'owner-a@example.test');
   await db.query(
     `insert into public.deletion_request (account_id, requested_at, completed_at) values ($1, now(), now())`,
     [a.accountId],
@@ -59,7 +65,7 @@ beforeAll(async () => {
   before.policies = (await policies()).rows;
   before.grants = (await tableGrants()).rows;
   await db.exec(readFileSync(path.join(MIGRATIONS_DIR, B4), 'utf8'));
-  for (const file of files.filter((f) => f > B4)) {
+  for (const file of files.filter((f) => f > B4 && f < WAVE_C_FIRST)) {
     await db.exec(readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'));
   }
 });
