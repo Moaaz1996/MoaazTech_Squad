@@ -27,7 +27,11 @@ export function assertAccountWritable(state: AccountState | null | undefined): v
  * Requests that stay allowed in every state (ADR-032: reading, export, profile, security and leaving). A closed
  * list of path prefixes under `/api/v1`; anything else that changes state needs an `active` account.
  */
-export const STATE_GUARD_EXEMPT_PREFIXES = ['/api/v1/auth/', '/api/v1/me', '/api/v1/privacy/exports'] as const;
+export const STATE_GUARD_EXEMPT_PREFIXES = [
+  '/api/v1/auth/',
+  '/api/v1/me',
+  '/api/v1/privacy/exports',
+] as const;
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 

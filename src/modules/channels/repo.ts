@@ -41,7 +41,10 @@ export interface ExternalLink {
 }
 
 /** The active link of a Telegram user (login-level connection, ids only; US-119). */
-export async function linkByExternal(db: GlobalDb, externalUserId: string): Promise<ExternalLink | undefined> {
+export async function linkByExternal(
+  db: GlobalDb,
+  externalUserId: string,
+): Promise<ExternalLink | undefined> {
   const [row] = await db.query<ExternalLink>(
     `select link_id, account_id, user_id from app.channel_link_by_external($1)`,
     [externalUserId],

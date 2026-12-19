@@ -31,7 +31,9 @@ const USER_SELECT = `
   where x.account_id is not null`;
 
 export async function findUserByEmail(db: Db, email: string): Promise<UserRow | undefined> {
-  const [row] = await db.query<UserRow>(USER_SELECT.replace('%WHERE%', 'lower(u.email) = lower($1)'), [email]);
+  const [row] = await db.query<UserRow>(USER_SELECT.replace('%WHERE%', 'lower(u.email) = lower($1)'), [
+    email,
+  ]);
   return row;
 }
 

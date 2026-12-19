@@ -170,6 +170,8 @@ export async function sweepChatQueues(db: Db, now: Date, staleSeconds: number): 
 
 /** CR-020 C1: the account owner, for a job row without a user (queued before M3 for an account still present). */
 export async function accountOwner(db: Db, accountId: string): Promise<string | null> {
-  const [row] = await db.query<{ user_id: string | null }>(`select app.account_owner($1) as user_id`, [accountId]);
+  const [row] = await db.query<{ user_id: string | null }>(`select app.account_owner($1) as user_id`, [
+    accountId,
+  ]);
   return row?.user_id ?? null;
 }

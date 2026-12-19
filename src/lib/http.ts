@@ -1,7 +1,8 @@
 import type { Logger } from 'pino';
 
 import { runInRequestScope } from './db/context';
-import { toProblem, problemResponse } from './errors';
+import { AppError, toProblem, problemResponse } from './errors';
+import { hostConfigFromEnv, hostDecision } from './host-guard';
 import { negotiateLocale, type Locale } from './i18n/config';
 import { logger as defaultLogger } from './logger';
 
@@ -54,12 +55,16 @@ export function withApi<P = unknown>(
     let response: Response;
     let code: string | undefined;
     try {
+      // CR-020 C1 (ADR-038 §1): a route on the wrong host answers 404 before anything else runs.
+      const host = request.headers.get('host') ?? new URL(request.url).host;
+      if (hostDecision(hostConfigFromEnv(), host, new URL(request.url).pathname) === 'not_found') {
+        throw new AppError('NOT_FOUND');
+      }
       // CR-020 C1: one account-context scope per request; the session guard fills it (ADR-022 §2).
       response = await runInRequestScope(() => handler(request, context, routeContext));
     } catch (error) {
       const problem = toProblem(error, { locale: context.locale, requestId: context.requestId });
       code = problem.code;
-      if (process.env.C1_DEBUG && problem.status >= 500) console.error('C1_DEBUG', error); // TEMP-C1-DEBUG
       if (problem.status >= 500) {
         // Error class and code only; messages may contain data and are not logged.
         log.error({

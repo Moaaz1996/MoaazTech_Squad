@@ -10,6 +10,7 @@ import type { TransferNoticeService } from '@/modules/privacy';
 
 import { MemoryObjectStore } from '../support/memory-object-store';
 import { MutableClock } from '../support/mutable-clock';
+import { withTestUser } from './support/c1';
 
 /**
  * CR-009 part 1 on a real Postgres (the version staging runs): the schema rules of migration
@@ -21,7 +22,7 @@ import { MutableClock } from '../support/mutable-clock';
 const url = process.env.SUPABASE_DB_URL;
 if (!url) throw new Error('SUPABASE_DB_URL is not set (run supabase status -o env)');
 
-const sql = createSqlClient(url, 8);
+const sql = createSqlClient(withTestUser(url), 8);
 const db = postgresDb(sql);
 const clock = new MutableClock(new Date());
 const documents = new DocumentService({

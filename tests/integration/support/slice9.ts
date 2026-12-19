@@ -40,9 +40,10 @@ export async function countRows(
     table === 'public.app_user'
       ? `id in (select user_id from public.membership where account_id = $1)`
       : `account_id = $1`;
-  const [row] = await app.db.query<{ n: string | number }>(`select count(*) as n from ${table} where ${where}`, [
-    accountId,
-  ]);
+  const [row] = await app.db.query<{ n: string | number }>(
+    `select count(*) as n from ${table} where ${where}`,
+    [accountId],
+  );
   return Number(row?.n ?? 0);
 }
 

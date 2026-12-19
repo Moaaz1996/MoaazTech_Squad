@@ -15,10 +15,7 @@ function wrap(q: Queryable, root?: PGlite, defaultRole?: string, ambient = false
       if (root && (defaultRole || (ambient && currentAccountContext()))) {
         return this.transaction((tx) => tx.query<T>(text, params));
       }
-      const res = await q.query<T>(text, params as unknown[]).catch((e: unknown) => {
-        if (process.env.C1_DEBUG) console.error('C1_SQL', text); // TEMP-C1-DEBUG
-        throw e;
-      });
+      const res = await q.query<T>(text, params as unknown[]);
       return res.rows;
     },
     async transaction<T>(fn: (tx: Db) => Promise<T>, options: TransactionOptions = {}): Promise<T> {

@@ -129,5 +129,7 @@ export async function housekeepGlobal(db: Db, now: Date): Promise<void> {
   await db.query(`delete from ops.rate_limit_bucket where refilled_at < $1`, [new Date(now.getTime() - day)]);
   await db.query(`delete from ops.auth_lockout where locked_until < $1`, [new Date(now.getTime() - day)]);
   // Telegram update ids are kept 7 days for de-duplication (moved here from the channels purge in C1).
-  await db.query(`delete from public.inbound_event where received_at < $1`, [new Date(now.getTime() - 7 * day)]);
+  await db.query(`delete from public.inbound_event where received_at < $1`, [
+    new Date(now.getTime() - 7 * day),
+  ]);
 }

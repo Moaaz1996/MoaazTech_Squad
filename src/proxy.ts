@@ -1,7 +1,8 @@
-import { NextRequest, type NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import createMiddleware from 'next-intl/middleware';
 
 import { contentSecurityPolicy } from './lib/csp';
+import { hostConfigFromEnv, hostDecision } from './lib/host-guard';
 import { routing } from './lib/i18n/routing';
 
 const intl = createMiddleware(routing);
@@ -13,6 +14,15 @@ const intl = createMiddleware(routing);
  * files are not matched (their CSP comes from next.config.ts).
  */
 export default function proxy(request: NextRequest): NextResponse {
+  // CR-020 C1 (ADR-038 §1): pages on the wrong host (or an unknown host) answer 404 before routing.
+  if (
+    hostDecision(hostConfigFromEnv(), request.headers.get('host'), request.nextUrl.pathname) === 'not_found'
+  ) {
+    return new NextResponse('Not Found', {
+      status: 404,
+      headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+    });
+  }
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const csp = contentSecurityPolicy({
     nonce,

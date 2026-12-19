@@ -1454,7 +1454,12 @@ export class AuthService {
     const saves = await repo.pendingSavesWithoutCheck(db, accountId);
     const now = clock.now();
     for (const save of saves)
-      await repo.enqueuePasswordSaveCheck(db, { accountId, userId: save.user_id, challengeId: save.id }, now, now);
+      await repo.enqueuePasswordSaveCheck(
+        db,
+        { accountId, userId: save.user_id, challengeId: save.id },
+        now,
+        now,
+      );
     return saves.length;
   }
 

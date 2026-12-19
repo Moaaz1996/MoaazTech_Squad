@@ -42,7 +42,8 @@ export const ACCOUNT_HEADER = 'x-account-id';
  */
 export function assertAccountHeader(request: Request, accountId: string): void {
   const sent = request.headers.get(ACCOUNT_HEADER);
-  if (sent !== null && sent.trim().toLowerCase() !== accountId.toLowerCase()) throw new AppError('ACCOUNT_SWITCHED');
+  if (sent !== null && sent.trim().toLowerCase() !== accountId.toLowerCase())
+    throw new AppError('ACCOUNT_SWITCHED');
 }
 
 /**

@@ -163,7 +163,10 @@ export function parseServerEnv(source: Record<string, string | undefined>): Serv
     if (env.SESSION_MAX_HOURS > SESSION_MAX_HOURS_CAP) throw new EnvError(['SESSION_MAX_HOURS']);
   }
   // CR-020 C1 (ADR-038 §1): both hosts or neither, and never the same host.
-  if ((env.APP_HOST === undefined) !== (env.ADMIN_HOST === undefined) || (env.APP_HOST && env.APP_HOST === env.ADMIN_HOST)) {
+  if (
+    (env.APP_HOST === undefined) !== (env.ADMIN_HOST === undefined) ||
+    (env.APP_HOST && env.APP_HOST === env.ADMIN_HOST)
+  ) {
     throw new EnvError(['ADMIN_HOST', 'APP_HOST']);
   }
   // CR-008: backups never share the live bucket.

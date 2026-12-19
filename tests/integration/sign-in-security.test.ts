@@ -771,7 +771,9 @@ describe('TC-337 / TC-341 factors kept in step with the setting (EC-118, EC-119,
 
   it('US-096 TC-341 EC-119 the setting on without a verified factor is repaired to off at the next sign-in, with an activity entry and an alert', async () => {
     await appOff();
-    await app.db.query(`update identity.login set totp_enabled = true where user_id = $1`, [app.owner.userId]);
+    await app.db.query(`update identity.login set totp_enabled = true where user_id = $1`, [
+      app.owner.userId,
+    ]);
     const before = await alertCount('authenticatorRepaired');
     const answer = await challenge();
     expect(answer).toMatchObject({ methods: ['email'], emailCodeSent: true });

@@ -35,7 +35,13 @@ function checked(ctx: AccountContext): AccountContext {
 
 /** Runs `fn` with this account context for every tenant query it makes (jobs, channels, tests). */
 export function withAccountContext<T>(ctx: AccountContext, fn: () => Promise<T>): Promise<T> {
-  return storage.run({ ctx: checked(ctx) }, fn);
+  let valid: AccountContext;
+  try {
+    valid = checked(ctx);
+  } catch (error) {
+    return Promise.reject(error);
+  }
+  return storage.run({ ctx: valid }, fn);
 }
 
 /**

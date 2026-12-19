@@ -11,6 +11,7 @@ import type { TransferNoticeService } from '@/modules/privacy';
 
 import { MemoryObjectStore } from '../support/memory-object-store';
 import { MutableClock } from '../support/mutable-clock';
+import { withTestUser } from './support/c1';
 
 /**
  * ENH-005 on a real Postgres (PGlite runs one transaction at a time, so it cannot show a race): concurrent
@@ -21,7 +22,7 @@ import { MutableClock } from '../support/mutable-clock';
 const url = process.env.SUPABASE_DB_URL;
 if (!url) throw new Error('SUPABASE_DB_URL is not set (run supabase status -o env)');
 
-const sql = createSqlClient(url, 8);
+const sql = createSqlClient(withTestUser(url), 8);
 const db = postgresDb(sql);
 const clock = new MutableClock(new Date());
 const documents = new DocumentService({

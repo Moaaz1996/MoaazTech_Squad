@@ -515,9 +515,9 @@ describe('US-056 delete everything (API-104)', () => {
       ui_theme: 'auto', // CR-011 TC-243: reset with the other settings
     });
     // TC-252 RULE-081: "Delete everything" clears the display name; FR-103: built-in agents come back automatic.
-    expect(await app.db.query(`select display_name from public.app_user where id = $1`, [app.owner.userId])).toEqual(
-      [{ display_name: null }],
-    );
+    expect(
+      await app.db.query(`select display_name from public.app_user where id = $1`, [app.owner.userId]),
+    ).toEqual([{ display_name: null }]);
     expect(
       await app.db.query(`select slug from public.agent where account_id = $1 and colour is not null`, [a]),
     ).toEqual([]);

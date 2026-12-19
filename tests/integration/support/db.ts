@@ -77,9 +77,10 @@ export async function seedLegacyAccount(db: PGlite, name: string, email: string)
     'insert into auth.users (email, email_confirmed_at) values ($1, now()) returning id',
     [email],
   );
-  const account = await db.query<{ id: string }>('insert into public.account (name) values ($1) returning id', [
-    name,
-  ]);
+  const account = await db.query<{ id: string }>(
+    'insert into public.account (name) values ($1) returning id',
+    [name],
+  );
   const userId = user.rows[0]!.id;
   const accountId = account.rows[0]!.id;
   await db.query('insert into public.app_user (id, account_id, email) values ($1, $2, $3)', [
@@ -104,14 +105,18 @@ export async function seedMember(
   );
   const userId = user.rows[0]!.id;
   await db.query('insert into public.app_user (id, email) values ($1, $2)', [userId, email]);
-  await db.query(`update public.account set type = 'organization', name = coalesce(name, 'Org') where id = $1`, [
-    accountId,
-  ]);
+  await db.query(
+    `update public.account set type = 'organization', name = coalesce(name, 'Org') where id = $1`,
+    [accountId],
+  );
   await db.query(
     `insert into public.membership (account_id, user_id, role, account_type) values ($1, $2, $3, 'organization')`,
     [accountId, userId, role],
   );
-  await db.query(`insert into identity.login (user_id, email_norm) values ($1, lower(btrim($2)))`, [userId, email]);
+  await db.query(`insert into identity.login (user_id, email_norm) values ($1, lower(btrim($2)))`, [
+    userId,
+    email,
+  ]);
   return userId;
 }
 

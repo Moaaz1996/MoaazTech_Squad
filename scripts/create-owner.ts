@@ -65,7 +65,9 @@ function ask(question: string, hidden = false): Promise<string> {
 
 async function main(): Promise<void> {
   const env = parseServerEnv(process.env);
-  const url = env.DIRECT_DATABASE_URL ?? env.DATABASE_URL;
+  // CR-020 C1: a named system step (account, person, membership and login in one transaction): the system
+  // connection, or the direct owner connection; never the tenant `msq_app` connection.
+  const url = env.SYSTEM_DATABASE_URL ?? env.DIRECT_DATABASE_URL ?? env.DATABASE_URL;
   if (!url || !env.NEXT_PUBLIC_SUPABASE_URL || !env.SUPABASE_SECRET_KEY) {
     throw new Error(
       'Set DIRECT_DATABASE_URL (or DATABASE_URL), NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY first.',

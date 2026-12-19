@@ -28,6 +28,83 @@ const PALETTE_SELECTORS = [
 const PHYSICAL_CLASS =
   '/(^|\\s)(-?(ml|mr|pl|pr|left|right|scroll-ml|scroll-mr|scroll-pl|scroll-pr)-|(border|rounded)-[lr](-|\\s|$)|rounded-(tl|tr|bl|br)(-|\\s|$)|text-(left|right)(\\s|$)|float-(left|right)(\\s|$)|clear-(left|right)(\\s|$))/';
 
+// --- Import fences ---------------------------------------------------------------------------------------------
+const FENCES = {
+  // TD-012, data-model.md §7 / ADR-014: only the `ai` and `channels` modules may reveal secrets.
+  secrets: {
+    patterns: [
+      {
+        group: ['@/lib/crypto/secrets', '**/lib/crypto/secrets', './secrets', '../crypto/secrets'],
+        message: 'Only the ai and channels modules may use the secret store (ADR-014).',
+      },
+    ],
+  },
+  // CR-020 C1 (ADR-022 §1): the BYPASSRLS connection only in the named platform steps of src/jobs/system.
+  systemDb: {
+    patterns: [
+      {
+        group: ['@/lib/db/system', '**/lib/db/system', '**/db/system'],
+        message:
+          'The system connection (msq_system) is only for the named steps in src/jobs/system (ADR-022).',
+      },
+    ],
+  },
+  jobsSystem: {
+    patterns: [
+      {
+        group: ['@/jobs/system', '@/jobs/system/**', '**/jobs/system', '**/jobs/system/**'],
+        message: 'System steps are wired only by the job runner and the container (ADR-022).',
+      },
+    ],
+  },
+  // CR-020 C1 (ADR-022 amendment rev 3): the login-level connection only where the container and guards wire it.
+  globalDb: {
+    patterns: [
+      {
+        group: ['@/lib/db/global', '**/lib/db/global'],
+        message: 'The global connection (msq_global) is wired by src/app/_server only (ADR-022).',
+      },
+    ],
+  },
+  // CR-020 C1: no raw SQL client outside the database layer; every query goes through a Db port and its context.
+  rawSql: {
+    paths: [
+      {
+        name: '@/lib/db/client',
+        importNames: ['getSql', 'createSqlClient', 'postgresDb', 'poolFor'],
+        message: 'Use the Db port (getDb) so every query runs with its account context (ADR-022).',
+      },
+    ],
+  },
+};
+
+function fence(files, names, ignores) {
+  const patterns = names.flatMap((n) => FENCES[n].patterns ?? []);
+  const paths = names.flatMap((n) => FENCES[n].paths ?? []);
+  return {
+    files,
+    ...(ignores ? { ignores } : {}),
+    rules: { 'no-restricted-imports': ['error', { patterns, paths }] },
+  };
+}
+
+function importFences() {
+  const all = ['secrets', 'systemDb', 'jobsSystem', 'globalDb', 'rawSql'];
+  const without = (...allowed) => all.filter((n) => !allowed.includes(n));
+  return [
+    fence(['src/**/*.{ts,tsx}'], all),
+    fence(['src/modules/ai/**', 'src/modules/channels/**', 'src/channels/**'], without('secrets')),
+    fence(['src/lib/crypto/**'], without('secrets')),
+    fence(['src/lib/db/**'], without('systemDb', 'globalDb', 'rawSql')),
+    fence(['src/app/_server/**'], without('globalDb')),
+    fence(['src/app/_server/container.ts'], without('globalDb', 'jobsSystem')),
+    fence(['src/app/api/v1/health/route.ts'], without('globalDb')),
+    fence(['src/app/api/v1/health/route.test.ts'], without('globalDb', 'rawSql')),
+    fence(['src/jobs/**'], without('jobsSystem')),
+    fence(['src/jobs/system/**'], without('jobsSystem', 'systemDb')),
+  ];
+}
+
 export default tseslint.config(
   {
     ignores: [
@@ -193,24 +270,9 @@ export default tseslint.config(
       ],
     },
   },
-  {
-    // TD-012, data-model.md §7 / ADR-014: only the `ai` and `channels` modules may reveal secrets.
-    files: ['src/**/*.{ts,tsx}'],
-    ignores: ['src/modules/ai/**', 'src/modules/channels/**', 'src/channels/**', 'src/lib/crypto/**'],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            {
-              group: ['@/lib/crypto/secrets', '**/lib/crypto/secrets', './secrets', '../crypto/secrets'],
-              message: 'Only the ai and channels modules may use the secret store (ADR-014).',
-            },
-          ],
-        },
-      ],
-    },
-  },
+  // Import fences (TD-012 / ADR-014 secrets; CR-020 C1 / ADR-022 §1 database planes). One `no-restricted-imports`
+  // rule applies per file, so each zone below lists every fence that still holds there (the last matching zone wins).
+  ...importFences(),
   {
     files: ['scripts/**/*.mjs'],
     rules: { 'no-console': 'off' },
