@@ -3,7 +3,7 @@
 | Version | Date | Author | Change |
 |---|---|---|---|
 | 0.1 | 2026-12-16 | developer (CR-017 slice B5) | First text. Collects every hosted setting the sign-in security work depends on. Docs only: no code, no migration, no deploy |
-| 0.2 | 2026-12-19 | main session | Adds §2a, the Cloudflare checks (account, registrar lock, DNS, SSL/TLS) for the owner's domain moaaztech.com. Docs only |
+| 0.2 | 2026-12-19 | main session | Adds §2a, the Cloudflare checks (account, registrar lock, DNS, SSL/TLS) for the owner's domain moaaztech.com, and rows RT-1..RT-3 for Supabase Realtime. Docs only |
 
 **What this is.** The code can only be as safe as the settings around it. These settings live in the Supabase, Vercel and
 Resend dashboards, so only the owner can change them. This list replaces rows C-2 and C-4 of
@@ -30,6 +30,9 @@ it yet; the owner looks at the dashboard and says what it shows.
 | B5-9 | Authentication → Passwords → **Secure password change** and **Require current password** | **Off** | The app saves passwords with the admin update, which ignores them; `PUT /user` callers would break (B3-C4) | Done: both off (2026-12-16) |
 | B5-10 | Authentication → Emails → Security (C-16) | **All 7 switches on**: Password changed, Email address changed, Phone number changed, Sign-in method linked, Sign-in method removed, MFA method added, MFA method removed | The app reads these notices through the hook: a password change it did not make, an authenticator added outside the app (SEC-028) and any other account change raise an alert; its own changes raise none (DEV-160) | Owner reported them on, 2026-12-16 (which ones not listed; at least Password changed and MFA method added are required, Email address changed and the two sign-in method ones are advised) |
 | B5-11 | Project Settings → API → secret key (`SUPABASE_SECRET_KEY`) | Rotate **only when no password save is pending** (see §4 check) | A rotation during a pending save makes the background check fail until the new key is in Vercel (B3b-C3) | Rule for the owner |
+| RT-1 | Project Settings → Realtime Settings → **Allow public access to channels** | **Disabled** (private channels only) | The default is enabled, which lets anyone who holds the public key join and send on any public channel without a policy check. The app already joins with `private: true` (`src/lib/realtime-client.ts`, ADR-017), so turning it off costs nothing and makes the database policies on `realtime.messages` the only door. Supabase docs, checked 2026-12-19 | Check |
+| RT-2 | Database → Policies → `realtime.messages` | Policies exist for the app's channels and nothing broader (with the setting off and no policy, clients connect and receive nothing) | Each customer sees only their own account's live updates (ADR-017, ADR-022) | Slice C-build check |
+| RT-3 | Organization → Billing → Usage, **spend cap** and usage alerts | Production: spend cap **off** once Realtime passes 500 peak connections, with a **usage alert** instead (ADR-035); staging: stays on the free plan | With the cap on, going over the Realtime quota can cut live updates; with it off, costs rise with use, so the alert is the brake | Later, with production |
 
 ## 2. Other services
 
