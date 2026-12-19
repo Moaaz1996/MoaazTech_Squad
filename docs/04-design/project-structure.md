@@ -7,6 +7,7 @@
 | 0.4 | 2026-11-27 | solution-architect | CR-005: layout, lint rules, test stacks (Supabase CI job, e2e fake stack) and environment variables as built in phase 05 |
 | 0.5 | 2026-12-03 | solution-architect | CR-008: records the phase 08 edits (`SESSION_MAX_HOURS` cap, PR #25; `DATABASE_URL` mode and `DATABASE_POOL_MAX` default, PR #28); deploy workflow with one Vercel project per environment (PR #26); manual staging migrations until phase 09; `STORAGE_PROVIDER` and Supabase Storage settings (per PR `feat/supabase-storage`) |
 | 0.6 | 2026-12-11 | business-analyst (CR-015) | Environment variable `SPEECH_VOCABULARY_AR` (owner's recurring words for the Arabic vocabulary hint, RULE-084) |
+| 0.7 | 2026-12-17 | solution-architect (CR-020) | Wave C environment variables (names only, §7.1), module and lint rules for the tenant, system and staff database connections, two-account and two-region test harnesses (proposed; built in slices C1..C7) |
 
 > **Plain language:** where each kind of file goes, the coding rules the developer agent must follow, how branches and
 > tests work, and which settings (by name only) the app needs. No real secret values appear in this repository.
@@ -138,7 +139,7 @@ also checked once on a real `postgres:17` container (docs/05-development/progres
 
 The existing `.github/workflows/ci.yml` is stack-agnostic:
 - `detect` sets `node=true` because `package.json` exists at the repo root (Python/.NET jobs stay skipped).
-- `node` job: `actions/setup-node` reads `.nvmrc` (Node 22); `package-lock.json` → **`npm ci`** (with npm caching);
+- `node` job: `actions/setup-node` reads `.nvmrc` (Node 22; CR-020 rev 3d: Node 24 LTS from slice C3 for the built-in Argon2id, ADR-042 §2); `package-lock.json` → **`npm ci`** (with npm caching);
   then runs the `lint`, `typecheck`, `test` and `build` scripts. `npm test` runs unit, contract and PGlite database tests
   with coverage thresholds. Coverage is measured on server code (`src/lib`, `src/modules`, `src/app/api`, `src/app/_server`,
   `src/jobs`, `src/channels`); pages and client components are covered by Playwright (DEV-09).
@@ -200,6 +201,27 @@ gitleaks already run. **No workflow is changed in phase 04.** (Slice 0 added `ja
 | `BACKUP_AGE_RECIPIENT` | GitHub (backup job) | Owner's public `age` key for encrypting backups |
 | `FEATURE_*` | Vercel | Reserved for build-time feature flags; none used in phase 05 |
 | `E2E_FAKES`, `E2E_FAKE_UPSTREAM_ORIGIN` | Playwright config only | Wire the e2e fake stack; the app refuses to start on a Vercel deployment when either is set (CR-005) |
+
+### 7.1 Wave C additions (CR-020 revision 3, proposed; set when each slice is built)
+
+| Name | Where | Purpose |
+|---|---|---|
+| `APP_HOST`, `APP_ORIGIN` | Vercel | The customer host (for example `app.<product>.<domain>`) and its `https` origin; the host guard serves customer routes only here (ADR-038) |
+| `ADMIN_HOST`, `ADMIN_ORIGIN` | Vercel | The admin host (for example `admin.<product>.<domain>`) and its origin; only staff routes are served here; must differ from `APP_HOST` (checked at start-up) |
+| `DATABASE_URL` | Vercel (secret) | **Changes meaning:** connection as the RLS-bound role `msq_app` (ADR-022); transaction-mode pooler as today |
+| `SYSTEM_DATABASE_URL` | Vercel (secret) | Role `msq_system` (`BYPASSRLS`); only files on the lint allow-list may import the system client |
+| `STAFF_DATABASE_URL` | Vercel (secret) | Role `msq_staff`; only `src/modules/staff` may import it |
+| `GLOBAL_DATABASE_URL` | Vercel (secret) | Role `msq_global` for the `identity` and `platform` schemas (same EU database) |
+| `PLATFORM_OWNER_STAFF_ID` | Vercel | The one platform owner's **staff id** (CR-020 rev 3d, ADR-042; was `PLATFORM_OWNER_USER_ID`); compared by API-174, API-205, API-206, API-212, API-218 and by the knowledge function (ADR-028); changed only by a guarded migration |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Vercel (secret key secret) | Sign-up bot check (P, ADR-039) |
+| `TAVILY_API_KEY` | Vercel (secret) | **Changes scope:** platform web search paid by the owner, behind the search adapter (ADR-041); `BRAVE_SEARCH_API_KEY` stays reserved for a later adapter |
+| `STORAGE_PROVIDER` | Vercel | **Changes value:** `r2` in staging and production (existing R2 variables above; ADR-035 amendment) |
+
+Not used in Wave C (deferred with ADR-037 and ADR-039): `CELL_ROLE`, `REGION`, `GLOBAL_APP_URL`, `REGION_URLS`, the region-to-global
+and global-to-region HMAC secrets, and Google or Microsoft client settings. `TELEGRAM_BOT_TOKEN` keeps one bot. Lint rules (slice C1):
+the tenant `Db` port exposes only `withAccountContext()`; imports of the system and staff clients are refused outside their
+allow-lists; a test fails when a new table has account data but no `msq_app` policy; a route test fails when a customer route answers
+on `ADMIN_HOST` or a staff route on `APP_HOST`. Test harness: two accounts (NFR-032) in CI from slice C1.
 
 The owner's **AI provider, OpenRouter and speech keys are not environment variables**: they are entered in the app and stored
 encrypted per account (FR-053, FR-054).

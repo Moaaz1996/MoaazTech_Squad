@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
-| Amended | CR-007 (2026-11-28), CR-016 (2026-12-14, proposed), CR-017 (2026-12-15, proposed), see the amendments at the end |
+| Amended | CR-007 (2026-11-28), CR-016 (2026-12-14, proposed), CR-017 (2026-12-15, proposed), see the amendments at the end; CR-020 (2026-12-17, proposed) |
 | Deciders | The owner, solution-architect |
 | Related | BR-030..BR-039, FR-080..FR-094 (v2), FR-092, NFR-016, ADR-003, ADR-004 |
 
@@ -90,3 +90,12 @@ require the authenticator app for its members through the per-person column. TC-
 the app on and off. Any table added later still needs the policy.
 
 Approval: pending (owner, by merging CR-017; phase 07 re-review before the build is merged).
+
+## Amendment (CR-020, 2026-12-17, proposed): the database enforces isolation for server requests too
+
+Status stays **Accepted**; the decision is completed by [ADR-022](ADR-022-tenant-isolation-in-the-database.md) and
+[ADR-023](ADR-023-account-model.md). The server no longer connects as the database owner for customer requests: it uses the RLS-bound
+role `msq_app` with a per-transaction account context verified against `membership`; `app.current_account()` keeps its name. The
+reserved `organization` table is not built (an organization is an `account` with `type = 'organization'`); `membership` is built;
+`plan` and `subscription` stay reserved for Wave D. Private items carry `owner_user_id` ([ADR-030](ADR-030-knowledge-scopes-and-private-items.md)).
+The restrictive `aal2` policies stay for `authenticated`.

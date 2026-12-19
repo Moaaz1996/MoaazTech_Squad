@@ -4,6 +4,7 @@
 |---|---|---|---|
 | 0.2 | 2026-11-21 | solution-architect | Accepted: the owner accepted all recommendations on 2026-11-21 (see §0.1) |
 | 0.3 | 2026-11-27 | solution-architect | CR-005 note: ADR amendments from phase 05 listed in §0.2; the option comparison below is kept as written |
+| 0.4 | 2026-12-17 | solution-architect (CR-020) | §8 Wave C options (proposed): tenant isolation, regions and global login, social sign-in, hosting step 1, Saudi hosting, bot check; owner questions CR-020 Q-1..Q-5 |
 
 > Inputs: [Idea Brief v0.5](../01-idea/idea-brief.md), [BRD](../03-analysis/BRD.md), [PRD](../03-analysis/PRD.md)
 > (NFR-001..NFR-020), [use cases](../03-analysis/use-cases.md), [Market Research §8–§10](../02-research/market-research.md).
@@ -367,3 +368,40 @@ search-engine copies of the official page and are marked partly verified.
 Supabase Free having no managed backups; Supabase idle-session timeout being a paid feature; Telegram 4,096-character
 limit; Brevo free quota; Azure and VM prices; OpenRouter privacy/no-training account settings; Oracle Cloud free tier in KSA
 regions; Vercel Hobby "personal, non-commercial" wording (from Vercel's fair-use policy, known but not re-read here).
+
+## 8. Wave C options (CR-020, proposed, 2026-12-17)
+
+Wave C turns the single-owner app into a service for many customer accounts in two data regions (CR-019). Each decision has a full
+comparison with weighted scores in its ADR; this table is the short version for the owner. Facts checked with Context7 on 2026-12-17
+are marked "verified"; others say "not verified".
+
+| Decision | Options compared | Chosen (proposed) | Why, in one line | ADR |
+|---|---|---|---|---|
+| Tenant isolation | A. route filters only; **B. RLS-bound app role + per-transaction account context**; C. schema per account; D. database per account | B | The database refuses another account's rows even when code forgets a filter, without one database per customer (verified: Supavisor transaction mode needs `set_config(..., true)` inside the transaction; `BYPASSRLS` roles skip policies) | ADR-022 |
+| Account model | **A. accounts + memberships (one login, many accounts)**; B. one account per login; C. separate logins per organization | A | One e-mail can own an individual account and join organizations (RULE-100) | ADR-023 |
+| Regions | **A. regional cells + global identity plane in the EU**; B. one global database with a region column; C. fully separate products per region | A | Content stays in its region; one login works everywhere (verified: no Supabase or Vercel region in the Middle East) | ADR-024 |
+| Login across regions | **A. global session + regional session by one-time hand-off**; B. shared cookie on a parent domain; C. signed tokens in the browser | A | `__Host-` cookies per host, no token in a URL, revocation pushed and checked every 60 s | ADR-025 |
+| Social sign-in | **A. Supabase Auth Google and Azure providers, server-side PKCE**; B. own OAuth client; C. third-party identity service | A | Already used for passwords; handles identity linking (verified: auto-linking by same e-mail, Azure tenant `common` and `email` claims) | ADR-026 |
+| Hosting step 1 | **A. Vercel Pro + Supabase Pro**; B. all on Azure; C. own VMs | A | No code change and commercial use allowed (verified: Vercel Hobby is non-commercial, 1 region; Pro US$20 + seats; Supabase Pro US$25 + compute) | ADR-035 |
+| Saudi hosting | Azure Saudi Arabia East (managed Postgres + containers); self-hosted Supabase on Saudi VMs; a Saudi provider (not verified) | Decided by a **hosting spike** before slice C2 merges (CR-020 Q-5) | Azure's Saudi region was listed as "coming soon / preview" in the docs read; prices not verified | ADR-035 §4 |
+| Sign-up bot check | **Cloudflare Turnstile (P)**; hCaptcha; none | Turnstile | Free tier, privacy-friendly; not verified for Saudi users | ADR-026 |
+| Error log | **A. own closed-column events + global groups**; B. Sentry only; C. a log service | A | No content can reach it; search by reference (NFR-034) | ADR-033 |
+| Job fairness | **A. priority classes + per-account caps in the claim**; B. one queue per account; C. external queue | A | Keeps the existing `ops.job` design (ADR-007) | ADR-034 |
+
+Owner questions raised by these options are in [CR-020](../change-requests/CR-020-wave-c-design.md) §7 (Q-1..Q-5): the account name
+in the directory, when to open the Saudi region, the new monthly budget, web search cost for customers, and the Saudi hosting choice.
+
+### 8.1 Owner decisions of 2026-12-18 (CR-020 revision 3)
+
+The owner chose simpler options on 2026-12-18 (CR-020 §12). Rows of the table above that changed:
+
+| Decision | Chosen now | Was | ADR |
+|---|---|---|---|
+| Regions | **EU only** at launch, one Vercel project and one Supabase Pro project (Frankfurt); Saudi deferred until Saudi hosting and a lawyer check exist; no region choice at sign-up | Regional cells + global plane | ADR-037 (supersedes ADR-024) |
+| Login and hosts | **One customer host and one separate admin host**, each with its own `__Host-` cookie; no hand-off; idle sign-out after 30 minutes for everyone; staff sessions at most 2 hours | Global + regional sessions with hand-off | ADR-038 (supersedes ADR-025) |
+| Social sign-in | **None at launch**: e-mail + password, then the e-mailed code or the authenticator app code | Google and Microsoft through Supabase Auth | ADR-039 (supersedes ADR-026) |
+| Plans | **Plans with a trial**: no account acts without a subscription; activation starts the trial; manual until Wave D | Free read-only until staff activation | ADR-040 |
+| Web search | **Per agent: Off / provider built-in (customer's key) / platform via Tavily (owner pays)**, default on, monthly platform limit per plan (pilot 300) plus packs (verified 2026-12-18: Claude web search tool and OpenAI Responses `web_search` US$10 per 1,000 searches on the customer's key; Tavily basic search 1 credit, US$0.008 per credit pay-as-you-go) | Platform search only, one owner key | ADR-041 (amends ADR-009) |
+| Files and DNS | **Cloudflare R2** for stored files (verified: US$0.015 per GB-month after 10 GB, no egress fee); DNS and TLS at Cloudflare with the domain configurable | R2 for large files, DNS not decided | ADR-035 amendment |
+| AI keys | **Customers' own keys only**; "Sign in with ChatGPT" is a future option only | Own keys, platform key not excluded | ADR-031 amendment |
+| Saudi hosting | Not needed for Wave C (Q-5 moot) | Hosting spike before C2 | ADR-037 |

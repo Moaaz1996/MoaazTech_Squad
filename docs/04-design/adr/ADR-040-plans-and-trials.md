@@ -1,0 +1,145 @@
+# ADR-040 — Plans and trials: no account acts without a subscription; trial on activation; limits from plan settings
+
+| Field | Value |
+|---|---|
+| Status | **Proposed** (CR-020 revision 3, 2026-12-18); accepted when CR-020 is merged. Replaces the D-W3 proposal of the security review (SEC-074) and the `platform.limit_default` design of ADR-023 / ADR-027 |
+| Date | 2026-12-18 |
+| Deciders | The owner (decision 5 of 2026-12-18; Q-7 and Q-8 answered 2026-12-18, revision 3b), solution-architect |
+| Related | RULE-111, RULE-119, RULE-120, RULE-124 (changed by CR-020 rev 3), RULE-108, RULE-067, RULE-026, RULE-135 (add-ons, rev 3b); FR-130, FR-149, FR-131, FR-139; EC-191, EC-217; SEC-058, SEC-074; ADR-022, ADR-023, ADR-027, ADR-032, ADR-036, ADR-041 |
+
+## Context
+
+Owner decision 5 (2026-12-18): **no individual or organization account can act on the platform without a subscription.** After the
+platform owner activates a new account, it gets a **trial plan**. The trial's length and features (for example invitations, number of
+agents, searches) are configured by the platform owner in **plan settings**. Until Wave D brings payments, activation and plan changes are
+manual. Invitation abuse (SEC-074) is controlled through plan limits.
+
+CR-019 had "read-only until activated" (RULE-120) and limits as account settings with pilot defaults (RULE-124). This ADR keeps both and
+adds the plan and the subscription between them.
+
+## Options considered
+
+| Criterion (weight) | A. **Plans in the platform schema; one current subscription per account; limits = plan value unless a per-account override; checked by the state guard at request time** | B. Limits copied into each account at activation | C. A billing provider's plan objects now |
+|---|---|---|---|
+| Owner changes a plan once for all accounts on it (×3) | 5 | 1: every account to update | 4 |
+| Expiry exact without a job (×2) | 5: `ends_at` compared at request time | 3 | 4 |
+| Ready for Wave D payments (×2) | 4: a subscription row a payment can extend | 2 | 5 |
+| Effort now (×2) | 4 | 5 | 1: payments are Wave D |
+| **Weighted score** | **4.6** | 2.6 | 3.6 |
+
+## Decision
+
+We will use **Option A**.
+
+### 1. Plan settings (platform owner only)
+
+`platform.plan`: `id`, `code` (unique, `[a-z0-9-]{2,40}`), `name_en`, `name_ar`, `kind` (`trial` | `paid` | `internal`), `account_type`
+(`individual` | `organization`), `trial_days` (1..365, required when `kind = 'trial'`, null otherwise), `is_default_trial` (partial unique
+per `account_type` among live trial plans), and the **limits** (all `not null`, checked ranges):
+
+| Limit | Meaning | Range | Day-1 value of the trial plans (owner accepted Q-7 on 2026-12-18; changeable in plan settings) |
+|---|---|---|---|
+| `seat_limit` | Active members incl. owner and open invitations | individual: exactly 1; organization: 2..10,000 | organization trial: 5 |
+| `enabled_agent_limit` | Enabled catalogue agents in the account (RULE-067, RULE-124) | 1..100 | 10 |
+| `invitations_per_day` | Invitations sent per organization per UTC day (RULE-108) | 0..50 | 5 |
+| `storage_quota_bytes` | Files of the account | ≥ 0 | 1 GB |
+| `active_task_limit` | Active scheduled and tracking tasks (RULE-026); task add-ons raise it for the plan period (§5) | 0..1,000 | 5 |
+| `platform_search_monthly_limit` | Platform searches per account per calendar month (ADR-041) | 0..100,000 | 300 (owner's pilot cap) |
+
+Plus `archived_at` (an archived plan cannot be given to new accounts; accounts on it keep it), `created_at`, `updated_at`. Only the platform
+owner creates and edits plans (API-204..API-206); every change is in the staff audit log with before/after values (ADR-027). Trial and
+paid plans' prices are **not** stored in Wave C (Wave D). Day-1 rows (accepted with Q-7): "Trial – individual" (14 days), "Trial – organization" (14
+days), and "Internal" (`kind = 'internal'`, highest limits, for account 1).
+
+### 2. Subscription of an account
+
+`account_subscription` (account table area, written only by definer functions, readable by `msq_app` for the active account): `id`,
+`account_id`, `plan_id`, `status` (`trial` | `active` | `expired` | `cancelled`), `starts_at`, `ends_at` (trial: `starts_at + trial_days`;
+paid in Wave C: chosen by staff or none), `set_by_user_id`, `reason`, `created_at`. Partial unique `(account_id) where status in ('trial',
+'active')`: **at most one current subscription**. History rows stay (expired, cancelled).
+
+An account has a **live subscription** when its current row has `status in ('trial','active')` and (`ends_at is null` or `ends_at > now()`).
+The check is made **at request time** (and in the job claim), so a trial ends exactly on time; `maintenance.hourly` only marks rows
+`expired` and sends the e-mails of §4.
+
+**No path around the check (SEC-084):** the comparison uses the database clock (`now()`), never the app server's; the subscription and
+`app.account_entitlements()` are read in the request's own transaction and **never cached across requests** (a cache, if one is ever
+added, expires at the earliest of 60 s and `ends_at`); every `security definer` function that writes for an account (the search
+reservation of ADR-041, seat and invitation functions, task and agent triggers) checks `app.account_writable(account_id)` itself, because
+RLS policies, including the restrictive second wall, do not apply inside a definer function; system steps on `msq_system` (which bypasses
+RLS) call the same guard before acting for an account. Covered by the two-account harness with one account whose trial ended a second ago.
+
+### 3. What "cannot act" means
+
+The state guard of ADR-032 (`assertAccountAllows(action)`) treats an account **without a live subscription exactly like `read_only`**:
+viewing, export, profile, sign-in security, sign-out, leaving and the owner's delete still work; agent calls (web and Telegram),
+creating or changing content, invitations, enabling agents and scheduled tasks are refused with `403 SUBSCRIPTION_INACTIVE` ("Your trial
+has ended" / "This account has no plan yet. The platform team will activate it."), and agents answer with the system text (no AI call).
+The restrictive `account_writable` RLS policy (ADR-022 §4) checks the same condition as its second wall. Jobs of such an account wait in
+the queue (ADR-034); recurring steps skip it.
+
+### 4. Life of an account
+
+```mermaid
+stateDiagram-v2
+  [*] --> waiting: sign-up / new organization / upgrade (state read_only, no subscription)
+  waiting --> trial: staff activate (API-172): state active + default trial plan of the account type, or a chosen plan
+  trial --> paid: staff give a paid plan (API-207, manual until Wave D)
+  trial --> expired: trial end passed (checked at each request)
+  expired --> paid: staff give a plan (API-207)
+  expired --> trial: platform owner extends or restarts a trial (API-207, reason)
+  paid --> expired: ends_at passed (if set)
+```
+
+- **Activation (RULE-120, API-172 `activate`)** in one definer call: `account.state = 'active'` and a subscription on the default trial
+  plan of the account's type (or the `planId` given by the staff member), with a reason; audit entry; e-mail and in-app notice to the owner
+  with the trial end date in the owner's time zone.
+- **Who may give which plan (SEC-079):** activation starts a subscription **only when the account has never had one** for its current account type (no
+  subscription row since `upgraded_at`; an upgraded organization gets one organization trial); activating an
+  account again after `read_only` restores the state and leaves the subscription as it is (an expired trial stays expired), so setting an
+  account read-only and back can never restart a trial. Extending or restarting a trial (API-207), giving an `internal` plan, giving a paid
+  plan **without** `ends_at` or with `ends_at` more than 12 months ahead (P), a per-account `platform_search_monthly_limit` override above
+  the plan's value (API-173) and a search add-on above 1,000 searches or a task add-on above 50 (API-208, P; revision 3b) are **platform owner only**; a sub-admin with
+  `accounts.state` may choose at activation only a `trial` plan of the account's type, and a sub-admin with `accounts.limits` only `trial`
+  or time-limited `paid` plans. Every subscription change, override and pack given by a sub-admin is in the staff audit log and in a daily
+  e-mail summary to the platform owner (P).
+- **Trial reminders (P):** e-mail to the account owner 3 days and 1 day before the trial ends, and when it has ended.
+- **Upgrade (RULE-111):** the individual account's subscription is `cancelled`; the organization waits for activation (state
+  `read_only`), then gets an organization plan.
+- **Account 1 (RULE-128):** the release migration gives it the "Internal" plan without end (ADR-036 amendment).
+
+### 5. Limits: plan value, optional per-account override
+
+`account_limit` keeps one row per account but its columns become **nullable overrides** (`null` = use the plan). The effective value is
+`coalesce(override, plan value)`, served by one definer function `app.account_entitlements()` (for the active account) that every limit
+check uses: seats and invitations (ADR-023), the enabled-agent trigger (RULE-067), the storage quota, the active-task trigger (RULE-026)
+and the platform-search counter (ADR-041). **Revision 3b (Q-8):** the effective `active_task_limit` is `coalesce(override, plan value)`
+**plus** the `quantity` of every live **task add-on** of the account (`account_addon` with `kind = 'tasks'`, [ADR-041](ADR-041-web-search-modes-and-limits.md)
+§3); search add-ons are consumed by the search counter instead. Overrides are set by staff with `accounts.limits` and a reason (API-173). Lowering a plan or an
+override **never deletes or disables** anything that exists; new items are refused until the account is under the limit (P).
+
+### 5a. Add-ons and the plan period (revision 3b, owner answer Q-8)
+
+- Add-ons are of type **`searches`** (extra platform searches) or **`tasks`** (extra active tasks). Staff with `accounts.limits` set the
+  **size and the price** when they give one (API-208); the price is recorded for the manual invoice (no payment in Wave C, Wave D connects
+  payments). Limits on what a sub-admin may give stay as in §4 (searches above 1,000 and tasks above 50 (P) are platform owner only).
+- An add-on is given only to an account with a live subscription and **belongs to that subscription's current period**: `expires_at` = the
+  subscription's `ends_at`, or, for a subscription without an end, the end of the current UTC calendar month (P). **When the plan period
+  ends, unused add-ons expire with it**; they are not carried into a new subscription (a plan change before the end also ends them, P);
+  when the platform owner extends a trial, the add-ons of that subscription follow the new end.
+- A task add-on that expires lowers the effective limit; as in §5 nothing that exists is disabled, new tasks are refused until the account
+  is under the limit (EC-243).
+
+### 6. Invitation abuse (SEC-074)
+
+An account without a live subscription **cannot send invitations at all** (§3), so fresh, unactivated organizations send no e-mail. A
+trial organization sends at most `invitations_per_day` (trial default 5, P) and stays within `seat_limit`; organization names are shown as
+plain text in e-mails, never as a link. Creating organizations stays rate limited (10 per hour per session, API-136).
+
+## Consequences
+
+- Positive: one place for the owner to set trials and limits; expiry is exact; invitation spam from unactivated organizations is
+  impossible; Wave D adds payments to an existing subscription row.
+- Negative / trade-offs: one more check in the guard and the RLS second wall; staff must activate and extend by hand until Wave D.
+- Follow-ups: C3 builds plan settings and activation with a trial (API-172, API-204..API-207) and add-ons (API-208, revision 3b); C7 the guard condition and the reminders;
+  Wave D connects payments.

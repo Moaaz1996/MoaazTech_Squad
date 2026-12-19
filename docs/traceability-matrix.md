@@ -12,6 +12,16 @@ Updated by every phase. Phase 03 filled BR, FR/NFR, RULE/EC, UC, US and TC. **Ph
 
 **CR-019 (2026-12-16, proposed; owner decisions Q-1..Q-12 and answers Q-13..Q-20 of 2026-12-16 in chat; Release: Wave C):** Wave C requirements for accounts, organizations and the admin portal add BR-043..BR-053, RULE-100..RULE-130, EC-170..EC-231, FR-119..FR-144, NFR-027..NFR-039, UC-028..UC-043, US-103..US-124, TC-380..TC-463 and P-19..P-24; owner answers Q-13..Q-20 supersede EC-182, EC-183, TC-394..TC-396, UC-041 and the meaning of FR-129, RULE-104 and US-106 (the authenticator app stays optional for everyone, Q-14); BR-030 is rewritten, BR-036, BR-037, FR-080, FR-081, FR-086, FR-087, FR-091, FR-092, FR-094, US-091 and US-092 are superseded; API and ADR links come with CR-W2; see §19 ([CR-019](change-requests/CR-019-wave-c-accounts-organizations.md)).
 
+**CR-020 (2026-12-17, proposed; Wave C design of CR-019):** adds ADR-022..ADR-036 and API-130..API-197 and fills the API and ADR columns of FR-119..FR-144 and NFR-027..NFR-039 (the "(CR-W2)" placeholders are gone); amends ADR-004, ADR-005, ADR-007, ADR-010, ADR-012, ADR-013, ADR-016, ADR-017, ADR-018. Nothing is built; the Code column says "Wave C slices C1..C7". See §20 ([CR-020](change-requests/CR-020-wave-c-design.md)).
+
+**CR-020 revision 3 (2026-12-18, owner decisions of that day):** adds ADR-037..ADR-041, API-198..API-213, RULE-131..RULE-133, EC-232..EC-239, FR-145..FR-147, US-125..US-129 and TC-464..TC-476; supersedes ADR-024..ADR-026; defers API-132..API-134, API-138, API-141..API-143, API-168, API-193..API-197, RULE-103, FR-120, US-104, EC-177..EC-181 and TC-389..TC-393 (§20.1).
+
+**CR-020 revision 3b (2026-12-18, owner answers of 20:54 UTC):** adds RULE-134 (staff authenticator app, one-time set-up link), RULE-135 (add-ons that expire with the plan period), FR-148, FR-149, US-130..US-132, EC-240..EC-244, TC-477..TC-485 and API-214..API-218; changes API-117, API-180, API-181, API-198..API-201, API-203, API-208..API-210; SEC-086 resolved by owner decision (D-R2), SEC-078 D-R1 answered (§20.2).
+
+**CR-020 revision 3c (2026-12-18, owner answer to Q-10 of 22:29 UTC):** adds RULE-136 (backup codes for every authenticator-app user), FR-150, US-133, US-134, EC-245..EC-247, TC-486..TC-492 and API-219..API-222; changes API-003, API-007, API-117, API-119, API-124, API-127, API-199, API-201, API-216..API-218, EC-244 (answered), ADR-004 (amendment), ADR-038 §3a, ADR-027 (§20.3).
+
+**CR-020 revision 3d (2026-12-18, owner decisions of 22:44 UTC):** adds ADR-042 (separate staff identities, staff credential store in the `platform` schema), RULE-137, FR-151, US-135, EC-248..EC-251, TC-493..TC-497 and API-223..API-225; changes ADR-004, ADR-027, ADR-028, ADR-036, ADR-038, ADR-039 (amendments), API-104, API-117, API-118, API-179, API-181..API-183, API-198..API-203, API-214..API-218, API-220..API-222 (staff paths take `{staffId}`), EC-242 and TC-483; `PLATFORM_OWNER_USER_ID` becomes `PLATFORM_OWNER_STAFF_ID`.
+
 **Phase 05** fills the "Code (module)" column slice by slice (slice 0: scaffold, health endpoint, i18n shell, logging; slice 1: sign-in, settings, AI connections, transfer notices;
 slice 2: agents, instruction versions, safety baseline, model lists;
 slice 3: chat, mentions and routing, multi-agent discussion, ModelGateway, disclaimers and answer language;
@@ -283,45 +293,52 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-020 | FR-117 (CR-018: rules listed under the field, live status, button blocked, same rules on the server, Arabic and English messages, every password screen and `owner:create`) | RULE-098, RULE-097, EC-160, EC-162, EC-163 | UC-026, UC-027 | US-101 | API-122, API-124, API-128 | ADR-004 | Built (PR #92, slice B3b): `components/password-rules.tsx` (rules list, live status, confirm hint), `change-password-form.tsx`, `forgot-password-flow.tsx`, `messages/{ar,en}.json` `passwordRules`. Tests: `password-policy.test.ts`, `password-change.test.ts`, e2e `30-password.spec.ts` (EN, AR 360 px) | TC-367, TC-368, TC-369, TC-373 | Pass (local: unit, integration and e2e) | SEC-038 (fixed), SEC-039 (fixed) | CR-018 |
 | BR-020 | FR-118 (CR-018: the save result is never unknown; replaces DEV-170) | RULE-099, EC-164..EC-169 | UC-026, UC-027 | US-102 | API-124, API-128, API-129, API-008 | ADR-004, ADR-014 | Built (PR #92, slice B3b): `service.ts` (`saveNewPassword`, `checkPasswordSave`, `finishPasswordSave`, `passwordSaveStatus`), `repo.ts`, `supabase-auth-provider.ts` (answer classes, per-call time-out), `jobs/handlers.ts` (`auth.password_save_check`), route `auth/password/save-status`, `components/password-save-status.tsx`; migration `20261217000000_password_save_check.sql` (not applied). Tests: `password-change.test.ts`, `supabase-auth-provider.test.ts`, `password-save-migration.test.ts`, e2e `30-password.spec.ts` | TC-374, TC-375, TC-376, TC-377, TC-378, TC-368 | Pass (local: unit, integration and e2e) | SEC-037, SEC-040 (fixed), SEC-041, SEC-042 (accepted risk proposed), SEC-043, SEC-044 (Info) | CR-018 |
 | BR-018, BR-020 | NFR-026 (CR-018: save check within 30 s, background at least every 2 minutes, no password in clear, sealed copy at most 24 h, exactly once) | RULE-099, RULE-094, EC-166, EC-168, EC-169 | UC-026, UC-027 | US-102 | API-124, API-128, API-129 | ADR-004, ADR-014 | Built (PR #92, slice B3b): sealed copy (ADR-014 envelope) only while pending, deleted with the result or at 24 h; job payload = attempt id. Tests: `password-change.test.ts` TC-377, TC-378; `code-secrecy.test.ts` TC-379; `password-save-migration.test.ts` | TC-378, TC-379, TC-377 | Pass (local: unit, integration and e2e) | R-25, SEC-037, SEC-038 (fixed), SEC-042 (accepted risk proposed) | CR-018 |
-| BR-043 | FR-119 (CR-019, Wave C) | RULE-100, RULE-101, RULE-102, RULE-119, EC-170..EC-174, EC-222 | UC-028 | US-103 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-380, TC-381, TC-382, TC-383, TC-384, TC-386 | Not run | | CR-019 |
-| BR-043 | FR-120 (CR-019, Wave C) | RULE-103, RULE-089, EC-177..EC-181 | UC-029 | US-104 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-389, TC-390, TC-391, TC-392, TC-393 | Not run | | CR-019 |
-| BR-043 | FR-121 (CR-019, Wave C) | RULE-105, RULE-118, EC-175, EC-184, EC-185, EC-223 | UC-030 | US-105 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-397, TC-398, TC-399, TC-400, TC-455 | Not run | | CR-019 |
-| BR-044 | FR-122 (CR-019, Wave C) | RULE-107, RULE-101, EC-222 | UC-028, UC-041 | US-106 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-381, TC-402 | Not run | | CR-019 |
-| BR-044 | FR-123 (CR-019, Wave C) | RULE-108, RULE-100, RULE-124, EC-186..EC-191, EC-216 | UC-031 | US-107 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-403, TC-404, TC-405, TC-406, TC-407, TC-408, TC-409 | Not run | | CR-019 |
-| BR-044 | FR-124 (CR-019, Wave C) | RULE-107, RULE-109, RULE-110, EC-192..EC-195 | UC-032 | US-108 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-402, TC-410, TC-411, TC-412, TC-413 | Not run | | CR-019 |
-| BR-044 | FR-125 (CR-019, Wave C) | RULE-111, RULE-120, EC-196, EC-197 | UC-033 | US-109 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-414, TC-415 | Not run | | CR-019 |
-| BR-045 | FR-126 (CR-019, Wave C) | RULE-112, RULE-113, RULE-012, EC-198..EC-201 | UC-034 | US-110, US-111 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-416, TC-417, TC-418, TC-419, TC-420 | Not run | | CR-019 |
-| BR-046, BR-002 | FR-127 (CR-019, Wave C) | RULE-114, RULE-067, RULE-068, EC-202, EC-203 | UC-035 | US-113 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-421, TC-422 | Not run | | CR-019 |
-| BR-046 | FR-128 (CR-019, Wave C) | RULE-114, RULE-048 | UC-036 | US-112 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-423 | Not run | | CR-019 |
-| BR-044, BR-047 | FR-129 (CR-019, Wave C; meaning replaced by owner decision Q-14: app optional for everyone) | RULE-104, RULE-091, EC-182 (superseded), EC-183 (superseded) | UC-041 (superseded), UC-039 | US-106, US-117 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-457; TC-394, TC-395, TC-396 superseded | Not run | | CR-019 |
-| BR-049 | FR-130 (CR-019, Wave C) | RULE-119, RULE-120, EC-209 | UC-038 | US-114 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-424, TC-425, TC-426 | Not run | | CR-019 |
-| BR-049, BR-039 | FR-131 (CR-019, Wave C) | RULE-121, RULE-122, EC-212..EC-216 | UC-037 | US-115 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-427, TC-428, TC-429, TC-430 | Not run | | CR-019 |
-| BR-047 | FR-132 (CR-019, Wave C) | RULE-116, RULE-123, EC-204, EC-210, EC-211 | UC-038 | US-116 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-431, TC-432, TC-433, TC-434 | Not run | | CR-019 |
-| BR-047 | FR-133 (CR-019, Wave C) | RULE-115, EC-205, EC-206 | UC-039 | US-117 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-436, TC-437 | Not run | | CR-019 |
-| BR-047 | FR-134 (CR-019, Wave C) | RULE-117 | UC-039 | US-117 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-438 | Not run | | CR-019 |
-| BR-052 | FR-135 (CR-019, Wave C) | RULE-125, RULE-116, RULE-094, EC-219..EC-221 | UC-040 | US-118 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-439, TC-440, TC-441, TC-442 | Not run | | CR-019 |
-| BR-052 | FR-136 (CR-019, Wave C) | RULE-125 | UC-040 | US-118 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-443 | Not run | | CR-019 |
-| BR-048 | FR-137 (CR-019, Wave C) | RULE-118, EC-207, EC-208 | UC-030 | US-119 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-444, TC-445, TC-446 | Not run | | CR-019 |
-| BR-050 | FR-138 (CR-019, Wave C) | RULE-102, EC-174..EC-176 | UC-028 | US-103 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-381, TC-387, TC-388 | Not run | | CR-019 |
-| BR-047 | FR-139 (CR-019, Wave C) | RULE-124, EC-189, EC-217, EC-218 | UC-038, UC-031 | US-116, US-107 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-407, TC-435 | Not run | | CR-019 |
-| BR-044, BR-037 | FR-140 (CR-019, Wave C) | RULE-126, RULE-076, EC-224 | UC-036 | US-120 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-446, TC-447 | Not run | | CR-019 |
-| BR-049, BR-039 | FR-141 (CR-019, Wave C) | RULE-127, RULE-063, EC-225 | UC-021 | US-121 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-448 | Not run | | CR-019 |
-| BR-047 | FR-142 (CR-019, Wave C) | RULE-129, RULE-116, RULE-117, EC-230 | UC-042 | US-122 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-458 | Not run | | CR-019 |
-| BR-047, BR-053 | FR-143 (CR-019, Wave C) | RULE-130, RULE-116, RULE-117, RULE-115, EC-226..EC-229 | UC-043 | US-123 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-459, TC-460, TC-461 | Not run | | CR-019 |
-| BR-053 | FR-144 (CR-019, Wave C) | RULE-130, RULE-101 | UC-043 | US-124 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-462 | Not run | | CR-019 |
-| BR-051 | NFR-027 (CR-019, Wave C) | — | — | — | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-449 | Not run | | CR-019 |
-| BR-051 | NFR-028 (CR-019, Wave C) | RULE-101 | UC-028 | — | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-449 | Not run | | CR-019 |
-| BR-051, BR-045 | NFR-029 (CR-019, Wave C) | RULE-113 | UC-034 | US-110 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-450, TC-419 | Not run | | CR-019 |
-| BR-051 | NFR-030 (CR-019, Wave C) | RULE-124 | — | — | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-451 | Not run | | CR-019 |
-| BR-051 | NFR-031 (CR-019, Wave C) | — | — | — | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-452 | Not run | | CR-019 |
-| BR-048 | NFR-032 (CR-019, Wave C) | RULE-118 | UC-030 | US-119 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-444, TC-445 | Not run | | CR-019 |
-| BR-050 | NFR-033 (CR-019, Wave C) | RULE-102 | UC-028 | US-103 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-387 | Not run | | CR-019 |
-| BR-052 | NFR-034 (CR-019, Wave C) | RULE-125 | UC-040 | US-118 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-439, TC-441 | Not run | | CR-019 |
-| BR-047 | NFR-035 (CR-019, Wave C) | RULE-117 | UC-039 | US-117 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-438 | Not run | | CR-019 |
-| BR-051 | NFR-036 (CR-019, Wave C) | — | — | — | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-453 | Not run | | CR-019 |
-| BR-043 | NFR-037 (CR-019, Wave C) | RULE-101, RULE-108, EC-173, EC-190 | UC-028, UC-031 | US-103 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-385 | Not run | | CR-019 |
-| BR-043, BR-044, BR-047 | NFR-038 (CR-019, Wave C) | — | UC-028, UC-038 | US-103 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-454 | Not run | | CR-019 |
-| BR-047, BR-053 | NFR-039 (CR-019, Wave C) | RULE-130, RULE-116, RULE-117, EC-227 | UC-043 | US-123 | (CR-W2) | (CR-W2) | — (Wave C build after CR-W2) | TC-460, TC-459 | Not run | | CR-019 |
+| BR-043 | FR-119 (CR-019, Wave C) | RULE-100, RULE-101, RULE-102, RULE-119, EC-170..EC-174, EC-222 | UC-028 | US-103 | API-130, API-131, API-136 | ADR-023, ADR-037, ADR-039 | — (Wave C slices C1..C7, CR-020) | TC-380, TC-381, TC-382, TC-383, TC-384, TC-386 | Not run | | CR-019, CR-020 |
+| BR-043 | FR-120 (CR-019, Wave C; **deferred by CR-020 revision 3, no SSO at launch**) | RULE-103, RULE-089, EC-177..EC-181 | UC-029 | US-104 | API-132..API-134, API-141..API-143 (deferred) | ADR-026, ADR-025 (superseded by ADR-039, ADR-038) | — (Wave C slices C1..C7, CR-020) | TC-389, TC-390, TC-391, TC-392, TC-393 | Not run | | CR-019, CR-020 |
+| BR-043 | FR-121 (CR-019, Wave C) | RULE-105, RULE-118, EC-175, EC-184, EC-185, EC-223 | UC-030 | US-105 | API-135, API-137, API-146, API-198..API-203 | ADR-038, ADR-022, ADR-037 | — (Wave C slices C1..C7, CR-020) | TC-397, TC-398, TC-399, TC-400, TC-455 | Not run | | CR-019, CR-020 |
+| BR-044 | FR-122 (CR-019, Wave C) | RULE-107, RULE-101, EC-222 | UC-028, UC-041 | US-106 | API-136, API-146..API-148 | ADR-023, ADR-022 | — (Wave C slices C1..C7, CR-020) | TC-381, TC-402 | Not run | | CR-019, CR-020 |
+| BR-044 | FR-123 (CR-019, Wave C) | RULE-108, RULE-100, RULE-124, EC-186..EC-191, EC-216 | UC-031 | US-107 | API-139, API-140, API-152..API-155 | ADR-023 | — (Wave C slices C1..C7, CR-020) | TC-403, TC-404, TC-405, TC-406, TC-407, TC-408, TC-409 | Not run | | CR-019, CR-020 |
+| BR-044 | FR-124 (CR-019, Wave C) | RULE-107, RULE-109, RULE-110, EC-192..EC-195 | UC-032 | US-108 | API-148..API-151, API-156..API-158 | ADR-023, ADR-022 | — (Wave C slices C1..C7, CR-020) | TC-402, TC-410, TC-411, TC-412, TC-413 | Not run | | CR-019, CR-020 |
+| BR-044 | FR-125 (CR-019, Wave C) | RULE-111, RULE-120, EC-196, EC-197 | UC-033 | US-109 | API-159 | ADR-023, ADR-032 | — (Wave C slices C1..C7, CR-020) | TC-414, TC-415 | Not run | | CR-019, CR-020 |
+| BR-045 | FR-126 (CR-019, Wave C) | RULE-112, RULE-113, RULE-012, EC-198..EC-201 | UC-034 | US-110, US-111 | API-160 | ADR-031 | — (Wave C slices C1..C7, CR-020) | TC-416, TC-417, TC-418, TC-419, TC-420 | Not run | | CR-019, CR-020 |
+| BR-046, BR-002 | FR-127 (CR-019, Wave C) | RULE-114, RULE-067, RULE-068, EC-202, EC-203 | UC-035 | US-113 | API-187..API-192, API-212, API-213 | ADR-029, ADR-027 | — (Wave C slices C1..C7, CR-020) | TC-421, TC-422 | Not run | | CR-019, CR-020 |
+| BR-046 | FR-128 (CR-019, Wave C) | RULE-114, RULE-048 | UC-036 | US-112 | API-161, API-162, API-192 | ADR-029 | — (Wave C slices C1..C7, CR-020) | TC-423 | Not run | | CR-019, CR-020 |
+| BR-044, BR-047 | FR-129 (CR-019, Wave C; meaning replaced by owner decision Q-14: app optional for everyone) | RULE-104, RULE-091, EC-182 (superseded), EC-183 (superseded) | UC-041 (superseded), UC-039 | US-106, US-117 | API-117, API-118, API-119 (unchanged; the app is a property of the login, ADR-038) | ADR-025, ADR-004 (amended) | — (Wave C slices C1..C7, CR-020) | TC-457; TC-394, TC-395, TC-396 superseded | Not run | | CR-019, CR-020 |
+| BR-049 | FR-130 (CR-019, Wave C) | RULE-119, RULE-120, EC-209 | UC-038 | US-114 | API-131, API-146, API-172 | ADR-032 | — (Wave C slices C1..C7, CR-020) | TC-424, TC-425, TC-426 | Not run | | CR-019, CR-020 |
+| BR-049, BR-039 | FR-131 (CR-019, Wave C) | RULE-121, RULE-122, EC-212..EC-216 | UC-037 | US-115 | API-144, API-145, API-165, API-166 | ADR-032 | — (Wave C slices C1..C7, CR-020) | TC-427, TC-428, TC-429, TC-430 | Not run | | CR-019, CR-020 |
+| BR-047 | FR-132 (CR-019, Wave C) | RULE-116, RULE-123, EC-204, EC-210, EC-211 | UC-038 | US-116 | API-167..API-170, API-172, API-178, API-179 | ADR-027, ADR-038 | — (Wave C slices C1..C7, CR-020) | TC-431, TC-432, TC-433, TC-434 | Not run | | CR-019, CR-020 |
+| BR-047 | FR-133 (CR-019, Wave C) | RULE-115, EC-205, EC-206 | UC-039 | US-117 | API-180..API-183 | ADR-027 | — (Wave C slices C1..C7, CR-020) | TC-436, TC-437 | Not run | | CR-019, CR-020 |
+| BR-047 | FR-134 (CR-019, Wave C) | RULE-117 | UC-039 | US-117 | API-184 | ADR-027 | — (Wave C slices C1..C7, CR-020) | TC-438 | Not run | | CR-019, CR-020 |
+| BR-052 | FR-135 (CR-019, Wave C) | RULE-125, RULE-116, RULE-094, EC-219..EC-221 | UC-040 | US-118 | API-185 | ADR-033 | — (Wave C slices C1..C7, CR-020) | TC-439, TC-440, TC-441, TC-442 | Not run | | CR-019, CR-020 |
+| BR-052 | FR-136 (CR-019, Wave C) | RULE-125 | UC-040 | US-118 | API-186 | ADR-033 | — (Wave C slices C1..C7, CR-020) | TC-443 | Not run | | CR-019, CR-020 |
+| BR-048 | FR-137 (CR-019, Wave C) | RULE-118, EC-207, EC-208 | UC-030 | US-119 | All regional endpoints (API-001..API-129 in Wave C, API-146..API-166, API-169..API-177): `X-Account-Id`, `withAccountContext()` | ADR-022 | — (Wave C slices C1..C7, CR-020) | TC-444, TC-445, TC-446 | Not run | | CR-019, CR-020 |
+| BR-050 | FR-138 (CR-019, Wave C) | RULE-102, EC-174..EC-176 | UC-028 | US-103 | API-130, API-136, API-146 | ADR-037, ADR-035 | — (Wave C slices C1..C7, CR-020) | TC-381, TC-387, TC-388 | Not run | | CR-019, CR-020 |
+| BR-047 | FR-139 (CR-019, Wave C) | RULE-124, EC-189, EC-217, EC-218 | UC-038, UC-031 | US-116, US-107 | API-146, API-153, API-169, API-173 | ADR-023, ADR-027 | — (Wave C slices C1..C7, CR-020) | TC-407, TC-435 | Not run | | CR-019, CR-020 |
+| BR-044, BR-037 | FR-140 (CR-019, Wave C) | RULE-126, RULE-076, EC-224 | UC-036 | US-120 | API-163, API-164 | ADR-030, ADR-022 | — (Wave C slices C1..C7, CR-020) | TC-446, TC-447 | Not run | | CR-019, CR-020 |
+| BR-049, BR-039 | FR-141 (CR-019, Wave C) | RULE-127, RULE-063, EC-225 | UC-021 | US-121 | API-102, API-103, API-104 (changed, api-documentation §3.25) | ADR-030, ADR-032 | — (Wave C slices C1..C7, CR-020) | TC-448 | Not run | | CR-019, CR-020 |
+| BR-047 | FR-142 (CR-019, Wave C) | RULE-129, RULE-116, RULE-117, EC-230 | UC-042 | US-122 | API-171 | ADR-027, ADR-029 | — (Wave C slices C1..C7, CR-020) | TC-458 | Not run | | CR-019, CR-020 |
+| BR-047, BR-053 | FR-143 (CR-019, Wave C) | RULE-130, RULE-116, RULE-117, RULE-115, EC-226..EC-229 | UC-043 | US-123 | API-174..API-177, API-184, API-201 | ADR-028 | — (Wave C slices C1..C7, CR-020) | TC-459, TC-460, TC-461 | Not run | | CR-019, CR-020 |
+| BR-053 | FR-144 (CR-019, Wave C) | RULE-130, RULE-101 | UC-043 | US-124 | API-130 | ADR-028, ADR-039 | — (Wave C slices C1..C7, CR-020) | TC-462 | Not run | | CR-019, CR-020 |
+| BR-047 | FR-145 (CR-020 revision 3, Wave C; rev 3b note) | RULE-131, RULE-013, RULE-069, RULE-012, EC-234, EC-235 | — | US-125, US-126 | API-208, API-209, API-210, API-211 | ADR-041, ADR-009 | — (Wave C slice C8, CR-020) | TC-464..TC-468, TC-485 | Not run | | CR-020 |
+| BR-047, BR-049 | FR-146 (CR-020 revision 3, Wave C) | RULE-132, RULE-120, RULE-124, EC-232, EC-233 | — | US-127 | API-172, API-204, API-205, API-206, API-207 | ADR-040, ADR-032 | — (Wave C slices C3, C7, CR-020) | TC-469..TC-471 | Not run | | CR-020 |
+| BR-047 | FR-147 (CR-020 revision 3, Wave C; rev 3b note) | RULE-133, RULE-134, RULE-065, RULE-066, RULE-089, EC-236, EC-237 | — | US-128 | API-198..API-203 | ADR-038, ADR-027 | — (Wave C slice C3, CR-020) | TC-472..TC-474, TC-480 | Not run | | CR-020 |
+| BR-047 | FR-148 (CR-020 revision 3b, Wave C) | RULE-134, RULE-133, RULE-104, RULE-097, EC-240, EC-241, EC-242, EC-244 | — | US-130, US-131 | API-117, API-181, API-198, API-199, API-200, API-201, API-214..API-218 | ADR-038 §3a, ADR-027, ADR-004, ADR-039 | — (Wave C slice C3, CR-020) | TC-477, TC-478, TC-480..TC-484 | Not run | | CR-020 |
+| BR-047 | FR-149 (CR-020 revision 3b, Wave C) | RULE-135, RULE-131, RULE-026, RULE-124, EC-243 | — | US-132, US-126 | API-208, API-209, API-210 | ADR-040 §5a, ADR-041 §3 | — (Wave C slices C3, C8, CR-020) | TC-479 | Not run | | CR-020 |
+| BR-047, BR-020 | FR-150 (CR-020 revision 3c, Wave C) | RULE-136, RULE-134, RULE-091, RULE-066, RULE-094, EC-244, EC-245, EC-246, EC-247 | — | US-133, US-134 | API-003, API-007, API-117, API-119, API-124, API-127, API-199, API-201, API-216, API-217, API-218, API-219..API-222 | ADR-004 (rev 3c amendment), ADR-038 §3a, ADR-027 | — (Wave C slice C3, CR-020) | TC-486..TC-492 | Not run | | CR-020 |
+| BR-047 | FR-151 (CR-020 revision 3d, Wave C) | RULE-137, RULE-133, RULE-134, RULE-136, RULE-066, RULE-097, EC-242, EC-248, EC-249, EC-250, EC-251 | — | US-135, US-128, US-130 | API-117, API-118, API-198, API-199, API-201, API-214..API-218, API-221..API-225 | ADR-042, ADR-038 §3, §3a, §4, ADR-004 (rev 3d amendment), ADR-027 | — (Wave C slice C3, CR-020) | TC-483, TC-493..TC-497 | Not run | | CR-020 |
+| BR-051 | NFR-027 (CR-019, Wave C) | — | — | — | API-001..API-213 (capacity of every endpoint; Wave E load test) | ADR-035, ADR-037, ADR-022 | — (Wave C slices C1..C7, CR-020) | TC-449 | Not run | | CR-019, CR-020 |
+| BR-051 | NFR-028 (CR-019, Wave C) | RULE-101 | UC-028 | — | API-002, API-003, API-130, API-131 | ADR-035, ADR-039, ADR-038 | — (Wave C slices C1..C7, CR-020) | TC-449 | Not run | | CR-019, CR-020 |
+| BR-051, BR-045 | NFR-029 (CR-019, Wave C) | RULE-113 | UC-034 | US-110 | API-040..API-044 (replies and live updates) | ADR-035, ADR-017 (amended), ADR-031 | — (Wave C slices C1..C7, CR-020) | TC-450, TC-419 | Not run | | CR-019, CR-020 |
+| BR-051 | NFR-030 (CR-019, Wave C) | RULE-124 | — | — | API-046, API-047, API-173 (storage quota) | ADR-035, ADR-006, ADR-023 | — (Wave C slices C1..C7, CR-020) | TC-451 | Not run | | CR-019, CR-020 |
+| BR-051 | NFR-031 (CR-019, Wave C) | — | — | — | — (design property) | ADR-037, ADR-035, ADR-022 | — (Wave C slices C1..C7, CR-020) | TC-452 | Not run | | CR-019, CR-020 |
+| BR-048 | NFR-032 (CR-019, Wave C) | RULE-118 | UC-030 | US-119 | All regional endpoints; harness over 100 % of routes | ADR-022 | — (Wave C slices C1..C7, CR-020) | TC-444, TC-445 | Not run | | CR-019, CR-020 |
+| BR-050 | NFR-033 (CR-019, Wave C) | RULE-102 | UC-028 | US-103 | API-130, API-136 (no region choice, EU only) | ADR-037, ADR-035, ADR-018 (amended) | — (Wave C slices C1..C7, CR-020) | TC-387 | Not run | | CR-019, CR-020 |
+| BR-052 | NFR-034 (CR-019, Wave C) | RULE-125 | UC-040 | US-118 | API-185, API-195 | ADR-033 | — (Wave C slices C1..C7, CR-020) | TC-439, TC-441 | Not run | | CR-019, CR-020 |
+| BR-047 | NFR-035 (CR-019, Wave C) | RULE-117 | UC-039 | US-117 | API-184 | ADR-027 | — (Wave C slices C1..C7, CR-020) | TC-438 | Not run | | CR-019, CR-020 |
+| BR-051 | NFR-036 (CR-019, Wave C) | — | — | — | — (job claim) | ADR-034, ADR-007 (amended) | — (Wave C slices C1..C7, CR-020) | TC-453 | Not run | | CR-019, CR-020 |
+| BR-043 | NFR-037 (CR-019, Wave C) | RULE-101, RULE-108, EC-173, EC-190 | UC-028, UC-031 | US-103 | API-130, API-153 | ADR-039, ADR-023 | — (Wave C slices C1..C7, CR-020) | TC-385 | Not run | | CR-019, CR-020 |
+| BR-043, BR-044, BR-047 | NFR-038 (CR-019, Wave C) | — | UC-028, UC-038 | US-103 | API-130..API-192 (screens) | ADR-001, ADR-020 | — (Wave C slices C1..C7, CR-020) | TC-454 | Not run | | CR-019, CR-020 |
+| BR-047, BR-053 | NFR-039 (CR-019, Wave C) | RULE-130, RULE-116, RULE-117, EC-227 | UC-043 | US-123 | API-174..API-177, API-201 | ADR-028, ADR-027 | — (Wave C slices C1..C7, CR-020) | TC-460, TC-459 | Not run | | CR-019, CR-020 |
 
 ## 2. Business rules and edge cases → test cases
 
@@ -598,8 +615,8 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-169 | Restart, deploy or parallel job runs during a pending save (CR-018) | FR-118, NFR-026 | TC-377 | Pass (local) |
 | RULE-100 | One login per e-mail; one individual account; many organizations (CR-019) | FR-119, FR-123 | TC-380, TC-383, TC-404, TC-415 | Not run |
 | RULE-101 | Free sign-up, read-only until activated (CR-019) | FR-119, FR-122 | TC-380, TC-381, TC-382, TC-383, TC-384, TC-385 | Not run |
-| RULE-102 | Data region, never moved (legal pending) (CR-019) | FR-119, FR-138 | TC-381, TC-386, TC-387, TC-388 | Not run |
-| RULE-103 | Google and Microsoft sign-in; no extra step after the provider (owner decision Q-13) (CR-019) | FR-120 | TC-389, TC-390, TC-391, TC-392, TC-393 | Not run |
+| RULE-102 | Data region, never moved (legal pending) (CR-019; CR-020 rev 3: EU only, no region choice) | FR-119, FR-138 | TC-381, TC-386, TC-387, TC-388 | Not run |
+| RULE-103 | **Deferred (CR-020 revision 3, no SSO at launch).** Google and Microsoft sign-in; no extra step after the provider (owner decision Q-13) (CR-019) | FR-120 | TC-389, TC-390, TC-391, TC-392, TC-393 | Not run |
 | RULE-104 | Authenticator app optional for everyone, no organization or staff requirement (owner decision Q-14; replaces the Q-8 policy) (CR-019) | FR-129 | TC-457 (TC-394, TC-395, TC-396 superseded) | Not run |
 | RULE-105 | Active account and switching; one channel link per account membership (owner decision Q-17) (CR-019) | FR-121 | TC-397, TC-398, TC-399, TC-400, TC-455 | Not run |
 | RULE-106 | An individual account has one user (CR-019) | FR-119 | TC-401 | Not run |
@@ -627,6 +644,13 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-128 | Today's data becomes account 1 (Q-18) (CR-019) | FR-119 | TC-456 | Not run |
 | RULE-129 | Platform owner sees which members use each agent, metadata only (owner decision Q-15) (CR-019) | FR-142 | TC-458 | Not run |
 | RULE-130 | Platform owner alone may open customers' knowledge items, with a reason, logged and disclosed (owner decision Q-16; the only exception to RULE-116) (CR-019) | FR-143, FR-144, NFR-039 | TC-459, TC-460, TC-461, TC-462 | Not run |
+| RULE-131 | Web search per agent: Off / Provider / Platform, default on; monthly platform limit per plan plus add-ons (rev 3b: expire with the plan period); answer without search at the limit (CR-020 revision 3) | FR-145 | TC-464, TC-465, TC-466, TC-467, TC-468 | Not run |
+| RULE-132 | No account acts without a live subscription; activation starts the trial; plan settings set trial days and limits (CR-020 revision 3) | FR-146, FR-130 | TC-469, TC-470, TC-471 | Not run |
+| RULE-133 | Separate admin host, staff sign-in and staff sessions (idle 30 minutes, 2 hours maximum, re-authentication) (CR-020 revision 3; rev 3b: app code only) | FR-147 | TC-472, TC-473, TC-474, TC-480 | Not run |
+| RULE-134 | Staff use password + authenticator app code only on the admin host; one-time set-up link, first-set-up e-mailed code, app enrolment before any admin action; sub-admin app reset by the platform owner (CR-020 revision 3b) | FR-148, FR-147 | TC-477, TC-478, TC-480, TC-481, TC-482, TC-483, TC-484 | Not run |
+| RULE-135 | Add-ons of type searches or tasks, size and price set by staff, expire with the current plan period (CR-020 revision 3b) | FR-149, FR-145 | TC-479 | Not run |
+| RULE-136 | Backup codes for every login that uses the authenticator app: 10 shown once, used instead of the app code, single use, count, new set after re-authentication, alert e-mail, staff audit, deleted on switch-off or reset (CR-020 revision 3c) | FR-150, FR-148, FR-112 | TC-486, TC-487, TC-488, TC-489, TC-490, TC-491, TC-492 | Not run |
+| RULE-137 | Staff and customer identities are separate (same e-mail allowed in both; own password, app, backup codes, sessions, lock and reset); re-enabling the app always makes a new secret (CR-020 revision 3d) | FR-151, FR-148, FR-150, FR-112 | TC-483, TC-493, TC-494, TC-495, TC-496, TC-497 | Not run |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Not run |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Not run |
 | EC-172 | The sign-up code is wrong, expired, used twice or never arrives (CR-019) | FR-119 | TC-384 | Not run |
@@ -634,11 +658,11 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-174 | A person chose the wrong region at sign-up (CR-019) | FR-119, FR-138 | TC-386 | Not run |
 | EC-175 | A user has an individual account in one region and organizations in the other (CR-019) | FR-121, FR-138 | TC-387 | Not run |
 | EC-176 | A customer or a staff member asks to move an account to the other region (CR-019) | FR-138 | TC-388 | Not run |
-| EC-177 | Google or Microsoft reports the e-mail as not verified, or gives no e-mail (CR-019) | FR-120 | TC-390 | Not run |
-| EC-178 | A Google or Microsoft sign-in uses an e-mail that already has a password login (CR-019) | FR-120 | TC-391 | Not run |
-| EC-179 | The e-mail address changes at Google or Microsoft after the link (CR-019) | FR-120 | TC-392 | Not run |
-| EC-180 | A user who signed up with Google or Microsoft only uses "Forgot password" (CR-019) | FR-120 | TC-393 | Not run |
-| EC-181 | Google or Microsoft is down or the person cancels at their page (CR-019) | FR-120 | TC-392 | Not run |
+| EC-177 | Google or Microsoft reports the e-mail as not verified, or gives no e-mail (CR-019) | FR-120 | TC-390 | Deferred (CR-020 rev 3, no SSO) |
+| EC-178 | A Google or Microsoft sign-in uses an e-mail that already has a password login (CR-019) | FR-120 | TC-391 | Deferred (CR-020 rev 3, no SSO) |
+| EC-179 | The e-mail address changes at Google or Microsoft after the link (CR-019) | FR-120 | TC-392 | Deferred (CR-020 rev 3, no SSO) |
+| EC-180 | A user who signed up with Google or Microsoft only uses "Forgot password" (CR-019) | FR-120 | TC-393 | Deferred (CR-020 rev 3, no SSO) |
+| EC-181 | Google or Microsoft is down or the person cancels at their page (CR-019) | FR-120 | TC-392 | Deferred (CR-020 rev 3, no SSO) |
 | EC-182 | ~~An organization requires the authenticator app and a member without it switches into that organization~~ Superseded by owner decision Q-14 (2026-12-16) (CR-019) | FR-129 | TC-457 (TC-394 superseded) | Not run |
 | EC-183 | ~~A user switches the authenticator app off while a member of an organization that requires it~~ Superseded by owner decision Q-14 (2026-12-16) (CR-019) | FR-129 | TC-457 (TC-395 superseded) | Not run |
 | EC-184 | The user switches account in one tab while another tab still shows the previous account (CR-019) | FR-121 | TC-398 | Not run |
@@ -689,6 +713,26 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-229 | The platform owner submits the knowledge access with an empty reason (CR-019) | FR-143 | TC-459 | Not run |
 | EC-230 | The platform owner views usage per member and agent (CR-019, Q-15) | FR-142 | TC-458 | Not run |
 | EC-231 | A person already has a channel link and asks for a link to another account, or switches account on the web (CR-019, Q-17) | FR-121 | TC-455 | Not run |
+| EC-232 | A write in an account without a live subscription (CR-020 revision 3) | FR-146 | TC-470 | Not run |
+| EC-233 | The trial ends while scheduled work is waiting (CR-020 revision 3) | FR-146 | TC-471 | Not run |
+| EC-234 | The platform-search limit is reached during a reply (CR-020 revision 3) | FR-145 | TC-467 | Not run |
+| EC-235 | The provider or model has no built-in search, or search is off at the provider (CR-020 revision 3) | FR-145 | TC-465 | Not run |
+| EC-236 | One e-mail is both a staff login and a customer login (CR-020 revision 3) | FR-147 | TC-474 | Not run |
+| EC-237 | A staff session reaches its 2-hour maximum during work (CR-020 revision 3) | FR-147 | TC-473 | Not run |
+| EC-238 | A second catalogue draft while one is waiting for approval (CR-020 revision 3) | FR-127 | TC-475 | Not run |
+| EC-239 | Only background requests for 30 minutes; a running answer is saved (CR-020 revision 3) | FR-063 | TC-476 | Not run |
+| EC-240 | Staff set-up link expired, used twice or superseded (CR-020 revision 3b) | FR-148 | TC-481 | Not run |
+| EC-241 | New staff member leaves before enrolling the authenticator app (CR-020 revision 3b) | FR-148 | TC-482 | Not run |
+| EC-242 | A person who is staff switches the app off on the customer host (CR-020 revision 3b; changed in 3d: allowed, only the customer app changes) | FR-148, FR-151 | TC-483 | Not run |
+| EC-243 | Plan period ends with unused add-ons; task add-on expires with more active tasks than allowed (CR-020 revision 3b) | FR-149 | TC-479 | Not run |
+| EC-244 | The platform owner loses his own authenticator app (CR-020 revision 3b; answered in revision 3c: backup code and self-service app replacement) | FR-148, FR-150 | TC-484, TC-492 | Not run |
+| EC-245 | A used, old-set or wrong backup code; two parallel uses of one code (CR-020 revision 3c) | FR-150 | TC-488 | Not run |
+| EC-246 | Every backup code used, or no set made yet (CR-020 revision 3c) | FR-150 | TC-486, TC-487 | Not run |
+| EC-247 | App switched off, reset or repaired: every backup code deleted (CR-020 revision 3c) | FR-150 | TC-490 | Not run |
+| EC-248 | One e-mail as customer login and staff login: two separate identities (CR-020 revision 3d) | FR-151 | TC-493, TC-483 | Not run |
+| EC-249 | Password change, reset or lock on one address never touches the other (CR-020 revision 3d) | FR-151 | TC-494 | Not run |
+| EC-250 | App switched off and on, or reset and re-enrolled: always a new secret and new codes (CR-020 revision 3d) | FR-151, FR-112 | TC-495 | Not run |
+| EC-251 | Staff forgot the staff password: e-mailed code plus app code or staff backup code; otherwise platform owner reset (CR-020 revision 3d) | FR-151 | TC-496 | Not run |
 
 ## 3. Phase 03 coverage check
 
@@ -825,7 +869,7 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | API-114 | PUT `/agents/{agentId}/colour` (CR-012, built in PR 1) | US-066 | FR-103 |
 | API-115 | POST `/trash/restore` (CR-012, built in PR 2) | US-068 | FR-107, FR-006 |
 | API-116 | POST `/privacy/exports/{exportId}/cancel` (CR-016, proposed) | US-094 | FR-110 |
-| API-117 | POST `/auth/mfa/disable` (CR-016, reworked by CR-017: switch off, no body, no password or code) | US-096 | FR-112 |
+| API-117 | POST `/auth/mfa/disable` (CR-016, reworked by CR-017: switch off, no body, no password or code; ~~rev 3b: refused for staff logins~~ rev 3d: customer logins only, no staff rule) | US-096, US-130, US-135 | FR-112, FR-148, FR-151 |
 | API-118 | POST `/auth/mfa/enable` (CR-016, reworked by CR-017: switch on, no body, new QR code) | US-096 | FR-112 |
 | API-119 | POST `/auth/mfa/enable/confirm` (CR-016, reworked by CR-017: first app code, no recovery codes) | US-096 | FR-112 |
 | API-120 | POST `/auth/mfa/email-code` (CR-017) | US-098 | FR-114 |
@@ -838,6 +882,102 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | API-127 | POST `/auth/password-reset/app-code` (CR-017: app code when the app is on) | US-100 | FR-116 |
 | API-128 | POST `/auth/password-reset/complete` (CR-017: new password, every session ends) | US-100 | FR-116, FR-067 |
 | API-129 | POST `/auth/password/save-status` (CR-018: result of a pending password save) | US-102 | FR-118 |
+| API-130 | POST `/auth/sign-up` (CR-020: Start a free sign-up with e-mail and password) | US-103, US-124 | FR-119, FR-138, FR-144 |
+| API-131 | POST `/auth/sign-up/verify` (CR-020: Confirm the e-mailed sign-up code; create the login and the read-only account) | US-103, US-114 | FR-119, FR-130 |
+| API-132 | GET `/auth/oauth/{provider}/start` (CR-020, **deferred by revision 3, not in Wave C**: Start Google or Microsoft sign-in, sign-up or linking) | US-104 | FR-120 |
+| API-133 | GET `/auth/oauth/{provider}/callback` (CR-020, **deferred by revision 3, not in Wave C**: Google or Microsoft callback: sign in with no extra code, or continue sign-up, or ask to confirm a link) | US-104, US-103 | FR-120, FR-119 |
+| API-134 | POST `/auth/sign-up/complete` (CR-020, **deferred by revision 3, not in Wave C**: Finish a Google or Microsoft sign-up: account type, name, region, language, terms) | US-103, US-104, US-124 | FR-119, FR-120, FR-138, FR-144 |
+| API-135 | GET `/me/accounts` (CR-020: The account menu: my accounts, my role in each, the last used one and pending invitations) | US-105 | FR-121 |
+| API-136 | POST `/me/accounts` (CR-020: Create my individual account (if I have none) or a new organization) | US-103, US-106 | FR-119, FR-122, FR-138 |
+| API-137 | POST `/me/active-account` (CR-020: Switch the active account (same region: no reload of the sign-in; other region: one-time hand-off)) | US-105 | FR-121 |
+| API-138 | POST `/auth/handoff` (CR-020, **deferred by revision 3, not in Wave C**: Regional host: redeem a one-time hand-off code and open the regional session) | US-105, US-103 | FR-121 |
+| API-139 | GET `/invitations/{token}` (CR-020: Invitation page: organization name, role, masked e-mail, validity) | US-107 | FR-123 |
+| API-140 | POST `/invitations/{token}/accept` (CR-020: Accept an invitation with the invited e-mail address) | US-107 | FR-123 |
+| API-141 | GET `/me/sign-in-methods` (CR-020, **deferred by revision 3, not in Wave C**: Settings → Security: my sign-in methods (password, Google, Microsoft) and pending links) | US-104 | FR-120 |
+| API-142 | POST `/me/sign-in-methods/{method}/confirm` (CR-020, **deferred by revision 3, not in Wave C**: Confirm linking Google or Microsoft to my login) | US-104 | FR-120 |
+| API-143 | DELETE `/me/sign-in-methods/{method}` (CR-020, **deferred by revision 3, not in Wave C**: Remove a sign-in method (at least one stays)) | US-104 | FR-120 |
+| API-144 | POST `/me/delete-login` (CR-020: Delete my login with 30 days to restore) | US-115 | FR-131 |
+| API-145 | POST `/me/restore-login` (CR-020: Restore my login and my individual account within 30 days) | US-115 | FR-131 |
+| API-146 | GET `/account` (CR-020: The active account: name, type, region, state, my role, limits and usage of the limits) | US-105, US-106, US-114 | FR-121, FR-122, FR-138, FR-139, FR-130 |
+| API-147 | PATCH `/account` (CR-020: Rename the organization (owner or admin)) | US-106 | FR-122 |
+| API-148 | GET `/account/members` (CR-020: Organization members (owner and admins)) | US-108 | FR-122, FR-124 |
+| API-149 | PATCH `/account/members/{userId}` (CR-020: Change a member's role between member and admin) | US-108 | FR-124 |
+| API-150 | DELETE `/account/members/{userId}` (CR-020: Remove a member or admin (not the owner)) | US-108 | FR-124 |
+| API-151 | POST `/account/leave` (CR-020: Leave the organization (anyone except the owner)) | US-108 | FR-124 |
+| API-152 | GET `/account/invitations` (CR-020: Pending invitations (owner and admins)) | US-107 | FR-123 |
+| API-153 | POST `/account/invitations` (CR-020: Invite a person by e-mail with a role (link valid 3 days)) | US-107 | FR-123, FR-139 |
+| API-154 | POST `/account/invitations/{invitationId}/resend` (CR-020: Send an invitation again (the old link stops working)) | US-107 | FR-123 |
+| API-155 | DELETE `/account/invitations/{invitationId}` (CR-020: Cancel an invitation) | US-107 | FR-123 |
+| API-156 | POST `/account/ownership-transfer` (CR-020: Offer ownership to an admin (owner; password and code)) | US-108 | FR-124 |
+| API-157 | POST `/account/ownership-transfer/accept` (CR-020: Accept an ownership offer (the invited admin)) | US-108 | FR-124 |
+| API-158 | DELETE `/account/ownership-transfer` (CR-020: Cancel or decline an ownership offer) | US-108 | FR-124 |
+| API-159 | POST `/account/upgrade` (CR-020: Upgrade my individual account to an organization (cannot be undone)) | US-109 | FR-125 |
+| API-160 | PUT `/account/ai-policy` (CR-020: Allow or stop members' own AI keys (owner and admins)) | US-110 | FR-126 |
+| API-161 | GET `/account/agents/{agentId}/availability` (CR-020: Who may use this agent in the organization) | US-112 | FR-128 |
+| API-162 | PUT `/account/agents/{agentId}/availability` (CR-020: Make an agent available to all members or chosen members) | US-112 | FR-128 |
+| API-163 | PUT `/kb/items/{itemId}/sharing` (CR-020: Set a knowledge item's sharing scope) | US-120 | FR-140 |
+| API-164 | PUT `/documents/{documentId}/sharing` (CR-020: Set a knowledge file's sharing scope (its items follow)) | US-120 | FR-140 |
+| API-165 | POST `/account/delete` (CR-020: Delete the account with 30 days to restore (owner; password, code and phrase)) | US-115 | FR-131 |
+| API-166 | POST `/account/restore` (CR-020: Restore a deleted account within 30 days (owner)) | US-115 | FR-131 |
+| API-167 | GET `/admin/accounts` (CR-020: Admin portal: list and search accounts (metadata only)) | US-116 | FR-132 |
+| API-168 | POST `/admin/region-handoff` (CR-020, **deferred by revision 3, not in Wave C**: Admin portal: open an account's staff pages in its region) | US-116, US-122 | FR-132, FR-142 |
+| API-169 | GET `/staff/accounts/{accountId}` (CR-020: Regional staff page: account details and usage numbers (no content)) | US-116 | FR-132, FR-139 |
+| API-170 | GET `/staff/accounts/{accountId}/members` (CR-020: Regional staff page: member list) | US-116 | FR-132 |
+| API-171 | GET `/staff/accounts/{accountId}/agent-usage` (CR-020: Regional staff page: which members use which agent (counts and dates only)) | US-122 | FR-142 |
+| API-172 | POST `/staff/accounts/{accountId}/state` (CR-020: Regional staff action: activate, set read-only or deactivate an account (reason required)) | US-114, US-116 | FR-130, FR-132 |
+| API-173 | PUT `/staff/accounts/{accountId}/limits` (CR-020: Regional staff action: change account limits (reason required)) | US-116 | FR-139 |
+| API-174 | POST `/admin/knowledge-access` (CR-020: Platform owner only: open a customer's knowledge with a reason) | US-123 | FR-143 |
+| API-175 | GET `/staff/knowledge/items` (CR-020: Platform owner only, regional: list a customer's knowledge items and files under a grant) | US-123 | FR-143 |
+| API-176 | GET `/staff/knowledge/items/{itemId}` (CR-020: Platform owner only, regional: open one knowledge item under a grant) | US-123 | FR-143 |
+| API-177 | GET `/staff/knowledge/documents/{documentId}` (CR-020: Platform owner only, regional: open one knowledge file under a grant (5-minute download link)) | US-123 | FR-143 |
+| API-178 | GET `/admin/logins` (CR-020: Admin portal: find a login by e-mail) | US-116 | FR-132 |
+| API-179 | POST `/admin/logins/{userId}/state` (CR-020: Admin portal: deactivate or activate a login (reason required)) | US-116 | FR-132 |
+| API-180 | GET `/admin/staff` (CR-020: Platform owner: list platform staff) | US-117 | FR-133 |
+| API-181 | POST `/admin/staff` (CR-020: Platform owner: add a sub-admin by e-mail with a role; rev 3b: invitation by a one-time set-up link, no login needed) | US-117, US-130 | FR-133, FR-148 |
+| API-182 | PATCH `/admin/staff/{staffId}` (CR-020: Platform owner: change a sub-admin's role or permissions) | US-117 | FR-133 |
+| API-183 | DELETE `/admin/staff/{staffId}` (CR-020: Platform owner: remove a sub-admin) | US-117 | FR-133 |
+| API-184 | GET `/admin/audit-log` (CR-020: Platform owner: read and filter the staff audit log) | US-117, US-123 | FR-134, FR-143 |
+| API-185 | GET `/admin/error-logs` (CR-020: Logs page: errors with filters and search by reference (no content)) | US-118 | FR-135 |
+| API-186 | PUT `/admin/error-logs/alert` (CR-020: Logs page: e-mail alert on error spikes (later, Could)) | US-118 | FR-136 |
+| API-187 | GET `/admin/catalogue/agents` (CR-020: Catalogue: list agents) | US-113 | FR-127 |
+| API-188 | POST `/admin/catalogue/agents` (CR-020: Catalogue: create an agent) | US-113 | FR-127 |
+| API-189 | PATCH `/admin/catalogue/agents/{catalogueAgentId}` (CR-020: Catalogue: change names, aliases, role, default model, enabled or visibility) | US-113 | FR-127 |
+| API-190 | POST `/admin/catalogue/agents/{catalogueAgentId}/versions` (CR-020: Catalogue: save new instructions as a new version) | US-113 | FR-127 |
+| API-191 | DELETE `/admin/catalogue/agents/{catalogueAgentId}` (CR-020: Catalogue: delete an agent) | US-113 | FR-127 |
+| API-192 | PUT `/admin/catalogue/agents/{catalogueAgentId}/accounts` (CR-020: Catalogue: accounts allowed to use a restricted agent) | US-113 | FR-127, FR-128 |
+| API-193 | POST `/internal/region/handoff/redeem` (CR-020, **deferred by revision 3, not in Wave C**: Internal (region → global): redeem a hand-off code) | US-105 | FR-121 |
+| API-194 | POST `/internal/region/sessions/check` (CR-020, **deferred by revision 3, not in Wave C**: Internal (region → global): confirm global sessions and report activity) | US-105 | FR-121, FR-063 |
+| API-195 | POST `/internal/region/events` (CR-020, **deferred by revision 3, not in Wave C**: Internal (region → global): events from the regional outbox (memberships, account changes, errors)) | US-105, US-118 | FR-121, FR-135 |
+| API-196 | POST `/internal/region/audit` (CR-020, **deferred by revision 3, not in Wave C**: Internal (region → global): write a staff audit entry before a staff view or after a staff change) | US-116, US-123 | FR-134, FR-143 |
+| API-197 | POST `/internal/global/commands` (CR-020, **deferred by revision 3, not in Wave C**: Internal (global → region): apply a command (account create, session revoke, login state, catalogue, knowledge grant, invitation accept)) | US-103, US-105, US-113, US-123 | FR-119, FR-121, FR-127, FR-143 |
+| API-198 | POST `/admin/auth/sign-in` (CR-020 rev 3: Admin host: start staff sign-in with e-mail and password; rev 3b: app code next, no e-mail) | US-128 | FR-147, FR-148, FR-063 |
+| API-199 | POST `/admin/auth/mfa/verify` (CR-020 rev 3: Admin host: finish staff sign-in; rev 3b: authenticator app code only) | US-128 | FR-147, FR-148 |
+| API-200 | POST `/admin/auth/email-code` (CR-020 rev 3; rev 3b: only resends the code that confirms a staff member's first set-up) | US-128, US-130 | FR-147, FR-148 |
+| API-201 | POST `/admin/auth/reauthenticate` (CR-020 rev 3: Admin host: re-enter the password and a code for a powerful staff action; rev 3b: app code only) | US-123, US-128, US-129, US-131 | FR-143, FR-147, FR-148 |
+| API-202 | POST `/admin/auth/sign-out` (CR-020 rev 3: Admin host: sign out of the admin portal) | US-128 | FR-147 |
+| API-203 | GET `/admin/me` (CR-020 rev 3: Admin host: the signed-in staff member, role, permissions and session limits) | US-128 | FR-147, FR-132 |
+| API-204 | GET `/admin/plans` (CR-020 rev 3: Plan settings: list plans with their trial length and limits) | US-127 | FR-146 |
+| API-205 | POST `/admin/plans` (CR-020 rev 3: Plan settings: create a plan (platform owner only)) | US-127 | FR-146 |
+| API-206 | PATCH `/admin/plans/{planId}` (CR-020 rev 3: Plan settings: change a plan's name, trial length, limits or archive it (platform owner only)) | US-127 | FR-146 |
+| API-207 | PUT `/admin/accounts/{accountId}/subscription` (CR-020 rev 3: Give an account a plan, or extend or restart its trial (manual until Wave D)) | US-127 | FR-146, FR-130 |
+| API-208 | POST `/admin/accounts/{accountId}/add-ons` (CR-020 rev 3; rev 3b: add-on of extra searches or extra tasks with size and price, valid until the plan period end; was `/search-packs`) | US-126, US-132 | FR-145, FR-149 |
+| API-209 | GET `/admin/search-usage` (CR-020 rev 3: Web search usage across accounts for a month (counts only)) | US-126 | FR-145 |
+| API-210 | GET `/account/search-usage` (CR-020 rev 3: Web searches used this month against the plan limit) | US-126 | FR-145 |
+| API-211 | PUT `/account/agents/{agentId}/web-search` (CR-020 rev 3: Set an agent's web search mode: on (default), provider search, platform search or off) | US-125 | FR-145, FR-017 |
+| API-212 | POST `/admin/catalogue/agents/{catalogueAgentId}/versions/{version}/publish` (CR-020 rev 3: Catalogue: publish a version to every account (platform owner only)) | US-129 | FR-127 |
+| API-213 | POST `/admin/catalogue/agents/{catalogueAgentId}/versions/{version}/reject` (CR-020 rev 3: Catalogue: reject a version waiting for approval (platform owner only)) | US-129 | FR-127 |
+| API-214 | POST `/admin/auth/setup` (CR-020 rev 3b: staff set-up step 1 from the one-time link: new password and confirmation; first-set-up code e-mailed) | US-130, US-131 | FR-148 |
+| API-215 | POST `/admin/auth/setup/verify` (CR-020 rev 3b: the e-mailed code confirms the first set-up; password set; enrolment-only staff session) | US-130, US-131 | FR-148 |
+| API-216 | POST `/admin/auth/app/enrol` (CR-020 rev 3b: start the mandatory authenticator app enrolment) | US-130, US-131 | FR-148 |
+| API-217 | POST `/admin/auth/app/enrol/confirm` (CR-020 rev 3b: confirm the app; normal staff session) | US-130, US-131 | FR-148 |
+| API-218 | POST `/admin/staff/{staffId}/authenticator-reset` (CR-020 rev 3b: platform owner resets a sub-admin's lost app; forces re-enrolment; rev 3d: staff id, staff factor and codes deleted, new secret at re-enrolment) | US-131, US-135 | FR-148, FR-133, FR-151 |
+| API-219 | GET `/auth/mfa/backup-codes` (CR-020 rev 3c: how many backup codes are left, customer host) | US-133 | FR-150 |
+| API-220 | POST `/auth/mfa/backup-codes` (CR-020 rev 3c: a new set of backup codes after re-authentication; rev 3d: customer codes only, no staff refusal) | US-133 | FR-150 |
+| API-221 | GET `/admin/auth/backup-codes` (CR-020 rev 3c: admin host, backup codes left) | US-133, US-134 | FR-150, FR-148 |
+| API-222 | POST `/admin/auth/backup-codes` (CR-020 rev 3c: admin host, a new set after staff re-authentication) | US-133, US-134 | FR-150, FR-148 |
+| API-223 | POST `/admin/auth/password` (CR-020 rev 3d: change the staff password after staff re-authentication) | US-135 | FR-151, FR-148 |
+| API-224 | POST `/admin/auth/password-reset` (CR-020 rev 3d: forgotten staff password, e-mail a reset code, same answer for every e-mail) | US-135 | FR-151 |
+| API-225 | POST `/admin/auth/password-reset/complete` (CR-020 rev 3d: e-mailed code plus app code or staff backup code, new staff password) | US-135 | FR-151, FR-150 |
 
 ## 5. Phase 04: architecture decision records
 
@@ -846,24 +986,45 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | ADR-001 | Frontend: Next.js (React) + TypeScript + Tailwind CSS + next-intl | Accepted (owner, 2026-11-21) | [ADR-001-frontend.md](04-design/adr/ADR-001-frontend.md) |
 | ADR-002 | Backend: Next.js Route Handlers as a modular monolith with a REST `/api/v1` contract | Accepted (owner, 2026-11-21) | [ADR-002-backend-api.md](04-design/adr/ADR-002-backend-api.md) |
 | ADR-003 | Database: Supabase Postgres; KB search = full-text + trigram, optional pgvector | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details), CR-008 (database client settings, DEF-017) and CR-009 (knowledge files and chat attachments) | [ADR-003-database-and-kb-search.md](04-design/adr/ADR-003-database-and-kb-search.md) |
-| ADR-004 | Authentication: Supabase Auth (password + TOTP) behind our own sign-in API | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details), CR-007 (owner decisions D-1..D-3, 2026-11-28) and CR-008 (one-time-code field and automatic verification, no autofill outside credential fields, `SESSION_MAX_HOURS` cap); CR-016 and **CR-017** (owner decisions 2026-12-15): password and a code every time, app-issued e-mailed codes that never leak, optional authenticator app as a simple switch (server-minted provider session), change password in two steps, forgot password, 8 characters and forced change, Supabase settings C-15/C-16 | [ADR-004-auth.md](04-design/adr/ADR-004-auth.md) |
-| ADR-005 | Hosting: Vercel Hobby (fra1) + Supabase Free (Frankfurt); Azure Saudi Arabia East as the v2/residency path | Accepted (owner, 2026-11-21); amended by CR-008 (one Vercel project per environment, 2026-11-28) | [ADR-005-hosting.md](04-design/adr/ADR-005-hosting.md) |
+| ADR-004 | Authentication: Supabase Auth (password + TOTP) behind our own sign-in API | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details), CR-007 (owner decisions D-1..D-3, 2026-11-28) and CR-008 (one-time-code field and automatic verification, no autofill outside credential fields, `SESSION_MAX_HOURS` cap); CR-016 and **CR-017** (owner decisions 2026-12-15): password and a code every time, app-issued e-mailed codes that never leak, optional authenticator app as a simple switch (server-minted provider session), change password in two steps, forgot password, 8 characters and forced change, Supabase settings C-15/C-16; **CR-020**: login, Google and Microsoft sign-in, sessions move to the global plane (ADR-025, ADR-026); CR-020 revision 3c (proposed): backup codes for every authenticator-app user | [ADR-004-auth.md](04-design/adr/ADR-004-auth.md) |
+| ADR-005 | Hosting: Vercel Hobby (fra1) + Supabase Free (Frankfurt); Azure Saudi Arabia East as the v2/residency path | Accepted (owner, 2026-11-21); amended by CR-008 (one Vercel project per environment, 2026-11-28); **CR-020**: partly superseded by ADR-024 and ADR-035 (Vercel Hobby is non-commercial) | [ADR-005-hosting.md](04-design/adr/ADR-005-hosting.md) |
 | ADR-006 | File storage: Cloudflare R2 (EU jurisdiction), direct browser upload via signed URLs | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details), CR-007 (15-minute export links, 2026-11-28) and CR-008 (Supabase Storage as an alternative, `STORAGE_PROVIDER`, 2026-12-03) and CR-009 (purge of chat attachments and knowledge files) | [ADR-006-file-storage.md](04-design/adr/ADR-006-file-storage.md) |
-| ADR-007 | Background jobs: Postgres job table driven by Supabase pg_cron ticks (every 15 s) | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) and CR-008 (`RUN_TIMEOUT`, `maxDuration`, staging migrations by hand until phase 09) | [ADR-007-jobs-and-scheduler.md](04-design/adr/ADR-007-jobs-and-scheduler.md) |
+| ADR-007 | Background jobs: Postgres job table driven by Supabase pg_cron ticks (every 15 s) | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) and CR-008 (`RUN_TIMEOUT`, `maxDuration`, staging migrations by hand until phase 09); **CR-020**: new job kinds, fairness (ADR-034) | [ADR-007-jobs-and-scheduler.md](04-design/adr/ADR-007-jobs-and-scheduler.md) |
 | ADR-008 | Speech-to-text: owner's own speech connection (Groq Whisper suggested), chunked audio; uploaded files split with mediabunny, not ffmpeg (CR-005) | Accepted (owner, 2026-11-21); amended by CR-005 (owner decision 2026-11-23) | [ADR-008-speech-to-text.md](04-design/adr/ADR-008-speech-to-text.md) |
 | ADR-009 | Web search: Tavily primary, Brave Search fallback, platform-built queries | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) | [ADR-009-web-search.md](04-design/adr/ADR-009-web-search.md) |
-| ADR-010 | AI gateway: in-app ModelGateway on the open-source AI SDK, BYO connections, fallback and budgets | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details), CR-006 (reported cost) and CR-008 (default model, error classes, out-of-credit recovery, per-provider budgets) | [ADR-010-ai-gateway.md](04-design/adr/ADR-010-ai-gateway.md) |
+| ADR-010 | AI gateway: in-app ModelGateway on the open-source AI SDK, BYO connections, fallback and budgets | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details), CR-006 (reported cost) and CR-008 (default model, error classes, out-of-credit recovery, per-provider budgets); **CR-020**: key resolution per account and member (ADR-031) | [ADR-010-ai-gateway.md](04-design/adr/ADR-010-ai-gateway.md) |
 | ADR-011 | Email notifications: Resend, from an owner-controlled domain; every e-mail is a title and a link (CR-005) | Accepted (owner, 2026-11-21); amended by CR-005 (owner decision 2026-11-26); **CR-017**: security and reset codes sent at once, no alert for the authenticator switch, Send Email Hook (API-123) | [ADR-011-email.md](04-design/adr/ADR-011-email.md) |
-| ADR-012 | Telegram: Bot API webhook with our own small Bot API client (not grammY, CR-005) and linking codes; expert access allowed by terms | Accepted (owner, 2026-11-21); amended by CR-005 (owner decision 2026-11-27) and CR-009 (knowledge question buttons) | [ADR-012-telegram.md](04-design/adr/ADR-012-telegram.md) |
-| ADR-013 | Observability: content-free structured logs, Sentry for errors, in-app operations views, uptime check | Accepted (owner, 2026-11-21) | [ADR-013-observability.md](04-design/adr/ADR-013-observability.md) |
+| ADR-012 | Telegram: Bot API webhook with our own small Bot API client (not grammY, CR-005) and linking codes; expert access allowed by terms | Accepted (owner, 2026-11-21); amended by CR-005 (owner decision 2026-11-27) and CR-009 (knowledge question buttons); **CR-020**: one bot per region (P) | [ADR-012-telegram.md](04-design/adr/ADR-012-telegram.md) |
+| ADR-013 | Observability: content-free structured logs, Sentry for errors, in-app operations views, uptime check | Accepted (owner, 2026-11-21); **CR-020**: Logs page and reference ids (ADR-033) | [ADR-013-observability.md](04-design/adr/ADR-013-observability.md) |
 | ADR-014 | Secrets and encryption: application-level envelope encryption for keys and channel credentials | Accepted (owner, 2026-11-21) | [ADR-014-secrets-and-encryption.md](04-design/adr/ADR-014-secrets-and-encryption.md) |
 | ADR-015 | Channel layer: one ChannelAdapter interface for in-app, email and Telegram (WhatsApp/Teams in v2) | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) | [ADR-015-channel-layer.md](04-design/adr/ADR-015-channel-layer.md) |
-| ADR-016 | Tenancy-ready data model: account_id on every row, enforced by RLS and the domain layer | Accepted (owner, 2026-11-21); amended by CR-007 (restrictive `aal2` policies, 2026-11-28); CR-016 and **CR-017**: no AAL1 sign-in, `app_user.totp_enabled`, `ops.auth_email_code`, server-minted provider sessions, `deletion_request.categories` | [ADR-016-tenancy-ready-data-model.md](04-design/adr/ADR-016-tenancy-ready-data-model.md) |
-| ADR-017 | Live replies: background turns stream tokens to the browser over Supabase Realtime Broadcast | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details) | [ADR-017-realtime-streaming.md](04-design/adr/ADR-017-realtime-streaming.md) |
-| ADR-018 | Backups: nightly encrypted pg_dump to R2 via GitHub Actions, 30-day retention | Accepted (owner, 2026-11-21); CR-008 note: destination without R2 open until phase 09 | [ADR-018-backups.md](04-design/adr/ADR-018-backups.md) |
+| ADR-016 | Tenancy-ready data model: account_id on every row, enforced by RLS and the domain layer | Accepted (owner, 2026-11-21); amended by CR-007 (restrictive `aal2` policies, 2026-11-28); CR-016 and **CR-017**: no AAL1 sign-in, `app_user.totp_enabled`, `ops.auth_email_code`, server-minted provider sessions, `deletion_request.categories`; **CR-020**: superseded in part by ADR-022 (database-enforced isolation) and ADR-023 | [ADR-016-tenancy-ready-data-model.md](04-design/adr/ADR-016-tenancy-ready-data-model.md) |
+| ADR-017 | Live replies: background turns stream tokens to the browser over Supabase Realtime Broadcast | Accepted (owner, 2026-11-21); amended by CR-005 (as-built details); **CR-020**: topics with account and user, 300 ms deltas | [ADR-017-realtime-streaming.md](04-design/adr/ADR-017-realtime-streaming.md) |
+| ADR-018 | Backups: nightly encrypted pg_dump to R2 via GitHub Actions, 30-day retention | Accepted (owner, 2026-11-21); CR-008 note: destination without R2 open until phase 09; **CR-020**: backups per region | [ADR-018-backups.md](04-design/adr/ADR-018-backups.md) |
 | ADR-019 | Knowledge files and chat attachments in one `document` table, with file-level agent access | Proposed (CR-009, 2026-12-04); accepted when CR-009 is merged | [ADR-019-knowledge-files-and-attachments.md](04-design/adr/ADR-019-knowledge-files-and-attachments.md) |
 | ADR-020 | Visual design system "Night Studio": CSS tokens with Tailwind `@theme`, Light / Dark / Auto from settings, CSS-only motion, self-hosted fonts | Accepted on merge of CR-011 (owner approved the design 2026-12-05) | [ADR-020-visual-design-system.md](04-design/adr/ADR-020-visual-design-system.md) |
 | ADR-021 | Undo after Move to Trash or Delete: restore for Trash items, client-side delayed send for permanent deletes, no server state | Proposed (CR-012, 2026-12-06); accepted when CR-012 is merged | [ADR-021-undo-deletions.md](04-design/adr/ADR-021-undo-deletions.md) |
+| ADR-022 | Tenant isolation in the database: RLS-bound role `msq_app`, per-transaction account context, `msq_system` / `msq_staff` / `msq_global` | Proposed (CR-020, 2026-12-17); accepted when CR-020 is merged | [ADR-022-tenant-isolation-in-the-database.md](04-design/adr/ADR-022-tenant-isolation-in-the-database.md) |
+| ADR-023 | Account model: individual and organization accounts, memberships, one owner, invitations, ownership transfer, upgrade, limits | Proposed (CR-020, 2026-12-17); accepted when CR-020 is merged | [ADR-023-account-model.md](04-design/adr/ADR-023-account-model.md) |
+| ADR-024 | Two data regions: regional cells `eu` / `sa` and a global identity plane in the EU; signed region-global calls | Superseded by ADR-037 (CR-020 rev 3, 2026-12-18); kept for history and a later region | [ADR-024-two-data-regions.md](04-design/adr/ADR-024-two-data-regions.md) |
+| ADR-025 | Global login and regional sessions: one-time hand-off, `X-Account-Id`, revocation and 60-second check, staff sessions | Superseded by ADR-038 (CR-020 rev 3, 2026-12-18); kept for history | [ADR-025-global-login-and-sessions.md](04-design/adr/ADR-025-global-login-and-sessions.md) |
+| ADR-026 | Sign-up with e-mailed code and Google / Microsoft sign-in through Supabase Auth with server-side PKCE | Superseded by ADR-039 (CR-020 rev 3, 2026-12-18); Google / Microsoft sign-in deferred | [ADR-026-sign-up-and-social-sign-in.md](04-design/adr/ADR-026-sign-up-and-social-sign-in.md) |
+| ADR-027 | Platform staff, closed permission list, append-only staff audit log, `staff_view` for regional staff pages | Proposed (CR-020, 2026-12-17); accepted when CR-020 is merged | [ADR-027-platform-staff-and-audit.md](04-design/adr/ADR-027-platform-staff-and-audit.md) |
+| ADR-028 | Platform owner knowledge access: reason, 15-minute grant, regional definer function, three locks | Proposed (CR-020, 2026-12-17); accepted when CR-020 is merged | [ADR-028-platform-owner-knowledge-access.md](04-design/adr/ADR-028-platform-owner-knowledge-access.md) |
+| ADR-029 | Agent catalogue: global catalogue published to regions; availability per organization | Proposed (CR-020, 2026-12-17); accepted when CR-020 is merged | [ADR-029-agent-catalogue.md](04-design/adr/ADR-029-agent-catalogue.md) |
+| ADR-030 | Knowledge scopes and private items: `owner_user_id`, `share_scope`, private purge, export per member or account | Proposed (CR-020, 2026-12-17); accepted when CR-020 is merged | [ADR-030-knowledge-scopes-and-private-items.md](04-design/adr/ADR-030-knowledge-scopes-and-private-items.md) |
+| ADR-031 | AI key resolution: account key or member key by policy; no platform AI keys | Proposed (CR-020, 2026-12-17); accepted when CR-020 is merged | [ADR-031-ai-key-resolution.md](04-design/adr/ADR-031-ai-key-resolution.md) |
+| ADR-032 | Account lifecycle: read-only, active, deactivated, deleting (30 days), one guard; delete and deactivate a login | Proposed (CR-020, 2026-12-17); accepted when CR-020 is merged | [ADR-032-account-lifecycle.md](04-design/adr/ADR-032-account-lifecycle.md) |
+| ADR-033 | Error log and Logs page: closed-column events, global groups, reference search, 90 days | Proposed (CR-020, 2026-12-17); accepted when CR-020 is merged | [ADR-033-error-log-and-logs-page.md](04-design/adr/ADR-033-error-log-and-logs-page.md) |
+| ADR-034 | Job fairness: priority classes and per-account caps in the job claim | Proposed (CR-020, 2026-12-17); accepted when CR-020 is merged | [ADR-034-job-fairness.md](04-design/adr/ADR-034-job-fairness.md) |
+| ADR-035 | Hosting step 1: Vercel Pro + Supabase Pro; Saudi cell by a hosting spike; cost estimate | Proposed (CR-020, 2026-12-17); accepted when CR-020 is merged | [ADR-035-hosting-step-1.md](04-design/adr/ADR-035-hosting-step-1.md) |
+| ADR-036 | Release migration of account 1 in steps M1..M7, rehearsed on a staging copy | Proposed (CR-020, 2026-12-17); accepted when CR-020 is merged | [ADR-036-release-migration-account-1.md](04-design/adr/ADR-036-release-migration-account-1.md) |
+| ADR-037 | One data region (EU) at launch, built so a second region can be added later without a rewrite; supersedes ADR-024 | Proposed (CR-020 rev 3, 2026-12-18); accepted when CR-020 is merged | [ADR-037-eu-region-only-at-launch.md](04-design/adr/ADR-037-eu-region-only-at-launch.md) |
+| ADR-038 | Customer host and separate admin host; separate customer and staff sessions; 30-minute idle sign-out; supersedes ADR-025 (rev 3b §3a: staff authenticator app only, set-up link, app reset; rev 3c: backup codes, self-service app replacement, the platform owner's recovery; rev 3d: separate staff identities, ADR-042) | Proposed (CR-020 rev 3, 2026-12-18); accepted when CR-020 is merged | [ADR-038-customer-and-staff-hosts-and-sessions.md](04-design/adr/ADR-038-customer-and-staff-hosts-and-sessions.md) |
+| ADR-039 | Sign-up with e-mail and password only; Google and Microsoft sign-in deferred; supersedes ADR-026 | Proposed (CR-020 rev 3, 2026-12-18); accepted when CR-020 is merged | [ADR-039-sign-up-email-and-password-only.md](04-design/adr/ADR-039-sign-up-email-and-password-only.md) |
+| ADR-040 | Plans and trials: no account acts without a subscription; trial on activation; limits from plan settings (rev 3b: Q-7 day-1 values accepted, §5a add-ons) | Proposed (CR-020 rev 3, 2026-12-18); accepted when CR-020 is merged | [ADR-040-plans-and-trials.md](04-design/adr/ADR-040-plans-and-trials.md) |
+| ADR-041 | Web search per agent: three modes, platform-search limits per plan, add-on packs, usage page; amends ADR-009 (rev 3b: add-ons of searches or tasks expire with the plan period; D-R1 accepted) | Proposed (CR-020 rev 3, 2026-12-18); accepted when CR-020 is merged | [ADR-041-web-search-modes-and-limits.md](04-design/adr/ADR-041-web-search-modes-and-limits.md) |
+| ADR-042 | Staff identities separate from customer logins; staff credential store in the `platform` schema (Argon2id with keyring pepper, TOTP sealed with the keyring and replay guard, own backup codes, lockout, change and reset); amends ADR-004, ADR-027, ADR-028, ADR-036, ADR-038, ADR-039 | Proposed (CR-020 rev 3d, 2026-12-18); accepted when CR-020 is merged | [ADR-042-separate-staff-identities.md](04-design/adr/ADR-042-separate-staff-identities.md) |
 
 ## 6. Phase 04 coverage check
 
@@ -1173,7 +1334,7 @@ yet; every new TC is "Not run".
 
 | Item | IDs | Test cases |
 |---|---|---|
-| Sign-up, logins, account type, region, Google and Microsoft | BR-043, BR-050, RULE-100..RULE-103, RULE-106, EC-170..EC-181, FR-119, FR-120, FR-138, NFR-033, NFR-037, UC-028, UC-029, US-103, US-104, P-19 | TC-380..TC-393 |
+| Sign-up, logins, account type, region, Google and Microsoft (CR-020 rev 3: EU only; no Google / Microsoft, deferred) | BR-043, BR-050, RULE-100..RULE-103, RULE-106, EC-170..EC-181, FR-119, FR-120, FR-138, NFR-033, NFR-037, UC-028, UC-029, US-103, US-104, P-19 | TC-380..TC-393 |
 | Account switch, one channel link per account membership | RULE-105, EC-175, EC-184, EC-185, EC-223, EC-231, FR-121, UC-030, US-105, P-21 | TC-397..TC-400, TC-455 |
 | Organizations, roles, invitations, members, ownership, upgrade | BR-044, RULE-107..RULE-111, EC-186..EC-197, EC-222, FR-122..FR-125, UC-031..UC-033, US-106..US-109, P-20, P-23 | TC-401..TC-415 |
 | Authenticator app optional for everyone (Q-14; replaces the organization policy) | RULE-104, EC-182, EC-183 (superseded), FR-129, UC-041 (superseded), US-106, US-117 | TC-457 (TC-394..TC-396 superseded) |
@@ -1197,6 +1358,120 @@ every new NFR (NFR-027..NFR-039) has at least one TC; no existing FR, US, RULE o
 FR-081, FR-086, FR-087, FR-091, FR-092, FR-094, US-091, US-092) had no TCs. Counts after CR-019: business requirements 53 (42 + 11;
 BR-036 and BR-037 superseded), business rules 127 v1 and Wave C IDs (96 + 31), edge cases 228 (166 + 62; EC-182 and EC-183 superseded), functional requirements 116
 (90 + 26), non-functional 39 (26 + 13), use cases 43 (27 + 16; UC-041 superseded), user stories 101 (79 + 22; US-106 partly superseded), TCs 463 (379 + 84; 7 superseded: 4 earlier and TC-394..TC-396).
+
+## 20. Change request CR-020 (Wave C design: tenancy, EU region, admin host, plans and the admin portal)
+
+[CR-020](change-requests/CR-020-wave-c-design.md) designs the CR-019 requirements (phase 04 documents only). New IDs: **ADR-022..ADR-036**,
+**API-130..API-197** (68 operations as designed on 2026-12-17; revision 3 adds API-198..API-213 and defers 13, see §20.1), Wave C job kinds, error codes and environment names. The API and
+ADR columns of §1 are filled for FR-119..FR-144 and NFR-027..NFR-039. Nothing is built; every TC stays "Not run".
+
+| Item | ADR | API |
+|---|---|---|
+| Tenant isolation (FR-137, NFR-032, US-119) | ADR-022 | Every regional endpoint; harness over 100 % of routes |
+| Accounts, organizations, invitations, members, ownership, upgrade (FR-122..FR-125, FR-139) | ADR-023 | API-136, API-139, API-140, API-146..API-159 |
+| Regions and global plane (FR-138, NFR-033); **revision 3: EU only** | ADR-024 (superseded by ADR-037), ADR-035 | API-130, API-136; API-193..API-197 deferred |
+| Login, sessions, account switch (FR-121, FR-129); **revision 3: two hosts** | ADR-025 (superseded by ADR-038) | API-135, API-137, API-198..API-203; API-138, API-193, API-194 deferred |
+| Sign-up (FR-119, FR-144); Google and Microsoft (FR-120) **deferred in revision 3** | ADR-026 (superseded by ADR-039) | API-130, API-131; API-132..API-134, API-141..API-143 deferred |
+| Admin portal, staff, audit log, limits, usage per agent (FR-132..FR-134, FR-139, FR-142, NFR-035) | ADR-027 | API-167..API-173, API-178..API-184 (API-196 deferred) |
+| Platform owner knowledge access (FR-143, NFR-039) | ADR-028 | API-174..API-177 |
+| Agent catalogue and availability (FR-127, FR-128) | ADR-029 | API-161, API-162, API-187..API-192 |
+| Knowledge scopes, export per account (FR-140, FR-141, US-120, US-121) | ADR-030 | API-163, API-164; API-102..API-104 changed |
+| AI keys per account and member (FR-126, NFR-029, US-110, US-111) | ADR-031 | API-160; API-014..API-021 changed |
+| Account states, delete account, delete and deactivate login (FR-130, FR-131) | ADR-032 | API-144, API-145, API-165, API-166, API-172, API-179 |
+| Logs page (FR-135, FR-136, NFR-034) | ADR-033 | API-185, API-186 (API-195 deferred) |
+| Fairness (NFR-036) | ADR-034 | — (job claim) |
+| Capacity and hosting (NFR-027..NFR-031) | ADR-035 | — |
+| Account 1 migration (RULE-128) | ADR-036 | — |
+
+**CR-020 coverage check (on paper, 2026-12-17; revision 1 counts, see §20.1 for revision 3):** every FR-119..FR-144 maps to at least one API (26 / 26; FR-129, FR-137 and FR-141 through
+existing or all regional endpoints) and at least one ADR (26 / 26); every NFR-027..NFR-039 maps to at least one ADR (13 / 13); every
+API-130..API-197 maps to at least one US and one FR (68 / 68); every US-103..US-124 has at least one API (22 / 22; US-111 through
+API-160 and the changed API-014..API-021, US-119 through every regional endpoint, US-121 through the changed API-102..API-104, US-124
+through the terms acceptance of API-130 and API-134); no existing API or ADR lost a link. Counts after CR-020: ADRs 36 (21 + 15),
+API operations 197 (129 + 68).
+
+**Phase 07 design review of CR-020 (2026-12-18)** ([security-review.md §13](07-security/security-review.md)): SEC-054 (High, fixed:
+re-authentication for API-174, API-181, API-182), **SEC-055 (High, open: staff step-up for the admin portal, owner decision D-W1 before
+merge)**, SEC-056..SEC-063 (Medium, fixed: hand-off login CSRF, `ops.job` bound to the caller, control columns, `app_user` and
+invitation policies, guards by `session_user`, sign-up squatting and Supabase switches, Microsoft `xms_edov`, staff sessions), SEC-064
+and SEC-066 (Medium, partly fixed: cross-host re-auth → C2, separate staff host → C3), SEC-065 (Medium, owner decision D-W2: catalogue
+publishing), SEC-067..SEC-075 (Low, fixed except SEC-074, owner decision D-W3), SEC-076 (Info, owner question D-W4), SEC-077 (Info,
+partly fixed). Linked: ADR-022..ADR-028, ADR-030, ADR-034; API-174, API-179, API-181, API-182 (API-138 and API-193..API-197 were deferred by revision 3); RULE-103,
+RULE-104, RULE-115..RULE-118, RULE-130; NFR-032, NFR-035, NFR-039. Conditions W-M1, W-M2, W-C1a..W-C7.
+
+### 20.1 CR-020 revision 3 (owner decisions of 2026-12-18)
+
+| Item | IDs | ADR | API | Test cases |
+|---|---|---|---|---|
+| EU only, no region choice | RULE-102, FR-138, NFR-033 (notes) | ADR-037 (supersedes ADR-024), ADR-035 amendment | API-130, API-136 (no region); API-138, API-193..API-197 deferred | TC-386..TC-388 (notes) |
+| Customer host and admin host, idle 30 minutes | RULE-065, RULE-133, FR-063, FR-147, US-128, EC-236, EC-237, EC-239 | ADR-038 (supersedes ADR-025), ADR-027 amendment | API-198..API-203; API-168 deferred | TC-003 (note), TC-472..TC-474, TC-476 |
+| Sign-up with e-mail and password only | RULE-101, RULE-103 (deferred), FR-119, FR-120 (deferred), US-103, US-104 (deferred), EC-177..EC-181 (deferred) | ADR-039 (supersedes ADR-026), ADR-004 amendment | API-130, API-131; API-132..API-134, API-141..API-143 deferred | TC-381 (note); TC-389..TC-393 deferred |
+| Plans and trials | RULE-132, RULE-120, RULE-124, FR-146, FR-130, FR-139, US-127, EC-232, EC-233 | ADR-040, ADR-032 amendment | API-172, API-204..API-207 | TC-469..TC-471 |
+| Web search per agent and limits | RULE-131, FR-145, US-125, US-126, EC-234, EC-235 | ADR-041, ADR-009 amendment | API-208..API-211 | TC-464..TC-468 |
+| Catalogue drafts approved by the platform owner | RULE-114, FR-127, US-129, EC-238 | ADR-029 amendment | API-190, API-212, API-213 | TC-475 |
+| Platform owner knowledge access (private and shared) | RULE-130, FR-143, US-123 | ADR-028 amendment | API-201, API-174..API-177 | TC-459..TC-461 |
+| Own AI keys only | FR-126 | ADR-031 amendment | — | — |
+
+**Coverage check revision 3 (on paper, 2026-12-18):** FR-145, FR-146 and FR-147 each map to at least one API, one ADR, one US and one TC
+(3 / 3); US-125..US-129 each have at least one API and one TC (5 / 5); API-198..API-213 each map to at least one US and one FR (16 / 16);
+RULE-131..RULE-133 and EC-232..EC-239 each have at least one TC. Counts after revision 3: ADRs 41 (36 + 5; ADR-024..ADR-026 superseded),
+API operations 200 (197 + 16 − 13 deferred). The SEC-054..SEC-077 effects are listed in CR-020 §12.4 and confirmed in
+[security-review.md §14.2](07-security/security-review.md).
+
+**Phase 07 re-review of CR-020 revision 3 (2026-12-18)** ([security-review.md §14](07-security/security-review.md)): SEC-055 resolved
+by design (W-M1 met); SEC-056, SEC-062, SEC-067 moot (deferred); SEC-063, SEC-064, SEC-065, SEC-066, SEC-074 resolved by design; SEC-076
+resolved by owner decision; SEC-061 (b) kept, (a) and (c) moot; SEC-077 (a) fixed, (b) open (C2), (c) moot.
+
+| SEC | Severity | Requirement / rule | ADR | API | Status | Condition |
+|---|---|---|---|---|---|---|
+| SEC-078 | Medium | RULE-013, RULE-015, RULE-069, RULE-131, RULE-012 | ADR-041 §2 | API-211 | Fixed (design); D-R1 answered yes by the owner on 2026-12-18 (R-M1 met) | W-C8 |
+| SEC-079 | Medium | RULE-120, RULE-124, RULE-132, RULE-115 | ADR-040 §4, ADR-041 §3, ADR-027 | API-172, API-173, API-207, API-208 | Fixed (design) | W-C3c |
+| SEC-080 | Low | RULE-133, RULE-066 | ADR-038 §3 | API-198 | Fixed (design) | W-C3c |
+| SEC-081 | Low | RULE-133, NFR-004 | ADR-038 §5 | API-198..API-213 (`staffCookieAuth`) | Fixed (design) | W-C1c |
+| SEC-082 | Low | RULE-065, RULE-133, EC-237, EC-239 | ADR-038 §2, §3 | API-044, API-201, API-203 | Fixed (design) | W-C2e, W-C3c |
+| SEC-083 | Low | RULE-131, RULE-015, EC-234 | ADR-041 §3 | API-208, API-210 | Fixed (design) | W-C8 |
+| SEC-084 | Low | RULE-132, EC-232, EC-233 | ADR-040 §2, ADR-022 | — | Fixed (design) | W-C7 |
+| SEC-085 | Low | RULE-118, NFR-032, NFR-035 | ADR-022, ADR-037 §3 | — | Fixed (design) | W-C1a |
+| SEC-086 | Medium | RULE-104, RULE-091, RULE-095, RULE-130, RULE-133, RULE-134 | ADR-038 §3, §3a | API-198..API-201, API-174, API-117, API-214..API-218 | **Resolved by owner decision** D-R2 (2026-12-18, CR-020 rev 3b); platform owner's own recovery: Q-10 open | W-C3c |
+| SEC-087 | Info | RULE-130, NFR-035 | ADR-028, ADR-027 | API-174..API-177 | Open (optional, C3) | — |
+| SEC-088 | Info | RULE-102, RULE-012, NFR-033 | ADR-037, ADR-035, ADR-041 | API-013 | Open (C1, lawyer's list) | — |
+
+### 20.2 CR-020 revision 3b (owner answers of 2026-12-18, 20:54 UTC)
+
+| Item | IDs | ADR | API | Test cases |
+|---|---|---|---|---|
+| D-R1: RULE-013 for platform search only; provider-search sentence in the privacy notice (answers Q-9) | RULE-013, RULE-012 (notes), FR-145 (note), SEC-078 | ADR-041 §2 | API-211 | TC-485 |
+| D-R2: staff authenticator app only, one-time set-up link, app enrolment, sub-admin app reset | RULE-134, RULE-133, RULE-104 (notes), FR-148, FR-147 (note), US-130, US-131, US-128 (note), EC-240..EC-242, EC-244, SEC-086 | ADR-038 §3a, ADR-027, ADR-004, ADR-028, ADR-039 amendments | API-117, API-180, API-181, API-198..API-201, API-203, API-214..API-218 | TC-477, TC-478, TC-480..TC-484 |
+| Q-7: trial defaults accepted as day-1 plan settings | RULE-132 | ADR-040 §1 | API-204..API-206 | TC-469 |
+| Q-8: add-ons for searches and tasks, size and price by staff, expire with the plan period | RULE-135, RULE-026, RULE-124, RULE-131 (notes), FR-149, FR-145 (note), US-132, US-126 (note), EC-243 | ADR-040 §5, §5a, ADR-041 §3 | API-208..API-210 | TC-479, TC-466, TC-468 (notes) |
+| Q-6 budget (open), Q-10 platform owner's backup codes (answered in revision 3c, §20.3) | NFR-011; RULE-134, EC-244 | ADR-035; ADR-038 §3a | — | TC-484 |
+
+**Coverage check revision 3b (on paper, 2026-12-18):** FR-148 and FR-149 each map to at least one API, one ADR, one US and one TC (2 / 2);
+US-130..US-132 each have at least one API and one TC (3 / 3); API-214..API-218 each map to at least one US and one FR (5 / 5);
+RULE-134, RULE-135 and EC-240..EC-244 each have at least one TC. Counts after revision 3b: ADRs 41 (unchanged); API operations **205**
+(200 + 5).
+
+### 20.3 CR-020 revision 3c (owner answer to Q-10 of 2026-12-18, 22:29 UTC)
+
+| Item | IDs | ADR | API | Test cases |
+|---|---|---|---|---|
+| Q-10 answered, wider than proposed: backup codes for every login that uses the authenticator app (customers, organization members, staff, sub-admins, the platform owner) | RULE-136, RULE-091, RULE-134 (notes), FR-150, FR-112, FR-148 (notes), US-133, US-134, US-131 (note), EC-244 (answered), EC-245..EC-247, OQ-30 (answered) | ADR-004 amendment CR-020 revision 3c, ADR-038 §3a, ADR-027 | API-003, API-007, API-117, API-119, API-124, API-127, API-199, API-201, API-216..API-218 (changed); API-219..API-222 (new) | TC-486..TC-492, TC-484 (note) |
+
+**Coverage check revision 3c (on paper, 2026-12-18):** FR-150 maps to APIs, ADRs, US-133, US-134 and TC-486..TC-492 (1 / 1); US-133 and US-134
+each have at least one API and one TC (2 / 2); API-219..API-222 each map to at least one US and one FR (4 / 4); RULE-136 and EC-245..EC-247
+each have at least one TC. No new error code (existing codes and `AUTHENTICATOR_APP_REQUIRED`, listed after "CR-020 (when built):"). Counts after
+revision 3c: ADRs 41 (unchanged); API operations **209** (205 + 4).
+
+### 20.4 CR-020 revision 3d (owner decisions of 2026-12-18, 22:44 UTC)
+
+| Item | IDs | ADR | API | Test cases |
+|---|---|---|---|---|
+| Staff and customer accounts are fully separate identities (same e-mail allowed; separate password, app, backup codes, sessions, reset) | RULE-137, RULE-100, RULE-133, RULE-134, RULE-136 (notes), FR-151, FR-147, FR-148, FR-150 (notes), US-135, US-128, US-130 (notes), EC-242 (changed), EC-248, EC-249, EC-251 | ADR-042; ADR-038 §3, §3a, §4; ADR-004, ADR-027, ADR-028, ADR-036, ADR-039 amendments | API-104, API-117, API-179, API-181..API-183, API-198..API-203, API-214..API-218, API-220..API-222; new API-223..API-225 | TC-483, TC-493, TC-494, TC-496, TC-497 |
+| Re-enabling the authenticator app always creates a new secret and a new code set (customers and staff) | RULE-137, FR-151, FR-112 (note), EC-250 | ADR-004 rev 3d amendment §2; ADR-042 §3; ADR-038 §3a | API-117, API-118, API-119, API-216..API-218 | TC-495 |
+
+**Coverage check revision 3d (on paper, 2026-12-18):** FR-151 maps to APIs, ADR-042, US-135 and TC-493..TC-497 (1 / 1); US-135 has at least one
+API and one TC (1 / 1); API-223..API-225 each map to US-135 and FR-151 (3 / 3); RULE-137 and EC-248..EC-251 each have at least one TC. No new
+error code. Counts after revision 3d: ADRs **42** (41 + ADR-042); API operations **212** (209 + 3).
 
 ## Coverage summary (filled in phase 08, 2026-12-12)
 

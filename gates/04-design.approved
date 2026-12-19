@@ -1,7 +1,7 @@
 # Gate file — this only counts as an approval once the PR is merged into main by the product owner.
 phase: 04-design
 status: approved-on-merge
-revision: 15  # CR-004, CR-005, CR-006, CR-007, CR-008, CR-009, CR-010, CR-011, CR-012, CR-014, CR-015, CR-016, CR-017, CR-018
+revision: 16  # CR-004, CR-005, CR-006, CR-007, CR-008, CR-009, CR-010, CR-011, CR-012, CR-014, CR-015, CR-016, CR-017, CR-018, CR-020
 deliverables:
   - docs/04-design/tech-options.md
   - docs/04-design/adr/ADR-001-frontend.md
@@ -25,6 +25,26 @@ deliverables:
   - docs/04-design/adr/ADR-019-knowledge-files-and-attachments.md
   - docs/04-design/adr/ADR-020-visual-design-system.md
   - docs/04-design/adr/ADR-021-undo-deletions.md
+  - docs/04-design/adr/ADR-022-tenant-isolation-in-the-database.md
+  - docs/04-design/adr/ADR-023-account-model.md
+  - docs/04-design/adr/ADR-024-two-data-regions.md
+  - docs/04-design/adr/ADR-025-global-login-and-sessions.md
+  - docs/04-design/adr/ADR-026-sign-up-and-social-sign-in.md
+  - docs/04-design/adr/ADR-027-platform-staff-and-audit.md
+  - docs/04-design/adr/ADR-028-platform-owner-knowledge-access.md
+  - docs/04-design/adr/ADR-029-agent-catalogue.md
+  - docs/04-design/adr/ADR-030-knowledge-scopes-and-private-items.md
+  - docs/04-design/adr/ADR-031-ai-key-resolution.md
+  - docs/04-design/adr/ADR-032-account-lifecycle.md
+  - docs/04-design/adr/ADR-033-error-log-and-logs-page.md
+  - docs/04-design/adr/ADR-034-job-fairness.md
+  - docs/04-design/adr/ADR-035-hosting-step-1.md
+  - docs/04-design/adr/ADR-036-release-migration-account-1.md
+  - docs/04-design/adr/ADR-037-eu-region-only-at-launch.md
+  - docs/04-design/adr/ADR-038-customer-and-staff-hosts-and-sessions.md
+  - docs/04-design/adr/ADR-039-sign-up-email-and-password-only.md
+  - docs/04-design/adr/ADR-040-plans-and-trials.md
+  - docs/04-design/adr/ADR-041-web-search-modes-and-limits.md
   - docs/04-design/architecture.md
   - docs/04-design/data-model.md
   - docs/04-design/openapi.yaml

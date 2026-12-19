@@ -4,6 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
+| Amended | CR-020 (2026-12-17, proposed), see the amendment at the end |
 | Deciders | The owner, solution-architect |
 | Related | NFR-014, RULE-062, RULE-063, ADR-003, ADR-006 |
 
@@ -49,3 +50,8 @@ Status stays **Accepted** for deployments that use R2. CR-008 adds Supabase Stor
 rule) is then not available, and Supabase Storage has no lifecycle rules and a 1 GB Free-plan quota. The backup destination for
 an environment without R2 is **open**: it is decided by the owner before the backup job is built in phase 09 (CR-008 §7).
 Nightly backups are not running yet (phase 09), so nothing changes today.
+
+## Amendment (CR-020, 2026-12-17, proposed): backups stay in their region
+
+Status stays **Accepted**. Each regional cell is backed up to an encrypted destination **in the same region** (RULE-102, NFR-033); the
+global plane's backup stays in the EU. A deleted account's data rolls off the backups within 30 days (RULE-121).

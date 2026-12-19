@@ -4,6 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
+| Amended | CR-020 (2026-12-17, proposed), see the amendment at the end |
 | Deciders | The owner, solution-architect |
 | Related | NFR-003, NFR-008, NFR-020, FR-041, FR-067 |
 
@@ -44,3 +45,9 @@ See also [tech-options.md](../tech-options.md) for the plain-language comparison
 - Sentry is one more processor (receives stack traces only).
 - Follow-ups:
 - Phase 07: verify no content in logs (log scanning test); phase 09: alert routing.
+
+## Amendment (CR-020, 2026-12-17, proposed): Logs page
+
+Status stays **Accepted**. The owner-facing **Logs page** is a separate, content-free error store ([ADR-033](ADR-033-error-log-and-logs-page.md));
+Sentry stays for developers' stack traces with its redaction rules. Every problem+json and error screen shows a reference id
+(`XXXX-XXXX`) that finds the Logs entry.

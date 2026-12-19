@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted (owner, 2026-11-21)** |
 | Date | 2026-11-21 |
-| Amended | CR-005 (2026-11-27), CR-008 (2026-12-03), CR-016 (2026-12-14, proposed), see the amendments at the end |
+| Amended | CR-005 (2026-11-27), CR-008 (2026-12-03), CR-016 (2026-12-14, proposed), see the amendments at the end; CR-020 (2026-12-17, proposed) |
 | Deciders | The owner, solution-architect |
 | Related | FR-012, FR-025, FR-029, FR-030, FR-031, FR-033, FR-047, FR-064, FR-065, NFR-002, NFR-003, RULE-021, RULE-027, RULE-028, RULE-031, RULE-044, RULE-062 |
 
@@ -117,3 +117,11 @@ and 60 minutes) are unchanged.
   and dependency review before merge.
 
 Approval: pending (owner, by merging CR-016).
+
+## Amendment (CR-020, 2026-12-17, proposed): per-account fairness and the account context in the runner
+
+Status stays **Accepted**. `ops.job` gains `user_id` and `priority`; the tick claims fairly per account and skips accounts that are
+not `active` ([ADR-034](ADR-034-job-fairness.md)); the tick and claim run with the system connection, each handler runs with the
+tenant connection and the job row's account and user ([ADR-022](ADR-022-tenant-isolation-in-the-database.md) §1, §2). Each regional
+cell has its own tick. New job kinds: `region.outbox_ship`, `region.command_apply`, `error.ship`, `catalogue.publish`,
+`account.purge_due`, `invitation.expire`, `ownership.expire`, `signup.cleanup`, `member.private_purge`.

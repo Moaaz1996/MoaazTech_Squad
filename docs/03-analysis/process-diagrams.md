@@ -758,6 +758,9 @@ flowchart TD
 ---
 
 ## P-19 Sign up with the account type and data region — To-be (CR-019)
+
+> **CR-020 (owner decision 2026-12-18):** in Wave C the "Choose data region" step and the Google / Microsoft branch are removed: every account is created in the EU and sign-up is e-mail and password with an e-mailed code (RULE-101, RULE-102, RULE-103 deferred). The flow is drawn as revised in [api-sequence-diagrams.md#wave-c-sign-up](../04-design/api-sequence-diagrams.md#wave-c-sign-up).
+
 Owner decisions Q-1, Q-7, Q-11, Q-12 of 2026-12-16 (RULE-100..RULE-103, RULE-119, RULE-120). The answer to "Sign up" is the same for every
 address, so nobody learns who has a login. Google and Microsoft follow RULE-103: no e-mailed code and no authenticator code after the provider (owner decision Q-13); only e-mail sign-up is confirmed with a code.
 ```mermaid

@@ -4,6 +4,9 @@ Status: **plan for the owner's review, not approved.** It turns Wave C of
 [pre-production-roadmap.md](pre-production-roadmap.md) into a chain of change requests (CRs) and build slices. No requirement
 changes until a Wave C CR is merged (CLAUDE.md rule 2.7). Production (phase 09) stays on hold.
 
+> **Historical plan.** The owner's decisions of 2026-12-18 (CR-020 revision 3) changed Q-7 (no Google or Microsoft sign-in at launch) and
+> Q-11 (EU only, no region choice; Saudi region deferred). Where this plan differs, CR-020 §12 rules.
+
 > **Summary for the owner**
 >
 > - Wave C turns the single-owner app into a platform: **sign-up, individual and organization accounts, members with their own
@@ -129,7 +132,7 @@ flowchart LR
 | Step | Content | Who, model and effort (CLAUDE.md §6) |
 |---|---|---|
 | CR-W1 | **Written as CR-019** (`docs/change-requests/CR-019-wave-c-accounts-organizations.md`, 2026-12-16). Requirements: BRD rules and edge cases (roadmap answer 5 list included), PRD FRs/NFRs replacing FR-080, FR-081, FR-086, FR-087, FR-091, FR-092, FR-094 drafts, use cases, user stories with acceptance criteria (US-090..US-092 completed, new ones), test cases, traceability | business-analyst, strongest model, high |
-| CR-W2 | ADRs (D-1..D-12), data model and migration plan, OpenAPI for new endpoints, sequence diagrams (sign-up, invitation, account switch, staff access), threat model, hosting step 1 | solution-architect + security-reviewer, strongest model, high |
+| CR-W2 | **Written as CR-020** (`docs/change-requests/CR-020-wave-c-design.md`, 2026-12-17; ADR-022..ADR-036, API-130..API-197). ADRs (D-1..D-12), data model and migration plan, OpenAPI for new endpoints, sequence diagrams (sign-up, invitation, account switch, staff access), threat model, hosting step 1 | solution-architect + security-reviewer, strongest model, high |
 | C1 | Tenancy core: account types, memberships, account context per request, RLS-obeying connection, two-account test harness | developer, strongest model (migration and security) |
 | C2 | Sign-up, e-mail verification, invitations, seat limit as a setting, MFA policy | developer, strongest model (auth) |
 | C3 | Platform roles, admin portal, staff audit log | developer, strongest model (permissions) |
