@@ -14,6 +14,10 @@ on:
         description: 'Health check only (no sign-in, no secrets needed). Untick for the full signed-in run.'
         type: boolean
         default: true
+      pooler_isolation:
+        description: 'Only the account isolation check of the database pooler (W-C1b, read-only).'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -24,6 +28,7 @@ concurrency:
 
 jobs:
   smoke:
+    if: ${{ !inputs.pooler_isolation }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -59,3 +64,24 @@ jobs:
           done
           npx playwright test -c playwright.staging.config.ts
       # No upload-artifact step: no trace, video, screenshot or report is produced (see playwright.staging.config.ts).
+
+  # W-C1b (ADR-022, SEC-071). Secrets: STAGING_APP_DATABASE_URL (the msq_app string only, never msq_system) and
+  # STAGING_ISOLATION_ACCOUNT (<user id>:<account id>). Writes nothing and prints counts only.
+  pooler-isolation:
+    if: ${{ inputs.pooler_isolation }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Account isolation through the pooler (read-only)
+        env:
+          ISOLATION_DATABASE_URL: ${{ secrets.STAGING_APP_DATABASE_URL }}
+          ISOLATION_ACCOUNT: ${{ secrets.STAGING_ISOLATION_ACCOUNT }}
+        run: npx tsx scripts/check-pooler-isolation.ts
