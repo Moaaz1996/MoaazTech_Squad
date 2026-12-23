@@ -323,11 +323,12 @@ describe('CR-008 Supabase Storage: per-file limit (50 MB on the Free plan)', () 
     const deps = (app.container.dataRights as unknown as { deps: DataRightsDeps }).deps;
     const limit = deps.storageMaxFileBytes;
     expect(limit).toBe(50 * MB);
-    // A 3 MB document; the store's limit is lowered to 2 MB for this test (the same rule as 50 MB).
-    const big = files.text('x'.repeat(3 * MB));
+    // A 1.5 MB document; the store's limit is lowered to 1 MB for this test (the same rule as 50 MB). Kept small:
+    // the upload is also indexed section by section, which is slow on the in-process database (TD-078).
+    const big = files.text('x'.repeat(1.5 * MB));
     const { id: docId } = await documentUpload(big);
     expect(await documentStatus(docId)).toMatchObject({ status: 'ready' });
-    deps.storageMaxFileBytes = 2 * MB;
+    deps.storageMaxFileBytes = 1 * MB;
     try {
       const res = await call(
         requestExport,
@@ -345,7 +346,7 @@ describe('CR-008 Supabase Storage: per-file limit (50 MB on the Free plan)', () 
         `select body from public.notification where dedupe_key = $1`,
         [`export_failed:${id}`],
       );
-      expect(alert?.body).toContain('2 MB');
+      expect(alert?.body).toContain('1 MB');
       expect([...fake.objects.keys()].some((k) => k.includes(id))).toBe(false);
     } finally {
       deps.storageMaxFileBytes = limit;
