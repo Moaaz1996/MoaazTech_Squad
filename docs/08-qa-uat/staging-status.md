@@ -84,12 +84,23 @@ connecting as the database owner, which works but does not yet use the RLS wall.
   `SMOKE_URL_STAGING` at the same time. Before that: decide DNS-only or proxied for the hosts (SEC-088, written in
   ADR-035) and run the dangling-DNS check (W-C1c).
 
+**Done on staging (C1 record):**
+- 2026-12-19 ~20:50 UTC: M1–M4 applied with the owner's approval; row counts unchanged. PR #104 merged afterwards.
+- 2026-12-23 ~21:48 UTC: connection strings switched (values as Secret, Production environment). Verified in
+  `pg_stat_activity` / `pg_stat_statements`: `msq_app`, `msq_system` and `msq_global` connect through the pooler and run
+  queries; a sign-in succeeded at 21:49 UTC. No password failures after the fix.
+- First attempt failed with "password authentication failed" for `msq_system` / `msq_global` (the database passwords did
+  not match the Vercel values; pages showed a server error). Fixed by re-running `alter role … password` with the values
+  from the connection strings; no redeploy needed.
+- **W-C1b still open:** the pooler accepts the custom roles, but the two-interleaved-transactions isolation check has
+  **not** been run against the staging pooler.
+
 ## 3. Settings in place (names only)
 | Where | Names |
 |---|---|
 | GitHub → Actions **secrets** | `VERCEL_TOKEN`, `VERCEL_ORG_ID` (= team id `team_mkgRf5AniPHBV1WKgFi0RRbb`), `VERCEL_PROJECT_ID` (= the **staging** project) |
 | GitHub → Actions **variables** | `DEPLOY_TARGET` = `vercel`, `SMOKE_URL_STAGING` |
-| Vercel → staging project → Environment Variables (**Production** environment) | `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `SUPABASE_JWT_SECRET`, `DATABASE_URL` (Supavisor; 6543 transaction mode recommended, 5432 session mode also works), `APP_KEK`, `APP_KEK_VERSION`=1, `JOB_HMAC_SECRET`, `IP_HASH_SALT`, `TAVILY_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_BOT_USERNAME`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `EMAIL_FROM` (`MoaazTech Squad <onboarding@resend.dev>`), `R2_ACCOUNT_ID`, `R2_BUCKET` (= `msq-staging`) as Config; `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` as Secret. `STORAGE_PROVIDER` unset (R2 is the default) |
+| Vercel → staging project → Environment Variables (**Production** environment) | `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `SUPABASE_JWT_SECRET`, `DATABASE_URL` (user `msq_app`), `SYSTEM_DATABASE_URL` (`msq_system`), `GLOBAL_DATABASE_URL` (`msq_global`) as Secret (Supavisor, 6543), `APP_KEK`, `APP_KEK_VERSION`=1, `JOB_HMAC_SECRET`, `IP_HASH_SALT`, `TAVILY_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_BOT_USERNAME`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `EMAIL_FROM` (`MoaazTech Squad <onboarding@resend.dev>`), `R2_ACCOUNT_ID`, `R2_BUCKET` (= `msq-staging`) as Config; `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` as Secret. `STORAGE_PROVIDER` unset (R2 is the default) |
 | Supabase → Vault | `msq_app_url`, `msq_job_hmac_secret` (= same value as `JOB_HMAC_SECRET`) |
 | In the app (encrypted, per account) | Groq **chat** (primary, active) and Groq **speech** (active). Agents Legal & BA on `openai/gpt-oss-120b`; light model `openai/gpt-oss-20b`. Monthly AI budget not set (free tier) |
 
