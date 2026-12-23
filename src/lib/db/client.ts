@@ -54,9 +54,26 @@ const shared = globalThis as typeof globalThis & {
   __msqPools?: Map<string, Sql>;
 };
 
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * SEC-089: the driver sends everything unencrypted unless told otherwise. TLS is mandatory for every host that is
+ * not this machine (tests, local Supabase); a connection string can ask for certificate checks (`verify-full`)
+ * but cannot switch encryption off. A server that refuses TLS fails the connection.
+ */
+export function sslFor(url: string): 'require' | 'verify-full' | undefined {
+  // A string the URL parser cannot read (e.g. several hosts) counts as remote.
+  const parsed = URL.canParse(url) ? new URL(url) : undefined;
+  const hostOverride = parsed?.searchParams.has('host');
+  if (parsed && !hostOverride && LOCAL_HOSTS.has(parsed.hostname)) return undefined;
+  const asked = parsed?.searchParams.get('sslmode') ?? parsed?.searchParams.get('ssl');
+  return asked === 'verify-full' || asked === 'verify-ca' ? 'verify-full' : 'require';
+}
+
 export function createSqlClient(url: string, max = 3, timeouts: Partial<DbTimeouts> = {}): Sql {
   const t = { ...DEFAULT_DB_TIMEOUTS, ...timeouts };
   return postgres(url, {
+    ssl: sslFor(url),
     // Transaction-mode poolers do not keep named prepared statements between transactions.
     prepare: false,
     max,

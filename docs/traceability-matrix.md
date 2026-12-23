@@ -1437,6 +1437,7 @@ resolved by owner decision; SEC-061 (b) kept, (a) and (c) moot; SEC-077 (a) fixe
 | SEC-086 | Medium | RULE-104, RULE-091, RULE-095, RULE-130, RULE-133, RULE-134 | ADR-038 §3, §3a | API-198..API-201, API-174, API-117, API-214..API-218 | **Resolved by owner decision** D-R2 (2026-12-18, CR-020 rev 3b); platform owner's own recovery: Q-10 open | W-C3c |
 | SEC-087 | Info | RULE-130, NFR-035 | ADR-028, ADR-027 | API-174..API-177 | Open (optional, C3) | — |
 | SEC-088 | Info | RULE-102, RULE-012, NFR-033 | ADR-037, ADR-035, ADR-041 | API-013 | Open (C1, lawyer's list) | — |
+| SEC-089 | Medium | NFR-004 | ADR-003, ADR-022 | — | Fixed (TLS mandatory); certificate check open, before production | — |
 
 ### 20.2 CR-020 revision 3b (owner answers of 2026-12-18, 20:54 UTC)
 

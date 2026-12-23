@@ -37,6 +37,35 @@ describe('database client', () => {
   });
 });
 
+describe('SEC-089 encrypted database connections', () => {
+  const remote = 'postgresql://msq_app.ref:pw@pooler.example.test:6543/postgres';
+
+  it.each([
+    [remote, 'require'],
+    [`${remote}?sslmode=disable`, 'require'],
+    [`${remote}?ssl=false`, 'require'],
+    [`${remote}?sslmode=prefer`, 'require'],
+    [`${remote}?sslmode=verify-full`, 'verify-full'],
+    [`${remote}?sslmode=verify-ca`, 'verify-full'],
+    ['postgres://u:p@localhost.example.test/db', 'require'],
+    ['postgres://u:p@localhost/db?host=pooler.example.test', 'require'],
+    ['postgres://u:p@h1:1,h2:2/db', 'require'],
+    ['postgres://u:p@127.0.0.1:5432/db', undefined],
+    ['postgres://u:p@localhost:5432/db', undefined],
+    ['postgres://u:p@[::1]:5432/db', undefined],
+  ])('%s -> %s', async (url, expected) => {
+    const { sslFor } = await import('./client');
+    expect(sslFor(url)).toBe(expected);
+  });
+
+  it('the driver receives it, whatever the connection string says', async () => {
+    const { createSqlClient } = await import('./client');
+    const sql = createSqlClient(`${remote}?sslmode=disable`);
+    expect(sql.options.ssl).toBe('require');
+    await sql.end({ timeout: 0 });
+  });
+});
+
 describe('postgres.js adapter (Db port)', () => {
   it('sends parameterised queries and runs transactions through begin()', async () => {
     const { postgresDb } = await import('./client');

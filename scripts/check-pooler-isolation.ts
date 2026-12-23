@@ -76,8 +76,6 @@ function readInput(): { url: string; real: Context } {
   }
   const url = new URL(raw);
   if (!/^msq_app(\.|$)/.test(url.username)) throw new Error('The user must be msq_app.');
-  // This check runs over the public internet: never without TLS.
-  if (process.env.ISOLATION_LOCAL !== '1') url.searchParams.set('sslmode', 'require');
   return { url: url.toString(), real: { userId, accountId } };
 }
 
