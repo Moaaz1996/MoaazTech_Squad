@@ -43,3 +43,15 @@ Locally (needs the three variables in your shell, never in a file in the repo): 
 - `playwright.staging.config.ts` (no retries, stop at the first failure, no trace, video or screenshot)
 - `.github/workflows/staging-smoke.yml` (`workflow_dispatch` only, `contents: read`, 10-minute limit, one run at a time)
 - The one-time-code generator is the existing `tests/support/totp.ts` (Node `crypto`, no new dependency).
+
+## Account isolation check of the database pooler (W-C1b)
+Tick **pooler_isolation** in the same Run workflow form: only this check runs (`scripts/check-pooler-isolation.ts`). It opens interleaved
+transactions through the staging pooler as `msq_app` (the real account, random strangers, and no context) and fails if any of them sees
+another context or its rows. It writes nothing and prints counts only.
+
+| Secret name | Value |
+|---|---|
+| `STAGING_APP_DATABASE_URL` | The same string as `DATABASE_URL` in Vercel staging (`msq_app` only, **never** the `msq_system` one) |
+| `STAGING_ISOLATION_ACCOUNT` | `<user id>:<account id>` of an active member with at least one conversation |
+
+Both can be deleted from GitHub after the run. Repeat the check when the pooler or the role setup changes, and before production.

@@ -92,8 +92,13 @@ connecting as the database owner, which works but does not yet use the RLS wall.
 - First attempt failed with "password authentication failed" for `msq_system` / `msq_global` (the database passwords did
   not match the Vercel values; pages showed a server error). Fixed by re-running `alter role … password` with the values
   from the connection strings; no redeploy needed.
-- **W-C1b still open:** the pooler accepts the custom roles, but the two-interleaved-transactions isolation check has
-  **not** been run against the staging pooler.
+- **W-C1b passed** 2026-12-23 22:02 UTC, started by the owner
+  ([run 51448367249](https://github.com/Moaaz1996/MoaazTech_Squad/actions/runs/51448367249), commit `bf491e7`): as `msq_app` on the staging
+  transaction pooler, 25 interleaved pairs and 25 x 6 mixed transactions (real account, strangers, no context). All 6 server connections
+  served different contexts, and no transaction saw another context or its rows. The run used TLS.
+- SEC-089: the app now requires TLS for every remote database connection. Nothing to change in Vercel. Before this fix the driver default was
+  no encryption unless the connection string asked for it.
+- The GitHub secrets `STAGING_APP_DATABASE_URL` and `STAGING_ISOLATION_ACCOUNT` are only for this check and can be deleted.
 
 ## 3. Settings in place (names only)
 | Where | Names |
