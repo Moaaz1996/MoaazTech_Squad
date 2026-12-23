@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
+import type { AccountMenuItem } from '@/lib/account-menu';
 import { Link, usePathname } from '@/lib/i18n/navigation';
 import { serializeSidebarCookie, type SidebarState } from '@/lib/sidebar';
 import type { UiTheme } from '@/lib/theme';
@@ -32,6 +33,8 @@ export function AppShell({
   email,
   displayName = null,
   theme,
+  accounts,
+  accountId,
   children,
 }: {
   initialSidebar: SidebarState;
@@ -39,6 +42,9 @@ export function AppShell({
   /** CR-012 (FR-102): the owner's display name, shown instead of the e-mail when set. */
   displayName?: string | null;
   theme: UiTheme;
+  /** CR-020 C2 (US-105): the person's accounts and the open one, for the profile menu. */
+  accounts: AccountMenuItem[];
+  accountId: string;
   children: ReactNode;
 }) {
   const t = useTranslations();
@@ -264,6 +270,8 @@ export function AppShell({
               email={email}
               displayName={displayName}
               theme={theme}
+              accounts={accounts}
+              accountId={accountId}
               collapsed={tips}
               onNavigate={onNavigate}
             />

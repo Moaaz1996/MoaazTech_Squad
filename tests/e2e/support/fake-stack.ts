@@ -18,6 +18,8 @@
  *     Pwned Passwords range API (GET /range/{prefix}) comes from the shared fake upstream;
  *   - POST /__test/password-save {mode} sets how the admin password update answers (CR-018 RULE-099): `normal`
  *     (sets it), `refuse` (a definite 400 refusal: not set) or `silent` (503, not set: no answer);
+ *   - the admin user endpoints of a sign-up (CR-020 C2: create, confirm, delete), mirrored to `auth.users`, and
+ *     Cloudflare Turnstile's siteverify: a token `e2e-good…` passes once;
  *   - pg_cron: every second a signed tick (API-108, JOB_HMAC_SECRET) is posted to the app, like the 15 s
  *     pg_cron job on Supabase.
  * Run with: node --import tsx tests/e2e/support/fake-stack.ts
@@ -70,6 +72,8 @@ const challenges = new Map<string, string>(); // challenge id → factor id
 const aal2 = new Set<string>();
 /** CR-017: admin magic-link hashed tokens (generate_link) waiting for POST /verify; no e-mail is ever sent. */
 const hashedTokens = new Map<string, string>(); // hashed token → user id
+/** CR-020 C2: a Turnstile token works once. */
+const usedBotTokens = new Set<string>();
 /** Index in `emails` of the newest code mail already handed to a test (see /__test/email-code). */
 let lastHandedCodeMail = -1;
 
@@ -148,12 +152,15 @@ async function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL) {
   }
   if (p === '/admin/users' && req.method === 'POST') {
     const id = randomUUID();
-    users.set(id, {
-      id,
-      email: String(json.email).toLowerCase(),
-      password: String(json.password),
-      factors: [],
-    });
+    const email = String(json.email).toLowerCase();
+    if ([...users.values()].some((u) => u.email === email))
+      return send(res, 422, { error_code: 'email_exists' });
+    users.set(id, { id, email, password: String(json.password), factors: [] });
+    const confirmed = (json as { email_confirm?: unknown }).email_confirm === true;
+    await seed.query(
+      `insert into auth.users (id, email, email_confirmed_at) values ($1, $2, case when $3 then now() end)`,
+      [id, email, confirmed],
+    );
     return send(res, 200, { id });
   }
   // CR-017: GoTrue admin factor list (secret key, no user session).
@@ -194,9 +201,20 @@ async function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL) {
     // CR-018 RULE-099 (TC-375, TC-376): a definite refusal, or no answer (the password is not set either way).
     if (passwordSaveMode === 'refuse') return send(res, 400, { error_code: 'validation_failed' });
     if (passwordSaveMode === 'silent') return send(res, 503, {});
+    if ((json as { email_confirm?: unknown }).email_confirm === true) {
+      await seed.query(`update auth.users set email_confirmed_at = now() where id = $1`, [target.id]);
+      return send(res, 200, { id: target.id });
+    }
     if (typeof json.password === 'string') target.password = json.password;
     for (const [token, id] of tokens) if (id === target.id) tokens.delete(token);
     return send(res, 200, { id: target.id });
+  }
+  // CR-020 C2 (SEC-061): GoTrue admin user delete (an unfinished sign-up).
+  if (adminUser && req.method === 'DELETE') {
+    const id = decodeURIComponent(adminUser[1]!);
+    if (!users.delete(id)) return send(res, 404, {});
+    await seed.query(`delete from auth.users where id = $1`, [id]);
+    return send(res, 200, {});
   }
   if (p === '/logout') return send(res, 204, {});
   const user = userFromToken(req);
@@ -495,6 +513,18 @@ async function main() {
           [url.searchParams.get('slug') ?? ''],
         );
         return send(res, 200, r.rows[0] ?? { items: 0, trashed: 0 });
+      }
+      if (url.pathname === '/turnstile/v0/siteverify' && req.method === 'POST') {
+        const { response } = JSON.parse(await readBody(req)) as { response?: string };
+        const good = Boolean(response?.startsWith('e2e-good')) && !usedBotTokens.has(response!);
+        if (good) usedBotTokens.add(response!);
+        return send(
+          res,
+          200,
+          good
+            ? { success: true, action: 'sign_up' }
+            : { success: false, 'error-codes': ['invalid-input-response'] },
+        );
       }
       if (url.pathname.startsWith('/auth/v1/')) return await handleAuth(req, res, url);
       // R2 (default) or Supabase Storage's S3 path (CR-008, E2E_STORAGE_PROVIDER=supabase): same fake.

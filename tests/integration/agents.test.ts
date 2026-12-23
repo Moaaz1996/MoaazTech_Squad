@@ -824,8 +824,10 @@ describe('US-010 API-021 model list', () => {
     ]);
     expect(app.upstreamCalls.map((c) => c.url)).toEqual(['https://api.anthropic.com/v1/models?limit=1000']);
     // Cached: no second provider call within the hour; the response holds no key material.
-    app.clock.minutes(59);
-    expect(await (await models(connectionId)).json()).toEqual(body);
+    for (const minutes of [29, 29, 1]) {
+      app.clock.minutes(minutes); // the session stays awake (30 quiet minutes end it, CR-020 C2)
+      expect(await (await models(connectionId)).json()).toEqual(body);
+    }
     expect(app.upstreamCalls).toHaveLength(1);
     app.clock.minutes(2);
     expect((await models(connectionId)).status).toBe(200);

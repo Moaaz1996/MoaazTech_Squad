@@ -60,7 +60,8 @@ export const serverEnvSchema = z.object({
   JOB_HMAC_SECRET: z.string().min(32).optional(),
   // Connections per server instance (small: serverless + transaction pooler). 1 for the e2e PGlite server.
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(20).default(3),
-  SESSION_IDLE_MINUTES: z.coerce.number().int().positive().default(60), // RULE-065
+  // RULE-065 (CR-020, ADR-038 §2): 30 minutes without activity. On a deployment it may only be lowered.
+  SESSION_IDLE_MINUTES: z.coerce.number().int().positive().default(30),
   // RULE-065 (CR-007 D-1, TD-057): maximum session length from sign-in. Keep 12 outside tests.
   SESSION_MAX_HOURS: z.coerce.number().int().positive().default(12),
   R2_ACCOUNT_ID: optionalString,
@@ -97,6 +98,9 @@ export const serverEnvSchema = z.object({
   OPENROUTER_CALLBACK_URL: optionalUrl,
   SENTRY_DSN: optionalUrl,
   SENTRY_ENVIRONMENT: optionalString,
+  // CR-020 C2 (ADR-039 §1): Cloudflare Turnstile, the sign-up bot check. Both or neither; without them sign-up is closed.
+  TURNSTILE_SITE_KEY: optionalString,
+  TURNSTILE_SECRET_KEY: optionalString,
   IP_HASH_SALT: z.string().min(16).optional(),
   TRANSFER_NOTICE_VERSION: z.coerce.number().int().positive().default(1), // RULE-012
   // Deployment marker set by Vercel ('production' | 'preview' | 'development').
@@ -110,6 +114,9 @@ export type ServerEnv = z.infer<typeof serverEnvSchema>;
 
 /** RULE-065: the absolute session lifetime on any deployment is at most this many hours. */
 export const SESSION_MAX_HOURS_CAP = 12;
+
+/** RULE-065 (CR-020): the idle time-out on any deployment is at most this many minutes. */
+export const SESSION_IDLE_MINUTES_CAP = 30;
 
 /** CR-008: what a deployment using Supabase Storage must set (names only). */
 export const SUPABASE_STORAGE_REQUIRED = [
@@ -161,6 +168,11 @@ export function parseServerEnv(source: Record<string, string | undefined>): Serv
     // RULE-065 (CR-007 D-1): on a deployment the 12-hour maximum may only be lowered, never raised.
     // Tests raise it to run whole days on a test clock; they never set VERCEL_ENV.
     if (env.SESSION_MAX_HOURS > SESSION_MAX_HOURS_CAP) throw new EnvError(['SESSION_MAX_HOURS']);
+    if (env.SESSION_IDLE_MINUTES > SESSION_IDLE_MINUTES_CAP) throw new EnvError(['SESSION_IDLE_MINUTES']);
+  }
+  // CR-020 C2 (ADR-039 §1): one key without the other would show a form that can never be sent.
+  if ((env.TURNSTILE_SITE_KEY === undefined) !== (env.TURNSTILE_SECRET_KEY === undefined)) {
+    throw new EnvError(['TURNSTILE_SECRET_KEY', 'TURNSTILE_SITE_KEY']);
   }
   // CR-020 C1 (ADR-038 §1): both hosts or neither, and never the same host.
   if (

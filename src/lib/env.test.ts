@@ -9,10 +9,20 @@ describe('server environment (fail fast)', () => {
 
   it('applies defaults when optional variables are not set', () => {
     const env = parseServerEnv({});
-    expect(env.SESSION_IDLE_MINUTES).toBe(60); // RULE-065
+    expect(env.SESSION_IDLE_MINUTES).toBe(30); // RULE-065 (CR-020, ADR-038 §2)
     expect(env.SESSION_MAX_HOURS).toBe(12); // RULE-065 (CR-007 D-1, TD-057)
     expect(env.NODE_ENV).toBe('development');
     expect(env.DATABASE_URL).toBeUndefined();
+  });
+
+  it('US-103 ADR-039 the two Turnstile keys come together or not at all', () => {
+    const [site, secret] = [`site-${'x'.repeat(8)}`, `not-real-${'x'.repeat(8)}`];
+    expect(
+      parseServerEnv({ TURNSTILE_SITE_KEY: site, TURNSTILE_SECRET_KEY: secret }).TURNSTILE_SITE_KEY,
+    ).toBe(site);
+    for (const one of [{ TURNSTILE_SITE_KEY: site }, { TURNSTILE_SECRET_KEY: secret }]) {
+      expect(() => parseServerEnv(one)).toThrowError(EnvError);
+    }
   });
 
   it('accepts well-formed values and coerces numbers', () => {
@@ -88,6 +98,11 @@ describe('deployment environment', () => {
       e2eUpstreamOrigin(parseServerEnv({ E2E_FAKE_UPSTREAM_ORIGIN: 'http://127.0.0.1:9' })),
     ).toBeUndefined();
 
+    // RULE-065 (CR-020, ADR-038 §2): the same for the 30-minute idle time-out.
+    expect(parseServerEnv({ ...full, SESSION_IDLE_MINUTES: '10' }).SESSION_IDLE_MINUTES).toBe(10);
+    expect(() => parseServerEnv({ ...full, SESSION_IDLE_MINUTES: '31' })).toThrowError(
+      expect.objectContaining({ invalidNames: ['SESSION_IDLE_MINUTES'] }),
+    );
     // RULE-065 TC-200 (owner decision 2026-11-28): on a deployment SESSION_MAX_HOURS can only be lowered.
     expect(parseServerEnv({ ...full, SESSION_MAX_HOURS: '12' }).SESSION_MAX_HOURS).toBe(12);
     expect(parseServerEnv({ ...full, SESSION_MAX_HOURS: '4' }).SESSION_MAX_HOURS).toBe(4);

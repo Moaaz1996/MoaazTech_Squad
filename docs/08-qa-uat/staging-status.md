@@ -5,7 +5,7 @@
 > service is connected, a setting is added, a decision is made or a phase 08 step finishes.
 > **Never put secret values here.** Only names, places and non-secret identifiers.
 
-Last updated: 2026-12-19 (CR-020 slice C1: pending staging migrations listed in §2)
+Last updated: 2026-12-24 (CR-020 slice C2a: one pending staging migration in §2; Turnstile keys and Resend domain in §3)
 
 ## 1. Where the project is
 | Item | State |
@@ -45,9 +45,21 @@ Last updated: 2026-12-19 (CR-020 slice C1: pending staging migrations listed in 
 - **Any new file in `supabase/migrations/` must be applied to staging by hand** (with owner approval), until phase 09 adds the migration step to the deploy pipeline.
 - One-off staging correction (2026-11-29, owner-approved): `app.normalize_alias` was re-created to match `main` exactly, after a copy error during the first apply. Verified with 7 checks.
 
-### Pending staging migrations — await owner approval (CR-020 Wave C slice C1, PR "Wave C tenancy core")
+### Pending staging migration — awaits owner approval (CR-020 Wave C slice C2, first part)
 
-Not applied anywhere yet. Rehearsed on PGlite and on a real PostgreSQL 16 (progress.md §3an). Apply **in this order**,
+`20261224000000_wave_c_sign_up.sql`: three new tables in `identity`, four functions, and **DROP POLICY** on five state
+policies of `notification` / `notification_delivery` (a notification can be marked read in an account that waits). No
+existing row, table or column changes. Apply it as one transaction **right before** the C2a PR is merged (the merged code
+reads the new tables). The code now on `main` keeps working after it.
+
+- **Before applying, check (read only):** the hourly clean-up deletes Supabase users that are older than a day and have no
+  login in the app. List them first; on staging there should be none.
+- After the merge sign-up opens by itself when both Turnstile keys are set. A new account waits for activation; until
+  slice C3 activation is one SQL update, with the owner's approval.
+
+### Staging migrations (CR-020 Wave C slice C1, PR "Wave C tenancy core")
+
+**Applied 2026-12-19** (record below). Rehearsed on PGlite and on a real PostgreSQL 16 (progress.md §3an). Apply **in this order**,
 each as **one transaction**, with the owner's approval, **right before** the C1 PR is merged (the merge deploys the code
 that needs them). Take a backup or `pg_dump` of staging first (R-37).
 
@@ -105,7 +117,7 @@ connecting as the database owner, which works but does not yet use the RLS wall.
 |---|---|
 | GitHub → Actions **secrets** | `VERCEL_TOKEN`, `VERCEL_ORG_ID` (= team id `team_mkgRf5AniPHBV1WKgFi0RRbb`), `VERCEL_PROJECT_ID` (= the **staging** project) |
 | GitHub → Actions **variables** | `DEPLOY_TARGET` = `vercel`, `SMOKE_URL_STAGING` |
-| Vercel → staging project → Environment Variables (**Production** environment) | `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `SUPABASE_JWT_SECRET`, `DATABASE_URL` (user `msq_app`), `SYSTEM_DATABASE_URL` (`msq_system`), `GLOBAL_DATABASE_URL` (`msq_global`) as Secret (Supavisor, 6543), `APP_KEK`, `APP_KEK_VERSION`=1, `JOB_HMAC_SECRET`, `IP_HASH_SALT`, `TAVILY_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_BOT_USERNAME`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `EMAIL_FROM` (`MoaazTech Squad <onboarding@resend.dev>`), `R2_ACCOUNT_ID`, `R2_BUCKET` (= `msq-staging`) as Config; `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` as Secret. `STORAGE_PROVIDER` unset (R2 is the default) |
+| Vercel → staging project → Environment Variables (**Production** environment) | `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `SUPABASE_JWT_SECRET`, `DATABASE_URL` (user `msq_app`), `SYSTEM_DATABASE_URL` (`msq_system`), `GLOBAL_DATABASE_URL` (`msq_global`) as Secret (Supavisor, 6543), `APP_KEK`, `APP_KEK_VERSION`=1, `JOB_HMAC_SECRET`, `IP_HASH_SALT`, `TAVILY_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_BOT_USERNAME`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `EMAIL_FROM` (since 2026-12-23 `MoaazTech Squad <no-reply@mail.moaaztech.com>`; the owner verified `mail.moaaztech.com` in Resend and reported the change done; before: `onboarding@resend.dev`), `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` (added 2026-12-23, Cloudflare Turnstile, slice C2), `R2_ACCOUNT_ID`, `R2_BUCKET` (= `msq-staging`) as Config; `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` as Secret. `STORAGE_PROVIDER` unset (R2 is the default) |
 | Supabase → Vault | `msq_app_url`, `msq_job_hmac_secret` (= same value as `JOB_HMAC_SECRET`) |
 | In the app (encrypted, per account) | Groq **chat** (primary, active) and Groq **speech** (active). Agents Legal & BA on `openai/gpt-oss-120b`; light model `openai/gpt-oss-20b`. Monthly AI budget not set (free tier) |
 

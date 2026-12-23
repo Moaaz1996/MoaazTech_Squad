@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { API_CSP, contentSecurityPolicy, R2_ORIGIN, r2Origin, storageOrigins, supabaseOrigins } from './csp';
+import {
+  API_CSP,
+  contentSecurityPolicy,
+  R2_ORIGIN,
+  r2Origin,
+  storageOrigins,
+  supabaseOrigins,
+  TURNSTILE_ORIGIN,
+} from './csp';
 
 describe('TD-002 nonce-based Content Security Policy', () => {
   it('allows only nonce scripts (no unsafe-inline) and the origins the browser uses', () => {
@@ -24,6 +32,14 @@ describe('TD-002 nonce-based Content Security Policy', () => {
     expect(csp).toContain(`connect-src 'self' https://${id.toLowerCase()}.eu.r2.cloudflarestorage.com`);
     expect(csp).not.toContain('*.r2.cloudflarestorage.com');
     expect(r2Origin('not-an-account; script-src *')).toBe(R2_ORIGIN);
+  });
+
+  it('US-103 ADR-039 the Turnstile frame and script are allowed only when the bot check is configured', () => {
+    const options = { nonce: 'n', dev: false };
+    expect(contentSecurityPolicy(options)).not.toContain(TURNSTILE_ORIGIN);
+    const csp = contentSecurityPolicy({ ...options, botCheck: true });
+    expect(csp).toContain(`frame-src ${TURNSTILE_ORIGIN};`);
+    expect(csp).toContain(`script-src 'self' 'nonce-n' 'strict-dynamic' ${TURNSTILE_ORIGIN};`);
   });
 
   it('development adds eval for React debugging and ws: for hot reload, never in production', () => {

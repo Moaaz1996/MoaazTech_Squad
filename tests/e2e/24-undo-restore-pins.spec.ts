@@ -40,6 +40,8 @@ async function api<T = unknown>(
         method: init?.method ?? 'GET',
         headers: {
           'content-type': 'application/json',
+          'x-account-id':
+            document.querySelector('meta[name="msq-account-id"]')?.getAttribute('content') ?? '',
           'x-requested-with': 'msq',
           'idempotency-key': crypto.randomUUID(),
         },

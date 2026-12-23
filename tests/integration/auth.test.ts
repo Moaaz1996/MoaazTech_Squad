@@ -244,11 +244,11 @@ describe('lockout (RULE-066, EC-046)', () => {
 describe('sessions (RULE-065)', () => {
   beforeEach(clearLockState);
 
-  it('US-001 TC-003 a session survives 59 idle minutes and ends at 60', async () => {
+  it('US-001 TC-003 RULE-065 a session survives 29 idle minutes and ends at 30', async () => {
     const cookie = await signInOwner(app);
-    app.clock.minutes(59);
+    app.clock.minutes(29);
     expect((await call(me, apiRequest('GET', '/me', { cookie }))).status).toBe(200);
-    app.clock.minutes(60);
+    app.clock.minutes(30);
     const res = await call(me, apiRequest('GET', '/me', { cookie }));
     expect(res.status).toBe(401);
     expect(((await res.json()) as { code: string }).code).toBe('SESSION_IDLE_TIMEOUT');
@@ -260,12 +260,12 @@ describe('sessions (RULE-065)', () => {
 
   it('US-001 TC-200 RULE-065 TD-057 a session in daily use ends 12 hours after sign-in (401 UNAUTHENTICATED)', async () => {
     const cookie = await signInOwner(app);
-    // Used every 30 minutes, so the 60-minute idle timeout never applies.
-    for (let i = 0; i < 23; i += 1) {
-      app.clock.minutes(30);
+    // Used every 20 minutes, so the 30-minute idle timeout (CR-020 C2) never applies.
+    for (let i = 0; i < 35; i += 1) {
+      app.clock.minutes(20);
       expect((await call(me, apiRequest('GET', '/me', { cookie }))).status).toBe(200);
     }
-    app.clock.minutes(29); // 11:59 after sign-in
+    app.clock.minutes(19); // 11:59 after sign-in
     expect((await call(me, apiRequest('GET', '/me', { cookie }))).status).toBe(200);
     app.clock.minutes(1); // exactly 12:00
     const res = await call(me, apiRequest('GET', '/me', { cookie }));

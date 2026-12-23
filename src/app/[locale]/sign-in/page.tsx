@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 
+import { container } from '@/app/_server/container';
 import { currentUser } from '@/app/_server/session';
 import { FormMessage } from '@/components/form-message';
 import { LanguageSwitch } from '@/components/language-switch';
@@ -13,7 +14,8 @@ import { DEFAULT_UI_THEME } from '@/lib/theme';
 import { Link } from '@/lib/i18n/navigation';
 
 /**
- * US-001: password, then always a one-time code (CR-017 RULE-089). There is no sign-up page (RULE-065). CR-017 B3:
+ * US-001: password, then always a one-time code (CR-017 RULE-089). CR-020 C2: a link to the free sign-up while it is
+ * open, and the notice after 30 quiet minutes (`?idle=1`, RULE-065). CR-017 B3:
  * "Forgot password?" (RULE-095) and the notice after a password change (`?changed=1`) or reset (`?reset=1`).
  */
 export default async function SignInPage({
@@ -21,13 +23,14 @@ export default async function SignInPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ changed?: string; reset?: string }>;
+  searchParams: Promise<{ changed?: string; reset?: string; idle?: string }>;
 }) {
   const { locale } = await params;
   const query = await searchParams;
   setRequestLocale(locale);
   if (await currentUser()) redirect(`/${locale}`);
   const t = await getTranslations();
+  const c = container();
   return (
     <>
       {/* CR-011 D-3: signed-out pages follow the device (also after signing out without a reload). */}
@@ -48,6 +51,11 @@ export default async function SignInPage({
                 {query.reset === '1' ? t('signIn.passwordReset') : t('signIn.passwordChanged')}
               </FormMessage>
             ) : null}
+            {query.idle === '1' ? (
+              <FormMessage kind="info">
+                {t('signIn.signedOutIdle', { minutes: c.env.SESSION_IDLE_MINUTES })}
+              </FormMessage>
+            ) : null}
             <SignInFlow />
             <p className="mt-4 text-center text-sm">
               <Link href="/forgot-password" className={LINK} data-testid="forgot-link">
@@ -55,8 +63,21 @@ export default async function SignInPage({
               </Link>
             </p>
           </div>
-          <p className="mt-6 text-center text-sm text-mute">{t('signIn.noSignUp')}</p>
-          <p className="mt-2 text-center text-sm">
+          <p className="mt-6 text-center text-sm text-mute" data-testid="sign-up-prompt">
+            {c.signUp.open
+              ? t.rich('signIn.signUpPrompt', {
+                  link: (chunks) => (
+                    <Link href="/sign-up" className={LINK}>
+                      {chunks}
+                    </Link>
+                  ),
+                })
+              : t('signIn.signUpClosed')}
+          </p>
+          <p className="mt-2 flex justify-center gap-4 text-sm">
+            <Link href="/terms" className={LINK}>
+              {t('signIn.termsLink')}
+            </Link>
             <Link href="/privacy" className={LINK}>
               {t('signIn.privacyLink')}
             </Link>

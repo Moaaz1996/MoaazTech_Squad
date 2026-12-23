@@ -866,6 +866,190 @@ export async function revokeSession(db: Db, sessionId: string, now: Date): Promi
   ]);
 }
 
+// --- CR-020 C2: the account menu and switch (API-135, API-137) -----------------------------------------------
+
+export interface MyAccountRow {
+  account_id: string;
+  account_type: 'individual' | 'organization';
+  name: string | null;
+  role: 'owner' | 'admin' | 'member';
+  state: 'read_only' | 'active' | 'deactivated' | 'deleting';
+  created_at: Date;
+  can_open: boolean;
+}
+
+export async function myAccounts(db: Db, userId: string): Promise<MyAccountRow[]> {
+  return db.query<MyAccountRow>(`select * from app.my_accounts($1)`, [userId]);
+}
+
+export async function lastAccountId(db: Db, userId: string): Promise<string | null> {
+  const [row] = await db.query<{ last_account_id: string | null }>(
+    `select last_account_id from identity.login where user_id = $1`,
+    [userId],
+  );
+  return row?.last_account_id ?? null;
+}
+
+export async function setSessionAccount(
+  db: Db,
+  session: { sessionId: string; userId: string },
+  accountId: string,
+): Promise<void> {
+  await db.query(`update ops.user_session set account_id = $3 where id = $1 and user_id = $2`, [
+    session.sessionId,
+    session.userId,
+    accountId,
+  ]);
+  await db.query(`update identity.login set last_account_id = $2 where user_id = $1`, [
+    session.userId,
+    accountId,
+  ]);
+}
+
+export async function insertLoginActivity(
+  db: Db,
+  args: {
+    userId: string;
+    event: 'signed_up' | 'account_created' | 'account_opened';
+    accountId: string;
+    meta: { ipHash: string; userAgent: string | null };
+    now: Date;
+  },
+): Promise<void> {
+  await db.query(
+    `insert into identity.login_activity (user_id, event, account_id, ip_hash, user_agent, created_at)
+     values ($1, $2, $3, $4, $5, $6)`,
+    [args.userId, args.event, args.accountId, args.meta.ipHash, args.meta.userAgent, args.now],
+  );
+}
+
+// --- CR-020 C2: unfinished sign-ups (API-130, API-131; `identity.signup_pending`) ----------------------------
+
+export interface PendingSignUp {
+  id: string;
+  auth_user_id: string;
+  email_norm: string;
+  account_type: 'individual' | 'organization';
+  organization_name: string | null;
+  ui_language: 'ar' | 'en';
+  time_zone: string;
+  terms_version: string;
+  terms_accepted_at: Date;
+  code_hash: string;
+}
+
+/** What the address is today (never told to the browser, EC-170). */
+export async function signUpAddress(
+  db: Db,
+  emailNorm: string,
+): Promise<{ loginUserId: string | null; unfinishedUserId: string | null }> {
+  const [row] = await db.query<{ login_user_id: string | null; unfinished_user_id: string | null }>(
+    `select login_user_id, unfinished_user_id from app.sign_up_address($1)`,
+    [emailNorm],
+  );
+  return { loginUserId: row?.login_user_id ?? null, unfinishedUserId: row?.unfinished_user_id ?? null };
+}
+
+/** False while another request is finishing this very sign-up (W-C2b: a claimed row is never replaced). */
+export async function dropPendingSignUp(
+  db: Db,
+  emailNorm: string,
+  now: Date,
+  claimStaleMs: number,
+): Promise<boolean> {
+  await db.query(
+    `delete from identity.signup_pending where email_norm = $1 and (claimed_at is null or claimed_at <= $2)`,
+    [emailNorm, new Date(now.getTime() - claimStaleMs)],
+  );
+  return (
+    (await db.query(`select 1 from identity.signup_pending where email_norm = $1`, [emailNorm])).length === 0
+  );
+}
+
+export async function insertPendingSignUp(
+  db: Db,
+  p: {
+    emailNorm: string;
+    authUserId: string;
+    tokenHash: string;
+    accountType: string;
+    organizationName: string | null;
+    uiLanguage: string;
+    timeZone: string;
+    termsVersion: string;
+    codeHash: string;
+    codeExpiresAt: Date;
+    ipHash: string;
+    now: Date;
+    expiresAt: Date;
+  },
+): Promise<string> {
+  const [row] = await db.query<{ id: string }>(
+    `insert into identity.signup_pending
+       (email_norm, auth_user_id, token_hash, account_type, organization_name, ui_language, time_zone,
+        terms_version, terms_accepted_at, code_hash, code_expires_at, ip_hash, created_at, expires_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $12, $9, $10, $11, $12, $13) returning id`,
+    [
+      p.emailNorm,
+      p.authUserId,
+      p.tokenHash,
+      p.accountType,
+      p.organizationName,
+      p.uiLanguage,
+      p.timeZone,
+      p.termsVersion,
+      p.codeHash,
+      p.codeExpiresAt,
+      p.ipHash,
+      p.now,
+      p.expiresAt,
+    ],
+  );
+  if (!row) throw new Error('EXPECTED_ROW');
+  return row.id;
+}
+
+/** RULE-090: the entry is counted before the comparison, at most 5 per code (also for parallel requests). */
+export async function claimSignUpCodeEntry(
+  db: Db,
+  tokenHash: string,
+  now: Date,
+  maxAttempts: number,
+): Promise<PendingSignUp | undefined> {
+  const [row] = await db.query<PendingSignUp>(
+    `update identity.signup_pending set code_attempts = code_attempts + 1
+     where token_hash = $1 and code_attempts < $3 and code_expires_at > $2 and expires_at > $2
+     returning id, auth_user_id, email_norm, account_type, organization_name, ui_language, time_zone,
+               terms_version, terms_accepted_at, code_hash`,
+    [tokenHash, now, maxAttempts],
+  );
+  return row;
+}
+
+/** One request finishes a sign-up; a crashed one frees it after `claimStaleMs`. */
+export async function claimPendingSignUp(
+  db: Db,
+  id: string,
+  now: Date,
+  claimStaleMs: number,
+): Promise<boolean> {
+  const rows = await db.query(
+    `update identity.signup_pending set claimed_at = $2
+     where id = $1 and (claimed_at is null or claimed_at <= $3) returning id`,
+    [id, now, new Date(now.getTime() - claimStaleMs)],
+  );
+  return rows.length === 1;
+}
+
+/** The code was right but the sign-up could not be finished: the same code may be sent again. */
+export async function releasePendingSignUp(db: Db, id: string): Promise<void> {
+  await db.query(
+    `update identity.signup_pending set claimed_at = null, code_attempts = greatest(code_attempts - 1, 0)
+     where id = $1`,
+    [id],
+  );
+}
+
 // --- Re-authentication grants (API-007) -----------------------------------------------------------------
 
 export async function insertReauthGrant(

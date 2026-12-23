@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import ar from '../../messages/ar.json' with { type: 'json' };
 import en from '../../messages/en.json' with { type: 'json' };
-import { expectNoSeriousA11yViolations } from './support/helpers';
+import { expectNoSeriousA11yViolations, fakeTurnstile } from './support/helpers';
 
 /** Signed-out pages: language and direction (US-050), no sign-up (TC-002), a11y (NFR-009), headers. */
 
@@ -36,13 +36,36 @@ test('US-050 an Arabic browser is sent to the Arabic version', async ({ browser 
   await context.close();
 });
 
-test('US-001 TC-002 there is no sign-up page or link', async ({ page }) => {
-  const res = await page.goto('/en/sign-up');
-  expect(res?.status()).toBe(404);
+test('US-103 TC-002 the sign-in page leads to the free sign-up and the texts it needs', async ({ page }) => {
+  await fakeTurnstile(page);
   await page.goto('/en/sign-in');
-  await expect(page.getByRole('link', { name: /sign.?up|register/i })).toHaveCount(0);
-  await expect(page.getByText(en.signIn.noSignUp)).toBeVisible();
+  await page.getByTestId('sign-up-prompt').getByRole('link').click();
+  await expect(page).toHaveURL(/\/en\/sign-up$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(en.signUp.title);
+  for (const path of ['terms', 'privacy']) {
+    await expect(page.locator(`a[href="/en/${path}"]`)).toHaveAttribute('target', '_blank');
+  }
+  for (const [path, title] of [
+    ['/en/terms', en.termsPage.title],
+    ['/ar/terms', ar.termsPage.title],
+    ['/en/privacy', en.privacyPage.title],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+  }
 });
+
+for (const locale of ['ar', 'en'] as const) {
+  test(`NFR-009 US-103 sign-up and terms have no serious accessibility violations (${locale})`, async ({
+    page,
+  }) => {
+    await fakeTurnstile(page);
+    for (const path of ['sign-up', 'terms']) {
+      await page.goto(`/${locale}/${path}`);
+      await expectNoSeriousA11yViolations(page);
+    }
+  });
+}
 
 for (const locale of ['ar', 'en'] as const) {
   test(`NFR-009 sign-in page has no serious accessibility violations (${locale})`, async ({ page }) => {

@@ -50,7 +50,7 @@ test('US-001 TC-001 TC-332 later sign-ins offer both methods; "Use my app" signs
 }) => {
   expect((await signIn(page)).method).toBe('totp');
   // CR-011 FR-101: sign-out lives in the profile menu at the bottom of the side menu.
-  await page.getByRole('button', { name: /Account owner/ }).click();
+  await page.getByRole('button', { name: new RegExp(en.accounts.individual) }).click();
   await page
     .getByRole('menu', { name: en.profileMenu.label })
     .getByRole('menuitem', { name: en.profileMenu.signOut })

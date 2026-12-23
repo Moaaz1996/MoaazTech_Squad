@@ -167,3 +167,24 @@ export async function confirmInDialog(page: Page, name: string) {
   await dialog.getByRole('button', { name, exact: true }).click();
   await expect(dialog).toBeHidden();
 }
+
+/**
+ * CR-020 C2: a stand-in for Cloudflare's Turnstile script (no network in e2e). It hands out a token at once and a new
+ * one after every reset; the fake stack accepts each once.
+ */
+export async function fakeTurnstile(page: Page): Promise<void> {
+  await page.context().route('https://challenges.cloudflare.com/**', (route) =>
+    route.fulfill({
+      contentType: 'text/javascript',
+      body: `(() => {
+        const widgets = new Map(); let n = 0;
+        const give = (id) => setTimeout(() => widgets.get(id)?.callback('e2e-good-' + crypto.randomUUID()), 20);
+        window.turnstile = {
+          render(el, options) { const id = 'w' + ++n; widgets.set(id, options); el.textContent = 'bot check'; give(id); return id; },
+          reset(id) { give(id); },
+          remove(id) { widgets.delete(id); },
+        };
+      })();`,
+    }),
+  );
+}

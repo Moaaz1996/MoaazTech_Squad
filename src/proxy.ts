@@ -31,6 +31,7 @@ export default function proxy(request: NextRequest): NextResponse {
     r2AccountId: process.env.R2_ACCOUNT_ID,
     storageProvider: process.env.STORAGE_PROVIDER,
     extraConnect: e2eOrigins(),
+    botCheck: Boolean(process.env.TURNSTILE_SITE_KEY),
   });
   const headers = new Headers(request.headers);
   headers.set('x-nonce', nonce);

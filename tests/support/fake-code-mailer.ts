@@ -1,4 +1,9 @@
-import type { SecurityCodeMail, SecurityCodeMailer, SecurityCodeMailResult } from '@/modules/auth';
+import type {
+  SecurityCodeMail,
+  SecurityCodeMailer,
+  SecurityCodeMailResult,
+  SignUpNoticeMail,
+} from '@/modules/auth';
 
 /**
  * CR-017 fake mail adapter for e-mailed codes (RULE-090). The only place a test can read a code (RULE-094): the
@@ -18,6 +23,15 @@ export class FakeCodeMailer implements SecurityCodeMailer {
     }
     this.sent.push(mail);
     return { ok: true, providerId: `fake-${this.sent.length}` };
+  }
+
+  /** CR-020 C2 (EC-170): "someone tried to sign up with your address". */
+  readonly notices: SignUpNoticeMail[] = [];
+
+  async sendSignUpNotice(mail: SignUpNoticeMail): Promise<SecurityCodeMailResult> {
+    if (this.down) return { ok: false };
+    this.notices.push(mail);
+    return { ok: true, providerId: `fake-notice-${this.notices.length}` };
   }
 
   /** The newest code e-mailed for a purpose. */

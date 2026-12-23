@@ -30,6 +30,16 @@ export const RATE_LIMITS = {
   emailCode: { limit: 5, windowSeconds: 60 }, // API-121 (CR-017, per session; RULE-090 limits on top)
   passwordChange: { limit: 5, windowSeconds: 60 }, // API-122, API-124 (CR-017 B3, per session)
   passwordReset: { limit: 10, windowSeconds: 60 }, // API-125..API-128 (CR-017 B3, per IP, P; RULE-090 limits on top)
+  signUp: { limit: 10, windowSeconds: 60 }, // API-130 (CR-020, per IP), with the hourly limit below
+  signUpHourly: { limit: 5, windowSeconds: 3600 }, // API-130 (CR-020, per IP, P)
+  signUpAddress: { limit: 5, windowSeconds: 3600 }, // API-130 (RULE-090, per address hash, the same for every address)
+  signUpResend: { limit: 1, windowSeconds: 60 }, // API-130 (RULE-090, per address hash: a new code after 60 s)
+  signUpNotice: { limit: 1, windowSeconds: 3600 }, // EC-170: "someone tried to sign up", per address hash (P)
+  signUpVerify: { limit: 10, windowSeconds: 60 }, // API-131 (CR-020, per IP)
+  signUpCleanUp: { limit: 1, windowSeconds: 3600 }, // CR-020 C2: the hourly clean-up step of the job tick
+  createAccount: { limit: 10, windowSeconds: 3600 }, // API-136 (CR-020, per session)
+  switchAccount: { limit: 60, windowSeconds: 60 }, // API-137 (CR-020, per session)
+  renameAccount: { limit: 20, windowSeconds: 60 }, // API-147 (CR-020, per session)
   passwordSaveStatus: { limit: 30, windowSeconds: 60 }, // API-129 (CR-018, per IP, P; the page asks every 10 s)
   aiKeyWrite: { limit: 10, windowSeconds: 60 },
   sendMessage: { limit: 30, windowSeconds: 60 }, // API-041

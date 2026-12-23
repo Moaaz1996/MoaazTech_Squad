@@ -64,6 +64,16 @@ export interface AuthProvider {
     newPassword: string,
     options?: { timeoutMs?: number },
   ): Promise<PasswordUpdate>;
+  /**
+   * CR-020 C2 (API-130, ADR-039 §1): a user whose address is not confirmed yet (`POST /admin/users` with
+   * `email_confirm: false`; it cannot sign in and Supabase sends no e-mail). `null` = the provider definitely refused
+   * (the address exists, or its own password policy); no answer throws `SERVICE_UNAVAILABLE`.
+   */
+  createUnconfirmedUser(email: string, password: string): Promise<{ userId: string } | null>;
+  /** CR-020 C2 (API-131): the address is confirmed after the code was entered (`PUT /admin/users/{id}`). */
+  confirmEmail(userId: string): Promise<void>;
+  /** CR-020 C2 (SEC-061, W-C2b): removes a user who never finished a sign-up. Already gone counts as removed. */
+  deleteUser(userId: string): Promise<void>;
   /** Ends the provider session; we do not keep provider sessions after sign-in. */
   signOut(accessToken: string): Promise<void>;
 }

@@ -5,6 +5,7 @@ import { profile } from '@/app/_server/profile';
 import { currentUser } from '@/app/_server/session';
 import { AppearanceSetting } from '@/components/appearance-setting';
 import { NotificationPreferencesForm } from '@/components/notification-preferences';
+import { OrganizationSettings } from '@/components/organization-settings';
 import { ProfileSettings } from '@/components/profile-settings';
 import { AuthenticatorSettings } from '@/components/authenticator-settings';
 import { ChangePasswordForm } from '@/components/change-password-form';
@@ -28,18 +29,23 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
   const t = await getTranslations('settings');
   const tp = await getTranslations('changePassword');
   const c = container();
-  const [me, settings, prefs, channels, links] = await Promise.all([
+  const [me, settings, prefs, channels, links, mine] = await Promise.all([
     profile(user),
     c.settings.get(user.accountId),
     c.settings.getPreferences(user.accountId),
     c.notifications.channelStatus(user.accountId),
     c.channels.list(user.accountId),
+    c.accounts.mine(user.userId),
   ]);
+  const account = mine.accounts.find((a) => a.accountId === user.accountId);
   return (
     <>
       <PageHeader title={t('title')} />
       {/* CR-012 (FR-102, D-1): Profile at the top; the profile menu's "Profile" entry opens it. */}
       <ProfileSettings email={me.email} initialName={me.displayName} />
+      {account?.type === 'organization' && user.role !== 'member' ? (
+        <OrganizationSettings initialName={account.name ?? ''} />
+      ) : null}
       <SettingsForm
         initial={settings}
         zones={supportedTimeZones()}
