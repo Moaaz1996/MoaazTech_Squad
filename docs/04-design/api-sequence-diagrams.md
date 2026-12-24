@@ -2248,7 +2248,7 @@ sequenceDiagram
   end
   opt the customer chose wrongly (EC-284)
     PO->>AD: POST /admin/accounts/A/agents/swap (HR out, Marketing in, reason)
-    AD->>DB: platform owner again, lock account, move the place, audit
+    AD->>DB: permission again, lock account, move the place, audit
     AD-->>PO: 200, the owner and admins of the account are told
   end
   SA->>AD: POST versions/5/knowledge (file, rights confirmed)

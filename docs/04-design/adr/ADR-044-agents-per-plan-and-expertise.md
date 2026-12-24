@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Proposed** (CR-023, 2026-12-24); accepted when CR-023 is merged. Amends [ADR-029](ADR-029-agent-catalogue.md) (who gets an agent; expertise knowledge), [ADR-040](ADR-040-plans-and-trials.md) (plan settings) and [ADR-043](ADR-043-full-admin-portal.md) §4 (what a test reads) |
 | Date | 2026-12-24 |
-| Deciders | The owner (decisions of 2026-12-24, 16:50, 16:51, 18:58 and 19:07 UTC), solution-architect |
+| Deciders | The owner (decisions of 2026-12-24, 16:50, 16:51, 18:58, 19:07 and 19:09 UTC), solution-architect |
 | Related | RULE-145..RULE-147, RULE-085, RULE-114, RULE-124; FR-160..FR-164; EC-273..EC-284; US-142..US-145; API-204..API-206, API-026, API-029, API-240..API-246; SEC-094, SEC-095; ADR-003, ADR-006, ADR-010, ADR-022, ADR-027 |
 
 ## Context
@@ -57,7 +57,7 @@ We will use **Option A**.
   pause (RULE-068), and the owner and admins get one notification with the names. A bigger plan therefore only adds free places. From a trial to
   the first paid plan `chosen_at` is cleared for all agents, so the customer chooses again (P). A renewal, or a change **inside** a plan,
   does not call it.
-- **Swap by the platform owner** (API-246): `staff_view.swap_account_agent(staff, account, old, new, reason)` checks the platform owner again,
+- **Swap by staff** (API-246), by the platform owner or a sub-admin with the new permission `accounts.agents`, which is in no default role (P): `staff_view.swap_account_agent(staff, account, old, new, reason)` checks the permission again,
   locks the account's row, checks that the old agent is chosen and the new one is allowed and not chosen, moves the place in one step,
   pauses the old agent's tasks and writes the audit entry `account.agent_swap` (ids and reason). The account's owner and admins get a
   notification. It is the only way to exchange an agent; `msq_app` cannot execute the function.

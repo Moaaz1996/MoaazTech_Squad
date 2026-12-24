@@ -1544,7 +1544,7 @@ flowchart LR
 - E2. The agent is not in the plan → refused (EC-278).
 - E3. The list of an offered plan is empty → refused (EC-277).
 - E4. The account moves to another plan → a bigger plan adds places; on a smaller one, agents outside its list or number are switched off, nothing is deleted (EC-275).
-- E5. The customer chose wrongly → the platform owner swaps the agent on the account's page, with a reason (EC-284).
+- E5. The customer chose wrongly → the platform owner, or a sub-admin with the permission, swaps the agent on the account's page, with a reason (EC-284).
 
 **Business rules applied**
 - RULE-145 list and number; RULE-146 choice; RULE-068 tasks pause; RULE-117 audit.

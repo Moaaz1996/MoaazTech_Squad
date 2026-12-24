@@ -12976,7 +12976,7 @@ paths:
     get:
       tags: [admin]
       operationId: listAccountAgents
-      summary: 'Agents a customer has chosen, and the agents of the plan (platform owner only) (CR-023)'
+      summary: 'Agents a customer has chosen, and the agents of the plan (CR-023)'
       x-id: API-245
       x-stories: [US-145]
       x-requirements: [FR-164]
@@ -12984,9 +12984,10 @@ paths:
       x-rate-limit: 60/min per staff session
       x-idempotent: true
       x-host: admin
+      x-permission: accounts.agents
       security:
       - staffCookieAuth: []
-      description: 'CR-023, when built. Admin host. Platform owner only. Names and states only, no content and no usage. Logged like the account page. ADR-044 §2.'
+      description: 'CR-023, when built. Admin host. Platform owner or permission `accounts.agents`. Names and states only, no content and no usage. Logged like the account page. ADR-044 §2.'
       parameters:
       - {name: accountId, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
@@ -13019,7 +13020,7 @@ paths:
     post:
       tags: [admin]
       operationId: swapAccountAgent
-      summary: 'Swap a chosen agent of a customer for another agent of the plan (platform owner only) (CR-023)'
+      summary: 'Swap a chosen agent of a customer for another agent of the plan (CR-023)'
       x-id: API-246
       x-stories: [US-145]
       x-requirements: [FR-164]
@@ -13027,9 +13028,10 @@ paths:
       x-rate-limit: 10/min per staff session
       x-idempotent: false
       x-host: admin
+      x-permission: accounts.agents
       security:
       - staffCookieAuth: []
-      description: 'CR-023, when built. Admin host. Platform owner only; anyone else is refused and logged. The old agent must be chosen, the new one must be in the plan and not chosen, neither is the Coordinator (else `409 CONFLICT`). The place moves in one step; tasks of the old agent pause; nothing is deleted. Audit `account.agent_swap` with the reason. ADR-044 §2, EC-284.'
+      description: 'CR-023, when built. Admin host. Platform owner or permission `accounts.agents`; anyone else is refused and logged. The old agent must be chosen, the new one must be in the plan and not chosen, neither is the Coordinator (else `409 CONFLICT`). The place moves in one step; tasks of the old agent pause; nothing is deleted. Audit `account.agent_swap` with the reason. ADR-044 §2, EC-284.'
       parameters:
       - {name: accountId, in: path, required: true, schema: {type: string, format: uuid}}
       requestBody:
@@ -16125,8 +16127,8 @@ components:
         addedAt: {type: string, format: date-time}
     StaffPermission:
       type: string
-      enum: [accounts.view, members.view, usage.view, errors.view, accounts.state, accounts.limits, catalogue.manage]
-      description: 'CR-020 (RULE-115, ADR-027). Closed list. There is no value for customer knowledge: only the platform owner can open it (RULE-130).'
+      enum: [accounts.view, members.view, usage.view, errors.view, accounts.state, accounts.limits, catalogue.manage, accounts.agents]
+      description: 'CR-020 (RULE-115, ADR-027). Closed list. CR-023 (when built): `accounts.agents`, swap customers'' agents; in no default role. There is no value for customer knowledge: only the platform owner can open it (RULE-130).'
     StaffMemberPage:
       type: object
       required: [items, nextCursor]

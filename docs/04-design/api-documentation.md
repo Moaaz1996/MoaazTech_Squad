@@ -3747,7 +3747,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 **Side effects:** Item withdrawn, text parts, links and file deleted; audit entry.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-agent-training](api-sequence-diagrams.md#wave-c-agent-training)
 
-#### API-245 — Agents a customer has chosen, and the agents of the plan (platform owner only) (CR-023) — `GET /admin/accounts/{accountId}/agents`
+#### API-245 — Agents a customer has chosen, and the agents of the plan (CR-023) — `GET /admin/accounts/{accountId}/agents`
 
 | Field | Value |
 |---|---|
@@ -3755,17 +3755,17 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Requirements | FR-164 |
 | Rules | RULE-146, RULE-115 |
 | Host | Admin (`ADMIN_HOST`) |
-| Auth | Staff session `__Host-msq_staff` (admin host); platform owner only |
+| Auth | Staff session `__Host-msq_staff` (admin host); permission `accounts.agents` |
 | Idempotent | Yes |
 | Rate limit | 60/min per staff session |
 
 **Request:** No body.\
-**Validation & business rules:** Platform owner only. Names and states only, no content and no usage. Logged like the account page. ADR-044 §2.\
+**Validation & business rules:** Platform owner or permission `accounts.agents`. Names and states only, no content and no usage. Logged like the account page. ADR-044 §2.\
 **Responses:** `200` Agents of the account. **Errors:** `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`.\
 **Side effects:** Audit entry.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-agent-training](api-sequence-diagrams.md#wave-c-agent-training)
 
-#### API-246 — Swap a chosen agent of a customer for another agent of the plan (platform owner only) (CR-023) — `POST /admin/accounts/{accountId}/agents/swap`
+#### API-246 — Swap a chosen agent of a customer for another agent of the plan (CR-023) — `POST /admin/accounts/{accountId}/agents/swap`
 
 | Field | Value |
 |---|---|
@@ -3773,12 +3773,12 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Requirements | FR-164 |
 | Rules | RULE-146, RULE-115, RULE-117 |
 | Host | Admin (`ADMIN_HOST`) |
-| Auth | Staff session `__Host-msq_staff` (admin host); platform owner only |
+| Auth | Staff session `__Host-msq_staff` (admin host); permission `accounts.agents` |
 | Idempotent | No |
 | Rate limit | 10/min per staff session |
 
 **Request:** `AccountAgentSwap`.\
-**Validation & business rules:** Platform owner only; anyone else is refused and logged. The old agent must be chosen, the new one must be in the plan and not chosen, neither is the Coordinator (else `409 CONFLICT`). The place moves in one step; tasks of the old agent pause; nothing is deleted. Audit `account.agent_swap` with the reason. ADR-044 §2, EC-284.\
+**Validation & business rules:** Platform owner or permission `accounts.agents`; anyone else is refused and logged. The old agent must be chosen, the new one must be in the plan and not chosen, neither is the Coordinator (else `409 CONFLICT`). The place moves in one step; tasks of the old agent pause; nothing is deleted. Audit `account.agent_swap` with the reason. ADR-044 §2, EC-284.\
 **Responses:** `200` Swapped. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 CONFLICT`, `429 RATE_LIMITED`.\
 **Side effects:** Place moved, old agent off, tasks paused, notification to the owner and admins, audit entry.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-agent-training](api-sequence-diagrams.md#wave-c-agent-training)

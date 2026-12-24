@@ -678,7 +678,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-143 | Test an agent before customers get it (CR-022) | FR-158 | TC-512 | Not run |
 | RULE-144 | Platform workspace, private to the platform owner (CR-022, last part) | FR-159 | TC-513 | Not run |
 | RULE-145 | Agents of a plan: a list and a number (CR-023) | FR-160 | TC-514, TC-516 | Not run |
-| RULE-146 | The customer chooses agents from the plan; the choice is final, only the platform owner can swap (CR-023) | FR-161, FR-164 | TC-515, TC-516, TC-517, TC-521 | Not run |
+| RULE-146 | The customer chooses agents from the plan; the choice is final, only staff with the permission can swap (CR-023) | FR-161, FR-164 | TC-515, TC-516, TC-517, TC-521 | Not run |
 | RULE-147 | Train an agent: its expertise knowledge (CR-023) | FR-162, FR-163 | TC-518, TC-519, TC-520 | Not run |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Pass (C2a, local) |
@@ -794,7 +794,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-281 | Draft used while a training file is being read (CR-023) | FR-162 | TC-518 | Not run |
 | EC-282 | User asks for the training files (CR-023) | FR-163 | TC-519 | Not run |
 | EC-283 | Training file withdrawn at once (CR-023) | FR-162, FR-163 | TC-520 | Not run |
-| EC-284 | Platform owner swaps a customer's agent (CR-023) | FR-164 | TC-521 | Not run |
+| EC-284 | Staff swap a customer's agent (CR-023) | FR-164 | TC-521 | Not run |
 
 ## 3. Phase 03 coverage check
 
@@ -1059,8 +1059,8 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | API-242 | POST `/admin/catalogue/agents/{catalogueAgentId}/knowledge/{knowledgeId}/complete` (CR-023: Catalogue: read an uploaded training file) | US-144 | FR-162 |
 | API-243 | DELETE `/admin/catalogue/agents/{catalogueAgentId}/versions/{version}/knowledge/{knowledgeId}` (CR-023: Catalogue: take a file or text out of a draft) | US-144 | FR-162 |
 | API-244 | POST `/admin/catalogue/agents/{catalogueAgentId}/knowledge/{knowledgeId}/withdraw` (CR-023: Catalogue: withdraw a file or text at once from all versions (platform owner only)) | US-144 | FR-162 |
-| API-245 | GET `/admin/accounts/{accountId}/agents` (CR-023: Agents a customer has chosen, and the agents of the plan (platform owner only)) | US-145 | FR-164 |
-| API-246 | POST `/admin/accounts/{accountId}/agents/swap` (CR-023: Swap a chosen agent of a customer for another agent of the plan (platform owner only)) | US-145 | FR-164 |
+| API-245 | GET `/admin/accounts/{accountId}/agents` (CR-023: Agents a customer has chosen, and the agents of the plan) | US-145 | FR-164 |
+| API-246 | POST `/admin/accounts/{accountId}/agents/swap` (CR-023: Swap a chosen agent of a customer for another agent of the plan) | US-145 | FR-164 |
 
 ## 5. Phase 04: architecture decision records
 

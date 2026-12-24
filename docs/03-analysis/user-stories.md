@@ -3781,7 +3781,7 @@ Scenario: Outside my plan (EC-278)
 ```
 
 ### US-145 — Swap an agent for a customer (CR-023, owner decision 2026-12-24)
-**As the** platform owner **I want** to swap a chosen agent of a customer when it is needed **so that** I can help a customer who chose wrongly.
+**As the** platform owner or a sub-admin with the permission "Swap customers' agents" **I want** to swap a chosen agent of a customer when it is needed **so that** I can help a customer who chose wrongly.
 
 | Priority | Estimate | Linked |
 |---|---|---|
@@ -3798,8 +3798,12 @@ Scenario: Only the plan's agents
   When I choose an agent that is not in the plan's list
   Then it is refused
 
-Scenario: A sub-admin (EC-284)
-  When a sub-admin tries it, also by a direct request
+Scenario: A sub-admin with the permission
+  Given the platform owner gave me "Swap customers' agents"
+  Then I can swap in the same way, and the audit log has my name
+
+Scenario: A sub-admin without the permission (EC-284)
+  When a sub-admin without it tries it, also by a direct request
   Then it is refused and logged
 ```
 
