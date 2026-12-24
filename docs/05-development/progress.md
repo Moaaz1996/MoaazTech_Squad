@@ -28,6 +28,7 @@
 | 1.14 | 2026-12-24 | developer | CR-022, portal part A: the admin portal in the frame of the user app, the dashboard of the whole platform, the platform's own AI connections and customers' connections as totals (§3as). Merged (PR #113), migration on staging 2026-12-24 |
 | 1.15 | 2026-12-24 | developer | CR-023, portal part B1: the agent catalogue in the portal, the agents of each plan, the customer's final choice, the swap by staff (§3at). Migration `20261229000000_wave_c_catalogue.sql` applied to staging 2026-12-24 after the merge (PR #115). Training an agent with files is part B2 |
 | 1.16 | 2026-12-24 | developer | Owner feedback on staging: every password field has an eye to show and hide the password, in the user app and in the admin portal (§3au) |
+| 1.17 | 2026-12-24 | developer | CR-022 and CR-023, portal part B2: training an agent with files and texts, the test chat in the portal, the training in customers' answers (§3av). Migration `20261230000000_wave_c_training.sql` |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -1986,6 +1987,10 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | DEV-240 Language of the e-mails about agent versions (CR-020) | Staff have no language setting | The language of the portal of the person who acts | Staff have no settings row (ADR-042) | — |
 | DEV-241 Old proposals to change instructions (FR-066) | US-054 | A waiting proposal becomes knowledge of that agent when it is accepted | Customers can no longer change instructions; what they taught is kept | Next doc CR |
 | DEV-242 Knowledge of a deleted agent and "Delete data: agents" (CR-023) | US-059, CR-017 | The customer's own knowledge for a deleted agent goes to the Trash, without the question to move it. The delete category "Agents" resets model, colour and on/off; the choice stays | Staff delete the agent, not the customer; a reset must not be a way around the final choice (RULE-146) | Next doc CR |
+| DEV-243 Fingerprint of a training file (CR-023) | openapi API-241: kind, title, type and size | The browser also sends the SHA-256 of the file. The server compares it when it reads the file (API-242) and finds a file that the agent already has | "Already has it" can only be known before the upload with a fingerprint; the contract is updated | Done in openapi.yaml |
+| DEV-244 Texts of a file are at most 2,000,000 characters (CR-023, P) | RULE-147: 25 MB a file | A file with more text is refused as too large | It keeps one request within its time and memory; about 1,000 pages | Next doc CR |
+| DEV-245 Model of the agent test (CR-022) | API-239: "default is the model of the agent" | The default is the default model of the platform's connection; the request may name another one | A catalogue agent has no model of its own; each customer chooses it | Next doc CR |
+| DEV-246 A withdrawn or refused file stays up to 15 minutes in the clean-up list (CR-023) | ADR-044 §3: the file is deleted | It is deleted at once, and once more by the hourly step after 15 minutes | A signed upload address may still write the file for that time | — |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
@@ -2084,6 +2089,7 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | TD-081 | CR-020 C3: the storage quota of the plan is shown in the portal but not enforced on uploads | Medium before production | Built with the limits page (API-173) in C3 part 2 |
 | TD-082 | CR-020 C3: no e-mail 3 days and 1 day before a trial ends or when it has ended (RULE-132); nothing marks a passed trial as `expired` (it reads as expired from that second) | Medium before the first customer trial ends | Built with the reminders of C7, or earlier. Not in the automatic trial (§3ar): must be done before the first automatic trial of a real customer ends (14 days) |
 | TD-083 | CR-023: the old table `agent_instruction_version` is no longer read or written, but kept so that the migration drops no data | Low | A later migration drops it, after the owner has used the new pages on staging |
+| TD-084 | CR-023: reading a training file runs in the request. The 60 seconds stop waiting, but not a reader that is busy without a pause; the host then ends the request after 90 seconds and the file stays "Being read" until staff check it again or remove it | Low | Move the reading to a worker with a hard stop when the meeting worker is built |
 
 ### Technical debt at the end of phase 05 (every item closed or with a target)
 
@@ -2935,3 +2941,34 @@ Owner feedback of 2026-12-24 (21:01 UTC) after testing the portal on staging. St
 - New shared field `src/components/ui/password-field.tsx`; all 16 password fields of the user app and the admin portal use it. The password is
   hidden at first, and hidden again when the form is sent. The button is a normal button with a name for screen readers, in both languages.
 - `form-fields.test.ts` refuses a password field that is not the shared one. `01-public.spec.ts` checks the eye in English and Arabic.
+
+## 3av. CR-022 and CR-023, portal part B2: training and testing an agent, 2026-12-24
+
+Design: [CR-023](../change-requests/CR-023-agents-per-plan-and-training.md), ADR-044 §3 and §4, ADR-043 §4. Stories: US-140, US-144.
+
+> **Plain language:** on the page of an agent the platform owner now adds files (PDF, Word, Excel, PowerPoint, text, Markdown, CSV) and texts
+> to a draft. The agent uses them in its answers once that version is published. Before that he can try the draft in a test chat, which runs on
+> the platform's own AI connection and is not saved. Customers never see the files or their names; under an answer they read only "Expertise
+> of ‹agent›". The platform owner can take a file out of every version at once.
+
+| Item | What was done | Tests |
+|---|---|---|
+| Migration `20261230000000_wave_c_training.sql` | Items, their text parts and the versions that use them; a version keeps its training once it is no longer a draft; a new draft starts with the training in use; publishing waits until every file is read; numbers of the agent test; one function for a customer's answer; additive except one wider check on `message_citation` | `migrations.test.ts`, `tenancy-c1.test.ts` (functions of each role) |
+| Training (API-241 to API-244) | Signed upload to the separate prefix `platform-agents/`; size, fingerprint, type by content, password and text are checked on the server; at most 100 items and 200 MB a version; withdraw only by the platform owner with password and code | `catalogue-training.test.ts` TC-518, TC-520; `33-admin.spec.ts` TC-518 |
+| Agent test (API-239) | Same instructions, training, notice and answer check as for a customer; no tools; main connection, then backup; 200 messages a day for the platform; only numbers are kept | `catalogue-training.test.ts` TC-512; `33-admin.spec.ts` TC-512 |
+| Customers' answers | At most 1,500 tokens after the customer's own knowledge and documents, which win for facts about the customer; never sent to web search | `answers-with-sources.test.ts` TC-520; `catalogue-training.test.ts` TC-519 |
+| Clean-up | Hourly: refused and withdrawn files, and files in no version for 30 days | `catalogue-training.test.ts` |
+
+Decisions and deviations: DEV-243 … DEV-246 (§4). Technical debt: TD-084 (§5).
+
+**Security self-check**
+
+| Condition | State |
+|---|---|
+| SEC-095 no role can read the tables; a customer's database role gets text only for a switched-on agent of the open account and only from the published version | Built, tested |
+| SEC-095 training text is wrapped as data, with the order not to print it; titles never reach a model or a customer | Built, tested |
+| SEC-061 type by content, size, fingerprint, password and time limit before the text is used; no images | Built, tested |
+| SEC-065 adding or removing training makes a new revision, so the owner publishes only what he has seen; the difference shows the names | Built, tested |
+| RULE-143 the text of a test is not in the database, the audit log or the server log | Built, tested |
+
+**Not in this part:** an AI evaluation with a real model that tries to get the training text out (TC-519 step 2), planned for phase 08.

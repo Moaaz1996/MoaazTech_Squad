@@ -25,7 +25,8 @@ export type PlatformOwnerAction =
   | 'catalogue.reject'
   | 'catalogue.change'
   | 'catalogue.delete'
-  | 'catalogue.accounts';
+  | 'catalogue.accounts'
+  | 'catalogue.knowledge_withdraw';
 
 /** The signed-in staff member of one request, read again from the database every time (ADR-038 §3). */
 export interface StaffUser {

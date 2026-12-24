@@ -48,6 +48,8 @@ export const ERROR_DEFINITIONS = {
   DOCUMENT_NAME_EXISTS: { status: 409 },
   KB_DUPLICATE_OR_CONFLICT: { status: 409, rule: 'RULE-020' },
   PROPOSAL_ALREADY_DECIDED: { status: 409, rule: 'RULE-025' },
+  /** CR-023 (EC-281): a training file of the draft is not read yet. */
+  KNOWLEDGE_NOT_READY: { status: 409, rule: 'RULE-147' },
   EXPORT_IN_PROGRESS: { status: 409, rule: 'RULE-063' },
   NO_AI_CONNECTION: { status: 409, rule: 'RULE-049' },
   NO_SPEECH_CONNECTION: { status: 409, rule: 'RULE-049' },
@@ -71,6 +73,8 @@ export const ERROR_DEFINITIONS = {
   FILE_TOO_LARGE: { status: 422, rule: 'RULE-011' },
   TOO_MANY_FILES: { status: 422, rule: 'RULE-011' },
   FILE_TYPE_NOT_ALLOWED: { status: 422, rule: 'RULE-011' },
+  /** CR-023 (RULE-147): 100 training items or 200 MB in one version. */
+  KNOWLEDGE_LIMIT_REACHED: { status: 422, rule: 'RULE-147' },
   TASK_LIMIT_REACHED: { status: 422, rule: 'RULE-026' },
   SCHEDULE_INVALID: { status: 422, rule: 'RULE-026' },
   REMINDER_IN_PAST: { status: 422, rule: 'RULE-030' },
@@ -95,6 +99,8 @@ export const ERROR_DEFINITIONS = {
   /** CR-020 C2b (EC-190): the invitations of one organization per UTC day. */
   INVITATION_LIMIT_REACHED: { status: 429, rule: 'RULE-108' },
   AI_RATE_LIMITED: { status: 429, rule: 'RULE-052' },
+  /** CR-022 (RULE-143, EC-269): the agent tests of the platform per UTC day. */
+  TEST_LIMIT_REACHED: { status: 429, rule: 'RULE-143' },
   INTERNAL_ERROR: { status: 500 },
   /** CR-020 C1 (ADR-022): a tenant query ran outside `withAccountContext()`; nothing was read (a bug guard). */
   TENANT_CONTEXT_MISSING: { status: 500, rule: 'NFR-032' },

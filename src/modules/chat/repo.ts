@@ -42,7 +42,7 @@ export interface MessageRow {
 }
 
 export interface CitationRow {
-  kind: 'web' | 'kb' | 'document';
+  kind: 'web' | 'kb' | 'document' | 'expertise';
   title: string | null;
   url: string | null;
   accessedAt: string | null;
@@ -658,7 +658,7 @@ export async function insertCitations(
   accountId: string,
   messageId: string,
   citations: {
-    kind: 'web' | 'kb' | 'document';
+    kind: 'web' | 'kb' | 'document' | 'expertise';
     title: string;
     url: string | null;
     accessedAt: Date | null;

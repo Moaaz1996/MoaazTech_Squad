@@ -3,12 +3,14 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
 import { staffPage } from '@/app/_server/staff-pages';
+import { AgentTestChat } from '@/components/admin/agent-test-chat';
 import {
   CatalogueAgentAccounts,
   CatalogueAgentActions,
   CatalogueVersionActions,
 } from '@/components/admin/catalogue-agent-actions';
-import { CatalogueAgentForm } from '@/components/admin/catalogue-agent-form';
+import { CatalogueAgentForm, type CatalogueText } from '@/components/admin/catalogue-agent-form';
+import { CatalogueTraining } from '@/components/admin/catalogue-training';
 import { NoStaffPermission } from '@/components/admin/no-staff-permission';
 import { VersionChanges } from '@/components/admin/version-changes';
 import { FormMessage } from '@/components/form-message';
@@ -108,7 +110,7 @@ export default async function StaffAgentPage({
           ) : null}
           {editable ? (
             <CatalogueAgentForm
-              key={`${selected.version}-${selected.revision}`}
+              key={selected.version}
               agentId={agent.id}
               text={selected}
               isOwner={isPlatformOwner}
@@ -116,6 +118,22 @@ export default async function StaffAgentPage({
           ) : (
             <VersionText selected={selected} />
           )}
+          <CatalogueTraining
+            key={`training-${selected.version}`}
+            agentId={agent.id}
+            version={selected.version}
+            items={selected.knowledge}
+            canChange={selected.state === 'draft'}
+            openDraft={open === null ? null : { version: open, isDraft: open === agent.draftVersion }}
+            text={editable ? draftText(selected) : null}
+            isOwner={isPlatformOwner}
+          />
+          <AgentTestChat
+            key={`test-${selected.version}`}
+            agentId={agent.id}
+            version={selected.version}
+            name={name}
+          />
         </div>
         <div className="grid content-start gap-6">
           {isPlatformOwner && !agent.builtin ? (
@@ -159,7 +177,18 @@ export default async function StaffAgentPage({
   );
 }
 
-/** Every text of a version, in the order of the page; the instructions come last. */
+/** What a new draft with the same text sends (API-190). */
+const draftText = (v: CatalogueAgentDetail['selected']): CatalogueText => ({
+  nameEn: v.nameEn,
+  nameAr: v.nameAr,
+  roleEn: v.roleEn,
+  roleAr: v.roleAr,
+  aliases: v.aliases,
+  disclaimer: v.disclaimer,
+  instructions: v.instructions,
+});
+
+/** Every text of a version, in the order of the page; then the names of its training (RULE-147). */
 async function versionFacts(v: CatalogueAgentDetail['selected']) {
   const t = await getTranslations('admin.agents');
   const facts = [
@@ -170,9 +199,19 @@ async function versionFacts(v: CatalogueAgentDetail['selected']) {
     ['aliases', v.aliases.join(' ')],
     ['disclaimer', t(`disclaimer_${v.disclaimer ?? 'none'}`)],
     ['instructions', v.instructions],
+    // EC-281: files that are refused are not part of the version.
+    [
+      'knowledge',
+      v.knowledge
+        .filter((k) => k.status !== 'refused')
+        .map((k) => k.title)
+        .join('\n'),
+    ],
   ] as const;
   return facts.map(([key, value]) => ({ key, label: t(key), value }));
 }
+
+const isLong = (key: string) => key === 'instructions' || key === 'knowledge';
 
 async function VersionText({ selected }: { selected: CatalogueAgentDetail['selected'] }) {
   const t = await getTranslations('admin.agents');
@@ -182,12 +221,9 @@ async function VersionText({ selected }: { selected: CatalogueAgentDetail['selec
       <SectionTitle>{t('versionTitle', { version: selected.version })}</SectionTitle>
       <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
         {facts.map(({ key, label, value }) => (
-          <div key={key} className={key === 'instructions' ? 'sm:col-span-2' : undefined}>
+          <div key={key} className={isLong(key) ? 'sm:col-span-2' : undefined}>
             <dt className="text-mute">{label}</dt>
-            <dd
-              className={key === 'instructions' ? 'mt-1 break-words whitespace-pre-wrap' : 'font-medium'}
-              dir="auto"
-            >
+            <dd className={isLong(key) ? 'mt-1 break-words whitespace-pre-wrap' : 'font-medium'} dir="auto">
               {value}
             </dd>
           </div>

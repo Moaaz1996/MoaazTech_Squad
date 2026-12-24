@@ -1,5 +1,7 @@
 import { one, type StaffDb } from '@/lib/db/types';
 
+import { listKnowledge, type CatalogueKnowledge } from './training-repo';
+
 /** SQL of the agent catalogue: only functions of `staff_view`; each reads the staff member and the right again (ADR-044). */
 export interface CatalogueAgent {
   id: string;
@@ -46,7 +48,8 @@ export interface CatalogueAgentDetail {
     aliases: string[];
     disclaimer: CatalogueAgent['disclaimer'];
     instructions: string;
-    knowledge: never[];
+    /** RULE-147: its training, oldest first. */
+    knowledge: CatalogueKnowledge[];
   };
   plans: { id: string; nameEn: string; nameAr: string }[];
   accountsUsing: number;
@@ -75,12 +78,14 @@ export async function findAgent(
   agentId: string,
   version: number | null,
 ): Promise<CatalogueAgentDetail | null> {
-  return one(
+  const { detail } = one(
     await db.query<{ detail: CatalogueAgentDetail | null }>(
       `select staff_view.catalogue_agent($1, $2, $3) as detail`,
       [staffId, agentId, version],
     ),
-  ).detail;
+  );
+  if (detail) detail.selected.knowledge = await listKnowledge(db, staffId, agentId, detail.selected.version);
+  return detail;
 }
 
 export async function saveDraft(

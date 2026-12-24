@@ -57,7 +57,9 @@ export const RATE_LIMITS = {
   staffRead: { limit: 60, windowSeconds: 60 }, // API-167, 169, 170, 203, 204, 226, 233, 234, 238, per staff session
   staffChange: { limit: 30, windowSeconds: 60 }, // API-172, per staff session
   catalogueDraft: { limit: 20, windowSeconds: 60 }, // API-188..190, 192, per staff session
-  catalogueDecision: { limit: 10, windowSeconds: 60 }, // API-191, 205, 206, 212, 213, 246, per staff session
+  catalogueDecision: { limit: 10, windowSeconds: 60 }, // API-191, 205, 206, 212, 213, 244, 246, per staff session
+  catalogueKnowledge: { limit: 30, windowSeconds: 60 }, // API-241..243, per staff session
+  agentTest: { limit: 20, windowSeconds: 60 }, // API-239, per staff session
   platformAi: { limit: 10, windowSeconds: 60 }, // API-235..237, per staff session
   platformSettings: { limit: 10, windowSeconds: 60 }, // API-227, per staff session
   passwordSaveStatus: { limit: 30, windowSeconds: 60 }, // API-129 (CR-018, per IP, P; the page asks every 10 s)

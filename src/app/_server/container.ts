@@ -38,13 +38,20 @@ import { systemClock, type Clock } from '@/lib/time/clock';
 import { DEFAULT_TIME_ZONE, formatDateTime } from '@/lib/time/zones';
 import { AccountService } from '@/modules/accounts';
 import { AgentService } from '@/modules/agents';
-import { CatalogueService, type CatalogueNotice } from '@/modules/catalogue';
+import {
+  AgentTestService,
+  CatalogueService,
+  CatalogueTrainingService,
+  cleanUpTrainingFiles,
+  type CatalogueNotice,
+} from '@/modules/catalogue';
 import {
   AiConnectionService,
   ModelGateway,
   SpeechGateway,
   type GatewayLimits,
   type ModelFactory,
+  createLanguageModel,
 } from '@/modules/ai';
 import {
   AuthService,
@@ -120,6 +127,8 @@ export interface Container {
   staff: StaffService;
   /** CR-023 (RULE-114): the agents of the platform, for the admin portal (API-187..192, 212, 213, 240). */
   catalogue: CatalogueService;
+  catalogueTraining: CatalogueTrainingService;
+  agentTest: AgentTestService;
   /** CR-022 (RULE-142, RULE-113): the platform's own AI connections; only the admin host uses them. */
   platformAi: PlatformAiService;
   settings: SettingsService;
@@ -546,7 +555,14 @@ export function buildContainer(parts: ContainerParts): Container {
       if (!sent?.ok) logger.warn({ event: 'staff.catalogue_notice_not_sent', kind });
     });
   const catalogue = new CatalogueService({ db: staffDb, notify: notifyCatalogue });
-  const platformAi = new PlatformAiService({ db: staffDb, keyring, fetch: parts.fetch, upstreamOrigin });
+  const platformAi = new PlatformAiService({
+    db: staffDb,
+    keyring,
+    fetch: parts.fetch,
+    modelFactory: parts.modelFactory ?? createLanguageModel,
+    upstreamOrigin,
+  });
+  const agentTest = new AgentTestService({ db: staffDb, platformAi });
   const notices = new TransferNoticeService({ db, clock, currentNoticeVersion: env.TRANSFER_NOTICE_VERSION });
   const agents = new AgentService({ db });
   // ADR-007 job runner. Handlers need the services below; they are filled in once those exist.
@@ -665,6 +681,7 @@ export function buildContainer(parts: ContainerParts): Container {
       : parts.objectStore;
   // CR-008: the store's per-file limit (50 MB on Supabase Storage Free unless STORAGE_MAX_FILE_MB says otherwise).
   const storageMaxFileBytes = storageMaxFileBytesFor(env);
+  const catalogueTraining = new CatalogueTrainingService({ db: staffDb, store, storageMaxFileBytes, clock });
   const documents: DocumentService = new DocumentService({
     db,
     clock,
@@ -930,6 +947,7 @@ export function buildContainer(parts: ContainerParts): Container {
       // CR-020 C2b: what the hourly run of an account does for its sign-ins, for logins without an account.
       await auth.resumePendingPasswordSaves(null);
       await auth.purgeExpiredEmailCodes(null);
+      await cleanUpTrainingFiles(systemDb, store); // CR-023 (RULE-147): files that no version may use any more
     },
   });
   Object.assign(
@@ -976,6 +994,8 @@ export function buildContainer(parts: ContainerParts): Container {
     staffAuth,
     staff,
     catalogue,
+    catalogueTraining,
+    agentTest,
     platformAi,
     notices,
     settings: new SettingsService({

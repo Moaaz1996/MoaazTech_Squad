@@ -10,6 +10,7 @@ describe('DEF-022 NFR-012 context budget per request', () => {
       webTokens: 1_000,
       kbTokens: 1_000,
       documentTokens: 800,
+      expertiseTokens: 800,
       maxLookups: 2,
     });
   });
@@ -18,7 +19,13 @@ describe('DEF-022 NFR-012 context budget per request', () => {
     for (const provider of ['openai', 'anthropic', 'google', 'openrouter'] as const) {
       const b = contextBudget({ provider });
       expect(b.inputTokens).toBe(NFR012_INPUT_TOKENS);
-      expect(b).toMatchObject({ maxOutputTokens: 4_096, webTokens: 1_500, kbTokens: 2_000, maxLookups: 5 });
+      expect(b).toMatchObject({
+        maxOutputTokens: 4_096,
+        webTokens: 1_500,
+        kbTokens: 2_000,
+        expertiseTokens: 1_500,
+        maxLookups: 5,
+      });
     }
     expect(contextBudget({ provider: 'openai_compatible' })).toMatchObject({
       inputTokens: 6_000,

@@ -49,6 +49,9 @@ export const STORAGE_PREFIX = {
   exports: 'exports/',
 } as const;
 
+/** Training files of the platform's agents (ADR-044 §3): of no account, and no customer endpoint signs an address here. */
+export const PLATFORM_AGENTS_PREFIX = 'platform-agents/';
+
 /** Every prefix that holds an account's objects (`<prefix><accountId>/…`), for "delete everything". */
 export function accountPrefixes(accountId: string): string[] {
   return Object.values(STORAGE_PREFIX).map((prefix) => `${prefix}${accountId}/`);
