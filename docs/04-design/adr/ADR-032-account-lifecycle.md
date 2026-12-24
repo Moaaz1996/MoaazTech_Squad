@@ -35,7 +35,8 @@ We will use **Option A**.
 ```mermaid
 stateDiagram-v2
   [*] --> read_only: created (sign-up, new org) or upgraded
-  read_only --> active: staff activate (reason)
+  read_only --> active: staff activate (reason), or the automatic trial of a new personal account (CR-021)
+  [*] --> active: a team, created by its confirmed payment (CR-021)
   active --> read_only: staff set read-only (reason)
   read_only --> deactivated: staff deactivate (reason)
   active --> deactivated: staff deactivate (reason)

@@ -148,6 +148,8 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 422 | `WEB_SEARCH_MODE_UNSUPPORTED` | CR-020 revision 3: `provider` search was chosen for an agent whose AI provider or model has no built-in web search (API-211) | RULE-131 |
 | 422 | `BOT_CHECK_FAILED` | CR-020: the sign-up bot check failed (Turnstile, P) | RULE-101 |
 | 429 | `INVITATION_LIMIT_REACHED` | CR-020: the plan's invitations per organization per day are used (trial 5, at most 50; ADR-040) | RULE-108, RULE-132, EC-190 |
+| 403 | `TOKEN_LIMIT_REACHED` | CR-021 (when built): the monthly AI token limit of the plan, or of the member's place, is used; only this person is stopped | RULE-139, EC-259 |
+| 409 | `TEAM_ALREADY_OWNED` | CR-021 (when built): this person already owns a team; one team per person | RULE-138, EC-256, EC-263 |
 | 500 | `TENANT_CONTEXT_MISSING` | CR-020: a tenant query ran outside `withAccountContext()`; nothing was read (a bug guard, ADR-022) | NFR-032 |
 
 Codes delivered inside system messages, notifications or the notification centre (not HTTP errors):
@@ -2363,7 +2365,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 5/hour per IP (P) and 10/min per IP |
 
 **Request:** JSON `SignUpRequest`: `email`*, `password`*, `accountType`*, `organizationName`, `uiLanguage`*, `timeZone`, `acceptTerms`*, `botToken`*.\
-**Validation & business rules:** Checks the rate limit, the bot check (Turnstile, P) and the fields, then: new address → Supabase user created with the Admin API (not usable), `identity.signup_pending` (24 h) and a 6-digit `sign_up` code e-mailed (RULE-090 rules); existing address → nothing created, the "someone tried to sign up" e-mail (EC-170); an address with a Supabase user but no login → that user and its pending row are deleted first and the sign-up starts again (SEC-061). Always the same `202` body and timing. CR-020 revision 3: no region field (EU only, ADR-037). ADR-039.\
+**Validation & business rules:** Checks the rate limit, the bot check (Turnstile, P) and the fields, then: new address → Supabase user created with the Admin API (not usable), `identity.signup_pending` (24 h) and a 6-digit `sign_up` code e-mailed (RULE-090 rules); existing address → nothing created, the "someone tried to sign up" e-mail (EC-170); an address with a Supabase user but no login → that user and its pending row are deleted first and the sign-up starts again (SEC-061). Always the same `202` body and timing. CR-020 revision 3: no region field (EU only, ADR-037). ADR-039. **CR-021 (owner decision 2026-12-24):** sign-up is as a user: `accountType` and `organizationName` are **removed** from the request when built; until then they are accepted. RULE-101.\
 **Responses:** `202` Same answer whether or not the address already has a login (EC-170). **Errors:** `400 VALIDATION_FAILED`, `422 PASSWORD_TOO_WEAK`, `422 BOT_CHECK_FAILED`, `429 RATE_LIMITED`, `503 EMAIL_CODE_NOT_SENT`.\
 **Side effects:** Security-relevant steps add a `login_activity` entry (ADR-038).\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-sign-up](api-sequence-diagrams.md#wave-c-sign-up)
@@ -2381,7 +2383,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 10/min per IP |
 
 **Request:** JSON `SignUpVerifyRequest`: `signUpToken`*, `code`*.\
-**Validation & business rules:** Wrong, expired, used or decoy token/code → the same `401 MFA_CODE_INVALID`. On success: Supabase e-mail confirmed (Admin API), then one database transaction: `identity.login` + terms acceptance, the account (`region = eu`, state `read_only`, no subscription until activation, RULE-120, RULE-132), the owner membership, the member profile, default settings and catalogue agent rows; a customer session is created (this counts as the first sign-in: password + e-mailed code). CR-020 revision 3: no saga and no hand-off (ADR-037, ADR-039).\
+**Validation & business rules:** Wrong, expired, used or decoy token/code → the same `401 MFA_CODE_INVALID`. On success: Supabase e-mail confirmed (Admin API), then one database transaction: `identity.login` + terms acceptance, the account (`region = eu`, state `read_only`, no subscription until activation, RULE-120, RULE-132), the owner membership, the member profile, default settings and catalogue agent rows; a customer session is created (this counts as the first sign-in: password + e-mailed code). CR-020 revision 3: no saga and no hand-off (ADR-037, ADR-039). **CR-021 (owner decision 2026-12-24):** without an invitation the personal account is created and its trial starts in the same transaction (`app.start_automatic_trial`, ADR-040 §7); `201` then shows the active trial.\
 **Responses:** `201` Login, account (waiting for activation) and customer session created; `__Host-msq_session` set. **Errors:** `400 VALIDATION_FAILED`, `401 MFA_CODE_INVALID`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.\
 **Side effects:** Security-relevant steps add a `login_activity` entry (ADR-038).\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-sign-up](api-sequence-diagrams.md#wave-c-sign-up)
@@ -2417,7 +2419,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 10/hour per session |
 
 **Request:** JSON `CreateAccountRequest`: `accountType`*, `organizationName`, `uiLanguage`*; parameters header `Idempotency-Key`*.\
-**Validation & business rules:** Same choices as sign-up (type, organization name 2..80, language; no region, EU only). A second individual account → `409 INDIVIDUAL_ACCOUNT_EXISTS` (EC-171; partial unique index on `membership`). One transaction (ADR-037 §5). The new account waits for activation (state `read_only`, no subscription, RULE-120, RULE-132).\
+**Validation & business rules:** Same choices as sign-up (type, organization name 2..80, language; no region, EU only). A second individual account → `409 INDIVIDUAL_ACCOUNT_EXISTS` (EC-171; partial unique index on `membership`). One transaction (ADR-037 §5). The new account waits for activation (state `read_only`, no subscription, RULE-120, RULE-132). **CR-021 (owner decision 2026-12-24):** creates only a personal account, for a person who has none (after an invitation); it gets no trial (EC-252). `accountType = organization` → `400 VALIDATION_FAILED`: a team is created only by its payment (API-229). ADR-040 §8.\
 **Responses:** `201` Account created, waiting for activation; it is now the active account. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 CSRF_CHECK_FAILED`, `409 IDEMPOTENCY_KEY_REUSED`, `409 INDIVIDUAL_ACCOUNT_EXISTS`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.\
 **Side effects:** Account activity entry in the same transaction where the change is security-relevant (ADR-022).\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-account-switch](api-sequence-diagrams.md#wave-c-account-switch)
@@ -2653,7 +2655,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 30/min per session; 50 per organization per day (P) |
 
 **Request:** JSON `InvitationCreate`: `email`*, `role`*; parameters header `X-Account-Id`*, header `Idempotency-Key`*.\
-**Validation & business rules:** Under a per-account lock: already a member → `409 ALREADY_MEMBER`; open invitation → `409 INVITATION_PENDING` (use resend, EC-186); members + open invitations ≥ seat limit → `422 SEAT_LIMIT_REACHED` (EC-189); 50 per day → `429 INVITATION_LIMIT_REACHED` (EC-190). Individual accounts → `403 FORBIDDEN` (RULE-106). Works in a read-only organization (EC-191). The token is in the e-mail link only (SHA-256 stored). Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). Owner and admins only.\
+**Validation & business rules:** Under a per-account lock: already a member → `409 ALREADY_MEMBER`; open invitation → `409 INVITATION_PENDING` (use resend, EC-186); members + open invitations ≥ seat limit → `422 SEAT_LIMIT_REACHED` (EC-189); 50 per day → `429 INVITATION_LIMIT_REACHED` (EC-190). Individual accounts → `403 FORBIDDEN` (RULE-106). Works in a read-only organization (EC-191). The token is in the e-mail link only (SHA-256 stored). Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). Owner and admins only. **CR-021 (owner decision 2026-12-24):** `memberPlanId` (optional; default the member plan of the organization plan): takes a free place with that plan, else `422 SEAT_LIMIT_REACHED` (EC-257). RULE-139.\
 **Responses:** `201` Invitation created and e-mailed. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `403 MEMBERSHIP_ENDED`, `403 ACCOUNT_DEACTIVATED`, `403 ACCOUNT_DELETING`, `409 IDEMPOTENCY_KEY_REUSED`, `409 ACCOUNT_SWITCHED`, `409 ALREADY_MEMBER`, `409 INVITATION_PENDING`, `422 SEAT_LIMIT_REACHED`, `429 RATE_LIMITED`, `429 INVITATION_LIMIT_REACHED`.\
 **Side effects:** Account activity entry in the same transaction where the change is security-relevant (ADR-022).\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-invitation](api-sequence-diagrams.md#wave-c-invitation)
@@ -2725,7 +2727,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 5/min per session |
 
 **Request:** No body; parameters header `X-Account-Id`*.\
-**Validation & business rules:** Swaps roles in one transaction under the one-owner constraint; expired or cancelled → `410 GONE`; the former owner is told. Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022).\
+**Validation & business rules:** Swaps roles in one transaction under the one-owner constraint; expired or cancelled → `410 GONE`; the former owner is told. **CR-021 (owner decision 2026-12-24):** a person who already owns an organization → `409 TEAM_ALREADY_OWNED`, the offer stays open (EC-263). Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022).\
 **Responses:** `200` I am the owner; the former owner is an admin. **Errors:** `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 CSRF_CHECK_FAILED`, `403 MEMBERSHIP_ENDED`, `403 ACCOUNT_DEACTIVATED`, `403 ACCOUNT_DELETING`, `403 ACCOUNT_READ_ONLY`, `404 NOT_FOUND`, `409 ACCOUNT_SWITCHED`, `410 GONE`, `429 RATE_LIMITED`.\
 **Side effects:** Account activity entry in the same transaction where the change is security-relevant (ADR-022).\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-account-context](api-sequence-diagrams.md#wave-c-account-context)
@@ -2761,7 +2763,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 3/hour per session |
 
 **Request:** JSON `UpgradeRequest`: `organizationName`*, `confirmIrreversible`*; parameters header `X-Account-Id`*, header `X-Reauth-Token`*.\
-**Validation & business rules:** Only for an individual account (`409 CONFLICT` otherwise). Data, settings, AI connection and Telegram link stay; the individual subscription is cancelled and the organization waits for activation with an organization plan (state `read_only`, RULE-120, RULE-132, ADR-040 §4); scheduled work pauses (EC-196); the user may create a new individual account later (EC-197). Cannot be undone (P). ADR-023 §9. Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). Account owner only.\
+**Validation & business rules:** Only for an individual account (`409 CONFLICT` otherwise). Data, settings, AI connection and Telegram link stay; the individual subscription is cancelled and the organization waits for activation with an organization plan (state `read_only`, RULE-120, RULE-132, ADR-040 §4); scheduled work pauses (EC-196); the user may create a new individual account later (EC-197). Cannot be undone (P). ADR-023 §9. Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). Account owner only. **CR-021 (owner decision 2026-12-24):** **withdrawn, not built** (RULE-111).\
 **Responses:** `200` Now an organization, read-only until activated. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `403 REAUTH_REQUIRED`, `403 MEMBERSHIP_ENDED`, `403 ACCOUNT_DEACTIVATED`, `403 ACCOUNT_DELETING`, `409 CONFLICT`, `409 ACCOUNT_SWITCHED`, `429 RATE_LIMITED`.\
 **Side effects:** Account activity entry in the same transaction where the change is security-relevant (ADR-022).\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-account-context](api-sequence-diagrams.md#wave-c-account-context)
@@ -3215,7 +3217,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Rate limit | 30/min per session |
 
 **Request:** JSON `AccountStateChange`: `state`*, `planId`, `reason`*; parameters `accountId` (path).\
-**Validation & business rules:** Allowed transitions in ADR-032 §1 (`409 CONFLICT` otherwise; a `deleting` account cannot be changed by staff). **Activation starts the subscription** in the same definer call: the default trial plan of the account type, or `planId` when given (ADR-040 §4); the owner gets an e-mail with the trial end date and an in-app notice (RULE-120, RULE-132). A subscription is started only when the account never had one for its current type (none since `upgraded_at`); activating again after `read_only` restores the state and leaves the subscription as it is, so it never restarts a trial. A sub-admin may give only a `trial` plan here; other plans are platform owner only (SEC-079). Deactivation ends every session in the account and silences its Telegram links (EC-210). Audit entry with before/after and reason.\
+**Validation & business rules:** Allowed transitions in ADR-032 §1 (`409 CONFLICT` otherwise; a `deleting` account cannot be changed by staff). **Activation starts the subscription** in the same definer call: the default trial plan of the account type, or `planId` when given (ADR-040 §4); the owner gets an e-mail with the trial end date and an in-app notice (RULE-120, RULE-132). A subscription is started only when the account never had one for its current type (none since `upgraded_at`); activating again after `read_only` restores the state and leaves the subscription as it is, so it never restarts a trial. A sub-admin may give only a `trial` plan here; other plans are platform owner only (SEC-079). Deactivation ends every session in the account and silences its Telegram links (EC-210). Audit entry with before/after and reason. **CR-021 (owner decision 2026-12-24):** staff never create or approve a team; it is created active by its payment (API-229). Activating an existing organization that never had a plan needs a `paid` organization plan (`planId`) with `endsAt` under the SEC-079 rules and the permission `accounts.limits` too; it creates the places. No trial for organizations. ADR-040 §8.\
 **Responses:** `200` State changed. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 CONFLICT`, `422 REASON_REQUIRED`, `429 RATE_LIMITED`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-pages](api-sequence-diagrams.md#wave-c-staff-pages)
@@ -3526,6 +3528,132 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-plans-trials](api-sequence-diagrams.md#wave-c-plans-trials)
 
+#### API-226 — Platform settings: the automatic trial start (CR-021) — `GET /admin/settings`
+
+| Field | Value |
+|---|---|
+| Stories | US-127 |
+| Requirements | FR-146, FR-130 |
+| Rules | RULE-120, RULE-115 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | Staff session `__Host-msq_staff` (admin host) |
+| Idempotent | Yes |
+| Rate limit | 60/min per staff session |
+
+**Request:** No body.\
+**Validation & business rules:** Any staff member (read only). `automaticTrialsToday` counts the automatic starts of the current UTC day. ADR-040 §7.\
+**Responses:** `200` Settings. **Errors:** `401 UNAUTHENTICATED`.\
+**Side effects:** None.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-plans-trials](api-sequence-diagrams.md#wave-c-plans-trials)
+
+#### API-227 — Platform settings: turn the automatic trial start on or off (platform owner only) (CR-021) — `PATCH /admin/settings`
+
+| Field | Value |
+|---|---|
+| Stories | US-127 |
+| Requirements | FR-146, FR-130 |
+| Rules | RULE-120, RULE-115 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | Staff session `__Host-msq_staff` (admin host) |
+| Idempotent | Yes |
+| Rate limit | 10/min per staff session |
+
+**Request:** JSON `PlatformSettingsPatch`: `automaticTrialStart`, `automaticTrialsPerDay`, `reason`*.\
+**Validation & business rules:** Platform owner only (anyone else `403 FORBIDDEN`, `permission.refused`). Applies to accounts created afterwards; waiting, running and staff-set accounts do not change (EC-253). ADR-040 §7.\
+**Responses:** `200` Settings changed. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`.\
+**Side effects:** Staff audit entry `setting.change` with before and after, in the same database transaction.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-plans-trials](api-sequence-diagrams.md#wave-c-plans-trials)
+
+#### API-228 — Plans a customer can choose (CR-021) — `GET /plans`
+
+| Field | Value |
+|---|---|
+| Stories | US-136 |
+| Requirements | FR-152 |
+| Rules | RULE-138, RULE-124 |
+| Host | Customer (`APP_HOST`) |
+| Auth | Customer session `__Host-msq_session` |
+| Idempotent | Yes |
+| Rate limit | 60/min per session |
+
+**Request:** No body; `accountType`* (`individual` or `organization`).\
+**Validation & business rules:** Only paid plans that are offered and not archived; for an organization plan also the limits of its member plan. No prices until Wave D. ADR-040 §8.\
+**Responses:** `200` Offered plans. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `429 RATE_LIMITED`.\
+**Side effects:** None.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-team](api-sequence-diagrams.md#wave-c-team)
+
+#### API-229 — Buy a plan: create my team or start a plan for my personal account (CR-021, with online payment) — `POST /me/plan-orders`
+
+| Field | Value |
+|---|---|
+| Stories | US-136 |
+| Requirements | FR-152, FR-154 |
+| Rules | RULE-138, RULE-140, RULE-132 |
+| Host | Customer (`APP_HOST`) |
+| Auth | Customer session `__Host-msq_session` |
+| Idempotent | Yes |
+| Rate limit | 10/hour per session |
+
+**Request:** JSON `PlanOrderInput`: `planId`*, `accountId` (my personal account) or `team` (`name`*, `description`), exactly one of the two; header `Idempotency-Key`*.\
+**Validation & business rules:** The plan must be offered and fit (`400 VALIDATION_FAILED`). A person who already owns a team → `409 TEAM_ALREADY_OWNED` before any payment (EC-256). An open order is replaced. The order itself creates nothing: the team or the subscription is created only by the confirmed payment, without staff (RULE-140). Payment is not available → `503 SERVICE_UNAVAILABLE`. ADR-040 §8.\
+**Responses:** `201` Order with the address of the payment page. **Errors:** `400 VALIDATION_FAILED`, `403 CSRF_CHECK_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 TEAM_ALREADY_OWNED`, `409 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.\
+**Side effects:** None until the payment is confirmed.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-team](api-sequence-diagrams.md#wave-c-team)
+
+#### API-230 — Places of the organization and their use (CR-021) — `GET /account/places`
+
+| Field | Value |
+|---|---|
+| Stories | US-137 |
+| Requirements | FR-153 |
+| Rules | RULE-139, RULE-107 |
+| Host | Customer (`APP_HOST`) |
+| Auth | Customer session `__Host-msq_session` |
+| Idempotent | Yes |
+| Rate limit | 60/min per session |
+
+**Request:** No body; header `X-Account-Id`*.\
+**Validation & business rules:** Owner and admins: every place with its member plan, the person or the open invitation, and used and allowed tokens, searches and tasks of this month (numbers only). A member: the own place only. Individual account → `409 CONFLICT`.\
+**Responses:** `200` Places. **Errors:** `409 CONFLICT`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 MEMBERSHIP_ENDED`, `403 ACCOUNT_DEACTIVATED`, `403 ACCOUNT_DELETING`, `409 ACCOUNT_SWITCHED`, `429 RATE_LIMITED`.\
+**Side effects:** None.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-team](api-sequence-diagrams.md#wave-c-team)
+
+#### API-231 — Set a lower token limit for a place (owner only) (CR-021) — `PATCH /account/places/{placeId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-137 |
+| Requirements | FR-153 |
+| Rules | RULE-139 |
+| Host | Customer (`APP_HOST`) |
+| Auth | Customer session `__Host-msq_session` |
+| Idempotent | Yes |
+| Rate limit | 30/min per session |
+
+**Request:** JSON `PlacePatch`: `tokenLimit`* (number or `null` = plan value); header `X-Account-Id`*.\
+**Validation & business rules:** Owner only. Above the member plan → `400 VALIDATION_FAILED`. A place of another account → `404 NOT_FOUND`. A limit below the use so far is allowed and stops that member until the next month (EC-260).\
+**Responses:** `200` The place. **Errors:** `400 VALIDATION_FAILED`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 MEMBERSHIP_ENDED`, `403 ACCOUNT_DEACTIVATED`, `403 ACCOUNT_DELETING`, `409 ACCOUNT_SWITCHED`, `429 RATE_LIMITED`.\
+**Side effects:** Account activity entry `place_changed`.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-team](api-sequence-diagrams.md#wave-c-team)
+
+#### API-232 — Staff action: change the member plan of places (CR-021) — `PUT /admin/accounts/{accountId}/places`
+
+| Field | Value |
+|---|---|
+| Stories | US-137, US-127 |
+| Requirements | FR-153, FR-146 |
+| Rules | RULE-139, RULE-117 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | Staff session `__Host-msq_staff` (admin host) |
+| Idempotent | Yes |
+| Rate limit | 30/min per staff session |
+
+**Request:** JSON `PlacesChange`: `places`* (list of `placeId`, `memberPlanId`), `reason`*.\
+**Validation & business rules:** Permission `accounts.limits`. Only member plans that are not archived. The use of the month stays with the place. The number of places changes with the plan (API-207) or the seat override (API-173).\
+**Responses:** `200` Places (numbers and person ids, no content). **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `422 REASON_REQUIRED`.\
+**Side effects:** Staff audit entry `place.change` with before and after, in the same database transaction.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-team](api-sequence-diagrams.md#wave-c-team)
+
 #### API-207 — Give an account a plan, or extend or restart its trial (manual until Wave D) (CR-020 revision 3) — `PUT /admin/accounts/{accountId}/subscription`
 
 | Field | Value |
@@ -3539,7 +3667,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Rate limit | 30/min per staff session |
 
 **Request:** JSON `SubscriptionChange`: `planId`*, `endsAt`, `reason`*; parameters `accountId` (path).\
-**Validation & business rules:** Permission `accounts.limits`; extending or restarting a **trial**, giving an `internal` plan, and a paid plan without `endsAt` or ending more than 12 months ahead (P) are platform owner only (`403 FORBIDDEN`, `permission.refused`; SEC-079); a change by a sub-admin is listed in the daily summary e-mail to the platform owner (P). Only for an `active` account (activation itself is API-172). In one definer call (`staff_view.set_account_subscription`): the current subscription is closed (`cancelled`, or `expired` if past its end) and a new one starts on `planId` (not archived, same account type, else `400 VALIDATION_FAILED`) with `endsAt` (required for a trial: now + the plan's trial days unless given; optional for a paid plan). E-mail and in-app notice to the account owner. Audit `subscription.change` with before/after and the reason.\
+**Validation & business rules:** Permission `accounts.limits`; extending or restarting a **trial**, giving an `internal` plan, and a paid plan without `endsAt` or ending more than 12 months ahead (P) are platform owner only (`403 FORBIDDEN`, `permission.refused`; SEC-079); a change by a sub-admin is listed in the daily summary e-mail to the platform owner (P). Only for an `active` account (activation itself is API-172). In one definer call (`staff_view.set_account_subscription`): the current subscription is closed (`cancelled`, or `expired` if past its end) and a new one starts on `planId` (not archived, same account type, else `400 VALIDATION_FAILED`) with `endsAt` (required for a trial: now + the plan's trial days unless given; optional for a paid plan). E-mail and in-app notice to the account owner. Audit `subscription.change` with before/after and the reason. **CR-021 (owner decision 2026-12-24):** an organization plan change keeps the places and their use; more places are added, fewer places close free ones first. No trial plan for an organization.\
 **Responses:** `200` Subscription changed. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 CONFLICT`, `422 REASON_REQUIRED`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-plans-trials](api-sequence-diagrams.md#wave-c-plans-trials)
@@ -4141,3 +4269,10 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-223 | POST | `/admin/auth/password` | US-135 (CR-020 rev. 3d) |
 | API-224 | POST | `/admin/auth/password-reset` | US-135 (CR-020 rev. 3d) |
 | API-225 | POST | `/admin/auth/password-reset/complete` | US-135 (CR-020 rev. 3d) |
+| API-226 | GET | `/admin/settings` | US-127 (CR-021) |
+| API-227 | PATCH | `/admin/settings` | US-127 (CR-021) |
+| API-228 | GET | `/plans` | US-136 (CR-021) |
+| API-229 | POST | `/me/plan-orders` | US-136 (CR-021) |
+| API-230 | GET | `/account/places` | US-137 (CR-021) |
+| API-231 | PATCH | `/account/places/{placeId}` | US-137 (CR-021) |
+| API-232 | PUT | `/admin/accounts/{accountId}/places` | US-137, US-127 (CR-021) |

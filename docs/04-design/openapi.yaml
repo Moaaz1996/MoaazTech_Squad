@@ -12056,6 +12056,371 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /plans:
+    get:
+      tags: [accounts]
+      operationId: listOfferedPlans
+      summary: 'Plans a customer can choose (CR-021)'
+      x-id: API-228
+      x-stories: [US-136]
+      x-requirements: [FR-152]
+      x-rules: [RULE-138, RULE-124]
+      x-rate-limit: 60/min per session
+      x-idempotent: true
+      x-host: app
+      security:
+      - cookieAuth: []
+      description: 'CR-021, when built. Customer host. Paid plans that are offered and not archived. No prices until Wave D. ADR-040 §8.'
+      parameters:
+      - {name: accountType, in: query, required: true, schema: {$ref: '#/components/schemas/AccountType'}}
+      responses:
+        '200':
+          description: Offered plans
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OfferedPlanList'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /me/plan-orders:
+    post:
+      tags: [accounts]
+      operationId: createPlanOrder
+      summary: 'Buy a plan: create my team or start a plan for my personal account (CR-021)'
+      x-id: API-229
+      x-stories: [US-136]
+      x-requirements: [FR-152, FR-154]
+      x-rules: [RULE-138, RULE-140, RULE-132]
+      x-rate-limit: 10/hour per session
+      x-idempotent: true
+      x-host: app
+      security:
+      - cookieAuth: []
+      description: 'CR-021, when built, with online payment. Customer host. The order creates nothing; the confirmed payment creates the team or starts the plan, without staff (RULE-140). One team per person. ADR-040 §8.'
+      parameters:
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlanOrderInput'}
+      responses:
+        '201':
+          description: Order with the address of the payment page
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlanOrder'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: IDEMPOTENCY_KEY_REUSED. CR-021 (when built): TEAM_ALREADY_OWNED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /account/places:
+    get:
+      tags: [accounts]
+      operationId: listPlaces
+      summary: 'Places of the organization and their use (CR-021)'
+      x-id: API-230
+      x-stories: [US-137]
+      x-requirements: [FR-153]
+      x-rules: [RULE-139, RULE-107]
+      x-rate-limit: 60/min per session
+      x-idempotent: true
+      x-host: app
+      security:
+      - cookieAuth: []
+      description: 'CR-021, when built. Customer host. Owner and admins see every place, a member the own place only; numbers only. An individual account answers 409 CONFLICT. ADR-040 §8.'
+      parameters:
+      - {$ref: '#/components/parameters/AccountId'}
+      responses:
+        '200':
+          description: Places
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlaceList'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT, ACCOUNT_SWITCHED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /account/places/{placeId}:
+    patch:
+      tags: [accounts]
+      operationId: updatePlace
+      summary: 'Set a lower token limit for a place (owner only) (CR-021)'
+      x-id: API-231
+      x-stories: [US-137]
+      x-requirements: [FR-153]
+      x-rules: [RULE-139]
+      x-rate-limit: 30/min per session
+      x-idempotent: true
+      x-host: app
+      security:
+      - cookieAuth: []
+      description: 'CR-021, when built. Customer host. Not above the member plan (400). ADR-040 §8.'
+      parameters:
+      - {name: placeId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/AccountId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlacePatch'}
+      responses:
+        '200':
+          description: The place
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Place'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: ACCOUNT_SWITCHED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/accounts/{accountId}/places:
+    put:
+      tags: [plans]
+      operationId: changePlaces
+      summary: 'Staff action: change the member plan of places (reason required) (CR-021)'
+      x-id: API-232
+      x-stories: [US-137, US-127]
+      x-requirements: [FR-153, FR-146]
+      x-rules: [RULE-139, RULE-117]
+      x-rate-limit: 30/min per staff session
+      x-idempotent: true
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'CR-021, when built. Admin host. Permission accounts.limits. The use of the month stays with the place. Audit place.change. ADR-040 §8.'
+      parameters:
+      - {name: accountId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlacesChange'}
+      responses:
+        '200':
+          description: Places
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlaceList'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '422':
+          description: 'Problem details. CR-021 (when built): REASON_REQUIRED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/settings:
+    get:
+      tags: [plans]
+      operationId: getPlatformSettings
+      summary: 'Platform settings: the automatic trial start (CR-021)'
+      x-id: API-226
+      x-stories: [US-127]
+      x-requirements: [FR-146, FR-130]
+      x-rules: [RULE-120, RULE-115]
+      x-rate-limit: 60/min per staff session
+      x-idempotent: true
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'CR-021, when built. Admin host. Any staff member (read only). ADR-040 §7.'
+      responses:
+        '200':
+          description: Platform settings
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlatformSettings'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+    patch:
+      tags: [plans]
+      operationId: updatePlatformSettings
+      summary: 'Platform settings: turn the automatic trial start on or off (platform owner only) (CR-021)'
+      x-id: API-227
+      x-stories: [US-127]
+      x-requirements: [FR-146, FR-130]
+      x-rules: [RULE-120, RULE-115]
+      x-rate-limit: 10/min per staff session
+      x-idempotent: true
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'CR-021, when built. Admin host. Platform owner only. Applies to accounts created afterwards; waiting, running and staff-set accounts do not change (EC-253). Audit `setting.change` with before/after and the reason. ADR-040 §7.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlatformSettingsPatch'}
+      responses:
+        '200':
+          description: Platform settings changed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlatformSettings'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
   /admin/accounts/{accountId}/subscription:
     put:
       tags: [plans]
@@ -14710,7 +15075,7 @@ components:
         password: {type: string, minLength: 8, maxLength: 20, writeOnly: true}
         accountType:
           allOf: [{$ref: '#/components/schemas/AccountType'}]
-          description: Required unless `invitationToken` is sent; exactly one of the two.
+          description: 'Required unless `invitationToken` is sent; exactly one of the two. CR-021 (when built): removed, with `organizationName`; sign-up is as a user only (RULE-101).'
         invitationToken: {type: string, minLength: 20, maxLength: 128, pattern: '^[A-Za-z0-9_-]+$', description: 'CR-020 C2b (RULE-108): sign-up from an invitation link. No own account is made; the login joins the organization once the code is accepted. The address must be the invited one.'}
         organizationName: {type: string, minLength: 2, maxLength: 80, description: 'Required when `accountType = organization`; trimmed, not only spaces, any script (EC-222).'}
         uiLanguage: {type: string, enum: [ar, en]}
@@ -14780,7 +15145,7 @@ components:
       type: object
       required: [accountType, uiLanguage]
       additionalProperties: false
-      description: CR-020 (API-136). No region (EU only, ADR-037).
+      description: 'CR-020 (API-136). No region (EU only, ADR-037). CR-021 (when built): only `individual`; a team is created by its payment (API-229).'
       properties:
         accountType: {$ref: '#/components/schemas/AccountType'}
         organizationName: {type: string, minLength: 2, maxLength: 80}
@@ -14895,6 +15260,7 @@ components:
       properties:
         email: {type: string, format: email, maxLength: 320}
         role: {type: string, enum: [admin, member]}
+        memberPlanId: {type: string, format: uuid, description: 'CR-021 (when built): member plan of the place; default the member plan of the organization plan (RULE-139)'}
     Invitation:
       type: object
       required: [id, email, role, invitedBy, createdAt, expiresAt]
@@ -15482,6 +15848,7 @@ components:
         storageQuotaBytes: {type: integer, minimum: 0}
         activeTaskLimit: {type: integer, minimum: 0, maximum: 1000}
         platformSearchMonthlyLimit: {type: integer, minimum: 0, maximum: 100000, description: 'Pilot cap 300 (owner decision 10)'}
+        monthlyTokenLimit: {type: [integer, 'null'], minimum: 1, description: 'CR-021 (when built): AI tokens per calendar month; null = no limit; individual and member plans'}
     Plan:
       type: object
       required: [id, code, nameEn, nameAr, kind, accountType, isDefaultTrial, limits, accountCount, createdAt]
@@ -15532,6 +15899,116 @@ components:
         isDefaultTrial: {type: boolean}
         limits: {$ref: '#/components/schemas/PlanLimits'}
         archived: {type: boolean}
+        reason: {type: string, minLength: 1, maxLength: 500}
+    OfferedPlan:
+      type: object
+      required: [id, nameEn, nameAr, accountType, limits]
+      description: 'CR-021 (API-228, ADR-040 §8). `memberLimits` only for an organization plan.'
+      properties:
+        id: {type: string, format: uuid}
+        nameEn: {type: string, maxLength: 60}
+        nameAr: {type: string, maxLength: 60}
+        accountType: {$ref: '#/components/schemas/AccountType'}
+        limits: {$ref: '#/components/schemas/PlanLimits'}
+        memberLimits: {$ref: '#/components/schemas/MemberLimits'}
+    OfferedPlanList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/OfferedPlan'}}
+    MemberLimits:
+      type: object
+      required: [monthlyTokenLimit, platformSearchMonthlyLimit, activeTaskLimit]
+      description: 'CR-021 (RULE-139). Limits of one place; never shared.'
+      properties:
+        monthlyTokenLimit: {type: [integer, 'null'], minimum: 1, description: 'null = no limit'}
+        platformSearchMonthlyLimit: {type: integer, minimum: 0, maximum: 100000}
+        activeTaskLimit: {type: integer, minimum: 0, maximum: 1000}
+    PlanOrderInput:
+      type: object
+      required: [planId]
+      additionalProperties: false
+      description: 'CR-021 (RULE-138). Exactly one of `accountId` (my personal account) and `team` (a new team).'
+      properties:
+        planId: {type: string, format: uuid}
+        accountId: {type: string, format: uuid}
+        team:
+          type: object
+          required: [name]
+          additionalProperties: false
+          properties:
+            name: {type: string, minLength: 2, maxLength: 80}
+            description: {type: string, minLength: 1, maxLength: 500}
+    PlanOrder:
+      type: object
+      required: [id, planId, status, paymentUrl]
+      description: 'CR-021 (RULE-140). An open order creates nothing.'
+      properties:
+        id: {type: string, format: uuid}
+        planId: {type: string, format: uuid}
+        status: {type: string, enum: [open, paid, cancelled, expired, refund_due]}
+        paymentUrl: {type: [string, 'null'], format: uri}
+    Place:
+      type: object
+      required: [id, memberPlanId, state, limits, used]
+      description: 'CR-021 (RULE-139). Numbers only; `used` belongs to the place, not to the person.'
+      properties:
+        id: {type: string, format: uuid}
+        memberPlanId: {type: string, format: uuid}
+        state: {type: string, enum: [free, invited, member]}
+        userId: {type: [string, 'null'], format: uuid}
+        tokenLimit: {type: [integer, 'null'], minimum: 1, description: 'Lower limit set by the owner; null = plan value'}
+        limits: {$ref: '#/components/schemas/MemberLimits'}
+        used:
+          type: object
+          required: [tokens, platformSearches, activeTasks]
+          properties:
+            tokens: {type: integer, minimum: 0}
+            platformSearches: {type: integer, minimum: 0}
+            activeTasks: {type: integer, minimum: 0}
+    PlaceList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Place'}}
+    PlacePatch:
+      type: object
+      required: [tokenLimit]
+      additionalProperties: false
+      properties:
+        tokenLimit: {type: [integer, 'null'], minimum: 1}
+    PlacesChange:
+      type: object
+      required: [places, reason]
+      additionalProperties: false
+      properties:
+        places:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            type: object
+            required: [placeId, memberPlanId]
+            additionalProperties: false
+            properties:
+              placeId: {type: string, format: uuid}
+              memberPlanId: {type: string, format: uuid}
+        reason: {type: string, minLength: 1, maxLength: 500}
+    PlatformSettings:
+      type: object
+      required: [automaticTrialStart, automaticTrialsPerDay, automaticTrialsToday]
+      description: 'CR-021 (RULE-120, ADR-040 §7). Settings of the whole platform.'
+      properties:
+        automaticTrialStart: {type: boolean, description: New accounts start their trial by themselves}
+        automaticTrialsPerDay: {type: integer, minimum: 0, maximum: 10000}
+        automaticTrialsToday: {type: integer, minimum: 0}
+    PlatformSettingsPatch:
+      type: object
+      required: [reason]
+      additionalProperties: false
+      properties:
+        automaticTrialStart: {type: boolean}
+        automaticTrialsPerDay: {type: integer, minimum: 0, maximum: 10000}
         reason: {type: string, minLength: 1, maxLength: 500}
     SubscriptionSummary:
       type: object

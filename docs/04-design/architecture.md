@@ -69,7 +69,7 @@ a customer's knowledge, with a reason, and every such look is recorded. Details 
 | Regions (CR-020) | ~~Regional cells `eu` and `sa` + a global identity plane in the EU; region fixed at sign-up~~ (ADR-024 superseded, CR-020 rev 3) **EU only at launch**; identity and platform data in their own schemas and role so a region can be added later | [ADR-037](adr/ADR-037-eu-region-only-at-launch.md) |
 | Sessions (CR-020) | ~~Global login session + regional session by a one-time hand-off~~ (ADR-025 superseded) Customer host and separate admin host; customer session `__Host-msq_session` and staff session `__Host-msq_staff`, host-only; 30-minute idle for everyone; staff at most 2 hours; `X-Account-Id` | [ADR-038](adr/ADR-038-customer-and-staff-hosts-and-sessions.md) |
 | Sign-up (CR-020) | Self sign-up with e-mail, password and an e-mailed code; ~~Google and Microsoft~~ deferred (ADR-026 superseded) | [ADR-039](adr/ADR-039-sign-up-email-and-password-only.md) |
-| Plans and trials (CR-020 rev 3) | No account acts without a live subscription; trial plan on activation; limits from plan settings | [ADR-040](adr/ADR-040-plans-and-trials.md) |
+| Plans and trials (CR-020 rev 3) | No account acts without a live subscription; the trial of a new personal account starts by itself (switch, CR-021); an organization is created by its payment (one per person) and every member has a place with an own plan; limits from plan settings | [ADR-040](adr/ADR-040-plans-and-trials.md) |
 | Web search modes (CR-020 rev 3) | Per agent: Off / provider search (customer's key) / platform search (Tavily); monthly platform-search limit per plan; add-ons (searches or tasks, expire with the plan period, rev 3b) | [ADR-041](adr/ADR-041-web-search-modes-and-limits.md) |
 | Platform staff (CR-020) | Platform owner + sub-admins with a closed permission list; append-only staff audit log | [ADR-027](adr/ADR-027-platform-staff-and-audit.md) |
 | Knowledge access (CR-020) | Platform owner only, reason, 15-minute grant, regional definer function, audit first | [ADR-028](adr/ADR-028-platform-owner-knowledge-access.md) |
@@ -570,9 +570,10 @@ NFR-011 cap (owner decision 2026-11-21): **US$10/month for the platform, excludi
   changing one never touches the other. Staff logins are kept in our own database (strongly hashed passwords, encrypted app secrets), not
   in a second Supabase project, so this costs nothing extra (ADR-042). Switching the authenticator app on again always shows a **new QR
   code**; the old entry in the app stops working.
-- **Plans and trials.** A new account can only look around until you activate it; it then gets a **trial plan**. You set the trial length
-  and its limits (members, agents, invitations, storage, tasks, web searches) in plan settings. Until payments arrive (Wave D) you give paid
-  plans by hand.
+- **Plans and trials.** People sign up as users. The personal account of a new person starts its **trial plan** by itself; you can turn this off
+  in the admin portal (CR-021). A **team** is created from the dashboard by its
+  payment: when the payment is confirmed the team exists and is active, and you approve nothing. One person can create one team. Every member has a **place** with an own plan: tokens, web searches and tasks are never shared, and
+  what was used stays with the place when the person changes. You set all lengths and limits in plan settings.
 - **Web search per agent.** Off, the AI provider's own search (paid by the customer's AI key) or the platform's search (Tavily, paid by you
   and limited per plan, 300 a month in the pilot). Staff can add **add-ons** (extra searches or extra tasks, with a size and a price) that
   expire at the end of the current plan period. New agents have search on.

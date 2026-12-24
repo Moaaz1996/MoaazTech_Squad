@@ -1530,7 +1530,7 @@ sequenceDiagram
   participant DB
   participant Auth
   participant M
-  O->>W: Type, (organization name), language, e-mail, password, terms (no region choice, EU only)
+  O->>W: Language, e-mail, password, terms (as a user only, CR-021; no region choice, EU only)
   W->>A: POST /auth/sign-up (botToken)
   A->>A: Rate limit 5/hour per IP, bot check, RULE-097 password, fields
   alt e-mail already has a login (EC-170)
@@ -1552,7 +1552,8 @@ sequenceDiagram
     A->>Auth: Admin update: e-mail confirmed, real password set
     A->>DB: BEGIN identity.login, terms_acceptance, account (region eu, state read_only, no subscription), owner membership, member profile, settings, catalogue agent rows, user_session (active_account_id), COMMIT
     A-->>W: 201 SignedIn, cookie __Host-msq_session
-    W->>O: Account home with the banner "This account is waiting for activation" (RULE-120)
+    Note over A,DB: CR-021: the same transaction starts the trial of the personal account (ADR-040 §7) when the switch is on and the conditions of RULE-120 hold. Not for a sign-up from an invitation
+    W->>O: Account home; the banner "This account is waiting for activation" only when the trial did not start (RULE-120)
   end
   Note over A,DB: If the transaction fails nothing is kept and the person can try again, there is no saga (ADR-039). Activation by staff starts the trial (wave-c-plans-trials)
 ```
@@ -2005,7 +2006,7 @@ sequenceDiagram
 <a id="wave-c-plans-trials"></a>
 ## Plans, trial start, trial end and manual plan change (CR-020 revision 3)
 
-API-204..API-207, API-172 · US-127 · RULE-132, RULE-120, RULE-124 · EC-232, EC-233 · SEC-074
+API-204..API-207, API-226, API-227, API-172 · US-127 · RULE-132, RULE-120, RULE-124 · EC-232, EC-233 · SEC-074
 
 ```mermaid
 sequenceDiagram
@@ -2017,10 +2018,14 @@ sequenceDiagram
   participant J
   participant M
   actor Own as Account owner
-  PO->>W: Plan settings, Trial organization: 14 days, seats, agents, storage, invitations per day, platform searches 300
+  PO->>W: Plan settings, Trial individual: 14 days, agents, storage, tasks, platform searches 300, tokens per month
   W->>AD: PATCH /admin/plans/{planId}
   AD->>DB: platform.plan updated (new trials use it, running trials keep their end date), audit plan.change
   AD-->>W: 200 Plan
+  PO->>W: Switch "Start new accounts automatically" on or off, reason (CR-021)
+  W->>AD: PATCH /admin/settings
+  AD->>DB: platform.setting updated, audit setting.change (before/after, reason)
+  AD-->>W: 200 PlatformSettings
   Note over AD,DB: Staff activation (wave-c-staff-pages) creates account_subscription status trial, ends_at = now() + trial days
   loop maintenance.hourly
     J->>DB: subscriptions with ends_at in 3 days or 1 day, not yet reminded
@@ -2036,6 +2041,48 @@ sequenceDiagram
   AD->>DB: BEGIN account_subscription updated, audit subscription.change (before/after, reason), COMMIT
   AD->>M: e-mail the owner
   AD-->>W: 200 SubscriptionSummary
+```
+
+<a id="wave-c-team"></a>
+## Create a team by paying for it, places and their limits (CR-021)
+
+API-228..API-232, API-153 · US-136, US-137 · RULE-138, RULE-139, RULE-140 · EC-256..EC-260, EC-262 · SEC-091
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor Own as Owner
+  participant W
+  participant A
+  participant DB
+  participant P as Payment provider
+  participant M
+  Own->>W: "Create a team"
+  W->>A: GET /plans?accountType=organization
+  A-->>W: 200 offered plans (places, limits of the member plan)
+  Own->>W: Name, description, plan with 5 places
+  W->>A: POST /me/plan-orders (team name, description, planId)
+  alt the person already owns a team (EC-256)
+    A-->>W: 409 TEAM_ALREADY_OWNED
+  else
+    A->>DB: plan_order open (no account is created)
+    A-->>W: 201 address of the payment page
+    Own->>P: Pays
+    P->>A: Signed confirmation
+    A->>DB: BEGIN order locked, organization active, owner membership, subscription, 5 places, the owner takes one, order paid, COMMIT
+    A->>M: "Your team is ready"
+  end
+  Note over P,DB: Same confirmation again: the order is closed, nothing happens. Failed or no payment: no team exists
+  Own->>W: Invite Ali with the plan Basic
+  W->>A: POST /account/invitations (memberPlanId)
+  alt no free place (EC-257)
+    A-->>W: 422 SEAT_LIMIT_REACHED
+  else
+    A->>DB: seat lock, the place keeps the invitation
+    A->>M: invitation e-mail
+  end
+  Note over A,DB: Ali works: before each AI call tokens of his place < limit, after it account_place_usage + tokens
+  Note over A,DB: Ali leaves: user_id of the place becomes null, account_place_usage stays (EC-258)
 ```
 
 <a id="wave-c-web-search"></a>

@@ -24,7 +24,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-12 | Language, dates & appearance | US-050..US-052, US-063, US-064 (CR-011), US-065 (CR-012) |
 | E-13 | Regulated-domain safeguards | US-053, US-054, US-093 (CR-016) |
 | E-14 | Privacy & security | US-055..US-057, US-071 (CR-012), US-094..US-096 (CR-016; US-096 rewritten by CR-017), US-099, US-100 (CR-017), US-101, US-102 (CR-018) |
-| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c), US-135 (CR-020 rev 3d) |
+| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-136, US-137 (CR-021; US-109 withdrawn), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c), US-135 (CR-020 rev 3d) |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
 ---
@@ -2593,6 +2593,8 @@ Owner decisions Q-1..Q-12 and answers Q-13..Q-20 of 2026-12-16 (CR-019 §7.1 and
 
 > **CR-020 (owner decision 2026-12-18):** no region choice (EU only) and no Google or Microsoft sign-up; scenarios about the region or a provider are deferred. The new account waits for activation without a subscription (US-127).
 
+> **CR-021 (owner decisions 2026-12-24):** sign-up is **as a user only**. No account type and no organization name are asked; scenarios that choose "Organization" are replaced by US-136. The trial of the personal account starts by itself (US-127).
+
 | Priority | Estimate | Linked |
 |---|---|---|
 | Must | L | FR-119, FR-138, BR-043, BR-050, RULE-100, RULE-101, RULE-102, RULE-119, RULE-120, EC-170..EC-176, EC-222, UC-028 |
@@ -2718,6 +2720,8 @@ Scenario: Removed while working (EC-185)
 ### US-106 — Create an organization (CR-019; the authenticator-policy part is superseded by owner decision Q-14, 2026-12-16)
 **As an** organization owner **I want** to create my organization **so that** I can invite my colleagues. ~~I want to decide whether the authenticator app is required~~ (superseded by owner decision Q-14: no organization can require the app).
 
+> **CR-021 (owner decisions 2026-12-24):** creating an organization is now "Create a team" with a plan (US-136).
+
 | Priority | Estimate | Linked |
 |---|---|---|
 | Must | M | FR-122, FR-129, BR-044, RULE-107, RULE-104, RULE-091, EC-182 (superseded), EC-183 (superseded), EC-222, UC-041 (superseded), UC-028 |
@@ -2818,6 +2822,8 @@ Scenario: Transfer not accepted (EC-194)
 
 ### US-109 — Upgrade my individual account to an organization (CR-019)
 **As an** individual account user **I want** to turn my account into an organization **so that** I can add colleagues without losing my data.
+
+> **CR-021 (owner decision 2026-12-24): withdrawn, not built** (RULE-111). A person creates a team next to the personal account (US-136).
 
 | Priority | Estimate | Linked |
 |---|---|---|
@@ -2939,6 +2945,8 @@ Scenario: Disable a catalogue agent in use (EC-203)
 **As a** new customer **I want** to see clearly that my account is waiting for activation and what I can still do **so that** I am not confused during the closed pilot.
 
 > **CR-020 (owner decision 2026-12-18):** activation gives the account its trial plan (US-127, RULE-132).
+
+> **CR-021 (owner decision 2026-12-24):** this story applies when the automatic start is off or not possible (RULE-120); normally the trial starts by itself (US-127).
 
 | Priority | Estimate | Linked |
 |---|---|---|
@@ -3276,6 +3284,21 @@ Scenario: Activation starts the trial
   When staff activate "Alpha Co" on 1 March
   Then "Alpha Co" is on a trial that ends on 15 March and the owner gets an e-mail with that date
 
+Scenario: The trial starts by itself (CR-021)
+  Given the platform owner's switch "Start new accounts automatically" is on
+  When Sara confirms the code of her sign-up on 1 March
+  Then her personal account is active on a trial that ends on 15 March, nobody approved it, and she gets an e-mail with that date
+
+Scenario: The trial is only for new people (CR-021, EC-252)
+  Given Ali signed up from an invitation to "Alpha Co"
+  When he creates a personal account
+  Then it has no trial and he sees "Choose a plan"
+
+Scenario: Switch off (CR-021, EC-253)
+  When the platform owner turns the switch off with a reason
+  Then accounts created afterwards wait for activation, running trials go on, and the audit log has the change
+  And a sub-admin can see the switch but not change it
+
 Scenario: Trial ended (EC-232)
   Given the trial of "Alpha Co" ended yesterday
   When a member creates a note
@@ -3516,6 +3539,68 @@ Scenario: Switching the app on again gives a new secret (EC-250)
   Given I switched my customer authenticator app off
   When I switch it on again
   Then I see a new QR code and new backup codes, and codes from my old authenticator entry are refused
+```
+
+### US-136 — Create a team with a paid plan (CR-021, owner decisions 2026-12-24)
+**As a** user **I want** to create a team from my dashboard and choose its plan **so that** my colleagues can work with the agents too.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | L | FR-152, FR-154, BR-044, RULE-138, RULE-140, EC-252, EC-256, EC-262, EC-263 |
+
+```gherkin
+Scenario: Create a team by paying for it (with online payment)
+  Given I am signed in, with or without a plan for my personal account
+  When I choose "Create a team", enter the name "Alpha Co", a description and the plan with 5 places, and pay
+  And the payment provider confirms my payment
+  Then "Alpha Co" is created once, is active, and I am its owner
+  And nobody at the platform had to accept it
+  And I can invite people, and my personal account does not change
+
+Scenario: No payment, no team (EC-256)
+  When my payment fails, or I leave before I pay
+  Then no team exists and I can try again with the same name, description and plan
+
+Scenario: Only one team (EC-256)
+  Given I already own "Alpha Co"
+  When I choose "Create a team"
+  Then I am told that I can create only one team, before any payment
+  And I can still accept invitations to other teams
+
+Scenario: Online payment is not available yet
+  Then "Create a team" is not offered
+```
+
+### US-137 — Every member has a place with an own plan (CR-021, owner decisions 2026-12-24)
+**As an** organization owner **I want** every member to have their own plan and limits **so that** nobody uses up what the others need.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | L | FR-153, BR-044, RULE-139, RULE-108, RULE-109, RULE-124, RULE-135, EC-257..EC-261 |
+
+```gherkin
+Scenario: Invite into a place
+  Given "Alpha Co" has 5 places with the member plan "Basic" and I use one
+  When I invite Ali with the plan "Basic"
+  Then the invitation keeps one place and 3 places are free
+
+Scenario: No free place (EC-257)
+  Given all 5 places are used
+  When an admin invites a person
+  Then nothing is sent and the admin sees "No free place. The owner can add places."
+
+Scenario: Limits are not shared (EC-259)
+  When Ali reaches his monthly token limit
+  Then Ali's agents tell him so and Mona's agents keep working
+
+Scenario: A place keeps its use (EC-258)
+  Given Ali used 250 of 300 web searches this month and leaves
+  When Omar gets the place in the same month
+  Then Omar has 50 web searches until the month ends and 300 in the next month
+
+Scenario: See the use
+  When I open "Members"
+  Then I see each place with its plan and its used and allowed numbers, and a member sees only their own
 ```
 ---
 
