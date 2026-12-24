@@ -13,6 +13,7 @@ import { OneTimeCodeInput } from '../one-time-code-input';
 import { ConfirmPasswordHint, PasswordReasons, PasswordRulesList, useNewPassword } from '../password-rules';
 import { useSecondsUntil } from '../reauth-code-field';
 import { Button } from '../ui/button';
+import { PasswordField } from '../ui/password-field';
 import { HINT, INPUT, LABEL, LINK } from '../ui/field';
 import { useSingleRun } from './use-single-run';
 
@@ -126,34 +127,27 @@ export function StaffSetupFlow({ setupToken }: { setupToken: string }) {
   return (
     <form key="password" className="mt-6" onSubmit={onPassword} data-testid="staff-setup-password">
       <p className={HINT}>{t('passwordHelp')}</p>
-      <label className={`mt-4 ${LABEL}`}>
-        {t('newPassword')}
-        <input
-          name="newPassword"
-          type="password"
-          autoComplete="new-password"
-          required
-          value={fields.password}
-          onChange={(e) => fields.onPassword(e.target.value)}
-          aria-describedby={`${ids}-rules`}
-          className={`mt-1 ${INPUT} text-base`}
-        />
-      </label>
+      <PasswordField
+        label={t('newPassword')}
+        name="newPassword"
+        autoComplete="new-password"
+        required
+        value={fields.password}
+        onChange={(e) => fields.onPassword(e.target.value)}
+        aria-describedby={`${ids}-rules`}
+        className="mt-4"
+      />
       <PasswordRulesList id={`${ids}-rules`} password={fields.password} />
-      <label className={`mt-3 ${LABEL}`}>
-        {t('confirmPassword')}
-        <input
-          name="confirmPassword"
-          type="password"
-          autoComplete="new-password"
-          required
-          value={fields.confirm}
-          onChange={(e) => fields.onConfirm(e.target.value)}
-          aria-describedby={`${ids}-hint`}
-          aria-invalid={fields.confirmTouched && fields.confirm !== fields.password}
-          className={`mt-1 ${INPUT} text-base`}
-        />
-      </label>
+      <PasswordField
+        label={t('confirmPassword')}
+        name="confirmPassword"
+        autoComplete="new-password"
+        required
+        value={fields.confirm}
+        onChange={(e) => fields.onConfirm(e.target.value)}
+        aria-describedby={`${ids}-hint`}
+        aria-invalid={fields.confirmTouched && fields.confirm !== fields.password}
+      />
       <ConfirmPasswordHint
         id={`${ids}-hint`}
         password={fields.password}

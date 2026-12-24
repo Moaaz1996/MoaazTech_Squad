@@ -27,6 +27,7 @@
 | 1.13 | 2026-12-24 | developer | CR-020 Wave C slice C2, second part (C2b): members and roles of an organization, invitations by e-mail, sign-up from an invitation, ownership transfer, leaving and removal, a login without an account, language / time zone / appearance per person (§3ap). Migration `20261225000000_wave_c_members.sql` applied to staging 2026-12-24 |
 | 1.14 | 2026-12-24 | developer | CR-022, portal part A: the admin portal in the frame of the user app, the dashboard of the whole platform, the platform's own AI connections and customers' connections as totals (§3as). Merged (PR #113), migration on staging 2026-12-24 |
 | 1.15 | 2026-12-24 | developer | CR-023, portal part B1: the agent catalogue in the portal, the agents of each plan, the customer's final choice, the swap by staff (§3at). Migration `20261229000000_wave_c_catalogue.sql` applied to staging 2026-12-24 after the merge (PR #115). Training an agent with files is part B2 |
+| 1.16 | 2026-12-24 | developer | Owner feedback on staging: every password field has an eye to show and hide the password, in the user app and in the admin portal (§3au) |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -2926,3 +2927,11 @@ and deleting an agent as a customer fails.
 **Existing tests changed (with the reason):** tests that created or edited agents as a customer now expect the refusal, or prepare the agent
 through the catalogue; the tests of instruction versions and of the short-name script went away with the removed pages and script; the export
 has no instructions; the list of database functions and the two-account sweep know the new ones.
+
+## 3au. An eye on every password field, 2026-12-24
+
+Owner feedback of 2026-12-24 (21:01 UTC) after testing the portal on staging. Story: US-001. No rule changes and no database change.
+
+- New shared field `src/components/ui/password-field.tsx`; all 16 password fields of the user app and the admin portal use it. The password is
+  hidden at first, and hidden again when the form is sent. The button is a normal button with a name for screen readers, in both languages.
+- `form-fields.test.ts` refuses a password field that is not the shared one. `01-public.spec.ts` checks the eye in English and Arabic.
