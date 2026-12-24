@@ -24,7 +24,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-12 | Language, dates & appearance | US-050..US-052, US-063, US-064 (CR-011), US-065 (CR-012) |
 | E-13 | Regulated-domain safeguards | US-053, US-054, US-093 (CR-016) |
 | E-14 | Privacy & security | US-055..US-057, US-071 (CR-012), US-094..US-096 (CR-016; US-096 rewritten by CR-017), US-099, US-100 (CR-017), US-101, US-102 (CR-018) |
-| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-136, US-137 (CR-021; US-109 withdrawn), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c), US-135 (CR-020 rev 3d) |
+| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-136, US-137 (CR-021; US-109 withdrawn), US-138..US-141 (CR-022), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c), US-135 (CR-020 rev 3d) |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
 ---
@@ -3601,6 +3601,116 @@ Scenario: A place keeps its use (EC-258)
 Scenario: See the use
   When I open "Members"
   Then I see each place with its plan and its used and allowed numbers, and a member sees only their own
+```
+
+### US-138 — Dashboard of the whole platform (CR-022, owner decisions 2026-12-24)
+**As the** platform owner **I want** to see the numbers of the whole platform when I sign in to the admin portal **so that** I know how it is doing and what needs me.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-155, FR-156, BR-047, RULE-141, RULE-115, RULE-116, EC-264, EC-265, EC-266 |
+
+```gherkin
+Scenario: First page after sign-in
+  Given I am the platform owner
+  When I sign in to the admin portal
+  Then I see the dashboard with users, active accounts, running trials, agent answers, failed answers, new users for 14 days and the most used agents
+  And the side menu looks and works like the menu of the user app
+
+Scenario: Something needs me
+  Given a sub-admin submitted a draft and 3 trials end this week
+  Then "Needs your attention" lists both, and each entry opens the right page
+
+Scenario: A sub-admin sees only what is allowed (EC-264)
+  Given a sub-admin has "View accounts" only
+  When they open the dashboard
+  Then they see users, accounts and trials, and the server sends no answers, agents or failures
+
+Scenario: Numbers only (EC-266)
+  Given the agent "Alpha tender helper" is only for Alpha Co
+  Then the most used agents show it as "Other agents" and nothing on the page is customer content
+
+Scenario: One number fails (EC-265)
+  Then that card says "Not available now" and all other cards show their numbers
+```
+
+### US-139 — The platform's own AI connections (CR-022, owner decisions 2026-12-24)
+**As the** platform owner **I want** to connect my own AI keys in the portal and see how customers' connections are doing **so that** I can test agents and notice problems early.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-157, BR-045, BR-047, RULE-142, RULE-113, RULE-116, EC-267, EC-268, EC-271, EC-272 |
+
+```gherkin
+Scenario: Connect a key
+  Given I confirmed my password and app code
+  When I enter a provider and a key that works
+  Then it is saved, I see the provider, "Working" and the last 4 characters, and the audit log has the change without the key
+
+Scenario: A key that does not work
+  When the provider refuses the key
+  Then nothing is saved and I see why
+
+Scenario: Never for customers (EC-268)
+  Given Beta LLC has no working key and mine works
+  When a user of Beta LLC asks an agent
+  Then the agent says that the account has no working AI connection
+  And my key gets no call
+
+Scenario: How customers' connections are doing
+  When I open "AI connections"
+  Then I see for each provider how many accounts are connected, working, refused or out of credit, without names and keys
+
+Scenario: A sub-admin (EC-271)
+  When a sub-admin opens the platform's own connections by the address
+  Then it is refused and logged
+```
+
+### US-140 — Test an agent before customers get it (CR-022, owner decisions 2026-12-24)
+**As a** staff member who manages agents **I want** to chat with an agent or a draft in the portal **so that** customers only get agents that work well.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-158, BR-046, RULE-143, RULE-142, RULE-114, EC-267, EC-269, EC-270 |
+
+```gherkin
+Scenario: Test a draft
+  Given "Legal" version 3 is published and version 4 is a draft
+  When I test version 4 and ask a question
+  Then it answers with the instructions of version 4
+  And customers still use version 3
+
+Scenario: Nothing is kept
+  When I close the test
+  Then its text is stored nowhere, and only who, which version, tokens and cost are kept
+
+Scenario: No connection (EC-267)
+  Given the platform has no working AI connection
+  Then the test tells me so, and no customer key is used
+
+Scenario: Daily limit (EC-269)
+  Given 200 test messages were sent today
+  Then the next one is refused and publishing still works
+```
+
+### US-141 — My workspace in the admin portal (CR-022, owner decisions 2026-12-24)
+**As the** platform owner **I want** the features a user has inside the portal **so that** I can do my own work in one place.
+
+> **Release: last part of the portal.** The technical design follows in an own change request (OQ-32: start empty, proposed, or open the data of the own customer account).
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | L | FR-159, BR-047, RULE-144, RULE-142, RULE-116, RULE-118, EC-271 |
+
+```gherkin
+Scenario: My own workspace
+  When I open "My workspace"
+  Then I can use Chat, Coordinator, Daily report, Tracking, Meetings and Knowledge with the platform's own AI connections
+  And nothing I do there is in a customer account
+
+Scenario: Closed to others (EC-271)
+  When a sub-admin opens the workspace by its address
+  Then it is refused and logged
 ```
 ---
 

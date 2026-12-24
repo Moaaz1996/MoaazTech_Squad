@@ -61,3 +61,7 @@ Status unchanged (**Proposed**). Owner decision 9: AI connections use **customer
 Anthropic does not allow third-party products to use Claude subscription logins, so Claude stays API-key only. OpenAI's "Sign in with
 ChatGPT" for third-party apps is a limited partner programme today: a **possible future option**, not designed in Wave C. Provider web
 search runs on the same resolved key and is billed to it ([ADR-041](ADR-041-web-search-modes-and-limits.md)).
+
+## Amendment (CR-022, 2026-12-24, proposed)
+
+Point 3 changes: the platform now has own AI connections for agent tests and the platform workspace, in `platform.ai_connection`. Customer code cannot read them: `msq_app`, `msq_system` and `msq_global` have no grant. `resolveConnection()` does not change, and no provider key is ever an environment variable ([ADR-043](ADR-043-full-admin-portal.md) §3).

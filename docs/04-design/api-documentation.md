@@ -150,6 +150,7 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 429 | `INVITATION_LIMIT_REACHED` | CR-020: the plan's invitations per organization per day are used (trial 5, at most 50; ADR-040) | RULE-108, RULE-132, EC-190 |
 | 403 | `TOKEN_LIMIT_REACHED` | CR-021 (when built): the monthly AI token limit of the plan, or of the member's place, is used; only this person is stopped | RULE-139, EC-259 |
 | 409 | `TEAM_ALREADY_OWNED` | CR-021 (when built): this person already owns a team; one team per person | RULE-138, EC-256, EC-263 |
+| 429 | `TEST_LIMIT_REACHED` | CR-022 (when built): the platform's agent tests of today are used up | RULE-143, EC-269 |
 | 500 | `TENANT_CONTEXT_MISSING` | CR-020: a tenant query ran outside `withAccountContext()`; nothing was read (a bug guard, ADR-022) | NFR-032 |
 
 Codes delivered inside system messages, notifications or the notification centre (not HTTP errors):
@@ -3528,6 +3529,132 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-plans-trials](api-sequence-diagrams.md#wave-c-plans-trials)
 
+#### API-233 — Dashboard: totals of the whole platform (CR-022) — `GET /admin/dashboard`
+
+| Field | Value |
+|---|---|
+| Stories | US-138 |
+| Requirements | FR-155 |
+| Rules | RULE-141, RULE-115, RULE-116 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | Staff session `__Host-msq_staff` (admin host) |
+| Idempotent | Yes |
+| Rate limit | 60/min per staff session |
+
+**Request:** No body. Query `timeZone` (IANA, optional).\
+**Validation & business rules:** Any staff member; every group only with its permission, otherwise it is left out (EC-264). `null` = not available now (EC-265). At most 60 seconds old. Counts only. ADR-043 §2.\
+**Responses:** `200` Totals. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `429 RATE_LIMITED`.\
+**Side effects:** None.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-portal](api-sequence-diagrams.md#wave-c-portal)
+
+#### API-234 — The platform's own AI connections (platform owner only) (CR-022) — `GET /admin/ai-connections`
+
+| Field | Value |
+|---|---|
+| Stories | US-139 |
+| Requirements | FR-157 |
+| Rules | RULE-142, RULE-115 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | Staff session `__Host-msq_staff` (admin host) |
+| Idempotent | Yes |
+| Rate limit | 60/min per staff session |
+
+**Request:** No body.\
+**Validation & business rules:** Platform owner only; another staff member is refused and logged (EC-271). Never returns a key. ADR-043 §3.\
+**Responses:** `200` Connections. **Errors:** `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`.\
+**Side effects:** None.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-portal](api-sequence-diagrams.md#wave-c-portal)
+
+#### API-235 — Connect or replace one of the platform's own AI connections (platform owner only) (CR-022) — `PUT /admin/ai-connections/{role}`
+
+| Field | Value |
+|---|---|
+| Stories | US-139 |
+| Requirements | FR-157 |
+| Rules | RULE-142, RULE-051, RULE-117 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | Staff session `__Host-msq_staff` (admin host) |
+| Idempotent | Yes |
+| Rate limit | 10/min per staff session |
+
+**Request:** `PlatformAiConnectionSave`. Header `X-Reauth-Token`.\
+**Validation & business rules:** Platform owner only, with a fresh re-authentication (API-201). Tests the key first; a failing test saves nothing. Stored sealed, apart from customer keys. Audit `platform_ai.change` without the key. ADR-043 §3.\
+**Responses:** `200` Saved after a passing test. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `403 REAUTH_REQUIRED`, `422 AI_KEY_REJECTED`, `422 AI_OUT_OF_CREDIT`, `429 RATE_LIMITED`, `429 AI_RATE_LIMITED`.\
+**Side effects:** Connection stored; audit entry; one call to the provider.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-portal](api-sequence-diagrams.md#wave-c-portal)
+
+#### API-236 — Remove one of the platform's own AI connections (platform owner only) (CR-022) — `DELETE /admin/ai-connections/{role}`
+
+| Field | Value |
+|---|---|
+| Stories | US-139 |
+| Requirements | FR-157 |
+| Rules | RULE-142, RULE-117 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | Staff session `__Host-msq_staff` (admin host) |
+| Idempotent | Yes |
+| Rate limit | 10/min per staff session |
+
+**Request:** No body. Header `X-Reauth-Token`.\
+**Validation & business rules:** Platform owner only, with a fresh re-authentication (API-201). The sealed key is deleted. Customers are not affected (EC-272). Audit `platform_ai.change`. ADR-043 §3.\
+**Responses:** `204` Removed. **Errors:** `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `403 REAUTH_REQUIRED`, `404 NOT_FOUND`.\
+**Side effects:** Connection and key deleted; audit entry.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-portal](api-sequence-diagrams.md#wave-c-portal)
+
+#### API-237 — Test one of the platform's own AI connections now (platform owner only) (CR-022) — `POST /admin/ai-connections/{role}/test`
+
+| Field | Value |
+|---|---|
+| Stories | US-139 |
+| Requirements | FR-157 |
+| Rules | RULE-142, RULE-051 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | Staff session `__Host-msq_staff` (admin host) |
+| Idempotent | No |
+| Rate limit | 10/min per staff session |
+
+**Request:** No body.\
+**Validation & business rules:** Platform owner only. A passing test sets the state to active, a failing one to invalid or out_of_credit. ADR-043 §3.\
+**Responses:** `200` Test result. **Errors:** `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `429 RATE_LIMITED`.\
+**Side effects:** State and test time updated; one call to the provider.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-portal](api-sequence-diagrams.md#wave-c-portal)
+
+#### API-238 — Customers' AI connections as totals per provider (CR-022) — `GET /admin/ai-connections/customers`
+
+| Field | Value |
+|---|---|
+| Stories | US-139 |
+| Requirements | FR-157 |
+| Rules | RULE-142, RULE-116 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | Staff session `__Host-msq_staff` (admin host); permission `accounts.view` |
+| Idempotent | Yes |
+| Rate limit | 60/min per staff session |
+
+**Request:** No body.\
+**Validation & business rules:** Counts only: no account, no key, no last 4 characters. ADR-043 §3.\
+**Responses:** `200` Totals. **Errors:** `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`.\
+**Side effects:** None.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-portal](api-sequence-diagrams.md#wave-c-portal)
+
+#### API-239 — Catalogue: test an agent or a draft version (CR-022) — `POST /admin/catalogue/agents/{catalogueAgentId}/versions/{version}/test`
+
+| Field | Value |
+|---|---|
+| Stories | US-140 |
+| Requirements | FR-158 |
+| Rules | RULE-143, RULE-142, RULE-113 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | Staff session `__Host-msq_staff` (admin host); permission `catalogue.manage` |
+| Idempotent | No |
+| Rate limit | 20/min per staff session |
+
+**Request:** `AgentTestRequest`.\
+**Validation & business rules:** Uses only the platform's own connection, the instructions and expertise knowledge of this version, and no tools. The text is not stored or logged; tokens and cost are. 200 test messages a day for the platform (P). ADR-043 §4.\
+**Responses:** `200` Answer of the agent. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 NO_AI_CONNECTION`, `429 RATE_LIMITED`, `429 TEST_LIMIT_REACHED`, `429 AI_RATE_LIMITED`.\
+**Side effects:** One call to the provider; numbers in `platform.agent_test_usage`; no text stored.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-portal](api-sequence-diagrams.md#wave-c-portal)
+
 #### API-226 — Platform settings: the automatic trial start (CR-021) — `GET /admin/settings`
 
 | Field | Value |
@@ -4276,3 +4403,10 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-230 | GET | `/account/places` | US-137 (CR-021) |
 | API-231 | PATCH | `/account/places/{placeId}` | US-137 (CR-021) |
 | API-232 | PUT | `/admin/accounts/{accountId}/places` | US-137, US-127 (CR-021) |
+| API-233 | GET | `/admin/dashboard` | US-138 (CR-022) |
+| API-234 | GET | `/admin/ai-connections` | US-139 (CR-022) |
+| API-235 | PUT | `/admin/ai-connections/{role}` | US-139 (CR-022) |
+| API-236 | DELETE | `/admin/ai-connections/{role}` | US-139 (CR-022) |
+| API-237 | POST | `/admin/ai-connections/{role}/test` | US-139 (CR-022) |
+| API-238 | GET | `/admin/ai-connections/customers` | US-139 (CR-022) |
+| API-239 | POST | `/admin/catalogue/agents/{catalogueAgentId}/versions/{version}/test` | US-140 (CR-022) |

@@ -2177,6 +2177,48 @@ sequenceDiagram
   Note over AD,DB: Every account uses version v from the next reply. A reject (API-213) sets state rejected with a reason and e-mails the author, nothing changes for customers
 ```
 
+<a id="wave-c-portal"></a>
+## Dashboard, the platform's own AI connection and an agent test (CR-022)
+
+API-233..API-239, API-201 · US-138, US-139, US-140 · RULE-141, RULE-142, RULE-143, RULE-113 · EC-264..EC-272 · SEC-092, SEC-093
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor PO as Platform owner
+  actor SA as Staff with catalogue.manage
+  participant W as Browser on ADMIN_HOST
+  participant AD
+  participant DB
+  participant AI
+  SA->>W: Open the portal
+  W->>AD: GET /admin/dashboard (timeZone)
+  AD->>DB: staff_view.platform_totals(staff, time zone), permissions read inside
+  AD-->>W: 200 only the allowed groups, null for a group that failed (EC-265)
+  PO->>W: AI connections, provider and key
+  W->>AD: POST /admin/auth/reauthenticate (password and code)
+  W->>AD: PUT /admin/ai-connections/primary (X-Reauth-Token)
+  AD->>AI: test call with the new key
+  alt key refused
+    AD-->>W: 422 AI_KEY_REJECTED, nothing saved
+  else works
+    AD->>DB: platform.ai_connection sealed, audit platform_ai.change (no key)
+    AD-->>W: 200 provider, state, last 4
+  end
+  SA->>W: Agents, G, Test version 4, question
+  W->>AD: POST /admin/catalogue/agents/G/versions/4/test
+  AD->>DB: check permission, reserve one of the day's tests
+  alt daily limit reached (EC-269)
+    AD-->>W: 429 TEST_LIMIT_REACHED
+  else no working platform connection (EC-267)
+    AD-->>W: 409 NO_AI_CONNECTION, no customer key is tried
+  else ok
+    AD->>AI: instructions of version 4 and the messages, no tools
+    AD->>DB: tokens and cost only
+    AD-->>W: 200 answer (text is not stored)
+  end
+```
+
 <a id="wave-c-logs"></a>
 ## Logs page: write path and search by reference (CR-020)
 

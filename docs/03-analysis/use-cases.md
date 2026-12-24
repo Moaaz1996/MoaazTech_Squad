@@ -118,6 +118,8 @@ flowchart LR
     UC041(("UC-041 Authenticator policy (superseded, Q-14)"))
     UC042((UC-042 Usage per member and agent))
     UC043((UC-043 Open a knowledge item))
+    UC044((UC-044 Platform dashboard))
+    UC045((UC-045 Platform AI connections and agent test))
   end
   visitor --- UC028
   user --- UC029 & UC030 & UC033 & UC034 & UC037
@@ -1473,3 +1475,48 @@ flowchart LR
 
 **Business rules applied**
 - RULE-130 platform owner only, knowledge only, reason, logged, disclosed in the terms; RULE-116 the rule it is an exception to; RULE-117 audit.
+
+### UC-044 — See how the platform is doing (CR-022, Wave C)
+| Field | Value |
+|---|---|
+| Primary actor | Platform owner or sub-admin |
+| Preconditions | Signed in to the admin portal |
+| Trigger | Sign-in, or admin portal → Dashboard |
+| Postconditions (success) | The allowed totals are shown; nothing is changed |
+| Related | FR-155, FR-156, BR-047, RULE-141, RULE-115, RULE-116, EC-264..EC-266, US-138 |
+| Priority / frequency | Must / daily |
+
+**Main success flow**
+1. System reads the staff member and the permissions again.
+2. System shows the totals the permissions allow and "Needs your attention".
+3. Staff member opens an entry and gets to its page (accounts, agents, AI connections).
+
+**Exception flows**
+- E1. One number cannot be read → its card says "Not available now" (EC-265).
+
+**Business rules applied**
+- RULE-141 dashboard; RULE-115 permissions; RULE-116 no content.
+
+### UC-045 — Connect the platform's AI and test an agent (CR-022, Wave C)
+| Field | Value |
+|---|---|
+| Primary actor | Platform owner (connections); staff with "Manage catalogue agents" (test) |
+| Preconditions | Signed in to the admin portal |
+| Trigger | Admin portal → AI connections, or Agents → an agent → Test |
+| Postconditions (success) | Connection saved after a passing test; or test answers shown and only their numbers kept |
+| Related | FR-157, FR-158, BR-045, BR-046, RULE-142, RULE-143, RULE-113, EC-267..EC-272, US-139, US-140 |
+| Priority / frequency | Must / weekly |
+
+**Main success flow**
+1. Platform owner confirms password and app code, chooses a provider and enters a key.
+2. System tests the key, stores it encrypted and apart from customer keys, and writes the audit log.
+3. Staff member opens an agent, chooses the published version or a draft and sends a test message.
+4. System answers with the platform's own connection and keeps only the numbers.
+
+**Exception flows**
+- E1. The key is refused → nothing saved, the reason is shown.
+- E2. No working connection → the test says so; no customer key is used (EC-267).
+- E3. Daily limit reached → refused (EC-269).
+
+**Business rules applied**
+- RULE-142 own connections; RULE-143 test; RULE-113 never for users; RULE-117 audit.
