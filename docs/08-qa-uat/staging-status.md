@@ -124,7 +124,7 @@ merge (names only, never values in chat or in the repo):
 5. Check that every caller uses the host of `APP_HOST`, because any other host answers 404 from now on: Supabase Vault
    `msq_app_url`, GitHub variable `SMOKE_URL_STAGING`, the Telegram and Resend webhook addresses.
 6. GitHub → Actions → Deploy → Run workflow (staging). Then open `https://<ADMIN_HOST><setup_path>`.
-7. **For training files (CR-023, portal part B2; open):** the browser sends a file straight to the storage, and the bucket accepts only
+7. **For training files (CR-023, portal part B2; done on staging 2026-12-24):** the browser sends a file straight to the storage, and the bucket accepts only
    the addresses in its CORS policy. Cloudflare → R2 → bucket `msq-staging` → Settings → CORS policy: add `https://<ADMIN_HOST>` to
    `AllowedOrigins`, next to the app address. Without it, adding a file in the portal ends with "The upload did not finish"; texts and
    the test chat work. Production needs both addresses from the start.
