@@ -2,7 +2,7 @@
 -- CR-022 `wave_c_platform_ai` (ADR-043 §2, §3; SEC-092, SEC-093). US-138, US-139; FR-155, FR-157; RULE-141, RULE-142,
 -- RULE-113, RULE-116; EC-264..EC-266, EC-268, EC-271, EC-272. Design: data-model.md §2.12 and §4.
 --
--- NOT APPLIED; STAGING BY HAND WITH OWNER APPROVAL BEFORE MERGE. One transaction (`supabase db push` does this).
+-- Staging: applied 2026-12-24 (staging-status.md); production in phase 09. One transaction (`supabase db push` does this).
 --
 -- What it does (additive: no table, column or function is dropped or replaced, no customer row changes):
 --   1. `platform.ai_connection`: the platform's own AI connections, at most one main and one backup, with the sealed key.
