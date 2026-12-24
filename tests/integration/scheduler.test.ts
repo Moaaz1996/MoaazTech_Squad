@@ -7,9 +7,10 @@ import { GET as listTasks, POST as createTask } from '@/app/api/v1/scheduled-tas
 import { PATCH as patchSettings } from '@/app/api/v1/settings/route';
 import { setContainerForTests } from '@/app/_server/container';
 import { parseTrackingRequest } from '@/lib/tracking-request';
-import { BUILTIN_AGENTS, CONFIDENTIALITY_DECLINE, DISCLAIMERS } from '@/modules/agents';
+import { CONFIDENTIALITY_DECLINE, DISCLAIMERS } from '@/modules/agents';
 
 import { contractErrors, contractErrorsForArray } from '../support/openapi';
+import { BUILTIN_AGENTS } from '../support/builtin-agents';
 import { apiRequest, call, createTestApp, signInOwner, type TestApp } from './support/app';
 import { setPlanLimits } from './support/db';
 import { endPlan, givePlan } from './support/plan';

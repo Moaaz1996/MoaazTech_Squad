@@ -3,6 +3,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
 import { staffPage, type StaffPage } from '@/app/_server/staff-pages';
+import { AccountAgents } from '@/components/admin/account-agents';
 import { AccountActions, type PlanChoice } from '@/components/admin/account-actions';
 import { AccountStatusChip } from '@/components/admin/account-status-chip';
 import { NoStaffPermission } from '@/components/admin/no-staff-permission';
@@ -70,6 +71,12 @@ export default async function StaffAccountPage({
         ) : null}
         <Facts details={details} locale={locale} showUsage={staffCan(user, 'usage.view')} />
       </div>
+      {staffCan(user, 'accounts.agents') ? (
+        <AccountAgents
+          accountId={account.id}
+          agents={await container().staff.accountAgents(page.call, account.id)}
+        />
+      ) : null}
       {staffCan(user, 'members.view') ? (
         <Members page={page} accountId={account.id} cursor={(await searchParams).cursor} />
       ) : null}

@@ -1,9 +1,9 @@
-import type { DisclaimerKind } from './baseline';
+import type { DisclaimerKind } from '@/modules/agents';
 
 /**
- * The 8 built-in agents (FR-001, US-007, data-model.md §8), with responsibilities from the idea brief §4.
- * Version-1 instructions are the owner-editable text (RULE-047); the safety baseline is separate
- * (baseline.ts). Aliases follow the OpenAPI alias pattern (letters, digits, underscore) and the CR-016 §3.6
+ * The 8 built-in agents (FR-001, US-007, data-model.md §8), with responsibilities from the idea brief §4, as migration
+ * 20261229000000 puts them into the catalogue (catalogue-migration.test.ts compares them). Staff change them in the
+ * portal; the safety baseline is separate (baseline.ts). Aliases follow the OpenAPI alias pattern (letters, digits, underscore) and the CR-016 §3.6
  * pattern: one short English abbreviation, one English role word, the Arabic name with underscores, one short
  * Arabic word; at most 5; no job title the agent does not hold (ENH-015).
  */

@@ -14,16 +14,25 @@ describe('CR-022 FR-156 the menu of the admin portal', () => {
     expect(keys(user({ role: 'platform_owner', isPlatformOwner: true }))).toEqual([
       'dashboard',
       'accounts',
+      'agents',
+      'plans',
       'ai',
       'settings',
     ]);
     expect(keys(user({ permissions: ['accounts.view'] }))).toEqual([
       'dashboard',
       'accounts',
+      'plans',
       'ai',
       'settings',
     ]);
-    expect(keys(user({}))).toEqual(['dashboard', 'settings']);
+    expect(keys(user({ permissions: ['catalogue.manage'] }))).toEqual([
+      'dashboard',
+      'agents',
+      'plans',
+      'settings',
+    ]);
+    expect(keys(user({}))).toEqual(['dashboard', 'plans', 'settings']);
   });
 
   it('FR-156 marks the item of the page; the dashboard only on its own address', () => {

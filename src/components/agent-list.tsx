@@ -9,76 +9,61 @@ import { Link } from '@/lib/i18n/navigation';
 
 import { useIsAdmin } from './account-role';
 import { api } from './api-client';
-import { agentName, agentRole, problemMessage, type AgentView } from './agent-types';
+import { agentName, agentRole, type AgentView } from './agent-types';
 import { FormMessage } from './form-message';
 import { chipClasses } from './ui/chip';
-import { buttonClasses } from './ui/button';
+import { Button, buttonClasses } from './ui/button';
 import { CARD, PageHeader } from './ui/card';
-import { useFormMessage, usePendingDeletes } from './ui/toast';
+import { Dialog } from './ui/dialog';
+import { useFormMessage } from './ui/toast';
 import { AgentAvatar } from './ui/agent-avatar';
 import { Icon } from './ui/icons';
 
-/** US-007 / US-009: the team, with enable/disable (API-029) and links to edit; a member only sees it (RULE-107). */
+/**
+ * US-007, US-143 (API-026, API-029; RULE-145, RULE-146): the agents of the plan. An owner or admin chooses up to the number
+ * of the plan, for good; a chosen agent can be switched off and on. A member only sees them (RULE-107).
+ */
 export function AgentList({
-  agents: allAgents,
-  maxEnabled,
+  agents,
+  places,
 }: {
   agents: AgentView[];
-  /** RULE-067: what the plan of the account allows. */
-  maxEnabled: number;
+  places: { chosen: number; limit: number };
 }) {
-  // CR-012 (ADR-021): an agent whose delete can still be undone is hidden at once.
-  const pending = usePendingDeletes();
-  const agents = allAgents.filter((a) => !pending.has(`agent:${a.id}`));
   const isAdmin = useIsAdmin();
   const t = useTranslations('agents');
   const locale = useLocale() as Locale;
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
+  const [asked, setAsked] = useState<AgentView | null>(null);
   const [message, setMessage] = useFormMessage<{ kind: 'error' | 'success'; text: string }>();
-  const enabledCount = agents.filter((a) => a.enabled).length;
+  const free = places.limit - places.chosen;
+  const canChoose = isAdmin && agents.some((a) => !a.chosen && !a.isCoordinator);
 
-  async function toggle(agent: AgentView) {
+  async function setEnabled(agent: AgentView, enabled: boolean, done: string) {
     setBusy(agent.id);
-    const res = await api<AgentView>(locale, `/agents/${agent.id}`, {
-      method: 'PATCH',
-      body: { enabled: !agent.enabled },
-    });
+    const res = await api<AgentView>(locale, `/agents/${agent.id}`, { method: 'PATCH', body: { enabled } });
     setBusy(null);
-    if (!res.ok) {
-      setMessage({
-        kind: 'error',
-        text: problemMessage(res.problem, locale, agents, (n) => t('nameTaken', { names: n })),
-      });
-      return;
-    }
-    setMessage({ kind: 'success', text: t('saved') });
+    setAsked(null);
+    setMessage(res.ok ? { kind: 'success', text: done } : { kind: 'error', text: res.problem.title });
     router.refresh();
   }
 
   return (
     <section aria-labelledby="agents-title">
-      <PageHeader
-        id="agents-title"
-        title={t('title')}
-        subtitle={t('intro')}
-        action={
-          isAdmin ? (
-            <Link href="/agents/new" className={buttonClasses('primary')}>
-              <Icon name="plus" size={18} />
-              {t('new')}
-            </Link>
-          ) : undefined
-        }
-      />
-      <p className={chipClasses('accent')} data-testid="enabled-count">
-        {t('enabledCount', { count: enabledCount, max: maxEnabled })}
+      <PageHeader id="agents-title" title={t('title')} subtitle={t('intro')} />
+      <p className={chipClasses('accent')} data-testid="chosen-count">
+        {t('chosenCount', { count: places.chosen, max: places.limit })}
       </p>
+      {canChoose ? (
+        <p className="mt-2 max-w-prose text-sm text-mute">{free > 0 ? t('chooseHelp') : t('noPlaceLeft')}</p>
+      ) : null}
       {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
 
       <ul className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="agent-list">
         {agents.map((agent) => {
           const name = agentName(agent, locale);
+          const own = agent.chosen || agent.isCoordinator;
           return (
             <li
               key={agent.id}
@@ -99,7 +84,7 @@ export function AgentList({
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <h2 className="text-[17px] leading-6 font-semibold">{name}</h2>
                     <span className={chipClasses(agent.enabled ? 'ok' : 'neutral')}>
-                      {agent.enabled ? t('enabled') : t('disabled')}
+                      {agent.enabled ? t('enabled') : own ? t('disabled') : t('notChosen')}
                     </span>
                   </div>
                   <p className="mt-1 text-sm text-mute">{agentRole(agent, locale)}</p>
@@ -112,37 +97,68 @@ export function AgentList({
                   </bdi>
                 ))}
               </p>
-              <p className="mt-2 text-xs text-mute">
-                {agent.isBuiltin ? t('builtin') : t('custom')}
-                {agent.isCoordinator ? ` · ${t('coordinator')}` : ''}
-              </p>
+              {agent.isCoordinator ? <p className="mt-2 text-xs text-mute">{t('coordinator')}</p> : null}
               {isAdmin ? (
                 <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
-                  <Link
-                    href={`/agents/${agent.id}`}
-                    className={buttonClasses('secondary', 'sm')}
-                    aria-label={`${t('edit')}: ${name}`}
-                  >
-                    <Icon name="edit" size={16} />
-                    {t('edit')}
-                  </Link>
-                  {agent.isCoordinator ? null : (
-                    <button
-                      type="button"
+                  {own ? (
+                    <Link
+                      href={`/agents/${agent.id}`}
+                      className={buttonClasses('secondary', 'sm')}
+                      aria-label={`${t('settings')}: ${name}`}
+                    >
+                      <Icon name="settings" size={16} />
+                      {t('settings')}
+                    </Link>
+                  ) : free > 0 ? (
+                    <Button size="sm" onClick={() => setAsked(agent)}>
+                      {t('choose')}
+                      <span className="sr-only"> {name}</span>
+                    </Button>
+                  ) : null}
+                  {agent.chosen ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       disabled={busy === agent.id}
-                      onClick={() => void toggle(agent)}
-                      className={`disabled:opacity-60 ${buttonClasses('secondary', 'sm')}`}
+                      onClick={() => void setEnabled(agent, !agent.enabled, t('saved'))}
                     >
                       {agent.enabled ? t('disable') : t('enable')}
                       <span className="sr-only"> {name}</span>
-                    </button>
-                  )}
+                    </Button>
+                  ) : null}
                 </div>
               ) : null}
             </li>
           );
         })}
       </ul>
+
+      <Dialog
+        open={asked !== null}
+        onClose={() => setAsked(null)}
+        title={asked ? t('chooseTitle', { name: agentName(asked, locale) }) : ''}
+        description={t('chooseWarning', { left: free - 1 })}
+        size="sm"
+        testId="choose-agent-dialog"
+        footer={
+          <>
+            <Button variant="secondary" disabled={busy !== null} onClick={() => setAsked(null)}>
+              {t('cancel')}
+            </Button>
+            <Button
+              loading={busy !== null}
+              data-testid="choose-agent-confirm"
+              onClick={() =>
+                asked
+                  ? void setEnabled(asked, true, t('chosenDone', { name: agentName(asked, locale) }))
+                  : undefined
+              }
+            >
+              {t('chooseConfirm')}
+            </Button>
+          </>
+        }
+      />
     </section>
   );
 }

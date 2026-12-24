@@ -24,7 +24,7 @@ export default async function ThreadPage({
   const data = await Promise.all([
     c.chat.getThread(user.accountId, threadId, locale as Locale),
     c.chat.listMessages(user.accountId, threadId, { limit: 100 }, locale as Locale),
-    c.agents.list(user.accountId),
+    c.agents.list(user.accountId, { own: true }),
     uploadNoticeFor(user.accountId),
   ]).catch((error: unknown) => {
     if (isAppError(error) && error.code === 'NOT_FOUND') notFound();

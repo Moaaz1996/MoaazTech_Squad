@@ -216,30 +216,17 @@ test('US-067 EC-081 TC-260 leaving the page sends the delete at once (with the C
   expect(request.headers()['x-requested-with']).toBe('msq');
   await expect.poll(() => hasTask(taskId)).toBe(false);
 
-  // 2. A custom agent; the tab is closed within 2 s (pagehide, keep-alive request).
-  const created = await api<{ id: string }>(page, '/agents', {
-    method: 'POST',
-    body: {
-      nameEn: 'Undo Tax',
-      nameAr: 'ضريبة التراجع',
-      aliases: ['UndoTax'],
-      roleEn: 'Tax',
-      roleAr: 'ضرائب',
-      instructions: 'Tax things.',
-    },
-  });
-  expect(created.status).toBe(201);
+  // 2. The tab is closed within 2 s (pagehide, keep-alive request).
+  const closedId = await newTrackingTask('Closed tracking TC-260');
   const tab = await context.newPage();
-  await tab.goto(`/en/agents/${created.body.id}`);
+  await tab.goto('/en/scheduled-tasks');
   await tab.waitForLoadState('networkidle');
-  await tab.getByRole('button', { name: en.agents.delete }).click();
-  await tab.getByRole('button', { name: en.agents.delete }).click();
-  await expect(tab).toHaveURL(/\/en\/agents$/);
-  await expect(tab.locator(`[href$="/agents/${created.body.id}"]`)).toHaveCount(0); // hidden at once
+  const closing = tab.getByTestId('tracking-item').filter({ hasText: 'Closed tracking TC-260' });
+  await closing.getByRole('button', { name: en.tracking.delete }).click();
+  await confirmInDialog(tab, en.tracking.delete);
+  await expect(closing).toHaveCount(0); // hidden at once
   await tab.close({ runBeforeUnload: true });
-  await expect
-    .poll(async () => (await api(page, `/agents/${created.body.id}`)).status, { timeout: 15_000 })
-    .toBe(404);
+  await expect.poll(() => hasTask(closedId), { timeout: 15_000 }).toBe(false);
 
   // 3. Offline: the delete cannot be sent, nothing is deleted, the task shows on the next visit.
   const offlineId = await newTrackingTask('Offline tracking TC-260');

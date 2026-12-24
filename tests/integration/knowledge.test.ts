@@ -19,9 +19,9 @@ import { GET as listTrash } from '@/app/api/v1/trash/route';
 import { setContainerForTests } from '@/app/_server/container';
 import { createKeyring } from '@/lib/crypto/envelope';
 import { storeSecret } from '@/lib/crypto/secrets';
-import type { KbDeps } from '@/modules/kb';
 
 import { contractErrors, contractErrorsForArray } from '../support/openapi';
+import { addRestrictedAgent, removeRestrictedAgents } from '../support/catalogue';
 import { apiRequest, call, createTestApp, signInOwner, type TestApp } from './support/app';
 
 /**
@@ -332,13 +332,10 @@ describe('US-022 manage the Knowledge Base (API-051..055)', () => {
   });
 
   it('US-022 TC-192 DEV-20 an item whose only agent was deleted comes back shared when restored (API-107)', async () => {
-    const [custom] = await app.db.query<{ id: string }>(
-      `insert into public.agent (account_id, slug, name_en, name_ar, role_en, role_ar) values ($1, 'temp-kb', 'Temp', 'مؤقت', 'r', 'ر') returning id`,
-      [app.owner.accountId],
-    );
-    const item = await created({ body: 'Private to temp', scope: 'agents', agentIds: [custom!.id] });
+    const custom = await addRestrictedAgent(app.db, app.owner.accountId, { slug: 'temp-kb' });
+    const item = await created({ body: 'Private to temp', scope: 'agents', agentIds: [custom.id] });
     await call(trashItem, apiRequest('DELETE', `/kb/items/${item.id}`, { cookie }), { kbItemId: item.id });
-    await app.db.query(`delete from public.agent where id = $1`, [custom!.id]);
+    await removeRestrictedAgents(app.db);
     await call(restoreItem, apiRequest('POST', `/trash/kb_item/${item.id}/restore`, { cookie }), {
       itemType: 'kb_item',
       itemId: item.id,
@@ -498,86 +495,37 @@ describe('US-048 rate and correct answers (API-045, API-057, API-058)', () => {
     expect((await proposals('accepted')).map((x) => x.id)).toEqual([p!.id]);
   });
 
-  it('US-048 TC-154 a confirmed instruction correction creates a new instruction version', async () => {
+  it('RULE-114 a correction never changes the instructions of an agent: it is offered as knowledge', async () => {
     const { messageId } = await agentMessage('business-analyst');
-    const ba = await agentId('business-analyst');
-    const [{ n: before }] = (await app.db.query<{ n: number }>(
-      `select count(*)::int as n from public.agent_instruction_version where agent_id = $1`,
-      [ba],
-    )) as [{ n: number }];
-    const res = await rate(messageId, {
+    const refused = await rate(messageId, {
       rating: 'needs_correction',
       correction: 'Always list assumptions first.',
       target: 'instruction_change',
     });
-    const { proposalId } = (await res.json()) as { proposalId: string };
-    const [p] = await proposals();
-    expect(p).toMatchObject({ id: proposalId, kind: 'instruction_change', targetAgentId: ba });
-    const ok = await decision(proposalId, {
+    expect(refused.status).toBe(400);
+    expect(await proposals()).toEqual([]);
+  });
+
+  it('US-048 RULE-114 an instruction correction that waited before the catalogue becomes knowledge for its agent', async () => {
+    const ba = await agentId('business-analyst');
+    const [waiting] = await app.db.query<{ id: string }>(
+      `insert into public.proposal (account_id, kind, origin, text, target_agent_id, expires_at)
+       values ($1, 'instruction_change', 'correction', 'Always list assumptions first.', $2, $3)
+       returning id`,
+      [app.owner.accountId, ba, new Date(app.clock.now().getTime() + 86_400_000)],
+    );
+    const ok = await decision(waiting!.id, {
       decision: 'accept',
       editedText: 'Always list your assumptions first.',
     });
     expect(ok.status).toBe(200);
-    const versions = await app.db.query<{ text: string }>(
-      `select text from public.agent_instruction_version where agent_id = $1 order by version_no desc`,
-      [ba],
-    );
-    expect(versions).toHaveLength(before + 1);
-    expect(versions[0]!.text).toMatch(/Correction from the owner:\nAlways list your assumptions first\.$/);
-  });
-
-  it('TD-056 DEF-015 accepting an instruction change and saving the version are one transaction', async () => {
-    const { messageId } = await agentMessage('business-analyst');
-    const ba = await agentId('business-analyst');
-    const versions = async () =>
-      (
-        await app.db.query<{ n: number }>(
-          `select count(*)::int as n from public.agent_instruction_version where agent_id = $1`,
-          [ba],
-        )
-      )[0]!.n;
-    const before = await versions();
-    const res = await rate(messageId, {
-      rating: 'needs_correction',
-      correction: 'Always state the scope first.',
-      target: 'instruction_change',
-    });
-    const { proposalId } = (await res.json()) as { proposalId: string };
-    // The process stops right after the version was written (before anything else runs): nothing is kept.
-    const deps = (app.container.kb as unknown as { deps: KbDeps }).deps;
-    const realAppend = deps.appendInstructions;
-    deps.appendInstructions = async (...args) => {
-      await realAppend(...args);
-      throw new Error('PROCESS_STOPPED');
-    };
-    try {
-      expect((await decision(proposalId, { decision: 'accept' })).status).toBe(500);
-    } finally {
-      deps.appendInstructions = realAppend;
-    }
-    expect(await versions()).toBe(before);
-    const [row] = await app.db.query<{ status: string; decided_at: Date | null }>(
-      `select status, decided_at from public.proposal where id = $1`,
-      [proposalId],
-    );
-    expect(row).toEqual({ status: 'pending', decided_at: null });
-    // Accepted again later: exactly one new version.
-    expect((await decision(proposalId, { decision: 'accept' })).status).toBe(200);
-    expect(await versions()).toBe(before + 1);
-  });
-
-  it('US-048 RULE-047 an instruction correction that would exceed 8,000 characters stays pending', async () => {
-    const { messageId } = await agentMessage('ux');
-    const res = await rate(messageId, {
-      rating: 'needs_correction',
-      correction: 'x'.repeat(7_990),
-      target: 'instruction_change',
-    });
-    const { proposalId } = (await res.json()) as { proposalId: string };
-    const tooLong = await decision(proposalId, { decision: 'accept' });
-    expect(tooLong.status).toBe(422);
-    expect(((await tooLong.json()) as { code: string }).code).toBe('INSTRUCTIONS_TOO_LONG');
-    expect((await proposals()).map((p) => p.id)).toEqual([proposalId]);
+    expect(await items()).toEqual([
+      expect.objectContaining({
+        body: 'Always list your assumptions first.',
+        scope: 'agents',
+        agentIds: [ba],
+      }),
+    ]);
   });
 
   it('US-048 shared corrections, rejection, conflict-flagged proposals and validation', async () => {

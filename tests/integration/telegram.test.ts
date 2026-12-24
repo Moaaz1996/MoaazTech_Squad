@@ -8,10 +8,11 @@ import { GET as listNotes } from '@/app/api/v1/notes/route';
 import { POST as createReminder } from '@/app/api/v1/reminders/route';
 import { PUT as putPreferences } from '@/app/api/v1/settings/notification-preferences/route';
 import { GET as getMessages } from '@/app/api/v1/threads/[threadId]/messages/route';
-import { BUILTIN_AGENTS, CONFIDENTIALITY_DECLINE, DISCLAIMERS } from '@/modules/agents';
+import { CONFIDENTIALITY_DECLINE, DISCLAIMERS } from '@/modules/agents';
 
 import { FakeTelegramTransport } from '../support/fake-telegram';
 import { contractErrors, contractErrorsForArray } from '../support/openapi';
+import { BUILTIN_AGENTS } from '../support/builtin-agents';
 import { apiRequest, call, reauth, signInOwner, type TestApp, createTestApp } from './support/app';
 import { endPlan, givePlan } from './support/plan';
 import {

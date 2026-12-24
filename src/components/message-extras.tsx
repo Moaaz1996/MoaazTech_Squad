@@ -140,9 +140,7 @@ export function RatingControls({
             const correction = String(data.get('correction') ?? '').trim();
             void save({
               rating: 'needs_correction',
-              ...(correction
-                ? { correction, target: String(data.get('target')), scope: String(data.get('scope')) }
-                : {}),
+              ...(correction ? { correction, scope: String(data.get('scope')) } : {}),
             }).then((ok) => ok && setOpen(false));
           }}
         >
@@ -159,30 +157,6 @@ export function RatingControls({
             className={`mt-1 ${INPUT}`}
             data-testid="correction-text"
           />
-          <fieldset className="mt-4">
-            <legend className="font-medium">{t('correctionTarget')}</legend>
-            <label className="mt-2 flex items-center gap-2">
-              <input
-                {...nonCredentialInputProps}
-                type="radio"
-                name="target"
-                value="kb_item"
-                className={CHECK}
-                defaultChecked
-              />
-              {t('targetKb')}
-            </label>
-            <label className="mt-2 flex items-center gap-2">
-              <input
-                {...nonCredentialInputProps}
-                type="radio"
-                name="target"
-                value="instruction_change"
-                className={CHECK}
-              />
-              {t('targetInstruction')}
-            </label>
-          </fieldset>
           <fieldset className="mt-4">
             <legend className="font-medium">{t('correctionScope')}</legend>
             <label className="mt-2 flex items-center gap-2">

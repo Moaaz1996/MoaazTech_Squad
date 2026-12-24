@@ -13,7 +13,7 @@ export default async function ScheduledTasksPage({ params }: { params: Promise<{
   const c = container();
   const [tasks, agents, settings, channels, limits] = await Promise.all([
     c.scheduler.list(user.accountId),
-    c.agents.list(user.accountId),
+    c.agents.list(user.accountId, { own: true }),
     c.settings.get(user.accountId),
     c.notifications.channelStatus(user.accountId),
     c.accounts.limits(),

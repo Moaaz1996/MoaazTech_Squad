@@ -37,7 +37,8 @@ import type { ObjectStore } from '@/lib/storage/object-store';
 import { systemClock, type Clock } from '@/lib/time/clock';
 import { DEFAULT_TIME_ZONE, formatDateTime } from '@/lib/time/zones';
 import { AccountService } from '@/modules/accounts';
-import { AgentService, MAX_INSTRUCTION_CHARS, charCount } from '@/modules/agents';
+import { AgentService } from '@/modules/agents';
+import { CatalogueService, type CatalogueNotice } from '@/modules/catalogue';
 import {
   AiConnectionService,
   ModelGateway,
@@ -91,7 +92,7 @@ import { SchedulerService } from '@/modules/scheduler';
 import { SettingsService } from '@/modules/settings';
 import { SpeechService } from '@/modules/speech';
 import { PlatformAiService } from '@/modules/platform-ai';
-import { StaffService, type AccountStateNotice } from '@/modules/staff';
+import { StaffService, type AccountStateNotice, type AgentSwapNotice } from '@/modules/staff';
 import { StaffAuthService, type StaffAlert, type StaffRequestMeta } from '@/modules/staff-auth';
 import { TrainingService } from '@/modules/training';
 import { UsageAlerts, UsageService } from '@/modules/usage';
@@ -117,6 +118,8 @@ export interface Container {
   /** CR-020 C3: the sign-in of the platform staff (API-198..203, 214..217, 221, 222) and their account pages (API-167..172, 204). */
   staffAuth: StaffAuthService;
   staff: StaffService;
+  /** CR-023 (RULE-114): the agents of the platform, for the admin portal (API-187..192, 212, 213, 240). */
+  catalogue: CatalogueService;
   /** CR-022 (RULE-142, RULE-113): the platform's own AI connections; only the admin host uses them. */
   platformAi: PlatformAiService;
   settings: SettingsService;
@@ -273,11 +276,6 @@ function gatewayAlert(notifications: NotificationService, clock: Clock) {
       dedupeKey: `connection:${connection.id}:${status}:${clock.now().toISOString().slice(0, 10)}`,
     });
   };
-}
-
-/** RULE-048: an accepted instruction correction is added to the agent's current instructions. */
-function correctedInstructions(current: string, correction: string): string {
-  return `${current.trimEnd()}\n\nCorrection from the owner:\n${correction.trim()}`;
 }
 
 export function buildContainer(parts: ContainerParts): Container {
@@ -506,14 +504,51 @@ export function buildContainer(parts: ContainerParts): Container {
         logger.error({ event: 'staff.account_notice_failed', errorType: (error as Error).name });
       }
     });
-  const staff = new StaffService({ db: staffDb, notifyOwner: notifyAccountOwner, clock });
+  /** RULE-146: the owner and the admins of an account hear that one of their agents was exchanged. */
+  const notifySwap = (notices: AgentSwapNotice[]) =>
+    (parts.schedule ?? afterResponse)(async () => {
+      for (const { accountId, userId, old, new: added } of notices) {
+        try {
+          const { language } = await auth.preferences(userId);
+          await withAccountContext({ accountId, userId, actor: 'member' }, () =>
+            notifications.notify({
+              accountId,
+              type: 'system_alert',
+              template: 'agentSwapped',
+              params: { old: old[language], new: added[language] },
+              link: '/agents',
+              dedupeKey: `agent-swapped:${crypto.randomUUID()}`,
+              forceChannels: ['email'],
+            }),
+          );
+        } catch (error) {
+          logger.error({ event: 'staff.swap_notice_failed', errorType: (error as Error).name });
+        }
+      }
+    });
+  const staff = new StaffService({ db: staffDb, notifyOwner: notifyAccountOwner, notifySwap, clock });
+  /** ADR-029 (D-W2): which agent and what happened; the instructions are read in the portal only. */
+  const notifyCatalogue = ({ kind, to, locale, agent, agentId }: CatalogueNotice) =>
+    (parts.schedule ?? afterResponse)(async () => {
+      const t = messagesFor(locale).staffMails;
+      const text = t[`catalogue_${kind}`];
+      const named = (line: string) => line.replace('{agent}', () => agent[locale]);
+      const scheme = env.NEXT_PUBLIC_APP_URL?.startsWith('http://') ? 'http' : 'https';
+      const link = env.ADMIN_HOST ? [`${scheme}://${env.ADMIN_HOST}/${locale}/admin/agents/${agentId}`] : [];
+      const sent = await codeMailer?.sendServiceMail({
+        to,
+        language: locale,
+        subject: named(text.subject),
+        paragraphs: [named(text.body), ...link],
+        footer: t.catalogueFooter,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      if (!sent?.ok) logger.warn({ event: 'staff.catalogue_notice_not_sent', kind });
+    });
+  const catalogue = new CatalogueService({ db: staffDb, notify: notifyCatalogue });
   const platformAi = new PlatformAiService({ db: staffDb, keyring, fetch: parts.fetch, upstreamOrigin });
   const notices = new TransferNoticeService({ db, clock, currentNoticeVersion: env.TRANSFER_NOTICE_VERSION });
-  const agents = new AgentService({
-    db,
-    clock,
-    activity: (tx, accountId, event, meta, metadata) => auth.activity(tx, accountId, event, meta, metadata),
-  });
+  const agents = new AgentService({ db });
   // ADR-007 job runner. Handlers need the services below; they are filled in once those exist.
   const schedule = parts.schedule ?? afterResponse;
   const handlers: JobHandlers = {};
@@ -649,18 +684,6 @@ export function buildContainer(parts: ContainerParts): Container {
     jobs,
     documentSections: (accountId, id) => documents.knowledgeSource(accountId, id),
     documentAccess: (accountId, id) => documents.knowledgeAccess(accountId, id),
-    previewInstructions: async (accountId, agentId, correction) => {
-      const text = correctedInstructions(await agents.currentInstructions(accountId, agentId), correction);
-      if (charCount(text) > MAX_INSTRUCTION_CHARS) throw new AppError('INSTRUCTIONS_TOO_LONG');
-    },
-    appendInstructions: async (accountId, agentId, correction, tx) => {
-      await agents.appendCorrection(
-        accountId,
-        agentId,
-        (current) => correctedInstructions(current, correction),
-        tx,
-      );
-    },
     // CR-009 (RULE-078): a decided question updates the card under its reply and its Telegram message.
     onChatDecision: async (accountId, { answerMessageId, threadId }) => {
       if (!answerMessageId) return;
@@ -778,7 +801,7 @@ export function buildContainer(parts: ContainerParts): Container {
     activity: (tx, accountId, event, metadata) => auth.activity(tx, accountId, event, null, metadata),
     resetDefaults: async (tx, accountId, uiLanguage, parts) => {
       if (parts.preferences) await seedPreferenceDefaults(tx, accountId, uiLanguage);
-      if (parts.agents) await AgentService.resetBuiltins(tx, accountId);
+      if (parts.agents) await AgentService.resetSettings(tx, accountId);
     },
   });
   const retention = new RetentionService({
@@ -952,6 +975,7 @@ export function buildContainer(parts: ContainerParts): Container {
     members,
     staffAuth,
     staff,
+    catalogue,
     platformAi,
     notices,
     settings: new SettingsService({

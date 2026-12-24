@@ -1,10 +1,8 @@
-import { sha256Hex } from '@/lib/crypto/hash';
 import type { StaffDb } from '@/lib/db/types';
 import { databaseRefusal } from '@/lib/errors';
 import { logger } from '@/lib/logger';
 import type { Clock } from '@/lib/time/clock';
 import { isValidTimeZone } from '@/lib/time/zones';
-import { BUILTIN_AGENTS } from '@/modules/agents';
 
 import * as repo from './repo';
 
@@ -35,7 +33,12 @@ export interface PlatformDashboard {
   attention: { kind: AttentionKind; count: number }[] | null;
 }
 export type AttentionKind =
-  'accounts_waiting' | 'trials_ending' | 'platform_ai_not_working' | 'no_default_trial_plan';
+  | 'accounts_waiting'
+  | 'drafts_waiting'
+  | 'trials_ending'
+  | 'platform_ai_not_working'
+  | 'no_default_trial_plan'
+  | 'plans_without_agents';
 
 /** What the staff member may see; the database checks it again for each group. */
 export interface DashboardAccess {
@@ -46,21 +49,8 @@ export interface DashboardAccess {
   attention: 'owner' | 'state' | 'view' | null;
 }
 
-/** A fixed id for a built-in agent; the catalogue takes it over (ADR-029), so links and lists stay the same. */
-export function catalogueAgentId(slug: string): string {
-  const h = sha256Hex(`catalogue-agent:${slug}`);
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
-}
-
 function answersOf(row: repo.AnswerTotals): NonNullable<PlatformDashboard['answers']> {
-  // Names from our own list: a customer may have renamed the agent in the account (RULE-116).
-  const named = row.agents.flatMap(({ slug, count }) => {
-    const agent = BUILTIN_AGENTS.find((a) => a.slug === slug);
-    return agent
-      ? [{ catalogueAgentId: catalogueAgentId(slug), nameEn: agent.nameEn, nameAr: agent.nameAr, count }]
-      : [];
-  });
-  const topAgents = named.slice(0, TOP_AGENTS);
+  const topAgents = row.agents.slice(0, TOP_AGENTS);
   return {
     today: row.today,
     last30Days: row.last30Days,
@@ -72,8 +62,10 @@ function answersOf(row: repo.AnswerTotals): NonNullable<PlatformDashboard['answe
 function attentionOf(row: repo.AttentionTotals): NonNullable<PlatformDashboard['attention']> {
   const all: { kind: AttentionKind; count: number }[] = [
     { kind: 'accounts_waiting', count: row.accountsWaiting },
+    { kind: 'drafts_waiting', count: row.draftsWaiting },
     { kind: 'platform_ai_not_working', count: row.platformAiNotWorking },
     { kind: 'no_default_trial_plan', count: row.noDefaultTrialPlan },
+    { kind: 'plans_without_agents', count: row.plansWithoutAgents },
     { kind: 'trials_ending', count: row.trialsEnding },
   ];
   return all.filter((entry) => entry.count > 0);

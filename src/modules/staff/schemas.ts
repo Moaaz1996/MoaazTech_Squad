@@ -49,7 +49,78 @@ export const platformSettingsPatchSchema = z
   });
 export type PlatformSettingsPatch = z.output<typeof platformSettingsPatchSchema>;
 
+const reason = z.string().max(500).default('');
+const planName = z.string().trim().min(1).max(60);
+const trialDays = z.number().int().min(1).max(365);
+const planLimitsSchema = z.strictObject({
+  seatLimit: z.number().int().min(1).max(10_000),
+  enabledAgentLimit: z.number().int().min(1).max(100),
+  invitationsPerDay: z.number().int().min(0).max(50),
+  storageQuotaBytes: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  activeTaskLimit: z.number().int().min(0).max(1000),
+  platformSearchMonthlyLimit: z.number().int().min(0).max(100_000),
+});
+/** RULE-145: every agent that is open to all, or the listed ones in this order. */
+const planAgentsSchema = z
+  .strictObject({ all: z.boolean(), agentIds: z.array(z.uuid()).max(100) })
+  .refine(({ agentIds }) => new Set(agentIds).size === agentIds.length, {
+    path: ['agentIds'],
+    message: 'an agent is in the list twice',
+  })
+  .refine(({ all, agentIds }) => all === (agentIds.length === 0), {
+    path: ['agentIds'],
+    message: 'a plan has all agents or a list with at least one (EC-277)',
+  });
+
+/** API-205 `PlanCreate`. */
+export const planCreateSchema = z
+  .strictObject({
+    code: z.string().regex(/^[a-z0-9-]{2,40}$/),
+    nameEn: planName,
+    nameAr: planName,
+    kind: z.enum(['trial', 'paid']),
+    accountType: z.enum(['individual', 'organization']),
+    trialDays: trialDays.optional(),
+    isDefaultTrial: z.boolean().default(false),
+    limits: planLimitsSchema,
+    agents: planAgentsSchema,
+    reason,
+  })
+  .refine((plan) => (plan.kind === 'trial') === (plan.trialDays !== undefined), {
+    path: ['trialDays'],
+    message: 'needed for a trial plan, and only there',
+  })
+  .refine((plan) => plan.kind === 'paid' || plan.accountType === 'individual', {
+    path: ['kind'],
+    message: 'an organization has no trial (RULE-138)',
+  });
+export type PlanCreate = z.output<typeof planCreateSchema>;
+
+/** API-206 `PlanPatch`. */
+export const planPatchSchema = z
+  .strictObject({
+    nameEn: planName.optional(),
+    nameAr: planName.optional(),
+    trialDays: trialDays.optional(),
+    isDefaultTrial: z.boolean().optional(),
+    limits: planLimitsSchema.optional(),
+    agents: planAgentsSchema.optional(),
+    archived: z.boolean().optional(),
+    reason,
+  })
+  .refine((body) => Object.keys(body).length > 1, { message: 'nothing to change' });
+export type PlanPatch = z.output<typeof planPatchSchema>;
+
+/** API-246 `AccountAgentSwap`. */
+export const accountAgentSwapSchema = z.strictObject({
+  removeAgentId: z.uuid(),
+  addAgentId: z.uuid(),
+  reason,
+});
+export type AccountAgentSwap = z.output<typeof accountAgentSwapSchema>;
+
 /** API-233 query. An unknown time zone means UTC (RULE-141). */
 export const dashboardQuerySchema = z.object({ timeZone: z.string().max(64).optional() });
 
 export const staffAccountIdSchema = z.uuid();
+export const planIdSchema = z.uuid();

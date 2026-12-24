@@ -3,7 +3,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import ar from '../../messages/ar.json' with { type: 'json' };
 import en from '../../messages/en.json' with { type: 'json' };
 import { DISCLAIMERS } from '../../src/modules/agents/baseline';
-import { BUILTIN_AGENTS } from '../../src/modules/agents/builtins';
+import { BUILTIN_AGENTS } from '../support/builtin-agents';
 import { upstreamOrigin } from './support/config';
 import { confirmInDialog, expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
 

@@ -4,6 +4,7 @@ import { GET as customerTotals } from '@/app/api/v1/admin/ai-connections/custome
 import { GET as getDashboard } from '@/app/api/v1/admin/dashboard/route';
 
 import { contractErrors } from '../support/openapi';
+import { addRestrictedAgent } from '../support/catalogue';
 import { call, createTestApp, signInOwner, type TestApp } from './support/app';
 import { seedAccount, seedOrganization } from './support/db';
 import {
@@ -50,7 +51,7 @@ const dashboard = async (person: Pick<StaffPerson, 'cookie'>, zone = ZONE) => {
   const res = await read(person, zone);
   const body = (await res.json()) as Dashboard;
   expect(res.status, JSON.stringify(body)).toBe(200);
-  expect(contractErrors('PlatformDashboard', body)).toEqual([]);
+  expect(contractErrors('PlatformDashboard', body).join()).toBe('');
   return body;
 };
 /** A moment of the local day: `days` back from today at the given time. */
@@ -101,12 +102,8 @@ beforeAll(async () => {
     );
   }
   await app.db.query(`insert into public.thread (account_id, title) values ($1, '${MARKER}')`, [accountId]);
-  // A customer's own agent, and a built-in one that the customer renamed.
-  await app.db.query(
-    `insert into public.agent (account_id, slug, name_en, name_ar, role_en, role_ar)
-     values ($1, 'falcon', '${MARKER}', '${MARKER}', '${MARKER}', '${MARKER}')`,
-    [accountId],
-  );
+  // An agent for this account only, and an account's copy of a name that differs from the catalogue.
+  await addRestrictedAgent(app.db, accountId, { slug: 'falcon', nameEn: MARKER, nameAr: MARKER });
   await app.db.query(
     `update public.agent set name_en = '${MARKER} legal' where account_id = $1 and slug = 'legal'`,
     [accountId],

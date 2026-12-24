@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { DELETE_CATEGORIES } from '@/lib/delete-categories';
 
+import { accountAgentId, addRestrictedAgent } from '../support/catalogue';
 import {
   asMember,
   asUser,
@@ -35,25 +37,9 @@ afterAll(async () => {
   await db.close();
 });
 
-async function insertAgent(
-  accountId: string,
-  slug: string,
-  extra: Partial<{ is_builtin: boolean; is_coordinator: boolean; enabled: boolean }> = {},
-): Promise<string> {
-  const res = await db.query<{ id: string }>(
-    `insert into public.agent (account_id, slug, name_en, name_ar, role_en, role_ar, is_builtin, is_coordinator, enabled)
-     values ($1, $2, $3, $4, 'Role', 'دور', $5, $6, $7) returning id`,
-    [
-      accountId,
-      slug,
-      `Agent ${slug}`,
-      `وكيل ${slug}`,
-      extra.is_builtin ?? false,
-      extra.is_coordinator ?? false,
-      extra.enabled ?? true,
-    ],
-  );
-  return res.rows[0]!.id;
+async function insertAgent(accountId: string, slug: string, chosen = true): Promise<string> {
+  const unique = `${slug}-${randomUUID().slice(0, 8)}`;
+  return (await addRestrictedAgent(db, accountId, { slug: unique, chosen })).id;
 }
 
 async function insertThread(accountId: string, ownerUserId = a.userId): Promise<string> {
@@ -300,10 +286,10 @@ describe('business rules enforced by the database (data-model.md §3)', () => {
 
   it('RULE-067 the Coordinator is always enabled and unique per account', async () => {
     const acc = await seedAccount(db, 'Coord', 'coord@example.test');
-    await insertAgent(acc.accountId, 'coordinator', { is_coordinator: true, is_builtin: true });
-    await expect(insertAgent(acc.accountId, 'coordinator-2', { is_coordinator: true })).rejects.toThrow(
-      /agent_one_coordinator_uk/,
-    );
+    const second = await insertAgent(acc.accountId, 'coordinator-2');
+    await expect(
+      db.query(`update public.agent set is_coordinator = true where id = $1`, [second]),
+    ).rejects.toThrow(/agent_one_coordinator_uk/);
     await expect(
       db.query(`update public.agent set enabled = false where account_id = $1 and is_coordinator`, [
         acc.accountId,
@@ -311,18 +297,23 @@ describe('business rules enforced by the database (data-model.md §3)', () => {
     ).rejects.toThrow(/agent_coordinator_enabled/);
   });
 
-  it('RULE-067 RULE-132 at most as many enabled agents per account as its plan allows', async () => {
+  it('RULE-146 RULE-132 at most as many chosen agents per account as its plan allows', async () => {
     const acc = await seedAccount(db, 'Limit', 'limit@example.test');
-    await setPlanLimits(db, acc.accountId, { agents: 20 });
-    for (let i = 0; i < 20; i += 1) await insertAgent(acc.accountId, `agent-${i}`);
-    await expect(insertAgent(acc.accountId, 'agent-20')).rejects.toThrow(/AGENT_LIMIT_REACHED/);
-    // A disabled 21st agent is allowed.
-    await insertAgent(acc.accountId, 'agent-21', { enabled: false });
+    await setPlanLimits(db, acc.accountId, { agents: 9 }); // the 7 agents of the platform and two more
+    for (let i = 0; i < 2; i += 1) await insertAgent(acc.accountId, `agent-${i}`);
+    await expect(insertAgent(acc.accountId, 'agent-2')).rejects.toThrow(/AGENT_LIMIT_REACHED/);
+    // One that the account can choose but has not chosen takes no place.
+    await insertAgent(acc.accountId, 'agent-3', false);
+    // Switched off, a chosen agent keeps its place.
+    await db.query(`update public.agent set enabled = false where account_id = $1 and slug = 'ux'`, [
+      acc.accountId,
+    ]);
+    await expect(insertAgent(acc.accountId, 'agent-4')).rejects.toThrow(/AGENT_LIMIT_REACHED/);
   });
 
   it('RULE-067 built-in agents cannot be deleted, but deleting the account removes them (RULE-062)', async () => {
     const acc = await seedAccount(db, 'Builtin', 'builtin@example.test');
-    const id = await insertAgent(acc.accountId, 'legal', { is_builtin: true });
+    const id = await accountAgentId(db, acc.accountId, 'legal');
     await expect(db.query('delete from public.agent where id = $1', [id])).rejects.toThrow(
       /BUILTIN_AGENT_NOT_DELETABLE/,
     );
@@ -331,27 +322,25 @@ describe('business rules enforced by the database (data-model.md §3)', () => {
     expect(left.rows).toEqual([]);
   });
 
-  it('RULE-047 instructions are at most 8,000 characters and versions are append-only', async () => {
-    const agentId = await insertAgent(a.accountId, 'instructions');
+  it('RULE-047 instructions are at most 8,000 characters and a published text does not change', async () => {
+    const [agent] = (
+      await db.query<{ id: string }>(`select id from platform.catalogue_agent where slug = 'ux'`)
+    ).rows;
+    const draft = (text: string) =>
+      db.query(
+        `insert into platform.catalogue_agent_version (catalogue_agent_id, version, name_en, name_ar, role_en, role_ar, instructions)
+         values ($1, 2, 'UX', 'UX', 'r', 'r', $2)`,
+        [agent!.id, text],
+      );
+    await expect(draft('x'.repeat(8001))).rejects.toThrow(/check constraint/);
+    await draft('x'.repeat(8000));
+    await expect(draft('second open draft')).rejects.toThrow(/duplicate key/);
     await expect(
       db.query(
-        `insert into public.agent_instruction_version (account_id, agent_id, version_no, text) values ($1, $2, 1, $3)`,
-        [a.accountId, agentId, 'x'.repeat(8001)],
+        `update platform.catalogue_agent_version set instructions = 'changed' where catalogue_agent_id = $1 and version = 1`,
+        [agent!.id],
       ),
-    ).rejects.toThrow(/check constraint/);
-    await db.query(
-      `insert into public.agent_instruction_version (account_id, agent_id, version_no, text) values ($1, $2, 1, $3)`,
-      [a.accountId, agentId, 'x'.repeat(8000)],
-    );
-    await expect(
-      db.query(`update public.agent_instruction_version set text = 'changed' where agent_id = $1`, [agentId]),
-    ).rejects.toThrow(/APPEND_ONLY/);
-    await expect(
-      db.query(
-        `insert into public.agent_instruction_version (account_id, agent_id, version_no, text) values ($1, $2, 1, 'dup')`,
-        [a.accountId, agentId],
-      ),
-    ).rejects.toThrow(/duplicate key/);
+    ).rejects.toThrow(/CONFLICT/);
   });
 
   it('RULE-009 owner messages are 1 to 20,000 characters', async () => {

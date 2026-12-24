@@ -6,6 +6,7 @@ import { storeSecret } from '@/lib/crypto/secrets';
 import { ALWAYS_CLEARED, CLEARED_BY_JOB_KIND, PURGE_ORDER } from '@/modules/privacy';
 
 import { fakeKey } from '../../support/fake-keys';
+import { addRestrictedAgent, removeRestrictedAgents } from '../../support/catalogue';
 import type { TestApp } from './app';
 import { agentId, connectAi } from './slice7';
 
@@ -92,6 +93,12 @@ export async function seedEveryArea(app: TestApp): Promise<void> {
   const store = app.store;
   const connId = await connectAi(app);
   const legal = await agentId(app, 'legal');
+  // The texts from before the catalogue, which nothing reads any more (TD-083).
+  await db.query(
+    `insert into public.agent_instruction_version (account_id, agent_id, version_no, text) values ($1, $2, 1, 'Old text.')
+     on conflict do nothing`,
+    [a, legal],
+  );
 
   // CR-011 FR-100: a chosen appearance, exported and reset to `auto` by "delete everything".
   await db.query(`update public.owner_settings set ui_theme = 'dark' where account_id = $1`, [a]);
@@ -155,21 +162,15 @@ export async function seedEveryArea(app: TestApp): Promise<void> {
     [a],
   );
 
-  // A custom agent with an alias and an instruction version.
-  const [custom] = await db.query<{ id: string }>(
-    `insert into public.agent (account_id, slug, name_en, name_ar, role_en, role_ar)
-     values ($1, 'marketing-x', 'Marketing X', 'تسويق إكس', 'Marketing', 'تسويق') returning id`,
-    [a],
-  );
-  await db.query(
-    `insert into public.agent_alias (account_id, agent_id, alias, kind) values ($1, $2, 'mkx', 'alias')`,
-    [a, custom!.id],
-  );
-  await db.query(
-    `insert into public.agent_instruction_version (account_id, agent_id, version_no, text)
-     values ($1, $2, 1, 'Be brief.')`,
-    [a, custom!.id],
-  );
+  // An agent for this account only (a custom agent from before the catalogue).
+  await removeRestrictedAgents(db);
+  await addRestrictedAgent(db, a, {
+    slug: 'marketing-x',
+    nameEn: 'Marketing X',
+    nameAr: 'تسويق إكس',
+    aliases: ['mkx'],
+    instructions: 'Be brief.',
+  });
 
   // Conversation with a turn, a reply, a citation, an attached document, a rating.
   const threadId = randomUUID();

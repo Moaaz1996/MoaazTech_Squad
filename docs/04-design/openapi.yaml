@@ -2229,7 +2229,7 @@ paths:
       operationId: listAgents
       summary: List agents (for the agent page and @mention autocomplete)
       x-id: API-026
-      description: 'CR-023 (when built): returns only the agents of the account''s plan, its extra agents and the chosen agents (`chosen`), never the names of others. ADR-044 §2.'
+      description: 'CR-023: returns only the agents of the account''s plan, its extra agents and the chosen agents (`chosen`), never the names of others. ADR-044 §2.'
       x-stories: [US-007, US-009, US-014, US-066]
       x-requirements: [FR-001, FR-003, FR-009, FR-103]
       x-rules: [RULE-006, RULE-007]
@@ -2275,8 +2275,7 @@ paths:
       x-rules: [RULE-006, RULE-067]
       x-rate-limit: 120/min per session
       x-idempotent: true
-      description: English name, Arabic name and every alias must be unique across all agents, case-insensitively after normalisation (RULE-006). At most 20 enabled
-        agents (RULE-067). The protected safety baseline is attached automatically (RULE-047).
+      description: 'CR-023 (RULE-114): closed, always `403 FORBIDDEN` with `rule = RULE-114`; agents and their instructions belong to the platform. Before: English name, Arabic name and every alias must be unique across all agents, case-insensitively after normalisation (RULE-006). At most 20 enabled agents (RULE-067). The protected safety baseline is attached automatically (RULE-047).'
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
       requestBody:
@@ -2381,7 +2380,7 @@ paths:
       x-rules: [RULE-006, RULE-067, RULE-068]
       x-rate-limit: 120/min per session
       x-idempotent: false
-      description: 'Disabling pauses the agent''s active scheduled tasks (`pausedReason = agent_disabled`); re-enabling does not resume them (RULE-068). CR-023 (when built): the first switching on is the customer''s final choice: it needs an agent of the plan (else `404 NOT_FOUND`) and a free place (else `422 AGENT_LIMIT_REACHED`). A chosen agent can be switched off and on, but keeps its place. ADR-044 §2.'
+      description: 'Disabling pauses the agent''s active scheduled tasks (`pausedReason = agent_disabled`); re-enabling does not resume them (RULE-068). CR-023: the first switching on is the customer''s final choice: it needs an agent of the plan (else `404 NOT_FOUND`) and a free place (else `422 AGENT_LIMIT_REACHED`). A chosen agent can be switched off and on, but keeps its place. ADR-044 §2.'
       parameters:
       - name: agentId
         in: path
@@ -2450,13 +2449,7 @@ paths:
       x-rules: [RULE-067, RULE-017, RULE-064, RULE-079]
       x-rate-limit: 120/min per session
       x-idempotent: false
-      description: >-
-        Deletes a custom agent; its messages are kept and its scheduled tasks are deleted. CR-005 (DEV-20, DEV-23; owner decision OQ-5, 2026-11-22): live KB
-        items that only this agent can see are either moved to the Trash (`kbItems: "trash"`, the default, also with no body; RULE-064) or transferred to
-        another agent of the account (`kbItems: {transferTo: <agentId>}`, built-in or custom, enabled or disabled), where they stay private to that agent.
-        They never become shared at delete time. Items also assigned to other agents stay live for those agents. A transfer target that is the agent itself,
-        does not exist or belongs to another account → `422 KB_TRANSFER_TARGET_INVALID` and nothing changes; a malformed body → `400 VALIDATION_FAILED`.
-        Everything happens in one transaction with the activity-log entry `agent_deleted` (metadata `{kbItems, choice}`).
+      description: 'CR-023 (RULE-114): closed, always `403 FORBIDDEN` with `rule = RULE-114`; agents and their instructions belong to the platform. Before: >- Deletes a custom agent; its messages are kept and its scheduled tasks are deleted. CR-005 (DEV-20, DEV-23; owner decision OQ-5, 2026-11-22): live KB items that only this agent can see are either moved to the Trash (`kbItems: "trash"`, the default, also with no body; RULE-064) or transferred to another agent of the account (`kbItems: {transferTo: <agentId>}`, built-in or custom, enabled or disabled), where they stay private to that agent. They never become shared at delete time. Items also assigned to other agents stay live for those agents. A transfer target that is the agent itself, does not exist or belongs to another account → `422 KB_TRANSFER_TARGET_INVALID` and nothing changes; a malformed body → `400 VALIDATION_FAILED`. Everything happens in one transaction with the activity-log entry `agent_deleted` (metadata `{kbItems, choice}`).'
       parameters:
       - name: agentId
         in: path
@@ -2576,6 +2569,7 @@ paths:
       operationId: listInstructionVersions
       summary: List instruction versions (newest first)
       x-id: API-031
+      description: 'CR-023 (RULE-114): closed, always `403 FORBIDDEN` with `rule = RULE-114`; agents and their instructions belong to the platform.'
       x-stories: [US-047]
       x-requirements: [FR-050]
       x-rules: [RULE-047]
@@ -2634,8 +2628,7 @@ paths:
       x-rules: [RULE-047, RULE-058]
       x-rate-limit: 120/min per session
       x-idempotent: true
-      description: ≤ 8,000 characters. The safety baseline (disclaimers, no securities advice, untrusted-content and mention rules) is not part of this text and cannot
-        be removed (RULE-047).
+      description: 'CR-023 (RULE-114): closed, always `403 FORBIDDEN` with `rule = RULE-114`; agents and their instructions belong to the platform. Before: ≤ 8,000 characters. The safety baseline (disclaimers, no securities advice, untrusted-content and mention rules) is not part of this text and cannot be removed (RULE-047).'
       parameters:
       - name: agentId
         in: path
@@ -2701,6 +2694,7 @@ paths:
       operationId: restoreInstructionVersion
       summary: Restore an earlier version (creates a new version with its text)
       x-id: API-033
+      description: 'CR-023 (RULE-114): closed, always `403 FORBIDDEN` with `rule = RULE-114`; agents and their instructions belong to the platform.'
       x-stories: [US-047]
       x-requirements: [FR-050]
       x-rules: [RULE-047]
@@ -10576,8 +10570,6 @@ paths:
         (API-212). Audit with reason. Staff session on the admin host; `catalogue.manage` checked on every call (ADR-027).'
       security:
       - staffCookieAuth: []
-      parameters:
-      - {$ref: '#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -10585,7 +10577,7 @@ paths:
             schema: {$ref: '#/components/schemas/CatalogueAgentCreate'}
       responses:
         '201':
-          description: Created (version 1) and queued for publishing
+          description: Created with a draft as version 1
           content:
             application/json:
               schema: {$ref: '#/components/schemas/CatalogueAgent'}
@@ -10605,7 +10597,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. Codes: IDEMPOTENCY_KEY_REUSED, AGENT_NAME_TAKEN'
+          description: 'Problem details. Codes: AGENT_NAME_TAKEN'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -10641,7 +10633,7 @@ paths:
       x-permission: catalogue.manage
       security:
       - staffCookieAuth: []
-      description: 'CR-023, when built. Admin host. Versions newest first, with state, author and dates; instructions and knowledge items of the version in `version` (default: the draft, otherwise the current one). Names the plans that have the agent and the number of accounts that have it switched on. ADR-044 §3.'
+      description: 'CR-023. Admin host. Versions newest first, with state, author and dates; instructions and knowledge items of the version in `version` (default: the draft, otherwise the current one). Names the plans that have the agent and the number of accounts that have it switched on. ADR-044 §3.'
       parameters:
       - {name: catalogueAgentId, in: path, required: true, schema: {type: string, format: uuid}}
       - {name: version, in: query, required: false, schema: {type: integer, minimum: 1}}
@@ -10679,7 +10671,7 @@ paths:
     patch:
       tags: [admin]
       operationId: updateCatalogueAgent
-      summary: 'Catalogue: change names, aliases, role, default model, enabled or visibility (CR-020)'
+      summary: 'Catalogue: switch an agent on or off, open it to plans or keep it for chosen accounts (CR-020)'
       x-id: API-189
       x-stories: [US-113]
       x-requirements: [FR-127]
@@ -10688,11 +10680,10 @@ paths:
       x-idempotent: true
       x-host: admin
       x-permission: catalogue.manage
-      description: 'Admin host (`ADMIN_HOST`, ADR-038). CR-020 revision 3 (D-W2): `enabled` and `visibility` are platform-owner only (`403 FORBIDDEN`
-        for a sub-admin); a sub-admin''s changes to names, aliases, role text or default model are saved into a new draft version (answer `202`,
-        submitted for approval) and reach customers only when published (API-212); the platform owner''s changes apply at once. Disabling stops
-        mentions and pauses tracking tasks of that agent in every account (EC-203); history kept. Staff session on the admin host; the permission is
-        checked on every call (ADR-027).'
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Platform owner only (`403 FORBIDDEN` for a sub-admin). CR-023: only `enabled` and `visibility`;
+        names, aliases, role, notice and instructions belong to a version (API-190). Disabling stops mentions and pauses tracking tasks of that agent
+        in every account (EC-203); history and the customers'' places are kept, and switching it on again restores where it was on. An agent without a
+        published version cannot be switched on, and one that is in a plan list cannot become restricted (`409 CONFLICT`).'
       security:
       - staffCookieAuth: []
       parameters:
@@ -10707,12 +10698,7 @@ paths:
             schema: {$ref: '#/components/schemas/CatalogueAgentPatch'}
       responses:
         '200':
-          description: Changed and queued for publishing
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/CatalogueAgent'}
-        '202':
-          description: A sub-admin's change saved as a draft version and submitted for the platform owner's approval (D-W2)
+          description: Changed
           content:
             application/json:
               schema: {$ref: '#/components/schemas/CatalogueAgent'}
@@ -10837,14 +10823,13 @@ paths:
       x-idempotent: true
       x-host: admin
       x-permission: catalogue.manage
-      description: 'Admin host (`ADMIN_HOST`, ADR-038). Append-only versions. CR-020 revision 3 (D-W2): a new version is saved as `draft`; with
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Append-only versions; one open draft per agent, and saving again replaces its text. While it waits for approval it cannot be changed (`409 CONFLICT`). CR-020 revision 3 (D-W2): a new version is saved as `draft`; with
         `submit = true` (default) it becomes `pending_approval` and the platform owner gets an e-mail (agent name, author, link to the admin host; no
         instructions in the e-mail). It applies to customers only after the platform owner publishes it (API-212), from the next reply in every
         account (EC-203). Staff session on the admin host; `catalogue.manage` checked on every call (ADR-027).'
       security:
       - staffCookieAuth: []
       parameters:
-      - {$ref: '#/components/parameters/IdempotencyKey'}
       - name: catalogueAgentId
         in: path
         required: true
@@ -10856,7 +10841,7 @@ paths:
             schema: {$ref: '#/components/schemas/CatalogueVersionCreate'}
       responses:
         '201':
-          description: New version published from the next reply
+          description: The open draft with this text
           content:
             application/json:
               schema: {$ref: '#/components/schemas/CatalogueAgent'}
@@ -10881,7 +10866,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. Codes: IDEMPOTENCY_KEY_REUSED'
+          description: 'Problem details. Codes: CONFLICT'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -12000,9 +11985,7 @@ paths:
       x-host: admin
       security:
       - staffCookieAuth: []
-      description: 'Admin host (`ADMIN_HOST`, ADR-038). Platform owner only (`PLATFORM_OWNER_STAFF_ID` and role; anyone else `403 FORBIDDEN`, `permission.refused`). Ranges of ADR-040 §1 (`400 VALIDATION_FAILED`); `trialDays` required for `kind = trial` and refused otherwise; individual plans have `seatLimit = 1`; a second default trial plan for the same account type → `409 CONFLICT`. Audit `plan.create` with the values and the reason. Prices are not stored (Wave D). CR-023 (when built): `agents` sets the list; an offered or default trial plan without agents is refused (`400 VALIDATION_FAILED`, EC-277). ADR-044 §1.'
-      parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Platform owner only (`PLATFORM_OWNER_STAFF_ID` and role; anyone else `403 FORBIDDEN`, `permission.refused`). Ranges of ADR-040 §1 (`400 VALIDATION_FAILED`); `trialDays` required for `kind = trial` and refused otherwise; individual plans have `seatLimit = 1`; `isDefaultTrial = true` takes that place from the other plan of the same account type (DEV-237); a code that is in use → `409 CONFLICT`. Audit `plan.create` with the values and the reason. Prices are not stored (Wave D). CR-023: `agents` sets the list; an offered or default trial plan without agents is refused (`400 VALIDATION_FAILED`, EC-277). ADR-044 §1.'
       requestBody:
         required: true
         content:
@@ -12030,7 +12013,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. Codes: CONFLICT, IDEMPOTENCY_KEY_REUSED'
+          description: 'Problem details. Codes: CONFLICT'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -12053,7 +12036,7 @@ paths:
       x-host: admin
       security:
       - staffCookieAuth: []
-      description: 'Admin host (`ADMIN_HOST`, ADR-038). Platform owner only. New limits apply to every account on the plan from its next request; lowering never deletes or disables anything, new items are refused until the account is under the limit (EC-217, ADR-040 §5). A new `trialDays` applies to trials started afterwards. Archiving keeps the plan for accounts already on it; the last default trial plan of an account type cannot be archived (`409 CONFLICT`). Audit `plan.change` with before/after and the reason. CR-023 (when built): `agents` replaces the list; accounts keep the agents they have chosen (EC-274). ADR-044 §1.'
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Platform owner only. New limits apply to every account on the plan from its next request; lowering never deletes or disables anything, new items are refused until the account is under the limit (EC-217, ADR-040 §5). A new `trialDays` applies to trials started afterwards. Archiving keeps the plan for accounts already on it; the last default trial plan of an account type cannot be archived (`409 CONFLICT`). Audit `plan.change` with before/after and the reason. CR-023: `agents` replaces the list; accounts keep the agents they have chosen (EC-274). ADR-044 §1.'
       parameters:
       - name: planId
         in: path
@@ -12987,7 +12970,7 @@ paths:
       x-permission: accounts.agents
       security:
       - staffCookieAuth: []
-      description: 'CR-023, when built. Admin host. Platform owner or permission `accounts.agents`. Names and states only, no content and no usage. Logged like the account page. ADR-044 §2.'
+      description: 'CR-023. Admin host. Platform owner or permission `accounts.agents`. Names and states only, no content and no usage. Logged like the account page. ADR-044 §2.'
       parameters:
       - {name: accountId, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
@@ -13031,7 +13014,7 @@ paths:
       x-permission: accounts.agents
       security:
       - staffCookieAuth: []
-      description: 'CR-023, when built. Admin host. Platform owner or permission `accounts.agents`; anyone else is refused and logged. The old agent must be chosen, the new one must be in the plan and not chosen, neither is the Coordinator (else `409 CONFLICT`). The place moves in one step; tasks of the old agent pause; nothing is deleted. Audit `account.agent_swap` with the reason. ADR-044 §2, EC-284.'
+      description: 'CR-023. Admin host. Platform owner or permission `accounts.agents`; anyone else is refused and logged. The old agent must be chosen, the new one must be in the plan and not chosen, neither is the Coordinator (else `409 CONFLICT`). The place moves in one step; tasks of the old agent pause; nothing is deleted. Audit `account.agent_swap` with the reason. ADR-044 §2, EC-284.'
       parameters:
       - {name: accountId, in: path, required: true, schema: {type: string, format: uuid}}
       requestBody:
@@ -13479,7 +13462,7 @@ paths:
       x-host: admin
       security:
       - staffCookieAuth: []
-      description: 'Admin host (`ADMIN_HOST`, ADR-038). Platform owner only (role and `PLATFORM_OWNER_STAFF_ID`; anyone else `403 FORBIDDEN`, `permission.refused`). Needs a fresh re-authentication (API-201, `X-Reauth-Token`), else `403 REAUTH_REQUIRED` (SEC-065). The version must be `draft` or `pending_approval` (else `409 CONFLICT`); it becomes `published` and current, applies from the next reply in every account (EC-203); a first published version makes a new agent visible (still disabled until the owner enables it, API-189). E-mail to the author when it is a sub-admin. Audit `catalogue.publish` with the version numbers. ADR-029 amendment (D-W2). CR-023 (when built): publishes the instructions together with the knowledge of the version; every item must be ready (`409 CONFLICT`, EC-281). An older `published` version can be published again. ADR-044 §3.'
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Platform owner only (role and `PLATFORM_OWNER_STAFF_ID`; anyone else `403 FORBIDDEN`, `permission.refused`). Needs a fresh re-authentication (API-201, `X-Reauth-Token`), else `403 REAUTH_REQUIRED` (SEC-065). The version must be `draft` or `pending_approval`, or an older published one (else `409 CONFLICT`), and `revision` the text that was read; it becomes `published` and current, applies from the next reply in every account (EC-203); a first published version makes a new agent visible (still disabled until the owner enables it, API-189). E-mail to the author when it is a sub-admin. Audit `catalogue.publish` with the version numbers. ADR-029 amendment (D-W2). CR-023 (when built): publishes the instructions together with the knowledge of the version; every item must be ready (`409 CONFLICT`, EC-281). An older `published` version can be published again. ADR-044 §3.'
       parameters:
       - name: catalogueAgentId
         in: path
@@ -13494,7 +13477,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/CatalogueDecision'}
+            schema: {$ref: '#/components/schemas/CataloguePublish'}
       responses:
         '200':
           description: Published
@@ -14432,7 +14415,7 @@ components:
         isBuiltin: {type: boolean}
         isCoordinator: {type: boolean}
         enabled: {type: boolean}
-        chosen: {type: boolean, description: 'CR-023 (when built): the agent takes a place of the plan, also while it is switched off (RULE-146)'}
+        chosen: {type: boolean, description: 'CR-023: the agent takes a place of the plan, also while it is switched off (RULE-146)'}
         model:
           oneOf:
           - {$ref: '#/components/schemas/ModelRef'}
@@ -14479,16 +14462,8 @@ components:
     UpdateAgentRequest:
       type: object
       minProperties: 1
+      description: 'RULE-114: names, role, aliases and instructions belong to the platform; an account sets its model and on or off.'
       properties:
-        nameEn: {type: string, minLength: 1, maxLength: 60}
-        nameAr: {type: string, minLength: 1, maxLength: 60}
-        aliases:
-          type: array
-          minItems: 1
-          maxItems: 10
-          items: {type: string, pattern: '^[\p{L}\p{N}_]{1,40}$'}
-        roleEn: {type: string, minLength: 1, maxLength: 300}
-        roleAr: {type: string, minLength: 1, maxLength: 300}
         model:
           oneOf:
           - {$ref: '#/components/schemas/ModelRef'}
@@ -16128,7 +16103,7 @@ components:
     StaffPermission:
       type: string
       enum: [accounts.view, members.view, usage.view, errors.view, accounts.state, accounts.limits, catalogue.manage, accounts.agents]
-      description: 'CR-020 (RULE-115, ADR-027). Closed list. CR-023 (when built): `accounts.agents`, swap customers'' agents; in no default role. There is no value for customer knowledge: only the platform owner can open it (RULE-130).'
+      description: 'CR-020 (RULE-115, ADR-027). Closed list. CR-023: `accounts.agents`, swap customers'' agents; in no default role. There is no value for customer knowledge: only the platform owner can open it (RULE-130).'
     StaffMemberPage:
       type: object
       required: [items, nextCursor]
@@ -16362,23 +16337,27 @@ components:
         windowMinutes: {type: integer, minimum: 1, maximum: 60, default: 5}
     CatalogueAgent:
       type: object
-      required: [id, name, aliases, role, version, enabled, visibility]
-      description: CR-020 (RULE-114, ADR-029). Platform agent template. CR-020 revision 3 (D-W2) - `pendingVersion` is a version waiting for the platform owner's approval.
+      required: [id, slug, nameEn, nameAr, roleEn, roleAr, aliases, disclaimer, version, enabled, visibility, allowedAccounts, builtin, draftVersion, pendingVersion, updatedAt]
+      description: 'CR-020 (RULE-114, ADR-029), CR-023. Names and role of the published version; before the first one, of the draft.'
       properties:
         id: {type: string, format: uuid}
-        name: {type: string, maxLength: 40}
+        slug: {type: string}
+        nameEn: {type: string, minLength: 1, maxLength: 60}
+        nameAr: {type: string, minLength: 1, maxLength: 60}
+        roleEn: {type: string, minLength: 1, maxLength: 300}
+        roleAr: {type: string, minLength: 1, maxLength: 300}
         aliases:
           type: array
           maxItems: 10
           items: {type: string, maxLength: 40}
-        role: {type: string, maxLength: 200}
-        defaultModel: {type: [string, 'null'], maxLength: 100}
-        version: {type: integer, minimum: 1}
+        disclaimer: {type: [string, 'null'], enum: [legal, finance, hr, null]}
+        version: {type: [integer, 'null'], minimum: 1, description: 'The published version; null: nothing published yet'}
         enabled: {type: boolean}
         visibility: {type: string, enum: [all, restricted]}
         allowedAccounts: {type: integer, description: Size of the allow-list when restricted}
         builtin: {type: boolean, description: True for the Coordinator}
-        pendingVersion: {type: [integer, 'null'], description: 'CR-020 revision 3: newest version in state `pending_approval`, if any'}
+        draftVersion: {type: [integer, 'null'], description: 'The open draft, if any'}
+        pendingVersion: {type: [integer, 'null'], description: 'The version that waits for approval, if any'}
         updatedAt: {type: string, format: date-time}
     CatalogueAgentList:
       type: object
@@ -16389,17 +16368,21 @@ components:
           items: {$ref: '#/components/schemas/CatalogueAgent'}
     CatalogueAgentCreate:
       type: object
-      required: [name, role, instructions, reason]
+      required: [nameEn, nameAr, roleEn, roleAr, aliases, instructions, reason]
       additionalProperties: false
       properties:
-        name: {type: string, minLength: 1, maxLength: 40}
+        nameEn: {type: string, minLength: 1, maxLength: 60}
+        nameAr: {type: string, minLength: 1, maxLength: 60}
+        roleEn: {type: string, minLength: 1, maxLength: 300}
+        roleAr: {type: string, minLength: 1, maxLength: 300}
         aliases:
           type: array
+          minItems: 1
           maxItems: 10
-          items: {type: string, minLength: 1, maxLength: 40}
-        role: {type: string, maxLength: 200}
-        instructions: {type: string, maxLength: 8000}
-        defaultModel: {type: [string, 'null'], maxLength: 100}
+          items: {type: string, pattern: '^[\p{L}\p{N}_]{1,40}$'}
+        disclaimer: {type: [string, 'null'], enum: [legal, finance, hr, null], default: null}
+        instructions: {type: string, minLength: 1, maxLength: 8000}
+        submit: {type: boolean, default: true, description: 'True: asks the platform owner to publish it'}
         visibility: {type: string, enum: [all, restricted], default: all}
         reason: {type: string, minLength: 1, maxLength: 500}
     CatalogueAgentPatch:
@@ -16407,24 +16390,27 @@ components:
       required: [reason]
       additionalProperties: false
       properties:
-        name: {type: string, minLength: 1, maxLength: 40}
-        aliases:
-          type: array
-          maxItems: 10
-          items: {type: string, minLength: 1, maxLength: 40}
-        role: {type: string, maxLength: 200}
-        defaultModel: {type: [string, 'null'], maxLength: 100}
         enabled: {type: boolean}
         visibility: {type: string, enum: [all, restricted]}
         reason: {type: string, minLength: 1, maxLength: 500}
     CatalogueVersionCreate:
       type: object
-      required: [instructions, reason]
+      required: [nameEn, nameAr, roleEn, roleAr, aliases, instructions, reason]
       additionalProperties: false
-      description: CR-020 revision 3 (D-W2). Saved as `draft`; `submit = true` sends it to the platform owner for approval.
+      description: 'CR-020 revision 3 (D-W2). Everything a customer meets belongs to a version. One open draft per agent: saving again replaces its text.'
       properties:
-        instructions: {type: string, maxLength: 8000}
-        submit: {type: boolean, default: true}
+        nameEn: {type: string, minLength: 1, maxLength: 60}
+        nameAr: {type: string, minLength: 1, maxLength: 60}
+        roleEn: {type: string, minLength: 1, maxLength: 300}
+        roleAr: {type: string, minLength: 1, maxLength: 300}
+        aliases:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items: {type: string, pattern: '^[\p{L}\p{N}_]{1,40}$'}
+        disclaimer: {type: [string, 'null'], enum: [legal, finance, hr, null], default: null}
+        instructions: {type: string, minLength: 1, maxLength: 8000}
+        submit: {type: boolean, default: true, description: 'True: asks the platform owner to publish it'}
         reason: {type: string, minLength: 1, maxLength: 500}
     CatalogueAgentAccounts:
       type: object
@@ -16433,7 +16419,7 @@ components:
       properties:
         accountIds:
           type: array
-          maxItems: 10000
+          maxItems: 1000
           uniqueItems: true
           items: {type: string, format: uuid}
         reason: {type: string, minLength: 1, maxLength: 500}
@@ -16592,7 +16578,7 @@ components:
         trialDays: {type: [integer, 'null'], minimum: 1, maximum: 365}
         isDefaultTrial: {type: boolean}
         limits: {$ref: '#/components/schemas/PlanLimits'}
-        agents: {$ref: '#/components/schemas/PlanAgents', description: 'CR-023 (when built): missing for a member plan'}
+        agents: {$ref: '#/components/schemas/PlanAgents', description: 'CR-023: missing for a member plan'}
         accountCount: {type: integer, description: Accounts with a current subscription on this plan}
         archivedAt: {type: [string, 'null'], format: date-time}
         createdAt: {type: string, format: date-time}
@@ -16617,7 +16603,7 @@ components:
         trialDays: {type: integer, minimum: 1, maximum: 365, description: Required when `kind = trial`}
         isDefaultTrial: {type: boolean, default: false}
         limits: {$ref: '#/components/schemas/PlanLimits'}
-        agents: {$ref: '#/components/schemas/PlanAgents', description: 'CR-023 (when built): required for a personal or organization plan, refused for a member plan'}
+        agents: {$ref: '#/components/schemas/PlanAgents', description: 'CR-023: required for a personal or organization plan, refused for a member plan'}
         reason: {type: string, minLength: 1, maxLength: 500}
     PlanPatch:
       type: object
@@ -16629,7 +16615,7 @@ components:
         trialDays: {type: integer, minimum: 1, maximum: 365}
         isDefaultTrial: {type: boolean}
         limits: {$ref: '#/components/schemas/PlanLimits'}
-        agents: {$ref: '#/components/schemas/PlanAgents', description: 'CR-023 (when built): replaces the whole list'}
+        agents: {$ref: '#/components/schemas/PlanAgents', description: 'CR-023: replaces the whole list'}
         archived: {type: boolean}
         reason: {type: string, minLength: 1, maxLength: 500}
     OfferedPlan:
@@ -16795,7 +16781,7 @@ components:
             type: object
             required: [kind, count]
             properties:
-              kind: {type: string, enum: [accounts_waiting, drafts_waiting, trials_ending, platform_ai_not_working, no_default_trial_plan]}
+              kind: {type: string, enum: [accounts_waiting, drafts_waiting, trials_ending, platform_ai_not_working, no_default_trial_plan, plans_without_agents]}
               count: {type: integer, minimum: 1}
     PlatformAiConnection:
       type: object
@@ -16927,11 +16913,20 @@ components:
               author: {type: [string, 'null']}
               createdAt: {type: string, format: date-time}
               decidedAt: {type: [string, 'null'], format: date-time}
+              decisionReason: {type: [string, 'null'], maxLength: 500}
         selected:
           type: object
-          required: [version, instructions, knowledge]
+          required: [version, revision, state, nameEn, nameAr, roleEn, roleAr, aliases, disclaimer, instructions, knowledge]
           properties:
             version: {type: integer, minimum: 1}
+            revision: {type: integer, minimum: 1, description: 'Grows with every save of the draft'}
+            state: {type: string, enum: [draft, pending_approval, published, rejected]}
+            nameEn: {type: string, maxLength: 60}
+            nameAr: {type: string, maxLength: 60}
+            roleEn: {type: string, maxLength: 300}
+            roleAr: {type: string, maxLength: 300}
+            aliases: {type: array, maxItems: 10, items: {type: string, maxLength: 40}}
+            disclaimer: {type: [string, 'null'], enum: [legal, finance, hr, null]}
             instructions: {type: string, maxLength: 8000}
             knowledge: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/CatalogueKnowledge'}}
         plans:
@@ -16944,6 +16939,15 @@ components:
               nameEn: {type: string}
               nameAr: {type: string}
         accountsUsing: {type: integer, minimum: 0}
+        accounts:
+          type: array
+          description: 'Platform owner only: the accounts of a restricted agent'
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: {type: string, format: uuid}
+              name: {type: [string, 'null']}
     PlanAgents:
       type: object
       required: [all, agentIds]
@@ -17132,4 +17136,11 @@ components:
       required: [reason]
       additionalProperties: false
       properties:
+        reason: {type: string, minLength: 1, maxLength: 500}
+    CataloguePublish:
+      type: object
+      required: [revision, reason]
+      additionalProperties: false
+      properties:
+        revision: {type: integer, minimum: 1, description: 'The revision of the text the platform owner has read; another one is `409 CONFLICT` (SEC-065)'}
         reason: {type: string, minLength: 1, maxLength: 500}

@@ -23,7 +23,7 @@ export async function uploadNoticeFor(accountId: string): Promise<UploadNotice |
 
 /** Agents for scope pickers (RULE-017). */
 export async function agentChoices(accountId: string) {
-  return (await container().agents.list(accountId)).map((a) => ({
+  return (await container().agents.list(accountId, { own: true })).map((a) => ({
     id: a.id,
     nameEn: a.nameEn,
     nameAr: a.nameAr,

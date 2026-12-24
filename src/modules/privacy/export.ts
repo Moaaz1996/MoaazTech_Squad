@@ -49,9 +49,8 @@ export const EXPORT_SECTIONS: Record<string, Part[]> = {
     { table: 'public.channel_link', omit: ['external_user_id', 'chat_secret_id'] },
   ],
   'agents.json': [
-    { table: 'public.agent' },
-    { table: 'public.agent_alias' },
-    { table: 'public.agent_instruction_version' },
+    // RULE-114, RULE-085: the settings of the account; the agents themselves belong to the platform.
+    { table: 'public.agent', omit: ['catalogue_agent_id', 'paused_by_platform'] },
   ],
   'threads.json': [
     { table: 'public.thread' },
@@ -108,6 +107,9 @@ export const EXPORT_EXCLUDED: Record<string, string> = {
     'Invitations hold the addresses of other people; the members page shows the open ones (C2b).',
   'public.ownership_transfer':
     'Offers of the ownership (one week long); the result is the role in the membership (C2b).',
+  'public.agent_alias': 'Names of the platform agents, the same for every account (RULE-114).',
+  'public.agent_instruction_version':
+    'Not used since the agents belong to the platform (RULE-114); instructions are not shown to customers.',
   'public.link_code': 'One-time Telegram link codes (hashes only, valid 10 minutes).',
   'public.chat_turn': 'Processing state of a chat turn; the messages are exported.',
   'public.document_chunk': 'Search index of the extracted text; the text itself is exported as a file.',

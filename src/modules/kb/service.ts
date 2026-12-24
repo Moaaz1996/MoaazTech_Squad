@@ -142,13 +142,6 @@ export interface KbDeps {
   /** CR-009: the current access of a knowledge file (live or in the Trash), null when there is none. */
   documentAccess: (accountId: string, documentId: string) => Promise<FileAccess | null>;
   /**
-   * Saves a new instruction version for an agent (RULE-048 instruction corrections), inside `tx` (TD-056: the
-   * proposal is accepted in the same transaction).
-   */
-  appendInstructions: (accountId: string, agentId: string, correction: string, tx: Db) => Promise<void>;
-  /** Checks the new instruction text before a correction is accepted (throws INSTRUCTIONS_TOO_LONG). */
-  previewInstructions: (accountId: string, agentId: string, correction: string) => Promise<void>;
-  /**
    * CR-009 (RULE-078): an in-chat question was decided (any channel), so the card under its reply and the
    * Telegram message can show the result. Failures are logged and never undo the decision.
    */
@@ -1029,8 +1022,7 @@ export class KbService {
 
   /**
    * API-058: first decision wins (RULE-025). Accepting a KB proposal stores the item (RULE-016) after the
-   * RULE-020 check; a conflict-flagged proposal needs `conflictResolution`. Accepting an instruction change
-   * saves a new instruction version for the agent (RULE-048).
+   * RULE-020 check; a conflict-flagged proposal needs `conflictResolution`.
    */
   async decide(
     accountId: string,
@@ -1061,28 +1053,20 @@ export class KbService {
     }
 
     const text = input.editedText ?? current.text;
-    if (current.kind === 'instruction_change') {
-      const agentId = current.target_agent_id as string;
-      await this.deps.previewInstructions(accountId, agentId, text);
-      // TD-056 (DEF-015): the decision and the new version are one transaction; a failure keeps neither.
-      const row = await db.transaction(async (tx) => {
-        const decided = await repo.decide(tx, { accountId, id, status: 'accepted', now, via });
-        if (!decided) throw new AppError('PROPOSAL_ALREADY_DECIDED');
-        await this.deps.appendInstructions(accountId, agentId, text, tx);
-        return decided;
-      });
-      return proposalToApi(row);
-    }
-
     // CR-009 (RULE-076): a suggestion from a knowledge file keeps the file's access and its link.
     const fileAccess = current.source_document_id
       ? await this.deps.documentAccess(accountId, current.source_document_id)
       : null;
     if (fileAccess && needsAgents(fileAccess)) throw chooseAgents();
-    const scope = fileAccess ? fileAccess.scope : (input.scope ?? current.scope ?? 'shared');
+    // RULE-114: a waiting correction of an agent's instructions, from before the catalogue, becomes knowledge for this agent.
+    const oldTarget = current.kind === 'instruction_change' ? current.target_agent_id : null;
+    const suggested = oldTarget
+      ? { scope: 'agents' as const, agentIds: [oldTarget] }
+      : { scope: current.scope ?? ('shared' as const), agentIds: current.agent_ids };
+    const scope = fileAccess ? fileAccess.scope : (input.scope ?? suggested.scope);
     const agentIds = fileAccess
       ? fileAccess.agentIds
-      : await this.agentIds(accountId, scope, input.agentIds ?? current.agent_ids);
+      : await this.agentIds(accountId, scope, input.agentIds ?? suggested.agentIds);
     const resolution = input.conflictResolution ?? null;
     if (!resolution) {
       if (current.flag === 'conflict') {

@@ -43,7 +43,9 @@ const ATTENTION = {
   accounts_waiting: '/admin/accounts?state=read_only',
   trials_ending: '/admin/accounts?state=active',
   platform_ai_not_working: '/admin/ai-connections',
-  no_default_trial_plan: '/admin/settings',
+  drafts_waiting: '/admin/agents',
+  no_default_trial_plan: '/admin/plans',
+  plans_without_agents: '/admin/plans',
 } as const;
 
 /** CR-022 (US-138, FR-155, RULE-141): the whole platform at a glance. Counts only, never content. */

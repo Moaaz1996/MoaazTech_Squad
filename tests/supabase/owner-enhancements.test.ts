@@ -24,14 +24,13 @@ let agentId = '';
 beforeAll(async () => {
   await sql`insert into auth.users (id, email) values (${userId}, ${email})`;
   await seedOwnerAccount(sql, { accountId: account, userId, email, name: 'CR-012 CI' });
+  await sql`select app.add_account_agents(${account})`; // CR-023: the agents come from the catalogue
   const [agent] = await sql<{ id: string }[]>`
-    insert into public.agent (account_id, slug, name_en, name_ar, role_en, role_ar)
-    values (${account}, 'cr012-colour', 'Colour', 'لون', 'Role', 'دور') returning id`;
+    select id from public.agent where account_id = ${account} and slug = 'ux'`;
   agentId = agent!.id;
 });
 afterAll(async () => {
   await sql`delete from public.thread where account_id = ${account}`;
-  await sql`delete from public.agent where account_id = ${account}`;
   await dropOwnerAccount(sql, { accountId: account, userId });
   await sql`delete from auth.users where id = ${userId}`;
   await sql.end();

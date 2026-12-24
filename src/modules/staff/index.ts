@@ -1,8 +1,10 @@
 export {
   StaffService,
   type AccountStateNotice,
+  type AgentSwapNotice,
   type CustomerAiConnectionTotals,
   type PlatformSettings,
+  type StaffAccountAgents,
   type StaffAccountDetails,
   type StaffAccountPage,
   type StaffCall,

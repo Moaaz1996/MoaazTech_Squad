@@ -166,6 +166,96 @@ test('US-127 TC-500 the platform owner turns the automatic trial off, with a rea
   expect((await auditActions()).filter((a) => a === 'setting.change')).toHaveLength(1);
 });
 
+test('US-113 US-128 TC-421 the platform owner makes an agent: draft, publish with password and code, switch on', async () => {
+  await openItem(en.admin.nav.agents);
+  await expect(staff.getByTestId('catalogue-agents').getByRole('row')).toHaveCount(9); // the header and the 8 built-in ones
+  await expectNoSeriousA11yViolations(staff);
+  await staff.getByRole('link', { name: en.admin.agents.new }).click();
+  const form = staff.getByTestId('catalogue-agent-form');
+  await form.locator('input[name=nameEn]').fill('Procurement');
+  await form.locator('input[name=nameAr]').fill('المشتريات');
+  await form.locator('input[name=roleEn]').fill('Procurement lead: suppliers and offers.');
+  await form.locator('input[name=roleAr]').fill('قائد المشتريات: الموردون والعروض.');
+  await form.locator('input[name=aliases]').fill('@Buyer @BA');
+  await form.locator('textarea[name=instructions]').fill('Compare suppliers by price and quality.');
+  await form.locator('textarea[name=reason]').fill('Customers asked for it');
+  await form.getByRole('button', { name: en.admin.agents.saveDraft }).click();
+  await expect(form.getByRole('alert')).toContainText(en.errors.AGENT_NAME_TAKEN); // RULE-006: @BA is taken
+  await form.locator('input[name=aliases]').fill('@Buyer');
+  await form.getByRole('button', { name: en.admin.agents.saveDraft }).click();
+
+  await expect(staff.getByRole('heading', { level: 1, name: 'Procurement' })).toBeVisible();
+  await expect(staff.getByTestId('agent-state')).toHaveText(en.admin.agents.notPublished);
+  await expectNoSeriousA11yViolations(staff);
+  await staff
+    .getByTestId('version-actions')
+    .getByRole('button', { name: en.admin.agents.publish, exact: true })
+    .click();
+  const dialog = staff.locator('dialog[data-testid=reason-dialog][open]');
+  await dialog.locator('textarea[name=reason]').fill('Read and tested');
+  await dialog.getByTestId('reason-confirm').click();
+  const proof = staff.getByTestId('staff-reauth');
+  await proof.locator('input[name=password]').fill(PASSWORD);
+  await proof.getByRole('button', { name: en.admin.code.use_backup_code }).click();
+  await proof.locator('input[name=backupCode]').fill(backupCodes[2]!);
+  await proof.getByRole('button', { name: en.admin.security.continue }).click();
+  await expect(dialog).toBeHidden();
+  await expect(staff.getByTestId('agent-state')).toHaveText(en.admin.agents.off);
+
+  const actions = staff.getByTestId('catalogue-agent-actions');
+  await actions.getByRole('button', { name: en.admin.agents.turnOn }).click();
+  await dialog.locator('textarea[name=reason]').fill('Ready');
+  await dialog.getByTestId('reason-confirm').click();
+  await expect(staff.getByTestId('agent-state')).toHaveText(en.admin.agents.on);
+  expect((await auditActions()).filter((a) => a.startsWith('catalogue.')).sort()).toEqual([
+    'catalogue.change',
+    'catalogue.create',
+    'catalogue.publish',
+  ]);
+
+  // SEC-065, W-C5: the next draft shows its differences to the version in use.
+  await expect(staff.getByTestId('version-changes')).toHaveCount(0);
+  await form.locator('textarea[name=instructions]').fill('Compare suppliers by price, quality and delivery.');
+  await form.locator('textarea[name=reason]').fill('Delivery matters too');
+  await form.getByRole('button', { name: en.admin.agents.saveDraft }).click();
+  const changes = staff.getByTestId('version-changes').getByRole('listitem');
+  await expect(changes).toHaveText([
+    `${en.admin.agents.removed}: Compare suppliers by price and quality.`,
+    `${en.admin.agents.added}: Compare suppliers by price, quality and delivery.`,
+  ]);
+  await expectNoSeriousA11yViolations(staff);
+});
+
+test('US-142 TC-514 the trial gets a list of three agents, of which a customer chooses two', async () => {
+  await openItem(en.admin.nav.plans);
+  await expectNoSeriousA11yViolations(staff);
+  await staff
+    .getByTestId('staff-plans')
+    .getByRole('row')
+    .filter({ hasText: en.admin.plans.default })
+    .getByRole('link')
+    .click();
+  const form = staff.getByTestId('plan-form');
+  await form.getByRole('switch', { name: en.admin.plans.allAgents }).uncheck();
+  await form.locator('input[name=enabledAgentLimit]').fill('2');
+  await form.locator('textarea[name=reason]').fill('Smaller trial');
+  await form.getByRole('button', { name: en.admin.plans.save }).click();
+  await expect(form.getByRole('alert')).toContainText(en.admin.plans.needAgents); // EC-277
+  for (const name of ['HR', 'Procurement', 'Finance'])
+    await form.getByRole('button', { name: `${en.admin.plans.add} ${name}`, exact: true }).click();
+  await form.getByRole('button', { name: `${en.admin.plans.moveUp} Finance`, exact: true }).click();
+  await expect(form.getByTestId('plan-agent-list').getByRole('listitem')).toContainText([
+    'HR',
+    'Finance',
+    'Procurement',
+  ]);
+  await expectNoSeriousA11yViolations(staff);
+  await form.getByRole('button', { name: en.admin.plans.save }).click();
+  await expect(form.getByText(en.admin.plans.saved)).toBeVisible();
+  await staff.reload();
+  await expect(staff.getByTestId('plan-agent-list').getByRole('listitem')).toHaveCount(3);
+});
+
 test('US-114 TC-425 TC-469 a new customer waits; the platform owner activates the account from the portal', async () => {
   await resetEmailCodes(customer);
   await customer.goto('/en/sign-up');
@@ -235,6 +325,57 @@ test('US-114 TC-425 TC-469 a new customer waits; the platform owner activates th
     .toContain('active');
 });
 
+test('US-143 US-145 TC-515 TC-521 the customer chooses two agents for good; the staff can swap one', async () => {
+  await customer.goto('/en/agents');
+  await customer.waitForLoadState('networkidle');
+  const card = (slug: string) => customer.getByTestId('agent-list').locator(`li[data-slug="${slug}"]`);
+  await expect(customer.getByTestId('agent-list').locator('h2')).toHaveText([
+    'HR',
+    'Finance',
+    'Procurement',
+    'Coordinator',
+  ]);
+  const count = customer.getByTestId('chosen-count');
+  await expect(count).toHaveText('0 of 2 agents chosen');
+  const choose = async (slug: string, confirm = true) => {
+    await card(slug)
+      .getByRole('button', { name: /Choose/ })
+      .click();
+    const dialog = customer.getByTestId('choose-agent-dialog');
+    await expect(dialog).toContainText('You cannot change this later.');
+    if (slug === 'hr' && !confirm) await expectNoSeriousA11yViolations(customer);
+    if (confirm) await customer.getByTestId('choose-agent-confirm').click();
+    else await dialog.getByRole('button', { name: en.agents.cancel }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await choose('hr', false);
+  await expect(count).toHaveText('0 of 2 agents chosen');
+  await choose('hr');
+  await expect(count).toHaveText('1 of 2 agents chosen');
+  await choose('procurement');
+  await expect(count).toHaveText('2 of 2 agents chosen');
+  await expect(card('finance').getByRole('button')).toHaveCount(0);
+  await expect(customer.getByText(en.agents.noPlaceLeft)).toBeVisible();
+  await card('hr').getByRole('button', { name: 'Disable HR' }).click();
+  await expect(card('hr')).toContainText(en.agents.disabled);
+  await expect(count).toHaveText('2 of 2 agents chosen');
+  await expectNoSeriousA11yViolations(customer);
+
+  await staff.reload();
+  const section = staff.getByTestId('account-agents');
+  await section.getByRole('button', { name: `${en.admin.accountAgents.swap} HR` }).click();
+  const dialog = staff.getByTestId('swap-agent-dialog');
+  await expect(dialog.locator('select[name=addAgentId] option')).toHaveText(['Finance']);
+  await dialog.locator('textarea[name=reason]').fill('Asked by e-mail');
+  await expectNoSeriousA11yViolations(staff);
+  await staff.getByTestId('swap-agent-confirm').click();
+  await expect(section).toContainText('HR was swapped for Finance.');
+  await customer.goto('/en/agents');
+  await expect(card('finance')).toContainText(en.agents.enabled);
+  await expect(card('hr')).toContainText(en.agents.notChosen);
+  await expect(count).toHaveText('2 of 2 agents chosen');
+});
+
 test('US-116 TC-433 EC-210 deactivated: the customer cannot open the account until it is active again', async () => {
   await changeState(en.admin.actions.deactivated, 'Asked by the customer', en.admin.actions.now_deactivated);
   await expect(staff.getByTestId('account-actions')).toContainText(en.admin.actions.done_deactivated);
@@ -285,6 +426,8 @@ test('US-138 TC-506 TC-508 the dashboard and the menu look like the user app; th
   await expect(nav.getByRole('link')).toHaveText([
     en.admin.nav.dashboard,
     en.admin.nav.accounts,
+    en.admin.nav.agents,
+    en.admin.nav.plans,
     en.admin.nav.ai,
     en.admin.nav.settings,
   ]);
@@ -365,6 +508,10 @@ test('NFR-009 the portal in Arabic, and on a 360 px phone without sideways scrol
     '/ar/admin',
     '/ar/admin/accounts',
     '/ar/admin/ai-connections',
+    '/ar/admin/agents',
+    '/ar/admin/agents/new',
+    '/ar/admin/plans',
+    '/ar/admin/plans/new',
     staff.url(),
     '/ar/admin/settings',
     '/ar/admin/security',

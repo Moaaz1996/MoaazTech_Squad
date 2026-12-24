@@ -1,9 +1,9 @@
 import { staffCan, type StaffPermission, type StaffUser } from '@/modules/staff-auth';
 
 export interface StaffMenuItem {
-  key: 'dashboard' | 'accounts' | 'ai' | 'settings';
+  key: 'dashboard' | 'accounts' | 'agents' | 'plans' | 'ai' | 'settings';
   href: string;
-  icon: 'home' | 'people' | 'ai' | 'settings';
+  icon: 'home' | 'people' | 'agents' | 'file' | 'ai' | 'settings';
 }
 
 /**
@@ -13,6 +13,8 @@ export interface StaffMenuItem {
 const MENU: readonly (StaffMenuItem & { permission?: StaffPermission })[] = [
   { key: 'dashboard', href: '/admin', icon: 'home' },
   { key: 'accounts', href: '/admin/accounts', icon: 'people', permission: 'accounts.view' },
+  { key: 'agents', href: '/admin/agents', icon: 'agents', permission: 'catalogue.manage' },
+  { key: 'plans', href: '/admin/plans', icon: 'file' },
   { key: 'ai', href: '/admin/ai-connections', icon: 'ai', permission: 'accounts.view' },
   { key: 'settings', href: '/admin/settings', icon: 'settings' },
 ];

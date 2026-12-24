@@ -72,11 +72,6 @@ const PURGE_PLAN: readonly PurgeStep[] = [
   { category: 'chats', table: 'public.chat_turn' },
   { category: 'chats', table: 'public.message' },
   { category: 'chats', table: 'public.thread' },
-  // Agents: custom agents go (their tracking tasks and knowledge links cascade); the built-in agents stay and are
-  // reset to their original setup after the plan (aliases and instruction versions re-created).
-  { category: 'agents', table: 'public.agent_alias' },
-  { category: 'agents', table: 'public.agent_instruction_version' },
-  { category: 'agents', table: 'public.agent', where: 'not is_builtin' },
   // Usage, connections, then the secrets
   { category: 'ai_connections', table: 'public.ai_usage' },
   { category: 'ai_connections', table: 'public.budget_alert' },
@@ -130,6 +125,11 @@ export const NEVER_REMOVED: Readonly<Record<string, string>> = {
   'ops.auth_challenge': 'sign-in, change-password and reset attempts (sign-in data)',
   'ops.auth_email_code': 'e-mailed codes (sign-in data)',
   'public.deletion_request': 'the deletion receipts',
+  // CR-020 C5 (RULE-114, RULE-146): the category Agents resets the settings of the agents (AgentService.resetSettings).
+  'public.agent':
+    'agents belong to the platform and a choice is final; only model, colour and on/off are reset',
+  'public.agent_alias': 'the names of the platform agents',
+  'public.agent_instruction_version': 'not used since the catalogue (TD-083)',
 };
 
 /** Cleared on every deletion, whatever is ticked: stored API answers for retries may hold removed content. */
@@ -141,12 +141,9 @@ export const CLEARED_BY_JOB_KIND: readonly string[] = ['ops.job'];
 /** What stays after "Select all" (every category ticked) besides the never-removed tables, and why. */
 export const KEPT_AFTER_DELETE = [
   ...Object.keys(NEVER_REMOVED),
-  // Defaults re-created as for a new owner: settings in the current language, notification choices, built-in agents
+  // Defaults re-created as for a new owner: settings in the current language, notification choices
   'public.owner_settings',
   'public.notification_preference',
-  'public.agent',
-  'public.agent_alias',
-  'public.agent_instruction_version',
   // The new "Delete everything" entry and the background job that removes the stored files
   'public.activity_log',
   'ops.job',
@@ -213,10 +210,7 @@ export const JOB_CANCEL_RULES: Readonly<
   'meeting.transcribe_chunk': { meetings: true },
   'meeting.finalize': { meetings: true },
   'report.daily': { reports_tracking: true },
-  'scheduled_task.run': {
-    reports_tracking: true,
-    agents: { key: 'taskId', table: 'public.scheduled_task' },
-  },
+  'scheduled_task.run': { reports_tracking: true },
   // EC-148: a Telegram message that arrived before the confirmation would start a new chat afterwards.
   'telegram.inbound': { telegram: true, chats: true },
   'telegram.reply': { telegram: true, chats: { key: 'messageId', table: 'public.message' } },
@@ -309,19 +303,6 @@ export async function purgeCategories(
     for (const row of cancelled) itemPrefixes.push(`${STORAGE_PREFIX.exports}${accountId}/${row.id}`);
   }
 
-  // EC-147: knowledge only removed custom agents could use goes to the Trash (restorable for 30 days) unless
-  // Knowledge is ticked too (then it is removed with it). Items also visible to a built-in agent stay live.
-  if (has('agents') && !has('knowledge')) {
-    await db.query(
-      `update public.kb_item k set trashed_at = $2
-       where k.account_id = $1 and k.scope = 'agents' and k.trashed_at is null
-         and exists (select 1 from public.kb_item_agent ka join public.agent a on a.id = ka.agent_id
-                     where ka.kb_item_id = k.id and not a.is_builtin)
-         and not exists (select 1 from public.kb_item_agent ka join public.agent a on a.id = ka.agent_id
-                         where ka.kb_item_id = k.id and a.is_builtin)`,
-      [accountId, now],
-    );
-  }
   if (has('ai_connections')) {
     // Settings point at connections (the foreign key would clear it too; explicit, as before CR-017).
     await db.query(

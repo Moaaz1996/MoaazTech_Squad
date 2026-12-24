@@ -1,8 +1,6 @@
 import type { AgentColourChoice } from '@/lib/agent-colours';
 import type { Locale } from '@/lib/i18n/config';
 
-import type { Problem } from './api-client';
-
 /** Agent as returned by API-026/028 (the page passes plain data to client components). */
 export interface AgentView {
   id: string;
@@ -15,6 +13,8 @@ export interface AgentView {
   isBuiltin: boolean;
   isCoordinator: boolean;
   enabled: boolean;
+  /** RULE-146: it takes a place of the plan, also while it is off. */
+  chosen: boolean;
   model: { connectionId: string; modelId: string } | null;
   currentInstructionVersion: number;
   disclaimer: 'legal' | 'finance' | 'hr' | null;
@@ -50,21 +50,4 @@ export function parseAliases(text: string): string[] {
 /** Characters as the server counts them (code points, RULE-047). */
 export function charCount(text: string): number {
   return [...text].length;
-}
-
-/** Error line for a failed request; names the conflicting agents for AGENT_NAME_TAKEN (EC-050). */
-export function problemMessage(
-  problem: Problem,
-  locale: Locale,
-  agents: AgentView[],
-  nameTaken: (names: string) => string,
-): string {
-  if (problem.code === 'AGENT_NAME_TAKEN' && problem.agents?.length) {
-    const names = problem.agents.map((ref) => {
-      const known = agents.find((a) => a.id === ref.agentId);
-      return known ? agentName(known, locale) : ref.name;
-    });
-    return `${problem.title} ${nameTaken(names.join('، '))}`;
-  }
-  return problem.title;
 }
