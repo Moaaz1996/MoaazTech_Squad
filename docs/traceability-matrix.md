@@ -335,9 +335,9 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-044, BR-049 | FR-152 (CR-021, Wave C) | RULE-138, RULE-132, RULE-140, RULE-110, EC-252, EC-256, EC-263 | — | US-136 | API-136, API-157, API-228, API-229 | ADR-040 §8 | — (Wave C slice C3) | TC-499, TC-501 | Not run | | CR-021 |
 | BR-044 | FR-153 (CR-021, Wave C) | RULE-139, RULE-124, RULE-109, EC-257..EC-260 | — | US-137 | API-153, API-173, API-207, API-230, API-231, API-232 | ADR-040 §8, ADR-041 | — (Wave C slice C3) | TC-502, TC-503, TC-504 | Not run | | CR-021 |
 | BR-049 | FR-154 (CR-021, Wave D) | RULE-140, RULE-135, EC-261, EC-262 | — | US-136 | — (Wave D) | ADR-040 §8 | — (Wave D) | TC-505 | Not run | | CR-021 |
-| BR-047 | FR-155 (CR-022, Wave C) | RULE-141, RULE-115, RULE-116, EC-264, EC-265, EC-266 | UC-044 | US-138 | API-233 | ADR-043 §2 | — (portal part A) | TC-506, TC-507 | Not run | | CR-022 |
-| BR-047 | FR-156 (CR-022, Wave C) | RULE-141 | UC-044 | US-138 | — | ADR-043 §1 | — (portal part A) | TC-508 | Not run | | CR-022 |
-| BR-045, BR-047 | FR-157 (CR-022, Wave C) | RULE-142, RULE-113, RULE-116, EC-267, EC-268, EC-271, EC-272 | UC-045 | US-139 | API-234..API-238 | ADR-043 §3, ADR-031 | — (portal part A) | TC-509, TC-510, TC-511 | Not run | | CR-022 |
+| BR-047 | FR-155 (CR-022, Wave C) | RULE-141, RULE-115, RULE-116, EC-264, EC-265, EC-266 | UC-044 | US-138 | API-233 | ADR-043 §2 | `modules/staff/dashboard.ts`, `components/admin/staff-dashboard.tsx` | TC-506, TC-507 | Pass (portal part A, local) | | CR-022 |
+| BR-047 | FR-156 (CR-022, Wave C) | RULE-141 | UC-044 | US-138 | — | ADR-043 §1 | `components/shell-frame.tsx`, `components/admin/staff-shell.tsx` | TC-508 | Pass (portal part A, local) | | CR-022 |
+| BR-045, BR-047 | FR-157 (CR-022, Wave C) | RULE-142, RULE-113, RULE-116, EC-267, EC-268, EC-271, EC-272 | UC-045 | US-139 | API-234..API-238 | ADR-043 §3, ADR-031 | `modules/platform-ai`, `components/admin/platform-ai-connections.tsx` | TC-509, TC-510, TC-511 | Pass (portal part A, local) | | CR-022 |
 | BR-046 | FR-158 (CR-022, Wave C) | RULE-143, RULE-142, EC-267, EC-269, EC-270 | UC-045 | US-140 | API-239 | ADR-043 §4, ADR-029 | — (portal part B, with the catalogue) | TC-512 | Not run | | CR-022 |
 | BR-047 | FR-159 (CR-022, last part of the portal) | RULE-144, RULE-116, EC-271 | — | US-141 | — (own design CR) | ADR-043 §5 | — | TC-513 | Not run | | CR-022 |
 | BR-051 | NFR-027 (CR-019, Wave C) | — | — | — | API-001..API-213 (capacity of every endpoint; Wave E load test) | ADR-035, ADR-037, ADR-022 | — (Wave C slices C1..C7, CR-020) | TC-449 | Not run | | CR-019, CR-020 |
@@ -668,8 +668,8 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-138 | Create a team: its payment creates it, one per person, no approval (CR-021) | FR-152, FR-122 | TC-501, TC-499 | Not run |
 | RULE-139 | Places: every member has an own plan and own limits; use stays with the place (CR-021) | FR-153, FR-123, FR-139 | TC-502, TC-503, TC-504 | Not run |
 | RULE-140 | A confirmed payment starts the plan by itself, once (CR-021, Wave D) | FR-154 | TC-505 | Not run |
-| RULE-141 | The admin portal looks and works like the user app and starts with a dashboard (CR-022) | FR-155, FR-156 | TC-506, TC-507, TC-508 | Not run |
-| RULE-142 | The platform's own AI connections, never for customers (CR-022) | FR-157 | TC-509, TC-510, TC-511 | Not run |
+| RULE-141 | The admin portal looks and works like the user app and starts with a dashboard (CR-022) | FR-155, FR-156 | TC-506, TC-507, TC-508 | Pass (portal part A, local) |
+| RULE-142 | The platform's own AI connections, never for customers (CR-022) | FR-157 | TC-509, TC-510, TC-511 | Pass (portal part A, local) |
 | RULE-143 | Test an agent before customers get it (CR-022) | FR-158 | TC-512 | Not run |
 | RULE-144 | Platform workspace, private to the platform owner (CR-022, last part) | FR-159 | TC-513 | Not run |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
@@ -766,15 +766,15 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-261 | A member with an own add-on leaves (Wave D) (CR-021) | FR-154 | TC-505 | Not run |
 | EC-262 | Payment confirmed twice, late or when the person already owns a team (CR-021) | FR-154, FR-152 | TC-501, TC-505 | Not run |
 | EC-263 | Ownership offered to an admin who already owns a team (CR-021) | FR-124, FR-152 | TC-501 | Not run |
-| EC-264 | Dashboard of a sub-admin with few permissions (CR-022) | FR-155 | TC-507 | Not run |
-| EC-265 | One dashboard number cannot be read (CR-022) | FR-155 | TC-506 | Not run |
-| EC-266 | Restricted or deleted agent among the most used (CR-022) | FR-155 | TC-507 | Not run |
+| EC-264 | Dashboard of a sub-admin with few permissions (CR-022) | FR-155 | TC-507 | Pass (portal part A, local) |
+| EC-265 | One dashboard number cannot be read (CR-022) | FR-155 | TC-506 | Pass (portal part A, local) |
+| EC-266 | Restricted or deleted agent among the most used (CR-022) | FR-155 | TC-507 | Pass (portal part A, local) |
 | EC-267 | Agent test without a working platform connection (CR-022) | FR-157, FR-158 | TC-512 | Not run |
-| EC-268 | A customer's connection fails while the platform's key works (CR-022) | FR-157 | TC-510 | Not run |
+| EC-268 | A customer's connection fails while the platform's key works (CR-022) | FR-157 | TC-510 | Pass (portal part A, local) |
 | EC-269 | Daily number of test messages reached (CR-022) | FR-158 | TC-512 | Not run |
 | EC-270 | Draft changed or published during a test (CR-022) | FR-158 | TC-512 | Not run |
-| EC-271 | Sub-admin asks for the platform's connections or workspace (CR-022) | FR-157, FR-159 | TC-509, TC-513 | Not run |
-| EC-272 | The last platform connection is removed (CR-022) | FR-157 | TC-509 | Not run |
+| EC-271 | Sub-admin asks for the platform's connections or workspace (CR-022) | FR-157, FR-159 | TC-509, TC-513 | TC-509: Pass (portal part A, local); TC-513: Not run |
+| EC-272 | The last platform connection is removed (CR-022) | FR-157 | TC-509 | Pass (portal part A, local) |
 
 ## 3. Phase 03 coverage check
 
@@ -1495,8 +1495,8 @@ resolved by owner decision; SEC-061 (b) kept, (a) and (c) moot; SEC-077 (a) fixe
 | SEC-089 | Medium | NFR-004 | ADR-003, ADR-022 | — | Fixed (TLS mandatory); certificate check open, before production | — |
 | SEC-090 | Medium | RULE-120, RULE-132, EC-173, EC-252, EC-254 | ADR-040 §7 | API-131, API-227 | Fixed, verified in the build (`automatic-trial.test.ts`) | TC-499, TC-500 |
 | SEC-091 | Medium | RULE-138, RULE-139, RULE-140, EC-256..EC-260, EC-262, EC-263 | ADR-040 §8 | API-229, API-153, API-230, API-231, API-232 | Fixed (design), verify in C3; payment part Wave D | TC-502, TC-503, TC-504, TC-505 |
-| SEC-092 | Medium | RULE-141, RULE-115, RULE-116, EC-264, EC-266 | ADR-043 §2 | API-233, API-238 | Fixed (design), verify in the build | TC-506, TC-507, TC-511 |
-| SEC-093 | High | RULE-142, RULE-143, RULE-113, EC-267..EC-272 | ADR-043 §3, §4 | API-234..API-237, API-239 | Fixed (design), verify in the build | TC-509, TC-510, TC-512 |
+| SEC-092 | Medium | RULE-141, RULE-115, RULE-116, EC-264, EC-266 | ADR-043 §2 | API-233, API-238 | Fixed, tested (portal part A) | TC-506, TC-507, TC-511 |
+| SEC-093 | High | RULE-142, RULE-143, RULE-113, EC-267..EC-272 | ADR-043 §3, §4 | API-234..API-237, API-239 | Fixed, tested for the connections (portal part A); agent test with part B | TC-509, TC-510, TC-512 |
 
 ### 20.2 CR-020 revision 3b (owner answers of 2026-12-18, 20:54 UTC)
 

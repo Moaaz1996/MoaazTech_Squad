@@ -54,8 +54,9 @@ export const RATE_LIMITS = {
   staffSignIn: { limit: 10, windowSeconds: 60 }, // per IP (the staff lockout counts on top, ADR-042 §4)
   staffSetupLink: { limit: 5, windowSeconds: 900 }, // API-214, per set-up link
   staffSecurity: { limit: 5, windowSeconds: 60 }, // API-201, 216, 217, 222, per staff session
-  staffRead: { limit: 60, windowSeconds: 60 }, // API-167, 169, 170, 203, 204, 226, per staff session
+  staffRead: { limit: 60, windowSeconds: 60 }, // API-167, 169, 170, 203, 204, 226, 233, 234, 238, per staff session
   staffChange: { limit: 30, windowSeconds: 60 }, // API-172, per staff session
+  platformAi: { limit: 10, windowSeconds: 60 }, // API-235..237, per staff session
   platformSettings: { limit: 10, windowSeconds: 60 }, // API-227, per staff session
   passwordSaveStatus: { limit: 30, windowSeconds: 60 }, // API-129 (CR-018, per IP, P; the page asks every 10 s)
   aiKeyWrite: { limit: 10, windowSeconds: 60 },

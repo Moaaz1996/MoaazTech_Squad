@@ -239,3 +239,76 @@ export async function setPlatformSetting(
     input.requestId,
   ]);
 }
+
+export interface AccountTotals {
+  users: number;
+  newUsersToday: number;
+  activePersonal: number;
+  activeTeams: number;
+  runningTrials: number;
+  trialsEndingSoon: number;
+  newUsersByDay: { day: string; count: number }[];
+}
+export interface AnswerTotals {
+  today: number;
+  last30Days: number;
+  /** Built-in agents only, the most used first. */
+  agents: { slug: string; count: number }[];
+}
+export interface AttentionTotals {
+  accountsWaiting: number;
+  trialsEnding: number;
+  platformAiNotWorking: number;
+  noDefaultTrialPlan: number;
+}
+export interface Totals {
+  accounts: AccountTotals;
+  answers: AnswerTotals;
+  failures: { failedAnswers24h: number };
+  attention: AttentionTotals;
+}
+export type TotalsGroup = keyof Totals;
+
+/** ADR-043 §2 (P): a group that takes longer than 3 seconds is "not available now". */
+const TOTALS_TIMEOUT_MS = 3000;
+
+/** API-233: one group of the dashboard. The database reads the staff member and the permission again. */
+export async function platformTotals<G extends TotalsGroup>(
+  db: StaffDb,
+  staffId: string,
+  group: G,
+  timeZone: string,
+): Promise<Totals[G] & { timeZone: string }> {
+  return db.transaction(async (tx) => {
+    await tx.query(`select set_config('statement_timeout', $1, true)`, [String(TOTALS_TIMEOUT_MS)]);
+    const rows = await tx.query<{ totals: Totals[G] & { timeZone: string } }>(
+      `select staff_view.platform_totals($1, $2, $3) as totals`,
+      [staffId, group, timeZone],
+    );
+    return one(rows).totals;
+  });
+}
+
+export interface CustomerConnectionTotals {
+  accountsWithoutConnection: number;
+  providers: {
+    provider: string;
+    accounts: number;
+    working: number;
+    invalid: number;
+    outOfCredit: number;
+  }[];
+}
+
+/** API-238 (RULE-142): counts only. */
+export async function customerConnectionTotals(
+  db: StaffDb,
+  staffId: string,
+): Promise<CustomerConnectionTotals> {
+  return one(
+    await db.query<{ totals: CustomerConnectionTotals }>(
+      `select staff_view.ai_connection_totals($1) as totals`,
+      [staffId],
+    ),
+  ).totals;
+}

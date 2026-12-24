@@ -4,7 +4,9 @@ import { toNumber, type StaffDb } from '@/lib/db/types';
 import { AppError, isAppError, databaseRefusal } from '@/lib/errors';
 import type { Locale } from '@/lib/i18n/config';
 import { decodeCursor, encodeCursor } from '@/lib/pagination';
+import type { Clock } from '@/lib/time/clock';
 
+import { DashboardTotals, type DashboardAccess } from './dashboard';
 import * as repo from './repo';
 import type { AccountListQuery, AccountStateChange, MemberListQuery, PlatformSettingsPatch } from './schemas';
 
@@ -18,6 +20,7 @@ export interface StaffDeps {
   /** Undefined while the staff connection is not configured: the account pages answer 503. */
   db: StaffDb | undefined;
   notifyOwner: (notice: AccountStateNotice) => void;
+  clock: Clock;
 }
 
 /** One request of a staff member: who, and which request (the audit log joins them). */
@@ -62,7 +65,11 @@ function subscriptionOf(row: repo.AccountRow, locale: Locale) {
  * read a chat, a file or a note.
  */
 export class StaffService {
-  constructor(private readonly deps: StaffDeps) {}
+  private readonly totals: DashboardTotals;
+
+  constructor(private readonly deps: StaffDeps) {
+    this.totals = new DashboardTotals({ db: () => this.db, clock: deps.clock });
+  }
 
   private get db(): StaffDb {
     const { db } = this.deps;
@@ -98,6 +105,16 @@ export class StaffService {
           ? encodeCursor({ w: last.waiting ? 1 : 0, c: last.position, i: last.account_id })
           : null,
     };
+  }
+
+  /** API-233 (CR-022, RULE-141): opening the dashboard shows no single account, so it is not audited. */
+  async dashboard(staffId: string, access: DashboardAccess, timeZone?: string) {
+    return this.totals.read(staffId, access, timeZone);
+  }
+
+  /** API-238 (CR-022, RULE-142): how customers' AI connections are doing, per provider. */
+  customerConnections(staffId: string) {
+    return repo.customerConnectionTotals(this.db, staffId);
   }
 
   waitingCount(): Promise<number> {
@@ -274,3 +291,4 @@ export type StaffAccountPage = Awaited<ReturnType<StaffService['accounts']>>;
 export type StaffMemberPage = Awaited<ReturnType<StaffService['members']>>;
 export type PlatformSettings = Awaited<ReturnType<StaffService['settings']>>;
 export type StaffPlanList = Awaited<ReturnType<StaffService['plans']>>;
+export type CustomerAiConnectionTotals = Awaited<ReturnType<StaffService['customerConnections']>>;

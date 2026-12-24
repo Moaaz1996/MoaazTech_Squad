@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 
 import ar from '../../messages/ar.json' with { type: 'json' };
 import en from '../../messages/en.json' with { type: 'json' };
@@ -27,6 +27,7 @@ let staff: Page;
 let customer: Page;
 let secret = '';
 let backupCodes: string[] = [];
+let freshCodes: string[] = [];
 
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{(\w+)\}/g, (match, name: string) => values[name] ?? match);
@@ -39,6 +40,19 @@ async function auditActions(): Promise<string[]> {
   return ((await res.json()) as { actions: string[] }).actions;
 }
 const views = async () => (await auditActions()).filter((a) => a === 'account.view').length;
+
+/** The person's own menu at the bottom of the side menu. */
+async function personMenu(): Promise<Locator> {
+  await staff.getByTestId('profile-button').click();
+  return staff.getByRole('menu', { name: en.profileMenu.label });
+}
+const signOut = async () =>
+  (await personMenu()).getByRole('menuitem', { name: en.admin.nav.signOut }).click();
+const openItem = (name: string) =>
+  staff
+    .getByRole('navigation', { name: en.admin.nav.label })
+    .getByRole('link', { name, exact: true })
+    .click();
 
 async function password(page: Page, value = PASSWORD): Promise<void> {
   const form = page.getByTestId('staff-password-step');
@@ -117,7 +131,7 @@ test('US-130 TC-477 RULE-134 the one-time link: password, code by e-mail, app, b
 
 test('US-128 TC-472 TC-480 sign out and in again: wrong password, then password and app code', async () => {
   await staff.goto('/en/admin');
-  await staff.getByRole('button', { name: en.admin.nav.signOut }).click();
+  await signOut();
   await expect(staff).toHaveURL(/\/en\/admin\/sign-in$/);
   await password(staff, `${PASSWORD}x`);
   const wrong = await staff.getByTestId('staff-password-step').getByRole('alert').innerText();
@@ -134,7 +148,7 @@ test('US-128 TC-472 TC-480 sign out and in again: wrong password, then password 
 });
 
 test('US-127 TC-500 the platform owner turns the automatic trial off, with a reason', async () => {
-  await staff.getByRole('link', { name: en.admin.nav.settings }).click();
+  await openItem(en.admin.nav.settings);
   const form = staff.getByTestId('platform-settings');
   const start = form.getByRole('switch', { name: en.admin.settings.start });
   await expect(start).toBeChecked();
@@ -168,7 +182,22 @@ test('US-114 TC-425 TC-469 a new customer waits; the platform owner activates th
   await expect(customer.getByTestId('account-waiting')).toBeVisible();
 
   const before = await views();
+  // The numbers are kept for a minute per time zone: another zone asks for new ones.
+  const numbers = /\/api\/v1\/admin\/dashboard\?/;
+  await staff.route(numbers, (route) =>
+    route.continue({
+      url: route
+        .request()
+        .url()
+        .replace(/timeZone=.*/, 'timeZone=Asia%2FTokyo'),
+    }),
+  );
   await staff.goto('/en/admin');
+  await expect(staff.getByTestId('attention')).toContainText(/accounts? waits? for activation/); // TC-506; earlier specs leave some
+  await staff.getByTestId('attention').getByRole('link').first().click();
+  await expect(staff).toHaveURL(/\/en\/admin\/accounts\?state=read_only$/);
+  await staff.unroute(numbers);
+  await openItem(en.admin.nav.accounts);
   await staff.getByRole('searchbox').fill('noura');
   await staff.getByRole('button', { name: en.admin.accounts.searchButton }).click();
   const row = staff.getByTestId('staff-accounts').getByRole('row').filter({ hasText: CUSTOMER });
@@ -218,7 +247,7 @@ test('US-116 TC-433 EC-210 deactivated: the customer cannot open the account unt
 });
 
 test('US-133 TC-483 RULE-136 new backup codes: the old ones stop working, a new one signs in', async () => {
-  await staff.getByRole('link', { name: en.admin.nav.security }).click();
+  await (await personMenu()).getByRole('menuitem', { name: en.admin.nav.security }).click();
   await staff.getByRole('button', { name: en.admin.security.newCodes }).click();
   const form = staff.getByTestId('staff-reauth');
   await form.locator('input[name=password]').fill(PASSWORD);
@@ -227,22 +256,85 @@ test('US-133 TC-483 RULE-136 new backup codes: the old ones stop working, a new 
   await expectNoSeriousA11yViolations(staff);
   await form.getByRole('button', { name: en.admin.security.continue }).click();
   await expect(staff.getByTestId('backup-code')).toHaveCount(10);
-  const fresh = await staff.getByTestId('backup-code').allInnerTexts();
+  freshCodes = await staff.getByTestId('backup-code').allInnerTexts();
   await staff.getByTestId('backup-codes-saved').click();
   await expect(staff.getByTestId('staff-backup-codes')).toContainText(
     fill(en.admin.security.codesLeft, { remaining: '10', total: '10' }),
   );
 
-  await staff.getByRole('button', { name: en.admin.nav.signOut }).click();
+  await signOut();
   await password(staff);
   const step = staff.getByTestId('staff-code-step');
   await step.getByRole('button', { name: en.admin.code.use_backup_code }).click();
   await step.locator('input[name=backupCode]').fill(backupCodes[1]!);
   await step.locator('button[type=submit]').click();
   await expect(step.getByRole('alert')).toBeVisible();
-  await step.locator('input[name=backupCode]').fill(fresh[0]!);
+  await step.locator('input[name=backupCode]').fill(freshCodes[0]!);
   await step.locator('button[type=submit]').click();
   await expect(staff).toHaveURL(/\/en\/admin$/);
+});
+
+test('US-138 TC-506 TC-508 the dashboard and the menu look like the user app; the theme stays on the device', async () => {
+  await staff.goto('/en/admin');
+  await expect(staff.getByRole('heading', { level: 1 })).toHaveText(en.admin.dashboard.title);
+  for (const id of ['stat-users', 'stat-accounts', 'stat-trials', 'stat-answers', 'stat-failures'])
+    await expect(staff.getByTestId(id)).toContainText(/\d/);
+  await expect(staff.getByTestId('new-users-chart').getByRole('listitem')).toHaveCount(14);
+  await expect(staff.getByTestId('top-agents')).toBeVisible();
+  const nav = staff.getByRole('navigation', { name: en.admin.nav.label });
+  await expect(nav.getByRole('link')).toHaveText([
+    en.admin.nav.dashboard,
+    en.admin.nav.accounts,
+    en.admin.nav.ai,
+    en.admin.nav.settings,
+  ]);
+  await expect(nav.getByTestId('active-marker')).toHaveCount(1);
+  await expectNoSeriousA11yViolations(staff);
+
+  await (await personMenu()).getByRole('menuitemradio', { name: en.appearance.dark }).click();
+  await staff.reload();
+  await expect(staff.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await (await personMenu()).getByRole('menuitemradio', { name: en.appearance.auto }).click();
+  await staff.keyboard.press('Escape');
+  await expect(staff.locator('html')).toHaveAttribute('data-theme', 'auto');
+});
+
+test('US-139 TC-509 RULE-142 the platform connects, tests and removes its own AI key', async () => {
+  await openItem(en.admin.nav.ai);
+  const main = staff.getByTestId('platform-ai-primary');
+  await expect(main).toContainText(en.admin.ai.notConnected);
+  await expectNoSeriousA11yViolations(staff);
+  const dialog = staff.getByTestId('platform-ai-dialog');
+  const connect = async (key: string) => {
+    await main.getByRole('button', { name: en.admin.ai.connect }).click();
+    const form = staff.getByTestId('platform-ai-form');
+    await form.locator('select[name=provider]').selectOption('anthropic');
+    await form.locator('input[name=apiKey]').fill(key);
+    await form.locator('input[name=label]').fill('Portal');
+    await form.getByRole('button', { name: en.admin.ai.testAndSave }).click();
+  };
+  await connect('sk-revoked-e2e-0000');
+  const proof = staff.getByTestId('staff-reauth');
+  await proof.locator('input[name=password]').fill(PASSWORD);
+  await proof.getByRole('button', { name: en.admin.code.use_backup_code }).click();
+  await proof.locator('input[name=backupCode]').fill(freshCodes[1]!);
+  await expectNoSeriousA11yViolations(staff);
+  await proof.getByRole('button', { name: en.admin.security.continue }).click();
+  await expect(dialog.getByRole('alert')).toContainText(en.errors.AI_KEY_REJECTED);
+  await dialog.getByRole('button', { name: en.admin.ai.cancel }).click();
+  await expect(main).toContainText(en.admin.ai.notConnected); // EC-266: a refused key is not saved
+
+  await connect('sk-valid-e2e-portal-b7Q3'); // the proof of a moment ago is still good
+  await expect(main.getByTestId('key-last4')).toHaveText('…b7Q3');
+  await expect(main).toContainText(en.admin.ai.status_active);
+  await expect(staff.locator('body')).not.toContainText('sk-valid-e2e-portal');
+  await main.getByRole('button', { name: en.admin.ai.test }).click();
+  await expect(staff.getByText(en.admin.ai.testOk)).toBeVisible();
+
+  await main.getByRole('button', { name: en.admin.ai.remove }).click();
+  await dialog.getByRole('button', { name: en.admin.ai.remove }).click();
+  await expect(main).toContainText(en.admin.ai.notConnected);
+  await expect(staff.getByRole('heading', { name: en.admin.ai.customersTitle })).toBeVisible();
 });
 
 test('NFR-009 the portal in Arabic, and on a 360 px phone without sideways scrolling', async () => {
@@ -252,6 +344,11 @@ test('NFR-009 the portal in Arabic, and on a 360 px phone without sideways scrol
   await staff.setViewportSize({ width: 360, height: 740 });
   await staff.goto('/ar/admin');
   await expect(staff.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(staff.getByRole('heading', { name: ar.admin.dashboard.title })).toBeVisible();
+  await expect(staff.getByTestId('staff-dashboard')).toBeVisible();
+  await expectNoSeriousA11yViolations(staff);
+  await staff.getByTestId('menu-button').click();
+  await staff.getByTestId('app-menu').getByRole('link', { name: ar.admin.nav.accounts, exact: true }).click();
   await expect(staff.getByRole('heading', { name: ar.admin.accounts.title })).toBeVisible();
   await expectNoSeriousA11yViolations(staff);
   await staff.getByTestId('staff-accounts').getByRole('link', { name: ORGANIZATION }).click();
@@ -266,6 +363,8 @@ test('NFR-009 the portal in Arabic, and on a 360 px phone without sideways scrol
   expect(policy).not.toMatch(/script-src [^;]*'unsafe-inline'/);
   for (const path of [
     '/ar/admin',
+    '/ar/admin/accounts',
+    '/ar/admin/ai-connections',
     staff.url(),
     '/ar/admin/settings',
     '/ar/admin/security',

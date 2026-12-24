@@ -51,7 +51,7 @@ export default async function StaffAccountPage({
   return (
     <>
       <p className="mb-3 text-sm">
-        <Link href="/admin" prefetch={false} className={LINK}>
+        <Link href="/admin/accounts" prefetch={false} className={LINK}>
           {t('back')}
         </Link>
       </p>

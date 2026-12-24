@@ -271,9 +271,16 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
     expect(await executable('msq_global')).toEqual(['platform.staff_permissions_valid']);
     expect(await executable('msq_system')).toEqual(['platform.clean_up_staff_records']);
     expect(await executable('msq_staff')).toEqual([
+      'staff_view.ai_connection_totals',
+      'staff_view.platform_ai_connections',
+      'staff_view.platform_ai_secret',
+      'staff_view.platform_totals',
       'staff_view.record_view',
+      'staff_view.remove_platform_ai_connection',
       'staff_view.require_staff',
+      'staff_view.save_platform_ai_connection',
       'staff_view.set_account_state',
+      'staff_view.set_platform_ai_status',
       'staff_view.set_platform_setting',
     ]);
   });

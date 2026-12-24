@@ -54,7 +54,7 @@ const CREDENTIAL_FIELDS: Record<string, Record<string, string>> = {
   },
   // CR-020 C3 (US-128, US-130): the admin portal; the backup code field is not a credential of the browser.
   'components/admin/staff-sign-in-flow.tsx': { email: 'username', password: 'current-password' },
-  'components/admin/staff-security.tsx': { password: 'current-password' },
+  'components/admin/staff-reauth-form.tsx': { password: 'current-password' },
   'components/admin/staff-setup-flow.tsx': {
     newPassword: 'new-password',
     confirmPassword: 'new-password',
@@ -218,7 +218,7 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
 
   it('TC-210 DEF-018 secret fields (API keys) are masked text fields the app never pre-fills', () => {
     const secrets = fields.filter((f) => f.spreads.includes('secretInputProps'));
-    expect(secrets.map((f) => literal(f.attrs.get('name')))).toEqual(['apiKey']);
+    expect(secrets.map((f) => literal(f.attrs.get('name')))).toEqual(['apiKey', 'apiKey']); // the platform's own connections (CR-022) and the customer's
     for (const f of secrets) {
       for (const k of ['type', 'value', 'defaultValue', 'style'])
         expect(f.attrs.has(k), `${f.where} ${k}`).toBe(false);
@@ -332,7 +332,7 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
     ];
     const reauth = forms.filter((f) => f.hasOtp && !stepped.some((p) => f.where.startsWith(p)));
     expect(reauth.map((f) => f.where.split(':')[0]).sort()).toEqual([
-      'components/admin/staff-security.tsx',
+      'components/admin/staff-reauth-form.tsx',
       'components/ai-connections-manager.tsx',
       'components/privacy-centre.tsx',
       'components/reauth-form.tsx',

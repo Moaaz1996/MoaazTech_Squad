@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
  */
 const ALLOWED_LTR = new Set([
   'components/ai-connections-manager.tsx: …{c.keyLast4}',
+  'components/admin/platform-ai-connections.tsx: …{c.keyLast4}',
   // CR-011 avatar group: the "+n" count of agents not shown (a count, not a date).
   'components/ui/agent-avatar.tsx: +{rest}',
   'components/chat-composer.tsx: @{option.insert}',
@@ -27,7 +28,7 @@ const ALLOWED_LTR = new Set([
   'components/report-screens.tsx: {r.reportDate}',
   // CR-012 Settings → Profile: the e-mail address, always left to right (not a date).
   'components/profile-settings.tsx: {email}',
-  'components/profile-menu.tsx: {email}',
+  'components/ui/popup-menu.tsx: {secondLine}',
   // CR-020 C2b: e-mail addresses of members and invitations.
   'components/invitation-view.tsx: {email}',
   'components/members-panel.tsx: {m.email}',
@@ -38,8 +39,7 @@ const ALLOWED_LTR = new Set([
   "components/admin/staff-app-setup.tsx: {new URL(factor.otpauthUri).searchParams.get('secret')}",
   'components/admin/staff-setup-flow.tsx: {chunks}',
   'app/[locale]/admin/(portal)/accounts/[accountId]/page.tsx: {m.email}',
-  'app/[locale]/admin/(portal)/layout.tsx: {user.email}',
-  "app/[locale]/admin/(portal)/page.tsx: {a.ownerEmail ?? '-'}",
+  "app/[locale]/admin/(portal)/accounts/page.tsx: {a.ownerEmail ?? '-'}",
   'components/telegram-settings.tsx: {code.code}',
   "components/telegram-settings.tsx: {link.displayName ?? t('noName')}",
   'components/voice-input.tsx: 5:00',

@@ -1,5 +1,6 @@
 export {
   AiConnectionService,
+  keyTestError,
   lastFour,
   type AiConnection,
   type AiDeps,

@@ -75,6 +75,21 @@ const FENCES = {
       },
     ],
   },
+  // CR-022 (RULE-113, RULE-142; ADR-043 §3): the platform's own AI key is only for the admin host, never for a customer,
+  // an account, its jobs or Telegram.
+  platformAi: {
+    patterns: [
+      {
+        group: [
+          '@/modules/platform-ai',
+          '@/modules/platform-ai/**',
+          '**/modules/platform-ai',
+          '../platform-ai',
+        ],
+        message: 'The platform AI connections are only for the admin host (RULE-113, ADR-043).',
+      },
+    ],
+  },
   // CR-020 C1: no raw SQL client outside the database layer; every query goes through a Db port and its context.
   rawSql: {
     paths: [
@@ -98,7 +113,7 @@ function fence(files, names, ignores) {
 }
 
 function importFences() {
-  const all = ['secrets', 'systemDb', 'jobsSystem', 'globalDb', 'staffDb', 'rawSql'];
+  const all = ['secrets', 'systemDb', 'jobsSystem', 'globalDb', 'staffDb', 'rawSql', 'platformAi'];
   const without = (...allowed) => all.filter((n) => !allowed.includes(n));
   return [
     fence(['src/**/*.{ts,tsx}'], all),
@@ -106,7 +121,8 @@ function importFences() {
     fence(['src/lib/crypto/**'], without('secrets')),
     fence(['src/lib/db/**'], without('systemDb', 'globalDb', 'staffDb', 'rawSql')),
     fence(['src/app/_server/**'], without('globalDb')),
-    fence(['src/app/_server/container.ts'], without('globalDb', 'staffDb', 'jobsSystem')),
+    fence(['src/app/_server/container.ts'], without('globalDb', 'staffDb', 'jobsSystem', 'platformAi')),
+    fence(['src/app/api/v1/admin/**', 'src/app/*/admin/**'], without('platformAi')),
     fence(['src/app/api/v1/health/route.ts'], without('globalDb')),
     fence(['src/app/api/v1/health/route.test.ts'], without('globalDb', 'rawSql')),
     fence(['src/jobs/**'], without('jobsSystem')),
