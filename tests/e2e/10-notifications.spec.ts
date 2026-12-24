@@ -30,7 +30,11 @@ async function setBudget(budget: unknown): Promise<string> {
   return page.evaluate(async (body) => {
     const res = await fetch('/api/v1/settings', {
       method: 'PATCH',
-      headers: { 'content-type': 'application/json', 'x-requested-with': 'msq' },
+      headers: {
+        'content-type': 'application/json',
+        'x-account-id': document.querySelector('meta[name="msq-account-id"]')?.getAttribute('content') ?? '',
+        'x-requested-with': 'msq',
+      },
       body: JSON.stringify({ budget: body }),
     });
     return `${res.status} ${await res.text()}`;

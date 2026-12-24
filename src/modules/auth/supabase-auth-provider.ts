@@ -9,8 +9,8 @@ import type { PasswordReason } from './password-policy';
  * POST /factors, DELETE /factors/{id}, POST /factors/{id}/challenge, POST /factors/{id}/verify,
  * POST /logout, POST /admin/users, GET /admin/users/{id}/factors, DELETE /admin/users/{id}/factors/{factorId},
  * POST /admin/generate_link + POST /verify (CR-017 server-side session for the authenticator switch), PUT /user
- * and PUT /admin/users/{id} (CR-017 change and forgot password). Every call
- * has a timeout. Passwords, codes and tokens are never logged.
+ * and PUT /admin/users/{id} (CR-017 change and forgot password), and for CR-020 sign-up POST /admin/users (not
+ * confirmed), PUT /admin/users/{id} (confirm) and DELETE /admin/users/{id}. Every call has a timeout. Passwords, codes and tokens are never logged.
  */
 export interface SupabaseAuthConfig {
   url: string; // project URL, e.g. https://xyz.supabase.co
@@ -266,6 +266,42 @@ export class SupabaseAuthProvider implements AuthProvider, AuthAdmin {
     } catch {
       // Best effort: the provider token expires on its own; our session is what grants access.
     }
+  }
+
+  /** CR-020 C2 (API-130): `POST /admin/users` with `email_confirm: false` (GoTrue `adminUserCreate`: no e-mail). */
+  async createUnconfirmedUser(email: string, password: string): Promise<{ userId: string } | null> {
+    const res = await this.call('/admin/users', {
+      method: 'POST',
+      admin: true,
+      body: { email, password, email_confirm: false },
+    });
+    if (res.status === 400 || res.status === 409 || res.status === 422) {
+      logger.warn({ event: 'auth.provider_user_refused', status: res.status });
+      return null;
+    }
+    if (!res.ok) throw SupabaseAuthProvider.unavailable(res);
+    const { id } = await SupabaseAuthProvider.json<{ id?: string }>(res);
+    if (!id) throw SupabaseAuthProvider.unavailable(res);
+    return { userId: id };
+  }
+
+  /** CR-020 C2 (API-131): `PUT /admin/users/{id}` with `email_confirm: true`; repeating it changes nothing. */
+  async confirmEmail(userId: string): Promise<void> {
+    const res = await this.call(`/admin/users/${encodeURIComponent(userId)}`, {
+      method: 'PUT',
+      admin: true,
+      body: { email_confirm: true },
+    });
+    if (!res.ok) throw SupabaseAuthProvider.unavailable(res);
+  }
+
+  /** CR-020 C2 (SEC-061): `DELETE /admin/users/{id}` (hard delete, GoTrue's default); 404 (already gone) is fine. */
+  async deleteUser(userId: string): Promise<void> {
+    const res = await this.call(`/admin/users/${encodeURIComponent(userId)}`, {
+      method: 'DELETE',
+      admin: true,
+    });
+    if (!res.ok && res.status !== 404) throw SupabaseAuthProvider.unavailable(res);
   }
 
   async createUser(email: string, password: string): Promise<{ userId: string }> {

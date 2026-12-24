@@ -11,6 +11,8 @@ interface FakeUser {
   email: string;
   password: string;
   factors: (AuthFactor & { secret: string })[];
+  /** CR-020 C2: false = created by a sign-up whose code was not entered yet; such a user cannot sign in. */
+  confirmed: boolean;
 }
 
 /**
@@ -37,11 +39,54 @@ export class FakeAuthProvider implements AuthProvider, AuthAdmin {
   adminPasswordCalls = 0;
   mints = 0;
 
-  constructor(private readonly clock: Clock) {}
+  constructor(
+    private readonly clock: Clock,
+    /** CR-020 C2: keeps `auth.users` of the test database in step with the provider, as in Supabase. */
+    private readonly mirror?: {
+      insert(user: { id: string; email: string; confirmed: boolean; at: Date }): Promise<void>;
+      confirm(id: string, at: Date): Promise<void>;
+      remove(id: string): Promise<void>;
+    },
+  ) {}
+
+  /** Test switch: the next call fails as if the provider were down. */
+  failNextSignUpCall: 'create' | 'confirm' | 'delete' | null = null;
+
+  private maybeFailSignUp(call: 'create' | 'confirm' | 'delete') {
+    if (this.failNextSignUpCall !== call) return;
+    this.failNextSignUpCall = null;
+    throw new AppError('SERVICE_UNAVAILABLE', { detail: 'Identity provider error (503).' });
+  }
+
+  async createUnconfirmedUser(email: string, password: string): Promise<{ userId: string } | null> {
+    this.calls.push('createUnconfirmedUser');
+    this.maybeFailSignUp('create');
+    if ([...this.users.values()].some((u) => u.email === email.toLowerCase())) return null;
+    const id = randomUUID();
+    this.users.set(id, { id, email: email.toLowerCase(), password, factors: [], confirmed: false });
+    await this.mirror?.insert({ id, email: email.toLowerCase(), confirmed: false, at: this.clock.now() });
+    return { userId: id };
+  }
+
+  async confirmEmail(userId: string): Promise<void> {
+    this.calls.push('confirmEmail');
+    this.maybeFailSignUp('confirm');
+    const user = this.users.get(userId);
+    if (!user) throw new AppError('SERVICE_UNAVAILABLE', { detail: 'Identity provider error (404).' });
+    user.confirmed = true;
+    await this.mirror?.confirm(userId, this.clock.now());
+  }
+
+  async deleteUser(userId: string): Promise<void> {
+    this.calls.push('deleteUser');
+    this.maybeFailSignUp('delete');
+    this.users.delete(userId);
+    await this.mirror?.remove(userId);
+  }
 
   async createUser(email: string, password: string) {
     const id = randomUUID();
-    this.users.set(id, { id, email: email.toLowerCase(), password, factors: [] });
+    this.users.set(id, { id, email: email.toLowerCase(), password, factors: [], confirmed: true });
     return { userId: id };
   }
 
@@ -72,7 +117,7 @@ export class FakeAuthProvider implements AuthProvider, AuthAdmin {
   async signInWithPassword(email: string, password: string): Promise<PasswordResult> {
     this.calls.push('signInWithPassword');
     const user = [...this.users.values()].find((u) => u.email === email.toLowerCase());
-    if (!user || user.password !== password) return { ok: false };
+    if (!user || user.password !== password || !user.confirmed) return { ok: false };
     const token = randomUUID();
     this.tokens.set(token, user.id);
     return { ok: true, userId: user.id, accessToken: token, factors: this.publicFactors(user) };

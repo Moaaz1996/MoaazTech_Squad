@@ -37,6 +37,8 @@ async function apiCall(
       const res = await fetch(`/api/v1${path}`, {
         method,
         headers: {
+          'x-account-id':
+            document.querySelector('meta[name="msq-account-id"]')?.getAttribute('content') ?? '',
           'x-requested-with': 'msq',
           'idempotency-key': crypto.randomUUID(),
           ...(body === undefined ? {} : { 'content-type': 'application/json' }),

@@ -50,6 +50,13 @@ export function supabaseOrigins(url: string | undefined): string[] {
   }
 }
 
+/**
+ * CR-020 C2 (ADR-039 §1): Cloudflare Turnstile. Its script is loaded by our own nonced script (`'strict-dynamic'`); the
+ * host is named for browsers without it, and for its frame. The policy of the first page stays while the person moves
+ * inside the app, so every page has it when the bot check is configured.
+ */
+export const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
+
 export function contentSecurityPolicy(options: {
   nonce: string;
   dev: boolean;
@@ -58,6 +65,8 @@ export function contentSecurityPolicy(options: {
   /** `STORAGE_PROVIDER` (CR-008): 'r2' (default) or 'supabase'. */
   storageProvider?: string;
   extraConnect?: string[];
+  /** CR-020 C2 (ADR-039 §1): the bot check is configured, so its frame may be shown on the sign-up page. */
+  botCheck?: boolean;
 }): string {
   const connect = [
     "'self'",
@@ -72,11 +81,12 @@ export function contentSecurityPolicy(options: {
   ];
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${options.nonce}' 'strict-dynamic'${options.dev ? " 'unsafe-eval'" : ''}`,
+    `script-src 'self' 'nonce-${options.nonce}' 'strict-dynamic'${options.botCheck ? ` ${TURNSTILE_ORIGIN}` : ''}${options.dev ? " 'unsafe-eval'" : ''}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self'",
     `connect-src ${[...new Set(connect)].join(' ')}`,
+    ...(options.botCheck ? [`frame-src ${TURNSTILE_ORIGIN}`] : []),
     "media-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",

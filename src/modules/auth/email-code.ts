@@ -10,7 +10,8 @@ import type { Locale } from '@/lib/i18n/config';
  * key, never stored in the database). Nothing here logs, returns or persists the code itself.
  */
 
-export type EmailCodePurpose = 'sign_in' | 'reauthenticate' | 'change_password' | 'password_reset';
+export type EmailCodePurpose =
+  'sign_in' | 'reauthenticate' | 'change_password' | 'password_reset' | 'sign_up';
 
 /** RULE-090: valid 10 minutes. */
 export const EMAIL_CODE_TTL_MS = 10 * 60 * 1000;
@@ -66,6 +67,13 @@ export interface SecurityCodeMail {
   idempotencyKey: string;
 }
 
+/** CR-020 C2 (EC-170): no code, no link and no name; the same rules as a code mail for logs and errors. */
+export interface SignUpNoticeMail {
+  to: string;
+  language: Locale;
+  idempotencyKey: string;
+}
+
 export type SecurityCodeMailResult = { ok: true; providerId?: string } | { ok: false };
 
 /**
@@ -75,4 +83,6 @@ export type SecurityCodeMailResult = { ok: true; providerId?: string } | { ok: f
  */
 export interface SecurityCodeMailer {
   sendSecurityCode(mail: SecurityCodeMail): Promise<SecurityCodeMailResult>;
+  /** CR-020 C2 (EC-170): "someone tried to sign up with your address", to an address that already has a login. */
+  sendSignUpNotice(mail: SignUpNoticeMail): Promise<SecurityCodeMailResult>;
 }

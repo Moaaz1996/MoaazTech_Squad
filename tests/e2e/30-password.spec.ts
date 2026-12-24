@@ -316,7 +316,11 @@ test('US-099 US-101 TC-358 TC-371 a password that breaks the rules (here no capi
   await expect(page).toHaveURL(/\/en\/change-password$/);
   // In-page fetch: the browser sends the `__Host-` session cookie (spec 19 reads the API the same way).
   const api = await page.evaluate(async () => {
-    const res = await fetch('/api/v1/settings');
+    const res = await fetch('/api/v1/settings', {
+      headers: {
+        'x-account-id': document.querySelector('meta[name="msq-account-id"]')?.getAttribute('content') ?? '',
+      },
+    });
     return { status: res.status, body: (await res.json()) as { code?: string } };
   });
   expect(api.status).toBe(403);

@@ -2,7 +2,10 @@
 
 import type { Locale } from '@/lib/i18n/config';
 
+import { countsAsActivity } from '@/lib/session-activity';
+
 import { accountHeader } from './account-header';
+import { ACCOUNT_SWITCHED_EVENT, noteActivity, SESSION_ENDED_EVENT } from './session-events';
 
 /**
  * Browser → /api/v1 helper: CSRF header, JSON, error language (api-documentation.md §1) and, on signed-in pages,
@@ -58,10 +61,15 @@ export async function api<T>(
     cache: 'no-store',
     ...(init.keepalive ? { keepalive: true } : {}),
   });
+  // CR-020 C2 (ADR-038 §2): the server moved its idle deadline; the page's own clock follows.
+  if (res.ok && countsAsActivity(init.method ?? 'GET', new URL(`/api/v1${path}`, 'http://app')))
+    noteActivity();
   if (res.status === 204) return { ok: true, status: 204, data: undefined as T };
   const json: unknown = await res.json().catch(() => null);
   if (res.ok) return { ok: true, status: res.status, data: json as T };
   const problem = (json ?? {}) as Partial<Problem>;
+  if (problem.code === 'ACCOUNT_SWITCHED') window.dispatchEvent(new Event(ACCOUNT_SWITCHED_EVENT));
+  if (problem.code === 'SESSION_IDLE_TIMEOUT') window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
   return {
     ok: false,
     status: res.status,

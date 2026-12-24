@@ -180,6 +180,9 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
       'identity.login:insert',
       'identity.login:select',
       'identity.login:update',
+      // CR-020 C2: the sign-up that waits for its code, and the insert-only login history.
+      ...['delete', 'insert', 'select', 'update'].map((p) => `identity.signup_pending:${p}`),
+      'identity.login_activity:insert',
       ...[
         'user_session',
         'auth_challenge',
@@ -457,7 +460,12 @@ describe('US-119 TC-444 two accounts: every table, every route (NFR-032, RULE-11
     const saved = { app: process.env.APP_HOST, admin: process.env.ADMIN_HOST };
     const onHost = (host: string) =>
       new Request(`https://${host}/api/v1/notes`, {
-        headers: { cookie, 'accept-language': 'en', 'x-forwarded-for': '198.51.100.7' },
+        headers: {
+          cookie,
+          'accept-language': 'en',
+          'x-forwarded-for': '198.51.100.7',
+          'x-account-id': app.owner.accountId,
+        },
       });
     try {
       process.env.APP_HOST = 'msq.test';

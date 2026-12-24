@@ -67,10 +67,13 @@ export interface RealtimeClaims {
   topics: string[];
 }
 
-/** HS256 JWT signed with the project's JWT secret, role `msq_realtime` (read Broadcast only). */
+/**
+ * HS256 JWT signed with the project's JWT secret, role `msq_realtime` (read Broadcast only). `notAfter`: the session's
+ * own end, so live updates never outlive the session (CR-020 W-C2e).
+ */
 export function signRealtimeToken(
   secret: string,
-  args: { userId: string; topics: string[]; now: Date },
+  args: { userId: string; topics: string[]; now: Date; notAfter?: Date },
 ): { token: string; expiresAt: Date; claims: RealtimeClaims } {
   const iat = Math.floor(args.now.getTime() / 1000);
   const claims: RealtimeClaims = {
@@ -78,7 +81,10 @@ export function signRealtimeToken(
     role: 'msq_realtime',
     aud: 'authenticated',
     iat,
-    exp: iat + REALTIME_TOKEN_TTL_SECONDS,
+    exp: Math.min(
+      iat + REALTIME_TOKEN_TTL_SECONDS,
+      args.notAfter ? Math.floor(args.notAfter.getTime() / 1000) : Number.POSITIVE_INFINITY,
+    ),
     topics: args.topics,
   };
   const head = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));

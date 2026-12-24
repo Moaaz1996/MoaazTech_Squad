@@ -32,7 +32,11 @@ async function setTheme(p: Page, uiTheme: string): Promise<number> {
   return p.evaluate(async (value) => {
     const res = await fetch('/api/v1/settings', {
       method: 'PATCH',
-      headers: { 'content-type': 'application/json', 'x-requested-with': 'msq' },
+      headers: {
+        'content-type': 'application/json',
+        'x-account-id': document.querySelector('meta[name="msq-account-id"]')?.getAttribute('content') ?? '',
+        'x-requested-with': 'msq',
+      },
       body: JSON.stringify({ uiTheme: value }),
     });
     return res.status;
@@ -70,7 +74,17 @@ test('US-063 TC-243 choosing Dark applies at once without a reload, on every scr
   await expect(group.getByRole('radio', { name: en.appearance.dark })).toBeChecked();
 
   // API-009 returns the choice.
-  const saved = await page.evaluate(async () => (await (await fetch('/api/v1/settings')).json()) as object);
+  const saved = await page.evaluate(
+    async () =>
+      (await (
+        await fetch('/api/v1/settings', {
+          headers: {
+            'x-account-id':
+              document.querySelector('meta[name="msq-account-id"]')?.getAttribute('content') ?? '',
+          },
+        })
+      ).json()) as object,
+  );
   expect(saved).toMatchObject({ uiTheme: 'dark' });
 
   for (const path of ['/en/chat', '/en/knowledge', '/en/settings']) {

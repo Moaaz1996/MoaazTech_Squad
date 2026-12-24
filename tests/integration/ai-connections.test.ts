@@ -405,6 +405,7 @@ describe('OpenRouter connect (API-016, API-017)', () => {
 
   function callbackRequest(query: string, html = true) {
     return apiRequest('GET', `/ai/connections/openrouter/callback${query}`, {
+      account: null, // the browser comes back from OpenRouter: no page sends X-Account-Id
       cookie,
       csrf: false,
       headers: html ? { accept: 'text/html' } : {},

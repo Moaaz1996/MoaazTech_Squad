@@ -39,7 +39,8 @@ export const GET = withApi('GET /api/v1/ai/connections/openrouter/callback', asy
   const wantsHtml = (request.headers.get('accept') ?? '').includes('text/html');
   const t = messagesFor(ctx.locale).aiSettings;
   try {
-    const user = await requireOwner(request);
+    // The `state` was issued for this account and session and works once (EC-184: another open account finds none).
+    const user = await requireOwner(request, { openedByBrowser: true });
     const url = new URL(request.url);
     if (!url.searchParams.get('code')) {
       // TC-011: the owner cancelled on OpenRouter, nothing is saved.

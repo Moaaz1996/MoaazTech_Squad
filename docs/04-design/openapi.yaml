@@ -7365,7 +7365,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '422':
-          description: 'Problem details. Codes: PASSWORD_TOO_WEAK. CR-020 (when built): BOT_CHECK_FAILED'
+          description: 'Problem details. Codes: PASSWORD_TOO_WEAK, BOT_CHECK_FAILED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -7382,7 +7382,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '503':
-          description: 'Problem details. Codes: EMAIL_CODE_NOT_SENT'
+          description: 'Problem details. Codes: EMAIL_CODE_NOT_SENT, SERVICE_UNAVAILABLE'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -7528,7 +7528,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. Codes: IDEMPOTENCY_KEY_REUSED. CR-020 (when built): INDIVIDUAL_ACCOUNT_EXISTS'
+          description: 'Problem details. Codes: IDEMPOTENCY_KEY_REUSED, INDIVIDUAL_ACCOUNT_EXISTS'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -7588,7 +7588,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED. CR-020 (when built): ACCOUNT_DEACTIVATED, MEMBERSHIP_ENDED'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING. CR-020 (when built): MEMBERSHIP_ENDED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -7878,12 +7878,12 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. CR-020 (when built): MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
+          description: 'Problem details. Codes: MEMBERSHIP_ENDED. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. CR-020 (when built): ACCOUNT_SWITCHED'
+          description: 'Problem details. Codes: ACCOUNT_SWITCHED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -7895,7 +7895,7 @@ paths:
           headers:
             Retry-After: {$ref: '#/components/headers/RetryAfter'}
         '500':
-          description: 'Problem details. Codes: INTERNAL_ERROR. CR-020 (when built): TENANT_CONTEXT_MISSING'
+          description: 'Problem details. Codes: INTERNAL_ERROR, TENANT_CONTEXT_MISSING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -7938,12 +7938,12 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED. CR-020 (when built): MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING, ACCOUNT_READ_ONLY'
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. CR-020 (when built): ACCOUNT_SWITCHED'
+          description: 'Problem details. Codes: ACCOUNT_SWITCHED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -7955,7 +7955,7 @@ paths:
           headers:
             Retry-After: {$ref: '#/components/headers/RetryAfter'}
         '500':
-          description: 'Problem details. Codes: INTERNAL_ERROR. CR-020 (when built): TENANT_CONTEXT_MISSING'
+          description: 'Problem details. Codes: INTERNAL_ERROR, TENANT_CONTEXT_MISSING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}

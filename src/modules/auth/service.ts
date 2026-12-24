@@ -116,7 +116,7 @@ export interface AuthDeps {
   clock: Clock;
   /** Salt for IP and e-mail hashes (IP_HASH_SALT). */
   hashSalt: string;
-  /** RULE-065, default 60. */
+  /** RULE-065 (CR-020, ADR-038 §2), default 30. */
   idleMinutes: number;
   /**
    * RULE-065 (CR-007 D-1, TD-057, SEC-005): a session ends this many hours after sign-in whatever the activity
@@ -653,9 +653,16 @@ export class AuthService {
     };
   }
 
-  // --- Every authenticated request (RULE-065: 60-minute idle and 12-hour maximum) ---------------------
+  // --- Every authenticated request (RULE-065: 30-minute idle and 12-hour maximum) ---------------------
 
-  async authenticate(token: string | undefined): Promise<SessionUser> {
+  /**
+   * `background`: the request is on the closed list of requests a tab sends by itself (`session-activity.ts`,
+   * SEC-082): it is answered while the session lives and never moves the idle deadline.
+   */
+  async authenticate(
+    token: string | undefined,
+    options: { background?: boolean } = {},
+  ): Promise<SessionUser> {
     if (!token) throw new AppError('UNAUTHENTICATED');
     const { db, clock, idleMinutes, maxSessionHours = 12 } = this.deps;
     const row = await repo.findLiveSession(db, sha256Hex(token));
@@ -670,7 +677,8 @@ export class AuthService {
       await repo.revokeSession(db, row.session_id, now);
       throw new AppError('SESSION_IDLE_TIMEOUT');
     }
-    if (idleMs >= TOUCH_INTERVAL_MS) await repo.touchSession(db, row.session_id, now);
+    const touch = !options.background && idleMs >= TOUCH_INTERVAL_MS;
+    if (touch) await repo.touchSession(db, row.session_id, now);
     // CR-020 C1 (EC-185, RULE-109): the database decides at each request whether the login may still open the
     // session's account (active membership, allowed account state).
     if (!row.role) throw new AppError('MEMBERSHIP_ENDED');
@@ -681,7 +689,73 @@ export class AuthService {
       email: row.email,
       role: row.role,
       passwordChangeRequired: row.password_change_required === true,
+      endsAt: new Date(
+        Math.min(
+          (touch ? now : new Date(row.last_activity_at)).getTime() + idleMinutes * 60 * 1000,
+          new Date(row.created_at).getTime() + maxSessionHours * 3_600_000,
+        ),
+      ),
     };
+  }
+
+  // --- CR-020 C2: what the sign-up and account services need from the sign-in service --------------------
+
+  /** RULE-097 for a first password (every failed rule at once, and the known-leaked list). */
+  async newPasswordReasons(password: string): Promise<PasswordReason[]> {
+    return (await this.policyReasons(password, undefined, { sameAsCurrent: false })).reasons;
+  }
+
+  /** The keyed hash of an e-mailed code (RULE-094); the sign-up code lives in `identity.signup_pending`. */
+  hashCode(purpose: EmailCodePurpose, code: string): string {
+    return hashEmailCode(this.codeKey, purpose, code);
+  }
+
+  /** Salted hash of an address, for limits (the address itself is never a key). */
+  addressHash(email: string): string {
+    return this.emailHash(email);
+  }
+
+  /** API-131: a finished sign-up counts as the first sign-in (password and e-mailed code). */
+  async openFirstSession(userId: string, meta: RequestMeta): Promise<NewSession> {
+    const user = await repo.findUserById(this.deps.db, userId);
+    if (!user) throw new AppError('SERVICE_UNAVAILABLE');
+    return this.deps.db.transaction((tx) =>
+      this.createSession(tx, user, meta, { method: 'email_code' }, false),
+    );
+  }
+
+  // --- CR-020 C2 (API-135, API-137; ADR-038 §2) ----------------------------------------------------------
+
+  /** The accounts this login is an active member of (one login only, SEC-070). */
+  async myAccounts(userId: string): Promise<{ accounts: repo.MyAccountRow[]; lastAccountId: string | null }> {
+    const [accounts, lastAccountId] = await Promise.all([
+      repo.myAccounts(this.deps.db, userId),
+      repo.lastAccountId(this.deps.db, userId),
+    ]);
+    return { accounts, lastAccountId };
+  }
+
+  /**
+   * The session now points to this account; it is also the one the next sign-in opens. Not a member (any more) or
+   * unknown: the same `404`. A member of an account that cannot be opened: the message of its state.
+   */
+  async openAccount(user: SessionUser, accountId: string, meta: RequestMeta): Promise<repo.MyAccountRow> {
+    const target = (await repo.myAccounts(this.deps.db, user.userId)).find((a) => a.account_id === accountId);
+    if (!target) throw new AppError('NOT_FOUND');
+    if (!target.can_open)
+      throw new AppError(target.state === 'deleting' ? 'ACCOUNT_DELETING' : 'ACCOUNT_DEACTIVATED');
+    if (accountId === user.accountId) return target;
+    await this.deps.db.transaction(async (tx) => {
+      await repo.setSessionAccount(tx, user, accountId);
+      await repo.insertLoginActivity(tx, {
+        userId: user.userId,
+        event: 'account_opened',
+        accountId,
+        meta,
+        now: this.deps.clock.now(),
+      });
+    });
+    return target;
   }
 
   /**

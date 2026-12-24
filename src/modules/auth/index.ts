@@ -25,7 +25,10 @@ export {
   type SecurityCodeMail,
   type SecurityCodeMailer,
   type SecurityCodeMailResult,
+  type SignUpNoticeMail,
 } from './email-code';
+export { SIGN_UP_ACTION, TurnstileBotCheck, type BotCheck } from './bot-check';
+export { SignUpService, type FinishSignUp, type SignUpAccepted } from './sign-up';
 export {
   createOwner,
   ownerPasswordProblems,

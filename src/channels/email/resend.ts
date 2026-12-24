@@ -1,6 +1,11 @@
 import { intlLocaleOf } from '@/lib/i18n/config';
 import { messagesFor } from '@/lib/i18n/messages';
-import type { SecurityCodeMail, SecurityCodeMailer, SecurityCodeMailResult } from '@/modules/auth';
+import type {
+  SecurityCodeMail,
+  SecurityCodeMailer,
+  SecurityCodeMailResult,
+  SignUpNoticeMail,
+} from '@/modules/auth';
 import type { ChannelAdapter, RenderedNotification, SendResult } from '@/modules/notifications';
 
 /**
@@ -66,7 +71,12 @@ export function renderSecurityCodeEmail(mail: SecurityCodeMail): {
   }).format(mail.expiresAt);
   const fill = (text: string) =>
     text.replace('{purpose}', t.purpose[mail.purpose]).replace('{time}', time).replace('{code}', mail.code);
-  const notYou = mail.purpose === 'password_reset' ? t.notYouReset : t.notYou;
+  const notYou =
+    mail.purpose === 'password_reset'
+      ? t.notYouReset
+      : mail.purpose === 'sign_up'
+        ? t.notYouSignUp
+        : t.notYou;
   const lines = [fill(t.body), '', notYou, '', t.footer];
   const dir = mail.language === 'ar' ? 'rtl' : 'ltr';
   const html =
@@ -77,6 +87,20 @@ export function renderSecurityCodeEmail(mail: SecurityCodeMail): {
     `<p>${escapeHtml(notYou)}</p>` +
     `<p style="color:#555;font-size:12px">${escapeHtml(t.footer)}</p></body></html>`;
   return { subject: t.subject[mail.purpose], text: lines.join('\n'), html };
+}
+
+/** CR-020 C2 (EC-170): someone tried to sign up with an address that already has a login. No link, no code. */
+export function renderSignUpNotice(mail: SignUpNoticeMail): { subject: string; text: string; html: string } {
+  const t = messagesFor(mail.language).signUpNoticeEmail;
+  const dir = mail.language === 'ar' ? 'rtl' : 'ltr';
+  const html =
+    `<!doctype html><html lang="${mail.language}" dir="${dir}"><body style="font-family:sans-serif;color:${INK}">` +
+    `<p dir="ltr" style="margin:0 0 16px;font-size:18px;font-weight:700;color:${INK}">MoaazTech ` +
+    `<span style="color:${ACCENT}">Squad</span></p>` +
+    `<p style="font-size:16px">${escapeHtml(t.body)}</p>` +
+    `<p>${escapeHtml(t.itWasYou)}</p><p>${escapeHtml(t.notYou)}</p>` +
+    `<p style="color:#555;font-size:12px">${escapeHtml(t.footer)}</p></body></html>`;
+  return { subject: t.subject, text: [t.body, '', t.itWasYou, '', t.notYou, '', t.footer].join('\n'), html };
 }
 
 export class ResendEmailAdapter implements ChannelAdapter, SecurityCodeMailer {
@@ -126,16 +150,28 @@ export class ResendEmailAdapter implements ChannelAdapter, SecurityCodeMailer {
    * logged or passed on (RULE-094).
    */
   async sendSecurityCode(mail: SecurityCodeMail): Promise<SecurityCodeMailResult> {
-    const { subject, text, html } = renderSecurityCodeEmail(mail);
+    return this.sendNow(mail.to, `msq-code-${mail.idempotencyKey}`, renderSecurityCodeEmail(mail));
+  }
+
+  /** CR-020 C2 (EC-170): sent once, with the same rules as a code mail (nothing of it is ever logged). */
+  async sendSignUpNotice(mail: SignUpNoticeMail): Promise<SecurityCodeMailResult> {
+    return this.sendNow(mail.to, `msq-sign-up-notice-${mail.idempotencyKey}`, renderSignUpNotice(mail));
+  }
+
+  private async sendNow(
+    to: string,
+    idempotencyKey: string,
+    { subject, text, html }: { subject: string; text: string; html: string },
+  ): Promise<SecurityCodeMailResult> {
     try {
       const res = await this.config.fetch(`${this.config.upstreamOrigin ?? ORIGIN}/emails`, {
         method: 'POST',
         headers: {
           authorization: `Bearer ${this.config.apiKey}`,
           'content-type': 'application/json',
-          'idempotency-key': `msq-code-${mail.idempotencyKey}`,
+          'idempotency-key': idempotencyKey,
         },
-        body: JSON.stringify({ from: this.config.from, to: [mail.to], subject, text, html }),
+        body: JSON.stringify({ from: this.config.from, to: [to], subject, text, html }),
         signal: AbortSignal.timeout(10_000),
         cache: 'no-store',
       });

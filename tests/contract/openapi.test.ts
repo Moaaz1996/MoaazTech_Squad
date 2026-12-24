@@ -76,10 +76,14 @@ function implementedOperations(): { method: string; path: string; file: string }
 describe('routes ↔ openapi.yaml', () => {
   const operations = implementedOperations();
 
-  // CR-019 (owner decision Q-12) adds a free sign-up and CR-020 designs it (API-130 and the sign-up steps after it), built in slice C2. Until then
-  // the single-owner build must still have no implemented sign-up or registration route.
-  it('US-001 TC-002 RULE-065 no sign-up or registration route is implemented before slice C2', () => {
-    expect(operations.filter((op) => /sign-?up|register/i.test(op.path))).toEqual([]);
+  // CR-019 (owner decision Q-12) and CR-020 C2: the free sign-up is the only way in; no other registration route.
+  it('US-103 TC-002 RULE-097 only the two sign-up steps of ADR-039 create a login', () => {
+    expect(
+      operations
+        .filter((op) => /sign-?up|register/i.test(op.path))
+        .map((op) => `${op.method} ${op.path}`)
+        .sort(),
+    ).toEqual(['POST /auth/sign-up', 'POST /auth/sign-up/verify']);
   });
 
   it('at least the health route is implemented', () => {

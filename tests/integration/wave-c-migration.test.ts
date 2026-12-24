@@ -20,7 +20,9 @@ import {
  * becomes "account 1" (and every other existing account), row counts are unchanged, every private row gets its
  * owner, the person moves to `identity.login`, and each step stops with the list of conflicts instead of guessing.
  */
-const C1 = migrationFiles().filter((f) => f >= WAVE_C_FIRST && f.includes('_wave_c_'));
+const C1 = migrationFiles().filter(
+  (f) => f >= WAVE_C_FIRST && f.startsWith('20261219') && f.includes('_wave_c_'),
+);
 
 async function legacyDb(): Promise<PGlite> {
   const db = await PGlite.create({ extensions: { pg_trgm, pgcrypto, unaccent } });

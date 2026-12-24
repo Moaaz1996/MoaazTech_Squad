@@ -19,7 +19,12 @@ async function apiJson<T>(page: Page, path: string, init?: { method: string; bod
     async ({ path, init }) => {
       const res = await fetch(`/api/v1${path}`, {
         method: init?.method ?? 'GET',
-        headers: { 'content-type': 'application/json', 'x-requested-with': 'msq' },
+        headers: {
+          'content-type': 'application/json',
+          'x-account-id':
+            document.querySelector('meta[name="msq-account-id"]')?.getAttribute('content') ?? '',
+          'x-requested-with': 'msq',
+        },
         body: init ? JSON.stringify(init.body) : undefined,
       });
       return (await res.json()) as T;

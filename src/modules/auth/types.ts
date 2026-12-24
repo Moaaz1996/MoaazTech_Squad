@@ -10,6 +10,8 @@ export interface SessionUser {
    * web request except the change-password steps, the own profile and sign-out answers `403 PASSWORD_CHANGE_REQUIRED`.
    */
   passwordChangeRequired?: boolean;
+  /** CR-020 C2 (W-C2e): when this session ends if nothing else happens (the idle or the 12-hour limit). */
+  endsAt?: Date;
 }
 
 /** Request metadata kept for the activity log and counters, in hashed or truncated form only. */

@@ -25,6 +25,8 @@ export const ERROR_DEFINITIONS = {
   IDEMPOTENCY_KEY_REUSED: { status: 409 },
   /** CR-020 C1 (EC-184): `X-Account-Id` differs from the session's active account (a stale tab). */
   ACCOUNT_SWITCHED: { status: 409, rule: 'RULE-105' },
+  /** CR-020 C2 (EC-171): the login already has its one individual account. */
+  INDIVIDUAL_ACCOUNT_EXISTS: { status: 409, rule: 'RULE-100' },
   /** CR-018 (RULE-099, EC-167): an earlier password save of this person is still being checked. */
   PASSWORD_SAVE_PENDING: { status: 409, rule: 'RULE-099' },
   CONFIRMATION_REQUIRED: { status: 409, rule: 'RULE-003' },
@@ -68,6 +70,8 @@ export const ERROR_DEFINITIONS = {
   DELETE_CONFIRMATION_MISMATCH: { status: 422, rule: 'RULE-062' },
   /** CR-017 (RULE-092; CR-018 RULE-097): the new password breaks the policy; `reasons` lists every failed rule. */
   PASSWORD_TOO_WEAK: { status: 422, rule: 'RULE-097' },
+  /** CR-020 C2 (ADR-039 §1): the sign-up bot check (Cloudflare Turnstile) did not pass. */
+  BOT_CHECK_FAILED: { status: 422, rule: 'RULE-101' },
   AUTH_LOCKED: { status: 423, rule: 'RULE-066' },
   TRANSFER_NOTICE_REQUIRED: { status: 428, rule: 'RULE-012' },
   RATE_LIMITED: { status: 429 },

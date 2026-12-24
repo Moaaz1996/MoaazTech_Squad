@@ -23,6 +23,7 @@ import { FakeModels } from '../../support/fake-models';
 import { FakeSearch } from '../../support/fake-search';
 import { MemoryObjectStore } from '../../support/memory-object-store';
 import { createFakeFetch, type UpstreamCall } from '../../support/fake-upstream';
+import { mirrorAuthUsers } from '../../support/mirror-auth-users';
 import { MutableClock } from '../../support/mutable-clock';
 import { totp } from '../../support/totp';
 import { createMigratedDb } from './db';
@@ -76,13 +77,13 @@ export interface TestApp {
 export async function createTestApp(
   envOverrides: Record<string, string> = {},
   parts: Partial<
-    Pick<ContainerParts, 'runnerOptions' | 'engineOptions' | 'telegramTransport' | 'objectStore'>
+    Pick<ContainerParts, 'runnerOptions' | 'engineOptions' | 'telegramTransport' | 'objectStore' | 'botCheck'>
   > = {},
 ): Promise<TestApp> {
   const pg = await createMigratedDb();
   const db = pgliteDb(pg);
   const clock = new MutableClock('2026-11-21T09:00:00Z');
-  const provider = new FakeAuthProvider(clock);
+  const provider = new FakeAuthProvider(clock, mirrorAuthUsers(db));
   const upstreamCalls: UpstreamCall[] = [];
   const models = new FakeModels();
   const live: TestApp['live'] = [];
@@ -163,6 +164,8 @@ export async function createTestApp(
   });
   // Service calls a test makes directly run as the owner (requests, jobs and webhooks set their own context).
   setAmbientContextForTests({ ...owner, actor: 'member' });
+  const previousScreen = screenAccountId;
+  screenAccountId = owner.accountId;
   return {
     pg,
     db,
@@ -191,10 +194,14 @@ export async function createTestApp(
     async close() {
       setContainerForTests(undefined);
       setAmbientContextForTests(undefined);
+      screenAccountId = previousScreen; // a suite that opened a second app goes back to its own screen
       await pg.close();
     },
   };
 }
+
+/** CR-020 C2: the account the test's "screen" shows; sent as `X-Account-Id` with every signed-in request. */
+let screenAccountId: string | undefined;
 
 export interface RequestOptions {
   body?: unknown;
@@ -203,6 +210,8 @@ export interface RequestOptions {
   /** Send the CSRF header and same-origin Origin (default true). */
   csrf?: boolean;
   ip?: string;
+  /** `X-Account-Id` of a signed-in request: the owner's account by default, another one, or none (`null`). */
+  account?: string | null;
 }
 
 export function apiRequest(method: string, path: string, options: RequestOptions = {}): Request {
@@ -215,7 +224,11 @@ export function apiRequest(method: string, path: string, options: RequestOptions
     headers.origin = APP_ORIGIN;
     headers['x-requested-with'] = 'msq';
   }
-  if (options.cookie) headers.cookie = options.cookie;
+  if (options.cookie) {
+    headers.cookie = options.cookie;
+    const account = options.account === undefined ? screenAccountId : options.account;
+    if (account) headers['x-account-id'] ??= account;
+  }
   if (options.body !== undefined) headers['content-type'] = 'application/json';
   return new Request(`${APP_ORIGIN}/api/v1${path}`, {
     method,

@@ -49,6 +49,9 @@ const appEnv = {
   TELEGRAM_BOT_TOKEN: `e2e-fake-${randomBytes(4).toString('hex')}`,
   TELEGRAM_WEBHOOK_SECRET: randomBytes(24).toString('hex'),
   TELEGRAM_BOT_USERNAME: 'MsqE2eBot',
+  // CR-020 C2: the sign-up's bot check. The page's widget script is a fake of the spec; the fake stack verifies.
+  TURNSTILE_SITE_KEY: 'e2e-site-key',
+  TURNSTILE_SECRET_KEY: `e2e-fake-${randomBytes(4).toString('hex')}`,
   LOG_LEVEL: 'warn',
 };
 

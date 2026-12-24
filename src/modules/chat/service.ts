@@ -812,7 +812,7 @@ export class ChatService {
 
   // --- Realtime (API-044) ----------------------------------------------------------------------------------
 
-  realtimeToken(user: { userId: string; accountId: string }): {
+  realtimeToken(user: { userId: string; accountId: string; endsAt?: Date }): {
     token: string;
     expiresAt: string;
     channels: string[];
@@ -824,6 +824,7 @@ export class ChatService {
       userId: user.userId,
       topics: channels,
       now: this.deps.clock.now(),
+      notAfter: user.endsAt,
     });
     return { token: signed.token, expiresAt: signed.expiresAt.toISOString(), channels };
   }

@@ -567,7 +567,13 @@ describe('US-018 voice input (API-093; RULE-010)', () => {
       transcribe,
       new Request(`${APP_ORIGIN}/api/v1/speech/transcriptions`, {
         method: 'POST',
-        headers: { cookie, origin: APP_ORIGIN, 'x-requested-with': 'msq', 'accept-language': 'en' },
+        headers: {
+          cookie,
+          origin: APP_ORIGIN,
+          'x-requested-with': 'msq',
+          'accept-language': 'en',
+          'x-account-id': app.owner.accountId,
+        },
         body: form,
       }),
     );
@@ -852,7 +858,13 @@ describe('US-036 failure paths: busy services, long meetings, unreadable files',
       transcribe,
       new Request(`${APP_ORIGIN}/api/v1/speech/transcriptions`, {
         method: 'POST',
-        headers: { cookie, origin: APP_ORIGIN, 'x-requested-with': 'msq', 'accept-language': 'en' },
+        headers: {
+          cookie,
+          origin: APP_ORIGIN,
+          'x-requested-with': 'msq',
+          'accept-language': 'en',
+          'x-account-id': app.owner.accountId,
+        },
         body: form,
       }),
     );

@@ -7,7 +7,15 @@ import { TelegramBotApi } from '@/channels/telegram/bot-api';
 import { TelegramBotTransport } from '@/channels/telegram/transport';
 import { createJobHandlers } from '@/jobs/handlers';
 import { JobRunner, type JobHandlers, type RunnerOptions } from '@/jobs/runner';
-import { dailyReportAccounts, dueTaskOwners, forEachContext, getSystemDb } from '@/jobs/system';
+import {
+  cleanUpSignUps,
+  createAccountForLogin,
+  dailyReportAccounts,
+  dueTaskOwners,
+  finishSignUp,
+  forEachContext,
+  getSystemDb,
+} from '@/jobs/system';
 
 import { createKeyring, type Keyring } from '@/lib/crypto/envelope';
 import { getDb } from '@/lib/db/client';
@@ -18,10 +26,12 @@ import { e2eUpstreamOrigin, serverEnv, type ServerEnv } from '@/lib/env';
 import { AppError } from '@/lib/errors';
 import { signedHeaders } from '@/lib/crypto/request-signature';
 import { logger } from '@/lib/logger';
+import { consumeToken, RATE_LIMITS } from '@/lib/rate-limit';
 import { objectStoreFromEnv } from '@/lib/storage/from-env';
 import { storageMaxFileBytes as storageMaxFileBytesFor } from '@/lib/storage/limits';
 import type { ObjectStore } from '@/lib/storage/object-store';
 import { systemClock, type Clock } from '@/lib/time/clock';
+import { AccountService } from '@/modules/accounts';
 import { AgentService, MAX_INSTRUCTION_CHARS, charCount } from '@/modules/agents';
 import {
   AiConnectionService,
@@ -33,10 +43,13 @@ import {
 import {
   AuthService,
   PwnedPasswordsCheck,
+  SignUpService,
   SupabaseAuthProvider,
+  TurnstileBotCheck,
   seedPreferenceDefaults,
   type AuthDeps,
   type AuthProvider,
+  type BotCheck,
   type LeakedPasswordCheck,
   type SecurityCodeMailer,
 } from '@/modules/auth';
@@ -82,6 +95,9 @@ export interface Container {
   globalDb: GlobalDb;
   clock: Clock;
   auth: AuthService;
+  /** CR-020 C2: free sign-up (API-130, API-131) and the account menu, switch and settings (API-135..137, 146, 147). */
+  signUp: SignUpService;
+  accounts: AccountService;
   settings: SettingsService;
   notices: TransferNoticeService;
   ai: AiConnectionService;
@@ -139,6 +155,8 @@ export interface ContainerParts {
    * the messages, the only place a test may read a code (RULE-094).
    */
   codeMailer?: SecurityCodeMailer | null;
+  /** CR-020 C2 tests: a fake bot check; null = not configured (sign-up closed). Default: Turnstile from the environment. */
+  botCheck?: BotCheck | null;
   /** CR-017 B3 tests: a fake leaked-password list (default: the Pwned Passwords range API through `fetch`). */
   leakedPasswords?: LeakedPasswordCheck;
   /** CR-018 tests: password-save timings (retries, first background check, polling); defaults in AuthService. */
@@ -296,6 +314,29 @@ export function buildContainer(parts: ContainerParts): Container {
       if (tx) (parts.schedule ?? afterResponse)(write);
       else await write();
     },
+  });
+  const botCheck =
+    parts.botCheck !== undefined
+      ? parts.botCheck
+      : env.TURNSTILE_SECRET_KEY
+        ? new TurnstileBotCheck({ secretKey: env.TURNSTILE_SECRET_KEY, fetch: parts.fetch, upstreamOrigin })
+        : null;
+  const signUp = new SignUpService({
+    db: globalDb,
+    clock,
+    provider: parts.authProvider,
+    auth,
+    botCheck: botCheck ?? undefined,
+    codeMailer: (parts.codeMailer === undefined ? resend : parts.codeMailer) ?? undefined,
+    runAfterResponse: (task) => (parts.schedule ?? afterResponse)(task),
+    finish: (input) => finishSignUp(systemDb, input),
+  });
+  const accounts = new AccountService({
+    db,
+    clock,
+    auth,
+    createAccount: createAccountForLogin(systemDb),
+    activity: (tx, accountId, event, meta, metadata) => auth.activity(tx, accountId, event, meta, metadata),
   });
   const notices = new TransferNoticeService({ db, clock, currentNoticeVersion: env.TRANSFER_NOTICE_VERSION });
   const agents = new AgentService({
@@ -679,6 +720,19 @@ export function buildContainer(parts: ContainerParts): Container {
         ),
     },
   );
+  // CR-020 C2 (RULE-101, W-C2b): the tick comes often, the clean-up of unfinished sign-ups runs once an hour.
+  recurring.push({
+    name: 'sign_up_clean_up',
+    run: async () => {
+      const { allowed } = await consumeToken(
+        globalDb,
+        'system:sign-up-clean-up',
+        RATE_LIMITS.signUpCleanUp,
+        clock,
+      );
+      if (allowed) await cleanUpSignUps(systemDb, parts.authProvider, clock.now());
+    },
+  });
   Object.assign(
     handlers,
     createJobHandlers({
@@ -716,6 +770,8 @@ export function buildContainer(parts: ContainerParts): Container {
     scheduler,
     channels,
     auth,
+    signUp,
+    accounts,
     notices,
     settings: new SettingsService({
       db,

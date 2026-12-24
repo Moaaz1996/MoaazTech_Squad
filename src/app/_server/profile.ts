@@ -23,7 +23,7 @@ export async function profile(user: SessionUser) {
   return {
     id: user.userId,
     email: user.email,
-    role: 'owner' as const,
+    role: user.role,
     uiLanguage: settings.uiLanguage,
     timeZone: settings.timeZone,
     // CR-017 (RULE-091): the Settings switch and the code choice of the re-authentication forms read it; the

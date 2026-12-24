@@ -32,7 +32,13 @@ test.beforeAll(async ({ browser }) => {
   await page.goto('/en/notifications');
   await page.waitForLoadState('networkidle');
   await page.evaluate(() =>
-    fetch('/api/v1/notifications/read-all', { method: 'POST', headers: { 'x-requested-with': 'msq' } }),
+    fetch('/api/v1/notifications/read-all', {
+      method: 'POST',
+      headers: {
+        'x-account-id': document.querySelector('meta[name="msq-account-id"]')?.getAttribute('content') ?? '',
+        'x-requested-with': 'msq',
+      },
+    }),
   );
 });
 test.afterAll(async () => {

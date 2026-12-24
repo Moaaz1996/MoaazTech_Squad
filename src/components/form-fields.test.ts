@@ -46,6 +46,12 @@ const CREDENTIAL_FIELDS: Record<string, Record<string, string>> = {
     newPassword: 'new-password',
     confirmPassword: 'new-password',
   },
+  // CR-020 C2 (US-103): the free sign-up.
+  'components/sign-up-flow.tsx': {
+    email: 'username',
+    newPassword: 'new-password',
+    confirmPassword: 'new-password',
+  },
   // The one `<input>` behind every one-time code field (DEF-023).
   'components/one-time-code-input.tsx': { otp: 'one-time-code' },
 };
@@ -57,6 +63,7 @@ const CREDENTIAL_FIELDS: Record<string, Record<string, string>> = {
  */
 const ONE_TIME_CODE_FIELDS: Record<string, number> = {
   'components/sign-in-flow.tsx': 1,
+  'components/sign-up-flow.tsx': 1,
   'components/reauth-code-field.tsx': 1,
   'components/authenticator-settings.tsx': 1,
   'components/change-password-form.tsx': 1, // CR-017 B3: the confirmation code (e-mailed or app)
@@ -235,7 +242,8 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
         ).toBe(true);
       }
     }
-    expect(found.length).toBe(13); // CR-017: no password on the switch (RULE-091); B3 adds 6 password fields
+    // CR-017: no password on the switch (RULE-091); B3 adds 6 password fields; CR-020 C2 the 3 of the sign-up.
+    expect(found.length).toBe(16);
   });
 
   it('TC-210 DEF-018 every form without a credential field spreads the no-autofill form props; credential forms do not', () => {
@@ -306,6 +314,7 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
       'components/authenticator-settings.tsx:',
       'components/change-password-form.tsx:',
       'components/forgot-password-flow.tsx:',
+      'components/sign-up-flow.tsx:',
     ];
     const reauth = forms.filter((f) => f.hasOtp && !stepped.some((p) => f.where.startsWith(p)));
     expect(reauth.map((f) => f.where.split(':')[0]).sort()).toEqual([
@@ -327,6 +336,10 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
     expect(stepsOf('change-password-form.tsx')).toEqual([
       ['check', true, false],
       ['code-', false, true],
+    ]);
+    expect(stepsOf('sign-up-flow.tsx')).toEqual([
+      ['code', false, true],
+      ['form', true, false],
     ]);
     expect(stepsOf('forgot-password-flow.tsx')).toEqual([
       ['email', false, false],

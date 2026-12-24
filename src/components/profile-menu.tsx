@@ -5,8 +5,11 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } f
 
 import { LOCALES, type Locale } from '@/lib/i18n/config';
 import { Link, usePathname } from '@/lib/i18n/navigation';
+import type { AccountMenuItem } from '@/lib/account-menu';
 import { UI_THEMES, type UiTheme } from '@/lib/theme';
 
+import { api } from './api-client';
+import { fullLoad } from './full-load';
 import { Avatar, initialOf } from './ui/avatar';
 import { Icon } from './ui/icons';
 import { MenuSegmented, menuSegmentClasses } from './ui/segmented-control';
@@ -26,12 +29,15 @@ const ITEM =
  * the bottom of the side menu opens a menu with Profile, Security & sessions, Appearance (FR-100), Language
  * (FR-057) and Sign out. Arrow keys move between the items (Left / Right inside a choice), Home / End jump, Esc and
  * a click outside close it and focus goes back to the button. No new screens: Profile and Security open the
- * existing Settings and Security activity pages.
+ * existing Settings and Security activity pages. CR-020 C2 (US-105, US-106): the person's accounts come first; choosing
+ * one opens it and loads the app again, so nothing of the former account stays on the screen (EC-184).
  */
 export function ProfileMenu({
   email,
   displayName = null,
   theme: initialTheme,
+  accounts,
+  accountId,
   collapsed,
   onNavigate,
 }: {
@@ -39,6 +45,9 @@ export function ProfileMenu({
   /** CR-012 (FR-102, RULE-081): shown instead of the e-mail when set; never sent anywhere else (D-2). */
   displayName?: string | null;
   theme: UiTheme;
+  /** CR-020 C2 (US-105): every account of this login, and the open one. */
+  accounts: AccountMenuItem[];
+  accountId: string;
   /** The side menu is folded: only the avatar shows, with a tooltip. */
   collapsed: boolean;
   /** Called when an item leads to another page (the phone drawer closes). */
@@ -54,6 +63,7 @@ export function ProfileMenu({
   const [open, setOpen] = useState<false | 'first' | 'last'>(false);
   const { theme, choose, result } = useAppearance(initialTheme);
   const signOut = useSignOut();
+  const [switching, setSwitching] = useState<{ to: string; error: string | null } | null>(null);
 
   const close = useCallback((returnFocus: boolean) => {
     setOpen(false);
@@ -129,6 +139,20 @@ export function ProfileMenu({
     }
   }
 
+  const accountName = (account: AccountMenuItem | undefined) => account?.name ?? t('accounts.individual');
+  const openAccount = accounts.find((a) => a.accountId === accountId);
+
+  async function switchTo(to: string) {
+    if (to === accountId) return close(true);
+    if (switching && !switching.error) return;
+    setSwitching({ to, error: null });
+    const res = await api(locale, '/me/active-account', { method: 'POST', body: { accountId: to } }).catch(
+      () => null,
+    );
+    if (res?.ok) return fullLoad(`/${locale}`);
+    setSwitching({ to, error: res?.problem.title ?? t('errors.INTERNAL_ERROR') });
+  }
+
   const leave = () => {
     close(false);
     onNavigate();
@@ -163,9 +187,66 @@ export function ProfileMenu({
               >
                 {name}
               </bdi>
-              <span className="text-xs text-mute">{t('profileMenu.role')}</span>
+              {displayName ? (
+                <bdi dir="ltr" className="max-w-full truncate text-xs text-mute">
+                  {email}
+                </bdi>
+              ) : null}
             </span>
           </div>
+          <div role="separator" className="my-1 h-px bg-line" />
+          <div
+            role="group"
+            aria-label={t('accounts.label')}
+            className="max-h-56 overflow-y-auto"
+            data-testid="account-list"
+          >
+            {accounts.map((account) => {
+              const current = account.accountId === accountId;
+              const details = [
+                t(`accounts.role.${account.role}`),
+                account.state === 'active' ? null : t(`accounts.state.${account.state}`),
+                account.created ? t('accounts.createdOn', { date: account.created }) : null,
+              ].filter(Boolean);
+              return (
+                <button
+                  key={account.accountId}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={current}
+                  aria-busy={switching?.to === account.accountId && !switching.error ? true : undefined}
+                  tabIndex={-1}
+                  data-menu-entry="account"
+                  className={ITEM}
+                  onClick={() => void switchTo(account.accountId)}
+                >
+                  <span className="flex min-w-0 flex-1 flex-col items-start">
+                    <bdi dir="auto" className="max-w-full truncate font-semibold">
+                      {accountName(account)}
+                    </bdi>
+                    <span className="max-w-full text-xs font-normal text-mute">{details.join(' · ')}</span>
+                  </span>
+                  {current ? <Icon name="check" size={18} className="shrink-0 text-accent" /> : null}
+                </button>
+              );
+            })}
+          </div>
+          {switching?.error ? (
+            <p role="alert" className="mx-2.5 mb-1 rounded-chip bg-err-bg px-2 py-1 text-xs text-err">
+              {switching.error}
+            </p>
+          ) : null}
+          <Link
+            href="/accounts/new"
+            role="menuitem"
+            tabIndex={-1}
+            data-menu-entry="new-account"
+            className={ITEM}
+            onClick={leave}
+          >
+            <Icon name="plus" size={18} className="text-mute" />
+            {t('accounts.create')}
+          </Link>
           <div role="separator" className="my-1 h-px bg-line" />
           <Link
             href="/settings#profile"
@@ -289,7 +370,13 @@ export function ProfileMenu({
             >
               {name}
             </bdi>
-            <span className="max-w-full truncate text-xs text-mute">{t('profileMenu.role')}</span>
+            <bdi
+              dir="auto"
+              className="max-w-full truncate text-xs text-mute"
+              data-testid="profile-button-account"
+            >
+              {accountName(openAccount)}
+            </bdi>
           </span>
           <Icon
             name="chevronUp"
