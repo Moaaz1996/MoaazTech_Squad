@@ -8,8 +8,8 @@ const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const LENGTH = 10;
 
 function newCode(): string {
-  // 256 is a multiple of 32, so every character is equally likely.
-  const chars = [...randomBytes(LENGTH)].map((byte) => ALPHABET[byte % ALPHABET.length]).join('');
+  // The low 5 bits of a random byte pick one of the 32 characters, so every character is equally likely.
+  const chars = [...randomBytes(LENGTH)].map((byte) => ALPHABET[byte & 31]).join('');
   return `${chars.slice(0, 5)}-${chars.slice(5)}`;
 }
 

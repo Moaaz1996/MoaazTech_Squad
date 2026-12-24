@@ -12,6 +12,7 @@ import { JobRunner, withRunTimeout, type JobHandlers } from '@/jobs/runner';
 
 import { apiRequest, call, createTestApp, signInOwner, type TestApp } from './support/app';
 import { pgliteSystemDb, pgliteTenantDb } from './support/pglite-db';
+import { endPlan, givePlan } from './support/plan';
 
 /**
  * Slice 5 background work on the job runner: nightly retention (DEV-39, TD-026: TC-188, TC-189, TC-190,
@@ -157,6 +158,15 @@ describe('nightly retention job (DEV-39, TD-026, RULE-072)', () => {
     const { retention } = app.container;
     const result = await retention.nightly(app.owner.accountId);
     expect(result.failed).toEqual([]);
+  });
+
+  it('EC-232 the nightly clean-up works for an account whose trial has ended', async () => {
+    await endPlan(app);
+    try {
+      expect((await app.container.retention.nightly(app.owner.accountId)).failed).toEqual([]);
+    } finally {
+      await givePlan(app);
+    }
   });
 });
 

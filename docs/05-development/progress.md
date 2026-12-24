@@ -2796,6 +2796,11 @@ Decisions and deviations: DEV-214 … DEV-224 (§4). Technical debt TD-081, TD-0
 | SEC-084 database clock, never cached, definer functions check again | Built, tested |
 | SEC-054 re-authentication for knowledge, sub-admins and publishing; daily summary | Part 2 and part 3 (the functions do not exist yet) |
 
+**CodeQL findings that are false positives:** "password hashed insecurely" in `staff-auth/keys.ts` (an HMAC with a server key over a
+random attempt token and the new password, kept 15 minutes to check that the second request brings the same password) and in
+`staff-auth/password-hash.ts` (the HMAC pepper step before scrypt); the stored password is always Argon2id or scrypt. The one in
+`password-policy.ts` is known since C2 (SHA-1 for Pwned Passwords).
+
 **Found while testing and fixed:** functions in the schema `platform` could be executed by every database role (PostgreSQL gives
 that right by default and a per-schema default does not take it away), so one of the app's roles could have made a set-up link. The
 migration now takes the right away from everybody first and gives it out one by one; a catalogue test lists the allowed functions.
