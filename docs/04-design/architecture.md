@@ -588,7 +588,7 @@ NFR-011 cap (owner decision 2026-11-21): **US$10/month for the platform, excludi
   The portal looks and works like the user app and starts with a **dashboard** of the whole platform (CR-022). You can connect your **own AI
   keys** there to test agents before customers get them. Your keys are stored apart, and the customer app cannot read them, so they can
   never pay for a customer's request.
-  You decide for each **plan** which agents it has and how many a customer may use; the customer chooses from that list (CR-023). You
+  You decide for each **plan** which agents it has and how many a customer may use; the customer chooses from that list once, and gets more agents only with a bigger plan (CR-023). You
   **train** each agent with files and texts, test it, and publish. Customers get better answers but can never open your training files.
 - **Cost.** Vercel Pro and Supabase Pro in Frankfurt, files on Cloudflare R2, domain at Cloudflare: see §13.9.
 

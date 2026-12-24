@@ -3723,7 +3723,7 @@ Scenario: Closed to others (EC-271)
 ```gherkin
 Scenario: Set the agents of a plan
   When I open the plan "Basic", choose Legal, Finance, HR and Marketing, put them in order and set the number 2
-  Then customers on "Basic" see these four agents and can switch on two, and the audit log has the change
+  Then customers on "Basic" see these four agents and can choose two, and the audit log has the change
 
 Scenario: A new agent is not given to everybody
   When I publish the new agent "Procurement"
@@ -3747,21 +3747,33 @@ Scenario: A plan without agents (EC-277)
 | Must | M | FR-161, BR-046, RULE-146, RULE-068, EC-275, EC-276, EC-278 |
 
 ```gherkin
-Scenario: Start with agents
-  Given the plan has the list Legal, Finance, HR, Marketing and the number 2
-  When my new account starts
-  Then Legal and Finance are switched on, and the Agents page says "2 of 2 agents"
+Scenario: Choose my agents
+  Given my plan has the list Legal, Finance, HR, Marketing and the number 3
+  When I choose Legal and confirm "You cannot change this later"
+  Then I can mention @Legal, and the Agents page says "1 of 3 agents chosen"
 
-Scenario: Swap an agent
-  When I try to switch on HR
-  Then I see "Your plan has 2 agents. Switch one off first."
-  When I switch off Finance and switch on HR
-  Then I can mention @HR, Finance's scheduled tasks pause and its chats stay
+Scenario: The choice is final
+  Given I chose Legal, Finance and HR
+  When I try to choose Marketing, also after switching HR off
+  Then I see "Your plan has 3 agents and you have chosen all of them. A bigger plan has more."
 
-Scenario: Move to a smaller plan (EC-275)
-  Given 5 agents are on
-  When my account moves to a plan with the number 2
-  Then the 2 agents I switched on first and that are in the new list stay on, and I am told which were switched off
+Scenario: Switch off and on
+  When I switch HR off
+  Then its scheduled tasks pause and its chats stay
+  And I can switch HR on again at any time
+
+Scenario: A bigger plan
+  When my account moves to a plan with the number 5
+  Then Legal, Finance and HR stay and I can choose two more
+
+Scenario: A smaller plan (EC-275)
+  When my account moves to a plan with the number 2 and the same list
+  Then Legal and Finance stay, HR is switched off, nothing is deleted and I am told
+
+Scenario: From the trial to a paid plan
+  Given I chose agents in my trial
+  When my first paid plan starts
+  Then I choose once again from the list of that plan
 
 Scenario: Outside my plan (EC-278)
   When I ask for an agent of another plan by a direct request

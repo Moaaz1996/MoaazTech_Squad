@@ -677,7 +677,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-143 | Test an agent before customers get it (CR-022) | FR-158 | TC-512 | Not run |
 | RULE-144 | Platform workspace, private to the platform owner (CR-022, last part) | FR-159 | TC-513 | Not run |
 | RULE-145 | Agents of a plan: a list and a number (CR-023) | FR-160 | TC-514, TC-516 | Not run |
-| RULE-146 | The customer chooses agents from the plan (CR-023) | FR-161 | TC-515, TC-516, TC-517 | Not run |
+| RULE-146 | The customer chooses agents from the plan; the choice is final (CR-023) | FR-161 | TC-515, TC-516, TC-517 | Not run |
 | RULE-147 | Train an agent: its expertise knowledge (CR-023) | FR-162, FR-163 | TC-518, TC-519, TC-520 | Not run |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Pass (C2a, local) |

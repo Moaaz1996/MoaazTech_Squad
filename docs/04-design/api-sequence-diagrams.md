@@ -2238,13 +2238,13 @@ sequenceDiagram
   PO->>AD: PATCH /admin/plans/P (agents, limits, reason)
   AD->>DB: plan, plan_agent, audit plan.change
   C->>A: PATCH /agents/HR (enabled true)
-  A->>DB: lock account, agent_allowed, count without the Coordinator
-  alt number reached (EC-276)
+  A->>DB: lock account, agent_allowed, count chosen agents without the Coordinator
+  alt all places taken (EC-276)
     A-->>C: 422 AGENT_LIMIT_REACHED
-  else not in the plan and never used (EC-278)
+  else not in the plan (EC-278)
     A-->>C: 404 NOT_FOUND
   else ok
-    A-->>C: 200 agent is on
+    A-->>C: 200 agent is chosen and on
   end
   SA->>AD: POST versions/5/knowledge (file, rights confirmed)
   AD-->>SA: 201 item and signed upload address

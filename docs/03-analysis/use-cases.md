@@ -1536,14 +1536,14 @@ flowchart LR
 **Main success flow**
 1. Platform owner opens a plan, chooses the agents, their order and the number, and saves with a reason.
 2. System checks the list, writes the audit log and applies it to all accounts of the plan.
-3. Customer opens Agents and sees the agents of the plan and "1 of 2 agents".
-4. Customer switches an agent on; the system checks list and number again and switches it on.
+3. Customer opens Agents and sees the agents of the plan and "1 of 3 agents chosen".
+4. Customer chooses an agent and confirms that the choice is final; the system checks list and number again and switches it on.
 
 **Exception flows**
-- E1. The number is reached → refused, "Switch one off first" (EC-276).
+- E1. All places are taken → refused; a bigger plan has more (EC-276).
 - E2. The agent is not in the plan → refused (EC-278).
 - E3. The list of an offered plan is empty → refused (EC-277).
-- E4. The account moves to another plan → agents outside its list or number are switched off, nothing is deleted (EC-275).
+- E4. The account moves to another plan → a bigger plan adds places; on a smaller one, agents outside its list or number are switched off, nothing is deleted (EC-275).
 
 **Business rules applied**
 - RULE-145 list and number; RULE-146 choice; RULE-068 tasks pause; RULE-117 audit.

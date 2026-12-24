@@ -4,13 +4,13 @@
 |---|---|
 | Status | **Proposed** (CR-023, 2026-12-24); accepted when CR-023 is merged. Amends [ADR-029](ADR-029-agent-catalogue.md) (who gets an agent; expertise knowledge), [ADR-040](ADR-040-plans-and-trials.md) (plan settings) and [ADR-043](ADR-043-full-admin-portal.md) §4 (what a test reads) |
 | Date | 2026-12-24 |
-| Deciders | The owner (decisions of 2026-12-24, 16:50 and 16:51 UTC), solution-architect |
+| Deciders | The owner (decisions of 2026-12-24, 16:50, 16:51 and 18:58 UTC), solution-architect |
 | Related | RULE-145..RULE-147, RULE-085, RULE-114, RULE-124; FR-160..FR-163; EC-273..EC-283; US-142..US-144; API-204..API-206, API-026, API-029, API-240..API-244; SEC-094, SEC-095; ADR-003, ADR-006, ADR-010, ADR-022, ADR-027 |
 
 ## Context
 
 ADR-029 gives every enabled catalogue agent to every account and leaves "expertise knowledge" for later. The owner decided that each plan has
-its own list of agents and a number the customer may use, and that he trains each agent with an own knowledge base.
+its own list of agents and a number the customer may choose, that this choice is final, and that he trains each agent with an own knowledge base.
 
 ## Options considered: where expertise knowledge lives
 
@@ -41,19 +41,24 @@ We will use **Option A**.
 
 ### 2. The customer's choice
 
-- `agent` gains `enabled_at`. The database trigger `app.check_enabled_agent_limit` is changed: when `enabled` goes from false to true, it
-  takes a lock on the account's row, checks `app.agent_allowed` (else `AGENT_NOT_IN_PLAN`) and counts the enabled agents without the
-  Coordinator (P) against the number (else `AGENT_LIMIT_REACHED`). Only this change is checked, so a smaller list or number never
-  touches agents that are on (EC-274, EC-217), and two parallel requests cannot both pass (EC-276).
-- API-026 returns only allowed agents and agents that are still on, with `inPlan`. API-029 for any other agent answers `404 NOT_FOUND`,
-  the same as for an unknown id (EC-278). `403 AGENT_NOT_IN_PLAN` is only for an agent the account can see: one that was used, was taken
-  out of the list and is switched on again. Chat, mentions, Telegram, the Coordinator and scheduled tasks use enabled agents only, so
-  they need no second rule.
-- **New account:** `staff_view.activate_account` and the automatic trial switch on the first agents of the list up to the number.
-- **Another plan:** the function that changes the subscription calls `app.fit_agents_to_plan(account)` in the same transaction: agents
-  that are not allowed are switched off, then by `enabled_at` the newest ones above the number; their tasks pause (RULE-068); the owner
-  and admins get one notification with the names. A change **inside** a plan does not call it.
-- Agents added to a list later appear as "off"; nothing is switched on by itself.
+- `agent` gains `chosen_at` (null = not chosen). **A place is taken by `chosen_at`, not by `enabled`.** The database trigger
+  `app.check_enabled_agent_limit` is changed: when `enabled` goes from false to true on an agent without `chosen_at`, it takes a lock on the
+  account's row, checks `app.agent_allowed` and counts the chosen agents without the Coordinator (P) against the number (else
+  `AGENT_LIMIT_REACHED`), then sets `chosen_at`. An agent that is chosen can be switched off and on freely. `msq_app` has no right to
+  write `chosen_at`, so a customer request can never free a place. Two parallel requests cannot both take the last one (EC-276).
+- Nothing is checked again for chosen agents, so a smaller list or number never touches them (EC-274, EC-217).
+- API-026 returns only allowed and chosen agents, with `chosen`. API-029 for any other agent answers `404 NOT_FOUND`, the same as for an
+  unknown id (EC-278). The first `enabled: true` is the choice; the page asks to confirm that it is final. Chat, mentions, Telegram, the
+  Coordinator and scheduled tasks use enabled agents only, so they need no second rule.
+- **New account:** starts with the Coordinator only and chooses. If the number covers the whole list, all its agents are chosen by the
+  function that starts the plan (P). Agents added to a list later appear as "not chosen".
+- **Another plan:** the function that changes the subscription calls `app.fit_agents_to_plan(account)` in the same transaction. Chosen
+  agents that are allowed stay, in the order of `chosen_at`, up to the number; the others lose `chosen_at` and are switched off, their tasks
+  pause (RULE-068), and the owner and admins get one notification with the names. A bigger plan therefore only adds free places. From a trial to
+  the first paid plan `chosen_at` is cleared for all agents, so the customer chooses again (P). A renewal, or a change **inside** a plan,
+  does not call it.
+- Deleting a catalogue agent clears `chosen_at` in every account (P); disabling does not.
+- At the migration every agent that is enabled counts as chosen (P).
 
 ### 3. Training: knowledge of a version
 

@@ -2229,7 +2229,7 @@ paths:
       operationId: listAgents
       summary: List agents (for the agent page and @mention autocomplete)
       x-id: API-026
-      description: 'CR-023 (when built): returns only the agents of the account''s plan, its extra agents and agents that are still switched on (`inPlan`), never the names of others. ADR-044 §2.'
+      description: 'CR-023 (when built): returns only the agents of the account''s plan, its extra agents and the chosen agents (`chosen`), never the names of others. ADR-044 §2.'
       x-stories: [US-007, US-009, US-014, US-066]
       x-requirements: [FR-001, FR-003, FR-009, FR-103]
       x-rules: [RULE-006, RULE-007]
@@ -2381,7 +2381,7 @@ paths:
       x-rules: [RULE-006, RULE-067, RULE-068]
       x-rate-limit: 120/min per session
       x-idempotent: false
-      description: 'Disabling pauses the agent''s active scheduled tasks (`pausedReason = agent_disabled`); re-enabling does not resume them (RULE-068). CR-023 (when built): switching on needs an agent of the plan (`403 AGENT_NOT_IN_PLAN`, or `404 NOT_FOUND` for an agent the account cannot see) and a free place in the plan''s number (`422 AGENT_LIMIT_REACHED`). ADR-044 §2.'
+      description: 'Disabling pauses the agent''s active scheduled tasks (`pausedReason = agent_disabled`); re-enabling does not resume them (RULE-068). CR-023 (when built): the first switching on is the customer''s final choice: it needs an agent of the plan (else `404 NOT_FOUND`) and a free place (else `422 AGENT_LIMIT_REACHED`). A chosen agent can be switched off and on, but keeps its place. ADR-044 §2.'
       parameters:
       - name: agentId
         in: path
@@ -2409,7 +2409,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED. CR-023 (when built): AGENT_NOT_IN_PLAN'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -12053,7 +12053,7 @@ paths:
       x-host: admin
       security:
       - staffCookieAuth: []
-      description: 'Admin host (`ADMIN_HOST`, ADR-038). Platform owner only. New limits apply to every account on the plan from its next request; lowering never deletes or disables anything, new items are refused until the account is under the limit (EC-217, ADR-040 §5). A new `trialDays` applies to trials started afterwards. Archiving keeps the plan for accounts already on it; the last default trial plan of an account type cannot be archived (`409 CONFLICT`). Audit `plan.change` with before/after and the reason. CR-023 (when built): `agents` replaces the list; accounts keep agents that are switched on (EC-274). ADR-044 §1.'
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Platform owner only. New limits apply to every account on the plan from its next request; lowering never deletes or disables anything, new items are refused until the account is under the limit (EC-217, ADR-040 §5). A new `trialDays` applies to trials started afterwards. Archiving keeps the plan for accounts already on it; the last default trial plan of an account type cannot be archived (`409 CONFLICT`). Audit `plan.change` with before/after and the reason. CR-023 (when built): `agents` replaces the list; accounts keep the agents they have chosen (EC-274). ADR-044 §1.'
       parameters:
       - name: planId
         in: path
@@ -14322,7 +14322,7 @@ components:
         isBuiltin: {type: boolean}
         isCoordinator: {type: boolean}
         enabled: {type: boolean}
-        inPlan: {type: boolean, description: 'CR-023 (when built): false for an agent that was taken out of the plan and is still switched on (RULE-146)'}
+        chosen: {type: boolean, description: 'CR-023 (when built): the agent takes a place of the plan, also while it is switched off (RULE-146)'}
         model:
           oneOf:
           - {$ref: '#/components/schemas/ModelRef'}
@@ -16838,7 +16838,7 @@ components:
       type: object
       required: [all, agentIds]
       additionalProperties: false
-      description: 'CR-023 (RULE-145, ADR-044 §1). `all = true`: every enabled agent that is open to all, and `agentIds` is empty. The order is the order of the list. No restricted agent and no Coordinator. The number a customer may switch on is `limits.enabledAgentLimit`.'
+      description: 'CR-023 (RULE-145, ADR-044 §1). `all = true`: every enabled agent that is open to all, and `agentIds` is empty. The order is the order of the list. No restricted agent and no Coordinator. The number a customer may choose is `limits.enabledAgentLimit`.'
       properties:
         all: {type: boolean}
         agentIds: {type: array, maxItems: 100, uniqueItems: true, items: {type: string, format: uuid}}

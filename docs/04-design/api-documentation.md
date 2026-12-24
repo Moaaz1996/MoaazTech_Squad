@@ -89,7 +89,7 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 422 | `MESSAGE_TOO_LONG` | Message over 20,000 characters | RULE-009 |
 | 422 | `ROUTING_PICKER_REQUIRED` | New thread, no mention: choose agents (no AI call made) | RULE-002 |
 | 422 | `NO_VALID_ADDRESSEE` | All mentions unknown or disabled (notices contain suggestions) | RULE-005 |
-| 422 | `AGENT_LIMIT_REACHED` | More than 20 enabled agents (CR-023, when built: more than the number of the plan, without the Coordinator) | RULE-067, RULE-146 |
+| 422 | `AGENT_LIMIT_REACHED` | More than 20 enabled agents (CR-023, when built: all places of the plan are taken by chosen agents, without the Coordinator) | RULE-067, RULE-146 |
 | 422 | `PASSWORD_TOO_WEAK` | New password refused: under 8 or over 64 characters, same as the current one, or found in a known breach list; `reasons[]` lists every reason (CR-017, built in slice B3; a length outside 8..64 answers this code, not `400`, DEV-168) | RULE-092 |
 | 403 | `PASSWORD_CHANGE_REQUIRED` | This session was opened with a password shorter than 8 characters; change the password first (only API-008, API-006, API-121 `change_password`, API-122 and API-124 are allowed) (CR-017, built in slice B3) | RULE-096 |
 | 422 | `PASSWORD_TOO_WEAK` (CR-018 reasons) | CR-018 (built in B3b): the policy is RULE-097 and `reasons[]` also holds `required`, `no_uppercase`, `no_lowercase`, `no_digit`, `no_special`, `disallowed_character` and `confirm_mismatch` (order: required, too_short, too_long, no_uppercase, no_lowercase, no_digit, no_special, disallowed_character, confirm_mismatch, same_as_current, found_in_breach); `too_long` means more than 20 characters; the 72-byte note is moot | RULE-097, RULE-098 |
@@ -151,7 +151,6 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 403 | `TOKEN_LIMIT_REACHED` | CR-021 (when built): the monthly AI token limit of the plan, or of the member's place, is used; only this person is stopped | RULE-139, EC-259 |
 | 409 | `TEAM_ALREADY_OWNED` | CR-021 (when built): this person already owns a team; one team per person | RULE-138, EC-256, EC-263 |
 | 429 | `TEST_LIMIT_REACHED` | CR-022 (when built): the platform's agent tests of today are used up | RULE-143, EC-269 |
-| 403 | `AGENT_NOT_IN_PLAN` | CR-023 (when built): the agent was taken out of the plan and cannot be switched on again; an agent the account cannot see answers `404 NOT_FOUND` | RULE-146, EC-274, EC-278 |
 | 422 | `KNOWLEDGE_LIMIT_REACHED` | CR-023 (when built): the draft has 100 training items or 200 MB | RULE-147 |
 | 500 | `TENANT_CONTEXT_MISSING` | CR-020: a tenant query ran outside `withAccountContext()`; nothing was read (a bug guard, ADR-022) | NFR-032 |
 
@@ -989,7 +988,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
-**Validation & business rules:** CR-023 (when built): returns only the agents of the account's plan, its extra agents and agents that are still switched on (`inPlan`), never the names of others. ADR-044 §2.  
+**Validation & business rules:** CR-023 (when built): returns only the agents of the account's plan, its extra agents and the chosen agents (`chosen`), never the names of others. ADR-044 §2.  
 **CR-012 (FR-103):** every agent carries `colour` (a palette key, or null = automatic; chosen with API-114). The same field is on API-028, API-029 and API-027 responses. **To be built.**  
 **Responses:** `200` Agents. **Errors:** `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
@@ -1037,7 +1036,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** JSON `UpdateAgentRequest`: `nameEn`, `nameAr`, `aliases`, `roleEn`, `roleAr`, `model`, `enabled` (`*` = required).  
-**Validation & business rules:** Disabling pauses the agent's active scheduled tasks (`pausedReason = agent_disabled`); re-enabling does not resume them (RULE-068). CR-023 (when built): switching on needs an agent of the plan (`403 AGENT_NOT_IN_PLAN`, or `404 NOT_FOUND` for an agent the account cannot see) and a free place in the plan's number (`422 AGENT_LIMIT_REACHED`). ADR-044 §2.  
+**Validation & business rules:** Disabling pauses the agent's active scheduled tasks (`pausedReason = agent_disabled`); re-enabling does not resume them (RULE-068). CR-023 (when built): the first switching on is the customer's final choice: it needs an agent of the plan (else `404 NOT_FOUND`) and a free place (else `422 AGENT_LIMIT_REACHED`). A chosen agent can be switched off and on, but keeps its place. ADR-044 §2.  
 **Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 AGENT_NAME_TAKEN`, `422 AGENT_LIMIT_REACHED`, `422 COORDINATOR_CANNOT_BE_DISABLED`.  
 **Side effects:** May pause scheduled tasks and cancel their pending jobs.  
 
@@ -3527,7 +3526,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Rate limit | 10/min per staff session |
 
 **Request:** JSON `PlanPatch`: `nameEn`, `nameAr`, `trialDays`, `isDefaultTrial`, `limits`, `archived`, `reason`*; parameters `planId` (path).\
-**Validation & business rules:** Platform owner only. New limits apply to every account on the plan from its next request; lowering never deletes or disables anything, new items are refused until the account is under the limit (EC-217, ADR-040 §5). A new `trialDays` applies to trials started afterwards. Archiving keeps the plan for accounts already on it; the last default trial plan of an account type cannot be archived (`409 CONFLICT`). Audit `plan.change` with before/after and the reason. CR-023 (when built): `agents` replaces the list; accounts keep agents that are switched on (EC-274). ADR-044 §1.\
+**Validation & business rules:** Platform owner only. New limits apply to every account on the plan from its next request; lowering never deletes or disables anything, new items are refused until the account is under the limit (EC-217, ADR-040 §5). A new `trialDays` applies to trials started afterwards. Archiving keeps the plan for accounts already on it; the last default trial plan of an account type cannot be archived (`409 CONFLICT`). Audit `plan.change` with before/after and the reason. CR-023 (when built): `agents` replaces the list; accounts keep the agents they have chosen (EC-274). ADR-044 §1.\
 **Responses:** `200` Plan changed. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 CONFLICT`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-plans-trials](api-sequence-diagrams.md#wave-c-plans-trials)
