@@ -9,6 +9,7 @@ import { api } from './api-client';
 import { FormMessage } from './form-message';
 import { reauthBody } from './one-time-code';
 import { ReauthCodeField } from './reauth-code-field';
+import { PasswordField } from './ui/password-field';
 
 const field = 'mt-1 block w-full max-w-xs rounded-control border border-line px-3 py-2';
 const primaryButton =
@@ -95,10 +96,13 @@ export function ReauthForm({
         {labels.title}
       </h3>
       <p className="mt-1 text-sm text-mute">{labels.help}</p>
-      <label className="mt-3 block text-sm font-medium">
-        {labels.password}
-        <input name="password" type="password" autoComplete="current-password" required className={field} />
-      </label>
+      <PasswordField
+        label={labels.password}
+        name="password"
+        autoComplete="current-password"
+        required
+        width="max-w-xs"
+      />
       <ReauthCodeField attempt={attempt} busy={busy} className={field} />
       <div className="mt-4 flex flex-wrap gap-3">
         <button type="submit" className={primaryButton} disabled={busy}>

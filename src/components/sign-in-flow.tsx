@@ -15,6 +15,7 @@ import { useSecondsUntil } from './reauth-code-field';
 import { buttonClasses } from './ui/button';
 import { INPUT, LINK } from './ui/field';
 import { SECTION_TITLE } from './ui/card';
+import { PasswordField } from './ui/password-field';
 
 /** API-002 `SignInChallenge` (CR-017): the password never signs in by itself (RULE-089). */
 interface SignInChallenge {
@@ -202,16 +203,13 @@ export function SignInFlow() {
           className={input}
           dir="ltr"
         />
-        <label className="mt-4 block text-sm font-medium" htmlFor="password">
-          {t('password')}
-        </label>
-        <input
+        <PasswordField
+          label={t('password')}
           id="password"
           name="password"
-          type="password"
           autoComplete="current-password"
           required
-          className={input}
+          className="mt-4"
         />
         {message}
         <button type="submit" className={button} disabled={busy}>

@@ -55,7 +55,7 @@ test('US-056 TC-348 TC-361 CR-017 B4 Arabic: tick one category, the summary show
   await expect(page.getByTestId('delete-summary')).toBeVisible();
   await page.getByTestId('delete-phrase').fill('احذف كل شيء');
   await page.getByTestId('delete-confirm').click();
-  await page.getByLabel(ar.privacyCentre.password).fill(E2E.ownerPassword);
+  await page.locator('input[name=password]').fill(E2E.ownerPassword);
   await confirmWithApp(page, page); // ENH-002: submits itself
   await expect(page.getByTestId('delete-receipt')).toContainText(ar.privacyCentre.category_reminders);
   await expectNoSeriousA11yViolations(page);
@@ -67,7 +67,7 @@ test('US-056 TC-348 TC-361 CR-017 B4 Arabic: tick one category, the summary show
   await page.getByTestId('delete-continue').click();
   await page.getByTestId('delete-phrase').fill('احذف كل شيء');
   await page.getByTestId('delete-confirm').click();
-  await expect(page.getByLabel(ar.privacyCentre.password)).toBeVisible();
+  await expect(page.locator('input[name=password]')).toBeVisible();
   await expect(page.getByTestId('delete-reauth')).toBeVisible();
   await page.getByRole('button', { name: ar.privacyCentre.cancel }).click();
   await expect(page.getByTestId('delete-receipt')).toContainText(ar.privacyCentre.category_reminders);
@@ -96,7 +96,7 @@ test('US-056 TC-171 TC-172 TC-349 CR-017 B4 English: wrong phrase refused, then 
   // TC-171: a wrong phrase deletes nothing and brings the owner back to the phrase.
   await page.getByTestId('delete-phrase').fill('DELETE EVERYTHING NOW');
   await page.getByTestId('delete-confirm').click();
-  await page.getByLabel(en.privacyCentre.password).fill(E2E.ownerPassword);
+  await page.locator('input[name=password]').fill(E2E.ownerPassword);
   await confirmWithApp(page, page); // ENH-002: submits itself
   await expect(page.getByText(en.errors.DELETE_CONFIRMATION_MISMATCH)).toBeVisible();
   await expect(page.getByTestId('delete-phrase')).toBeVisible();

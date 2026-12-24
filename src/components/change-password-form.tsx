@@ -19,6 +19,7 @@ import {
 import { useSecondsUntil } from './reauth-code-field';
 import { buttonClasses } from './ui/button';
 import { HINT, INPUT, LABEL, LINK } from './ui/field';
+import { PasswordField } from './ui/password-field';
 
 /** API-122 `PasswordChangeChallenge` (CR-017): never holds a code (RULE-094). */
 interface PasswordChangeChallenge {
@@ -223,45 +224,37 @@ export function ChangePasswordForm({
           className="mt-4"
           data-testid="change-password-check"
         >
-          <label className={LABEL}>
-            {t('current')}
-            <input
-              name="currentPassword"
-              type="password"
-              autoComplete="current-password"
-              required
-              maxLength={256}
-              className={field}
-            />
-          </label>
-          <label className={`mt-3 ${LABEL}`}>
-            {t('new')}
-            <input
-              name="newPassword"
-              type="password"
-              autoComplete="new-password"
-              required
-              value={fields.password}
-              onChange={(e) => fields.onPassword(e.target.value)}
-              aria-describedby={`${ids}-rules`}
-              className={field}
-            />
-          </label>
+          <PasswordField
+            label={t('current')}
+            name="currentPassword"
+            autoComplete="current-password"
+            required
+            maxLength={256}
+            className=""
+            width="max-w-sm"
+          />
+          <PasswordField
+            label={t('new')}
+            name="newPassword"
+            autoComplete="new-password"
+            required
+            value={fields.password}
+            onChange={(e) => fields.onPassword(e.target.value)}
+            aria-describedby={`${ids}-rules`}
+            width="max-w-sm"
+          />
           <PasswordRulesList id={`${ids}-rules`} password={fields.password} />
-          <label className={`mt-3 ${LABEL}`}>
-            {t('confirm')}
-            <input
-              name="confirmPassword"
-              type="password"
-              autoComplete="new-password"
-              required
-              value={fields.confirm}
-              onChange={(e) => fields.onConfirm(e.target.value)}
-              aria-describedby={`${ids}-confirm-hint`}
-              aria-invalid={fields.confirmTouched && fields.confirm !== fields.password}
-              className={field}
-            />
-          </label>
+          <PasswordField
+            label={t('confirm')}
+            name="confirmPassword"
+            autoComplete="new-password"
+            required
+            value={fields.confirm}
+            onChange={(e) => fields.onConfirm(e.target.value)}
+            aria-describedby={`${ids}-confirm-hint`}
+            aria-invalid={fields.confirmTouched && fields.confirm !== fields.password}
+            width="max-w-sm"
+          />
           <ConfirmPasswordHint
             id={`${ids}-confirm-hint`}
             password={fields.password}

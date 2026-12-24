@@ -16,6 +16,7 @@ import { grantUsable, ReauthForm, type ReauthGrant } from './reauth-form';
 import { nonCredentialInputProps } from './form-fields';
 import { SECTION_TITLE } from './ui/card';
 import { useFormMessage } from './ui/toast';
+import { PasswordField } from './ui/password-field';
 
 /** API ChannelLink. */
 export interface ChannelLinkView {
@@ -237,16 +238,13 @@ export function TelegramSettings({
             {t('reauthTitle')}
           </h3>
           <p className="mt-1 text-sm text-mute">{t('reauthHelp')}</p>
-          <label className="mt-3 block text-sm font-medium">
-            {t('password')}
-            <input
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-              className={field}
-            />
-          </label>
+          <PasswordField
+            label={t('password')}
+            name="password"
+            autoComplete="current-password"
+            required
+            width="max-w-xs"
+          />
           <ReauthCodeField attempt={reauthAttempt} busy={busy} className={field} />
           <div className="mt-4 flex gap-3">
             <button type="submit" className={primaryButton} disabled={busy}>
