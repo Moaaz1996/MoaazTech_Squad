@@ -135,9 +135,12 @@ describe('US-139 connect, test, replace and remove (API-234..API-237)', () => {
         },
       ].map((e) => ({ actor_staff_id: PLATFORM_OWNER_ID, ...e })),
     );
-    const rows = await app.db.query(
-      `select convert_from(ciphertext, 'LATIN1') as c, to_jsonb(x) - 'ciphertext' as rest from platform.ai_connection x`,
+    // Search the bytes themselves: sealed bytes are random, so not every one can be read as text.
+    const rows = await app.db.query<{ plain: boolean }>(
+      `select position(convert_to('platform-1234', 'UTF8') in x.ciphertext) > 0 as plain,
+              to_jsonb(x) - 'ciphertext' as rest from platform.ai_connection x`,
     );
+    expect(rows.map((r) => r.plain)).toEqual([false, false]);
     expect(JSON.stringify([rows, log, body, saved])).not.toContain('platform-1234');
   });
 
