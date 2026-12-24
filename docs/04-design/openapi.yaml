@@ -12345,6 +12345,347 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /admin/dashboard:
+    get:
+      tags: [admin]
+      operationId: getPlatformDashboard
+      summary: 'Dashboard: totals of the whole platform (CR-022)'
+      x-id: API-233
+      x-stories: [US-138]
+      x-requirements: [FR-155]
+      x-rules: [RULE-141, RULE-115, RULE-116]
+      x-rate-limit: 60/min per staff session
+      x-idempotent: true
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'CR-022, when built. Admin host. Any staff member; every group only with its permission, otherwise it is left out (EC-264). `null` = not available now (EC-265). At most 60 seconds old. Counts only. ADR-043 §2.'
+      parameters:
+      - {name: timeZone, in: query, required: false, schema: {type: string, maxLength: 64}, description: IANA time zone for the day; unknown means UTC}
+      responses:
+        '200':
+          description: Totals
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlatformDashboard'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/ai-connections:
+    get:
+      tags: [admin]
+      operationId: listPlatformAiConnections
+      summary: 'The platform''s own AI connections (platform owner only) (CR-022)'
+      x-id: API-234
+      x-stories: [US-139]
+      x-requirements: [FR-157]
+      x-rules: [RULE-142, RULE-115]
+      x-rate-limit: 60/min per staff session
+      x-idempotent: true
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'CR-022, when built. Admin host. Platform owner only; another staff member is refused and logged (EC-271). Never returns a key. ADR-043 §3.'
+      responses:
+        '200':
+          description: Connections
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlatformAiConnectionList'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/ai-connections/{role}:
+    put:
+      tags: [admin]
+      operationId: savePlatformAiConnection
+      summary: 'Connect or replace one of the platform''s own AI connections (platform owner only) (CR-022)'
+      x-id: API-235
+      x-stories: [US-139]
+      x-requirements: [FR-157]
+      x-rules: [RULE-142, RULE-051, RULE-117]
+      x-rate-limit: 10/min per staff session
+      x-idempotent: true
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'CR-022, when built. Admin host. Platform owner only, with a fresh re-authentication (API-201). Tests the key first; a failing test saves nothing. Stored sealed, apart from customer keys. Audit `platform_ai.change` without the key. ADR-043 §3.'
+      parameters:
+      - {name: role, in: path, required: true, schema: {type: string, enum: [primary, backup]}}
+      - {$ref: '#/components/parameters/ReauthToken'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlatformAiConnectionSave'}
+      responses:
+        '200':
+          description: Saved after a passing test
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlatformAiConnection'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, REAUTH_REQUIRED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '422':
+          description: 'Problem details. Codes: AI_KEY_REJECTED, AI_OUT_OF_CREDIT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED, AI_RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+    delete:
+      tags: [admin]
+      operationId: deletePlatformAiConnection
+      summary: 'Remove one of the platform''s own AI connections (platform owner only) (CR-022)'
+      x-id: API-236
+      x-stories: [US-139]
+      x-requirements: [FR-157]
+      x-rules: [RULE-142, RULE-117]
+      x-rate-limit: 10/min per staff session
+      x-idempotent: true
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'CR-022, when built. Admin host. Platform owner only, with a fresh re-authentication (API-201). The sealed key is deleted. Customers are not affected (EC-272). Audit `platform_ai.change`. ADR-043 §3.'
+      parameters:
+      - {name: role, in: path, required: true, schema: {type: string, enum: [primary, backup]}}
+      - {$ref: '#/components/parameters/ReauthToken'}
+      responses:
+        '204':
+          description: Removed
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, REAUTH_REQUIRED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/ai-connections/{role}/test:
+    post:
+      tags: [admin]
+      operationId: testPlatformAiConnection
+      summary: 'Test one of the platform''s own AI connections now (platform owner only) (CR-022)'
+      x-id: API-237
+      x-stories: [US-139]
+      x-requirements: [FR-157]
+      x-rules: [RULE-142, RULE-051]
+      x-rate-limit: 10/min per staff session
+      x-idempotent: false
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'CR-022, when built. Admin host. Platform owner only. A passing test sets the state to active, a failing one to invalid or out_of_credit. ADR-043 §3.'
+      parameters:
+      - {name: role, in: path, required: true, schema: {type: string, enum: [primary, backup]}}
+      responses:
+        '200':
+          description: Test result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ConnectionTestResult'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/ai-connections/customers:
+    get:
+      tags: [admin]
+      operationId: getCustomerAiConnectionTotals
+      summary: 'Customers'' AI connections as totals per provider (CR-022)'
+      x-id: API-238
+      x-stories: [US-139]
+      x-requirements: [FR-157]
+      x-rules: [RULE-142, RULE-116]
+      x-rate-limit: 60/min per staff session
+      x-idempotent: true
+      x-host: admin
+      x-permission: accounts.view
+      security:
+      - staffCookieAuth: []
+      description: 'CR-022, when built. Admin host. Counts only: no account, no key, no last 4 characters. ADR-043 §3.'
+      responses:
+        '200':
+          description: Totals
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerAiConnectionTotals'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/catalogue/agents/{catalogueAgentId}/versions/{version}/test:
+    post:
+      tags: [admin]
+      operationId: testCatalogueAgentVersion
+      summary: 'Catalogue: test an agent or a draft version (CR-022)'
+      x-id: API-239
+      x-stories: [US-140]
+      x-requirements: [FR-158]
+      x-rules: [RULE-143, RULE-142, RULE-113]
+      x-rate-limit: 20/min per staff session
+      x-idempotent: false
+      x-host: admin
+      x-permission: catalogue.manage
+      security:
+      - staffCookieAuth: []
+      description: 'CR-022, when built. Admin host. Uses only the platform''s own connection, the instructions and expertise knowledge of this version, and no tools. The text is not stored or logged; tokens and cost are. 200 test messages a day for the platform (P). ADR-043 §4.'
+      parameters:
+      - {name: catalogueAgentId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: version, in: path, required: true, schema: {type: integer, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AgentTestRequest'}
+      responses:
+        '200':
+          description: Answer of the agent
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentTestResult'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. CR-022 (when built): NO_AI_CONNECTION'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. CR-022 (when built): RATE_LIMITED, TEST_LIMIT_REACHED, AI_RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
   /admin/settings:
     get:
       tags: [plans]
@@ -15989,6 +16330,142 @@ components:
               placeId: {type: string, format: uuid}
               memberPlanId: {type: string, format: uuid}
         reason: {type: string, minLength: 1, maxLength: 500}
+    PlatformDashboard:
+      type: object
+      required: [generatedAt, timeZone, attention]
+      description: 'CR-022 (RULE-141, ADR-043 §2). A group is missing without the permission and `null` when it cannot be read now. Counts only.'
+      properties:
+        generatedAt: {type: string, format: date-time}
+        timeZone: {type: string}
+        accounts:
+          type: [object, 'null']
+          description: Needs accounts.view
+          required: [users, newUsersToday, activePersonal, activeTeams, runningTrials, trialsEndingSoon, newUsersByDay]
+          properties:
+            users: {type: integer, minimum: 0}
+            newUsersToday: {type: integer, minimum: 0}
+            activePersonal: {type: integer, minimum: 0}
+            activeTeams: {type: integer, minimum: 0}
+            runningTrials: {type: integer, minimum: 0}
+            trialsEndingSoon: {type: integer, minimum: 0, description: Within 7 days}
+            newUsersByDay:
+              type: array
+              minItems: 14
+              maxItems: 14
+              items:
+                type: object
+                required: [day, count]
+                properties:
+                  day: {type: string, format: date}
+                  count: {type: integer, minimum: 0}
+        answers:
+          type: [object, 'null']
+          description: Needs usage.view
+          required: [today, last30Days, topAgents, otherAgents]
+          properties:
+            today: {type: integer, minimum: 0}
+            last30Days: {type: integer, minimum: 0}
+            topAgents:
+              type: array
+              maxItems: 5
+              items:
+                type: object
+                required: [catalogueAgentId, nameEn, nameAr, count]
+                properties:
+                  catalogueAgentId: {type: string, format: uuid}
+                  nameEn: {type: string}
+                  nameAr: {type: string}
+                  count: {type: integer, minimum: 0}
+            otherAgents: {type: integer, minimum: 0, description: All other agents together (also restricted and deleted ones)}
+        failures:
+          type: [object, 'null']
+          description: Needs errors.view
+          required: [failedAnswers24h]
+          properties:
+            failedAnswers24h: {type: integer, minimum: 0}
+        attention:
+          type: array
+          description: Only entries the staff member may act on
+          items:
+            type: object
+            required: [kind, count]
+            properties:
+              kind: {type: string, enum: [accounts_waiting, drafts_waiting, trials_ending, platform_ai_not_working, no_default_trial_plan]}
+              count: {type: integer, minimum: 1}
+    PlatformAiConnection:
+      type: object
+      required: [role, provider, label, keyLast4, status, testedAt]
+      description: 'CR-022 (RULE-142, ADR-043 §3). One of the platform''s own AI connections; never the key.'
+      properties:
+        role: {type: string, enum: [primary, backup]}
+        provider: {type: string, enum: [anthropic, openai, google, openrouter, groq, openai_compatible]}
+        label: {type: string, minLength: 0, maxLength: 60}
+        keyLast4: {type: string, minLength: 4, maxLength: 4}
+        status: {type: string, enum: [active, invalid, out_of_credit]}
+        baseUrl: {type: [string, 'null'], format: uri}
+        testedAt: {type: string, format: date-time}
+    PlatformAiConnectionList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 2
+          items: {$ref: '#/components/schemas/PlatformAiConnection'}
+    PlatformAiConnectionSave:
+      type: object
+      required: [provider, apiKey]
+      additionalProperties: false
+      properties:
+        provider: {type: string, enum: [anthropic, openai, google, openrouter, groq, openai_compatible]}
+        label: {type: string, minLength: 0, maxLength: 60}
+        apiKey: {type: string, minLength: 8, maxLength: 512, writeOnly: true}
+        baseUrl: {type: string, format: uri, description: Required for openai_compatible}
+    CustomerAiConnectionTotals:
+      type: object
+      required: [accountsWithoutConnection, providers]
+      description: 'CR-022 (RULE-142, RULE-116). Counts only.'
+      properties:
+        accountsWithoutConnection: {type: integer, minimum: 0}
+        providers:
+          type: array
+          items:
+            type: object
+            required: [provider, accounts, working, invalid, outOfCredit]
+            properties:
+              provider: {type: string, enum: [anthropic, openai, google, openrouter, groq, openai_compatible]}
+              accounts: {type: integer, minimum: 0}
+              working: {type: integer, minimum: 0}
+              invalid: {type: integer, minimum: 0}
+              outOfCredit: {type: integer, minimum: 0}
+    AgentTestRequest:
+      type: object
+      required: [messages]
+      additionalProperties: false
+      description: 'CR-022 (RULE-143). The whole short test chat; it is not stored.'
+      properties:
+        messages:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: object
+            required: [from, text]
+            additionalProperties: false
+            properties:
+              from: {type: string, enum: [staff, agent]}
+              text: {type: string, minLength: 1, maxLength: 20000}
+        modelId: {type: string, maxLength: 200, description: Default is the model of the agent}
+    AgentTestResult:
+      type: object
+      required: [text, version, modelId, tokensIn, tokensOut, testsLeftToday]
+      properties:
+        text: {type: string}
+        version: {type: integer, minimum: 1}
+        modelId: {type: string}
+        tokensIn: {type: integer, minimum: 0}
+        tokensOut: {type: integer, minimum: 0}
+        testsLeftToday: {type: integer, minimum: 0}
     PlatformSettings:
       type: object
       required: [automaticTrialStart, automaticTrialsPerDay, automaticTrialsToday]

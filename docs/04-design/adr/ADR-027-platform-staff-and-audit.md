@@ -166,3 +166,7 @@ for the same e-mail ([ADR-042](ADR-042-separate-staff-identities.md), RULE-137).
   for a staff backup code on the admin host; the `permission.refused` entry for "a correct customer password on the admin host" is no
   longer written (a customer password is never checked there). Staff security events go only to the staff audit log, never to
   `identity.login_activity`.
+
+## Amendment (CR-022, 2026-12-24, proposed)
+
+Staff also see totals of the whole platform on the dashboard, and totals of customers' AI connections, both by permission and without content ([ADR-043](ADR-043-full-admin-portal.md) §2, §3).

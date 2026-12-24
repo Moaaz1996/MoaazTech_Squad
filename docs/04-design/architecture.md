@@ -78,6 +78,7 @@ a customer's knowledge, with a reason, and every such look is recorded. Details 
 | AI keys (CR-020) | Account key or member's own key, by organization policy; no platform AI keys | [ADR-031](adr/ADR-031-ai-key-resolution.md) |
 | Account lifecycle (CR-020) | `read_only` → `active` → `deactivated` / `deleting` (30 days) with one guard | [ADR-032](adr/ADR-032-account-lifecycle.md) |
 | Logs page (CR-020) | Closed-column error events per region, grouped in the global plane, search by reference | [ADR-033](adr/ADR-033-error-log-and-logs-page.md) |
+| Full admin portal (CR-022) | Shell of the user app on the admin host; dashboard with totals from one permission-aware definer function; the platform's own AI connections in `platform.ai_connection`, unreadable for customer code; agent test without tools and without stored text | [ADR-043](adr/ADR-043-full-admin-portal.md) |
 | Job fairness (CR-020) | Priority classes and per-account caps in the job claim | [ADR-034](adr/ADR-034-job-fairness.md) |
 | Hosting step 1 (CR-020) | Vercel Pro + Supabase Pro in Frankfurt (review at about 12 months); files on Cloudflare R2; DNS and TLS at Cloudflare; ~~Saudi cell chosen by a hosting spike~~ deferred | [ADR-035](adr/ADR-035-hosting-step-1.md) |
 | Release migration (CR-020) | Account 1 (the owner's data) moved into the new model in steps M1..M7, rehearsed on a staging copy | [ADR-036](adr/ADR-036-release-migration-account-1.md) |
@@ -583,6 +584,9 @@ NFR-011 cap (owner decision 2026-11-21): **US$10/month for the platform, excludi
 - **Admin portal.** Staff screens show only numbers and settings. A sub-admin's change to an agent is a draft until you approve it. Only you
   can open a customer's knowledge (private and shared items, never chats or files), with a reason; every look is written to an audit log
   that only you see and nobody can change.
+  The portal looks and works like the user app and starts with a **dashboard** of the whole platform (CR-022). You can connect your **own AI
+  keys** there to test agents before customers get them. Your keys are stored apart, and the customer app cannot read them, so they can
+  never pay for a customer's request.
 - **Cost.** Vercel Pro and Supabase Pro in Frankfurt, files on Cloudflare R2, domain at Cloudflare: see §13.9.
 
 ### 13.2 System context (C4 level 1, Wave C)

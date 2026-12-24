@@ -25,6 +25,7 @@
 | 0.20c | 2026-12-18 | solution-architect (CR-020 rev 3c) | Owner answer to Q-10 of 2026-12-18 22:29 UTC (**designed, not applied**): `identity.mfa_backup_code` for **every** login that uses the authenticator app (replaces the reserved, never designed `platform.staff_backup_code`); login activity events `mfa_backup_code_used`, `mfa_backup_codes_created`; staff audit actions `staff.backup_code_used`, `staff.backup_codes_created`, `staff.app_replaced` |
 | 0.20d | 2026-12-18 | solution-architect (CR-020 rev 3d) | Owner decisions of 2026-12-18 22:44 UTC (**designed, not applied**): staff are **separate identities** (ADR-042): `platform.staff` keyed by its own `id` with `email_norm`; new `staff_credential` (Argon2id with keyring pepper), `staff_totp_factor` (sealed secret, replay guard), `staff_backup_code`, `staff_lockout`, `staff_password_reset`; `identity.login` and `identity.mfa_backup_code` hold customer logins only; staff references renamed to `staff_id` |
 | 0.21 | 2026-12-24 | solution-architect (CR-021) | `platform.setting`, `platform.automatic_trial`, `plan_order`, `account_place`, `account_place_usage`, `account.description` and new `platform.plan` columns for the automatic trial, paid teams and places (**designed**; built: `platform.setting`, `platform.automatic_trial` and the archived organization trial, migration `20261227000000`) |
+| 0.22 | 2026-12-24 | solution-architect (CR-022) | `platform.ai_connection`, `platform.agent_test_usage`, `staff_view.platform_totals`, `staff_view.ai_connection_totals`, one index on `message` (**designed, not applied**) |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **object storage**: **Cloudflare R2**, or **Supabase
@@ -1317,6 +1318,8 @@ erDiagram
 | `plan` (new) | `platform` | `code` unique; check ranges of ADR-040 §1 (`enabled_agent_limit` 1..100, `invitations_per_day` 0..50, `platform_search_monthly_limit` 0..100,000, `seat_limit = 1` for individual plans); `trial_days` required iff `kind = 'trial'`; partial unique `(account_type) where kind = 'trial' and is_default_trial and archived_at is null`; written only by `msq_global` for the platform owner (API-205, API-206) | RULE-124, RULE-132; ADR-040 |
 | `error_log`, `error_reference`, `error_alert_setting` | `platform` | Unique group key; unique `reference`; 90 days (P) | RULE-125; ADR-033 |
 | `catalogue_agent`, `catalogue_agent_version`, `catalogue_alias`, `catalogue_agent_account` | `platform` | Names and aliases unique across the catalogue; versions append-only; `state` check; one `published` version is current; a version moves `draft → pending_approval → published | rejected` only through API-190, API-212, API-213 (published / rejected only by the platform owner); instructions ≤ 8,000 | RULE-114; ADR-029 |
+| `ai_connection` (new, CR-022) | `platform` | The platform's own AI connections: `role` `primary` or `backup` (unique), `provider` (same list as `public.ai_connection`), `label` ≤ 60, `key_last4`, `status` `active` / `invalid` / `out_of_credit`, `base_url` https only, `tested_at`, sealed key (`ciphertext`, `iv`, `wrapped_dek`, `kek_version`; associated data `platform_ai:<id>`), `updated_by_staff_id`; no grant to `msq_app`, `msq_system`, `msq_global`; `msq_staff` only through definer functions | RULE-142, RULE-113; ADR-043 §3 |
+| `agent_test_usage` (new, CR-022) | `platform` | `staff_id`, `catalogue_agent_id`, `version`, `model_id`, `tokens_in`, `tokens_out`, `cost_micros_usd`, `created_at`; numbers only, no text; the row is reserved before the call under the day's lock (200 a day, P); kept 13 months (P) | RULE-143; ADR-043 §4 |
 | **Not built (deferred)** | `identity` | `login_method`, `membership_index`, `account_directory`, `invitation_index`, `region_handoff`, OAuth provider state rows | ADR-037, ADR-039 |
 
 #### 2.12.3 RLS for the tenant role `msq_app` (ADR-022 §4)
@@ -1334,6 +1337,7 @@ erDiagram
 | `ops.job`, `ops.idempotency_key`, `ops.rate_limit_bucket`, `ops.user_session` | Explicit `msq_app` policies for its own account or session; `ops.job` insert only `with check (account_id = (select app.current_account()) and user_id = (select app.current_user_id()))`, no `update` or `delete` (SEC-057); the session is found by `app.user_session_by_token()` (SEC-070); other `ops` tables: no grant |
 | `identity.*`, `platform.*` | No grant to `msq_app`; the account menu uses `app.my_accounts()`, limits use `app.account_entitlements()`, the catalogue is read through read-only views |
 | `staff_view.*` | No grant to `msq_app`; only `msq_staff` |
+| `staff_view.platform_totals`, `staff_view.ai_connection_totals` (CR-022) | Definer functions, execute only for `msq_staff`; check the staff permissions again; return counts and names of catalogue agents open to every account, no account id and no content |
 
 `app.current_account()` returns the account only for an **active member** of an account in an allowed state (ADR-022 §3), so every
 policy above also enforces "removed member refused at the next request" and "deactivated account cannot be opened".
@@ -1349,7 +1353,7 @@ policy above also enforces "removed member refused at the next request" and "dea
 | C2 | `wave_c_signup_invitations` | None (new tables: `signup_pending`, `invitation`, `ownership_transfer`; `user_session.active_account_id`) |
 | C3 | `wave_c_platform_staff` (M5) | Platform owner row (guarded); `staff_session`; `staff_view` schema; `staff_audit`; `error_event`, `error_log`; `account_subscription`, `account_limit` overrides, add-ons (`account_addon`); `staff_invitation`, `staff.app_enrolled_at`, `staff_session.enrolment_only` (rev 3b); `identity.mfa_backup_code` (rev 3c; no rows: logins that already have the app make their first set from the security page, P); rev 3d: `platform.staff` keyed by its own `id` with `email_norm`, `staff_credential`, `staff_totp_factor`, `staff_backup_code`, `staff_lockout`, `staff_password_reset`; the platform owner's staff row has no credential until his `reenrol` link is used (ADR-036 amendment) |
 | C4 | `wave_c_ai_keys` | `ai_connection.owner_user_id` null (account key) for existing connections |
-| C5 | `wave_c_catalogue` (M6) | Built-in agents become catalogue agents from account 1's current texts (published, P); custom agents become restricted catalogue agents allowed for account 1; `agent.web_search_mode = 'auto'`; `account_search_usage` |
+| C5 | `wave_c_catalogue` (M6) | Built-in agents become catalogue agents from account 1's current texts (published, P); custom agents become restricted catalogue agents allowed for account 1; `agent.web_search_mode = 'auto'`; `account_search_usage` | **CR-022:** built now, with the portal's Agents page; the same release adds `wave_c_platform_ai` (`platform.ai_connection`, `platform.agent_test_usage`) and the totals functions; no customer data changes for these
 | C6 | `wave_c_knowledge_scopes` | `kb_item_member`, `document_member`; per-scope unique names (conflicts listed, not guessed) |
 | C7 | `wave_c_account_states` (M7) | None (account 1 is already active with a plan) |
 
@@ -1469,6 +1473,7 @@ Every migration **stops and lists conflicts** instead of guessing. The two-accou
 | `platform.staff_audit` (CR-020) | `(at desc)`, `(account_id, at desc)`, `(actor_staff_id, at desc)` (rev 3d) | Audit filters |
 | `platform.staff` (CR-020 rev 3d) | Unique `email_norm`; partial unique `(staff_id) where verified_at is not null` and `(staff_id) where verified_at is null` on `staff_totp_factor`; unique `(staff_id, code_hash)` on `staff_backup_code` | Staff sign-in lookup, one factor, single-use codes |
 | `platform.error_log` (CR-020) | `(last_at desc)`, `(account_id, last_at desc)`, `(error_code, last_at desc)`, `(region, last_at desc)`; unique `error_reference.reference` | Logs page within 3 s (NFR-034) |
+| `message` (CR-022) | Partial `(created_at) where author_type = 'agent'` | Dashboard answer counts (ADR-043 §2) |
 
 ## 5. Data retention and deletion
 

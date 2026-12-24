@@ -83,3 +83,7 @@ Status unchanged (**Proposed**).
 - **Web search mode:** the per-account agent row gains `web_search_mode` ([ADR-041](ADR-041-web-search-modes-and-limits.md)); it is an
   account setting like `enabled` and `model_id`, not catalogue content.
 - **Limit:** the RULE-067 trigger reads the plan's `enabled_agent_limit` through `app.account_entitlements()` (ADR-040).
+
+## Amendment (CR-022, 2026-12-24, proposed)
+
+Staff can test an agent or a draft before it is published ([ADR-043](ADR-043-full-admin-portal.md) §4). The catalogue is built together with the portal's Agents page.
