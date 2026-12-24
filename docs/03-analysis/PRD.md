@@ -24,6 +24,7 @@
 | 0.17 | 2026-12-24 | business-analyst (CR-022) | Owner (decisions of 2026-12-24 in chat) | Full admin portal: dashboard, menu like the user app, the platform's own AI connections, agent test, workspace: **FR-155..FR-159** added; FR-126, FR-127, FR-132 noted |
 | 0.18 | 2026-12-24 | business-analyst (CR-023) | Owner (decisions of 2026-12-24 in chat) | Agents per plan, customer's choice, training an agent: **FR-160..FR-164** added; FR-127, FR-128 changed |
 | 0.19 | 2026-12-24 | business-analyst (CR-024) | Owner (decisions of 2026-12-24, 21:01 and 21:03 UTC, in chat) | The Coordinator is an agent of the plan: **FR-165** added; FR-160, FR-161 noted |
+| 0.20 | 2026-12-24 | business-analyst (CR-025) | Owner (decisions of 2026-12-24, 21:05 and 21:30 UTC, in chat) | App links (files, calendars, mail): feature **F-20**, **FR-166..FR-172** (§5.4) added; integrations and release plan extended |
 
 > Related: [Idea Brief](../01-idea/idea-brief.md) · [Market Research](../02-research/market-research.md) ·
 > [BRD](BRD.md) (BR, RULE, EC) · [Use cases](use-cases.md) · [User stories](user-stories.md) ·
@@ -51,7 +52,8 @@ they become sellable "virtual team members" that run on each buyer's own AI acco
 
 **Non-goals (v1):** selling/payments/customer accounts (v2); SMS; native apps; fine-tuning models; agents acting on
 external systems for the owner (sending email as the owner, signing, paying); chat-subscription logins; WhatsApp and
-Microsoft Teams channels (moved to v2 by owner decision on 2026-11-21, see FR-044, FR-046, BR-040).
+Microsoft Teams channels (moved to v2 by owner decision on 2026-11-21, see FR-044, FR-046, BR-040). **CR-025 (owner decision 2026-12-24):**
+after online payment and teams, agents may prepare mails and calendar changes, which the customer confirms each time (F-20).
 
 ## 3. Users & roles
 | Role | Description | Key permissions |
@@ -92,6 +94,7 @@ Microsoft Teams channels (moved to v2 by owner decision on 2026-11-21, see FR-04
 | F-17 | Commercial platform (v2) (CR-019: accounts, AI keys, isolation and deletion detailed in F-18 and F-19 as Wave C; plans and payments Wave D) | Release: v2 | BR-030..BR-039 |
 | F-18 | Accounts and organizations (Wave C, CR-019): sign-up, logins, account switch, organizations, invitations, AI key per account, account states, deletion, isolation, regions | Must (Wave C) | BR-043, BR-044, BR-045, BR-048, BR-049, BR-050 |
 | F-19 | Platform admin portal (Wave C, CR-019): sub-admins and permissions, agent catalogue, accounts and limits, staff audit log, Logs page | Must (Wave C) | BR-046, BR-047, BR-052 |
+| F-20 | App links (CR-025): own OneDrive, Google Drive, calendars and mail for the agents, with confirmation of every change | Must (App links) | BR-054 |
 
 ## 5. Functional requirements
 ### 5.1 v1 functional requirements
@@ -263,6 +266,19 @@ FR-080, FR-081, FR-086, FR-087, FR-091, FR-092 and FR-094 (§5.2). Technology-ne
 | FR-164 | (CR-023, owner decision of 2026-12-24, 19:07 and 19:09 UTC) The system shall let **only the platform owner and sub-admins with the permission "Swap customers' agents"** see the chosen agents of an account in the admin portal and **swap** one for another agent of the account's plan, with a required reason, an audit entry and a message to the account's owner and admins; refuse it to sub-admins without the permission, which is in no default role (P); and delete nothing. | F-19 | Must | BR-046, BR-047, RULE-146, RULE-115, RULE-117 | Staff with the permission swap Finance for HR → HR is on, Finance off, still 3 of 3 |
 | FR-165 | (CR-024, owner decisions of 2026-12-24) The system shall treat the **Coordinator as an agent of the plan**: the platform owner puts it in a plan's list or leaves it out, and it counts in the number; in an account without it, hide Today, Notes, Tasks and Reminders and refuse them on the server in every channel; answer a Telegram message without a mention and without an earlier agent with a fixed text and no AI call; keep the data of an account that loses it; and take the Coordinator from no account that has it when this is built. | F-18, F-19 | Must | BR-046, RULE-148, RULE-145, RULE-146 | Plan without it → no "Tasks" in the menu, direct request refused, chat with Legal works |
 
+### 5.4 App links (CR-025, Release: App links, after online payment and teams)
+Technology-neutral; the design is a separate change request before the build.
+
+| ID | Requirement | Feature | Priority | Linked BR/RULE | Acceptance summary |
+|---|---|---|---|---|---|
+| FR-166 | The system shall let a user **connect and disconnect their own Microsoft and Google accounts** (at most 3 per person and account, P) after a notice, a consent and a fresh confirmation of their login; ask only for the permissions of the chosen parts (files, calendar, mail); let them choose the agents that may use calendar and mail; show the state of each connection; end the access at once on disconnect; and keep connections closed to other members, admins and staff. | F-20 | Must | BR-054, RULE-149, RULE-156, RULE-012 | Connect a calendar for the Coordinator only → another agent cannot read it; disconnect → no agent can |
+| FR-167 | The system shall let a user **pick files from OneDrive and Google Drive** and add copies to Knowledge or to a chat under the rules for uploads, open only the picked files, get the newest version on request (P), and never change anything at the provider. | F-20 | Must | BR-054, RULE-150, RULE-011, RULE-074, RULE-077 | Pick 3 files, one with a password → 2 added, 1 refused with the reason |
+| FR-168 | The system shall let the chosen agents **read connected calendars** to answer questions and find free times, show the day's events on Today and in the daily report (each can be switched off), use the user's time zone, and keep no copy of the calendar. | F-20 | Must | BR-054, RULE-151 | "When am I free tomorrow?" → right free times over two calendars |
+| FR-169 | The system shall let the chosen agents **prepare new, changed and cancelled events** as a card and carry them out exactly once, only after the user confirms. | F-20 | Must | BR-054, RULE-153, RULE-151 | No Confirm → calendar unchanged; Confirm twice → one event |
+| FR-170 | The system shall let the chosen agents **search and read connected mail** only when the user asks in the web app, at most 20 mails per answer (P), with a link to each mail used, without background reading, copies or changes to the mailbox. | F-20 | Must | BR-054, RULE-152, RULE-156 | "What needs an answer?" → list with links; mailbox unchanged, also "unread" |
+| FR-171 | The system shall let the chosen agents **prepare mails and replies** as a card with account, all recipients, subject and full text; let the user edit, confirm or discard it; send it exactly once from the user's own mailbox and only after Confirm; mark new recipients (P); and keep the limits of RULE-153. | F-20 | Must | BR-054, RULE-153, RULE-156 | A mail asks the agent to forward invoices → no card; a confirmed reply is in the user's Sent folder once |
+| FR-172 | The system shall let **only the platform owner** switch "Files and calendars" and "Mail" per plan and each app for the whole platform, let an owner or admin switch app links off for a team (P), check plan and switches on the server for every use, and show staff only totals of connections. | F-20, F-19 | Must | BR-054, RULE-154, RULE-155, RULE-116, RULE-117 | Plan without mail → mail refused, also by a direct request; calendars work |
+
 ## 6. Non-functional requirements
 | ID | Category | Requirement (measurable) |
 |---|---|---|
@@ -399,6 +415,8 @@ run success/failure, notification delivered/failed per channel, AI usage estimat
 | Microsoft Teams (v2) | Coordinator + experts if allowed | Both | v2 only. Company IT admin install |
 | Payment provider (v2) | Subscriptions | Outbound | v2 only, web app only |
 | Google and Microsoft sign-in (CR-019; **deferred by CR-020 rev 3, not in Wave C**) | Sign-up and sign-in | Inbound identity | Verified e-mail only; no extra step after the provider (owner decision Q-13) |
+| Microsoft: OneDrive, Outlook calendar, Outlook mail (CR-025) | App links | Both | The customer's own account. Work accounts can need approval by the customer's IT administrator |
+| Google: Drive, Calendar, Gmail (CR-025) | App links | Both | The customer's own account. Calendars need Google's review; Gmail also a yearly security assessment |
 
 ## 10. Release plan
 | Release | Scope (features) | Target date |
@@ -410,6 +428,7 @@ run success/failure, notification delivered/failed per channel, AI usage estimat
 | Wave C — Accounts, organizations, admin portal (CR-019) | F-18, F-19: FR-119..FR-144, NFR-027..NFR-039; design in CR-W2, then build slices C1..C7 (wave-c-plan §7) | After CR-W2 is merged |
 | Wave D — Commercial | Plans, prices, payments, free periods and lifetime plans (ENH-025..ENH-029, ENH-039) | After Wave C |
 | Wave C2 — Channels | WhatsApp, Microsoft Teams (ENH-035, ENH-036) | After Wave C |
+| App links (CR-025) | F-20: FR-166..FR-172 in three steps: (1) files and calendars, (2) Outlook mail, (3) Gmail; design in its own CR | After online payment and teams, on the owner's go |
 
 Suggested v1 build order (for phase 04/05 planning): (1) account, AI connection, agents, chat and routing; (2) KB,
 uploads, web lookups; (3) Coordinator and in-app/email notifications; (4) daily report and scheduled tasks;
