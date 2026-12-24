@@ -16,6 +16,7 @@ export {
   type BackupCodeSet,
   type StaffAlert,
   type StaffCodeMethod,
+  type PlatformOwnerAction,
   type StaffPermission,
   type StaffRequestMeta,
   type StaffRole,

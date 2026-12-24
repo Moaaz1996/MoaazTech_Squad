@@ -200,6 +200,7 @@ export async function createTestApp(
       return claimed;
     },
     async close() {
+      while (pending.size > 0) await Promise.allSettled([...pending]);
       setContainerForTests(undefined);
       setAmbientContextForTests(undefined);
       screenAccountId = previousScreen; // a suite that opened a second app goes back to its own screen

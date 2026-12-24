@@ -4,12 +4,10 @@ import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { useId, useRef, useState, type FormEvent } from 'react';
 
-import { organizationNameProblem } from '@/lib/account-name';
 import type { Locale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
 import { isValidTimeZone } from '@/lib/time/zones';
 
-import { AccountTypeFields, type AccountChoice } from './account-type-fields';
 import { api } from './api-client';
 import { nonCredentialInputProps } from './form-fields';
 import { FormMessage } from './form-message';
@@ -37,21 +35,17 @@ function deviceTimeZone(): string | undefined {
  * CR-020 C2 (US-103, FR-119; RULE-097, RULE-101, RULE-090; ADR-039 §1): the free sign-up. The form (API-130), then the
  * 6-digit code e-mailed to the address (API-131), which creates the account and signs in. "Send a new code" sends the
  * form again, so the values stay in this page's memory until the code is accepted. The page says the same for every
- * address (EC-170). CR-020 C2b (US-107, RULE-108): who came from an invitation link chooses no account type; the login
- * joins that organization.
+ * address (EC-170). CR-021: everybody signs up as a user, without an account type. CR-020 C2b (US-107, RULE-108): the login
+ * of who came from an invitation link joins that organization.
  */
 export function SignUpFlow({ siteKey, action }: { siteKey: string; action: string }) {
   const t = useTranslations('signUp');
-  const tn = useTranslations('newAccount');
   const ti = useTranslations('invitation');
   const invitation = useRememberedInvitation();
   const locale = useLocale() as Locale;
   const router = useRouter();
   const ids = useId();
   const [email, setEmail] = useState('');
-  const [type, setType] = useState<AccountChoice>('individual');
-  const [name, setName] = useState('');
-  const [nameError, setNameError] = useState<string | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [botToken, setBotToken] = useState<string | null>(null);
   const [code, setCode] = useState<{ token: string; sentTo: string; resendAt: string } | null>(null);
@@ -88,9 +82,7 @@ export function SignUpFlow({ siteKey, action }: { siteKey: string; action: strin
         body: {
           email,
           password: fields.password,
-          ...(invitation
-            ? { invitationToken: invitation.token }
-            : { accountType: type, ...(type === 'organization' ? { organizationName: name } : {}) }),
+          ...(invitation ? { invitationToken: invitation.token } : {}),
           uiLanguage: locale,
           timeZone: deviceTimeZone(),
           acceptTerms: true,
@@ -100,7 +92,6 @@ export function SignUpFlow({ siteKey, action }: { siteKey: string; action: strin
       bot.current?.reset(); // the token was used, whatever the answer
       if (!res.ok) {
         const invalid = res.problem.errors?.map((e) => e.field) ?? [];
-        if (invalid.includes('organizationName')) setNameError(tn('nameInvalid'));
         if (res.problem.code === 'PASSWORD_TOO_WEAK') setReasons(res.problem.reasons ?? []);
         return setError(
           invalid.includes('email')
@@ -120,9 +111,6 @@ export function SignUpFlow({ siteKey, action }: { siteKey: string; action: strin
 
   function onForm(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const problem = !invitation && type === 'organization' ? organizationNameProblem(name) : null;
-    setNameError(problem ? tn('nameInvalid') : null);
-    if (problem) return;
     if (!accepted) return setError(t('acceptFirst'));
     void send();
   }
@@ -229,18 +217,7 @@ export function SignUpFlow({ siteKey, action }: { siteKey: string; action: strin
               {ti('ownAccount')}
             </button>
           </div>
-        ) : (
-          <AccountTypeFields
-            type={type}
-            onType={setType}
-            name={name}
-            onName={(value) => {
-              setName(value);
-              setNameError(null);
-            }}
-            error={nameError}
-          />
-        )}
+        ) : null}
         <label className={`mt-4 ${LABEL}`} htmlFor={`${ids}-email`}>
           {t('email')}
         </label>

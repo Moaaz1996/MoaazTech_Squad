@@ -13,6 +13,7 @@ import { POST as realtimeToken } from '@/app/api/v1/realtime/token/route';
 import { GET as listTasks, POST as createTask } from '@/app/api/v1/tasks/route';
 
 import { apiRequest, call, cookieFrom, createTestApp, signInOwner, type TestApp } from './support/app';
+import { seedOrganization } from './support/db';
 
 const MINUTE = 60_000;
 let app: TestApp;
@@ -34,14 +35,41 @@ const create = (body: unknown, key = randomUUID(), as = cookie) =>
   );
 const open = (accountId: string, as = cookie) =>
   call(switchAccount, apiRequest('POST', '/me/active-account', { cookie: as, body: { accountId } }));
-const organization = { accountType: 'organization', organizationName: 'Acme', uiLanguage: 'en' };
+/** An organization of the signed-in owner that waits for a plan, opened. */
+async function newOrganization(name = 'Acme'): Promise<string> {
+  const accountId = await seedOrganization(app.pg, app.owner.userId, name);
+  expect((await open(accountId)).status).toBe(200);
+  return accountId;
+}
+/** Signs a new person up; the personal account they get. */
+async function signUpPerson(email: string): Promise<{ accountId: string; cookie: string }> {
+  const up = await call(
+    signUp,
+    apiRequest('POST', '/auth/sign-up', {
+      body: {
+        email,
+        password: ['Quiet', '-', 'River', '4', 'Sun'].join(''),
+        uiLanguage: 'en',
+        acceptTerms: true,
+        botToken: 't',
+      },
+    }),
+  );
+  await app.settle();
+  const { signUpToken } = await json<{ signUpToken: string }>(up);
+  const done = await call(
+    verifySignUp,
+    apiRequest('POST', '/auth/sign-up/verify', {
+      body: { signUpToken, code: app.codeMailer.last('sign_up') },
+    }),
+  );
+  await app.settle();
+  return { ...(await json<{ accountId: string }>(done.clone())), cookie: cookieFrom(done) };
+}
 
 describe('US-105 US-106 the account menu, new accounts and the switch (CR-020 C2; API-135..137)', () => {
-  it('US-106 TC-381 a new organization waits for activation, is open at once and is in the menu', async () => {
-    const res = await create(organization);
-    expect(res.status).toBe(201);
-    const { accountId, subscription } = (await res.json()) as { accountId: string; subscription: unknown };
-    expect(subscription).toMatchObject({ status: 'none', live: false, endsAt: null });
+  it('US-106 TC-381 an organization without a plan opens, is in the menu and is read-only', async () => {
+    const accountId = await newOrganization();
     const menu = await json(await call(listAccounts, apiRequest('GET', '/me/accounts', { cookie })));
     expect(menu).toEqual({
       accounts: [
@@ -83,26 +111,24 @@ describe('US-105 US-106 the account menu, new accounts and the switch (CR-020 C2
     expect(await json(await post(accountId))).toMatchObject({ code: 'ACCOUNT_READ_ONLY' });
   });
 
-  it('US-103 TC-383 EC-171 a second individual account is refused; a repeated request makes one organization', async () => {
-    const second = await create({ accountType: 'individual', uiLanguage: 'en' });
+  it('US-103 TC-383 EC-171 RULE-138 only a personal account, only one, and never an organization', async () => {
+    const personal = { accountType: 'individual', uiLanguage: 'en' };
+    const second = await create(personal);
     expect(second.status).toBe(409);
     expect(await json(second)).toMatchObject({ code: 'INDIVIDUAL_ACCOUNT_EXISTS' });
-    const key = randomUUID();
-    const first = await json(await create(organization, key));
-    expect(await json(await create(organization, key))).toEqual(first);
-    expect(await json(await create({ ...organization, organizationName: 'Other' }, key))).toMatchObject({
-      code: 'IDEMPOTENCY_KEY_REUSED',
-    });
+    for (const body of [
+      { accountType: 'organization', organizationName: 'Acme', uiLanguage: 'en' },
+      { ...personal, organizationName: 'Acme' },
+    ])
+      expect((await create(body)).status).toBe(400);
     const [{ n }] = (await app.db.query<{ n: number }>(`select count(*)::int as n from public.account`)) as [
       { n: number },
     ];
-    expect(n).toBe(2);
-    // Two organizations may have the same name (EC-223).
-    expect((await create(organization)).status).toBe(201);
+    expect(n).toBe(1);
   });
 
   it('US-105 TC-397 EC-184 switching keeps the session, asks for no code and shows only the open account', async () => {
-    const { accountId } = await json<{ accountId: string }>(await create(organization));
+    const accountId = await newOrganization();
     expect((await open(app.owner.accountId)).status).toBe(200);
     const mine = await json(await call(getAccount, apiRequest('GET', '/account', { cookie })));
     expect(mine).toMatchObject({
@@ -131,29 +157,8 @@ describe('US-105 US-106 the account menu, new accounts and the switch (CR-020 C2
   });
 
   it('US-105 SEC-070 an account of somebody else, a made-up one and one I left are all "not found"', async () => {
-    const up = await call(
-      signUp,
-      apiRequest('POST', '/auth/sign-up', {
-        body: {
-          email: 'other@example.test',
-          password: ['Quiet', '-', 'River', '4', 'Sun'].join(''),
-          accountType: 'individual',
-          uiLanguage: 'en',
-          acceptTerms: true,
-          botToken: 't',
-        },
-      }),
-    );
-    await app.settle();
-    const { signUpToken } = (await up.json()) as { signUpToken: string };
-    const other = await call(
-      verifySignUp,
-      apiRequest('POST', '/auth/sign-up/verify', {
-        body: { signUpToken, code: app.codeMailer.last('sign_up') },
-      }),
-    );
-    const otherAccount = ((await other.json()) as { accountId: string }).accountId;
-    const { accountId } = await json<{ accountId: string }>(await create(organization));
+    const { accountId: otherAccount, cookie: other } = await signUpPerson('other@example.test');
+    const accountId = await newOrganization();
     await open(app.owner.accountId);
     await app.db.query(`update public.account set state = 'deactivated' where id = $1`, [accountId]);
     expect(await json(await open(accountId))).toMatchObject({ code: 'ACCOUNT_DEACTIVATED' });
@@ -163,7 +168,7 @@ describe('US-105 US-106 the account menu, new accounts and the switch (CR-020 C2
     };
     expect(menu.accounts).toHaveLength(2);
     const theirs = (await json(
-      await call(listAccounts, apiRequest('GET', '/me/accounts', { cookie: cookieFrom(other) })),
+      await call(listAccounts, apiRequest('GET', '/me/accounts', { cookie: other })),
     )) as { accounts: { accountId: string }[] };
     expect(theirs.accounts.map((a) => a.accountId)).toEqual([otherAccount]);
   });
@@ -172,7 +177,7 @@ describe('US-105 US-106 the account menu, new accounts and the switch (CR-020 C2
     const rename = (name: unknown, account: string) =>
       call(patchAccount, apiRequest('PATCH', '/account', { cookie, account, body: { name } }));
     expect((await rename('Mine', app.owner.accountId)).status).toBe(403);
-    const { accountId } = await json<{ accountId: string }>(await create(organization));
+    const accountId = await newOrganization();
     expect(await json(await rename('New name', accountId))).toMatchObject({ code: 'ACCOUNT_READ_ONLY' });
     await app.db.query(`update public.account set state = 'active', activated_at = now() where id = $1`, [
       accountId,

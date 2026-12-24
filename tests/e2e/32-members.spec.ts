@@ -48,9 +48,8 @@ async function invitationLink(page: Page, to: string): Promise<string> {
   return link!;
 }
 
-async function signUp(page: Page, email: string, prepare?: () => Promise<void>): Promise<void> {
+async function signUp(page: Page, email: string): Promise<void> {
   const form = page.getByTestId('sign-up-form');
-  await prepare?.();
   await form.locator('input[name=email]').fill(email);
   await form.locator('input[name=newPassword]').fill(PASSWORD);
   await form.locator('input[name=confirmPassword]').fill(PASSWORD);
@@ -78,10 +77,12 @@ test.afterAll(async () => {
 test('US-107 TC-403 the owner invites; the account waiting for activation cannot (RULE-132)', async () => {
   await resetEmailCodes(huda);
   await huda.goto('/en/sign-up');
-  await signUp(huda, HUDA, async () => {
-    await huda.getByTestId('account-type-organization').check();
-    await huda.getByTestId('organization-name').fill(ORGANIZATION);
+  await signUp(huda, HUDA);
+  await expect(account(huda)).toHaveText(en.accounts.individual);
+  await huda.request.post(`${upstreamOrigin}/__test/organization`, {
+    data: { email: HUDA, name: ORGANIZATION, instead: true },
   });
+  await huda.reload();
   await expect(account(huda)).toHaveText(ORGANIZATION);
   await huda.goto('/en/settings/members');
   await expect(huda.getByText(en.members.readOnly)).toBeVisible();
@@ -129,7 +130,6 @@ test('US-107 TC-403 a new person joins from the link; no account type is asked',
   await ali.getByTestId('invitation-sign-up').click();
   await expect(ali).toHaveURL(/\/en\/sign-up$/); // the token is in no other address
   await expect(ali.getByTestId('sign-up-invited')).toContainText(ORGANIZATION);
-  await expect(ali.getByTestId('account-type-individual')).toHaveCount(0);
   await expectNoSeriousA11yViolations(ali);
   await signUp(ali, ALI);
   await expect(ali).toHaveURL(/\/en$/);
@@ -243,7 +243,8 @@ test('US-107 TC-403 a person with a login signs in from the link and accepts', a
 test('US-108 TC-399 EC-185 a person removed while working is told so and offered the other accounts', async () => {
   // Another account to go to, then back to the organization.
   await huda.goto('/en/accounts/new');
-  await huda.getByTestId('account-type-individual').check();
+  await expect(huda.getByTestId('new-account-form')).toContainText('no free trial');
+  await expectNoSeriousA11yViolations(huda);
   await huda.getByRole('button', { name: en.newAccount.submit }).click();
   await expect(account(huda)).toHaveText(en.accounts.individual);
   await huda.getByTestId('profile-button').click();

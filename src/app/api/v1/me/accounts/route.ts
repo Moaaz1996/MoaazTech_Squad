@@ -6,8 +6,8 @@ import { RATE_LIMITS } from '@/lib/rate-limit';
 import { parseJsonBody } from '@/lib/validation';
 import { createAccountRequestSchema } from '@/modules/accounts';
 
-// API-135 (CR-020 C2; US-105, FR-121; RULE-105): the account menu. API-136 (US-103, US-106; RULE-100, RULE-101,
-// RULE-107): my individual account or a new organization; it is then the open account.
+// API-135 (CR-020 C2; US-105, FR-121; RULE-105): the account menu. API-136 (US-103, US-106; RULE-100, RULE-107,
+// RULE-120): my personal account, when I have none; it is then the open account.
 export const dynamic = 'force-dynamic';
 
 export const GET = withApi('GET /api/v1/me/accounts', async (request, ctx) => {

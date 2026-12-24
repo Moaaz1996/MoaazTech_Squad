@@ -377,8 +377,10 @@ export function buildContainer(parts: ContainerParts): Container {
     runAfterResponse: (task) => (parts.schedule ?? afterResponse)(task),
     assertInvitation: (token, email) => members.assertUsableBy(token, email),
     finish: async (input) => {
-      const { accountId, joined } = await finishSignUp(systemDb, input);
+      const { accountId, joined, trialEndsAt } = await finishSignUp(systemDb, input);
       if (joined) members.joined(joined.accountId, joined.invitedBy, joined.email);
+      if (accountId && trialEndsAt)
+        notifyAccountOwner({ accountId, ownerUserId: input.userId, state: 'active', trialEndsAt });
       return { accountId };
     },
   });
@@ -460,7 +462,7 @@ export function buildContainer(parts: ContainerParts): Container {
    * the trial. Deactivated: by e-mail only, because nobody can open the account.
    */
   const accountStateNotice = async (notice: AccountStateNotice): Promise<void> => {
-    const { accountId, ownerUserId: userId, trialEndsAt } = notice;
+    const { accountId, ownerUserId: userId } = notice;
     const { language, timeZone } = await auth.preferences(userId);
     if (notice.state === 'deactivated') {
       const t = messagesFor(language).staffMails;
@@ -480,6 +482,7 @@ export function buildContainer(parts: ContainerParts): Container {
       if (!sent?.ok) logger.warn({ event: 'staff.account_notice_not_sent' });
       return;
     }
+    const { trialEndsAt } = notice;
     await withAccountContext({ accountId, userId, actor: 'member' }, () =>
       notifications.notify({
         accountId,
@@ -492,17 +495,15 @@ export function buildContainer(parts: ContainerParts): Container {
       }),
     );
   };
-  const staff = new StaffService({
-    db: staffDb,
-    notifyOwner: (notice) =>
-      (parts.schedule ?? afterResponse)(async () => {
-        try {
-          await accountStateNotice(notice);
-        } catch (error) {
-          logger.error({ event: 'staff.account_notice_failed', errorType: (error as Error).name });
-        }
-      }),
-  });
+  const notifyAccountOwner = (notice: AccountStateNotice) =>
+    (parts.schedule ?? afterResponse)(async () => {
+      try {
+        await accountStateNotice(notice);
+      } catch (error) {
+        logger.error({ event: 'staff.account_notice_failed', errorType: (error as Error).name });
+      }
+    });
+  const staff = new StaffService({ db: staffDb, notifyOwner: notifyAccountOwner });
   const notices = new TransferNoticeService({ db, clock, currentNoticeVersion: env.TRANSFER_NOTICE_VERSION });
   const agents = new AgentService({
     db,

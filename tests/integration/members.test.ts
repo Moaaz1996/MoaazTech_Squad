@@ -179,7 +179,6 @@ describe('US-107 invitations (CR-020 C2b; API-139, API-140, API-152..155; RULE-1
       botToken: 't',
     };
     const start = (body: unknown) => call(signUp, apiRequest('POST', '/auth/sign-up', { body }));
-    expect((await start(form)).status).toBe(400);
     expect((await start({ ...form, invitationToken, accountType: 'individual' })).status).toBe(400);
     const { signUpToken } = await json<{ signUpToken: string }>(await start({ ...form, invitationToken }));
     await app.settle();

@@ -99,6 +99,29 @@ export async function seedLegacyAccount(db: PGlite, name: string, email: string)
   return { accountId, userId };
 }
 
+/**
+ * CR-021 (RULE-138): a team is created only by its payment, which is not built yet; tests insert one for an existing person.
+ * `active` also gets a plan (tests/support/live-subscriptions.sql); `read_only` waits and has none.
+ */
+export async function seedOrganization(
+  db: PGlite,
+  ownerUserId: string,
+  name: string,
+  state: 'read_only' | 'active' = 'read_only',
+): Promise<string> {
+  const { rows } = await db.query<{ id: string }>(
+    `with a as (insert into public.account (name, type, region, state, activated_at, state_changed_at)
+                values ($1, 'organization', 'eu', $3, case when $3 = 'active' then now() end, now()) returning id),
+          m as (insert into public.membership (account_id, user_id, role, account_type)
+                select a.id, $2::uuid, 'owner', 'organization' from a),
+          s as (insert into public.owner_settings (account_id, ui_language, report_language)
+                select a.id, 'en', 'en' from a)
+     select id from a`,
+    [name, ownerUserId, state],
+  );
+  return rows[0]!.id;
+}
+
 /** CR-020 C3 (RULE-132): the limits come from the plan; gives one account a plan of its own with these limits. */
 export async function setPlanLimits(
   db: PGlite,

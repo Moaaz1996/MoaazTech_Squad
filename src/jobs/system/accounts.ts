@@ -11,25 +11,26 @@ import type { CreateAccountStep } from '@/modules/accounts';
  */
 interface NewAccount {
   id?: string;
-  type: 'individual' | 'organization';
-  organizationName: string | null;
   uiLanguage: 'ar' | 'en';
   timeZone: string;
 }
 
-/** A new account waits for activation: state `read_only`, region `eu` (RULE-119, RULE-120, RULE-102). */
+/**
+ * A new personal account waits: state `read_only`, region `eu` (RULE-119, RULE-120, RULE-102). Teams are never created here:
+ * their payment creates them (CR-021, RULE-138).
+ */
 async function insertAccount(tx: Db, userId: string, account: NewAccount, now: Date): Promise<string> {
   const { id } = one(
     await tx.query<{ id: string }>(
-      `insert into public.account (id, name, type, region, state, state_changed_at, created_at)
-       values (coalesce($1::uuid, gen_random_uuid()), $2, $3, 'eu', 'read_only', $4, $4) returning id`,
-      [account.id ?? null, account.organizationName, account.type, now],
+      `insert into public.account (id, type, region, state, state_changed_at, created_at)
+       values (coalesce($1::uuid, gen_random_uuid()), 'individual', 'eu', 'read_only', $2, $2) returning id`,
+      [account.id ?? null, now],
     ),
   );
   await tx.query(
     `insert into public.membership (account_id, user_id, role, account_type, joined_at)
-     values ($1, $2, 'owner', $3, $4)`,
-    [id, userId, account.type, now],
+     values ($1, $2, 'owner', 'individual', $3)`,
+    [id, userId, now],
   );
   await seedAccountDefaults(tx, id, account.uiLanguage);
   await tx.query(`update public.owner_settings set time_zone = $2 where account_id = $1`, [
@@ -56,6 +57,26 @@ export interface FinishedSignUp {
   accountId: string | null;
   /** Who is told that the invited person joined (RULE-108). */
   joined?: { accountId: string; invitedBy: string; email: string };
+  /** The trial of the new personal account started by itself (RULE-120): its end, for the notice after the commit. */
+  trialEndsAt?: Date;
+}
+
+/**
+ * RULE-120 (CR-021, ADR-040 §7): the trial of a new person starts by itself while the switch is on. The database decides; when
+ * it does not start, or fails, the account waits and the sign-up is finished all the same (EC-254, EC-255).
+ */
+async function startAutomaticTrial(tx: Db, accountId: string): Promise<Date | undefined> {
+  const { outcome, trial_ends_at: endsAt } = one(
+    await tx.query<{ outcome: string; trial_ends_at: Date | null }>(
+      `select outcome, trial_ends_at from app.start_automatic_trial($1)`,
+      [accountId],
+    ),
+  );
+  if (outcome === 'started' && endsAt) return new Date(endsAt);
+  const event = { event: 'auth.automatic_trial_not_started', outcome };
+  if (outcome === 'switched_off') logger.info(event);
+  else logger.warn(event);
+  return undefined;
 }
 
 /**
@@ -77,17 +98,14 @@ async function finishOnce(db: SystemDb, input: FinishSignUp, accept: boolean): P
     const pending = one(
       await tx.query<{
         email_norm: string;
-        account_type: 'individual' | 'organization' | null;
         invitation_token_hash: string | null;
-        organization_name: string | null;
         ui_language: 'ar' | 'en';
         time_zone: string;
         terms_version: string;
         terms_accepted_at: Date;
       }>(
         `delete from identity.signup_pending where id = $1 and auth_user_id = $2
-         returning email_norm, account_type, invitation_token_hash, organization_name, ui_language, time_zone,
-                   terms_version, terms_accepted_at`,
+         returning email_norm, invitation_token_hash, ui_language, time_zone, terms_version, terms_accepted_at`,
         [input.pendingId, input.userId],
       ),
     );
@@ -102,18 +120,15 @@ async function finishOnce(db: SystemDb, input: FinishSignUp, accept: boolean): P
     ]);
     let accountId: string | null = null;
     let joined: FinishedSignUp['joined'];
-    if (pending.account_type) {
+    let trialEndsAt: Date | undefined;
+    if (!pending.invitation_token_hash) {
       accountId = await insertAccount(
         tx,
         input.userId,
-        {
-          type: pending.account_type,
-          organizationName: pending.organization_name,
-          uiLanguage: pending.ui_language,
-          timeZone: pending.time_zone,
-        },
+        { uiLanguage: pending.ui_language, timeZone: pending.time_zone },
         input.now,
       );
+      trialEndsAt = await startAutomaticTrial(tx, accountId);
     } else if (accept) {
       const member = one(
         await tx.query<{ account_id: string; invited_by: string }>(
@@ -137,12 +152,12 @@ async function finishOnce(db: SystemDb, input: FinishSignUp, accept: boolean): P
       [input.userId, pending.terms_version, pending.terms_accepted_at],
     );
     await loginEvent(tx, 'signed_up', { ...input.meta, userId: input.userId, accountId, now: input.now });
-    return { accountId, joined };
+    return { accountId, joined, trialEndsAt };
   });
 }
 
 /**
- * API-136: another account for an existing login. The account id comes from the login and the Idempotency-Key, so a
+ * API-136: the personal account of a login that has none; no trial (EC-252). The account id comes from the login and the Idempotency-Key, so a
  * repeated request finds the account it already made, whichever account the session points to by then.
  */
 export const createAccountForLogin =
@@ -150,15 +165,14 @@ export const createAccountForLogin =
   async (input) => {
     try {
       return await db.transaction(async (tx) => {
-        const [existing] = await tx.query<{ type: string; name: string | null; mine: boolean }>(
-          `select a.type, a.name, app.open_account_role(m.user_id, a.id) = 'owner' as mine
+        const [existing] = await tx.query<{ mine: boolean }>(
+          `select a.type = 'individual' and app.open_account_role(m.user_id, a.id) = 'owner' as mine
            from public.account a join public.membership m on m.account_id = a.id and m.user_id = $2
            where a.id = $1`,
           [input.accountId, input.userId],
         );
         if (existing) {
-          const same = existing.type === input.type && (existing.name ?? null) === input.organizationName;
-          if (!same || !existing.mine) throw new AppError('IDEMPOTENCY_KEY_REUSED');
+          if (!existing.mine) throw new AppError('IDEMPOTENCY_KEY_REUSED');
           return { accountId: input.accountId };
         }
         const [zone] = await tx.query<{ time_zone: string }>(
@@ -170,8 +184,6 @@ export const createAccountForLogin =
           input.userId,
           {
             id: input.accountId,
-            type: input.type,
-            organizationName: input.organizationName,
             uiLanguage: input.uiLanguage,
             timeZone: zone?.time_zone ?? 'Asia/Riyadh',
           },

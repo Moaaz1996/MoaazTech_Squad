@@ -6,6 +6,7 @@ import { Link, usePathname } from '@/lib/i18n/navigation';
 
 const ITEMS = [
   { href: '/admin', key: 'accounts' },
+  { href: '/admin/settings', key: 'settings' },
   { href: '/admin/security', key: 'security' },
 ] as const;
 
@@ -16,7 +17,8 @@ export function StaffNav() {
     <nav aria-label={t('label')}>
       <ul className="flex flex-wrap gap-1">
         {ITEMS.map(({ href, key }) => {
-          const current = key === 'accounts' ? !pathname.startsWith('/admin/security') : pathname === href;
+          const current =
+            key === 'accounts' ? !ITEMS.some((i) => i.key !== key && i.href === pathname) : pathname === href;
           return (
             <li key={key}>
               <Link

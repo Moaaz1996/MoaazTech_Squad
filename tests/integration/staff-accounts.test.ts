@@ -7,14 +7,13 @@ import { GET as listPlans } from '@/app/api/v1/admin/plans/route';
 import { GET as getAccount } from '@/app/api/v1/staff/accounts/[accountId]/route';
 import { GET as listMembers } from '@/app/api/v1/staff/accounts/[accountId]/members/route';
 import { POST as changeState } from '@/app/api/v1/staff/accounts/[accountId]/state/route';
-import { POST as createAccount } from '@/app/api/v1/me/accounts/route';
 import { POST as switchAccount } from '@/app/api/v1/me/active-account/route';
 import { GET as listTasks, POST as createTask } from '@/app/api/v1/tasks/route';
 import { POST as createInvitation } from '@/app/api/v1/account/invitations/route';
 
 import { contractErrors, contractErrorsForArray } from '../support/openapi';
 import { apiRequest, call, createTestApp, signInOwner, type TestApp } from './support/app';
-import { seedAccount } from './support/db';
+import { seedAccount, seedOrganization } from './support/db';
 import { seedEveryArea } from './support/slice9';
 import {
   auditLog,
@@ -51,25 +50,18 @@ beforeAll(async () => {
   await seedEveryArea(app);
   owner = await setUpOwner(app);
   customer = await signInOwner(app);
-  waiting = await newOrganization('Alpha Co');
+  waiting = await seedOrganization(app.pg, app.owner.userId, 'Alpha Co');
+  // RULE-138: an organization gets a paid plan; the plan settings that make one are C3 part 2.
+  await app.db.query(
+    `insert into platform.plan (code, name_en, name_ar, kind, account_type, seat_limit, enabled_agent_limit,
+       invitations_per_day, storage_quota_bytes, active_task_limit, platform_search_monthly_limit)
+     values ('team-5', 'Team 5', 'فريق 5', 'paid', 'organization', 5, 10, 5, 1073741824, 5, 300)`,
+  );
 }, 120_000);
 afterAll(async () => app.close());
 beforeEach(async () => {
   await app.db.query('delete from ops.rate_limit_bucket');
 });
-
-async function newOrganization(name: string): Promise<string> {
-  const res = await call(
-    createAccount,
-    apiRequest('POST', '/me/accounts', {
-      cookie: customer,
-      headers: { 'idempotency-key': randomUUID() },
-      body: { accountType: 'organization', organizationName: name, uiLanguage: 'en' },
-    }),
-  );
-  if (res.status !== 201) throw new Error(await res.text());
-  return ((await res.json()) as { accountId: string }).accountId;
-}
 
 const get = (query = '', cookie = owner.cookie) =>
   call(listAccounts, staffRequest('GET', `/admin/accounts${query}`, { cookie }));
@@ -119,12 +111,12 @@ describe('US-114 US-116 the account list (API-167)', () => {
     expect(await app.container.staff.waitingCount()).toBe(1);
   });
 
-  it('API-204 the plans of day 1 with the owner numbers', async () => {
+  it('API-204 RULE-138 the plans: no trial for organizations any more', async () => {
     const items = await plans();
     expect(contractErrorsForArray('Plan', items)).toEqual([]);
     expect(items.map((p) => [p.code, p.trialDays])).toEqual([
       ['trial-individual', 14],
-      ['trial-organization', 14],
+      ['team-5', null],
       ['internal', null],
     ]);
   });
@@ -218,7 +210,7 @@ describe('US-116 one account (API-169, API-170): numbers, never content', () => 
 });
 
 describe('US-114 activation and states (API-172)', () => {
-  it('TC-425 TC-469 activation starts the trial of the plan, tells the owner of the account, and opens the account', async () => {
+  it('TC-425 TC-469 RULE-138 activation starts the paid plan, tells the owner of the account, and opens the account', async () => {
     const inAlpha = (method: 'GET' | 'POST', body?: Body) =>
       apiRequest(method, '/tasks', {
         cookie: customer,
@@ -239,28 +231,26 @@ describe('US-114 activation and states (API-172)', () => {
 
     for (const reason of [undefined, '', '   '])
       expect(await refusal(await change(waiting, { state: 'active', reason }))).toBe('422 REASON_REQUIRED');
+    // An organization has no trial: without a plan it cannot be activated.
+    expect(await refusal(await change(waiting, { state: 'active', reason: 'x' }))).toBe('409 CONFLICT');
     app.codeMailer.service.length = 0;
     app.email.sent.length = 0;
-    const res = await change(waiting, { state: 'active', reason: ' Checked by phone ' });
+    const planId = (await plans()).find((p) => p.code === 'team-5')!.id;
+    const res = await change(waiting, { state: 'active', planId, reason: ' Checked by phone ' });
     expect(res.status).toBe(200);
     const body = await json(res);
     expect(contractErrors('StaffAccountDetails', body)).toEqual([]);
-    const { account } = body as {
-      account: { state: string; limits: Body; subscription: Listed['subscription'] & { startsAt: string } };
-    };
-    expect(account).toMatchObject({
+    expect(body.account).toMatchObject({
       state: 'active',
-      subscription: { status: 'trial', live: true, planName: 'Trial – organization' },
+      subscription: { status: 'active', live: true, planName: 'Team 5', endsAt: null },
       limits: { seats: 5, agents: 10, invitationsPerDay: 5, activeTasks: 5 },
     });
-    const days = Date.parse(account.subscription.endsAt!) - Date.parse(account.subscription.startsAt);
-    expect(days).toBe(14 * 86_400_000);
     expect((await auditLog(app)).at(-1)).toMatchObject({
       action: 'account.state_change',
       actor_staff_id: PLATFORM_OWNER_ID,
       target_account_id: waiting,
       before: { state: 'read_only' },
-      after: { state: 'active', plan: 'trial-organization' },
+      after: { state: 'active', plan: 'team-5' },
       reason: 'Checked by phone',
     });
 
@@ -269,22 +259,19 @@ describe('US-114 activation and states (API-172)', () => {
       `select title from public.notification where account_id = $1 order by created_at desc limit 1`,
       [waiting],
     );
-    expect(notice!.title).toMatch(/^Your account is active\. Your trial runs until /u);
+    expect(notice!.title).toBe('Your account is active');
     expect(app.email.sent).toHaveLength(1);
     expect((await call(createTask, inAlpha('POST', task))).status).toBe(201);
   });
 
-  it('RULE-132 read-only and back never starts another trial; the same state twice is refused', async () => {
-    const end = async () => (await listed('?q=alpha')).items[0]!.subscription.endsAt;
-    const first = await end();
+  it('RULE-132 read-only and back never starts another plan; the same state twice is refused', async () => {
     expect(await refusal(await change(waiting, { state: 'active', reason: 'again' }))).toBe('409 CONFLICT');
     expect((await change(waiting, { state: 'read_only', reason: 'Asked by the customer' })).status).toBe(200);
-    const [trial] = (await plans()).filter((p) => p.code === 'trial-organization');
+    const team = (await plans()).find((p) => p.code === 'team-5');
     expect(
-      await refusal(await change(waiting, { state: 'active', planId: trial!.id, reason: 'free days' })),
+      await refusal(await change(waiting, { state: 'active', planId: team!.id, reason: 'free days' })),
     ).toBe('409 CONFLICT');
     expect((await change(waiting, { state: 'active', reason: 'Ready' })).status).toBe(200);
-    expect(await end()).toBe(first);
     const [count] = await app.db.query<{ n: number }>(
       `select count(*)::int as n from public.account_subscription where account_id = $1`,
       [waiting],
@@ -344,13 +331,16 @@ describe('US-114 activation and states (API-172)', () => {
       change(seeded.accountId, { state: 'active', planId, reason: 'New customer' }, cookie);
     expect(await refusal(await activate(manager.cookie, internal))).toBe('403 FORBIDDEN');
     // A plan of the other account type does not fit.
-    const forOrganizations = (await plans()).find((p) => p.code === 'trial-organization')!.id;
+    const forOrganizations = (await plans()).find((p) => p.code === 'team-5')!.id;
     expect(await refusal(await activate(manager.cookie, forOrganizations))).toBe('409 CONFLICT');
     const res = await activate(manager.cookie);
     expect(res.status).toBe(200);
-    expect(await json(res)).toMatchObject({
-      account: { subscription: { status: 'trial', planName: 'Trial – individual' } },
-    });
+    const { account } = (await json(res)) as {
+      account: { subscription: { status: string; planName: string; startsAt: string; endsAt: string } };
+    };
+    expect(account.subscription).toMatchObject({ status: 'trial', planName: 'Trial – individual' });
+    const { startsAt, endsAt } = account.subscription;
+    expect(Date.parse(endsAt) - Date.parse(startsAt)).toBe(14 * 86_400_000);
   });
 
   it('SEC-084 the database checks the staff member again: a removed one changes nothing even with a call in flight', async () => {

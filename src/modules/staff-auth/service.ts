@@ -26,6 +26,7 @@ import type {
   BackupCodeSet,
   StaffAlert,
   StaffCodeMethod,
+  PlatformOwnerAction,
   StaffPermission,
   StaffRequestMeta,
   StaffUser,
@@ -188,7 +189,11 @@ export class StaffAuthService {
   }
 
   /** RULE-117: a request the person has no permission for is written down too. */
-  async recordRefusal(user: StaffUser, permission: StaffPermission, requestId: string): Promise<void> {
+  async recordRefusal(
+    user: StaffUser,
+    permission: StaffPermission | PlatformOwnerAction,
+    requestId: string,
+  ): Promise<void> {
     await repo.audit(this.deps.db, this.deps.clock.now(), {
       action: 'permission.refused',
       outcome: 'refused',

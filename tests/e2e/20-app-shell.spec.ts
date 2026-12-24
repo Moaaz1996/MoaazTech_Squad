@@ -170,9 +170,8 @@ test('US-064 FR-101 TC-248 the profile menu works with the keyboard; appearance 
     // In order: the accounts (CR-020 C2, US-105), Profile, Security & sessions, Appearance, Language, Sign out.
     expect(
       await menu.locator('[data-menu-entry]').evaluateAll((els) => els.map((e) => e.dataset.menuEntry)),
-    ).toEqual(['account', 'new-account', 'profile', 'security', 'appearance', 'language', 'sign-out']);
+    ).toEqual(['account', 'profile', 'security', 'appearance', 'language', 'sign-out']);
     await expect(menu.getByRole('menuitem')).toHaveText([
-      en.accounts.create,
       en.profileMenu.profile,
       en.profileMenu.security,
       en.profileMenu.signOut,
@@ -200,8 +199,7 @@ test('US-064 FR-101 TC-248 the profile menu works with the keyboard; appearance 
 
     // Arrow keys move through every item and wrap; Home / End jump.
     await page.keyboard.press('ArrowDown');
-    await expect(menu.getByRole('menuitem', { name: en.accounts.create })).toBeFocused();
-    await page.keyboard.press('ArrowDown');
+    await expect(menu.getByRole('menuitem', { name: en.profileMenu.profile })).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(menu.getByRole('menuitem', { name: en.profileMenu.security })).toBeFocused();
     await page.keyboard.press('ArrowDown');
@@ -285,7 +283,6 @@ test('US-064 FR-101 TC-248 the profile menu works with the keyboard; appearance 
     await arProfile.click();
     const arMenu = page.getByRole('menu', { name: ar.profileMenu.label });
     await expect(arMenu.getByRole('menuitem')).toHaveText([
-      ar.accounts.create,
       ar.profileMenu.profile,
       ar.profileMenu.security,
       ar.profileMenu.signOut,

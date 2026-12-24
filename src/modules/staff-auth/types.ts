@@ -14,6 +14,8 @@ export const STAFF_PERMISSIONS = [
   'catalogue.manage',
 ] as const;
 export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
+/** What only the platform owner may do; no permission gives it to anybody else (RULE-115). */
+export type PlatformOwnerAction = 'settings.change';
 
 /** The signed-in staff member of one request, read again from the database every time (ADR-038 §3). */
 export interface StaffUser {

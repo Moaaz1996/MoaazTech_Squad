@@ -79,15 +79,14 @@ export default async function ChooseAccountPage({ params }: Props) {
             <p className="mt-2 text-sm text-mute">{t('invitationHint')}</p>
           </section>
         ) : null}
-        <section aria-labelledby="create-account" className={section}>
-          <h2 id="create-account" className="mb-3 font-semibold">
-            {t('createTitle')}
-          </h2>
-          <NewAccountForm
-            individualTaken={mine.accounts.some((a) => a.type === 'individual')}
-            frame={false}
-          />
-        </section>
+        {mine.accounts.some((a) => a.type === 'individual') ? null : (
+          <section aria-labelledby="create-account" className={section}>
+            <h2 id="create-account" className="mb-3 font-semibold">
+              {t('createTitle')}
+            </h2>
+            <NewAccountForm frame={false} />
+          </section>
+        )}
         <p className="mt-6 text-center text-sm">
           <ChooseAccountSignOut />
         </p>

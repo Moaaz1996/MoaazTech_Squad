@@ -1,16 +1,15 @@
 import { z } from 'zod';
 
 import { organizationNameSchema } from '@/lib/account-name';
-import { organizationNameMatches } from '@/modules/auth';
 
-/** API-136 `CreateAccountRequest` (CR-020 C2): the same choices as sign-up; no region field exists (RULE-102). */
-export const createAccountRequestSchema = z
-  .strictObject({
-    accountType: z.enum(['individual', 'organization']),
-    organizationName: organizationNameSchema.optional(),
-    uiLanguage: z.enum(['ar', 'en']),
-  })
-  .superRefine(organizationNameMatches);
+/**
+ * API-136 `CreateAccountRequest` (CR-021): only a personal account. A team is created by its payment (RULE-138), never here;
+ * no region field exists (RULE-102).
+ */
+export const createAccountRequestSchema = z.strictObject({
+  accountType: z.literal('individual'),
+  uiLanguage: z.enum(['ar', 'en']),
+});
 export type CreateAccountInput = z.output<typeof createAccountRequestSchema>;
 
 /** API-137 `ActiveAccountRequest`. */
