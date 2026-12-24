@@ -41,7 +41,7 @@ describe('API-044 Realtime token', () => {
     expect(claims).toMatchObject({ sub: app.owner.userId, role: 'msq_realtime', aud: 'authenticated' });
     expect(Number(claims.exp) - Number(claims.iat)).toBe(600);
     expect(new Date(body.expiresAt).getTime()).toBe(app.clock.now().getTime() + 600_000);
-    expect(body.channels).toEqual(['thread:*', `notifications:${app.owner.accountId}`]);
+    expect(body.channels).toEqual(['thread:*', `notifications:${app.owner.accountId}:${app.owner.userId}`]);
   });
 
   it('API-044 needs the session and the CSRF header', async () => {

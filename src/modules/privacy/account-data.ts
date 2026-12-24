@@ -88,6 +88,8 @@ const PURGE_PLAN: readonly PurgeStep[] = [
   { category: 'preferences', table: 'public.notification_preference' },
   { category: 'exports', table: 'public.export_job' },
   { category: 'activity_log', table: 'public.activity_log' },
+  // CR-020 C2b: the owner's own language, time zone and appearance (Row Level Security: never another member's row)
+  { category: 'preferences', table: 'public.member_settings' },
   { category: 'preferences', table: 'public.owner_settings' },
 ];
 
@@ -121,6 +123,8 @@ export const NEVER_REMOVED: Readonly<Record<string, string>> = {
   // display name is a preference. The membership and the plan limits belong to the account itself.
   'public.membership': 'who belongs to the account and with which role (the person is never removed)',
   'public.account_limit': 'the plan limits of the account (set by the platform)',
+  'public.invitation': 'who was invited, with which role (like the membership)',
+  'public.ownership_transfer': 'offers of the ownership (like the membership)',
   'ops.user_session': 'no session is signed out (Q-22)',
   'ops.auth_challenge': 'sign-in, change-password and reset attempts (sign-in data)',
   'ops.auth_email_code': 'e-mailed codes (sign-in data)',

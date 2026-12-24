@@ -119,14 +119,25 @@ export const signUpRequestSchema = z
   .strictObject({
     email: resetEmail,
     password: newPassword,
-    accountType,
+    accountType: accountType.optional(),
     organizationName: organizationNameSchema.optional(),
+    // CR-020 C2b (RULE-108): from an invitation link, instead of the account type.
+    invitationToken: z
+      .string()
+      .min(20)
+      .max(128)
+      .regex(/^[A-Za-z0-9_-]+$/)
+      .optional(),
     uiLanguage: z.enum(['ar', 'en']),
     timeZone: z.string().max(64).refine(isValidTimeZone).optional(),
     acceptTerms: z.literal(true),
     botToken: z.string().min(1).max(2048),
   })
-  .superRefine(organizationNameMatches);
+  .superRefine((body, ctx) => {
+    if ((body.accountType === undefined) === (body.invitationToken === undefined))
+      ctx.addIssue({ code: 'custom', path: ['accountType'], message: 'an account type or an invitation' });
+    organizationNameMatches({ ...body, accountType: body.accountType ?? 'individual' }, ctx);
+  });
 export type SignUpInput = z.output<typeof signUpRequestSchema>;
 
 /** API-131 `SignUpVerifyRequest`. */

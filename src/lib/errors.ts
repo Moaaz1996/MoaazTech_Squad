@@ -1,4 +1,4 @@
-import { ERROR_DEFINITIONS, type ErrorCode } from './error-codes';
+import { ERROR_DEFINITIONS, isErrorCode, type ErrorCode } from './error-codes';
 import type { Locale } from './i18n/config';
 import { messagesFor } from './i18n/messages';
 
@@ -99,15 +99,27 @@ function isDeletingRefusal(error: unknown): boolean {
 }
 
 /**
+ * CR-020 C2b: a definer function or trigger of the database refuses with SQLSTATE P0001 and the API's own error code as
+ * its message (`OWNER_PROTECTED`, `SEAT_LIMIT_REACHED`, `FORBIDDEN` …).
+ */
+export function databaseRefusal(error: unknown): ErrorCode | undefined {
+  if (typeof error !== 'object' || error === null) return undefined;
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  return code === 'P0001' && typeof message === 'string' && isErrorCode(message) ? message : undefined;
+}
+
+function fromDatabase(error: unknown): AppError {
+  if (isDeletingRefusal(error)) return new AppError('CONFLICT', { rule: 'RULE-093' });
+  const refusal = databaseRefusal(error);
+  return refusal ? new AppError(refusal) : new AppError('INTERNAL_ERROR');
+}
+
+/**
  * Maps any thrown value to a problem object. Unknown errors become INTERNAL_ERROR with no internal
  * details, so stack traces and messages never reach the client.
  */
 export function toProblem(error: unknown, context: ProblemContext): Problem {
-  const appError = isAppError(error)
-    ? error
-    : isDeletingRefusal(error)
-      ? new AppError('CONFLICT', { rule: 'RULE-093' })
-      : new AppError('INTERNAL_ERROR');
+  const appError = isAppError(error) ? error : fromDatabase(error);
   const problem: Problem = {
     ...appError.extensions,
     type: problemTypeFor(appError.code),

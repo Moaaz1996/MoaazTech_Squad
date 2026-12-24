@@ -40,6 +40,16 @@ export const RATE_LIMITS = {
   createAccount: { limit: 10, windowSeconds: 3600 }, // API-136 (CR-020, per session)
   switchAccount: { limit: 60, windowSeconds: 60 }, // API-137 (CR-020, per session)
   renameAccount: { limit: 20, windowSeconds: 60 }, // API-147 (CR-020, per session)
+  members: { limit: 60, windowSeconds: 60 }, // API-148, API-152 (CR-020, per session)
+  changeMember: { limit: 30, windowSeconds: 60 }, // API-149, API-150, API-155 (CR-020, per session)
+  invite: { limit: 30, windowSeconds: 60 }, // API-153 (CR-020, per session; the daily limit is in the database)
+  resendInvitation: { limit: 10, windowSeconds: 60 }, // API-154 (CR-020, per session)
+  leaveAccount: { limit: 5, windowSeconds: 60 }, // API-151 (CR-020, per session)
+  invitationPreview: { limit: 30, windowSeconds: 60 }, // API-139 (CR-020, per IP)
+  acceptInvitation: { limit: 10, windowSeconds: 60 }, // API-140 (CR-020, per session)
+  offerOwnership: { limit: 5, windowSeconds: 3600 }, // API-156 (CR-020, per session)
+  acceptOwnership: { limit: 5, windowSeconds: 60 }, // API-157 (CR-020, per session)
+  cancelOwnership: { limit: 10, windowSeconds: 60 }, // API-158 (CR-020, per session)
   passwordSaveStatus: { limit: 30, windowSeconds: 60 }, // API-129 (CR-018, per IP, P; the page asks every 10 s)
   aiKeyWrite: { limit: 10, windowSeconds: 60 },
   sendMessage: { limit: 30, windowSeconds: 60 }, // API-041

@@ -33,6 +33,8 @@ export interface HandlerServices {
   scheduler: SchedulerService;
   channels: ChannelService;
   dataRights: DataRightsService;
+  /** CR-020 C2b: an alert of a login without an account, by e-mail only. */
+  loginAlert: (userId: string, template: 'lockout', key: string) => Promise<void>;
 }
 
 const MINUTE = 60_000;
@@ -41,7 +43,7 @@ export const TRACKING_RETRY_DELAYS_MS = [10 * MINUTE];
 /** RULE-044: 3 retries within 15 minutes (1 + 4 + 9 = 14 minutes after the first failure). */
 export const DELIVERY_RETRY_DELAYS_MS = [1 * MINUTE, 4 * MINUTE, 9 * MINUTE];
 
-function payload<S extends z.ZodType>(schema: S, ctx: JobRunContext): z.output<S> {
+function payload<S extends z.ZodType>(schema: S, ctx: Pick<JobRunContext, 'payload'>): z.output<S> {
   const parsed = schema.safeParse(ctx.payload);
   if (!parsed.success) throw new PermanentJobError('INVALID_PAYLOAD');
   return parsed.data;
@@ -137,6 +139,10 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
         const { userId, challengeId, event } = payload(revokePayload, ctx);
         await auth.finishPasswordChange({ challengeId, accountId: ctx.accountId, userId, kind: event }, null);
       },
+      async runWithoutAccount(ctx) {
+        const { userId, challengeId, event } = payload(revokePayload, ctx);
+        await auth.finishPasswordChange({ challengeId, accountId: null, userId, kind: event }, null);
+      },
     },
 
     // CR-018 RULE-099 (EC-164..EC-169, NFR-026): one background check of a pending password save. The check queues
@@ -147,6 +153,9 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
       async run(ctx) {
         const { challengeId } = payload(saveCheckPayload, ctx);
         await auth.checkPasswordSave(challengeId);
+      },
+      async runWithoutAccount(ctx) {
+        await auth.checkPasswordSave(payload(saveCheckPayload, ctx).challengeId);
       },
     },
 
@@ -162,6 +171,9 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
           forceChannels: ['email'],
           dedupeKey: `lockout:${ctx.jobId}`,
         });
+      },
+      async runWithoutAccount(ctx) {
+        await services.loginAlert(payload(lockoutPayload, ctx).userId, 'lockout', `lockout:${ctx.jobId}`);
       },
     },
 

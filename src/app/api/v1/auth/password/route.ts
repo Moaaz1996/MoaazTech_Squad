@@ -1,5 +1,5 @@
 import { container } from '@/app/_server/container';
-import { requestMeta, requireOwner } from '@/app/_server/guards';
+import { requestMeta, requireLogin } from '@/app/_server/guards';
 import { jsonResponse, withApi } from '@/lib/http';
 import { RATE_LIMITS } from '@/lib/rate-limit';
 import { parseJsonBody } from '@/lib/validation';
@@ -13,7 +13,7 @@ import { changePasswordRequestSchema } from '@/modules/auth';
 export const dynamic = 'force-dynamic';
 
 export const POST = withApi('POST /api/v1/auth/password', async (request, ctx) => {
-  const user = await requireOwner(request, {
+  const user = await requireLogin(request, {
     rateLimit: { bucket: 'password', rule: RATE_LIMITS.passwordChange },
     allowWhilePasswordChangeRequired: true,
   });

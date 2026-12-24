@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { Locale } from '@/lib/i18n/config';
 
 import { AccessPicker, accessBody, accessComplete } from './access-picker';
+import { useIsAdmin } from './account-role';
 import { api } from './api-client';
 import type { KnowledgeAccessView } from './file-upload';
 import { FormMessage } from './form-message';
@@ -95,6 +96,7 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
   const locale = useLocale() as Locale;
   const format = useFormatter();
   const ids = useId();
+  const isAdmin = useIsAdmin(); // CR-020 C2b (RULE-107): a member reads the shared items
   const [items, setItems] = useState<KbItemView[]>([]);
   const [proposals, setProposals] = useState<ProposalView[]>([]);
   /** Text of the compared item per id (null: no longer in the knowledge base, e.g. moved to the Trash). */
@@ -271,7 +273,7 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
 
       {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
 
-      {tab === 'items' ? (
+      {tab === 'items' && isAdmin ? (
         <form
           {...nonCredentialFormProps}
           ref={form}
@@ -598,31 +600,33 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
                       {item.stale ? <span className={chipClasses('warn')}>{t('stale')}</span> : null}
                       {item.sourceRef && !item.sourceDocumentId ? <bdi>{item.sourceRef}</bdi> : null}
                     </p>
-                    <div className="mt-2 flex gap-2 text-xs">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEditing({
-                            id: item.id,
-                            access: item.sourceDocumentId
-                              ? null
-                              : item.scope === 'shared'
-                                ? { scope: 'shared' }
-                                : { scope: 'agents', agentIds: item.agentIds },
-                          })
-                        }
-                        className={buttonClasses('secondary', 'xs')}
-                      >
-                        {t('edit')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void remove(item.id)}
-                        className={buttonClasses('danger', 'xs')}
-                      >
-                        {t('delete')}
-                      </button>
-                    </div>
+                    {isAdmin ? (
+                      <div className="mt-2 flex gap-2 text-xs">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditing({
+                              id: item.id,
+                              access: item.sourceDocumentId
+                                ? null
+                                : item.scope === 'shared'
+                                  ? { scope: 'shared' }
+                                  : { scope: 'agents', agentIds: item.agentIds },
+                            })
+                          }
+                          className={buttonClasses('secondary', 'xs')}
+                        >
+                          {t('edit')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void remove(item.id)}
+                          className={buttonClasses('danger', 'xs')}
+                        >
+                          {t('delete')}
+                        </button>
+                      </div>
+                    ) : null}
                   </>
                 )}
               </li>
@@ -631,7 +635,7 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
         </section>
       ) : null}
 
-      {tab === 'items' ? (
+      {tab === 'items' && isAdmin ? (
         <section aria-labelledby={`${ids}-trash`} className="mt-6">
           <SectionTitle id={`${ids}-trash`}>{t('trashTitle')}</SectionTitle>
           {loaded && trash.length === 0 ? <p className="mt-2 text-sm text-mute">{t('trashEmpty')}</p> : null}

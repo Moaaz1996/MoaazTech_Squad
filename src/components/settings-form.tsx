@@ -6,6 +6,7 @@ import { useState, type FormEvent } from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
 
+import { useIsAdmin } from './account-role';
 import { api } from './api-client';
 import { FormMessage } from './form-message';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
@@ -20,7 +21,7 @@ interface SettingsView {
 
 const field = 'mt-1 block w-full max-w-sm rounded-control border border-line px-3 py-2';
 
-/** US-050 / US-052 general settings (API-010). */
+/** US-050 / US-052 general settings (API-010). CR-020 C2b: a member changes only the own language and time zone. */
 export function SettingsForm({
   initial,
   zones,
@@ -31,6 +32,7 @@ export function SettingsForm({
   now: string;
 }) {
   const t = useTranslations('settings');
+  const isAdmin = useIsAdmin();
   const locale = useLocale() as Locale;
   const router = useRouter();
   const [message, setMessage] = useFormMessage<{ kind: 'error' | 'success'; text: string }>();
@@ -46,11 +48,15 @@ export function SettingsForm({
       body: {
         uiLanguage,
         timeZone: String(form.get('timeZone')),
-        dailyReport: {
-          enabled: form.get('reportEnabled') === 'on',
-          time: String(form.get('reportTime')),
-          channels: initial.dailyReport.channels,
-        },
+        ...(isAdmin
+          ? {
+              dailyReport: {
+                enabled: form.get('reportEnabled') === 'on',
+                time: String(form.get('reportTime')),
+                channels: initial.dailyReport.channels,
+              },
+            }
+          : {}),
       },
     });
     setBusy(false);
@@ -101,28 +107,32 @@ export function SettingsForm({
         {t('nowInZone')}: <bdi data-testid="now-in-zone">{now}</bdi>
       </p>
 
-      <label className="mt-4 block text-sm font-medium" htmlFor="reportTime">
-        {t('reportTime')}
-      </label>
-      <input
-        {...nonCredentialInputProps}
-        id="reportTime"
-        name="reportTime"
-        type="time"
-        defaultValue={initial.dailyReport.time}
-        className={field}
-        dir="ltr"
-        required
-      />
-      <label className="mt-3 flex items-center gap-2 text-sm">
-        <input
-          {...nonCredentialInputProps}
-          type="checkbox"
-          name="reportEnabled"
-          defaultChecked={initial.dailyReport.enabled}
-        />
-        {t('reportEnabled')}
-      </label>
+      {isAdmin ? (
+        <>
+          <label className="mt-4 block text-sm font-medium" htmlFor="reportTime">
+            {t('reportTime')}
+          </label>
+          <input
+            {...nonCredentialInputProps}
+            id="reportTime"
+            name="reportTime"
+            type="time"
+            defaultValue={initial.dailyReport.time}
+            className={field}
+            dir="ltr"
+            required
+          />
+          <label className="mt-3 flex items-center gap-2 text-sm">
+            <input
+              {...nonCredentialInputProps}
+              type="checkbox"
+              name="reportEnabled"
+              defaultChecked={initial.dailyReport.enabled}
+            />
+            {t('reportEnabled')}
+          </label>
+        </>
+      ) : null}
 
       {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
       <button

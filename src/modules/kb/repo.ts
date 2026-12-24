@@ -30,7 +30,7 @@ const kbColumns = (now: string) => `k.id, k.account_id, k.title, k.body, k.scope
     as agent_ids,
   k.source_type, k.source_ref, k.source_thread_id, k.source_document_id, to_char(k.valid_until, 'YYYY-MM-DD') as valid_until,
   coalesce(k.valid_until < (${now}::timestamptz at time zone coalesce(
-    (select s.time_zone from public.owner_settings s where s.account_id = k.account_id), 'Asia/Riyadh'))::date, false)
+    (select app.current_time_zone()), 'Asia/Riyadh'))::date, false)
     as stale,
   k.trashed_at, k.purge_at, k.created_at, k.updated_at`;
 
@@ -541,7 +541,7 @@ export async function staleItems(
      from public.kb_item k
      where k.account_id = $1 and k.trashed_at is null and k.valid_until is not null
        and k.valid_until < ($2::timestamptz at time zone coalesce(
-         (select s.time_zone from public.owner_settings s where s.account_id = k.account_id), 'Asia/Riyadh'))::date
+         (select app.current_time_zone()), 'Asia/Riyadh'))::date
      order by k.valid_until, k.id limit $3`,
     [accountId, now, limit],
   );
@@ -623,4 +623,12 @@ export async function anyItemFor(db: Db, accountId: string, agentIds: string[]):
     [accountId, agentIds],
   );
   return rows.length > 0;
+}
+
+/** CR-020 C2b: the person of this context has the role `member` (RULE-107). */
+export async function isPlainMember(db: Db): Promise<boolean> {
+  const [row] = await db.query<{ member: boolean | null }>(
+    `select app.current_member_role() = 'member' as member`,
+  );
+  return row?.member === true;
 }

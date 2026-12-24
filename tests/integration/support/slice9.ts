@@ -70,6 +70,8 @@ export async function clearAccount(app: TestApp): Promise<void> {
       await tx.query(`delete from ${table}`);
     }
     await tx.query(`delete from public.agent where not is_builtin`);
+    await tx.query(`delete from public.invitation`);
+    await tx.query(`delete from public.app_user where email = 'admin@example.com'`); // the offer goes with it
   });
   app.store.reset();
 }
@@ -93,6 +95,24 @@ export async function seedEveryArea(app: TestApp): Promise<void> {
 
   // CR-011 FR-100: a chosen appearance, exported and reset to `auto` by "delete everything".
   await db.query(`update public.owner_settings set ui_theme = 'dark' where account_id = $1`, [a]);
+  // CR-020 C2b: the owner's own preferences, an invitation and an offer of the ownership (another person's login).
+  await db.query(
+    `insert into public.member_settings (account_id, user_id, ui_theme) values ($1, $2, 'dark')
+     on conflict (account_id, user_id) do update set ui_theme = 'dark'`,
+    [a, app.owner.userId],
+  );
+  await db.query(
+    `insert into public.invitation (account_id, email_norm, role, token_hash, invited_by, created_at, expires_at)
+     values ($1, 'invited@example.com', 'member', $2, $3, $4::timestamptz, $4::timestamptz + interval '72 hours')`,
+    [a, 'a'.repeat(64), app.owner.userId, now],
+  );
+  await db.query(
+    `with other as (
+       insert into public.app_user (id, email) values (gen_random_uuid(), 'admin@example.com') returning id)
+     insert into public.ownership_transfer (account_id, from_user_id, to_user_id, created_at, expires_at)
+     select $1, $2, other.id, $3::timestamptz, $3::timestamptz + interval '168 hours' from other`,
+    [a, app.owner.userId, now],
+  );
   // CR-012 (RULE-081, FR-103): the owner's display name and a chosen agent colour.
   await db.query(`update public.app_user set display_name = 'Moaaz' where id = $1`, [app.owner.userId]);
   await db.query(`update public.agent set colour = 'lime' where account_id = $1 and slug = 'finance'`, [a]);

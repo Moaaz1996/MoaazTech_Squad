@@ -84,12 +84,25 @@
     "INDIVIDUAL_ACCOUNT_EXISTS": "لديك حساب فردي بالفعل. يمكنك إنشاء مؤسسة بدلًا من ذلك.",
     "BOT_CHECK_FAILED": "لم نتمكن من التأكد من أنك شخص حقيقي. أعد محاولة التحقق.",
     "ACCOUNT_SWITCHED": "لقد بدّلت الحساب في علامة تبويب أخرى. أعد تحميل الصفحة.",
-    "TENANT_CONTEXT_MISSING": "حدث خطأ من جهتنا. لم تتم قراءة أي شيء أو تغييره."
+    "TENANT_CONTEXT_MISSING": "حدث خطأ من جهتنا. لم تتم قراءة أي شيء أو تغييره.",
+    "INVITATION_EMAIL_MISMATCH": "هذه الدعوة لعنوان بريد إلكتروني آخر. سجّل الدخول بذلك العنوان.",
+    "ALREADY_MEMBER": "هذا الشخص عضو في المؤسسة بالفعل.",
+    "INVITATION_PENDING": "توجد دعوة مفتوحة لهذا العنوان. أعد إرسالها من القائمة.",
+    "OWNER_PROTECTED": "لا يمكن تغيير دور المالك أو إنهاء عضويته. يستطيع المالك نقل الملكية.",
+    "OWNER_MUST_TRANSFER": "انقل الملكية أو احذف المؤسسة أولًا.",
+    "TRANSFER_PENDING": "يوجد عرض مفتوح لنقل الملكية. ألغِه قبل إنشاء عرض جديد.",
+    "INVITATION_INVALID": "هذه الدعوة لم تعد صالحة. اطلب من المشرف دعوة جديدة.",
+    "SEAT_LIMIT_REACHED": "تم بلوغ الحد الأقصى للمقاعد.",
+    "INVITATION_LIMIT_REACHED": "تم بلوغ حد الدعوات لهذا اليوم. حاول مرة أخرى غدًا."
   },
   "problemDetails": {
     "fileTooLarge": "الملف كبير جدًا. الحد الأقصى {maxMb} ميغابايت لكل ملف.",
     "meetingFileTooLarge": "الملف الصوتي كبير جدًا. الحد الأقصى {maxMb} ميغابايت لكل ملف. سجّل الاجتماع بمسجّل التطبيق، أو ارفع ملفًا أقصر.",
-    "documentNameExists": "«{name}» موجود بالفعل."
+    "documentNameExists": "«{name}» موجود بالفعل.",
+    "seatLimit": "تم بلوغ الحد الأقصى للمقاعد ({limit}).",
+    "invitationLimit": "يمكنك إرسال {limit} دعوات في اليوم. حاول مرة أخرى غدًا (يبدأ اليوم الجديد عند 00:00 بالتوقيت العالمي).",
+    "invitationNotSent": "تعذّر إرسال رسالة الدعوة، ولذلك لم يتم إنشاء دعوة. حاول مرة أخرى بعد بضع دقائق.",
+    "invitationFor": "هذه الدعوة للعنوان {email}. سجّل الدخول بذلك العنوان."
   },
   "validation": {
     "required": "هذا الحقل مطلوب.",
@@ -906,6 +919,46 @@
     "passwordSaveUnconfirmed": {
       "title": "تعذّر تأكيد تغيير كلمة المرور",
       "body": "لم نتمكن من تأكيد تغيير كلمة المرور خلال 24 ساعة، فسُجّل على أنه لم يُحفظ. حفاظًا على أمانك تم تسجيل الخروج من جميع الجلسات. يرجى إعادة تعيين كلمة المرور عبر \"نسيت كلمة المرور\" في صفحة تسجيل الدخول."
+    },
+    "memberJoined": {
+      "title": "انضم {email} إلى مؤسستك",
+      "body": "تم قبول الدعوة."
+    },
+    "roleChangedToAdmin": {
+      "title": "أصبحت مشرفًا في {organization}",
+      "body": "يمكنك إدارة الأعضاء والدعوات والوكلاء والمعرفة ومفاتيح الذكاء الاصطناعي."
+    },
+    "roleChangedToMember": {
+      "title": "أصبحت عضوًا في {organization}",
+      "body": "تبقى محادثاتك كما هي. يدير المشرفون الأعضاء والوكلاء والإعدادات."
+    },
+    "ownershipOffered": {
+      "title": "عُرضت عليك ملكية {organization}",
+      "body": "افتح صفحة الأعضاء للقبول أو الرفض. ينتهي العرض بعد 7 أيام."
+    },
+    "ownershipAccepted": {
+      "title": "تم نقل ملكية {organization}",
+      "body": "تم قبول عرضك. أنت الآن مشرف في المؤسسة."
+    },
+    "ownershipReceived": {
+      "title": "أصبحت مالك {organization}",
+      "body": "أصبح المالك السابق مشرفًا."
+    },
+    "ownershipDeclined": {
+      "title": "تم رفض عرض نقل الملكية",
+      "body": "لم يتغير شيء. ما زلت المالك."
+    },
+    "ownershipWithdrawn": {
+      "title": "تم إلغاء عرض نقل الملكية",
+      "body": "سحب المالك العرض. لم يتغير شيء بالنسبة إليك."
+    },
+    "ownershipOfferEnded": {
+      "title": "انتهى عرض نقل الملكية",
+      "body": "الشخص الذي اخترته لم يعد مشرفًا في المؤسسة. ما زلت المالك."
+    },
+    "ownershipExpired": {
+      "title": "انتهت مدة عرض نقل الملكية",
+      "body": "لم يُقبل العرض خلال 7 أيام. ما زلت المالك."
     }
   },
   "notifications": {
@@ -1680,7 +1733,16 @@
     "rangeError": "يجب أن يكون تاريخ «من» في تاريخ «إلى» أو قبله.",
     "count": "{count, plural, =0 {لا إدخالات} one {إدخال واحد} two {إدخالان} few {# إدخالات} many {# إدخالًا} other {# إدخال}} في هذه الصفحة",
     "emptyFiltered": "لا نشاط يطابق عوامل التصفية هذه.",
-    "newer": "إدخالات أحدث"
+    "newer": "إدخالات أحدث",
+    "event_member_invited": "تمت دعوة شخص",
+    "event_invitation_cancelled": "أُلغيت دعوة",
+    "event_member_joined": "انضم عضو",
+    "event_member_role_changed": "تغيّر دور عضو",
+    "event_member_removed": "أُزيل عضو",
+    "event_member_left": "غادر عضو",
+    "event_ownership_offered": "عُرض نقل الملكية",
+    "event_ownership_offer_ended": "انتهى عرض نقل الملكية",
+    "event_ownership_transferred": "نُقلت الملكية"
   },
   "knowledge": {
     "title": "المعرفة",
@@ -1882,5 +1944,125 @@
     "contactTitle": "التواصل",
     "contact": "للاستفسار عن هذه الشروط: تواصل مع MoaazTech.",
     "back": "العودة إلى التطبيق"
+  },
+  "memberMails": {
+    "footer": "أرسلت MoaazTech Squad هذه الرسالة بخصوص حسابك.",
+    "kept": "نحتفظ بمحادثاتك وملفاتك ومهامك وملاحظاتك الخاصة في هذه المؤسسة حتى {date}. إذا تمت دعوتك مرة أخرى قبل ذلك فستجدها كما هي. وما شاركته مع المؤسسة يبقى لديها.",
+    "removed": {
+      "subject": "لم يعد لديك وصول إلى {organization}",
+      "body": "أزالك أحد المشرفين من {organization}. يبقى تسجيل دخولك وحساباتك الأخرى كما هي."
+    },
+    "left": {
+      "subject": "غادرت {organization}",
+      "body": "لقد غادرت {organization}. يبقى تسجيل دخولك وحساباتك الأخرى كما هي."
+    },
+    "invitation": {
+      "subject": "دعوة إلى {organization} على MoaazTech Squad",
+      "bodyMember": "أنت مدعو للانضمام إلى {organization} على MoaazTech Squad بصفة عضو.",
+      "bodyAdmin": "أنت مدعو للانضمام إلى {organization} على MoaazTech Squad بصفة مشرف.",
+      "valid": "يعمل الرابط مرة واحدة حتى {date}.",
+      "notYou": "إذا كنت لا تعرف هذه المؤسسة فيمكنك تجاهل هذه الرسالة.",
+      "open": "فتح الدعوة"
+    }
+  },
+  "members": {
+    "title": "الأعضاء",
+    "intro": "كل من هنا يعمل في {organization}. يسجّل كل شخص الدخول بحسابه الخاص.",
+    "menu": "الأعضاء والدعوات",
+    "seats": "المقاعد المستخدمة: {used} من {limit}. تُحتسب الدعوات المفتوحة أيضًا.",
+    "listTitle": "الأشخاص",
+    "person": "الشخص",
+    "role": "الدور",
+    "joined": "تاريخ الانضمام",
+    "actions": "الإجراءات",
+    "you": "أنت",
+    "roleOf": "دور {name}",
+    "roleSaved": "تم تغيير الدور.",
+    "remove": "إزالة",
+    "removeTitle": "إزالة {name}؟",
+    "removeText": "يفقد {name} الوصول فورًا. يبقى ما شاركه مع المؤسسة. ونحتفظ بمحادثاته وملفاته ومهامه وملاحظاته الخاصة 30 يومًا تحسبًا لدعوته مرة أخرى.",
+    "removed": "تمت إزالة {name}.",
+    "inviteTitle": "دعوة شخص",
+    "inviteHint": "نرسل بالبريد رابطًا يعمل مرة واحدة خلال 3 أيام.",
+    "email": "عنوان البريد الإلكتروني",
+    "emailInvalid": "أدخل عنوان بريد إلكتروني صحيحًا.",
+    "roleMemberHint": "يستخدم الأعضاء الوكلاء والمعرفة المشتركة، ولهم محادثاتهم الخاصة.",
+    "roleAdminHint": "يدير المشرفون أيضًا الأشخاص والوكلاء والمعرفة واتصالات الذكاء الاصطناعي.",
+    "invite": "إرسال الدعوة",
+    "invited": "أُرسلت الدعوة إلى {email}.",
+    "invitationsTitle": "الدعوات المفتوحة",
+    "invitationsEmpty": "لا توجد دعوات مفتوحة.",
+    "until": "صالحة حتى",
+    "resend": "إرسال مرة أخرى",
+    "resent": "أُرسل رابط جديد إلى {email}. لم يعد الرابط القديم يعمل.",
+    "cancelInvitation": "إلغاء",
+    "cancelInvitationTitle": "إلغاء دعوة {email}؟",
+    "cancelInvitationText": "سيتوقف الرابط الموجود في الرسالة عن العمل.",
+    "cancelInvitationConfirm": "إلغاء الدعوة",
+    "invitationCancelled": "أُلغيت الدعوة.",
+    "readOnly": "يمكنك دعوة أشخاص بعد تفعيل هذا الحساب.",
+    "transferTo": "نقل الملكية إليه",
+    "transferTitle": "عرض الملكية على {name}؟",
+    "transferHelp": "يصبح {name} المالك بعد قبوله خلال 7 أيام، وتصبح أنت مشرفًا. لا يتغير شيء قبل ذلك. أكّد بكلمة المرور ورمز.",
+    "password": "كلمة المرور",
+    "transferSubmit": "عرض الملكية",
+    "cancel": "إلغاء",
+    "transferSent": "طُلب من {name} قبول الملكية.",
+    "offerTitle": "عرض الملكية",
+    "offerToYou": "يريد {name} أن تصبح مالك {organization}. أمامك حتى {date}. إذا قبلت يصبح {name} مشرفًا.",
+    "offerByYou": "عرضت الملكية على {name}. العرض مفتوح حتى {date}، وتبقى أنت المالك حتى يقبل {name}.",
+    "offerOther": "عرض {from} الملكية على {to}. العرض مفتوح حتى {date}.",
+    "accept": "قبول الملكية",
+    "decline": "رفض",
+    "takeBack": "سحب العرض",
+    "acceptTitle": "هل تريد أن تصبح مالك {organization}؟",
+    "acceptText": "ستكون مسؤولًا عن المؤسسة، بما في ذلك حذف بياناتها.",
+    "accepted": "أنت المالك الآن.",
+    "offerEnded": "انتهى العرض.",
+    "leaveTitle": "مغادرة {organization}",
+    "leaveText": "تفقد الوصول فورًا. يبقى ما شاركته. ونحتفظ بمحادثاتك وملفاتك ومهامك وملاحظاتك الخاصة 30 يومًا تحسبًا لدعوتك مرة أخرى. يمكنك تصدير بياناتك أولًا.",
+    "leaveExport": "تصدير بياناتي",
+    "leave": "مغادرة المؤسسة",
+    "leaveConfirmTitle": "مغادرة {organization}؟",
+    "membership": "عضويتي",
+    "membershipIntro": "مكانك في {organization}."
+  },
+  "invitation": {
+    "pageTitle": "دعوة",
+    "title": "أنت مدعو إلى {organization}",
+    "text": "أنت مدعو للانضمام إلى {organization} على MoaazTech Squad بصفة {role, select, admin {مشرف} other {عضو}}.",
+    "for": "هذه الدعوة لعنوان <email></email>.",
+    "until": "صالحة حتى {date}.",
+    "accept": "قبول الدعوة",
+    "working": "يرجى الانتظار…",
+    "newHere": "أنا جديد هنا",
+    "newHereHint": "أنشئ تسجيل دخولك بهذا العنوان.",
+    "haveLogin": "لدي تسجيل دخول بالفعل",
+    "haveLoginHint": "سجّل الدخول بهذا العنوان ثم اقبل الدعوة.",
+    "signUp": "إنشاء تسجيل الدخول",
+    "signIn": "تسجيل الدخول",
+    "signUpClosed": "التسجيل الجديد غير متاح بعد.",
+    "wrongAddress": "هذه الدعوة لعنوان {email}. سجّل الدخول بذلك العنوان.",
+    "signedInAs": "أنت مسجّل الدخول بعنوان {email}.",
+    "signOut": "تسجيل الخروج واستخدام عنوان آخر",
+    "invalidTitle": "هذه الدعوة لم تعد صالحة",
+    "invalidText": "اطلب من المشرف دعوة جديدة.",
+    "toApp": "فتح التطبيق",
+    "signUpIntro": "ستنضم إلى {organization}. استخدم العنوان الذي أُرسلت إليه الدعوة.",
+    "signInIntro": "سجّل الدخول لقبول الدعوة إلى {organization}.",
+    "ownAccount": "إنشاء حساب خاص بي بدلًا من ذلك"
+  },
+  "chooseAccount": {
+    "title": "اختر حسابًا",
+    "noneTitle": "لا يوجد حساب مفتوح لديك",
+    "ended": "لم يعد لديك وصول إلى {account}.",
+    "noneText": "أنشئ حسابًا أو اقبل دعوة للمتابعة.",
+    "accountsTitle": "حساباتك",
+    "open": "فتح",
+    "invitationsTitle": "دعوات لك",
+    "invitationRole": "{role, select, admin {بصفة مشرف} other {بصفة عضو}}، صالحة حتى {date}",
+    "invitationHint": "للقبول افتح الرابط الموجود في رسالة الدعوة.",
+    "createTitle": "إنشاء حساب",
+    "signOut": "تسجيل الخروج"
   }
 }

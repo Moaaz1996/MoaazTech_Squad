@@ -8,7 +8,8 @@ import type { SystemDb as Db } from '@/lib/db/types';
 
 export interface ClaimedJob {
   id: string;
-  account_id: string;
+  /** CR-020 C2b: null for the sign-in work of a login without an account. */
+  account_id: string | null;
   /** CR-020 C1: the member the job runs as (null only for rows of accounts removed meanwhile). */
   user_id: string | null;
   kind: string;
@@ -34,9 +35,9 @@ export async function claimDue(db: Db, now: Date, limit: number, lockMs: number)
          locked_until = $1::timestamptz + make_interval(secs => $3::double precision / 1000), updated_at = $1
      where j.id in (
        select q.id from ops.job q
-       join public.account a on a.id = q.account_id
-         and (a.status = 'active' or q.kind = 'privacy.delete_everything')
-       where ((q.status = 'queued' and q.run_at <= $1) or (q.status = 'running' and q.locked_until < $1))
+       left join public.account a on a.id = q.account_id
+       where (q.account_id is null or a.status = 'active' or q.kind = 'privacy.delete_everything')
+         and ((q.status = 'queued' and q.run_at <= $1) or (q.status = 'running' and q.locked_until < $1))
          and q.attempts < q.max_attempts
        order by q.run_at
        limit $2
@@ -58,8 +59,9 @@ export async function claimOne(
      set status = 'running', lock_token = gen_random_uuid(), attempts = j.attempts + 1,
          locked_until = $2::timestamptz + make_interval(secs => $3::double precision / 1000), updated_at = $2
      where j.id = $1 and j.status = 'queued' and j.run_at <= $2 and j.attempts < j.max_attempts
-       and exists (select 1 from public.account a where a.id = j.account_id
-                   and (a.status = 'active' or j.kind = 'privacy.delete_everything'))
+       and (j.account_id is null or exists (
+         select 1 from public.account a where a.id = j.account_id
+           and (a.status = 'active' or j.kind = 'privacy.delete_everything')))
      ${CLAIM_RETURNING}`,
     [id, now, lockMs],
   );
@@ -141,6 +143,22 @@ export async function ensureRecurring(db: Db, now: Date): Promise<void> {
      select a.id, app.account_owner(a.id), 'maintenance.hourly', '{}'::jsonb, $1,
             'hourly:' || a.id || ':' || to_char($1::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24'), 3, $1, $1
      from public.account a where a.status = 'active' and app.account_owner(a.id) is not null
+     union all
+     -- CR-020 C2b: the other members' own items, which only their own run can see.
+     select m.account_id, m.user_id, 'maintenance.nightly', '{}'::jsonb,
+            ((($1::timestamptz at time zone s.time_zone)::date + time '03:00') at time zone s.time_zone),
+            'nightly:' || m.account_id || ':' || m.user_id || ':'
+              || to_char(($1::timestamptz at time zone s.time_zone)::date, 'YYYY-MM-DD'),
+            3, $1, $1
+     from public.membership m join public.account a on a.id = m.account_id and a.status = 'active'
+     join public.owner_settings s on s.account_id = m.account_id
+     where m.state = 'active' and m.role <> 'owner'
+     union all
+     select m.account_id, m.user_id, 'maintenance.hourly', '{}'::jsonb, $1,
+            'hourly:' || m.account_id || ':' || m.user_id || ':'
+              || to_char($1::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24'), 3, $1, $1
+     from public.membership m join public.account a on a.id = m.account_id and a.status = 'active'
+     where m.state = 'active' and m.role <> 'owner'
      on conflict do nothing`,
     [now],
   );

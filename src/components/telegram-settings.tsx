@@ -7,6 +7,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react';
 import type { Locale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
 
+import { useIsAdmin } from './account-role';
 import { api } from './api-client';
 import { FormMessage } from './form-message';
 import { reauthBody } from './one-time-code';
@@ -47,6 +48,7 @@ export function TelegramSettings({
   configured: boolean;
 }) {
   const t = useTranslations('telegram');
+  const isAdmin = useIsAdmin(); // CR-020 C2b: the expert access is a setting of the account
   const trc = useTranslations('reauthCode');
   const locale = useLocale() as Locale;
   const router = useRouter();
@@ -257,49 +259,51 @@ export function TelegramSettings({
         </form>
       ) : null}
 
-      <div className="mt-6" data-testid="telegram-experts">
-        <h3 className="font-semibold">{t('expertsTitle')}</h3>
-        <p className="mt-1 text-sm" data-testid="telegram-experts-state">
-          {experts ? t('expertsStateOn') : t('expertsStateOff')}
-        </p>
-        {experts ? (
-          <button
-            type="button"
-            className={`mt-2 ${secondaryButton}`}
-            disabled={busy}
-            onClick={() => void saveExperts(false)}
-          >
-            {t('expertsTurnOff')}
-          </button>
-        ) : (
-          <div className="mt-2 rounded-control border border-line bg-surface p-3">
-            <p className="text-sm text-mute">{t('terms')}</p>
-            <p className="mt-1 text-sm">
-              <Link href="/privacy" className="text-accent underline">
-                {t('privacyLink')}
-              </Link>
-            </p>
-            <label className="mt-2 flex items-center gap-2 text-sm">
-              <input
-                {...nonCredentialInputProps}
-                type="checkbox"
-                checked={termsRead}
-                onChange={(e) => setTermsRead(e.target.checked)}
-              />
-              {t('termsRead')}
-            </label>
+      {isAdmin ? (
+        <div className="mt-6" data-testid="telegram-experts">
+          <h3 className="font-semibold">{t('expertsTitle')}</h3>
+          <p className="mt-1 text-sm" data-testid="telegram-experts-state">
+            {experts ? t('expertsStateOn') : t('expertsStateOff')}
+          </p>
+          {experts ? (
             <button
               type="button"
-              className={`mt-2 ${primaryButton}`}
-              disabled={busy || !termsRead}
-              onClick={() => void saveExperts(true)}
-              data-testid="telegram-experts-on"
+              className={`mt-2 ${secondaryButton}`}
+              disabled={busy}
+              onClick={() => void saveExperts(false)}
             >
-              {t('expertsTurnOn')}
+              {t('expertsTurnOff')}
             </button>
-          </div>
-        )}
-      </div>
+          ) : (
+            <div className="mt-2 rounded-control border border-line bg-surface p-3">
+              <p className="text-sm text-mute">{t('terms')}</p>
+              <p className="mt-1 text-sm">
+                <Link href="/privacy" className="text-accent underline">
+                  {t('privacyLink')}
+                </Link>
+              </p>
+              <label className="mt-2 flex items-center gap-2 text-sm">
+                <input
+                  {...nonCredentialInputProps}
+                  type="checkbox"
+                  checked={termsRead}
+                  onChange={(e) => setTermsRead(e.target.checked)}
+                />
+                {t('termsRead')}
+              </label>
+              <button
+                type="button"
+                className={`mt-2 ${primaryButton}`}
+                disabled={busy || !termsRead}
+                onClick={() => void saveExperts(true)}
+                data-testid="telegram-experts-on"
+              >
+                {t('expertsTurnOn')}
+              </button>
+            </div>
+          )}
+        </div>
+      ) : null}
 
       {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
     </section>

@@ -20,7 +20,9 @@ Updated by every phase. Phase 03 filled BR, FR/NFR, RULE/EC, UC, US and TC. **Ph
 
 **CR-020 slice C1 (2026-12-19, developer, in review on `phase/05-development-c1-tenancy-core`):** builds US-119 (FR-137, NFR-032, RULE-118, EC-207; server checks for EC-184, EC-185) and the groundwork of US-120 (RULE-126 columns and policies); RULE-128 rehearsed (TC-456 on PGlite and PostgreSQL 16). Code columns of FR-137 and NFR-032 updated; deviations DEV-190..DEV-194 in progress.md §4.
 
-**CR-020 slice C2a (2026-12-24, developer, in review on `claude/project-thread-b7o7c0`):** builds US-103 (FR-119), US-105 (FR-121) and the organization part of US-106 (FR-122); drafts for US-124 (FR-144). Members, invitations and ownership (US-107, US-108) follow in C2b. Deviations DEV-195..DEV-203 in progress.md §4.
+**CR-020 slice C2a (2026-12-24, developer, in review on `claude/project-thread-b7o7c0`):** builds US-103 (FR-119), US-105 (FR-121) and the organization part of US-106 (FR-122); drafts for US-124 (FR-144). Members, invitations and ownership (US-107, US-108): C2b below. Deviations DEV-195..DEV-203 in progress.md §4.
+
+**CR-020 slice C2b (2026-12-24, developer):** builds US-107 (FR-123), US-108 (FR-124) and the rest of US-105 (FR-121) and US-106 (FR-122): API-139, API-140, API-148..API-158. TC-410 step 3 (deletion after 30 days) waits for C7 (DEV-212). Deviations DEV-204..DEV-213 in progress.md §4.
 
 **CR-020 revision 3c (2026-12-18, owner answer to Q-10 of 22:29 UTC):** adds RULE-136 (backup codes for every authenticator-app user), FR-150, US-133, US-134, EC-245..EC-247, TC-486..TC-492 and API-219..API-222; changes API-003, API-007, API-117, API-119, API-124, API-127, API-199, API-201, API-216..API-218, EC-244 (answered), ADR-004 (amendment), ADR-038 §3a, ADR-027 (§20.3).
 
@@ -299,10 +301,10 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-018, BR-020 | NFR-026 (CR-018: save check within 30 s, background at least every 2 minutes, no password in clear, sealed copy at most 24 h, exactly once) | RULE-099, RULE-094, EC-166, EC-168, EC-169 | UC-026, UC-027 | US-102 | API-124, API-128, API-129 | ADR-004, ADR-014 | Built (PR #92, slice B3b): sealed copy (ADR-014 envelope) only while pending, deleted with the result or at 24 h; job payload = attempt id. Tests: `password-change.test.ts` TC-377, TC-378; `code-secrecy.test.ts` TC-379; `password-save-migration.test.ts` | TC-378, TC-379, TC-377 | Pass (local: unit, integration and e2e) | R-25, SEC-037, SEC-038 (fixed), SEC-042 (accepted risk proposed) | CR-018 |
 | BR-043 | FR-119 (CR-019, Wave C) | RULE-100, RULE-101, RULE-102, RULE-119, EC-170..EC-174, EC-222 | UC-028 | US-103 | API-130, API-131, API-136 | ADR-023, ADR-037, ADR-039 | Built (slice C2a): `modules/auth/sign-up.ts`, `modules/auth/bot-check.ts`, `jobs/system/accounts.ts`, `modules/accounts`, `components/sign-up-flow.tsx`, migration `20261224000000` | TC-380, TC-381, TC-382, TC-383, TC-384, TC-386 | TC-380..TC-384 Pass (C2a, local); TC-386 in C7 | | CR-019, CR-020 |
 | BR-043 | FR-120 (CR-019, Wave C; **deferred by CR-020 revision 3, no SSO at launch**) | RULE-103, RULE-089, EC-177..EC-181 | UC-029 | US-104 | API-132..API-134, API-141..API-143 (deferred) | ADR-026, ADR-025 (superseded by ADR-039, ADR-038) | — (Wave C slices C1..C7, CR-020) | TC-389, TC-390, TC-391, TC-392, TC-393 | Not run | | CR-019, CR-020 |
-| BR-043 | FR-121 (CR-019, Wave C) | RULE-105, RULE-118, EC-175, EC-184, EC-185, EC-223 | UC-030 | US-105 | API-135, API-137, API-146, API-198..API-203 | ADR-038, ADR-022, ADR-037 | Partly built (slice C2a): `modules/accounts`, `components/profile-menu.tsx`, `components/session-guard.tsx`, `app/_server/guards.ts`; removed members and sessions without an account in C2b | TC-397, TC-398, TC-399, TC-400, TC-455 | TC-397, TC-398, TC-476 Pass (C2a, local); TC-399, TC-400 in C2b | | CR-019, CR-020 |
-| BR-044 | FR-122 (CR-019, Wave C) | RULE-107, RULE-101, EC-222 | UC-028, UC-041 | US-106 | API-136, API-146..API-148 | ADR-023, ADR-022 | Partly built (slice C2a): organization account and name; roles and members in C2b | TC-381, TC-402 | TC-381 Pass (C2a, local); TC-402 in C2b | | CR-019, CR-020 |
-| BR-044 | FR-123 (CR-019, Wave C) | RULE-108, RULE-100, RULE-124, EC-186..EC-191, EC-216 | UC-031 | US-107 | API-139, API-140, API-152..API-155 | ADR-023 | — (Wave C slices C1..C7, CR-020) | TC-403, TC-404, TC-405, TC-406, TC-407, TC-408, TC-409 | Not run | | CR-019, CR-020 |
-| BR-044 | FR-124 (CR-019, Wave C) | RULE-107, RULE-109, RULE-110, EC-192..EC-195 | UC-032 | US-108 | API-148..API-151, API-156..API-158 | ADR-023, ADR-022 | — (Wave C slices C1..C7, CR-020) | TC-402, TC-410, TC-411, TC-412, TC-413 | Not run | | CR-019, CR-020 |
+| BR-043 | FR-121 (CR-019, Wave C) | RULE-105, RULE-118, EC-175, EC-184, EC-185, EC-223 | UC-030 | US-105 | API-135, API-137, API-146, API-198..API-203 | ADR-038, ADR-022, ADR-037 | Built (slices C2a, C2b): `modules/accounts`, `components/profile-menu.tsx`, `components/session-guard.tsx`, `app/_server/guards.ts`, `components/choose-account.tsx` | TC-397, TC-398, TC-399, TC-400, TC-455 | TC-397, TC-398, TC-476 Pass (C2a, local); TC-399, TC-400 Pass (C2b, local); TC-455 with the channel links | | CR-019, CR-020 |
+| BR-044 | FR-122 (CR-019, Wave C) | RULE-107, RULE-101, EC-222 | UC-028, UC-041 | US-106 | API-136, API-146..API-148 | ADR-023, ADR-022 | Built (slices C2a, C2b): `modules/accounts`, `modules/members`, `lib/account-role.ts`, migration `20261225000000` | TC-381, TC-402 | TC-381 Pass (C2a, local); TC-402 Pass (C2b, local) | | CR-019, CR-020 |
+| BR-044 | FR-123 (CR-019, Wave C) | RULE-108, RULE-100, RULE-124, EC-186..EC-191, EC-216 | UC-031 | US-107 | API-139, API-140, API-152..API-155 | ADR-023 | Built (slice C2b): `modules/members`, `modules/auth/sign-up.ts`, `components/members-panel.tsx`, `components/invitation-view.tsx`, migration `20261225000000` | TC-403, TC-404, TC-405, TC-406, TC-407, TC-408, TC-409 | TC-403..TC-409 Pass (C2b, local) | | CR-019, CR-020 |
+| BR-044 | FR-124 (CR-019, Wave C) | RULE-107, RULE-109, RULE-110, EC-192..EC-195 | UC-032 | US-108 | API-148..API-151, API-156..API-158 | ADR-023, ADR-022 | Built (slice C2b): `modules/members`, `lib/account-role.ts`, `components/members-panel.tsx`, migration `20261225000000`; deletion of a former member's items in C7 (DEV-212) | TC-402, TC-410, TC-411, TC-412, TC-413 | TC-402, TC-411..TC-413 Pass (C2b, local); TC-410 partly (step 3 in C7) | | CR-019, CR-020 |
 | BR-044 | FR-125 (CR-019, Wave C) | RULE-111, RULE-120, EC-196, EC-197 | UC-033 | US-109 | API-159 | ADR-023, ADR-032 | — (Wave C slices C1..C7, CR-020) | TC-414, TC-415 | Not run | | CR-019, CR-020 |
 | BR-045 | FR-126 (CR-019, Wave C) | RULE-112, RULE-113, RULE-012, EC-198..EC-201 | UC-034 | US-110, US-111 | API-160 | ADR-031 | — (Wave C slices C1..C7, CR-020) | TC-416, TC-417, TC-418, TC-419, TC-420 | Not run | | CR-019, CR-020 |
 | BR-046, BR-002 | FR-127 (CR-019, Wave C) | RULE-114, RULE-067, RULE-068, EC-202, EC-203 | UC-035 | US-113 | API-187..API-192, API-212, API-213 | ADR-029, ADR-027 | — (Wave C slices C1..C7, CR-020) | TC-421, TC-422 | Not run | | CR-019, CR-020 |
@@ -340,7 +342,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-052 | NFR-034 (CR-019, Wave C) | RULE-125 | UC-040 | US-118 | API-185, API-195 | ADR-033 | — (Wave C slices C1..C7, CR-020) | TC-439, TC-441 | Not run | | CR-019, CR-020 |
 | BR-047 | NFR-035 (CR-019, Wave C) | RULE-117 | UC-039 | US-117 | API-184 | ADR-027 | — (Wave C slices C1..C7, CR-020) | TC-438 | Not run | | CR-019, CR-020 |
 | BR-051 | NFR-036 (CR-019, Wave C) | — | — | — | — (job claim) | ADR-034, ADR-007 (amended) | — (Wave C slices C1..C7, CR-020) | TC-453 | Not run | | CR-019, CR-020 |
-| BR-043 | NFR-037 (CR-019, Wave C) | RULE-101, RULE-108, EC-173, EC-190 | UC-028, UC-031 | US-103 | API-130, API-153 | ADR-039, ADR-023 | Partly built (slice C2a): sign-up limits and bot check; invitation limits in C2b | TC-385 | TC-385 Pass (C2a, local) | | CR-019, CR-020 |
+| BR-043 | NFR-037 (CR-019, Wave C) | RULE-101, RULE-108, EC-173, EC-190 | UC-028, UC-031 | US-103 | API-130, API-153 | ADR-039, ADR-023 | Built (slices C2a, C2b): sign-up limits, bot check, invitation limits | TC-385 | TC-385 Pass (C2a, local) | | CR-019, CR-020 |
 | BR-043, BR-044, BR-047 | NFR-038 (CR-019, Wave C) | — | UC-028, UC-038 | US-103 | API-130..API-192 (screens) | ADR-001, ADR-020 | — (Wave C slices C1..C7, CR-020) | TC-454 | Not run | | CR-019, CR-020 |
 | BR-047, BR-053 | NFR-039 (CR-019, Wave C) | RULE-130, RULE-116, RULE-117, EC-227 | UC-043 | US-123 | API-174..API-177, API-201 | ADR-028, ADR-027 | — (Wave C slices C1..C7, CR-020) | TC-460, TC-459 | Not run | | CR-019, CR-020 |
 
@@ -617,17 +619,17 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-167 | New change or reset while a save is pending (CR-018) | FR-118 | TC-377 | Pass (local) |
 | EC-168 | Pending check outlasts the keep window (CR-018) | FR-118, NFR-026 | TC-378 | Pass (local) |
 | EC-169 | Restart, deploy or parallel job runs during a pending save (CR-018) | FR-118, NFR-026 | TC-377 | Pass (local) |
-| RULE-100 | One login per e-mail; one individual account; many organizations (CR-019) | FR-119, FR-123 | TC-380, TC-383, TC-404, TC-415 | Not run |
-| RULE-101 | Free sign-up, read-only until activated (CR-019) | FR-119, FR-122 | TC-380, TC-381, TC-382, TC-383, TC-384, TC-385 | Not run |
+| RULE-100 | One login per e-mail; one individual account; many organizations (CR-019) | FR-119, FR-123 | TC-380, TC-383, TC-404, TC-415 | TC-380, TC-383, TC-404 pass (C2a, C2b, local); TC-415 with the upgrade |
+| RULE-101 | Free sign-up, read-only until activated (CR-019) | FR-119, FR-122 | TC-380, TC-381, TC-382, TC-383, TC-384, TC-385 | Pass (C2a, local) |
 | RULE-102 | Data region, never moved (legal pending) (CR-019; CR-020 rev 3: EU only, no region choice) | FR-119, FR-138 | TC-381, TC-386, TC-387, TC-388 | Not run |
 | RULE-103 | **Deferred (CR-020 revision 3, no SSO at launch).** Google and Microsoft sign-in; no extra step after the provider (owner decision Q-13) (CR-019) | FR-120 | TC-389, TC-390, TC-391, TC-392, TC-393 | Not run |
 | RULE-104 | Authenticator app optional for everyone, no organization or staff requirement (owner decision Q-14; replaces the Q-8 policy) (CR-019) | FR-129 | TC-457 (TC-394, TC-395, TC-396 superseded) | Not run |
-| RULE-105 | Active account and switching; one channel link per account membership (owner decision Q-17) (CR-019) | FR-121 | TC-397, TC-398, TC-399, TC-400, TC-455 | Not run |
-| RULE-106 | An individual account has one user (CR-019) | FR-119 | TC-401 | Not run |
-| RULE-107 | Organization roles (CR-019) | FR-122, FR-124 | TC-381, TC-402 | Not run |
-| RULE-108 | Invitations (CR-019) | FR-123 | TC-403, TC-404, TC-405, TC-406, TC-407, TC-408, TC-409 | Not run |
-| RULE-109 | Remove a member or leave; content (owner decision Q-16) (CR-019) | FR-124 | TC-399, TC-410, TC-455 | Not run |
-| RULE-110 | Ownership transfer and the last admin (CR-019) | FR-124 | TC-411, TC-412, TC-413 | Not run |
+| RULE-105 | Active account and switching; one channel link per account membership (owner decision Q-17) (CR-019) | FR-121 | TC-397, TC-398, TC-399, TC-400, TC-455 | TC-397..TC-400 pass (C2a, C2b, local); TC-455 with the channel links |
+| RULE-106 | An individual account has one user (CR-019) | FR-119 | TC-401 | Pass (C2b, local) |
+| RULE-107 | Organization roles (CR-019) | FR-122, FR-124 | TC-381, TC-402 | Pass (C2b, local) |
+| RULE-108 | Invitations (CR-019) | FR-123 | TC-403, TC-404, TC-405, TC-406, TC-407, TC-408, TC-409 | Pass (C2b, local) |
+| RULE-109 | Remove a member or leave; content (owner decision Q-16) (CR-019) | FR-124 | TC-399, TC-410, TC-455 | Partly (C2b, local): deletion after 30 days in C7 |
+| RULE-110 | Ownership transfer and the last admin (CR-019) | FR-124 | TC-411, TC-412, TC-413 | Pass (C2b, local) |
 | RULE-111 | Upgrade individual to organization (CR-019) | FR-125 | TC-414, TC-415 | Not run |
 | RULE-112 | AI connection per account; organization key; member keys (CR-019) | FR-126 | TC-416, TC-417, TC-418, TC-420 | Not run |
 | RULE-113 | The platform owner's AI key is never used (CR-019) | FR-126, NFR-029 | TC-418, TC-419 | Not run |
@@ -655,10 +657,10 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-135 | Add-ons of type searches or tasks, size and price set by staff, expire with the current plan period (CR-020 revision 3b) | FR-149, FR-145 | TC-479 | Not run |
 | RULE-136 | Backup codes for every login that uses the authenticator app: 10 shown once, used instead of the app code, single use, count, new set after re-authentication, alert e-mail, staff audit, deleted on switch-off or reset (CR-020 revision 3c) | FR-150, FR-148, FR-112 | TC-486, TC-487, TC-488, TC-489, TC-490, TC-491, TC-492 | Not run |
 | RULE-137 | Staff and customer identities are separate (same e-mail allowed in both; own password, app, backup codes, sessions, lock and reset); re-enabling the app always makes a new secret (CR-020 revision 3d) | FR-151, FR-148, FR-150, FR-112 | TC-483, TC-493, TC-494, TC-495, TC-496, TC-497 | Not run |
-| EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Not run |
-| EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Not run |
-| EC-172 | The sign-up code is wrong, expired, used twice or never arrives (CR-019) | FR-119 | TC-384 | Not run |
-| EC-173 | Many sign-ups from one network address, scripted sign-ups or throw-away addresses (CR-019) | FR-119, NFR-037 | TC-385 | Not run |
+| EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
+| EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Pass (C2a, local) |
+| EC-172 | The sign-up code is wrong, expired, used twice or never arrives (CR-019) | FR-119 | TC-384 | Pass (C2a, local) |
+| EC-173 | Many sign-ups from one network address, scripted sign-ups or throw-away addresses (CR-019) | FR-119, NFR-037 | TC-385 | Pass (C2a, local) |
 | EC-174 | A person chose the wrong region at sign-up (CR-019) | FR-119, FR-138 | TC-386 | Not run |
 | EC-175 | A user has an individual account in one region and organizations in the other (CR-019) | FR-121, FR-138 | TC-387 | Not run |
 | EC-176 | A customer or a staff member asks to move an account to the other region (CR-019) | FR-138 | TC-388 | Not run |
@@ -669,18 +671,18 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-181 | Google or Microsoft is down or the person cancels at their page (CR-019) | FR-120 | TC-392 | Deferred (CR-020 rev 3, no SSO) |
 | EC-182 | ~~An organization requires the authenticator app and a member without it switches into that organization~~ Superseded by owner decision Q-14 (2026-12-16) (CR-019) | FR-129 | TC-457 (TC-394 superseded) | Not run |
 | EC-183 | ~~A user switches the authenticator app off while a member of an organization that requires it~~ Superseded by owner decision Q-14 (2026-12-16) (CR-019) | FR-129 | TC-457 (TC-395 superseded) | Not run |
-| EC-184 | The user switches account in one tab while another tab still shows the previous account (CR-019) | FR-121 | TC-398 | Server check built in C1 (`409 ACCOUNT_SWITCHED`, `tenancy-c1.test.ts`); TC-398 runs with the switch (C2) |
-| EC-185 | A member is removed, or the organization deactivated or deleted, while the member is working in it (CR-019) | FR-121 | TC-399 | Server check built in C1 (`403 MEMBERSHIP_ENDED` on deactivation, `tenancy-c1.test.ts`); TC-399 runs with members (C2) |
-| EC-186 | An admin invites an address that is already a member, or has a pending invitation (CR-019) | FR-123 | TC-404 | Not run |
-| EC-187 | An invitation link is opened after 3 days, after it was cancelled, or a second time (CR-019) | FR-123 | TC-405 | Not run |
-| EC-188 | An invitation link is opened while signed in with a different e-mail address (CR-019) | FR-123 | TC-406 | Not run |
-| EC-189 | The seat limit is reached (members plus pending invitations), or two admins invite for the last seat at… (CR-019) | FR-123, FR-139 | TC-407 | Not run |
-| EC-190 | An admin sends many invitations to strangers (spam) (CR-019) | FR-123, NFR-037 | TC-408 | Not run |
-| EC-191 | An invitation to an organization that is read-only, deactivated or being deleted (CR-019) | FR-123 | TC-409 | Not run |
-| EC-192 | Admins try to remove each other at the same moment, or someone tries to remove or demote the owner (CR-019) | FR-124 | TC-412 | Not run |
-| EC-193 | The owner tries to leave the organization (CR-019) | FR-124 | TC-412 | Not run |
-| EC-194 | Ownership is offered to an admin who then leaves, is removed or does not accept within 7 days (CR-019) | FR-124 | TC-413 | Not run |
-| EC-195 | A member who leaves or is removed has shared and private content in the organization (CR-019) | FR-124 | TC-410 | Not run |
+| EC-184 | The user switches account in one tab while another tab still shows the previous account (CR-019) | FR-121 | TC-398 | Pass (C2a, local) |
+| EC-185 | A member is removed, or the organization deactivated or deleted, while the member is working in it (CR-019) | FR-121 | TC-399 | Pass (C2b, local) |
+| EC-186 | An admin invites an address that is already a member, or has a pending invitation (CR-019) | FR-123 | TC-404 | Pass (C2b, local) |
+| EC-187 | An invitation link is opened after 3 days, after it was cancelled, or a second time (CR-019) | FR-123 | TC-405 | Pass (C2b, local) |
+| EC-188 | An invitation link is opened while signed in with a different e-mail address (CR-019) | FR-123 | TC-406 | Pass (C2b, local) |
+| EC-189 | The seat limit is reached (members plus pending invitations), or two admins invite for the last seat at… (CR-019) | FR-123, FR-139 | TC-407 | Pass (C2b, local) |
+| EC-190 | An admin sends many invitations to strangers (spam) (CR-019) | FR-123, NFR-037 | TC-408 | Pass (C2b, local) |
+| EC-191 | An invitation to an organization that is read-only, deactivated or being deleted (CR-019) | FR-123 | TC-409 | Pass (C2b, local) |
+| EC-192 | Admins try to remove each other at the same moment, or someone tries to remove or demote the owner (CR-019) | FR-124 | TC-412 | Pass (C2b, local) |
+| EC-193 | The owner tries to leave the organization (CR-019) | FR-124 | TC-412 | Pass (C2b, local) |
+| EC-194 | Ownership is offered to an admin who then leaves, is removed or does not accept within 7 days (CR-019) | FR-124 | TC-413 | Pass (C2b, local) |
+| EC-195 | A member who leaves or is removed has shared and private content in the organization (CR-019) | FR-124 | TC-410 | Partly (C2b, local): deletion after 30 days in C7 |
 | EC-196 | An individual account with scheduled tasks, a Telegram link and a pending export is upgraded to an… (CR-019) | FR-125 | TC-414 | Not run |
 | EC-197 | After an upgrade the user wants an individual account again (CR-019) | FR-125 | TC-415 | Not run |
 | EC-198 | The organization's AI key is invalid, revoked or out of credit (CR-019) | FR-126 | TC-418 | Not run |
@@ -707,8 +709,8 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-219 | An error would carry content into the Logs page (chat text, a file name, a prompt, a key, a code, a password) (CR-019) | FR-135 | TC-441 | Not run |
 | EC-220 | Thousands of the same error in a few minutes (CR-019) | FR-135 | TC-442 | Not run |
 | EC-221 | An error happens before anyone is signed in (sign-in, sign-up, invitation page) (CR-019) | FR-135 | TC-442 | Not run |
-| EC-222 | Organization names in Arabic, mixed Arabic and English, only spaces, the same as another organization, or… (CR-019) | FR-119, FR-122 | TC-381 | Not run |
-| EC-223 | Two organizations with the same name appear in a user's account menu (CR-019) | FR-121 | TC-397 | Not run |
+| EC-222 | Organization names in Arabic, mixed Arabic and English, only spaces, the same as another organization, or… (CR-019) | FR-119, FR-122 | TC-381 | Pass (C2a, local) |
+| EC-223 | Two organizations with the same name appear in a user's account menu (CR-019) | FR-121 | TC-397 | Pass (C2a, local) |
 | EC-224 | A member's private knowledge file and an organization knowledge file have the same name (CR-019) | FR-140 | TC-447 | Not run |
 | EC-225 | A member exports data from an organization (CR-019) | FR-141 | TC-448 | Not run |
 | EC-226 | The platform owner opens a customer's knowledge item (CR-019, Q-16) | FR-143 | TC-459 | Not run |

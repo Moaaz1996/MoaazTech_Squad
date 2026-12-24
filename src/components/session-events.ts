@@ -3,6 +3,28 @@ import { LAST_ACTIVITY_KEY } from '@/lib/session-activity';
 /** CR-020 C2: what the API helper tells the signed-in shell (`session-guard.tsx`). */
 export const ACCOUNT_SWITCHED_EVENT = 'msq:account-switched';
 export const SESSION_ENDED_EVENT = 'msq:session-ended';
+/** CR-020 C2b (EC-185, TC-399): the person was removed from the open account, or it cannot be opened any more. */
+export const MEMBERSHIP_ENDED_EVENT = 'msq:membership-ended';
+
+/** The name of the account this tab shows, so that the page after losing it can say which one it was. */
+const ACCOUNT_NAME_KEY = 'msq_open_account_name';
+
+export function rememberAccountName(name: string | null): void {
+  try {
+    if (name) window.sessionStorage.setItem(ACCOUNT_NAME_KEY, name);
+    else window.sessionStorage.removeItem(ACCOUNT_NAME_KEY);
+  } catch {
+    // storage blocked: the page says it without the name
+  }
+}
+
+export function rememberedAccountName(): string | null {
+  try {
+    return window.sessionStorage.getItem(ACCOUNT_NAME_KEY);
+  } catch {
+    return null;
+  }
+}
 
 /** The account the signed-in page of this browser shows; another tab notices when it changes (EC-184). */
 const OPEN_ACCOUNT_KEY = 'msq_open_account';

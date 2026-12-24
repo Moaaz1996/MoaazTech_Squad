@@ -8,6 +8,7 @@ import { currentUser } from '@/app/_server/session';
 import { themeForRequest } from '@/app/_server/theme';
 import { ACCOUNT_META_NAME } from '@/components/account-header';
 import { AccountBanner } from '@/components/account-banner';
+import { AccountRoleProvider } from '@/components/account-role';
 import { AppShell } from '@/components/app-shell';
 import { NotificationProvider } from '@/components/notification-state';
 import { AuthenticatorProvider } from '@/components/authenticator-state';
@@ -51,7 +52,7 @@ export default async function AppLayout({
   const accounts = accountMenuItems(mine.accounts, (iso) =>
     formatDateTime(new Date(iso), isLocale(locale) ? locale : 'en', settings.timeZone),
   );
-  const state = accounts.find((a) => a.accountId === user.accountId)?.state;
+  const open = accounts.find((a) => a.accountId === user.accountId);
   const sidebar = parseSidebarState(cookieStore.get(SIDEBAR_COOKIE)?.value);
 
   return (
@@ -66,22 +67,28 @@ export default async function AppLayout({
         {t('shell.skipToContent')}
       </a>
       {/* CR-016 (DEF-038): the unread number is client state from here on; `unread` is only its first value. */}
-      <NotificationProvider initialUnread={unread} accountId={user.accountId}>
-        <AuthenticatorProvider enabled={authenticatorApp}>
-          <AppShell
-            initialSidebar={sidebar}
-            email={user.email}
-            displayName={displayName}
-            theme={theme}
-            accounts={accounts}
-            accountId={user.accountId}
-          >
-            {state === 'read_only' ? <AccountBanner /> : null}
-            {children}
-          </AppShell>
-          {/* CR-020 C2 (RULE-065, EC-184): the 30-minute warning and the "another account is open" stop. */}
-          <SessionGuard idleSeconds={container().env.SESSION_IDLE_MINUTES * 60} accountId={user.accountId} />
-        </AuthenticatorProvider>
+      <NotificationProvider initialUnread={unread} accountId={user.accountId} userId={user.userId}>
+        <AccountRoleProvider role={user.role}>
+          <AuthenticatorProvider enabled={authenticatorApp}>
+            <AppShell
+              initialSidebar={sidebar}
+              email={user.email}
+              displayName={displayName}
+              theme={theme}
+              accounts={accounts}
+              accountId={user.accountId}
+            >
+              {open?.state === 'read_only' ? <AccountBanner /> : null}
+              {children}
+            </AppShell>
+            {/* CR-020 C2 (RULE-065, EC-184): the 30-minute warning and the "another account is open" stop. */}
+            <SessionGuard
+              idleSeconds={container().env.SESSION_IDLE_MINUTES * 60}
+              accountId={user.accountId}
+              accountName={open?.name ?? null}
+            />
+          </AuthenticatorProvider>
+        </AccountRoleProvider>
       </NotificationProvider>
     </>
   );

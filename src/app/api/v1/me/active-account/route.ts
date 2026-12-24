@@ -1,5 +1,5 @@
 import { container } from '@/app/_server/container';
-import { requestMeta, requireOwner } from '@/app/_server/guards';
+import { requestMeta, requireLogin } from '@/app/_server/guards';
 import { jsonResponse, withApi } from '@/lib/http';
 import { RATE_LIMITS } from '@/lib/rate-limit';
 import { parseJsonBody } from '@/lib/validation';
@@ -9,7 +9,7 @@ import { activeAccountRequestSchema } from '@/modules/accounts';
 export const dynamic = 'force-dynamic';
 
 export const POST = withApi('POST /api/v1/me/active-account', async (request, ctx) => {
-  const user = await requireOwner(request, {
+  const user = await requireLogin(request, {
     rateLimit: { bucket: 'switch-account', rule: RATE_LIMITS.switchAccount },
   });
   const { accountId } = await parseJsonBody(request, activeAccountRequestSchema, { locale: ctx.locale });

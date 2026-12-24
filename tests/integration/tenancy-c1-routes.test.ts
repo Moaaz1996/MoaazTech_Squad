@@ -22,7 +22,14 @@ import { accountTables, seedEveryArea } from './support/slice9';
 const API_DIR = path.resolve(import.meta.dirname, '../../src/app/api/v1');
 
 /** Login-level, internal and provider routes: no account ids in the path (covered by their own tests). */
-const NOT_ACCOUNT_ROUTES = [/^\/auth\//u, /^\/internal\//u, /^\/webhooks\//u, /^\/health$/u, /\/webhook$/u];
+const NOT_ACCOUNT_ROUTES = [
+  /^\/auth\//u,
+  /^\/internal\//u,
+  /^\/webhooks\//u,
+  /^\/health$/u,
+  /\/webhook$/u,
+  /^\/invitations\//u,
+];
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
 
 /** Which of account A's tables each path parameter names (by route prefix where one name has two meanings). */
@@ -45,14 +52,18 @@ const PARAM_TABLES: Record<string, string | ((route: string) => string)> = {
   threadId: 'public.thread',
   turnId: 'public.chat_turn',
   itemId: 'public.note',
+  invitationId: 'public.invitation',
 };
 const PARAM_LITERALS: Record<string, string> = { seq: '0', itemType: 'note' };
+/** Members are named by their login id, which is no row of an account's table. */
+const OWNER_PARAM = 'userId';
 
 /** Valid bodies, so that a write reaches the ownership check instead of stopping at validation. */
 const BODIES: Record<string, unknown> = {
   'PATCH /agents/[agentId]': { nameEn: 'Hijacked' },
   'PUT /agents/[agentId]/colour': { colour: 'lime' },
   'POST /agents/[agentId]/instruction-versions': { text: 'Hijacked instructions' },
+  'PATCH /account/members/[userId]': { role: 'member' },
   'PATCH /ai/connections/[connectionId]': { label: 'Hijacked' },
   'PUT /documents/[documentId]/access': { scope: 'shared' },
   'PATCH /kb/items/[kbItemId]': { title: 'Hijacked' },
@@ -171,6 +182,14 @@ describe('US-119 TC-444 two-account sweep over every customer API route (NFR-032
     app = await createTestApp();
     await seedEveryArea(app);
     attacker = await seedAccount(app.pg, 'Attacker', 'attacker@example.test');
+    // CR-020 C2b: both are organizations, so the member and invitation routes reach their look-up.
+    await app.db.query(`update public.account set type = 'organization', name = coalesce(name, 'Org')`);
+    await app.db.query(`update public.membership set account_type = 'organization'`);
+    await app.db.query(
+      `insert into public.invitation (account_id, email_norm, role, token_hash, invited_by, created_at, expires_at)
+       values ($1, 'invited@example.test', 'member', $2, $3, $4, $4::timestamptz + interval '72 hours')`,
+      [app.owner.accountId, sha256Hex(randomUUID()), app.owner.userId, app.clock.now()],
+    );
     const token = randomUUID() + randomUUID();
     await app.db.query(
       `insert into ops.user_session (account_id, user_id, token_hash, last_activity_at, created_at)
@@ -196,6 +215,7 @@ describe('US-119 TC-444 two-account sweep over every customer API route (NFR-032
           const m = /^\[([a-zA-Z]+)\]$/u.exec(seg);
           if (!m) return seg;
           const name = m[1]!;
+          if (name === OWNER_PARAM) return app.owner.userId;
           if (PARAM_LITERALS[name]) return PARAM_LITERALS[name];
           const table = PARAM_TABLES[name];
           if (!table) throw new Error(`TC-444: add a case for path parameter "${name}" of ${route}`);

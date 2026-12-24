@@ -17,6 +17,7 @@ import {
   getSystemDb,
 } from '@/jobs/system';
 
+import { sha256Hex } from '@/lib/crypto/hash';
 import { createKeyring, type Keyring } from '@/lib/crypto/envelope';
 import { getDb } from '@/lib/db/client';
 import { withAccountContext } from '@/lib/db/context';
@@ -25,6 +26,7 @@ import type { Db, GlobalDb, SystemDb } from '@/lib/db/types';
 import { e2eUpstreamOrigin, serverEnv, type ServerEnv } from '@/lib/env';
 import { AppError } from '@/lib/errors';
 import { signedHeaders } from '@/lib/crypto/request-signature';
+import { messagesFor } from '@/lib/i18n/messages';
 import { logger } from '@/lib/logger';
 import { consumeToken, RATE_LIMITS } from '@/lib/rate-limit';
 import { objectStoreFromEnv } from '@/lib/storage/from-env';
@@ -66,7 +68,13 @@ import { CoordinatorService } from '@/modules/coordinator';
 import { DocumentService } from '@/modules/documents';
 import { KbService } from '@/modules/kb';
 import { MeetingService } from '@/modules/meetings';
-import { NotificationService, type ChannelAdapter, type ExternalChannel } from '@/modules/notifications';
+import { MemberService } from '@/modules/members';
+import {
+  NotificationService,
+  type ChannelAdapter,
+  type ExternalChannel,
+  type TemplateKey,
+} from '@/modules/notifications';
 import {
   ActivityLogService,
   DataRightsService,
@@ -98,6 +106,8 @@ export interface Container {
   /** CR-020 C2: free sign-up (API-130, API-131) and the account menu, switch and settings (API-135..137, 146, 147). */
   signUp: SignUpService;
   accounts: AccountService;
+  /** CR-020 C2b: members, invitations and ownership (API-139, 140, 148..158). */
+  members: MemberService;
   settings: SettingsService;
   notices: TransferNoticeService;
   ai: AiConnectionService;
@@ -270,6 +280,26 @@ export function buildContainer(parts: ContainerParts): Container {
           upstreamOrigin,
         })
       : null;
+  const codeMailer = (parts.codeMailer === undefined ? resend : parts.codeMailer) ?? undefined;
+  /** CR-020 C2b: a security alert of a login that has no account, by e-mail (`identity.login_activity` keeps the event). */
+  const loginAlert = async (userId: string, template: TemplateKey, key: string): Promise<void> => {
+    const [login] = await globalDb.query<{ email_norm: string }>(
+      `select email_norm from identity.login where user_id = $1`,
+      [userId],
+    );
+    if (!login) return;
+    const { language } = await auth.preferences(userId);
+    const t = messagesFor(language);
+    const sent = await codeMailer?.sendServiceMail({
+      to: login.email_norm,
+      language,
+      subject: t.notificationTemplates[template].title,
+      paragraphs: [t.notificationTemplates[template].body],
+      footer: t.memberMails.footer,
+      idempotencyKey: sha256Hex(key).slice(0, 40),
+    });
+    if (!sent?.ok) logger.warn({ event: 'auth.login_alert_not_sent' });
+  };
   const auth = new AuthService({
     // CR-020 C1: the sign-in service works on login-level tables before any account context exists.
     db: globalDb,
@@ -279,7 +309,7 @@ export function buildContainer(parts: ContainerParts): Container {
     hashSalt: env.IP_HASH_SALT ?? DEV_HASH_SALT, // required on deployments (env.ts DEPLOYMENT_REQUIRED)
     idleMinutes: env.SESSION_IDLE_MINUTES,
     maxSessionHours: env.SESSION_MAX_HOURS,
-    codeMailer: (parts.codeMailer === undefined ? resend : parts.codeMailer) ?? undefined,
+    codeMailer,
     // CR-017 B3 (RULE-092, Q-17): the app's own leaked-password check (Pwned Passwords range API, k-anonymity: only
     // 5 hex characters of the SHA-1 leave the server). The e2e build points it at the fake stack.
     leakedPasswords:
@@ -300,8 +330,13 @@ export function buildContainer(parts: ContainerParts): Container {
     // transaction (the global connection) has finished; a failure is logged, never shown to the person.
     // Inside a sign-in transaction the alert follows it (scheduled); without one it is written at once.
     notifySecurityAlert: async ({ accountId, userId, template, dedupeKey, email }, tx) => {
-      const write = () =>
-        withAccountContext({ accountId, userId, actor: 'member' }, async () => {
+      const write = async () => {
+        // CR-020 C2b: a login without an account has no alerts list; what would be e-mailed is e-mailed.
+        if (!accountId) {
+          if (email) await loginAlert(userId, template, dedupeKey);
+          return;
+        }
+        await withAccountContext({ accountId, userId, actor: 'member' }, async () => {
           await notifications.notify({
             accountId,
             type: 'system_alert',
@@ -311,6 +346,7 @@ export function buildContainer(parts: ContainerParts): Container {
             ...(email ? { forceChannels: ['email' as const] } : { channels: [] }),
           });
         });
+      };
       if (tx) (parts.schedule ?? afterResponse)(write);
       else await write();
     },
@@ -327,16 +363,57 @@ export function buildContainer(parts: ContainerParts): Container {
     provider: parts.authProvider,
     auth,
     botCheck: botCheck ?? undefined,
-    codeMailer: (parts.codeMailer === undefined ? resend : parts.codeMailer) ?? undefined,
+    codeMailer,
     runAfterResponse: (task) => (parts.schedule ?? afterResponse)(task),
-    finish: (input) => finishSignUp(systemDb, input),
+    assertInvitation: (token, email) => members.assertUsableBy(token, email),
+    finish: async (input) => {
+      const { accountId, joined } = await finishSignUp(systemDb, input);
+      if (joined) members.joined(joined.accountId, joined.invitedBy, joined.email);
+      return { accountId };
+    },
   });
   const accounts = new AccountService({
     db,
     clock,
     auth,
     createAccount: createAccountForLogin(systemDb),
+    invitationsOf: (userId) => members.invitationsOf(userId),
+    seats: () => members.seatNumbers(),
     activity: (tx, accountId, event, meta, metadata) => auth.activity(tx, accountId, event, meta, metadata),
+  });
+  // CR-020 C2b (US-107, US-108): members, invitations and ownership. A notice for another member is written in that
+  // member's own context, after the change; it never fails the change.
+  const members: MemberService = new MemberService({
+    db,
+    globalDb,
+    clock,
+    auth,
+    mailer: codeMailer,
+    appUrl: env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000',
+    activity: (tx, accountId, event, meta, metadata) => auth.activity(tx, accountId, event, meta, metadata),
+    notifySelf: (tx, { accountId, template, dedupeKey }) =>
+      notifications.notify(
+        { accountId, type: 'system_alert', template, link: '/settings/members', dedupeKey, channels: [] },
+        tx,
+      ),
+    notifyMember: ({ accountId, userId, template, params, link, email }) =>
+      (parts.schedule ?? afterResponse)(async () => {
+        try {
+          await withAccountContext({ accountId, userId, actor: 'member' }, () =>
+            notifications.notify({
+              accountId,
+              type: 'system_alert',
+              template,
+              params,
+              link,
+              dedupeKey: `${template}:${crypto.randomUUID()}`,
+              ...(email ? { forceChannels: ['email' as const] } : { channels: [] }),
+            }),
+          );
+        } catch (error) {
+          logger.error({ event: 'members.notice_failed', errorType: (error as Error).name });
+        }
+      }),
   });
   const notices = new TransferNoticeService({ db, clock, currentNoticeVersion: env.TRANSFER_NOTICE_VERSION });
   const agents = new AgentService({
@@ -533,7 +610,7 @@ export function buildContainer(parts: ContainerParts): Container {
   const coordinator = new CoordinatorService({ db, clock, jobs, notify: notifications.notify, gateway });
   const ownerZone = async (accountId: string) => {
     const [row] = await db.query<{ time_zone: string }>(
-      `select time_zone from public.owner_settings where account_id = $1`,
+      `select coalesce((select app.current_time_zone()), time_zone) as time_zone from public.owner_settings where account_id = $1`,
       [accountId],
     );
     return row?.time_zone ?? 'Asia/Riyadh';
@@ -624,9 +701,10 @@ export function buildContainer(parts: ContainerParts): Container {
       { name: 'exports', run: (a) => dataRights.expireExports(a) }, // RULE-063: 7 days
       { name: 'deletion_sweep', run: (a) => dataRights.sweepIncompleteDeletions(a) }, // RULE-062, TD-047
       { name: 'telegram', run: (a) => (channelsRef.current as ChannelService).purgeOld(a) }, // queue, codes, update ids
-      { name: 'auth_email_codes', run: (a) => auth.purgeExpiredEmailCodes(a) }, // CR-017 (P): 24 h after expiry
+      { name: 'auth_email_codes', run: (a) => auth.purgeExpiredEmailCodes(a), accountWide: true }, // CR-017 (P): 24 h after expiry
     ],
     hourlySteps: [
+      { name: 'ownership_offers', run: (a) => members.expireOffers(a), accountWide: true }, // EC-194
       { name: 'proposal_expiry', run: (a) => kb.expireProposals(a) }, // RULE-024
       // TD-067: open Telegram knowledge cards show their expired lines (after the expiry above).
       {
@@ -730,7 +808,11 @@ export function buildContainer(parts: ContainerParts): Container {
         RATE_LIMITS.signUpCleanUp,
         clock,
       );
-      if (allowed) await cleanUpSignUps(systemDb, parts.authProvider, clock.now());
+      if (!allowed) return;
+      await cleanUpSignUps(systemDb, parts.authProvider, clock.now());
+      // CR-020 C2b: what the hourly run of an account does for its sign-ins, for logins without an account.
+      await auth.resumePendingPasswordSaves(null);
+      await auth.purgeExpiredEmailCodes(null);
     },
   });
   Object.assign(
@@ -749,6 +831,7 @@ export function buildContainer(parts: ContainerParts): Container {
       scheduler,
       channels,
       dataRights,
+      loginAlert,
     }),
   );
   return {
@@ -772,6 +855,7 @@ export function buildContainer(parts: ContainerParts): Container {
     auth,
     signUp,
     accounts,
+    members,
     notices,
     settings: new SettingsService({
       db,

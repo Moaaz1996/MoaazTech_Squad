@@ -54,6 +54,8 @@ export interface JobHandler {
   /** Delay before retry n (index 0 = before the 2nd attempt). The last value repeats. */
   retryDelaysMs: number[];
   run(ctx: JobRunContext): Promise<void>;
+  /** Sign-in work of a login that has no account (CR-020 C2b): runs without an account context. */
+  runWithoutAccount?(ctx: Pick<JobRunContext, 'jobId' | 'userId' | 'payload'>): Promise<void>;
   /** Alert the owner when the job dies (default true). */
   alertWhenDead?: boolean;
 }
@@ -177,15 +179,16 @@ export class JobRunner implements JobQueue {
       return { jobId, status: 'failed', nextRunAt: null };
     }
     // CR-020 C1 (ADR-022 §3): the context comes from the job row, never from the payload.
-    const userId = job.user_id ?? (await repo.accountOwner(db, job.account_id));
-    if (!userId) {
+    const accountId = job.account_id;
+    const userId = job.user_id ?? (accountId ? await repo.accountOwner(db, accountId) : null);
+    if (!userId || (!accountId && !handler.runWithoutAccount)) {
       await repo.finish(db, jobId, lockToken, 'failed', 'ACCOUNT_NOT_ACTIVE', clock.now());
       logger.warn({ event: 'jobs.no_account_user', jobId, kind });
       return { jobId, status: 'failed', nextRunAt: null };
     }
     const ctx: JobRunContext = {
       jobId,
-      accountId: job.account_id,
+      accountId: accountId ?? '',
       userId,
       kind,
       payload: job.payload,
@@ -199,9 +202,16 @@ export class JobRunner implements JobQueue {
       },
     };
     try {
-      await withAccountContext({ accountId: job.account_id, userId, actor: 'job' }, () =>
-        withRunTimeout(handler.run(ctx), this.options.runTimeoutMs),
-      );
+      if (accountId) {
+        await withAccountContext({ accountId, userId, actor: 'job' }, () =>
+          withRunTimeout(handler.run(ctx), this.options.runTimeoutMs),
+        );
+      } else {
+        await withRunTimeout(
+          handler.runWithoutAccount?.({ jobId, userId, payload: job.payload }) ?? Promise.resolve(),
+          this.options.runTimeoutMs,
+        );
+      }
       await repo.finish(db, jobId, lockToken, 'succeeded', null, clock.now());
       logger.info({
         event: 'jobs.succeeded',
@@ -245,16 +255,18 @@ export class JobRunner implements JobQueue {
   }
 
   private async alertDead(
-    job: { id: string; accountId: string; kind: string; code: string },
+    job: { id: string; accountId: string | null; kind: string; code: string },
     userId: string | null,
   ): Promise<void> {
     logger.error({ event: 'jobs.dead', jobId: job.id, kind: job.kind, code: job.code });
     if (job.kind === 'notification.deliver') return; // the delivery fallback is the alert (RULE-044)
+    const { accountId } = job;
+    if (!accountId) return; // a login without an account has no notification centre
     // CR-020 C1: the alert is written in the job's own account context (the member it ran for).
-    const user = userId ?? (await repo.accountOwner(this.deps.system, job.accountId));
+    const user = userId ?? (await repo.accountOwner(this.deps.system, accountId));
     if (!user) return;
-    await withAccountContext({ accountId: job.accountId, userId: user, actor: 'job' }, async () => {
-      await this.deps.onDead?.(job);
+    await withAccountContext({ accountId, userId: user, actor: 'job' }, async () => {
+      await this.deps.onDead?.({ ...job, accountId });
     }).catch(() => undefined);
   }
 }

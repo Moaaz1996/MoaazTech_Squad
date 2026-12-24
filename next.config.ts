@@ -35,6 +35,11 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },
+      // CR-020 C2b (SEC-077 b): the address of an invitation holds its token. The last match wins.
+      {
+        source: '/:locale/invitations/:path*',
+        headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
+      },
       { source: '/api/:path*', headers: [{ key: 'Content-Security-Policy', value: API_CSP }] },
       { source: '/_next/:path*', headers: [{ key: 'Content-Security-Policy', value: API_CSP }] },
     ];

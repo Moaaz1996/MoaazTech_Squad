@@ -1,5 +1,5 @@
 import { one, sqlState, type Db, type SystemDb } from '@/lib/db/types';
-import { AppError } from '@/lib/errors';
+import { AppError, databaseRefusal } from '@/lib/errors';
 import { logger } from '@/lib/logger';
 import { seedAccountDefaults, type AuthProvider, type FinishSignUp } from '@/modules/auth';
 import type { CreateAccountStep } from '@/modules/accounts';
@@ -42,7 +42,7 @@ async function insertAccount(tx: Db, userId: string, account: NewAccount, now: D
 async function loginEvent(
   tx: Db,
   event: 'signed_up' | 'account_created',
-  args: { userId: string; accountId: string; ipHash: string; userAgent: string | null; now: Date },
+  args: { userId: string; accountId: string | null; ipHash: string; userAgent: string | null; now: Date },
 ): Promise<void> {
   await tx.query(
     `insert into identity.login_activity (user_id, event, account_id, ip_hash, user_agent, created_at)
@@ -51,13 +51,34 @@ async function loginEvent(
   );
 }
 
-/** API-131: profile, login, accepted terms and the first account; the unfinished sign-up is gone afterwards. */
-export async function finishSignUp(db: SystemDb, input: FinishSignUp): Promise<{ accountId: string }> {
+export interface FinishedSignUp {
+  /** The new account, the organization of the invitation, or null when that invitation does not work any more. */
+  accountId: string | null;
+  /** Who is told that the invited person joined (RULE-108). */
+  joined?: { accountId: string; invitedBy: string; email: string };
+}
+
+/**
+ * API-131: profile, login, accepted terms and the first account; the unfinished sign-up is gone afterwards. CR-020 C2b
+ * (RULE-108): from an invitation, the person joins the organization in the same transaction instead. If the invitation
+ * ended meanwhile, or is for another address, the login is still created, without an account (TC-400).
+ */
+export async function finishSignUp(db: SystemDb, input: FinishSignUp): Promise<FinishedSignUp> {
+  try {
+    return await finishOnce(db, input, true);
+  } catch (error) {
+    if (!databaseRefusal(error)) throw error;
+    return finishOnce(db, input, false);
+  }
+}
+
+async function finishOnce(db: SystemDb, input: FinishSignUp, accept: boolean): Promise<FinishedSignUp> {
   return db.transaction(async (tx) => {
     const pending = one(
       await tx.query<{
         email_norm: string;
-        account_type: 'individual' | 'organization';
+        account_type: 'individual' | 'organization' | null;
+        invitation_token_hash: string | null;
         organization_name: string | null;
         ui_language: 'ar' | 'en';
         time_zone: string;
@@ -65,8 +86,8 @@ export async function finishSignUp(db: SystemDb, input: FinishSignUp): Promise<{
         terms_accepted_at: Date;
       }>(
         `delete from identity.signup_pending where id = $1 and auth_user_id = $2
-         returning email_norm, account_type, organization_name, ui_language, time_zone, terms_version,
-                   terms_accepted_at`,
+         returning email_norm, account_type, invitation_token_hash, organization_name, ui_language, time_zone,
+                   terms_version, terms_accepted_at`,
         [input.pendingId, input.userId],
       ),
     );
@@ -74,27 +95,49 @@ export async function finishSignUp(db: SystemDb, input: FinishSignUp): Promise<{
       input.userId,
       pending.email_norm,
     ]);
-    const accountId = await insertAccount(
-      tx,
+    await tx.query(`insert into identity.login (user_id, email_norm, created_at) values ($1, $2, $3)`, [
       input.userId,
-      {
-        type: pending.account_type,
-        organizationName: pending.organization_name,
-        uiLanguage: pending.ui_language,
-        timeZone: pending.time_zone,
-      },
+      pending.email_norm,
       input.now,
-    );
-    await tx.query(
-      `insert into identity.login (user_id, email_norm, last_account_id, created_at) values ($1, $2, $3, $4)`,
-      [input.userId, pending.email_norm, accountId, input.now],
-    );
+    ]);
+    let accountId: string | null = null;
+    let joined: FinishedSignUp['joined'];
+    if (pending.account_type) {
+      accountId = await insertAccount(
+        tx,
+        input.userId,
+        {
+          type: pending.account_type,
+          organizationName: pending.organization_name,
+          uiLanguage: pending.ui_language,
+          timeZone: pending.time_zone,
+        },
+        input.now,
+      );
+    } else if (accept) {
+      const member = one(
+        await tx.query<{ account_id: string; invited_by: string }>(
+          `select account_id, invited_by from app.accept_invitation($1, $2, $3)`,
+          [pending.invitation_token_hash, input.userId, input.now],
+        ),
+      );
+      accountId = member.account_id;
+      joined = { accountId, invitedBy: member.invited_by, email: pending.email_norm };
+      await tx.query(
+        `update public.member_settings set ui_language = $3, time_zone = $4 where account_id = $1 and user_id = $2`,
+        [accountId, input.userId, pending.ui_language, pending.time_zone],
+      );
+    }
+    await tx.query(`update identity.login set last_account_id = $2 where user_id = $1`, [
+      input.userId,
+      accountId,
+    ]);
     await tx.query(
       `insert into identity.terms_acceptance (user_id, version, accepted_at) values ($1, $2, $3)`,
       [input.userId, pending.terms_version, pending.terms_accepted_at],
     );
     await loginEvent(tx, 'signed_up', { ...input.meta, userId: input.userId, accountId, now: input.now });
-    return { accountId };
+    return { accountId, joined };
   });
 }
 
@@ -119,8 +162,8 @@ export const createAccountForLogin =
           return { accountId: input.accountId };
         }
         const [zone] = await tx.query<{ time_zone: string }>(
-          `select time_zone from public.owner_settings where account_id = $1`,
-          [input.fromAccountId],
+          `select time_zone from app.member_preferences($1, $2)`,
+          [input.userId, input.fromAccountId],
         );
         const accountId = await insertAccount(
           tx,

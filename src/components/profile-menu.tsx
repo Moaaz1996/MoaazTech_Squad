@@ -8,6 +8,7 @@ import { Link, usePathname } from '@/lib/i18n/navigation';
 import type { AccountMenuItem } from '@/lib/account-menu';
 import { UI_THEMES, type UiTheme } from '@/lib/theme';
 
+import { useIsAdmin } from './account-role';
 import { api } from './api-client';
 import { fullLoad } from './full-load';
 import { Avatar, initialOf } from './ui/avatar';
@@ -55,6 +56,7 @@ export function ProfileMenu({
 }) {
   const t = useTranslations();
   const locale = useLocale() as Locale;
+  const isAdmin = useIsAdmin();
   const pathname = usePathname();
   const menuId = useId();
   const wrapper = useRef<HTMLDivElement>(null);
@@ -259,17 +261,32 @@ export function ProfileMenu({
             <Icon name="profile" size={18} className="text-mute" />
             {t('profileMenu.profile')}
           </Link>
-          <Link
-            href="/settings/activity"
-            role="menuitem"
-            tabIndex={-1}
-            data-menu-entry="security"
-            className={ITEM}
-            onClick={leave}
-          >
-            <Icon name="security" size={18} className="text-mute" />
-            {t('profileMenu.security')}
-          </Link>
+          {openAccount?.name ? (
+            <Link
+              href="/settings/members"
+              role="menuitem"
+              tabIndex={-1}
+              data-menu-entry="members"
+              className={ITEM}
+              onClick={leave}
+            >
+              <Icon name="people" size={18} className="text-mute" />
+              {isAdmin ? t('members.menu') : t('members.membership')}
+            </Link>
+          ) : null}
+          {isAdmin ? (
+            <Link
+              href="/settings/activity"
+              role="menuitem"
+              tabIndex={-1}
+              data-menu-entry="security"
+              className={ITEM}
+              onClick={leave}
+            >
+              <Icon name="security" size={18} className="text-mute" />
+              {t('profileMenu.security')}
+            </Link>
+          ) : null}
           <div
             role="none"
             data-menu-entry="appearance"

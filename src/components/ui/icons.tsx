@@ -23,6 +23,7 @@ export type IconName =
   | 'chevron'
   | 'chevronUp'
   | 'profile'
+  | 'people'
   | 'security'
   | 'signOut'
   | 'check'
@@ -105,6 +106,12 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <circle cx="12" cy="8" r="3.5" />
       <path d="M5 20c1-4 4-6 7-6s6 2 7 6" />
+    </>
+  ),
+  people: (
+    <>
+      <circle cx="9" cy="8.5" r="3" />
+      <path d="M3.5 19c.8-3.4 3-5 5.5-5s4.7 1.6 5.5 5M15.5 5.8a3 3 0 0 1 0 5.4M17 14.3c1.8.6 3 2.2 3.5 4.7" />
     </>
   ),
   security: (

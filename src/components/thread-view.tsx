@@ -16,6 +16,7 @@ import type { Locale } from '@/lib/i18n/config';
 import { Link, useRouter } from '@/lib/i18n/navigation';
 import { subscribeLive, type LiveStatus } from '@/lib/realtime-client';
 
+import { useIsAdmin } from './account-role';
 import { api } from './api-client';
 import { ChatComposer } from './chat-composer';
 import {
@@ -94,6 +95,7 @@ export function ThreadViewScreen({
   uploadNotice: UploadNoticeInfo | null;
 }) {
   const t = useTranslations('chat');
+  const isAdmin = useIsAdmin();
   const tu = useTranslations('ui');
   const locale = useLocale() as Locale;
   const format = useFormatter();
@@ -621,9 +623,10 @@ export function ThreadViewScreen({
                         {t('retry')}
                       </Button>
                     ) : null}
-                    {m.systemCode === 'AI_KEY_INVALID' ||
-                    m.systemCode === 'AI_OUT_OF_CREDIT' ||
-                    m.systemCode === 'AI_REQUEST_TOO_LARGE' ? (
+                    {isAdmin &&
+                    (m.systemCode === 'AI_KEY_INVALID' ||
+                      m.systemCode === 'AI_OUT_OF_CREDIT' ||
+                      m.systemCode === 'AI_REQUEST_TOO_LARGE') ? (
                       <Link href="/settings/ai" className={LINK}>
                         {t('aiSettingsLink')}
                       </Link>
@@ -659,7 +662,7 @@ export function ThreadViewScreen({
                 {n.code === 'AGENT_DISABLED' ? (
                   <>
                     <span>{t('disabled', { mention: n.mention })}</span>
-                    {target ? (
+                    {target && isAdmin ? (
                       <Button
                         variant="secondary"
                         size="xs"
@@ -695,7 +698,7 @@ export function ThreadViewScreen({
       {message ? (
         <FormMessage kind={message.kind}>
           {message.text}{' '}
-          {message.aiLink ? (
+          {message.aiLink && isAdmin ? (
             <Link href="/settings/ai" className="underline">
               {t('aiSettingsLink')}
             </Link>

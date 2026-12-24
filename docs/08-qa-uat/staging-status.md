@@ -5,7 +5,7 @@
 > service is connected, a setting is added, a decision is made or a phase 08 step finishes.
 > **Never put secret values here.** Only names, places and non-secret identifiers.
 
-Last updated: 2026-12-24 (CR-020 slice C2a: one pending staging migration in §2; Turnstile keys and Resend domain in §3)
+Last updated: 2026-12-24 (CR-020 slice C2: two pending staging migrations in §2; Turnstile keys and Resend domain in §3)
 
 ## 1. Where the project is
 | Item | State |
@@ -56,6 +56,21 @@ reads the new tables). The code now on `main` keeps working after it.
   login in the app. List them first; on staging there should be none.
 - After the merge sign-up opens by itself when both Turnstile keys are set. A new account waits for activation; until
   slice C3 activation is one SQL update, with the owner's approval.
+
+### Pending staging migration — awaits owner approval (CR-020 Wave C slice C2, second part)
+
+`20261225000000_wave_c_members.sql`: three new tables (`invitation`, `ownership_transfer`, `member_settings`), the
+functions for members, invitations and ownership, and restrictive policies for the role `member`. It copies the language,
+time zone and theme of each account into the own row of its active members; `account_id` may be empty in four `ops` tables
+(a login without an account). Two check constraints are replaced by wider ones. No table, column or row is removed.
+Apply it **after** `20261224000000` and after the first part is merged, as one transaction, **right before** the C2b PR
+is merged. The first part's code keeps working with it.
+
+- Rehearsed on a real PostgreSQL 16 (progress.md §3ap). After applying, check: `member_settings` has one row per active
+  member whose account has settings; every other row count is unchanged.
+- Invitation e-mails use the Resend domain of §3. To try invitations, an **organization** account must be active; until
+  slice C3 activation is one SQL update, with the owner's approval.
+- Items of people who left are hidden, not deleted, until the deletion job of slice C7 (TD-080).
 
 ### Staging migrations (CR-020 Wave C slice C1, PR "Wave C tenancy core")
 

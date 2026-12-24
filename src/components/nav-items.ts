@@ -1,7 +1,14 @@
 import type { IconName } from './ui/icons';
 
 /** Every signed-in destination, in the order of the former header (nothing removed). */
-export const NAV: readonly { href: string; key: string; icon: IconName; testId?: string }[] = [
+export const NAV: readonly {
+  href: string;
+  key: string;
+  icon: IconName;
+  testId?: string;
+  /** CR-020 C2b (RULE-107): not shown to a member of an organization. */
+  adminOnly?: true;
+}[] = [
   { href: '/', key: 'home', icon: 'home' },
   { href: '/chat', key: 'chat', icon: 'chat' },
   { href: '/coordinator', key: 'coordinator', icon: 'coordinator' },
@@ -10,11 +17,11 @@ export const NAV: readonly { href: string; key: string; icon: IconName; testId?:
   { href: '/meetings', key: 'meetings', icon: 'meetings' },
   { href: '/knowledge', key: 'knowledge', icon: 'knowledge', testId: 'nav-knowledge' },
   { href: '/agents', key: 'agents', icon: 'agents' },
-  { href: '/usage', key: 'usage', icon: 'usage' },
+  { href: '/usage', key: 'usage', icon: 'usage', adminOnly: true },
   { href: '/trash', key: 'trash', icon: 'trash' },
   { href: '/notifications', key: 'notifications', icon: 'notifications', testId: 'nav-notifications' },
   { href: '/settings', key: 'settings', icon: 'settings' },
-  { href: '/settings/ai', key: 'ai', icon: 'ai' },
+  { href: '/settings/ai', key: 'ai', icon: 'ai', adminOnly: true },
 ];
 
 /** Older addresses that redirect to a menu destination (DEV-110). */

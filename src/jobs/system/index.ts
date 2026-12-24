@@ -33,7 +33,7 @@ export function dueTaskOwners(db: SystemDb, now: Date): Promise<DueContext[]> {
   return db.query<DueContext>(
     `select distinct t.account_id, t.owner_user_id as user_id
      from public.scheduled_task t join public.account a on a.id = t.account_id and a.status = 'active' and a.state = 'active'
-     where t.status = 'active' and t.next_run_at <= $1`,
+     where t.status = 'active' and t.next_run_at <= $1 and app.can_open_account(t.owner_user_id, t.account_id)`,
     [now],
   );
 }

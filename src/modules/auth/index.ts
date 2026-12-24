@@ -25,6 +25,7 @@ export {
   type SecurityCodeMail,
   type SecurityCodeMailer,
   type SecurityCodeMailResult,
+  type ServiceMail,
   type SignUpNoticeMail,
 } from './email-code';
 export { SIGN_UP_ACTION, TurnstileBotCheck, type BotCheck } from './bot-check';
@@ -38,7 +39,7 @@ export {
   type CreateOwnerInput,
 } from './owner-setup';
 export * from './schemas';
-export type { ActivityEvent, ActivityMetadata, RequestMeta, SessionUser } from './types';
+export type { ActivityEvent, ActivityMetadata, LoginUser, RequestMeta, SessionUser } from './types';
 export {
   DISPLAY_NAME_MAX,
   displayNameProblem,

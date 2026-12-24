@@ -819,7 +819,7 @@ export class ChatService {
   } {
     const secret = this.deps.realtimeJwtSecret;
     if (!secret) throw new AppError('SERVICE_UNAVAILABLE', { detail: 'Live updates are not configured.' });
-    const channels = ['thread:*', `notifications:${user.accountId}`];
+    const channels = ['thread:*', `notifications:${user.accountId}:${user.userId}`];
     const signed = signRealtimeToken(secret, {
       userId: user.userId,
       topics: channels,

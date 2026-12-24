@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
-import { sessionUser } from '@/app/_server/session';
+import { loginUser } from '@/app/_server/session';
 import { ChangePasswordForm } from '@/components/change-password-form';
 import { ForcedChangeSignOut } from '@/components/forced-change-sign-out';
 import { LanguageSwitch } from '@/components/language-switch';
@@ -18,7 +18,7 @@ import { Logo } from '@/components/ui/logo';
 export default async function ForcedChangePasswordPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const user = await sessionUser();
+  const user = await loginUser();
   if (!user) redirect(`/${locale}/sign-in`);
   if (!user.passwordChangeRequired) redirect(`/${locale}/settings#change-password`);
   const t = await getTranslations('changePassword');

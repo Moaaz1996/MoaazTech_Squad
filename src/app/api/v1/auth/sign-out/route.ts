@@ -1,5 +1,5 @@
 import { container } from '@/app/_server/container';
-import { requestMeta, requireOwner } from '@/app/_server/guards';
+import { requestMeta, requireLogin } from '@/app/_server/guards';
 import { clearedSessionCookie } from '@/lib/cookies';
 import { withApi } from '@/lib/http';
 
@@ -7,7 +7,7 @@ import { withApi } from '@/lib/http';
 export const dynamic = 'force-dynamic';
 
 export const POST = withApi('POST /api/v1/auth/sign-out', async (request) => {
-  const user = await requireOwner(request, { allowWhilePasswordChangeRequired: true });
+  const user = await requireLogin(request, { allowWhilePasswordChangeRequired: true });
   await container().auth.signOut(user, requestMeta(request));
   return new Response(null, {
     status: 204,

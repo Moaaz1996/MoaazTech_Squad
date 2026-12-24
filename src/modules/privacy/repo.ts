@@ -133,3 +133,11 @@ export async function housekeepGlobal(db: Db, now: Date): Promise<void> {
     new Date(now.getTime() - 7 * day),
   ]);
 }
+
+/** CR-020 C2b: the role of the member this run belongs to; null outside a membership. */
+export async function currentRole(db: Db): Promise<'owner' | 'admin' | 'member' | null> {
+  const [row] = await db.query<{ role: 'owner' | 'admin' | 'member' | null }>(
+    `select app.current_member_role() as role`,
+  );
+  return row?.role ?? null;
+}

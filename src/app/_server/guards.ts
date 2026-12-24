@@ -1,3 +1,4 @@
+import { assertRole, neededRole } from '@/lib/account-role';
 import { assertAccountWritable, currentAccountState, needsWritableAccount } from '@/lib/account-state';
 import { SESSION_COOKIE } from '@/lib/cookies';
 import { assertCsrf } from '@/lib/csrf';
@@ -6,7 +7,7 @@ import { AppError } from '@/lib/errors';
 import { enforceRateLimit, RATE_LIMITS, type RateLimitRule } from '@/lib/rate-limit';
 import { appOrigin, clientIp, readCookie, userAgent } from '@/lib/request';
 import { countsAsActivity } from '@/lib/session-activity';
-import type { RequestMeta, SessionUser } from '@/modules/auth';
+import type { LoginUser, RequestMeta, SessionUser } from '@/modules/auth';
 
 import { container } from './container';
 
@@ -65,23 +66,37 @@ export function assertAccountHeader(request: Request, accountId: string): void {
 }
 
 /**
- * Every customer endpoint: CSRF check on state-changing methods, session from the HttpOnly cookie with the
- * idle timeout (RULE-065; requests a tab sends by itself do not extend it, SEC-082), the forced password change (CR-017
- * RULE-096), the per-session rate limit, then (CR-020 C1) the account context for every tenant query of the request (ADR-022 §2), the `X-Account-Id` check
- * (EC-184) and the account state guard for writes (ADR-032 skeleton).
+ * CR-020 C2b (TC-400): a request about the login itself, which needs no open account (the profile, the account menu, a new
+ * account, the switch, an invitation, sign-out and the own password). No account context is set, so a tenant query of
+ * such a route fails closed.
  */
-export async function requireOwner(request: Request, options: OwnerOptions = {}): Promise<SessionUser> {
+export async function requireLogin(request: Request, options: OwnerOptions = {}): Promise<LoginUser> {
   const c = container();
   assertCsrf(request, appOrigin(request, c.env.NEXT_PUBLIC_APP_URL));
-  const url = new URL(request.url);
-  const user = await c.auth.authenticate(readCookie(request, SESSION_COOKIE), {
-    background: !countsAsActivity(request.method, url),
+  const user = await c.auth.authenticateLogin(readCookie(request, SESSION_COOKIE), {
+    background: !countsAsActivity(request.method, new URL(request.url)),
   });
   if (!options.allowWhilePasswordChangeRequired) c.auth.assertPasswordChangeNotRequired(user);
   const { bucket, rule } = options.rateLimit ?? { bucket: 'default', rule: RATE_LIMITS.default };
   await enforceRateLimit(c.globalDb, `session:${user.sessionId}:${bucket}`, rule, c.clock);
+  return user;
+}
+
+/**
+ * Every customer endpoint: CSRF check on state-changing methods, session from the HttpOnly cookie with the
+ * idle timeout (RULE-065; requests a tab sends by itself do not extend it, SEC-082), the forced password change (CR-017
+ * RULE-096), the per-session rate limit, then (CR-020 C1) the account context for every tenant query of the request (ADR-022 §2), the `X-Account-Id` check
+ * (EC-184), what the member's role allows (RULE-107) and the account state guard for writes (ADR-032 skeleton).
+ */
+export async function requireOwner(request: Request, options: OwnerOptions = {}): Promise<SessionUser> {
+  const c = container();
+  const url = new URL(request.url);
+  const login = await requireLogin(request, options);
+  // CR-020 C1 (EC-185, RULE-109): the database decided whether this login may still open the session's account.
+  const user = c.auth.withAccount(login);
   if (!options.openedByBrowser) assertAccountHeader(request, user.accountId);
   setRequestAccountContext({ userId: user.userId, accountId: user.accountId, actor: 'member' });
+  assertRole(user.role, neededRole(request.method, url.pathname));
   if (needsWritableAccount(request.method, url.pathname)) {
     assertAccountWritable(await currentAccountState(c.db));
   }

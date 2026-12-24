@@ -99,14 +99,16 @@ export async function expectNoSeriousA11yViolations(page: Page) {
         .toBe(theme);
       // A colour transition that started before reduced motion was emulated keeps its full duration (changing
       // transition-duration does not shorten a running transition): let it end, so no half-way colour is checked.
-      await page.evaluate(() =>
-        Promise.all(
-          document
-            .getAnimations()
-            .filter((a) => a instanceof CSSTransition)
-            .map((a) => a.finished.catch(() => undefined)),
-        ),
-      );
+      // The end of one can start the next (a child that inherits the colour), so wait until two frames show none.
+      await page.evaluate(async () => {
+        const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+        for (let quiet = 0; quiet < 2;) {
+          const running = document.getAnimations().filter((a) => a instanceof CSSTransition);
+          quiet = running.length === 0 ? quiet + 1 : 0;
+          await Promise.all(running.map((a) => a.finished.catch(() => undefined)));
+          await frame();
+        }
+      });
       const results = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
         .analyze();

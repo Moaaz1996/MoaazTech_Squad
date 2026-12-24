@@ -12,6 +12,8 @@ const DAY_MS = 86_400_000;
 export interface RetentionStep {
   name: string;
   run(accountId: string): Promise<unknown>;
+  /** CR-020 C2b: once per account (in the owner's run); the other steps clean what each member can see. */
+  accountWide?: boolean;
 }
 
 export interface RetentionDeps {
@@ -31,7 +33,8 @@ export interface RetentionDeps {
 /**
  * Nightly and hourly retention jobs (DEV-39, TD-026; data-model.md §5). Each step runs on its own: a failing
  * step is logged and the others still run; the job is retried when any step failed. Deleting history never
- * deletes what it was about (RULE-072).
+ * deletes what it was about (RULE-072). CR-020 C2b: every active member of an organization has an own run, because the
+ * private conversations, tasks, notes and alerts of one member are invisible to every other one, the owner included.
  */
 export class RetentionService {
   constructor(private readonly deps: RetentionDeps) {}
@@ -39,9 +42,9 @@ export class RetentionService {
   async nightly(accountId: string): Promise<{ failed: string[] }> {
     const steps: RetentionStep[] = [
       ...this.deps.nightlySteps,
-      { name: 'activity_log', run: (a) => this.purgeActivityLog(a) },
+      { name: 'activity_log', run: (a) => this.purgeActivityLog(a), accountWide: true },
       { name: 'meeting_audio', run: (a) => this.purgeMeetingAudio(a) },
-      { name: 'housekeeping', run: (a) => this.housekeeping(a) },
+      { name: 'housekeeping', run: (a) => this.housekeeping(a), accountWide: true },
     ];
     return this.runSteps(accountId, steps);
   }
@@ -52,7 +55,9 @@ export class RetentionService {
 
   private async runSteps(accountId: string, steps: RetentionStep[]): Promise<{ failed: string[] }> {
     const failed: string[] = [];
+    const ownersRun = (await repo.currentRole(this.deps.db)) === 'owner';
     for (const step of steps) {
+      if (step.accountWide && !ownersRun) continue;
       try {
         await step.run(accountId);
       } catch (error) {

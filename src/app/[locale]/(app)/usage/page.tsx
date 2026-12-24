@@ -1,7 +1,7 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
-import { currentUser } from '@/app/_server/session';
+import { currentAdmin } from '@/app/_server/session';
 import { BudgetForm, PriceTableForm } from '@/components/usage-forms';
 import { intlLocaleOf, isLocale, type Locale } from '@/lib/i18n/config';
 import { usageQuerySchema } from '@/modules/usage';
@@ -33,7 +33,7 @@ export default async function UsagePage({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const user = await currentUser();
+  const user = await currentAdmin();
   if (!user || !isLocale(locale)) return null; // the layout redirects signed-out visitors
   const t = await getTranslations('usage');
   const search = await searchParams;

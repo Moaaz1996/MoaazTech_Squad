@@ -9,16 +9,16 @@ import type { ActivityEvent, ActivityMetadata, SessionUser } from './types';
  * SQL for the auth module. Every function takes explicit ids (ADR-016); no string-built SQL.
  * CR-020 C1: runs on the global connection (`msq_global`): logins (`identity.login`), sessions, challenges, codes,
  * lockouts. The account of a login is found by the definer look-ups `app.default_account_for()` and
- * `app.open_account_role()` (SEC-070); a login with no account it can open is not found here.
+ * `app.open_account_role()` (SEC-070). CR-020 C2b: a login that can open no account has a null account and role.
  */
 
 export interface UserRow {
   id: string;
-  /** CR-020 C1: the account a sign-in opens (the last used one, else the individual account). */
-  account_id: string;
+  /** CR-020 C1: the account a sign-in opens (the last used one, else the individual account); C2b: null = none. */
+  account_id: string | null;
   email: string;
-  /** CR-020 C1: the role in that account (`membership.role`). */
-  role: SessionUser['role'];
+  /** CR-020 C1: the role in that account (`membership.role`); null without an account. */
+  role: SessionUser['role'] | null;
   /** CR-017 (RULE-091): the optional authenticator app; read on the server only, never taken from the browser. */
   totp_enabled: boolean;
 }
@@ -27,8 +27,7 @@ const USER_SELECT = `
   select x.id, x.account_id, x.email, app.open_account_role(x.id, x.account_id) as role, x.totp_enabled
   from (select u.id, u.email, l.totp_enabled, app.default_account_for(u.id) as account_id
         from public.app_user u join identity.login l on l.user_id = u.id
-        where l.state = 'active' and %WHERE%) x
-  where x.account_id is not null`;
+        where l.state = 'active' and %WHERE%) x`;
 
 export async function findUserByEmail(db: Db, email: string): Promise<UserRow | undefined> {
   const [row] = await db.query<UserRow>(USER_SELECT.replace('%WHERE%', 'lower(u.email) = lower($1)'), [
@@ -54,14 +53,18 @@ export async function setTotpEnabled(db: Db, userId: string, enabled: boolean): 
   return rows.length === 1;
 }
 
-/** CR-017: language and time zone of the security-code e-mail (the owner's settings; defaults as for new accounts). */
+/**
+ * CR-017: language and time zone of the security-code e-mail. CR-020 C2b: the person's own in this account, or without
+ * an account the ones of the account used last (defaults as for new accounts).
+ */
 export async function mailContext(
   db: Db,
-  accountId: string,
+  userId: string,
+  accountId: string | null,
 ): Promise<{ language: 'ar' | 'en'; timeZone: string }> {
   const [row] = await db.query<{ ui_language: string; time_zone: string }>(
-    `select ui_language, time_zone from public.owner_settings where account_id = $1`,
-    [accountId],
+    `select ui_language, time_zone from app.member_preferences($1, $2)`,
+    [userId, accountId],
   );
   return { language: row?.ui_language === 'ar' ? 'ar' : 'en', timeZone: row?.time_zone ?? 'Asia/Riyadh' };
 }
@@ -154,7 +157,7 @@ export async function enqueueLockoutEmail(
 
 export interface ChallengeRow {
   id: string;
-  account_id: string;
+  account_id: string | null;
   user_id: string;
   provider_session: Buffer;
   enroll_factor_id: string | null;
@@ -185,7 +188,7 @@ export async function insertChallenge(
   db: Db,
   args: {
     tokenHash: string;
-    accountId: string;
+    accountId: string | null;
     userId: string;
     providerSession: Buffer;
     expiresAt: Date;
@@ -362,7 +365,7 @@ export async function hasPendingPasswordSave(db: Db, userId: string): Promise<bo
 
 export interface PendingSaveRow {
   id: string;
-  account_id: string;
+  account_id: string | null;
   user_id: string;
   purpose: 'password_change' | 'password_reset';
   pending_password: Buffer;
@@ -400,10 +403,10 @@ export async function finishPasswordSave(
   state: 'saved' | 'not_saved',
   now: Date,
 ): Promise<
-  { account_id: string; user_id: string; purpose: 'password_change' | 'password_reset' } | undefined
+  { account_id: string | null; user_id: string; purpose: 'password_change' | 'password_reset' } | undefined
 > {
   const [row] = await db.query<{
-    account_id: string;
+    account_id: string | null;
     user_id: string;
     purpose: 'password_change' | 'password_reset';
   }>(
@@ -435,7 +438,7 @@ export async function findSaveByToken(
 /** The background check of one pending save (payload: the attempt id only, data-model.md §6). */
 export async function enqueuePasswordSaveCheck(
   db: Db,
-  args: { accountId: string; userId: string; challengeId: string },
+  args: { accountId: string | null; userId: string; challengeId: string },
   runAt: Date,
   now: Date,
 ): Promise<void> {
@@ -466,11 +469,11 @@ export async function cancelPasswordSaveChecks(db: Db, challengeId: string, now:
 /** Hourly resume (EC-169): pending saves of the account with no queued or running check. */
 export async function pendingSavesWithoutCheck(
   db: Db,
-  accountId: string,
+  accountId: string | null,
 ): Promise<{ id: string; user_id: string }[]> {
   return db.query<{ id: string; user_id: string }>(
     `select c.id, c.user_id from ops.auth_challenge c
-     where c.account_id = $1 and c.save_state = 'pending'
+     where c.account_id is not distinct from $1 and c.save_state = 'pending'
        and not exists (
          select 1 from ops.job j
          where j.kind = 'auth.password_save_check' and j.status in ('queued', 'running')
@@ -699,7 +702,7 @@ export async function supersedeOpenEmailCodes(
 export async function insertEmailCode(
   db: Db,
   args: {
-    accountId: string;
+    accountId: string | null;
     userId: string;
     purpose: EmailCodePurpose;
     binding: EmailCodeBinding;
@@ -793,9 +796,13 @@ export async function useEmailCode(db: Db, id: string, now: Date): Promise<boole
 }
 
 /** Retention (P): rows are deleted 24 hours after they expired. */
-export async function purgeExpiredEmailCodes(db: Db, accountId: string, before: Date): Promise<number> {
+export async function purgeExpiredEmailCodes(
+  db: Db,
+  accountId: string | null,
+  before: Date,
+): Promise<number> {
   const rows = await db.query(
-    `delete from ops.auth_email_code where account_id = $1 and expires_at < $2 returning id`,
+    `delete from ops.auth_email_code where account_id is not distinct from $1 and expires_at < $2 returning id`,
     [accountId, before],
   );
   return rows.length;
@@ -806,7 +813,7 @@ export async function purgeExpiredEmailCodes(db: Db, accountId: string, before: 
 export async function insertSession(
   db: Db,
   args: {
-    accountId: string;
+    accountId: string | null;
     userId: string;
     tokenHash: string;
     ipHash: string;
@@ -906,13 +913,32 @@ export async function setSessionAccount(
   ]);
 }
 
+/** Events of the login itself (`identity.login_activity`): sign-up and switch, and every security event of a login
+ *  that has no account to log it in (CR-020 C2b). */
+export type LoginEvent =
+  | 'signed_up'
+  | 'account_created'
+  | 'account_opened'
+  | Extract<
+      ActivityEvent,
+      | 'sign_in'
+      | 'sign_in_failed'
+      | 'lockout'
+      | 'sign_out'
+      | 'mfa_enrolled'
+      | 'mfa_disabled'
+      | 'settings_changed'
+      | 'password_changed'
+      | 'password_reset'
+    >;
+
 export async function insertLoginActivity(
   db: Db,
   args: {
     userId: string;
-    event: 'signed_up' | 'account_created' | 'account_opened';
-    accountId: string;
-    meta: { ipHash: string; userAgent: string | null };
+    event: LoginEvent;
+    accountId: string | null;
+    meta: { ipHash: string | null; userAgent: string | null };
     now: Date;
   },
 ): Promise<void> {
@@ -929,7 +955,8 @@ export interface PendingSignUp {
   id: string;
   auth_user_id: string;
   email_norm: string;
-  account_type: 'individual' | 'organization';
+  /** Null for a sign-up from an invitation (CR-020 C2b). */
+  account_type: 'individual' | 'organization' | null;
   organization_name: string | null;
   ui_language: 'ar' | 'en';
   time_zone: string;
@@ -972,7 +999,8 @@ export async function insertPendingSignUp(
     emailNorm: string;
     authUserId: string;
     tokenHash: string;
-    accountType: string;
+    accountType: string | null;
+    invitationTokenHash: string | null;
     organizationName: string | null;
     uiLanguage: string;
     timeZone: string;
@@ -987,8 +1015,9 @@ export async function insertPendingSignUp(
   const [row] = await db.query<{ id: string }>(
     `insert into identity.signup_pending
        (email_norm, auth_user_id, token_hash, account_type, organization_name, ui_language, time_zone,
-        terms_version, terms_accepted_at, code_hash, code_expires_at, ip_hash, created_at, expires_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $12, $9, $10, $11, $12, $13) returning id`,
+        terms_version, terms_accepted_at, code_hash, code_expires_at, ip_hash, created_at, expires_at,
+        invitation_token_hash)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $12, $9, $10, $11, $12, $13, $14) returning id`,
     [
       p.emailNorm,
       p.authUserId,
@@ -1003,6 +1032,7 @@ export async function insertPendingSignUp(
       p.ipHash,
       p.now,
       p.expiresAt,
+      p.invitationTokenHash,
     ],
   );
   if (!row) throw new Error('EXPECTED_ROW');

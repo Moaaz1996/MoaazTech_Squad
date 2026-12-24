@@ -642,7 +642,8 @@ export async function languageSettings(
   accountId: string,
 ): Promise<{ ui_language: 'ar' | 'en'; answer_language: 'auto' | 'ar' | 'en' }> {
   const [row] = await db.query<{ ui_language: 'ar' | 'en'; answer_language: 'auto' | 'ar' | 'en' }>(
-    `select ui_language, answer_language from public.owner_settings where account_id = $1`,
+    `select coalesce((select app.current_ui_language()), ui_language) as ui_language, answer_language
+     from public.owner_settings where account_id = $1`,
     [accountId],
   );
   return row ?? { ui_language: 'ar', answer_language: 'auto' };

@@ -63,6 +63,16 @@ export function toApi(row: repo.SettingsRow): Settings {
   };
 }
 
+function withoutPersonal(
+  values: Partial<Record<repo.SettingsColumn, unknown>>,
+): Partial<Record<repo.SettingsColumn, unknown>> {
+  return Object.fromEntries(
+    Object.entries(values).filter(
+      ([column]) => !(repo.PERSONAL_COLUMNS as readonly string[]).includes(column),
+    ),
+  );
+}
+
 export class SettingsService {
   constructor(
     private readonly deps: {
@@ -123,7 +133,9 @@ export class SettingsService {
     }
     const zoneBefore = patch.timeZone !== undefined ? (await this.get(accountId)).timeZone : null;
     await db.transaction(async (tx) => {
-      await repo.updateSettings(tx, accountId, values);
+      await repo.updatePersonalSettings(tx, accountId, values);
+      if (await repo.ownsWritableAccount(tx, accountId)) await repo.updateSettings(tx, accountId, values);
+      else await repo.updateSettings(tx, accountId, withoutPersonal(values));
       // RULE-038: the daily report channels are the daily_report notification preferences (one truth).
       if (patch.dailyReport !== undefined) {
         for (const channel of ['email', 'telegram'] as const) {

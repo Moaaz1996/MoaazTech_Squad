@@ -44,8 +44,13 @@ export interface SignUpDeps {
   botCheck?: BotCheck;
   codeMailer?: SecurityCodeMailer;
   runAfterResponse: (task: () => Promise<void>) => void;
-  /** One transaction on the system connection; removes the pending row. Returns the new account id. */
-  finish: (input: FinishSignUp) => Promise<{ accountId: string }>;
+  /** CR-020 C2b (RULE-108): refuses an invitation that ended or is for another address. */
+  assertInvitation: (token: string, email: string) => Promise<void>;
+  /**
+   * One transaction on the system connection; removes the pending row. Returns the new account, the organization of the
+   * invitation, or null when that invitation is no longer valid (the login then has no account yet).
+   */
+  finish: (input: FinishSignUp) => Promise<{ accountId: string | null }>;
 }
 
 export interface SignUpAccepted {
@@ -83,6 +88,7 @@ export class SignUpService {
     if (!(await botCheck.verify(input.botToken))) throw new AppError('BOT_CHECK_FAILED');
     await limitHourly();
     const email = input.email.toLowerCase();
+    if (input.invitationToken) await this.deps.assertInvitation(input.invitationToken, email);
     const key = `sign-up:${auth.addressHash(email)}`;
     await enforceRateLimit(db, `${key}:resend`, RATE_LIMITS.signUpResend, clock);
     await enforceRateLimit(db, `${key}:hour`, RATE_LIMITS.signUpAddress, clock);
@@ -135,7 +141,8 @@ export class SignUpService {
         emailNorm: email,
         authUserId: created.userId,
         tokenHash: sha256Hex(token),
-        accountType: input.accountType,
+        accountType: input.accountType ?? null,
+        invitationTokenHash: input.invitationToken ? sha256Hex(input.invitationToken) : null,
         organizationName: input.organizationName ?? null,
         uiLanguage: input.uiLanguage,
         timeZone: input.timeZone ?? DEFAULT_TIME_ZONE,

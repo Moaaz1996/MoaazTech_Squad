@@ -1,5 +1,5 @@
 import { withAccountContext } from '@/lib/db/context';
-import type { SessionUser } from '@/modules/auth';
+import type { LoginUser } from '@/modules/auth';
 
 import { container } from './container';
 
@@ -9,13 +9,11 @@ import { container } from './container';
  * RULE-091), the forced password change (CR-017 RULE-096, amended by CR-018) and a pending password save (CR-018
  * RULE-099).
  */
-export async function profile(user: SessionUser) {
+export async function profile(user: LoginUser) {
   const c = container();
   const [settings, displayName, authenticatorAppEnabled, passwordSavePending] = await Promise.all([
     // C1: right after sign-in no request context exists yet; the answer is read in the session's account.
-    withAccountContext({ accountId: user.accountId, userId: user.userId, actor: 'member' }, () =>
-      c.settings.get(user.accountId),
-    ),
+    ownPreferences(user),
     c.auth.displayName(user.userId),
     c.auth.authenticatorAppEnabled(user.userId),
     c.auth.passwordSavePending(user.userId),
@@ -37,7 +35,17 @@ export async function profile(user: SessionUser) {
   };
 }
 
+/** Language and time zone in the open account; without one (CR-020 C2b, TC-400) those of the account used last. */
+async function ownPreferences(user: LoginUser): Promise<{ uiLanguage: 'ar' | 'en'; timeZone: string }> {
+  const c = container();
+  const { accountId, userId } = user;
+  if (accountId)
+    return withAccountContext({ accountId, userId, actor: 'member' }, () => c.settings.get(accountId));
+  const own = await c.auth.preferences(userId);
+  return { uiLanguage: own.language, timeZone: own.timeZone };
+}
+
 /** API Session (openapi.yaml). */
-export async function sessionBody(user: SessionUser) {
+export async function sessionBody(user: LoginUser) {
   return { user: await profile(user), idleTimeoutSeconds: container().env.SESSION_IDLE_MINUTES * 60 };
 }

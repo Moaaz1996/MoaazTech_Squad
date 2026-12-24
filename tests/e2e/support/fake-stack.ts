@@ -428,6 +428,21 @@ async function main() {
         lastHandedCodeMail = index;
         return send(res, 200, { code: /\b([0-9]{6})\b/.exec(mail.text)![1], subject: mail.subject });
       }
+      // CR-020 C2b: the newest mail to one address (the link of an invitation).
+      if (url.pathname === '/__test/mail') {
+        const to = url.searchParams.get('to');
+        const mail = emails.findLast((e) => e.to.includes(to ?? ''));
+        return mail ? send(res, 200, { subject: mail.subject, text: mail.text }) : send(res, 404, {});
+      }
+      // CR-020 C2b: activation is the platform owner's work (slice C3); until then a test does it by hand.
+      if (url.pathname === '/__test/activate' && req.method === 'POST') {
+        const { organization } = JSON.parse(await readBody(req)) as { organization: string };
+        await seed.query(
+          `update public.account set state = 'active', activated_at = now() where name = $1 and state = 'read_only'`,
+          [organization],
+        );
+        return send(res, 200, { ok: true });
+      }
       // CR-017 test harness: forget the owner's e-mailed-code history (ops.auth_email_code) so the RULE-090 limits
       // (60 s resend, 5 per hour) of earlier specs do not starve later ones. Test-only (this fake stack only); the
       // app's limits are untouched. The e2e app runs on the real clock, so there is no clock to move.

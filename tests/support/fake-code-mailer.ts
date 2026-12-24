@@ -2,6 +2,7 @@ import type {
   SecurityCodeMail,
   SecurityCodeMailer,
   SecurityCodeMailResult,
+  ServiceMail,
   SignUpNoticeMail,
 } from '@/modules/auth';
 
@@ -32,6 +33,15 @@ export class FakeCodeMailer implements SecurityCodeMailer {
     if (this.down) return { ok: false };
     this.notices.push(mail);
     return { ok: true, providerId: `fake-notice-${this.notices.length}` };
+  }
+
+  /** CR-020 C2b: invitations, "you no longer have access", alerts of a login without an account. */
+  readonly service: ServiceMail[] = [];
+
+  async sendServiceMail(mail: ServiceMail): Promise<SecurityCodeMailResult> {
+    if (this.down) return { ok: false };
+    this.service.push(mail);
+    return { ok: true, providerId: `fake-service-${this.service.length}` };
   }
 
   /** The newest code e-mailed for a purpose. */
