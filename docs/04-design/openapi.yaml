@@ -4915,6 +4915,11 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
         '429':
           description: 'Problem details. Codes: RATE_LIMITED'
           content:
@@ -4963,7 +4968,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE, CSRF_CHECK_FAILED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -5031,7 +5036,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE, CSRF_CHECK_FAILED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -5092,7 +5097,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE, CSRF_CHECK_FAILED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -5141,7 +5146,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE, CSRF_CHECK_FAILED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -5204,7 +5209,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE, CSRF_CHECK_FAILED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -5273,6 +5278,11 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
         '429':
           description: 'Problem details. Codes: RATE_LIMITED'
           content:
@@ -5321,7 +5331,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE, CSRF_CHECK_FAILED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -5382,7 +5392,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE, CSRF_CHECK_FAILED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -5426,7 +5436,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE, CSRF_CHECK_FAILED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -5468,6 +5478,11 @@ paths:
               schema: {$ref: '#/components/schemas/Agenda'}
         '401':
           description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -5520,6 +5535,11 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
         '429':
           description: 'Problem details. Codes: RATE_LIMITED'
           content:
@@ -5566,7 +5586,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE, CSRF_CHECK_FAILED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -5625,7 +5645,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE, CSRF_CHECK_FAILED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -5669,7 +5689,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE, CSRF_CHECK_FAILED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -6247,7 +6267,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE, CSRF_CHECK_FAILED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -13024,7 +13044,7 @@ paths:
       x-permission: accounts.agents
       security:
       - staffCookieAuth: []
-      description: 'CR-023. Admin host. Platform owner or permission `accounts.agents`; anyone else is refused and logged. The old agent must be chosen, the new one must be in the plan and not chosen, neither is the Coordinator (else `409 CONFLICT`). The place moves in one step; tasks of the old agent pause; nothing is deleted. Audit `account.agent_swap` with the reason. ADR-044 §2, EC-284.'
+      description: 'CR-023. Admin host. Platform owner or permission `accounts.agents`; anyone else is refused and logged. The old agent must be chosen, the new one must be in the plan and not chosen (else `409 CONFLICT`). The place moves in one step; tasks of the old agent pause; nothing is deleted. Audit `account.agent_swap` with the reason. ADR-044 §2, EC-284.'
       parameters:
       - {name: accountId, in: path, required: true, schema: {type: string, format: uuid}}
       requestBody:
@@ -16963,14 +16983,14 @@ components:
       type: object
       required: [all, agentIds]
       additionalProperties: false
-      description: 'CR-023 (RULE-145, ADR-044 §1). `all = true`: every enabled agent that is open to all, and `agentIds` is empty. The order is the order of the list. No restricted agent and no Coordinator. The number a customer may choose is `limits.enabledAgentLimit`.'
+      description: 'CR-023 (RULE-145, ADR-044 §1). `all = true`: every enabled agent that is open to all, and `agentIds` is empty. The order is the order of the list. No restricted agent. The Coordinator is an agent of the list like the others (CR-024, RULE-148). The number a customer may choose is `limits.enabledAgentLimit`.'
       properties:
         all: {type: boolean}
         agentIds: {type: array, maxItems: 100, uniqueItems: true, items: {type: string, format: uuid}}
     AccountAgents:
       type: object
       required: [limit, chosen, available]
-      description: 'CR-023 (RULE-146). `limit` is the number of the plan; the Coordinator is not listed.'
+      description: 'CR-023 (RULE-146). `limit` is the number of the plan.'
       properties:
         limit: {type: integer, minimum: 1, maximum: 100}
         chosen:

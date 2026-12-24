@@ -8,10 +8,12 @@ export const NAV: readonly {
   testId?: string;
   /** CR-020 C2b (RULE-107): not shown to a member of an organization. */
   adminOnly?: true;
+  /** CR-024 (RULE-148): only in an account that chose the Coordinator. */
+  needsCoordinator?: true;
 }[] = [
   { href: '/', key: 'home', icon: 'home' },
   { href: '/chat', key: 'chat', icon: 'chat' },
-  { href: '/coordinator', key: 'coordinator', icon: 'coordinator' },
+  { href: '/coordinator', key: 'coordinator', icon: 'coordinator', needsCoordinator: true },
   { href: '/reports', key: 'reports', icon: 'reports' },
   { href: '/scheduled-tasks', key: 'tracking', icon: 'tracking' },
   { href: '/meetings', key: 'meetings', icon: 'meetings' },

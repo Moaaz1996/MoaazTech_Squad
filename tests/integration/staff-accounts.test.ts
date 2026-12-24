@@ -8,7 +8,7 @@ import { GET as getAccount } from '@/app/api/v1/staff/accounts/[accountId]/route
 import { GET as listMembers } from '@/app/api/v1/staff/accounts/[accountId]/members/route';
 import { POST as changeState } from '@/app/api/v1/staff/accounts/[accountId]/state/route';
 import { POST as switchAccount } from '@/app/api/v1/me/active-account/route';
-import { GET as listTasks, POST as createTask } from '@/app/api/v1/tasks/route';
+import { GET as listThreads, POST as createThread } from '@/app/api/v1/threads/route';
 import { POST as createInvitation } from '@/app/api/v1/account/invitations/route';
 
 import { contractErrors, contractErrorsForArray } from '../support/openapi';
@@ -212,7 +212,7 @@ describe('US-116 one account (API-169, API-170): numbers, never content', () => 
 describe('US-114 activation and states (API-172)', () => {
   it('TC-425 TC-469 RULE-138 activation starts the paid plan, tells the owner of the account, and opens the account', async () => {
     const inAlpha = (method: 'GET' | 'POST', body?: Body) =>
-      apiRequest(method, '/tasks', {
+      apiRequest(method, '/threads', {
         cookie: customer,
         account: waiting,
         body,
@@ -227,7 +227,7 @@ describe('US-114 activation and states (API-172)', () => {
       ).status,
     ).toBe(200);
     const task = { title: 'Call the bank' };
-    expect(await refusal(await call(createTask, inAlpha('POST', task)))).toBe('403 ACCOUNT_READ_ONLY');
+    expect(await refusal(await call(createThread, inAlpha('POST', task)))).toBe('403 ACCOUNT_READ_ONLY');
 
     for (const reason of [undefined, '', '   '])
       expect(await refusal(await change(waiting, { state: 'active', reason }))).toBe('422 REASON_REQUIRED');
@@ -261,7 +261,7 @@ describe('US-114 activation and states (API-172)', () => {
     );
     expect(notice!.title).toBe('Your account is active');
     expect(app.email.sent).toHaveLength(1);
-    expect((await call(createTask, inAlpha('POST', task))).status).toBe(201);
+    expect((await call(createThread, inAlpha('POST', task))).status).toBe(201);
   });
 
   it('RULE-132 read-only and back never starts another plan; the same state twice is refused', async () => {
@@ -281,10 +281,11 @@ describe('US-114 activation and states (API-172)', () => {
 
   it('TC-433 EC-210 a deactivated account: its sessions end, nobody opens it, the owner gets an e-mail; activated again, all is back', async () => {
     app.codeMailer.service.length = 0;
-    const tasks = () => call(listTasks, apiRequest('GET', '/tasks', { cookie: customer, account: waiting }));
-    expect((await tasks()).status).toBe(200);
+    const threads = () =>
+      call(listThreads, apiRequest('GET', '/threads', { cookie: customer, account: waiting }));
+    expect((await threads()).status).toBe(200);
     expect((await change(waiting, { state: 'deactivated', reason: 'Abuse report' })).status).toBe(200);
-    expect((await tasks()).status).toBe(401);
+    expect((await threads()).status).toBe(401);
     await app.settle();
     expect(app.codeMailer.service).toMatchObject([
       { to: 'owner@example.test', subject: 'Your MoaazTech Squad account was deactivated' },
@@ -301,7 +302,7 @@ describe('US-114 activation and states (API-172)', () => {
     expect((await open()).status).toBeGreaterThanOrEqual(400);
     expect((await change(waiting, { state: 'active', reason: 'Solved' })).status).toBe(200);
     expect((await open()).status).toBe(200);
-    expect((await tasks()).status).toBe(200);
+    expect((await threads()).status).toBe(200);
   });
 
   it('TC-425 TC-436 RULE-115 a sub-admin does only what the permissions say; a refusal is logged', async () => {
@@ -364,14 +365,14 @@ describe('US-114 activation and states (API-172)', () => {
 describe('RULE-132 an account whose trial or plan is over', () => {
   it('TC-470 EC-232 SEC-074 reading works, writing and inviting are refused by the app and by the database', async () => {
     const call2 = (method: 'GET' | 'POST', body?: Body) =>
-      apiRequest(method, '/tasks', { cookie: customer, account: waiting, body });
+      apiRequest(method, '/threads', { cookie: customer, account: waiting, body });
     await app.db.query(
       `update public.account_subscription set starts_at = now() - interval '15 days', ends_at = now() - interval '1 day'
        where account_id = $1`,
       [waiting],
     );
-    expect((await call(listTasks, call2('GET'))).status).toBe(200);
-    expect(await refusal(await call(createTask, call2('POST', { title: 'New' })))).toBe(
+    expect((await call(listThreads, call2('GET'))).status).toBe(200);
+    expect(await refusal(await call(createThread, call2('POST', { title: 'New' })))).toBe(
       '403 SUBSCRIPTION_INACTIVE',
     );
     const invite = apiRequest('POST', '/account/invitations', {

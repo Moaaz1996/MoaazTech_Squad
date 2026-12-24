@@ -102,3 +102,14 @@ export async function requireOwner(request: Request, options: OwnerOptions = {})
   }
   return user;
 }
+
+/**
+ * CR-024 (RULE-148, EC-287): the agenda, notes, tasks and reminders belong to the Coordinator. An account that did not
+ * choose it keeps what it had, but cannot read or change it here.
+ */
+export async function requireCoordinator(request: Request, options: OwnerOptions = {}): Promise<SessionUser> {
+  const user = await requireOwner(request, options);
+  if (!(await container().agents.hasCoordinator(user.accountId)))
+    throw new AppError('COORDINATOR_NOT_AVAILABLE');
+  return user;
+}

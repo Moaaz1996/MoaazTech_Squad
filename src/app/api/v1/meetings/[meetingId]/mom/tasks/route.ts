@@ -1,5 +1,5 @@
 import { container } from '@/app/_server/container';
-import { requireOwner } from '@/app/_server/guards';
+import { requireCoordinator } from '@/app/_server/guards';
 import { jsonResponse, withApi } from '@/lib/http';
 import { readIdempotencyKey, requestHash, withIdempotency } from '@/lib/idempotency';
 import { parseJsonBody, parseWith } from '@/lib/validation';
@@ -13,7 +13,7 @@ type Ctx = { params: Promise<{ meetingId: string }> };
 export const POST = withApi<Ctx>(
   'POST /api/v1/meetings/{meetingId}/mom/tasks',
   async (request, ctx, route) => {
-    const user = await requireOwner(request);
+    const user = await requireCoordinator(request);
     const c = container();
     const id = parseWith(meetingIdSchema, (await route.params).meetingId, ctx.locale);
     const key = readIdempotencyKey(request);

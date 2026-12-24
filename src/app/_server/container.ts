@@ -740,7 +740,14 @@ export function buildContainer(parts: ContainerParts): Container {
     agents, // CR-015: enabled agents for the Arabic vocabulary hint
     ownerVocabulary: env.SPEECH_VOCABULARY_AR,
   });
-  const coordinator = new CoordinatorService({ db, clock, jobs, notify: notifications.notify, gateway });
+  const coordinator = new CoordinatorService({
+    db,
+    clock,
+    jobs,
+    notify: notifications.notify,
+    gateway,
+    hasCoordinator: (accountId) => agents.hasCoordinator(accountId),
+  });
   const ownerZone = async (accountId: string) => {
     const [row] = await db.query<{ time_zone: string }>(
       `select coalesce((select app.current_time_zone()), time_zone) as time_zone from public.owner_settings where account_id = $1`,
@@ -757,10 +764,11 @@ export function buildContainer(parts: ContainerParts): Container {
     speech: speechGateway,
     assertSpeechReady: (accountId) => speech.assertReady(accountId),
     gateway,
-    // ADR-008: the Coordinator agent's model writes the MoM draft (its assigned model, else the default).
+    // ADR-008: the Coordinator agent's model writes the MoM draft (its assigned model, else the default; also without a
+    // Coordinator, RULE-148).
     momModel: async (accountId) => {
       const [row] = await db.query<{ id: string }>(
-        `select id from public.agent where account_id = $1 and slug = 'coordinator' and is_builtin`,
+        `select id from public.agent where account_id = $1 and is_coordinator and chosen_at is not null`,
         [accountId],
       );
       return row ? agents.modelFor(accountId, row.id) : null;
@@ -909,6 +917,7 @@ export function buildContainer(parts: ContainerParts): Container {
     activity: (tx, accountId, event, metadata) => auth.activity(tx, accountId, event, null, metadata),
     notify: notifications.notify,
     chat,
+    hasCoordinator: (accountId) => agents.hasCoordinator(accountId),
     coordinator,
     reports,
     kb,

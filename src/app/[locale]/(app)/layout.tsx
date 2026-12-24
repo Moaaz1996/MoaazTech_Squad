@@ -40,15 +40,17 @@ export default async function AppLayout({
   // CR-012 (FR-102): the display name for the profile menu only (D-2).
   // CR-017 (RULE-091): the re-authentication forms offer "Use my app" only while the authenticator app is on.
   // CR-020 C2 (US-105): the person's accounts for the menu; the open one names the state banner.
-  const [unread, theme, cookieStore, displayName, authenticatorApp, mine, settings] = await Promise.all([
-    container().notifications.unreadCount(user.accountId),
-    themeForRequest(),
-    cookies(),
-    container().auth.displayName(user.userId),
-    container().auth.authenticatorAppEnabled(user.userId),
-    container().accounts.mine(user.userId, toLocale(locale)),
-    container().settings.get(user.accountId),
-  ]);
+  const [unread, theme, cookieStore, displayName, authenticatorApp, mine, settings, hasCoordinator] =
+    await Promise.all([
+      container().notifications.unreadCount(user.accountId),
+      themeForRequest(),
+      cookies(),
+      container().auth.displayName(user.userId),
+      container().auth.authenticatorAppEnabled(user.userId),
+      container().accounts.mine(user.userId, toLocale(locale)),
+      container().settings.get(user.accountId),
+      container().agents.hasCoordinator(user.accountId),
+    ]);
   const accounts = accountMenuItems(mine.accounts, (iso) =>
     formatDateTime(new Date(iso), isLocale(locale) ? locale : 'en', settings.timeZone),
   );
@@ -68,7 +70,7 @@ export default async function AppLayout({
       </a>
       {/* CR-016 (DEF-038): the unread number is client state from here on; `unread` is only its first value. */}
       <NotificationProvider initialUnread={unread} accountId={user.accountId} userId={user.userId}>
-        <AccountRoleProvider role={user.role}>
+        <AccountRoleProvider role={user.role} hasCoordinator={hasCoordinator}>
           <AuthenticatorProvider enabled={authenticatorApp}>
             <AppShell
               initialSidebar={sidebar}

@@ -14,7 +14,7 @@ import { FakeTelegramTransport } from '../support/fake-telegram';
 import { contractErrors, contractErrorsForArray } from '../support/openapi';
 import { BUILTIN_AGENTS } from '../support/builtin-agents';
 import { apiRequest, call, reauth, signInOwner, type TestApp, createTestApp } from './support/app';
-import { endPlan, givePlan } from './support/plan';
+import { endPlan, givePlan, setCoordinator } from './support/plan';
 import {
   agentId,
   connectAi,
@@ -914,6 +914,49 @@ describe('Telegram channel (slice 8)', () => {
       expect(await app.db.query(`select 1 from public.note`)).toHaveLength(0);
     } finally {
       await state('active');
+    }
+  });
+
+  // --- CR-024: an account that did not choose the Coordinator (RULE-148) ---------------------------------------
+
+  it('TC-523 EC-286 EC-287 no Coordinator: fixed texts, no AI call, nothing saved; an expert still answers', async () => {
+    await linkOwner();
+    await connectAi(app);
+    await ackOpenAi();
+    app.models.reset();
+    await setCoordinator(app, false);
+    try {
+      await say('hello');
+      expect(texts()[0]).toMatch(/^Expert questions are answered in the web app: https:\S+$/);
+      await app.db.query(`update public.owner_settings set telegram_expert_access = true`);
+      tg.reset();
+      await say('hello');
+      expect(texts()).toEqual([expect.stringContaining('Write @ and the name of an agent')]);
+      tg.reset();
+      await say('/task call the bank');
+      await say('note: buy paper');
+      await say('remind me tomorrow at 9 to call the bank');
+      await say('today');
+      expect(texts()).toHaveLength(4);
+      expect(new Set(texts())).toEqual(
+        new Set(['Notes, tasks and reminders need the Coordinator, which is not among your agents.']),
+      );
+      tg.reset();
+      await say('/help');
+      expect(texts()[0]).not.toContain('Coordinator');
+      await say('@Coordinator hello');
+      expect(texts()[1]).toContain('I do not know @Coordinator');
+      expect(app.models.calls).toHaveLength(0);
+      for (const table of ['note', 'task', 'reminder'])
+        expect(await app.db.query(`select 1 from public.${table}`)).toHaveLength(0);
+
+      tg.reset();
+      app.models.use({ chunks: ['A plan of money in and out.'] });
+      await say('@Finance what is a cash flow?');
+      await say('and a budget?'); // RULE-002: the agent addressed before
+      expect(texts().map((x) => x.startsWith('**Finance**'))).toEqual([true, true]);
+    } finally {
+      await setCoordinator(app, true);
     }
   });
 });

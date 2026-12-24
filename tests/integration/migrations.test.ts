@@ -284,7 +284,7 @@ describe('business rules enforced by the database (data-model.md §3)', () => {
     ).rejects.toThrow(/foreign key/);
   });
 
-  it('RULE-067 the Coordinator is always enabled and unique per account', async () => {
+  it('RULE-067 RULE-148 a chosen Coordinator stays on, one that is not chosen is off, and it is unique per account', async () => {
     const acc = await seedAccount(db, 'Coord', 'coord@example.test');
     const second = await insertAgent(acc.accountId, 'coordinator-2');
     await expect(
@@ -295,11 +295,15 @@ describe('business rules enforced by the database (data-model.md §3)', () => {
         acc.accountId,
       ]),
     ).rejects.toThrow(/agent_coordinator_enabled/);
+    await db.query(
+      `update public.agent set enabled = false, chosen_at = null where account_id = $1 and is_coordinator`,
+      [acc.accountId],
+    );
   });
 
   it('RULE-146 RULE-132 at most as many chosen agents per account as its plan allows', async () => {
     const acc = await seedAccount(db, 'Limit', 'limit@example.test');
-    await setPlanLimits(db, acc.accountId, { agents: 9 }); // the 7 agents of the platform and two more
+    await setPlanLimits(db, acc.accountId, { agents: 10 }); // the 8 agents of the platform and two more
     for (let i = 0; i < 2; i += 1) await insertAgent(acc.accountId, `agent-${i}`);
     await expect(insertAgent(acc.accountId, 'agent-2')).rejects.toThrow(/AGENT_LIMIT_REACHED/);
     // One that the account can choose but has not chosen takes no place.

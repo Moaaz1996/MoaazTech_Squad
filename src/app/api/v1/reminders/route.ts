@@ -1,5 +1,5 @@
 import { container } from '@/app/_server/container';
-import { requireOwner } from '@/app/_server/guards';
+import { requireCoordinator } from '@/app/_server/guards';
 import { jsonResponse, withApi } from '@/lib/http';
 import { readIdempotencyKey, requestHash, withIdempotency } from '@/lib/idempotency';
 import { parseJsonBody, parseSearchParams } from '@/lib/validation';
@@ -9,13 +9,13 @@ import { createReminderSchema, listRemindersQuerySchema } from '@/modules/coordi
 export const dynamic = 'force-dynamic';
 
 export const GET = withApi('GET /api/v1/reminders', async (request, ctx) => {
-  const user = await requireOwner(request);
+  const user = await requireCoordinator(request);
   const query = parseSearchParams(new URL(request.url), listRemindersQuerySchema, ctx.locale);
   return jsonResponse(await container().coordinator.listReminders(user.accountId, query));
 });
 
 export const POST = withApi('POST /api/v1/reminders', async (request, ctx) => {
-  const user = await requireOwner(request);
+  const user = await requireCoordinator(request);
   const c = container();
   const key = readIdempotencyKey(request);
   const body = await parseJsonBody(request, createReminderSchema, { locale: ctx.locale });

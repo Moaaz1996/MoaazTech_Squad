@@ -1,5 +1,5 @@
 import { container } from '@/app/_server/container';
-import { requireOwner } from '@/app/_server/guards';
+import { requireCoordinator } from '@/app/_server/guards';
 import { jsonResponse, withApi } from '@/lib/http';
 import { RATE_LIMITS } from '@/lib/rate-limit';
 import { parseJsonBody } from '@/lib/validation';
@@ -9,7 +9,7 @@ import { parseReminderSchema } from '@/modules/coordinator';
 export const dynamic = 'force-dynamic';
 
 export const POST = withApi('POST /api/v1/reminders/parse', async (request, ctx) => {
-  const user = await requireOwner(request, {
+  const user = await requireCoordinator(request, {
     rateLimit: { bucket: 'reminder-parse', rule: RATE_LIMITS.parseReminder },
   });
   const body = await parseJsonBody(request, parseReminderSchema, { locale: ctx.locale });

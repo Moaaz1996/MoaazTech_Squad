@@ -49,8 +49,8 @@ test('US-007 TC-023 the 8 built-in agents are listed with names, roles and alias
   await expect(list.locator('h2')).toHaveText(BUILTIN_NAMES);
   await expect(card('business-analyst')).toContainText('@BA');
   await expect(card('finance')).toContainText('Finance advisor');
-  // RULE-146: the Coordinator does not take a place.
-  await expect(page.getByTestId('chosen-count')).toHaveText('7 of 100 agents chosen');
+  // RULE-148: the Coordinator takes a place like the others.
+  await expect(page.getByTestId('chosen-count')).toHaveText('8 of 100 agents chosen');
   // EC-051: the Coordinator has no disable button.
   await expect(card('coordinator').getByRole('button')).toHaveCount(0);
   await expectNoSeriousA11yViolations(page);
@@ -61,10 +61,10 @@ test('US-009 TC-028 disabling UX shows it as disabled; enabling it again works',
   const ux = card('ux');
   await ux.getByRole('button', { name: 'Disable UX' }).click();
   await expect(ux).toContainText(en.agents.disabled);
-  await expect(page.getByTestId('chosen-count')).toHaveText('7 of 100 agents chosen'); // it keeps its place
+  await expect(page.getByTestId('chosen-count')).toHaveText('8 of 100 agents chosen'); // it keeps its place
   await ux.getByRole('button', { name: 'Enable UX' }).click();
   await expect(ux).toContainText(en.agents.enabled);
-  await expect(page.getByTestId('chosen-count')).toHaveText('7 of 100 agents chosen'); // it keeps its place
+  await expect(page.getByTestId('chosen-count')).toHaveText('8 of 100 agents chosen'); // it keeps its place
 });
 
 test('US-010 TC-031 a model from the connection’s list is assigned to Legal', async () => {
@@ -111,7 +111,7 @@ test('TC-422 EC-202 a customer has no way to add, edit or delete an agent; the p
   expect((await page.goto('/en/agents/new'))!.status()).toBe(404);
   await open('/ar/agents');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-  await expect(page.getByTestId('chosen-count')).toContainText('7');
+  await expect(page.getByTestId('chosen-count')).toContainText('8');
   await card('hr').getByRole('link').click();
   await expect(page.getByRole('button', { name: ar.agents.saveDetails })).toBeVisible();
   await expect(page.locator('textarea')).toHaveCount(0);

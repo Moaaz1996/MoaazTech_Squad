@@ -10,7 +10,7 @@ import { POST as switchAccount } from '@/app/api/v1/me/active-account/route';
 import { GET as getMe } from '@/app/api/v1/me/route';
 import { GET as listNotifications } from '@/app/api/v1/notifications/route';
 import { POST as realtimeToken } from '@/app/api/v1/realtime/token/route';
-import { GET as listTasks, POST as createTask } from '@/app/api/v1/tasks/route';
+import { GET as listThreads, POST as createThread } from '@/app/api/v1/threads/route';
 
 import { apiRequest, call, cookieFrom, createTestApp, signInOwner, type TestApp } from './support/app';
 import { seedOrganization } from './support/db';
@@ -96,8 +96,8 @@ describe('US-105 US-106 the account menu, new accounts and the switch (CR-020 C2
     const task = { title: 'Call the bank' };
     const post = (account: string) =>
       call(
-        createTask,
-        apiRequest('POST', '/tasks', {
+        createThread,
+        apiRequest('POST', '/threads', {
           cookie,
           account,
           body: task,
@@ -105,9 +105,9 @@ describe('US-105 US-106 the account menu, new accounts and the switch (CR-020 C2
         }),
       );
     expect(await json(await post(app.owner.accountId))).toMatchObject({ code: 'ACCOUNT_SWITCHED' });
-    expect((await call(listTasks, apiRequest('GET', '/tasks', { cookie, account: accountId }))).status).toBe(
-      200,
-    );
+    expect(
+      (await call(listThreads, apiRequest('GET', '/threads', { cookie, account: accountId }))).status,
+    ).toBe(200);
     expect(await json(await post(accountId))).toMatchObject({ code: 'ACCOUNT_READ_ONLY' });
   });
 

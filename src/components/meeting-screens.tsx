@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { Locale } from '@/lib/i18n/config';
 import { Link, useRouter } from '@/lib/i18n/navigation';
 
+import { useHasCoordinator } from './account-role';
 import { api } from './api-client';
 import { dateTimeFormat } from './coordinator-types';
 import { meetingFailureKey } from './meeting-failure';
@@ -576,6 +577,7 @@ const fromLines = (text: string) =>
 /** US-036 / US-037: transcript, summary, editable MoM draft, tasks from action items, keep audio, Trash. */
 export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; timeZone: string }) {
   const t = useTranslations('meetings');
+  const hasCoordinator = useHasCoordinator(); // RULE-148: an action item becomes a task of the Coordinator
   const locale = useLocale() as Locale;
   const router = useRouter();
   const ids = useId();
@@ -774,6 +776,7 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
                     <input
                       {...nonCredentialInputProps}
                       type="checkbox"
+                      hidden={!hasCoordinator}
                       aria-label={t('selectItem', { n: i + 1 })}
                       checked={selected.includes(i)}
                       onChange={(e) =>
@@ -800,15 +803,17 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
             <button type="button" className={primary} onClick={() => void saveMom()} data-testid="save-mom">
               {t('saveMom')}
             </button>
-            <button
-              type="button"
-              className={secondary}
-              disabled={selected.length === 0}
-              onClick={() => void createTasks()}
-              data-testid="create-tasks"
-            >
-              {t('createTasks', { count: selected.length })}
-            </button>
+            {hasCoordinator ? (
+              <button
+                type="button"
+                className={secondary}
+                disabled={selected.length === 0}
+                onClick={() => void createTasks()}
+                data-testid="create-tasks"
+              >
+                {t('createTasks', { count: selected.length })}
+              </button>
+            ) : null}
           </div>
         </section>
       ) : null}

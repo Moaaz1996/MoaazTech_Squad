@@ -661,7 +661,7 @@ export class ChatService {
   /**
    * A message from a messaging channel (Telegram), routed with the same code as the web app (ADR-015):
    * RULE-002 no mention → the previous addressees of the channel's thread, else the Coordinator (never the agent
-   * picker); RULE-043 expert access off → only the Coordinator answers, and a message that mentions an expert is
+   * picker), and without a Coordinator nobody (RULE-148: no AI call); RULE-043 expert access off → only the Coordinator answers, and a message that mentions an expert is
    * redirected to the web app without any AI call. More than 4 agents (RULE-003) needs the web app's confirmation
    * and throws CONFIRMATION_REQUIRED. Other errors are those of API-041.
    */
@@ -673,11 +673,12 @@ export class ChatService {
   ): Promise<
     | { status: 'accepted'; accepted: SendMessageAccepted }
     | { status: 'expert_redirect' }
+    | { status: 'no_agent' }
     | { status: 'agent_notice'; notices: RoutingNoticeApi[] }
   > {
     const { db } = this.deps;
     const agents = await repo.listAgentsLite(db, accountId);
-    const coordinator = agents.find((a) => a.slug === 'coordinator' && a.is_builtin);
+    const coordinator = agents.find((a) => a.slug === 'coordinator' && a.is_builtin && a.enabled);
     const routing = await route(db, accountId, content, agents);
     if (routing.mentions.length > 0) {
       const experts = routing.team || routing.addresseeIds.some((id) => id !== coordinator?.id);
@@ -708,6 +709,7 @@ export class ChatService {
     const previous = (thread?.last_addressees ?? []).filter((id) => enabled.has(id));
     const addressees =
       options.expertAccess && previous.length > 0 ? previous : coordinator ? [coordinator.id] : [];
+    if (addressees.length === 0) return { status: options.expertAccess ? 'no_agent' : 'expert_redirect' };
     return {
       status: 'accepted',
       accepted: await this.send(
