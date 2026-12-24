@@ -25,7 +25,9 @@ export interface TransactionOptions {
  * `Db` where the system or global one is meant, and the other way round.
  *  - `SystemDb` (`msq_system`, BYPASSRLS): only the named platform steps in `src/jobs/system` (lint allow-list).
  *  - `GlobalDb` (`msq_global`): logins, sessions, sign-in challenges, codes, lockouts and rate limits.
+ *  - `StaffDb` (`msq_staff`, CR-020 C3): the views and functions of `staff_view`, metadata only (RULE-116).
  */
+export type StaffDb = Db & { readonly plane: 'staff' };
 export type SystemDb = Db & { readonly plane: 'system' };
 export type GlobalDb = Db & { readonly plane: 'global' };
 

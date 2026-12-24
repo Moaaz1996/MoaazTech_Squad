@@ -44,7 +44,7 @@
     "MESSAGE_TOO_LONG": "Messages can be up to 20,000 characters.",
     "ROUTING_PICKER_REQUIRED": "Choose which agents should answer.",
     "NO_VALID_ADDRESSEE": "None of the mentioned agents can answer.",
-    "AGENT_LIMIT_REACHED": "You can have up to 20 enabled agents.",
+    "AGENT_LIMIT_REACHED": "Your plan does not allow more enabled agents. Turn one off first.",
     "AGENT_DISABLED": "This agent is disabled.",
     "BUILTIN_AGENT_NOT_DELETABLE": "Built-in agents can be disabled but not deleted.",
     "COORDINATOR_CANNOT_BE_DISABLED": "The Coordinator is always enabled.",
@@ -54,7 +54,7 @@
     "FILE_TOO_LARGE": "The file is too large.",
     "TOO_MANY_FILES": "You can attach up to 10 files to one message.",
     "FILE_TYPE_NOT_ALLOWED": "This file type is not supported.",
-    "TASK_LIMIT_REACHED": "You can have up to 20 active tracking tasks.",
+    "TASK_LIMIT_REACHED": "Your plan does not allow more active tracking tasks. Pause one first.",
     "SCHEDULE_INVALID": "The schedule is not valid.",
     "REMINDER_IN_PAST": "The reminder time is in the past.",
     "CONSENT_REQUIRED": "Confirm that all participants agreed to the recording.",
@@ -93,7 +93,10 @@
     "TRANSFER_PENDING": "An ownership offer is already open. Cancel it before you make a new one.",
     "INVITATION_INVALID": "This invitation is no longer valid. Ask your admin for a new one.",
     "SEAT_LIMIT_REACHED": "Seat limit reached.",
-    "INVITATION_LIMIT_REACHED": "The invitation limit for today is reached. Try again tomorrow."
+    "INVITATION_LIMIT_REACHED": "The invitation limit for today is reached. Try again tomorrow.",
+    "SUBSCRIPTION_INACTIVE": "The trial or plan of this account has ended. You can still read and export your data.",
+    "AUTHENTICATOR_APP_REQUIRED": "Your authenticator app is not set up. Ask the platform owner for a new set-up link.",
+    "REASON_REQUIRED": "Write a reason for this change."
   },
   "problemDetails": {
     "fileTooLarge": "The file is too large. The limit is {maxMb} MB per file.",
@@ -301,20 +304,23 @@
       "reauthenticate": "Your MoaazTech Squad confirmation code",
       "change_password": "Your MoaazTech Squad confirmation code",
       "password_reset": "Your MoaazTech Squad password reset code",
-      "sign_up": "Your MoaazTech Squad sign-up code"
+      "sign_up": "Your MoaazTech Squad sign-up code",
+      "staff_setup": "Your MoaazTech Squad Admin set-up code"
     },
     "purpose": {
       "sign_in": "signing in",
       "reauthenticate": "confirming a sensitive action",
       "change_password": "changing your password",
       "password_reset": "resetting your password",
-      "sign_up": "finishing your sign-up"
+      "sign_up": "finishing your sign-up",
+      "staff_setup": "setting up your admin portal sign-in"
     },
     "body": "Your code is {code}. It is for: {purpose}. It expires at {time} (your time zone) and works once.",
     "notYou": "If this was not you, someone knows your password: do not share this code, and change your password in Settings → Security → Change password.",
     "notYouReset": "If you did not ask for it, ignore this e-mail: your password stays the same.",
     "notYouSignUp": "If you did not sign up, ignore this e-mail: no account is created without this code.",
-    "footer": "MoaazTech Squad never asks you for this code by phone or chat. This e-mail contains no link."
+    "footer": "MoaazTech Squad never asks you for this code by phone or chat. This e-mail contains no link.",
+    "notYouStaffSetup": "If this was not you, someone has your set-up link: do not share this code and tell the platform owner."
   },
   "signUpNoticeEmail": {
     "subject": "Someone tried to sign up with your e-mail",
@@ -959,6 +965,14 @@
     "ownershipExpired": {
       "title": "Your ownership offer expired",
       "body": "It was not accepted within 7 days. You are still the owner."
+    },
+    "accountActivated": {
+      "title": "Your account is active",
+      "body": "You can start now: ask an agent, upload files and add tasks."
+    },
+    "accountActivatedTrial": {
+      "title": "Your account is active. Your trial runs until {date}",
+      "body": "You can start now: ask an agent, upload files and add tasks."
     }
   },
   "notifications": {
@@ -1219,6 +1233,7 @@
     "reason_WEB_NOT_CONFIGURED": "web search is not set up",
     "reason_INTERNAL_ERROR": "an unexpected error",
     "reason_MISSED": "missed by more than 24 hours",
+    "reason_ACCOUNT_PAUSED": "the account was not active at that time",
     "reason_TASK_PAUSED": "the task is paused",
     "reason_AGENT_DISABLED": "the agent is disabled",
     "reason_BUDGET_HARD_STOP": "the monthly AI budget is reached (hard stop)"
@@ -1284,7 +1299,7 @@
   },
   "tracking": {
     "title": "Tracking",
-    "intro": "An agent checks a topic on the web on a schedule and reports only new items, with sources. Up to 20 active tasks.",
+    "intro": "An agent checks a topic on the web on a schedule and reports only new items, with sources. Your plan allows up to {max} active tasks.",
     "newTitle": "New tracking task",
     "agent": "Agent",
     "topic": "Topic",
@@ -1310,7 +1325,7 @@
     "create": "Create task",
     "created": "Task created. Next run: {next}.",
     "listTitle": "Your tasks",
-    "count": "{active} of 20 active",
+    "count": "{active} of {max} active",
     "empty": "No tracking tasks yet.",
     "nextRun": "Next run: {at}",
     "schedule_daily": "Every day at {time}",
@@ -1358,6 +1373,7 @@
     "reason_WEB_NOT_CONFIGURED": "web search is not set up",
     "reason_INTERNAL_ERROR": "an unexpected error",
     "reason_MISSED": "missed by more than 24 hours",
+    "reason_ACCOUNT_PAUSED": "the account was not active at that time",
     "reason_TASK_PAUSED": "the task is paused",
     "reason_AGENT_DISABLED": "the agent is disabled",
     "reason_BUDGET_HARD_STOP": "the monthly AI budget is reached (hard stop)"
@@ -1899,7 +1915,9 @@
       "member": "Member"
     },
     "state": {
-      "read_only": "Waiting for activation",
+      "waiting": "Waiting for activation",
+      "read_only": "Read-only",
+      "plan_ended": "Plan ended",
       "deactivated": "Deactivated",
       "deleting": "Being deleted"
     },
@@ -1909,7 +1927,11 @@
     "organizationTitle": "Organization",
     "organizationHint": "Every member sees this name.",
     "organizationSaved": "Organization name saved.",
-    "save": "Save"
+    "save": "Save",
+    "readOnlyTitle": "This account is read-only",
+    "readOnlyText": "You can still read and export everything, but you cannot add or change anything. Contact us if you have a question.",
+    "planEndedTitle": "Your trial or plan has ended",
+    "planEndedText": "You can still read and export everything, but agents do not answer and nothing can be added or changed. Contact us to go on."
   },
   "sessionGuard": {
     "idleTitle": "Are you still there?",
@@ -2064,5 +2086,224 @@
     "invitationHint": "To accept, open the link in the invitation e-mail.",
     "createTitle": "Create an account",
     "signOut": "Sign out"
+  },
+  "staffMails": {
+    "footer": "MoaazTech Squad sent this message about your admin portal sign-in.",
+    "notYou": "If this was not you, tell the platform owner at once.",
+    "locked": {
+      "subject": "Admin portal: sign-in locked for 15 minutes",
+      "body": "There were 5 failed attempts to sign in to the admin portal with your address. Sign-in is locked for 15 minutes."
+    },
+    "backupCodeUsed": {
+      "subject": "Admin portal: a backup code was used",
+      "body": "One of your backup codes was used on the admin portal. It does not work again. If you lost your phone, replace your authenticator app now."
+    },
+    "backupCodesCreated": {
+      "subject": "Admin portal: new backup codes",
+      "body": "New backup codes were made for your admin portal sign-in. The earlier codes do not work any more."
+    },
+    "appReplaced": {
+      "subject": "Admin portal: your authenticator app was replaced",
+      "body": "A new authenticator app was set up for your admin portal sign-in, with new backup codes. The earlier app and codes do not work any more."
+    },
+    "accountDeactivated": {
+      "subject": "Your MoaazTech Squad account was deactivated",
+      "body": "Your MoaazTech Squad account was deactivated. It cannot be opened for now. Your data was not deleted.",
+      "bodyOrganization": "The account of {organization} was deactivated. Nobody can open it for now. Its data was not deleted.",
+      "contact": "If you think this is a mistake, or you want your data, contact us."
+    }
+  },
+  "admin": {
+    "name": "MoaazTech Squad Admin",
+    "badge": "Admin",
+    "noPermission": "You do not have permission to see this page.",
+    "nav": {
+      "label": "Admin menu",
+      "accounts": "Accounts",
+      "security": "Security",
+      "signOut": "Sign out"
+    },
+    "session": {
+      "endsSoon": "{minutes, plural, one {You will be signed out in about one minute.} other {You will be signed out in about # minutes.}}",
+      "stay": "Stay signed in"
+    },
+    "code": {
+      "totp_label": "Code from your authenticator app",
+      "totp_help": "The 6 digits your app shows now.",
+      "backup_code_label": "Backup code",
+      "backup_code_help": "One of your saved codes, for example 7K3QF-9XZ2M. Each code works once.",
+      "use_backup_code": "Use a backup code instead",
+      "use_totp": "Use the authenticator app instead"
+    },
+    "signIn": {
+      "title": "Admin sign-in",
+      "intro": "For MoaazTech staff only.",
+      "ended": "You were signed out because the time was up. Sign in again to go on.",
+      "email": "E-mail",
+      "password": "Password",
+      "continue": "Continue",
+      "submit": "Sign in",
+      "startOver": "Start again"
+    },
+    "setup": {
+      "title": "Set up your admin sign-in",
+      "intro": "This has three steps: a password, a code by e-mail, and your authenticator app.",
+      "passwordHelp": "This password is only for the admin portal. Use a different one from your customer account.",
+      "newPassword": "New password",
+      "confirmPassword": "Repeat the password",
+      "continue": "Continue",
+      "sent": "We sent a 6-digit code to <address>{hint}</address>.",
+      "code": "Code from the e-mail",
+      "verify": "Confirm",
+      "resend": "Send a new code",
+      "resendIn": "{seconds, plural, one {Send a new code in # second} other {Send a new code in # seconds}}",
+      "linkOver": "This link does not work any more. It may be used, replaced or too old. Ask for a new link."
+    },
+    "app": {
+      "title": "Set up your authenticator app",
+      "intro": "The admin portal opens only with a code from an authenticator app, such as Microsoft Authenticator or Google Authenticator. Have the app ready on your phone.",
+      "start": "Show the QR code",
+      "scan": "Scan this code with your authenticator app, then type the 6 digits it shows.",
+      "qrAlt": "QR code for the authenticator app",
+      "manualKey": "Cannot scan it? Type this key in the app:",
+      "code": "Code from the app",
+      "confirm": "Confirm",
+      "startAgain": "This QR code does not work any more. Start again with a new one, and remove the old entry from your app."
+    },
+    "backupCodes": {
+      "title": "Save your backup codes",
+      "once": "If you lose your phone, each of these codes signs you in once. They are shown only now. Keep them in a safe place, not on the same phone.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "download": "Download",
+      "saved": "I saved the codes",
+      "fileTitle": "MoaazTech Squad Admin backup codes. Each code works once."
+    },
+    "security": {
+      "title": "Security",
+      "intro": "Your own sign-in to the admin portal.",
+      "codesTitle": "Backup codes",
+      "codesHelp": "They sign you in when your phone is not there.",
+      "codesLeft": "{remaining} of {total} codes left",
+      "codesLow": "Only a few codes are left. Create new ones.",
+      "newCodes": "Create new codes",
+      "appTitle": "Authenticator app",
+      "appHelp": "For a new phone or another app. Your old app and old backup codes then stop working, and other places where you are signed in are signed out.",
+      "replaceApp": "Replace the app",
+      "confirmTitle": "Confirm that it is you",
+      "confirmCodes": "Your old backup codes stop working when the new ones are created.",
+      "confirmApp": "You need your current app or a backup code once more.",
+      "password": "Password",
+      "continue": "Continue",
+      "cancel": "Cancel",
+      "done_codes": "New backup codes are ready. The old ones do not work any more.",
+      "done_app": "The new authenticator app is set up."
+    },
+    "status": {
+      "active": "Active",
+      "waiting": "Waiting for activation",
+      "read_only": "Read-only",
+      "plan_ended": "Plan ended",
+      "deactivated": "Deactivated",
+      "deleting": "Being deleted"
+    },
+    "accounts": {
+      "title": "Accounts",
+      "waiting": "{count, plural, =0 {No account waits for activation.} one {One account waits for activation.} other {# accounts wait for activation.}}",
+      "search": "Name or e-mail",
+      "searchButton": "Search",
+      "filters": "Filters",
+      "count": "{count, plural, =0 {No accounts} one {One account} other {# accounts}} on this page",
+      "state": "State",
+      "allStates": "Every state",
+      "state_read_only": "Read-only or waiting",
+      "state_active": "Active",
+      "state_deactivated": "Deactivated",
+      "state_deleting": "Being deleted",
+      "type": "Type",
+      "allTypes": "Every type",
+      "type_individual": "Individual",
+      "type_organization": "Organization",
+      "name": "Account",
+      "owner": "Owner",
+      "plan": "Plan",
+      "created": "Created",
+      "empty": "There are no accounts yet.",
+      "emptyFiltered": "No account matches.",
+      "pages": "Pages",
+      "first": "First page",
+      "next": "Next page"
+    },
+    "account": {
+      "title": "Account",
+      "back": "All accounts",
+      "about": "About",
+      "usage": "Usage",
+      "type": "Type",
+      "owner": "Owner",
+      "region": "Data region",
+      "region_eu": "European Union",
+      "created": "Created",
+      "activated": "First activated",
+      "plan": "Plan",
+      "noPlan": "No plan yet",
+      "planEnds": "Plan ends",
+      "noEnd": "No end date",
+      "ai": "AI connection",
+      "ai_none": "Not set up",
+      "ai_ok": "Works",
+      "ai_failing": "Has a problem",
+      "of": "{used} of {limit}",
+      "members": "Members",
+      "invitations": "Open invitations",
+      "agents": "Active agents",
+      "tasks": "Active tracking tasks",
+      "storage": "Storage in MB",
+      "files": "Files",
+      "messages": "Messages in 30 days",
+      "tokens": "AI tokens in 30 days",
+      "cost": "AI cost in 30 days (estimate)"
+    },
+    "members": {
+      "title": "Members",
+      "email": "E-mail",
+      "name": "Name",
+      "role": "Role",
+      "app": "Authenticator app",
+      "appOn": "On",
+      "appOff": "Off",
+      "lastSignIn": "Last sign-in",
+      "never": "Never",
+      "empty": "This account has no members.",
+      "next": "More members"
+    },
+    "actions": {
+      "title": "State of the account",
+      "active": "Activate",
+      "read_only": "Set to read-only",
+      "deactivated": "Deactivate",
+      "now_active": "Everything works in this account.",
+      "now_waiting": "This is a new account. It can look around but not use anything until you activate it.",
+      "now_read_only": "The members can read and export, but not add or change anything.",
+      "now_plan_ended": "The trial or plan is over. The members can read and export, but not add or change anything.",
+      "now_deactivated": "Nobody can open this account.",
+      "now_deleting": "The account is being deleted, so its state cannot be changed.",
+      "deleting": "The account is being deleted, so its state cannot be changed.",
+      "active_title": "Activate {name}?",
+      "active_help": "The account can use the agents within its plan. The owner gets an e-mail.",
+      "read_only_title": "Set {name} to read-only?",
+      "read_only_help": "The members can still read and export. Agents stop answering and nothing can be added or changed.",
+      "deactivated_title": "Deactivate {name}?",
+      "deactivated_help": "Nobody can open the account any more and its running answers stop. Its data is kept, and you can activate it again. The owner gets an e-mail.",
+      "plan": "Plan",
+      "planDays": "{days, plural, one {{name} (# day)} other {{name} (# days)}}",
+      "planNoEnd": "{name} (no end date)",
+      "reason": "Reason",
+      "reasonHelp": "Only staff see it, in the audit log.",
+      "cancel": "Cancel",
+      "done_active": "The account is active.",
+      "done_read_only": "The account is read-only.",
+      "done_deactivated": "The account is deactivated."
+    }
   }
 }

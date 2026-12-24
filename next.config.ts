@@ -40,6 +40,8 @@ const nextConfig: NextConfig = {
         source: '/:locale/invitations/:path*',
         headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
       },
+      // CR-020 C3 (ADR-038 §3a): so does the address of a staff set-up link.
+      { source: '/:locale/setup/:path*', headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }] },
       { source: '/api/:path*', headers: [{ key: 'Content-Security-Policy', value: API_CSP }] },
       { source: '/_next/:path*', headers: [{ key: 'Content-Security-Policy', value: API_CSP }] },
     ];

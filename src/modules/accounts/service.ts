@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { toNumber, type Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
+import type { Locale } from '@/lib/i18n/config';
 import type { Clock } from '@/lib/time/clock';
 import type {
   ActivityEvent,
@@ -20,10 +21,14 @@ import type { CreateAccountInput } from './schemas';
  * the switch of the open account and the open account itself.
  */
 export type SubscriptionStatus = 'none' | 'trial' | 'active' | 'expired' | 'cancelled';
-/** `SubscriptionSummary` (openapi.yaml). Plans arrive with slice C3; until then only "active" and "waiting" exist. */
+/** `SubscriptionSummary` (openapi.yaml). `none`: the account waits for its activation. */
 export interface SubscriptionSummary {
   status: SubscriptionStatus;
   live: boolean;
+  planId: string | null;
+  planName: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
 }
 export type AccountState = repo.AccountRow['state'];
 export type AccountType = repo.AccountRow['type'];
@@ -64,14 +69,12 @@ export interface AccountDeps {
   /** Tenant connection. */
   db: Db;
   clock: Clock;
-  auth: Pick<AuthService, 'myAccounts' | 'openAccount'>;
+  auth: Pick<AuthService, 'myAccounts' | 'mySubscriptions' | 'openAccount'>;
   createAccount: CreateAccountStep;
   /** The open invitations to this login's own address (login connection). */
   invitationsOf: (userId: string) => Promise<PendingInvitation[]>;
-  /** Members, open invitations and their limits of the open account. */
-  seats: () => Promise<
-    { seat_limit: number; daily_invitations: number; open_invitations: number } | undefined
-  >;
+  /** Members and open invitations of the open account. */
+  seats: () => Promise<{ open_invitations: number } | undefined>;
   activity: (
     tx: Db,
     accountId: string,
@@ -81,14 +84,19 @@ export interface AccountDeps {
   ) => Promise<void>;
 }
 
-/**
- * The limits that hold today (RULE-124 pilot values): seats and invitations come from the database function that enforces
- * them; plans replace the other numbers in slice C3.
- */
-const GIB = 1024 ** 3;
+const iso = (date: Date | null) => (date ? new Date(date).toISOString() : null);
 
-export function subscriptionOf(state: AccountState): SubscriptionSummary {
-  return state === 'active' ? { status: 'active', live: true } : { status: 'none', live: false };
+export function subscriptionOf(row: repo.SubscriptionRow | undefined, locale: Locale): SubscriptionSummary {
+  if (!row)
+    return { status: 'none', live: false, planId: null, planName: null, startsAt: null, endsAt: null };
+  return {
+    status: row.status,
+    live: row.live,
+    planId: row.plan_id,
+    planName: locale === 'ar' ? row.plan_name_ar : row.plan_name_en,
+    startsAt: iso(row.starts_at),
+    endsAt: iso(row.ends_at),
+  };
 }
 
 /** A UUID (version 8 layout) made from the login and the Idempotency-Key: the same request names the same account. */
@@ -104,9 +112,10 @@ export class AccountService {
   constructor(private readonly deps: AccountDeps) {}
 
   /** API-135. An invitation is accepted from its e-mailed link (API-140 needs the token); the list only says it is there. */
-  async mine(userId: string) {
-    const [{ accounts, lastAccountId }, invitations] = await Promise.all([
+  async mine(userId: string, locale: Locale) {
+    const [{ accounts, lastAccountId }, subscriptions, invitations] = await Promise.all([
       this.deps.auth.myAccounts(userId),
+      this.deps.auth.mySubscriptions(userId),
       this.deps.invitationsOf(userId),
     ]);
     return {
@@ -116,7 +125,10 @@ export class AccountService {
         name: a.name,
         role: a.role,
         state: a.state,
-        subscription: subscriptionOf(a.state),
+        subscription: subscriptionOf(
+          subscriptions.find((s) => s.account_id === a.account_id),
+          locale,
+        ),
         createdAt: new Date(a.created_at).toISOString(),
       })),
       pendingInvitations: invitations,
@@ -125,13 +137,31 @@ export class AccountService {
   }
 
   /** API-137. */
-  async open(user: LoginUser, accountId: string, meta: RequestMeta) {
+  async open(user: LoginUser, accountId: string, meta: RequestMeta, locale: Locale) {
     const account = await this.deps.auth.openAccount(user, accountId.toLowerCase(), meta);
-    return { accountId: account.account_id, subscription: subscriptionOf(account.state) };
+    return this.opened(user.userId, account.account_id, locale);
+  }
+
+  /** `ActiveAccount`: the answer of API-137, API-136 and API-140. */
+  async opened(userId: string, accountId: string, locale: Locale) {
+    const subscriptions = await this.deps.auth.mySubscriptions(userId);
+    return {
+      accountId,
+      subscription: subscriptionOf(
+        subscriptions.find((s) => s.account_id === accountId),
+        locale,
+      ),
+    };
   }
 
   /** API-136: the new account waits for activation and is now the open one. */
-  async create(user: LoginUser, input: CreateAccountInput, idempotencyKey: string, meta: RequestMeta) {
+  async create(
+    user: LoginUser,
+    input: CreateAccountInput,
+    idempotencyKey: string,
+    meta: RequestMeta,
+    locale: Locale,
+  ) {
     const { accountId } = await this.deps.createAccount({
       accountId: accountIdFor(user.userId, idempotencyKey),
       fromAccountId: user.accountId,
@@ -142,17 +172,19 @@ export class AccountService {
       meta,
       now: this.deps.clock.now(),
     });
-    return this.open(user, accountId, meta);
+    return this.open(user, accountId, meta, locale);
   }
 
   /** API-146. */
-  async get(user: SessionUser) {
-    const [account, usage, seats] = await Promise.all([
+  async get(user: SessionUser, locale: Locale) {
+    const [account, usage, seats, limits, subscription] = await Promise.all([
       repo.findAccount(this.deps.db, user.accountId),
       repo.currentUsage(this.deps.db),
       this.deps.seats(),
+      repo.currentEntitlements(this.deps.db),
+      repo.currentSubscription(this.deps.db),
     ]);
-    if (!account || !usage || !seats) throw new AppError('MEMBERSHIP_ENDED');
+    if (!account || !usage || !seats || !limits) throw new AppError('MEMBERSHIP_ENDED');
     return {
       id: account.id,
       type: account.type,
@@ -161,12 +193,12 @@ export class AccountService {
       state: account.state,
       myRole: user.role,
       limits: {
-        seats: seats.seat_limit,
-        invitationsPerDay: seats.daily_invitations,
-        storageBytes: GIB,
-        activeTasks: 20,
-        agents: 20,
-        platformSearchesPerMonth: 300,
+        seats: limits.seat_limit,
+        invitationsPerDay: limits.invitations_per_day,
+        storageBytes: toNumber(limits.storage_quota_bytes),
+        activeTasks: limits.active_task_limit,
+        agents: limits.enabled_agent_limit,
+        platformSearchesPerMonth: limits.platform_search_monthly_limit,
       },
       usage: {
         members: usage.members,
@@ -175,15 +207,22 @@ export class AccountService {
         activeTasks: usage.active_tasks,
         agents: usage.agents,
       },
-      subscription: subscriptionOf(account.state),
+      subscription: subscriptionOf(subscription, locale),
       deleteAfter: account.delete_after ? new Date(account.delete_after).toISOString() : null,
       createdAt: new Date(account.created_at).toISOString(),
       activatedAt: account.activated_at ? new Date(account.activated_at).toISOString() : null,
     };
   }
 
+  /** For the pages that show "x of y": enabled agents and active tracking tasks of the open account. */
+  async limits(): Promise<{ agents: number; activeTasks: number }> {
+    const row = await repo.currentEntitlements(this.deps.db);
+    if (!row) throw new AppError('MEMBERSHIP_ENDED');
+    return { agents: row.enabled_agent_limit, activeTasks: row.active_task_limit };
+  }
+
   /** API-147: owner and admins of an organization (RULE-107); an individual account has no name. */
-  async rename(user: SessionUser, name: string, meta: RequestMeta) {
+  async rename(user: SessionUser, name: string, meta: RequestMeta, locale: Locale) {
     if (user.role === 'member') throw new AppError('FORBIDDEN');
     await this.deps.db.transaction(async (tx) => {
       const account = await repo.findAccount(tx, user.accountId);
@@ -194,6 +233,6 @@ export class AccountService {
           fields: 'organizationName',
         });
     });
-    return this.get(user);
+    return this.get(user, locale);
   }
 }

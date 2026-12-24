@@ -41,7 +41,7 @@ describe('US-105 US-106 the account menu, new accounts and the switch (CR-020 C2
     const res = await create(organization);
     expect(res.status).toBe(201);
     const { accountId, subscription } = (await res.json()) as { accountId: string; subscription: unknown };
-    expect(subscription).toEqual({ status: 'none', live: false });
+    expect(subscription).toMatchObject({ status: 'none', live: false, endsAt: null });
     const menu = await json(await call(listAccounts, apiRequest('GET', '/me/accounts', { cookie })));
     expect(menu).toEqual({
       accounts: [
@@ -51,7 +51,7 @@ describe('US-105 US-106 the account menu, new accounts and the switch (CR-020 C2
           name: null,
           role: 'owner',
           state: 'active',
-          subscription: { status: 'active', live: true },
+          subscription: expect.objectContaining({ status: 'active', live: true, endsAt: null }),
         }),
         expect.objectContaining({
           accountId,

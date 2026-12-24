@@ -102,6 +102,8 @@ export const EXPORT_SECTIONS: Record<string, Part[]> = {
 export const EXPORT_EXCLUDED: Record<string, string> = {
   'secure.secret': 'Encrypted API keys and channel credentials (RULE-050, RULE-063).',
   'public.account_limit': 'Plan limits set by the platform (C1, ADR-040); not data the owner entered.',
+  'public.account_subscription':
+    'The trial or plan set by the platform (C3, ADR-040); not data the owner entered.',
   'public.invitation':
     'Invitations hold the addresses of other people; the members page shows the open ones (C2b).',
   'public.ownership_transfer':

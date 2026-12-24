@@ -2,8 +2,9 @@ import type { PGlite, Transaction } from '@electric-sql/pglite';
 
 import { contextSettings, currentAccountContext, tenantDb } from '@/lib/db/context';
 import { asGlobalDb } from '@/lib/db/global';
+import { asStaffDb } from '@/lib/db/staff';
 import { asSystemDb } from '@/lib/db/system';
-import type { Db, GlobalDb, SystemDb, TransactionOptions } from '@/lib/db/types';
+import type { Db, GlobalDb, StaffDb, SystemDb, TransactionOptions } from '@/lib/db/types';
 
 type Queryable = Pick<PGlite | Transaction, 'query'>;
 
@@ -60,4 +61,9 @@ export function pgliteSystemDb(pg: PGlite): SystemDb {
 
 export function pgliteGlobalDb(pg: PGlite): GlobalDb {
   return asGlobalDb(wrap(pg, pg, 'msq_global'));
+}
+
+/** CR-020 C3: the staff pages (`staff_view` only). */
+export function pgliteStaffDb(pg: PGlite): StaffDb {
+  return asStaffDb(wrap(pg, pg, 'msq_staff'));
 }

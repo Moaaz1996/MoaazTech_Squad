@@ -14,7 +14,7 @@ See [architecture.md](docs/04-design/architecture.md) and the ADRs.
 
 ## Local development
 
-Requirements: Node.js 22 (`.nvmrc`) and npm. Docker is only needed for the optional local Supabase stack.
+Requirements: Node.js 24 (`.nvmrc`) and npm. Docker is only needed for the optional local Supabase stack.
 
 ```bash
 nvm use

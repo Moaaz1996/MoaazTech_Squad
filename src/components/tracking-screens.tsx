@@ -62,6 +62,7 @@ const REASONS = new Set([
   'WEB_NOT_CONFIGURED',
   'INTERNAL_ERROR',
   'MISSED',
+  'ACCOUNT_PAUSED',
   'TASK_PAUSED',
   'AGENT_DISABLED',
   'BUDGET_HARD_STOP',
@@ -79,7 +80,7 @@ const EMPTY: TrackingDraft = {
 };
 
 /**
- * Scheduled tracking (US-028..US-031): create a task for an agent (RULE-026: ≤ 20 active, monthly days 1–28),
+ * Scheduled tracking (US-028..US-031): create a task for an agent (RULE-026: as many active ones as the plan allows, monthly days 1–28),
  * see its next run in the owner's time zone (RULE-027), pause, resume, delete, and the run history with
  * retries, skipped runs and failure reasons (RULE-028).
  */
@@ -88,11 +89,13 @@ export function TrackingScreen({
   agents,
   timeZone,
   telegramLinked,
+  maxActive,
 }: {
   initial: TaskView[];
   agents: TrackingAgent[];
   timeZone: string;
   telegramLinked: boolean;
+  maxActive: number;
 }) {
   const t = useTranslations('tracking');
   const locale = useLocale() as Locale;
@@ -191,7 +194,7 @@ export function TrackingScreen({
 
   return (
     <div>
-      <PageHeader title={t('title')} subtitle={t('intro')} />
+      <PageHeader title={t('title')} subtitle={t('intro', { max: maxActive })} />
 
       <form
         {...nonCredentialFormProps}
@@ -225,7 +228,8 @@ export function TrackingScreen({
 
       <section aria-labelledby={`${ids}-list`} className="mt-8">
         <h2 id={`${ids}-list`} className={SECTION_TITLE}>
-          {t('listTitle')} <span className="text-sm font-normal text-mute">({t('count', { active })})</span>
+          {t('listTitle')}{' '}
+          <span className="text-sm font-normal text-mute">({t('count', { active, max: maxActive })})</span>
         </h2>
         {tasks.length === 0 ? <EmptyState icon="clock">{t('empty')}</EmptyState> : null}
         <ul className="mt-2 space-y-2" data-testid="tracking-list">

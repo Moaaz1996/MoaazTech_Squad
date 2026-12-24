@@ -11,7 +11,7 @@ import type { Locale } from '@/lib/i18n/config';
  */
 
 export type EmailCodePurpose =
-  'sign_in' | 'reauthenticate' | 'change_password' | 'password_reset' | 'sign_up';
+  'sign_in' | 'reauthenticate' | 'change_password' | 'password_reset' | 'sign_up' | 'staff_setup';
 
 /** RULE-090: valid 10 minutes. */
 export const EMAIL_CODE_TTL_MS = 10 * 60 * 1000;

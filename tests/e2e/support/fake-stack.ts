@@ -87,6 +87,8 @@ async function startDatabase(): Promise<PGlite> {
     .sort()) {
     await db.exec(readFileSync(path.join(dir, file), 'utf8'));
   }
+  // CR-020 C3: an account that a test sets to active by hand gets a plan (the portal's own activation gives a trial).
+  await db.exec(readFileSync(path.join(root, 'tests/support/live-subscriptions.sql'), 'utf8'));
   const server = new PGLiteSocketServer({ db, port: E2E.dbPort, host: '127.0.0.1', maxConnections: 8 });
   await server.start();
   sharedDb = db;
@@ -434,7 +436,28 @@ async function main() {
         const mail = emails.findLast((e) => e.to.includes(to ?? ''));
         return mail ? send(res, 200, { subject: mail.subject, text: mail.text }) : send(res, 404, {});
       }
-      // CR-020 C2b: activation is the platform owner's work (slice C3); until then a test does it by hand.
+      // CR-020 C3 (US-130): the platform owner's set-up link, as he makes it in the SQL editor; his row gets the id the
+      // app is configured with.
+      if (url.pathname === '/__test/staff-link' && req.method === 'POST') {
+        await seed.query(
+          `insert into platform.staff (id, email_norm, role)
+           select $1, $2, 'platform_owner' from (select set_config('msq.platform_owner_change', 'on', true) as v) c
+           where c.v = 'on' on conflict do nothing`,
+          [E2E.platformOwnerId, E2E.platformOwnerEmail],
+        );
+        const link = await seed.query<{ setup_path: string }>(
+          `select setup_path from platform.owner_setup_link($1)`,
+          [E2E.platformOwnerEmail],
+        );
+        return send(res, 200, { path: link.rows[0]!.setup_path });
+      }
+      if (url.pathname === '/__test/staff-audit') {
+        const log = await seed.query<{ action: string }>(
+          `select action from platform.staff_audit order by at, id`,
+        );
+        return send(res, 200, { actions: log.rows.map((r) => r.action) });
+      }
+      // CR-020 C2b: a test that is not about the admin portal activates an account by hand.
       if (url.pathname === '/__test/activate' && req.method === 'POST') {
         const { organization } = JSON.parse(await readBody(req)) as { organization: string };
         await seed.query(

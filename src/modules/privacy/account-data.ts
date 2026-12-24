@@ -123,6 +123,7 @@ export const NEVER_REMOVED: Readonly<Record<string, string>> = {
   // display name is a preference. The membership and the plan limits belong to the account itself.
   'public.membership': 'who belongs to the account and with which role (the person is never removed)',
   'public.account_limit': 'the plan limits of the account (set by the platform)',
+  'public.account_subscription': 'the trial or plan of the account (set by the platform)',
   'public.invitation': 'who was invited, with which role (like the membership)',
   'public.ownership_transfer': 'offers of the ownership (like the membership)',
   'ops.user_session': 'no session is signed out (Q-22)',

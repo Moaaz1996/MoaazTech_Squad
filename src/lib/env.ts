@@ -51,6 +51,14 @@ export const serverEnvSchema = z.object({
     .string()
     .regex(/^postgres(ql)?:\/\//, { message: 'must be a postgres:// URL' })
     .optional(),
+  // CR-020 C3 (ADR-027 §2): the staff pages' own connection, role `msq_staff` (metadata views only). Unset = the
+  // admin portal's account pages are closed as soon as DATABASE_URL is the tenant role (never a wider role instead).
+  STAFF_DATABASE_URL: z
+    .string()
+    .regex(/^postgres(ql)?:\/\//, { message: 'must be a postgres:// URL' })
+    .optional(),
+  // CR-020 C3 (RULE-115, ADR-042 §1): the staff id of the platform owner. Owner powers need this id AND the role.
+  PLATFORM_OWNER_STAFF_ID: z.uuid().optional(),
   // CR-020 C1 (ADR-038 §1): the customer host and the admin host (host names, no scheme). Both or neither; they
   // must differ. When set, the host guard answers 404 for any other host and for the other host's routes.
   APP_HOST: hostName.optional(),
@@ -216,6 +224,15 @@ export function serverEnv(): ServerEnv {
 /** For tests only: forget the cached environment. */
 export function resetServerEnvCache(): void {
   cached = undefined;
+}
+
+/**
+ * CR-020 C3: the connection of the staff pages. Only a missing role split (local, tests: one owner connection for
+ * everything) falls back to DATABASE_URL; the tenant role is never used instead.
+ */
+export function staffDatabaseUrl(env: ServerEnv): string | undefined {
+  if (env.STAFF_DATABASE_URL) return env.STAFF_DATABASE_URL;
+  return databaseUser(env.DATABASE_URL) === 'msq_app' ? undefined : env.DATABASE_URL;
 }
 
 /** The database role of a connection string (`msq_app.<project-ref>` on the Supabase pooler → `msq_app`). */

@@ -52,6 +52,10 @@ const appEnv = {
   // CR-020 C2: the sign-up's bot check. The page's widget script is a fake of the spec; the fake stack verifies.
   TURNSTILE_SITE_KEY: 'e2e-site-key',
   TURNSTILE_SECRET_KEY: `e2e-fake-${randomBytes(4).toString('hex')}`,
+  // CR-020 C3: the admin portal on its own host name; the fake stack makes the platform owner with this id.
+  APP_HOST: E2E.appHost,
+  ADMIN_HOST: `${E2E.adminHost}:${E2E.appPort}`,
+  PLATFORM_OWNER_STAFF_ID: E2E.platformOwnerId,
   LOG_LEVEL: 'warn',
 };
 

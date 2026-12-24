@@ -9,6 +9,7 @@ import {
   createMigratedDb,
   migrationFiles,
   seedAccount,
+  setPlanLimits,
   type SeededAccount,
 } from './support/db';
 
@@ -310,8 +311,9 @@ describe('business rules enforced by the database (data-model.md §3)', () => {
     ).rejects.toThrow(/agent_coordinator_enabled/);
   });
 
-  it('RULE-067 at most 20 enabled agents per account', async () => {
+  it('RULE-067 RULE-132 at most as many enabled agents per account as its plan allows', async () => {
     const acc = await seedAccount(db, 'Limit', 'limit@example.test');
+    await setPlanLimits(db, acc.accountId, { agents: 20 });
     for (let i = 0; i < 20; i += 1) await insertAgent(acc.accountId, `agent-${i}`);
     await expect(insertAgent(acc.accountId, 'agent-20')).rejects.toThrow(/AGENT_LIMIT_REACHED/);
     // A disabled 21st agent is allowed.
@@ -484,6 +486,7 @@ describe('business rules enforced by the database (data-model.md §3)', () => {
 
   it('RULE-026 schedule shape, at most 20 active tasks and one run per task per day', async () => {
     const acc = await seedAccount(db, 'Tasks', 'tasks@example.test');
+    await setPlanLimits(db, acc.accountId, { tasks: 20 });
     const agentId = await insertAgent(acc.accountId, 'tracker');
     const insertTask = (frequency: string, weekdays: number[], monthDay: number | null) =>
       db.query<{ id: string }>(

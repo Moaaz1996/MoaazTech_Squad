@@ -14,7 +14,6 @@ export {
 } from './service';
 export type { FinishedRun } from './repo';
 export {
-  MAX_ACTIVE_TASKS,
   MAX_TOPIC_CHARS,
   createScheduledTaskSchema,
   listTaskRunsQuerySchema,

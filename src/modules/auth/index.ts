@@ -20,7 +20,12 @@ export {
   type PasswordReason,
 } from './password-policy';
 export {
+  EMAIL_CODE_HOURLY_MAX,
+  EMAIL_CODE_RESEND_MS,
+  EMAIL_CODE_TTL_MS,
   maskEmail,
+  newEmailCode,
+  sameCodeHash,
   type EmailCodePurpose,
   type SecurityCodeMail,
   type SecurityCodeMailer,

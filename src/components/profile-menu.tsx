@@ -207,7 +207,7 @@ export function ProfileMenu({
               const current = account.accountId === accountId;
               const details = [
                 t(`accounts.role.${account.role}`),
-                account.state === 'active' ? null : t(`accounts.state.${account.state}`),
+                account.status === 'active' ? null : t(`accounts.state.${account.status}`),
                 account.created ? t('accounts.createdOn', { date: account.created }) : null,
               ].filter(Boolean);
               return (

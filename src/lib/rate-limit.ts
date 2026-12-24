@@ -50,6 +50,12 @@ export const RATE_LIMITS = {
   offerOwnership: { limit: 5, windowSeconds: 3600 }, // API-156 (CR-020, per session)
   acceptOwnership: { limit: 5, windowSeconds: 60 }, // API-157 (CR-020, per session)
   cancelOwnership: { limit: 10, windowSeconds: 60 }, // API-158 (CR-020, per session)
+  // CR-020 C3, admin host: API-198..API-203, API-214..API-217, API-221, API-222 and the account pages.
+  staffSignIn: { limit: 10, windowSeconds: 60 }, // per IP (the staff lockout counts on top, ADR-042 §4)
+  staffSetupLink: { limit: 5, windowSeconds: 900 }, // API-214, per set-up link
+  staffSecurity: { limit: 5, windowSeconds: 60 }, // API-201, 216, 217, 222, per staff session
+  staffRead: { limit: 60, windowSeconds: 60 }, // API-167, 169, 170, 203, 204, per staff session
+  staffChange: { limit: 30, windowSeconds: 60 }, // API-172, per staff session
   passwordSaveStatus: { limit: 30, windowSeconds: 60 }, // API-129 (CR-018, per IP, P; the page asks every 10 s)
   aiKeyWrite: { limit: 10, windowSeconds: 60 },
   sendMessage: { limit: 30, windowSeconds: 60 }, // API-041

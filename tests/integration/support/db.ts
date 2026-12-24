@@ -21,6 +21,12 @@ export function migrationFiles(): string[] {
     .sort();
 }
 
+/** CR-020 C3: accounts that tests make active by SQL get a live plan (see the file). */
+export const LIVE_SUBSCRIPTIONS_SQL = readFileSync(
+  path.join(root, 'tests/support/live-subscriptions.sql'),
+  'utf8',
+);
+
 /**
  * Creates an in-memory Postgres (PGlite, WASM) with the Supabase shim and all migrations applied.
  * Used because the Supabase local stack needs Docker images that are not always reachable (see progress.md).
@@ -31,6 +37,7 @@ export async function createMigratedDb(): Promise<PGlite> {
   for (const file of migrationFiles()) {
     await db.exec(readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'));
   }
+  await db.exec(LIVE_SUBSCRIPTIONS_SQL);
   return db;
 }
 
@@ -90,6 +97,32 @@ export async function seedLegacyAccount(db: PGlite, name: string, email: string)
   ]);
   await db.query('insert into public.owner_settings (account_id) values ($1)', [accountId]);
   return { accountId, userId };
+}
+
+/** CR-020 C3 (RULE-132): the limits come from the plan; gives one account a plan of its own with these limits. */
+export async function setPlanLimits(
+  db: PGlite,
+  accountId: string,
+  limits: { agents?: number; tasks?: number; seats?: number; invitationsPerDay?: number },
+): Promise<void> {
+  await db.query(
+    `with p as (
+       insert into platform.plan (code, name_en, name_ar, kind, account_type, seat_limit, enabled_agent_limit,
+                                  invitations_per_day, storage_quota_bytes, active_task_limit, platform_search_monthly_limit)
+       select 'test-' || substr(gen_random_uuid()::text, 1, 18), 'Test', 'Test', 'paid', a.type, coalesce($2, e.seat_limit),
+              coalesce($3, e.enabled_agent_limit), coalesce($4, e.invitations_per_day), e.storage_quota_bytes,
+              coalesce($5, e.active_task_limit), e.platform_search_monthly_limit
+       from public.account a, app.account_entitlements(a.id) e where a.id = $1
+       returning id)
+     update public.account_subscription s set plan_id = p.id from p where s.account_id = $1`,
+    [
+      accountId,
+      limits.seats ?? null,
+      limits.agents ?? null,
+      limits.invitationsPerDay ?? null,
+      limits.tasks ?? null,
+    ],
+  );
 }
 
 /** Adds a second person to an account as a plain member (two-member isolation tests, ADR-030). */

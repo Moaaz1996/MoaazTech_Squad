@@ -27,7 +27,7 @@ import { mirrorAuthUsers } from '../../support/mirror-auth-users';
 import { MutableClock } from '../../support/mutable-clock';
 import { totp } from '../../support/totp';
 import { createMigratedDb } from './db';
-import { pgliteDb, pgliteGlobalDb, pgliteSystemDb, pgliteTenantDb } from './pglite-db';
+import { pgliteDb, pgliteGlobalDb, pgliteStaffDb, pgliteSystemDb, pgliteTenantDb } from './pglite-db';
 
 export const APP_ORIGIN = 'https://msq.test';
 export const OWNER_EMAIL = 'owner@example.test';
@@ -117,6 +117,7 @@ export async function createTestApp(
     db: pgliteTenantDb(pg),
     systemDb,
     globalDb: pgliteGlobalDb(pg),
+    staffDb: pgliteStaffDb(pg),
     clock,
     keyring: createKeyring(Buffer.alloc(32, 7).toString('base64'), 1),
     authProvider: provider,
@@ -162,6 +163,13 @@ export async function createTestApp(
     accountName: 'Owner',
     uiLanguage: 'en',
   });
+  // EC-233 compares due times with this moment. It comes from the database clock; the test clock may start in the past.
+  await db.query(`update public.account set state_changed_at = '2000-01-01' where id = $1`, [
+    owner.accountId,
+  ]);
+  await db.query(`update public.account_subscription set live_since = '2000-01-01' where account_id = $1`, [
+    owner.accountId,
+  ]);
   // Service calls a test makes directly run as the owner (requests, jobs and webhooks set their own context).
   setAmbientContextForTests({ ...owner, actor: 'member' });
   const previousScreen = screenAccountId;

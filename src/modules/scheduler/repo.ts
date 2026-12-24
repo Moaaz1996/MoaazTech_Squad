@@ -141,6 +141,14 @@ export async function deleteTask(db: Db, accountId: string, id: string): Promise
   return rows.length > 0;
 }
 
+/** RULE-026: the plan of the open account, or its own override (ADR-040 §5). */
+export async function activeLimit(db: Db): Promise<number> {
+  const [row] = await db.query<{ n: number }>(
+    `select active_task_limit as n from app.current_account_entitlements()`,
+  );
+  return row?.n ?? 0;
+}
+
 export async function countActive(db: Db, accountId: string, exceptId: string | null): Promise<number> {
   const [row] = await db.query<{ n: number | string }>(
     `select count(*) as n from public.scheduled_task

@@ -1,0 +1,211 @@
+import { one, type Db, type StaffDb } from '@/lib/db/types';
+
+/** SQL of the staff pages: only the views and functions of `staff_view` (metadata, RULE-116; ADR-027 §2). */
+export interface AccountRow {
+  account_id: string;
+  type: 'individual' | 'organization';
+  name: string | null;
+  region: 'eu';
+  state: 'read_only' | 'active' | 'deactivated' | 'deleting';
+  created_at: Date;
+  activated_at: Date | null;
+  delete_after: Date | null;
+  owner_user_id: string | null;
+  owner_email: string | null;
+  plan_id: string | null;
+  plan_name_en: string | null;
+  plan_name_ar: string | null;
+  subscription_status: 'none' | 'trial' | 'active' | 'expired' | 'cancelled';
+  subscription_live: boolean;
+  subscription_starts_at: Date | null;
+  subscription_ends_at: Date | null;
+}
+
+const ACCOUNT = `account_id, type, name, region, state, created_at, activated_at, delete_after, owner_user_id, owner_email,
+  plan_id, plan_name_en, plan_name_ar, subscription_status, subscription_live, subscription_starts_at, subscription_ends_at`;
+/** Accounts that wait for their first activation come first (RULE-120). */
+const WAITING = `(state = 'read_only' and activated_at is null)`;
+
+export interface AccountFilter {
+  q: string | null;
+  state: string | null;
+  type: string | null;
+  after: { waiting: boolean; createdAt: string; id: string } | null;
+  limit: number;
+}
+
+const likePattern = (text: string) => `%${text.replace(/[\\%_]/gu, '\\$&')}%`;
+
+export async function listAccounts(
+  db: StaffDb,
+  f: AccountFilter,
+): Promise<(AccountRow & { waiting: boolean; position: string })[]> {
+  return db.query(
+    `select ${ACCOUNT}, ${WAITING} as waiting, created_at::text as position
+     from staff_view.account_summary
+     where ($1::text is null or state = $1) and ($2::text is null or type = $2)
+       and ($3::text is null or account_id::text = lower($4) or name ilike $3 or owner_email ilike $3)
+       and ($5::boolean is null or (${WAITING}, created_at, account_id) < ($5::boolean, $6::timestamptz, $7::uuid))
+     order by ${WAITING} desc, created_at desc, account_id desc
+     limit $8`,
+    [
+      f.state,
+      f.type,
+      f.q ? likePattern(f.q) : null,
+      f.q,
+      f.after?.waiting ?? null,
+      f.after?.createdAt ?? null,
+      f.after?.id ?? null,
+      f.limit,
+    ],
+  );
+}
+
+export async function countWaiting(db: StaffDb): Promise<number> {
+  return one(
+    await db.query<{ n: number }>(
+      `select count(*)::int as n from staff_view.account_summary where ${WAITING}`,
+    ),
+  ).n;
+}
+
+export interface NumbersRow {
+  members: number;
+  open_invitations: number;
+  messages_30d: number;
+  ai_tokens_30d: unknown;
+  ai_cost_micros_usd_30d: unknown;
+  storage_bytes: unknown;
+  files: number;
+  agents: number;
+  active_tasks: number;
+  ai_provider: string | null;
+  ai_status: 'none' | 'ok' | 'failing';
+  seat_limit: number;
+  enabled_agent_limit: number;
+  invitations_per_day: number;
+  storage_quota_bytes: unknown;
+  active_task_limit: number;
+  platform_search_monthly_limit: number;
+}
+
+export async function findAccount(
+  db: StaffDb,
+  accountId: string,
+): Promise<{ account: AccountRow; numbers: NumbersRow } | undefined> {
+  const [account] = await db.query<AccountRow>(
+    `select ${ACCOUNT} from staff_view.account_summary where account_id = $1`,
+    [accountId],
+  );
+  const [numbers] = await db.query<NumbersRow>(
+    `select * from staff_view.account_numbers where account_id = $1`,
+    [accountId],
+  );
+  return account && numbers && { account, numbers };
+}
+
+export interface MemberRow {
+  user_id: string;
+  email: string;
+  display_name: string | null;
+  role: 'owner' | 'admin' | 'member';
+  state: 'active' | 'removed' | 'left';
+  position: string;
+  last_sign_in_at: Date | null;
+  totp_enabled: boolean | null;
+}
+
+export async function listMembers(
+  db: StaffDb,
+  accountId: string,
+  after: { joinedAt: string; userId: string } | null,
+  limit: number,
+): Promise<MemberRow[]> {
+  return db.query<MemberRow>(
+    `select user_id, email, display_name, role, state, joined_at::text as position, last_sign_in_at, totp_enabled
+     from staff_view.member_list
+     where account_id = $1 and ($2::timestamptz is null or (joined_at, user_id) > ($2::timestamptz, $3::uuid))
+     order by joined_at, user_id limit $4`,
+    [accountId, after?.joinedAt ?? null, after?.userId ?? null, limit],
+  );
+}
+
+export interface PlanRow {
+  id: string;
+  code: string;
+  name_en: string;
+  name_ar: string;
+  kind: 'trial' | 'paid' | 'internal';
+  account_type: 'individual' | 'organization';
+  trial_days: number | null;
+  is_default_trial: boolean;
+  seat_limit: number;
+  enabled_agent_limit: number;
+  invitations_per_day: number;
+  storage_quota_bytes: unknown;
+  active_task_limit: number;
+  platform_search_monthly_limit: number;
+  account_count: number;
+  archived_at: Date | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export async function listPlans(db: StaffDb, includeArchived: boolean): Promise<PlanRow[]> {
+  return db.query<PlanRow>(
+    `select id, code, name_en, name_ar, kind, account_type, trial_days, is_default_trial, seat_limit, enabled_agent_limit,
+       invitations_per_day, storage_quota_bytes, active_task_limit, platform_search_monthly_limit, account_count,
+       archived_at, created_at, updated_at
+     from staff_view.plan_list where $1 or archived_at is null
+     order by is_default_trial desc, kind = 'internal', account_type, code`,
+    [includeArchived],
+  );
+}
+
+/** The audit entry, committed before the caller reads anything. False: there is no such account. */
+export async function recordView(
+  db: StaffDb,
+  staffId: string,
+  action: 'account.view' | 'members.view',
+  accountId: string,
+  requestId: string,
+): Promise<boolean> {
+  return one(
+    await db.query<{ found: boolean }>(`select staff_view.record_view($1, $2, $3, $4) as found`, [
+      staffId,
+      action,
+      accountId,
+      requestId,
+    ]),
+  ).found;
+}
+
+export interface StateChangeRow {
+  owner_user_id: string | null;
+  previous_state: AccountRow['state'];
+  plan_started: boolean;
+  trial_ends_at: Date | null;
+}
+
+export async function setAccountState(
+  db: Db,
+  input: {
+    staffId: string;
+    accountId: string;
+    state: string;
+    planId: string | null;
+    reason: string;
+    requestId: string;
+  },
+): Promise<StateChangeRow> {
+  return one(
+    await db.query<StateChangeRow>(`select * from staff_view.set_account_state($1, $2, $3, $4, $5, $6)`, [
+      input.staffId,
+      input.accountId,
+      input.state,
+      input.planId,
+      input.reason,
+      input.requestId,
+    ]),
+  );
+}

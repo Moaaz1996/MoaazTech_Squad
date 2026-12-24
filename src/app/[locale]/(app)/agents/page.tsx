@@ -10,5 +10,7 @@ export default async function AgentsPage({ params }: { params: Promise<{ locale:
   setRequestLocale(locale);
   const user = await currentUser();
   if (!user) return null; // the layout redirects signed-out visitors
-  return <AgentList agents={await container().agents.list(user.accountId)} />;
+  const c = container();
+  const [agents, limits] = await Promise.all([c.agents.list(user.accountId), c.accounts.limits()]);
+  return <AgentList agents={agents} maxEnabled={limits.agents} />;
 }

@@ -4,8 +4,6 @@ import { z } from 'zod';
 export const FREQUENCIES = ['daily', 'weekly', 'monthly'] as const;
 export const TASK_CHANNELS = ['in_app', 'email', 'telegram'] as const;
 
-/** RULE-026: at most 20 active tasks per account. */
-export const MAX_ACTIVE_TASKS = 20;
 export const MAX_TOPIC_CHARS = 300;
 
 const topic = z

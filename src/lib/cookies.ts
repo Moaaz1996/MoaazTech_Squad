@@ -5,6 +5,20 @@
  */
 export const SESSION_COOKIE = '__Host-msq_session';
 
+/**
+ * CR-020 C3 (ADR-038 §3): the staff session of the admin host. `SameSite=Strict`: no other site can open a signed-in
+ * admin page. Host-only like the customer cookie, so neither host ever sees the other one's cookie.
+ */
+export const STAFF_COOKIE = '__Host-msq_staff';
+
+export function staffCookie(token: string): string {
+  return `${STAFF_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict`;
+}
+
+export function clearedStaffCookie(): string {
+  return `${STAFF_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`;
+}
+
 export function sessionCookie(token: string): string {
   return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax`;
 }

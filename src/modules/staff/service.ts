@@ -1,0 +1,263 @@
+import { z } from 'zod';
+
+import { toNumber, type StaffDb } from '@/lib/db/types';
+import { AppError, isAppError, databaseRefusal } from '@/lib/errors';
+import type { Locale } from '@/lib/i18n/config';
+import { decodeCursor, encodeCursor } from '@/lib/pagination';
+
+import * as repo from './repo';
+import type { AccountListQuery, AccountStateChange, MemberListQuery } from './schemas';
+
+/** What the owner of the account is told after a change (RULE-120, EC-210). Sent after the answer. */
+export interface AccountStateNotice {
+  accountId: string;
+  ownerUserId: string;
+  ownerEmail: string;
+  accountName: string | null;
+  state: 'active' | 'deactivated';
+  trialEndsAt: Date | null;
+}
+
+export interface StaffDeps {
+  /** Undefined while the staff connection is not configured: the account pages answer 503. */
+  db: StaffDb | undefined;
+  notifyOwner: (notice: AccountStateNotice) => void;
+}
+
+/** One request of a staff member: who, and which request (the audit log joins them). */
+export interface StaffCall {
+  staffId: string;
+  requestId: string;
+  locale: Locale;
+}
+
+/** A database timestamp as text, with its microseconds. */
+const instant = z
+  .string()
+  .max(40)
+  .regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?[+-]\d{2}(:\d{2})?$/)
+  .refine((text) => !Number.isNaN(Date.parse(text.slice(0, 19).replace(' ', 'T'))));
+const accountPosition = z.object({ w: z.union([z.literal(0), z.literal(1)]), c: instant, i: z.uuid() });
+const memberPosition = z.object({ j: instant, u: z.uuid() });
+
+function position<T extends z.ZodType>(schema: T, cursor: string | undefined): z.output<T> | null {
+  if (cursor === undefined) return null;
+  const parsed = schema.safeParse(decodeCursor(cursor));
+  if (parsed.success) return parsed.data;
+  throw new AppError('VALIDATION_FAILED', { fieldErrors: [{ field: 'cursor', message: 'Invalid cursor.' }] });
+}
+
+const iso = (date: Date | null) => (date ? new Date(date).toISOString() : null);
+
+function subscriptionOf(row: repo.AccountRow, locale: Locale) {
+  return {
+    status: row.subscription_status,
+    live: row.subscription_live,
+    planId: row.plan_id,
+    planName: locale === 'ar' ? row.plan_name_ar : row.plan_name_en,
+    startsAt: iso(row.subscription_starts_at),
+    endsAt: iso(row.subscription_ends_at),
+  };
+}
+
+/**
+ * CR-020 C3 (US-114, US-116; FR-130, FR-132; RULE-115..RULE-117, RULE-120, RULE-132; ADR-027 §2, ADR-032 §1, ADR-040 §4):
+ * the accounts as the platform staff see them. Ids, names, numbers and states only; the database role behind it cannot
+ * read a chat, a file or a note.
+ */
+export class StaffService {
+  constructor(private readonly deps: StaffDeps) {}
+
+  private get db(): StaffDb {
+    const { db } = this.deps;
+    if (!db) throw new AppError('SERVICE_UNAVAILABLE', { detail: 'STAFF_DATABASE_URL is not configured.' });
+    return db;
+  }
+
+  /** API-167: accounts that wait for activation first, then the newest. Opening the list is not audited. */
+  async accounts(query: AccountListQuery, locale: Locale) {
+    const at = position(accountPosition, query.cursor);
+    const rows = await repo.listAccounts(this.db, {
+      q: query.q || null,
+      state: query.state ?? null,
+      type: query.type ?? null,
+      after: at && { waiting: at.w === 1, createdAt: at.c, id: at.i },
+      limit: query.limit + 1,
+    });
+    const page = rows.slice(0, query.limit);
+    const last = page.at(-1);
+    return {
+      items: page.map((row) => ({
+        accountId: row.account_id,
+        type: row.type,
+        name: row.name,
+        subscription: subscriptionOf(row, locale),
+        state: row.state,
+        ...(row.owner_email ? { ownerEmail: row.owner_email } : {}),
+        createdAt: new Date(row.created_at).toISOString(),
+        activatedAt: iso(row.activated_at),
+      })),
+      nextCursor:
+        rows.length > page.length && last
+          ? encodeCursor({ w: last.waiting ? 1 : 0, c: last.position, i: last.account_id })
+          : null,
+    };
+  }
+
+  waitingCount(): Promise<number> {
+    return repo.countWaiting(this.db);
+  }
+
+  /** API-169 (W-C3a): the audit entry is committed first; if it cannot be written nothing is shown. */
+  async account(call: StaffCall, accountId: string) {
+    await this.audited(call, 'account.view', accountId);
+    return this.details(accountId, call.locale);
+  }
+
+  /** API-170. */
+  async members(call: StaffCall, accountId: string, query: MemberListQuery) {
+    const at = position(memberPosition, query.cursor);
+    await this.audited(call, 'members.view', accountId);
+    const rows = await repo.listMembers(
+      this.db,
+      accountId,
+      at && { joinedAt: at.j, userId: at.u },
+      query.limit + 1,
+    );
+    const page = rows.slice(0, query.limit);
+    const last = page.at(-1);
+    return {
+      items: page.map((m) => ({
+        userId: m.user_id,
+        email: m.email,
+        displayName: m.display_name,
+        role: m.role,
+        state: m.state,
+        lastSignInAt: iso(m.last_sign_in_at),
+        authenticatorAppEnabled: m.totp_enabled ?? false,
+      })),
+      nextCursor:
+        rows.length > page.length && last ? encodeCursor({ j: last.position, u: last.user_id }) : null,
+    };
+  }
+
+  /** API-172: the database function checks the person, the transition and the plan, and writes the audit entry. */
+  async changeState(call: StaffCall, accountId: string, change: AccountStateChange) {
+    const reason = change.reason?.trim() ?? '';
+    if (!reason) throw new AppError('REASON_REQUIRED');
+    const done = await repo.setAccountState(this.db, {
+      staffId: call.staffId,
+      accountId,
+      state: change.state,
+      planId: change.planId ?? null,
+      reason,
+      requestId: call.requestId,
+    });
+    const details = await this.details(accountId, call.locale);
+    if (done.owner_user_id && details.ownerEmail && change.state !== 'read_only')
+      this.deps.notifyOwner({
+        accountId,
+        ownerUserId: done.owner_user_id,
+        ownerEmail: details.ownerEmail,
+        accountName: details.account.name,
+        state: change.state,
+        trialEndsAt: done.trial_ends_at ? new Date(done.trial_ends_at) : null,
+      });
+    return details;
+  }
+
+  /** API-204. */
+  async plans(includeArchived: boolean) {
+    const rows = await repo.listPlans(this.db, includeArchived);
+    return {
+      items: rows.map((p) => ({
+        id: p.id,
+        code: p.code,
+        nameEn: p.name_en,
+        nameAr: p.name_ar,
+        kind: p.kind,
+        accountType: p.account_type,
+        trialDays: p.trial_days,
+        isDefaultTrial: p.is_default_trial,
+        limits: {
+          seatLimit: p.seat_limit,
+          enabledAgentLimit: p.enabled_agent_limit,
+          invitationsPerDay: p.invitations_per_day,
+          storageQuotaBytes: toNumber(p.storage_quota_bytes),
+          activeTaskLimit: p.active_task_limit,
+          platformSearchMonthlyLimit: p.platform_search_monthly_limit,
+        },
+        accountCount: p.account_count,
+        archivedAt: iso(p.archived_at),
+        createdAt: new Date(p.created_at).toISOString(),
+        updatedAt: new Date(p.updated_at).toISOString(),
+      })),
+    };
+  }
+
+  private async audited(
+    call: StaffCall,
+    action: 'account.view' | 'members.view',
+    accountId: string,
+  ): Promise<void> {
+    let found: boolean;
+    try {
+      found = await repo.recordView(this.db, call.staffId, action, accountId, call.requestId);
+    } catch (error) {
+      if (isAppError(error) || databaseRefusal(error)) throw error;
+      throw new AppError('SERVICE_UNAVAILABLE', { cause: error });
+    }
+    if (!found) throw new AppError('NOT_FOUND');
+  }
+
+  private async details(accountId: string, locale: Locale) {
+    const found = await repo.findAccount(this.db, accountId);
+    if (!found) throw new AppError('NOT_FOUND');
+    const { account: a, numbers: n } = found;
+    const storageBytes = toNumber(n.storage_bytes);
+    return {
+      account: {
+        id: a.account_id,
+        type: a.type,
+        name: a.name,
+        region: a.region,
+        state: a.state,
+        limits: {
+          seats: n.seat_limit,
+          invitationsPerDay: n.invitations_per_day,
+          storageBytes: toNumber(n.storage_quota_bytes),
+          activeTasks: n.active_task_limit,
+          agents: n.enabled_agent_limit,
+          platformSearchesPerMonth: n.platform_search_monthly_limit,
+        },
+        usage: {
+          members: n.members,
+          openInvitations: n.open_invitations,
+          storageBytes,
+          activeTasks: n.active_tasks,
+          agents: n.agents,
+        },
+        subscription: subscriptionOf(a, locale),
+        deleteAfter: iso(a.delete_after),
+        createdAt: new Date(a.created_at).toISOString(),
+        activatedAt: iso(a.activated_at),
+      },
+      ownerEmail: a.owner_email,
+      counts: {
+        messages30d: n.messages_30d,
+        aiTokens30d: toNumber(n.ai_tokens_30d),
+        aiCostMicroUsd30d: toNumber(n.ai_cost_micros_usd_30d),
+        storageBytes,
+        files: n.files,
+        agents: n.agents,
+        trackingTasks: n.active_tasks,
+      },
+      aiConnection: { status: n.ai_status, provider: n.ai_provider },
+    };
+  }
+}
+
+export type StaffAccountDetails = Awaited<ReturnType<StaffService['account']>>;
+export type StaffAccountPage = Awaited<ReturnType<StaffService['accounts']>>;
+export type StaffMemberPage = Awaited<ReturnType<StaffService['members']>>;
+export type StaffPlanList = Awaited<ReturnType<StaffService['plans']>>;

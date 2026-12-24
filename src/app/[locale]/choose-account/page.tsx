@@ -9,7 +9,7 @@ import { NewAccountForm } from '@/components/new-account-form';
 import { SignedOutFrame } from '@/components/signed-out-frame';
 import { ThemeSync } from '@/components/theme-sync';
 import { accountMenuItems } from '@/lib/account-menu';
-import { isLocale } from '@/lib/i18n/config';
+import { isLocale, toLocale } from '@/lib/i18n/config';
 import { DEFAULT_UI_THEME } from '@/lib/theme';
 import { formatDateTime } from '@/lib/time/zones';
 
@@ -35,7 +35,7 @@ export default async function ChooseAccountPage({ params }: Props) {
   const t = await getTranslations('chooseAccount');
   const c = container();
   const [mine, preferences] = await Promise.all([
-    c.accounts.mine(user.userId),
+    c.accounts.mine(user.userId, toLocale(locale)),
     c.auth.preferences(user.userId),
   ]);
   const day = (iso: string) =>

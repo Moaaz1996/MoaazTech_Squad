@@ -30,6 +30,9 @@ export async function seedOwnerAccount(
             values (${ids.accountId}, ${ids.userId}, 'owner', 'individual')`;
   await sql`insert into identity.login (user_id, email_norm, last_account_id)
             values (${ids.userId}, lower(btrim(${ids.email})), ${ids.accountId})`;
+  // CR-020 C3 (RULE-132): an account acts only with a live subscription.
+  await sql`insert into public.account_subscription (account_id, plan_id, status, reason)
+            select ${ids.accountId}, p.id, 'active', 'test' from platform.plan p where p.code = 'internal'`;
 }
 
 /** Removes what {@link seedOwnerAccount} created (the account cascade takes the account rows). */

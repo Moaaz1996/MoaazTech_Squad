@@ -21,6 +21,38 @@ export async function findAccount(db: Db, accountId: string): Promise<AccountRow
   return row;
 }
 
+export interface SubscriptionRow {
+  plan_id: string;
+  plan_name_en: string;
+  plan_name_ar: string;
+  status: 'trial' | 'active' | 'expired' | 'cancelled';
+  live: boolean;
+  starts_at: Date;
+  ends_at: Date | null;
+}
+
+export async function currentSubscription(db: Db): Promise<SubscriptionRow | undefined> {
+  const [row] = await db.query<SubscriptionRow>(
+    `select plan_id, plan_name_en, plan_name_ar, status, live, starts_at, ends_at from app.current_subscription()`,
+  );
+  return row;
+}
+
+/** The limits that hold now: the account's own value, else the plan's (ADR-040 §5). */
+export interface EntitlementsRow {
+  seat_limit: number;
+  enabled_agent_limit: number;
+  invitations_per_day: number;
+  storage_quota_bytes: unknown;
+  active_task_limit: number;
+  platform_search_monthly_limit: number;
+}
+
+export async function currentEntitlements(db: Db): Promise<EntitlementsRow | undefined> {
+  const [row] = await db.query<EntitlementsRow>(`select * from app.current_account_entitlements()`);
+  return row;
+}
+
 export interface UsageRow {
   members: number;
   storage_bytes: unknown;

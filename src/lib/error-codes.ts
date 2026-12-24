@@ -20,6 +20,10 @@ export const ERROR_DEFINITIONS = {
   ACCOUNT_READ_ONLY: { status: 403, rule: 'RULE-119' },
   ACCOUNT_DEACTIVATED: { status: 403, rule: 'RULE-123' },
   ACCOUNT_DELETING: { status: 403, rule: 'RULE-121' },
+  /** CR-020 C3 (RULE-132): the account is active, but its trial or plan has ended (or it never had one). */
+  SUBSCRIPTION_INACTIVE: { status: 403, rule: 'RULE-132' },
+  /** CR-020 C3 (RULE-134, EC-241): a staff member whose authenticator app is not set up yet. */
+  AUTHENTICATOR_APP_REQUIRED: { status: 403, rule: 'RULE-134' },
   /** CR-020 C2b (EC-188): signed in with another address than the invited one. */
   INVITATION_EMAIL_MISMATCH: { status: 403, rule: 'RULE-108' },
   NOT_FOUND: { status: 404 },
@@ -82,6 +86,8 @@ export const ERROR_DEFINITIONS = {
   PASSWORD_TOO_WEAK: { status: 422, rule: 'RULE-097' },
   /** CR-020 C2 (ADR-039 §1): the sign-up bot check (Cloudflare Turnstile) did not pass. */
   BOT_CHECK_FAILED: { status: 422, rule: 'RULE-101' },
+  /** CR-020 C3 (RULE-117): every change a staff member makes needs a reason. */
+  REASON_REQUIRED: { status: 422, rule: 'RULE-117' },
   SEAT_LIMIT_REACHED: { status: 422, rule: 'RULE-124' },
   AUTH_LOCKED: { status: 423, rule: 'RULE-066' },
   TRANSFER_NOTICE_REQUIRED: { status: 428, rule: 'RULE-012' },

@@ -22,6 +22,7 @@ import { BASELINE_TEXT, BUILTIN_AGENTS, DISCLAIMERS, withDisclaimer, type Agent 
 
 import { contractErrors, contractErrorsForArray } from '../support/openapi';
 import { apiRequest, call, createTestApp, signInOwner, type TestApp } from './support/app';
+import { setPlanLimits } from './support/db';
 
 /** US-007, US-008, US-009, US-010, US-047 — TC-023, TC-025…TC-032, TC-149…TC-151. */
 
@@ -268,6 +269,7 @@ describe('US-008 add a new agent by configuration (API-027)', () => {
   });
 
   it('US-008 TC-027 RULE-067 the 20th enabled agent is allowed and the 21st is refused', async () => {
+    await setPlanLimits(app.pg, app.owner.accountId, { agents: 20 });
     for (let i = 1; i <= 11; i++) {
       const res = await create(newAgent({ nameEn: `Dept ${i}`, nameAr: `قسم ${i}`, aliases: [`dept${i}`] }));
       expect(res.status).toBe(201);
@@ -294,6 +296,7 @@ describe('US-008 add a new agent by configuration (API-027)', () => {
   });
 
   it('RULE-067 the database also refuses a 21st enabled agent (deferred trigger)', async () => {
+    await setPlanLimits(app.pg, app.owner.accountId, { agents: 20 });
     await expect(
       app.db.transaction(async (tx) => {
         for (let i = 0; i < 13; i++) {

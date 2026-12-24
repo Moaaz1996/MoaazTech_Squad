@@ -57,6 +57,8 @@ const PARAM_TABLES: Record<string, string | ((route: string) => string)> = {
 const PARAM_LITERALS: Record<string, string> = { seq: '0', itemType: 'note' };
 /** Members are named by their login id, which is no row of an account's table. */
 const OWNER_PARAM = 'userId';
+/** CR-020 C3: the staff routes take the account itself; a customer session opens none of them. */
+const ACCOUNT_PARAM = 'accountId';
 
 /** Valid bodies, so that a write reaches the ownership check instead of stopping at validation. */
 const BODIES: Record<string, unknown> = {
@@ -216,6 +218,7 @@ describe('US-119 TC-444 two-account sweep over every customer API route (NFR-032
           if (!m) return seg;
           const name = m[1]!;
           if (name === OWNER_PARAM) return app.owner.userId;
+          if (name === ACCOUNT_PARAM) return app.owner.accountId;
           if (PARAM_LITERALS[name]) return PARAM_LITERALS[name];
           const table = PARAM_TABLES[name];
           if (!table) throw new Error(`TC-444: add a case for path parameter "${name}" of ${route}`);
@@ -234,10 +237,14 @@ describe('US-119 TC-444 two-account sweep over every customer API route (NFR-032
     }
     expect(answers.length).toBeGreaterThan(50);
     // The sweep reaches the ownership check: every answer is 404, except deletions that ask for a fresh
-    // re-authentication first (`403 REAUTH_REQUIRED`, checked before any look-up).
+    // re-authentication first (`403 REAUTH_REQUIRED`, checked before any look-up), and the staff routes, which do not
+    // know a customer session at all (CR-020 C3, ADR-042).
     expect(answers.filter((a) => !a.endsWith(' 404'))).toEqual([
       'DELETE /ai/connections/[connectionId] 403',
       'DELETE /channels/[linkId] 403',
+      'GET /staff/accounts/[accountId] 401',
+      'GET /staff/accounts/[accountId]/members 401',
+      'POST /staff/accounts/[accountId]/state 401',
     ]);
     expect(await snapshot()).toEqual(before);
   }, 180_000);

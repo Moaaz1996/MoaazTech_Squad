@@ -66,6 +66,15 @@ const FENCES = {
       },
     ],
   },
+  // CR-020 C3 (ADR-027 §2): the staff connection is wired by the container only.
+  staffDb: {
+    patterns: [
+      {
+        group: ['@/lib/db/staff', '**/lib/db/staff'],
+        message: 'The staff connection (msq_staff) is wired by the container only (ADR-027).',
+      },
+    ],
+  },
   // CR-020 C1: no raw SQL client outside the database layer; every query goes through a Db port and its context.
   rawSql: {
     paths: [
@@ -89,15 +98,15 @@ function fence(files, names, ignores) {
 }
 
 function importFences() {
-  const all = ['secrets', 'systemDb', 'jobsSystem', 'globalDb', 'rawSql'];
+  const all = ['secrets', 'systemDb', 'jobsSystem', 'globalDb', 'staffDb', 'rawSql'];
   const without = (...allowed) => all.filter((n) => !allowed.includes(n));
   return [
     fence(['src/**/*.{ts,tsx}'], all),
     fence(['src/modules/ai/**', 'src/modules/channels/**', 'src/channels/**'], without('secrets')),
     fence(['src/lib/crypto/**'], without('secrets')),
-    fence(['src/lib/db/**'], without('systemDb', 'globalDb', 'rawSql')),
+    fence(['src/lib/db/**'], without('systemDb', 'globalDb', 'staffDb', 'rawSql')),
     fence(['src/app/_server/**'], without('globalDb')),
-    fence(['src/app/_server/container.ts'], without('globalDb', 'jobsSystem')),
+    fence(['src/app/_server/container.ts'], without('globalDb', 'staffDb', 'jobsSystem')),
     fence(['src/app/api/v1/health/route.ts'], without('globalDb')),
     fence(['src/app/api/v1/health/route.test.ts'], without('globalDb', 'rawSql')),
     fence(['src/jobs/**'], without('jobsSystem')),

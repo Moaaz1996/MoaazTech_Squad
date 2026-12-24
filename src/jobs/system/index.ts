@@ -11,7 +11,7 @@ import { logger } from '@/lib/logger';
  */
 export { getSystemDb };
 export * as jobRepo from './job-repo';
-export { cleanUpSignUps, createAccountForLogin, finishSignUp } from './accounts';
+export { cleanUpSignUps, cleanUpStaffRecords, createAccountForLogin, finishSignUp } from './accounts';
 
 /** A due account and the member its work runs as. */
 export interface DueContext {
@@ -19,20 +19,20 @@ export interface DueContext {
   user_id: string;
 }
 
-/** Active accounts whose daily report is switched on; none while an account waits for activation (the report runs as the account owner, ADR-022 §3). */
+/** Accounts whose daily report is switched on; none while an account waits for activation or its plan has ended (the report runs as the account owner, ADR-022 §3). */
 export function dailyReportAccounts(db: SystemDb): Promise<DueContext[]> {
   return db.query<DueContext>(
     `select s.account_id, app.account_owner(s.account_id) as user_id
-     from public.owner_settings s join public.account a on a.id = s.account_id and a.status = 'active' and a.state = 'active'
+     from public.owner_settings s join public.account a on a.id = s.account_id and a.status = 'active' and app.account_writable(a.id)
      where s.daily_report_enabled and app.account_owner(s.account_id) is not null`,
   );
 }
 
-/** Members with a tracking task that is due (each task runs as its owner). */
+/** Members of an active account with a live plan who have a tracking task that is due (each task runs as its owner). */
 export function dueTaskOwners(db: SystemDb, now: Date): Promise<DueContext[]> {
   return db.query<DueContext>(
     `select distinct t.account_id, t.owner_user_id as user_id
-     from public.scheduled_task t join public.account a on a.id = t.account_id and a.status = 'active' and a.state = 'active'
+     from public.scheduled_task t join public.account a on a.id = t.account_id and a.status = 'active' and app.account_writable(a.id)
      where t.status = 'active' and t.next_run_at <= $1 and app.can_open_account(t.owner_user_id, t.account_id)`,
     [now],
   );

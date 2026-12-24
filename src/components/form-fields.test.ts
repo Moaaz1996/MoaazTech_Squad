@@ -52,6 +52,13 @@ const CREDENTIAL_FIELDS: Record<string, Record<string, string>> = {
     newPassword: 'new-password',
     confirmPassword: 'new-password',
   },
+  // CR-020 C3 (US-128, US-130): the admin portal; the backup code field is not a credential of the browser.
+  'components/admin/staff-sign-in-flow.tsx': { email: 'username', password: 'current-password' },
+  'components/admin/staff-security.tsx': { password: 'current-password' },
+  'components/admin/staff-setup-flow.tsx': {
+    newPassword: 'new-password',
+    confirmPassword: 'new-password',
+  },
   // The one `<input>` behind every one-time code field (DEF-023).
   'components/one-time-code-input.tsx': { otp: 'one-time-code' },
 };
@@ -68,11 +75,15 @@ const ONE_TIME_CODE_FIELDS: Record<string, number> = {
   'components/authenticator-settings.tsx': 1,
   'components/change-password-form.tsx': 1, // CR-017 B3: the confirmation code (e-mailed or app)
   'components/forgot-password-flow.tsx': 2, // CR-017 B3: the reset code and, with the app on, the app code
+  // CR-020 C3: the staff sign-in and re-authentication share one field; the set-up has the e-mailed and the first app code.
+  'components/admin/staff-code-field.tsx': 1,
+  'components/admin/staff-setup-flow.tsx': 1,
+  'components/admin/staff-app-setup.tsx': 1,
 };
 
 const OTP_COMPONENT = 'OneTimeCodeInput';
 /** Components that put a one-time code field into the form they are rendered in. */
-const OTP_HOLDERS = new Set([OTP_COMPONENT, 'ReauthCodeField']);
+const OTP_HOLDERS = new Set([OTP_COMPONENT, 'ReauthCodeField', 'StaffCodeField']);
 const FIELD_TAGS = new Set(['input', 'textarea', 'select', OTP_COMPONENT]);
 const CREDENTIAL_LOOKING = /e.?mail|user|login|pass/i;
 
@@ -242,8 +253,8 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
         ).toBe(true);
       }
     }
-    // CR-017: no password on the switch (RULE-091); B3 adds 6 password fields; CR-020 C2 the 3 of the sign-up.
-    expect(found.length).toBe(16);
+    // CR-017: no password on the switch (RULE-091); B3 adds 6 password fields; CR-020 C2 the 3 of the sign-up; C3 the 5 of the portal.
+    expect(found.length).toBe(21);
   });
 
   it('TC-210 DEF-018 every form without a credential field spreads the no-autofill form props; credential forms do not', () => {
@@ -315,9 +326,13 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
       'components/change-password-form.tsx:',
       'components/forgot-password-flow.tsx:',
       'components/sign-up-flow.tsx:',
+      'components/admin/staff-sign-in-flow.tsx:',
+      'components/admin/staff-setup-flow.tsx:',
+      'components/admin/staff-app-setup.tsx:',
     ];
     const reauth = forms.filter((f) => f.hasOtp && !stepped.some((p) => f.where.startsWith(p)));
     expect(reauth.map((f) => f.where.split(':')[0]).sort()).toEqual([
+      'components/admin/staff-security.tsx',
       'components/ai-connections-manager.tsx',
       'components/privacy-centre.tsx',
       'components/reauth-form.tsx',
@@ -336,6 +351,14 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
     expect(stepsOf('change-password-form.tsx')).toEqual([
       ['check', true, false],
       ['code-', false, true],
+    ]);
+    expect(stepsOf('admin/staff-sign-in-flow.tsx')).toEqual([
+      ['password', true, false],
+      ['code', false, true],
+    ]);
+    expect(stepsOf('admin/staff-setup-flow.tsx')).toEqual([
+      ['code', false, true],
+      ['password', true, false],
     ]);
     expect(stepsOf('sign-up-flow.tsx')).toEqual([
       ['code', false, true],

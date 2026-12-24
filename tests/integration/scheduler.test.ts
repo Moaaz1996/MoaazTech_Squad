@@ -11,6 +11,8 @@ import { BUILTIN_AGENTS, CONFIDENTIALITY_DECLINE, DISCLAIMERS } from '@/modules/
 
 import { contractErrors, contractErrorsForArray } from '../support/openapi';
 import { apiRequest, call, createTestApp, signInOwner, type TestApp } from './support/app';
+import { setPlanLimits } from './support/db';
+import { endPlan, givePlan } from './support/plan';
 import {
   MAIN_MODEL,
   agentId,
@@ -182,6 +184,7 @@ describe('tracking tasks (US-028)', () => {
   });
 
   it('TC-093 US-028 limit of 20 active tasks: the 20th is accepted, the 21st refused; resuming over the limit too', async () => {
+    await setPlanLimits(app.pg, app.owner.accountId, { tasks: 20 });
     nextDay(app);
     const legal = await agentId(app, 'legal');
     const body = (i: number) => ({
@@ -368,6 +371,59 @@ describe('tracking runs (US-029, US-030, US-031)', () => {
     const notes = await trackingNotifications();
     expect(notes[1]!.body!.endsWith('هذه المعلومات للاطلاع فقط وليست استشارة مالية مرخّصة.')).toBe(true);
     expect(notes[1]!.body).toContain('المصادر:');
+  });
+
+  it('TC-471 EC-233 the plan ends: a due task waits, is not made up for, and runs at its next due time', async () => {
+    const { date } = nextDay(app);
+    await connectAi(app);
+    scriptModels(app);
+    const task = await dailyTask('legal');
+    try {
+      await endPlan(app);
+      await tickAt(app, localAt(date, '08:00', 'Asia/Riyadh', 1));
+      expect((await runs(task.id)).items).toEqual([]);
+
+      // Staff give a plan at 10:00: the run of 08:00 is written down as skipped, nothing is searched or sent.
+      const given = localAt(date, '10:00', 'Asia/Riyadh', 1);
+      await givePlan(app, given);
+      await tickAt(app, given);
+      const [skipped, ...rest] = (await runs(task.id)).items;
+      expect(rest).toEqual([]);
+      expect(skipped).toMatchObject({ status: 'skipped', errorCode: 'ACCOUNT_PAUSED' });
+      expect(await trackingNotifications()).toEqual([]);
+      const next = localAt(date, '08:00', 'Asia/Riyadh', 2);
+      expect((await tasks())[0]!.nextRunAt).toBe(next.toISOString());
+
+      await tickAt(app, next);
+      expect(await trackingNotifications()).toHaveLength(1);
+    } finally {
+      await givePlan(app);
+    }
+  });
+
+  it('TC-471 EC-233 a run that waits for its retry when the plan ends is not run later', async () => {
+    const { date } = nextDay(app);
+    await connectAi(app);
+    scriptModels(app, { fail: { status: 500 } });
+    const task = await dailyTask('legal');
+    try {
+      const due = localAt(date, '08:00', 'Asia/Riyadh', 1);
+      await tickAt(app, due); // fails and waits 10 minutes for its second try (RULE-028)
+      expect((await runs(task.id)).items[0]).toMatchObject({ status: 'retrying' });
+      await endPlan(app);
+      app.models.calls.length = 0;
+      await tickAt(app, new Date(due.getTime() + 11 * MINUTE));
+      const given = new Date(due.getTime() + 60 * MINUTE);
+      await givePlan(app, given);
+      await tickAt(app, given);
+      expect(app.models.calls).toHaveLength(0);
+      expect((await runs(task.id)).items[0]).toMatchObject({
+        status: 'skipped',
+        errorCode: 'ACCOUNT_PAUSED',
+      });
+    } finally {
+      await givePlan(app);
+    }
   });
 
   it('US-093 RULE-085 a tracking report that copies the agent instructions is replaced by the decline; sources and disclaimer stay', async () => {

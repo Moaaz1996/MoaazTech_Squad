@@ -3,7 +3,6 @@ import { requestMeta, requireLogin } from '@/app/_server/guards';
 import { jsonResponse, withApi } from '@/lib/http';
 import { RATE_LIMITS } from '@/lib/rate-limit';
 import { parseWith } from '@/lib/validation';
-import { subscriptionOf } from '@/modules/accounts';
 import { invitationTokenSchema } from '@/modules/members';
 
 // API-140 (CR-020 C2b; US-107, UC-031; RULE-108, EC-187, EC-188): single use, for the invited address only. The person is
@@ -18,5 +17,5 @@ export const POST = withApi<Ctx>('POST /api/v1/invitations/{token}/accept', asyn
   });
   const token = parseWith(invitationTokenSchema, (await route.params).token, ctx.locale);
   const account = await container().members.accept(user, token, requestMeta(request));
-  return jsonResponse({ accountId: account.account_id, subscription: subscriptionOf(account.state) });
+  return jsonResponse(await container().accounts.opened(user.userId, account.account_id, ctx.locale));
 });

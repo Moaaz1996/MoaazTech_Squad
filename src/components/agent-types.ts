@@ -30,7 +30,6 @@ export interface ChatConnectionView {
 }
 
 export const MAX_INSTRUCTION_CHARS = 8000;
-export const MAX_ENABLED_AGENTS = 20;
 
 export function agentName(agent: Pick<AgentView, 'nameEn' | 'nameAr'>, locale: Locale): string {
   return locale === 'ar' ? agent.nameAr : agent.nameEn;

@@ -7948,7 +7948,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY, SUBSCRIPTION_INACTIVE. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8066,7 +8066,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY, SUBSCRIPTION_INACTIVE. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8129,7 +8129,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY, SUBSCRIPTION_INACTIVE. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8302,7 +8302,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY, SUBSCRIPTION_INACTIVE. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8372,7 +8372,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY, SUBSCRIPTION_INACTIVE. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8512,7 +8512,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY, REAUTH_REQUIRED. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY, SUBSCRIPTION_INACTIVE, REAUTH_REQUIRED. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8564,7 +8564,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY, SUBSCRIPTION_INACTIVE. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8620,7 +8620,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY, SUBSCRIPTION_INACTIVE. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -9524,7 +9524,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '422':
-          description: 'Problem details. CR-020 (when built): REASON_REQUIRED'
+          description: 'Problem details. Codes: REASON_REQUIRED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -10967,7 +10967,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED. CR-020 (when built): AUTHENTICATOR_APP_REQUIRED'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, AUTHENTICATOR_APP_REQUIRED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -11287,7 +11287,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '410':
-          description: 'Problem details. CR-020 (when built): INVITATION_INVALID'
+          description: 'Problem details. Codes: INVITATION_INVALID'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -11646,7 +11646,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. CR-020 (when built): AUTHENTICATOR_APP_REQUIRED'
+          description: 'Problem details. Codes: AUTHENTICATOR_APP_REQUIRED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -11694,7 +11694,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED, REAUTH_REQUIRED. CR-020 (when built): AUTHENTICATOR_APP_REQUIRED'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, REAUTH_REQUIRED, AUTHENTICATOR_APP_REQUIRED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -14073,7 +14073,7 @@ components:
         attempt: {type: integer, minimum: 1, maximum: 4}
         errorCode:
           type: [string, 'null']
-          description: 'Failures (status retrying or failed): AI_BUSY, AI_KEY_INVALID, AI_OUT_OF_CREDIT, AI_RATE_LIMITED, AI_REQUEST_TOO_LARGE (CR-008), AI_REPLY_INCOMPLETE, NO_AI_CONNECTION, WEB_UNAVAILABLE, WEB_NOT_CONFIGURED, INTERNAL_ERROR. Skips (status skipped): MISSED (more than 24 h late; no catch-up), TASK_PAUSED, AGENT_DISABLED, BUDGET_HARD_STOP (CR-005, DEV-74)'
+          description: 'Failures (status retrying or failed): AI_BUSY, AI_KEY_INVALID, AI_OUT_OF_CREDIT, AI_RATE_LIMITED, AI_REQUEST_TOO_LARGE (CR-008), AI_REPLY_INCOMPLETE, NO_AI_CONNECTION, WEB_UNAVAILABLE, WEB_NOT_CONFIGURED, INTERNAL_ERROR. Skips (status skipped): MISSED (more than 24 h late; no catch-up), ACCOUNT_PAUSED (the account could not act at that time, EC-233), TASK_PAUSED, AGENT_DISABLED, BUDGET_HARD_STOP (CR-005, DEV-74)'
         newItems: {type: integer}
         finishedAt:
           type: [string, 'null']
@@ -14842,7 +14842,7 @@ components:
         agents: {type: integer}
     Account:
       type: object
-      required: [id, type, region, state, myRole, limits, usage, subscription, createdAt]
+      required: [id, type, region, state, limits, usage, subscription, createdAt]
       description: CR-020 (API-146). The region is read-only (RULE-102; always `eu` in Wave C).
       properties:
         id: {type: string, format: uuid}
@@ -14850,7 +14850,7 @@ components:
         name: {type: [string, 'null']}
         region: {$ref: '#/components/schemas/Region', readOnly: true}
         state: {$ref: '#/components/schemas/AccountState'}
-        myRole: {$ref: '#/components/schemas/MemberRole'}
+        myRole: {$ref: '#/components/schemas/MemberRole', description: 'Always in the answers of the customer app. Absent in the staff answers (API-169, API-172), where nobody has a role in the account (C3)'}
         memberKeysAllowed: {type: boolean, description: Organization only (RULE-112)}
         limits: {$ref: '#/components/schemas/AccountLimits'}
         usage: {$ref: '#/components/schemas/AccountUsage'}
@@ -14999,6 +14999,7 @@ components:
       description: CR-020 (API-169). Counts and status only; never titles, texts, file names or keys (RULE-116).
       properties:
         account: {$ref: '#/components/schemas/Account'}
+        ownerEmail: {type: [string, 'null'], format: email, description: 'C3: the owner of the account, as in the list (API-167)'}
         counts:
           type: object
           properties:

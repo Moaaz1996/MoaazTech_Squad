@@ -1,3 +1,4 @@
+import { dueWhilePaused } from '@/lib/account-state';
 import { sha256Hex } from '@/lib/crypto/hash';
 import type { Db } from '@/lib/db/types';
 import { sqlState } from '@/lib/db/types';
@@ -22,7 +23,6 @@ import { guardQuery, wrapUntrusted, type LookupOutcome, type SearchResult } from
 
 import * as repo from './repo';
 import {
-  MAX_ACTIVE_TASKS,
   type CreateScheduledTaskInput,
   type ListTaskRunsQuery,
   type TaskRunPayload,
@@ -240,9 +240,9 @@ export class SchedulerService {
   }
 
   private async assertBelowLimit(db: Db, accountId: string, exceptId: string | null): Promise<void> {
-    if ((await repo.countActive(db, accountId, exceptId)) >= MAX_ACTIVE_TASKS) {
-      throw new AppError('TASK_LIMIT_REACHED', { detail: `Max ${MAX_ACTIVE_TASKS} active tasks.` });
-    }
+    const limit = await repo.activeLimit(db);
+    if ((await repo.countActive(db, accountId, exceptId)) >= limit)
+      throw new AppError('TASK_LIMIT_REACHED', { detail: `Max ${limit} active tasks.` });
   }
 
   private async nextRun(accountId: string, s: Schedule): Promise<Date> {
@@ -256,7 +256,7 @@ export class SchedulerService {
       return await work();
     } catch (error) {
       if (sqlState(error) === '23514' && String((error as Error).message).includes('TASK_LIMIT_REACHED')) {
-        throw new AppError('TASK_LIMIT_REACHED', { detail: `Max ${MAX_ACTIVE_TASKS} active tasks.` });
+        throw new AppError('TASK_LIMIT_REACHED');
       }
       throw error;
     }
@@ -396,7 +396,8 @@ export class SchedulerService {
   /**
    * Called by every tick (API-108): each active task whose next run has come gets one `scheduled_task.run` job
    * for that local date (dedupe key), and its next run moves on. A run missed by more than 24 hours (platform
-   * down) is recorded as skipped and the schedule continues from now (RULE-028, TC-102).
+   * down), or due while the account could not act (EC-233), is recorded as skipped and the schedule continues from
+   * now (RULE-028, TC-102).
    */
   async materialiseDue(): Promise<number> {
     const { db, clock, jobs } = this.deps;
@@ -406,13 +407,14 @@ export class SchedulerService {
       const due = new Date(t.next_run_at as Date);
       const schedule = scheduleOf(rowSchedule(t));
       const localDate = isoDate(localParts(due, t.time_zone));
-      if (now.getTime() - due.getTime() > MISSED_AFTER_MS) {
+      const missed = await this.missedReason(due, now);
+      if (missed) {
         await repo.insertSkippedRun(db, {
           accountId: t.account_id,
           taskId: t.id,
           localDate,
           scheduledFor: due,
-          code: 'MISSED',
+          code: missed,
           now,
         });
         await repo.setNextRun(db, t.id, nextOccurrence(schedule, t.time_zone, now).at, now);
@@ -430,6 +432,12 @@ export class SchedulerService {
       await repo.setNextRun(db, t.id, nextOccurrence(schedule, t.time_zone, due).at, now);
     }
     return created;
+  }
+
+  /** RULE-028, EC-233: why a run that was due at `due` is not made up for, or null when it can still run. */
+  private async missedReason(due: Date, now: Date): Promise<'ACCOUNT_PAUSED' | 'MISSED' | null> {
+    if (await dueWhilePaused(this.deps.db, due)) return 'ACCOUNT_PAUSED';
+    return now.getTime() - due.getTime() > MISSED_AFTER_MS ? 'MISSED' : null;
   }
 
   // --- One run (job `scheduled_task.run`) ----------------------------------------------------------------------
@@ -469,7 +477,8 @@ export class SchedulerService {
     if (task.status !== 'active') return skip('TASK_PAUSED');
     const agent = await this.deps.agents.get(accountId, task.agent_id);
     if (!agent.enabled) return skip('AGENT_DISABLED'); // RULE-068
-    if (now.getTime() - scheduledFor.getTime() > MISSED_AFTER_MS) return skip('MISSED'); // RULE-028
+    const missed = await this.missedReason(scheduledFor, now);
+    if (missed) return skip(missed);
     if (await this.deps.hardStopActive(accountId)) return skip('BUDGET_HARD_STOP'); // RULE-054, EC-049
 
     const { language } = await repo.ownerSettings(db, accountId);
