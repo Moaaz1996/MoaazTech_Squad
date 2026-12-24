@@ -4035,6 +4035,12 @@ Scenario: App not approved yet
   Given the switch for Gmail is off
   Then no customer can connect Gmail
 
+Scenario: No active plan
+  Given a customer has connected five accounts
+  When their plan expires
+  Then no connection is used and nothing new can be connected
+  And all five work again when a new plan starts within 30 days
+
 Scenario: Smaller plan (EC-302)
   When a customer moves from "Pro" to "Basic"
   Then mail is not used from that moment and calendars go on

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Raised by | Owner (Moaaz), decisions of 2026-12-24 (21:05 and 21:30 UTC); written up by the business-analyst |
+| Raised by | Owner (Moaaz), decisions of 2026-12-24 (21:05, 21:30 and 21:45 UTC); written up by the business-analyst |
 | Raised in phase | 05 (Wave C) |
 | Date | 2026-12-24 |
 | Affects approved phase(s) | 03 (the design, phase 04, follows in its own CR before the build) |
@@ -16,6 +16,7 @@
 > 2. **Order:** first OneDrive, Google Drive and both calendars; then Outlook mail; Gmail last.
 > 3. **Confirm every time:** agents only prepare a mail or a calendar change. The customer sees everything on a card and presses Confirm.
 > 4. **Plans:** files and calendars in every paid plan, mail only in bigger plans. You have the switches per plan. Trials start without app links.
+>    A customer can connect as many accounts as they want, but **only within an active plan**: no plan or an expired plan means no connection works.
 > 5. **Mail is read only when the customer asks** in the web app. Nothing is read in the background, and no copy of the mailbox is kept.
 > 6. **An app opens only after Microsoft or Google has approved the platform.** You have a switch for each app.
 > 7. **Nothing is built by this change request.** The build comes after online payment and teams, with its own design and your go.
@@ -49,7 +50,7 @@ of scope. WhatsApp and Teams (Wave C2) are places to chat with agents, which is 
 ## 4. Impact
 | Area | Impact |
 |---|---|
-| New proposed values **(P)** | 3 connections per person and account; "Get newest version" for files; events on Today and in the daily report; mail only on request in the web app, 20 mails per answer, attachments not opened; Confirm only in the web app, card valid 24 hours, "New recipient" mark, 10 recipients per mail, 20 mails per person and day, no attachments when sending; web search off in answers that read mail or calendars; trial plans without app links; owner or admin can switch app links off for a team; unused access deleted after 30 days |
+| New proposed values **(P)** | "Get newest version" for files; events on Today and in the daily report; mail only on request in the web app, 20 mails per answer, attachments not opened; Confirm only in the web app, card valid 24 hours, "New recipient" mark, 10 recipients per mail, 20 mails per person and day, no attachments when sending; web search off in answers that read mail or calendars; trial plans without app links; owner or admin can switch app links off for a team; unused access deleted after 30 days |
 | Design / API / data model | Not in this CR. An own design CR with a security review comes before the build, because online payment and teams change plans and accounts first and the providers' rules can change |
 | Code already written | None affected |
 | Customers | Nothing changes now |
@@ -65,4 +66,6 @@ R-45, R-46 · OQ-34..OQ-36 · ENH-040..ENH-042
 - 21:30 UTC, "yes" to four questions with their recommendations: (1) customers connect their own accounts; (2) agents only prepare a mail or a
   calendar change and the customer confirms each time; (3) built after online payment and teams; (4) files and calendars in every paid plan, mail in
   bigger plans.
+- 21:45 UTC: no limit on the number of connections, because the customer pays the tokens; connections work only within an active plan, not without a
+  plan and not after it has expired.
 - Merging this CR PR = approval, including the proposed values of §4. Gate file `revision:` bumped: `gates/03-analysis.approved` to 21.
