@@ -14,6 +14,7 @@ import { ReauthCodeField } from './reauth-code-field';
 import { PageHeader, SECTION_TITLE } from './ui/card';
 import { useFormMessage } from './ui/toast';
 import { EmptyState } from './ui/empty-state';
+import { PasswordField } from './ui/password-field';
 
 type Provider = 'anthropic' | 'openai' | 'google' | 'openrouter' | 'groq' | 'openai_compatible';
 type Purpose = 'chat' | 'speech' | 'embedding';
@@ -427,16 +428,13 @@ export function AiConnectionsManager({
             {t('reauthTitle')}
           </h2>
           <p className="mt-1 text-sm text-mute">{t('reauthHelp')}</p>
-          <label className="mt-3 block text-sm font-medium">
-            {tc('password')}
-            <input
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-              className={field}
-            />
-          </label>
+          <PasswordField
+            label={tc('password')}
+            name="password"
+            autoComplete="current-password"
+            required
+            width="max-w-xs"
+          />
           <ReauthCodeField attempt={reauthAttempt} busy={reauthBusy} className={field} />
           <div className="mt-4 flex gap-3">
             <button type="submit" className={primaryButton} disabled={reauthBusy}>

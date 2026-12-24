@@ -84,7 +84,10 @@ const ONE_TIME_CODE_FIELDS: Record<string, number> = {
 const OTP_COMPONENT = 'OneTimeCodeInput';
 /** Components that put a one-time code field into the form they are rendered in. */
 const OTP_HOLDERS = new Set([OTP_COMPONENT, 'ReauthCodeField', 'StaffCodeField']);
-const FIELD_TAGS = new Set(['input', 'textarea', 'select', OTP_COMPONENT]);
+/** The one password field of both apps: label, field and the eye. Its callers set name and autocomplete. */
+const PASSWORD_COMPONENT = 'PasswordField';
+const PASSWORD_FILE = 'components/ui/password-field.tsx';
+const FIELD_TAGS = new Set(['input', 'textarea', 'select', OTP_COMPONENT, PASSWORD_COMPONENT]);
 const CREDENTIAL_LOOKING = /e.?mail|user|login|pass/i;
 
 interface Field {
@@ -154,7 +157,7 @@ function scan() {
     const visit = (node: ts.Node) => {
       if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
         const f = describeElement(sf, file, node);
-        if (FIELD_TAGS.has(f.tag)) fields.push(f);
+        if (FIELD_TAGS.has(f.tag) && file !== PASSWORD_FILE) fields.push(f);
         if (f.tag === 'form') {
           let hasCredential = false;
           let hasOtp = false;
@@ -164,7 +167,7 @@ function scan() {
               const child = describeElement(sf, file, n);
               if (child.credential) hasCredential = true;
               if (OTP_HOLDERS.has(child.tag)) hasOtp = true;
-              if (literal(child.attrs.get('type')) === 'password') hasPassword = true;
+              if (child.tag === PASSWORD_COMPONENT) hasPassword = true;
             }
             ts.forEachChild(n, inner);
           };
@@ -201,9 +204,15 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
 
   it('TC-210 DEF-018 no non-credential field overrides autocomplete or uses a password type', () => {
     const bad = nonCredential
-      .filter((f) => f.attrs.has('autoComplete') || literal(f.attrs.get('type')) === 'password')
+      .filter((f) => f.attrs.has('autoComplete') || f.tag === PASSWORD_COMPONENT)
       .map((f) => f.where);
     expect(bad).toEqual([]);
+  });
+
+  it('every password field is the shared one with the eye, never a raw input', () => {
+    const raw = fields.filter((f) => literal(f.attrs.get('type')) === 'password').map((f) => f.where);
+    expect(raw).toEqual([]);
+    expect(fields.filter((f) => f.tag === PASSWORD_COMPONENT)).toHaveLength(16);
   });
 
   it('TC-210 DEF-018 no non-credential field has a name or id that looks like e-mail, user, login or password', () => {

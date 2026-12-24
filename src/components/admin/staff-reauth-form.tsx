@@ -8,7 +8,7 @@ import type { Locale } from '@/lib/i18n/config';
 import { api } from '../api-client';
 import { FormMessage } from '../form-message';
 import { Button } from '../ui/button';
-import { INPUT, LABEL } from '../ui/field';
+import { PasswordField } from '../ui/password-field';
 import { StaffCodeField, staffCodeOf } from './staff-code-field';
 import { useSingleRun } from './use-single-run';
 
@@ -49,17 +49,14 @@ export function StaffReauthForm({
 
   return (
     <form className={className} onSubmit={onSubmit} data-testid="staff-reauth">
-      <label className={LABEL}>
-        {t('password')}
-        <input
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          required
-          maxLength={256}
-          className={`mt-1 ${INPUT} text-base`}
-        />
-      </label>
+      <PasswordField
+        label={t('password')}
+        name="password"
+        autoComplete="current-password"
+        required
+        maxLength={256}
+        className=""
+      />
       <StaffCodeField attempt={attempt} busy={busy} />
       {error ? <FormMessage kind="error">{error}</FormMessage> : null}
       <div className="mt-5 flex flex-wrap gap-2">

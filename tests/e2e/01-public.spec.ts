@@ -115,3 +115,24 @@ test('API-001 health answers 200 with the database up', async ({ request }) => {
   expect(res.status()).toBe(200);
   expect(await res.json()).toMatchObject({ status: 'ok', db: 'ok' });
 });
+
+test('US-001 the eye shows and hides the password; the next field and the form stay as they are', async ({
+  page,
+}) => {
+  for (const [lang, m] of [
+    ['en', en],
+    ['ar', ar],
+  ] as const) {
+    await page.goto(`/${lang}/sign-in`);
+    const field = page.locator('#password');
+    await field.fill('Secret#123');
+    await expect(field).toHaveAttribute('type', 'password');
+    await page.getByRole('button', { name: m.ui.showPassword }).click();
+    await expect(field).toHaveAttribute('type', 'text');
+    await expect(field).toHaveValue('Secret#123');
+    await expectNoSeriousA11yViolations(page);
+    await page.getByRole('button', { name: m.ui.hidePassword }).click();
+    await expect(field).toHaveAttribute('type', 'password');
+    await expect(page).toHaveURL(new RegExp(`/${lang}/sign-in$`));
+  }
+});

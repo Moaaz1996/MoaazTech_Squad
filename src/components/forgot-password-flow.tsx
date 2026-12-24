@@ -19,6 +19,7 @@ import {
 import { useSecondsUntil } from './reauth-code-field';
 import { buttonClasses } from './ui/button';
 import { HINT, INPUT, LABEL, LINK } from './ui/field';
+import { PasswordField } from './ui/password-field';
 
 type Step =
   | { kind: 'email' }
@@ -277,34 +278,27 @@ export function ForgotPasswordFlow() {
         <form key="new" onSubmit={(e) => void onNew(e)} data-testid="forgot-new">
           <h2 className="font-semibold">{t('newTitle')}</h2>
           <p className={HINT}>{t('allSignedOut')}</p>
-          <label className={`mt-4 ${LABEL}`}>
-            {t('new')}
-            <input
-              name="newPassword"
-              type="password"
-              autoComplete="new-password"
-              required
-              value={fields.password}
-              onChange={(e) => fields.onPassword(e.target.value)}
-              aria-describedby={`${ids}-rules`}
-              className={input}
-            />
-          </label>
+          <PasswordField
+            label={t('new')}
+            name="newPassword"
+            autoComplete="new-password"
+            required
+            value={fields.password}
+            onChange={(e) => fields.onPassword(e.target.value)}
+            aria-describedby={`${ids}-rules`}
+            className="mt-4"
+          />
           <PasswordRulesList id={`${ids}-rules`} password={fields.password} />
-          <label className={`mt-3 ${LABEL}`}>
-            {t('confirm')}
-            <input
-              name="confirmPassword"
-              type="password"
-              autoComplete="new-password"
-              required
-              value={fields.confirm}
-              onChange={(e) => fields.onConfirm(e.target.value)}
-              aria-describedby={`${ids}-confirm-hint`}
-              aria-invalid={fields.confirmTouched && fields.confirm !== fields.password}
-              className={input}
-            />
-          </label>
+          <PasswordField
+            label={t('confirm')}
+            name="confirmPassword"
+            autoComplete="new-password"
+            required
+            value={fields.confirm}
+            onChange={(e) => fields.onConfirm(e.target.value)}
+            aria-describedby={`${ids}-confirm-hint`}
+            aria-invalid={fields.confirmTouched && fields.confirm !== fields.password}
+          />
           <ConfirmPasswordHint
             id={`${ids}-confirm-hint`}
             password={fields.password}

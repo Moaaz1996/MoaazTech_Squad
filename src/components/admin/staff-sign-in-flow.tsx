@@ -9,6 +9,7 @@ import { api } from '../api-client';
 import { FormMessage } from '../form-message';
 import { fullLoad } from '../full-load';
 import { Button } from '../ui/button';
+import { PasswordField } from '../ui/password-field';
 import { INPUT, LABEL, LINK } from '../ui/field';
 import { StaffCodeField, staffCodeOf } from './staff-code-field';
 import { useSingleRun } from './use-single-run';
@@ -67,17 +68,14 @@ export function StaffSignInFlow() {
             className={`mt-1 ${INPUT} text-base`}
           />
         </label>
-        <label className={`mt-4 ${LABEL}`}>
-          {t('password')}
-          <input
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-            maxLength={256}
-            className={`mt-1 ${INPUT} text-base`}
-          />
-        </label>
+        <PasswordField
+          label={t('password')}
+          name="password"
+          autoComplete="current-password"
+          required
+          maxLength={256}
+          className="mt-4"
+        />
         {message}
         <Button type="submit" className="mt-5 w-full" loading={busy}>
           {t('continue')}

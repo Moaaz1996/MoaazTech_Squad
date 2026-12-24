@@ -1787,6 +1787,8 @@
     "signOut": "Sign out"
   },
   "ui": {
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
     "loading": "Loading…",
     "cancel": "Cancel",
     "dismiss": "Dismiss message",

@@ -20,6 +20,7 @@ import { Turnstile, type TurnstileHandle } from './turnstile';
 import { buttonClasses } from './ui/button';
 import { SECTION_TITLE } from './ui/card';
 import { INPUT, LABEL, LINK } from './ui/field';
+import { PasswordField } from './ui/password-field';
 
 const RESEND_MS = 60_000;
 const input = `mt-1 ${INPUT} text-base`;
@@ -232,34 +233,28 @@ export function SignUpFlow({ siteKey, action }: { siteKey: string; action: strin
           className={input}
           dir="ltr"
         />
-        <label className={`mt-4 ${LABEL}`} htmlFor={`${ids}-new`}>
-          {t('password')}
-        </label>
-        <input
+        <PasswordField
+          label={t('password')}
           id={`${ids}-new`}
           name="newPassword"
-          type="password"
           autoComplete="new-password"
           required
           value={fields.password}
           onChange={(e) => fields.onPassword(e.target.value)}
           aria-describedby={`${ids}-rules`}
-          className={input}
+          className="mt-4"
         />
         <PasswordRulesList id={`${ids}-rules`} password={fields.password} />
-        <label className={`mt-4 ${LABEL}`} htmlFor={`${ids}-confirm`}>
-          {t('confirm')}
-        </label>
-        <input
+        <PasswordField
+          label={t('confirm')}
           id={`${ids}-confirm`}
           name="confirmPassword"
-          type="password"
           autoComplete="new-password"
           required
           value={fields.confirm}
           onChange={(e) => fields.onConfirm(e.target.value)}
           aria-describedby={`${ids}-hint`}
-          className={input}
+          className="mt-4"
         />
         <ConfirmPasswordHint
           id={`${ids}-hint`}

@@ -5,6 +5,8 @@ import type { ReactNode, SVGProps } from 'react';
  * follow the text colour of either theme. Decorative: the link or button next to them carries the name.
  */
 export type IconName =
+  | 'eye'
+  | 'eyeOff'
   | 'home'
   | 'chat'
   | 'coordinator'
@@ -172,6 +174,20 @@ const PATHS: Record<IconName, ReactNode> = {
   sortAscending: <path d="M12 19V5M6.5 10.5 12 5l5.5 5.5" />,
   sortDescending: <path d="M12 5v14M6.5 13.5 12 19l5.5-5.5" />,
   sortNone: <path d="M8.5 9.5 12 6l3.5 3.5M8.5 14.5 12 18l3.5-3.5" />,
+  // Show or hide a password: the open eye shows it, the crossed eye hides it again.
+  eye: (
+    <>
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  eyeOff: (
+    <>
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+      <circle cx="12" cy="12" r="3" />
+      <path d="M4 20 20 4" />
+    </>
+  ),
   // CR-012 pinned conversations (RULE-080): a push pin.
   pin: <path d="M9 4h6l-1 5 3.5 3.5h-11L10 9zM12 12.5V20" />,
 };
