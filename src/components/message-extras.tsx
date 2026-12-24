@@ -31,6 +31,16 @@ export function SourcesList({ citations }: { citations: CitationView[] }) {
       </h3>
       <ol className="mt-1 space-y-1">
         {citations.map((c, i) => {
+          if (c.kind === 'expertise') {
+            // RULE-147: customers never learn more about the training than this line.
+            return (
+              <li key={i} className="text-mute">
+                <span className="rounded-chip bg-surface px-1.5 font-medium">
+                  {t('sourceExpertise', { agent: c.title })}
+                </span>
+              </li>
+            );
+          }
           const label = c.kind === 'web' ? `W${++web}` : c.kind === 'kb' ? `KB${++kb}` : `D${++doc}`;
           return (
             <li key={i} className="flex flex-wrap items-baseline gap-1 text-mute">

@@ -442,7 +442,7 @@ test('US-138 TC-506 TC-508 the dashboard and the menu look like the user app; th
   await expect(staff.locator('html')).toHaveAttribute('data-theme', 'auto');
 });
 
-test('US-139 TC-509 RULE-142 the platform connects, tests and removes its own AI key', async () => {
+test('US-139 TC-509 RULE-142 the platform connects and tests its own AI key', async () => {
   await openItem(en.admin.nav.ai);
   const main = staff.getByTestId('platform-ai-primary');
   await expect(main).toContainText(en.admin.ai.notConnected);
@@ -473,9 +473,69 @@ test('US-139 TC-509 RULE-142 the platform connects, tests and removes its own AI
   await expect(staff.locator('body')).not.toContainText('sk-valid-e2e-portal');
   await main.getByRole('button', { name: en.admin.ai.test }).click();
   await expect(staff.getByText(en.admin.ai.testOk)).toBeVisible();
+});
 
+test('US-144 US-140 TC-518 TC-512 the platform owner trains a draft with a file and a text, then tests it', async () => {
+  const agents = en.admin.agents;
+  await openItem(en.admin.nav.agents);
+  await staff.getByRole('link', { name: 'Procurement' }).click();
+  const training = staff.getByTestId('catalogue-training');
+  await expect(training).toContainText(agents.trainingEmpty);
+  const picker = staff.getByTestId('training-files');
+  const guide = {
+    name: 'supplier-guide.md',
+    mimeType: 'text/markdown',
+    buffer: Buffer.from('# Ask for three offers'),
+  };
+  await picker.setInputFiles(guide);
+  await expect(training.getByRole('alert')).toHaveText(agents.rightsNeeded);
+  await training.getByRole('checkbox').check();
+  // What is typed in the text of the agent stays while files are added.
+  const instructions = staff.getByTestId('catalogue-agent-form').locator('textarea[name=instructions]');
+  await instructions.fill('Not saved yet');
+  await picker.setInputFiles([
+    guide,
+    { name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from('x') },
+    { name: 'broken.pdf', mimeType: 'application/pdf', buffer: Buffer.from('not a PDF') },
+  ]);
+  await expect(training.getByText('One item added.')).toBeVisible();
+  await expect(training.getByRole('alert')).toHaveCount(2);
+  await expect(training.getByRole('listitem')).toHaveCount(2);
+  await expect(training.getByRole('listitem').first()).toContainText(agents.knowledge_ready);
+  await expect(training.getByRole('listitem').last()).toContainText(agents.knowledge_refused);
+  await expect(instructions).toHaveValue('Not saved yet');
+
+  await training.getByRole('button', { name: agents.addText }).click();
+  const text = staff.getByTestId('training-text');
+  await text.locator('input[name=title]').fill('Payment terms');
+  await text.locator('textarea[name=text]').fill('Suppliers are paid after 30 days.');
+  await text.getByRole('button', { name: agents.add, exact: true }).click();
+  await expect(training.getByRole('listitem')).toHaveCount(3);
+  await expectNoSeriousA11yViolations(staff);
+  await training.getByRole('button', { name: fill(agents.removeItem, { name: 'broken.pdf' }) }).click();
+  await expect(training.getByRole('listitem')).toHaveCount(2);
+  await expect(staff.getByTestId('version-changes')).toContainText('supplier-guide.md'); // SEC-065
+
+  const chat = staff.getByTestId('agent-test');
+  await chat.locator('textarea[name=message]').fill('How many offers do we need?');
+  await chat.getByRole('button', { name: agents.testSend }).click();
+  await expect(chat.getByRole('listitem')).toHaveCount(2);
+  await expect(chat).toContainText('199');
+  await expectNoSeriousA11yViolations(staff);
+  await staff.reload();
+  await expect(chat.getByRole('listitem')).toHaveCount(0); // RULE-143: nothing is kept
+});
+
+test('US-139 TC-509 the platform removes its own AI key', async () => {
+  await openItem(en.admin.nav.ai);
+  const main = staff.getByTestId('platform-ai-primary');
   await main.getByRole('button', { name: en.admin.ai.remove }).click();
-  await dialog.getByRole('button', { name: en.admin.ai.remove }).click();
+  await staff.getByTestId('platform-ai-dialog').getByRole('button', { name: en.admin.ai.remove }).click();
+  const proof = staff.getByTestId('staff-reauth');
+  await proof.locator('input[name=password]').fill(PASSWORD);
+  await proof.getByRole('button', { name: en.admin.code.use_backup_code }).click();
+  await proof.locator('input[name=backupCode]').fill(freshCodes[2]!);
+  await proof.getByRole('button', { name: en.admin.security.continue }).click();
   await expect(main).toContainText(en.admin.ai.notConnected);
   await expect(staff.getByRole('heading', { name: en.admin.ai.customersTitle })).toBeVisible();
 });

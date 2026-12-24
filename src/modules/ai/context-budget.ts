@@ -13,7 +13,7 @@ import type { AiProvider } from '@/modules/privacy';
  * | openai_compatible | 6,000        | 4,096      | 1,500    | 1,500 | 1,200     | 3       |
  * | others            | 8,000        | 4,096      | 1,500    | 2,000 | 1,500     | 5       |
  *
- * (Shares: web and KB 25 % of the input budget, documents 20 %, each capped at the earlier fixed budget.)
+ * (Shares: web and KB 25 % of the input budget, documents and expertise 20 % each, each capped at the earlier fixed budget.)
  */
 export interface ContextBudget {
   /** The whole request's input: system + history + question + knowledge + web results (estimated tokens). */
@@ -24,6 +24,8 @@ export interface ContextBudget {
   webTokens: number;
   kbTokens: number;
   documentTokens: number;
+  /** ADR-044 §4: parts of the agent's expertise; they get what knowledge and documents leave free. */
+  expertiseTokens: number;
   /** RULE-015 allows at most 5; smaller budgets allow fewer (each lookup resends the whole request). */
   maxLookups: number;
 }
@@ -64,6 +66,7 @@ export function contextBudget(
     webTokens: Math.min(1_500, Math.round(input * 0.25)),
     kbTokens: Math.min(2_000, Math.round(input * 0.25)),
     documentTokens: Math.min(1_500, Math.round(input * 0.2)),
+    expertiseTokens: Math.min(1_500, Math.round(input * 0.2)),
     maxLookups: input >= NFR012_INPUT_TOKENS ? 5 : input >= 6_000 ? 3 : 2,
   };
 }

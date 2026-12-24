@@ -60,6 +60,7 @@ const PARAM_LITERALS: Record<string, string> = {
   // CR-023: rows of the platform, not of an account.
   versionId: randomUUID(),
   catalogueAgentId: randomUUID(),
+  knowledgeId: randomUUID(),
   planId: randomUUID(),
   version: '1',
 };
@@ -258,9 +259,14 @@ describe('US-119 TC-444 two-account sweep over every customer API route (NFR-032
       'PATCH /admin/catalogue/agents/[catalogueAgentId] 401',
       'DELETE /admin/catalogue/agents/[catalogueAgentId] 401',
       'PUT /admin/catalogue/agents/[catalogueAgentId]/accounts 401',
+      'POST /admin/catalogue/agents/[catalogueAgentId]/knowledge/[knowledgeId]/complete 401',
+      'POST /admin/catalogue/agents/[catalogueAgentId]/knowledge/[knowledgeId]/withdraw 401',
       'POST /admin/catalogue/agents/[catalogueAgentId]/versions 401',
+      'POST /admin/catalogue/agents/[catalogueAgentId]/versions/[version]/knowledge 401',
+      'DELETE /admin/catalogue/agents/[catalogueAgentId]/versions/[version]/knowledge/[knowledgeId] 401',
       'POST /admin/catalogue/agents/[catalogueAgentId]/versions/[version]/publish 401',
       'POST /admin/catalogue/agents/[catalogueAgentId]/versions/[version]/reject 401',
+      'POST /admin/catalogue/agents/[catalogueAgentId]/versions/[version]/test 401',
       'PATCH /admin/plans/[planId] 401',
       'DELETE /agents/[agentId] 403',
       'GET /agents/[agentId]/instruction-versions 403',

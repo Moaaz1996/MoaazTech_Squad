@@ -11,6 +11,10 @@ export interface ChangedField {
   after: string;
 }
 
+/** An empty text has no line, so it is not shown as one that was added or removed. */
+const linesOf = ({ before, after }: ChangedField) =>
+  lineDiff(before, after).filter((line) => line.text !== '' || (before !== '' && after !== ''));
+
 /** SEC-065, W-C5: everything that changes for customers against the version in use, before the owner publishes. */
 export async function VersionChanges({ live, fields }: { live: number; fields: ChangedField[] }) {
   const t = await getTranslations('admin.agents');
@@ -23,7 +27,7 @@ export async function VersionChanges({ live, fields }: { live: number; fields: C
         <div key={field.key} className="mt-3">
           <h3 className="text-sm text-mute">{field.label}</h3>
           <ul className="mt-1 rounded-control border border-line p-3 text-sm break-words whitespace-pre-wrap">
-            {lineDiff(field.before, field.after).map((line, i) => (
+            {linesOf(field).map((line, i) => (
               <li
                 key={i}
                 dir="auto"

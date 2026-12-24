@@ -91,6 +91,9 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 422 | `ROUTING_PICKER_REQUIRED` | New thread, no mention: choose agents (no AI call made) | RULE-002 |
 | 422 | `NO_VALID_ADDRESSEE` | All mentions unknown or disabled (notices contain suggestions) | RULE-005 |
 | 422 | `AGENT_LIMIT_REACHED` | More than 20 enabled agents (CR-023: all places of the plan are taken by chosen agents, without the Coordinator) | RULE-067, RULE-146 |
+| 422 | `KNOWLEDGE_LIMIT_REACHED` | CR-023: more than 100 training items or 200 MB in a version of an agent | RULE-147 |
+| 409 | `KNOWLEDGE_NOT_READY` | CR-023: a training file of the draft is not read yet; wait for it or remove it, then publish or send | RULE-147, EC-281 |
+| 429 | `TEST_LIMIT_REACHED` | CR-022: the test messages of the day for the whole platform are used | RULE-143, EC-269 |
 | 422 | `PASSWORD_TOO_WEAK` | New password refused: under 8 or over 64 characters, same as the current one, or found in a known breach list; `reasons[]` lists every reason (CR-017, built in slice B3; a length outside 8..64 answers this code, not `400`, DEV-168) | RULE-092 |
 | 403 | `PASSWORD_CHANGE_REQUIRED` | This session was opened with a password shorter than 8 characters; change the password first (only API-008, API-006, API-121 `change_password`, API-122 and API-124 are allowed) (CR-017, built in slice B3) | RULE-096 |
 | 422 | `PASSWORD_TOO_WEAK` (CR-018 reasons) | CR-018 (built in B3b): the policy is RULE-097 and `reasons[]` also holds `required`, `no_uppercase`, `no_lowercase`, `no_digit`, `no_special`, `disallowed_character` and `confirm_mismatch` (order: required, too_short, too_long, no_uppercase, no_lowercase, no_digit, no_special, disallowed_character, confirm_mismatch, same_as_current, found_in_breach); `too_long` means more than 20 characters; the 72-byte note is moot | RULE-097, RULE-098 |
@@ -3659,7 +3662,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 
 **Request:** `AgentTestRequest`.\
 **Validation & business rules:** Uses only the platform's own connection, the instructions and expertise knowledge of this version, and no tools. The text is not stored or logged; tokens and cost are. 200 test messages a day for the platform (P). ADR-043 §4.\
-**Responses:** `200` Answer of the agent. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 NO_AI_CONNECTION`, `429 RATE_LIMITED`, `429 TEST_LIMIT_REACHED`, `429 AI_RATE_LIMITED`.\
+**Responses:** `200` Answer of the agent. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 NO_AI_CONNECTION`, `422 AI_KEY_REJECTED`, `422 AI_OUT_OF_CREDIT`, `429 RATE_LIMITED`, `429 TEST_LIMIT_REACHED`, `429 AI_RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.\
 **Side effects:** One call to the provider; numbers in `platform.agent_test_usage`; no text stored.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-portal](api-sequence-diagrams.md#wave-c-portal)
 
@@ -3695,7 +3698,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 
 **Request:** `CatalogueKnowledgeCreate`.\
 **Validation & business rules:** Only while the version is a draft, otherwise `409 CONFLICT`. `rightsConfirmed` must be true. A text is ready at once. For a file the answer has a signed upload address (15 minutes) and API-242 follows. A file that the agent already has is linked again without an upload. Limits (P): 25 MB a file, 100 items and 200 MB a version. Audit `catalogue.knowledge_add` with id, kind and size. ADR-044 §3.\
-**Responses:** `201` Added. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 CONFLICT`, `422 KNOWLEDGE_LIMIT_REACHED`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.\
+**Responses:** `201` Added. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 CONFLICT`, `422 KNOWLEDGE_LIMIT_REACHED`, `422 FILE_TYPE_NOT_ALLOWED`, `422 FILE_TOO_LARGE`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.\
 **Side effects:** Item stored and linked to the draft; audit entry.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-agent-training](api-sequence-diagrams.md#wave-c-agent-training)
 
@@ -4057,7 +4060,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 
 **Request:** JSON `CatalogueDecision`: `reason`*; parameters `catalogueAgentId` (path), `version` (path), header `X-Reauth-Token`*.\
 **Validation & business rules:** Platform owner only (role and `PLATFORM_OWNER_STAFF_ID`; anyone else `403 FORBIDDEN`, `permission.refused`). Needs a fresh re-authentication (API-201, `X-Reauth-Token`), else `403 REAUTH_REQUIRED` (SEC-065). The version must be `draft` or `pending_approval` (else `409 CONFLICT`); it becomes `published` and current, applies from the next reply in every account (EC-203); a first published version makes a new agent visible (still disabled until the owner enables it, API-189). E-mail to the author when it is a sub-admin. Audit `catalogue.publish` with the version numbers. ADR-029 amendment (D-W2). CR-023: publishes all texts of the version; the body carries the `revision` that was read, another one is refused (`409 CONFLICT`). With part B2 (when built): together with the knowledge of the version; every item must be ready (`409 CONFLICT`, EC-281). An older `published` version can be published again. ADR-044 §3.\
-**Responses:** `200` Published. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 REAUTH_REQUIRED`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 CONFLICT`.\
+**Responses:** `200` Published. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 REAUTH_REQUIRED`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 CONFLICT`, `409 KNOWLEDGE_NOT_READY`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-catalogue-approval](api-sequence-diagrams.md#wave-c-catalogue-approval)
 

@@ -69,6 +69,51 @@ export const catalogueAccountsSchema = z.strictObject({
   reason,
 });
 
+/** RULE-147 (P). */
+export const MAX_TRAINING_TEXT_CHARS = 20_000;
+const training = {
+  title: z.string().trim().min(1).max(200),
+  /** Staff confirm that the platform may use it for its customers and that it has no customer data and no secrets. */
+  rightsConfirmed: z.literal(true),
+};
+
+/** API-241 `CatalogueKnowledgeCreate`. The title of a file is its name. */
+export const catalogueKnowledgeCreateSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('text'),
+    ...training,
+    text: z
+      .string()
+      .trim()
+      .min(1)
+      .refine((text) => [...text].length <= MAX_TRAINING_TEXT_CHARS, { message: 'Max 20,000 characters.' }),
+  }),
+  z.strictObject({
+    kind: z.literal('file'),
+    ...training,
+    mimeType: z.string().max(150),
+    sizeBytes: z.number().int().min(1),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  }),
+]);
+export type CatalogueKnowledgeCreate = z.output<typeof catalogueKnowledgeCreateSchema>;
+
+/** API-239 `AgentTestRequest`: the whole test chat; the last message is the question. */
+export const agentTestSchema = z
+  .strictObject({
+    messages: z
+      .array(z.strictObject({ from: z.enum(['staff', 'agent']), text: z.string().trim().min(1).max(20_000) }))
+      .min(1)
+      .max(20),
+    modelId: z.string().min(1).max(200).optional(),
+  })
+  .refine(({ messages }) => messages.at(-1)?.from === 'staff', {
+    path: ['messages'],
+    message: 'The last message is the question of the staff member.',
+  });
+export type AgentTestInput = z.output<typeof agentTestSchema>;
+
+export const catalogueKnowledgeIdSchema = z.uuid();
 export const catalogueAgentIdSchema = z.uuid();
 export const catalogueVersionSchema = z.coerce.number().int().min(1).max(1_000_000);
 /** API-240 query. */

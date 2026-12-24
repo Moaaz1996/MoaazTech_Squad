@@ -1,9 +1,24 @@
 import { randomUUID } from 'node:crypto';
 
+import { streamText, type ModelMessage } from 'ai';
+
 import { open, seal, type Keyring } from '@/lib/crypto/envelope';
 import type { StaffDb } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
-import { keyTestError, lastFour, testApiKey, type ConnectionTestResult } from '@/modules/ai';
+import {
+  classifyError,
+  codeFor,
+  estimateTokens,
+  fetchModels,
+  keyTestError,
+  lastFour,
+  pickDefaultModel,
+  reportedCostMicros,
+  testApiKey,
+  type ConnectionTestResult,
+  type GatewayCode,
+  type ModelFactory,
+} from '@/modules/ai';
 import type { AiProvider } from '@/modules/privacy';
 
 import * as repo from './repo';
@@ -14,6 +29,7 @@ export interface PlatformAiDeps {
   db: StaffDb | undefined;
   keyring: Keyring;
   fetch: typeof fetch;
+  modelFactory: ModelFactory;
   /** Test-only fake upstream (e2e). Undefined in every deployment. */
   upstreamOrigin?: string;
 }
@@ -28,6 +44,19 @@ export interface PlatformAiConnection {
   baseUrl: string | null;
   testedAt: string;
 }
+
+export interface PlatformAnswer {
+  text: string;
+  modelId: string;
+  tokensIn: number;
+  tokensOut: number;
+  costMicros: number;
+}
+
+const ROLES: PlatformAiRole[] = ['primary', 'backup'];
+/** ADR-043 §4 (P): one call to the provider. */
+const ANSWER_MS = 60_000;
+const ANSWER_MAX_TOKENS = 4_096;
 
 /** Bound to its row and to this table: a customer's sealed key cannot stand in for it, nor the other way round. */
 const sealedFor = (id: string) => `platform_ai:${id}`;
@@ -107,5 +136,96 @@ export class PlatformAiService {
     return result.ok
       ? { ok: true, errorCode: null, providerMessage: null }
       : { ok: false, errorCode: result.errorCode, providerMessage: result.providerMessage };
+  }
+
+  /** EC-267: a test without any connection of the platform; no key of a customer is ever tried (RULE-142). */
+  async assertConnected(staffId: string): Promise<void> {
+    for (const role of ROLES) if (await repo.secret(this.db, staffId, role)) return;
+    throw new AppError('NO_AI_CONNECTION', { rule: 'RULE-142' });
+  }
+
+  /**
+   * One answer without tools, on the main connection and then on the backup. The error of the main one is reported. The text
+   * is given back only: nothing here logs or stores it (RULE-143).
+   */
+  async answer(
+    staffId: string,
+    call: { system: string; messages: ModelMessage[]; modelId?: string },
+  ): Promise<PlatformAnswer> {
+    let first: GatewayCode = 'NO_AI_CONNECTION';
+    for (const role of ROLES) {
+      const found = await repo.secret(this.db, staffId, role);
+      if (!found) continue;
+      const answer = await this.ask(found, call);
+      if (typeof answer !== 'string') {
+        await repo.setStatus(this.db, staffId, found.id, 'active');
+        return answer;
+      }
+      if (answer === 'AI_KEY_INVALID') await repo.setStatus(this.db, staffId, found.id, 'invalid');
+      if (answer === 'AI_OUT_OF_CREDIT') await repo.setStatus(this.db, staffId, found.id, 'out_of_credit');
+      if (first === 'NO_AI_CONNECTION') first = answer;
+    }
+    switch (first) {
+      case 'NO_AI_CONNECTION':
+        throw new AppError('NO_AI_CONNECTION', { rule: 'RULE-142' });
+      case 'AI_KEY_INVALID':
+        throw new AppError('AI_KEY_REJECTED');
+      case 'AI_OUT_OF_CREDIT':
+      case 'AI_RATE_LIMITED':
+        throw new AppError(first);
+      default:
+        throw new AppError('SERVICE_UNAVAILABLE', { detail: 'The AI provider did not answer. Try again.' });
+    }
+  }
+
+  private async ask(
+    { id, provider, baseUrl, sealed }: NonNullable<Awaited<ReturnType<typeof repo.secret>>>,
+    { system, messages, modelId: asked }: { system: string; messages: ModelMessage[]; modelId?: string },
+  ): Promise<PlatformAnswer | GatewayCode> {
+    const apiKey = open(this.deps.keyring, sealed, sealedFor(id)).toString('utf8');
+    let modelId = asked;
+    if (!modelId) {
+      const list = await fetchModels({ provider, apiKey, baseUrl }, this.http());
+      if (!list.ok) {
+        return list.errorCode === 'AI_KEY_REJECTED'
+          ? 'AI_KEY_INVALID'
+          : list.errorCode === 'AI_TIMEOUT'
+            ? 'AI_BUSY'
+            : list.errorCode;
+      }
+      modelId = pickDefaultModel(provider, list.models)?.id;
+      if (!modelId) return 'AI_BUSY';
+    }
+    let text = '';
+    let costMicros = 0;
+    let usage: { inputTokens?: number; outputTokens?: number } = {};
+    try {
+      const stream = streamText({
+        model: this.deps.modelFactory({ provider, apiKey, baseUrl, modelId }, this.http()),
+        instructions: system,
+        messages,
+        maxOutputTokens: ANSWER_MAX_TOKENS,
+        maxRetries: 0,
+        abortSignal: AbortSignal.timeout(ANSWER_MS),
+        onError: () => undefined, // handled from the parts below
+      });
+      for await (const part of stream.stream) {
+        if (part.type === 'text-delta') text += part.text;
+        else if (part.type === 'error') return codeFor(classifyError(part.error).failure);
+        else if (part.type === 'abort') return 'AI_BUSY';
+        else if (part.type === 'finish-step') costMicros += reportedCostMicros(part.providerMetadata) ?? 0;
+        else if (part.type === 'finish') usage = part.totalUsage;
+      }
+    } catch (error) {
+      return codeFor(classifyError(error).failure);
+    }
+    if (!text.trim()) return 'AI_BUSY';
+    return {
+      text,
+      modelId,
+      tokensIn: usage.inputTokens ?? estimateTokens(system),
+      tokensOut: usage.outputTokens ?? estimateTokens(text),
+      costMicros: Math.round(costMicros),
+    };
   }
 }

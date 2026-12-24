@@ -12661,7 +12661,7 @@ paths:
       x-permission: catalogue.manage
       security:
       - staffCookieAuth: []
-      description: 'CR-022, when built. Admin host. Uses only the platform''s own connection, the instructions and expertise knowledge of this version, and no tools. The text is not stored or logged; tokens and cost are. 200 test messages a day for the platform (P). ADR-043 §4.'
+      description: 'CR-022. Admin host. Uses only the platform''s own connection, the instructions and expertise knowledge of this version, and no tools. The text is not stored or logged; tokens and cost are. 200 test messages a day for the platform (P). ADR-043 §4.'
       parameters:
       - {name: catalogueAgentId, in: path, required: true, schema: {type: string, format: uuid}}
       - {name: version, in: path, required: true, schema: {type: integer, minimum: 1}}
@@ -12697,12 +12697,17 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. CR-022 (when built): NO_AI_CONNECTION'
+          description: 'Problem details. Codes: NO_AI_CONNECTION'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '422':
+          description: 'Problem details. Codes: AI_KEY_REJECTED, AI_OUT_OF_CREDIT'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '429':
-          description: 'Problem details. CR-022 (when built): RATE_LIMITED, TEST_LIMIT_REACHED, AI_RATE_LIMITED'
+          description: 'Problem details. Codes: RATE_LIMITED, TEST_LIMIT_REACHED, AI_RATE_LIMITED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -12710,6 +12715,11 @@ paths:
             Retry-After: {$ref: '#/components/headers/RetryAfter'}
         '500':
           description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -12728,7 +12738,7 @@ paths:
       x-permission: catalogue.manage
       security:
       - staffCookieAuth: []
-      description: 'CR-023, when built. Admin host. Only while the version is a draft, otherwise `409 CONFLICT`. `rightsConfirmed` must be true. A text is ready at once. For a file the answer has a signed upload address (15 minutes) and API-242 follows. A file that the agent already has is linked again without an upload. Limits (P): 25 MB a file, 100 items and 200 MB a version. Audit `catalogue.knowledge_add` with id, kind and size. ADR-044 §3.'
+      description: 'CR-023. Admin host. Only while the version is a draft, otherwise `409 CONFLICT`. `rightsConfirmed` must be true. A text is ready at once. For a file the answer has a signed upload address (15 minutes) and API-242 follows. A file that the agent already has is linked again without an upload. Limits (P): 25 MB a file, 100 items and 200 MB a version. Audit `catalogue.knowledge_add` with id, kind and size. ADR-044 §3.'
       parameters:
       - {name: catalogueAgentId, in: path, required: true, schema: {type: string, format: uuid}}
       - {name: version, in: path, required: true, schema: {type: integer, minimum: 1}}
@@ -12769,7 +12779,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '422':
-          description: 'Problem details. CR-023 (when built): KNOWLEDGE_LIMIT_REACHED'
+          description: 'Problem details. Codes: KNOWLEDGE_LIMIT_REACHED, FILE_TYPE_NOT_ALLOWED, FILE_TOO_LARGE'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -12805,7 +12815,7 @@ paths:
       x-permission: catalogue.manage
       security:
       - staffCookieAuth: []
-      description: 'CR-023, when built. Admin host. Only while the version is a draft, otherwise `409 CONFLICT`. Other versions keep it. Audit `catalogue.knowledge_remove`. ADR-044 §3.'
+      description: 'CR-023. Admin host. Only while the version is a draft, otherwise `409 CONFLICT`. Other versions keep it. Audit `catalogue.knowledge_remove`. ADR-044 §3.'
       parameters:
       - {name: catalogueAgentId, in: path, required: true, schema: {type: string, format: uuid}}
       - {name: version, in: path, required: true, schema: {type: integer, minimum: 1}}
@@ -12853,7 +12863,7 @@ paths:
       x-permission: catalogue.manage
       security:
       - staffCookieAuth: []
-      description: 'CR-023, when built. Admin host. Checks size, type by content and SHA-256, extracts the text and stores it in parts, at most 60 seconds (P). A file without readable text, damaged, with a password or too slow gets the status `refused` with a reason (EC-280); that is a `200`. May be called again. ADR-044 §3.'
+      description: 'CR-023. Admin host. Checks size, type by content and SHA-256, extracts the text and stores it in parts, at most 60 seconds (P). A file without readable text, damaged, with a password or too slow gets the status `refused` with a reason (EC-280); that is a `200`. May be called again. ADR-044 §3.'
       parameters:
       - {name: catalogueAgentId, in: path, required: true, schema: {type: string, format: uuid}}
       - {name: knowledgeId, in: path, required: true, schema: {type: string, format: uuid}}
@@ -12914,7 +12924,7 @@ paths:
       x-host: admin
       security:
       - staffCookieAuth: []
-      description: 'CR-023, when built. Admin host. Platform owner only, with a fresh re-authentication (API-201). No new answer uses it from now on; its text and file are deleted. Cannot be undone. Audit `catalogue.knowledge_withdraw` with the reason. ADR-044 §3, EC-283.'
+      description: 'CR-023. Admin host. Platform owner only, with a fresh re-authentication (API-201). No new answer uses it from now on; its text and file are deleted. Cannot be undone. Audit `catalogue.knowledge_withdraw` with the reason. ADR-044 §3, EC-283.'
       parameters:
       - {name: catalogueAgentId, in: path, required: true, schema: {type: string, format: uuid}}
       - {name: knowledgeId, in: path, required: true, schema: {type: string, format: uuid}}
@@ -13505,7 +13515,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. Codes: CONFLICT'
+          description: 'Problem details. Codes: CONFLICT, KNOWLEDGE_NOT_READY'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -14543,7 +14553,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [web, kb, document]
+          enum: [web, kb, document, expertise]
         title: {type: string}
         url:
           type: [string, 'null']
@@ -16846,7 +16856,7 @@ components:
             properties:
               from: {type: string, enum: [staff, agent]}
               text: {type: string, minLength: 1, maxLength: 20000}
-        modelId: {type: string, maxLength: 200, description: Default is the model of the agent}
+        modelId: {type: string, maxLength: 200, description: Default is the default model of the platform connection}
     AgentTestResult:
       type: object
       required: [text, version, modelId, tokensIn, tokensOut, testsLeftToday]
@@ -16874,13 +16884,14 @@ components:
       type: object
       required: [kind, title, rightsConfirmed]
       additionalProperties: false
-      description: 'CR-023. `text` for a text; `mimeType` and `sizeBytes` for a file.'
+      description: 'CR-023. `text` for a text; `mimeType`, `sizeBytes` and `sha256` for a file.'
       properties:
         kind: {type: string, enum: [file, text]}
         title: {type: string, minLength: 1, maxLength: 200}
         text: {type: string, minLength: 1, maxLength: 20000}
         mimeType: {type: string, maxLength: 150}
         sizeBytes: {type: integer, minimum: 1, maximum: 26214400}
+        sha256: {type: string, pattern: '^[0-9a-f]{64}$', description: Of the file}
         rightsConfirmed: {type: boolean, const: true, description: 'May be used for all customers; no customer data and no secrets'}
     CatalogueKnowledgeAdded:
       type: object

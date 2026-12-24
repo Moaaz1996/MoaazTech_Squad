@@ -5,4 +5,12 @@ export {
   type CatalogueDeps,
   type CatalogueNotice,
 } from './service';
+export { AgentTestService, TESTS_PER_DAY, type AgentTestDeps, type AgentTestResult } from './agent-test';
+export {
+  CatalogueTrainingService,
+  cleanUpTrainingFiles,
+  type CatalogueKnowledge,
+  type KnowledgeAdded,
+  type TrainingDeps,
+} from './training';
 export * from './schemas';

@@ -79,7 +79,7 @@ export function precheck(file: File): 'FILE_TYPE_NOT_ALLOWED' | 'FILE_TOO_LARGE'
   return null;
 }
 
-async function sha256Hex(file: File): Promise<string> {
+export async function sha256Hex(file: File): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }

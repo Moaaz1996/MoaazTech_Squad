@@ -55,7 +55,7 @@ export const TOOL_OVERHEAD_TOKENS = 300;
 
 /** A source shown under an answer (API Citation; RULE-014, FR-021). */
 export interface CitationInput {
-  kind: 'web' | 'kb' | 'document';
+  kind: 'web' | 'kb' | 'document' | 'expertise';
   title: string;
   url: string | null;
   accessedAt: Date | null;
@@ -72,6 +72,7 @@ export interface ReplyAugmenter {
   prepare(args: {
     accountId: string;
     agentId: string;
+    agentName: Record<Language, string>;
     threadId: string;
     question: string;
     preferred: { connectionId: string; modelId: string } | null;
@@ -497,6 +498,7 @@ export class TurnEngine {
         ? await this.deps.augmenter.prepare({
             accountId,
             agentId: agent.id,
+            agentName: { en: agent.name_en, ar: agent.name_ar },
             threadId: turn.thread_id,
             question: withoutMentionsText(step.question ?? step.prompt),
             preferred,

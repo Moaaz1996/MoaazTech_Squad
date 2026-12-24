@@ -58,7 +58,7 @@ export function splitDisclaimer(
 }
 
 export interface SourceLine {
-  kind: 'web' | 'kb' | 'document';
+  kind: 'web' | 'kb' | 'document' | 'expertise';
   title: string;
   url: string | null;
   accessedAt: string | null;
@@ -68,7 +68,8 @@ export interface SourceLine {
 export function sourcesBlock(lang: Lang, sources: SourceLine[]): string {
   if (sources.length === 0) return '';
   const lines = sources.slice(0, MAX_LISTED_SOURCES).map((s) => {
-    const title = s.title.replace(/[[\]]/g, '').trim() || s.url || '—';
+    const name = s.title.replace(/[[\]]/g, '').trim() || s.url || '—';
+    const title = s.kind === 'expertise' ? text(lang, 'sourceExpertise', { agent: name }) : name;
     const label = s.url ? `[${title}](${s.url})` : title;
     const date = s.accessedAt ? ` (${text(lang, 'accessed', { date: s.accessedAt.slice(0, 10) })})` : '';
     return `- ${label}${date}`;

@@ -151,7 +151,7 @@ interface AttemptOutcome {
 }
 
 /** Sum of provider-reported costs in step metadata, in USD micro-units; null when none was reported. */
-function reportedCostMicros(metadata: unknown): number | null {
+export function reportedCostMicros(metadata: unknown): number | null {
   if (!metadata || typeof metadata !== 'object') return null;
   let total: number | null = null;
   for (const entry of Object.values(metadata as Record<string, unknown>)) {

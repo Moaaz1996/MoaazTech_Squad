@@ -223,6 +223,37 @@ describe('US-023 answers use my knowledge (FR-021, RULE-017, RULE-070)', () => {
     expect(lr!.citations).toEqual([]);
   });
 
+  it('US-144 TC-520 RULE-147 the training of an agent is used after the own knowledge and named only as its expertise', async () => {
+    // A training text in the version in use, as after publishing; the link is fixed there, so the trigger waits.
+    await app.db.query(`alter table platform.catalogue_version_knowledge disable trigger all`);
+    await app.db.query(
+      `with a as (select id, current_version from platform.catalogue_agent where slug = 'finance'),
+            k as (insert into platform.catalogue_knowledge (id, catalogue_agent_id, kind, title, size_bytes, sha256, status)
+                  select gen_random_uuid(), id, 'text', 'Hidden file name', 9, repeat('a', 64), 'ready' from a returning id),
+            c as (insert into platform.catalogue_knowledge_chunk (knowledge_id, position, content)
+                  select id, 1, 'Invoices of a VAT group need one number.' from k)
+       insert into platform.catalogue_version_knowledge select a.id, a.current_version, k.id from a, k`,
+    );
+    await app.db.query(`alter table platform.catalogue_version_knowledge enable trigger all`);
+    await kbItem({ title: 'VAT', body: 'Our VAT number ends in 3', scope: 'shared' });
+    const thread = await newThread();
+    await ask(thread, '@Finance @Legal what is needed for a VAT invoice?');
+    const [finance, legal] = app.models.calls.map(promptOf);
+    expect(finance).toContain('Invoices of a VAT group need one number.');
+    expect(finance).not.toContain('Hidden file name');
+    expect(finance!.indexOf('[KB1]')).toBeLessThan(finance!.indexOf('Invoices of a VAT group'));
+    expect(legal).not.toContain('Invoices of a VAT group');
+    const [reply, other] = await replies(thread);
+    expect(reply!.citations.map((c) => [c.kind, c.title])).toEqual([
+      ['kb', 'VAT'],
+      ['expertise', 'Finance'],
+    ]);
+    expect(other!.citations.map((c) => c.kind)).toEqual(['kb']);
+    await app.db.query(`update platform.catalogue_knowledge set status = 'withdrawn', withdrawn_at = now()`);
+    await app.db.query(`delete from platform.catalogue_version_knowledge`);
+    await app.db.query(`delete from platform.catalogue_knowledge`);
+  });
+
   it('US-022 TC-072 RULE-019 EC-033 a stale item is flagged in the answer before the disclaimer', async () => {
     await kbItem({ title: 'Old VAT', body: 'VAT in KSA is 5%', scope: 'shared', validUntil: '2020-12-31' });
     const thread = await newThread();

@@ -269,30 +269,43 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
     expect(await executable('anon')).toEqual([]);
     expect(await executable('authenticated')).toEqual([]);
     expect(await executable('msq_global')).toEqual(['platform.staff_permissions_valid']);
-    expect(await executable('msq_system')).toEqual(['platform.clean_up_staff_records']);
+    expect(await executable('msq_system')).toEqual([
+      'platform.catalogue_file_deleted',
+      'platform.clean_up_staff_records',
+      'platform.expired_catalogue_files',
+    ]);
     expect(await executable('msq_staff')).toEqual([
       'staff_view.account_agents',
+      'staff_view.add_catalogue_knowledge',
       'staff_view.ai_connection_totals',
       'staff_view.catalogue_agent',
       'staff_view.catalogue_agents',
+      'staff_view.catalogue_knowledge',
+      'staff_view.catalogue_knowledge_file',
       'staff_view.delete_catalogue_agent',
+      'staff_view.finish_agent_test',
       'staff_view.platform_ai_connections',
       'staff_view.platform_ai_secret',
       'staff_view.platform_totals',
       'staff_view.publish_catalogue_version',
       'staff_view.record_view',
       'staff_view.reject_catalogue_version',
+      'staff_view.remove_catalogue_knowledge',
       'staff_view.remove_platform_ai_connection',
       'staff_view.require_staff',
       'staff_view.save_catalogue_draft',
       'staff_view.save_plan',
       'staff_view.save_platform_ai_connection',
+      'staff_view.search_test_expertise',
       'staff_view.set_account_state',
       'staff_view.set_catalogue_agent',
       'staff_view.set_catalogue_agent_accounts',
+      'staff_view.set_catalogue_knowledge',
       'staff_view.set_platform_ai_status',
       'staff_view.set_platform_setting',
+      'staff_view.start_agent_test',
       'staff_view.swap_account_agent',
+      'staff_view.withdraw_catalogue_knowledge',
     ]);
   });
 
