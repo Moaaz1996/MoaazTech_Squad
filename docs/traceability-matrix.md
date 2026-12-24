@@ -345,6 +345,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-014, BR-046 | FR-162 (CR-023, Wave C) | RULE-147, RULE-143, RULE-117, EC-280, EC-281, EC-283 | UC-047 | US-144 | API-240..API-244 | ADR-044 §3 | `modules/catalogue/training.ts`, `modules/retrieval`, `20261230000000_wave_c_training.sql` | TC-518, TC-520 | Pass (portal part B2, local) | | CR-023 |
 | BR-014 | FR-163 (CR-023, Wave C) | RULE-147, RULE-085, RULE-113, EC-282, EC-283 | UC-047 | US-144 | — | ADR-044 §4 | `modules/catalogue/training.ts`, `modules/retrieval`, `20261230000000_wave_c_training.sql` | TC-519, TC-520 | Pass (portal part B2, local) | | CR-023 |
 | BR-046, BR-047 | FR-164 (CR-023, Wave C) | RULE-146, RULE-115, RULE-117, EC-284 | UC-046 | US-145 | API-245, API-246 | ADR-044 §2 | `modules/staff`, `components/admin/account-agents.tsx` | TC-521 | Pass (portal part B1, local) | | CR-023 |
+| BR-046 | FR-165 (CR-024, Wave C) | RULE-148, RULE-145, RULE-146, EC-285, EC-286, EC-287, EC-288, EC-289 | UC-046 | US-146 | API-026, API-029, API-205, API-206 | ADR-044 (amendment), ADR-015 | — (next portal part) | TC-522, TC-523, TC-524 | Not run | | CR-024 |
 | BR-051 | NFR-027 (CR-019, Wave C) | — | — | — | API-001..API-213 (capacity of every endpoint; Wave E load test) | ADR-035, ADR-037, ADR-022 | — (Wave C slices C1..C7, CR-020) | TC-449 | Not run | | CR-019, CR-020 |
 | BR-051 | NFR-028 (CR-019, Wave C) | RULE-101 | UC-028 | — | API-002, API-003, API-130, API-131 | ADR-035, ADR-039, ADR-038 | — (Wave C slices C1..C7, CR-020) | TC-449 | Not run | | CR-019, CR-020 |
 | BR-051, BR-045 | NFR-029 (CR-019, Wave C) | RULE-113 | UC-034 | US-110 | API-040..API-044 (replies and live updates) | ADR-035, ADR-017 (amended), ADR-031 | — (Wave C slices C1..C7, CR-020) | TC-450, TC-419 | Not run | | CR-019, CR-020 |
@@ -680,6 +681,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-145 | Agents of a plan: a list and a number (CR-023) | FR-160 | TC-514, TC-516 | Pass (portal part B1, local) |
 | RULE-146 | The customer chooses agents from the plan; the choice is final, only staff with the permission can swap (CR-023) | FR-161, FR-164 | TC-515, TC-516, TC-517, TC-521 | Pass (portal part B1, local) |
 | RULE-147 | Train an agent: its expertise knowledge (CR-023) | FR-162, FR-163 | TC-518, TC-519, TC-520 | Pass (portal part B2, local) |
+| RULE-148 | The Coordinator is an agent of the plan and counts (CR-024) | FR-165 | TC-522, TC-523, TC-524 | Not run |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Pass (C2a, local) |
 | EC-172 | The sign-up code is wrong, expired, used twice or never arrives (CR-019) | FR-119 | TC-384 | Pass (C2a, local) |
@@ -795,6 +797,11 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-282 | User asks for the training files (CR-023) | FR-163 | TC-519 | Pass (portal part B2, local) |
 | EC-283 | Training file withdrawn at once (CR-023) | FR-162, FR-163 | TC-520 | Pass (portal part B2, local) |
 | EC-284 | Staff swap a customer's agent (CR-023) | FR-164 | TC-521 | Pass (portal part B1, local) |
+| EC-285 | Coordinator wanted when all places are taken (CR-024) | FR-165 | TC-522 | Not run |
+| EC-286 | Telegram without a mention and without a Coordinator (CR-024) | FR-165 | TC-523 | Not run |
+| EC-287 | Direct request for notes, tasks, reminders without a Coordinator (CR-024) | FR-165 | TC-523 | Not run |
+| EC-288 | Coordinator lost while reminders wait (CR-024) | FR-165 | TC-524 | Not run |
+| EC-289 | Existing account above the number (CR-024) | FR-165 | TC-522 | Not run |
 
 ## 3. Phase 03 coverage check
 

@@ -24,7 +24,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-12 | Language, dates & appearance | US-050..US-052, US-063, US-064 (CR-011), US-065 (CR-012) |
 | E-13 | Regulated-domain safeguards | US-053, US-054, US-093 (CR-016) |
 | E-14 | Privacy & security | US-055..US-057, US-071 (CR-012), US-094..US-096 (CR-016; US-096 rewritten by CR-017), US-099, US-100 (CR-017), US-101, US-102 (CR-018) |
-| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-136, US-137 (CR-021; US-109 withdrawn), US-138..US-141 (CR-022), US-142..US-145 (CR-023), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c), US-135 (CR-020 rev 3d) |
+| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-136, US-137 (CR-021; US-109 withdrawn), US-138..US-141 (CR-022), US-142..US-145 (CR-023), US-146 (CR-024), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c), US-135 (CR-020 rev 3d) |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
 ---
@@ -3778,6 +3778,40 @@ Scenario: From the trial to a paid plan
 Scenario: Outside my plan (EC-278)
   When I ask for an agent of another plan by a direct request
   Then it is refused and I do not learn whether it exists
+```
+
+### US-146 — The Coordinator only in the plans I choose (CR-024, owner decisions 2026-12-24)
+**As the** platform owner **I want** to put the Coordinator in a plan's list like every other agent **so that** customers have it only when their plan offers it and they choose it.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-165, BR-046, RULE-148, RULE-145, RULE-146, EC-285..EC-289 |
+
+```gherkin
+Scenario: It counts as one agent
+  Given "Basic" has the list Coordinator, Legal, Finance and HR and the number 2
+  When a customer chooses the Coordinator and Legal
+  Then the page says "2 of 2 agents chosen" and HR is refused
+
+Scenario: A customer without the Coordinator
+  Given a customer of "Basic" chose Legal and HR
+  Then the menu has no Today, Notes, Tasks or Reminders
+  And a direct request to create a task is refused
+  And chat with Legal, knowledge, scheduled tasks and meetings work
+
+Scenario: Telegram without a Coordinator (EC-286)
+  Given the linked chat has no earlier agent
+  When the customer writes "hello" without a mention
+  Then the bot asks to write "@" and the name of an agent, and no AI is called
+
+Scenario: Accounts from before (EC-289)
+  Given an account had 10 of 10 agents and the Coordinator when this was built
+  Then it keeps all of them and cannot choose another one
+
+Scenario: The Coordinator is lost (EC-288)
+  When an account moves to a plan without the Coordinator
+  Then its notes, tasks and reminders are kept and are in the export, and no reminder is sent
+  And they are back when the Coordinator is chosen again
 ```
 
 ### US-145 — Swap an agent for a customer (CR-023, owner decision 2026-12-24)
