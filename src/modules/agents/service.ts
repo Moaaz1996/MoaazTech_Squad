@@ -70,7 +70,7 @@ export function toApi(row: repo.AgentRow): Agent {
 export class AgentService {
   constructor(private readonly deps: { db: Db }) {}
 
-  /** API-026: the agents of the plan and the chosen ones. `own`: only the Coordinator and the chosen ones. */
+  /** API-026: the agents of the plan and the chosen ones. `own`: only the chosen ones. */
   async list(accountId: string, filter: { enabled?: boolean; own?: boolean } = {}): Promise<Agent[]> {
     const { db } = this.deps;
     await repo.ensureAgents(db);
@@ -84,9 +84,14 @@ export class AgentService {
     return toApi(row);
   }
 
-  /** How many agents the account chose, of how many its plan allows (the Coordinator does not count). */
+  /** How many agents the account chose, of how many its plan allows. */
   places(accountId: string): Promise<{ chosen: number; limit: number }> {
     return repo.places(this.deps.db, accountId);
+  }
+
+  /** RULE-148: without it there is no agenda, and there are no notes, tasks and reminders. */
+  hasCoordinator(accountId: string): Promise<boolean> {
+    return repo.hasCoordinator(this.deps.db, accountId);
   }
 
   /**
@@ -118,9 +123,9 @@ export class AgentService {
           fieldErrors: [{ field: 'model.connectionId', message: 'Unknown chat connection.' }],
         });
       }
-      if (patch.enabled === false && current.is_coordinator) {
+      if (patch.enabled === false && current.is_coordinator && current.chosen_at) {
         throw new AppError('COORDINATOR_CANNOT_BE_DISABLED', {
-          detail: 'The Coordinator delivers reminders and reports, so it is always enabled.',
+          detail: 'The Coordinator delivers reminders, so it stays on.',
         });
       }
       const enabled = patch.enabled === current.enabled ? undefined : patch.enabled;

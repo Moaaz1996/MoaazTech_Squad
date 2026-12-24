@@ -141,10 +141,9 @@ async function session(accountId: string, userId: string): Promise<Customer> {
 async function customerOn(planId: string): Promise<Customer> {
   const { accountId, userId } = await seedAccount(app.pg, 'Customer', `${randomUUID()}@example.test`);
   await app.db.query(`delete from public.account_subscription where account_id = $1`, [accountId]);
-  await app.db.query(
-    `update public.agent set enabled = false, chosen_at = null where account_id = $1 and not is_coordinator`,
-    [accountId],
-  );
+  await app.db.query(`update public.agent set enabled = false, chosen_at = null where account_id = $1`, [
+    accountId,
+  ]);
   await subscribe(accountId, planId);
   return session(accountId, userId);
 }
@@ -218,14 +217,13 @@ describe('US-142 API-204 API-205 API-206 the agents of a plan', () => {
     expect(contractErrorsForArray('Plan', items)).toEqual([]);
   });
 
-  it('TC-514 EC-277 refused: an empty list, unknown, coordinator or restricted agents, a used code, no reason', async () => {
+  it('TC-514 EC-277 refused: an empty list, unknown or restricted agents, a used code, no reason', async () => {
     const secret = await addRestrictedAgent(app.db, app.owner.accountId, { slug: 'vip-only' });
     for (const agents of [
       { all: false, agentIds: [] },
       { all: true, agentIds: [ids.ux] },
       { all: false, agentIds: [ids.ux, ids.ux] },
       { all: false, agentIds: [randomUUID()] },
-      { all: false, agentIds: [ids.coordinator] },
       { all: false, agentIds: [secret.catalogueId] },
     ]) {
       await refused(await newPlan({ agents }), 400, 'VALIDATION_FAILED');
@@ -267,15 +265,12 @@ describe('US-142 API-204 API-205 API-206 the agents of a plan', () => {
 });
 
 describe('US-143 RULE-146 the customer chooses up to the number, finally', () => {
-  it('TC-515 the Coordinator is on and not counted; three of four; off keeps the place', async () => {
+  it('TC-515 three of four; off keeps the place', async () => {
     const c = await customerOn((await plan()).id);
     const first = await agentsOf(c);
     expect(contractErrorsForArray('Agent', first)).toEqual([]);
-    // The plan's agents in its order, then the Coordinator; nothing about the others (EC-278).
-    expect(first.map((a) => [a.slug, a.enabled, a.chosen])).toEqual([
-      ...LIST.map((slug) => [slug, false, false]),
-      ['coordinator', true, false],
-    ]);
+    // The plan's agents in its order; nothing about the others (EC-278), also not the Coordinator (RULE-148).
+    expect(first.map((a) => [a.slug, a.enabled, a.chosen])).toEqual(LIST.map((slug) => [slug, false, false]));
     await choose(c, 'hr', 'legal', 'ux');
     await refused(await turn(c, 'finance'), 422, 'AGENT_LIMIT_REACHED');
     const task = await addTask(c, 'hr');
@@ -324,7 +319,7 @@ describe('US-143 RULE-146 the customer chooses up to the number, finally', () =>
     );
     expect(answers[0]).toEqual([404, 'NOT_FOUND', 404]);
     expect(answers[0]).toEqual(answers[1]);
-    expect((await agentsOf(c)).map((a) => a.slug)).toEqual(['legal', 'finance', 'coordinator']);
+    expect((await agentsOf(c)).map((a) => a.slug)).toEqual(['legal', 'finance']);
   });
 
   it('TC-517 EC-274 a chosen agent that leaves the list, or a lower number, takes nothing away', async () => {
@@ -362,10 +357,9 @@ describe('US-143 RULE-146 the customer chooses up to the number, finally', () =>
   it('TC-517 RULE-146 from the trial to the first paid plan the customer chooses once again', async () => {
     const c = await customerOn((await plan()).id);
     await subscribe(c.accountId, (await plan(LIST, 3, { kind: 'trial', trialDays: 14 })).id, 'trial');
-    await app.db.query(
-      `update public.agent set enabled = false, chosen_at = null where account_id = $1 and not is_coordinator`,
-      [c.accountId],
-    );
+    await app.db.query(`update public.agent set enabled = false, chosen_at = null where account_id = $1`, [
+      c.accountId,
+    ]);
     await choose(c, 'hr', 'ux');
     const paid = await plan(LIST, 2);
     await subscribe(c.accountId, paid.id);
@@ -382,6 +376,54 @@ describe('US-143 RULE-146 the customer chooses up to the number, finally', () =>
     await refused(await turn(c, 'ux'), 422, 'AGENT_LIMIT_REACHED');
     const other = await customerOn((await plan()).id);
     expect((await agentsOf(other)).map((a) => a.slug)).not.toContain('bakery-coach');
+  });
+});
+
+describe('US-146 RULE-148 the Coordinator is an agent of the plan', () => {
+  const WITH = ['coordinator', 'legal', 'finance', 'hr'];
+
+  it('TC-522 EC-285 it is put in the list, counts as one agent and is chosen like the others', async () => {
+    const p = await plan(WITH, 2);
+    expect(p.agents).toEqual(listOf(...WITH));
+    const c = await customerOn(p.id);
+    expect((await agentsOf(c)).map((a) => [a.slug, a.enabled, a.chosen])).toEqual(
+      WITH.map((slug) => [slug, false, false]),
+    );
+    await choose(c, 'coordinator', 'legal');
+    await refused(await turn(c, 'hr'), 422, 'AGENT_LIMIT_REACHED');
+    expect(await chosen(c)).toEqual(['coordinator', 'legal']);
+    // Once chosen it stays on: reminders depend on it (RULE-067).
+    await refused(await turn(c, 'coordinator', false), 422, 'COORDINATOR_CANNOT_BE_DISABLED');
+
+    const without = await customerOn(p.id);
+    await choose(without, 'legal', 'hr');
+    await refused(await turn(without, 'coordinator'), 422, 'AGENT_LIMIT_REACHED');
+    expect(await chosen(without)).toEqual(['legal', 'hr']);
+  });
+
+  it('TC-522 a plan without it, "all agents", and a number that covers the whole list', async () => {
+    const outside = await customerOn((await plan(['legal', 'hr'], 2)).id);
+    expect(await chosen(outside)).toEqual(['legal', 'hr']);
+    const all = await customerOn((await plan([], 2, { agents: { all: true, agentIds: [] } })).id);
+    expect((await agentsOf(all)).map((a) => a.slug)).toContain('coordinator');
+    expect(await chosen(all)).toEqual([]);
+    expect(await chosen(await customerOn((await plan(['coordinator', 'ux'], 2)).id))).toEqual([
+      'coordinator',
+      'ux',
+    ]);
+  });
+
+  it('TC-524 EC-288 a smaller plan without it takes it away; a plan with it lets the customer choose it again', async () => {
+    const big = await plan(WITH, 3);
+    const c = await customerOn(big.id);
+    await choose(c, 'coordinator', 'legal');
+    await subscribe(c.accountId, (await plan(['legal', 'hr'], 1)).id);
+    expect((await agentsOf(c)).map((a) => a.slug)).toEqual(['legal', 'hr']);
+    expect(await chosen(c)).toEqual(['legal']);
+    await subscribe(c.accountId, big.id);
+    expect(await chosen(c)).toEqual(['legal']);
+    await choose(c, 'coordinator');
+    expect((await chosen(c)).sort()).toEqual(['coordinator', 'legal']);
   });
 });
 
@@ -442,7 +484,16 @@ describe('US-145 API-245 API-246 staff swap a customer agent', () => {
     expect((await chosen(c)).sort()).toEqual(['hr', 'legal', 'ux']);
   });
 
-  it('TC-521 EC-284 refused: no reason, outside the plan, already chosen, not chosen, the Coordinator, unknown', async () => {
+  it('TC-522 RULE-148 the Coordinator is swapped like every other agent', async () => {
+    const c = await customerOn((await plan(['coordinator', 'legal', 'hr'], 2)).id);
+    await choose(c, 'legal', 'hr');
+    await json(await swap(c, 'hr', 'coordinator'));
+    expect((await chosen(c)).sort()).toEqual(['coordinator', 'legal']);
+    await json(await swap(c, 'coordinator', 'hr'));
+    expect((await chosen(c)).sort()).toEqual(['hr', 'legal']);
+  });
+
+  it('TC-521 EC-284 refused: no reason, outside the plan, already chosen, not chosen, unknown', async () => {
     const c = await customerOn((await plan()).id);
     await choose(c, 'hr', 'legal');
     await refused(await swap(c, 'hr', 'ux', owner, ' '), 422, 'REASON_REQUIRED');

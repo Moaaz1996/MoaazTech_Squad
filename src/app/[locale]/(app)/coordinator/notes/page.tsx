@@ -1,13 +1,13 @@
 import { setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
-import { currentUser } from '@/app/_server/session';
+import { coordinatorUser } from '@/app/_server/session';
 import { NotesScreen } from '@/components/coordinator-screens';
 
 /** US-032: notes (API-079..082). */
 export default async function NotesPage({ params }: { params: Promise<{ locale: string }> }) {
   setRequestLocale((await params).locale);
-  const user = await currentUser();
+  const user = await coordinatorUser();
   if (!user) return null;
   const c = container();
   const [page, settings] = await Promise.all([

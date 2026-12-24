@@ -93,6 +93,8 @@ export interface CoordinatorDeps {
   jobs: JobQueue;
   notify: Notify;
   gateway: Pick<ModelGateway, 'stream' | 'lightModel' | 'hasChatConnection'>;
+  /** RULE-148: false when the account did not choose the Coordinator. */
+  hasCoordinator(accountId: string): Promise<boolean>;
 }
 
 /** RULE-031: an ignored reminder is re-sent once after 1 hour. */
@@ -497,7 +499,8 @@ export class CoordinatorService {
     if (due.toISOString() !== new Date(payload.dueAt).toISOString()) return;
     const now = clock.now();
     // EC-233: due while the account could not act. No late message; the reminder is shown as overdue until it is done.
-    if (await dueWhilePaused(db, new Date(payload.dueAt))) {
+    // EC-288: the same without a Coordinator.
+    if ((await dueWhilePaused(db, new Date(payload.dueAt))) || !(await this.deps.hasCoordinator(accountId))) {
       if (payload.stage === 'due' && row.status === 'scheduled')
         await repo.transitionReminder(db, accountId, row.id, {
           from: 'scheduled',
@@ -728,6 +731,9 @@ export class CoordinatorService {
 
   /** Overdue and next-day tasks and reminders, in the owner's zone, for the daily report. */
   async reportItems(accountId: string): Promise<ReportItems> {
+    if (!(await this.deps.hasCoordinator(accountId))) {
+      return { overdueTasks: [], tomorrowTasks: [], overdueReminders: [], tomorrowReminders: [] };
+    }
     const { db, clock } = this.deps;
     const now = clock.now();
     const { zone } = await repo.ownerZone(db, accountId);

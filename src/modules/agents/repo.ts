@@ -18,7 +18,7 @@ export interface AgentRow {
   model_connection_id: string | null;
   model_id: string | null;
   current_version: number;
-  /** RULE-146: null = not chosen; the Coordinator has none. */
+  /** RULE-146: null = not chosen. */
   chosen_at: Date | null;
   aliases: string[] | null;
   /** CR-012 (FR-103): palette key, or null = automatic. */
@@ -47,7 +47,7 @@ export async function listAgents(
   return db.query<AgentRow>(
     `select ${AGENT_COLUMNS} from ${VISIBLE}
      where a.account_id = $1 and ($2::boolean is null or a.enabled = $2)
-       and (not $3 or a.is_coordinator or a.chosen_at is not null)
+       and (not $3 or a.chosen_at is not null)
      order by v.place, a.name_en`,
     [accountId, filter.enabled ?? null, filter.own ?? false],
   );
@@ -82,6 +82,15 @@ export async function setColour(
   const rows = await db.query<{ id: string }>(
     `update public.agent set colour = $3 where account_id = $1 and id = $2 returning id`,
     [accountId, id, colour],
+  );
+  return rows.length > 0;
+}
+
+/** RULE-148: the account chose the Coordinator; a chosen one is always on. */
+export async function hasCoordinator(db: Db, accountId: string): Promise<boolean> {
+  const rows = await db.query(
+    `select 1 from public.agent where account_id = $1 and is_coordinator and chosen_at is not null`,
+    [accountId],
   );
   return rows.length > 0;
 }

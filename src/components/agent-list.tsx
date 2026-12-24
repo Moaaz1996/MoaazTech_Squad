@@ -38,7 +38,7 @@ export function AgentList({
   const [asked, setAsked] = useState<AgentView | null>(null);
   const [message, setMessage] = useFormMessage<{ kind: 'error' | 'success'; text: string }>();
   const free = places.limit - places.chosen;
-  const canChoose = isAdmin && agents.some((a) => !a.chosen && !a.isCoordinator);
+  const canChoose = isAdmin && agents.some((a) => !a.chosen);
 
   async function setEnabled(agent: AgentView, enabled: boolean, done: string) {
     setBusy(agent.id);
@@ -63,7 +63,6 @@ export function AgentList({
       <ul className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="agent-list">
         {agents.map((agent) => {
           const name = agentName(agent, locale);
-          const own = agent.chosen || agent.isCoordinator;
           return (
             <li
               key={agent.id}
@@ -84,7 +83,7 @@ export function AgentList({
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <h2 className="text-[17px] leading-6 font-semibold">{name}</h2>
                     <span className={chipClasses(agent.enabled ? 'ok' : 'neutral')}>
-                      {agent.enabled ? t('enabled') : own ? t('disabled') : t('notChosen')}
+                      {agent.enabled ? t('enabled') : agent.chosen ? t('disabled') : t('notChosen')}
                     </span>
                   </div>
                   <p className="mt-1 text-sm text-mute">{agentRole(agent, locale)}</p>
@@ -97,10 +96,14 @@ export function AgentList({
                   </bdi>
                 ))}
               </p>
-              {agent.isCoordinator ? <p className="mt-2 text-xs text-mute">{t('coordinator')}</p> : null}
+              {agent.isCoordinator ? (
+                <p className="mt-2 text-xs text-mute">
+                  {t(agent.chosen ? 'coordinator' : 'coordinatorNeeded')}
+                </p>
+              ) : null}
               {isAdmin ? (
                 <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
-                  {own ? (
+                  {agent.chosen ? (
                     <Link
                       href={`/agents/${agent.id}`}
                       className={buttonClasses('secondary', 'sm')}
@@ -115,7 +118,7 @@ export function AgentList({
                       <span className="sr-only"> {name}</span>
                     </Button>
                   ) : null}
-                  {agent.chosen ? (
+                  {agent.chosen && !agent.isCoordinator ? (
                     <Button
                       variant="secondary"
                       size="sm"

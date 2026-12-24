@@ -8,7 +8,7 @@ import { usePathname } from '@/lib/i18n/navigation';
 import type { SidebarState } from '@/lib/sidebar';
 import type { UiTheme } from '@/lib/theme';
 
-import { useIsAdmin } from './account-role';
+import { useHasCoordinator, useIsAdmin } from './account-role';
 import { activeHref, NAV } from './nav-items';
 import { useNotificationState } from './notification-state';
 import { ProfileMenu } from './profile-menu';
@@ -37,8 +37,11 @@ export function AppShell({
   const t = useTranslations();
   const { unread } = useNotificationState(); // FR-113: follows the notification centre and live events
   const isAdmin = useIsAdmin();
+  const hasCoordinator = useHasCoordinator();
   const active = activeHref(usePathname());
-  const items = NAV.filter((item) => isAdmin || !item.adminOnly).map(({ href, key, icon, testId }) => ({
+  const items = NAV.filter(
+    (item) => (isAdmin || !item.adminOnly) && (hasCoordinator || !item.needsCoordinator),
+  ).map(({ href, key, icon, testId }) => ({
     href,
     label: t(`nav.${key}`),
     icon,

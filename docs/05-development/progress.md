@@ -29,6 +29,7 @@
 | 1.15 | 2026-12-24 | developer | CR-023, portal part B1: the agent catalogue in the portal, the agents of each plan, the customer's final choice, the swap by staff (§3at). Migration `20261229000000_wave_c_catalogue.sql` applied to staging 2026-12-24 after the merge (PR #115). Training an agent with files is part B2 |
 | 1.16 | 2026-12-24 | developer | Owner feedback on staging: every password field has an eye to show and hide the password, in the user app and in the admin portal (§3au) |
 | 1.17 | 2026-12-24 | developer | CR-022 and CR-023, portal part B2: training an agent with files and texts, the test chat in the portal, the training in customers' answers (§3av). Migration `20261230000000_wave_c_training.sql` |
+| 1.18 | 2026-12-24 | developer | CR-024: the Coordinator is an agent of the plan and takes a place; an account without it has no agenda, notes, tasks and reminders (§3aw). Migration `20261231000000_wave_c_coordinator.sql` |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -1991,6 +1992,8 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | DEV-244 Texts of a file are at most 2,000,000 characters (CR-023, P) | RULE-147: 25 MB a file | A file with more text is refused as too large | It keeps one request within its time and memory; about 1,000 pages | Next doc CR |
 | DEV-245 Model of the agent test (CR-022) | API-239: "default is the model of the agent" | The default is the default model of the platform's connection; the request may name another one | A catalogue agent has no model of its own; each customer chooses it | Next doc CR |
 | DEV-246 A withdrawn or refused file stays up to 15 minutes in the clean-up list (CR-023) | ADR-044 §3: the file is deleted | It is deleted at once, and once more by the hourly step after 15 minutes | A signed upload address may still write the file for that time | — |
+| DEV-247 No function `app.has_coordinator` (CR-024) | ADR-044 amendment: a new database function | The server asks the agent rows of the open account, which row security already limits to that account | One function less that could be asked about another account | — |
+| DEV-248 A missed reminder has no state of its own (CR-024) | ADR-044 amendment: "marks the reminder as missed" | It becomes `delivered` without a message and is shown as overdue, as for an account whose plan had ended (EC-233) | One way for both cases, no new state | — |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
@@ -2972,3 +2975,24 @@ Decisions and deviations: DEV-243 … DEV-246 (§4). Technical debt: TD-084 (§5
 | RULE-143 the text of a test is not in the database, the audit log or the server log | Built, tested |
 
 **Not in this part:** an AI evaluation with a real model that tries to get the training text out (TC-519 step 2), planned for phase 08.
+
+## 3aw. CR-024: the Coordinator is an agent of the plan, 2026-12-24
+
+Design: [CR-024](../change-requests/CR-024-coordinator-in-the-plan-list.md), ADR-044 amendment. Story: US-146. Rule: RULE-148.
+
+> **Plain language:** the platform owner puts the Coordinator in the list of a plan or leaves it out, and it counts as one agent. A customer
+> chooses it like the others. Without it the menu has no Coordinator page, and notes, tasks and reminders are refused everywhere, also in
+> Telegram. Every account and plan from before keeps its Coordinator.
+
+| Item | What was done | Tests |
+|---|---|---|
+| Migration `20261231000000_wave_c_coordinator.sql` | The list may contain the Coordinator; the choice, another plan, the swap and the portal have no exception for it; existing accounts keep it as a chosen agent, also above their number; a plan with a list gets it last and its number goes up by one. No table or column is dropped; one check on `agent` is replaced | `coordinator-migration.test.ts`, `migrations.test.ts`, `plan-agents.test.ts` TC-522, TC-524 |
+| Server | One guard, `requireCoordinator`, on the 10 route files of the agenda, notes, tasks, reminders and tasks from minutes: `403 COORDINATOR_NOT_AVAILABLE` | `coordinator.test.ts` TC-523 |
+| Reminders and reports | A reminder that is due while there is no Coordinator is not sent, also not later; the daily report has no part from it; the minutes of a meeting use the default model | `coordinator.test.ts` TC-524 |
+| Telegram | Without a mention and without an earlier agent: a fixed text, no AI call; the quick commands and buttons for notes, tasks and reminders answer that they need the Coordinator | `telegram.test.ts` TC-523 |
+| Pages | No menu entry, the addresses lead to the start page, no "save as task" in the minutes; the agent page and the plan page of the portal say how it counts; the choice page says what is missing without it | `33-admin.spec.ts`, `05-agents.spec.ts` |
+
+Decisions and deviations: DEV-247, DEV-248 (§4).
+
+**Security self-check:** the guard runs on the server for every method, not only in the menu; the database refuses a Coordinator that is on but not
+chosen; the data that an account keeps stays in its export and under the same row security.

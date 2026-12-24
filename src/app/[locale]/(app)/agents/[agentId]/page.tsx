@@ -24,7 +24,7 @@ export default async function AgentPage({
   const t = await getTranslations('agents');
   const c = container();
   const agent = await agentOr404(user.accountId, agentId);
-  if (!agent.chosen && !agent.isCoordinator) redirect(`/${locale}/agents`); // the choice is made on the list (RULE-146)
+  if (!agent.chosen) redirect(`/${locale}/agents`); // the choice is made on the list (RULE-146)
   const connections = await chatConnections(user.accountId);
   const name = locale === 'ar' ? agent.nameAr : agent.nameEn;
 

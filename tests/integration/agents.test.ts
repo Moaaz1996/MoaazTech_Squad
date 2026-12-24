@@ -218,7 +218,7 @@ describe('US-009 edit and disable agents (API-029, API-030)', () => {
     expect(await disable.json()).toMatchObject({
       code: 'COORDINATOR_CANNOT_BE_DISABLED',
       rule: 'RULE-067',
-      detail: expect.stringContaining('always enabled'),
+      detail: expect.stringContaining('stays on'),
     });
     expect((await list()).length).toBe(8);
   });

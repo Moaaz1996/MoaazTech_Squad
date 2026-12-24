@@ -73,3 +73,10 @@ export async function currentAdmin(): Promise<SessionUser | null> {
   if (user?.role === 'member') redirect(`/${await getLocale()}`);
   return user;
 }
+
+/** CR-024 (RULE-148): pages of the Coordinator. In an account that did not choose it they go to the start page. */
+export async function coordinatorUser(): Promise<SessionUser | null> {
+  const user = await currentUser();
+  if (user && !(await container().agents.hasCoordinator(user.accountId))) redirect(`/${await getLocale()}`);
+  return user;
+}

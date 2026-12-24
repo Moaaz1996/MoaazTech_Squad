@@ -85,6 +85,8 @@ export interface ChannelDeps {
     ChatService,
     'channelThread' | 'sendFromChannel' | 'channelReplies' | 'channelReply' | 'mentionedAgents'
   >;
+  /** RULE-148: false when the account did not choose the Coordinator. */
+  hasCoordinator(accountId: string): Promise<boolean>;
   coordinator: Pick<
     CoordinatorService,
     'parse' | 'createReminder' | 'createNote' | 'createTask' | 'today' | 'actOnReminder'
@@ -107,6 +109,8 @@ export interface ChannelLinkApi {
 export const LINK_CODE_TTL_MS = 10 * 60_000;
 /** Pending button confirmations (ambiguous reminder time, tracking card) are valid one hour. */
 export const ACTION_TTL_MS = 60 * 60_000;
+/** RULE-148: quick commands that an account without a Coordinator cannot use. */
+const NEEDS_COORDINATOR: ReadonlySet<QuickCommand['kind']> = new Set(['remind', 'note', 'task', 'today']);
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** Replies to wrong codes per Telegram user and hour (brute-force and spam guard). */
 const WRONG_CODE_REPLIES = { limit: 3, windowSeconds: 3600 };
@@ -413,12 +417,19 @@ export class ChannelService {
   private async onCommand(ctx: Ctx, command: QuickCommand, input: string): Promise<void> {
     const { coordinator, reports } = this.deps;
     const { accountId, lang } = ctx;
+    if (NEEDS_COORDINATOR.has(command.kind) && !(await this.deps.hasCoordinator(accountId))) {
+      await this.say(ctx, text(lang, 'noCoordinator')); // EC-287
+      return;
+    }
     switch (command.kind) {
       case 'start':
         await this.say(ctx, text(lang, 'alreadyLinked'));
         return;
       case 'help':
-        await this.say(ctx, text(lang, 'help'));
+        await this.say(
+          ctx,
+          text(lang, (await this.deps.hasCoordinator(accountId)) ? 'help' : 'helpWithoutCoordinator'),
+        );
         return;
       case 'remind':
         await this.remind(ctx, command.text);
@@ -672,7 +683,7 @@ export class ChannelService {
       return;
     }
     if (!ctx.settings.expertAccess && !agent.coordinator) {
-      await this.say(ctx, text(lang, 'expertsOff', { link: this.link(lang, '/scheduled-tasks') }));
+      await this.say(ctx, await this.expertsOff(ctx, '/scheduled-tasks'));
       return;
     }
     const now = clock.now();
@@ -730,8 +741,10 @@ export class ChannelService {
         locale: lang,
       });
       if (outcome.status === 'expert_redirect') {
-        // RULE-043 / EC-054: no expert AI call; the Coordinator points to the web app.
-        await this.say(ctx, text(lang, 'expertsOff', { link: this.link(lang, `/chat/${threadId}`) }));
+        // RULE-043 / EC-054: no expert AI call; the bot points to the web app.
+        await this.say(ctx, await this.expertsOff(ctx, `/chat/${threadId}`));
+      } else if (outcome.status === 'no_agent') {
+        await this.say(ctx, text(lang, 'mentionAgent')); // EC-286
       } else if (outcome.status === 'agent_notice') {
         await this.say(ctx, this.noticeText(lang, outcome.notices));
       }
@@ -750,6 +763,13 @@ export class ChannelService {
       if (!reply) throw error;
       await this.say(ctx, reply);
     }
+  }
+
+  private async expertsOff(ctx: Ctx, path: string): Promise<string> {
+    const own = await this.deps.hasCoordinator(ctx.accountId);
+    return text(ctx.lang, own ? 'expertsOff' : 'expertsOffWithoutCoordinator', {
+      link: this.link(ctx.lang, path),
+    });
   }
 
   private noticeText(
@@ -813,6 +833,9 @@ export class ChannelService {
   ): Promise<{ message?: string; toast?: string; clear?: boolean }> {
     const { coordinator, kb, clock, db, scheduler } = this.deps;
     const { accountId, lang } = ctx;
+    if (data.kind === 'rm' && !(await this.deps.hasCoordinator(accountId))) {
+      return { message: text(lang, 'noCoordinator'), clear: true };
+    }
     switch (data.kind) {
       case 'rm': {
         // Reminder Done / Snooze (sequence diagram "Reminder delivery").
@@ -872,6 +895,9 @@ export class ChannelService {
         if (!action) return { toast: text(lang, 'expired'), clear: true };
         if (data.choice === 'x') return { message: text(lang, 'cancelled'), clear: true };
         if (action.kind === 'reminder') {
+          if (!(await this.deps.hasCoordinator(accountId))) {
+            return { message: text(lang, 'noCoordinator'), clear: true };
+          }
           const options = (action.payload.options as string[] | undefined) ?? [];
           const at = options[Number(data.choice)];
           if (!at) return { toast: text(lang, 'expired'), clear: true };

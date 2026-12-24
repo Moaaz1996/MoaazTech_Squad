@@ -329,12 +329,7 @@ test('US-143 US-145 TC-515 TC-521 the customer chooses two agents for good; the 
   await customer.goto('/en/agents');
   await customer.waitForLoadState('networkidle');
   const card = (slug: string) => customer.getByTestId('agent-list').locator(`li[data-slug="${slug}"]`);
-  await expect(customer.getByTestId('agent-list').locator('h2')).toHaveText([
-    'HR',
-    'Finance',
-    'Procurement',
-    'Coordinator',
-  ]);
+  await expect(customer.getByTestId('agent-list').locator('h2')).toHaveText(['HR', 'Finance', 'Procurement']);
   const count = customer.getByTestId('chosen-count');
   await expect(count).toHaveText('0 of 2 agents chosen');
   const choose = async (slug: string, confirm = true) => {
@@ -354,6 +349,13 @@ test('US-143 US-145 TC-515 TC-521 the customer chooses two agents for good; the 
   await expect(count).toHaveText('1 of 2 agents chosen');
   await choose('procurement');
   await expect(count).toHaveText('2 of 2 agents chosen');
+  // US-146, TC-523 (RULE-148): this plan has no Coordinator, so there is no agenda, and no notes, tasks and reminders.
+  await expect(customer.getByRole('link', { name: en.nav.chat, exact: true })).toBeVisible();
+  await expect(customer.getByRole('link', { name: en.nav.coordinator, exact: true })).toHaveCount(0);
+  await customer.goto('/en/coordinator/tasks');
+  await expect(customer).toHaveURL(/\/en$/);
+  await customer.goto('/en/agents');
+  await customer.waitForLoadState('networkidle');
   await expect(card('finance').getByRole('button')).toHaveCount(0);
   await expect(customer.getByText(en.agents.noPlaceLeft)).toBeVisible();
   await card('hr').getByRole('button', { name: 'Disable HR' }).click();

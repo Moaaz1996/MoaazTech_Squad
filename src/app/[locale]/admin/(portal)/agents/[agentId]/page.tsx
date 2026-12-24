@@ -151,7 +151,7 @@ export default async function StaffAgentPage({
             <SectionTitle>{t('whoHasIt')}</SectionTitle>
             <p className={HINT}>{t('accountsUsing', { count: detail.accountsUsing })}</p>
             {agent.builtin ? <p className="mt-3 text-sm">{t('coordinatorHelp')}</p> : null}
-            {agent.builtin ? null : plans.length === 0 ? (
+            {plans.length === 0 ? (
               <p className="mt-3 text-sm text-mute">
                 {t(agent.visibility === 'all' ? 'noPlans' : 'noPlansRestricted')}
               </p>

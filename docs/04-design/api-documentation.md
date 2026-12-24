@@ -103,7 +103,7 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 422 | `AGENT_DISABLED` | Agent is disabled | RULE-068 |
 | 422 | `BUILTIN_AGENT_NOT_DELETABLE` | Built-in agents can only be disabled | RULE-067 |
 | 422 | `COORDINATOR_CANNOT_BE_DISABLED` | The Coordinator is always enabled | RULE-067 |
-| 403 | `COORDINATOR_NOT_AVAILABLE` | CR-024 (when built): the account has no Coordinator; agenda, notes, tasks and reminders are refused | RULE-148 |
+| 403 | `COORDINATOR_NOT_AVAILABLE` | CR-024: the account has no Coordinator; agenda, notes, tasks and reminders are refused | RULE-148 |
 | 422 | `INSTRUCTIONS_TOO_LONG` | Instructions over 8,000 characters (code points), also when an accepted instruction correction would make them longer (DEV-22, DEV-40) | RULE-047 |
 | 422 | `KB_TRANSFER_TARGET_INVALID` | Agent delete: the agent chosen to receive its private KB items is the agent itself, does not exist or belongs to another account (CR-005, DEV-23) | RULE-017 |
 | 422 | `FILE_TOO_LARGE` | File over 25 MB (documents) or 300 MB (meeting audio) | RULE-011, RULE-071 |

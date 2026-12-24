@@ -22,3 +22,15 @@ export async function givePlan(
     [accountId, since],
   );
 }
+
+/** CR-024 (RULE-148): takes the Coordinator from the test account, as a smaller plan does, or lets it choose it again. */
+export async function setCoordinator(
+  app: TestApp,
+  on: boolean,
+  accountId = app.owner.accountId,
+): Promise<void> {
+  await app.db.query(
+    `update public.agent set enabled = $2, chosen_at = case when $2 then now() end where account_id = $1 and is_coordinator`,
+    [accountId, on],
+  );
+}

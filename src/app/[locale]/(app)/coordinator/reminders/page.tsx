@@ -1,13 +1,13 @@
 import { setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
-import { currentUser } from '@/app/_server/session';
+import { coordinatorUser } from '@/app/_server/session';
 import { RemindersScreen } from '@/components/coordinator-screens';
 
 /** US-033: reminders (API-068..073). */
 export default async function RemindersPage({ params }: { params: Promise<{ locale: string }> }) {
   setRequestLocale((await params).locale);
-  const user = await currentUser();
+  const user = await coordinatorUser();
   if (!user) return null;
   const c = container();
   const [page, settings] = await Promise.all([

@@ -68,11 +68,7 @@ export default async function StaffAgentsPage({ params }: { params: Promise<{ lo
             key: 'visibility',
             header: t('visibility'),
             cell: (a) =>
-              a.builtin
-                ? t('everyPlan')
-                : a.visibility === 'all'
-                  ? t('visibility_all')
-                  : t('restrictedTo', { count: a.allowedAccounts }),
+              a.visibility === 'all' ? t('visibility_all') : t('restrictedTo', { count: a.allowedAccounts }),
           },
           { key: 'version', header: t('version'), numeric: true, cell: (a) => a.version ?? '-' },
         ]}

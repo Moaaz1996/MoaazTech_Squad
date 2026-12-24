@@ -104,7 +104,7 @@ We will use **Option A**.
 - Follow-ups: portal part B builds this with the catalogue (M6), including a **Plans page** with name, limits, agents and number, because
   the lists are set there. Selling more agents as an add-on is a later wish.
 
-## Amendment (CR-024, 2026-12-24, proposed): the Coordinator is an agent of the plan
+## Amendment (CR-024, 2026-12-24, accepted): the Coordinator is an agent of the plan
 
 Owner decisions of 21:01 and 21:03 UTC (RULE-148). This replaces every exception for the Coordinator in §1 and §2.
 

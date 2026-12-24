@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { GET as agenda } from '@/app/api/v1/agenda/today/route';
+import { POST as momTasks } from '@/app/api/v1/meetings/[meetingId]/mom/tasks/route';
 import { GET as listNotes, POST as createNote } from '@/app/api/v1/notes/route';
 import { DELETE as trashNote, PATCH as patchNote } from '@/app/api/v1/notes/[noteId]/route';
 import { POST as act } from '@/app/api/v1/reminders/[reminderId]/actions/route';
@@ -19,7 +20,7 @@ import { storeSecret } from '@/lib/crypto/secrets';
 
 import { contractErrors, contractErrorsForArray } from '../support/openapi';
 import { apiRequest, call, createTestApp, signInOwner, type TestApp } from './support/app';
-import { endPlan, givePlan } from './support/plan';
+import { endPlan, givePlan, setCoordinator } from './support/plan';
 
 /**
  * Slice 6 Coordinator: US-033 reminders (API-068..073; RULE-030, RULE-031, RULE-032, RULE-038, EC-037, EC-038,
@@ -593,5 +594,66 @@ describe('US-032 notes (API-079..082; RULE-064)', () => {
     expect(gone.status).toBe(410);
     expect(await app.db.query(`select 1 from public.note where id = $1`, [note.id])).toHaveLength(0);
     expect((await post(createNote, '/notes', { body: '   ' })).status).toBe(400);
+  });
+});
+
+describe('US-146 RULE-148 an account without the Coordinator', () => {
+  afterEach(async () => setCoordinator(app, true));
+
+  it('TC-523 EC-287 the agenda, notes, tasks and reminders are refused and nothing is written', async () => {
+    const id = randomUUID();
+    const req = (method: string, path: string, body?: unknown) =>
+      apiRequest(method, path, { cookie, body, headers: { 'idempotency-key': randomUUID() } });
+    await setCoordinator(app, false);
+    const answers = await Promise.all([
+      call(agenda, req('GET', '/agenda/today')),
+      call(listNotes, req('GET', '/notes')),
+      call(createNote, req('POST', '/notes', { body: 'x' })),
+      call(patchNote, req('PATCH', `/notes/${id}`, { body: 'x' }), { noteId: id }),
+      call(trashNote, req('DELETE', `/notes/${id}`), { noteId: id }),
+      call(listTasks, req('GET', '/tasks')),
+      call(createTask, req('POST', '/tasks', { title: 'x' })),
+      call(patchTask, req('PATCH', `/tasks/${id}`, { title: 'x' }), { taskId: id }),
+      call(trashTask, req('DELETE', `/tasks/${id}`), { taskId: id }),
+      call(listReminders, req('GET', '/reminders')),
+      call(createReminder, req('POST', '/reminders', { text: 'x', dueAt: T('2026-11-22T11:00:00Z') })),
+      call(parse, req('POST', '/reminders/parse', { text: 'remind me tomorrow at 9' })),
+      call(patchReminder, req('PATCH', `/reminders/${id}`, { text: 'x' }), { reminderId: id }),
+      call(cancel, req('DELETE', `/reminders/${id}`), { reminderId: id }),
+      call(act, req('POST', `/reminders/${id}/actions`, { action: 'done' }), { reminderId: id }),
+      call(momTasks, req('POST', `/meetings/${id}/mom/tasks`, { actionItemIndexes: [0] }), { meetingId: id }),
+    ]);
+    for (const res of answers) {
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ code: 'COORDINATOR_NOT_AVAILABLE', rule: 'RULE-148' });
+    }
+    expect(app.models.calls).toHaveLength(0);
+    for (const table of ['note', 'task', 'reminder'])
+      expect(await app.db.query(`select 1 from public.${table}`)).toHaveLength(0);
+  });
+
+  it('TC-524 EC-288 it is lost and chosen again: data is kept, a reminder due in between is not sent', async () => {
+    await newReminder({ text: 'pay rent', dueAt: T('2026-11-22T11:00:00Z'), advanceNotices: [15] });
+    await newReminder({ text: 'board call', dueAt: T('2026-11-22T15:00:00Z') });
+    await post(createNote, '/notes', { body: 'keep me' });
+    await post(createTask, '/tasks', { title: 'Late', dueAt: T('2026-11-21T10:00:00Z') });
+    await setCoordinator(app, false);
+    await tickAt(T('2026-11-22T10:45:05Z'));
+    await tickAt(T('2026-11-22T11:00:05Z'));
+    expect(await reminderTitles()).toEqual([]);
+    // The daily report has no part from the Coordinator.
+    expect(Object.values(await app.container.coordinator.reportItems(app.owner.accountId)).flat()).toEqual(
+      [],
+    );
+
+    await setCoordinator(app, true);
+    const notes = await call(listNotes, apiRequest('GET', '/notes', { cookie }));
+    expect(((await notes.json()) as { items: { body: string }[] }).items.map((n) => n.body)).toEqual([
+      'keep me',
+    ]);
+    await tickAt(T('2026-11-22T12:00:10Z')); // no second try of the one that was missed
+    expect(await reminderTitles()).toEqual([]);
+    await tickAt(T('2026-11-22T15:00:05Z'));
+    expect(await reminderTitles()).toEqual(['Reminder: board call']);
   });
 });

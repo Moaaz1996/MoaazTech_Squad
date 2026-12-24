@@ -65,6 +65,7 @@ export const ERROR_DEFINITIONS = {
   AGENT_LIMIT_REACHED: { status: 422, rule: 'RULE-067' },
   AGENT_DISABLED: { status: 422, rule: 'RULE-068' },
   BUILTIN_AGENT_NOT_DELETABLE: { status: 422, rule: 'RULE-067' },
+  COORDINATOR_NOT_AVAILABLE: { status: 403, rule: 'RULE-148' },
   COORDINATOR_CANNOT_BE_DISABLED: { status: 422, rule: 'RULE-067' },
   INSTRUCTIONS_TOO_LONG: { status: 422, rule: 'RULE-047' },
   KB_TRANSFER_TARGET_INVALID: { status: 422, rule: 'RULE-017' },
