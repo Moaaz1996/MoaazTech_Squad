@@ -1094,7 +1094,7 @@ flowchart LR
 4. Visitor chooses the language and accepts the terms of service and the privacy policy.
 5. System answers the same way for every address; for a new address it e-mails a 6-digit code (RULE-090 rules).
 6. Visitor enters the code; system creates the login and the account in the chosen region, state **read-only**, and shows "Your account is waiting for activation".
-7. The account starts its trial by itself and the owner is e-mailed (**CR-021**, RULE-120); when the automatic start is off or not possible it stays read-only until the platform team activates it (UC-038).
+7. (**CR-021**) No account type or organization name is asked. The personal account starts its trial by itself and the person is e-mailed (RULE-120); when the automatic start is off or not possible it stays read-only until the platform team activates it (UC-038). A team is created later from the dashboard and is always paid (RULE-138, US-136).
 
 **Alternative flows**
 - 1a. The address already has a login → the same answer; that user gets "Someone tried to sign up with your address" instead of a code (EC-170).
@@ -1230,6 +1230,9 @@ flowchart LR
 - RULE-107 roles; RULE-109 remove and leave; RULE-110 ownership and the last admin.
 
 ### UC-033 — Upgrade an individual account to an organization (CR-019, Wave C)
+
+> **CR-021 (owner decision 2026-12-24): withdrawn, not built.** A personal account is not turned into an organization; the person creates a team next to it (RULE-138, US-136).
+
 | Field | Value |
 |---|---|
 | Primary actor | Individual account user |

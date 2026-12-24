@@ -1530,7 +1530,7 @@ sequenceDiagram
   participant DB
   participant Auth
   participant M
-  O->>W: Type, (organization name), language, e-mail, password, terms (no region choice, EU only)
+  O->>W: Language, e-mail, password, terms (as a user only, CR-021; no region choice, EU only)
   W->>A: POST /auth/sign-up (botToken)
   A->>A: Rate limit 5/hour per IP, bot check, RULE-097 password, fields
   alt e-mail already has a login (EC-170)
@@ -1552,7 +1552,7 @@ sequenceDiagram
     A->>Auth: Admin update: e-mail confirmed, real password set
     A->>DB: BEGIN identity.login, terms_acceptance, account (region eu, state read_only, no subscription), owner membership, member profile, settings, catalogue agent rows, user_session (active_account_id), COMMIT
     A-->>W: 201 SignedIn, cookie __Host-msq_session
-    Note over A,DB: CR-021: the same transaction starts the trial (ADR-040 §7) when the switch is on and the conditions of RULE-120 hold
+    Note over A,DB: CR-021: the same transaction starts the trial of the personal account (ADR-040 §7) when the switch is on and the conditions of RULE-120 hold. Not for a sign-up from an invitation
     W->>O: Account home; the banner "This account is waiting for activation" only when the trial did not start (RULE-120)
   end
   Note over A,DB: If the transaction fails nothing is kept and the person can try again, there is no saga (ADR-039). Activation by staff starts the trial (wave-c-plans-trials)
@@ -2018,7 +2018,7 @@ sequenceDiagram
   participant J
   participant M
   actor Own as Account owner
-  PO->>W: Plan settings, Trial organization: 14 days, seats, agents, storage, invitations per day, platform searches 300
+  PO->>W: Plan settings, Trial individual: 14 days, agents, storage, tasks, platform searches 300, tokens per month
   W->>AD: PATCH /admin/plans/{planId}
   AD->>DB: platform.plan updated (new trials use it, running trials keep their end date), audit plan.change
   AD-->>W: 200 Plan
@@ -2041,6 +2041,45 @@ sequenceDiagram
   AD->>DB: BEGIN account_subscription updated, audit subscription.change (before/after, reason), COMMIT
   AD->>M: e-mail the owner
   AD-->>W: 200 SubscriptionSummary
+```
+
+<a id="wave-c-team"></a>
+## Create a team, activate its plan, places and their limits (CR-021)
+
+API-136, API-172, API-228..API-232, API-153 · US-136, US-137 · RULE-138, RULE-139, RULE-119 · EC-256..EC-260 · SEC-091
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor Own as Owner
+  participant W
+  participant A
+  participant DB
+  actor PO as Platform team
+  participant M
+  Own->>W: "Create a team"
+  W->>A: GET /plans?accountType=organization
+  A-->>W: 200 offered plans (places, limits of the member plan)
+  Own->>W: Name, description, plan with 5 places
+  W->>A: POST /me/accounts (organization, planId)
+  A->>DB: BEGIN waiting teams of this person < 3, account (read_only, no subscription), owner membership, plan_request open, COMMIT
+  A-->>W: 201 "Waiting for payment"
+  Own->>W: Invite Ali
+  A-->>W: 403 SUBSCRIPTION_INACTIVE
+  Note over Own,PO: The payment is agreed outside the platform until Wave D
+  PO->>A: POST /staff/accounts/X/state active, paid plan, endsAt, reason (admin host)
+  A->>DB: BEGIN subscription active, 5 places, the owner takes one, plan_request done, audit, COMMIT
+  A->>M: "Your team is active"
+  Own->>W: Invite Ali with the plan Basic
+  W->>A: POST /account/invitations (memberPlanId)
+  alt no free place (EC-257)
+    A-->>W: 422 SEAT_LIMIT_REACHED
+  else
+    A->>DB: seat lock, the place keeps the invitation
+    A->>M: invitation e-mail
+  end
+  Note over A,DB: Ali works: before each AI call tokens of his place < limit, after it account_place_usage + tokens
+  Note over A,DB: Ali leaves: user_id of the place becomes null, account_place_usage stays (EC-258)
 ```
 
 <a id="wave-c-web-search"></a>

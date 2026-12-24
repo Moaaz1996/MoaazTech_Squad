@@ -5,7 +5,7 @@
 | Status | **Proposed** (CR-020 revision 3, 2026-12-18); accepted when CR-020 is merged. Replaces the D-W3 proposal of the security review (SEC-074) and the `platform.limit_default` design of ADR-023 / ADR-027 |
 | Date | 2026-12-18 |
 | Deciders | The owner (decision 5 of 2026-12-18; Q-7 and Q-8 answered 2026-12-18, revision 3b), solution-architect |
-| Related | RULE-111, RULE-119, RULE-120, RULE-124 (changed by CR-020 rev 3), RULE-108, RULE-067, RULE-026, RULE-135 (add-ons, rev 3b); FR-130, FR-149, FR-131, FR-139; EC-191, EC-217; SEC-058, SEC-074; ADR-022, ADR-023, ADR-027, ADR-032, ADR-036, ADR-041 |
+| Related | RULE-111, RULE-119, RULE-120, RULE-124 (changed by CR-020 rev 3), RULE-108, RULE-067, RULE-026, RULE-135 (add-ons, rev 3b), RULE-138..RULE-140 (CR-021); FR-130, FR-149, FR-152..FR-154 (CR-021), FR-131, FR-139; EC-191, EC-217; SEC-058, SEC-074; ADR-022, ADR-023, ADR-027, ADR-032, ADR-036, ADR-041 |
 
 ## Context
 
@@ -104,7 +104,7 @@ stateDiagram-v2
   or time-limited `paid` plans. Every subscription change, override and pack given by a sub-admin is in the staff audit log and in a daily
   e-mail summary to the platform owner (P).
 - **Trial reminders (P):** e-mail to the account owner 3 days and 1 day before the trial ends, and when it has ended.
-- **Upgrade (RULE-111):** the individual account's subscription is `cancelled`; the organization waits for activation (state
+- **Upgrade (RULE-111; withdrawn by CR-021, not built):** the individual account's subscription is `cancelled`; the organization waits for activation (state
   `read_only`), then gets an organization plan.
 - **Account 1 (RULE-128):** the release migration gives it the "Internal" plan without end (ADR-036 amendment).
 
@@ -136,31 +136,75 @@ An account without a live subscription **cannot send invitations at all** (§3),
 trial organization sends at most `invitations_per_day` (trial default 5, P) and stays within `seat_limit`; organization names are shown as
 plain text in e-mails, never as a link. Creating organizations stays rate limited (10 per hour per session, API-136).
 
-### 7. Automatic start with a switch (CR-021, owner decision 2026-12-24)
+### 7. Automatic trial for new people, with a switch (CR-021, owner decisions 2026-12-24)
 
-The owner asked why he must accept every new account and chose "Automatic, with an on/off switch".
+The owner asked why he must accept every new account and chose "Automatic, with an on/off switch". He then decided that people sign up as
+users only, that the trial is for the personal account of a new person, and that an organization is always paid.
 
 - **Setting:** `platform.setting`, one row: `automatic_trial_start` (boolean, default `true`), `automatic_trials_per_day` (integer 0..10,000,
   default 50, P), `updated_at`, `updated_by_staff_id`. Read by every staff member (API-226), changed by the platform owner only (API-227) with a
   reason; audit `setting.change` with before and after.
-- **Start:** `app.start_automatic_trial(p_account)` (definer, `msq_system` only) is called in the **same transaction** that creates an account
-  (API-131, API-136) or upgrades it (API-159). It activates the account and inserts the subscription on the default trial plan of the type only
-  when all of these hold: the switch is on; the account is new (`read_only`, never activated since `created_at` or `upgraded_at`, no
-  subscription since then); the login never had an automatic trial of this account type; fewer automatic starts than the daily limit in this UTC
-  day; a default trial plan exists. Otherwise it changes nothing and the account waits (`read_only`, no subscription), as designed in §4.
-- **One per login and type:** `platform.automatic_trial` (`user_id`, `account_type`, `account_id`, `started_at`; primary key `(user_id,
-  account_type)`). The insert decides, so two requests at the same moment give one trial; the row stays when the account is deleted and goes with
-  the login. The daily limit counts these rows under an advisory transaction lock.
-- **By hand stays:** API-172 is unchanged and shares the plan and subscription step with the function. Staff never start an automatic trial again,
-  and a state set by staff is never changed by the function (SEC-079 holds).
+- **Start:** `app.start_automatic_trial(p_account)` (definer, `msq_system` only) is called **only by API-131 for a sign-up without an
+  invitation**, in the same transaction that creates the login and the personal account. It activates the account and inserts the
+  subscription on the default individual trial plan when all of these hold: the switch is on; the account is an individual account that was never
+  activated; the login has no row in `platform.automatic_trial`; fewer automatic starts than the daily limit in this UTC day; a default trial plan
+  exists. Otherwise it changes nothing and the account waits.
+- **One per login:** `platform.automatic_trial` (`user_id` primary key, `account_id`, `started_at`). The row stays when the account is deleted and
+  goes with the login. The daily limit counts these rows under an advisory transaction lock.
+- **No trial:** a personal account created later (API-136), a sign-up from an invitation (it creates no account) and every organization.
+- **By hand stays:** API-172 is unchanged for personal accounts and shares the subscription step with the function. A state set by staff is never
+  changed by the function (SEC-079 holds).
 - **Notice:** the e-mail and the in-app notice of the activation, sent after the commit, with the end date in the owner's time zone.
-- **Not chosen:** a trial for every new organization (endless free trials, SEC-090), and asking for a payment card (payments are Wave D).
+- **Not chosen:** a trial for organizations (owner decision), and asking for a payment card (payments are Wave D).
+
+### 8. Teams are always paid; places with an own plan (CR-021, RULE-138..RULE-140)
+
+**Plans.** `platform.plan` gets: `account_type = 'member'` as a third value (a **member plan**), `member_plan_id` (organization plans only,
+required there: the member plan every place starts with), `monthly_token_limit` (`bigint`, `null` = no limit; individual and member plans) and
+`is_offered` (customers may choose it; paid, not archived). A trial or internal plan of an organization cannot be created any more; the day-1
+row "Trial – organization" is archived, an organization already on it keeps it until its end. In a member plan only `monthly_token_limit`,
+`platform_search_monthly_limit` and `active_task_limit` count; in an organization plan only `seat_limit` (the number of places), `storage_quota_bytes`,
+`enabled_agent_limit` and `invitations_per_day`. Prices are Wave D; until then `nameEn` / `nameAr` and the limits describe the offer.
+
+**Request.** `plan_request` (account area): `account_id`, `plan_id`, `requested_by`, `status` (`open` | `done` | `cancelled`), `created_at`; at most
+one open per account. API-136 with `accountType = organization` creates the organization (state `read_only`), its `description` and the open request in
+one transaction; API-229 changes the choice, also for a personal account without a live plan. Staff see it in the account list. **Activation of
+an organization** (API-172) needs a `paid` organization plan (default: the requested one) and closes the request. It needs the permission
+`accounts.limits` besides `accounts.state`, and `endsAt` follows the SEC-079 rules for paid plans. A free period by hand is a paid plan with an end date,
+given by the platform owner.
+
+**Places.** `account_place`: `id`, `account_id`, `member_plan_id`, `user_id` (null = free), `invitation_id` (null), `token_limit` (null = plan value;
+otherwise not above it), `closed_at`; a place has a member, an open invitation or nothing; unique `(account_id, user_id)` among open places. Their
+number is the effective `seat_limit`; rows are added or closed (free ones first) when it changes. A deferred trigger keeps "every active member of
+an organization has exactly one open place" as a second wall. An invitation takes a free place of the chosen member plan under the existing seat lock;
+accepting moves the place to the person; cancelling, expiring, leaving and removal free it in the same transaction.
+
+**Use.** `account_place_usage`: `(place_id, period_start)` primary key, `tokens`, `platform_searches`; keyed by the **place**, so it stays when the person
+changes. The calendar month is UTC, as for searches (ADR-041).
+- **Searches:** `app.reserve_platform_search()` counts on the caller's place in an organization, on the account otherwise. Add-ons: first the
+  member's own, then the place's, then the organization's.
+- **Tokens:** checked before each AI call (`tokens >= limit` → `403 TOKEN_LIMIT_REACHED`, agents answer with the limit message) and added after it
+  with the numbers of the provider, in the transaction that writes `ai_usage`. A running answer is finished, so the last answer can pass the limit by
+  its own size. Calls with a member's own key are not counted (P). The account's own budget (RULE-054) stays and the first limit reached applies.
+- **Tasks:** the active-task trigger counts the tasks of the member in an organization. A task of a person without a place never runs.
+- Background work of a person (reports, tracking, reminders with AI) counts on that person's place.
+
+**Who sees and changes what.** A member reads the own place only; the owner and admins read all places as numbers (API-230). Only the owner sets a
+lower token limit (API-231) and asks for more places or a better member plan; staff make that change (API-207, API-232). All writes go through definer
+functions that read the caller's role again; `msq_app` has `select` with a restrictive policy.
+
+**Wave D.** The payment provider's signed confirmation calls the same subscription function, idempotent by the provider's event id (RULE-140); a payment
+for a deleted team starts nothing and is listed for staff. Members buying add-ons is designed there (FR-154).
+
+**Options for the limits (P):** one shared pool for the organization was rejected by the owner (one member could use up everything); counting per
+person was rejected because changing people would give new limits.
 
 ## Consequences
 
 - Positive: one place for the owner to set trials and limits; expiry is exact; invitation spam from unactivated organizations is
   impossible; Wave D adds payments to an existing subscription row.
 - Negative / trade-offs: one more check in the guard and the RLS second wall; staff must activate and extend by hand until Wave D.
-- CR-021: the owner has no daily work with sign-ups; trials can be misused within the limits of §7 (R-40, SEC-090).
+- CR-021: the owner has no daily work with sign-ups; trials can be misused within the limits of §7 (R-40, SEC-090). Teams cost nothing before they
+  pay. Per-place limits need a second counter and one more check before each AI call. Teams and plan changes stay manual work until Wave D.
 - Follow-ups: C3 builds plan settings and activation with a trial (API-172, API-204..API-207) and add-ons (API-208, revision 3b); C7 the guard condition and the reminders;
   Wave D connects payments.
