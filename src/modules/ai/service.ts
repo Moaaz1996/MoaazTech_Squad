@@ -72,7 +72,7 @@ export function lastFour(key: string): string {
 }
 
 /** Maps a failed key test to the API-015/017 error (RULE-051: nothing is saved). */
-function rejection(result: { errorCode: TestErrorCode; providerMessage: string | null }): AppError {
+export function keyTestError(result: { errorCode: TestErrorCode; providerMessage: string | null }): AppError {
   const detail = result.providerMessage ?? undefined;
   switch (result.errorCode) {
     case 'AI_KEY_REJECTED':
@@ -156,7 +156,7 @@ export class AiConnectionService {
       { provider: input.provider, apiKey, baseUrl: input.baseUrl },
       this.http(),
     );
-    if (!result.ok) throw rejection(result);
+    if (!result.ok) throw keyTestError(result);
     return this.save(user, meta, {
       purpose: input.purpose,
       role: input.role,
@@ -262,7 +262,7 @@ export class AiConnectionService {
     if (!result.ok) {
       if (result.errorCode === 'AI_KEY_REJECTED')
         await repo.setStatus(db, user.accountId, connectionId, 'invalid', null);
-      throw rejection(result);
+      throw keyTestError(result);
     }
     await repo.writeModelCache(db, {
       accountId: user.accountId,
@@ -329,7 +329,7 @@ export class AiConnectionService {
     if (!exchanged.ok) throw new AppError('AI_KEY_REJECTED', { detail: 'OpenRouter did not issue a key.' });
     await this.assertSlotFree(user.accountId, pending.purpose, pending.role);
     const result = await testApiKey({ provider: 'openrouter', apiKey: exchanged.key }, this.http());
-    if (!result.ok) throw rejection(result);
+    if (!result.ok) throw keyTestError(result);
     return this.save(user, meta, {
       purpose: pending.purpose,
       role: pending.role,

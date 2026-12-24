@@ -16384,8 +16384,8 @@ components:
           properties:
             failedAnswers24h: {type: integer, minimum: 0}
         attention:
-          type: array
-          description: Only entries the staff member may act on
+          type: [array, 'null']
+          description: 'Only entries the staff member may act on; `null` = not available now (EC-265)'
           items:
             type: object
             required: [kind, count]

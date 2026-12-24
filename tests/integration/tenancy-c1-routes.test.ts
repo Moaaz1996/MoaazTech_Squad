@@ -54,7 +54,7 @@ const PARAM_TABLES: Record<string, string | ((route: string) => string)> = {
   itemId: 'public.note',
   invitationId: 'public.invitation',
 };
-const PARAM_LITERALS: Record<string, string> = { seq: '0', itemType: 'note' };
+const PARAM_LITERALS: Record<string, string> = { seq: '0', itemType: 'note', role: 'primary' };
 /** Members are named by their login id, which is no row of an account's table. */
 const OWNER_PARAM = 'userId';
 /** CR-020 C3: the staff routes take the account itself; a customer session opens none of them. */
@@ -240,6 +240,9 @@ describe('US-119 TC-444 two-account sweep over every customer API route (NFR-032
     // re-authentication first (`403 REAUTH_REQUIRED`, checked before any look-up), and the staff routes, which do not
     // know a customer session at all (CR-020 C3, ADR-042).
     expect(answers.filter((a) => !a.endsWith(' 404'))).toEqual([
+      'PUT /admin/ai-connections/[role] 401',
+      'DELETE /admin/ai-connections/[role] 401',
+      'POST /admin/ai-connections/[role]/test 401',
       'DELETE /ai/connections/[connectionId] 403',
       'DELETE /channels/[linkId] 403',
       'GET /staff/accounts/[accountId] 401',

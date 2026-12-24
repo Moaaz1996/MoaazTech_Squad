@@ -90,6 +90,7 @@ import { RetrievalService } from '@/modules/retrieval';
 import { SchedulerService } from '@/modules/scheduler';
 import { SettingsService } from '@/modules/settings';
 import { SpeechService } from '@/modules/speech';
+import { PlatformAiService } from '@/modules/platform-ai';
 import { StaffService, type AccountStateNotice } from '@/modules/staff';
 import { StaffAuthService, type StaffAlert, type StaffRequestMeta } from '@/modules/staff-auth';
 import { TrainingService } from '@/modules/training';
@@ -116,6 +117,8 @@ export interface Container {
   /** CR-020 C3: the sign-in of the platform staff (API-198..203, 214..217, 221, 222) and their account pages (API-167..172, 204). */
   staffAuth: StaffAuthService;
   staff: StaffService;
+  /** CR-022 (RULE-142, RULE-113): the platform's own AI connections; only the admin host uses them. */
+  platformAi: PlatformAiService;
   settings: SettingsService;
   notices: TransferNoticeService;
   ai: AiConnectionService;
@@ -503,7 +506,8 @@ export function buildContainer(parts: ContainerParts): Container {
         logger.error({ event: 'staff.account_notice_failed', errorType: (error as Error).name });
       }
     });
-  const staff = new StaffService({ db: staffDb, notifyOwner: notifyAccountOwner });
+  const staff = new StaffService({ db: staffDb, notifyOwner: notifyAccountOwner, clock });
+  const platformAi = new PlatformAiService({ db: staffDb, keyring, fetch: parts.fetch, upstreamOrigin });
   const notices = new TransferNoticeService({ db, clock, currentNoticeVersion: env.TRANSFER_NOTICE_VERSION });
   const agents = new AgentService({
     db,
@@ -948,6 +952,7 @@ export function buildContainer(parts: ContainerParts): Container {
     members,
     staffAuth,
     staff,
+    platformAi,
     notices,
     settings: new SettingsService({
       db,

@@ -25,6 +25,7 @@
 | 1.11 | 2026-12-19 | developer | CR-020 Wave C slice C1 (tenancy core): database roles and per-transaction account context, RLS for `msq_app` on every table, membership and account columns, `owner_user_id` on private tables, identity split, `X-Account-Id`, account state guard skeleton, host guard, two-account harness, lint fences (§3an). Migrations M1..M4 (`20261219000000`..`20261219030000`) **not applied anywhere**; in review on `phase/05-development-c1-tenancy-core` |
 | 1.12 | 2026-12-24 | developer | CR-020 Wave C slice C2, first part (C2a): free sign-up with an e-mailed code and a bot check, the account list, a second account, the switch, 30-minute sign-out with a warning, `X-Account-Id` mandatory, terms page (§3ao). Migration `20261224000000_wave_c_sign_up.sql` applied to staging 2026-12-24. The second part (C2b) is row 1.13 |
 | 1.13 | 2026-12-24 | developer | CR-020 Wave C slice C2, second part (C2b): members and roles of an organization, invitations by e-mail, sign-up from an invitation, ownership transfer, leaving and removal, a login without an account, language / time zone / appearance per person (§3ap). Migration `20261225000000_wave_c_members.sql` applied to staging 2026-12-24 |
+| 1.14 | 2026-12-24 | developer | CR-022, portal part A: the admin portal in the frame of the user app, the dashboard of the whole platform, the platform's own AI connections and customers' connections as totals (§3as); in review |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -1968,6 +1969,12 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | DEV-225 An account without a plan may have 10 enabled agents, not 1 (CR-021) | ADR-040 §2: override, else the plan | `app.account_entitlements` falls back to 10. Found by the test of EC-255: with 1 the whole sign-up failed when no default trial plan existed, because the catalogue agents are switched on. Such an account cannot act anyway (RULE-132) | EC-255: the sign-up must work and the account waits | — |
 | DEV-226 Texts of an account without a plan (CR-021) | TC-499: "Choose a plan" | Until online payment exists there is no plan to choose: the notice says that the account has no plan yet and that we start plans ourselves for now | A button that leads nowhere would be wrong | Changed with online payment |
 | DEV-227 An organization that waits cannot be activated until a paid plan exists (CR-021) | API-172 | The portal says so and hides "Activate"; the API answers `409 CONFLICT` | RULE-138: teams are always paid; plan settings (API-205) are C3 part 2 | — |
+| DEV-228 The dashboard asks the database once per group of numbers (CR-022) | ADR-043 §2: one function call | `staff_view.platform_totals(staff, group, time zone)`: each group has its own permission and its own time limit of 3 seconds | EC-265: one slow or failing number must not take the others with it | Next doc CR |
+| DEV-229 `attention` may be `null` (CR-022) | openapi `PlatformDashboard.attention` was always a list | `null` means "not available now"; an empty list means that nothing needs anybody | An empty list after an error would say that all is well (EC-265) | Contract changed in the same PR |
+| DEV-230 Names of the most used agents (CR-022) | API-233: catalogue agents | Until the catalogue exists the built-in agents take its place, with a fixed id and the names from the code. Agents that customers made are counted under "Other agents" | The catalogue comes with portal part B; the name of a customer's agent is the customer's content (EC-266) | Changed with part B |
+| DEV-231 `platform.agent_test_usage` is not in this migration (CR-022) | data-model §2.12 | The table comes with the agent test (part B) | Nothing writes it yet | Portal part B |
+| DEV-232 Light, dark or automatic look in the portal is kept on the device (CR-022) | FR-156: as in the user app | Cookie `msq_theme`, on the portal's own host. Staff have no settings row | ADR-042: staff are no customers; not worth a new table | — |
+| DEV-233 "Security" and "Sign out" are in the person's menu, not in the side menu (CR-022) | C3a: links in the head of the page | Same place as in the user app; the list of accounts moved from `/admin` to `/admin/accounts` | FR-156 | — |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
@@ -2837,3 +2844,36 @@ an account that staff changed (tested). SEC-084: `set_platform_setting` reads th
 **Existing tests changed (with the reason):** tests that made organizations through the sign-up or API-136 insert them in the database now,
 because the app has no way to create one until the payment exists; the activation of an organization uses a paid plan, the trial is tested
 with a personal account.
+
+## 3as. CR-022, portal part A: menu, dashboard, AI connections, 2026-12-24
+
+Design: [CR-022](../change-requests/CR-022-full-admin-portal.md), ADR-043 §1 to §3. Owner's choice (2026-12-24, 16:18 UTC): dashboard, agents
+and AI connections first. This is part A; the Agents page is part B, after a short CR about the agents of each plan. Stories: US-138, US-139.
+
+> **Plain language:** the admin portal now looks like the user app: the same side menu, the same person menu, light and dark, phone and
+> desktop. It opens with a dashboard of the whole platform. The platform owner can connect the platform's own AI keys, which are never used for
+> a customer, and sees how many customers' connections work.
+
+| Item | What was done | Tests |
+|---|---|---|
+| Migration `20261228000000_wave_c_platform_ai.sql` | `platform.ai_connection`, its functions, `staff_view.platform_totals`, `staff_view.ai_connection_totals`, one index on `message`. Nothing dropped or replaced | `admin-dashboard.test.ts`, `platform-ai.test.ts`, `tenancy-c1.test.ts` |
+| Menu (FR-156) | `ShellFrame` and `PopupMenu` are shared by the user app and the portal; an item shows only when its page is built and allowed; no page is loaded ahead, because opening an account is logged | `staff-menu.test.ts`, `20-app-shell.spec.ts`, `33-admin.spec.ts` TC-508 |
+| Dashboard (API-233) | Users, active accounts, running trials, answers, failed answers, new users in 14 days, most used agents, "Needs your attention". Counts only, at most 60 seconds old, in the viewer's time zone. It asks again only when somebody presses "Refresh", so an open page does not keep a session alive | `admin-dashboard.test.ts` TC-506, TC-507; `33-admin.spec.ts` TC-506 |
+| The platform's AI connections (API-234 to API-237) | Main and backup; the key is tested before it is saved; password and app code first; only the last 4 characters come back; a change is in the audit log without the key | `platform-ai.test.ts` TC-509, TC-510; `33-admin.spec.ts` TC-509 |
+| Customers' connections (API-238) | Totals per provider, for "View accounts" | `admin-dashboard.test.ts` TC-511 |
+
+Decisions and deviations: DEV-228 … DEV-233 (§4).
+
+**Not in this part:** income (comes with online payment), the agent test and the Agents page (part B), "My workspace" (own design CR).
+
+**Security self-check**
+
+| Condition | State |
+|---|---|
+| SEC-092 numbers without content, each group with its permission, checked in the database again | Built, tested |
+| SEC-093 the platform's key never serves a customer: no grant to an app role, own module that only the portal may import (lint rule), sealed with its own associated data | Built, tested; the agent test follows in part B |
+| RULE-117 fresh confirmation before a key is connected, replaced or removed | Built, tested |
+
+**Existing tests changed (with the reason):** the list of accounts has a new address; "Security" and "Sign out" are in the person's menu; the
+two-account sweep and the list of database functions know the new routes and functions; the password field of the portal's confirmation moved
+to `staff-reauth-form.tsx`.

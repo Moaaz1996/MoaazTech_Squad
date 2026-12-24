@@ -49,4 +49,7 @@ export const platformSettingsPatchSchema = z
   });
 export type PlatformSettingsPatch = z.output<typeof platformSettingsPatchSchema>;
 
+/** API-233 query. An unknown time zone means UTC (RULE-141). */
+export const dashboardQuerySchema = z.object({ timeZone: z.string().max(64).optional() });
+
 export const staffAccountIdSchema = z.uuid();

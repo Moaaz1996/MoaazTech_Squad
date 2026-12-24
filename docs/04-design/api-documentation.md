@@ -3542,7 +3542,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Rate limit | 60/min per staff session |
 
 **Request:** No body. Query `timeZone` (IANA, optional).\
-**Validation & business rules:** Any staff member; every group only with its permission, otherwise it is left out (EC-264). `null` = not available now (EC-265). At most 60 seconds old. Counts only. ADR-043 §2.\
+**Validation & business rules:** Any staff member; every group only with its permission, otherwise it is left out (EC-264). `null` = not available now (EC-265), also for `attention`. At most 60 seconds old. Counts only. ADR-043 §2.\
 **Responses:** `200` Totals. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `429 RATE_LIMITED`.\
 **Side effects:** None.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-portal](api-sequence-diagrams.md#wave-c-portal)

@@ -1,15 +1,16 @@
+import { cookies } from 'next/headers';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import type { ReactNode } from 'react';
 
 import { requireStaffPage } from '@/app/_server/staff';
-import { StaffNav } from '@/components/admin/staff-nav';
+import { staffMenu } from '@/app/_server/staff-menu';
+import { themeForRequest } from '@/app/_server/theme';
 import { StaffSessionWatch } from '@/components/admin/staff-session-watch';
-import { StaffSignOut } from '@/components/admin/staff-sign-out';
-import { LanguageSwitch } from '@/components/language-switch';
-import { Chip } from '@/components/ui/chip';
-import { Logo } from '@/components/ui/logo';
+import { StaffShell } from '@/components/admin/staff-shell';
+import { parseSidebarState, SIDEBAR_COOKIE } from '@/lib/sidebar';
 import { staffSessionBody } from '@/modules/staff-auth';
 
+/** CR-020 C3, CR-022 (FR-156): the signed-in portal, in the same frame as the user app. */
 export default async function PortalLayout({
   children,
   params,
@@ -20,32 +21,25 @@ export default async function PortalLayout({
   const { locale } = await params;
   setRequestLocale(locale);
   const user = await requireStaffPage(locale);
-  const t = await getTranslations('admin');
+  const [t, theme, cookieStore] = await Promise.all([getTranslations(), themeForRequest(), cookies()]);
   const { idleTimeoutSeconds, expiresAt } = staffSessionBody(user);
   return (
-    <div className="min-h-dvh">
-      <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3">
-          <div className="flex items-center gap-2">
-            <Logo size={32} />
-            <Chip tone="accent">{t('badge')}</Chip>
-          </div>
-          <LanguageSwitch />
-          <div className="flex w-full flex-wrap items-center justify-between gap-3">
-            <StaffNav />
-            <div className="flex min-w-0 items-center gap-2 text-sm text-mute">
-              <bdi dir="ltr" className="truncate" data-testid="staff-email">
-                {user.email}
-              </bdi>
-              <StaffSignOut />
-            </div>
-          </div>
-        </div>
-      </header>
-      <main id="main" className="mx-auto max-w-6xl px-4 py-6 sm:py-8">
+    <>
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-4 focus:z-[70] focus:rounded-md focus:bg-surface focus:px-4 focus:py-2"
+      >
+        {t('shell.skipToContent')}
+      </a>
+      <StaffShell
+        initialSidebar={parseSidebarState(cookieStore.get(SIDEBAR_COOKIE)?.value)}
+        items={staffMenu(user)}
+        person={{ email: user.email, role: user.role }}
+        theme={theme}
+      >
         <StaffSessionWatch idleSeconds={idleTimeoutSeconds} expiresAt={expiresAt} />
         {children}
-      </main>
-    </div>
+      </StaffShell>
+    </>
   );
 }
