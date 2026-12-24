@@ -9,6 +9,7 @@ import { createJobHandlers } from '@/jobs/handlers';
 import { JobRunner, type JobHandlers, type RunnerOptions } from '@/jobs/runner';
 import {
   cleanUpSignUps,
+  cleanUpStaffRecords,
   createAccountForLogin,
   dailyReportAccounts,
   dueTaskOwners,
@@ -22,7 +23,8 @@ import { createKeyring, type Keyring } from '@/lib/crypto/envelope';
 import { getDb } from '@/lib/db/client';
 import { withAccountContext } from '@/lib/db/context';
 import { getGlobalDb } from '@/lib/db/global';
-import type { Db, GlobalDb, SystemDb } from '@/lib/db/types';
+import { getStaffDb } from '@/lib/db/staff';
+import type { Db, GlobalDb, StaffDb, SystemDb } from '@/lib/db/types';
 import { e2eUpstreamOrigin, serverEnv, type ServerEnv } from '@/lib/env';
 import { AppError } from '@/lib/errors';
 import { signedHeaders } from '@/lib/crypto/request-signature';
@@ -33,6 +35,7 @@ import { objectStoreFromEnv } from '@/lib/storage/from-env';
 import { storageMaxFileBytes as storageMaxFileBytesFor } from '@/lib/storage/limits';
 import type { ObjectStore } from '@/lib/storage/object-store';
 import { systemClock, type Clock } from '@/lib/time/clock';
+import { DEFAULT_TIME_ZONE, formatDateTime } from '@/lib/time/zones';
 import { AccountService } from '@/modules/accounts';
 import { AgentService, MAX_INSTRUCTION_CHARS, charCount } from '@/modules/agents';
 import {
@@ -87,6 +90,8 @@ import { RetrievalService } from '@/modules/retrieval';
 import { SchedulerService } from '@/modules/scheduler';
 import { SettingsService } from '@/modules/settings';
 import { SpeechService } from '@/modules/speech';
+import { StaffService, type AccountStateNotice } from '@/modules/staff';
+import { StaffAuthService, type StaffAlert, type StaffRequestMeta } from '@/modules/staff-auth';
 import { TrainingService } from '@/modules/training';
 import { UsageAlerts, UsageService } from '@/modules/usage';
 import { WebSearch, searchProvidersFromEnv, type SearchProvider } from '@/modules/web';
@@ -108,6 +113,9 @@ export interface Container {
   accounts: AccountService;
   /** CR-020 C2b: members, invitations and ownership (API-139, 140, 148..158). */
   members: MemberService;
+  /** CR-020 C3: the sign-in of the platform staff (API-198..203, 214..217, 221, 222) and their account pages (API-167..172, 204). */
+  staffAuth: StaffAuthService;
+  staff: StaffService;
   settings: SettingsService;
   notices: TransferNoticeService;
   ai: AiConnectionService;
@@ -149,6 +157,8 @@ export interface ContainerParts {
   systemDb: SystemDb;
   /** CR-020 C1: the global connection for the sign-in service and rate limits. */
   globalDb: GlobalDb;
+  /** CR-020 C3 (ADR-027): the staff connection; undefined = the account pages of the admin portal answer 503. */
+  staffDb: StaffDb | undefined;
   clock: Clock;
   keyring: Keyring;
   authProvider: AuthProvider;
@@ -268,7 +278,7 @@ function correctedInstructions(current: string, correction: string): string {
 }
 
 export function buildContainer(parts: ContainerParts): Container {
-  const { env, db, clock, keyring, systemDb, globalDb } = parts;
+  const { env, db, clock, keyring, systemDb, globalDb, staffDb } = parts;
   const upstreamOrigin = e2eUpstreamOrigin(env);
   // ADR-011: one Resend adapter for notifications (queued, retried) and, CR-017, security codes (sent at once).
   const resend =
@@ -412,6 +422,84 @@ export function buildContainer(parts: ContainerParts): Container {
           );
         } catch (error) {
           logger.error({ event: 'members.notice_failed', errorType: (error as Error).name });
+        }
+      }),
+  });
+  // CR-020 C3 (ADR-038 §3, ADR-042): staff have their own passwords, authenticator apps and mails.
+  const staffAlert = (to: string, alert: StaffAlert, { locale }: StaffRequestMeta) =>
+    (parts.schedule ?? afterResponse)(async () => {
+      const t = messagesFor(locale).staffMails;
+      const sent = await codeMailer?.sendServiceMail({
+        to,
+        language: locale,
+        subject: t[alert].subject,
+        paragraphs: [t[alert].body, t.notYou],
+        footer: t.footer,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      if (!sent?.ok) logger.warn({ event: 'staff.alert_not_sent', alert });
+    });
+  const staffAuth = new StaffAuthService({
+    db: globalDb,
+    clock,
+    keyring,
+    sleep: parts.sleep ?? ((ms) => new Promise<void>((resolve) => setTimeout(resolve, ms))),
+    platformOwnerStaffId: env.PLATFORM_OWNER_STAFF_ID,
+    passwordReasons: (password) => auth.newPasswordReasons(password),
+    sendSetupCode: async ({ to, code, expiresAt, locale, idempotencyKey }) => {
+      const mail = { to, code, expiresAt, language: locale, idempotencyKey };
+      const sent = await codeMailer
+        ?.sendSecurityCode({ ...mail, purpose: 'staff_setup', timeZone: DEFAULT_TIME_ZONE })
+        .catch(() => ({ ok: false as const }));
+      return sent?.ok ?? false;
+    },
+    sendAlert: staffAlert,
+  });
+  /**
+   * RULE-120, EC-210: the owner of the account hears about it. Activated: in the app and by e-mail, with the last day of
+   * the trial. Deactivated: by e-mail only, because nobody can open the account.
+   */
+  const accountStateNotice = async (notice: AccountStateNotice): Promise<void> => {
+    const { accountId, ownerUserId: userId, trialEndsAt } = notice;
+    const { language, timeZone } = await auth.preferences(userId);
+    if (notice.state === 'deactivated') {
+      const t = messagesFor(language).staffMails;
+      const sent = await codeMailer?.sendServiceMail({
+        to: notice.ownerEmail,
+        language,
+        subject: t.accountDeactivated.subject,
+        paragraphs: [
+          notice.accountName
+            ? t.accountDeactivated.bodyOrganization.replace('{organization}', () => notice.accountName ?? '')
+            : t.accountDeactivated.body,
+          t.accountDeactivated.contact,
+        ],
+        footer: messagesFor(language).memberMails.footer,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      if (!sent?.ok) logger.warn({ event: 'staff.account_notice_not_sent' });
+      return;
+    }
+    await withAccountContext({ accountId, userId, actor: 'member' }, () =>
+      notifications.notify({
+        accountId,
+        type: 'system_alert',
+        template: trialEndsAt ? 'accountActivatedTrial' : 'accountActivated',
+        params: trialEndsAt ? { date: formatDateTime(trialEndsAt, language, timeZone) } : {},
+        link: '/',
+        dedupeKey: `account-activated:${crypto.randomUUID()}`,
+        forceChannels: ['email'],
+      }),
+    );
+  };
+  const staff = new StaffService({
+    db: staffDb,
+    notifyOwner: (notice) =>
+      (parts.schedule ?? afterResponse)(async () => {
+        try {
+          await accountStateNotice(notice);
+        } catch (error) {
+          logger.error({ event: 'staff.account_notice_failed', errorType: (error as Error).name });
         }
       }),
   });
@@ -810,6 +898,7 @@ export function buildContainer(parts: ContainerParts): Container {
       );
       if (!allowed) return;
       await cleanUpSignUps(systemDb, parts.authProvider, clock.now());
+      await cleanUpStaffRecords(systemDb); // CR-020 C3 (RULE-117): ended staff sessions and links, audit after 2 years
       // CR-020 C2b: what the hourly run of an account does for its sign-ins, for logins without an account.
       await auth.resumePendingPasswordSaves(null);
       await auth.purgeExpiredEmailCodes(null);
@@ -856,6 +945,8 @@ export function buildContainer(parts: ContainerParts): Container {
     signUp,
     accounts,
     members,
+    staffAuth,
+    staff,
     notices,
     settings: new SettingsService({
       db,
@@ -896,6 +987,7 @@ function fromEnvironment(): Container {
     db: getDb(),
     systemDb: getSystemDb(),
     globalDb: getGlobalDb(),
+    staffDb: getStaffDb(),
     clock: systemClock,
     keyring: createKeyring(env.APP_KEK, env.APP_KEK_VERSION ?? 1),
     authProvider: new SupabaseAuthProvider({

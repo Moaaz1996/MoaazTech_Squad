@@ -4,8 +4,6 @@ import { AGENT_COLOUR_KEYS, type AgentColourChoice } from '@/lib/agent-colours';
 
 /** RULE-047: the instruction limit, in characters (Unicode code points, as Postgres `char_length`). */
 export const MAX_INSTRUCTION_CHARS = 8000;
-/** RULE-067 (confirmed default). */
-export const MAX_ENABLED_AGENTS = 20;
 
 /** Upper bound for the raw text before the RULE-047 check, so oversize text gets INSTRUCTIONS_TOO_LONG (422). */
 const RAW_TEXT_MAX = 64_000;

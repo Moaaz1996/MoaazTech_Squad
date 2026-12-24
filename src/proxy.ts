@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import createMiddleware from 'next-intl/middleware';
 
 import { contentSecurityPolicy } from './lib/csp';
-import { hostConfigFromEnv, hostDecision } from './lib/host-guard';
+import { adminHomePath, hostConfigFromEnv, hostDecision } from './lib/host-guard';
 import { routing } from './lib/i18n/routing';
 
 const intl = createMiddleware(routing);
@@ -15,6 +15,8 @@ const intl = createMiddleware(routing);
  */
 export default function proxy(request: NextRequest): NextResponse {
   // CR-020 C1 (ADR-038 §1): pages on the wrong host (or an unknown host) answer 404 before routing.
+  const home = adminHomePath(hostConfigFromEnv(), request.headers.get('host'), request.nextUrl.pathname);
+  if (home) return NextResponse.redirect(new URL(home, request.url));
   if (
     hostDecision(hostConfigFromEnv(), request.headers.get('host'), request.nextUrl.pathname) === 'not_found'
   ) {

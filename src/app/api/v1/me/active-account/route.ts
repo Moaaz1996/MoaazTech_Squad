@@ -13,5 +13,5 @@ export const POST = withApi('POST /api/v1/me/active-account', async (request, ct
     rateLimit: { bucket: 'switch-account', rule: RATE_LIMITS.switchAccount },
   });
   const { accountId } = await parseJsonBody(request, activeAccountRequestSchema, { locale: ctx.locale });
-  return jsonResponse(await container().accounts.open(user, accountId, requestMeta(request)));
+  return jsonResponse(await container().accounts.open(user, accountId, requestMeta(request), ctx.locale));
 });

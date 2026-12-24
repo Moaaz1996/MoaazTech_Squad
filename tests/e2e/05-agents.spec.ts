@@ -51,7 +51,7 @@ test('US-007 TC-023 the 8 built-in agents are listed with names, roles and alias
   await expect(list.locator('h2')).toHaveText(BUILTIN_NAMES);
   await expect(card('business-analyst')).toContainText('@BA');
   await expect(card('finance')).toContainText('Finance advisor');
-  await expect(page.getByTestId('enabled-count')).toHaveText('8 of 20 agents enabled');
+  await expect(page.getByTestId('enabled-count')).toHaveText('8 of 100 agents enabled');
   // EC-051: the Coordinator has no disable button.
   await expect(card('coordinator').getByRole('button')).toHaveCount(0);
   await expectNoSeriousA11yViolations(page);
@@ -78,7 +78,7 @@ test('US-008 TC-026 EC-050 a duplicate alias is refused and Business Analyst is 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Marketing');
   await page.getByRole('link', { name: en.agents.backToList }).click();
   await expect(card('marketing')).toContainText('@Mkt');
-  await expect(page.getByTestId('enabled-count')).toHaveText('9 of 20 agents enabled');
+  await expect(page.getByTestId('enabled-count')).toHaveText('9 of 100 agents enabled');
 });
 
 test('US-009 TC-028 disabling UX shows it as disabled; enabling it again works', async () => {
@@ -86,10 +86,10 @@ test('US-009 TC-028 disabling UX shows it as disabled; enabling it again works',
   const ux = card('ux');
   await ux.getByRole('button', { name: 'Disable UX' }).click();
   await expect(ux).toContainText(en.agents.disabled);
-  await expect(page.getByTestId('enabled-count')).toHaveText('8 of 20 agents enabled');
+  await expect(page.getByTestId('enabled-count')).toHaveText('8 of 100 agents enabled');
   await ux.getByRole('button', { name: 'Enable UX' }).click();
   await expect(ux).toContainText(en.agents.enabled);
-  await expect(page.getByTestId('enabled-count')).toHaveText('9 of 20 agents enabled');
+  await expect(page.getByTestId('enabled-count')).toHaveText('9 of 100 agents enabled');
 });
 
 test('US-010 TC-031 a model from the connection’s list is assigned to Legal', async () => {
@@ -183,7 +183,7 @@ test('US-009 API-030 a custom agent can be deleted after confirmation', async ()
   await page.getByRole('button', { name: en.agents.delete }).click();
   await expect(page).toHaveURL(/\/en\/agents$/);
   await expect(card('marketing')).toHaveCount(0);
-  await expect(page.getByTestId('enabled-count')).toHaveText('8 of 20 agents enabled');
+  await expect(page.getByTestId('enabled-count')).toHaveText('8 of 100 agents enabled');
   await expect(page.getByTestId('toast').getByRole('status')).toHaveText(en.agents.deleted);
   await sendPendingDelete();
   await page.reload();

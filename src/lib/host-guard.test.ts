@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { clearedSessionCookie, SESSION_COOKIE, sessionCookie } from './cookies';
-import { hostConfigFromEnv, hostDecision, isStaffRoute, normaliseHost } from './host-guard';
+import { adminHomePath, hostConfigFromEnv, hostDecision, isStaffRoute, normaliseHost } from './host-guard';
 import { jsonResponse, withApi } from './http';
 
 const hosts = { appHost: 'app.example.test', adminHost: 'admin.example.test' };
@@ -53,7 +53,39 @@ describe('CR-020 C1 ADR-038 host guard (hostDecision)', () => {
     expect(hostConfigFromEnv({ APP_HOST: 'a.test', ADMIN_HOST: 'b.test' })).toEqual({
       appHost: 'a.test',
       adminHost: 'b.test',
+      deployed: false,
     });
+  });
+
+  it('CR-020 C3 W-C3b the set-up link is a staff page; the word inside another path is not', () => {
+    for (const path of ['/setup/abc', '/ar/setup/abc', '/en/setup'])
+      expect(isStaffRoute(path), path).toBe(true);
+    for (const path of ['/setups', '/en/settings/setup']) expect(isStaffRoute(path), path).toBe(false);
+  });
+
+  it('CR-020 C3 SEC-066 a deployment without the two hosts serves customers and has no portal', () => {
+    for (const config of [
+      { deployed: true },
+      { appHost: 'a.test', deployed: true },
+      { adminHost: 'b.test', deployed: true },
+    ]) {
+      expect(hostDecision(config, 'b.test', '/en/admin')).toBe('not_found');
+      expect(hostDecision(config, 'b.test', '/api/v1/staff/accounts/x')).toBe('not_found');
+      expect(hostDecision(config, 'a.test', '/en/tasks')).toBe('serve');
+    }
+    expect(hostDecision({ deployed: false }, 'localhost:3000', '/en/admin')).toBe('serve');
+  });
+
+  it('CR-020 C3 the bare address of the admin host opens the portal, never on another host', () => {
+    const at = (path: string, host = 'admin.example.test') => adminHomePath(hosts, host, path);
+    expect([at('/'), at('/ar'), at('/en/'), at('/en/admin')]).toEqual([
+      '/admin',
+      '/ar/admin',
+      '/en/admin',
+      null,
+    ]);
+    expect(at('/', 'app.example.test')).toBeNull();
+    expect(adminHomePath({}, 'admin.example.test', '/')).toBeNull();
   });
 });
 

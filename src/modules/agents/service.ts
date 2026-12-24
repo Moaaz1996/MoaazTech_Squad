@@ -14,7 +14,6 @@ import { BUILTIN_AGENTS, BUILTIN_SLUGS, type BuiltinAgent } from './builtins';
 import { confidentialTextFor, type ConfidentialText } from './confidentiality';
 import * as repo from './repo';
 import {
-  MAX_ENABLED_AGENTS,
   MAX_INSTRUCTION_CHARS,
   type AgentColour,
   type CreateAgentInput,
@@ -146,14 +145,14 @@ function mapConstraintError(error: unknown): never {
   if (error instanceof AppError) throw error;
   const message = error instanceof Error ? error.message : '';
   if (sqlState(error) === '23505') throw new AppError('AGENT_NAME_TAKEN'); // lost a race on RULE-006
-  if (message.includes('AGENT_LIMIT_REACHED')) throw limitReached();
+  if (message.includes('AGENT_LIMIT_REACHED')) throw new AppError('AGENT_LIMIT_REACHED');
   throw error;
 }
 
-function limitReached(): AppError {
-  return new AppError('AGENT_LIMIT_REACHED', {
-    detail: `At most ${MAX_ENABLED_AGENTS} agents can be enabled at once.`,
-  });
+async function assertBelowLimit(tx: Db, accountId: string): Promise<void> {
+  const limit = await repo.enabledLimit(tx);
+  if ((await repo.countEnabled(tx, accountId)) >= limit)
+    throw new AppError('AGENT_LIMIT_REACHED', { detail: `At most ${limit} agents can be enabled at once.` });
 }
 
 /** Hashed IP and user agent of the request, as the auth module records them. */
@@ -353,8 +352,7 @@ export class AgentService {
       return await db.transaction(async (tx) => {
         const names = await this.checkedNames(tx, accountId, input, null);
         await this.assertModel(tx, accountId, input.model);
-        if (input.enabled && (await repo.countEnabled(tx, accountId)) >= MAX_ENABLED_AGENTS)
-          throw limitReached();
+        if (input.enabled) await assertBelowLimit(tx, accountId);
         const id = await repo.insertAgent(tx, {
           accountId,
           slug: await this.uniqueSlug(tx, accountId, input.nameEn),
@@ -420,7 +418,7 @@ export class AgentService {
           });
         }
         if (patch.enabled === true && !current.enabled) {
-          if ((await repo.countEnabled(tx, accountId)) >= MAX_ENABLED_AGENTS) throw limitReached();
+          await assertBelowLimit(tx, accountId);
         }
 
         const values: Partial<Record<repo.AgentColumn, unknown>> = {};

@@ -39,7 +39,6 @@ export {
 } from './alias-update';
 export {
   AGENT_COLOURS,
-  MAX_ENABLED_AGENTS,
   MAX_INSTRUCTION_CHARS,
   agentColourSchema,
   agentIdSchema,

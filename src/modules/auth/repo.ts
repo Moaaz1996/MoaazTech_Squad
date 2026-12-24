@@ -889,6 +889,22 @@ export async function myAccounts(db: Db, userId: string): Promise<MyAccountRow[]
   return db.query<MyAccountRow>(`select * from app.my_accounts($1)`, [userId]);
 }
 
+/** CR-020 C3 (API-135): the trial or plan of each account of this login. */
+export interface MySubscriptionRow {
+  account_id: string;
+  plan_id: string;
+  plan_name_en: string;
+  plan_name_ar: string;
+  status: 'trial' | 'active' | 'expired' | 'cancelled';
+  live: boolean;
+  starts_at: Date;
+  ends_at: Date | null;
+}
+
+export async function mySubscriptions(db: Db, userId: string): Promise<MySubscriptionRow[]> {
+  return db.query<MySubscriptionRow>(`select * from app.my_subscriptions($1)`, [userId]);
+}
+
 export async function lastAccountId(db: Db, userId: string): Promise<string | null> {
   const [row] = await db.query<{ last_account_id: string | null }>(
     `select last_account_id from identity.login where user_id = $1`,

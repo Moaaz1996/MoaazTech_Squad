@@ -111,6 +111,14 @@ export async function countEnabled(db: Db, accountId: string): Promise<number> {
   return Number(row?.n ?? 0);
 }
 
+/** RULE-067: the plan of the open account, or its own override (ADR-040 §5). */
+export async function enabledLimit(db: Db): Promise<number> {
+  const [row] = await db.query<{ n: number }>(
+    `select enabled_agent_limit as n from app.current_account_entitlements()`,
+  );
+  return row?.n ?? 0;
+}
+
 export async function insertAgent(
   db: Db,
   args: {

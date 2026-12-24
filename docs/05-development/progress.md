@@ -1954,6 +1954,17 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | DEV-211 A member does not write knowledge yet (CR-020 C2b) | ADR-030 §2 gives members private knowledge | A member reads shared knowledge; adding, changing, restoring and deciding suggestions are for the owner and the admins, in the server and in the database. A member's chat makes no knowledge question and no suggestion | The private / shared choice is slice C6 | C6 |
 | DEV-212 The private items of a person who left are kept until C7 (CR-020 C2b) | RULE-109: deleted after 30 days | `membership.private_purge_at` is set to 30 days and nobody can open the items; the job that deletes them comes with the deletion jobs of C7 | One deletion engine instead of two | **C7, before production** |
 | DEV-213 Delete everything and the personal settings (CR-020 C2b) | CR-017 §3.7 "preferences" | Only the owner may start it; "preferences" removes the owner's own `member_settings` row, not those of the members. Invitations and ownership offers are not customer content and stay | They describe other people | Next doc CR |
+| DEV-214 The platform owner's row is made by a function (CR-020 C3) | ADR-036: the migration inserts the row | The migration makes no staff row. `platform.owner_setup_link('<e-mail>')`, run by the owner in the SQL editor, makes or resets his row and returns the one-time path and his staff id | The repository is public: no e-mail address in a migration. The link never passes through an agent | Next doc CR |
+| DEV-215 One table for the steps of a staff sign-in (CR-020 C3) | ADR-042 names no table for challenges | `platform.staff_challenge` holds the password-passed and the re-authentication steps (hash only, 5 minutes, 5 tries) | The customer tables `ops.auth_challenge` stay free of staff data (RULE-137) | Next doc CR |
+| DEV-216 Names of the staff views (CR-020 C3) | data-model §2.12: `agent_usage`, `storage_totals`, `ai_connection_status`, … | Four views: `account_summary`, `account_numbers`, `member_list`, `plan_list`; usage per member and agent comes with part 3 | Fewer round trips per page, the same columns | C3 part 3 |
+| DEV-217 One function for every state change (CR-020 C3) | data-model: `activate_account` and `set_account_state` | `staff_view.set_account_state` does both and starts the first subscription | One place for the lock, the permission and the audit entry (SEC-079) | Next doc CR |
+| DEV-218 `challengeToken` of the app enrolment is `factorId` (CR-020 C3) | openapi API-217 | As in the contract: the client sends back `factorId`; it is a random id bound to the session | None for the client | — |
+| DEV-219 Staff answers: `myRole` left out, `ownerEmail` added (CR-020 C3) | openapi `Account.myRole` required | `Account.myRole` is optional (staff have no role in an account); `StaffAccountDetails.ownerEmail` added | Staff need to know whom they activate; the address is already in the member list | Contract changed in the same PR |
+| DEV-220 Work of an account that cannot act waits in the queue (CR-020 C3) | ADR-040 §3 | A closed list of job kinds is not claimed (`HELD_JOB_KINDS`); messages, exports, deletion and sign-in work go on. Work that was due during the pause is not made up for: a tracking run is written down as `ACCOUNT_PAUSED`, a reminder is shown as overdue without a message (EC-233). `account_subscription.live_since` marks when the account could act again | TC-471 asks for no back-dated run | Next doc CR |
+| DEV-221 A lock of the staff sign-in has no audit entry (CR-020 C3) | ADR-042: lock per address | The lock is in the application log and the staff member gets an e-mail; the audit log is not written | SEC-080: strangers must not be able to fill the append-only log | — |
+| DEV-222 Telegram of an account that cannot act (CR-020 C3) | EC-209, EC-210 | The bot answers with the same text as the app and processes nothing; a deactivated account's link answers that the account is deactivated | The link row stays, so everything works again after activation | — |
+| DEV-223 The portal does not exist without its own host (CR-020 C3) | ADR-038 §1: the guard is off without the two hosts | On a deployment (`VERCEL_ENV`) without `APP_HOST` and `ADMIN_HOST` every staff route answers 404; customers are served as before | SEC-081: the portal must never be reachable on the customer host | — |
+| DEV-224 C3 comes in three parts (CR-020 C3) | CR-020 §8 row C3 | Part 1: staff sign-in, accounts, activation, plans in the customer app. Part 2: sub-admins, audit log page, plan settings, limits, staff password change and reset, logins, daily summary, automatic trial start (CR-021). Part 3: Logs page, usage per member, knowledge access, customer backup codes, add-ons | Smaller reviews; the owner asked for activation first | — |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
@@ -2049,6 +2060,8 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | TD-078 | CR-020 C1: turning a large knowledge file into items stores each section in its own short transaction, and since C1 each one also sets the account context. The heaviest test (3 MB file) went from about 15 s to 30 s in CI and timed out on PR 106; the test file is now 1.5 MB. Large uploads on staging may be slower too (not measured) | Low | Store sections in batches (one transaction per batch); measure a large file on staging before production |
 | TD-079 | CR-020 C2: the terms and the privacy policy are drafts written by the developer (`TERMS_VERSION` `2026-12-draft`) | High before production | The lawyer's texts (OQ-31) replace them, with a new `TERMS_VERSION`, before the first real customer |
 | TD-080 | CR-020 C2b: nothing deletes the private items of a person who left (DEV-212); `membership.private_purge_at` waits for the C7 job | High before production | Built with the C7 deletion jobs; until then nobody can open the items |
+| TD-081 | CR-020 C3: the storage quota of the plan is shown in the portal but not enforced on uploads | Medium before production | Built with the limits page (API-173) in C3 part 2 |
+| TD-082 | CR-020 C3: no e-mail 3 days and 1 day before a trial ends or when it has ended (RULE-132); nothing marks a passed trial as `expired` (it reads as expired from that second) | Medium before the first customer trial ends | Built with the reminders of C7, or earlier with CR-021 |
 
 ### Technical debt at the end of phase 05 (every item closed or with a target)
 
@@ -2170,7 +2183,7 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 See [README.md](../../README.md#local-development). Short version:
 
 ```bash
-nvm use                         # Node 22
+nvm use                         # Node 24
 npm ci
 cp .env.example .env.local      # fill in values locally; never commit .env files
 npm run lint && npm run typecheck && npm test && npm run build
@@ -2745,3 +2758,55 @@ writes to `invitation` and `membership` are refused; the owner invites and chang
 name the three new tables.
 
 **Owner steps, in this order (staging-status §2):** approve the migration, then merge this PR.
+
+## 3aq. CR-020 Wave C slice C3, first part (C3a): admin portal, staff sign-in, activation, plans, 2026-12-24
+
+Design: [CR-020](../change-requests/CR-020-wave-c-design.md) §8 row C3, ADR-027, ADR-038, ADR-040, ADR-042, security conditions
+W-C3a..W-C3c. Owner's go: 2026-12-24 11:36 UTC. Stories: US-114, US-128, US-130, US-133, US-134, parts of US-116 and US-127.
+
+> **Plain language:** the platform owner has an own admin website on another address, with an own password and an authenticator
+> app. There he sees every account with names, states and numbers, never its content. He can activate an account, set it to
+> read-only or deactivate it, always with a reason that is kept in a log. An activated account gets a trial with the days and
+> limits of its plan. When the trial ends, people can still read and export, but nothing new is made until there is a plan.
+
+| Item | What was done | Tests |
+|---|---|---|
+| Migration `20261226000000_wave_c_platform_staff.sql` | Staff tables in schema `platform`; plans and `account_subscription`; "can act" = active and a live subscription; seats, invitations, agents and tasks from the plan; `staff_view` for the role `msq_staff`; append-only `staff_audit`. No table, column or row removed | `wave-c-staff-migration.test.ts` (4), `tenancy-c1.test.ts` catalogue |
+| Set-up and sign-in (API-198..API-203, API-214..API-217; `modules/staff-auth`) | One-time link 24 hours, password (Argon2id), code by e-mail once, authenticator app; then password and app code or a backup code; idle 30 minutes, 2 hours at most | `staff-crypto.test.ts` (9, RFC vectors), `staff-auth.test.ts` (20) |
+| Backup codes and another app (API-221, API-222) | 10 codes shown once; new ones and a new app need password and code again | `staff-auth.test.ts` TC-487..TC-492 |
+| Accounts (API-167, API-169, API-170, API-172, API-204; `modules/staff`) | List, details, members, plans, state change; every opening is in the audit log before any data is read | `staff-accounts.test.ts` (12) |
+| Customer app | Limits from the plan, "trial ended" and "waiting" notices, e-mail and in-app notice on activation, e-mail on deactivation, Telegram answers | `staff-accounts.test.ts`, `telegram.test.ts` EC-209, EC-210 |
+| Ended plan (EC-233) | Reminders, tracking and other work wait; nothing is sent late | `scheduler.test.ts`, `coordinator.test.ts` TC-471 |
+| Host guard | Customer pages and portal pages only on their own host; the bare admin address opens the sign-in | `host-guard.test.ts`, `33-admin.spec.ts` |
+| Screens (ar / en, phone and desktop) | Set-up, sign-in, accounts, account, security | `33-admin.spec.ts` (7, with axe) |
+| Node 24 | `engines`, `.nvmrc`, CI, deploy | — |
+
+Decisions and deviations: DEV-214 … DEV-224 (§4). Technical debt TD-081, TD-082 (§5).
+
+**Security self-check (W-C3a..W-C3c, for this part)**
+
+| Condition | State |
+|---|---|
+| SEC-055, SEC-063 staff sessions apart, re-read on every request, ended when the row changes | Built, tested |
+| SEC-060 append-only log and protected owner row, by `session_user` | Built, tested, also as the database owner |
+| SEC-066 (W-C3b) customer text is inert, strict policy with a nonce | Built, `33-admin.spec.ts` with a name that contains HTML |
+| SEC-079 read-only and back never starts another trial; only the platform owner gives a plan without an end | Built, tested; plan changes (API-207) come in part 2 |
+| SEC-080 one answer and one minimum time for every wrong sign-in; strangers cannot fill the log | Built, tested |
+| SEC-082 no client header decides the idle time; re-authentication does not extend the 2 hours | Built, tested |
+| SEC-084 database clock, never cached, definer functions check again | Built, tested |
+| SEC-054 re-authentication for knowledge, sub-admins and publishing; daily summary | Part 2 and part 3 (the functions do not exist yet) |
+
+**CodeQL findings that are false positives:** "password hashed insecurely" in `staff-auth/keys.ts` (an HMAC with a server key over a
+random attempt token and the new password, kept 15 minutes to check that the second request brings the same password) and in
+`staff-auth/password-hash.ts` (the HMAC pepper step before scrypt); the stored password is always Argon2id or scrypt. The one in
+`password-policy.ts` is known since C2 (SHA-1 for Pwned Passwords).
+
+**Found while testing and fixed:** functions in the schema `platform` could be executed by every database role (PostgreSQL gives
+that right by default and a per-schema default does not take it away), so one of the app's roles could have made a set-up link. The
+migration now takes the right away from everybody first and gives it out one by one; a catalogue test lists the allowed functions.
+
+**Existing tests changed (with the reason):** test accounts get a plan (`tests/support/live-subscriptions.sql`), because no account
+acts without one; the agent limit of the owner's own account is 100 (plan "Internal"), it was 20.
+
+**Owner steps, in this order (staging-status §2):** approve the migration, merge this PR, then set up the portal.
+

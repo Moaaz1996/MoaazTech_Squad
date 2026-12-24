@@ -9,7 +9,7 @@ import { Link } from '@/lib/i18n/navigation';
 
 import { useIsAdmin } from './account-role';
 import { api } from './api-client';
-import { agentName, agentRole, MAX_ENABLED_AGENTS, problemMessage, type AgentView } from './agent-types';
+import { agentName, agentRole, problemMessage, type AgentView } from './agent-types';
 import { FormMessage } from './form-message';
 import { chipClasses } from './ui/chip';
 import { buttonClasses } from './ui/button';
@@ -19,7 +19,14 @@ import { AgentAvatar } from './ui/agent-avatar';
 import { Icon } from './ui/icons';
 
 /** US-007 / US-009: the team, with enable/disable (API-029) and links to edit; a member only sees it (RULE-107). */
-export function AgentList({ agents: allAgents }: { agents: AgentView[] }) {
+export function AgentList({
+  agents: allAgents,
+  maxEnabled,
+}: {
+  agents: AgentView[];
+  /** RULE-067: what the plan of the account allows. */
+  maxEnabled: number;
+}) {
   // CR-012 (ADR-021): an agent whose delete can still be undone is hidden at once.
   const pending = usePendingDeletes();
   const agents = allAgents.filter((a) => !pending.has(`agent:${a.id}`));
@@ -65,7 +72,7 @@ export function AgentList({ agents: allAgents }: { agents: AgentView[] }) {
         }
       />
       <p className={chipClasses('accent')} data-testid="enabled-count">
-        {t('enabledCount', { count: enabledCount, max: MAX_ENABLED_AGENTS })}
+        {t('enabledCount', { count: enabledCount, max: maxEnabled })}
       </p>
       {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
 

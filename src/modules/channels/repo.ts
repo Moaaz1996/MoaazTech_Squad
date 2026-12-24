@@ -52,6 +52,14 @@ export async function linkByExternal(
   return row;
 }
 
+/** EC-210: the account this Telegram user is linked to is deactivated. */
+export async function linkedAccountDeactivated(db: GlobalDb, externalUserId: string): Promise<boolean> {
+  const [row] = await db.query<{ yes: boolean }>(`select app.channel_account_deactivated($1) as yes`, [
+    externalUserId,
+  ]);
+  return row?.yes ?? false;
+}
+
 /** Ends the Telegram user's links in other accounts and deletes their chat ids (v1: one active link each). */
 export async function endExternalLinks(
   db: GlobalDb | Db,

@@ -77,7 +77,9 @@ export function renderSecurityCodeEmail(mail: SecurityCodeMail): {
       ? t.notYouReset
       : mail.purpose === 'sign_up'
         ? t.notYouSignUp
-        : t.notYou;
+        : mail.purpose === 'staff_setup'
+          ? t.notYouStaffSetup
+          : t.notYou;
   const lines = [fill(t.body), '', notYou, '', t.footer];
   const dir = mail.language === 'ar' ? 'rtl' : 'ltr';
   const html =

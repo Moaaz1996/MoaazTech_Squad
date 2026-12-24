@@ -1,3 +1,4 @@
+import { dueWhilePaused } from '@/lib/account-state';
 import type { Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
 import type { JobQueue } from '@/lib/jobs';
@@ -495,6 +496,17 @@ export class CoordinatorService {
     const due = effectiveDue(row);
     if (due.toISOString() !== new Date(payload.dueAt).toISOString()) return;
     const now = clock.now();
+    // EC-233: due while the account could not act. No late message; the reminder is shown as overdue until it is done.
+    if (await dueWhilePaused(db, new Date(payload.dueAt))) {
+      if (payload.stage === 'due' && row.status === 'scheduled')
+        await repo.transitionReminder(db, accountId, row.id, {
+          from: 'scheduled',
+          to: 'delivered',
+          dueAt: due,
+          firedAt: now,
+        });
+      return;
+    }
     const external = row.channels.filter((c): c is 'email' | 'telegram' => c !== 'in_app');
     const base = {
       accountId,

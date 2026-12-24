@@ -172,8 +172,14 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
       );
       expect(extra, role).toEqual([]);
     }
-    // The staff role has no grant until C3 brings `staff_view` (ADR-027).
+    // The staff role reaches the closed list of `staff_view` and nothing behind it (ADR-027, W-C3b).
     expect(await privileged('msq_staff', ['public', 'ops', 'secure', 'identity', 'platform'])).toEqual([]);
+    expect(await privileged('msq_staff', ['staff_view'])).toEqual([
+      'staff_view.account_numbers:select',
+      'staff_view.account_summary:select',
+      'staff_view.member_list:select',
+      'staff_view.plan_list:select',
+    ]);
     // The login role: login-level tables, the person profile, and the closed list of D-C1-2 (no account content).
     const allowedGlobal = new Set([
       'identity.login:delete',
@@ -183,6 +189,18 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
       // CR-020 C2: the sign-up that waits for its code, and the insert-only login history.
       ...['delete', 'insert', 'select', 'update'].map((p) => `identity.signup_pending:${p}`),
       'identity.login_activity:insert',
+      // CR-020 C3 (ADR-042): the staff sign-in. Nobody can be deleted, and the audit log can only grow.
+      ...['insert', 'select', 'update'].map((p) => `platform.staff:${p}`),
+      ...['insert', 'select'].map((p) => `platform.staff_audit:${p}`),
+      ...[
+        'backup_code',
+        'challenge',
+        'credential',
+        'invitation',
+        'lockout',
+        'session',
+        'totp_factor',
+      ].flatMap((t) => ['delete', 'insert', 'select', 'update'].map((p) => `platform.staff_${t}:${p}`)),
       ...[
         'user_session',
         'auth_challenge',
@@ -237,6 +255,25 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
        where n.nspname in ('identity', 'platform') and has_function_privilege('msq_app', p.oid, 'execute')`,
     );
     expect(fns).toEqual([]);
+    // CR-020 C3: every other role has the closed list. The set-up link of the owner is made only in the SQL editor.
+    const executable = async (role: string) =>
+      (
+        await one<{ f: string }>(
+          `select n.nspname || '.' || p.proname as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname in ('identity', 'platform', 'staff_view') and has_function_privilege($1, p.oid, 'execute')
+           order by 1`,
+          [role],
+        )
+      ).map((r) => r.f);
+    expect(await executable('anon')).toEqual([]);
+    expect(await executable('authenticated')).toEqual([]);
+    expect(await executable('msq_global')).toEqual(['platform.staff_permissions_valid']);
+    expect(await executable('msq_system')).toEqual(['platform.clean_up_staff_records']);
+    expect(await executable('msq_staff')).toEqual([
+      'staff_view.record_view',
+      'staff_view.require_staff',
+      'staff_view.set_account_state',
+    ]);
   });
 
   it('US-119 SEC-071 no session-level account setting or advisory lock anywhere in the code or the migrations', () => {

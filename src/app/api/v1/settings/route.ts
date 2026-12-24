@@ -1,7 +1,7 @@
 import { container } from '@/app/_server/container';
 import { requestMeta, requireOwner } from '@/app/_server/guards';
 import { assertAdmin } from '@/lib/account-role';
-import { assertAccountWritable, currentAccountState } from '@/lib/account-state';
+import { assertAccountWritable, currentAccountAccess } from '@/lib/account-state';
 import { jsonResponse, withApi } from '@/lib/http';
 import { parseJsonBody } from '@/lib/validation';
 import { isPersonalPatch, settingsPatchSchema } from '@/modules/settings';
@@ -22,7 +22,7 @@ export const PATCH = withApi('PATCH /api/v1/settings', async (request, ctx) => {
   // belongs to the account (RULE-107).
   if (!isPersonalPatch(patch)) {
     assertAdmin(user);
-    assertAccountWritable(await currentAccountState(c.db));
+    assertAccountWritable(await currentAccountAccess(c.db));
   }
   const { settings, changed } = await c.settings.update(user.accountId, patch);
   // A member's own preferences are not a change of the account.

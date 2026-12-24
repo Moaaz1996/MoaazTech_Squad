@@ -1,5 +1,5 @@
 import { assertRole, neededRole } from '@/lib/account-role';
-import { assertAccountWritable, currentAccountState, needsWritableAccount } from '@/lib/account-state';
+import { assertAccountWritable, currentAccountAccess, needsWritableAccount } from '@/lib/account-state';
 import { SESSION_COOKIE } from '@/lib/cookies';
 import { assertCsrf } from '@/lib/csrf';
 import { setRequestAccountContext } from '@/lib/db/context';
@@ -86,7 +86,7 @@ export async function requireLogin(request: Request, options: OwnerOptions = {})
  * Every customer endpoint: CSRF check on state-changing methods, session from the HttpOnly cookie with the
  * idle timeout (RULE-065; requests a tab sends by itself do not extend it, SEC-082), the forced password change (CR-017
  * RULE-096), the per-session rate limit, then (CR-020 C1) the account context for every tenant query of the request (ADR-022 §2), the `X-Account-Id` check
- * (EC-184), what the member's role allows (RULE-107) and the account state guard for writes (ADR-032 skeleton).
+ * (EC-184), what the member's role allows (RULE-107) and the guard of the account state and subscription for writes (ADR-032, ADR-040).
  */
 export async function requireOwner(request: Request, options: OwnerOptions = {}): Promise<SessionUser> {
   const c = container();
@@ -98,7 +98,7 @@ export async function requireOwner(request: Request, options: OwnerOptions = {})
   setRequestAccountContext({ userId: user.userId, accountId: user.accountId, actor: 'member' });
   assertRole(user.role, neededRole(request.method, url.pathname));
   if (needsWritableAccount(request.method, url.pathname)) {
-    assertAccountWritable(await currentAccountState(c.db));
+    assertAccountWritable(await currentAccountAccess(c.db));
   }
   return user;
 }

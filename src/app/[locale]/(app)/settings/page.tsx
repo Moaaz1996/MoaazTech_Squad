@@ -12,7 +12,7 @@ import { ChangePasswordForm } from '@/components/change-password-form';
 import { SettingsForm } from '@/components/settings-form';
 import { TelegramSettings } from '@/components/telegram-settings';
 import { CARD, PageHeader, SectionTitle } from '@/components/ui/card';
-import { isLocale } from '@/lib/i18n/config';
+import { isLocale, toLocale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
 import { formatDateTime, supportedTimeZones } from '@/lib/time/zones';
 
@@ -36,7 +36,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
     c.settings.getPreferences(user.accountId),
     c.notifications.channelStatus(user.accountId),
     c.channels.list(user.accountId),
-    c.accounts.mine(user.userId),
+    c.accounts.mine(user.userId, toLocale(locale)),
   ]);
   const account = mine.accounts.find((a) => a.accountId === user.accountId);
   const isAdmin = user.role !== 'member'; // CR-020 C2b (RULE-107)

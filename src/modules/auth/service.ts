@@ -754,6 +754,10 @@ export class AuthService {
     return { accounts, lastAccountId };
   }
 
+  mySubscriptions(userId: string): Promise<repo.MySubscriptionRow[]> {
+    return repo.mySubscriptions(this.deps.db, userId);
+  }
+
   /**
    * The session now points to this account; it is also the one the next sign-in opens. Not a member (any more) or
    * unknown: the same `404`. A member of an account that cannot be opened: the message of its state.

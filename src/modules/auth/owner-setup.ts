@@ -71,6 +71,12 @@ export async function createOwner(
       `insert into identity.login (user_id, email_norm, last_account_id) values ($1, lower(btrim($2)), $3)`,
       [userId, input.email, accountId],
     );
+    // ADR-036, RULE-132: the platform's own account has the internal plan, which does not end.
+    await tx.query(
+      `insert into public.account_subscription (account_id, plan_id, status, starts_at, reason)
+       select $1, p.id, 'active', now(), 'Owner bootstrap' from platform.plan p where p.code = 'internal'`,
+      [accountId],
+    );
     await seedAccountDefaults(tx, accountId, input.uiLanguage);
     return { accountId, userId };
   });

@@ -22,6 +22,28 @@ export interface RunnableJob extends ClaimedJob {
   max_attempts: number;
 }
 
+/**
+ * CR-020 C3 (RULE-119, RULE-132, EC-209): work that an account without activation or with an ended plan must not do. These
+ * jobs stay queued and go on when the account can act again. Everything else (messages to people, sign-in work, exports,
+ * deletion, clean-up) runs in every state.
+ */
+export const HELD_JOB_KINDS = [
+  'chat.run_thread',
+  'document.extract',
+  'document.replace',
+  'document.copy_object',
+  'kb.from_document',
+  'kb.chat_check',
+  'reminder.fire',
+  'meeting.idle_check',
+  'meeting.split',
+  'meeting.transcribe_chunk',
+  'meeting.finalize',
+  'report.daily',
+  'scheduled_task.run',
+  'telegram.kb_question',
+] as const;
+
 const CLAIM_RETURNING = 'returning j.id, j.account_id, j.user_id, j.kind, j.lock_token';
 
 /**
@@ -37,13 +59,14 @@ export async function claimDue(db: Db, now: Date, limit: number, lockMs: number)
        select q.id from ops.job q
        left join public.account a on a.id = q.account_id
        where (q.account_id is null or a.status = 'active' or q.kind = 'privacy.delete_everything')
+         and (q.account_id is null or q.kind <> all ($4::text[]) or app.account_writable(q.account_id))
          and ((q.status = 'queued' and q.run_at <= $1) or (q.status = 'running' and q.locked_until < $1))
          and q.attempts < q.max_attempts
        order by q.run_at
        limit $2
        for update of q skip locked)
      ${CLAIM_RETURNING}`,
-    [now, limit, lockMs],
+    [now, limit, lockMs, HELD_JOB_KINDS],
   );
 }
 
@@ -61,9 +84,10 @@ export async function claimOne(
      where j.id = $1 and j.status = 'queued' and j.run_at <= $2 and j.attempts < j.max_attempts
        and (j.account_id is null or exists (
          select 1 from public.account a where a.id = j.account_id
-           and (a.status = 'active' or j.kind = 'privacy.delete_everything')))
+           and (a.status = 'active' or j.kind = 'privacy.delete_everything')
+           and (j.kind <> all ($4::text[]) or app.account_writable(a.id))))
      ${CLAIM_RETURNING}`,
-    [id, now, lockMs],
+    [id, now, lockMs, HELD_JOB_KINDS],
   );
   return row;
 }

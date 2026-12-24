@@ -2,9 +2,9 @@ import type { Db } from './db/types';
 import { AppError } from './errors';
 
 /**
- * CR-020 C1: the account state guard skeleton (ADR-032, RULE-119..RULE-123). One state per account; one guard
- * before every write. C1 checks it in the session guard for state-changing requests; C7 adds the per-route
- * exceptions of every state and C3 the subscription check. The database has the same rule as a second wall
+ * CR-020 C1: the account state guard (ADR-032, RULE-119..RULE-123). One state per account; one guard before every write.
+ * C1 checks it in the session guard for state-changing requests; since C3 the account also needs a live subscription
+ * (RULE-132, ADR-040 §4); C7 adds the per-route exceptions of every state. The database has the same rule as a second wall
  * (restrictive `*_account_writable_*` policies, `app.account_writable()`).
  */
 export type AccountState = 'read_only' | 'active' | 'deactivated' | 'deleting';
@@ -15,9 +15,19 @@ const STATE_ERRORS = {
   deleting: 'ACCOUNT_DELETING',
 } as const;
 
-/** Refuses a write unless the account is `active`, with the message of its state. */
-export function assertAccountWritable(state: AccountState | null | undefined): void {
-  if (state === 'active') return;
+/** The state of an account and whether its trial or plan is running, read from the database on every request (SEC-084). */
+export interface AccountAccess {
+  state: AccountState;
+  live: boolean;
+}
+
+/** Refuses a write unless the account is `active` with a live subscription, with the message of its state. */
+export function assertAccountWritable(access: AccountAccess | null | undefined): void {
+  const state = access?.state;
+  if (state === 'active') {
+    if (access?.live) return;
+    throw new AppError('SUBSCRIPTION_INACTIVE');
+  }
   if (state && state in STATE_ERRORS) throw new AppError(STATE_ERRORS[state as keyof typeof STATE_ERRORS]);
   // No state means the account cannot be opened in this context (EC-185).
   throw new AppError('MEMBERSHIP_ENDED');
@@ -51,10 +61,20 @@ export function needsWritableAccount(method: string, pathname: string): boolean 
   );
 }
 
-/** The state of the current context's account (tenant connection; null when it cannot be opened). */
-export async function currentAccountState(db: Db): Promise<AccountState | null> {
-  const [row] = await db.query<{ state: AccountState | null }>(
-    `select app.account_state((select app.current_account())) as state`,
+/** The current context's account (tenant connection; null when it cannot be opened). */
+export async function currentAccountAccess(db: Db): Promise<AccountAccess | null> {
+  const [row] = await db.query<AccountAccess>(`select state, live from app.current_account_access()`);
+  return row ?? null;
+}
+
+/**
+ * EC-233: true when work was due while the account could not act (waiting, deactivated or its plan had ended). Such work is
+ * not made up for; it goes on with the next due time.
+ */
+export async function dueWhilePaused(db: Db, due: Date): Promise<boolean> {
+  const [row] = await db.query<{ paused: boolean }>(
+    `select coalesce(acting_since > $1, false) as paused from app.current_account_access()`,
+    [due],
   );
-  return row?.state ?? null;
+  return row?.paused ?? false;
 }

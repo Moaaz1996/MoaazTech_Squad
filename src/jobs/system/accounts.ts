@@ -229,3 +229,8 @@ export async function cleanUpSignUps(
   if (deleted > 0) logger.info({ event: 'auth.sign_up_clean_up', deleted });
   return deleted;
 }
+
+/** CR-020 C3: ended staff sessions, sign-in steps and links after a day, the staff audit log after two years (RULE-117). */
+export async function cleanUpStaffRecords(db: SystemDb): Promise<void> {
+  await db.query(`select platform.clean_up_staff_records()`);
+}

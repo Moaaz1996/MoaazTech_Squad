@@ -10,9 +10,9 @@ import { createAccountRequestSchema } from '@/modules/accounts';
 // RULE-107): my individual account or a new organization; it is then the open account.
 export const dynamic = 'force-dynamic';
 
-export const GET = withApi('GET /api/v1/me/accounts', async (request) => {
+export const GET = withApi('GET /api/v1/me/accounts', async (request, ctx) => {
   const user = await requireLogin(request);
-  return jsonResponse(await container().accounts.mine(user.userId));
+  return jsonResponse(await container().accounts.mine(user.userId, ctx.locale));
 });
 
 export const POST = withApi('POST /api/v1/me/accounts', async (request, ctx) => {
@@ -21,7 +21,7 @@ export const POST = withApi('POST /api/v1/me/accounts', async (request, ctx) => 
   });
   const key = readIdempotencyKey(request);
   const body = await parseJsonBody(request, createAccountRequestSchema, { locale: ctx.locale });
-  return jsonResponse(await container().accounts.create(user, body, key, requestMeta(request)), {
+  return jsonResponse(await container().accounts.create(user, body, key, requestMeta(request), ctx.locale), {
     status: 201,
   });
 });

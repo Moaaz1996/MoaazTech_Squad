@@ -1,5 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 
+import { assertAccountWritable, currentAccountAccess } from '@/lib/account-state';
 import type { Keyring } from '@/lib/crypto/envelope';
 import { sha256Hex } from '@/lib/crypto/hash';
 import { deleteSecret, revealSecret, storeSecret } from '@/lib/crypto/secrets';
@@ -225,6 +226,10 @@ export class ChannelService {
     if (!link) {
       // RULE-042 / EC-009: one generic reply per 24 hours, no processing, no owner data.
       if (callback) return;
+      if (await repo.linkedAccountDeactivated(globalDb, userId)) {
+        this.reply(chatId, messagesFor(lang).errors.ACCOUNT_DEACTIVATED, lang);
+        return;
+      }
       if (await repo.claimGenericReply(globalDb, this.userHash(userId), now)) {
         this.reply(chatId, `${text('en', 'privateAssistant')}\n${text('ar', 'privateAssistant')}`, 'en');
       }
@@ -352,6 +357,13 @@ export class ChannelService {
     if (!chatId || !settings) return;
     const ctx: Ctx = { accountId, link, chatId, settings, lang: settings.uiLanguage };
     try {
+      const closed = await this.closedReason(ctx.lang);
+      if (closed) {
+        if (row.callback_id)
+          await this.deps.transport?.answerCallback(row.callback_id).catch(() => undefined);
+        await this.say(ctx, closed);
+        return;
+      }
       if (row.kind === 'callback') await this.onCallback(ctx, row);
       else await this.onMessage(ctx, row.text ?? '');
     } catch (error) {
@@ -360,6 +372,18 @@ export class ChannelService {
         await this.deps.transport?.answerCallback(row.callback_id).catch(() => undefined);
       }
       await this.say(ctx, text(ctx.lang, 'failed'));
+    }
+  }
+
+  /** EC-209 (RULE-119, RULE-132): the same message as in the app when the account cannot act; nothing is processed. */
+  private async closedReason(lang: Lang): Promise<string | null> {
+    try {
+      assertAccountWritable(await currentAccountAccess(this.deps.db));
+      return null;
+    } catch (error) {
+      const reasons: Partial<Record<string, string>> = messagesFor(lang).errors;
+      if (error instanceof AppError) return reasons[error.code] ?? null;
+      throw error;
     }
   }
 

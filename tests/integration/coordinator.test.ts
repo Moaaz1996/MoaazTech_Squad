@@ -19,6 +19,7 @@ import { storeSecret } from '@/lib/crypto/secrets';
 
 import { contractErrors, contractErrorsForArray } from '../support/openapi';
 import { apiRequest, call, createTestApp, signInOwner, type TestApp } from './support/app';
+import { endPlan, givePlan } from './support/plan';
 
 /**
  * Slice 6 Coordinator: US-033 reminders (API-068..073; RULE-030, RULE-031, RULE-032, RULE-038, EC-037, EC-038,
@@ -319,6 +320,28 @@ describe('US-033 delivery, notices, snooze and re-send (API-072, job reminder.fi
       { reminderId: r.id },
     );
     expect(twice.status).toBe(409);
+  });
+
+  it('TC-471 EC-233 a reminder due while the plan had ended is not sent late; it is shown as overdue', async () => {
+    const missed = await newReminder({ text: 'pay rent', dueAt: T('2026-11-22T11:00:00Z') });
+    await newReminder({ text: 'board call', dueAt: T('2026-11-22T15:00:00Z') });
+    try {
+      await endPlan(app);
+      await tickAt(T('2026-11-22T11:00:05Z'));
+      expect(await reminderTitles()).toEqual([]);
+      await givePlan(app, new Date(T('2026-11-22T13:00:00Z')));
+      await tickAt(T('2026-11-22T13:00:05Z'));
+      expect(await reminderTitles()).toEqual([]);
+      const [row] = await app.db.query<{ status: string }>(
+        `select status from public.reminder where id = $1`,
+        [missed.id],
+      );
+      expect(row!.status).toBe('delivered');
+      await tickAt(T('2026-11-22T15:00:05Z'));
+      expect(await reminderTitles()).toEqual(['Reminder: board call']);
+    } finally {
+      await givePlan(app);
+    }
   });
 
   it('US-033 done cancels the 1-hour re-send; snooze until tomorrow 09:00 local', async () => {

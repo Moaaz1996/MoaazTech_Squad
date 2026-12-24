@@ -13,6 +13,7 @@ import { BUILTIN_AGENTS, CONFIDENTIALITY_DECLINE, DISCLAIMERS } from '@/modules/
 import { FakeTelegramTransport } from '../support/fake-telegram';
 import { contractErrors, contractErrorsForArray } from '../support/openapi';
 import { apiRequest, call, reauth, signInOwner, type TestApp, createTestApp } from './support/app';
+import { endPlan, givePlan } from './support/plan';
 import {
   agentId,
   connectAi,
@@ -876,5 +877,42 @@ describe('Telegram channel (slice 8)', () => {
       `select external_user_id, status from public.channel_link order by linked_at, status`,
     );
     expect(all.filter((l) => l.status === 'active').map((l) => l.external_user_id)).toEqual(['888003']);
+  });
+
+  // --- CR-020 C3: accounts that cannot act ------------------------------------------------------------------
+
+  it('EC-209 RULE-132 the plan has ended: the bot answers with the same text as the app and saves nothing', async () => {
+    await linkOwner();
+    try {
+      await endPlan(app);
+      await say('note: buy paper');
+      expect(texts()).toEqual([
+        'The trial or plan of this account has ended. You can still read and export your data.',
+      ]);
+      expect(await app.db.query(`select 1 from public.note`)).toHaveLength(0);
+      expect(app.models.calls).toHaveLength(0);
+    } finally {
+      await givePlan(app);
+    }
+    tg.reset();
+    await say('note: buy paper');
+    expect(await app.db.query(`select 1 from public.note`)).toHaveLength(1);
+  });
+
+  it('EC-210 RULE-123 a deactivated account: the linked person is told so, a stranger learns nothing', async () => {
+    await linkOwner();
+    const state = (value: string) =>
+      app.db.query(`update public.account set state = $2 where id = $1`, [app.owner.accountId, value]);
+    try {
+      await state('deactivated');
+      await say('note: buy paper');
+      expect(texts()).toEqual(['This account has been deactivated.']);
+      tg.reset();
+      await say('hello', 999_004);
+      expect(texts().join()).not.toContain('deactivated');
+      expect(await app.db.query(`select 1 from public.note`)).toHaveLength(0);
+    } finally {
+      await state('active');
+    }
   });
 });

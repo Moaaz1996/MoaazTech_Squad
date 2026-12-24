@@ -9,8 +9,8 @@ import { accountPatchSchema } from '@/modules/accounts';
 // organization (owner or admin).
 export const dynamic = 'force-dynamic';
 
-export const GET = withApi('GET /api/v1/account', async (request) =>
-  jsonResponse(await container().accounts.get(await requireOwner(request))),
+export const GET = withApi('GET /api/v1/account', async (request, ctx) =>
+  jsonResponse(await container().accounts.get(await requireOwner(request), ctx.locale)),
 );
 
 export const PATCH = withApi('PATCH /api/v1/account', async (request, ctx) => {
@@ -18,5 +18,5 @@ export const PATCH = withApi('PATCH /api/v1/account', async (request, ctx) => {
     rateLimit: { bucket: 'rename-account', rule: RATE_LIMITS.renameAccount },
   });
   const { name } = await parseJsonBody(request, accountPatchSchema, { locale: ctx.locale });
-  return jsonResponse(await container().accounts.rename(user, name, requestMeta(request)));
+  return jsonResponse(await container().accounts.rename(user, name, requestMeta(request), ctx.locale));
 });

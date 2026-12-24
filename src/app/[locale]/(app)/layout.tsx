@@ -14,8 +14,8 @@ import { NotificationProvider } from '@/components/notification-state';
 import { AuthenticatorProvider } from '@/components/authenticator-state';
 import { SessionGuard } from '@/components/session-guard';
 import { ThemeSync } from '@/components/theme-sync';
-import { accountMenuItems } from '@/lib/account-menu';
-import { isLocale } from '@/lib/i18n/config';
+import { accountMenuItems, isUsable } from '@/lib/account-menu';
+import { isLocale, toLocale } from '@/lib/i18n/config';
 import { formatDateTime } from '@/lib/time/zones';
 import { parseSidebarState, SIDEBAR_COOKIE } from '@/lib/sidebar';
 
@@ -46,7 +46,7 @@ export default async function AppLayout({
     cookies(),
     container().auth.displayName(user.userId),
     container().auth.authenticatorAppEnabled(user.userId),
-    container().accounts.mine(user.userId),
+    container().accounts.mine(user.userId, toLocale(locale)),
     container().settings.get(user.accountId),
   ]);
   const accounts = accountMenuItems(mine.accounts, (iso) =>
@@ -78,7 +78,7 @@ export default async function AppLayout({
               accounts={accounts}
               accountId={user.accountId}
             >
-              {open?.state === 'read_only' ? <AccountBanner /> : null}
+              {open && !isUsable(open.status) ? <AccountBanner status={open.status} /> : null}
               {children}
             </AppShell>
             {/* CR-020 C2 (RULE-065, EC-184): the 30-minute warning and the "another account is open" stop. */}

@@ -34,6 +34,12 @@ const ALLOWED_LTR = new Set([
   'components/members-panel.tsx: {i.email}',
   // CR-017 Settings → turn the authenticator app on: the manual TOTP key (base32, not a date).
   'components/authenticator-settings.tsx: {step.secret}',
+  // CR-020 C3 admin portal: the same key, and the masked e-mail address.
+  "components/admin/staff-app-setup.tsx: {new URL(factor.otpauthUri).searchParams.get('secret')}",
+  'components/admin/staff-setup-flow.tsx: {chunks}',
+  'app/[locale]/admin/(portal)/accounts/[accountId]/page.tsx: {m.email}',
+  'app/[locale]/admin/(portal)/layout.tsx: {user.email}',
+  "app/[locale]/admin/(portal)/page.tsx: {a.ownerEmail ?? '-'}",
   'components/telegram-settings.tsx: {code.code}',
   "components/telegram-settings.tsx: {link.displayName ?? t('noName')}",
   'components/voice-input.tsx: 5:00',

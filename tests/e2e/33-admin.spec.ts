@@ -1,0 +1,250 @@
+import { expect, test, type Browser, type Page } from '@playwright/test';
+
+import ar from '../../messages/ar.json' with { type: 'json' };
+import en from '../../messages/en.json' with { type: 'json' };
+import { totp } from '../support/totp';
+import { adminOrigin, E2E, upstreamOrigin } from './support/config';
+import {
+  emailedCode,
+  expectNoSeriousA11yViolations,
+  fakeTurnstile,
+  resetEmailCodes,
+} from './support/helpers';
+
+/**
+ * CR-020 C3 (US-114, US-128, US-130, US-133; RULE-120, RULE-132..RULE-134, RULE-136): the admin portal on its own host. The
+ * platform owner sets up his sign-in from the one-time link, sees a new customer who waits, activates and deactivates the
+ * account, and makes new backup codes. The customer is new; the shared owner is not touched.
+ */
+test.describe.configure({ mode: 'serial' });
+
+const PASSWORD = ['E2e', '-', 'Portal', '7', 'Pass'].join('');
+const CUSTOMER_PASSWORD = ['E2e', '-', 'Noura', '7', 'Pass'].join('');
+/** W-C3b (SEC-066): a name that would run a script if a staff page did not show it as plain text. */
+const ORGANIZATION = 'مؤسسة نورة <img src=x onerror=window.pwned=1>';
+const CUSTOMER = 'noura.e2e@example.test';
+let staff: Page;
+let customer: Page;
+let secret = '';
+let backupCodes: string[] = [];
+
+const fill = (text: string, values: Record<string, string>) =>
+  text.replace(/\{(\w+)\}/g, (match, name: string) => values[name] ?? match);
+
+const portal = async (browser: Browser, locale = 'en-GB') =>
+  (await browser.newContext({ baseURL: adminOrigin, locale })).newPage();
+
+async function auditActions(): Promise<string[]> {
+  const res = await staff.request.get(`${upstreamOrigin}/__test/staff-audit`);
+  return ((await res.json()) as { actions: string[] }).actions;
+}
+const views = async () => (await auditActions()).filter((a) => a === 'account.view').length;
+
+async function password(page: Page, value = PASSWORD): Promise<void> {
+  const form = page.getByTestId('staff-password-step');
+  await form.locator('input[name=email]').fill(E2E.platformOwnerEmail);
+  await form.locator('input[name=password]').fill(value);
+  await form.locator('button[type=submit]').click();
+}
+
+/** `now` is the state text of the refreshed page: after it the app is quiet, so a test query cannot cross one of its own. */
+async function changeState(action: string, reason: string, now: string): Promise<void> {
+  const actions = staff.getByTestId('account-actions');
+  await actions.getByRole('button', { name: action, exact: true }).click();
+  const dialog = staff.getByTestId('account-state-dialog');
+  await dialog.locator('textarea[name=reason]').fill(reason);
+  await staff.getByTestId('account-state-confirm').click();
+  await expect(dialog).toBeHidden();
+  await expect(actions).toContainText(now);
+}
+
+test.beforeAll(async ({ browser }) => {
+  staff = await portal(browser);
+  customer = await (await browser.newContext()).newPage();
+  await fakeTurnstile(customer);
+});
+test.afterAll(async () => {
+  await staff.context().close();
+  await customer.context().close();
+});
+
+test('US-128 TC-474 each host serves its own pages only; the bare admin address opens the sign-in', async () => {
+  for (const path of ['/en/admin', '/en/admin/sign-in', '/en/setup/x', '/api/v1/admin/auth/session'])
+    expect((await customer.request.get(path)).status(), path).toBe(404);
+  for (const path of ['/en/sign-in', '/en/sign-up', '/en/settings', '/api/v1/me'])
+    expect((await staff.request.get(`${adminOrigin}${path}`)).status(), path).toBe(404);
+  await staff.goto('/');
+  await expect(staff).toHaveURL(`${adminOrigin}/en/admin/sign-in`);
+  await expect(staff.getByRole('heading', { name: en.admin.signIn.title })).toBeVisible();
+  await expectNoSeriousA11yViolations(staff);
+});
+
+test('US-130 TC-477 RULE-134 the one-time link: password, code by e-mail, app, backup codes', async () => {
+  await staff.goto('/en/setup/not-a-real-link');
+  await expect(staff.getByTestId('staff-setup-invalid')).toContainText(en.admin.setup.linkOver);
+
+  await resetEmailCodes(staff);
+  const res = await staff.request.post(`${upstreamOrigin}/__test/staff-link`);
+  const { path } = (await res.json()) as { path: string };
+  await staff.goto(`/en${path}`);
+  const form = staff.getByTestId('staff-setup-password');
+  await form.locator('input[name=newPassword]').fill(PASSWORD);
+  await form.locator('input[name=confirmPassword]').fill(PASSWORD);
+  await expectNoSeriousA11yViolations(staff);
+  await form.locator('button[type=submit]').click();
+  const step = staff.getByTestId('staff-setup-code');
+  await expect(step).toContainText('e***@e***.test');
+  await step.locator('input[name=otp]').fill(await emailedCode(staff));
+
+  await expect(staff).toHaveURL(/\/en\/admin\/enrol-app$/);
+  await staff.goto('/en/admin'); // nothing opens before the app is set up
+  await expect(staff).toHaveURL(/\/en\/admin\/enrol-app$/);
+  await staff.getByTestId('staff-app-start').click();
+  secret = (await staff.getByTestId('staff-totp-secret').innerText()).trim();
+  await expect(staff.getByAltText(en.admin.app.qrAlt)).toBeVisible();
+  await expectNoSeriousA11yViolations(staff);
+  await staff.getByTestId('staff-app-enrol').locator('input[name=otp]').fill(totp(secret, new Date()));
+  await expect(staff.getByTestId('backup-code')).toHaveCount(10);
+  backupCodes = await staff.getByTestId('backup-code').allInnerTexts();
+  await expectNoSeriousA11yViolations(staff);
+  await staff.getByTestId('backup-codes-saved').click();
+  await expect(staff).toHaveURL(/\/en\/admin$/);
+  await expect(staff.getByTestId('staff-email')).toHaveText(E2E.platformOwnerEmail);
+
+  await staff.goto(`/en${path}`); // the link worked once
+  await expect(staff.getByTestId('staff-setup-invalid')).toBeVisible();
+});
+
+test('US-128 TC-472 TC-480 sign out and in again: wrong password, then password and app code', async () => {
+  await staff.goto('/en/admin');
+  await staff.getByRole('button', { name: en.admin.nav.signOut }).click();
+  await expect(staff).toHaveURL(/\/en\/admin\/sign-in$/);
+  await password(staff, `${PASSWORD}x`);
+  const wrong = await staff.getByTestId('staff-password-step').getByRole('alert').innerText();
+  await staff.getByTestId('staff-password-step').locator('input[name=email]').fill('nobody@example.test');
+  await staff.getByTestId('staff-password-step').locator('button[type=submit]').click();
+  await expect(staff.getByTestId('staff-password-step').getByRole('alert')).toHaveText(wrong);
+  await password(staff);
+  // Each code works once, so this is the next one (one step of clock difference is allowed).
+  await staff
+    .getByTestId('staff-code-step')
+    .locator('input[name=otp]')
+    .fill(totp(secret, new Date(), 1));
+  await expect(staff).toHaveURL(/\/en\/admin$/);
+});
+
+test('US-114 TC-425 TC-469 a new customer waits; the platform owner activates the account from the portal', async () => {
+  await resetEmailCodes(customer);
+  await customer.goto('/en/sign-up');
+  const form = customer.getByTestId('sign-up-form');
+  await form.getByTestId('account-type-organization').check();
+  await form.getByTestId('organization-name').fill(ORGANIZATION);
+  await form.locator('input[name=email]').fill(CUSTOMER);
+  await form.locator('input[name=newPassword]').fill(CUSTOMER_PASSWORD);
+  await form.locator('input[name=confirmPassword]').fill(CUSTOMER_PASSWORD);
+  await form.locator('input[name=acceptTerms]').check();
+  await form.locator('button[type=submit]').click();
+  await customer
+    .getByTestId('sign-up-code')
+    .locator('input[name=otp]')
+    .fill(await emailedCode(customer));
+  await expect(customer.getByTestId('account-waiting')).toBeVisible();
+
+  const before = await views();
+  await staff.goto('/en/admin');
+  await staff.getByRole('searchbox').fill('نورة');
+  await staff.getByRole('button', { name: en.admin.accounts.searchButton }).click();
+  const row = staff.getByTestId('staff-accounts').getByRole('row').filter({ hasText: CUSTOMER });
+  await expect(row).toContainText(en.admin.status.waiting);
+  await expectNoSeriousA11yViolations(staff);
+  await row.getByRole('link').hover();
+  expect(await views()).toBe(before); // the list alone is not a view of an account
+
+  await row.getByRole('link').click();
+  await expect(staff.getByRole('heading', { name: ORGANIZATION })).toBeVisible();
+  await expect(staff.getByTestId('staff-members')).toContainText(CUSTOMER);
+  expect(await views()).toBe(before + 1); // written once, also with the language links on the page
+  await staff
+    .getByTestId('account-actions')
+    .getByRole('button', { name: en.admin.actions.active, exact: true })
+    .click();
+  const dialog = staff.getByTestId('account-state-dialog');
+  await expect(dialog.locator('select[name=planId] option:checked')).toContainText('14 days');
+  await expectNoSeriousA11yViolations(staff);
+  await dialog.getByRole('button', { name: en.admin.actions.cancel }).click();
+  await changeState(en.admin.actions.active, 'Known customer', en.admin.actions.now_active);
+  await expect(staff.getByTestId('account-actions')).toContainText(en.admin.actions.done_active);
+  await expect(staff.getByTestId('account-facts')).toContainText(en.admin.account.planEnds);
+
+  await customer.reload();
+  await expect(customer.getByTestId('profile-button-account')).toHaveText(ORGANIZATION);
+  await expect(customer.getByTestId('account-waiting')).toHaveCount(0);
+  await expect
+    .poll(async () => {
+      const mail = await staff.request.get(
+        `${upstreamOrigin}/__test/mail?to=${encodeURIComponent(CUSTOMER)}`,
+      );
+      return ((await mail.json()) as { subject: string }).subject;
+    })
+    .toContain('active');
+});
+
+test('US-116 TC-433 EC-210 deactivated: the customer cannot open the account until it is active again', async () => {
+  await changeState(en.admin.actions.deactivated, 'Asked by the customer', en.admin.actions.now_deactivated);
+  await expect(staff.getByTestId('account-actions')).toContainText(en.admin.actions.done_deactivated);
+  await customer.goto('/en');
+  await expect(customer).toHaveURL(/\/en\/(sign-in|accounts?)/);
+
+  await changeState(en.admin.actions.active, 'Solved', en.admin.actions.now_active);
+  await expect(staff.getByTestId('account-actions')).toContainText(en.admin.actions.done_active);
+  expect((await auditActions()).filter((a) => a === 'account.state_change')).toHaveLength(3);
+});
+
+test('US-133 TC-483 RULE-136 new backup codes: the old ones stop working, a new one signs in', async () => {
+  await staff.getByRole('link', { name: en.admin.nav.security }).click();
+  await staff.getByRole('button', { name: en.admin.security.newCodes }).click();
+  const form = staff.getByTestId('staff-reauth');
+  await form.locator('input[name=password]').fill(PASSWORD);
+  await form.getByRole('button', { name: en.admin.code.use_backup_code }).click();
+  await form.locator('input[name=backupCode]').fill(backupCodes[0]!);
+  await expectNoSeriousA11yViolations(staff);
+  await form.getByRole('button', { name: en.admin.security.continue }).click();
+  await expect(staff.getByTestId('backup-code')).toHaveCount(10);
+  const fresh = await staff.getByTestId('backup-code').allInnerTexts();
+  await staff.getByTestId('backup-codes-saved').click();
+  await expect(staff.getByTestId('staff-backup-codes')).toContainText(
+    fill(en.admin.security.codesLeft, { remaining: '10', total: '10' }),
+  );
+
+  await staff.getByRole('button', { name: en.admin.nav.signOut }).click();
+  await password(staff);
+  const step = staff.getByTestId('staff-code-step');
+  await step.getByRole('button', { name: en.admin.code.use_backup_code }).click();
+  await step.locator('input[name=backupCode]').fill(backupCodes[1]!);
+  await step.locator('button[type=submit]').click();
+  await expect(step.getByRole('alert')).toBeVisible();
+  await step.locator('input[name=backupCode]').fill(fresh[0]!);
+  await step.locator('button[type=submit]').click();
+  await expect(staff).toHaveURL(/\/en\/admin$/);
+});
+
+test('NFR-009 the portal in Arabic, and on a 360 px phone without sideways scrolling', async () => {
+  await staff.setViewportSize({ width: 360, height: 740 });
+  await staff.goto('/ar/admin');
+  await expect(staff.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(staff.getByRole('heading', { name: ar.admin.accounts.title })).toBeVisible();
+  await expectNoSeriousA11yViolations(staff);
+  await staff.getByTestId('staff-accounts').getByRole('link', { name: ORGANIZATION }).click();
+  await expect(staff.getByRole('heading', { name: ORGANIZATION })).toBeVisible();
+  await expectNoSeriousA11yViolations(staff);
+  // W-C3b: the page runs no text of a customer, and its policy allows only scripts with this request's nonce.
+  expect(await staff.evaluate(() => 'pwned' in window)).toBe(false);
+  const policy = (await staff.goto(staff.url()))!.headers()['content-security-policy'] ?? '';
+  expect(policy).toMatch(/script-src [^;]*'nonce-/);
+  expect(policy).not.toMatch(/script-src [^;]*'unsafe-inline'/);
+  for (const path of ['/ar/admin', staff.url(), '/ar/admin/security', '/ar/admin/sign-in']) {
+    await staff.goto(path);
+    const overflow = await staff.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow, path).toBeLessThanOrEqual(0);
+  }
+});

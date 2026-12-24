@@ -696,8 +696,8 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-206 | Someone tries to remove the platform owner or make a second platform owner (CR-019) | FR-133 | TC-437 | Not run |
 | EC-207 | A request uses the identifier of another account's item (guessed, copied link, shared address) (CR-019) | FR-137 | TC-444 | Pass (C1, local) |
 | EC-208 | Two accounts have identical names, file names, agents and knowledge (CR-019) | FR-137 | TC-445 | Not run |
-| EC-209 | A read-only account tries an action: a direct request, a Telegram message, a scheduled task (CR-019) | FR-130 | TC-424 | Not run |
-| EC-210 | An account is deactivated while members are signed in (CR-019) | FR-132 | TC-433 | Not run |
+| EC-209 | A read-only account tries an action: a direct request, a Telegram message, a scheduled task (CR-019) | FR-130 | TC-424 | Pass (C3a, local) |
+| EC-210 | An account is deactivated while members are signed in (CR-019) | FR-132 | TC-433 | Pass (C3a, local) |
 | EC-211 | A login is deactivated by staff (CR-019) | FR-132 | TC-434 | Not run |
 | EC-212 | The owner restores a deleted account on day 29, or tries on day 31 (CR-019) | FR-131 | TC-428 | Not run |
 | EC-213 | An account is deleted while it has members, Telegram links, scheduled tasks and a pending or ready export (CR-019) | FR-131 | TC-427 | Not run |
@@ -719,21 +719,21 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-229 | The platform owner submits the knowledge access with an empty reason (CR-019) | FR-143 | TC-459 | Not run |
 | EC-230 | The platform owner views usage per member and agent (CR-019, Q-15) | FR-142 | TC-458 | Not run |
 | EC-231 | A person already has a channel link and asks for a link to another account, or switches account on the web (CR-019, Q-17) | FR-121 | TC-455 | Not run |
-| EC-232 | A write in an account without a live subscription (CR-020 revision 3) | FR-146 | TC-470 | Not run |
-| EC-233 | The trial ends while scheduled work is waiting (CR-020 revision 3) | FR-146 | TC-471 | Not run |
+| EC-232 | A write in an account without a live subscription (CR-020 revision 3) | FR-146 | TC-470 | Pass (C3a, local) |
+| EC-233 | The trial ends while scheduled work is waiting (CR-020 revision 3) | FR-146 | TC-471 | Pass (C3a, local) |
 | EC-234 | The platform-search limit is reached during a reply (CR-020 revision 3) | FR-145 | TC-467 | Not run |
 | EC-235 | The provider or model has no built-in search, or search is off at the provider (CR-020 revision 3) | FR-145 | TC-465 | Not run |
-| EC-236 | One e-mail is both a staff login and a customer login (CR-020 revision 3) | FR-147 | TC-474 | Not run |
-| EC-237 | A staff session reaches its 2-hour maximum during work (CR-020 revision 3) | FR-147 | TC-473 | Not run |
+| EC-236 | One e-mail is both a staff login and a customer login (CR-020 revision 3) | FR-147 | TC-474 | Pass (C3a, local) |
+| EC-237 | A staff session reaches its 2-hour maximum during work (CR-020 revision 3) | FR-147 | TC-473 | Pass (C3a, local) |
 | EC-238 | A second catalogue draft while one is waiting for approval (CR-020 revision 3) | FR-127 | TC-475 | Not run |
 | EC-239 | Only background requests for 30 minutes; a running answer is saved (CR-020 revision 3) | FR-063 | TC-476 | Not run |
-| EC-240 | Staff set-up link expired, used twice or superseded (CR-020 revision 3b) | FR-148 | TC-481 | Not run |
-| EC-241 | New staff member leaves before enrolling the authenticator app (CR-020 revision 3b) | FR-148 | TC-482 | Not run |
+| EC-240 | Staff set-up link expired, used twice or superseded (CR-020 revision 3b) | FR-148 | TC-481 | Pass (C3a, local) |
+| EC-241 | New staff member leaves before enrolling the authenticator app (CR-020 revision 3b) | FR-148 | TC-482 | Pass (C3a, local) |
 | EC-242 | A person who is staff switches the app off on the customer host (CR-020 revision 3b; changed in 3d: allowed, only the customer app changes) | FR-148, FR-151 | TC-483 | Not run |
 | EC-243 | Plan period ends with unused add-ons; task add-on expires with more active tasks than allowed (CR-020 revision 3b) | FR-149 | TC-479 | Not run |
 | EC-244 | The platform owner loses his own authenticator app (CR-020 revision 3b; answered in revision 3c: backup code and self-service app replacement) | FR-148, FR-150 | TC-484, TC-492 | Not run |
-| EC-245 | A used, old-set or wrong backup code; two parallel uses of one code (CR-020 revision 3c) | FR-150 | TC-488 | Not run |
-| EC-246 | Every backup code used, or no set made yet (CR-020 revision 3c) | FR-150 | TC-486, TC-487 | Not run |
+| EC-245 | A used, old-set or wrong backup code; two parallel uses of one code (CR-020 revision 3c) | FR-150 | TC-488 | Pass (C3a, local) |
+| EC-246 | Every backup code used, or no set made yet (CR-020 revision 3c) | FR-150 | TC-486, TC-487 | Pass (C3a, local) |
 | EC-247 | App switched off, reset or repaired: every backup code deleted (CR-020 revision 3c) | FR-150 | TC-490 | Not run |
 | EC-248 | One e-mail as customer login and staff login: two separate identities (CR-020 revision 3d) | FR-151 | TC-493, TC-483 | Not run |
 | EC-249 | Password change, reset or lock on one address never touches the other (CR-020 revision 3d) | FR-151 | TC-494 | Not run |
