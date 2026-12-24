@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { streamText, type LanguageModel, type ModelMessage } from 'ai';
+import { APICallError, streamText, type LanguageModel, type ModelMessage } from 'ai';
 
 import { open, seal, type Keyring } from '@/lib/crypto/envelope';
 import type { StaffDb } from '@/lib/db/types';
@@ -58,11 +58,20 @@ const ROLES: PlatformAiRole[] = ['primary', 'backup'];
 /** ADR-043 §4 (P): one call to the provider. */
 const ANSWER_MS = 60_000;
 const ANSWER_MAX_TOKENS = 4_096;
-/** DEF-039: a provider can list a model and still refuse it for this key; so many are tried. */
+/** DEF-039, DEF-040: a listed model can be refused for this key, or be overloaded; so many are tried. */
 const MODELS_TRIED = 3;
+/** A model that has sent nothing for so long gives way to the next one. */
+const FIRST_PART_MS = 25_000;
 
 /** `AI_REFUSED`: the provider answered, but not with this model or this request. */
-type AskFailure = GatewayCode | 'AI_REFUSED';
+type AskCode = GatewayCode | 'AI_REFUSED';
+interface AskFailure {
+  failed: AskCode;
+  /** For the staff: which model failed and the HTTP status or a fixed word; never text of the provider. */
+  tried: string[];
+}
+/** These say something about one model; the others about the key or the request. */
+const NEXT_MODEL: AskCode[] = ['AI_REFUSED', 'AI_BUSY', 'AI_RATE_LIMITED'];
 
 /** Bound to its row and to this table: a customer's sealed key cannot stand in for it, nor the other way round. */
 const sealedFor = (id: string) => `platform_ai:${id}`;
@@ -158,32 +167,32 @@ export class PlatformAiService {
     staffId: string,
     call: { system: string; messages: ModelMessage[]; modelId?: string },
   ): Promise<PlatformAnswer> {
-    let first: AskFailure = 'NO_AI_CONNECTION';
+    let first: AskFailure | undefined;
     for (const role of ROLES) {
       const found = await repo.secret(this.db, staffId, role);
       if (!found) continue;
       const answer = await this.ask(found, call);
-      if (typeof answer !== 'string') {
+      if (!('failed' in answer)) {
         await repo.setStatus(this.db, staffId, found.id, 'active');
         return answer;
       }
-      if (answer === 'AI_KEY_INVALID') await repo.setStatus(this.db, staffId, found.id, 'invalid');
-      if (answer === 'AI_OUT_OF_CREDIT') await repo.setStatus(this.db, staffId, found.id, 'out_of_credit');
-      if (first === 'NO_AI_CONNECTION') first = answer;
+      const { failed } = answer;
+      if (failed === 'AI_KEY_INVALID') await repo.setStatus(this.db, staffId, found.id, 'invalid');
+      if (failed === 'AI_OUT_OF_CREDIT') await repo.setStatus(this.db, staffId, found.id, 'out_of_credit');
+      first ??= answer;
     }
-    switch (first) {
-      case 'NO_AI_CONNECTION':
-        throw new AppError('NO_AI_CONNECTION', { rule: 'RULE-142' });
-      case 'AI_KEY_INVALID':
-        throw new AppError('AI_KEY_REJECTED');
-      case 'AI_OUT_OF_CREDIT':
-      case 'AI_RATE_LIMITED':
-        throw new AppError(first);
-      case 'AI_REFUSED':
-        throw new AppError('SERVICE_UNAVAILABLE', { localizedDetail: { key: 'aiModelsRefused' } });
-      default:
-        throw new AppError('SERVICE_UNAVAILABLE', { detail: 'The AI provider did not answer. Try again.' });
-    }
+    if (!first) throw new AppError('NO_AI_CONNECTION', { rule: 'RULE-142' });
+    const { failed, tried } = first;
+    if (failed === 'AI_KEY_INVALID') throw new AppError('AI_KEY_REJECTED');
+    if (failed === 'AI_OUT_OF_CREDIT' || failed === 'AI_RATE_LIMITED') throw new AppError(failed);
+    throw new AppError('SERVICE_UNAVAILABLE', {
+      localizedDetail: tried.length
+        ? {
+            key: failed === 'AI_REFUSED' ? 'aiModelsRefused' : 'aiModelsBusy',
+            params: { tried: tried.join(', ') },
+          }
+        : { key: 'aiNoAnswer' },
+    });
   }
 
   private async ask(
@@ -195,38 +204,52 @@ export class PlatformAiService {
     if (!asked) {
       const list = await fetchModels({ provider, apiKey, baseUrl }, this.http());
       if (!list.ok) {
-        return list.errorCode === 'AI_KEY_REJECTED'
-          ? 'AI_KEY_INVALID'
-          : list.errorCode === 'AI_TIMEOUT'
-            ? 'AI_BUSY'
-            : list.errorCode;
+        const { errorCode } = list;
+        logger.warn({ event: 'platform_ai.no_models', provider, reason: errorCode });
+        if (errorCode === 'AI_KEY_REJECTED') return { failed: 'AI_KEY_INVALID', tried: [] };
+        return { failed: errorCode === 'AI_TIMEOUT' ? 'AI_BUSY' : errorCode, tried: [] };
       }
       modelIds = defaultModels(provider, list.models)
         .slice(0, MODELS_TRIED)
         .map((m) => m.id);
     }
-    const abortSignal = AbortSignal.timeout(ANSWER_MS); // for all models together
+    const deadline = AbortSignal.timeout(ANSWER_MS); // for all models together
+    const tried: string[] = [];
+    const codes = new Set<AskCode>();
     for (const modelId of modelIds) {
       const model = this.deps.modelFactory({ provider, apiKey, baseUrl, modelId }, this.http());
-      const answer = await this.askModel(model, { system, messages, abortSignal });
-      if (typeof answer !== 'string') return { ...answer, modelId };
-      logger.warn({ event: 'platform_ai.no_answer', provider, modelId, reason: answer });
-      if (answer !== 'AI_REFUSED') return answer;
+      const answer = await this.askModel(model, { system, messages, deadline });
+      if (!('failed' in answer)) return { ...answer, modelId };
+      const { reason } = answer;
+      logger.warn({ event: 'platform_ai.no_answer', provider, modelId, reason });
+      tried.push(`${modelId}: ${reason}`);
+      codes.add(answer.failed);
+      if (!NEXT_MODEL.includes(answer.failed)) return { failed: answer.failed, tried };
+      if (deadline.aborted) break;
     }
-    return modelIds.length ? 'AI_REFUSED' : 'AI_BUSY';
+    // Different reasons per model: busy, since one of them may answer later.
+    const [only] = codes;
+    return { failed: codes.size === 1 && only ? only : 'AI_BUSY', tried };
   }
 
   private async askModel(
     model: LanguageModel,
-    call: { system: string; messages: ModelMessage[]; abortSignal: AbortSignal },
-  ): Promise<Omit<PlatformAnswer, 'modelId'> | AskFailure> {
-    const { system, messages, abortSignal } = call;
-    const failed = (error: unknown): AskFailure => {
+    call: { system: string; messages: ModelMessage[]; deadline: AbortSignal },
+  ): Promise<Omit<PlatformAnswer, 'modelId'> | { failed: AskCode; reason: string }> {
+    const { system, messages, deadline } = call;
+    const silent = new AbortController();
+    const timer = setTimeout(() => silent.abort(), FIRST_PART_MS);
+    const failure = (error: unknown): { failed: AskCode; reason: string } => {
       const { failure } = classifyError(error);
-      return failure === 'rejected' ? 'AI_REFUSED' : codeFor(failure);
+      const status = APICallError.isInstance(error) ? error.statusCode : undefined;
+      return {
+        failed: failure === 'rejected' ? 'AI_REFUSED' : codeFor(failure),
+        reason: String(status ?? 'connection error'),
+      };
     };
     let text = '';
     let costMicros = 0;
+    let finish = 'stop';
     let usage: { inputTokens?: number; outputTokens?: number } = {};
     try {
       const stream = streamText({
@@ -235,20 +258,26 @@ export class PlatformAiService {
         messages,
         maxOutputTokens: ANSWER_MAX_TOKENS,
         maxRetries: 0,
-        abortSignal,
+        abortSignal: AbortSignal.any([deadline, silent.signal]),
         onError: () => undefined, // handled from the parts below
       });
       for await (const part of stream.stream) {
+        if (part.type === 'text-delta' || part.type === 'reasoning-delta') clearTimeout(timer);
         if (part.type === 'text-delta') text += part.text;
-        else if (part.type === 'error') return failed(part.error);
-        else if (part.type === 'abort') return 'AI_BUSY';
+        else if (part.type === 'error') return failure(part.error);
+        else if (part.type === 'abort') return { failed: 'AI_BUSY', reason: 'timeout' };
         else if (part.type === 'finish-step') costMicros += reportedCostMicros(part.providerMetadata) ?? 0;
-        else if (part.type === 'finish') usage = part.totalUsage;
+        else if (part.type === 'finish') {
+          usage = part.totalUsage;
+          finish = part.finishReason;
+        }
       }
     } catch (error) {
-      return failed(error);
+      return failure(error);
+    } finally {
+      clearTimeout(timer);
     }
-    if (!text.trim()) return 'AI_BUSY';
+    if (!text.trim()) return { failed: 'AI_BUSY', reason: `empty answer (${finish})` };
     return {
       text,
       tokensIn: usage.inputTokens ?? estimateTokens(system),

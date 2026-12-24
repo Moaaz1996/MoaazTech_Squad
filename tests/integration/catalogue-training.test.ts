@@ -474,10 +474,31 @@ describe('US-140 testing an agent (TC-512)', () => {
 
     app.models.use(refusedModel);
     const problem = await json<{ code: string; detail: string }>(await test(1, 'Hello'), 503);
-    expect(problem).toMatchObject({
-      code: 'SERVICE_UNAVAILABLE',
-      detail: en.problemDetails.aiModelsRefused,
-    });
+    expect(problem.code).toBe('SERVICE_UNAVAILABLE');
+    expect(problem.detail).toBe(
+      en.problemDetails.aiModelsRefused.replace('{tried}', tried.map((id) => `${id}: 404`).join(', ')),
+    );
+  });
+
+  it('DEF-040 an overloaded or limited model gives way to the next one; the reason names each model', async () => {
+    await connect();
+    for (const status of [503, 429]) {
+      app.models.sequence([{ status }, { chunks: ['From the next model'] }]);
+      expect((await json<AgentTestResult>(await test(1, 'Hello'))).text).toMatch(/^From the next model/);
+    }
+    app.models.reset();
+    app.models.sequence([{ status: 404 }, { status: 503 }]);
+    const { detail: reason } = await json<{ detail: string }>(await test(1, 'Hello'), 503);
+    const [refusedId, busyId] = app.models.calls.map((c) => c.target.modelId);
+    expect(reason).toBe(
+      en.problemDetails.aiModelsBusy.replace('{tried}', `${refusedId}: 404, ${busyId}: 503`),
+    );
+
+    // A wrong key is not tried with another model.
+    app.models.reset();
+    app.models.use({ status: 401 });
+    await json(await test(1, 'Hello'), 422);
+    expect(app.models.calls).toHaveLength(1);
   });
 
   it('EC-269 the limit of the day is for the whole platform', async () => {
