@@ -346,6 +346,13 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-014 | FR-163 (CR-023, Wave C) | RULE-147, RULE-085, RULE-113, EC-282, EC-283 | UC-047 | US-144 | — | ADR-044 §4 | `modules/catalogue/training.ts`, `modules/retrieval`, `20261230000000_wave_c_training.sql` | TC-519, TC-520 | Pass (portal part B2, local) | | CR-023 |
 | BR-046, BR-047 | FR-164 (CR-023, Wave C) | RULE-146, RULE-115, RULE-117, EC-284 | UC-046 | US-145 | API-245, API-246 | ADR-044 §2 | `modules/staff`, `components/admin/account-agents.tsx` | TC-521 | Pass (portal part B1, local) | | CR-023 |
 | BR-046 | FR-165 (CR-024, Wave C) | RULE-148, RULE-145, RULE-146, EC-285, EC-286, EC-287, EC-288, EC-289 | UC-046 | US-146 | API-026, API-029, API-205, API-206 | ADR-044 (amendment), ADR-015 | — (next portal part) | TC-522, TC-523, TC-524 | Not run | | CR-024 |
+| BR-054 | FR-166 (CR-025, App links) | RULE-149, RULE-155, RULE-156, RULE-012, EC-290, EC-291, EC-292, EC-301 | UC-048 | US-147 | — (own design CR) | — (own design CR) | — | TC-525, TC-526 | Not run | | CR-025 |
+| BR-054 | FR-167 (CR-025, App links) | RULE-150, RULE-011, RULE-074, RULE-077, EC-293, EC-294, EC-295 | UC-048 | US-148 | — (own design CR) | — (own design CR) | — | TC-527 | Not run | | CR-025 |
+| BR-054 | FR-168 (CR-025, App links) | RULE-151, EC-303, EC-305 | UC-048 | US-149 | — (own design CR) | — (own design CR) | — | TC-528 | Not run | | CR-025 |
+| BR-054 | FR-169 (CR-025, App links) | RULE-153, EC-297, EC-298, EC-299, EC-300, EC-303 | UC-049 | US-150 | — (own design CR) | — (own design CR) | — | TC-529 | Not run | | CR-025 |
+| BR-054 | FR-170 (CR-025, App links) | RULE-152, RULE-156, EC-296, EC-305 | UC-048 | US-151 | — (own design CR) | — (own design CR) | — | TC-530, TC-532 | Not run | | CR-025 |
+| BR-054 | FR-171 (CR-025, App links) | RULE-153, RULE-156, EC-296, EC-297, EC-298, EC-300, EC-304 | UC-049 | US-152 | — (own design CR) | — (own design CR) | — | TC-531, TC-532 | Not run | | CR-025 |
+| BR-054 | FR-172 (CR-025, App links) | RULE-154, RULE-155, RULE-116, RULE-117, EC-302, EC-306 | UC-048 | US-153 | — (own design CR) | — (own design CR) | — | TC-533, TC-534 | Not run | | CR-025 |
 | BR-051 | NFR-027 (CR-019, Wave C) | — | — | — | API-001..API-213 (capacity of every endpoint; Wave E load test) | ADR-035, ADR-037, ADR-022 | — (Wave C slices C1..C7, CR-020) | TC-449 | Not run | | CR-019, CR-020 |
 | BR-051 | NFR-028 (CR-019, Wave C) | RULE-101 | UC-028 | — | API-002, API-003, API-130, API-131 | ADR-035, ADR-039, ADR-038 | — (Wave C slices C1..C7, CR-020) | TC-449 | Not run | | CR-019, CR-020 |
 | BR-051, BR-045 | NFR-029 (CR-019, Wave C) | RULE-113 | UC-034 | US-110 | API-040..API-044 (replies and live updates) | ADR-035, ADR-017 (amended), ADR-031 | — (Wave C slices C1..C7, CR-020) | TC-450, TC-419 | Not run | | CR-019, CR-020 |
@@ -682,6 +689,14 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-146 | The customer chooses agents from the plan; the choice is final, only staff with the permission can swap (CR-023) | FR-161, FR-164 | TC-515, TC-516, TC-517, TC-521 | Pass (portal part B1, local) |
 | RULE-147 | Train an agent: its expertise knowledge (CR-023) | FR-162, FR-163 | TC-518, TC-519, TC-520 | Pass (portal part B2, local) |
 | RULE-148 | The Coordinator is an agent of the plan and counts (CR-024) | FR-165 | TC-522, TC-523, TC-524 | Not run |
+| RULE-149 | Connect an own app (CR-025) | FR-166 | TC-525, TC-526 | Not run |
+| RULE-150 | Files from OneDrive and Google Drive (CR-025) | FR-167 | TC-527 | Not run |
+| RULE-151 | Read calendars (CR-025) | FR-168, FR-169 | TC-528 | Not run |
+| RULE-152 | Read mail only when asked (CR-025) | FR-170 | TC-530 | Not run |
+| RULE-153 | Nothing is sent or changed without Confirm (CR-025) | FR-169, FR-171 | TC-529, TC-531 | Not run |
+| RULE-154 | App links by plan (CR-025) | FR-172 | TC-533, TC-534 | Not run |
+| RULE-155 | Order, and each app opens only when approved (CR-025) | FR-166, FR-172 | TC-525, TC-533 | Not run |
+| RULE-156 | Content of connected apps is protected (CR-025) | FR-166, FR-170, FR-171 | TC-526, TC-532 | Not run |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Pass (C2a, local) |
 | EC-172 | The sign-up code is wrong, expired, used twice or never arrives (CR-019) | FR-119 | TC-384 | Pass (C2a, local) |
@@ -802,6 +817,23 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-287 | Direct request for notes, tasks, reminders without a Coordinator (CR-024) | FR-165 | TC-523 | Not run |
 | EC-288 | Coordinator lost while reminders wait (CR-024) | FR-165 | TC-524 | Not run |
 | EC-289 | Existing account above the number (CR-024) | FR-165 | TC-522 | Not run |
+| EC-290 | IT administrator must approve (CR-025) | FR-166 | TC-525 | Not run |
+| EC-291 | Cancelled or partly allowed (CR-025) | FR-166 | TC-525 | Not run |
+| EC-292 | Access ended at the provider (CR-025) | FR-166 | TC-525 | Not run |
+| EC-293 | Picked file cannot be used (CR-025) | FR-167 | TC-527 | Not run |
+| EC-294 | Name taken or storage full (CR-025) | FR-167 | TC-527 | Not run |
+| EC-295 | Original deleted before "Get newest version" (CR-025) | FR-167 | TC-527 | Not run |
+| EC-296 | Hidden instructions in connected content (CR-025) | FR-170, FR-171 | TC-532 | Not run |
+| EC-297 | Confirm pressed twice (CR-025) | FR-169, FR-171 | TC-529, TC-531 | Not run |
+| EC-298 | No clear answer after Confirm (CR-025) | FR-169, FR-171 | TC-531 | Not run |
+| EC-299 | Event changed elsewhere (CR-025) | FR-169 | TC-529 | Not run |
+| EC-300 | Card no longer valid (CR-025) | FR-169, FR-171 | TC-529, TC-531 | Not run |
+| EC-301 | Person leaves or deletes the account (CR-025) | FR-166 | TC-526 | Not run |
+| EC-302 | Plan without mail (CR-025) | FR-172 | TC-533 | Not run |
+| EC-303 | All-day and repeated events, time zones (CR-025) | FR-168, FR-169 | TC-528, TC-529 | Not run |
+| EC-304 | New recipient (CR-025) | FR-171 | TC-531, TC-532 | Not run |
+| EC-305 | Provider not reachable (CR-025) | FR-168, FR-170 | TC-528, TC-530 | Not run |
+| EC-306 | Switched off for the team (CR-025) | FR-172 | TC-534 | Not run |
 
 ## 3. Phase 03 coverage check
 
