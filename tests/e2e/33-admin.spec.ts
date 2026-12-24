@@ -243,6 +243,10 @@ test('US-142 TC-514 the trial gets a list of three agents, of which a customer c
   await expect(form.getByRole('alert')).toContainText(en.admin.plans.needAgents); // EC-277
   for (const name of ['HR', 'Procurement', 'Finance'])
     await form.getByRole('button', { name: `${en.admin.plans.add} ${name}`, exact: true }).click();
+  await expect(form.getByText('The customer chooses 2 of these 3 agents.')).toBeVisible();
+  await form.locator('input[name=enabledAgentLimit]').fill('3');
+  await expect(form.getByText(en.admin.plans.customerGetsAll)).toBeVisible();
+  await form.locator('input[name=enabledAgentLimit]').fill('2');
   await form.getByRole('button', { name: `${en.admin.plans.moveUp} Finance`, exact: true }).click();
   await expect(form.getByTestId('plan-agent-list').getByRole('listitem')).toContainText([
     'HR',

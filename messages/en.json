@@ -2592,6 +2592,8 @@
       "agentsKeep": "Customers keep the agents they have already chosen.",
       "inPlan": "{count, plural, one {In this plan: one agent} other {In this plan: # agents}}",
       "inPlanEmpty": "Add at least one agent.",
+      "customerChooses": "The customer chooses {limit, number} of these {count, number} agents.",
+      "customerGetsAll": "The number covers the whole list: a customer who starts this plan gets every agent in it, without choosing.",
       "notInPlan": "Not in this plan",
       "notInPlanEmpty": "All agents are in the plan.",
       "agentOff": "off",

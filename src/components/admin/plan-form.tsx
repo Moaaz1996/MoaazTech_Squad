@@ -57,6 +57,7 @@ export function PlanForm({ plan, agents }: { plan?: PlanView; agents: AgentChoic
   const [isDefault, setDefault] = useState(plan?.isDefaultTrial ?? false);
   const [all, setAll] = useState(plan?.agents.all ?? false);
   const [ids, setIds] = useState(plan?.agents.agentIds ?? []);
+  const [agentLimit, setAgentLimit] = useState(plan?.limits.enabledAgentLimit ?? 3);
   const [step, setStep] = useState<StaffStep | null>(null);
   const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [busy, run] = useSingleRun();
@@ -182,7 +183,18 @@ export function PlanForm({ plan, agents }: { plan?: PlanView; agents: AgentChoic
       <section className={`${CARD} p-4 sm:p-5`} data-testid="plan-agents">
         <SectionTitle>{t('agents')}</SectionTitle>
         <div className="mt-3 max-w-xs">
-          {amount('enabledAgentLimit', limits?.enabledAgentLimit ?? 3, 1, 100, t('enabledAgentLimitHelp'))}
+          {input(
+            'enabledAgentLimit',
+            {
+              type: 'number',
+              min: 1,
+              max: 100,
+              step: 1,
+              defaultValue: agentLimit,
+              onChange: (e) => setAgentLimit(e.target.valueAsNumber),
+            },
+            t('enabledAgentLimitHelp'),
+          )}
         </div>
         <Toggle
           id={`${id}-all`}
@@ -192,7 +204,7 @@ export function PlanForm({ plan, agents }: { plan?: PlanView; agents: AgentChoic
           checked={all}
           onChange={(e) => setAll(e.target.checked)}
         />
-        {all ? null : <AgentPicker agents={agents} ids={ids} onChange={setIds} />}
+        {all ? null : <AgentPicker agents={agents} ids={ids} limit={agentLimit} onChange={setIds} />}
         {plan ? <p className={HINT}>{t('agentsKeep')}</p> : null}
       </section>
 
@@ -260,10 +272,13 @@ export function PlanForm({ plan, agents }: { plan?: PlanView; agents: AgentChoic
 function AgentPicker({
   agents,
   ids,
+  limit,
   onChange,
 }: {
   agents: AgentChoice[];
   ids: string[];
+  /** How many the customer can choose; NaN while the field is empty. */
+  limit: number;
   onChange: (ids: string[]) => void;
 }) {
   const t = useTranslations('admin.plans');
@@ -284,7 +299,13 @@ function AgentPicker({
     <div className="mt-4 grid gap-6 sm:grid-cols-2">
       <div>
         <h3 className={LABEL}>{t('inPlan', { count: ids.length })}</h3>
-        {ids.length === 0 ? <p className={HINT}>{t('inPlanEmpty')}</p> : null}
+        <p className={HINT} role="status">
+          {ids.length === 0
+            ? t('inPlanEmpty')
+            : limit >= 1
+              ? t(ids.length > limit ? 'customerChooses' : 'customerGetsAll', { limit, count: ids.length })
+              : null}
+        </p>
         <ol className="mt-2 divide-y divide-line" data-testid="plan-agent-list">
           {ids.map((agentId, index) => {
             const agent = agents.find((a) => a.id === agentId);
