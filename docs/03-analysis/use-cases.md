@@ -1094,7 +1094,7 @@ flowchart LR
 4. Visitor chooses the language and accepts the terms of service and the privacy policy.
 5. System answers the same way for every address; for a new address it e-mails a 6-digit code (RULE-090 rules).
 6. Visitor enters the code; system creates the login and the account in the chosen region, state **read-only**, and shows "Your account is waiting for activation".
-7. (**CR-021**) No account type or organization name is asked. The personal account starts its trial by itself and the person is e-mailed (RULE-120); when the automatic start is off or not possible it stays read-only until the platform team activates it (UC-038). A team is created later from the dashboard and is always paid (RULE-138, US-136).
+7. (**CR-021**) No account type or organization name is asked. The personal account starts its trial by itself and the person is e-mailed (RULE-120); when the automatic start is off or not possible it stays read-only until the platform team activates it (UC-038). A team is created later from the dashboard by its payment (RULE-138, US-136).
 
 **Alternative flows**
 - 1a. The address already has a login → the same answer; that user gets "Someone tried to sign up with your address" instead of a code (EC-170).

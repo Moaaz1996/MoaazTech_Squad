@@ -3546,28 +3546,29 @@ Scenario: Switching the app on again gives a new secret (EC-250)
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | L | FR-152, FR-154 (Wave D), BR-044, RULE-138, RULE-140, RULE-119, EC-252, EC-256, EC-262 |
+| Must | L | FR-152, FR-154, BR-044, RULE-138, RULE-140, EC-252, EC-256, EC-262, EC-263 |
 
 ```gherkin
-Scenario: Create a team
+Scenario: Create a team by paying for it (with online payment)
   Given I am signed in, with or without a plan for my personal account
-  When I choose "Create a team", enter the name "Alpha Co", a description and the plan with 5 places
-  Then I am the owner of "Alpha Co" and it shows "Waiting for payment"
-  And I cannot invite anybody or use its agents yet
-  And my personal account does not change
+  When I choose "Create a team", enter the name "Alpha Co", a description and the plan with 5 places, and pay
+  And the payment provider confirms my payment
+  Then "Alpha Co" is created once, is active, and I am its owner
+  And nobody at the platform had to accept it
+  And I can invite people, and my personal account does not change
 
-Scenario: The plan is activated by hand (until Wave D)
-  When the platform team has agreed the payment with me and activates the plan
-  Then I get an e-mail, "Alpha Co" is active without a trial, and I can invite people
+Scenario: No payment, no team (EC-256)
+  When my payment fails, or I leave before I pay
+  Then no team exists and I can try again with the same name, description and plan
 
-Scenario: The plan starts after the payment (Wave D)
-  When the payment provider confirms my payment
-  Then "Alpha Co" is active by itself, once, without the platform team
+Scenario: Only one team (EC-256)
+  Given I already own "Alpha Co"
+  When I choose "Create a team"
+  Then I am told that I can create only one team, before any payment
+  And I can still accept invitations to other teams
 
-Scenario: Too many waiting teams (EC-256)
-  Given 3 of my teams wait for payment
-  When I create another one
-  Then I am told to pay or delete one first
+Scenario: Online payment is not available yet
+  Then "Create a team" is not offered
 ```
 
 ### US-137 — Every member has a place with an own plan (CR-021, owner decisions 2026-12-24)

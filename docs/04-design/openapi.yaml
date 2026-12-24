@@ -12101,34 +12101,34 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
-  /account/plan-request:
-    put:
+  /me/plan-orders:
+    post:
       tags: [accounts]
-      operationId: requestPlan
-      summary: 'Choose or change the plan I ask for (owner only) (CR-021)'
+      operationId: createPlanOrder
+      summary: 'Buy a plan: create my team or start a plan for my personal account (CR-021)'
       x-id: API-229
       x-stories: [US-136]
-      x-requirements: [FR-152]
-      x-rules: [RULE-138, RULE-132]
+      x-requirements: [FR-152, FR-154]
+      x-rules: [RULE-138, RULE-140, RULE-132]
       x-rate-limit: 10/hour per session
       x-idempotent: true
       x-host: app
       security:
       - cookieAuth: []
-      description: 'CR-021, when built. Customer host. Replaces the open request; nothing changes until staff act (API-172, API-207). ADR-040 §8.'
+      description: 'CR-021, when built, with online payment. Customer host. The order creates nothing; the confirmed payment creates the team or starts the plan, without staff (RULE-140). One team per person. ADR-040 §8.'
       parameters:
-      - {$ref: '#/components/parameters/AccountId'}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/PlanRequestInput'}
+            schema: {$ref: '#/components/schemas/PlanOrderInput'}
       responses:
-        '200':
-          description: The open request
+        '201':
+          description: Order with the address of the payment page
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/PlanRequest'}
+              schema: {$ref: '#/components/schemas/PlanOrder'}
         '400':
           description: 'Problem details. Codes: VALIDATION_FAILED'
           content:
@@ -12140,12 +12140,17 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. Codes: ACCOUNT_SWITCHED'
+          description: 'Problem details. Codes: IDEMPOTENCY_KEY_REUSED. CR-021 (when built): TEAM_ALREADY_OWNED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -12158,6 +12163,11 @@ paths:
             Retry-After: {$ref: '#/components/headers/RetryAfter'}
         '500':
           description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -15135,12 +15145,10 @@ components:
       type: object
       required: [accountType, uiLanguage]
       additionalProperties: false
-      description: CR-020 (API-136). No region (EU only, ADR-037).
+      description: 'CR-020 (API-136). No region (EU only, ADR-037). CR-021 (when built): only `individual`; a team is created by its payment (API-229).'
       properties:
         accountType: {$ref: '#/components/schemas/AccountType'}
         organizationName: {type: string, minLength: 2, maxLength: 80}
-        description: {type: string, minLength: 1, maxLength: 500, description: 'CR-021 (when built): organizations only (RULE-138)'}
-        planId: {type: string, format: uuid, description: 'CR-021 (when built): required for an organization, an offered organization plan (API-228)'}
         uiLanguage: {type: string, enum: [ar, en]}
     ActiveAccountRequest:
       type: object
@@ -15915,19 +15923,30 @@ components:
         monthlyTokenLimit: {type: [integer, 'null'], minimum: 1, description: 'null = no limit'}
         platformSearchMonthlyLimit: {type: integer, minimum: 0, maximum: 100000}
         activeTaskLimit: {type: integer, minimum: 0, maximum: 1000}
-    PlanRequestInput:
+    PlanOrderInput:
       type: object
       required: [planId]
       additionalProperties: false
+      description: 'CR-021 (RULE-138). Exactly one of `accountId` (my personal account) and `team` (a new team).'
       properties:
         planId: {type: string, format: uuid}
-    PlanRequest:
+        accountId: {type: string, format: uuid}
+        team:
+          type: object
+          required: [name]
+          additionalProperties: false
+          properties:
+            name: {type: string, minLength: 2, maxLength: 80}
+            description: {type: string, minLength: 1, maxLength: 500}
+    PlanOrder:
       type: object
-      required: [planId, status, createdAt]
+      required: [id, planId, status, paymentUrl]
+      description: 'CR-021 (RULE-140). An open order creates nothing.'
       properties:
+        id: {type: string, format: uuid}
         planId: {type: string, format: uuid}
-        status: {type: string, enum: [open, done, cancelled]}
-        createdAt: {type: string, format: date-time}
+        status: {type: string, enum: [open, paid, cancelled, expired, refund_due]}
+        paymentUrl: {type: [string, 'null'], format: uri}
     Place:
       type: object
       required: [id, memberPlanId, state, limits, used]

@@ -134,7 +134,7 @@ override **never deletes or disables** anything that exists; new items are refus
 
 An account without a live subscription **cannot send invitations at all** (§3), so fresh, unactivated organizations send no e-mail. A
 trial organization sends at most `invitations_per_day` (trial default 5, P) and stays within `seat_limit`; organization names are shown as
-plain text in e-mails, never as a link. Creating organizations stays rate limited (10 per hour per session, API-136).
+plain text in e-mails, never as a link. Creating organizations stays rate limited (10 per hour per session; since CR-021 API-229).
 
 ### 7. Automatic trial for new people, with a switch (CR-021, owner decisions 2026-12-24)
 
@@ -166,12 +166,21 @@ row "Trial – organization" is archived, an organization already on it keeps it
 `platform_search_monthly_limit` and `active_task_limit` count; in an organization plan only `seat_limit` (the number of places), `storage_quota_bytes`,
 `enabled_agent_limit` and `invitations_per_day`. Prices are Wave D; until then `nameEn` / `nameAr` and the limits describe the offer.
 
-**Request.** `plan_request` (account area): `account_id`, `plan_id`, `requested_by`, `status` (`open` | `done` | `cancelled`), `created_at`; at most
-one open per account. API-136 with `accountType = organization` creates the organization (state `read_only`), its `description` and the open request in
-one transaction; API-229 changes the choice, also for a personal account without a live plan. Staff see it in the account list. **Activation of
-an organization** (API-172) needs a `paid` organization plan (default: the requested one) and closes the request. It needs the permission
-`accounts.limits` besides `accounts.state`, and `endsAt` follows the SEC-079 rules for paid plans. A free period by hand is a paid plan with an end date,
-given by the platform owner.
+**Order and payment.** A team is created by its payment and nobody approves it (owner decision 14:12 UTC). `plan_order` (login area, one row per
+attempt): `id`, `user_id`, `account_id` (null = a new team), `team_name`, `team_description`, `plan_id`, `status` (`open` | `paid` | `cancelled` |
+`expired` | `refund_due`), `provider_reference`, `created_account_id`, `created_at`, `closed_at`; at most one open order per person for a team and one per
+account. API-229 writes the order and returns the address of the provider's payment page. **An open order creates no account, membership or
+subscription.** The signed confirmation of the provider calls `app.complete_plan_order(order)` (definer, `msq_system` only), which does everything in one
+transaction under a lock on the order: organization (state `active`), description, owner membership, subscription `active` with the paid period,
+places, the owner's place, order `paid`. For a personal account it starts the subscription only. A second confirmation finds the order closed and
+changes nothing; an order whose person owns a team by then becomes `refund_due` (EC-262).
+- **One team per person:** a partial unique index on `membership (user_id)` for the owner role in organizations, the same way as for the personal account
+  (EC-171); API-229 and API-157 answer `409 TEAM_ALREADY_OWNED` first. An organization in state `deleting` counts until it is gone (P). If a person owns
+  several organizations when this is released, the migration stops and the owner decides.
+- **Staff** never create or approve a team. API-172 and API-207 still work for organizations that exist (deactivate, activate again, give or extend a
+  plan by hand); a plan given to an organization is a paid plan.
+- **Without online payment** API-229 answers `503 SERVICE_UNAVAILABLE` and the app does not show "Create a team" or "Buy a plan". The provider, prices,
+  invoices, renewals, refunds and the endpoint for the confirmations are designed in the change request of online payment (its own ADR and API ids).
 
 **Places.** `account_place`: `id`, `account_id`, `member_plan_id`, `user_id` (null = free), `invitation_id` (null), `token_limit` (null = plan value;
 otherwise not above it), `closed_at`; a place has a member, an open invitation or nothing; unique `(account_id, user_id)` among open places. Their

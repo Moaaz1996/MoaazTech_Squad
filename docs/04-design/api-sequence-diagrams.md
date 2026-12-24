@@ -2044,9 +2044,9 @@ sequenceDiagram
 ```
 
 <a id="wave-c-team"></a>
-## Create a team, activate its plan, places and their limits (CR-021)
+## Create a team by paying for it, places and their limits (CR-021)
 
-API-136, API-172, API-228..API-232, API-153 · US-136, US-137 · RULE-138, RULE-139, RULE-119 · EC-256..EC-260 · SEC-091
+API-228..API-232, API-153 · US-136, US-137 · RULE-138, RULE-139, RULE-140 · EC-256..EC-260, EC-262 · SEC-091
 
 ```mermaid
 sequenceDiagram
@@ -2055,21 +2055,24 @@ sequenceDiagram
   participant W
   participant A
   participant DB
-  actor PO as Platform team
+  participant P as Payment provider
   participant M
   Own->>W: "Create a team"
   W->>A: GET /plans?accountType=organization
   A-->>W: 200 offered plans (places, limits of the member plan)
   Own->>W: Name, description, plan with 5 places
-  W->>A: POST /me/accounts (organization, planId)
-  A->>DB: BEGIN waiting teams of this person < 3, account (read_only, no subscription), owner membership, plan_request open, COMMIT
-  A-->>W: 201 "Waiting for payment"
-  Own->>W: Invite Ali
-  A-->>W: 403 SUBSCRIPTION_INACTIVE
-  Note over Own,PO: The payment is agreed outside the platform until Wave D
-  PO->>A: POST /staff/accounts/X/state active, paid plan, endsAt, reason (admin host)
-  A->>DB: BEGIN subscription active, 5 places, the owner takes one, plan_request done, audit, COMMIT
-  A->>M: "Your team is active"
+  W->>A: POST /me/plan-orders (team name, description, planId)
+  alt the person already owns a team (EC-256)
+    A-->>W: 409 TEAM_ALREADY_OWNED
+  else
+    A->>DB: plan_order open (no account is created)
+    A-->>W: 201 address of the payment page
+    Own->>P: Pays
+    P->>A: Signed confirmation
+    A->>DB: BEGIN order locked, organization active, owner membership, subscription, 5 places, the owner takes one, order paid, COMMIT
+    A->>M: "Your team is ready"
+  end
+  Note over P,DB: Same confirmation again: the order is closed, nothing happens. Failed or no payment: no team exists
   Own->>W: Invite Ali with the plan Basic
   W->>A: POST /account/invitations (memberPlanId)
   alt no free place (EC-257)

@@ -332,7 +332,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-047 | FR-149 (CR-020 revision 3b, Wave C) | RULE-135, RULE-131, RULE-026, RULE-124, EC-243 | — | US-132, US-126 | API-208, API-209, API-210 | ADR-040 §5a, ADR-041 §3 | — (Wave C slices C3, C8, CR-020) | TC-479 | Not run | | CR-020 |
 | BR-047, BR-020 | FR-150 (CR-020 revision 3c, Wave C) | RULE-136, RULE-134, RULE-091, RULE-066, RULE-094, EC-244, EC-245, EC-246, EC-247 | — | US-133, US-134 | API-003, API-007, API-117, API-119, API-124, API-127, API-199, API-201, API-216, API-217, API-218, API-219..API-222 | ADR-004 (rev 3c amendment), ADR-038 §3a, ADR-027 | — (Wave C slice C3, CR-020) | TC-486..TC-492 | Not run | | CR-020 |
 | BR-047 | FR-151 (CR-020 revision 3d, Wave C) | RULE-137, RULE-133, RULE-134, RULE-136, RULE-066, RULE-097, EC-242, EC-248, EC-249, EC-250, EC-251 | — | US-135, US-128, US-130 | API-117, API-118, API-198, API-199, API-201, API-214..API-218, API-221..API-225 | ADR-042, ADR-038 §3, §3a, §4, ADR-004 (rev 3d amendment), ADR-027 | — (Wave C slice C3, CR-020) | TC-483, TC-493..TC-497 | Not run | | CR-020 |
-| BR-044, BR-049 | FR-152 (CR-021, Wave C) | RULE-138, RULE-132, RULE-119, EC-252, EC-256 | — | US-136 | API-136, API-172, API-228, API-229 | ADR-040 §8 | — (Wave C slice C3) | TC-499, TC-501 | Not run | | CR-021 |
+| BR-044, BR-049 | FR-152 (CR-021, Wave C) | RULE-138, RULE-132, RULE-140, RULE-110, EC-252, EC-256, EC-263 | — | US-136 | API-136, API-157, API-228, API-229 | ADR-040 §8 | — (Wave C slice C3) | TC-499, TC-501 | Not run | | CR-021 |
 | BR-044 | FR-153 (CR-021, Wave C) | RULE-139, RULE-124, RULE-109, EC-257..EC-260 | — | US-137 | API-153, API-173, API-207, API-230, API-231, API-232 | ADR-040 §8, ADR-041 | — (Wave C slice C3) | TC-502, TC-503, TC-504 | Not run | | CR-021 |
 | BR-049 | FR-154 (CR-021, Wave D) | RULE-140, RULE-135, EC-261, EC-262 | — | US-136 | — (Wave D) | ADR-040 §8 | — (Wave D) | TC-505 | Not run | | CR-021 |
 | BR-051 | NFR-027 (CR-019, Wave C) | — | — | — | API-001..API-213 (capacity of every endpoint; Wave E load test) | ADR-035, ADR-037, ADR-022 | — (Wave C slices C1..C7, CR-020) | TC-449 | Not run | | CR-019, CR-020 |
@@ -660,7 +660,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-135 | Add-ons of type searches or tasks, size and price set by staff, expire with the current plan period (CR-020 revision 3b) | FR-149, FR-145 | TC-479 | Not run |
 | RULE-136 | Backup codes for every login that uses the authenticator app: 10 shown once, used instead of the app code, single use, count, new set after re-authentication, alert e-mail, staff audit, deleted on switch-off or reset (CR-020 revision 3c) | FR-150, FR-148, FR-112 | TC-486, TC-487, TC-488, TC-489, TC-490, TC-491, TC-492 | Not run |
 | RULE-137 | Staff and customer identities are separate (same e-mail allowed in both; own password, app, backup codes, sessions, lock and reset); re-enabling the app always makes a new secret (CR-020 revision 3d) | FR-151, FR-148, FR-150, FR-112 | TC-483, TC-493, TC-494, TC-495, TC-496, TC-497 | Not run |
-| RULE-138 | Create a team; an organization is always paid (CR-021) | FR-152, FR-122 | TC-501, TC-499 | Not run |
+| RULE-138 | Create a team: its payment creates it, one per person, no approval (CR-021) | FR-152, FR-122 | TC-501, TC-499 | Not run |
 | RULE-139 | Places: every member has an own plan and own limits; use stays with the place (CR-021) | FR-153, FR-123, FR-139 | TC-502, TC-503, TC-504 | Not run |
 | RULE-140 | A confirmed payment starts the plan by itself, once (CR-021, Wave D) | FR-154 | TC-505 | Not run |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
@@ -749,13 +749,14 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-253 | The switch is turned off and on while accounts wait and trials run (CR-021) | FR-146 | TC-500 | Not run |
 | EC-254 | The daily limit of automatic starts is reached (CR-021) | FR-130 | TC-499 | Not run |
 | EC-255 | No default trial plan, or the automatic start fails (CR-021) | FR-146 | TC-498 | Not run |
-| EC-256 | A team is never paid; many waiting teams (CR-021) | FR-152 | TC-501 | Not run |
+| EC-256 | Create a team without paying, or a second team (CR-021) | FR-152 | TC-501 | Not run |
 | EC-257 | No free place (CR-021) | FR-153 | TC-502 | Not run |
 | EC-258 | A place changes hands in the same month (CR-021) | FR-153 | TC-503 | Not run |
 | EC-259 | One member reaches a limit (CR-021) | FR-153 | TC-503 | Not run |
 | EC-260 | Smaller member plan or lower limit than already used (CR-021) | FR-153 | TC-503 | Not run |
 | EC-261 | A member with an own add-on leaves (Wave D) (CR-021) | FR-154 | TC-505 | Not run |
-| EC-262 | Payment confirmed twice, late or for a deleted team (Wave D) (CR-021) | FR-154 | TC-505 | Not run |
+| EC-262 | Payment confirmed twice, late or when the person already owns a team (CR-021) | FR-154, FR-152 | TC-501, TC-505 | Not run |
+| EC-263 | Ownership offered to an admin who already owns a team (CR-021) | FR-124, FR-152 | TC-501 | Not run |
 
 ## 3. Phase 03 coverage check
 
@@ -1004,7 +1005,7 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | API-226 | GET `/admin/settings` (CR-021: the automatic trial start) | US-127 | FR-146, FR-130 |
 | API-227 | PATCH `/admin/settings` (CR-021: turn the automatic trial start on or off, platform owner only) | US-127 | FR-146, FR-130 |
 | API-228 | GET `/plans` (CR-021: plans a customer can choose) | US-136 | FR-152 |
-| API-229 | PUT `/account/plan-request` (CR-021: choose or change the plan I ask for) | US-136 | FR-152 |
+| API-229 | POST `/me/plan-orders` (CR-021: buy a plan; the confirmed payment creates the team) | US-136 | FR-152, FR-154 |
 | API-230 | GET `/account/places` (CR-021: places and their use) | US-137 | FR-153 |
 | API-231 | PATCH `/account/places/{placeId}` (CR-021: a lower token limit, owner only) | US-137 | FR-153 |
 | API-232 | PUT `/admin/accounts/{accountId}/places` (CR-021: staff change member plans of places) | US-137, US-127 | FR-153, FR-146 |
@@ -1467,7 +1468,7 @@ resolved by owner decision; SEC-061 (b) kept, (a) and (c) moot; SEC-077 (a) fixe
 | SEC-088 | Info | RULE-102, RULE-012, NFR-033 | ADR-037, ADR-035, ADR-041 | API-013 | Open (C1, lawyer's list) | — |
 | SEC-089 | Medium | NFR-004 | ADR-003, ADR-022 | — | Fixed (TLS mandatory); certificate check open, before production | — |
 | SEC-090 | Medium | RULE-120, RULE-132, EC-173, EC-252, EC-254 | ADR-040 §7 | API-131, API-227 | Fixed (design), verify in C3 | TC-499, TC-500 |
-| SEC-091 | Medium | RULE-138, RULE-139, RULE-140, EC-256..EC-260, EC-262 | ADR-040 §8 | API-136, API-153, API-230, API-231, API-232 | Fixed (design), verify in C3; payment part Wave D | TC-502, TC-503, TC-504, TC-505 |
+| SEC-091 | Medium | RULE-138, RULE-139, RULE-140, EC-256..EC-260, EC-262, EC-263 | ADR-040 §8 | API-229, API-153, API-230, API-231, API-232 | Fixed (design), verify in C3; payment part Wave D | TC-502, TC-503, TC-504, TC-505 |
 
 ### 20.2 CR-020 revision 3b (owner answers of 2026-12-18, 20:54 UTC)
 

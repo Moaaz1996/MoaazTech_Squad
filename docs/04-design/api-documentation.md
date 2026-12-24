@@ -149,7 +149,7 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 422 | `BOT_CHECK_FAILED` | CR-020: the sign-up bot check failed (Turnstile, P) | RULE-101 |
 | 429 | `INVITATION_LIMIT_REACHED` | CR-020: the plan's invitations per organization per day are used (trial 5, at most 50; ADR-040) | RULE-108, RULE-132, EC-190 |
 | 403 | `TOKEN_LIMIT_REACHED` | CR-021 (when built): the monthly AI token limit of the plan, or of the member's place, is used; only this person is stopped | RULE-139, EC-259 |
-| 409 | `WAITING_TEAM_LIMIT` | CR-021 (when built): 3 teams of this person already wait for payment | RULE-138, EC-256 |
+| 409 | `TEAM_ALREADY_OWNED` | CR-021 (when built): this person already owns a team; one team per person | RULE-138, EC-256, EC-263 |
 | 500 | `TENANT_CONTEXT_MISSING` | CR-020: a tenant query ran outside `withAccountContext()`; nothing was read (a bug guard, ADR-022) | NFR-032 |
 
 Codes delivered inside system messages, notifications or the notification centre (not HTTP errors):
@@ -2419,7 +2419,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 10/hour per session |
 
 **Request:** JSON `CreateAccountRequest`: `accountType`*, `organizationName`, `uiLanguage`*; parameters header `Idempotency-Key`*.\
-**Validation & business rules:** Same choices as sign-up (type, organization name 2..80, language; no region, EU only). A second individual account → `409 INDIVIDUAL_ACCOUNT_EXISTS` (EC-171; partial unique index on `membership`). One transaction (ADR-037 §5). The new account waits for activation (state `read_only`, no subscription, RULE-120, RULE-132). **CR-021 (owner decision 2026-12-24):** the request gets `description` (optional, up to 500) and `planId` (required for an organization: an offered organization plan, else `400 VALIDATION_FAILED`). An organization is created with an open plan request, "Waiting for payment"; a fourth waiting one → `409 WAITING_TEAM_LIMIT` (EC-256). A personal account created here gets no trial (EC-252). ADR-040 §8.\
+**Validation & business rules:** Same choices as sign-up (type, organization name 2..80, language; no region, EU only). A second individual account → `409 INDIVIDUAL_ACCOUNT_EXISTS` (EC-171; partial unique index on `membership`). One transaction (ADR-037 §5). The new account waits for activation (state `read_only`, no subscription, RULE-120, RULE-132). **CR-021 (owner decision 2026-12-24):** creates only a personal account, for a person who has none (after an invitation); it gets no trial (EC-252). `accountType = organization` → `400 VALIDATION_FAILED`: a team is created only by its payment (API-229). ADR-040 §8.\
 **Responses:** `201` Account created, waiting for activation; it is now the active account. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 CSRF_CHECK_FAILED`, `409 IDEMPOTENCY_KEY_REUSED`, `409 INDIVIDUAL_ACCOUNT_EXISTS`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.\
 **Side effects:** Account activity entry in the same transaction where the change is security-relevant (ADR-022).\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-account-switch](api-sequence-diagrams.md#wave-c-account-switch)
@@ -2727,7 +2727,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 5/min per session |
 
 **Request:** No body; parameters header `X-Account-Id`*.\
-**Validation & business rules:** Swaps roles in one transaction under the one-owner constraint; expired or cancelled → `410 GONE`; the former owner is told. Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022).\
+**Validation & business rules:** Swaps roles in one transaction under the one-owner constraint; expired or cancelled → `410 GONE`; the former owner is told. **CR-021 (owner decision 2026-12-24):** a person who already owns an organization → `409 TEAM_ALREADY_OWNED`, the offer stays open (EC-263). Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022).\
 **Responses:** `200` I am the owner; the former owner is an admin. **Errors:** `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 CSRF_CHECK_FAILED`, `403 MEMBERSHIP_ENDED`, `403 ACCOUNT_DEACTIVATED`, `403 ACCOUNT_DELETING`, `403 ACCOUNT_READ_ONLY`, `404 NOT_FOUND`, `409 ACCOUNT_SWITCHED`, `410 GONE`, `429 RATE_LIMITED`.\
 **Side effects:** Account activity entry in the same transaction where the change is security-relevant (ADR-022).\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-account-context](api-sequence-diagrams.md#wave-c-account-context)
@@ -3217,7 +3217,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Rate limit | 30/min per session |
 
 **Request:** JSON `AccountStateChange`: `state`*, `planId`, `reason`*; parameters `accountId` (path).\
-**Validation & business rules:** Allowed transitions in ADR-032 §1 (`409 CONFLICT` otherwise; a `deleting` account cannot be changed by staff). **Activation starts the subscription** in the same definer call: the default trial plan of the account type, or `planId` when given (ADR-040 §4); the owner gets an e-mail with the trial end date and an in-app notice (RULE-120, RULE-132). A subscription is started only when the account never had one for its current type (none since `upgraded_at`); activating again after `read_only` restores the state and leaves the subscription as it is, so it never restarts a trial. A sub-admin may give only a `trial` plan here; other plans are platform owner only (SEC-079). Deactivation ends every session in the account and silences its Telegram links (EC-210). Audit entry with before/after and reason. **CR-021 (owner decision 2026-12-24):** activating an organization needs a `paid` organization plan (`planId`, default the requested one) with `endsAt` under the SEC-079 rules and the permission `accounts.limits` too; it creates the places and closes the plan request. No trial for organizations. ADR-040 §8.\
+**Validation & business rules:** Allowed transitions in ADR-032 §1 (`409 CONFLICT` otherwise; a `deleting` account cannot be changed by staff). **Activation starts the subscription** in the same definer call: the default trial plan of the account type, or `planId` when given (ADR-040 §4); the owner gets an e-mail with the trial end date and an in-app notice (RULE-120, RULE-132). A subscription is started only when the account never had one for its current type (none since `upgraded_at`); activating again after `read_only` restores the state and leaves the subscription as it is, so it never restarts a trial. A sub-admin may give only a `trial` plan here; other plans are platform owner only (SEC-079). Deactivation ends every session in the account and silences its Telegram links (EC-210). Audit entry with before/after and reason. **CR-021 (owner decision 2026-12-24):** staff never create or approve a team; it is created active by its payment (API-229). Activating an existing organization that never had a plan needs a `paid` organization plan (`planId`) with `endsAt` under the SEC-079 rules and the permission `accounts.limits` too; it creates the places. No trial for organizations. ADR-040 §8.\
 **Responses:** `200` State changed. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 CONFLICT`, `422 REASON_REQUIRED`, `429 RATE_LIMITED`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-pages](api-sequence-diagrams.md#wave-c-staff-pages)
@@ -3582,22 +3582,22 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 **Side effects:** None.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-team](api-sequence-diagrams.md#wave-c-team)
 
-#### API-229 — Choose or change the plan I ask for (CR-021) — `PUT /account/plan-request`
+#### API-229 — Buy a plan: create my team or start a plan for my personal account (CR-021, with online payment) — `POST /me/plan-orders`
 
 | Field | Value |
 |---|---|
 | Stories | US-136 |
-| Requirements | FR-152 |
-| Rules | RULE-138, RULE-132 |
+| Requirements | FR-152, FR-154 |
+| Rules | RULE-138, RULE-140, RULE-132 |
 | Host | Customer (`APP_HOST`) |
 | Auth | Customer session `__Host-msq_session` |
 | Idempotent | Yes |
 | Rate limit | 10/hour per session |
 
-**Request:** JSON `PlanRequestInput`: `planId`*; header `X-Account-Id`*.\
-**Validation & business rules:** Owner of the account only. The plan must be offered and fit the account type (`400 VALIDATION_FAILED`). Replaces the open request. Works while the account has no live subscription, and as a request for a change while it has one; nothing changes until staff act (API-172, API-207).\
-**Responses:** `200` The open request. **Errors:** `400 VALIDATION_FAILED`, `403 CSRF_CHECK_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 MEMBERSHIP_ENDED`, `403 ACCOUNT_DEACTIVATED`, `403 ACCOUNT_DELETING`, `409 ACCOUNT_SWITCHED`, `429 RATE_LIMITED`.\
-**Side effects:** Account activity entry `plan_requested`.\
+**Request:** JSON `PlanOrderInput`: `planId`*, `accountId` (my personal account) or `team` (`name`*, `description`), exactly one of the two; header `Idempotency-Key`*.\
+**Validation & business rules:** The plan must be offered and fit (`400 VALIDATION_FAILED`). A person who already owns a team → `409 TEAM_ALREADY_OWNED` before any payment (EC-256). An open order is replaced. The order itself creates nothing: the team or the subscription is created only by the confirmed payment, without staff (RULE-140). Payment is not available → `503 SERVICE_UNAVAILABLE`. ADR-040 §8.\
+**Responses:** `201` Order with the address of the payment page. **Errors:** `400 VALIDATION_FAILED`, `403 CSRF_CHECK_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 TEAM_ALREADY_OWNED`, `409 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.\
+**Side effects:** None until the payment is confirmed.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-team](api-sequence-diagrams.md#wave-c-team)
 
 #### API-230 — Places of the organization and their use (CR-021) — `GET /account/places`
@@ -4272,7 +4272,7 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-226 | GET | `/admin/settings` | US-127 (CR-021) |
 | API-227 | PATCH | `/admin/settings` | US-127 (CR-021) |
 | API-228 | GET | `/plans` | US-136 (CR-021) |
-| API-229 | PUT | `/account/plan-request` | US-136 (CR-021) |
+| API-229 | POST | `/me/plan-orders` | US-136 (CR-021) |
 | API-230 | GET | `/account/places` | US-137 (CR-021) |
 | API-231 | PATCH | `/account/places/{placeId}` | US-137 (CR-021) |
 | API-232 | PUT | `/admin/accounts/{accountId}/places` | US-137, US-127 (CR-021) |
