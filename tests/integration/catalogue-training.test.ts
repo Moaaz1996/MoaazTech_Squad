@@ -23,6 +23,7 @@ import {
 } from '@/modules/catalogue';
 import { UNTRUSTED_OPEN } from '@/modules/web';
 
+import en from '../../messages/en.json';
 import { fakeKey } from '../support/fake-keys';
 import * as files from '../support/files';
 import { contractErrors } from '../support/openapi';
@@ -459,6 +460,24 @@ describe('US-140 testing an agent (TC-512)', () => {
     ]);
     app.models.use({ status: 500 });
     await refused(await test(1, 'Hello'), 503, 'SERVICE_UNAVAILABLE');
+  });
+
+  it('DEF-039 a model that the provider lists but refuses for this key: the next one answers', async () => {
+    await connect();
+    const refusedModel = { status: 404, responseBody: '{"error":{"code":404,"status":"NOT_FOUND"}}' };
+    app.models.sequence([refusedModel, { chunks: ['From the next model'] }]);
+    const { text, modelId } = await json<AgentTestResult>(await test(1, 'Hello'));
+    expect(text).toMatch(/^From the next model/);
+    const tried = app.models.calls.map((c) => c.target.modelId);
+    expect(tried).toEqual([expect.any(String), modelId]);
+    expect(tried[0]).not.toBe(modelId);
+
+    app.models.use(refusedModel);
+    const problem = await json<{ code: string; detail: string }>(await test(1, 'Hello'), 503);
+    expect(problem).toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+      detail: en.problemDetails.aiModelsRefused,
+    });
   });
 
   it('EC-269 the limit of the day is for the whole platform', async () => {

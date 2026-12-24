@@ -30,7 +30,7 @@
 | 1.16 | 2026-12-24 | developer | Owner feedback on staging: every password field has an eye to show and hide the password, in the user app and in the admin portal (§3au) |
 | 1.17 | 2026-12-24 | developer | CR-022 and CR-023, portal part B2: training an agent with files and texts, the test chat in the portal, the training in customers' answers (§3av). Migration `20261230000000_wave_c_training.sql` |
 | 1.18 | 2026-12-24 | developer | CR-024: the Coordinator is an agent of the plan and takes a place; an account without it has no agenda, notes, tasks and reminders (§3aw). Migration `20261231000000_wave_c_coordinator.sql` |
-| 1.19 | 2026-12-24 | developer | Owner feedback on staging: the plan page says under the list how many of its agents a customer chooses, or that the customer gets all of them. The list may stay longer than the number (owner's decision, RULE-145) |
+| 1.19 | 2026-12-24 | developer | Owner feedback on staging: the plan page says under the list how many of its agents a customer chooses, or that the customer gets all of them. The list may stay longer than the number (owner's decision, RULE-145). DEF-039: an agent test with a new Google key failed, because the default model was Gemini 2.5 Flash, which Google lists but refuses for new keys. Now the newest Gemini Flash is the default (also for customers without a chosen model), an agent test tries up to three models, and a refusal has its own text |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure

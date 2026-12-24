@@ -109,7 +109,8 @@
     "seatLimit": "Seat limit reached ({limit}).",
     "invitationLimit": "You can send {limit} invitations a day. Try again tomorrow (the day changes at 00:00 UTC).",
     "invitationNotSent": "The invitation e-mail could not be sent, so no invitation was created. Try again in a few minutes.",
-    "invitationFor": "This invitation is for {email}. Sign in with that address."
+    "invitationFor": "This invitation is for {email}. Sign in with that address.",
+    "aiModelsRefused": "The AI provider refused the models of this key. Check with the provider which models the key may use, or connect another key."
   },
   "validation": {
     "required": "This field is required.",

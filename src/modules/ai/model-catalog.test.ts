@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { chatModels, isChatModel, pickDefaultModel, toolSupport } from './model-catalog';
+import { chatModels, defaultModels, isChatModel, pickDefaultModel, toolSupport } from './model-catalog';
 import { parseModels, type ModelInfo } from './models';
 
 /** The Groq list the owner's free-tier key returned on 2026-11-30 (staging), as Groq's /models answers it. */
@@ -86,6 +86,27 @@ describe('DEF-019 US-010 chat models and the default model', () => {
     expect(
       pickDefaultModel('google', [m('gemma-3-27b-it'), m('gemini-2.5-pro'), m('gemini-2.5-flash')])?.id,
     ).toBe('gemini-2.5-flash');
+  });
+
+  it('DEF-039 the newest Gemini Flash comes first; Gemini 2.5, closed to new keys, comes after it', () => {
+    const list = [
+      'gemini-2.5-flash',
+      'gemini-2.5-pro',
+      'gemini-3.10-flash',
+      'gemini-3.5-flash-lite',
+      'gemini-3.8-flash',
+      'gemini-flash-latest',
+      'gemma-4-31b-it',
+    ].map((id) => m(id));
+    expect(defaultModels('google', list).map((x) => x.id)).toEqual([
+      'gemini-3.10-flash',
+      'gemini-3.8-flash',
+      'gemini-2.5-flash',
+      'gemini-3.5-flash-lite',
+      'gemini-flash-latest',
+      'gemini-2.5-pro',
+      'gemma-4-31b-it',
+    ]);
   });
 
   it('DEF-019 without a documented favourite: reported tool support, then the largest context window', () => {

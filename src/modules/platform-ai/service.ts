@@ -1,18 +1,19 @@
 import { randomUUID } from 'node:crypto';
 
-import { streamText, type ModelMessage } from 'ai';
+import { streamText, type LanguageModel, type ModelMessage } from 'ai';
 
 import { open, seal, type Keyring } from '@/lib/crypto/envelope';
 import type { StaffDb } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
+import { logger } from '@/lib/logger';
 import {
   classifyError,
   codeFor,
+  defaultModels,
   estimateTokens,
   fetchModels,
   keyTestError,
   lastFour,
-  pickDefaultModel,
   reportedCostMicros,
   testApiKey,
   type ConnectionTestResult,
@@ -57,6 +58,11 @@ const ROLES: PlatformAiRole[] = ['primary', 'backup'];
 /** ADR-043 §4 (P): one call to the provider. */
 const ANSWER_MS = 60_000;
 const ANSWER_MAX_TOKENS = 4_096;
+/** DEF-039: a provider can list a model and still refuse it for this key; so many are tried. */
+const MODELS_TRIED = 3;
+
+/** `AI_REFUSED`: the provider answered, but not with this model or this request. */
+type AskFailure = GatewayCode | 'AI_REFUSED';
 
 /** Bound to its row and to this table: a customer's sealed key cannot stand in for it, nor the other way round. */
 const sealedFor = (id: string) => `platform_ai:${id}`;
@@ -152,7 +158,7 @@ export class PlatformAiService {
     staffId: string,
     call: { system: string; messages: ModelMessage[]; modelId?: string },
   ): Promise<PlatformAnswer> {
-    let first: GatewayCode = 'NO_AI_CONNECTION';
+    let first: AskFailure = 'NO_AI_CONNECTION';
     for (const role of ROLES) {
       const found = await repo.secret(this.db, staffId, role);
       if (!found) continue;
@@ -173,6 +179,8 @@ export class PlatformAiService {
       case 'AI_OUT_OF_CREDIT':
       case 'AI_RATE_LIMITED':
         throw new AppError(first);
+      case 'AI_REFUSED':
+        throw new AppError('SERVICE_UNAVAILABLE', { localizedDetail: { key: 'aiModelsRefused' } });
       default:
         throw new AppError('SERVICE_UNAVAILABLE', { detail: 'The AI provider did not answer. Try again.' });
     }
@@ -181,10 +189,10 @@ export class PlatformAiService {
   private async ask(
     { id, provider, baseUrl, sealed }: NonNullable<Awaited<ReturnType<typeof repo.secret>>>,
     { system, messages, modelId: asked }: { system: string; messages: ModelMessage[]; modelId?: string },
-  ): Promise<PlatformAnswer | GatewayCode> {
+  ): Promise<PlatformAnswer | AskFailure> {
     const apiKey = open(this.deps.keyring, sealed, sealedFor(id)).toString('utf8');
-    let modelId = asked;
-    if (!modelId) {
+    let modelIds = asked ? [asked] : [];
+    if (!asked) {
       const list = await fetchModels({ provider, apiKey, baseUrl }, this.http());
       if (!list.ok) {
         return list.errorCode === 'AI_KEY_REJECTED'
@@ -193,36 +201,56 @@ export class PlatformAiService {
             ? 'AI_BUSY'
             : list.errorCode;
       }
-      modelId = pickDefaultModel(provider, list.models)?.id;
-      if (!modelId) return 'AI_BUSY';
+      modelIds = defaultModels(provider, list.models)
+        .slice(0, MODELS_TRIED)
+        .map((m) => m.id);
     }
+    const abortSignal = AbortSignal.timeout(ANSWER_MS); // for all models together
+    for (const modelId of modelIds) {
+      const model = this.deps.modelFactory({ provider, apiKey, baseUrl, modelId }, this.http());
+      const answer = await this.askModel(model, { system, messages, abortSignal });
+      if (typeof answer !== 'string') return { ...answer, modelId };
+      logger.warn({ event: 'platform_ai.no_answer', provider, modelId, reason: answer });
+      if (answer !== 'AI_REFUSED') return answer;
+    }
+    return modelIds.length ? 'AI_REFUSED' : 'AI_BUSY';
+  }
+
+  private async askModel(
+    model: LanguageModel,
+    call: { system: string; messages: ModelMessage[]; abortSignal: AbortSignal },
+  ): Promise<Omit<PlatformAnswer, 'modelId'> | AskFailure> {
+    const { system, messages, abortSignal } = call;
+    const failed = (error: unknown): AskFailure => {
+      const { failure } = classifyError(error);
+      return failure === 'rejected' ? 'AI_REFUSED' : codeFor(failure);
+    };
     let text = '';
     let costMicros = 0;
     let usage: { inputTokens?: number; outputTokens?: number } = {};
     try {
       const stream = streamText({
-        model: this.deps.modelFactory({ provider, apiKey, baseUrl, modelId }, this.http()),
+        model,
         instructions: system,
         messages,
         maxOutputTokens: ANSWER_MAX_TOKENS,
         maxRetries: 0,
-        abortSignal: AbortSignal.timeout(ANSWER_MS),
+        abortSignal,
         onError: () => undefined, // handled from the parts below
       });
       for await (const part of stream.stream) {
         if (part.type === 'text-delta') text += part.text;
-        else if (part.type === 'error') return codeFor(classifyError(part.error).failure);
+        else if (part.type === 'error') return failed(part.error);
         else if (part.type === 'abort') return 'AI_BUSY';
         else if (part.type === 'finish-step') costMicros += reportedCostMicros(part.providerMetadata) ?? 0;
         else if (part.type === 'finish') usage = part.totalUsage;
       }
     } catch (error) {
-      return codeFor(classifyError(error).failure);
+      return failed(error);
     }
     if (!text.trim()) return 'AI_BUSY';
     return {
       text,
-      modelId,
       tokensIn: usage.inputTokens ?? estimateTokens(system),
       tokensOut: usage.outputTokens ?? estimateTokens(text),
       costMicros: Math.round(costMicros),
