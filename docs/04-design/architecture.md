@@ -79,6 +79,7 @@ a customer's knowledge, with a reason, and every such look is recorded. Details 
 | Account lifecycle (CR-020) | `read_only` → `active` → `deactivated` / `deleting` (30 days) with one guard | [ADR-032](adr/ADR-032-account-lifecycle.md) |
 | Logs page (CR-020) | Closed-column error events per region, grouped in the global plane, search by reference | [ADR-033](adr/ADR-033-error-log-and-logs-page.md) |
 | Full admin portal (CR-022) | Shell of the user app on the admin host; dashboard with totals from one permission-aware definer function; the platform's own AI connections in `platform.ai_connection`, unreadable for customer code; agent test without tools and without stored text | [ADR-043](adr/ADR-043-full-admin-portal.md) |
+| Agents per plan and expertise (CR-023) | Plan list and number checked by one database function for every channel; expertise knowledge belongs to an agent version, in `platform` tables that customer code reads only through one search function | [ADR-044](adr/ADR-044-agents-per-plan-and-expertise.md) |
 | Job fairness (CR-020) | Priority classes and per-account caps in the job claim | [ADR-034](adr/ADR-034-job-fairness.md) |
 | Hosting step 1 (CR-020) | Vercel Pro + Supabase Pro in Frankfurt (review at about 12 months); files on Cloudflare R2; DNS and TLS at Cloudflare; ~~Saudi cell chosen by a hosting spike~~ deferred | [ADR-035](adr/ADR-035-hosting-step-1.md) |
 | Release migration (CR-020) | Account 1 (the owner's data) moved into the new model in steps M1..M7, rehearsed on a staging copy | [ADR-036](adr/ADR-036-release-migration-account-1.md) |
@@ -587,6 +588,8 @@ NFR-011 cap (owner decision 2026-11-21): **US$10/month for the platform, excludi
   The portal looks and works like the user app and starts with a **dashboard** of the whole platform (CR-022). You can connect your **own AI
   keys** there to test agents before customers get them. Your keys are stored apart, and the customer app cannot read them, so they can
   never pay for a customer's request.
+  You decide for each **plan** which agents it has and how many a customer may use; the customer chooses from that list (CR-023). You
+  **train** each agent with files and texts, test it, and publish. Customers get better answers but can never open your training files.
 - **Cost.** Vercel Pro and Supabase Pro in Frankfurt, files on Cloudflare R2, domain at Cloudflare: see §13.9.
 
 ### 13.2 System context (C4 level 1, Wave C)

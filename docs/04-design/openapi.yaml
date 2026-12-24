@@ -2229,6 +2229,7 @@ paths:
       operationId: listAgents
       summary: List agents (for the agent page and @mention autocomplete)
       x-id: API-026
+      description: 'CR-023 (when built): returns only the agents of the account''s plan, its extra agents and agents that are still switched on (`inPlan`), never the names of others. ADR-044 §2.'
       x-stories: [US-007, US-009, US-014, US-066]
       x-requirements: [FR-001, FR-003, FR-009, FR-103]
       x-rules: [RULE-006, RULE-007]
@@ -2380,7 +2381,7 @@ paths:
       x-rules: [RULE-006, RULE-067, RULE-068]
       x-rate-limit: 120/min per session
       x-idempotent: false
-      description: Disabling pauses the agent's active scheduled tasks (`pausedReason = agent_disabled`); re-enabling does not resume them (RULE-068).
+      description: 'Disabling pauses the agent''s active scheduled tasks (`pausedReason = agent_disabled`); re-enabling does not resume them (RULE-068). CR-023 (when built): switching on needs an agent of the plan (`403 AGENT_NOT_IN_PLAN`, or `404 NOT_FOUND` for an agent the account cannot see) and a free place in the plan''s number (`422 AGENT_LIMIT_REACHED`). ADR-044 §2.'
       parameters:
       - name: agentId
         in: path
@@ -2408,7 +2409,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED. CR-023 (when built): AGENT_NOT_IN_PLAN'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -10626,6 +10627,55 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
   /admin/catalogue/agents/{catalogueAgentId}:
+    get:
+      tags: [admin]
+      operationId: getCatalogueAgent
+      summary: 'Catalogue: one agent with its versions and their knowledge (CR-023)'
+      x-id: API-240
+      x-stories: [US-144]
+      x-requirements: [FR-162]
+      x-rules: [RULE-147, RULE-114]
+      x-rate-limit: 60/min per staff session
+      x-idempotent: true
+      x-host: admin
+      x-permission: catalogue.manage
+      security:
+      - staffCookieAuth: []
+      description: 'CR-023, when built. Admin host. Versions newest first, with state, author and dates; instructions and knowledge items of the version in `version` (default: the draft, otherwise the current one). Names the plans that have the agent and the number of accounts that have it switched on. ADR-044 §3.'
+      parameters:
+      - {name: catalogueAgentId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: version, in: query, required: false, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: Agent
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CatalogueAgentDetail'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
     patch:
       tags: [admin]
       operationId: updateCatalogueAgent
@@ -11950,10 +12000,7 @@ paths:
       x-host: admin
       security:
       - staffCookieAuth: []
-      description: 'Admin host (`ADMIN_HOST`, ADR-038). Platform owner only (`PLATFORM_OWNER_STAFF_ID` and role; anyone else `403 FORBIDDEN`,
-        `permission.refused`). Ranges of ADR-040 §1 (`400 VALIDATION_FAILED`); `trialDays` required for `kind = trial` and refused otherwise; individual
-        plans have `seatLimit = 1`; a second default trial plan for the same account type → `409 CONFLICT`. Audit `plan.create` with the values and the
-        reason. Prices are not stored (Wave D).'
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Platform owner only (`PLATFORM_OWNER_STAFF_ID` and role; anyone else `403 FORBIDDEN`, `permission.refused`). Ranges of ADR-040 §1 (`400 VALIDATION_FAILED`); `trialDays` required for `kind = trial` and refused otherwise; individual plans have `seatLimit = 1`; a second default trial plan for the same account type → `409 CONFLICT`. Audit `plan.create` with the values and the reason. Prices are not stored (Wave D). CR-023 (when built): `agents` sets the list; an offered or default trial plan without agents is refused (`400 VALIDATION_FAILED`, EC-277). ADR-044 §1.'
       parameters:
       - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -12006,10 +12053,7 @@ paths:
       x-host: admin
       security:
       - staffCookieAuth: []
-      description: 'Admin host (`ADMIN_HOST`, ADR-038). Platform owner only. New limits apply to every account on the plan from its next request;
-        lowering never deletes or disables anything, new items are refused until the account is under the limit (EC-217, ADR-040 §5). A new `trialDays`
-        applies to trials started afterwards. Archiving keeps the plan for accounts already on it; the last default trial plan of an account type cannot be
-        archived (`409 CONFLICT`). Audit `plan.change` with before/after and the reason.'
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Platform owner only. New limits apply to every account on the plan from its next request; lowering never deletes or disables anything, new items are refused until the account is under the limit (EC-217, ADR-040 §5). A new `trialDays` applies to trials started afterwards. Archiving keeps the plan for accounts already on it; the last default trial plan of an account type cannot be archived (`409 CONFLICT`). Audit `plan.change` with before/after and the reason. CR-023 (when built): `agents` replaces the list; accounts keep agents that are switched on (EC-274). ADR-044 §1.'
       parameters:
       - name: planId
         in: path
@@ -12686,6 +12730,248 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /admin/catalogue/agents/{catalogueAgentId}/versions/{version}/knowledge:
+    post:
+      tags: [admin]
+      operationId: addCatalogueKnowledge
+      summary: 'Catalogue: add a file or a text to the knowledge of a draft (CR-023)'
+      x-id: API-241
+      x-stories: [US-144]
+      x-requirements: [FR-162]
+      x-rules: [RULE-147, RULE-011]
+      x-rate-limit: 30/min per staff session
+      x-idempotent: false
+      x-host: admin
+      x-permission: catalogue.manage
+      security:
+      - staffCookieAuth: []
+      description: 'CR-023, when built. Admin host. Only while the version is a draft, otherwise `409 CONFLICT`. `rightsConfirmed` must be true. A text is ready at once. For a file the answer has a signed upload address (15 minutes) and API-242 follows. A file that the agent already has is linked again without an upload. Limits (P): 25 MB a file, 100 items and 200 MB a version. Audit `catalogue.knowledge_add` with id, kind and size. ADR-044 §3.'
+      parameters:
+      - {name: catalogueAgentId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: version, in: path, required: true, schema: {type: integer, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CatalogueKnowledgeCreate'}
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CatalogueKnowledgeAdded'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '422':
+          description: 'Problem details. CR-023 (when built): KNOWLEDGE_LIMIT_REACHED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/catalogue/agents/{catalogueAgentId}/versions/{version}/knowledge/{knowledgeId}:
+    delete:
+      tags: [admin]
+      operationId: removeCatalogueKnowledge
+      summary: 'Catalogue: take a file or text out of a draft (CR-023)'
+      x-id: API-243
+      x-stories: [US-144]
+      x-requirements: [FR-162]
+      x-rules: [RULE-147]
+      x-rate-limit: 30/min per staff session
+      x-idempotent: true
+      x-host: admin
+      x-permission: catalogue.manage
+      security:
+      - staffCookieAuth: []
+      description: 'CR-023, when built. Admin host. Only while the version is a draft, otherwise `409 CONFLICT`. Other versions keep it. Audit `catalogue.knowledge_remove`. ADR-044 §3.'
+      parameters:
+      - {name: catalogueAgentId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: version, in: path, required: true, schema: {type: integer, minimum: 1}}
+      - {name: knowledgeId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204':
+          description: Removed from the draft
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/catalogue/agents/{catalogueAgentId}/knowledge/{knowledgeId}/complete:
+    post:
+      tags: [admin]
+      operationId: completeCatalogueKnowledge
+      summary: 'Catalogue: read an uploaded training file (CR-023)'
+      x-id: API-242
+      x-stories: [US-144]
+      x-requirements: [FR-162]
+      x-rules: [RULE-147, RULE-011]
+      x-rate-limit: 30/min per staff session
+      x-idempotent: true
+      x-host: admin
+      x-permission: catalogue.manage
+      security:
+      - staffCookieAuth: []
+      description: 'CR-023, when built. Admin host. Checks size, type by content and SHA-256, extracts the text and stores it in parts, at most 60 seconds (P). A file without readable text, damaged, with a password or too slow gets the status `refused` with a reason (EC-280); that is a `200`. May be called again. ADR-044 §3.'
+      parameters:
+      - {name: catalogueAgentId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: knowledgeId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: The item with its new status
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CatalogueKnowledge'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/catalogue/agents/{catalogueAgentId}/knowledge/{knowledgeId}/withdraw:
+    post:
+      tags: [admin]
+      operationId: withdrawCatalogueKnowledge
+      summary: 'Catalogue: withdraw a file or text at once from all versions (platform owner only) (CR-023)'
+      x-id: API-244
+      x-stories: [US-144]
+      x-requirements: [FR-162]
+      x-rules: [RULE-147, RULE-117]
+      x-rate-limit: 10/min per staff session
+      x-idempotent: true
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'CR-023, when built. Admin host. Platform owner only, with a fresh re-authentication (API-201). No new answer uses it from now on; its text and file are deleted. Cannot be undone. Audit `catalogue.knowledge_withdraw` with the reason. ADR-044 §3, EC-283.'
+      parameters:
+      - {name: catalogueAgentId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: knowledgeId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: X-Reauth-Token, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CatalogueDecision'}
+      responses:
+        '200':
+          description: Withdrawn
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CatalogueKnowledge'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, REAUTH_REQUIRED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
   /admin/settings:
     get:
       tags: [plans]
@@ -13083,11 +13369,7 @@ paths:
       x-host: admin
       security:
       - staffCookieAuth: []
-      description: 'Admin host (`ADMIN_HOST`, ADR-038). Platform owner only (role and `PLATFORM_OWNER_STAFF_ID`; anyone else `403 FORBIDDEN`,
-        `permission.refused`). Needs a fresh re-authentication (API-201, `X-Reauth-Token`), else `403 REAUTH_REQUIRED` (SEC-065). The version must be
-        `draft` or `pending_approval` (else `409 CONFLICT`); it becomes `published` and current, applies from the next reply in every account (EC-203);
-        a first published version makes a new agent visible (still disabled until the owner enables it, API-189). E-mail to the author when it is a
-        sub-admin. Audit `catalogue.publish` with the version numbers. ADR-029 amendment (D-W2).'
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Platform owner only (role and `PLATFORM_OWNER_STAFF_ID`; anyone else `403 FORBIDDEN`, `permission.refused`). Needs a fresh re-authentication (API-201, `X-Reauth-Token`), else `403 REAUTH_REQUIRED` (SEC-065). The version must be `draft` or `pending_approval` (else `409 CONFLICT`); it becomes `published` and current, applies from the next reply in every account (EC-203); a first published version makes a new agent visible (still disabled until the owner enables it, API-189). E-mail to the author when it is a sub-admin. Audit `catalogue.publish` with the version numbers. ADR-029 amendment (D-W2). CR-023 (when built): publishes the instructions together with the knowledge of the version; every item must be ready (`409 CONFLICT`, EC-281). An older `published` version can be published again. ADR-044 §3.'
       parameters:
       - name: catalogueAgentId
         in: path
@@ -14040,6 +14322,7 @@ components:
         isBuiltin: {type: boolean}
         isCoordinator: {type: boolean}
         enabled: {type: boolean}
+        inPlan: {type: boolean, description: 'CR-023 (when built): false for an agent that was taken out of the plan and is still switched on (RULE-146)'}
         model:
           oneOf:
           - {$ref: '#/components/schemas/ModelRef'}
@@ -16199,6 +16482,7 @@ components:
         trialDays: {type: [integer, 'null'], minimum: 1, maximum: 365}
         isDefaultTrial: {type: boolean}
         limits: {$ref: '#/components/schemas/PlanLimits'}
+        agents: {$ref: '#/components/schemas/PlanAgents', description: 'CR-023 (when built): missing for a member plan'}
         accountCount: {type: integer, description: Accounts with a current subscription on this plan}
         archivedAt: {type: [string, 'null'], format: date-time}
         createdAt: {type: string, format: date-time}
@@ -16223,6 +16507,7 @@ components:
         trialDays: {type: integer, minimum: 1, maximum: 365, description: Required when `kind = trial`}
         isDefaultTrial: {type: boolean, default: false}
         limits: {$ref: '#/components/schemas/PlanLimits'}
+        agents: {$ref: '#/components/schemas/PlanAgents', description: 'CR-023 (when built): required for a personal or organization plan, refused for a member plan'}
         reason: {type: string, minLength: 1, maxLength: 500}
     PlanPatch:
       type: object
@@ -16234,6 +16519,7 @@ components:
         trialDays: {type: integer, minimum: 1, maximum: 365}
         isDefaultTrial: {type: boolean}
         limits: {$ref: '#/components/schemas/PlanLimits'}
+        agents: {$ref: '#/components/schemas/PlanAgents', description: 'CR-023 (when built): replaces the whole list'}
         archived: {type: boolean}
         reason: {type: string, minLength: 1, maxLength: 500}
     OfferedPlan:
@@ -16246,6 +16532,15 @@ components:
         nameAr: {type: string, maxLength: 60}
         accountType: {$ref: '#/components/schemas/AccountType'}
         limits: {$ref: '#/components/schemas/PlanLimits'}
+        agents:
+          type: array
+          description: 'CR-023 (when built): names of the agents to choose from; the number is `limits.enabledAgentLimit`'
+          items:
+            type: object
+            required: [nameEn, nameAr]
+            properties:
+              nameEn: {type: string}
+              nameAr: {type: string}
         memberLimits: {$ref: '#/components/schemas/MemberLimits'}
     OfferedPlanList:
       type: object
@@ -16466,6 +16761,87 @@ components:
         tokensIn: {type: integer, minimum: 0}
         tokensOut: {type: integer, minimum: 0}
         testsLeftToday: {type: integer, minimum: 0}
+    CatalogueKnowledge:
+      type: object
+      required: [id, kind, title, sizeBytes, status, addedAt]
+      description: 'CR-023 (RULE-147, ADR-044 §3). One training file or text of a catalogue agent. Admin host only.'
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string, enum: [file, text]}
+        title: {type: string, maxLength: 200}
+        sizeBytes: {type: integer, minimum: 0}
+        status: {type: string, enum: [uploading, processing, ready, refused, withdrawn]}
+        refusedReason: {type: [string, 'null'], enum: [no_text, damaged, password, type_not_allowed, too_large, too_slow, null]}
+        addedBy: {type: [string, 'null'], description: Name of the staff member}
+        addedAt: {type: string, format: date-time}
+    CatalogueKnowledgeCreate:
+      type: object
+      required: [kind, title, rightsConfirmed]
+      additionalProperties: false
+      description: 'CR-023. `text` for a text; `mimeType` and `sizeBytes` for a file.'
+      properties:
+        kind: {type: string, enum: [file, text]}
+        title: {type: string, minLength: 1, maxLength: 200}
+        text: {type: string, minLength: 1, maxLength: 20000}
+        mimeType: {type: string, maxLength: 150}
+        sizeBytes: {type: integer, minimum: 1, maximum: 26214400}
+        rightsConfirmed: {type: boolean, const: true, description: 'May be used for all customers; no customer data and no secrets'}
+    CatalogueKnowledgeAdded:
+      type: object
+      required: [item, upload]
+      properties:
+        item: {$ref: '#/components/schemas/CatalogueKnowledge'}
+        upload:
+          type: [object, 'null']
+          description: Only for a file that must be uploaded
+          required: [url, headers, expiresAt]
+          properties:
+            url: {type: string, format: uri}
+            headers: {type: object, additionalProperties: {type: string}}
+            expiresAt: {type: string, format: date-time}
+    CatalogueAgentDetail:
+      type: object
+      required: [agent, versions, selected, plans, accountsUsing]
+      description: 'CR-023 (API-240).'
+      properties:
+        agent: {$ref: '#/components/schemas/CatalogueAgent'}
+        versions:
+          type: array
+          items:
+            type: object
+            required: [version, state, isCurrent, createdAt]
+            properties:
+              version: {type: integer, minimum: 1}
+              state: {type: string, enum: [draft, pending_approval, published, rejected]}
+              isCurrent: {type: boolean}
+              author: {type: [string, 'null']}
+              createdAt: {type: string, format: date-time}
+              decidedAt: {type: [string, 'null'], format: date-time}
+        selected:
+          type: object
+          required: [version, instructions, knowledge]
+          properties:
+            version: {type: integer, minimum: 1}
+            instructions: {type: string, maxLength: 8000}
+            knowledge: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/CatalogueKnowledge'}}
+        plans:
+          type: array
+          items:
+            type: object
+            required: [id, nameEn, nameAr]
+            properties:
+              id: {type: string, format: uuid}
+              nameEn: {type: string}
+              nameAr: {type: string}
+        accountsUsing: {type: integer, minimum: 0}
+    PlanAgents:
+      type: object
+      required: [all, agentIds]
+      additionalProperties: false
+      description: 'CR-023 (RULE-145, ADR-044 §1). `all = true`: every enabled agent that is open to all, and `agentIds` is empty. The order is the order of the list. No restricted agent and no Coordinator. The number a customer may switch on is `limits.enabledAgentLimit`.'
+      properties:
+        all: {type: boolean}
+        agentIds: {type: array, maxItems: 100, uniqueItems: true, items: {type: string, format: uuid}}
     PlatformSettings:
       type: object
       required: [automaticTrialStart, automaticTrialsPerDay, automaticTrialsToday]

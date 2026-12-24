@@ -340,6 +340,10 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-045, BR-047 | FR-157 (CR-022, Wave C) | RULE-142, RULE-113, RULE-116, EC-267, EC-268, EC-271, EC-272 | UC-045 | US-139 | API-234..API-238 | ADR-043 §3, ADR-031 | `modules/platform-ai`, `components/admin/platform-ai-connections.tsx` | TC-509, TC-510, TC-511 | Pass (portal part A, local) | | CR-022 |
 | BR-046 | FR-158 (CR-022, Wave C) | RULE-143, RULE-142, EC-267, EC-269, EC-270 | UC-045 | US-140 | API-239 | ADR-043 §4, ADR-029 | — (portal part B, with the catalogue) | TC-512 | Not run | | CR-022 |
 | BR-047 | FR-159 (CR-022, last part of the portal) | RULE-144, RULE-116, EC-271 | — | US-141 | — (own design CR) | ADR-043 §5 | — | TC-513 | Not run | | CR-022 |
+| BR-046 | FR-160 (CR-023, Wave C) | RULE-145, RULE-124, RULE-117, EC-273, EC-274, EC-277, EC-279 | UC-046 | US-142 | API-204, API-205, API-206 | ADR-044 §1, ADR-040 | — (portal part B) | TC-514, TC-517 | Not run | | CR-023 |
+| BR-046 | FR-161 (CR-023, Wave C) | RULE-146, RULE-068, EC-275, EC-276, EC-278 | UC-046 | US-143 | API-026, API-029 | ADR-044 §2, ADR-029 | — (portal part B) | TC-515, TC-516, TC-517 | Not run | | CR-023 |
+| BR-014, BR-046 | FR-162 (CR-023, Wave C) | RULE-147, RULE-143, RULE-117, EC-280, EC-281, EC-283 | UC-047 | US-144 | API-240..API-244 | ADR-044 §3 | — (portal part B) | TC-518, TC-520 | Not run | | CR-023 |
+| BR-014 | FR-163 (CR-023, Wave C) | RULE-147, RULE-085, RULE-113, EC-282, EC-283 | UC-047 | US-144 | — | ADR-044 §4 | — (portal part B) | TC-519, TC-520 | Not run | | CR-023 |
 | BR-051 | NFR-027 (CR-019, Wave C) | — | — | — | API-001..API-213 (capacity of every endpoint; Wave E load test) | ADR-035, ADR-037, ADR-022 | — (Wave C slices C1..C7, CR-020) | TC-449 | Not run | | CR-019, CR-020 |
 | BR-051 | NFR-028 (CR-019, Wave C) | RULE-101 | UC-028 | — | API-002, API-003, API-130, API-131 | ADR-035, ADR-039, ADR-038 | — (Wave C slices C1..C7, CR-020) | TC-449 | Not run | | CR-019, CR-020 |
 | BR-051, BR-045 | NFR-029 (CR-019, Wave C) | RULE-113 | UC-034 | US-110 | API-040..API-044 (replies and live updates) | ADR-035, ADR-017 (amended), ADR-031 | — (Wave C slices C1..C7, CR-020) | TC-450, TC-419 | Not run | | CR-019, CR-020 |
@@ -672,6 +676,9 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-142 | The platform's own AI connections, never for customers (CR-022) | FR-157 | TC-509, TC-510, TC-511 | Pass (portal part A, local) |
 | RULE-143 | Test an agent before customers get it (CR-022) | FR-158 | TC-512 | Not run |
 | RULE-144 | Platform workspace, private to the platform owner (CR-022, last part) | FR-159 | TC-513 | Not run |
+| RULE-145 | Agents of a plan: a list and a number (CR-023) | FR-160 | TC-514, TC-516 | Not run |
+| RULE-146 | The customer chooses agents from the plan (CR-023) | FR-161 | TC-515, TC-516, TC-517 | Not run |
+| RULE-147 | Train an agent: its expertise knowledge (CR-023) | FR-162, FR-163 | TC-518, TC-519, TC-520 | Not run |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Pass (C2a, local) |
 | EC-172 | The sign-up code is wrong, expired, used twice or never arrives (CR-019) | FR-119 | TC-384 | Pass (C2a, local) |
@@ -775,6 +782,17 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-270 | Draft changed or published during a test (CR-022) | FR-158 | TC-512 | Not run |
 | EC-271 | Sub-admin asks for the platform's connections or workspace (CR-022) | FR-157, FR-159 | TC-509, TC-513 | TC-509: Pass (portal part A, local); TC-513: Not run |
 | EC-272 | The last platform connection is removed (CR-022) | FR-157 | TC-509 | Pass (portal part A, local) |
+| EC-273 | Number of a plan higher than its list (CR-023) | FR-160 | TC-514 | Not run |
+| EC-274 | Agent taken out of a list while used (CR-023) | FR-160, FR-161 | TC-517 | Not run |
+| EC-275 | Account moves to a plan with fewer or other agents (CR-023) | FR-161 | TC-517 | Not run |
+| EC-276 | Two admins take the last place at the same moment (CR-023) | FR-161 | TC-515 | Not run |
+| EC-277 | Offered plan with an empty list (CR-023) | FR-160 | TC-514 | Not run |
+| EC-278 | Direct request for an agent outside the plan (CR-023) | FR-161 | TC-516 | Not run |
+| EC-279 | Agent of plan lists disabled or deleted (CR-023) | FR-160 | TC-514 | Not run |
+| EC-280 | Training file cannot be read (CR-023) | FR-162 | TC-518 | Not run |
+| EC-281 | Draft used while a training file is being read (CR-023) | FR-162 | TC-518 | Not run |
+| EC-282 | User asks for the training files (CR-023) | FR-163 | TC-519 | Not run |
+| EC-283 | Training file withdrawn at once (CR-023) | FR-162, FR-163 | TC-520 | Not run |
 
 ## 3. Phase 03 coverage check
 
@@ -1034,6 +1052,11 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | API-237 | POST `/admin/ai-connections/{role}/test` (CR-022: Test one of the platform's own AI connections now (platform owner only)) | US-139 | FR-157 |
 | API-238 | GET `/admin/ai-connections/customers` (CR-022: Customers' AI connections as totals per provider) | US-139 | FR-157 |
 | API-239 | POST `/admin/catalogue/agents/{catalogueAgentId}/versions/{version}/test` (CR-022: Catalogue: test an agent or a draft version) | US-140 | FR-158 |
+| API-240 | GET `/admin/catalogue/agents/{catalogueAgentId}` (CR-023: Catalogue: one agent with its versions and their knowledge) | US-144 | FR-162 |
+| API-241 | POST `/admin/catalogue/agents/{catalogueAgentId}/versions/{version}/knowledge` (CR-023: Catalogue: add a file or a text to the knowledge of a draft) | US-144 | FR-162 |
+| API-242 | POST `/admin/catalogue/agents/{catalogueAgentId}/knowledge/{knowledgeId}/complete` (CR-023: Catalogue: read an uploaded training file) | US-144 | FR-162 |
+| API-243 | DELETE `/admin/catalogue/agents/{catalogueAgentId}/versions/{version}/knowledge/{knowledgeId}` (CR-023: Catalogue: take a file or text out of a draft) | US-144 | FR-162 |
+| API-244 | POST `/admin/catalogue/agents/{catalogueAgentId}/knowledge/{knowledgeId}/withdraw` (CR-023: Catalogue: withdraw a file or text at once from all versions (platform owner only)) | US-144 | FR-162 |
 
 ## 5. Phase 04: architecture decision records
 
@@ -1082,6 +1105,7 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | ADR-041 | Web search per agent: three modes, platform-search limits per plan, add-on packs, usage page; amends ADR-009 (rev 3b: add-ons of searches or tasks expire with the plan period; D-R1 accepted) | Proposed (CR-020 rev 3, 2026-12-18); accepted when CR-020 is merged | [ADR-041-web-search-modes-and-limits.md](04-design/adr/ADR-041-web-search-modes-and-limits.md) |
 | ADR-042 | Staff identities separate from customer logins; staff credential store in the `platform` schema (Argon2id with keyring pepper, TOTP sealed with the keyring and replay guard, own backup codes, lockout, change and reset); amends ADR-004, ADR-027, ADR-028, ADR-036, ADR-038, ADR-039 | Proposed (CR-020 rev 3d, 2026-12-18); accepted when CR-020 is merged | [ADR-042-separate-staff-identities.md](04-design/adr/ADR-042-separate-staff-identities.md) |
 | ADR-043 | Full admin portal: platform totals, the platform's own AI connections, agent test; amends ADR-027, ADR-029, ADR-031 | Proposed (CR-022, 2026-12-24); accepted when CR-022 is merged | [ADR-043-full-admin-portal.md](04-design/adr/ADR-043-full-admin-portal.md) |
+| ADR-044 | Agents per plan, customer's choice, expertise knowledge of catalogue agents; amends ADR-029, ADR-040, ADR-043 | Proposed (CR-023, 2026-12-24); accepted when CR-023 is merged | [ADR-044-agents-per-plan-and-expertise.md](04-design/adr/ADR-044-agents-per-plan-and-expertise.md) |
 
 ## 6. Phase 04 coverage check
 
@@ -1497,6 +1521,8 @@ resolved by owner decision; SEC-061 (b) kept, (a) and (c) moot; SEC-077 (a) fixe
 | SEC-091 | Medium | RULE-138, RULE-139, RULE-140, EC-256..EC-260, EC-262, EC-263 | ADR-040 §8 | API-229, API-153, API-230, API-231, API-232 | Fixed (design), verify in C3; payment part Wave D | TC-502, TC-503, TC-504, TC-505 |
 | SEC-092 | Medium | RULE-141, RULE-115, RULE-116, EC-264, EC-266 | ADR-043 §2 | API-233, API-238 | Fixed, tested (portal part A) | TC-506, TC-507, TC-511 |
 | SEC-093 | High | RULE-142, RULE-143, RULE-113, EC-267..EC-272 | ADR-043 §3, §4 | API-234..API-237, API-239 | Fixed, tested for the connections (portal part A); agent test with part B | TC-509, TC-510, TC-512 |
+| SEC-094 | Medium | RULE-145, RULE-146, EC-276, EC-278 | ADR-044 §1, §2 | API-026, API-029 | Fixed (design), verify in the build | TC-515, TC-516 |
+| SEC-095 | High | RULE-147, RULE-085, EC-280, EC-282, EC-283 | ADR-044 §3, §4 | API-240..API-244 | Fixed (design), verify in the build | TC-518, TC-519, TC-520 |
 
 ### 20.2 CR-020 revision 3b (owner answers of 2026-12-18, 20:54 UTC)
 

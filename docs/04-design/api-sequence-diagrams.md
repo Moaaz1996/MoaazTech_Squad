@@ -2219,6 +2219,53 @@ sequenceDiagram
   end
 ```
 
+<a id="wave-c-agent-training"></a>
+## Agents of a plan, the customer's choice and training an agent (CR-023)
+
+API-206, API-026, API-029, API-240..API-244, API-212, API-239 · US-142, US-143, US-144 · RULE-145, RULE-146, RULE-147 · EC-273..EC-283 · SEC-094, SEC-095
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor PO as Platform owner
+  actor SA as Staff with catalogue.manage
+  actor C as Customer
+  participant AD as Admin host
+  participant A as Customer host
+  participant DB
+  participant ST as Storage
+  participant AI as Customer AI provider
+  PO->>AD: PATCH /admin/plans/P (agents, limits, reason)
+  AD->>DB: plan, plan_agent, audit plan.change
+  C->>A: PATCH /agents/HR (enabled true)
+  A->>DB: lock account, agent_allowed, count without the Coordinator
+  alt number reached (EC-276)
+    A-->>C: 422 AGENT_LIMIT_REACHED
+  else not in the plan and never used (EC-278)
+    A-->>C: 404 NOT_FOUND
+  else ok
+    A-->>C: 200 agent is on
+  end
+  SA->>AD: POST versions/5/knowledge (file, rights confirmed)
+  AD-->>SA: 201 item and signed upload address
+  SA->>ST: PUT file
+  SA->>AD: POST knowledge/K/complete
+  AD->>ST: read, check type, size and hash, extract the text
+  alt no readable text (EC-280)
+    AD-->>SA: 200 status refused with the reason
+  else ready
+    AD->>DB: text parts, status ready
+    AD-->>SA: 200 status ready
+  end
+  SA->>AD: POST versions/5/test (answer uses the draft knowledge)
+  PO->>AD: POST versions/5/publish (X-Reauth-Token)
+  AD->>DB: every item ready? version 5 is current
+  C->>A: question for the agent
+  A->>DB: search_agent_expertise (current published version only)
+  A->>AI: instructions, customer knowledge, expertise parts, question
+  A-->>C: answer, source "Expertise of HR"
+```
+
 <a id="wave-c-logs"></a>
 ## Logs page: write path and search by reference (CR-020)
 

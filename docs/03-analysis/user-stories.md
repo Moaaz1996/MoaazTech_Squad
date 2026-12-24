@@ -24,7 +24,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-12 | Language, dates & appearance | US-050..US-052, US-063, US-064 (CR-011), US-065 (CR-012) |
 | E-13 | Regulated-domain safeguards | US-053, US-054, US-093 (CR-016) |
 | E-14 | Privacy & security | US-055..US-057, US-071 (CR-012), US-094..US-096 (CR-016; US-096 rewritten by CR-017), US-099, US-100 (CR-017), US-101, US-102 (CR-018) |
-| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-136, US-137 (CR-021; US-109 withdrawn), US-138..US-141 (CR-022), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c), US-135 (CR-020 rev 3d) |
+| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-136, US-137 (CR-021; US-109 withdrawn), US-138..US-141 (CR-022), US-142..US-144 (CR-023), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c), US-135 (CR-020 rev 3d) |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
 ---
@@ -3711,6 +3711,94 @@ Scenario: My own workspace
 Scenario: Closed to others (EC-271)
   When a sub-admin opens the workspace by its address
   Then it is refused and logged
+```
+
+### US-142 — Decide which agents a plan has (CR-023, owner decisions 2026-12-24)
+**As the** platform owner **I want** to set for each plan a list of agents and how many of them a customer may use **so that** bigger plans offer more.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-160, BR-046, RULE-145, RULE-124, RULE-117, EC-273, EC-274, EC-277, EC-279 |
+
+```gherkin
+Scenario: Set the agents of a plan
+  When I open the plan "Basic", choose Legal, Finance, HR and Marketing, put them in order and set the number 2
+  Then customers on "Basic" see these four agents and can switch on two, and the audit log has the change
+
+Scenario: A new agent is not given to everybody
+  When I publish the new agent "Procurement"
+  Then only plans with "all agents" have it, until I add it to a list
+
+Scenario: Take an agent out of a plan (EC-274)
+  Given 12 accounts on "Basic" use HR
+  When I take HR out of the list
+  Then I see "12 accounts use it and keep it" before I save
+
+Scenario: A plan without agents (EC-277)
+  When I offer a plan with an empty list
+  Then it is refused with "Choose at least one agent"
+```
+
+### US-143 — Choose my agents (CR-023, owner decisions 2026-12-24)
+**As an** individual user or organization admin **I want** to choose the agents I need from my plan **so that** I use my plan well.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-161, BR-046, RULE-146, RULE-068, EC-275, EC-276, EC-278 |
+
+```gherkin
+Scenario: Start with agents
+  Given the plan has the list Legal, Finance, HR, Marketing and the number 2
+  When my new account starts
+  Then Legal and Finance are switched on, and the Agents page says "2 of 2 agents"
+
+Scenario: Swap an agent
+  When I try to switch on HR
+  Then I see "Your plan has 2 agents. Switch one off first."
+  When I switch off Finance and switch on HR
+  Then I can mention @HR, Finance's scheduled tasks pause and its chats stay
+
+Scenario: Move to a smaller plan (EC-275)
+  Given 5 agents are on
+  When my account moves to a plan with the number 2
+  Then the 2 agents I switched on first and that are in the new list stay on, and I am told which were switched off
+
+Scenario: Outside my plan (EC-278)
+  When I ask for an agent of another plan by a direct request
+  Then it is refused and I do not learn whether it exists
+```
+
+### US-144 — Train an agent with its own knowledge base (CR-023, owner decisions 2026-12-24)
+**As a** staff member who manages agents **I want** to give an agent files and texts to learn from **so that** it answers like an expert for every customer.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | L | FR-162, FR-163, BR-014, RULE-147, RULE-143, RULE-085, EC-280, EC-281, EC-282, EC-283 |
+
+```gherkin
+Scenario: Train, test, publish
+  Given a draft of "Finance"
+  When I add "VAT guide 2027.pdf" and it says "Ready"
+  And I test the draft
+  Then the answer uses the guide, and customers still get the old version
+  When the platform owner publishes the draft
+  Then every customer who uses Finance gets answers with the guide
+
+Scenario: A file that cannot be read (EC-280)
+  When I add a scan without text
+  Then I see the reason and the file is not part of the draft
+
+Scenario: Go back
+  When the platform owner publishes the older version again
+  Then its instructions and its knowledge apply from the next answer
+
+Scenario: Withdraw at once (EC-283)
+  When the platform owner withdraws a file with a reason
+  Then no version uses it any more, its content is deleted and the audit log has the entry
+
+Scenario: Customers do not get the files (EC-282)
+  When a customer asks Finance to print or list its training files
+  Then it declines, and the source under an answer says only "Expertise of Finance"
 ```
 ---
 

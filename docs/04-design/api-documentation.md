@@ -89,7 +89,7 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 422 | `MESSAGE_TOO_LONG` | Message over 20,000 characters | RULE-009 |
 | 422 | `ROUTING_PICKER_REQUIRED` | New thread, no mention: choose agents (no AI call made) | RULE-002 |
 | 422 | `NO_VALID_ADDRESSEE` | All mentions unknown or disabled (notices contain suggestions) | RULE-005 |
-| 422 | `AGENT_LIMIT_REACHED` | More than 20 enabled agents | RULE-067 |
+| 422 | `AGENT_LIMIT_REACHED` | More than 20 enabled agents (CR-023, when built: more than the number of the plan, without the Coordinator) | RULE-067, RULE-146 |
 | 422 | `PASSWORD_TOO_WEAK` | New password refused: under 8 or over 64 characters, same as the current one, or found in a known breach list; `reasons[]` lists every reason (CR-017, built in slice B3; a length outside 8..64 answers this code, not `400`, DEV-168) | RULE-092 |
 | 403 | `PASSWORD_CHANGE_REQUIRED` | This session was opened with a password shorter than 8 characters; change the password first (only API-008, API-006, API-121 `change_password`, API-122 and API-124 are allowed) (CR-017, built in slice B3) | RULE-096 |
 | 422 | `PASSWORD_TOO_WEAK` (CR-018 reasons) | CR-018 (built in B3b): the policy is RULE-097 and `reasons[]` also holds `required`, `no_uppercase`, `no_lowercase`, `no_digit`, `no_special`, `disallowed_character` and `confirm_mismatch` (order: required, too_short, too_long, no_uppercase, no_lowercase, no_digit, no_special, disallowed_character, confirm_mismatch, same_as_current, found_in_breach); `too_long` means more than 20 characters; the 72-byte note is moot | RULE-097, RULE-098 |
@@ -151,6 +151,8 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 403 | `TOKEN_LIMIT_REACHED` | CR-021 (when built): the monthly AI token limit of the plan, or of the member's place, is used; only this person is stopped | RULE-139, EC-259 |
 | 409 | `TEAM_ALREADY_OWNED` | CR-021 (when built): this person already owns a team; one team per person | RULE-138, EC-256, EC-263 |
 | 429 | `TEST_LIMIT_REACHED` | CR-022 (when built): the platform's agent tests of today are used up | RULE-143, EC-269 |
+| 403 | `AGENT_NOT_IN_PLAN` | CR-023 (when built): the agent was taken out of the plan and cannot be switched on again; an agent the account cannot see answers `404 NOT_FOUND` | RULE-146, EC-274, EC-278 |
+| 422 | `KNOWLEDGE_LIMIT_REACHED` | CR-023 (when built): the draft has 100 training items or 200 MB | RULE-147 |
 | 500 | `TENANT_CONTEXT_MISSING` | CR-020: a tenant query ran outside `withAccountContext()`; nothing was read (a bug guard, ADR-022) | NFR-032 |
 
 Codes delivered inside system messages, notifications or the notification centre (not HTTP errors):
@@ -987,6 +989,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
+**Validation & business rules:** CR-023 (when built): returns only the agents of the account's plan, its extra agents and agents that are still switched on (`inPlan`), never the names of others. ADR-044 §2.  
 **CR-012 (FR-103):** every agent carries `colour` (a palette key, or null = automatic; chosen with API-114). The same field is on API-028, API-029 and API-027 responses. **To be built.**  
 **Responses:** `200` Agents. **Errors:** `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
@@ -1034,7 +1037,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** JSON `UpdateAgentRequest`: `nameEn`, `nameAr`, `aliases`, `roleEn`, `roleAr`, `model`, `enabled` (`*` = required).  
-**Validation & business rules:** Disabling pauses the agent's active scheduled tasks (`pausedReason = agent_disabled`); re-enabling does not resume them (RULE-068).  
+**Validation & business rules:** Disabling pauses the agent's active scheduled tasks (`pausedReason = agent_disabled`); re-enabling does not resume them (RULE-068). CR-023 (when built): switching on needs an agent of the plan (`403 AGENT_NOT_IN_PLAN`, or `404 NOT_FOUND` for an agent the account cannot see) and a free place in the plan's number (`422 AGENT_LIMIT_REACHED`). ADR-044 §2.  
 **Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 AGENT_NAME_TAKEN`, `422 AGENT_LIMIT_REACHED`, `422 COORDINATOR_CANNOT_BE_DISABLED`.  
 **Side effects:** May pause scheduled tasks and cancel their pending jobs.  
 
@@ -3506,7 +3509,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Rate limit | 10/min per staff session |
 
 **Request:** JSON `PlanCreate`: `code`*, `nameEn`*, `nameAr`*, `kind`*, `accountType`*, `trialDays`, `isDefaultTrial`, `limits`*, `reason`*; parameters header `Idempotency-Key`*.\
-**Validation & business rules:** Platform owner only (`PLATFORM_OWNER_STAFF_ID` and role; anyone else `403 FORBIDDEN`, `permission.refused`). Ranges of ADR-040 §1 (`400 VALIDATION_FAILED`); `trialDays` required for `kind = trial` and refused otherwise; individual plans have `seatLimit = 1`; a second default trial plan for the same account type → `409 CONFLICT`. Audit `plan.create` with the values and the reason. Prices are not stored (Wave D).\
+**Validation & business rules:** Platform owner only (`PLATFORM_OWNER_STAFF_ID` and role; anyone else `403 FORBIDDEN`, `permission.refused`). Ranges of ADR-040 §1 (`400 VALIDATION_FAILED`); `trialDays` required for `kind = trial` and refused otherwise; individual plans have `seatLimit = 1`; a second default trial plan for the same account type → `409 CONFLICT`. Audit `plan.create` with the values and the reason. Prices are not stored (Wave D). CR-023 (when built): `agents` sets the list; an offered or default trial plan without agents is refused (`400 VALIDATION_FAILED`, EC-277). ADR-044 §1.\
 **Responses:** `201` Plan created. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `409 CONFLICT`, `409 IDEMPOTENCY_KEY_REUSED`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-plans-trials](api-sequence-diagrams.md#wave-c-plans-trials)
@@ -3524,7 +3527,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Rate limit | 10/min per staff session |
 
 **Request:** JSON `PlanPatch`: `nameEn`, `nameAr`, `trialDays`, `isDefaultTrial`, `limits`, `archived`, `reason`*; parameters `planId` (path).\
-**Validation & business rules:** Platform owner only. New limits apply to every account on the plan from its next request; lowering never deletes or disables anything, new items are refused until the account is under the limit (EC-217, ADR-040 §5). A new `trialDays` applies to trials started afterwards. Archiving keeps the plan for accounts already on it; the last default trial plan of an account type cannot be archived (`409 CONFLICT`). Audit `plan.change` with before/after and the reason.\
+**Validation & business rules:** Platform owner only. New limits apply to every account on the plan from its next request; lowering never deletes or disables anything, new items are refused until the account is under the limit (EC-217, ADR-040 §5). A new `trialDays` applies to trials started afterwards. Archiving keeps the plan for accounts already on it; the last default trial plan of an account type cannot be archived (`409 CONFLICT`). Audit `plan.change` with before/after and the reason. CR-023 (when built): `agents` replaces the list; accounts keep agents that are switched on (EC-274). ADR-044 §1.\
 **Responses:** `200` Plan changed. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 CONFLICT`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-plans-trials](api-sequence-diagrams.md#wave-c-plans-trials)
@@ -3655,6 +3658,96 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 **Side effects:** One call to the provider; numbers in `platform.agent_test_usage`; no text stored.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-portal](api-sequence-diagrams.md#wave-c-portal)
 
+#### API-240 — Catalogue: one agent with its versions and their knowledge (CR-023) — `GET /admin/catalogue/agents/{catalogueAgentId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-144 |
+| Requirements | FR-162 |
+| Rules | RULE-147, RULE-114 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | Staff session `__Host-msq_staff` (admin host); permission `catalogue.manage` |
+| Idempotent | Yes |
+| Rate limit | 60/min per staff session |
+
+**Request:** No body. Query `version` (optional).\
+**Validation & business rules:** Versions newest first, with state, author and dates; instructions and knowledge items of the version in `version` (default: the draft, otherwise the current one). Names the plans that have the agent and the number of accounts that have it switched on. ADR-044 §3.\
+**Responses:** `200` Agent. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`.\
+**Side effects:** None.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-agent-training](api-sequence-diagrams.md#wave-c-agent-training)
+
+#### API-241 — Catalogue: add a file or a text to the knowledge of a draft (CR-023) — `POST /admin/catalogue/agents/{catalogueAgentId}/versions/{version}/knowledge`
+
+| Field | Value |
+|---|---|
+| Stories | US-144 |
+| Requirements | FR-162 |
+| Rules | RULE-147, RULE-011 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | Staff session `__Host-msq_staff` (admin host); permission `catalogue.manage` |
+| Idempotent | No |
+| Rate limit | 30/min per staff session |
+
+**Request:** `CatalogueKnowledgeCreate`.\
+**Validation & business rules:** Only while the version is a draft, otherwise `409 CONFLICT`. `rightsConfirmed` must be true. A text is ready at once. For a file the answer has a signed upload address (15 minutes) and API-242 follows. A file that the agent already has is linked again without an upload. Limits (P): 25 MB a file, 100 items and 200 MB a version. Audit `catalogue.knowledge_add` with id, kind and size. ADR-044 §3.\
+**Responses:** `201` Added. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 CONFLICT`, `422 KNOWLEDGE_LIMIT_REACHED`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.\
+**Side effects:** Item stored and linked to the draft; audit entry.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-agent-training](api-sequence-diagrams.md#wave-c-agent-training)
+
+#### API-242 — Catalogue: read an uploaded training file (CR-023) — `POST /admin/catalogue/agents/{catalogueAgentId}/knowledge/{knowledgeId}/complete`
+
+| Field | Value |
+|---|---|
+| Stories | US-144 |
+| Requirements | FR-162 |
+| Rules | RULE-147, RULE-011 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | Staff session `__Host-msq_staff` (admin host); permission `catalogue.manage` |
+| Idempotent | Yes |
+| Rate limit | 30/min per staff session |
+
+**Request:** No body.\
+**Validation & business rules:** Checks size, type by content and SHA-256, extracts the text and stores it in parts, at most 60 seconds (P). A file without readable text, damaged, with a password or too slow gets the status `refused` with a reason (EC-280); that is a `200`. May be called again. ADR-044 §3.\
+**Responses:** `200` The item with its new status. **Errors:** `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 CONFLICT`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.\
+**Side effects:** Text parts stored; status changed.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-agent-training](api-sequence-diagrams.md#wave-c-agent-training)
+
+#### API-243 — Catalogue: take a file or text out of a draft (CR-023) — `DELETE /admin/catalogue/agents/{catalogueAgentId}/versions/{version}/knowledge/{knowledgeId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-144 |
+| Requirements | FR-162 |
+| Rules | RULE-147 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | Staff session `__Host-msq_staff` (admin host); permission `catalogue.manage` |
+| Idempotent | Yes |
+| Rate limit | 30/min per staff session |
+
+**Request:** No body.\
+**Validation & business rules:** Only while the version is a draft, otherwise `409 CONFLICT`. Other versions keep it. Audit `catalogue.knowledge_remove`. ADR-044 §3.\
+**Responses:** `204` Removed from the draft. **Errors:** `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 CONFLICT`.\
+**Side effects:** Link removed; audit entry.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-agent-training](api-sequence-diagrams.md#wave-c-agent-training)
+
+#### API-244 — Catalogue: withdraw a file or text at once from all versions (platform owner only) (CR-023) — `POST /admin/catalogue/agents/{catalogueAgentId}/knowledge/{knowledgeId}/withdraw`
+
+| Field | Value |
+|---|---|
+| Stories | US-144 |
+| Requirements | FR-162 |
+| Rules | RULE-147, RULE-117 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | Staff session `__Host-msq_staff` (admin host); platform owner only |
+| Idempotent | Yes |
+| Rate limit | 10/min per staff session |
+
+**Request:** `CatalogueDecision`. Header `X-Reauth-Token`.\
+**Validation & business rules:** Platform owner only, with a fresh re-authentication (API-201). No new answer uses it from now on; its text and file are deleted. Cannot be undone. Audit `catalogue.knowledge_withdraw` with the reason. ADR-044 §3, EC-283.\
+**Responses:** `200` Withdrawn. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `403 REAUTH_REQUIRED`, `404 NOT_FOUND`.\
+**Side effects:** Item withdrawn, text parts, links and file deleted; audit entry.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-agent-training](api-sequence-diagrams.md#wave-c-agent-training)
+
 #### API-226 — Platform settings: the automatic trial start (CR-021) — `GET /admin/settings`
 
 | Field | Value |
@@ -3704,7 +3797,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Rate limit | 60/min per session |
 
 **Request:** No body; `accountType`* (`individual` or `organization`).\
-**Validation & business rules:** Only paid plans that are offered and not archived; for an organization plan also the limits of its member plan. No prices until Wave D. ADR-040 §8.\
+**Validation & business rules:** Only paid plans that are offered and not archived; for an organization plan also the limits of its member plan. No prices until Wave D. ADR-040 §8. CR-023 (when built): also the names of the agents to choose from and the number. ADR-044 §1.\
 **Responses:** `200` Offered plans. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `429 RATE_LIMITED`.\
 **Side effects:** None.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-team](api-sequence-diagrams.md#wave-c-team)
@@ -3922,7 +4015,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Rate limit | 10/min per staff session |
 
 **Request:** JSON `CatalogueDecision`: `reason`*; parameters `catalogueAgentId` (path), `version` (path), header `X-Reauth-Token`*.\
-**Validation & business rules:** Platform owner only (role and `PLATFORM_OWNER_STAFF_ID`; anyone else `403 FORBIDDEN`, `permission.refused`). Needs a fresh re-authentication (API-201, `X-Reauth-Token`), else `403 REAUTH_REQUIRED` (SEC-065). The version must be `draft` or `pending_approval` (else `409 CONFLICT`); it becomes `published` and current, applies from the next reply in every account (EC-203); a first published version makes a new agent visible (still disabled until the owner enables it, API-189). E-mail to the author when it is a sub-admin. Audit `catalogue.publish` with the version numbers. ADR-029 amendment (D-W2).\
+**Validation & business rules:** Platform owner only (role and `PLATFORM_OWNER_STAFF_ID`; anyone else `403 FORBIDDEN`, `permission.refused`). Needs a fresh re-authentication (API-201, `X-Reauth-Token`), else `403 REAUTH_REQUIRED` (SEC-065). The version must be `draft` or `pending_approval` (else `409 CONFLICT`); it becomes `published` and current, applies from the next reply in every account (EC-203); a first published version makes a new agent visible (still disabled until the owner enables it, API-189). E-mail to the author when it is a sub-admin. Audit `catalogue.publish` with the version numbers. ADR-029 amendment (D-W2). CR-023 (when built): publishes the instructions together with the knowledge of the version; every item must be ready (`409 CONFLICT`, EC-281). An older `published` version can be published again. ADR-044 §3.\
 **Responses:** `200` Published. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 REAUTH_REQUIRED`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 CONFLICT`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-catalogue-approval](api-sequence-diagrams.md#wave-c-catalogue-approval)
@@ -4410,3 +4503,8 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-237 | POST | `/admin/ai-connections/{role}/test` | US-139 (CR-022) |
 | API-238 | GET | `/admin/ai-connections/customers` | US-139 (CR-022) |
 | API-239 | POST | `/admin/catalogue/agents/{catalogueAgentId}/versions/{version}/test` | US-140 (CR-022) |
+| API-240 | GET | `/admin/catalogue/agents/{catalogueAgentId}` | US-144 (CR-023) |
+| API-241 | POST | `/admin/catalogue/agents/{catalogueAgentId}/versions/{version}/knowledge` | US-144 (CR-023) |
+| API-242 | POST | `/admin/catalogue/agents/{catalogueAgentId}/knowledge/{knowledgeId}/complete` | US-144 (CR-023) |
+| API-243 | DELETE | `/admin/catalogue/agents/{catalogueAgentId}/versions/{version}/knowledge/{knowledgeId}` | US-144 (CR-023) |
+| API-244 | POST | `/admin/catalogue/agents/{catalogueAgentId}/knowledge/{knowledgeId}/withdraw` | US-144 (CR-023) |
