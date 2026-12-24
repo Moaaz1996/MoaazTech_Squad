@@ -7409,8 +7409,8 @@ paths:
       x-idempotent: false
       x-host: app
       description: 'Customer host (`APP_HOST`, ADR-038). Wrong, expired, used or decoy token/code → the same `401 MFA_CODE_INVALID`. On success:
-        Supabase e-mail confirmed (Admin API), then one database transaction: `identity.login` + terms acceptance, the account (`region = eu`, state
-        `read_only`, no subscription until activation, RULE-120, RULE-132), the owner membership, the member profile, default settings and catalogue
+        Supabase e-mail confirmed (Admin API), then one database transaction: `identity.login` + terms acceptance, the personal account (`region = eu`;
+        CR-021: its trial starts by itself, `app.start_automatic_trial`, else it waits as `read_only`, RULE-120, RULE-132; from an invitation no account is made), the owner membership, the member profile, default settings and catalogue
         agent rows; a customer session is created (this counts as the first sign-in: password + e-mailed code). CR-020 revision 3: no saga and no
         hand-off (ADR-037, ADR-039).'
       security: []
@@ -7504,7 +7504,7 @@ paths:
       x-rate-limit: 10/hour per session
       x-idempotent: true
       x-host: app
-      description: 'Customer host (`APP_HOST`, ADR-038). Same choices as sign-up (type, organization name 2..80, language; no region, EU only). A
+      description: 'Customer host (`APP_HOST`, ADR-038). CR-021: only the personal account of a person who has none; it gets no trial (EC-252). A
         second individual account → `409 INDIVIDUAL_ACCOUNT_EXISTS` (EC-171; partial unique index on `membership`). One transaction (ADR-037 §5). The
         new account waits for activation (state `read_only`, no subscription, RULE-120, RULE-132).'
       security:
@@ -12359,7 +12359,7 @@ paths:
       x-host: admin
       security:
       - staffCookieAuth: []
-      description: 'CR-021, when built. Admin host. Any staff member (read only). ADR-040 §7.'
+      description: 'CR-021. Admin host. Any staff member (read only). ADR-040 §7.'
       responses:
         '200':
           description: Platform settings
@@ -12389,7 +12389,7 @@ paths:
       x-host: admin
       security:
       - staffCookieAuth: []
-      description: 'CR-021, when built. Admin host. Platform owner only. Applies to accounts created afterwards; waiting, running and staff-set accounts do not change (EC-253). Audit `setting.change` with before/after and the reason. ADR-040 §7.'
+      description: 'CR-021. Admin host. Platform owner only. Applies to accounts created afterwards; waiting, running and staff-set accounts do not change (EC-253). Audit `setting.change` with before/after and the reason. ADR-040 §7.'
       requestBody:
         required: true
         content:
@@ -15069,15 +15069,11 @@ components:
       type: object
       required: [email, password, uiLanguage, acceptTerms, botToken]
       additionalProperties: false
-      description: CR-020 (API-130, RULE-101). The password follows RULE-097. CR-020 revision 3 - no region field (EU only, ADR-037).
+      description: CR-020 (API-130, RULE-101). CR-021 - sign-up is as a user, without an account type or organization name. The password follows RULE-097. CR-020 revision 3 - no region field (EU only, ADR-037).
       properties:
         email: {type: string, format: email, maxLength: 320}
         password: {type: string, minLength: 8, maxLength: 20, writeOnly: true}
-        accountType:
-          allOf: [{$ref: '#/components/schemas/AccountType'}]
-          description: 'Required unless `invitationToken` is sent; exactly one of the two. CR-021 (when built): removed, with `organizationName`; sign-up is as a user only (RULE-101).'
         invitationToken: {type: string, minLength: 20, maxLength: 128, pattern: '^[A-Za-z0-9_-]+$', description: 'CR-020 C2b (RULE-108): sign-up from an invitation link. No own account is made; the login joins the organization once the code is accepted. The address must be the invited one.'}
-        organizationName: {type: string, minLength: 2, maxLength: 80, description: 'Required when `accountType = organization`; trimmed, not only spaces, any script (EC-222).'}
         uiLanguage: {type: string, enum: [ar, en]}
         timeZone: {type: string, maxLength: 64, description: IANA time zone from the browser; default Asia/Riyadh}
         acceptTerms: {type: boolean, const: true, description: Terms and privacy notice accepted (version stored with the login)}
@@ -15145,10 +15141,9 @@ components:
       type: object
       required: [accountType, uiLanguage]
       additionalProperties: false
-      description: 'CR-020 (API-136). No region (EU only, ADR-037). CR-021 (when built): only `individual`; a team is created by its payment (API-229).'
+      description: 'CR-020 (API-136). No region (EU only, ADR-037). CR-021: only `individual`; a team is created by its payment (API-229).'
       properties:
-        accountType: {$ref: '#/components/schemas/AccountType'}
-        organizationName: {type: string, minLength: 2, maxLength: 80}
+        accountType: {type: string, enum: [individual]}
         uiLanguage: {type: string, enum: [ar, en]}
     ActiveAccountRequest:
       type: object

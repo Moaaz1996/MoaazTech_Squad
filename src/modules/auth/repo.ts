@@ -1015,9 +1015,7 @@ export async function insertPendingSignUp(
     emailNorm: string;
     authUserId: string;
     tokenHash: string;
-    accountType: string | null;
     invitationTokenHash: string | null;
-    organizationName: string | null;
     uiLanguage: string;
     timeZone: string;
     termsVersion: string;
@@ -1030,16 +1028,14 @@ export async function insertPendingSignUp(
 ): Promise<string> {
   const [row] = await db.query<{ id: string }>(
     `insert into identity.signup_pending
-       (email_norm, auth_user_id, token_hash, account_type, organization_name, ui_language, time_zone,
-        terms_version, terms_accepted_at, code_hash, code_expires_at, ip_hash, created_at, expires_at,
-        invitation_token_hash)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $12, $9, $10, $11, $12, $13, $14) returning id`,
+       (email_norm, auth_user_id, token_hash, account_type, ui_language, time_zone, terms_version,
+        terms_accepted_at, code_hash, code_expires_at, ip_hash, created_at, expires_at, invitation_token_hash)
+     values ($1, $2, $3, case when $12::text is null then 'individual' end, $4, $5, $6, $10, $7, $8, $9, $10, $11, $12)
+     returning id`,
     [
       p.emailNorm,
       p.authUserId,
       p.tokenHash,
-      p.accountType,
-      p.organizationName,
       p.uiLanguage,
       p.timeZone,
       p.termsVersion,

@@ -80,14 +80,16 @@ export function AccountActions({
     });
   }
 
+  // A new organization while no plan for organizations exists: teams are always paid (RULE-138).
+  const noPlan = status === 'waiting' && plans.length === 0;
   const choosesPlan = target === 'active' && plans.length > 0;
   return (
     <section className={`${CARD} p-4 sm:p-5`} data-testid="account-actions">
       <SectionTitle>{t('title')}</SectionTitle>
-      <p className={HINT}>{t(`now_${status}`)}</p>
+      <p className={HINT}>{t(noPlan ? 'noPlan' : `now_${status}`)}</p>
       {done ? <FormMessage kind="success">{t(`done_${done}`)}</FormMessage> : null}
       <div className="mt-4 flex flex-wrap gap-2">
-        {state !== 'active' ? <Button onClick={() => open('active')}>{t('active')}</Button> : null}
+        {state !== 'active' && !noPlan ? <Button onClick={() => open('active')}>{t('active')}</Button> : null}
         {state !== 'read_only' ? (
           <Button variant="secondary" onClick={() => open('read_only')}>
             {t('read_only')}

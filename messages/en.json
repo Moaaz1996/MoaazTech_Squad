@@ -1891,24 +1891,16 @@
     "closedText": "New accounts cannot be created right now. Please come back later."
   },
   "newAccount": {
-    "title": "Create another account",
-    "intro": "It uses the same e-mail and password. You can switch between your accounts in the account menu.",
-    "typeLabel": "Account type",
-    "individual": "Individual",
-    "individualHint": "For you only.",
-    "organization": "Organization",
-    "organizationHint": "For a team that works together.",
-    "individualTaken": "You already have an individual account.",
-    "nameLabel": "Organization name",
-    "nameHint": "2 to 80 characters.",
-    "nameInvalid": "Enter a name of 2 to 80 characters with at least one letter or number.",
+    "title": "Create your personal account",
+    "intro": "For you only, with the same e-mail and password. It has no free trial: you can look around, but not add or change anything until it has a plan. You can switch between your accounts in the account menu.",
     "submit": "Create account",
-    "working": "Please wait…"
+    "nameLabel": "Organization name",
+    "nameInvalid": "Enter a name of 2 to 80 characters with at least one letter or number."
   },
   "accounts": {
     "label": "Your accounts",
     "individual": "My account",
-    "create": "Create another account",
+    "create": "Create your personal account",
     "role": {
       "owner": "Owner",
       "admin": "Admin",
@@ -1922,8 +1914,8 @@
       "deleting": "Being deleted"
     },
     "createdOn": "Created {date}",
-    "waitingTitle": "This account is waiting for activation",
-    "waitingText": "You can look around, but you cannot add or change anything yet. We activate new accounts ourselves; nothing else is needed from you.",
+    "waitingTitle": "This account has no plan yet",
+    "waitingText": "You can look around, but you cannot add or change anything yet. For now we start plans ourselves; you get an e-mail when yours is active.",
     "organizationTitle": "Organization",
     "organizationHint": "Every member sees this name.",
     "organizationSaved": "Organization name saved.",
@@ -2078,13 +2070,13 @@
     "title": "Choose an account",
     "noneTitle": "You have no account open",
     "ended": "You no longer have access to {account}.",
-    "noneText": "Create an account, or accept an invitation, to continue.",
+    "noneText": "Create your personal account, or accept an invitation, to continue.",
     "accountsTitle": "Your accounts",
     "open": "Open",
     "invitationsTitle": "Invitations for you",
     "invitationRole": "{role, select, admin {As an admin} other {As a member}}, valid until {date}",
     "invitationHint": "To accept, open the link in the invitation e-mail.",
-    "createTitle": "Create an account",
+    "createTitle": "Create your personal account",
     "signOut": "Sign out"
   },
   "staffMails": {
@@ -2120,6 +2112,7 @@
     "nav": {
       "label": "Admin menu",
       "accounts": "Accounts",
+      "settings": "Settings",
       "security": "Security",
       "signOut": "Sign out"
     },
@@ -2283,7 +2276,7 @@
       "read_only": "Set to read-only",
       "deactivated": "Deactivate",
       "now_active": "Everything works in this account.",
-      "now_waiting": "This is a new account. It can look around but not use anything until you activate it.",
+      "now_waiting": "This is a new account without a trial or plan. It can look around but not use anything until you activate it.",
       "now_read_only": "The members can read and export, but not add or change anything.",
       "now_plan_ended": "The trial or plan is over. The members can read and export, but not add or change anything.",
       "now_deactivated": "Nobody can open this account.",
@@ -2303,7 +2296,21 @@
       "cancel": "Cancel",
       "done_active": "The account is active.",
       "done_read_only": "The account is read-only.",
-      "done_deactivated": "The account is deactivated."
+      "done_deactivated": "The account is deactivated.",
+      "noPlan": "There is no plan to give yet, so this account cannot be activated."
+    },
+    "settings": {
+      "title": "Settings",
+      "trialTitle": "New accounts",
+      "start": "Start the trial of new accounts automatically",
+      "startHelp": "On: a new person who signs up can work at once. Off: every new account waits until you activate it. Accounts that exist already do not change.",
+      "perDay": "Automatic trials a day, at most",
+      "perDayHelp": "{count, plural, =0 {None started today.} one {One started today.} other {# started today.}} After the limit, new accounts wait for you. The day changes at midnight UTC.",
+      "reason": "Reason",
+      "reasonHelp": "Only staff see it, in the audit log.",
+      "ownerOnly": "Only the platform owner can change these settings.",
+      "save": "Save",
+      "saved": "Settings saved."
     }
   }
 }

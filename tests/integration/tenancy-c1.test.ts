@@ -179,6 +179,7 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
       'staff_view.account_summary:select',
       'staff_view.member_list:select',
       'staff_view.plan_list:select',
+      'staff_view.platform_setting:select',
     ]);
     // The login role: login-level tables, the person profile, and the closed list of D-C1-2 (no account content).
     const allowedGlobal = new Set([
@@ -273,6 +274,7 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
       'staff_view.record_view',
       'staff_view.require_staff',
       'staff_view.set_account_state',
+      'staff_view.set_platform_setting',
     ]);
   });
 

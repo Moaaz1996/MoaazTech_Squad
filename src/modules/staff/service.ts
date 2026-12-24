@@ -6,17 +6,13 @@ import type { Locale } from '@/lib/i18n/config';
 import { decodeCursor, encodeCursor } from '@/lib/pagination';
 
 import * as repo from './repo';
-import type { AccountListQuery, AccountStateChange, MemberListQuery } from './schemas';
+import type { AccountListQuery, AccountStateChange, MemberListQuery, PlatformSettingsPatch } from './schemas';
 
 /** What the owner of the account is told after a change (RULE-120, EC-210). Sent after the answer. */
-export interface AccountStateNotice {
-  accountId: string;
-  ownerUserId: string;
-  ownerEmail: string;
-  accountName: string | null;
-  state: 'active' | 'deactivated';
-  trialEndsAt: Date | null;
-}
+export type AccountStateNotice = { accountId: string; ownerUserId: string } & (
+  | { state: 'active'; trialEndsAt: Date | null }
+  | { state: 'deactivated'; ownerEmail: string; accountName: string | null }
+);
 
 export interface StaffDeps {
   /** Undefined while the staff connection is not configured: the account pages answer 503. */
@@ -154,16 +150,32 @@ export class StaffService {
       requestId: call.requestId,
     });
     const details = await this.details(accountId, call.locale);
-    if (done.owner_user_id && details.ownerEmail && change.state !== 'read_only')
-      this.deps.notifyOwner({
-        accountId,
-        ownerUserId: done.owner_user_id,
-        ownerEmail: details.ownerEmail,
-        accountName: details.account.name,
-        state: change.state,
-        trialEndsAt: done.trial_ends_at ? new Date(done.trial_ends_at) : null,
-      });
+    const { ownerEmail } = details;
+    if (done.owner_user_id && ownerEmail && change.state !== 'read_only') {
+      const owner = { accountId, ownerUserId: done.owner_user_id };
+      this.deps.notifyOwner(
+        change.state === 'active'
+          ? { ...owner, state: 'active', trialEndsAt: done.trial_ends_at && new Date(done.trial_ends_at) }
+          : { ...owner, state: 'deactivated', ownerEmail, accountName: details.account.name },
+      );
+    }
     return details;
+  }
+
+  /** API-226 `PlatformSettings` (CR-021, RULE-120). */
+  async settings() {
+    const row = await repo.platformSetting(this.db);
+    return {
+      automaticTrialStart: row.automatic_trial_start,
+      automaticTrialsPerDay: row.automatic_trials_per_day,
+      automaticTrialsToday: row.automatic_trials_today,
+    };
+  }
+
+  /** API-227: for accounts created from now on (EC-253). The database checks the person again and writes the audit entry. */
+  async changeSettings(call: StaffCall, change: PlatformSettingsPatch) {
+    await repo.setPlatformSetting(this.db, { ...change, staffId: call.staffId, requestId: call.requestId });
+    return this.settings();
   }
 
   /** API-204. */
@@ -260,4 +272,5 @@ export class StaffService {
 export type StaffAccountDetails = Awaited<ReturnType<StaffService['account']>>;
 export type StaffAccountPage = Awaited<ReturnType<StaffService['accounts']>>;
 export type StaffMemberPage = Awaited<ReturnType<StaffService['members']>>;
+export type PlatformSettings = Awaited<ReturnType<StaffService['settings']>>;
 export type StaffPlanList = Awaited<ReturnType<StaffService['plans']>>;

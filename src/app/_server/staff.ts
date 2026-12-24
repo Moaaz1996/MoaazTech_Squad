@@ -8,7 +8,13 @@ import { AppError, isAppError } from '@/lib/errors';
 import type { ApiContext } from '@/lib/http';
 import { enforceRateLimit, RATE_LIMITS, type RateLimitRule } from '@/lib/rate-limit';
 import { appOrigin, clientIp, readCookie, userAgent } from '@/lib/request';
-import { staffCan, type StaffPermission, type StaffRequestMeta, type StaffUser } from '@/modules/staff-auth';
+import {
+  staffCan,
+  type PlatformOwnerAction,
+  type StaffPermission,
+  type StaffRequestMeta,
+  type StaffUser,
+} from '@/modules/staff-auth';
 
 import { container } from './container';
 
@@ -46,6 +52,8 @@ export interface StaffOptions {
   rule?: RateLimitRule;
   /** RULE-115: refused without it, and the refusal is written to the audit log. */
   permission?: StaffPermission;
+  /** The same for something that no permission allows (RULE-115). */
+  platformOwnerAction?: PlatformOwnerAction;
   /** Only API-202, API-203, API-216 and API-217: they work before the authenticator app is set up (RULE-134). */
   allowEnrolmentOnly?: boolean;
   /** Sent by the page itself: does not count as activity (30 minutes, ADR-038 §3). */
@@ -67,6 +75,10 @@ export async function requireStaff(
   if (user.enrolmentOnly && !options.allowEnrolmentOnly) throw new AppError('AUTHENTICATOR_APP_REQUIRED');
   if (options.permission && !staffCan(user, options.permission)) {
     await c.staffAuth.recordRefusal(user, options.permission, ctx.requestId);
+    throw new AppError('FORBIDDEN');
+  }
+  if (options.platformOwnerAction && !user.isPlatformOwner) {
+    await c.staffAuth.recordRefusal(user, options.platformOwnerAction, ctx.requestId);
     throw new AppError('FORBIDDEN');
   }
   return user;

@@ -1,6 +1,7 @@
 export {
   StaffService,
   type AccountStateNotice,
+  type PlatformSettings,
   type StaffAccountDetails,
   type StaffAccountPage,
   type StaffCall,

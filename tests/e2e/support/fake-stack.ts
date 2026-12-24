@@ -457,6 +457,39 @@ async function main() {
         );
         return send(res, 200, { actions: log.rows.map((r) => r.action) });
       }
+      // CR-021 (RULE-138): a team exists only after its payment, which is not built yet. A waiting organization for a person,
+      // next to the personal account, or `instead` of it (somebody who has only a team).
+      if (url.pathname === '/__test/organization' && req.method === 'POST') {
+        const { email, name, instead } = JSON.parse(await readBody(req)) as {
+          email: string;
+          name: string;
+          instead?: boolean;
+        };
+        if (instead) {
+          const mine = `(select m.account_id from public.membership m join identity.login l using (user_id)
+                         where l.email_norm = $1 and m.account_type = 'individual')`;
+          await seed.query(`delete from public.account_subscription where account_id in ${mine}`, [email]);
+          await seed.query(
+            `update public.account set type = 'organization', name = $2, state = 'read_only', activated_at = null
+             where id in ${mine}`,
+            [email, name],
+          );
+          await seed.query(
+            `update public.membership set account_type = 'organization' where account_id in ${mine}`,
+            [email],
+          );
+        } else {
+          await seed.query(
+            `with a as (insert into public.account (name, type, region, state) values ($2, 'organization', 'eu', 'read_only')
+                        returning id),
+                  m as (insert into public.membership (account_id, user_id, role, account_type)
+                        select a.id, l.user_id, 'owner', 'organization' from a, identity.login l where l.email_norm = $1)
+             insert into public.owner_settings (account_id, ui_language) select a.id, 'en' from a`,
+            [email, name],
+          );
+        }
+        return send(res, 200, { ok: true });
+      }
       // CR-020 C2b: a test that is not about the admin portal activates an account by hand.
       if (url.pathname === '/__test/activate' && req.method === 'POST') {
         const { organization } = JSON.parse(await readBody(req)) as { organization: string };

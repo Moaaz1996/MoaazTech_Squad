@@ -209,3 +209,33 @@ export async function setAccountState(
     ]),
   );
 }
+
+export interface PlatformSettingRow {
+  automatic_trial_start: boolean;
+  automatic_trials_per_day: number;
+  automatic_trials_today: number;
+}
+
+export async function platformSetting(db: StaffDb): Promise<PlatformSettingRow> {
+  return one(await db.query<PlatformSettingRow>(`select * from staff_view.platform_setting`));
+}
+
+/** A missing value stays as it is. */
+export async function setPlatformSetting(
+  db: StaffDb,
+  input: {
+    staffId: string;
+    automaticTrialStart?: boolean;
+    automaticTrialsPerDay?: number;
+    reason: string;
+    requestId: string;
+  },
+): Promise<void> {
+  await db.query(`select staff_view.set_platform_setting($1, $2, $3, $4, $5)`, [
+    input.staffId,
+    input.automaticTrialStart ?? null,
+    input.automaticTrialsPerDay ?? null,
+    input.reason,
+    input.requestId,
+  ]);
+}

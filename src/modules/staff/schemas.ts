@@ -37,4 +37,16 @@ export const accountStateChangeSchema = z.strictObject({
 });
 export type AccountStateChange = z.output<typeof accountStateChangeSchema>;
 
+/** API-227 `PlatformSettingsPatch`. */
+export const platformSettingsPatchSchema = z
+  .strictObject({
+    automaticTrialStart: z.boolean().optional(),
+    automaticTrialsPerDay: z.number().int().min(0).max(10_000).optional(),
+    reason: z.string().trim().min(1).max(500),
+  })
+  .refine((body) => body.automaticTrialStart !== undefined || body.automaticTrialsPerDay !== undefined, {
+    message: 'nothing to change',
+  });
+export type PlatformSettingsPatch = z.output<typeof platformSettingsPatchSchema>;
+
 export const staffAccountIdSchema = z.uuid();

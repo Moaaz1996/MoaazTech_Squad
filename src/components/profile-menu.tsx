@@ -238,17 +238,19 @@ export function ProfileMenu({
               {switching.error}
             </p>
           ) : null}
-          <Link
-            href="/accounts/new"
-            role="menuitem"
-            tabIndex={-1}
-            data-menu-entry="new-account"
-            className={ITEM}
-            onClick={leave}
-          >
-            <Icon name="plus" size={18} className="text-mute" />
-            {t('accounts.create')}
-          </Link>
+          {accounts.some((account) => account.name === null) ? null : (
+            <Link
+              href="/accounts/new"
+              role="menuitem"
+              tabIndex={-1}
+              data-menu-entry="new-account"
+              className={ITEM}
+              onClick={leave}
+            >
+              <Icon name="plus" size={18} className="text-mute" />
+              {t('accounts.create')}
+            </Link>
+          )}
           <div role="separator" className="my-1 h-px bg-line" />
           <Link
             href="/settings#profile"

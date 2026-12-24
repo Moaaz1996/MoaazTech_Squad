@@ -1,6 +1,5 @@
 import { z } from 'zod';
 
-import { organizationNameSchema } from '@/lib/account-name';
 import { isValidTimeZone } from '@/lib/time/zones';
 
 /** Request bodies (openapi.yaml components/schemas). */
@@ -99,45 +98,25 @@ export const passwordSaveStatusRequestSchema = z.strictObject({
 
 // --- CR-020 slice C2: sign-up (API-130, API-131) -----------------------------------------------------------
 
-const accountType = z.enum(['individual', 'organization']);
-
-/** `organizationName` is needed for an organization and refused for an individual account (RULE-101). */
-export function organizationNameMatches(
-  body: { accountType: 'individual' | 'organization'; organizationName?: string },
-  ctx: z.RefinementCtx,
-): void {
-  if ((body.accountType === 'organization') === (body.organizationName !== undefined)) return;
-  ctx.addIssue({
-    code: 'custom',
-    path: ['organizationName'],
-    message: 'only and always for an organization',
-  });
-}
-
-/** API-130 `SignUpRequest`. The password rules come from the service, every failed one at once (RULE-097). */
-export const signUpRequestSchema = z
-  .strictObject({
-    email: resetEmail,
-    password: newPassword,
-    accountType: accountType.optional(),
-    organizationName: organizationNameSchema.optional(),
-    // CR-020 C2b (RULE-108): from an invitation link, instead of the account type.
-    invitationToken: z
-      .string()
-      .min(20)
-      .max(128)
-      .regex(/^[A-Za-z0-9_-]+$/)
-      .optional(),
-    uiLanguage: z.enum(['ar', 'en']),
-    timeZone: z.string().max(64).refine(isValidTimeZone).optional(),
-    acceptTerms: z.literal(true),
-    botToken: z.string().min(1).max(2048),
-  })
-  .superRefine((body, ctx) => {
-    if ((body.accountType === undefined) === (body.invitationToken === undefined))
-      ctx.addIssue({ code: 'custom', path: ['accountType'], message: 'an account type or an invitation' });
-    organizationNameMatches({ ...body, accountType: body.accountType ?? 'individual' }, ctx);
-  });
+/**
+ * API-130 `SignUpRequest`: people sign up as users, without an account type (CR-021, RULE-101). The password rules come from
+ * the service, every failed one at once (RULE-097).
+ */
+export const signUpRequestSchema = z.strictObject({
+  email: resetEmail,
+  password: newPassword,
+  // CR-020 C2b (RULE-108): from an invitation link; no personal account is made then.
+  invitationToken: z
+    .string()
+    .min(20)
+    .max(128)
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .optional(),
+  uiLanguage: z.enum(['ar', 'en']),
+  timeZone: z.string().max(64).refine(isValidTimeZone).optional(),
+  acceptTerms: z.literal(true),
+  botToken: z.string().min(1).max(2048),
+});
 export type SignUpInput = z.output<typeof signUpRequestSchema>;
 
 /** API-131 `SignUpVerifyRequest`. */

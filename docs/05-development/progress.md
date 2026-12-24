@@ -1965,6 +1965,9 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | DEV-222 Telegram of an account that cannot act (CR-020 C3) | EC-209, EC-210 | The bot answers with the same text as the app and processes nothing; a deactivated account's link answers that the account is deactivated | The link row stays, so everything works again after activation | — |
 | DEV-223 The portal does not exist without its own host (CR-020 C3) | ADR-038 §1: the guard is off without the two hosts | On a deployment (`VERCEL_ENV`) without `APP_HOST` and `ADMIN_HOST` every staff route answers 404; customers are served as before | SEC-081: the portal must never be reachable on the customer host | — |
 | DEV-224 C3 comes in three parts (CR-020 C3) | CR-020 §8 row C3 | Part 1: staff sign-in, accounts, activation, plans in the customer app. Part 2: sub-admins, audit log page, plan settings, limits, staff password change and reset, logins, daily summary, automatic trial start (CR-021). Part 3: Logs page, usage per member, knowledge access, customer backup codes, add-ons | Smaller reviews; the owner asked for activation first | — |
+| DEV-225 An account without a plan may have 10 enabled agents, not 1 (CR-021) | ADR-040 §2: override, else the plan | `app.account_entitlements` falls back to 10. Found by the test of EC-255: with 1 the whole sign-up failed when no default trial plan existed, because the catalogue agents are switched on. Such an account cannot act anyway (RULE-132) | EC-255: the sign-up must work and the account waits | — |
+| DEV-226 Texts of an account without a plan (CR-021) | TC-499: "Choose a plan" | Until online payment exists there is no plan to choose: the notice says that the account has no plan yet and that we start plans ourselves for now | A button that leads nowhere would be wrong | Changed with online payment |
+| DEV-227 An organization that waits cannot be activated until a paid plan exists (CR-021) | API-172 | The portal says so and hides "Activate"; the API answers `409 CONFLICT` | RULE-138: teams are always paid; plan settings (API-205) are C3 part 2 | — |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
@@ -2061,7 +2064,7 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | TD-079 | CR-020 C2: the terms and the privacy policy are drafts written by the developer (`TERMS_VERSION` `2026-12-draft`) | High before production | The lawyer's texts (OQ-31) replace them, with a new `TERMS_VERSION`, before the first real customer |
 | TD-080 | CR-020 C2b: nothing deletes the private items of a person who left (DEV-212); `membership.private_purge_at` waits for the C7 job | High before production | Built with the C7 deletion jobs; until then nobody can open the items |
 | TD-081 | CR-020 C3: the storage quota of the plan is shown in the portal but not enforced on uploads | Medium before production | Built with the limits page (API-173) in C3 part 2 |
-| TD-082 | CR-020 C3: no e-mail 3 days and 1 day before a trial ends or when it has ended (RULE-132); nothing marks a passed trial as `expired` (it reads as expired from that second) | Medium before the first customer trial ends | Built with the reminders of C7, or earlier with CR-021 |
+| TD-082 | CR-020 C3: no e-mail 3 days and 1 day before a trial ends or when it has ended (RULE-132); nothing marks a passed trial as `expired` (it reads as expired from that second) | Medium before the first customer trial ends | Built with the reminders of C7, or earlier. Not in the automatic trial (§3ar): must be done before the first automatic trial of a real customer ends (14 days) |
 
 ### Technical debt at the end of phase 05 (every item closed or with a target)
 
@@ -2810,3 +2813,27 @@ acts without one; the agent limit of the owner's own account is 100 (plan "Inter
 
 **Owner steps, in this order (staging-status §2):** approve the migration, merge this PR, then set up the portal.
 
+## 3ar. CR-021, first part: sign-up as a user and the automatic trial, 2026-12-24
+
+Design: [CR-021](../change-requests/CR-021-users-teams-and-plans.md), ADR-040 §7. Owner's order (2026-12-24, 14:14 UTC): this first, then
+online payment, then teams and places. Stories: US-103, US-127 (part), US-106 (part).
+
+> **Plain language:** a new person signs up with e-mail and password only. The free trial of the personal account starts by itself and the
+> person gets an e-mail with its last day. The platform owner can switch this off in the portal; then new accounts wait for him. Nobody can
+> create a team until online payment is built.
+
+| Item | What was done | Tests |
+|---|---|---|
+| Migration `20261227000000_wave_c_automatic_trial.sql` | `platform.setting`, `platform.automatic_trial`, `app.start_automatic_trial()`, `staff_view.platform_setting`, `staff_view.set_platform_setting()`; "Trial – organization" archived. No table, column or customer row removed or changed | `automatic-trial.test.ts` (8) |
+| Sign-up (API-130, API-131) | No account type and no organization name. The trial starts in the transaction that creates the account; if it cannot, the account waits and the sign-up works | `sign-up.test.ts`, `automatic-trial.test.ts` TC-498, TC-499; `31-sign-up.spec.ts` |
+| Personal account later (API-136) | Only for a person who has none, without a trial; an organization is refused with `400` | `accounts.test.ts`, `32-members.spec.ts` |
+| Portal settings (API-226, API-227) | Switch and daily limit; every staff member reads, only the platform owner changes, with a reason, in the audit log | `automatic-trial.test.ts` TC-500; `33-admin.spec.ts` |
+
+Decisions and deviations: DEV-225 … DEV-227 (§4). Technical debt: TD-082 is now urgent (§5).
+
+**Security self-check:** SEC-090: one trial per login by a primary key, at most 50 a day under a lock, only `msq_system` can start one, never for
+an account that staff changed (tested). SEC-084: `set_platform_setting` reads the staff member again. RULE-117: before, after and reason logged.
+
+**Existing tests changed (with the reason):** tests that made organizations through the sign-up or API-136 insert them in the database now,
+because the app has no way to create one until the payment exists; the activation of an organization uses a paid plan, the trial is tested
+with a personal account.

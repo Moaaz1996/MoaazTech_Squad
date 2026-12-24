@@ -141,9 +141,7 @@ export class SignUpService {
         emailNorm: email,
         authUserId: created.userId,
         tokenHash: sha256Hex(token),
-        accountType: input.accountType ?? null,
         invitationTokenHash: input.invitationToken ? sha256Hex(input.invitationToken) : null,
-        organizationName: input.organizationName ?? null,
         uiLanguage: input.uiLanguage,
         timeZone: input.timeZone ?? DEFAULT_TIME_ZONE,
         termsVersion: TERMS_VERSION,
@@ -174,7 +172,7 @@ export class SignUpService {
 
   /**
    * API-131: a wrong, expired, used or decoy token or code is the same `401`. A right code confirms the address at
-   * Supabase, creates the login and the account in one transaction (state `read_only`, RULE-120) and signs in. If a
+   * Supabase, creates the login and the personal account in one transaction (its trial starts by itself, RULE-120) and signs in. If a
    * step fails the sign-up is freed and the same code can be sent again.
    */
   async verify(token: string, code: string, meta: RequestMeta): Promise<NewSession> {

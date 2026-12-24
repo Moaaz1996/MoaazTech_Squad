@@ -31,7 +31,6 @@ afterEach(() => app.close());
 const form = (over: Record<string, unknown> = {}) => ({
   email: EMAIL,
   password: PASSWORD,
-  accountType: 'individual',
   uiLanguage: 'en',
   timeZone: 'Asia/Dubai',
   acceptTerms: true,
@@ -51,7 +50,7 @@ const count = async (table: string) =>
 const wrong = (code: string) => (code === '000000' ? '111111' : '000000');
 
 describe('US-103 free sign-up (CR-020 C2; API-130, API-131; ADR-039)', () => {
-  it('US-103 TC-380 RULE-120 the code creates the login and an account that waits for activation, signed in', async () => {
+  it('US-103 TC-380 TC-498 RULE-120 the code creates the login and the personal account, on its trial and signed in', async () => {
     const { res, body } = await start({ email: ' New.Person@Example.test ' });
     expect(res.status).toBe(202);
     expect(body).toEqual({ signUpToken: expect.any(String), codeSentTo: 'n***@e***.test' });
@@ -89,9 +88,9 @@ describe('US-103 free sign-up (CR-020 C2; API-130, API-131; ADR-039)', () => {
     expect(row).toMatchObject({
       type: 'individual',
       name: null,
-      state: 'read_only',
+      state: 'active',
       region: 'eu',
-      activated_at: null,
+      activated_at: expect.any(Date),
       role: 'owner',
       ui_language: 'en',
       time_zone: 'Asia/Dubai',
@@ -105,13 +104,11 @@ describe('US-103 free sign-up (CR-020 C2; API-130, API-131; ADR-039)', () => {
     expect(await me.json()).toMatchObject({ email: EMAIL, role: 'owner', timeZone: 'Asia/Dubai' });
   });
 
-  it('US-103 TC-381 RULE-101 EC-222 an organization needs a real name; an individual account takes none', async () => {
+  it('US-103 TC-498 RULE-101 people sign up as users: no account type, no organization name, no region', async () => {
     for (const over of [
-      { accountType: 'organization' },
-      { accountType: 'organization', organizationName: '   ' },
-      { accountType: 'organization', organizationName: '\u200B\u202E x' },
-      { accountType: 'organization', organizationName: 'x'.repeat(81) },
-      { accountType: 'individual', organizationName: 'Acme' },
+      { accountType: 'organization', organizationName: 'Acme' },
+      { accountType: 'individual' },
+      { organizationName: 'Acme' },
       { acceptTerms: false },
       { region: 'sa' },
       { timeZone: 'Nowhere/City' },
@@ -119,11 +116,6 @@ describe('US-103 free sign-up (CR-020 C2; API-130, API-131; ADR-039)', () => {
       const { res } = await start(over);
       expect(res.status, JSON.stringify(over)).toBe(400);
     }
-    const { body } = await start({ accountType: 'organization', organizationName: '  شركة   النور ' });
-    const done = await verify(body.signUpToken, app.codeMailer.last('sign_up'));
-    const { accountId } = (await done.json()) as { accountId: string };
-    const [row] = await app.db.query(`select type, name from public.account where id = $1`, [accountId]);
-    expect(row).toEqual({ type: 'organization', name: 'شركة النور' });
   });
 
   it('US-103 TC-382 EC-170 an address with a login gets the same answer, nothing changes and one notice an hour is sent', async () => {

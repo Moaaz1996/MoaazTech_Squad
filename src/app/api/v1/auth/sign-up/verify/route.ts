@@ -7,7 +7,7 @@ import { parseJsonBody } from '@/lib/validation';
 import { signUpVerifyRequestSchema } from '@/modules/auth';
 
 // API-131 (CR-020 C2; US-103, FR-119, FR-130; RULE-101, RULE-119, RULE-120, RULE-090): the e-mailed code creates the
-// login and its account (waiting for activation) and signs in.
+// login and the personal account, starts its trial and signs in.
 export const dynamic = 'force-dynamic';
 
 export const POST = withApi('POST /api/v1/auth/sign-up/verify', async (request, ctx) => {

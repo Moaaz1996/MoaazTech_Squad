@@ -56,8 +56,6 @@ export interface CreateAccountStepInput {
   /** The account the person was in, when there is one (its time zone is copied). */
   fromAccountId: string | null;
   userId: string;
-  type: AccountType;
-  organizationName: string | null;
   uiLanguage: 'ar' | 'en';
   meta: RequestMeta;
   now: Date;
@@ -154,7 +152,7 @@ export class AccountService {
     };
   }
 
-  /** API-136: the new account waits for activation and is now the open one. */
+  /** API-136: the personal account of a person who has none (EC-252). It gets no trial, waits, and is now the open one. */
   async create(
     user: LoginUser,
     input: CreateAccountInput,
@@ -166,8 +164,6 @@ export class AccountService {
       accountId: accountIdFor(user.userId, idempotencyKey),
       fromAccountId: user.accountId,
       userId: user.userId,
-      type: input.accountType,
-      organizationName: input.organizationName ?? null,
       uiLanguage: input.uiLanguage,
       meta,
       now: this.deps.clock.now(),
