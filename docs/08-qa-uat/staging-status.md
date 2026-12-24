@@ -5,7 +5,7 @@
 > service is connected, a setting is added, a decision is made or a phase 08 step finishes.
 > **Never put secret values here.** Only names, places and non-secret identifiers.
 
-Last updated: 2026-12-24 (CR-020 slice C3a: set-up steps of the admin portal, §2; migration not applied yet)
+Last updated: 2026-12-24 (CR-020 slice C3a: migration applied; set-up steps of the admin portal, §2)
 
 ## 1. Where the project is
 | Item | State |
@@ -44,6 +44,7 @@ Last updated: 2026-12-24 (CR-020 slice C3a: set-up steps of the admin portal, §
 - `20261218000000_delete_by_category.sql` (CR-017 slice B4, PR #95) was applied to staging on 2026-12-16 through the Supabase connector with the owner's approval, **before** PR #95 was merged (SEC-025: the B4 code writes `categories` and `sweep_prefixes` on every deletion). Verified: `public.deletion_request.categories` (not null) and `sweep_prefixes` (default `{}`) exist with their 2 checks (staging had no deletion requests, so nothing to backfill); `app.delete_categories_valid` and `app.sweep_prefixes_valid` exist (`search_path=""`, not executable by `anon` / `authenticated`); `app.reject_write_while_deleting()` re-created; all 12 insert-refusal triggers exist with their category (the 6 re-created plus the 6 SEC-045 ones on note, task, reminder, thread, kb_item, scheduled_task); no new security advisor findings. TD-077 (revoke Data API write on `deletion_request`) goes in the next migration.
 - `20261224000000_wave_c_sign_up.sql` (CR-020 slice C2a, PR #107) was applied to staging on 2026-12-24 (10:06 UTC) through the Supabase connector with the owner's approval, **before** PR #107 was merged. Verified: `identity.signup_pending`, `terms_acceptance` and `login_activity` exist with RLS on; the four functions exist (`search_path=""`, executable only by `msq_app` / `msq_global` / `msq_system` as written); the five `*_account_writable_*` policies of `notification` and `notification_delivery` are gone, the tenant policies stay; row counts unchanged (48 notifications, 61 deliveries, 1 account, 1 login); the hourly clean-up would remove no user. New advisor note (info): `terms_acceptance` has RLS and no policy, which is intended (only `msq_system` uses it). A new account waits for activation; until slice C3 activation is one SQL update, with the owner's approval.
 - `20261225000000_wave_c_members.sql` (CR-020 slice C2b, PR #108) was applied to staging on 2026-12-24 (10:25 UTC) through the Supabase connector with the owner's approval, **before** PR #108 was merged. Verified: the 21 functions, 32 policies, 27 constraints, 28 columns and 9 indexes are identical to a PostgreSQL 16 rehearsal of the repository's files; `member_settings` has the owner's row with the account's language, time zone and theme; row counts unchanged (1 account, 1 login, 48 notifications, 27 knowledge items, 11 documents, 8 agents, 74 activity entries); no new advisor finding. Items of people who left are hidden, not deleted, until the deletion job of slice C7 (TD-080).
+- `20261226000000_wave_c_platform_staff.sql` (CR-020 slice C3a, PR #110) was applied to staging on 2026-12-24 (14:11 UTC) through the Supabase connector with the owner's approval, **before** PR #110 was merged. Verified: the stored migration is byte for byte the repository's file; functions, policies, constraints, columns, triggers, views and grants are identical to a PostgreSQL 16 rehearsal of the repository's files (two known text differences: the escapes in `app.normalize_alias`, and how index definitions of `public` name their schema); accounts (2), logins, memberships, agents, knowledge, documents and messages unchanged; the owner's account has the plan "Internal" without an end, his test organization a trial until 2027-01-07; no staff identity exists yet (the owner creates his own, §2 C3a step 3). Recorded there as version `20261224141124`.
 - **Any new file in `supabase/migrations/` must be applied to staging by hand** (with owner approval), until phase 09 adds the migration step to the deploy pipeline.
 - One-off staging correction (2026-11-29, owner-approved): `app.normalize_alias` was re-created to match `main` exactly, after a copy error during the first apply. Verified with 7 checks.
 
@@ -104,10 +105,7 @@ connecting as the database owner, which works but does not yet use the RLS wall.
 
 ### CR-020 slice C3, first part (C3a): database change and the set-up of the admin portal
 
-**Not applied yet.** `20261226000000_wave_c_platform_staff.sql`: apply as one transaction with the owner's approval, after the
-checks of the PR are green and **before** the merge (the merged code reads the new tables on every request). It contains no
-DROP. The oldest account gets the plan "Internal" without an end; other accounts that are active today get a trial that starts
-at that moment; accounts that wait stay as they are. Check before: the oldest active individual account is the owner's.
+The database change is applied (2026-12-24, see the list of migrations above). CR-021 later removes the trial for organizations.
 
 **Without the settings below the customer app works as before, and the portal answers 404 everywhere.** Owner steps after the
 merge (names only, never values in chat or in the repo):
