@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { BASELINE_TEXT, CONFIDENTIALITY_DECLINE, DISCLAIMERS, type BaselineSubject } from './baseline';
-import { BUILTIN_AGENTS } from './builtins';
+import { BUILTIN_AGENTS } from '../../../tests/support/builtin-agents';
 import {
   AnswerGuard,
   COPY_MIN_WORDS,

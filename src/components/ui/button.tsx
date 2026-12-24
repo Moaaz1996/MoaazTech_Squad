@@ -10,7 +10,7 @@ const BASE =
 const VARIANTS: Record<ButtonVariant, string> = {
   primary: 'bg-brand-gradient-strong text-on-brand shadow-card hover:shadow-pop',
   secondary: 'border border-line bg-surface text-ink hover:border-accent',
-  ghost: 'bg-transparent text-accent hover:bg-accent-soft',
+  ghost: 'bg-transparent text-accent hover:bg-accent-soft hover:text-accent-ink',
   danger: 'border border-err/50 bg-surface text-err hover:border-err hover:bg-err-bg',
   // The confirming button of a destructive dialog: the error colour with the surface colour as text (≥ 4.5:1).
   'danger-solid': 'bg-err text-surface shadow-card hover:shadow-pop',

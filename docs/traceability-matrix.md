@@ -307,7 +307,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-044 | FR-124 (CR-019, Wave C) | RULE-107, RULE-109, RULE-110, EC-192..EC-195 | UC-032 | US-108 | API-148..API-151, API-156..API-158 | ADR-023, ADR-022 | Built (slice C2b): `modules/members`, `lib/account-role.ts`, `components/members-panel.tsx`, migration `20261225000000`; deletion of a former member's items in C7 (DEV-212) | TC-402, TC-410, TC-411, TC-412, TC-413 | TC-402, TC-411..TC-413 Pass (C2b, local); TC-410 partly (step 3 in C7) | | CR-019, CR-020 |
 | BR-044 | FR-125 (CR-019, Wave C) | RULE-111, RULE-120, EC-196, EC-197 | UC-033 | US-109 | API-159 | ADR-023, ADR-032 | — (Wave C slices C1..C7, CR-020) | TC-414, TC-415 | Withdrawn (CR-021) | | CR-019, CR-020, CR-021 |
 | BR-045 | FR-126 (CR-019, Wave C) | RULE-112, RULE-113, RULE-012, EC-198..EC-201 | UC-034 | US-110, US-111 | API-160 | ADR-031 | — (Wave C slices C1..C7, CR-020) | TC-416, TC-417, TC-418, TC-419, TC-420 | Not run | | CR-019, CR-020 |
-| BR-046, BR-002 | FR-127 (CR-019, Wave C) | RULE-114, RULE-067, RULE-068, EC-202, EC-203 | UC-035 | US-113 | API-187..API-192, API-212, API-213 | ADR-029, ADR-027 | — (Wave C slices C1..C7, CR-020) | TC-421, TC-422 | Not run | | CR-019, CR-020 |
+| BR-046, BR-002 | FR-127 (CR-019, Wave C) | RULE-114, RULE-067, RULE-068, EC-202, EC-203 | UC-035 | US-113 | API-187..API-192, API-212, API-213 | ADR-029, ADR-027 | `modules/catalogue`, `modules/agents`, `components/admin/catalogue-agent-*.tsx` | TC-421, TC-422, TC-475 | Pass (portal part B1, local) | | CR-019, CR-020 |
 | BR-046 | FR-128 (CR-019, Wave C) | RULE-114, RULE-048 | UC-036 | US-112 | API-161, API-162, API-192 | ADR-029 | — (Wave C slices C1..C7, CR-020) | TC-423 | Not run | | CR-019, CR-020 |
 | BR-044, BR-047 | FR-129 (CR-019, Wave C; meaning replaced by owner decision Q-14: app optional for everyone) | RULE-104, RULE-091, EC-182 (superseded), EC-183 (superseded) | UC-041 (superseded), UC-039 | US-106, US-117 | API-117, API-118, API-119 (unchanged; the app is a property of the login, ADR-038) | ADR-025, ADR-004 (amended) | — (Wave C slices C1..C7, CR-020) | TC-457; TC-394, TC-395, TC-396 superseded | Not run | | CR-019, CR-020 |
 | BR-049 | FR-130 (CR-019, Wave C) | RULE-119, RULE-120, EC-209, EC-252..EC-255 | UC-038 | US-114 | API-131, API-146, API-172, API-226, API-227 | ADR-032 | Built (slice C3; reminders and login states later): `modules/staff`, `jobs/system/accounts.ts`, migrations `20261226000000`, `20261227000000` | TC-424, TC-425, TC-426, TC-498..TC-500 | TC-425, TC-498..TC-500 Pass (local); TC-424, TC-426 not run | | CR-019, CR-020, CR-021 |
@@ -340,11 +340,11 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-045, BR-047 | FR-157 (CR-022, Wave C) | RULE-142, RULE-113, RULE-116, EC-267, EC-268, EC-271, EC-272 | UC-045 | US-139 | API-234..API-238 | ADR-043 §3, ADR-031 | `modules/platform-ai`, `components/admin/platform-ai-connections.tsx` | TC-509, TC-510, TC-511 | Pass (portal part A, local) | | CR-022 |
 | BR-046 | FR-158 (CR-022, Wave C) | RULE-143, RULE-142, EC-267, EC-269, EC-270 | UC-045 | US-140 | API-239 | ADR-043 §4, ADR-029 | — (portal part B, with the catalogue) | TC-512 | Not run | | CR-022 |
 | BR-047 | FR-159 (CR-022, last part of the portal) | RULE-144, RULE-116, EC-271 | — | US-141 | — (own design CR) | ADR-043 §5 | — | TC-513 | Not run | | CR-022 |
-| BR-046 | FR-160 (CR-023, Wave C) | RULE-145, RULE-124, RULE-117, EC-273, EC-274, EC-277, EC-279 | UC-046 | US-142 | API-204, API-205, API-206 | ADR-044 §1, ADR-040 | — (portal part B) | TC-514, TC-517 | Not run | | CR-023 |
-| BR-046 | FR-161 (CR-023, Wave C) | RULE-146, RULE-068, EC-275, EC-276, EC-278 | UC-046 | US-143 | API-026, API-029 | ADR-044 §2, ADR-029 | — (portal part B) | TC-515, TC-516, TC-517 | Not run | | CR-023 |
+| BR-046 | FR-160 (CR-023, Wave C) | RULE-145, RULE-124, RULE-117, EC-273, EC-274, EC-277, EC-279 | UC-046 | US-142 | API-204, API-205, API-206 | ADR-044 §1, ADR-040 | `modules/staff`, `components/admin/plan-form.tsx` | TC-514, TC-517 | Pass (portal part B1, local) | | CR-023 |
+| BR-046 | FR-161 (CR-023, Wave C) | RULE-146, RULE-068, EC-275, EC-276, EC-278 | UC-046 | US-143 | API-026, API-029 | ADR-044 §2, ADR-029 | `modules/agents`, `app.agent_allowed`, `app.fit_agents_to_plan` | TC-515, TC-516, TC-517 | Pass (portal part B1, local) | | CR-023 |
 | BR-014, BR-046 | FR-162 (CR-023, Wave C) | RULE-147, RULE-143, RULE-117, EC-280, EC-281, EC-283 | UC-047 | US-144 | API-240..API-244 | ADR-044 §3 | — (portal part B) | TC-518, TC-520 | Not run | | CR-023 |
 | BR-014 | FR-163 (CR-023, Wave C) | RULE-147, RULE-085, RULE-113, EC-282, EC-283 | UC-047 | US-144 | — | ADR-044 §4 | — (portal part B) | TC-519, TC-520 | Not run | | CR-023 |
-| BR-046, BR-047 | FR-164 (CR-023, Wave C) | RULE-146, RULE-115, RULE-117, EC-284 | UC-046 | US-145 | API-245, API-246 | ADR-044 §2 | — (portal part B) | TC-521 | Not run | | CR-023 |
+| BR-046, BR-047 | FR-164 (CR-023, Wave C) | RULE-146, RULE-115, RULE-117, EC-284 | UC-046 | US-145 | API-245, API-246 | ADR-044 §2 | `modules/staff`, `components/admin/account-agents.tsx` | TC-521 | Pass (portal part B1, local) | | CR-023 |
 | BR-051 | NFR-027 (CR-019, Wave C) | — | — | — | API-001..API-213 (capacity of every endpoint; Wave E load test) | ADR-035, ADR-037, ADR-022 | — (Wave C slices C1..C7, CR-020) | TC-449 | Not run | | CR-019, CR-020 |
 | BR-051 | NFR-028 (CR-019, Wave C) | RULE-101 | UC-028 | — | API-002, API-003, API-130, API-131 | ADR-035, ADR-039, ADR-038 | — (Wave C slices C1..C7, CR-020) | TC-449 | Not run | | CR-019, CR-020 |
 | BR-051, BR-045 | NFR-029 (CR-019, Wave C) | RULE-113 | UC-034 | US-110 | API-040..API-044 (replies and live updates) | ADR-035, ADR-017 (amended), ADR-031 | — (Wave C slices C1..C7, CR-020) | TC-450, TC-419 | Not run | | CR-019, CR-020 |
@@ -646,7 +646,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-111 | Upgrade individual to organization (CR-019) | FR-125 | TC-414, TC-415 | Not run |
 | RULE-112 | AI connection per account; organization key; member keys (CR-019) | FR-126 | TC-416, TC-417, TC-418, TC-420 | Not run |
 | RULE-113 | The platform owner's AI key is never used (CR-019) | FR-126, NFR-029 | TC-418, TC-419 | Not run |
-| RULE-114 | Agents only from the platform catalogue; availability (owner decision Q-15); up to 100 agents per account (Q-20) (CR-019) | FR-127, FR-128 | TC-421, TC-422, TC-423 | Not run |
+| RULE-114 | Agents only from the platform catalogue; availability (owner decision Q-15); up to 100 agents per account (Q-20) (CR-019) | FR-127, FR-128 | TC-421, TC-422, TC-423 | TC-421, TC-422: Pass (portal part B1, local); TC-423: Not run |
 | RULE-115 | Platform roles and permissions (CR-019) | FR-133 | TC-436, TC-437 | Not run |
 | RULE-116 | Staff see account details, never content (the only exception: RULE-130) (CR-019) | FR-132, FR-135 | TC-431, TC-432, TC-441 | Not run |
 | RULE-117 | Staff audit log (CR-019) | FR-134, NFR-035 | TC-438, TC-432, TC-429 | Not run |
@@ -677,8 +677,8 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-142 | The platform's own AI connections, never for customers (CR-022) | FR-157 | TC-509, TC-510, TC-511 | Pass (portal part A, local) |
 | RULE-143 | Test an agent before customers get it (CR-022) | FR-158 | TC-512 | Not run |
 | RULE-144 | Platform workspace, private to the platform owner (CR-022, last part) | FR-159 | TC-513 | Not run |
-| RULE-145 | Agents of a plan: a list and a number (CR-023) | FR-160 | TC-514, TC-516 | Not run |
-| RULE-146 | The customer chooses agents from the plan; the choice is final, only staff with the permission can swap (CR-023) | FR-161, FR-164 | TC-515, TC-516, TC-517, TC-521 | Not run |
+| RULE-145 | Agents of a plan: a list and a number (CR-023) | FR-160 | TC-514, TC-516 | Pass (portal part B1, local) |
+| RULE-146 | The customer chooses agents from the plan; the choice is final, only staff with the permission can swap (CR-023) | FR-161, FR-164 | TC-515, TC-516, TC-517, TC-521 | Pass (portal part B1, local) |
 | RULE-147 | Train an agent: its expertise knowledge (CR-023) | FR-162, FR-163 | TC-518, TC-519, TC-520 | Not run |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Pass (C2a, local) |
@@ -712,8 +712,8 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-199 | An admin switches "Members may use their own AI key" off (CR-019) | FR-126 | TC-417 | Not run |
 | EC-200 | An account has no AI connection at all (CR-019) | FR-126 | TC-418 | Not run |
 | EC-201 | A demo, an onboarding check, a support action or a background job of a customer account would need an AI… (CR-019) | FR-126 | TC-419 | Not run |
-| EC-202 | A customer tries to create, copy, edit or delete an agent (screen or direct request) (CR-019) | FR-127 | TC-422 | Not run |
-| EC-203 | Staff disable a catalogue agent, or publish a new version, while customers use it (CR-019) | FR-127 | TC-421 | Not run |
+| EC-202 | A customer tries to create, copy, edit or delete an agent (screen or direct request) (CR-019) | FR-127 | TC-422 | Pass (portal part B1, local) |
+| EC-203 | Staff disable a catalogue agent, or publish a new version, while customers use it (CR-019) | FR-127 | TC-421 | Pass (portal part B1, local) |
 | EC-204 | A staff member tries to open a customer's chat, file or knowledge (direct link, request, export) (CR-019) | FR-132 | TC-432 | Not run |
 | EC-205 | A sub-admin tries an action without the permission (CR-019) | FR-133 | TC-436 | Not run |
 | EC-206 | Someone tries to remove the platform owner or make a second platform owner (CR-019) | FR-133 | TC-437 | Not run |
@@ -748,7 +748,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-235 | The provider or model has no built-in search, or search is off at the provider (CR-020 revision 3) | FR-145 | TC-465 | Not run |
 | EC-236 | One e-mail is both a staff login and a customer login (CR-020 revision 3) | FR-147 | TC-474 | Pass (C3a, local) |
 | EC-237 | A staff session reaches its 2-hour maximum during work (CR-020 revision 3) | FR-147 | TC-473 | Pass (C3a, local) |
-| EC-238 | A second catalogue draft while one is waiting for approval (CR-020 revision 3) | FR-127 | TC-475 | Not run |
+| EC-238 | A second catalogue draft while one is waiting for approval (CR-020 revision 3) | FR-127 | TC-475 | Pass (portal part B1, local) |
 | EC-239 | Only background requests for 30 minutes; a running answer is saved (CR-020 revision 3) | FR-063 | TC-476 | Not run |
 | EC-240 | Staff set-up link expired, used twice or superseded (CR-020 revision 3b) | FR-148 | TC-481 | Pass (C3a, local) |
 | EC-241 | New staff member leaves before enrolling the authenticator app (CR-020 revision 3b) | FR-148 | TC-482 | Pass (C3a, local) |
@@ -783,18 +783,18 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-270 | Draft changed or published during a test (CR-022) | FR-158 | TC-512 | Not run |
 | EC-271 | Sub-admin asks for the platform's connections or workspace (CR-022) | FR-157, FR-159 | TC-509, TC-513 | TC-509: Pass (portal part A, local); TC-513: Not run |
 | EC-272 | The last platform connection is removed (CR-022) | FR-157 | TC-509 | Pass (portal part A, local) |
-| EC-273 | Number of a plan higher than its list (CR-023) | FR-160 | TC-514 | Not run |
-| EC-274 | Agent taken out of a list while used (CR-023) | FR-160, FR-161 | TC-517 | Not run |
-| EC-275 | Account moves to a plan with fewer or other agents (CR-023) | FR-161 | TC-517 | Not run |
-| EC-276 | Two admins take the last place at the same moment (CR-023) | FR-161 | TC-515 | Not run |
-| EC-277 | Offered plan with an empty list (CR-023) | FR-160 | TC-514 | Not run |
-| EC-278 | Direct request for an agent outside the plan (CR-023) | FR-161 | TC-516 | Not run |
-| EC-279 | Agent of plan lists disabled or deleted (CR-023) | FR-160 | TC-514 | Not run |
+| EC-273 | Number of a plan higher than its list (CR-023) | FR-160 | TC-514 | Pass (portal part B1, local) |
+| EC-274 | Agent taken out of a list while used (CR-023) | FR-160, FR-161 | TC-517 | Pass (portal part B1, local) |
+| EC-275 | Account moves to a plan with fewer or other agents (CR-023) | FR-161 | TC-517 | Pass (portal part B1, local) |
+| EC-276 | Two admins take the last place at the same moment (CR-023) | FR-161 | TC-515 | Pass (portal part B1, local) |
+| EC-277 | Offered plan with an empty list (CR-023) | FR-160 | TC-514 | Pass (portal part B1, local) |
+| EC-278 | Direct request for an agent outside the plan (CR-023) | FR-161 | TC-516 | Pass (portal part B1, local) |
+| EC-279 | Agent of plan lists disabled or deleted (CR-023) | FR-160 | TC-514 | Pass (portal part B1, local) |
 | EC-280 | Training file cannot be read (CR-023) | FR-162 | TC-518 | Not run |
 | EC-281 | Draft used while a training file is being read (CR-023) | FR-162 | TC-518 | Not run |
 | EC-282 | User asks for the training files (CR-023) | FR-163 | TC-519 | Not run |
 | EC-283 | Training file withdrawn at once (CR-023) | FR-162, FR-163 | TC-520 | Not run |
-| EC-284 | Staff swap a customer's agent (CR-023) | FR-164 | TC-521 | Not run |
+| EC-284 | Staff swap a customer's agent (CR-023) | FR-164 | TC-521 | Pass (portal part B1, local) |
 
 ## 3. Phase 03 coverage check
 
@@ -1003,8 +1003,8 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | API-186 | PUT `/admin/error-logs/alert` (CR-020: Logs page: e-mail alert on error spikes (later, Could)) | US-118 | FR-136 |
 | API-187 | GET `/admin/catalogue/agents` (CR-020: Catalogue: list agents) | US-113 | FR-127 |
 | API-188 | POST `/admin/catalogue/agents` (CR-020: Catalogue: create an agent) | US-113 | FR-127 |
-| API-189 | PATCH `/admin/catalogue/agents/{catalogueAgentId}` (CR-020: Catalogue: change names, aliases, role, default model, enabled or visibility) | US-113 | FR-127 |
-| API-190 | POST `/admin/catalogue/agents/{catalogueAgentId}/versions` (CR-020: Catalogue: save new instructions as a new version) | US-113 | FR-127 |
+| API-189 | PATCH `/admin/catalogue/agents/{catalogueAgentId}` (CR-020: Catalogue: switch on or off, visibility; DEV-235) | US-113 | FR-127 |
+| API-190 | POST `/admin/catalogue/agents/{catalogueAgentId}/versions` (CR-020: Catalogue: save all texts as the draft version) | US-113 | FR-127 |
 | API-191 | DELETE `/admin/catalogue/agents/{catalogueAgentId}` (CR-020: Catalogue: delete an agent) | US-113 | FR-127 |
 | API-192 | PUT `/admin/catalogue/agents/{catalogueAgentId}/accounts` (CR-020: Catalogue: accounts allowed to use a restricted agent) | US-113 | FR-127, FR-128 |
 | API-193 | POST `/internal/region/handoff/redeem` (CR-020, **deferred by revision 3, not in Wave C**: Internal (region → global): redeem a hand-off code) | US-105 | FR-121 |
@@ -1525,7 +1525,7 @@ resolved by owner decision; SEC-061 (b) kept, (a) and (c) moot; SEC-077 (a) fixe
 | SEC-091 | Medium | RULE-138, RULE-139, RULE-140, EC-256..EC-260, EC-262, EC-263 | ADR-040 §8 | API-229, API-153, API-230, API-231, API-232 | Fixed (design), verify in C3; payment part Wave D | TC-502, TC-503, TC-504, TC-505 |
 | SEC-092 | Medium | RULE-141, RULE-115, RULE-116, EC-264, EC-266 | ADR-043 §2 | API-233, API-238 | Fixed, tested (portal part A) | TC-506, TC-507, TC-511 |
 | SEC-093 | High | RULE-142, RULE-143, RULE-113, EC-267..EC-272 | ADR-043 §3, §4 | API-234..API-237, API-239 | Fixed, tested for the connections (portal part A); agent test with part B | TC-509, TC-510, TC-512 |
-| SEC-094 | Medium | RULE-145, RULE-146, EC-276, EC-278 | ADR-044 §1, §2 | API-026, API-029, API-245, API-246 | Fixed (design), verify in the build | TC-515, TC-516, TC-521 |
+| SEC-094 | Medium | RULE-145, RULE-146, EC-276, EC-278 | ADR-044 §1, §2 | API-026, API-029, API-245, API-246 | Built and tested (portal part B1) | TC-515, TC-516, TC-521 |
 | SEC-095 | High | RULE-147, RULE-085, EC-280, EC-282, EC-283 | ADR-044 §3, §4 | API-240..API-244 | Fixed (design), verify in the build | TC-518, TC-519, TC-520 |
 
 ### 20.2 CR-020 revision 3b (owner answers of 2026-12-18, 20:54 UTC)

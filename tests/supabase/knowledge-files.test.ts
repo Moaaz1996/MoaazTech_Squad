@@ -39,15 +39,13 @@ const agents: Record<string, string> = {};
 
 beforeAll(async () => {
   await sql`insert into public.account (id, name) values (${account}, 'CR-009 CI'), (${other}, 'CR-009 other')`;
-  for (const slug of ['hr', 'legal', 'finance', 'ux']) {
-    const [row] = await sql<{ id: string }[]>`
-      insert into public.agent (account_id, slug, name_en, name_ar, role_en, role_ar, is_builtin)
-      values (${account}, ${slug}, ${slug}, ${slug}, 'r', 'r', false) returning id`;
-    agents[slug] = row!.id;
-  }
+  // CR-023: the agents of an account come from the catalogue.
+  await sql`select app.add_account_agents(a.id) from public.account a where a.id in (${account}, ${other})`;
+  const rows = await sql<{ id: string; slug: string }[]>`
+    select id, slug from public.agent where account_id = ${account}`;
+  for (const { id, slug } of rows) agents[slug] = id;
   const [foreign] = await sql<{ id: string }[]>`
-    insert into public.agent (account_id, slug, name_en, name_ar, role_en, role_ar, is_builtin)
-    values (${other}, 'hr', 'hr', 'hr', 'r', 'r', false) returning id`;
+    select id from public.agent where account_id = ${other} and slug = 'hr'`;
   agents.foreign = foreign!.id;
 });
 afterAll(async () => {
@@ -56,7 +54,6 @@ afterAll(async () => {
     await sql`delete from public.kb_item where account_id = ${a}`;
     await sql`delete from public.document where account_id = ${a}`;
     await sql`delete from public.thread where account_id = ${a}`;
-    await sql`delete from public.agent where account_id = ${a}`;
     await sql`delete from public.account where id = ${a}`;
   }
   await sql.end();

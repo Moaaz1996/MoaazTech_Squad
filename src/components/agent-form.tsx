@@ -7,77 +7,32 @@ import { useState, type FormEvent } from 'react';
 import type { Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
-import {
-  charCount,
-  MAX_INSTRUCTION_CHARS,
-  parseAliases,
-  problemMessage,
-  type AgentView,
-  type ChatConnectionView,
-} from './agent-types';
+import type { AgentView, ChatConnectionView } from './agent-types';
 import { FormMessage } from './form-message';
 import { ModelPicker, type ModelValue } from './model-picker';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
-import { INPUT } from './ui/field';
-import { buttonClasses } from './ui/button';
+import { Button } from './ui/button';
 import { useFormMessage } from './ui/toast';
 
-const field = 'mt-1 block w-full max-w-md rounded-control border border-line px-3 py-2';
-
-/** US-008 create (API-027) and US-009/US-010 edit (API-029): names, aliases, roles, model, enabled. */
-export function AgentForm({
-  agent,
-  agents,
-  connections,
-}: {
-  agent: AgentView | null;
-  agents: AgentView[];
-  connections: ChatConnectionView[];
-}) {
+/** US-010 (API-029; RULE-114): what an account sets for an agent: its model, and on or off. */
+export function AgentForm({ agent, connections }: { agent: AgentView; connections: ChatConnectionView[] }) {
   const t = useTranslations('agents');
   const locale = useLocale() as Locale;
   const router = useRouter();
-  const [model, setModel] = useState<ModelValue>(agent?.model ?? null);
-  const [instructions, setInstructions] = useState('');
+  const [model, setModel] = useState<ModelValue>(agent.model);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useFormMessage<{ kind: 'error' | 'success'; text: string }>();
-  const creating = agent === null;
-  const tooLong = charCount(instructions) > MAX_INSTRUCTION_CHARS;
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const form = new FormData(e.currentTarget);
-    const details = {
-      nameEn: String(form.get('nameEn')).trim(),
-      nameAr: String(form.get('nameAr')).trim(),
-      aliases: parseAliases(String(form.get('aliases'))),
-      roleEn: String(form.get('roleEn')).trim(),
-      roleAr: String(form.get('roleAr')).trim(),
-    };
-    const enabled = agent?.isCoordinator ? undefined : form.get('enabled') === 'on';
+    const enabled = new FormData(e.currentTarget).get('enabled') === 'on';
     setBusy(true);
-    const res = creating
-      ? await api<AgentView>(locale, '/agents', {
-          method: 'POST',
-          body: { ...details, instructions, enabled, ...(model ? { model } : {}) },
-          headers: { 'Idempotency-Key': crypto.randomUUID() },
-        })
-      : await api<AgentView>(locale, `/agents/${agent.id}`, {
-          method: 'PATCH',
-          body: { ...details, model, ...(enabled === undefined ? {} : { enabled }) },
-        });
+    const res = await api<AgentView>(locale, `/agents/${agent.id}`, {
+      method: 'PATCH',
+      body: { model, ...(agent.isCoordinator ? {} : { enabled }) },
+    });
     setBusy(false);
-    if (!res.ok) {
-      setMessage({
-        kind: 'error',
-        text: problemMessage(res.problem, locale, agents, (names) => t('nameTaken', { names })),
-      });
-      return;
-    }
-    if (creating) {
-      router.push(`/${locale}/agents/${res.data.id}?created=1`);
-      return;
-    }
+    if (!res.ok) return setMessage({ kind: 'error', text: res.problem.title });
     setMessage({ kind: 'success', text: t('saved') });
     router.refresh();
   }
@@ -85,121 +40,9 @@ export function AgentForm({
   return (
     <form {...nonCredentialFormProps} onSubmit={onSubmit} aria-labelledby="agent-form-title">
       <h2 id="agent-form-title" className="sr-only">
-        {creating ? t('new') : t('saveDetails')}
+        {t('settings')}
       </h2>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label className="block text-sm font-medium" htmlFor="nameEn">
-            {t('nameEn')}
-          </label>
-          <input
-            {...nonCredentialInputProps}
-            id="nameEn"
-            name="nameEn"
-            className={field}
-            dir="ltr"
-            lang="en"
-            maxLength={60}
-            required
-            defaultValue={agent?.nameEn}
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium" htmlFor="nameAr">
-            {t('nameAr')}
-          </label>
-          <input
-            {...nonCredentialInputProps}
-            id="nameAr"
-            name="nameAr"
-            className={field}
-            dir="rtl"
-            lang="ar"
-            maxLength={60}
-            required
-            defaultValue={agent?.nameAr}
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium" htmlFor="roleEn">
-            {t('roleEn')}
-          </label>
-          <textarea
-            {...nonCredentialInputProps}
-            id="roleEn"
-            name="roleEn"
-            className={field}
-            dir="ltr"
-            lang="en"
-            rows={2}
-            maxLength={300}
-            required
-            defaultValue={agent?.roleEn}
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium" htmlFor="roleAr">
-            {t('roleAr')}
-          </label>
-          <textarea
-            {...nonCredentialInputProps}
-            id="roleAr"
-            name="roleAr"
-            className={field}
-            dir="rtl"
-            lang="ar"
-            rows={2}
-            maxLength={300}
-            required
-            defaultValue={agent?.roleAr}
-          />
-        </div>
-      </div>
-
-      <label className="mt-4 block text-sm font-medium" htmlFor="aliases">
-        {t('aliases')}
-      </label>
-      <input
-        {...nonCredentialInputProps}
-        id="aliases"
-        name="aliases"
-        className={field}
-        dir="auto"
-        required
-        aria-describedby="aliases-hint"
-        defaultValue={agent?.aliases.map((a) => `@${a}`).join(' ')}
-      />
-      <p id="aliases-hint" className="mt-1 text-sm text-mute">
-        {t('aliasesHint')}
-      </p>
-
-      {creating ? (
-        <>
-          <label className="mt-4 block text-sm font-medium" htmlFor="instructions">
-            {t('instructions')}
-          </label>
-          <textarea
-            {...nonCredentialInputProps}
-            id="instructions"
-            name="instructions"
-            className={`mt-1 ${INPUT}`}
-            dir="auto"
-            rows={8}
-            required
-            value={instructions}
-            onChange={(e) => setInstructions(e.target.value)}
-            aria-describedby="instructions-count"
-            aria-invalid={tooLong}
-          />
-          <p id="instructions-count" className={tooLong ? 'mt-1 text-sm text-err' : 'mt-1 text-sm text-mute'}>
-            {tooLong
-              ? t('tooLong', { max: MAX_INSTRUCTION_CHARS })
-              : t('charCount', { count: charCount(instructions), max: MAX_INSTRUCTION_CHARS })}
-          </p>
-        </>
-      ) : null}
-
-      <fieldset className="mt-4">
+      <fieldset>
         <legend className="text-sm font-medium">{t('model')}</legend>
         <p className="text-sm text-mute">{t('modelHint')}</p>
         <ModelPicker
@@ -211,28 +54,19 @@ export function AgentForm({
         />
       </fieldset>
 
-      {agent?.isCoordinator ? (
+      {agent.isCoordinator ? (
         <p className="mt-4 text-sm text-mute">{t('coordinator')}</p>
       ) : (
         <label className="mt-4 flex items-center gap-2 text-sm">
-          <input
-            {...nonCredentialInputProps}
-            type="checkbox"
-            name="enabled"
-            defaultChecked={agent?.enabled ?? true}
-          />
+          <input {...nonCredentialInputProps} type="checkbox" name="enabled" defaultChecked={agent.enabled} />
           {t('enabledField')}
         </label>
       )}
 
       {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
-      <button
-        type="submit"
-        disabled={busy || tooLong}
-        className={`mt-6 disabled:opacity-60 ${buttonClasses('primary')}`}
-      >
-        {creating ? t('create') : t('saveDetails')}
-      </button>
+      <Button type="submit" className="mt-6" loading={busy}>
+        {t('saveDetails')}
+      </Button>
     </form>
   );
 }

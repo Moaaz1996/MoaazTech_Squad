@@ -501,59 +501,6 @@ describe('US-059 FR-096 RULE-076 which agents may use a knowledge file (API-110,
     expect(rows.every((r) => r.agents.join() === legal)).toBe(true);
   });
 
-  it('US-059 TC-224 EC-075 D-9 the only agent of a file is deleted: transfer moves the file; Trash leaves "choose agents"', async () => {
-    const finance = await agentId('finance');
-    const sales = await app.container.agents.create(app.owner.accountId, {
-      nameEn: 'Sales',
-      nameAr: 'المبيعات',
-      aliases: ['sales'],
-      roleEn: 'Sales',
-      roleAr: 'المبيعات',
-      instructions: 'You help the sales team with prices and quotes.',
-      enabled: true,
-    });
-    const id = await upload('Pricing.md', files.text('Partner price list for the sales team.'), {
-      access: { scope: 'agents', agentIds: [sales.id] },
-    });
-    await app.container.agents.remove(app.owner.accountId, sales.id, { kbItems: { transferTo: finance } });
-    expect(await app.container.documents.getAccess(app.owner.accountId, id)).toEqual({
-      scope: 'agents',
-      agentIds: [finance],
-    });
-    expect(await items()).toEqual([expect.objectContaining({ agents: [finance], trashed: false })]);
-
-    const sales2 = await app.container.agents.create(app.owner.accountId, {
-      nameEn: 'Sales Two',
-      nameAr: 'المبيعات ٢',
-      aliases: ['sales2'],
-      roleEn: 'Sales',
-      roleAr: 'المبيعات',
-      instructions: 'You help the sales team with prices and quotes.',
-      enabled: true,
-    });
-    const other = await upload('Quotes.md', files.text('Quotes are valid for thirty days.'), {
-      access: { scope: 'agents', agentIds: [sales2.id] },
-    });
-    await app.container.agents.remove(app.owner.accountId, sales2.id, { kbItems: 'trash' });
-    // The file never becomes shared by itself: it waits for the owner's choice and adds nothing.
-    expect(await app.container.documents.getAccess(app.owner.accountId, other)).toEqual({
-      scope: 'agents',
-      agentIds: [],
-    });
-    expect((await items()).find((r) => r.source_document_id === other)).toMatchObject({ trashed: true });
-    const again = await call(
-      fromDocument,
-      apiRequest('POST', '/kb/items/from-document', {
-        cookie,
-        body: { documentId: other },
-        headers: { 'idempotency-key': randomUUID() },
-      }),
-    );
-    expect(again.status).toBe(409);
-    // Choosing agents brings it back to normal.
-    expect((await setAccess(other, { scope: 'agents', agentIds: [finance] })).status).toBe(200);
-  });
-
   it('US-060 TC-226 D-4 RULE-077 a replacement keeps the old access and its items', async () => {
     const hr = await agentId('hr');
     const old = await upload('BA_SKILL.md', files.text(sections(2, 'v1')), {

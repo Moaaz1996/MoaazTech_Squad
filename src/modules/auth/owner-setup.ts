@@ -1,7 +1,6 @@
 import { one, type Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
-import { AgentService } from '@/modules/agents';
 
 import type { AuthAdmin } from './auth-provider';
 import { passwordRuleReasons, type LeakedPasswordCheck, type PasswordRuleReason } from './password-policy';
@@ -83,12 +82,11 @@ export async function createOwner(
 }
 
 /**
- * What a new owner starts with: default settings in their language, in-app notifications for every type and the
- * 8 built-in agents. Also used after "delete everything" (RULE-062), so the empty account works as a new one.
+ * What a new owner starts with: default settings in their language and in-app notifications for
+ * every type. The agents come with the plan (RULE-145). Also used after "delete everything" (RULE-062), so the empty account works as a new one.
  */
 export async function seedAccountDefaults(tx: Db, accountId: string, uiLanguage: 'ar' | 'en'): Promise<void> {
   await seedPreferenceDefaults(tx, accountId, uiLanguage);
-  await AgentService.seedBuiltins(tx, accountId);
 }
 
 /**

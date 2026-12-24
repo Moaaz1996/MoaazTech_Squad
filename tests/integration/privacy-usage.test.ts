@@ -494,13 +494,13 @@ describe('US-056 delete everything (API-104)', () => {
     ).toEqual(sessionsBefore);
     expect(await countRows(app, 'ops.auth_challenge')).toBeGreaterThan(0);
     expect(await countRows(app, 'ops.auth_email_code')).toBeGreaterThan(0);
-    const agents = await app.db.query<{ is_builtin: boolean; current_version: number }>(
-      `select is_builtin, current_version from public.agent where account_id = $1`,
+    const agents = await app.db.query<{ enabled: boolean; colour: string | null; model_id: string | null }>(
+      `select enabled, colour, model_id from public.agent where account_id = $1`,
       [a],
     );
-    expect(agents).toHaveLength(8);
-    expect(agents.every((g) => g.is_builtin && g.current_version === 1)).toBe(true);
-    expect(await countRows(app, 'public.agent_instruction_version')).toBe(8);
+    // RULE-146: the agents of the platform and the choices stay, with the settings of a new owner.
+    expect(agents).toHaveLength(9);
+    expect(agents.every((g) => g.enabled && g.colour === null && g.model_id === null)).toBe(true);
     const [settings] = await app.db.query<Record<string, unknown>>(
       `select time_zone, budget_unit, light_model_id, telegram_expert_access, retention_days, ui_theme
        from public.owner_settings where account_id = $1`,
@@ -550,10 +550,10 @@ describe('US-056 delete everything (API-104)', () => {
     );
     expect(account!.status).toBe('active');
 
-    // The owner stays signed in and finds an empty account with the 8 built-in agents.
+    // The owner stays signed in and finds an empty account with its agents: they belong to the platform (RULE-114).
     const list = await call(listAgents, apiRequest('GET', '/agents', { cookie }));
     expect(list.status).toBe(200);
-    expect(((await list.json()) as unknown[]).length).toBe(8);
+    expect(((await list.json()) as unknown[]).length).toBe(9);
   });
 
   it('US-056 TC-173 EC-036 a reminder due in 5 minutes and a tracking task in 1 hour are never sent', async () => {

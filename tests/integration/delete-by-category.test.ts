@@ -11,7 +11,6 @@ import { POST as createReminder } from '@/app/api/v1/reminders/route';
 import { setContainerForTests } from '@/app/_server/container';
 import { DELETE_CATEGORIES, type DeleteCategory } from '@/lib/delete-categories';
 import { jsonParam } from '@/lib/db/types';
-import { BUILTIN_AGENTS } from '@/modules/agents';
 import {
   ALWAYS_CLEARED,
   CATEGORY_TABLES,
@@ -86,24 +85,12 @@ const sessions = async () =>
     ])
   ).map((r) => r.id);
 
-/** Built-in aliases as created for a new owner (the reset re-creates exactly these). */
-async function builtinAliasCount(): Promise<number> {
-  const [row] = await app.db.query<{ n: number }>(
-    `select count(*)::int as n from public.agent_alias al join public.agent a on a.id = al.agent_id where a.is_builtin`,
-  );
-  return row!.n;
-}
-
 /**
  * What every account table must hold after removing exactly `category` from the data of `seedEveryArea`: the
  * category's own tables are empty (or hold a new owner's defaults), every other table is unchanged except the
  * documented effects (EC-147) and the bookkeeping rows of the deletion itself.
  */
-function expectedAfter(
-  category: DeleteCategory,
-  before: Record<string, number>,
-  builtinAliases: number,
-): Record<string, number> {
+function expectedAfter(category: DeleteCategory, before: Record<string, number>): Record<string, number> {
   const after = { ...before };
   for (const t of CATEGORY_TABLES[category]) if (!SPLIT_TABLES[t]) after[t] = 0;
   switch (category) {
@@ -113,11 +100,6 @@ function expectedAfter(
       break;
     case 'knowledge':
       after['public.document'] = before['public.document']! - 1;
-      break;
-    case 'agents':
-      after['public.agent'] = 8;
-      after['public.agent_instruction_version'] = 8;
-      after['public.agent_alias'] = builtinAliases;
       break;
     case 'ai_connections':
       after['secure.secret'] = 1; // the Telegram chat id stays
@@ -233,7 +215,6 @@ describe('TC-361 RULE-093 one category at a time: only it is removed', () => {
         await app.db.query<{ id: string }>(`select id from public.document where purpose = 'context'`)
       )[0]!.id;
       const before = await snapshot();
-      const aliases = await builtinAliasCount();
       const sessionsBefore = await sessions();
       const objectsBefore = objectsOf();
 
@@ -244,7 +225,7 @@ describe('TC-361 RULE-093 one category at a time: only it is removed', () => {
       expect(receipt.categories).toEqual([category]);
       await app.settle();
 
-      expect(await snapshot()).toEqual(expectedAfter(category, before, aliases));
+      expect(await snapshot()).toEqual(expectedAfter(category, before));
       // No session is signed out (Q-22): the same sessions, and the second browser still works.
       expect(await sessions()).toEqual(sessionsBefore);
       const list = await call(listAgents, apiRequest('GET', '/agents', { cookie: other }));
@@ -315,9 +296,6 @@ describe('TC-361 combinations', () => {
       for (const t of CATEGORY_TABLES[c]) {
         const n = await countRows(app, t);
         const allowed: Record<string, number> = {
-          'public.agent': 8,
-          'public.agent_instruction_version': 8,
-          'public.agent_alias': await builtinAliasCount(),
           'public.owner_settings': 1,
           'public.notification_preference': 4,
           'public.activity_log': 1,
@@ -330,124 +308,28 @@ describe('TC-361 combinations', () => {
 });
 
 describe('TC-362 EC-147 dependencies between categories', () => {
-  /** A custom agent with a tracking task, a knowledge item only it can use, one shared with Legal, and an answer. */
-  async function customAgentWorld() {
-    const a = app.owner.accountId;
-    const [custom] = await app.db.query<{ id: string }>(
-      `select id from public.agent where slug = 'marketing-x'`,
-    );
-    const [legal] = await app.db.query<{ id: string }>(`select id from public.agent where slug = 'legal'`);
-    const [task] = await app.db.query<{ id: string }>(
-      `insert into public.scheduled_task (account_id, agent_id, topic, frequency, local_time, next_run_at)
-       values ($1, $2, 'Competitor news', 'daily', '09:00', $3) returning id`,
-      [a, custom!.id, new Date(app.clock.now().getTime() + 3600_000)],
-    );
-    await app.db.query(
-      `insert into ops.job (account_id, kind, payload, run_at, status) values ($1, 'scheduled_task.run', $2::jsonb, $3, 'queued')`,
-      [a, jsonParam({ taskId: task!.id }), new Date(app.clock.now().getTime() + 3600_000)],
-    );
-    const items: Record<string, string> = {};
-    for (const [name, agents] of [
-      ['only-custom', [custom!.id]],
-      ['custom-and-legal', [custom!.id, legal!.id]],
-    ] as const) {
-      const id = randomUUID();
-      items[name] = id;
-      await app.db.transaction(async (tx) => {
-        await tx.query(`select set_config('msq.kb_owner_action', 'on', true)`);
-        await tx.query(
-          `insert into public.kb_item (id, account_id, title, body, scope, source_type, content_hash)
-           values ($1, $2, $3, 'Body', 'agents', 'manual', $4)`,
-          [id, a, name, name.padEnd(64, 'x').slice(0, 64)],
-        );
-        for (const agent of agents)
-          await tx.query(
-            `insert into public.kb_item_agent (account_id, kb_item_id, agent_id) values ($1, $2, $3)`,
-            [a, id, agent],
-          );
-      });
-    }
-    const [thread] = await app.db.query<{ id: string }>(`select id from public.thread limit 1`);
-    const [answer] = await app.db.query<{ id: string }>(
-      `insert into public.message (account_id, thread_id, author_type, agent_id, content)
-       values ($1, $2, 'agent', $3, 'Campaign ideas') returning id`,
-      [a, thread!.id, custom!.id],
-    );
-    // Changes to a built-in agent: colour (seed), a second instruction version, disabled, a chosen model.
-    await app.db.query(
-      `insert into public.agent_instruction_version (account_id, agent_id, version_no, text) values ($1, $2, 2, 'Shorter.')`,
-      [a, legal!.id],
-    );
-    await app.db.query(
-      `update public.agent set current_version = 2, enabled = false, model_id = 'main-1', name_en = 'My Lawyer'
-       where id = $1`,
-      [legal!.id],
-    );
-    return { custom: custom!.id, legal: legal!.id, task: task!.id, items, answer: answer!.id };
-  }
-
-  it('US-056 TC-362 EC-147 Agents only: custom agent and its tracking task go, knowledge only it used goes to the Trash, answers stay, built-ins reset', async () => {
+  it('US-056 TC-362 RULE-146 Agents only: model, colour and on/off go back to the start; choices, names, tasks and knowledge stay', async () => {
     await seedEveryArea(app);
-    const w = await customAgentWorld();
-    const legalTasks = await app.db.query(`select id from public.scheduled_task where agent_id = $1`, [
-      w.legal,
-    ]);
+    const a = app.owner.accountId;
+    const chosen = `select slug, chosen_at, name_en from public.agent where account_id = $1 order by slug`;
+    const before = await app.db.query(chosen, [a]);
+    const kept = ['public.agent_alias', 'public.scheduled_task', 'public.kb_item', 'public.kb_item_agent'];
+    const counts = async () => Promise.all(kept.map((table) => countRows(app, table)));
+    const countsBefore = await counts();
+    await app.db.query(
+      `update public.agent set enabled = false, model_id = 'main-1' where account_id = $1 and slug = 'legal'`,
+      [a],
+    );
     expect((await remove(['agents'])).status).toBe(202);
     await app.settle();
-    expect(await app.db.query(`select id from public.agent where id = $1`, [w.custom])).toEqual([]);
-    expect(await app.db.query(`select id from public.scheduled_task where id = $1`, [w.task])).toEqual([]);
-    // The queued run of the removed tracking task is cancelled; the built-in agent's task stays.
+    expect(await app.db.query(chosen, [a])).toEqual(before);
+    expect(await counts()).toEqual(countsBefore);
     expect(
       await app.db.query(
-        `select status from ops.job where kind = 'scheduled_task.run' and payload ->> 'taskId' = $1`,
-        [w.task],
+        `select slug from public.agent
+         where account_id = $1 and (not enabled or colour is not null or model_id is not null)`,
+        [a],
       ),
-    ).toEqual([{ status: 'cancelled' }]);
-    expect(await app.db.query(`select id from public.scheduled_task where agent_id = $1`, [w.legal])).toEqual(
-      legalTasks,
-    );
-    const kb = await app.db.query<{ title: string; trashed: boolean; agents: number }>(
-      `select k.title, k.trashed_at is not null as trashed,
-              (select count(*)::int from public.kb_item_agent ka where ka.kb_item_id = k.id) as agents
-       from public.kb_item k where k.id = any($1::uuid[]) order by k.title`,
-      [Object.values(w.items)],
-    );
-    expect(kb).toEqual([
-      { title: 'custom-and-legal', trashed: false, agents: 1 },
-      { title: 'only-custom', trashed: true, agents: 0 },
-    ]);
-    // The answer stays, without its agent ("deleted agent").
-    expect(await app.db.query(`select agent_id from public.message where id = $1`, [w.answer])).toEqual([
-      { agent_id: null },
-    ]);
-    // The built-in agent is back to its original setup, with the same id.
-    const original = BUILTIN_AGENTS.find((b) => b.slug === 'legal')!;
-    expect(
-      await app.db.query(
-        `select name_en, enabled, model_id, colour, current_version from public.agent where id = $1`,
-        [w.legal],
-      ),
-    ).toEqual([
-      { name_en: original.nameEn, enabled: true, model_id: null, colour: null, current_version: 1 },
-    ]);
-    expect(
-      await app.db.query(
-        `select version_no, text from public.agent_instruction_version where agent_id = $1`,
-        [w.legal],
-      ),
-    ).toEqual([{ version_no: 1, text: original.instructions }]);
-    expect(await app.db.query(`select slug from public.agent where colour is not null`)).toEqual([]);
-  });
-
-  it('US-056 TC-362 EC-147 Agents and Knowledge: knowledge only the custom agent used is removed, not trashed', async () => {
-    await seedEveryArea(app);
-    const w = await customAgentWorld();
-    expect((await remove(['agents', 'knowledge'])).status).toBe(202);
-    await app.settle();
-    expect(
-      await app.db.query(`select id from public.kb_item where id = any($1::uuid[])`, [
-        Object.values(w.items),
-      ]),
     ).toEqual([]);
   });
 

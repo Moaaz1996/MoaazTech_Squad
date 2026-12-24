@@ -8,7 +8,15 @@ import type { Clock } from '@/lib/time/clock';
 
 import { DashboardTotals, type DashboardAccess } from './dashboard';
 import * as repo from './repo';
-import type { AccountListQuery, AccountStateChange, MemberListQuery, PlatformSettingsPatch } from './schemas';
+import type {
+  AccountAgentSwap,
+  AccountListQuery,
+  AccountStateChange,
+  MemberListQuery,
+  PlanCreate,
+  PlanPatch,
+  PlatformSettingsPatch,
+} from './schemas';
 
 /** What the owner of the account is told after a change (RULE-120, EC-210). Sent after the answer. */
 export type AccountStateNotice = { accountId: string; ownerUserId: string } & (
@@ -16,10 +24,19 @@ export type AccountStateNotice = { accountId: string; ownerUserId: string } & (
   | { state: 'deactivated'; ownerEmail: string; accountName: string | null }
 );
 
+/** RULE-146: a chosen agent was exchanged by the staff. */
+export interface AgentSwapNotice {
+  accountId: string;
+  userId: string;
+  old: { en: string; ar: string };
+  new: { en: string; ar: string };
+}
+
 export interface StaffDeps {
   /** Undefined while the staff connection is not configured: the account pages answer 503. */
   db: StaffDb | undefined;
   notifyOwner: (notice: AccountStateNotice) => void;
+  notifySwap: (notices: AgentSwapNotice[]) => void;
   clock: Clock;
 }
 
@@ -57,6 +74,57 @@ function subscriptionOf(row: repo.AccountRow, locale: Locale) {
     startsAt: iso(row.subscription_starts_at),
     endsAt: iso(row.subscription_ends_at),
   };
+}
+
+/** API `Plan`. */
+function planOf(p: repo.PlanRow) {
+  return {
+    id: p.id,
+    code: p.code,
+    nameEn: p.name_en,
+    nameAr: p.name_ar,
+    kind: p.kind,
+    accountType: p.account_type,
+    trialDays: p.trial_days,
+    isDefaultTrial: p.is_default_trial,
+    limits: {
+      seatLimit: p.seat_limit,
+      enabledAgentLimit: p.enabled_agent_limit,
+      invitationsPerDay: p.invitations_per_day,
+      storageQuotaBytes: toNumber(p.storage_quota_bytes),
+      activeTaskLimit: p.active_task_limit,
+      platformSearchMonthlyLimit: p.platform_search_monthly_limit,
+    },
+    agents: { all: p.all_agents, agentIds: p.agent_ids },
+    accountCount: p.account_count,
+    archivedAt: iso(p.archived_at),
+    createdAt: new Date(p.created_at).toISOString(),
+    updatedAt: new Date(p.updated_at).toISOString(),
+  };
+}
+
+/** Columns of a plan; a value that is not given is left out and stays as it is. */
+function planValues(plan: Partial<PlanCreate> & { archived?: boolean }): Record<string, unknown> {
+  const { limits, agents } = plan;
+  const values = {
+    code: plan.code,
+    kind: plan.kind,
+    account_type: plan.accountType,
+    name_en: plan.nameEn,
+    name_ar: plan.nameAr,
+    trial_days: plan.trialDays,
+    is_default_trial: plan.isDefaultTrial,
+    archived: plan.archived,
+    seat_limit: limits?.seatLimit,
+    enabled_agent_limit: limits?.enabledAgentLimit,
+    invitations_per_day: limits?.invitationsPerDay,
+    storage_quota_bytes: limits?.storageQuotaBytes,
+    active_task_limit: limits?.activeTaskLimit,
+    platform_search_monthly_limit: limits?.platformSearchMonthlyLimit,
+    all_agents: agents?.all,
+    agent_ids: agents?.agentIds,
+  };
+  return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
 }
 
 /**
@@ -199,36 +267,63 @@ export class StaffService {
   async plans(includeArchived: boolean) {
     const rows = await repo.listPlans(this.db, includeArchived);
     return {
-      items: rows.map((p) => ({
-        id: p.id,
-        code: p.code,
-        nameEn: p.name_en,
-        nameAr: p.name_ar,
-        kind: p.kind,
-        accountType: p.account_type,
-        trialDays: p.trial_days,
-        isDefaultTrial: p.is_default_trial,
-        limits: {
-          seatLimit: p.seat_limit,
-          enabledAgentLimit: p.enabled_agent_limit,
-          invitationsPerDay: p.invitations_per_day,
-          storageQuotaBytes: toNumber(p.storage_quota_bytes),
-          activeTaskLimit: p.active_task_limit,
-          platformSearchMonthlyLimit: p.platform_search_monthly_limit,
-        },
-        accountCount: p.account_count,
-        archivedAt: iso(p.archived_at),
-        createdAt: new Date(p.created_at).toISOString(),
-        updatedAt: new Date(p.updated_at).toISOString(),
-      })),
+      items: rows.map(planOf),
     };
   }
 
-  private async audited(
-    call: StaffCall,
-    action: 'account.view' | 'members.view',
-    accountId: string,
-  ): Promise<void> {
+  /** API-205 (platform owner; the database checks it again and writes the audit entry). */
+  createPlan(call: StaffCall, { reason, ...plan }: PlanCreate) {
+    return this.savePlan(call, null, planValues(plan), reason);
+  }
+
+  /** API-206: limits count from the next request of every account on the plan (EC-217); chosen agents stay (EC-274). */
+  changePlan(call: StaffCall, planId: string, { reason, ...change }: PlanPatch) {
+    return this.savePlan(call, planId, planValues(change), reason);
+  }
+
+  private async savePlan(
+    { staffId, requestId }: StaffCall,
+    planId: string | null,
+    values: Record<string, unknown>,
+    reason: string,
+  ) {
+    const id = await repo.savePlan(this.db, { staffId, planId, values, reason, requestId });
+    const saved = (await repo.listPlans(this.db, true)).find((p) => p.id === id);
+    if (!saved) throw new AppError('NOT_FOUND');
+    return planOf(saved);
+  }
+
+  /** API-245 (US-145): the agents an account has chosen, and the others of its plan. Logged like the account page. */
+  async accountAgents(call: StaffCall, accountId: string) {
+    await this.audited(call, 'account.agents_view', accountId);
+    return this.agentsOf(call.staffId, accountId);
+  }
+
+  /** API-246 (RULE-146): the only way to exchange a chosen agent. The owner and the admins of the account are told. */
+  async swapAgent(call: StaffCall, accountId: string, swap: AccountAgentSwap) {
+    const { staffId, requestId } = call;
+    const told = await repo.swapAccountAgent(this.db, { ...swap, staffId, accountId, requestId });
+    this.deps.notifySwap(
+      told.map((t) => ({
+        accountId,
+        userId: t.user_id,
+        old: { en: t.old_en, ar: t.old_ar },
+        new: { en: t.new_en, ar: t.new_ar },
+      })),
+    );
+    return this.agentsOf(staffId, accountId);
+  }
+
+  private async agentsOf(staffId: string, accountId: string) {
+    const agents = await repo.accountAgents(this.db, staffId, accountId);
+    if (!agents) throw new AppError('NOT_FOUND');
+    return {
+      ...agents,
+      chosen: agents.chosen.map((a) => ({ ...a, chosenAt: new Date(a.chosenAt).toISOString() })),
+    };
+  }
+
+  private async audited(call: StaffCall, action: repo.ViewAction, accountId: string): Promise<void> {
     let found: boolean;
     try {
       found = await repo.recordView(this.db, call.staffId, action, accountId, call.requestId);
@@ -292,3 +387,4 @@ export type StaffMemberPage = Awaited<ReturnType<StaffService['members']>>;
 export type PlatformSettings = Awaited<ReturnType<StaffService['settings']>>;
 export type StaffPlanList = Awaited<ReturnType<StaffService['plans']>>;
 export type CustomerAiConnectionTotals = Awaited<ReturnType<StaffService['customerConnections']>>;
+export type StaffAccountAgents = Awaited<ReturnType<StaffService['accountAgents']>>;

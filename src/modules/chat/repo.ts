@@ -319,7 +319,9 @@ export async function listAgentsLite(db: Db, accountId: string): Promise<AgentLi
   return db.query<AgentLite>(
     `select a.id, a.slug, a.name_en, a.name_ar, a.enabled, a.is_builtin, a.disclaimer, a.model_connection_id,
        a.model_id,
-       (select coalesce(array_agg(al.alias_norm), '{}') from public.agent_alias al where al.agent_id = a.id) as norms
+       -- RULE-146: an agent that is not chosen is as unknown in a mention as one that does not exist.
+       (select coalesce(array_agg(al.alias_norm), '{}') from public.agent_alias al
+        where al.agent_id = a.id and (a.is_coordinator or a.chosen_at is not null)) as norms
      from public.agent a where a.account_id = $1 order by a.created_at, a.name_en`,
     [accountId],
   );

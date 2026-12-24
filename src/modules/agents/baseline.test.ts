@@ -10,7 +10,7 @@ import {
   withDisclaimer,
   type DisclaimerKind,
 } from './baseline';
-import { BUILTIN_AGENTS } from './builtins';
+import { BUILTIN_AGENTS } from '../../../tests/support/builtin-agents';
 
 const legal = {
   slug: 'legal',

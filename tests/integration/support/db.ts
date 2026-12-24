@@ -131,10 +131,11 @@ export async function setPlanLimits(
   await db.query(
     `with p as (
        insert into platform.plan (code, name_en, name_ar, kind, account_type, seat_limit, enabled_agent_limit,
-                                  invitations_per_day, storage_quota_bytes, active_task_limit, platform_search_monthly_limit)
+                                  invitations_per_day, storage_quota_bytes, active_task_limit, platform_search_monthly_limit,
+                                  all_agents)
        select 'test-' || substr(gen_random_uuid()::text, 1, 18), 'Test', 'Test', 'paid', a.type, coalesce($2, e.seat_limit),
               coalesce($3, e.enabled_agent_limit), coalesce($4, e.invitations_per_day), e.storage_quota_bytes,
-              coalesce($5, e.active_task_limit), e.platform_search_monthly_limit
+              coalesce($5, e.active_task_limit), e.platform_search_monthly_limit, true
        from public.account a, app.account_entitlements(a.id) e where a.id = $1
        returning id)
      update public.account_subscription s set plan_id = p.id from p where s.account_id = $1`,

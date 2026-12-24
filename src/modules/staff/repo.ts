@@ -146,6 +146,8 @@ export interface PlanRow {
   active_task_limit: number;
   platform_search_monthly_limit: number;
   account_count: number;
+  all_agents: boolean;
+  agent_ids: string[];
   archived_at: Date | null;
   created_at: Date;
   updated_at: Date;
@@ -155,18 +157,91 @@ export async function listPlans(db: StaffDb, includeArchived: boolean): Promise<
   return db.query<PlanRow>(
     `select id, code, name_en, name_ar, kind, account_type, trial_days, is_default_trial, seat_limit, enabled_agent_limit,
        invitations_per_day, storage_quota_bytes, active_task_limit, platform_search_monthly_limit, account_count,
-       archived_at, created_at, updated_at
+       all_agents, agent_ids, archived_at, created_at, updated_at
      from staff_view.plan_list where $1 or archived_at is null
      order by is_default_trial desc, kind = 'internal', account_type, code`,
     [includeArchived],
   );
 }
 
+/** API-205, API-206: a new plan (no id) or a change; keys that are missing in `values` keep their value. */
+export async function savePlan(
+  db: StaffDb,
+  input: {
+    staffId: string;
+    planId: string | null;
+    values: Record<string, unknown>;
+    reason: string;
+    requestId: string;
+  },
+): Promise<string> {
+  return one(
+    await db.query<{ id: string }>(`select staff_view.save_plan($1, $2, $3::jsonb, $4, $5) as id`, [
+      input.staffId,
+      input.planId,
+      input.values,
+      input.reason,
+      input.requestId,
+    ]),
+  ).id;
+}
+
+export interface AccountAgents {
+  limit: number;
+  chosen: { agentId: string; nameEn: string; nameAr: string; enabled: boolean; chosenAt: string }[];
+  available: { agentId: string; nameEn: string; nameAr: string }[];
+}
+
+/** API-245. Agent ids are those of the catalogue. */
+export async function accountAgents(
+  db: StaffDb,
+  staffId: string,
+  accountId: string,
+): Promise<AccountAgents | null> {
+  return one(
+    await db.query<{ agents: AccountAgents | null }>(`select staff_view.account_agents($1, $2) as agents`, [
+      staffId,
+      accountId,
+    ]),
+  ).agents;
+}
+
+export interface SwapNotice {
+  user_id: string;
+  old_en: string;
+  old_ar: string;
+  new_en: string;
+  new_ar: string;
+}
+
+/** API-246: answers who is told (the owner and the admins of the account). */
+export async function swapAccountAgent(
+  db: StaffDb,
+  input: {
+    staffId: string;
+    accountId: string;
+    removeAgentId: string;
+    addAgentId: string;
+    reason: string;
+    requestId: string;
+  },
+): Promise<SwapNotice[]> {
+  return db.query<SwapNotice>(`select * from staff_view.swap_account_agent($1, $2, $3, $4, $5, $6)`, [
+    input.staffId,
+    input.accountId,
+    input.removeAgentId,
+    input.addAgentId,
+    input.reason,
+    input.requestId,
+  ]);
+}
+
 /** The audit entry, committed before the caller reads anything. False: there is no such account. */
+export type ViewAction = 'account.view' | 'members.view' | 'account.agents_view';
 export async function recordView(
   db: StaffDb,
   staffId: string,
-  action: 'account.view' | 'members.view',
+  action: ViewAction,
   accountId: string,
   requestId: string,
 ): Promise<boolean> {
@@ -252,14 +327,16 @@ export interface AccountTotals {
 export interface AnswerTotals {
   today: number;
   last30Days: number;
-  /** Built-in agents only, the most used first. */
-  agents: { slug: string; count: number }[];
+  /** Agents open to all, the most used first; one for chosen accounts only is not named (EC-266). */
+  agents: { catalogueAgentId: string; nameEn: string; nameAr: string; count: number }[];
 }
 export interface AttentionTotals {
   accountsWaiting: number;
   trialsEnding: number;
   platformAiNotWorking: number;
   noDefaultTrialPlan: number;
+  draftsWaiting: number;
+  plansWithoutAgents: number;
 }
 export interface Totals {
   accounts: AccountTotals;

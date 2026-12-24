@@ -48,7 +48,7 @@ export default async function UsagePage({
   const [prices, connections, agents] = await Promise.all([
     c.usageStats.prices(user.accountId),
     c.ai.list(user.accountId),
-    c.agents.list(user.accountId),
+    c.agents.list(user.accountId, { own: true }),
   ]);
   // A filter the page cannot use (not an agent of this account, too long) is left out, not an error.
   const agentFilter =

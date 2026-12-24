@@ -2,15 +2,15 @@ import { randomUUID } from 'node:crypto';
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { GET as listAgents, POST as createAgent } from '@/app/api/v1/agents/route';
+import { GET as listAgents } from '@/app/api/v1/agents/route';
 import { GET as getAgent, PATCH as patchAgent } from '@/app/api/v1/agents/[agentId]/route';
 import { PUT as putColour } from '@/app/api/v1/agents/[agentId]/colour/route';
-import { GET as listVersions } from '@/app/api/v1/agents/[agentId]/instruction-versions/route';
 import { GET as getMe, PATCH as patchMe } from '@/app/api/v1/me/route';
 import { setContainerForTests } from '@/app/_server/container';
 import type { Agent } from '@/modules/agents';
 
 import { contractErrors, contractErrorsForArray } from '../support/openapi';
+import { accountAgentId } from '../support/catalogue';
 import { apiRequest, call, createTestApp, signInOwner, type TestApp } from './support/app';
 
 /**
@@ -160,20 +160,14 @@ describe('US-066 agent colours (API-114, API-026..API-029)', () => {
     expect(contractErrors('Agent', body)).toEqual([]);
     expect(body).toMatchObject({ id: finance.id, colour: 'lime', currentInstructionVersion: versionBefore });
     expect((await agents()).find((a) => a.id === finance.id)!.colour).toBe('lime');
-    // A display preference only: no instruction version and no activity-log entry.
-    const versions = await call(
-      listVersions,
-      apiRequest('GET', `/agents/${finance.id}/instruction-versions`, { cookie }),
-      { agentId: finance.id },
-    );
-    expect(((await versions.json()) as { items: unknown[] }).items).toHaveLength(versionBefore);
+    // A display preference only: no activity-log entry.
     const logged = await app.db.query(
       `select 1 from public.activity_log where metadata::text like '%colour%'`,
     );
     expect(logged).toEqual([]);
   });
 
-  it('US-066 TC-254 back to Automatic; two agents may share a colour; every key works for built-in and custom', async () => {
+  it('US-066 TC-254 back to Automatic; two agents may share a colour; every key works', async () => {
     const list = await agents();
     const finance = list.find((a) => a.slug === 'finance')!;
     const hr = list.find((a) => a.slug === 'hr')!;
@@ -189,35 +183,17 @@ describe('US-066 agent colours (API-114, API-026..API-029)', () => {
     const back = await setColour(finance.id, null);
     expect(((await back.json()) as Agent).colour).toBeNull();
 
-    const created = await call(
-      createAgent,
-      apiRequest('POST', '/agents', {
-        cookie,
-        body: {
-          nameEn: 'Tax',
-          nameAr: 'ضرائب',
-          aliases: ['tax'],
-          roleEn: 'Tax questions',
-          roleAr: 'أسئلة الضرائب',
-          instructions: 'Answer tax questions.',
-          enabled: false,
-        },
-        headers: { 'idempotency-key': randomUUID() },
-      }),
-    );
-    expect(created.status).toBe(201);
-    const tax = (await created.json()) as Agent;
-    expect(tax.colour).toBeNull();
+    const ux = list.find((a) => a.slug === 'ux')!;
     for (const colour of ['violet', 'amber', 'pink', 'rose', 'cyan', 'teal', 'lime', 'blue']) {
-      const res = await setColour(tax.id, colour);
+      const res = await setColour(ux.id, colour);
       expect(res.status).toBe(200);
       expect(((await res.json()) as Agent).colour).toBe(colour);
     }
     // API-029 (another change) keeps the colour and its response carries it.
     const patched = await call(
       patchAgent,
-      apiRequest('PATCH', `/agents/${tax.id}`, { cookie, body: { roleEn: 'Tax and zakat questions' } }),
-      { agentId: tax.id },
+      apiRequest('PATCH', `/agents/${ux.id}`, { cookie, body: { enabled: true } }),
+      { agentId: ux.id },
     );
     expect(patched.status).toBe(200);
     expect(((await patched.json()) as Agent).colour).toBe('blue');
@@ -239,18 +215,13 @@ describe('US-066 agent colours (API-114, API-026..API-029)', () => {
     expect((await setColour(randomUUID(), 'lime')).status).toBe(404); // unknown id
     const otherAccount = randomUUID();
     await app.db.query(`insert into public.account (id, name) values ($1, 'Other')`, [otherAccount]);
-    const [other] = await app.db.query<{ id: string }>(
-      `insert into public.agent (account_id, slug, name_en, name_ar, role_en, role_ar)
-       values ($1, 'finance', 'Finance', 'المالية', 'R', 'د') returning id`,
-      [otherAccount],
-    );
-    expect((await setColour(other!.id, 'lime')).status).toBe(404); // another account's agent
+    const other = { id: await accountAgentId(app.db, otherAccount, 'finance') };
+    expect((await setColour(other.id, 'lime')).status).toBe(404); // another account's agent
     const [untouched] = await app.db.query<{ colour: string | null }>(
       `select colour from public.agent where id = $1`,
-      [other!.id],
+      [other.id],
     );
     expect(untouched!.colour).toBeNull();
-    await app.db.query(`delete from public.agent where account_id = $1`, [otherAccount]);
     await app.db.query(`delete from public.account where id = $1`, [otherAccount]);
     expect((await setColour('not-a-uuid', 'lime')).status).toBe(400);
     const noCsrf = await call(

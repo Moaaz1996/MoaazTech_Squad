@@ -35,7 +35,6 @@ const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
 /** Which of account A's tables each path parameter names (by route prefix where one name has two meanings). */
 const PARAM_TABLES: Record<string, string | ((route: string) => string)> = {
   agentId: 'public.agent',
-  versionId: 'public.agent_instruction_version',
   connectionId: 'public.ai_connection',
   linkId: 'public.channel_link',
   reportId: 'public.daily_report',
@@ -54,7 +53,16 @@ const PARAM_TABLES: Record<string, string | ((route: string) => string)> = {
   itemId: 'public.note',
   invitationId: 'public.invitation',
 };
-const PARAM_LITERALS: Record<string, string> = { seq: '0', itemType: 'note', role: 'primary' };
+const PARAM_LITERALS: Record<string, string> = {
+  seq: '0',
+  itemType: 'note',
+  role: 'primary',
+  // CR-023: rows of the platform, not of an account.
+  versionId: randomUUID(),
+  catalogueAgentId: randomUUID(),
+  planId: randomUUID(),
+  version: '1',
+};
 /** Members are named by their login id, which is no row of an account's table. */
 const OWNER_PARAM = 'userId';
 /** CR-020 C3: the staff routes take the account itself; a customer session opens none of them. */
@@ -62,7 +70,7 @@ const ACCOUNT_PARAM = 'accountId';
 
 /** Valid bodies, so that a write reaches the ownership check instead of stopping at validation. */
 const BODIES: Record<string, unknown> = {
-  'PATCH /agents/[agentId]': { nameEn: 'Hijacked' },
+  'PATCH /agents/[agentId]': { enabled: false },
   'PUT /agents/[agentId]/colour': { colour: 'lime' },
   'POST /agents/[agentId]/instruction-versions': { text: 'Hijacked instructions' },
   'PATCH /account/members/[userId]': { role: 'member' },
@@ -237,12 +245,27 @@ describe('US-119 TC-444 two-account sweep over every customer API route (NFR-032
     }
     expect(answers.length).toBeGreaterThan(50);
     // The sweep reaches the ownership check: every answer is 404, except deletions that ask for a fresh
-    // re-authentication first (`403 REAUTH_REQUIRED`, checked before any look-up), and the staff routes, which do not
-    // know a customer session at all (CR-020 C3, ADR-042).
+    // re-authentication first (`403 REAUTH_REQUIRED`, checked before any look-up), the agent routes that belong to the
+    // catalogue (403 for everybody, RULE-114), and the staff routes, which do not know a customer session at all
+    // (CR-020 C3, ADR-042).
     expect(answers.filter((a) => !a.endsWith(' 404'))).toEqual([
+      'GET /admin/accounts/[accountId]/agents 401',
+      'POST /admin/accounts/[accountId]/agents/swap 401',
       'PUT /admin/ai-connections/[role] 401',
       'DELETE /admin/ai-connections/[role] 401',
       'POST /admin/ai-connections/[role]/test 401',
+      'GET /admin/catalogue/agents/[catalogueAgentId] 401',
+      'PATCH /admin/catalogue/agents/[catalogueAgentId] 401',
+      'DELETE /admin/catalogue/agents/[catalogueAgentId] 401',
+      'PUT /admin/catalogue/agents/[catalogueAgentId]/accounts 401',
+      'POST /admin/catalogue/agents/[catalogueAgentId]/versions 401',
+      'POST /admin/catalogue/agents/[catalogueAgentId]/versions/[version]/publish 401',
+      'POST /admin/catalogue/agents/[catalogueAgentId]/versions/[version]/reject 401',
+      'PATCH /admin/plans/[planId] 401',
+      'DELETE /agents/[agentId] 403',
+      'GET /agents/[agentId]/instruction-versions 403',
+      'POST /agents/[agentId]/instruction-versions 403',
+      'POST /agents/[agentId]/instruction-versions/[versionId]/restore 403',
       'DELETE /ai/connections/[connectionId] 403',
       'DELETE /channels/[linkId] 403',
       'GET /staff/accounts/[accountId] 401',

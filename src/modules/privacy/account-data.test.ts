@@ -24,7 +24,7 @@ import {
 const ACCOUNT = ['0f6a1b2c', '3d4e', '4f50', '8a1b', '2c3d4e5f6a7b'].join('-'); // built from parts (secret scan)
 
 describe('TC-348 EC-127 delete categories guard (PURGE_ORDER)', () => {
-  it('TC-348 RULE-093 the 13 categories in the dialog order, each with at least one table', () => {
+  it('TC-348 RULE-093 the 13 categories in the dialog order, each with at least one table (Agents: settings only)', () => {
     expect(DELETE_CATEGORIES).toEqual([
       'chats',
       'knowledge',
@@ -40,7 +40,8 @@ describe('TC-348 EC-127 delete categories guard (PURGE_ORDER)', () => {
       'activity_log',
       'preferences',
     ]);
-    for (const c of DELETE_CATEGORIES) expect(CATEGORY_TABLES[c].length, c).toBeGreaterThan(0);
+    // RULE-146: agents belong to the platform and a choice is final, so this category only resets settings.
+    expect(DELETE_CATEGORIES.filter((c) => CATEGORY_TABLES[c].length === 0)).toEqual(['agents']);
     expect(Object.keys(CATEGORY_TABLES).sort()).toEqual([...DELETE_CATEGORIES].sort());
   });
 

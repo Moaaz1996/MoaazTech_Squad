@@ -11,11 +11,21 @@ export const STAFF_PERMISSIONS = [
   'errors.view',
   'accounts.state',
   'accounts.limits',
+  'accounts.agents',
   'catalogue.manage',
 ] as const;
 export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 /** What only the platform owner may do; no permission gives it to anybody else (RULE-115). */
-export type PlatformOwnerAction = 'settings.change' | 'platform_ai.view' | 'platform_ai.change';
+export type PlatformOwnerAction =
+  | 'settings.change'
+  | 'platform_ai.view'
+  | 'platform_ai.change'
+  | 'plan.change'
+  | 'catalogue.publish'
+  | 'catalogue.reject'
+  | 'catalogue.change'
+  | 'catalogue.delete'
+  | 'catalogue.accounts';
 
 /** The signed-in staff member of one request, read again from the database every time (ADR-038 §3). */
 export interface StaffUser {

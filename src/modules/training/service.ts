@@ -6,8 +6,8 @@ import type { KbService } from '@/modules/kb';
 
 /**
  * Training (FR-051, RULE-048, RULE-016): the owner rates an agent answer Good or Needs correction. A written
- * correction becomes a proposal (a KB item, or an instruction change for that agent) and takes effect only
- * when the owner accepts it (API-058).
+ * correction becomes a proposed knowledge item of the account, never a change to the agent (RULE-114), and takes effect
+ * only when the owner accepts it (API-058).
  */
 export const ratingRequestSchema = z
   .strictObject({
@@ -18,7 +18,7 @@ export const ratingRequestSchema = z
       .min(1)
       .refine((v) => Array.from(v).length <= 8_000, { message: 'At most 8000 characters.' })
       .optional(),
-    target: z.enum(['kb_item', 'instruction_change']).default('kb_item'),
+    target: z.literal('kb_item').default('kb_item'),
     scope: z.enum(['agent', 'shared']).default('agent'),
   })
   .refine((v) => v.correction === undefined || v.rating === 'needs_correction', {
@@ -52,15 +52,14 @@ export class TrainingService {
     // CR-020 C2b (RULE-107): a member's correction is kept with the rating; only an admin's becomes a proposal to change
     // what everybody's agents know (private knowledge for members arrives with slice C6).
     if (input.rating === 'needs_correction' && input.correction && !(await kb.isPlainMember())) {
-      if (input.target === 'instruction_change' && !message.agent_id) throw new AppError('NOT_FOUND');
       const toAgent = input.scope === 'agent' && message.agent_id !== null;
       proposalId = await kb.propose(accountId, {
         kind: input.target,
         origin: 'correction',
         text: input.correction,
         title: null,
-        scope: input.target === 'kb_item' ? (toAgent ? 'agents' : 'shared') : null,
-        agentIds: input.target === 'kb_item' && toAgent ? [message.agent_id as string] : [],
+        scope: toAgent ? 'agents' : 'shared',
+        agentIds: toAgent ? [message.agent_id as string] : [],
         targetAgentId: message.agent_id,
         sourceThreadId: message.thread_id,
         sourceRef: null,

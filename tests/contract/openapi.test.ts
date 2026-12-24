@@ -18,14 +18,16 @@ import {
   bulkRestoreSchema,
 } from '@/modules/privacy';
 import { usageQuerySchema } from '@/modules/usage';
+import { AGENT_COLOURS, agentColourSchema, updateAgentSchema } from '@/modules/agents';
 import {
-  AGENT_COLOURS,
-  agentColourSchema,
-  createAgentSchema,
-  createInstructionVersionSchema,
-  listVersionsQuerySchema,
-  updateAgentSchema,
-} from '@/modules/agents';
+  catalogueAccountsSchema,
+  catalogueAgentCreateSchema,
+  catalogueAgentPatchSchema,
+  catalogueDecisionSchema,
+  cataloguePublishSchema,
+  catalogueVersionCreateSchema,
+} from '@/modules/catalogue';
+import { accountAgentSwapSchema, planCreateSchema, planPatchSchema } from '@/modules/staff';
 
 /**
  * Contract tests (project-structure.md §5): routes in src/app/api/v1 exist in openapi.yaml with the same
@@ -193,24 +195,26 @@ describe('slice 2 request schemas ↔ openapi.yaml', () => {
   }
 
   it.each([
-    ['CreateAgentRequest', createAgentSchema],
     ['UpdateAgentRequest', updateAgentSchema],
-    ['CreateInstructionVersionRequest', createInstructionVersionSchema],
-  ] as const)('API-027/029/032 %s has the same members', (name, schema) => {
+    ['CatalogueAgentCreate', catalogueAgentCreateSchema],
+    ['CatalogueAgentPatch', catalogueAgentPatchSchema],
+    ['CatalogueVersionCreate', catalogueVersionCreateSchema],
+    ['CataloguePublish', cataloguePublishSchema],
+    ['CatalogueDecision', catalogueDecisionSchema],
+    ['CatalogueAgentAccounts', catalogueAccountsSchema],
+    ['PlanCreate', planCreateSchema],
+    ['PlanPatch', planPatchSchema],
+    ['AccountAgentSwap', accountAgentSwapSchema],
+  ] as const)('API-029, API-188..192, 205, 206, 212, 213, 246 %s has the same members', (name, schema) => {
     expect(members(schema)).toEqual(Object.keys(spec.components.schemas[name]!.properties ?? {}).sort());
   });
 
-  it('API-021 and API-031 query parameters match the contract', () => {
+  it('API-021 query parameters match the contract', () => {
     const params = (p: string) =>
       (
         (spec.paths[p]!.get as unknown as { parameters: { name?: string; $ref?: string }[] }).parameters ?? []
       ).map((x) => x.name ?? x.$ref!.split('/').pop()!.toLowerCase());
     expect(members(listModelsQuerySchema)).toEqual(params('/ai/models'));
-    expect(members(listVersionsQuerySchema)).toEqual(
-      params('/agents/{agentId}/instruction-versions')
-        .filter((n) => n !== 'agentId')
-        .sort(),
-    );
   });
 });
 

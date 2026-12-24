@@ -24,8 +24,7 @@
     "test:e2e": "playwright test",
     "db:test": "vitest run tests/integration",
     "test:supabase": "vitest run -c vitest.supabase.config.ts",
-    "owner:create": "tsx scripts/create-owner.ts",
-    "agents:update-aliases": "tsx scripts/update-builtin-aliases.ts"
+    "owner:create": "tsx scripts/create-owner.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.125",

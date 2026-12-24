@@ -142,13 +142,13 @@ test('US-108 TC-402 RULE-107 a member sees neither the people nor the pages of t
   await expect(nav.getByRole('link', { name: en.nav.agents })).toBeVisible();
   await expect(nav.getByRole('link', { name: en.nav.usage })).toHaveCount(0);
   await expect(nav.getByRole('link', { name: en.nav.ai, exact: true })).toHaveCount(0);
-  for (const page of ['usage', 'settings/ai', 'settings/activity', 'agents/new', 'knowledge/suggestions']) {
+  for (const page of ['usage', 'settings/ai', 'settings/activity', 'knowledge/suggestions']) {
     await ali.goto(`/en/${page}`);
     await expect(ali, page).toHaveURL(/\/en$/);
   }
   await ali.goto('/en/agents');
   await expect(ali.getByTestId('agent-list').getByRole('listitem').first()).toBeVisible();
-  await expect(ali.getByRole('link', { name: en.agents.new })).toHaveCount(0);
+  await expect(ali.getByTestId('agent-list').getByRole('button')).toHaveCount(0);
   await ali.goto('/en/knowledge');
   await expect(ali.getByTestId('tab-suggestions')).toHaveCount(0);
   await expect(ali.getByTestId('upload-knowledge')).toHaveCount(0);

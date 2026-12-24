@@ -25,7 +25,8 @@
 | 1.11 | 2026-12-19 | developer | CR-020 Wave C slice C1 (tenancy core): database roles and per-transaction account context, RLS for `msq_app` on every table, membership and account columns, `owner_user_id` on private tables, identity split, `X-Account-Id`, account state guard skeleton, host guard, two-account harness, lint fences (§3an). Migrations M1..M4 (`20261219000000`..`20261219030000`) **not applied anywhere**; in review on `phase/05-development-c1-tenancy-core` |
 | 1.12 | 2026-12-24 | developer | CR-020 Wave C slice C2, first part (C2a): free sign-up with an e-mailed code and a bot check, the account list, a second account, the switch, 30-minute sign-out with a warning, `X-Account-Id` mandatory, terms page (§3ao). Migration `20261224000000_wave_c_sign_up.sql` applied to staging 2026-12-24. The second part (C2b) is row 1.13 |
 | 1.13 | 2026-12-24 | developer | CR-020 Wave C slice C2, second part (C2b): members and roles of an organization, invitations by e-mail, sign-up from an invitation, ownership transfer, leaving and removal, a login without an account, language / time zone / appearance per person (§3ap). Migration `20261225000000_wave_c_members.sql` applied to staging 2026-12-24 |
-| 1.14 | 2026-12-24 | developer | CR-022, portal part A: the admin portal in the frame of the user app, the dashboard of the whole platform, the platform's own AI connections and customers' connections as totals (§3as); in review |
+| 1.14 | 2026-12-24 | developer | CR-022, portal part A: the admin portal in the frame of the user app, the dashboard of the whole platform, the platform's own AI connections and customers' connections as totals (§3as). Merged (PR #113), migration on staging 2026-12-24 |
+| 1.15 | 2026-12-24 | developer | CR-023, portal part B1: the agent catalogue in the portal, the agents of each plan, the customer's final choice, the swap by staff (§3at). Migration `20261229000000_wave_c_catalogue.sql` **not applied yet**; in review. Training an agent with files is part B2 |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -1971,10 +1972,19 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | DEV-227 An organization that waits cannot be activated until a paid plan exists (CR-021) | API-172 | The portal says so and hides "Activate"; the API answers `409 CONFLICT` | RULE-138: teams are always paid; plan settings (API-205) are C3 part 2 | — |
 | DEV-228 The dashboard asks the database once per group of numbers (CR-022) | ADR-043 §2: one function call | `staff_view.platform_totals(staff, group, time zone)`: each group has its own permission and its own time limit of 3 seconds | EC-265: one slow or failing number must not take the others with it | Next doc CR |
 | DEV-229 `attention` may be `null` (CR-022) | openapi `PlatformDashboard.attention` was always a list | `null` means "not available now"; an empty list means that nothing needs anybody | An empty list after an error would say that all is well (EC-265) | Contract changed in the same PR |
-| DEV-230 Names of the most used agents (CR-022) | API-233: catalogue agents | Until the catalogue exists the built-in agents take its place, with a fixed id and the names from the code. Agents that customers made are counted under "Other agents" | The catalogue comes with portal part B; the name of a customer's agent is the customer's content (EC-266) | Changed with part B |
-| DEV-231 `platform.agent_test_usage` is not in this migration (CR-022) | data-model §2.12 | The table comes with the agent test (part B) | Nothing writes it yet | Portal part B |
+| DEV-230 Names of the most used agents (CR-022) | API-233: catalogue agents | Until the catalogue exists the built-in agents take its place, with a fixed id and the names from the code. Agents that customers made are counted under "Other agents" | The catalogue comes with portal part B; the name of a customer's agent is the customer's content (EC-266) | Done with part B1: names and ids come from the catalogue |
+| DEV-231 `platform.agent_test_usage` is not in this migration (CR-022) | data-model §2.12 | The table comes with the agent test (part B) | Nothing writes it yet | Portal part B2 |
 | DEV-232 Light, dark or automatic look in the portal is kept on the device (CR-022) | FR-156: as in the user app | Cookie `msq_theme`, on the portal's own host. Staff have no settings row | ADR-042: staff are no customers; not worth a new table | — |
 | DEV-233 "Security" and "Sign out" are in the person's menu, not in the side menu (CR-022) | C3a: links in the head of the page | Same place as in the user app; the list of accounts moved from `/admin` to `/admin/accounts` | FR-156 | — |
+| DEV-234 Every account keeps its agent rows; names are a copy (CR-023) | ADR-029: the catalogue is the only source | `public.agent` and `agent_alias` stay and get the names of the catalogue at publishing (`platform.copy_to_accounts`). Instructions are not copied: the server reads them from the catalogue only (`app.current_agent_instructions`) | Chats, tasks, usage and mentions point to these rows; nothing had to be rewritten | Next doc CR |
+| DEV-235 One version holds all texts; one open draft (CR-020, CR-023) | openapi API-189: names, role, aliases and model by PATCH | Names, roles, short names, notice and instructions are saved together as the draft (API-190); saving again replaces the draft; a waiting version cannot be edited. PATCH only switches the agent on or off and sets who may use it (platform owner). Publishing needs the `revision` that was read, so nobody publishes a text he has not seen. No default model: the model stays the customer's setting | Everything a customer sees is published together, after one review (SEC-065) | Contract changed in the same PR |
+| DEV-236 Customers cannot read instructions any more (RULE-114, RULE-085) | API-027, API-030 to API-033 | These requests answer `403` with RULE-114; the export of an account no longer has instructions or their versions | They are the platform's work, not the customer's data | Contract changed in the same PR |
+| DEV-237 The default trial moves, it is never removed (CR-020) | API-205, API-206 | Making a plan the default takes the mark from the old one; removing the mark or archiving the default is refused (409). Every plan that is not archived needs "all agents" or at least one agent. A trial for organizations is refused (RULE-138) | Without a default trial new accounts would have to wait (EC-255) | Contract changed in the same PR |
+| DEV-238 The message after a smaller plan is not built (CR-023) | EC-275: owner and admins are told | The database already keeps the agents chosen first and switches the others off; the message comes with the code that changes a plan | Nothing can change the plan of a running account until online payment exists | Online payment |
+| DEV-239 "Chosen members only" for an agent (API-161, API-162) is not in this part (CR-023) | FR-128 | Not built | Slice C5 of CR-020, no part of the owner's order for the portal | C5 |
+| DEV-240 Language of the e-mails about agent versions (CR-020) | Staff have no language setting | The language of the portal of the person who acts | Staff have no settings row (ADR-042) | — |
+| DEV-241 Old proposals to change instructions (FR-066) | US-054 | A waiting proposal becomes knowledge of that agent when it is accepted | Customers can no longer change instructions; what they taught is kept | Next doc CR |
+| DEV-242 Knowledge of a deleted agent and "Delete data: agents" (CR-023) | US-059, CR-017 | The customer's own knowledge for a deleted agent goes to the Trash, without the question to move it. The delete category "Agents" resets model, colour and on/off; the choice stays | Staff delete the agent, not the customer; a reset must not be a way around the final choice (RULE-146) | Next doc CR |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
@@ -2072,6 +2082,7 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | TD-080 | CR-020 C2b: nothing deletes the private items of a person who left (DEV-212); `membership.private_purge_at` waits for the C7 job | High before production | Built with the C7 deletion jobs; until then nobody can open the items |
 | TD-081 | CR-020 C3: the storage quota of the plan is shown in the portal but not enforced on uploads | Medium before production | Built with the limits page (API-173) in C3 part 2 |
 | TD-082 | CR-020 C3: no e-mail 3 days and 1 day before a trial ends or when it has ended (RULE-132); nothing marks a passed trial as `expired` (it reads as expired from that second) | Medium before the first customer trial ends | Built with the reminders of C7, or earlier. Not in the automatic trial (§3ar): must be done before the first automatic trial of a real customer ends (14 days) |
+| TD-083 | CR-023: the old table `agent_instruction_version` is no longer read or written, but kept so that the migration drops no data | Low | A later migration drops it, after the owner has used the new pages on staging |
 
 ### Technical debt at the end of phase 05 (every item closed or with a target)
 
@@ -2877,3 +2888,41 @@ Decisions and deviations: DEV-228 … DEV-233 (§4).
 **Existing tests changed (with the reason):** the list of accounts has a new address; "Security" and "Sign out" are in the person's menu; the
 two-account sweep and the list of database functions know the new routes and functions; the password field of the portal's confirmation moved
 to `staff-reauth-form.tsx`.
+
+## 3at. CR-023, portal part B1: agents and plans, 2026-12-24
+
+Design: [CR-023](../change-requests/CR-023-agents-per-plan-and-training.md), ADR-044 §1 and §2, ADR-029 with its amendments. Stories: US-113,
+US-128, US-129, US-142, US-143, US-145. Part B2 (next pull request) is the training of an agent: US-144 and the agent test.
+
+> **Plain language:** the platform owner now makes, changes, publishes and deletes agents in the admin portal. For each plan he chooses which
+> agents it offers and how many of them a customer may have. The customer chooses once and cannot change the choice; more agents come only
+> with a bigger plan. If needed, the platform owner, or a sub-admin who has that permission, swaps one agent of a customer for another.
+> Customers can no longer make agents or change their instructions.
+
+| Item | What was done | Tests |
+|---|---|---|
+| Migration `20261229000000_wave_c_catalogue.sql` | Catalogue, versions and short names; lists of the plans; the choice (`agent.chosen_at`); one database function decides for every channel which agent an account may use. The 8 built-in agents become catalogue agents, an account's own agent becomes an agent for that account only, enabled agents count as chosen, every plan starts with "all agents" | `catalogue-migration.test.ts` (TC-456), `migrations.test.ts`; rehearsal on PostgreSQL 16 with 2 accounts |
+| Agents page (API-187 to API-192, API-212, API-213, API-240) | List, new agent, draft, send for approval, publish and refuse (platform owner only, with password and code), older version again, on and off, delete, agent for chosen accounts only. Before publishing the page shows every difference to the version in use | `catalogue.test.ts` TC-421, TC-475, TC-516, TC-517; `33-admin.spec.ts` TC-421 |
+| Plans page (API-204 to API-206) | Create, change, offer and archive plans; "all agents" or an ordered list, and the number | `plan-agents.test.ts` TC-514; `33-admin.spec.ts` TC-514 |
+| The customer's choice (API-026, API-029) | "2 of 3 chosen", a clear warning before the choice becomes final, off and on again keeps the place | `plan-agents.test.ts` TC-515 to TC-517, `agents.test.ts` TC-422; `33-admin.spec.ts` TC-515 |
+| Swap (API-245, API-246) | On the page of an account, with a reason; the new permission `accounts.agents` is in no default role; audit entry; the account's owner and admins get a message | `plan-agents.test.ts` TC-521; `33-admin.spec.ts` TC-521 |
+
+Decisions and deviations: DEV-234 … DEV-242 (§4). Technical debt: TD-083 (§5).
+
+**Between the migration and the merge** the old version of the app runs on the new database: chats, tasks and knowledge work; creating, renaming
+and deleting an agent as a customer fails.
+
+**Not in this part:** training files and the agent test (B2), the message after a move to a smaller plan (DEV-238), prices.
+
+**Security self-check**
+
+| Condition | State |
+|---|---|
+| SEC-065, W-C5 only the platform owner publishes or refuses, with a fresh confirmation; he sees the full difference to the version in use | Built, tested |
+| SEC-094 an agent outside the plan, or one more than the number, is refused in the database for every channel, also with two requests at the same moment; it looks like an unknown agent | Built, tested |
+| RULE-085 the customer role of the database cannot read the catalogue; no answer to a customer holds instructions | Built, tested |
+| RULE-115, RULE-117 permission checked in the server and again in the database; refusals and changes are in the audit log | Built, tested |
+
+**Existing tests changed (with the reason):** tests that created or edited agents as a customer now expect the refusal, or prepare the agent
+through the catalogue; the tests of instruction versions and of the short-name script went away with the removed pages and script; the export
+has no instructions; the list of database functions and the two-account sweep know the new ones.

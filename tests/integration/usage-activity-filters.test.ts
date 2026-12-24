@@ -7,6 +7,7 @@ import { GET as getSummary } from '@/app/api/v1/usage/summary/route';
 import { setContainerForTests } from '@/app/_server/container';
 
 import { contractErrors } from '../support/openapi';
+import { accountAgentId } from '../support/catalogue';
 import { apiRequest, call, createTestApp, signInOwner, type TestApp } from './support/app';
 import { agentId, json, resetSlice7, setNow } from './support/slice7';
 
@@ -29,7 +30,6 @@ beforeEach(async () => {
   setContainerForTests(app.container);
   await resetSlice7(app);
   if (otherAccount) {
-    await app.db.query(`delete from public.agent where account_id = $1`, [otherAccount]);
     await app.db.query(`delete from public.account where id = $1`, [otherAccount]);
   }
   otherAccount = randomUUID();
@@ -109,15 +109,11 @@ describe('US-070 FR-105 API-024 per-day filters (TC-271)', () => {
   });
 
   it("US-070 TC-271 an unknown agent, another account's agent and bad values are 400 VALIDATION_FAILED", async () => {
-    const [other] = await app.db.query<{ id: string }>(
-      `insert into public.agent (account_id, slug, name_en, name_ar, role_en, role_ar)
-       values ($1, 'finance', 'Finance', 'المالية', 'R', 'د') returning id`,
-      [otherAccount],
-    );
-    await usageRow(otherAccount, other!.id, 'model-x', '2026-11-02T09:00:00Z', 9_000);
+    const other = { id: await accountAgentId(app.db, otherAccount, 'finance') };
+    await usageRow(otherAccount, other.id, 'model-x', '2026-11-02T09:00:00Z', 9_000);
     for (const query of [
       `?agentId=${randomUUID()}`, // unknown
-      `?agentId=${other!.id}`, // another account's (RLS / ownership)
+      `?agentId=${other.id}`, // another account's (RLS / ownership)
       '?agentId=not-a-uuid',
       `?modelId=${'m'.repeat(201)}`,
       '?modelId=',

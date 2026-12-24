@@ -22,6 +22,7 @@
 | 0.18b | 2026-12-18 | solution-architect (CR-020 revision 3b) | Owner answers of 2026-12-18 (**proposed**): staff sign in and re-authenticate on the admin host with the password and the **authenticator app code only** (API-198..API-201 changed; API-200 now only resends the first-set-up code); staff onboarding by a one-time set-up link and mandatory app enrolment (**added** API-214..API-217), sub-admin app reset by the platform owner (**added** API-218); API-181 invites by e-mail without an existing login; API-117 refused for staff logins; API-208 generalized to add-ons (`searches` or `tasks`, size and price set by staff, expire with the plan period); new code `AUTHENTICATOR_APP_REQUIRED`. Contract 0.8.0, 205 operations |
 | 0.18c | 2026-12-18 | solution-architect (CR-020 revision 3c) | Owner answer to Q-10 of 2026-12-18 22:29 UTC (**proposed**): **backup codes for every authenticator-app user** (RULE-136): shown once at API-119 and API-217 (`backupCodes`), accepted with `method: backup_code` at API-003, API-007, API-124, API-127, API-199 and API-201, deleted by API-117 and API-218; new **API-219..API-222** (count and new set on each host, §3.26); staff replace their own app with API-216 and API-217 after a fresh re-authentication; no new error code. 209 operations |
 | 0.18d | 2026-12-18 | solution-architect (CR-020 revision 3d) | Owner decisions of 2026-12-18 22:44 UTC (**proposed**): staff are **separate identities** (ADR-042, RULE-137): own password, authenticator app, backup codes, lockout and sessions in the `platform` schema, never the customer login or Supabase Auth; the same e-mail may be both. New **API-223** (change the staff password), **API-224**, **API-225** (forgotten staff password: e-mailed code plus the app code or a staff backup code); `{userId}` of the staff paths becomes `{staffId}`; API-117 and API-220 no longer refuse anything for staff; API-215 never touches a customer login (no `202`); API-216 always a new secret, API-217 needs `factorId`; re-enabling the app always makes a new secret (EC-250). §3.27. No new error code |
+| 0.19 | 2026-12-24 | developer (CR-023, portal part B1) | Agent catalogue, plan lists, final choice and swap as built (DEV-234 to DEV-237): API-189 and API-190 changed, API-027 and API-030 to API-033 closed for customers |
 
 The machine-readable contract is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, 200 operations since CR-020 revision 3 (197 in CR-020 revision 1, 129 since CR-018, 128 since CR-017, 119 since CR-016, 115 since CR-012), lints clean with Redocly).
 This document explains the conventions and gives one section per endpoint for humans. Each endpoint has a stable
@@ -89,7 +90,7 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 422 | `MESSAGE_TOO_LONG` | Message over 20,000 characters | RULE-009 |
 | 422 | `ROUTING_PICKER_REQUIRED` | New thread, no mention: choose agents (no AI call made) | RULE-002 |
 | 422 | `NO_VALID_ADDRESSEE` | All mentions unknown or disabled (notices contain suggestions) | RULE-005 |
-| 422 | `AGENT_LIMIT_REACHED` | More than 20 enabled agents (CR-023, when built: all places of the plan are taken by chosen agents, without the Coordinator) | RULE-067, RULE-146 |
+| 422 | `AGENT_LIMIT_REACHED` | More than 20 enabled agents (CR-023: all places of the plan are taken by chosen agents, without the Coordinator) | RULE-067, RULE-146 |
 | 422 | `PASSWORD_TOO_WEAK` | New password refused: under 8 or over 64 characters, same as the current one, or found in a known breach list; `reasons[]` lists every reason (CR-017, built in slice B3; a length outside 8..64 answers this code, not `400`, DEV-168) | RULE-092 |
 | 403 | `PASSWORD_CHANGE_REQUIRED` | This session was opened with a password shorter than 8 characters; change the password first (only API-008, API-006, API-121 `change_password`, API-122 and API-124 are allowed) (CR-017, built in slice B3) | RULE-096 |
 | 422 | `PASSWORD_TOO_WEAK` (CR-018 reasons) | CR-018 (built in B3b): the policy is RULE-097 and `reasons[]` also holds `required`, `no_uppercase`, `no_lowercase`, `no_digit`, `no_special`, `disallowed_character` and `confirm_mismatch` (order: required, too_short, too_long, no_uppercase, no_lowercase, no_digit, no_special, disallowed_character, confirm_mismatch, same_as_current, found_in_breach); `too_long` means more than 20 characters; the 72-byte note is moot | RULE-097, RULE-098 |
@@ -988,7 +989,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
-**Validation & business rules:** CR-023 (when built): returns only the agents of the account's plan, its extra agents and the chosen agents (`chosen`), never the names of others. ADR-044 §2.  
+**Validation & business rules:** CR-023: returns only the agents of the account's plan, its extra agents and the chosen agents (`chosen`), never the names of others. ADR-044 §2.  
 **CR-012 (FR-103):** every agent carries `colour` (a palette key, or null = automatic; chosen with API-114). The same field is on API-028, API-029 and API-027 responses. **To be built.**  
 **Responses:** `200` Agents. **Errors:** `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
@@ -1004,6 +1005,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Idempotent | Yes (`Idempotency-Key`) |
 | Rate limit | 120/min per session |
 
+**CR-023 (RULE-114), as built:** closed for customers: always `403 FORBIDDEN` with `rule = RULE-114`. Agents and their instructions belong to the platform. The text below describes the time before.  
 **Request:** JSON `CreateAgentRequest`: `nameEn`*, `nameAr`*, `aliases`*, `roleEn`*, `roleAr`*, `instructions`*, `model`, `enabled` (`*` = required).  
 **Validation & business rules:** English name, Arabic name and every alias must be unique across all agents, case-insensitively after normalisation (RULE-006). At most 20 enabled agents (RULE-067). The protected safety baseline is attached automatically (RULE-047).  
 **Responses:** `201` Created and immediately mentionable. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `409 AGENT_NAME_TAKEN`, `422 AGENT_LIMIT_REACHED`, `422 INSTRUCTIONS_TOO_LONG`, `409 IDEMPOTENCY_KEY_REUSED`.  
@@ -1036,7 +1038,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 120/min per session |
 
 **Request:** JSON `UpdateAgentRequest`: `nameEn`, `nameAr`, `aliases`, `roleEn`, `roleAr`, `model`, `enabled` (`*` = required).  
-**Validation & business rules:** Disabling pauses the agent's active scheduled tasks (`pausedReason = agent_disabled`); re-enabling does not resume them (RULE-068). CR-023 (when built): the first switching on is the customer's final choice: it needs an agent of the plan (else `404 NOT_FOUND`) and a free place (else `422 AGENT_LIMIT_REACHED`). A chosen agent can be switched off and on, but keeps its place. ADR-044 §2.  
+**Validation & business rules:** Disabling pauses the agent's active scheduled tasks (`pausedReason = agent_disabled`); re-enabling does not resume them (RULE-068). CR-023: the first switching on is the customer's final choice: it needs an agent of the plan (else `404 NOT_FOUND`) and a free place (else `422 AGENT_LIMIT_REACHED`). A chosen agent can be switched off and on, but keeps its place. ADR-044 §2.  
 **Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 AGENT_NAME_TAKEN`, `422 AGENT_LIMIT_REACHED`, `422 COORDINATOR_CANNOT_BE_DISABLED`.  
 **Side effects:** May pause scheduled tasks and cancel their pending jobs.  
 
@@ -1051,6 +1053,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Idempotent | Yes (same result) |
 | Rate limit | 120/min per session |
 
+**CR-023 (RULE-114), as built:** closed for customers: always `403 FORBIDDEN` with `rule = RULE-114`. Agents and their instructions belong to the platform. The text below describes the time before.  
 **Request:** Optional JSON `DeleteAgentRequest`: `kbItems` = `"trash"` (default; also when there is no body) or `{"transferTo": "<agentId>"}` (CR-005, DEV-23).  
 **Validation & business rules:** Deletes a custom agent; its messages are kept and its scheduled tasks are deleted. CR-005 (DEV-20, DEV-23; owner decision OQ-5, 2026-11-22): live KB items that only this agent can see are either moved to the Trash (`kbItems: "trash"`, the default, also with no body; RULE-064) or transferred to another agent of the account (`kbItems: {transferTo: <agentId>}`, built-in or custom, enabled or disabled), where they stay private to that agent. They never become shared at delete time. Items also assigned to other agents stay live for those agents. A transfer target that is the agent itself, does not exist or belongs to another account → `422 KB_TRANSFER_TARGET_INVALID` and nothing changes; a malformed body → `400 VALIDATION_FAILED`. Everything happens in one transaction with the activity-log entry `agent_deleted` (metadata `{kbItems, choice}`).  
 **CR-012 (RULE-079, ADR-021):** the web app sends this request only when the 6-second Undo is over, the toast is closed or the page is left (`keepalive`); Undo means the request is never sent. No server change.  
@@ -1084,6 +1087,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Idempotent | Yes (safe read) |
 | Rate limit | 120/min per session |
 
+**CR-023 (RULE-114), as built:** closed for customers: always `403 FORBIDDEN` with `rule = RULE-114`. Agents and their instructions belong to the platform. The text below describes the time before.  
 **Request:** No body.  
 **Responses:** `200` Versions. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
 **Side effects:** None.  
@@ -1099,6 +1103,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Idempotent | Yes (`Idempotency-Key`) |
 | Rate limit | 120/min per session |
 
+**CR-023 (RULE-114), as built:** closed for customers: always `403 FORBIDDEN` with `rule = RULE-114`. Agents and their instructions belong to the platform. The text below describes the time before.  
 **Request:** JSON `CreateInstructionVersionRequest`: `text`* (`*` = required).  
 **Validation & business rules:** ≤ 8,000 characters. The safety baseline (disclaimers, no securities advice, untrusted-content and mention rules) is not part of this text and cannot be removed (RULE-047).  
 **Responses:** `201` New current version. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `422 INSTRUCTIONS_TOO_LONG`, `409 IDEMPOTENCY_KEY_REUSED`.  
@@ -1115,6 +1120,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Idempotent | No |
 | Rate limit | 120/min per session |
 
+**CR-023 (RULE-114), as built:** closed for customers: always `403 FORBIDDEN` with `rule = RULE-114`. Agents and their instructions belong to the platform. The text below describes the time before.  
 **Request:** No body.  
 **Responses:** `201` Restored as new version. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
 **Side effects:** None.  
@@ -3508,7 +3514,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Rate limit | 10/min per staff session |
 
 **Request:** JSON `PlanCreate`: `code`*, `nameEn`*, `nameAr`*, `kind`*, `accountType`*, `trialDays`, `isDefaultTrial`, `limits`*, `reason`*; parameters header `Idempotency-Key`*.\
-**Validation & business rules:** Platform owner only (`PLATFORM_OWNER_STAFF_ID` and role; anyone else `403 FORBIDDEN`, `permission.refused`). Ranges of ADR-040 §1 (`400 VALIDATION_FAILED`); `trialDays` required for `kind = trial` and refused otherwise; individual plans have `seatLimit = 1`; a second default trial plan for the same account type → `409 CONFLICT`. Audit `plan.create` with the values and the reason. Prices are not stored (Wave D). CR-023 (when built): `agents` sets the list; an offered or default trial plan without agents is refused (`400 VALIDATION_FAILED`, EC-277). ADR-044 §1.\
+**Validation & business rules:** Platform owner only (`PLATFORM_OWNER_STAFF_ID` and role; anyone else `403 FORBIDDEN`, `permission.refused`). Ranges of ADR-040 §1 (`400 VALIDATION_FAILED`); `trialDays` required for `kind = trial` and refused otherwise; individual plans have `seatLimit = 1`; making a plan the default trial takes the mark from the old one (DEV-237). Audit `plan.create` with the values and the reason. Prices are not stored (Wave D). CR-023: `agents` sets the list; an offered or default trial plan without agents is refused (`400 VALIDATION_FAILED`, EC-277). ADR-044 §1.\
 **Responses:** `201` Plan created. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `409 CONFLICT`, `409 IDEMPOTENCY_KEY_REUSED`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-plans-trials](api-sequence-diagrams.md#wave-c-plans-trials)
@@ -3526,7 +3532,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Rate limit | 10/min per staff session |
 
 **Request:** JSON `PlanPatch`: `nameEn`, `nameAr`, `trialDays`, `isDefaultTrial`, `limits`, `archived`, `reason`*; parameters `planId` (path).\
-**Validation & business rules:** Platform owner only. New limits apply to every account on the plan from its next request; lowering never deletes or disables anything, new items are refused until the account is under the limit (EC-217, ADR-040 §5). A new `trialDays` applies to trials started afterwards. Archiving keeps the plan for accounts already on it; the last default trial plan of an account type cannot be archived (`409 CONFLICT`). Audit `plan.change` with before/after and the reason. CR-023 (when built): `agents` replaces the list; accounts keep the agents they have chosen (EC-274). ADR-044 §1.\
+**Validation & business rules:** Platform owner only. New limits apply to every account on the plan from its next request; lowering never deletes or disables anything, new items are refused until the account is under the limit (EC-217, ADR-040 §5). A new `trialDays` applies to trials started afterwards. Archiving keeps the plan for accounts already on it; the last default trial plan of an account type cannot be archived (`409 CONFLICT`). Audit `plan.change` with before/after and the reason. CR-023: `agents` replaces the list; accounts keep the agents they have chosen (EC-274). ADR-044 §1.\
 **Responses:** `200` Plan changed. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 CONFLICT`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-plans-trials](api-sequence-diagrams.md#wave-c-plans-trials)
@@ -4001,7 +4007,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-catalogue-approval](api-sequence-diagrams.md#wave-c-catalogue-approval)
 
-#### API-189 — Catalogue: change names, aliases, role, default model, enabled or visibility (CR-020) — `PATCH /admin/catalogue/agents/{catalogueAgentId}`
+#### API-189 — Catalogue: switch an agent on or off, open it to plans or keep it for chosen accounts (CR-020) — `PATCH /admin/catalogue/agents/{catalogueAgentId}`
 
 | Field | Value |
 |---|---|
@@ -4013,9 +4019,9 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Idempotent | Yes |
 | Rate limit | 30/min per session |
 
-**Request:** JSON `CatalogueAgentPatch`: `name`, `aliases`, `role`, `defaultModel`, `enabled`, `visibility`, `reason`*; parameters `catalogueAgentId` (path).\
-**Validation & business rules:** CR-020 revision 3 (D-W2): `enabled` and `visibility` are platform-owner only (`403 FORBIDDEN` for a sub-admin); a sub-admin's changes to names, aliases, role text or default model are saved into a new draft version (answer `202`, submitted for approval) and reach customers only when published (API-212); the platform owner's changes apply at once. Disabling stops mentions and pauses tracking tasks of that agent in every account (EC-203); history kept. Staff session on the admin host; the permission is checked on every call (ADR-027).\
-**Responses:** `200` Changed and queued for publishing; `202` A sub-admin's change saved as a draft version and submitted for the platform owner's approval (D-W2). **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 AGENT_NAME_TAKEN`, `422 COORDINATOR_CANNOT_BE_DISABLED`, `422 REASON_REQUIRED`, `429 RATE_LIMITED`.\
+**Request:** JSON `CatalogueAgentPatch`: `enabled`, `visibility`, `reason`*; parameters `catalogueAgentId` (path).\
+**Validation & business rules:** Platform owner only (`403 FORBIDDEN` for a sub-admin). Names, aliases, role, notice and instructions belong to a version (API-190; DEV-235). Disabling stops mentions and pauses the tasks of that agent in every account (EC-203); history and the customers' places are kept. An agent without a published version cannot be switched on, and one that is in a plan list cannot become restricted (`409 CONFLICT`).\
+**Responses:** `200` Changed. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 CONFLICT`, `422 COORDINATOR_CANNOT_BE_DISABLED`, `422 REASON_REQUIRED`, `429 RATE_LIMITED`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-catalogue-approval](api-sequence-diagrams.md#wave-c-catalogue-approval)
 
@@ -4031,9 +4037,9 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Idempotent | Yes |
 | Rate limit | 20/min per session |
 
-**Request:** JSON `CatalogueVersionCreate`: `instructions`*, `submit`, `reason`*; parameters header `Idempotency-Key`*, `catalogueAgentId` (path).\
-**Validation & business rules:** Append-only versions. CR-020 revision 3 (D-W2): a new version is saved as `draft`; with `submit = true` (default) it becomes `pending_approval` and the platform owner gets an e-mail (agent name, author, link to the admin host; no instructions in the e-mail). It applies to customers only after the platform owner publishes it (API-212), from the next reply in every account (EC-203). Staff session on the admin host; `catalogue.manage` checked on every call (ADR-027).\
-**Responses:** `201` New version published from the next reply. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 IDEMPOTENCY_KEY_REUSED`, `422 INSTRUCTIONS_TOO_LONG`, `422 REASON_REQUIRED`, `429 RATE_LIMITED`.\
+**Request:** JSON `CatalogueVersionCreate`: `nameEn`*, `nameAr`*, `roleEn`*, `roleAr`*, `aliases`*, `disclaimer`, `instructions`*, `submit`, `reason`*; parameters `catalogueAgentId` (path).\
+**Validation & business rules:** Append-only versions; one open draft per agent, and saving again replaces it; a version that waits for approval cannot be changed (`409 CONFLICT`). CR-020 revision 3 (D-W2): a new version is saved as `draft`; with `submit = true` (default) it becomes `pending_approval` and the platform owner gets an e-mail (agent name, author, link to the admin host; no instructions in the e-mail). It applies to customers only after the platform owner publishes it (API-212), from the next reply in every account (EC-203). Staff session on the admin host; `catalogue.manage` checked on every call (ADR-027).\
+**Responses:** `201` The draft. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 CONFLICT`, `409 AGENT_NAME_TAKEN`, `422 INSTRUCTIONS_TOO_LONG`, `422 REASON_REQUIRED`, `429 RATE_LIMITED`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-catalogue-approval](api-sequence-diagrams.md#wave-c-catalogue-approval)
 
@@ -4050,7 +4056,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Rate limit | 10/min per staff session |
 
 **Request:** JSON `CatalogueDecision`: `reason`*; parameters `catalogueAgentId` (path), `version` (path), header `X-Reauth-Token`*.\
-**Validation & business rules:** Platform owner only (role and `PLATFORM_OWNER_STAFF_ID`; anyone else `403 FORBIDDEN`, `permission.refused`). Needs a fresh re-authentication (API-201, `X-Reauth-Token`), else `403 REAUTH_REQUIRED` (SEC-065). The version must be `draft` or `pending_approval` (else `409 CONFLICT`); it becomes `published` and current, applies from the next reply in every account (EC-203); a first published version makes a new agent visible (still disabled until the owner enables it, API-189). E-mail to the author when it is a sub-admin. Audit `catalogue.publish` with the version numbers. ADR-029 amendment (D-W2). CR-023 (when built): publishes the instructions together with the knowledge of the version; every item must be ready (`409 CONFLICT`, EC-281). An older `published` version can be published again. ADR-044 §3.\
+**Validation & business rules:** Platform owner only (role and `PLATFORM_OWNER_STAFF_ID`; anyone else `403 FORBIDDEN`, `permission.refused`). Needs a fresh re-authentication (API-201, `X-Reauth-Token`), else `403 REAUTH_REQUIRED` (SEC-065). The version must be `draft` or `pending_approval` (else `409 CONFLICT`); it becomes `published` and current, applies from the next reply in every account (EC-203); a first published version makes a new agent visible (still disabled until the owner enables it, API-189). E-mail to the author when it is a sub-admin. Audit `catalogue.publish` with the version numbers. ADR-029 amendment (D-W2). CR-023: publishes all texts of the version; the body carries the `revision` that was read, another one is refused (`409 CONFLICT`). With part B2 (when built): together with the knowledge of the version; every item must be ready (`409 CONFLICT`, EC-281). An older `published` version can be published again. ADR-044 §3.\
 **Responses:** `200` Published. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 REAUTH_REQUIRED`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 CONFLICT`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-catalogue-approval](api-sequence-diagrams.md#wave-c-catalogue-approval)
