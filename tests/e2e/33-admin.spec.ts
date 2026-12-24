@@ -20,7 +20,8 @@ test.describe.configure({ mode: 'serial' });
 
 const PASSWORD = ['E2e', '-', 'Portal', '7', 'Pass'].join('');
 const CUSTOMER_PASSWORD = ['E2e', '-', 'Noura', '7', 'Pass'].join('');
-const ORGANIZATION = 'مؤسسة نورة & Sons';
+/** W-C3b (SEC-066): a name that would run a script if a staff page did not show it as plain text. */
+const ORGANIZATION = 'مؤسسة نورة <img src=x onerror=window.pwned=1>';
 const CUSTOMER = 'noura.e2e@example.test';
 let staff: Page;
 let customer: Page;
@@ -236,6 +237,11 @@ test('NFR-009 the portal in Arabic, and on a 360 px phone without sideways scrol
   await staff.getByTestId('staff-accounts').getByRole('link', { name: ORGANIZATION }).click();
   await expect(staff.getByRole('heading', { name: ORGANIZATION })).toBeVisible();
   await expectNoSeriousA11yViolations(staff);
+  // W-C3b: the page runs no text of a customer, and its policy allows only scripts with this request's nonce.
+  expect(await staff.evaluate(() => 'pwned' in window)).toBe(false);
+  const policy = (await staff.goto(staff.url()))!.headers()['content-security-policy'] ?? '';
+  expect(policy).toMatch(/script-src [^;]*'nonce-/);
+  expect(policy).not.toMatch(/script-src [^;]*'unsafe-inline'/);
   for (const path of ['/ar/admin', staff.url(), '/ar/admin/security', '/ar/admin/sign-in']) {
     await staff.goto(path);
     const overflow = await staff.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

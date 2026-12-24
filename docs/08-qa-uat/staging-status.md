@@ -5,7 +5,7 @@
 > service is connected, a setting is added, a decision is made or a phase 08 step finishes.
 > **Never put secret values here.** Only names, places and non-secret identifiers.
 
-Last updated: 2026-12-24 (CR-020 slice C2: both migrations applied, §2; Turnstile keys and Resend domain in §3)
+Last updated: 2026-12-24 (CR-020 slice C3a: set-up steps of the admin portal, §2; migration not applied yet)
 
 ## 1. Where the project is
 | Item | State |
@@ -101,6 +101,28 @@ connecting as the database owner, which works but does not yet use the RLS wall.
 - SEC-089: the app now requires TLS for every remote database connection. Nothing to change in Vercel. Before this fix the driver default was
   no encryption unless the connection string asked for it.
 - The GitHub secrets `STAGING_APP_DATABASE_URL` and `STAGING_ISOLATION_ACCOUNT` are only for this check and can be deleted.
+
+### CR-020 slice C3, first part (C3a): database change and the set-up of the admin portal
+
+**Not applied yet.** `20261226000000_wave_c_platform_staff.sql`: apply as one transaction with the owner's approval, after the
+checks of the PR are green and **before** the merge (the merged code reads the new tables on every request). It contains no
+DROP. The oldest account gets the plan "Internal" without an end; other accounts that are active today get a trial that starts
+at that moment; accounts that wait stay as they are. Check before: the oldest active individual account is the owner's.
+
+**Without the settings below the customer app works as before, and the portal answers 404 everywhere.** Owner steps after the
+merge (names only, never values in chat or in the repo):
+
+1. Vercel → staging project → Settings → Domains: add a second free `*.vercel.app` name for the portal (SEC-081: not a
+   subdomain of a customer address). Settings → General → Node.js version: 24.x.
+2. Supabase SQL editor: `alter role msq_staff with password '…'` (letters and digits, kept in the password manager).
+3. Supabase SQL editor: `select * from platform.owner_setup_link('<your own e-mail address>');`. It shows the path of a one-time
+   link (24 hours, shown once) and `platform_owner_staff_id`. Do not share either; run it again for a new link.
+4. Vercel environment variables (Production): `STAFF_DATABASE_URL` (user `msq_staff.<project-ref>`, transaction pooler,
+   port 6543, as Secret), `APP_HOST` (the app address of the table above, host name only), `ADMIN_HOST` (the new name, host name
+   only), `PLATFORM_OWNER_STAFF_ID` (from step 3).
+5. Check that every caller uses the host of `APP_HOST`, because any other host answers 404 from now on: Supabase Vault
+   `msq_app_url`, GitHub variable `SMOKE_URL_STAGING`, the Telegram and Resend webhook addresses.
+6. GitHub → Actions → Deploy → Run workflow (staging). Then open `https://<ADMIN_HOST><setup_path>`.
 
 ## 3. Settings in place (names only)
 | Where | Names |

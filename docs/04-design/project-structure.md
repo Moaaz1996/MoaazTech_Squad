@@ -139,7 +139,7 @@ also checked once on a real `postgres:17` container (docs/05-development/progres
 
 The existing `.github/workflows/ci.yml` is stack-agnostic:
 - `detect` sets `node=true` because `package.json` exists at the repo root (Python/.NET jobs stay skipped).
-- `node` job: `actions/setup-node` reads `.nvmrc` (Node 22; CR-020 rev 3d: Node 24 LTS from slice C3 for the built-in Argon2id, ADR-042 §2); `package-lock.json` → **`npm ci`** (with npm caching);
+- `node` job: `actions/setup-node` reads `.nvmrc` (Node 24 LTS since CR-020 slice C3, for the built-in Argon2id, ADR-042 §2); `package-lock.json` → **`npm ci`** (with npm caching);
   then runs the `lint`, `typecheck`, `test` and `build` scripts. `npm test` runs unit, contract and PGlite database tests
   with coverage thresholds. Coverage is measured on server code (`src/lib`, `src/modules`, `src/app/api`, `src/app/_server`,
   `src/jobs`, `src/channels`); pages and client components are covered by Playwright (DEV-09).
