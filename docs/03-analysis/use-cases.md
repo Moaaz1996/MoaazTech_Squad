@@ -122,6 +122,8 @@ flowchart LR
     UC045((UC-045 Platform AI connections and agent test))
     UC046((UC-046 Agents of a plan and customer choice))
     UC047((UC-047 Train an agent))
+    UC048((UC-048 Connect an own app and use it))
+    UC049((UC-049 Confirm a prepared mail or event))
   end
   visitor --- UC028
   user --- UC029 & UC030 & UC033 & UC034 & UC037
@@ -1572,3 +1574,71 @@ flowchart LR
 
 **Business rules applied**
 - RULE-147 training; RULE-143 test; RULE-114 owner publishes; RULE-085 confidential.
+
+---
+
+### UC-048 — Connect an own app and use it (CR-025, App links)
+
+| Field | Value |
+|---|---|
+| Primary actor | User (personal account or team member) |
+| Preconditions | The plan includes the part; the app is open on the platform |
+| Trigger | Settings → Connected apps → Connect; or "From OneDrive" / "From Google Drive" when adding a file |
+| Postconditions (success) | The connection works for this person in this account; chosen agents can use it |
+| Related | FR-166, FR-167, FR-168, FR-170, FR-172, BR-054, RULE-149..RULE-152, RULE-154..RULE-156, EC-290..EC-296, EC-301, EC-302, EC-305, EC-306, US-147..US-149, US-151, US-153 |
+| Priority / frequency | Must / connect once, use daily |
+
+**Main success flow**
+1. User chooses Microsoft or Google and the parts: files, calendar, mail.
+2. System shows the notice; the user agrees and confirms their login.
+3. User signs in at the provider and allows the access.
+4. System stores the access encrypted; the user chooses the agents for calendar and mail.
+5. User picks files for Knowledge, or asks an agent, for example "What is on my calendar tomorrow?".
+6. System reads only what is needed and the agent answers, with links.
+
+**Exception flows**
+- E1. An IT administrator must approve → explanation and a text to send (EC-290).
+- E2. The user cancels or allows only a part (EC-291).
+- E3. Access ended at the provider → "Connect again" (EC-292); provider not reachable (EC-305).
+- E4. The plan or the team no longer allows it (EC-302, EC-306).
+
+**Business rules applied**
+- RULE-149 connect; RULE-150 files; RULE-151 calendars; RULE-152 mail; RULE-154 plans; RULE-155 approval; RULE-156 protection.
+
+### UC-049 — Confirm a prepared mail or event (CR-025, App links)
+
+| Field | Value |
+|---|---|
+| Primary actor | User who owns the connection |
+| Preconditions | Mail or calendar is connected and the agent may use it |
+| Trigger | The user asks an agent in the web app to answer a mail or to plan, move or cancel an event |
+| Postconditions (success) | The mail is sent, or the calendar changed, exactly once |
+| Related | FR-169, FR-171, BR-054, RULE-153, RULE-156, EC-296..EC-301, EC-303, EC-304, US-150, US-152 |
+| Priority / frequency | Must / daily |
+
+```mermaid
+flowchart TD
+    A([User asks the agent]) --> B[Agent prepares a card]
+    B --> C{User}
+    C -->|Edit| B2[Card with the new text] --> C
+    C -->|Discard or 24 hours over| X([Nothing happens])
+    C -->|Confirm| D{Card valid, connection and plan still allow it?}
+    D -->|No| E[Reason is shown] --> X
+    D -->|Yes| F[Send or change once at the provider]
+    F --> G{Clear answer?}
+    G -->|Yes| H([Result in the chat])
+    G -->|No| I([Ask the user to check; no second try])
+```
+
+**Main success flow**
+1. Agent prepares the card with all details.
+2. User checks it, edits it if needed, and presses Confirm.
+3. System checks the card, the connection, the plan and the limits, and carries it out once.
+4. The chat shows the result; the activity log gets an entry without content.
+
+**Exception flows**
+- E1. Pressed twice (EC-297); no clear answer (EC-298); changed elsewhere (EC-299); no longer valid (EC-300).
+- E2. A new recipient is marked on the card (EC-304).
+
+**Business rules applied**
+- RULE-153 confirm; RULE-156 protection.

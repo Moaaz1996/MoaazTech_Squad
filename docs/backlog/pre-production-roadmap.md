@@ -72,6 +72,13 @@ Plan: [wave-c-plan.md](wave-c-plan.md). Wave A is change request CR-016 (`docs/c
 | ENH-035 | **WhatsApp** integration (WhatsApp Business platform of Meta: business verification, message templates, per-conversation fees by Meta) |
 | ENH-036 | **Microsoft Teams** integration (bot registered in Microsoft's cloud; organization admin approval in the customer's tenant). Chat with agents; reminders allowed |
 
+### App links (after online payment and teams; CR-025)
+| ID | Item |
+|---|---|
+| ENH-040 | **Files and calendars:** OneDrive, Google Drive, Outlook calendar, Google Calendar. In every paid plan |
+| ENH-041 | **Outlook mail:** find, summarise, prepare replies; the customer confirms each mail. In bigger plans |
+| ENH-042 | **Gmail:** as ENH-041. Needs Google's yearly security assessment (CR-025, OQ-36) |
+
 ### Wave F: close the gaps, then production
 Conditions C-2 to C-4 from the phase 08 sign-off (four sample types, English voice re-run, TC-302, UAT-29, performance, restore drill), full CI on `main` by hand, then phase 09.
 
