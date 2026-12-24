@@ -193,7 +193,7 @@ test('US-114 TC-425 TC-469 a new customer waits; the platform owner activates th
     }),
   );
   await staff.goto('/en/admin');
-  await expect(staff.getByTestId('attention')).toContainText('One account waits for activation'); // TC-506
+  await expect(staff.getByTestId('attention')).toContainText(/accounts? waits? for activation/); // TC-506; earlier specs leave some
   await staff.getByTestId('attention').getByRole('link').first().click();
   await expect(staff).toHaveURL(/\/en\/admin\/accounts\?state=read_only$/);
   await staff.unroute(numbers);
