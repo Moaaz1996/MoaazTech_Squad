@@ -176,7 +176,8 @@ export async function ownerSettings(
   accountId: string,
 ): Promise<{ zone: string; language: 'ar' | 'en' }> {
   const [row] = await db.query<{ time_zone: string; report_language: 'ar' | 'en' }>(
-    `select time_zone, report_language from public.owner_settings where account_id = $1`,
+    `select coalesce((select app.current_time_zone()), time_zone) as time_zone, report_language
+     from public.owner_settings where account_id = $1`,
     [accountId],
   );
   return { zone: row?.time_zone ?? 'Asia/Riyadh', language: row?.report_language ?? 'ar' };
@@ -213,7 +214,7 @@ export interface DueTask extends TaskRow {
 /** Active tasks whose next run has come, on active accounts (RULE-062). */
 export async function dueTasks(db: Db, now: Date, limit: number): Promise<DueTask[]> {
   const rows = await db.query<DueTask>(
-    `select ${TASK_COLUMNS}, s.time_zone from public.scheduled_task t
+    `select ${TASK_COLUMNS}, coalesce((select app.current_time_zone()), s.time_zone) as time_zone from public.scheduled_task t
      join public.account a on a.id = t.account_id and a.status = 'active'
      join public.owner_settings s on s.account_id = t.account_id
      where t.status = 'active' and t.next_run_at <= $1

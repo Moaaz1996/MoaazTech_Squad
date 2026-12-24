@@ -2,7 +2,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { agentOr404 } from '@/app/_server/agents-page';
 import { container } from '@/app/_server/container';
-import { currentUser } from '@/app/_server/session';
+import { currentAdmin } from '@/app/_server/session';
 import { VersionHistory } from '@/components/version-history';
 import { isLocale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
@@ -18,7 +18,7 @@ export default async function AgentVersionsPage({
 }) {
   const { locale, agentId } = await params;
   setRequestLocale(locale);
-  const user = await currentUser();
+  const user = await currentAdmin();
   if (!user || !isLocale(locale)) return null;
   const t = await getTranslations('agents');
   const c = container();

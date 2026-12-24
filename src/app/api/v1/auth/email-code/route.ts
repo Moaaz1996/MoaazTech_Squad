@@ -1,5 +1,5 @@
 import { container } from '@/app/_server/container';
-import { requireOwner } from '@/app/_server/guards';
+import { requireLogin } from '@/app/_server/guards';
 import { jsonResponse, withApi } from '@/lib/http';
 import { RATE_LIMITS } from '@/lib/rate-limit';
 import { parseJsonBody } from '@/lib/validation';
@@ -12,7 +12,7 @@ import { emailCodeRequestSchema } from '@/modules/auth';
 export const dynamic = 'force-dynamic';
 
 export const POST = withApi('POST /api/v1/auth/email-code', async (request, ctx) => {
-  const user = await requireOwner(request, {
+  const user = await requireLogin(request, {
     rateLimit: { bucket: 'email-code', rule: RATE_LIMITS.emailCode },
     allowWhilePasswordChangeRequired: true,
   });

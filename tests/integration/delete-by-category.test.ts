@@ -558,7 +558,10 @@ describe('TC-362 EC-147 dependencies between categories', () => {
       await app.db.query(`select count(*)::int as n from public.notification_preference where enabled`),
     ).toEqual([{ n: 4 }]);
     expect(await countRows(app, 'public.data_transfer_ack')).toBe(0);
-    expect(await app.db.query(`select display_name from public.app_user`)).toEqual([{ display_name: null }]);
+    expect(
+      await app.db.query(`select display_name from public.app_user where id = $1`, [app.owner.userId]),
+    ).toEqual([{ display_name: null }]);
+    expect(await countRows(app, 'public.member_settings')).toBe(0); // the owner's own preferences, too
     // The AI connection stays (only its light-model choice was a preference).
     expect(await countRows(app, 'public.ai_connection')).toBe(1);
   });

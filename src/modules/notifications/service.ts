@@ -1,4 +1,4 @@
-import { withAccountContext } from '@/lib/db/context';
+import { currentAccountContext, withAccountContext } from '@/lib/db/context';
 import type { Db, GlobalDb } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
 import { messagesFor } from '@/lib/i18n/messages';
@@ -104,7 +104,10 @@ export interface NotificationDeps {
   appUrl?: string;
   /** CR-016 (FR-113): tells open pages a notification was created (Realtime Broadcast, best effort). */
   live?: {
-    publishNotification?(accountId: string, payload: { notificationId: string; type: string }): Promise<void>;
+    publishNotification?(
+      to: { accountId: string; userId: string },
+      payload: { notificationId: string; type: string },
+    ): Promise<void>;
   };
 }
 
@@ -212,14 +215,16 @@ export class NotificationService {
   };
 
   /**
-   * FR-113: `notification.created` on `notifications:<account>` so an open page refreshes its number and list.
+   * FR-113: `notification.created` on `notifications:<account>:<user>` so an open page refreshes its number and list.
    * Never fails the notification. Inside a caller's transaction the row is not visible yet, so the event is sent a
    * moment later; if that is missed the page's 60-second refresh (EC-108) catches up.
    */
   private announce(accountId: string, notificationId: string, type: string, inTransaction: boolean): void {
     const publish = this.deps.live?.publishNotification?.bind(this.deps.live);
-    if (!publish) return;
-    const send = () => void publish(accountId, { notificationId, type }).catch(() => undefined);
+    // CR-020 C2b: the alert belongs to the member of this context, and so does its topic.
+    const userId = currentAccountContext()?.userId;
+    if (!publish || !userId) return;
+    const send = () => void publish({ accountId, userId }, { notificationId, type }).catch(() => undefined);
     if (inTransaction) setTimeout(send, 1_500).unref?.();
     else send();
   }

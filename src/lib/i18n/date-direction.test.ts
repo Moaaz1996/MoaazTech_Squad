@@ -28,6 +28,10 @@ const ALLOWED_LTR = new Set([
   // CR-012 Settings → Profile: the e-mail address, always left to right (not a date).
   'components/profile-settings.tsx: {email}',
   'components/profile-menu.tsx: {email}',
+  // CR-020 C2b: e-mail addresses of members and invitations.
+  'components/invitation-view.tsx: {email}',
+  'components/members-panel.tsx: {m.email}',
+  'components/members-panel.tsx: {i.email}',
   // CR-017 Settings → turn the authenticator app on: the manual TOTP key (base32, not a date).
   'components/authenticator-settings.tsx: {step.secret}',
   'components/telegram-settings.tsx: {code.code}',

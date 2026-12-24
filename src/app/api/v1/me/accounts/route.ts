@@ -1,5 +1,5 @@
 import { container } from '@/app/_server/container';
-import { requestMeta, requireOwner } from '@/app/_server/guards';
+import { requestMeta, requireLogin } from '@/app/_server/guards';
 import { jsonResponse, withApi } from '@/lib/http';
 import { readIdempotencyKey } from '@/lib/idempotency';
 import { RATE_LIMITS } from '@/lib/rate-limit';
@@ -11,12 +11,12 @@ import { createAccountRequestSchema } from '@/modules/accounts';
 export const dynamic = 'force-dynamic';
 
 export const GET = withApi('GET /api/v1/me/accounts', async (request) => {
-  const user = await requireOwner(request);
+  const user = await requireLogin(request);
   return jsonResponse(await container().accounts.mine(user.userId));
 });
 
 export const POST = withApi('POST /api/v1/me/accounts', async (request, ctx) => {
-  const user = await requireOwner(request, {
+  const user = await requireLogin(request, {
     rateLimit: { bucket: 'create-account', rule: RATE_LIMITS.createAccount },
   });
   const key = readIdempotencyKey(request);

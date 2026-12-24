@@ -8,6 +8,7 @@ import { intlLocaleOf, type Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
 import { FormMessage } from './form-message';
+import { useRememberedInvitation } from './invitation-memory';
 import { toSubmittedCode, type CodeMethod } from './one-time-code';
 import { OneTimeCodeInput } from './one-time-code-input';
 import { useSecondsUntil } from './reauth-code-field';
@@ -68,6 +69,9 @@ export function SignInFlow() {
   const t = useTranslations('signIn');
   const locale = useLocale() as Locale;
   const router = useRouter();
+  const ti = useTranslations('invitation');
+  // CR-020 C2b (US-107): who came from an invitation link goes back to it after signing in.
+  const invitation = useRememberedInvitation();
   const [step, setStep] = useState<Step>({ kind: 'password' });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -168,7 +172,11 @@ export function SignInFlow() {
         setError(res.problem.title);
         return setAttempt((n) => n + 1);
       }
-      router.replace(`/${res.data.user.uiLanguage}`);
+      router.replace(
+        invitation
+          ? `/${res.data.user.uiLanguage}/invitations/${invitation.token}`
+          : `/${res.data.user.uiLanguage}`,
+      );
     });
   }
 
@@ -177,6 +185,11 @@ export function SignInFlow() {
   if (step.kind === 'password') {
     return (
       <form key="password" onSubmit={onPassword} className="mt-6" noValidate>
+        {invitation ? (
+          <FormMessage kind="info">
+            {ti('signInIntro', { organization: invitation.organization })}
+          </FormMessage>
+        ) : null}
         <label className="block text-sm font-medium" htmlFor="email">
           {t('email')}
         </label>

@@ -6,7 +6,7 @@ import { cache } from 'react';
 import { SESSION_COOKIE } from '@/lib/cookies';
 import { registerContextHolder, setRequestAccountContext, type AccountContext } from '@/lib/db/context';
 import { isAppError } from '@/lib/errors';
-import type { SessionUser } from '@/modules/auth';
+import type { LoginUser, SessionUser } from '@/modules/auth';
 
 import { container } from './container';
 
@@ -28,21 +28,24 @@ registerContextHolder({
  * Same rules as the API (RULE-065 idle timeout); null when signed out or expired. Read once per request (React
  * `cache`): the root layout (theme, CR-011), the i18n request config and the page all ask. Only the forced-change
  * screen, the sign-in page, the theme and the i18n config use it directly; pages with data use {@link currentUser}.
+ * Null, too, for a login without an open account (CR-020 C2b, EC-185, TC-400): {@link loginUser} knows it.
  */
 export const sessionUser = cache(async function sessionUser(): Promise<SessionUser | null> {
+  const login = await loginUser();
+  if (!login?.accountId || !login.role) return null;
+  const user = container().auth.withAccount(login);
+  setRequestAccountContext({ userId: user.userId, accountId: user.accountId, actor: 'member' });
+  return user;
+});
+
+/** The signed-in person, with or without an open account. */
+export const loginUser = cache(async function loginUser(): Promise<LoginUser | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
   try {
-    const user = await container().auth.authenticate(token);
-    setRequestAccountContext({ userId: user.userId, accountId: user.accountId, actor: 'member' });
-    return user;
+    return await container().auth.authenticateLogin(token);
   } catch (error) {
-    if (
-      isAppError(error) &&
-      (error.code === 'UNAUTHENTICATED' ||
-        error.code === 'SESSION_IDLE_TIMEOUT' ||
-        error.code === 'MEMBERSHIP_ENDED')
-    )
+    if (isAppError(error) && (error.code === 'UNAUTHENTICATED' || error.code === 'SESSION_IDLE_TIMEOUT'))
       return null;
     throw error;
   }
@@ -51,10 +54,22 @@ export const sessionUser = cache(async function sessionUser(): Promise<SessionUs
 /**
  * Session for pages that show the owner's data. CR-017 RULE-096: a session opened with a password shorter than
  * 8 characters is sent to the change-password screen; nothing else renders for it (the API refuses it too, with
- * `403 PASSWORD_CHANGE_REQUIRED`). Framework glue, exercised by the e2e suite.
+ * `403 PASSWORD_CHANGE_REQUIRED`). CR-020 C2b (EC-185, TC-400): a person without an open account is sent to the page
+ * with their accounts and invitations. Framework glue, exercised by the e2e suite.
  */
 export async function currentUser(): Promise<SessionUser | null> {
-  const user = await sessionUser();
-  if (user?.passwordChangeRequired) redirect(`/${await getLocale()}/change-password`);
+  const login = await loginUser();
+  if (login?.passwordChangeRequired) redirect(`/${await getLocale()}/change-password`);
+  if (login && !login.accountId) redirect(`/${await getLocale()}/choose-account`);
+  return sessionUser();
+}
+
+/**
+ * CR-020 C2b (RULE-107): pages of the owner and the admins. A member who opens the address goes to the start page; the
+ * menus do not show these pages to a member.
+ */
+export async function currentAdmin(): Promise<SessionUser | null> {
+  const user = await currentUser();
+  if (user?.role === 'member') redirect(`/${await getLocale()}`);
   return user;
 }

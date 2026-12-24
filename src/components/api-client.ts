@@ -5,7 +5,12 @@ import type { Locale } from '@/lib/i18n/config';
 import { countsAsActivity } from '@/lib/session-activity';
 
 import { accountHeader } from './account-header';
-import { ACCOUNT_SWITCHED_EVENT, noteActivity, SESSION_ENDED_EVENT } from './session-events';
+import {
+  ACCOUNT_SWITCHED_EVENT,
+  MEMBERSHIP_ENDED_EVENT,
+  noteActivity,
+  SESSION_ENDED_EVENT,
+} from './session-events';
 
 /**
  * Browser → /api/v1 helper: CSRF header, JSON, error language (api-documentation.md §1) and, on signed-in pages,
@@ -69,6 +74,7 @@ export async function api<T>(
   if (res.ok) return { ok: true, status: res.status, data: json as T };
   const problem = (json ?? {}) as Partial<Problem>;
   if (problem.code === 'ACCOUNT_SWITCHED') window.dispatchEvent(new Event(ACCOUNT_SWITCHED_EVENT));
+  if (problem.code === 'MEMBERSHIP_ENDED') window.dispatchEvent(new Event(MEMBERSHIP_ENDED_EVENT));
   if (problem.code === 'SESSION_IDLE_TIMEOUT') window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
   return {
     ok: false,

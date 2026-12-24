@@ -7364,6 +7364,16 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: INVITATION_EMAIL_MISMATCH'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '410':
+          description: 'Problem details. Codes: INVITATION_INVALID'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
         '422':
           description: 'Problem details. Codes: PASSWORD_TOO_WEAK, BOT_CHECK_FAILED'
           content:
@@ -7588,7 +7598,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING. CR-020 (when built): MEMBERSHIP_ENDED'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING, MEMBERSHIP_ENDED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -7643,7 +7653,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '410':
-          description: 'Problem details. CR-020 (when built): INVITATION_INVALID'
+          description: 'Problem details. Codes: INVITATION_INVALID'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -7699,22 +7709,22 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED. CR-020 (when built): INVITATION_EMAIL_MISMATCH'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, INVITATION_EMAIL_MISMATCH'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. CR-020 (when built): ALREADY_MEMBER'
+          description: 'Problem details. Codes: ALREADY_MEMBER'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '410':
-          description: 'Problem details. CR-020 (when built): INVITATION_INVALID'
+          description: 'Problem details. Codes: INVITATION_INVALID'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '422':
-          description: 'Problem details. CR-020 (when built): SEAT_LIMIT_REACHED'
+          description: 'Problem details. Codes: SEAT_LIMIT_REACHED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -7991,12 +8001,12 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: FORBIDDEN. CR-020 (when built): MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
+          description: 'Problem details. Codes: FORBIDDEN, MEMBERSHIP_ENDED. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. CR-020 (when built): ACCOUNT_SWITCHED'
+          description: 'Problem details. Codes: ACCOUNT_SWITCHED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8008,7 +8018,7 @@ paths:
           headers:
             Retry-After: {$ref: '#/components/headers/RetryAfter'}
         '500':
-          description: 'Problem details. Codes: INTERNAL_ERROR. CR-020 (when built): TENANT_CONTEXT_MISSING'
+          description: 'Problem details. Codes: INTERNAL_ERROR, TENANT_CONTEXT_MISSING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8056,7 +8066,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED. CR-020 (when built): MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING, ACCOUNT_READ_ONLY'
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8066,7 +8076,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. CR-020 (when built): ACCOUNT_SWITCHED, OWNER_PROTECTED'
+          description: 'Problem details. Codes: CONFLICT, ACCOUNT_SWITCHED, OWNER_PROTECTED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8078,7 +8088,7 @@ paths:
           headers:
             Retry-After: {$ref: '#/components/headers/RetryAfter'}
         '500':
-          description: 'Problem details. Codes: INTERNAL_ERROR. CR-020 (when built): TENANT_CONTEXT_MISSING'
+          description: 'Problem details. Codes: INTERNAL_ERROR, TENANT_CONTEXT_MISSING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8119,7 +8129,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED. CR-020 (when built): MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING, ACCOUNT_READ_ONLY'
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8129,7 +8139,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. CR-020 (when built): ACCOUNT_SWITCHED, OWNER_PROTECTED'
+          description: 'Problem details. Codes: CONFLICT, ACCOUNT_SWITCHED, OWNER_PROTECTED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8141,7 +8151,7 @@ paths:
           headers:
             Retry-After: {$ref: '#/components/headers/RetryAfter'}
         '500':
-          description: 'Problem details. Codes: INTERNAL_ERROR. CR-020 (when built): TENANT_CONTEXT_MISSING'
+          description: 'Problem details. Codes: INTERNAL_ERROR, TENANT_CONTEXT_MISSING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8176,12 +8186,12 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED. CR-020 (when built): MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, MEMBERSHIP_ENDED. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. CR-020 (when built): ACCOUNT_SWITCHED, OWNER_MUST_TRANSFER'
+          description: 'Problem details. Codes: ACCOUNT_SWITCHED, OWNER_MUST_TRANSFER'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8193,7 +8203,7 @@ paths:
           headers:
             Retry-After: {$ref: '#/components/headers/RetryAfter'}
         '500':
-          description: 'Problem details. Codes: INTERNAL_ERROR. CR-020 (when built): TENANT_CONTEXT_MISSING'
+          description: 'Problem details. Codes: INTERNAL_ERROR, TENANT_CONTEXT_MISSING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8229,12 +8239,12 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: FORBIDDEN. CR-020 (when built): MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
+          description: 'Problem details. Codes: FORBIDDEN, MEMBERSHIP_ENDED. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. CR-020 (when built): ACCOUNT_SWITCHED'
+          description: 'Problem details. Codes: ACCOUNT_SWITCHED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8246,7 +8256,7 @@ paths:
           headers:
             Retry-After: {$ref: '#/components/headers/RetryAfter'}
         '500':
-          description: 'Problem details. Codes: INTERNAL_ERROR. CR-020 (when built): TENANT_CONTEXT_MISSING'
+          description: 'Problem details. Codes: INTERNAL_ERROR, TENANT_CONTEXT_MISSING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8292,29 +8302,34 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED. CR-020 (when built): MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. Codes: IDEMPOTENCY_KEY_REUSED. CR-020 (when built): ACCOUNT_SWITCHED, ALREADY_MEMBER, INVITATION_PENDING'
+          description: 'Problem details. Codes: IDEMPOTENCY_KEY_REUSED, ACCOUNT_SWITCHED, ALREADY_MEMBER, INVITATION_PENDING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '422':
-          description: 'Problem details. CR-020 (when built): SEAT_LIMIT_REACHED'
+          description: 'Problem details. Codes: SEAT_LIMIT_REACHED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '429':
-          description: 'Problem details. Codes: RATE_LIMITED. CR-020 (when built): INVITATION_LIMIT_REACHED'
+          description: 'Problem details. Codes: RATE_LIMITED, INVITATION_LIMIT_REACHED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
           headers:
             Retry-After: {$ref: '#/components/headers/RetryAfter'}
         '500':
-          description: 'Problem details. Codes: INTERNAL_ERROR. CR-020 (when built): TENANT_CONTEXT_MISSING'
+          description: 'Problem details. Codes: INTERNAL_ERROR, TENANT_CONTEXT_MISSING'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE (the e-mail could not be sent; no invitation is left open)'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8357,7 +8372,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED. CR-020 (when built): MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8367,19 +8382,29 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. CR-020 (when built): ACCOUNT_SWITCHED'
+          description: 'Problem details. Codes: ACCOUNT_SWITCHED, ALREADY_MEMBER, INVITATION_PENDING'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '422':
+          description: 'Problem details. Codes: SEAT_LIMIT_REACHED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '429':
-          description: 'Problem details. Codes: RATE_LIMITED. CR-020 (when built): INVITATION_LIMIT_REACHED'
+          description: 'Problem details. Codes: RATE_LIMITED, INVITATION_LIMIT_REACHED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
           headers:
             Retry-After: {$ref: '#/components/headers/RetryAfter'}
         '500':
-          description: 'Problem details. Codes: INTERNAL_ERROR. CR-020 (when built): TENANT_CONTEXT_MISSING'
+          description: 'Problem details. Codes: INTERNAL_ERROR, TENANT_CONTEXT_MISSING'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE (the e-mail could not be sent; no invitation is left open)'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8419,7 +8444,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED. CR-020 (when built): MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8429,7 +8454,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. CR-020 (when built): ACCOUNT_SWITCHED'
+          description: 'Problem details. Codes: ACCOUNT_SWITCHED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8441,7 +8466,7 @@ paths:
           headers:
             Retry-After: {$ref: '#/components/headers/RetryAfter'}
         '500':
-          description: 'Problem details. Codes: INTERNAL_ERROR. CR-020 (when built): TENANT_CONTEXT_MISSING'
+          description: 'Problem details. Codes: INTERNAL_ERROR, TENANT_CONTEXT_MISSING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8487,8 +8512,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED. CR-020 (when built): MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING, ACCOUNT_READ_ONLY
-            REAUTH_REQUIRED'
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY, REAUTH_REQUIRED. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8498,7 +8522,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. Codes: CONFLICT. CR-020 (when built): ACCOUNT_SWITCHED, TRANSFER_PENDING'
+          description: 'Problem details. Codes: CONFLICT, ACCOUNT_SWITCHED, TRANSFER_PENDING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8510,7 +8534,7 @@ paths:
           headers:
             Retry-After: {$ref: '#/components/headers/RetryAfter'}
         '500':
-          description: 'Problem details. Codes: INTERNAL_ERROR. CR-020 (when built): TENANT_CONTEXT_MISSING'
+          description: 'Problem details. Codes: INTERNAL_ERROR, TENANT_CONTEXT_MISSING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8540,7 +8564,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED. CR-020 (when built): MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING, ACCOUNT_READ_ONLY'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8550,7 +8574,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. CR-020 (when built): ACCOUNT_SWITCHED'
+          description: 'Problem details. Codes: ACCOUNT_SWITCHED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8562,7 +8586,7 @@ paths:
           headers:
             Retry-After: {$ref: '#/components/headers/RetryAfter'}
         '500':
-          description: 'Problem details. Codes: INTERNAL_ERROR. CR-020 (when built): TENANT_CONTEXT_MISSING'
+          description: 'Problem details. Codes: INTERNAL_ERROR, TENANT_CONTEXT_MISSING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8596,7 +8620,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED. CR-020 (when built): MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING, ACCOUNT_READ_ONLY'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_READ_ONLY. CR-020 (when built): ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8606,7 +8630,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. CR-020 (when built): ACCOUNT_SWITCHED'
+          description: 'Problem details. Codes: ACCOUNT_SWITCHED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8623,7 +8647,7 @@ paths:
           headers:
             Retry-After: {$ref: '#/components/headers/RetryAfter'}
         '500':
-          description: 'Problem details. Codes: INTERNAL_ERROR. CR-020 (when built): TENANT_CONTEXT_MISSING'
+          description: 'Problem details. Codes: INTERNAL_ERROR, TENANT_CONTEXT_MISSING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -12960,10 +12984,10 @@ components:
         id: {type: string, format: uuid}
         email: {type: string, format: email}
         role:
-          type: string
-          enum: [owner, admin, member]
-          description: 'CR-020 (RULE-107): the role in the active account. Until Wave C slice C1 is built the only value is `owner`.'
-        activeAccountId: {type: string, format: uuid, description: 'CR-020 (ADR-038 §2): the active account of the customer session; present from slice C1.'}
+          type: [string, 'null']
+          enum: [owner, admin, member, null]
+          description: 'CR-020 (RULE-107): the role in the active account; null for a login without an account (it left or was removed, C2b).'
+        activeAccountId: {type: [string, 'null'], format: uuid, description: 'CR-020 (ADR-038 §2): the active account of the customer session; null for a login without an account.'}
         platformRole:
           type: [string, 'null']
           enum: [platform_owner, account_manager, operations, null]
@@ -14678,13 +14702,16 @@ components:
       description: CR-020 (RULE-107). Exactly one `owner` per account.
     SignUpRequest:
       type: object
-      required: [email, password, accountType, uiLanguage, acceptTerms, botToken]
+      required: [email, password, uiLanguage, acceptTerms, botToken]
       additionalProperties: false
       description: CR-020 (API-130, RULE-101). The password follows RULE-097. CR-020 revision 3 - no region field (EU only, ADR-037).
       properties:
         email: {type: string, format: email, maxLength: 320}
         password: {type: string, minLength: 8, maxLength: 20, writeOnly: true}
-        accountType: {$ref: '#/components/schemas/AccountType'}
+        accountType:
+          allOf: [{$ref: '#/components/schemas/AccountType'}]
+          description: Required unless `invitationToken` is sent; exactly one of the two.
+        invitationToken: {type: string, minLength: 20, maxLength: 128, pattern: '^[A-Za-z0-9_-]+$', description: 'CR-020 C2b (RULE-108): sign-up from an invitation link. No own account is made; the login joins the organization once the code is accepted. The address must be the invited one.'}
         organizationName: {type: string, minLength: 2, maxLength: 80, description: 'Required when `accountType = organization`; trimmed, not only spaces, any script (EC-222).'}
         uiLanguage: {type: string, enum: [ar, en]}
         timeZone: {type: string, maxLength: 64, description: IANA time zone from the browser; default Asia/Riyadh}
@@ -14710,7 +14737,7 @@ components:
       description: CR-020 (API-131). The customer session cookie `__Host-msq_session` is set on the customer host (ADR-038 §2); no hand-off (revision 3).
       properties:
         loginId: {type: string, format: uuid}
-        accountId: {type: string, format: uuid}
+        accountId: {type: [string, 'null'], format: uuid, description: 'Null when the invitation ended while the person was signing up: the login exists, without an account (C2b).'}
     AccountSummary:
       type: object
       required: [accountId, type, role, state, subscription]

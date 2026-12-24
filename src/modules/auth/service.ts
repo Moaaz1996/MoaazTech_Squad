@@ -30,7 +30,7 @@ import {
   type PasswordReason,
 } from './password-policy';
 import * as repo from './repo';
-import type { ActivityEvent, ActivityMetadata, RequestMeta, SessionUser } from './types';
+import type { ActivityEvent, ActivityMetadata, LoginUser, RequestMeta, SessionUser } from './types';
 
 /** RULE-066 */
 export const LOCKOUT_THRESHOLD = 5;
@@ -158,7 +158,7 @@ export interface AuthDeps {
    */
   notifySecurityAlert?: (
     input: {
-      accountId: string;
+      accountId: string | null;
       userId: string;
       template: SecurityAlertTemplate;
       dedupeKey: string;
@@ -190,7 +190,7 @@ export interface EmailCodeSent {
 
 export interface NewSession {
   token: string;
-  user: SessionUser;
+  user: LoginUser;
 }
 
 /** API-122 `PasswordChangeChallenge` (CR-017): the code itself is never returned (RULE-094). */
@@ -273,7 +273,7 @@ export class AuthService {
     const now = clock.now();
     await db.transaction(async (tx) => {
       await repo.insertLoginAttempt(tx, { emailHash, ipHash: meta.ipHash, succeeded: false, at: now });
-      if (user) await this.activity(tx, user.account_id, 'sign_in_failed', meta, {});
+      if (user) await this.securityEvent(tx, user.account_id, user.id, 'sign_in_failed', meta, {});
       const failures = await repo.countRecentFailures(
         tx,
         emailHash,
@@ -283,7 +283,7 @@ export class AuthService {
         const until = new Date(now.getTime() + LOCKOUT_DURATION_MS);
         await repo.setLockout(tx, emailHash, until);
         if (user) {
-          await this.activity(tx, user.account_id, 'lockout', meta, { durationMinutes: 15 });
+          await this.securityEvent(tx, user.account_id, user.id, 'lockout', meta, { durationMinutes: 15 });
           await repo.enqueueLockoutEmail(tx, user, until, now);
         }
       }
@@ -313,7 +313,7 @@ export class AuthService {
    * cannot be sent the row is deleted (no usable code) and `503 EMAIL_CODE_NOT_SENT` is thrown (EC-110).
    */
   private async issueEmailCode(
-    user: { id: string; account_id: string; email: string },
+    user: { id: string; account_id: string | null; email: string },
     purpose: EmailCodePurpose,
     binding: repo.EmailCodeBinding,
   ): Promise<EmailCodeSent> {
@@ -356,7 +356,7 @@ export class AuthService {
         expiresAt,
       });
     });
-    const context = await repo.mailContext(db, user.account_id);
+    const context = await repo.mailContext(db, user.id, user.account_id);
     let result: Awaited<ReturnType<SecurityCodeMailer['sendSecurityCode']>> = { ok: false };
     if (codeMailer) {
       try {
@@ -427,7 +427,9 @@ export class AuthService {
     if (!user.totp_enabled && verified.length > 0) {
       for (const factor of verified) await provider.deleteFactorAsAdmin(user.id, factor.id);
       await db.transaction(async (tx) => {
-        await this.activity(tx, user.account_id, 'mfa_disabled', meta, { reason: 'provider_factor_removed' });
+        await this.securityEvent(tx, user.account_id, user.id, 'mfa_disabled', meta, {
+          reason: 'provider_factor_removed',
+        });
         await this.deps.notifySecurityAlert?.(
           {
             accountId: user.account_id,
@@ -444,7 +446,9 @@ export class AuthService {
     if (user.totp_enabled && verified.length === 0) {
       await db.transaction(async (tx) => {
         if (!(await repo.setTotpEnabled(tx, user.id, false))) return;
-        await this.activity(tx, user.account_id, 'mfa_disabled', meta, { reason: 'no_provider_factor' });
+        await this.securityEvent(tx, user.account_id, user.id, 'mfa_disabled', meta, {
+          reason: 'no_provider_factor',
+        });
         await this.deps.notifySecurityAlert?.(
           {
             accountId: user.account_id,
@@ -639,7 +643,7 @@ export class AuthService {
       now: this.deps.clock.now(),
       passwordChangeRequired,
     });
-    await this.activity(tx, user.account_id, 'sign_in', meta, activityMeta);
+    await this.securityEvent(tx, user.account_id, user.id, 'sign_in', meta, activityMeta);
     return {
       token,
       user: {
@@ -663,6 +667,24 @@ export class AuthService {
     token: string | undefined,
     options: { background?: boolean } = {},
   ): Promise<SessionUser> {
+    return this.withAccount(await this.authenticateLogin(token, options));
+  }
+
+  /**
+   * CR-020 C1 (EC-185, RULE-109): the database decides at each request whether the login may still open the session's
+   * account (active membership, allowed account state).
+   */
+  withAccount(user: LoginUser): SessionUser {
+    const { accountId, role } = user;
+    if (!accountId || !role) throw new AppError('MEMBERSHIP_ENDED');
+    return { ...user, accountId, role };
+  }
+
+  /** The same session checks for the requests about the login itself, which need no account (CR-020 C2b, TC-400). */
+  async authenticateLogin(
+    token: string | undefined,
+    options: { background?: boolean } = {},
+  ): Promise<LoginUser> {
     if (!token) throw new AppError('UNAUTHENTICATED');
     const { db, clock, idleMinutes, maxSessionHours = 12 } = this.deps;
     const row = await repo.findLiveSession(db, sha256Hex(token));
@@ -679,13 +701,10 @@ export class AuthService {
     }
     const touch = !options.background && idleMs >= TOUCH_INTERVAL_MS;
     if (touch) await repo.touchSession(db, row.session_id, now);
-    // CR-020 C1 (EC-185, RULE-109): the database decides at each request whether the login may still open the
-    // session's account (active membership, allowed account state).
-    if (!row.role) throw new AppError('MEMBERSHIP_ENDED');
     return {
       sessionId: row.session_id,
       userId: row.id,
-      accountId: row.account_id,
+      accountId: row.role ? row.account_id : null,
       email: row.email,
       role: row.role,
       passwordChangeRequired: row.password_change_required === true,
@@ -739,7 +758,7 @@ export class AuthService {
    * The session now points to this account; it is also the one the next sign-in opens. Not a member (any more) or
    * unknown: the same `404`. A member of an account that cannot be opened: the message of its state.
    */
-  async openAccount(user: SessionUser, accountId: string, meta: RequestMeta): Promise<repo.MyAccountRow> {
+  async openAccount(user: LoginUser, accountId: string, meta: RequestMeta): Promise<repo.MyAccountRow> {
     const target = (await repo.myAccounts(this.deps.db, user.userId)).find((a) => a.account_id === accountId);
     if (!target) throw new AppError('NOT_FOUND');
     if (!target.can_open)
@@ -762,7 +781,7 @@ export class AuthService {
    * CR-017 RULE-096 (amended by CR-018): the route guard. A session opened with a password that does not meet RULE-097 may only use the
    * change-password steps, the own profile (GET) and sign-out; everything else answers `403 PASSWORD_CHANGE_REQUIRED`.
    */
-  assertPasswordChangeNotRequired(user: SessionUser): void {
+  assertPasswordChangeNotRequired(user: LoginUser): void {
     if (user.passwordChangeRequired) throw new AppError('PASSWORD_CHANGE_REQUIRED');
   }
 
@@ -773,20 +792,27 @@ export class AuthService {
     return repo.findDisplayName(this.deps.db, userId);
   }
 
+  /** CR-020 C2b: language and time zone of a login without an open account (those of the account used last). */
+  preferences(userId: string): Promise<{ language: 'ar' | 'en'; timeZone: string }> {
+    return repo.mailContext(this.deps.db, userId, null);
+  }
+
   /** API-113: stores the normalised name (null clears it) and logs the field name only (NFR-008). */
-  async setDisplayName(user: SessionUser, displayName: string | null, meta: RequestMeta): Promise<void> {
+  async setDisplayName(user: LoginUser, displayName: string | null, meta: RequestMeta): Promise<void> {
     await this.deps.db.transaction(async (tx) => {
       await repo.updateDisplayName(tx, user.userId, displayName);
-      await this.activity(tx, user.accountId, 'settings_changed', meta, { fields: 'displayName' });
+      await this.securityEvent(tx, user.accountId, user.userId, 'settings_changed', meta, {
+        fields: 'displayName',
+      });
     });
   }
 
   // --- API-006 ------------------------------------------------------------------------------------------
 
-  async signOut(user: SessionUser, meta: RequestMeta): Promise<void> {
+  async signOut(user: LoginUser, meta: RequestMeta): Promise<void> {
     await this.deps.db.transaction(async (tx) => {
       await repo.revokeSession(tx, user.sessionId, this.deps.clock.now());
-      await this.activity(tx, user.accountId, 'sign_out', meta, {});
+      await this.securityEvent(tx, user.accountId, user.userId, 'sign_out', meta, {});
     });
   }
 
@@ -800,7 +826,7 @@ export class AuthService {
    * down: `503 EMAIL_CODE_NOT_SENT`.
    */
   async sendEmailCode(
-    user: SessionUser,
+    user: LoginUser,
     purpose: 'reauthenticate' | 'change_password',
     changeToken?: string,
   ): Promise<EmailCodeSent> {
@@ -833,7 +859,7 @@ export class AuthService {
    * password or code counts towards RULE-066. The code and the grant are written in one transaction.
    */
   async reauthenticate(
-    user: SessionUser,
+    user: LoginUser,
     password: string,
     method: SignInMethod,
     code: string,
@@ -907,7 +933,7 @@ export class AuthService {
    * bound to this session (a newer start replaces an older one). Nothing changes for the owner until API-119.
    */
   async startAuthenticator(
-    user: SessionUser,
+    user: LoginUser,
   ): Promise<{ challengeToken: string; factorId: string; otpauthUri: string }> {
     const { db, provider, keyring, clock } = this.deps;
     const row = await repo.findUserById(db, user.userId);
@@ -950,7 +976,7 @@ export class AuthService {
    * no alert, no session signed out (Q-12).
    */
   async confirmAuthenticator(
-    user: SessionUser,
+    user: LoginUser,
     challengeToken: string,
     factorId: string,
     code: string,
@@ -991,7 +1017,7 @@ export class AuthService {
       if (!(await repo.useChallenge(tx, challenge.id, now))) throw new AppError('CONFLICT');
       await repo.closeOpenChallenges(tx, user.userId, now, ['authenticator_on']);
       if (!(await repo.setTotpEnabled(tx, user.userId, true))) throw new AppError('CONFLICT');
-      await this.activity(tx, user.accountId, 'mfa_enrolled', meta, {});
+      await this.securityEvent(tx, user.accountId, user.userId, 'mfa_enrolled', meta, {});
     });
     return { authenticatorAppEnabled: true };
   }
@@ -1003,7 +1029,7 @@ export class AuthService {
    * set-ups closed, `mfa_disabled`. No alert, no session signed out (Q-12).
    */
   async disableAuthenticator(
-    user: SessionUser,
+    user: LoginUser,
     meta: RequestMeta,
   ): Promise<{ authenticatorAppEnabled: false }> {
     const { db, provider, clock } = this.deps;
@@ -1017,7 +1043,7 @@ export class AuthService {
       const now = clock.now();
       if (!(await repo.setTotpEnabled(tx, user.userId, false))) throw new AppError('CONFLICT');
       await repo.closeOpenChallenges(tx, user.userId, now, ['sign_in', 'authenticator_on']);
-      await this.activity(tx, user.accountId, 'mfa_disabled', meta, {});
+      await this.securityEvent(tx, user.accountId, user.userId, 'mfa_disabled', meta, {});
     });
     return { authenticatorAppEnabled: false };
   }
@@ -1026,7 +1052,7 @@ export class AuthService {
 
   /** The open change attempt of this session for a `changeToken` (API-121, API-124), or undefined. */
   private async openChangeAttempt(
-    user: SessionUser,
+    user: LoginUser,
     changeToken: string,
   ): Promise<repo.ChallengeRow | undefined> {
     return repo.findOpenChallenge(this.deps.db, sha256Hex(changeToken), this.deps.clock.now(), {
@@ -1082,7 +1108,7 @@ export class AuthService {
    * owner chooses (API-121) or uses the app. Allowed while a change is forced (RULE-096).
    */
   async startPasswordChange(
-    user: SessionUser,
+    user: LoginUser,
     currentPassword: string,
     newPassword: string,
     confirmPassword: string,
@@ -1182,7 +1208,7 @@ export class AuthService {
    * Telegram links are not sessions and stay.
    */
   async confirmPasswordChange(
-    user: SessionUser,
+    user: LoginUser,
     changeToken: string,
     method: SignInMethod,
     code: string,
@@ -1301,7 +1327,7 @@ export class AuthService {
    */
   private async saveNewPassword(
     args: {
-      accountId: string;
+      accountId: string | null;
       userId: string;
       challengeId: string;
       kind: 'password_changed' | 'password_reset';
@@ -1410,7 +1436,7 @@ export class AuthService {
       const kind = save.purpose === 'password_change' ? 'password_changed' : 'password_reset';
       if (state === 'saved') {
         await repo.endEverySession(tx, save.user_id, now);
-        await this.activity(tx, save.account_id, kind, meta, {});
+        await this.securityEvent(tx, save.account_id, save.user_id, kind, meta, {});
         await this.deps.notifySecurityAlert?.(
           {
             accountId: save.account_id,
@@ -1523,7 +1549,7 @@ export class AuthService {
   }
 
   /** Hourly (EC-169): a pending save whose check chain was lost (a dead job) gets a new check at once. */
-  async resumePendingPasswordSaves(accountId: string): Promise<number> {
+  async resumePendingPasswordSaves(accountId: string | null): Promise<number> {
     const { db, clock } = this.deps;
     const saves = await repo.pendingSavesWithoutCheck(db, accountId);
     const now = clock.now();
@@ -1567,7 +1593,7 @@ export class AuthService {
   async finishPasswordChange(
     args: {
       challengeId: string;
-      accountId: string;
+      accountId: string | null;
       userId: string;
       kind: 'password_changed' | 'password_reset';
     },
@@ -1582,7 +1608,7 @@ export class AuthService {
       if (step === 'done') return false;
       // 'missing': the attempt row is gone (it never is before 30 days, but fail safe): the sessions still end.
       await repo.endEverySession(tx, args.userId, now);
-      await this.activity(tx, args.accountId, args.kind, meta, {});
+      await this.securityEvent(tx, args.accountId, args.userId, args.kind, meta, {});
       await this.deps.notifySecurityAlert?.(
         {
           accountId: args.accountId,
@@ -1782,7 +1808,7 @@ export class AuthService {
   }
 
   /** Sensitive actions (API-015, API-016, API-019 …) need a fresh re-authentication of this session. */
-  async assertRecentReauth(user: SessionUser, token: string | null): Promise<void> {
+  async assertRecentReauth(user: LoginUser, token: string | null): Promise<void> {
     if (
       !token ||
       !(await repo.hasReauthGrant(this.deps.db, sha256Hex(token), user.sessionId, this.deps.clock.now()))
@@ -1843,9 +1869,31 @@ export class AuthService {
   }
 
   /** Nightly retention (P, CR-017): e-mailed code rows are deleted 24 hours after they expired. */
-  async purgeExpiredEmailCodes(accountId: string): Promise<number> {
+  async purgeExpiredEmailCodes(accountId: string | null): Promise<number> {
     const before = new Date(this.deps.clock.now().getTime() - 24 * 3_600_000);
     return repo.purgeExpiredEmailCodes(this.deps.db, accountId, before);
+  }
+
+  /**
+   * A security event of the login: in the activity log of the account it is in, or in the login's own list when it has
+   * no account (CR-020 C2b).
+   */
+  private async securityEvent(
+    db: Db,
+    accountId: string | null,
+    userId: string,
+    event: Extract<ActivityEvent, repo.LoginEvent>,
+    meta: RequestMeta | null,
+    metadata: ActivityMetadata,
+  ): Promise<void> {
+    if (accountId) return this.activity(db, accountId, event, meta, metadata);
+    await repo.insertLoginActivity(db, {
+      userId,
+      event,
+      accountId: null,
+      meta: meta ?? { ipHash: null, userAgent: null },
+      now: this.deps.clock.now(),
+    });
   }
 
   // --- FR-067 activity log ------------------------------------------------------------------------------

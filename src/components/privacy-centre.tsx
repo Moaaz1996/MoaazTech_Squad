@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { type DeleteCategory } from '@/lib/delete-categories';
 import { intlLocaleOf, type Locale } from '@/lib/i18n/config';
 
+import { useAccountRole } from './account-role';
 import { api } from './api-client';
 import { DeleteCategoriesPicker, DeleteSummary } from './delete-categories-picker';
 import { FormMessage } from './form-message';
@@ -84,6 +85,7 @@ export function PrivacyCentre({
   lastReceipt: ReceiptView | null;
 }) {
   const t = useTranslations('privacyCentre');
+  const canDelete = useAccountRole() === 'owner'; // CR-020 C2b (RULE-107): the owner alone
   const trc = useTranslations('reauthCode');
   const locale = useLocale() as Locale;
   const ids = useId();
@@ -388,139 +390,149 @@ export function PrivacyCentre({
         ) : null}
       </section>
 
-      <section
-        aria-labelledby={`${ids}-delete`}
-        className="mt-8 rounded-card border-2 border-err/40 bg-surface p-4"
-      >
-        <h2 id={`${ids}-delete`} className="text-lg font-semibold text-err">
-          {t('deleteTitle')}
-        </h2>
-        <p className="mt-1 max-w-prose text-sm text-mute">{t('deleteIntro')}</p>
-        {receipt ? (
-          <p
-            className="mt-3 rounded-control bg-ok-bg p-3 text-sm text-ok"
-            role="status"
-            data-testid="delete-receipt"
-          >
-            {t('deleteReceipt', {
-              at: format.format(new Date(receipt.requestedAt)),
-              categories: list.format(receipt.categories.map((c) => t(`category_${c}`))),
-              purgeBy: format.format(new Date(receipt.backupsPurgeBy)),
-            })}{' '}
-            {step === 'done' ? t('deleteDoneNote') : null}
-          </p>
-        ) : null}
-        {step === 'closed' || step === 'done' ? (
-          <button
-            type="button"
-            className={`mt-4 ${dangerButton}`}
-            onClick={startDelete}
-            data-testid="delete-start"
-          >
-            {t('deleteButton')}
-          </button>
-        ) : null}
-        {step === 'choose' ? (
-          <form
-            {...nonCredentialFormProps}
-            onSubmit={onChoose}
-            className="mt-4"
-            aria-labelledby={`${ids}-choose`}
-          >
-            <h3 id={`${ids}-choose`} className="font-semibold">
-              {t('chooseTitle')}
-            </h3>
-            <p className="mt-1 text-sm text-mute">{t('chooseHelp')}</p>
-            <DeleteCategoriesPicker selected={categories} onChange={setCategories} disabled={busy} />
-            <DeleteSummary selected={categories} readyExport={readyExport} pendingExport={Boolean(pending)} />
-            <div className="mt-4 flex flex-wrap gap-3">
-              <button
-                type="submit"
-                className={dangerButton}
-                disabled={busy || categories.length === 0}
-                aria-describedby={categories.length === 0 ? `${ids}-none` : undefined}
-                data-testid="delete-continue"
-              >
-                {t('continue')}
-              </button>
-              <button type="button" className={secondaryButton} onClick={closeDelete}>
-                {t('cancel')}
-              </button>
-            </div>
-            {categories.length === 0 ? (
-              <p id={`${ids}-none`} className="mt-2 text-sm text-mute">
-                {t('nothingChosen')}
-              </p>
-            ) : null}
-          </form>
-        ) : null}
-        {step === 'phrase' ? (
-          <form
-            {...nonCredentialFormProps}
-            onSubmit={onPhrase}
-            className="mt-4"
-            aria-labelledby={`${ids}-phrase`}
-          >
-            <h3 id={`${ids}-phrase`} className="font-semibold">
-              {t('phraseTitle')}
-            </h3>
-            <DeleteSummary selected={categories} readyExport={readyExport} pendingExport={Boolean(pending)} />
-            <p className="mt-3 text-sm text-mute">
-              {t('phraseHelp')} <bdi className="font-mono font-semibold">{phrase}</bdi>
+      {canDelete ? (
+        <section
+          aria-labelledby={`${ids}-delete`}
+          className="mt-8 rounded-card border-2 border-err/40 bg-surface p-4"
+        >
+          <h2 id={`${ids}-delete`} className="text-lg font-semibold text-err">
+            {t('deleteTitle')}
+          </h2>
+          <p className="mt-1 max-w-prose text-sm text-mute">{t('deleteIntro')}</p>
+          {receipt ? (
+            <p
+              className="mt-3 rounded-control bg-ok-bg p-3 text-sm text-ok"
+              role="status"
+              data-testid="delete-receipt"
+            >
+              {t('deleteReceipt', {
+                at: format.format(new Date(receipt.requestedAt)),
+                categories: list.format(receipt.categories.map((c) => t(`category_${c}`))),
+                purgeBy: format.format(new Date(receipt.backupsPurgeBy)),
+              })}{' '}
+              {step === 'done' ? t('deleteDoneNote') : null}
             </p>
-            <label className="mt-3 block text-sm font-medium">
-              {t('phraseLabel')}
-              <input
-                {...nonCredentialInputProps}
-                name="phrase"
-                required
-                defaultValue={typedPhrase}
-                className={field}
-                data-testid="delete-phrase"
+          ) : null}
+          {step === 'closed' || step === 'done' ? (
+            <button
+              type="button"
+              className={`mt-4 ${dangerButton}`}
+              onClick={startDelete}
+              data-testid="delete-start"
+            >
+              {t('deleteButton')}
+            </button>
+          ) : null}
+          {step === 'choose' ? (
+            <form
+              {...nonCredentialFormProps}
+              onSubmit={onChoose}
+              className="mt-4"
+              aria-labelledby={`${ids}-choose`}
+            >
+              <h3 id={`${ids}-choose`} className="font-semibold">
+                {t('chooseTitle')}
+              </h3>
+              <p className="mt-1 text-sm text-mute">{t('chooseHelp')}</p>
+              <DeleteCategoriesPicker selected={categories} onChange={setCategories} disabled={busy} />
+              <DeleteSummary
+                selected={categories}
+                readyExport={readyExport}
+                pendingExport={Boolean(pending)}
               />
-            </label>
-            <div className="mt-4 flex flex-wrap gap-3">
-              <button type="submit" className={dangerButton} disabled={busy} data-testid="delete-confirm">
-                {t('deleteConfirm')}
-              </button>
-              <button type="button" className={secondaryButton} onClick={() => setStep('choose')}>
-                {t('back')}
-              </button>
-              <button type="button" className={secondaryButton} onClick={closeDelete}>
-                {t('cancel')}
-              </button>
-            </div>
-          </form>
-        ) : null}
-        {step === 'reauth' ? (
-          <form onSubmit={onReauth} className="mt-4" aria-labelledby={`${ids}-reauth`}>
-            <h3 id={`${ids}-reauth`} className="font-semibold">
-              {t('reauthTitle')}
-            </h3>
-            <p className="mt-1 text-sm text-mute">{t('reauthHelp')}</p>
-            <label className="mt-3 block text-sm font-medium">
-              {t('password')}
-              <input
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                className={field}
+              <div className="mt-4 flex flex-wrap gap-3">
+                <button
+                  type="submit"
+                  className={dangerButton}
+                  disabled={busy || categories.length === 0}
+                  aria-describedby={categories.length === 0 ? `${ids}-none` : undefined}
+                  data-testid="delete-continue"
+                >
+                  {t('continue')}
+                </button>
+                <button type="button" className={secondaryButton} onClick={closeDelete}>
+                  {t('cancel')}
+                </button>
+              </div>
+              {categories.length === 0 ? (
+                <p id={`${ids}-none`} className="mt-2 text-sm text-mute">
+                  {t('nothingChosen')}
+                </p>
+              ) : null}
+            </form>
+          ) : null}
+          {step === 'phrase' ? (
+            <form
+              {...nonCredentialFormProps}
+              onSubmit={onPhrase}
+              className="mt-4"
+              aria-labelledby={`${ids}-phrase`}
+            >
+              <h3 id={`${ids}-phrase`} className="font-semibold">
+                {t('phraseTitle')}
+              </h3>
+              <DeleteSummary
+                selected={categories}
+                readyExport={readyExport}
+                pendingExport={Boolean(pending)}
               />
-            </label>
-            <ReauthCodeField attempt={reauthAttempt} busy={busy} className={field} />
-            <div className="mt-4 flex flex-wrap gap-3">
-              <button type="submit" className={dangerButton} disabled={busy} data-testid="delete-reauth">
-                {t('reauthDelete')}
-              </button>
-              <button type="button" className={secondaryButton} onClick={closeDelete}>
-                {t('cancel')}
-              </button>
-            </div>
-          </form>
-        ) : null}
-        {deleteError ? <FormMessage kind="error">{deleteError}</FormMessage> : null}
-      </section>
+              <p className="mt-3 text-sm text-mute">
+                {t('phraseHelp')} <bdi className="font-mono font-semibold">{phrase}</bdi>
+              </p>
+              <label className="mt-3 block text-sm font-medium">
+                {t('phraseLabel')}
+                <input
+                  {...nonCredentialInputProps}
+                  name="phrase"
+                  required
+                  defaultValue={typedPhrase}
+                  className={field}
+                  data-testid="delete-phrase"
+                />
+              </label>
+              <div className="mt-4 flex flex-wrap gap-3">
+                <button type="submit" className={dangerButton} disabled={busy} data-testid="delete-confirm">
+                  {t('deleteConfirm')}
+                </button>
+                <button type="button" className={secondaryButton} onClick={() => setStep('choose')}>
+                  {t('back')}
+                </button>
+                <button type="button" className={secondaryButton} onClick={closeDelete}>
+                  {t('cancel')}
+                </button>
+              </div>
+            </form>
+          ) : null}
+          {step === 'reauth' ? (
+            <form onSubmit={onReauth} className="mt-4" aria-labelledby={`${ids}-reauth`}>
+              <h3 id={`${ids}-reauth`} className="font-semibold">
+                {t('reauthTitle')}
+              </h3>
+              <p className="mt-1 text-sm text-mute">{t('reauthHelp')}</p>
+              <label className="mt-3 block text-sm font-medium">
+                {t('password')}
+                <input
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  className={field}
+                />
+              </label>
+              <ReauthCodeField attempt={reauthAttempt} busy={busy} className={field} />
+              <div className="mt-4 flex flex-wrap gap-3">
+                <button type="submit" className={dangerButton} disabled={busy} data-testid="delete-reauth">
+                  {t('reauthDelete')}
+                </button>
+                <button type="button" className={secondaryButton} onClick={closeDelete}>
+                  {t('cancel')}
+                </button>
+              </div>
+            </form>
+          ) : null}
+          {deleteError ? <FormMessage kind="error">{deleteError}</FormMessage> : null}
+        </section>
+      ) : null}
     </>
   );
 }

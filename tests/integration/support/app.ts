@@ -99,7 +99,7 @@ export async function createTestApp(
     async publish(threadId, event, payload) {
       live.push({ threadId, event, payload });
     },
-    async publishNotification(accountId, payload) {
+    async publishNotification({ accountId }, payload) {
       notificationEvents.push({ accountId, payload });
     },
   };

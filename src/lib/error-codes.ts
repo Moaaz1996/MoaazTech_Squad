@@ -20,6 +20,8 @@ export const ERROR_DEFINITIONS = {
   ACCOUNT_READ_ONLY: { status: 403, rule: 'RULE-119' },
   ACCOUNT_DEACTIVATED: { status: 403, rule: 'RULE-123' },
   ACCOUNT_DELETING: { status: 403, rule: 'RULE-121' },
+  /** CR-020 C2b (EC-188): signed in with another address than the invited one. */
+  INVITATION_EMAIL_MISMATCH: { status: 403, rule: 'RULE-108' },
   NOT_FOUND: { status: 404 },
   CONFLICT: { status: 409 },
   IDEMPOTENCY_KEY_REUSED: { status: 409 },
@@ -27,6 +29,12 @@ export const ERROR_DEFINITIONS = {
   ACCOUNT_SWITCHED: { status: 409, rule: 'RULE-105' },
   /** CR-020 C2 (EC-171): the login already has its one individual account. */
   INDIVIDUAL_ACCOUNT_EXISTS: { status: 409, rule: 'RULE-100' },
+  /** CR-020 C2b, members and invitations (EC-186, EC-192..EC-194). */
+  ALREADY_MEMBER: { status: 409, rule: 'RULE-108' },
+  INVITATION_PENDING: { status: 409, rule: 'RULE-108' },
+  OWNER_PROTECTED: { status: 409, rule: 'RULE-110' },
+  OWNER_MUST_TRANSFER: { status: 409, rule: 'RULE-110' },
+  TRANSFER_PENDING: { status: 409, rule: 'RULE-110' },
   /** CR-018 (RULE-099, EC-167): an earlier password save of this person is still being checked. */
   PASSWORD_SAVE_PENDING: { status: 409, rule: 'RULE-099' },
   CONFIRMATION_REQUIRED: { status: 409, rule: 'RULE-003' },
@@ -40,6 +48,8 @@ export const ERROR_DEFINITIONS = {
   NO_AI_CONNECTION: { status: 409, rule: 'RULE-049' },
   NO_SPEECH_CONNECTION: { status: 409, rule: 'RULE-049' },
   GONE: { status: 410, rule: 'RULE-064' },
+  /** CR-020 C2b (EC-187, EC-191): expired, cancelled, sent again or used. */
+  INVITATION_INVALID: { status: 410, rule: 'RULE-108' },
   PROPOSAL_EXPIRED: { status: 410, rule: 'RULE-024' },
   PAYLOAD_TOO_LARGE: { status: 413 },
   MESSAGE_EMPTY: { status: 422, rule: 'RULE-009' },
@@ -72,9 +82,12 @@ export const ERROR_DEFINITIONS = {
   PASSWORD_TOO_WEAK: { status: 422, rule: 'RULE-097' },
   /** CR-020 C2 (ADR-039 §1): the sign-up bot check (Cloudflare Turnstile) did not pass. */
   BOT_CHECK_FAILED: { status: 422, rule: 'RULE-101' },
+  SEAT_LIMIT_REACHED: { status: 422, rule: 'RULE-124' },
   AUTH_LOCKED: { status: 423, rule: 'RULE-066' },
   TRANSFER_NOTICE_REQUIRED: { status: 428, rule: 'RULE-012' },
   RATE_LIMITED: { status: 429 },
+  /** CR-020 C2b (EC-190): the invitations of one organization per UTC day. */
+  INVITATION_LIMIT_REACHED: { status: 429, rule: 'RULE-108' },
   AI_RATE_LIMITED: { status: 429, rule: 'RULE-052' },
   INTERNAL_ERROR: { status: 500 },
   /** CR-020 C1 (ADR-022): a tenant query ran outside `withAccountContext()`; nothing was read (a bug guard). */

@@ -679,6 +679,8 @@ export class KbService {
    */
   async afterTurn(accountId: string, turnId: string): Promise<void> {
     const { db, jobs } = this.deps;
+    // CR-020 C2b (RULE-107): a member cannot decide about shared knowledge, so there is no question (until slice C6).
+    if (await repo.isPlainMember(db)) return;
     const jobId = await jobs.enqueue(db, {
       accountId,
       kind: 'kb.chat_check',
@@ -987,6 +989,11 @@ export class KbService {
       relatedKbItemId: related,
       now: this.deps.clock.now(),
     });
+  }
+
+  /** CR-020 C2b (RULE-107): the person of this context is a member who cannot change shared knowledge. */
+  isPlainMember(): Promise<boolean> {
+    return repo.isPlainMember(this.deps.db);
   }
 
   /** API-061: the proposals of one daily report, numbered as in the report (RULE-022). */

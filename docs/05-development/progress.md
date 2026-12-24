@@ -23,7 +23,8 @@
 | 1.9 | 2026-12-16 | developer | CR-017 slice B4: "Delete everything" by category (13 tick boxes, Select all, summary of what goes and what stays before the phrase, then password and code; only the ticked categories are removed, nobody is signed out, sign-in settings and the app factor kept); in review on `feat/CR-017-delete-by-category` (§3am). Migration `20261218000000_delete_by_category.sql` **not applied anywhere** |
 | 1.10 | 2026-12-16 | developer | CR-017 slice B5: owner checklist of the Supabase, Resend and Vercel settings behind the sign-in work (`docs/07-security/production-settings-checklist.md`), runbook C-14 step 8 (end a pending password save by hand); docs only, in review on `docs/CR-017-b5-checklist` |
 | 1.11 | 2026-12-19 | developer | CR-020 Wave C slice C1 (tenancy core): database roles and per-transaction account context, RLS for `msq_app` on every table, membership and account columns, `owner_user_id` on private tables, identity split, `X-Account-Id`, account state guard skeleton, host guard, two-account harness, lint fences (§3an). Migrations M1..M4 (`20261219000000`..`20261219030000`) **not applied anywhere**; in review on `phase/05-development-c1-tenancy-core` |
-| 1.12 | 2026-12-24 | developer | CR-020 Wave C slice C2, first part (C2a): free sign-up with an e-mailed code and a bot check, the account list, a second account, the switch, 30-minute sign-out with a warning, `X-Account-Id` mandatory, terms page (§3ao). Migration `20261224000000_wave_c_sign_up.sql` **not applied anywhere**. The second part (C2b: members, roles, invitations, ownership) follows in its own PR |
+| 1.12 | 2026-12-24 | developer | CR-020 Wave C slice C2, first part (C2a): free sign-up with an e-mailed code and a bot check, the account list, a second account, the switch, 30-minute sign-out with a warning, `X-Account-Id` mandatory, terms page (§3ao). Migration `20261224000000_wave_c_sign_up.sql` applied to staging 2026-12-24. The second part (C2b) is row 1.13 |
+| 1.13 | 2026-12-24 | developer | CR-020 Wave C slice C2, second part (C2b): members and roles of an organization, invitations by e-mail, sign-up from an invitation, ownership transfer, leaving and removal, a login without an account, language / time zone / appearance per person (§3ap). Migration `20261225000000_wave_c_members.sql` applied to staging 2026-12-24 |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -1940,9 +1941,19 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | DEV-198 "Send a new code" repeats the sign-up (CR-020 C2) | ADR-039 §1 names no resend step | The page sends API-130 again with a new bot-check token after 60 seconds; the new code replaces the old one (RULE-090). The form's values stay in the page's memory until the code is accepted | No extra public endpoint | — |
 | DEV-199 Create account: no stored idempotency record (CR-020 C2) | API-136 `Idempotency-Key` with the usual 24 h | The account id is computed from the login and the key, so the same request always finds the same account, with no expiry | The key store belongs to one account and the new account does not exist yet | — |
 | DEV-200 Subscription and limits before slice C3 (CR-020 C2) | `SubscriptionSummary`, `AccountLimits` (ADR-040) | An active account answers `active / live`, any other `none`; the limits shown are the pilot values of RULE-124, with the 20 agents and 20 tracking tasks the database enforces today | Plans arrive in C3 | C3 replaces both |
-| DEV-201 Personal settings in an account that waits for activation (CR-020 C2) | ADR-032: profile and security stay possible | Name, password and sign-in security can be changed; theme, language and time zone are stored with the account and are refused until activation | They move to the member's own row in C2b | C2b |
+| DEV-201 Personal settings in an account that waits for activation (CR-020 C2) | ADR-032: profile and security stay possible | Name, password and sign-in security can be changed; theme, language and time zone are stored with the account and are refused until activation | They move to the member's own row in C2b | **Closed** in C2b (`member_settings`) |
 | DEV-202 The visitor's network address is not sent to Cloudflare (CR-020 C2) | ADR-039 §1: Turnstile siteverify | `remoteip` (optional at Cloudflare) is left out | Less personal data shared | — |
 | DEV-203 OpenRouter's return address has no `X-Account-Id` (CR-020 C2) | openapi `AccountId` header on every customer endpoint | API-017 is opened by the browser itself; its one-time `state` is bound to the account and the session, so another open account finds nothing | A redirect cannot carry a header | Next doc CR |
+| DEV-204 Organization limits before slice C3 (CR-020 C2b) | RULE-124: seats and invitations a day are plan settings | 5 seats (members + open invitations) and 5 invitations per UTC day, in `app.account_seat_limit()` / `app.account_daily_invitations()`; `account_limit` overrides them. TC-408 names 50 a day (revision 1); the trial default of revision 3 (5) is used | Plans arrive in C3 | C3 replaces both functions |
+| DEV-205 Inviting needs an active account (CR-020 C2b) | API-153 / API-154 list no `ACCOUNT_READ_ONLY` | Invite and send again answer `403 ACCOUNT_READ_ONLY` until activation (RULE-132); taking an invitation back and leaving stay possible | No mail to strangers from an account nobody has checked | openapi updated |
+| DEV-206 An invitation whose e-mail fails does not stay (CR-020 C2b) | No answer defined for a mail that cannot be sent | The invitation is cancelled and the answer is `503 SERVICE_UNAVAILABLE` with its own text | A silent invitation would hold a seat for three days | openapi updated (API-153, API-154) |
+| DEV-207 Sign-up from a link is checked before a code is sent (CR-020 C2b) | API-130 always answers `202` | With `invitationToken` only: another address → `403 INVITATION_EMAIL_MISMATCH`, an ended link → `410 INVITATION_INVALID`. Without a token nothing changes. The answer tells only what the holder of the link already sees (masked address, validity) | The person does not type a code for nothing | openapi updated |
+| DEV-208 A login without an account (CR-020 C2b) | openapi: `Me.role`, `SignedIn.accountId` never null | Both are null after leaving, removal, or when the invitation ended during the sign-up. Such a session opens only its own login, the account list and invitations; the pages lead to "Choose an account" | RULE-105, TC-400 | openapi updated |
+| DEV-209 The link is accepted from the e-mail only (CR-020 C2b) | API-135 lists pending invitations | They are listed with "open the link in the e-mail"; no button, because the token exists only in the e-mail (SHA-256 in the database). The invitation page keeps it in the tab's `sessionStorage` for the sign-in and sign-up pages, never in another address (`Referrer-Policy: no-referrer`) | SEC-077 b | — |
+| DEV-210 Notification preferences stay with the account (CR-020 C2b) | Not decided in the design | Language, time zone and appearance are per person (`member_settings`); notification preferences, the daily report and retention are the account's, changed by the owner or an admin. The daily report runs for the owner only | Private work items of others must not reach the report | Decide in C6 |
+| DEV-211 A member does not write knowledge yet (CR-020 C2b) | ADR-030 §2 gives members private knowledge | A member reads shared knowledge; adding, changing, restoring and deciding suggestions are for the owner and the admins, in the server and in the database. A member's chat makes no knowledge question and no suggestion | The private / shared choice is slice C6 | C6 |
+| DEV-212 The private items of a person who left are kept until C7 (CR-020 C2b) | RULE-109: deleted after 30 days | `membership.private_purge_at` is set to 30 days and nobody can open the items; the job that deletes them comes with the deletion jobs of C7 | One deletion engine instead of two | **C7, before production** |
+| DEV-213 Delete everything and the personal settings (CR-020 C2b) | CR-017 §3.7 "preferences" | Only the owner may start it; "preferences" removes the owner's own `member_settings` row, not those of the members. Invitations and ownership offers are not customer content and stay | They describe other people | Next doc CR |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
@@ -2037,6 +2048,7 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | TD-077 | Security review CR-017 B4 (SEC-052): `public.deletion_request` keeps the initial schema's `insert, update, delete` grant to `authenticated` (with the owner RLS policies); a forged open receipt would steer the nightly late sweep over the account's own storage. Not reachable today (no Supabase token in the browser, §8.4 of the security review) | Low | **Closed by CR-020 C1 (M1, 2026-12-19):** `revoke all on all tables in schema public, secure, ops from anon, authenticated` and default privileges revoked (SEC-075); catalogue test in `tenancy-c1.test.ts` |
 | TD-078 | CR-020 C1: turning a large knowledge file into items stores each section in its own short transaction, and since C1 each one also sets the account context. The heaviest test (3 MB file) went from about 15 s to 30 s in CI and timed out on PR 106; the test file is now 1.5 MB. Large uploads on staging may be slower too (not measured) | Low | Store sections in batches (one transaction per batch); measure a large file on staging before production |
 | TD-079 | CR-020 C2: the terms and the privacy policy are drafts written by the developer (`TERMS_VERSION` `2026-12-draft`) | High before production | The lawyer's texts (OQ-31) replace them, with a new `TERMS_VERSION`, before the first real customer |
+| TD-080 | CR-020 C2b: nothing deletes the private items of a person who left (DEV-212); `membership.private_purge_at` waits for the C7 job | High before production | Built with the C7 deletion jobs; until then nobody can open the items |
 
 ### Technical debt at the end of phase 05 (every item closed or with a target)
 
@@ -2689,3 +2701,47 @@ test move the clock in smaller steps); requests of the test suites send `X-Accou
 
 **Owner steps, in this order (staging-status §2):** approve the migration, then merge this PR. An account is activated by
 hand in the database until slice C3 brings the admin portal.
+
+## 3ap. CR-020 Wave C slice C2, second part (C2b): members, roles, invitations, ownership, 2026-12-24
+
+Design: [CR-020](../change-requests/CR-020-wave-c-design.md) §8 row C2, ADR-023 §5–§8, ADR-022 §4, ADR-030 §1 and §3,
+ADR-038 §2, security conditions SEC-058, SEC-059, SEC-069, SEC-077. Owner's go: 2026-12-23. Stories: US-107, US-108, and
+the rest of US-105 and US-106.
+
+> **Plain language:** the owner of an organization invites people by e-mail. The link works for 3 days and only for that
+> address. A new person signs up from the link, a person with a login signs in and accepts. There are three roles: the
+> owner, admins (people, agents, AI keys, knowledge, settings) and members (they work with the agents and see only
+> their own chats, tasks and files). The owner can hand the organization to an admin. Somebody who leaves or is removed
+> loses access at once; without another account they see a page where they can create one.
+
+| Item | What was done | Tests |
+|---|---|---|
+| Migration `20261225000000_wave_c_members.sql` | `invitation`, `ownership_transfer`, `member_settings` (filled from the account settings for every active member); every change of people, invitations or ownership is one function that reads the caller's role again; `account_id` may be null in four `ops` tables for a login without an account; restrictive policies refuse a member the writes of RULE-107. No table, column or row removed | `members.test.ts`, `tenancy-c1.test.ts` catalogue, rehearsal below |
+| Invitations (API-139, API-140, API-152..API-155; `modules/members`) | Link by e-mail (ar / en), 72 hours, only its SHA-256 stored; sending again ends the old link; seats and daily limit under a lock; accept with the invited address only; notice to the inviter | `members.test.ts` US-107 (13) |
+| Sign-up from an invitation (API-130, API-131) | No account type, no own account; joins when the code is accepted; wrong address or ended link refused before a code is sent | `members.test.ts` TC-403, TC-400, TC-405 |
+| Members (API-148..API-151) | List, admin / member, remove, leave; access ends at the next request; own items hidden for everybody, `private_purge_at` in 30 days | `members.test.ts` US-108 |
+| Ownership (API-156..API-158) | Password and code; offer to an admin, 7 days; both get an e-mail; ends when declined, taken back, expired, or the admin leaves | `members.test.ts` TC-411, TC-413 |
+| Roles in the server (`lib/account-role.ts`) | One closed list, checked before every route; the database is the second wall | `account-role.test.ts`, `members.test.ts` TC-402 |
+| Screens | Settings → Members, invitation page, "Choose an account", sign-in and sign-up that remember the invitation, menu and buttons by role, "You no longer have access to …" | `32-members.spec.ts` 8, `nav-items.test.ts` |
+| Export, Trash, deletion | A member exports only what the member can read; deleted knowledge is in the Trash of the owner and the admins only | `delete-by-category.test.ts`, `privacy-usage.test.ts`, `members.test.ts` TC-402 |
+
+Decisions and deviations: DEV-204 … DEV-213 (§4). DEV-201 closed. Technical debt TD-080 (§5).
+
+**W-C2d (SEC-077 b):** the invitation page sends `Referrer-Policy: no-referrer`; our log lines carry the route name
+(`/invitations/{token}`), never the token (`members.test.ts`). The hosting provider's own request log still shows the
+path; a token found there is useless without the invited address's login and ends after 72 hours.
+
+**Found by the browser tests and fixed:** the invite form did not send its `Idempotency-Key`, so no invitation could be
+made from the page; a link inside a coloured note had too little contrast.
+
+**Migration rehearsal (2026-12-24, real PostgreSQL 16, scratch cluster, all earlier migrations first, one transaction):**
+an individual account and an organization with a member. Row counts of every existing table unchanged; 3 new tables;
+`member_settings` got one row per person with the language, time zone and theme of the account. As `msq_app`: without a
+context nothing is visible; a member sees the own settings only, no invitation, and cannot invite (`FORBIDDEN`); direct
+writes to `invitation` and `membership` are refused; the owner invites and changes a role through the functions.
+**Not rehearsed:** a copy of the staging data and the Supabase local stack (`npm run test:supabase` runs in CI).
+
+**Existing tests changed (with the reason):** the seeds have a person's own settings row; the deletion and export lists
+name the three new tables.
+
+**Owner steps, in this order (staging-status §2):** approve the migration, then merge this PR.

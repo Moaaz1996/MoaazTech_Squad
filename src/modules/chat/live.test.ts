@@ -22,7 +22,7 @@ describe('Realtime Broadcast publisher (ADR-017)', () => {
     expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ messageId: 'm', text: 'Hi' });
   });
 
-  it('FR-113 TC-320 posts notification.created to the private notifications:<account> topic', async () => {
+  it('FR-113 TC-320 posts notification.created to the private notifications:<account>:<user> topic', async () => {
     const calls: { url: string; body: string }[] = [];
     const publisher = new SupabaseBroadcastPublisher({
       url: 'https://proj.supabase.test',
@@ -32,9 +32,12 @@ describe('Realtime Broadcast publisher (ADR-017)', () => {
         return new Response(null, { status: 202 });
       }) as unknown as typeof fetch,
     });
-    await publisher.publishNotification('acc1', { notificationId: 'n1', type: 'reminder' });
+    await publisher.publishNotification(
+      { accountId: 'acc1', userId: 'u1' },
+      { notificationId: 'n1', type: 'reminder' },
+    );
     expect(calls[0]!.url).toBe(
-      'https://proj.supabase.test/realtime/v1/api/broadcast/notifications%3Aacc1/events/notification.created?private=true',
+      'https://proj.supabase.test/realtime/v1/api/broadcast/notifications%3Aacc1%3Au1/events/notification.created?private=true',
     );
     expect(JSON.parse(calls[0]!.body)).toEqual({ notificationId: 'n1', type: 'reminder' });
   });

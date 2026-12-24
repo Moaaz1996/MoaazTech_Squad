@@ -59,6 +59,9 @@ export interface TrashDeps {
   restoreThread?: (accountId: string, id: string) => Promise<void>;
 }
 
+/** CR-020 C2b (RULE-107): deleted shared knowledge is listed for those who can bring it back, not for a member. */
+const KNOWLEDGE_MANAGERS = `and (select app.current_member_role()) is distinct from 'member'`;
+
 export class TrashService {
   constructor(private readonly deps: TrashDeps) {}
 
@@ -95,10 +98,10 @@ export class TrashService {
            where account_id = $1 and trashed_at is not null
          union all
          select 'kb_item', id, coalesce(title, left(body, 80)), trashed_at, purge_at from public.kb_item
-           where account_id = $1 and trashed_at is not null
+           where account_id = $1 and trashed_at is not null ${KNOWLEDGE_MANAGERS}
          union all
          select 'document', id, filename, trashed_at, purge_at from public.document
-           where account_id = $1 and trashed_at is not null and purpose = 'knowledge'
+           where account_id = $1 and trashed_at is not null and purpose = 'knowledge' ${KNOWLEDGE_MANAGERS}
          union all
          select 'note', id, left(body, 80), trashed_at, purge_at from public.note
            where account_id = $1 and trashed_at is not null

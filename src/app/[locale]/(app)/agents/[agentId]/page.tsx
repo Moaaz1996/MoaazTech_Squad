@@ -2,7 +2,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { agentOr404, chatConnections } from '@/app/_server/agents-page';
 import { container } from '@/app/_server/container';
-import { currentUser } from '@/app/_server/session';
+import { currentAdmin } from '@/app/_server/session';
 import { AgentColourPicker } from '@/components/agent-colour-picker';
 import { AgentDelete } from '@/components/agent-delete';
 import { AgentForm } from '@/components/agent-form';
@@ -23,7 +23,7 @@ export default async function AgentPage({
 }) {
   const { locale, agentId } = await params;
   setRequestLocale(locale);
-  const user = await currentUser();
+  const user = await currentAdmin();
   if (!user) return null;
   const t = await getTranslations('agents');
   const c = container();

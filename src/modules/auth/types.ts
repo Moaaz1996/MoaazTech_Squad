@@ -1,4 +1,4 @@
-/** The signed-in owner, resolved from the session cookie on every request. */
+/** The signed-in person in the open account, resolved from the session cookie on every request. */
 export interface SessionUser {
   sessionId: string;
   userId: string;
@@ -12,6 +12,16 @@ export interface SessionUser {
   passwordChangeRequired?: boolean;
   /** CR-020 C2 (W-C2e): when this session ends if nothing else happens (the idle or the 12-hour limit). */
   endsAt?: Date;
+}
+
+/**
+ * CR-020 C2b (RULE-105, TC-400): the signed-in login, whether or not it can open the account of its session. No account
+ * (`role` null): the person left or was removed from the only one, or the account cannot be opened now. Only the
+ * requests about the login itself accept it (`requireLogin`).
+ */
+export interface LoginUser extends Omit<SessionUser, 'accountId' | 'role'> {
+  accountId: string | null;
+  role: SessionUser['role'] | null;
 }
 
 /** Request metadata kept for the activity log and counters, in hashed or truncated form only. */
@@ -38,7 +48,16 @@ export type ActivityEvent =
   | 'settings_changed'
   | 'agent_deleted'
   | 'password_changed'
-  | 'password_reset';
+  | 'password_reset'
+  | 'member_invited'
+  | 'invitation_cancelled'
+  | 'member_joined'
+  | 'member_role_changed'
+  | 'member_removed'
+  | 'member_left'
+  | 'ownership_offered'
+  | 'ownership_offer_ended'
+  | 'ownership_transferred';
 
 /** Activity-log metadata: identifiers and codes only, never content (NFR-008). */
 export type ActivityMetadata = Record<string, string | number | boolean>;

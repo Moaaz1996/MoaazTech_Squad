@@ -3,7 +3,7 @@ import { setRequestLocale } from 'next-intl/server';
 import { chatConnections } from '@/app/_server/agents-page';
 import { container } from '@/app/_server/container';
 import { processorsFor } from '@/app/_server/processors';
-import { currentUser } from '@/app/_server/session';
+import { currentAdmin } from '@/app/_server/session';
 import { AiConnectionsManager } from '@/components/ai-connections-manager';
 import { DefaultModelNotice } from '@/components/default-model-notice';
 import { LightModelForm } from '@/components/light-model-form';
@@ -14,7 +14,7 @@ import { PROVIDER_INFO } from '@/modules/privacy';
 export default async function AiSettingsPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const user = await currentUser();
+  const user = await currentAdmin();
   if (!user || !isLocale(locale)) return null; // the layout redirects signed-out visitors
   const c = container();
   const [connections, acks, processors, chat, settings, agents] = await Promise.all([

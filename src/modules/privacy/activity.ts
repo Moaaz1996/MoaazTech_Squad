@@ -188,7 +188,7 @@ export class ActivityLogService {
 
   private async timeZone(accountId: string): Promise<string> {
     const [row] = await this.deps.db.query<{ time_zone: string }>(
-      `select time_zone from public.owner_settings where account_id = $1`,
+      `select coalesce((select app.current_time_zone()), time_zone) as time_zone from public.owner_settings where account_id = $1`,
       [accountId],
     );
     return row?.time_zone ?? DEFAULT_TIME_ZONE;

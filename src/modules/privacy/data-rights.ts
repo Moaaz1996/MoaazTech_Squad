@@ -280,7 +280,8 @@ export class DataRightsService {
     if (started.length === 0) return;
     try {
       const [settings] = await db.query<{ time_zone: string; ui_language: 'ar' | 'en' }>(
-        `select time_zone, ui_language from public.owner_settings where account_id = $1`,
+        `select coalesce((select app.current_time_zone()), time_zone) as time_zone, coalesce((select app.current_ui_language()), ui_language) as ui_language
+         from public.owner_settings where account_id = $1`,
         [accountId],
       );
       const built = await buildExport(
@@ -474,7 +475,8 @@ export class DataRightsService {
       // C1: the account row is written only through its definer function (SEC-058), in the context's account.
       await tx.query(`select app.set_deletion_lock(true, $1)`, [now]);
       const [settings] = await tx.query<{ ui_language: 'ar' | 'en' }>(
-        `select ui_language from public.owner_settings where account_id = $1`,
+        `select coalesce((select app.current_ui_language()), ui_language) as ui_language
+         from public.owner_settings where account_id = $1`,
         [accountId],
       );
       // SEC-002 (TD-050): read before the purge cancels the running jobs of removed categories.

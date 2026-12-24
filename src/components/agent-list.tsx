@@ -7,6 +7,7 @@ import { useState } from 'react';
 import type { Locale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
 
+import { useIsAdmin } from './account-role';
 import { api } from './api-client';
 import { agentName, agentRole, MAX_ENABLED_AGENTS, problemMessage, type AgentView } from './agent-types';
 import { FormMessage } from './form-message';
@@ -17,11 +18,12 @@ import { useFormMessage, usePendingDeletes } from './ui/toast';
 import { AgentAvatar } from './ui/agent-avatar';
 import { Icon } from './ui/icons';
 
-/** US-007 / US-009: the team, with enable/disable (API-029) and links to edit. */
+/** US-007 / US-009: the team, with enable/disable (API-029) and links to edit; a member only sees it (RULE-107). */
 export function AgentList({ agents: allAgents }: { agents: AgentView[] }) {
   // CR-012 (ADR-021): an agent whose delete can still be undone is hidden at once.
   const pending = usePendingDeletes();
   const agents = allAgents.filter((a) => !pending.has(`agent:${a.id}`));
+  const isAdmin = useIsAdmin();
   const t = useTranslations('agents');
   const locale = useLocale() as Locale;
   const router = useRouter();
@@ -54,10 +56,12 @@ export function AgentList({ agents: allAgents }: { agents: AgentView[] }) {
         title={t('title')}
         subtitle={t('intro')}
         action={
-          <Link href="/agents/new" className={buttonClasses('primary')}>
-            <Icon name="plus" size={18} />
-            {t('new')}
-          </Link>
+          isAdmin ? (
+            <Link href="/agents/new" className={buttonClasses('primary')}>
+              <Icon name="plus" size={18} />
+              {t('new')}
+            </Link>
+          ) : undefined
         }
       />
       <p className={chipClasses('accent')} data-testid="enabled-count">
@@ -105,27 +109,29 @@ export function AgentList({ agents: allAgents }: { agents: AgentView[] }) {
                 {agent.isBuiltin ? t('builtin') : t('custom')}
                 {agent.isCoordinator ? ` · ${t('coordinator')}` : ''}
               </p>
-              <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
-                <Link
-                  href={`/agents/${agent.id}`}
-                  className={buttonClasses('secondary', 'sm')}
-                  aria-label={`${t('edit')}: ${name}`}
-                >
-                  <Icon name="edit" size={16} />
-                  {t('edit')}
-                </Link>
-                {agent.isCoordinator ? null : (
-                  <button
-                    type="button"
-                    disabled={busy === agent.id}
-                    onClick={() => void toggle(agent)}
-                    className={`disabled:opacity-60 ${buttonClasses('secondary', 'sm')}`}
+              {isAdmin ? (
+                <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
+                  <Link
+                    href={`/agents/${agent.id}`}
+                    className={buttonClasses('secondary', 'sm')}
+                    aria-label={`${t('edit')}: ${name}`}
                   >
-                    {agent.enabled ? t('disable') : t('enable')}
-                    <span className="sr-only"> {name}</span>
-                  </button>
-                )}
-              </div>
+                    <Icon name="edit" size={16} />
+                    {t('edit')}
+                  </Link>
+                  {agent.isCoordinator ? null : (
+                    <button
+                      type="button"
+                      disabled={busy === agent.id}
+                      onClick={() => void toggle(agent)}
+                      className={`disabled:opacity-60 ${buttonClasses('secondary', 'sm')}`}
+                    >
+                      {agent.enabled ? t('disable') : t('enable')}
+                      <span className="sr-only"> {name}</span>
+                    </button>
+                  )}
+                </div>
+              ) : null}
             </li>
           );
         })}

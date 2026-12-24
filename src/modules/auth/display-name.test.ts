@@ -46,7 +46,12 @@ describe('CR-012 D-2 the display name stays in the app', () => {
       .filter((s) => /app_user[\s\S]{0,200}display_name|display_name[\s\S]{0,200}app_user/.test(s.text))
       .map((s) => s.file)
       .sort();
-    expect(readers).toEqual(['src/modules/auth/repo.ts', 'src/modules/privacy/account-data.ts']);
+    // CR-020 C2b: the members page shows it to the owner and the admins (API-148), one of the app's own screens.
+    expect(readers).toEqual([
+      'src/modules/auth/repo.ts',
+      'src/modules/members/repo.ts',
+      'src/modules/privacy/account-data.ts',
+    ]);
   });
 
   it('US-065 TC-252 only the profile (API-008, API-113) and the signed-in shell ask for the name', () => {

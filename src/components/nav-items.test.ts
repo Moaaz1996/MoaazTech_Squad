@@ -21,6 +21,10 @@ describe('side menu destinations (CR-011 FR-101)', () => {
     ]);
   });
 
+  it('US-108 RULE-107 shows usage and AI connections to the owner and the admins only', () => {
+    expect(NAV.filter((i) => i.adminOnly).map((i) => i.href)).toEqual(['/usage', '/settings/ai']);
+  });
+
   it('FR-101 marks the longest matching destination as the current page', () => {
     expect(activeHref('/')).toBe('/');
     expect(activeHref('/chat')).toBe('/chat');

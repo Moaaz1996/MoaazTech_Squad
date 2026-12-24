@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { Locale } from '@/lib/i18n/config';
 
 import { AccessPicker, accessBody, accessComplete } from './access-picker';
+import { useIsAdmin } from './account-role';
 import { api } from './api-client';
 import { FileStatus } from './file-status';
 import {
@@ -61,6 +62,7 @@ export function KnowledgeFiles({
   const ta = useTranslations('access');
   const locale = useLocale() as Locale;
   const format = useFormatter();
+  const isAdmin = useIsAdmin(); // CR-020 C2b (RULE-107): a member reads the shared files
   const ids = useId();
   const notice = useUploadNotice(uploadNotice);
   const conflict = useNameConflict();
@@ -268,43 +270,45 @@ export function KnowledgeFiles({
       <p className="text-sm text-mute">{t('intro')}</p>
       {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
 
-      <div className={`${CARD} mt-4 p-4 sm:p-5`}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="text-[17px] font-semibold">{t('addTitle')}</h3>
-            <p className="mt-0.5 text-xs text-mute">{tf('attachHint')}</p>
+      {isAdmin ? (
+        <div className={`${CARD} mt-4 p-4 sm:p-5`}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="text-[17px] font-semibold">{t('addTitle')}</h3>
+              <p className="mt-0.5 text-xs text-mute">{tf('attachHint')}</p>
+            </div>
+            <label
+              className={`${buttonClasses('primary', 'md')} cursor-pointer has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${busy ? 'pointer-events-none opacity-60' : ''}`}
+            >
+              <Icon name="plus" size={18} />
+              {t('add')}
+              <input
+                {...nonCredentialInputProps}
+                type="file"
+                multiple
+                accept={ACCEPT}
+                className="sr-only"
+                disabled={busy}
+                data-testid="upload-knowledge"
+                onChange={(e) => {
+                  void upload(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+            </label>
           </div>
-          <label
-            className={`${buttonClasses('primary', 'md')} cursor-pointer has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${busy ? 'pointer-events-none opacity-60' : ''}`}
-          >
-            <Icon name="plus" size={18} />
-            {t('add')}
-            <input
-              {...nonCredentialInputProps}
-              type="file"
-              multiple
-              accept={ACCEPT}
-              className="sr-only"
-              disabled={busy}
-              data-testid="upload-knowledge"
-              onChange={(e) => {
-                void upload(e.target.files);
-                e.target.value = '';
-              }}
-            />
-          </label>
+          <AccessPicker agents={agents} value={access} onChange={setAccess} testId="upload-access" />
+          {busy ? (
+            <p role="status" className="mt-3 flex items-center gap-2 text-sm text-mute">
+              <span
+                aria-hidden="true"
+                className="size-4 animate-spin rounded-full border-2 border-accent border-t-transparent"
+              />
+              {t('uploading')}
+            </p>
+          ) : null}
         </div>
-        <AccessPicker agents={agents} value={access} onChange={setAccess} testId="upload-access" />
-        {busy ? (
-          <p role="status" className="mt-3 flex items-center gap-2 text-sm text-mute">
-            <span
-              aria-hidden="true"
-              className="size-4 animate-spin rounded-full border-2 border-accent border-t-transparent"
-            />
-            {t('uploading')}
-          </p>
-        ) : null}
-      </div>
+      ) : null}
 
       <section aria-labelledby={`${ids}-list`} className="mt-8" aria-busy={!loaded}>
         <SectionTitle id={`${ids}-list`}>{t('listTitle')}</SectionTitle>
@@ -370,72 +374,76 @@ export function KnowledgeFiles({
                     </div>
                   </div>
                 ) : null}
-                <div className="mt-3 flex flex-wrap gap-2 sm:ps-[3.25rem]">
-                  {notYet && !needsAgents ? (
+                {isAdmin ? (
+                  <div className="mt-3 flex flex-wrap gap-2 sm:ps-[3.25rem]">
+                    {notYet && !needsAgents ? (
+                      <Button
+                        size="xs"
+                        variant="secondary"
+                        onClick={() => void addToKnowledge(d.id)}
+                        disabled={addingIds.has(d.id)}
+                        aria-busy={addingIds.has(d.id)}
+                        data-testid="add-to-kb"
+                      >
+                        <Icon name="plus" size={14} />
+                        {t('addToKnowledge')}
+                      </Button>
+                    ) : null}
                     <Button
                       size="xs"
                       variant="secondary"
-                      onClick={() => void addToKnowledge(d.id)}
-                      disabled={addingIds.has(d.id)}
-                      aria-busy={addingIds.has(d.id)}
-                      data-testid="add-to-kb"
+                      onClick={() =>
+                        setEditing({
+                          id: d.id,
+                          access: d.access ?? { scope: 'shared' },
+                        })
+                      }
+                      data-testid="change-access"
                     >
-                      <Icon name="plus" size={14} />
-                      {t('addToKnowledge')}
+                      <Icon name="agents" size={14} />
+                      {needsAgents ? ta('chooseAgentsAction') : t('changeAgents')}
                     </Button>
-                  ) : null}
-                  <Button
-                    size="xs"
-                    variant="secondary"
-                    onClick={() =>
-                      setEditing({
-                        id: d.id,
-                        access: d.access ?? { scope: 'shared' },
-                      })
-                    }
-                    data-testid="change-access"
-                  >
-                    <Icon name="agents" size={14} />
-                    {needsAgents ? ta('chooseAgentsAction') : t('changeAgents')}
-                  </Button>
-                  <Button size="xs" variant="danger" onClick={() => void remove(d.id)}>
-                    <Icon name="trash" size={14} />
-                    {t('delete')}
-                  </Button>
-                </div>
+                    <Button size="xs" variant="danger" onClick={() => void remove(d.id)}>
+                      <Icon name="trash" size={14} />
+                      {t('delete')}
+                    </Button>
+                  </div>
+                ) : null}
               </li>
             );
           })}
         </ul>
       </section>
 
-      <section aria-labelledby={`${ids}-trash`} className="mt-8">
-        <SectionTitle id={`${ids}-trash`}>{t('trashTitle')}</SectionTitle>
-        {loaded && trash.length === 0 ? <p className="mt-2 text-sm text-mute">{t('trashEmpty')}</p> : null}
-        <ul className="mt-3 space-y-2" data-testid="documents-trash">
-          {trash.map((x) => (
-            <li
-              key={x.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-dashed border-line bg-surface p-3 text-sm"
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                <Icon name="file" size={18} className="text-mute" />
-                <bdi className="min-w-0 break-all">{x.title}</bdi>
-              </span>
-              <span className="text-xs text-mute">
-                {t.rich('purgeOn', {
-                  date: format.dateTime(new Date(x.purgeAt), { dateStyle: 'medium' }),
-                  bdi: (chunks) => <bdi>{chunks}</bdi>,
-                })}
-              </span>
-              <Button size="xs" variant="secondary" onClick={() => void restore(x.id)}>
-                <Icon name="restore" size={14} />
-                {t('restore')}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {isAdmin ? (
+        <section aria-labelledby={`${ids}-trash`} className="mt-8">
+          <SectionTitle id={`${ids}-trash`}>{t('trashTitle')}</SectionTitle>
+          {loaded && trash.length === 0 ? <p className="mt-2 text-sm text-mute">{t('trashEmpty')}</p> : null}
+          <ul className="mt-3 space-y-2" data-testid="documents-trash">
+            {trash.map((x) => (
+              <li
+                key={x.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-dashed border-line bg-surface p-3 text-sm"
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <Icon name="file" size={18} className="text-mute" />
+                  <bdi className="min-w-0 break-all">{x.title}</bdi>
+                </span>
+                <span className="text-xs text-mute">
+                  {t.rich('purgeOn', {
+                    date: format.dateTime(new Date(x.purgeAt), { dateStyle: 'medium' }),
+                    bdi: (chunks) => <bdi>{chunks}</bdi>,
+                  })}
+                </span>
+                <Button size="xs" variant="secondary" onClick={() => void restore(x.id)}>
+                  <Icon name="restore" size={14} />
+                  {t('restore')}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {notice.dialog}
       {conflict.dialog}
       {confirmElement}

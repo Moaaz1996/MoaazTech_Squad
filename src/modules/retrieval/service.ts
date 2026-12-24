@@ -122,7 +122,7 @@ export class RetrievalService {
       `with q as (select to_tsquery('simple', $3) || to_tsquery('english', $3) || to_tsquery('arabic', $3) as tsq)
        select k.id, k.title, k.body, to_char(k.valid_until, 'YYYY-MM-DD') as valid_until,
               coalesce(k.valid_until < ($5::timestamptz at time zone coalesce(
-                (select s.time_zone from public.owner_settings s where s.account_id = k.account_id), 'Asia/Riyadh'))::date,
+                (select app.current_time_zone()), 'Asia/Riyadh'))::date,
                 false) as stale
        from public.kb_item k, q
        where k.account_id = $1 and k.trashed_at is null

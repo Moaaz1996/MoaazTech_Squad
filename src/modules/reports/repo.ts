@@ -29,7 +29,7 @@ export interface DueAccount {
 /** Active accounts with the daily report switched on (RULE-021, RULE-062). */
 export async function reportAccounts(db: Db): Promise<DueAccount[]> {
   return db.query<DueAccount>(
-    `select s.account_id, s.time_zone, to_char(s.daily_report_time, 'HH24:MI') as report_time
+    `select s.account_id, coalesce((select app.current_time_zone()), s.time_zone) as time_zone, to_char(s.daily_report_time, 'HH24:MI') as report_time
      from public.owner_settings s join public.account a on a.id = s.account_id and a.status = 'active'
      where s.daily_report_enabled`,
   );
@@ -44,7 +44,7 @@ export async function settings(
     time_zone: string;
     report_language: 'ar' | 'en';
   }>(
-    `select daily_report_enabled, time_zone, report_language from public.owner_settings where account_id = $1`,
+    `select daily_report_enabled, coalesce((select app.current_time_zone()), time_zone) as time_zone, report_language from public.owner_settings where account_id = $1`,
     [accountId],
   );
   return row

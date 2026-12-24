@@ -5,7 +5,7 @@
 > service is connected, a setting is added, a decision is made or a phase 08 step finishes.
 > **Never put secret values here.** Only names, places and non-secret identifiers.
 
-Last updated: 2026-12-24 (CR-020 slice C2a: one pending staging migration in §2; Turnstile keys and Resend domain in §3)
+Last updated: 2026-12-24 (CR-020 slice C2: both migrations applied, §2; Turnstile keys and Resend domain in §3)
 
 ## 1. Where the project is
 | Item | State |
@@ -42,20 +42,10 @@ Last updated: 2026-12-24 (CR-020 slice C2a: one pending staging migration in §2
 - `20261216000000_password_change.sql` (CR-017 slice B3, PR #92) was applied to staging on 2026-12-16 through the Supabase connector with the owner's approval, **before** PR #92 was merged (B3-C1: the B3 code reads `ops.user_session.password_change_required` on every signed-in request). Verified: the session column exists with no session flagged, the 6 new `ops.auth_challenge` columns and their 4 checks exist (8 challenge checks in all), no new security advisor findings. Supabase settings done by the owner on 2026-12-15: e-mail OTP expiry 300 s, e-mail OTP length 6, minimum password length 8.
 - `20261217000000_password_save_check.sql` (CR-018, built into PR #92) was applied to staging on 2026-12-16 through the Supabase connector with the owner's approval, **before** PR #92 was merged (migration before code). Verified: the 5 new `ops.auth_challenge` columns (`save_state`, `save_token_hash`, `save_deadline`, `pending_password`, `save_finished_at`), their 5 checks and 2 indexes exist, no row has a save state, `authenticated` still cannot read the table, no new security advisor findings. Keep Supabase's own leaked-password protection **off** (SEC-041; the app runs its own check).
 - `20261218000000_delete_by_category.sql` (CR-017 slice B4, PR #95) was applied to staging on 2026-12-16 through the Supabase connector with the owner's approval, **before** PR #95 was merged (SEC-025: the B4 code writes `categories` and `sweep_prefixes` on every deletion). Verified: `public.deletion_request.categories` (not null) and `sweep_prefixes` (default `{}`) exist with their 2 checks (staging had no deletion requests, so nothing to backfill); `app.delete_categories_valid` and `app.sweep_prefixes_valid` exist (`search_path=""`, not executable by `anon` / `authenticated`); `app.reject_write_while_deleting()` re-created; all 12 insert-refusal triggers exist with their category (the 6 re-created plus the 6 SEC-045 ones on note, task, reminder, thread, kb_item, scheduled_task); no new security advisor findings. TD-077 (revoke Data API write on `deletion_request`) goes in the next migration.
+- `20261224000000_wave_c_sign_up.sql` (CR-020 slice C2a, PR #107) was applied to staging on 2026-12-24 (10:06 UTC) through the Supabase connector with the owner's approval, **before** PR #107 was merged. Verified: `identity.signup_pending`, `terms_acceptance` and `login_activity` exist with RLS on; the four functions exist (`search_path=""`, executable only by `msq_app` / `msq_global` / `msq_system` as written); the five `*_account_writable_*` policies of `notification` and `notification_delivery` are gone, the tenant policies stay; row counts unchanged (48 notifications, 61 deliveries, 1 account, 1 login); the hourly clean-up would remove no user. New advisor note (info): `terms_acceptance` has RLS and no policy, which is intended (only `msq_system` uses it). A new account waits for activation; until slice C3 activation is one SQL update, with the owner's approval.
+- `20261225000000_wave_c_members.sql` (CR-020 slice C2b, PR #108) was applied to staging on 2026-12-24 (10:25 UTC) through the Supabase connector with the owner's approval, **before** PR #108 was merged. Verified: the 21 functions, 32 policies, 27 constraints, 28 columns and 9 indexes are identical to a PostgreSQL 16 rehearsal of the repository's files; `member_settings` has the owner's row with the account's language, time zone and theme; row counts unchanged (1 account, 1 login, 48 notifications, 27 knowledge items, 11 documents, 8 agents, 74 activity entries); no new advisor finding. Items of people who left are hidden, not deleted, until the deletion job of slice C7 (TD-080).
 - **Any new file in `supabase/migrations/` must be applied to staging by hand** (with owner approval), until phase 09 adds the migration step to the deploy pipeline.
 - One-off staging correction (2026-11-29, owner-approved): `app.normalize_alias` was re-created to match `main` exactly, after a copy error during the first apply. Verified with 7 checks.
-
-### Pending staging migration — awaits owner approval (CR-020 Wave C slice C2, first part)
-
-`20261224000000_wave_c_sign_up.sql`: three new tables in `identity`, four functions, and **DROP POLICY** on five state
-policies of `notification` / `notification_delivery` (a notification can be marked read in an account that waits). No
-existing row, table or column changes. Apply it as one transaction **right before** the C2a PR is merged (the merged code
-reads the new tables). The code now on `main` keeps working after it.
-
-- **Before applying, check (read only):** the hourly clean-up deletes Supabase users that are older than a day and have no
-  login in the app. List them first; on staging there should be none.
-- After the merge sign-up opens by itself when both Turnstile keys are set. A new account waits for activation; until
-  slice C3 activation is one SQL update, with the owner's approval.
 
 ### Staging migrations (CR-020 Wave C slice C1, PR "Wave C tenancy core")
 

@@ -40,6 +40,7 @@ export const EXPORT_SECTIONS: Record<string, Part[]> = {
   'account.json': [{ table: 'public.app_user', self: true }, { table: 'public.membership' }],
   'settings.json': [
     { table: 'public.owner_settings' },
+    { table: 'public.member_settings' },
     { table: 'public.notification_preference' },
     { table: 'public.data_transfer_ack' },
     // RULE-050: no key, not even its last 4 characters.
@@ -101,6 +102,10 @@ export const EXPORT_SECTIONS: Record<string, Part[]> = {
 export const EXPORT_EXCLUDED: Record<string, string> = {
   'secure.secret': 'Encrypted API keys and channel credentials (RULE-050, RULE-063).',
   'public.account_limit': 'Plan limits set by the platform (C1, ADR-040); not data the owner entered.',
+  'public.invitation':
+    'Invitations hold the addresses of other people; the members page shows the open ones (C2b).',
+  'public.ownership_transfer':
+    'Offers of the ownership (one week long); the result is the role in the membership (C2b).',
   'public.link_code': 'One-time Telegram link codes (hashes only, valid 10 minutes).',
   'public.chat_turn': 'Processing state of a chat turn; the messages are exported.',
   'public.document_chunk': 'Search index of the extracted text; the text itself is exported as a file.',

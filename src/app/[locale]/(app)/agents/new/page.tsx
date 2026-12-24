@@ -2,7 +2,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { chatConnections } from '@/app/_server/agents-page';
 import { container } from '@/app/_server/container';
-import { currentUser } from '@/app/_server/session';
+import { currentAdmin } from '@/app/_server/session';
 import { AgentForm } from '@/components/agent-form';
 import { Link } from '@/lib/i18n/navigation';
 import { PAGE_TITLE } from '@/components/ui/card';
@@ -12,7 +12,7 @@ import { LINK } from '@/components/ui/field';
 export default async function NewAgentPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const user = await currentUser();
+  const user = await currentAdmin();
   if (!user) return null;
   const t = await getTranslations('agents');
   const [agents, connections] = await Promise.all([

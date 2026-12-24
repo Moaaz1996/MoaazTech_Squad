@@ -8,6 +8,7 @@ import { Link, usePathname } from '@/lib/i18n/navigation';
 import { serializeSidebarCookie, type SidebarState } from '@/lib/sidebar';
 import type { UiTheme } from '@/lib/theme';
 
+import { useIsAdmin } from './account-role';
 import { activeHref, NAV } from './nav-items';
 import { useNotificationState } from './notification-state';
 import { MENU_LABEL, ProfileMenu } from './profile-menu';
@@ -49,6 +50,7 @@ export function AppShell({
 }) {
   const t = useTranslations();
   const { unread } = useNotificationState(); // FR-113: follows the notification centre and live events
+  const isAdmin = useIsAdmin();
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(initialSidebar === 'collapsed');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -229,7 +231,7 @@ export function AppShell({
             className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-0.5"
           >
             <ul className="space-y-0.5">
-              {NAV.map((item) => {
+              {NAV.filter((item) => isAdmin || !item.adminOnly).map((item) => {
                 const label = t(`nav.${item.key}`);
                 const current = item.href === active;
                 return (

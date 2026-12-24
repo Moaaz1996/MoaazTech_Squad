@@ -448,7 +448,8 @@ export async function settings(db: Db, accountId: string): Promise<ChannelSettin
     report_language: 'ar' | 'en';
     time_zone: string;
   }>(
-    `select telegram_expert_access, ui_language, answer_language, report_language, time_zone
+    `select telegram_expert_access, answer_language, report_language, coalesce((select app.current_ui_language()), ui_language) as ui_language,
+            coalesce((select app.current_time_zone()), time_zone) as time_zone
      from public.owner_settings where account_id = $1`,
     [accountId],
   );

@@ -44,7 +44,8 @@ export async function recipient(db: Db, accountId: string): Promise<Recipient | 
     telegram: boolean;
   }>(
     `select u.email, case when app.current_user_email_verified() then now() end as email_confirmed_at,
-       s.report_language,
+       case when app.current_member_role() = 'owner' then s.report_language
+         else coalesce(app.current_ui_language(), s.report_language) end as report_language,
        exists (select 1 from public.channel_link l
                where l.account_id = s.account_id and l.channel = 'telegram' and l.status = 'active') as telegram
      from public.owner_settings s

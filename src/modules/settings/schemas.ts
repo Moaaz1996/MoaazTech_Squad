@@ -62,6 +62,11 @@ export const settingsPatchSchema = z
 
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
 
+/** CR-020 C2b: a change of nothing but the member's own preferences in this account (`member_settings`). */
+export function isPersonalPatch(patch: SettingsPatch): boolean {
+  return Object.keys(patch).every((key) => ['uiLanguage', 'timeZone', 'uiTheme'].includes(key));
+}
+
 /** API-011/012 NotificationPreferences (RULE-038). */
 export const PREFERENCE_TYPES = ['reminder', 'daily_report', 'scheduled_report', 'system_alert'] as const;
 export const PREFERENCE_CHANNELS = ['in_app', 'email', 'telegram'] as const;

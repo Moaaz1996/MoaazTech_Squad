@@ -74,6 +74,20 @@ export interface SignUpNoticeMail {
   idempotencyKey: string;
 }
 
+/**
+ * CR-020 C2b: a short service mail that is not a notification of an open account: an invitation, "you no longer have
+ * access", a security alert of a login without an account. Names given by people are plain text, never a link (SEC-074).
+ */
+export interface ServiceMail {
+  to: string;
+  language: Locale;
+  subject: string;
+  paragraphs: string[];
+  link?: { label: string; url: string };
+  footer: string;
+  idempotencyKey: string;
+}
+
 export type SecurityCodeMailResult = { ok: true; providerId?: string } | { ok: false };
 
 /**
@@ -85,4 +99,5 @@ export interface SecurityCodeMailer {
   sendSecurityCode(mail: SecurityCodeMail): Promise<SecurityCodeMailResult>;
   /** CR-020 C2 (EC-170): "someone tried to sign up with your address", to an address that already has a login. */
   sendSignUpNotice(mail: SignUpNoticeMail): Promise<SecurityCodeMailResult>;
+  sendServiceMail(mail: ServiceMail): Promise<SecurityCodeMailResult>;
 }

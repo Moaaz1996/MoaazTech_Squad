@@ -4,6 +4,7 @@ import type {
   SecurityCodeMail,
   SecurityCodeMailer,
   SecurityCodeMailResult,
+  ServiceMail,
   SignUpNoticeMail,
 } from '@/modules/auth';
 import type { ChannelAdapter, RenderedNotification, SendResult } from '@/modules/notifications';
@@ -103,6 +104,27 @@ export function renderSignUpNotice(mail: SignUpNoticeMail): { subject: string; t
   return { subject: t.subject, text: [t.body, '', t.itWasYou, '', t.notYou, '', t.footer].join('\n'), html };
 }
 
+/** CR-020 C2b: invitation, end of a membership, alert of a login without an account. */
+export function renderServiceMail(mail: ServiceMail): { subject: string; text: string; html: string } {
+  const dir = mail.language === 'ar' ? 'rtl' : 'ltr';
+  const { link } = mail;
+  const text = [
+    ...mail.paragraphs.flatMap((p) => [p, '']),
+    ...(link ? [`${link.label}: ${link.url}`, ''] : []),
+    mail.footer,
+  ].join('\n');
+  const html =
+    `<!doctype html><html lang="${mail.language}" dir="${dir}"><body style="font-family:sans-serif;color:${INK}">` +
+    `<p dir="ltr" style="margin:0 0 16px;font-size:18px;font-weight:700;color:${INK}">MoaazTech ` +
+    `<span style="color:${ACCENT}">Squad</span></p>` +
+    mail.paragraphs.map((p) => `<p dir="auto" style="font-size:16px">${escapeHtml(p)}</p>`).join('') +
+    (link
+      ? `<p><a href="${escapeHtml(link.url)}" style="color:${ACCENT};font-weight:600">${escapeHtml(link.label)}</a></p>`
+      : '') +
+    `<p style="color:#555;font-size:12px">${escapeHtml(mail.footer)}</p></body></html>`;
+  return { subject: mail.subject, text, html };
+}
+
 export class ResendEmailAdapter implements ChannelAdapter, SecurityCodeMailer {
   readonly channel = 'email' as const;
   readonly capabilities = { maxTextLength: 100_000, supportsButtons: false };
@@ -156,6 +178,11 @@ export class ResendEmailAdapter implements ChannelAdapter, SecurityCodeMailer {
   /** CR-020 C2 (EC-170): sent once, with the same rules as a code mail (nothing of it is ever logged). */
   async sendSignUpNotice(mail: SignUpNoticeMail): Promise<SecurityCodeMailResult> {
     return this.sendNow(mail.to, `msq-sign-up-notice-${mail.idempotencyKey}`, renderSignUpNotice(mail));
+  }
+
+  /** CR-020 C2b: sent at once like a code; an invitation's link is never logged (SEC-077). */
+  async sendServiceMail(mail: ServiceMail): Promise<SecurityCodeMailResult> {
+    return this.sendNow(mail.to, `msq-service-${mail.idempotencyKey}`, renderServiceMail(mail));
   }
 
   private async sendNow(

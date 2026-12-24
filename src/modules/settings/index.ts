@@ -1,6 +1,7 @@
 export { SettingsService, toApi as settingsToApi, type Settings } from './service';
 export {
   notificationPreferencesSchema,
+  isPersonalPatch,
   settingsPatchSchema,
   type NotificationPreferences,
   type SettingsPatch,

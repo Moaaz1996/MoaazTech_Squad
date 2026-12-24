@@ -28,6 +28,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
   if (!user || !isLocale(locale)) return null; // the layout redirects signed-out visitors
   const t = await getTranslations('settings');
   const tp = await getTranslations('changePassword');
+  const tm = await getTranslations('members');
   const c = container();
   const [me, settings, prefs, channels, links, mine] = await Promise.all([
     profile(user),
@@ -38,12 +39,13 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
     c.accounts.mine(user.userId),
   ]);
   const account = mine.accounts.find((a) => a.accountId === user.accountId);
+  const isAdmin = user.role !== 'member'; // CR-020 C2b (RULE-107)
   return (
     <>
       <PageHeader title={t('title')} />
       {/* CR-012 (FR-102, D-1): Profile at the top; the profile menu's "Profile" entry opens it. */}
       <ProfileSettings email={me.email} initialName={me.displayName} />
-      {account?.type === 'organization' && user.role !== 'member' ? (
+      {account?.type === 'organization' && isAdmin ? (
         <OrganizationSettings initialName={account.name ?? ''} />
       ) : null}
       <SettingsForm
@@ -64,11 +66,13 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
         {/* CR-018 (RULE-099): a save still being checked shows "We couldn't confirm the change yet". */}
         <ChangePasswordForm savePending={me.passwordSavePending} />
       </section>
-      <NotificationPreferencesForm
-        initial={prefs.items}
-        telegramLinked={channels.telegramLinked}
-        emailVerified={channels.emailVerified}
-      />
+      {isAdmin ? (
+        <NotificationPreferencesForm
+          initial={prefs.items}
+          telegramLinked={channels.telegramLinked}
+          emailVerified={channels.emailVerified}
+        />
+      ) : null}
       <TelegramSettings
         initialLinks={links}
         expertAccess={settings.telegramExpertAccess}
@@ -79,21 +83,32 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
           {t('moreTitle')}
         </h2>
         <ul className="mt-3 list-inside list-disc space-y-1">
-          <li>
-            <Link href="/usage" className="text-accent underline">
-              {t('linkUsage')}
-            </Link>
-          </li>
+          {account?.type === 'organization' ? (
+            <li>
+              <Link href="/settings/members" className="text-accent underline">
+                {isAdmin ? tm('menu') : tm('membership')}
+              </Link>
+            </li>
+          ) : null}
+          {isAdmin ? (
+            <li>
+              <Link href="/usage" className="text-accent underline">
+                {t('linkUsage')}
+              </Link>
+            </li>
+          ) : null}
           <li>
             <Link href="/settings/privacy" className="text-accent underline">
-              {t('linkPrivacy')}
+              {user.role === 'owner' ? t('linkPrivacy') : tm('leaveExport')}
             </Link>
           </li>
-          <li>
-            <Link href="/settings/activity" className="text-accent underline">
-              {t('linkActivity')}
-            </Link>
-          </li>
+          {isAdmin ? (
+            <li>
+              <Link href="/settings/activity" className="text-accent underline">
+                {t('linkActivity')}
+              </Link>
+            </li>
+          ) : null}
           <li>
             <Link href="/trash" className="text-accent underline">
               {t('linkTrash')}

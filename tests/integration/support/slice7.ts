@@ -176,6 +176,7 @@ export async function resetSlice7(app: TestApp): Promise<void> {
        daily_report_enabled = true, daily_report_channels = array['in_app'], budget_unit = null, budget_amount = null,
        budget_hard_stop = false, light_model_connection_id = null, light_model_id = null`,
   );
+  await app.db.query(`delete from public.member_settings`); // the member's own language, time zone and theme
   await app.db.query(`update public.agent set enabled = true, model_connection_id = null, model_id = null`);
   app.models.reset();
   app.email.reset();

@@ -16,7 +16,14 @@ import { CARD } from './ui/card';
 import { HINT } from './ui/field';
 
 /** CR-020 C2 (US-106, API-136): creates another account and opens it. */
-export function NewAccountForm({ individualTaken }: { individualTaken: boolean }) {
+export function NewAccountForm({
+  individualTaken,
+  frame = true,
+}: {
+  individualTaken: boolean;
+  /** False inside another card (the page of a login without an account). */
+  frame?: boolean;
+}) {
   const t = useTranslations('newAccount');
   const locale = useLocale() as Locale;
   const [type, setType] = useState<AccountChoice>(individualTaken ? 'organization' : 'individual');
@@ -51,8 +58,8 @@ export function NewAccountForm({ individualTaken }: { individualTaken: boolean }
   }
 
   return (
-    <section className={`${CARD} max-w-xl p-4 sm:p-5`}>
-      <p className={`mb-4 ${HINT}`}>{t('intro')}</p>
+    <div className={frame ? `${CARD} max-w-xl p-4 sm:p-5` : undefined}>
+      {frame ? <p className={`mb-4 ${HINT}`}>{t('intro')}</p> : null}
       <form {...nonCredentialFormProps} onSubmit={onSubmit} noValidate data-testid="new-account-form">
         <AccountTypeFields
           type={type}
@@ -74,6 +81,6 @@ export function NewAccountForm({ individualTaken }: { individualTaken: boolean }
           {busy ? t('working') : t('submit')}
         </button>
       </form>
-    </section>
+    </div>
   );
 }

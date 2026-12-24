@@ -40,16 +40,18 @@ const Ctx = createContext<NotificationState | null>(null);
 /**
  * CR-016 (DEF-038, FR-113, NFR-023): the unread number lives here, shared by the menu and the notification
  * centre, instead of being read once when the layout is built. It changes at once after "Mark read" / "Mark all
- * read" (the centre calls `setUnread`), when `notification.created` arrives on `notifications:<account>`
+ * read" (the centre calls `setUnread`), when `notification.created` arrives on `notifications:<account>:<user>`
  * (ADR-017), every 60 seconds and when the tab becomes visible (EC-108).
  */
 export function NotificationProvider({
   initialUnread,
   accountId,
+  userId,
   children,
 }: {
   initialUnread: number;
   accountId: string;
+  userId: string;
   children: ReactNode;
 }) {
   const locale = useLocale() as Locale;
@@ -81,7 +83,7 @@ export function NotificationProvider({
   // EC-108: refresh every 60 s and when the tab becomes visible, with or without live updates.
   useEffect(() => startNotificationRefresh({ refresh: () => void refresh(), doc: document }), [refresh]);
 
-  // ADR-017: `notification.created` on `notifications:<account>` (NFR-023: within 5 s).
+  // ADR-017: `notification.created` on `notifications:<account>:<user>` (NFR-023: within 5 s).
   useEffect(() => {
     if (!REALTIME_URL || !REALTIME_KEY) return;
     let subscription: { close(): Promise<void> } | null = null;
@@ -89,7 +91,7 @@ export function NotificationProvider({
     void subscribeLive({
       url: REALTIME_URL,
       apikey: REALTIME_KEY,
-      topic: `notifications:${accountId}`,
+      topic: `notifications:${accountId}:${userId}`,
       token: async () => {
         const res = await api<{ token: string }>(locale, '/realtime/token', { method: 'POST' });
         if (!res.ok) throw new Error(res.problem.code);
@@ -111,7 +113,7 @@ export function NotificationProvider({
       cancelled = true;
       void subscription?.close();
     };
-  }, [accountId, locale, refresh]);
+  }, [accountId, userId, locale, refresh]);
 
   const value = useMemo(
     () => ({ unread, revision, setUnread, refresh }),

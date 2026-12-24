@@ -1,7 +1,7 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
-import { currentUser } from '@/app/_server/session';
+import { currentAdmin } from '@/app/_server/session';
 import { intlLocaleOf, isLocale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
 import { ACTIVITY_EVENTS, activityQuerySchema, type ActivityFilters } from '@/modules/privacy';
@@ -26,7 +26,7 @@ export default async function ActivityPage({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const user = await currentUser();
+  const user = await currentAdmin();
   if (!user || !isLocale(locale)) return null; // the layout redirects signed-out visitors
   const t = await getTranslations('activity');
   const search = await searchParams;

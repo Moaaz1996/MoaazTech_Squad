@@ -84,12 +84,25 @@
     "INDIVIDUAL_ACCOUNT_EXISTS": "You already have an individual account. You can create an organization instead.",
     "BOT_CHECK_FAILED": "We could not confirm that you are a person. Try the check again.",
     "ACCOUNT_SWITCHED": "You switched account in another tab. Reload the page.",
-    "TENANT_CONTEXT_MISSING": "Something went wrong on our side. Nothing was read or changed."
+    "TENANT_CONTEXT_MISSING": "Something went wrong on our side. Nothing was read or changed.",
+    "INVITATION_EMAIL_MISMATCH": "This invitation is for another e-mail address. Sign in with that address.",
+    "ALREADY_MEMBER": "This person is already a member of the organization.",
+    "INVITATION_PENDING": "This address already has an open invitation. Send it again from the list.",
+    "OWNER_PROTECTED": "The owner's role and membership cannot be changed. The owner can transfer the ownership.",
+    "OWNER_MUST_TRANSFER": "Transfer ownership or delete the organization first.",
+    "TRANSFER_PENDING": "An ownership offer is already open. Cancel it before you make a new one.",
+    "INVITATION_INVALID": "This invitation is no longer valid. Ask your admin for a new one.",
+    "SEAT_LIMIT_REACHED": "Seat limit reached.",
+    "INVITATION_LIMIT_REACHED": "The invitation limit for today is reached. Try again tomorrow."
   },
   "problemDetails": {
     "fileTooLarge": "The file is too large. The limit is {maxMb} MB per file.",
     "meetingFileTooLarge": "The audio file is too large. The limit is {maxMb} MB per file. Record the meeting with the in-app recorder, or upload a shorter file.",
-    "documentNameExists": "“{name}” already exists."
+    "documentNameExists": "“{name}” already exists.",
+    "seatLimit": "Seat limit reached ({limit}).",
+    "invitationLimit": "You can send {limit} invitations a day. Try again tomorrow (the day changes at 00:00 UTC).",
+    "invitationNotSent": "The invitation e-mail could not be sent, so no invitation was created. Try again in a few minutes.",
+    "invitationFor": "This invitation is for {email}. Sign in with that address."
   },
   "validation": {
     "required": "This field is required.",
@@ -906,6 +919,46 @@
     "passwordSaveUnconfirmed": {
       "title": "We could not confirm your password change",
       "body": "We could not confirm your password change for 24 hours, so it was recorded as not saved. For your safety every session was signed out. Reset your password with \"Forgot password\" on the sign-in page."
+    },
+    "memberJoined": {
+      "title": "{email} joined your organization",
+      "body": "The invitation was accepted."
+    },
+    "roleChangedToAdmin": {
+      "title": "You are now an admin of {organization}",
+      "body": "You can manage members, invitations, agents, knowledge and the AI keys."
+    },
+    "roleChangedToMember": {
+      "title": "You are now a member of {organization}",
+      "body": "You keep your conversations. Members, agents and settings are managed by the admins."
+    },
+    "ownershipOffered": {
+      "title": "The ownership of {organization} is offered to you",
+      "body": "Open the Members page to accept or decline. The offer ends after 7 days."
+    },
+    "ownershipAccepted": {
+      "title": "The ownership of {organization} was transferred",
+      "body": "Your offer was accepted. You are now an admin of the organization."
+    },
+    "ownershipReceived": {
+      "title": "You are now the owner of {organization}",
+      "body": "The former owner is now an admin."
+    },
+    "ownershipDeclined": {
+      "title": "Your ownership offer was declined",
+      "body": "Nothing changed. You are still the owner."
+    },
+    "ownershipWithdrawn": {
+      "title": "The ownership offer was cancelled",
+      "body": "The owner took the offer back. Nothing changed for you."
+    },
+    "ownershipOfferEnded": {
+      "title": "Your ownership offer ended",
+      "body": "The person you chose is no longer an admin of the organization. You are still the owner."
+    },
+    "ownershipExpired": {
+      "title": "Your ownership offer expired",
+      "body": "It was not accepted within 7 days. You are still the owner."
     }
   },
   "notifications": {
@@ -1680,7 +1733,16 @@
     "rangeError": "The \"From\" date must be on or before the \"To\" date.",
     "count": "{count, plural, =0 {No entries} one {# entry} other {# entries}} on this page",
     "emptyFiltered": "No activity matches these filters.",
-    "newer": "Newer entries"
+    "newer": "Newer entries",
+    "event_member_invited": "Person invited",
+    "event_invitation_cancelled": "Invitation cancelled",
+    "event_member_joined": "Member joined",
+    "event_member_role_changed": "Member role changed",
+    "event_member_removed": "Member removed",
+    "event_member_left": "Member left",
+    "event_ownership_offered": "Ownership offered",
+    "event_ownership_offer_ended": "Ownership offer ended",
+    "event_ownership_transferred": "Ownership transferred"
   },
   "knowledge": {
     "title": "Knowledge",
@@ -1882,5 +1944,125 @@
     "contactTitle": "Contact",
     "contact": "Questions about these terms: contact MoaazTech.",
     "back": "Back to the app"
+  },
+  "memberMails": {
+    "footer": "MoaazTech Squad sent this message about your account.",
+    "kept": "Your own conversations, files, tasks and notes in this organization are kept until {date}. If you are invited again before then, they are there again. What you shared with the organization stays with it.",
+    "removed": {
+      "subject": "You no longer have access to {organization}",
+      "body": "An admin removed you from {organization}. Your login and your other accounts stay as they are."
+    },
+    "left": {
+      "subject": "You left {organization}",
+      "body": "You left {organization}. Your login and your other accounts stay as they are."
+    },
+    "invitation": {
+      "subject": "Invitation to {organization} on MoaazTech Squad",
+      "bodyMember": "You are invited to join {organization} on MoaazTech Squad as a member.",
+      "bodyAdmin": "You are invited to join {organization} on MoaazTech Squad as an admin.",
+      "valid": "The link works once, until {date}.",
+      "notYou": "If you do not know this organization, you can ignore this message.",
+      "open": "Open the invitation"
+    }
+  },
+  "members": {
+    "title": "Members",
+    "intro": "Everyone here works in {organization}. Each person signs in with their own login.",
+    "menu": "Members and invitations",
+    "seats": "{used} of {limit} seats used. Open invitations count too.",
+    "listTitle": "People",
+    "person": "Person",
+    "role": "Role",
+    "joined": "Joined",
+    "actions": "Actions",
+    "you": "you",
+    "roleOf": "Role of {name}",
+    "roleSaved": "Role changed.",
+    "remove": "Remove",
+    "removeTitle": "Remove {name}?",
+    "removeText": "{name} loses access at once. What they shared with the organization stays. Their own conversations, files, tasks and notes are kept for 30 days in case you invite them again.",
+    "removed": "{name} was removed.",
+    "inviteTitle": "Invite someone",
+    "inviteHint": "We e-mail a link that works once, for 3 days.",
+    "email": "E-mail address",
+    "emailInvalid": "Enter a valid e-mail address.",
+    "roleMemberHint": "Members use the agents and the shared knowledge, and have their own conversations.",
+    "roleAdminHint": "Admins also manage people, agents, knowledge and AI connections.",
+    "invite": "Send invitation",
+    "invited": "Invitation sent to {email}.",
+    "invitationsTitle": "Open invitations",
+    "invitationsEmpty": "No open invitations.",
+    "until": "Valid until",
+    "resend": "Send again",
+    "resent": "A new link was sent to {email}. The old link no longer works.",
+    "cancelInvitation": "Cancel",
+    "cancelInvitationTitle": "Cancel the invitation for {email}?",
+    "cancelInvitationText": "The link in the e-mail stops working.",
+    "cancelInvitationConfirm": "Cancel the invitation",
+    "invitationCancelled": "Invitation cancelled.",
+    "readOnly": "You can invite people once this account is active.",
+    "transferTo": "Make owner",
+    "transferTitle": "Offer the ownership to {name}?",
+    "transferHelp": "{name} becomes the owner after accepting within 7 days, and you become an admin. Until then nothing changes. Confirm with your password and a code.",
+    "password": "Password",
+    "transferSubmit": "Offer the ownership",
+    "cancel": "Cancel",
+    "transferSent": "{name} was asked to accept the ownership.",
+    "offerTitle": "Ownership offer",
+    "offerToYou": "{name} wants to make you the owner of {organization}. You have until {date}. If you accept, {name} becomes an admin.",
+    "offerByYou": "You offered the ownership to {name}. It is open until {date}; you stay the owner until {name} accepts.",
+    "offerOther": "{from} offered the ownership to {to}. It is open until {date}.",
+    "accept": "Accept the ownership",
+    "decline": "Decline",
+    "takeBack": "Take the offer back",
+    "acceptTitle": "Become the owner of {organization}?",
+    "acceptText": "You will be responsible for the organization, including deleting its data.",
+    "accepted": "You are now the owner.",
+    "offerEnded": "The offer was ended.",
+    "leaveTitle": "Leave {organization}",
+    "leaveText": "You lose access at once. What you shared stays. Your own conversations, files, tasks and notes are kept for 30 days, in case you are invited again. You can export your data first.",
+    "leaveExport": "Export my data",
+    "leave": "Leave the organization",
+    "leaveConfirmTitle": "Leave {organization}?",
+    "membership": "My membership",
+    "membershipIntro": "Your place in {organization}."
+  },
+  "invitation": {
+    "pageTitle": "Invitation",
+    "title": "You are invited to {organization}",
+    "text": "You are invited to join {organization} on MoaazTech Squad as {role, select, admin {an admin} other {a member}}.",
+    "for": "The invitation is for <email></email>.",
+    "until": "Valid until {date}.",
+    "accept": "Accept the invitation",
+    "working": "Please wait…",
+    "newHere": "I am new here",
+    "newHereHint": "Create your login with this address.",
+    "haveLogin": "I already have a login",
+    "haveLoginHint": "Sign in with this address, then accept.",
+    "signUp": "Create my login",
+    "signIn": "Sign in",
+    "signUpClosed": "New sign-ups are not open yet.",
+    "wrongAddress": "This invitation is for {email}. Sign in with that address.",
+    "signedInAs": "You are signed in as {email}.",
+    "signOut": "Sign out and use another address",
+    "invalidTitle": "This invitation is no longer valid",
+    "invalidText": "Ask your admin for a new one.",
+    "toApp": "Open the app",
+    "signUpIntro": "You will join {organization}. Use the address the invitation was sent to.",
+    "signInIntro": "Sign in to accept the invitation to {organization}.",
+    "ownAccount": "Create my own account instead"
+  },
+  "chooseAccount": {
+    "title": "Choose an account",
+    "noneTitle": "You have no account open",
+    "ended": "You no longer have access to {account}.",
+    "noneText": "Create an account, or accept an invitation, to continue.",
+    "accountsTitle": "Your accounts",
+    "open": "Open",
+    "invitationsTitle": "Invitations for you",
+    "invitationRole": "{role, select, admin {As an admin} other {As a member}}, valid until {date}",
+    "invitationHint": "To accept, open the link in the invitation e-mail.",
+    "createTitle": "Create an account",
+    "signOut": "Sign out"
   }
 }

@@ -34,7 +34,8 @@ export const JOB_KINDS = [
 export type JobKind = (typeof JOB_KINDS)[number];
 
 export interface NewJob {
-  accountId: string;
+  /** Null only for the sign-in work of a login that has no account (CR-020 C2b; the database checks the kind). */
+  accountId: string | null;
   kind: JobKind;
   /** Ids and small enums only (data-model.md §6: job payloads hold no content). */
   payload?: Record<string, unknown>;

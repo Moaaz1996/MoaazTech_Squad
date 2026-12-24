@@ -3,7 +3,14 @@ import { createHash } from 'node:crypto';
 import { toNumber, type Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
 import type { Clock } from '@/lib/time/clock';
-import type { ActivityEvent, ActivityMetadata, AuthService, RequestMeta, SessionUser } from '@/modules/auth';
+import type {
+  ActivityEvent,
+  ActivityMetadata,
+  AuthService,
+  LoginUser,
+  RequestMeta,
+  SessionUser,
+} from '@/modules/auth';
 
 import * as repo from './repo';
 import type { CreateAccountInput } from './schemas';
@@ -31,10 +38,18 @@ export interface AccountSummary {
   createdAt: string;
 }
 
+/** `PendingInvitationSummary` (openapi.yaml). */
+export interface PendingInvitation {
+  invitationId: string;
+  organizationName: string;
+  role: 'admin' | 'member';
+  expiresAt: string;
+}
+
 export interface CreateAccountStepInput {
   accountId: string;
-  /** The account the person was in (its time zone is copied). */
-  fromAccountId: string;
+  /** The account the person was in, when there is one (its time zone is copied). */
+  fromAccountId: string | null;
   userId: string;
   type: AccountType;
   organizationName: string | null;
@@ -51,6 +66,12 @@ export interface AccountDeps {
   clock: Clock;
   auth: Pick<AuthService, 'myAccounts' | 'openAccount'>;
   createAccount: CreateAccountStep;
+  /** The open invitations to this login's own address (login connection). */
+  invitationsOf: (userId: string) => Promise<PendingInvitation[]>;
+  /** Members, open invitations and their limits of the open account. */
+  seats: () => Promise<
+    { seat_limit: number; daily_invitations: number; open_invitations: number } | undefined
+  >;
   activity: (
     tx: Db,
     accountId: string,
@@ -61,13 +82,9 @@ export interface AccountDeps {
 }
 
 /**
- * The limits that hold today (RULE-124 pilot values). Plans and per-account limits replace them in slice C3; agents
- * and tracking tasks are the numbers the database enforces now.
+ * The limits that hold today (RULE-124 pilot values): seats and invitations come from the database function that enforces
+ * them; plans replace the other numbers in slice C3.
  */
-const PILOT_LIMITS = {
-  individual: { seats: 1, invitationsPerDay: 0 },
-  organization: { seats: 5, invitationsPerDay: 5 },
-} as const;
 const GIB = 1024 ** 3;
 
 export function subscriptionOf(state: AccountState): SubscriptionSummary {
@@ -86,9 +103,12 @@ export function accountIdFor(userId: string, key: string): string {
 export class AccountService {
   constructor(private readonly deps: AccountDeps) {}
 
-  /** API-135. Invitations to this address are listed with the second part of slice C2. */
+  /** API-135. An invitation is accepted from its e-mailed link (API-140 needs the token); the list only says it is there. */
   async mine(userId: string) {
-    const { accounts, lastAccountId } = await this.deps.auth.myAccounts(userId);
+    const [{ accounts, lastAccountId }, invitations] = await Promise.all([
+      this.deps.auth.myAccounts(userId),
+      this.deps.invitationsOf(userId),
+    ]);
     return {
       accounts: accounts.map((a): AccountSummary => ({
         accountId: a.account_id,
@@ -99,19 +119,19 @@ export class AccountService {
         subscription: subscriptionOf(a.state),
         createdAt: new Date(a.created_at).toISOString(),
       })),
-      pendingInvitations: [] as never[],
+      pendingInvitations: invitations,
       lastAccountId,
     };
   }
 
   /** API-137. */
-  async open(user: SessionUser, accountId: string, meta: RequestMeta) {
+  async open(user: LoginUser, accountId: string, meta: RequestMeta) {
     const account = await this.deps.auth.openAccount(user, accountId.toLowerCase(), meta);
     return { accountId: account.account_id, subscription: subscriptionOf(account.state) };
   }
 
   /** API-136: the new account waits for activation and is now the open one. */
-  async create(user: SessionUser, input: CreateAccountInput, idempotencyKey: string, meta: RequestMeta) {
+  async create(user: LoginUser, input: CreateAccountInput, idempotencyKey: string, meta: RequestMeta) {
     const { accountId } = await this.deps.createAccount({
       accountId: accountIdFor(user.userId, idempotencyKey),
       fromAccountId: user.accountId,
@@ -127,11 +147,12 @@ export class AccountService {
 
   /** API-146. */
   async get(user: SessionUser) {
-    const [account, usage] = await Promise.all([
+    const [account, usage, seats] = await Promise.all([
       repo.findAccount(this.deps.db, user.accountId),
       repo.currentUsage(this.deps.db),
+      this.deps.seats(),
     ]);
-    if (!account || !usage) throw new AppError('MEMBERSHIP_ENDED');
+    if (!account || !usage || !seats) throw new AppError('MEMBERSHIP_ENDED');
     return {
       id: account.id,
       type: account.type,
@@ -140,7 +161,8 @@ export class AccountService {
       state: account.state,
       myRole: user.role,
       limits: {
-        ...PILOT_LIMITS[account.type],
+        seats: seats.seat_limit,
+        invitationsPerDay: seats.daily_invitations,
         storageBytes: GIB,
         activeTasks: 20,
         agents: 20,
@@ -148,7 +170,7 @@ export class AccountService {
       },
       usage: {
         members: usage.members,
-        openInvitations: 0,
+        openInvitations: seats.open_invitations,
         storageBytes: toNumber(usage.storage_bytes),
         activeTasks: usage.active_tasks,
         agents: usage.agents,

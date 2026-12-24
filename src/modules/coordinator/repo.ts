@@ -172,7 +172,8 @@ export async function telegramLinked(db: Db, accountId: string): Promise<boolean
 
 export async function ownerZone(db: Db, accountId: string): Promise<{ zone: string; language: 'ar' | 'en' }> {
   const [row] = await db.query<{ time_zone: string; ui_language: 'ar' | 'en' }>(
-    `select time_zone, ui_language from public.owner_settings where account_id = $1`,
+    `select coalesce((select app.current_time_zone()), time_zone) as time_zone, coalesce((select app.current_ui_language()), ui_language) as ui_language
+     from public.owner_settings where account_id = $1`,
     [accountId],
   );
   return { zone: row?.time_zone ?? 'Asia/Riyadh', language: row?.ui_language ?? 'ar' };

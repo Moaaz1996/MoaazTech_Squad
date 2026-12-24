@@ -12,7 +12,9 @@ import { fullLoad } from './full-load';
 import {
   ACCOUNT_SWITCHED_EVENT,
   lastActivity,
+  MEMBERSHIP_ENDED_EVENT,
   noteActivity,
+  rememberAccountName,
   SESSION_ENDED_EVENT,
   watchOpenAccount,
 } from './session-events';
@@ -25,8 +27,18 @@ import { Dialog } from './ui/dialog';
  *    At the end it signs out and opens the sign-in page. The server ends the session by itself in any case.
  *  - Typing and clicking are real work: they reach the server at most every five minutes, so a long text is not lost.
  *  - When another tab opened another account (EC-184) this tab can only be loaded again.
+ *  - When the person was removed from the open account (EC-185), the page with the other accounts opens.
  */
-export function SessionGuard({ idleSeconds, accountId }: { idleSeconds: number; accountId: string }) {
+export function SessionGuard({
+  idleSeconds,
+  accountId,
+  accountName,
+}: {
+  idleSeconds: number;
+  accountId: string;
+  /** Null for the individual account. */
+  accountName: string | null;
+}) {
   const t = useTranslations('sessionGuard');
   const locale = useLocale() as Locale;
   const pathname = usePathname();
@@ -40,6 +52,7 @@ export function SessionGuard({ idleSeconds, accountId }: { idleSeconds: number; 
   const end = useCallback(async () => {
     if (ended.current) return;
     ended.current = true;
+    rememberAccountName(null);
     // Ends the server session now; it may already be over, and both are fine.
     await api(locale, '/auth/sign-out', { method: 'POST' }).catch(() => undefined);
     fullLoad(`/${locale}/sign-in?idle=1`);
@@ -49,6 +62,8 @@ export function SessionGuard({ idleSeconds, accountId }: { idleSeconds: number; 
   useEffect(() => noteActivity(), [pathname]);
 
   useEffect(() => watchOpenAccount(accountId, setSwitched), [accountId]);
+
+  useEffect(() => rememberAccountName(accountName), [accountName]);
 
   useEffect(() => {
     const check = () => {
@@ -80,15 +95,22 @@ export function SessionGuard({ idleSeconds, accountId }: { idleSeconds: number; 
     };
     const onSwitched = () => setSwitched(true);
     const onEnded = () => void end();
+    const onRemoved = () => {
+      if (ended.current) return;
+      ended.current = true;
+      fullLoad(`/${locale}/choose-account`);
+    };
     window.addEventListener('keydown', onInput);
     window.addEventListener('pointerdown', onInput);
     window.addEventListener(ACCOUNT_SWITCHED_EVENT, onSwitched);
     window.addEventListener(SESSION_ENDED_EVENT, onEnded);
+    window.addEventListener(MEMBERSHIP_ENDED_EVENT, onRemoved);
     return () => {
       window.removeEventListener('keydown', onInput);
       window.removeEventListener('pointerdown', onInput);
       window.removeEventListener(ACCOUNT_SWITCHED_EVENT, onSwitched);
       window.removeEventListener(SESSION_ENDED_EVENT, onEnded);
+      window.removeEventListener(MEMBERSHIP_ENDED_EVENT, onRemoved);
     };
   }, [idleMs, locale, end]);
 
