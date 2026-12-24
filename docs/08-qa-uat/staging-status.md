@@ -112,7 +112,7 @@ The database change is applied (2026-12-24, see the list of migrations above). C
 merge (names only, never values in chat or in the repo):
 
 1. Vercel → staging project → Settings → Domains: add a second free `*.vercel.app` name for the portal (SEC-081: not a
-   subdomain of a customer address). Settings → General → Node.js version: 24.x.
+   subdomain of a customer address). Settings → Build and Deployment → Node.js version: 24.x (it was 26.x on 2026-12-24).
 2. Supabase SQL editor: `alter role msq_staff with password '…'` (letters and digits, kept in the password manager).
 3. Supabase SQL editor: `select * from platform.owner_setup_link('<your own e-mail address>');`. It shows the path of a one-time
    link (24 hours, shown once) and `platform_owner_staff_id`. Do not share either; run it again for a new link.
