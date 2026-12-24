@@ -136,10 +136,31 @@ An account without a live subscription **cannot send invitations at all** (§3),
 trial organization sends at most `invitations_per_day` (trial default 5, P) and stays within `seat_limit`; organization names are shown as
 plain text in e-mails, never as a link. Creating organizations stays rate limited (10 per hour per session, API-136).
 
+### 7. Automatic start with a switch (CR-021, owner decision 2026-12-24)
+
+The owner asked why he must accept every new account and chose "Automatic, with an on/off switch".
+
+- **Setting:** `platform.setting`, one row: `automatic_trial_start` (boolean, default `true`), `automatic_trials_per_day` (integer 0..10,000,
+  default 50, P), `updated_at`, `updated_by_staff_id`. Read by every staff member (API-226), changed by the platform owner only (API-227) with a
+  reason; audit `setting.change` with before and after.
+- **Start:** `app.start_automatic_trial(p_account)` (definer, `msq_system` only) is called in the **same transaction** that creates an account
+  (API-131, API-136) or upgrades it (API-159). It activates the account and inserts the subscription on the default trial plan of the type only
+  when all of these hold: the switch is on; the account is new (`read_only`, never activated since `created_at` or `upgraded_at`, no
+  subscription since then); the login never had an automatic trial of this account type; fewer automatic starts than the daily limit in this UTC
+  day; a default trial plan exists. Otherwise it changes nothing and the account waits (`read_only`, no subscription), as designed in §4.
+- **One per login and type:** `platform.automatic_trial` (`user_id`, `account_type`, `account_id`, `started_at`; primary key `(user_id,
+  account_type)`). The insert decides, so two requests at the same moment give one trial; the row stays when the account is deleted and goes with
+  the login. The daily limit counts these rows under an advisory transaction lock.
+- **By hand stays:** API-172 is unchanged and shares the plan and subscription step with the function. Staff never start an automatic trial again,
+  and a state set by staff is never changed by the function (SEC-079 holds).
+- **Notice:** the e-mail and the in-app notice of the activation, sent after the commit, with the end date in the owner's time zone.
+- **Not chosen:** a trial for every new organization (endless free trials, SEC-090), and asking for a payment card (payments are Wave D).
+
 ## Consequences
 
 - Positive: one place for the owner to set trials and limits; expiry is exact; invitation spam from unactivated organizations is
   impossible; Wave D adds payments to an existing subscription row.
 - Negative / trade-offs: one more check in the guard and the RLS second wall; staff must activate and extend by hand until Wave D.
+- CR-021: the owner has no daily work with sign-ups; trials can be misused within the limits of §7 (R-40, SEC-090).
 - Follow-ups: C3 builds plan settings and activation with a trial (API-172, API-204..API-207) and add-ons (API-208, revision 3b); C7 the guard condition and the reminders;
   Wave D connects payments.

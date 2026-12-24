@@ -1552,7 +1552,8 @@ sequenceDiagram
     A->>Auth: Admin update: e-mail confirmed, real password set
     A->>DB: BEGIN identity.login, terms_acceptance, account (region eu, state read_only, no subscription), owner membership, member profile, settings, catalogue agent rows, user_session (active_account_id), COMMIT
     A-->>W: 201 SignedIn, cookie __Host-msq_session
-    W->>O: Account home with the banner "This account is waiting for activation" (RULE-120)
+    Note over A,DB: CR-021: the same transaction starts the trial (ADR-040 §7) when the switch is on and the conditions of RULE-120 hold
+    W->>O: Account home; the banner "This account is waiting for activation" only when the trial did not start (RULE-120)
   end
   Note over A,DB: If the transaction fails nothing is kept and the person can try again, there is no saga (ADR-039). Activation by staff starts the trial (wave-c-plans-trials)
 ```
@@ -2005,7 +2006,7 @@ sequenceDiagram
 <a id="wave-c-plans-trials"></a>
 ## Plans, trial start, trial end and manual plan change (CR-020 revision 3)
 
-API-204..API-207, API-172 · US-127 · RULE-132, RULE-120, RULE-124 · EC-232, EC-233 · SEC-074
+API-204..API-207, API-226, API-227, API-172 · US-127 · RULE-132, RULE-120, RULE-124 · EC-232, EC-233 · SEC-074
 
 ```mermaid
 sequenceDiagram
@@ -2021,6 +2022,10 @@ sequenceDiagram
   W->>AD: PATCH /admin/plans/{planId}
   AD->>DB: platform.plan updated (new trials use it, running trials keep their end date), audit plan.change
   AD-->>W: 200 Plan
+  PO->>W: Switch "Start new accounts automatically" on or off, reason (CR-021)
+  W->>AD: PATCH /admin/settings
+  AD->>DB: platform.setting updated, audit setting.change (before/after, reason)
+  AD-->>W: 200 PlatformSettings
   Note over AD,DB: Staff activation (wave-c-staff-pages) creates account_subscription status trial, ends_at = now() + trial days
   loop maintenance.hourly
     J->>DB: subscriptions with ends_at in 3 days or 1 day, not yet reminded

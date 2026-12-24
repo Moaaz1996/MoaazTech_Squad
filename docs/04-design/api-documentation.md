@@ -3526,6 +3526,42 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-plans-trials](api-sequence-diagrams.md#wave-c-plans-trials)
 
+#### API-226 — Platform settings: the automatic trial start (CR-021) — `GET /admin/settings`
+
+| Field | Value |
+|---|---|
+| Stories | US-127 |
+| Requirements | FR-146, FR-130 |
+| Rules | RULE-120, RULE-115 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | Staff session `__Host-msq_staff` (admin host) |
+| Idempotent | Yes |
+| Rate limit | 60/min per staff session |
+
+**Request:** No body.\
+**Validation & business rules:** Any staff member (read only). `automaticTrialsToday` counts the automatic starts of the current UTC day. ADR-040 §7.\
+**Responses:** `200` Settings. **Errors:** `401 UNAUTHENTICATED`.\
+**Side effects:** None.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-plans-trials](api-sequence-diagrams.md#wave-c-plans-trials)
+
+#### API-227 — Platform settings: turn the automatic trial start on or off (platform owner only) (CR-021) — `PATCH /admin/settings`
+
+| Field | Value |
+|---|---|
+| Stories | US-127 |
+| Requirements | FR-146, FR-130 |
+| Rules | RULE-120, RULE-115 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | Staff session `__Host-msq_staff` (admin host) |
+| Idempotent | Yes |
+| Rate limit | 10/min per staff session |
+
+**Request:** JSON `PlatformSettingsPatch`: `automaticTrialStart`, `automaticTrialsPerDay`, `reason`*.\
+**Validation & business rules:** Platform owner only (anyone else `403 FORBIDDEN`, `permission.refused`). Applies to accounts created afterwards; waiting, running and staff-set accounts do not change (EC-253). ADR-040 §7.\
+**Responses:** `200` Settings changed. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`.\
+**Side effects:** Staff audit entry `setting.change` with before and after, in the same database transaction.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-plans-trials](api-sequence-diagrams.md#wave-c-plans-trials)
+
 #### API-207 — Give an account a plan, or extend or restart its trial (manual until Wave D) (CR-020 revision 3) — `PUT /admin/accounts/{accountId}/subscription`
 
 | Field | Value |
@@ -4141,3 +4177,5 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-223 | POST | `/admin/auth/password` | US-135 (CR-020 rev. 3d) |
 | API-224 | POST | `/admin/auth/password-reset` | US-135 (CR-020 rev. 3d) |
 | API-225 | POST | `/admin/auth/password-reset/complete` | US-135 (CR-020 rev. 3d) |
+| API-226 | GET | `/admin/settings` | US-127 (CR-021) |
+| API-227 | PATCH | `/admin/settings` | US-127 (CR-021) |

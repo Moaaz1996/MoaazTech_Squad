@@ -12056,6 +12056,82 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /admin/settings:
+    get:
+      tags: [plans]
+      operationId: getPlatformSettings
+      summary: 'Platform settings: the automatic trial start (CR-021)'
+      x-id: API-226
+      x-stories: [US-127]
+      x-requirements: [FR-146, FR-130]
+      x-rules: [RULE-120, RULE-115]
+      x-rate-limit: 60/min per staff session
+      x-idempotent: true
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'CR-021, when built. Admin host. Any staff member (read only). ADR-040 §7.'
+      responses:
+        '200':
+          description: Platform settings
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlatformSettings'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+    patch:
+      tags: [plans]
+      operationId: updatePlatformSettings
+      summary: 'Platform settings: turn the automatic trial start on or off (platform owner only) (CR-021)'
+      x-id: API-227
+      x-stories: [US-127]
+      x-requirements: [FR-146, FR-130]
+      x-rules: [RULE-120, RULE-115]
+      x-rate-limit: 10/min per staff session
+      x-idempotent: true
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'CR-021, when built. Admin host. Platform owner only. Applies to accounts created afterwards; waiting, running and staff-set accounts do not change (EC-253). Audit `setting.change` with before/after and the reason. ADR-040 §7.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlatformSettingsPatch'}
+      responses:
+        '200':
+          description: Platform settings changed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlatformSettings'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
   /admin/accounts/{accountId}/subscription:
     put:
       tags: [plans]
@@ -15531,6 +15607,22 @@ components:
         isDefaultTrial: {type: boolean}
         limits: {$ref: '#/components/schemas/PlanLimits'}
         archived: {type: boolean}
+        reason: {type: string, minLength: 1, maxLength: 500}
+    PlatformSettings:
+      type: object
+      required: [automaticTrialStart, automaticTrialsPerDay, automaticTrialsToday]
+      description: 'CR-021 (RULE-120, ADR-040 §7). Settings of the whole platform.'
+      properties:
+        automaticTrialStart: {type: boolean, description: New accounts start their trial by themselves}
+        automaticTrialsPerDay: {type: integer, minimum: 0, maximum: 10000}
+        automaticTrialsToday: {type: integer, minimum: 0}
+    PlatformSettingsPatch:
+      type: object
+      required: [reason]
+      additionalProperties: false
+      properties:
+        automaticTrialStart: {type: boolean}
+        automaticTrialsPerDay: {type: integer, minimum: 0, maximum: 10000}
         reason: {type: string, minLength: 1, maxLength: 500}
     SubscriptionSummary:
       type: object

@@ -2940,6 +2940,8 @@ Scenario: Disable a catalogue agent in use (EC-203)
 
 > **CR-020 (owner decision 2026-12-18):** activation gives the account its trial plan (US-127, RULE-132).
 
+> **CR-021 (owner decision 2026-12-24):** this story applies when the automatic start is off or not possible (RULE-120); normally the trial starts by itself (US-127).
+
 | Priority | Estimate | Linked |
 |---|---|---|
 | Must | M | FR-130, BR-049, RULE-119, RULE-120, EC-209, UC-038 |
@@ -3275,6 +3277,21 @@ Scenario: Activation starts the trial
   Given the trial plan "Trial – organization" has 14 days
   When staff activate "Alpha Co" on 1 March
   Then "Alpha Co" is on a trial that ends on 15 March and the owner gets an e-mail with that date
+
+Scenario: The trial starts by itself (CR-021)
+  Given the platform owner's switch "Start new accounts automatically" is on
+  When Sara confirms the code of her sign-up on 1 March
+  Then her account is active on a trial that ends on 15 March, nobody approved it, and she gets an e-mail with that date
+
+Scenario: One automatic trial per login and account type (CR-021, EC-252)
+  Given Sara's first organization started its trial by itself
+  When she creates a second organization
+  Then it waits for activation and staff can activate it by hand
+
+Scenario: Switch off (CR-021, EC-253)
+  When the platform owner turns the switch off with a reason
+  Then accounts created afterwards wait for activation, running trials go on, and the audit log has the change
+  And a sub-admin can see the switch but not change it
 
 Scenario: Trial ended (EC-232)
   Given the trial of "Alpha Co" ended yesterday

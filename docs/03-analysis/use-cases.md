@@ -1094,7 +1094,7 @@ flowchart LR
 4. Visitor chooses the language and accepts the terms of service and the privacy policy.
 5. System answers the same way for every address; for a new address it e-mails a 6-digit code (RULE-090 rules).
 6. Visitor enters the code; system creates the login and the account in the chosen region, state **read-only**, and shows "Your account is waiting for activation".
-7. Later the platform team activates the account (UC-038); the owner is e-mailed.
+7. The account starts its trial by itself and the owner is e-mailed (**CR-021**, RULE-120); when the automatic start is off or not possible it stays read-only until the platform team activates it (UC-038).
 
 **Alternative flows**
 - 1a. The address already has a login → the same answer; that user gets "Someone tried to sign up with your address" instead of a code (EC-170).
@@ -1370,6 +1370,7 @@ flowchart LR
 **Alternative flows**
 - 2a. Deactivate an account or a login, or activate it again, with a reason (EC-210, EC-211).
 - 2b. Change limits (seats, storage, tasks, agents); lowering below use keeps what exists (EC-217).
+- 2c. (**CR-021**) The platform owner turns "Start new accounts automatically" on or off, or changes the daily limit, with a reason (RULE-120, EC-253).
 
 **Exception flows**
 - E1. A staff member tries to open a chat or file → refused and logged (EC-204). A sub-admin who tries to open a knowledge item is refused too (EC-227).
