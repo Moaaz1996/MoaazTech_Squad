@@ -217,3 +217,7 @@ person was rejected because changing people would give new limits.
   pay. Per-place limits need a second counter and one more check before each AI call. Teams and plan changes stay manual work until Wave D.
 - Follow-ups: C3 builds plan settings and activation with a trial (API-172, API-204..API-207) and add-ons (API-208, revision 3b); C7 the guard condition and the reminders;
   Wave D connects payments.
+
+## Amendment (CR-023, 2026-12-24, proposed)
+
+Plan settings also have the agents of the plan: `all_agents` or a list in `platform.plan_agent`, with `enabled_agent_limit` as the number, not counting the Coordinator (P). When an account moves to another plan, agents outside the new list or number are switched off and nothing is deleted. Changing a list or number inside a plan switches nothing off (§5 stays) ([ADR-044](ADR-044-agents-per-plan-and-expertise.md) §1, §2).

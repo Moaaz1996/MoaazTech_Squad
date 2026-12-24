@@ -87,3 +87,7 @@ Status unchanged (**Proposed**).
 ## Amendment (CR-022, 2026-12-24, proposed)
 
 Staff can test an agent or a draft before it is published ([ADR-043](ADR-043-full-admin-portal.md) §4). The catalogue is built together with the portal's Agents page.
+
+## Amendment (CR-023, 2026-12-24, proposed)
+
+An agent is no longer available to every account: the account's plan has a list and a number, and the customer makes a final choice ([ADR-044](ADR-044-agents-per-plan-and-expertise.md) §1, §2). Step 2 still makes the `agent` rows, switched off, until the customer chooses them. Expertise knowledge is now designed: it belongs to a version, in own tables that customers cannot read ([ADR-044](ADR-044-agents-per-plan-and-expertise.md) §3, §4). An older published version can be published again.

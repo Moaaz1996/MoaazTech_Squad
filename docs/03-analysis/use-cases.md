@@ -120,6 +120,8 @@ flowchart LR
     UC043((UC-043 Open a knowledge item))
     UC044((UC-044 Platform dashboard))
     UC045((UC-045 Platform AI connections and agent test))
+    UC046((UC-046 Agents of a plan and customer choice))
+    UC047((UC-047 Train an agent))
   end
   visitor --- UC028
   user --- UC029 & UC030 & UC033 & UC034 & UC037
@@ -1520,3 +1522,53 @@ flowchart LR
 
 **Business rules applied**
 - RULE-142 own connections; RULE-143 test; RULE-113 never for users; RULE-117 audit.
+
+### UC-046 — Set the agents of a plan and choose from them (CR-023, Wave C)
+| Field | Value |
+|---|---|
+| Primary actor | Platform owner (plan); individual user, organization owner or admin (choice) |
+| Preconditions | Agents are published; the account has a plan |
+| Trigger | Admin portal → Plans → a plan; user app → Agents |
+| Postconditions (success) | The plan has a list and a number; the chosen agents can be mentioned |
+| Related | FR-160, FR-161, FR-164, BR-046, RULE-145, RULE-146, RULE-124, EC-273..EC-279, EC-284, US-142, US-143, US-145 |
+| Priority / frequency | Must / weekly |
+
+**Main success flow**
+1. Platform owner opens a plan, chooses the agents, their order and the number, and saves with a reason.
+2. System checks the list, writes the audit log and applies it to all accounts of the plan.
+3. Customer opens Agents and sees the agents of the plan and "1 of 3 agents chosen".
+4. Customer chooses an agent and confirms that the choice is final; the system checks list and number again and switches it on.
+
+**Exception flows**
+- E1. All places are taken → refused; a bigger plan has more (EC-276).
+- E2. The agent is not in the plan → refused (EC-278).
+- E3. The list of an offered plan is empty → refused (EC-277).
+- E4. The account moves to another plan → a bigger plan adds places; on a smaller one, agents outside its list or number are switched off, nothing is deleted (EC-275).
+- E5. The customer chose wrongly → the platform owner, or a sub-admin with the permission, swaps the agent on the account's page, with a reason (EC-284).
+
+**Business rules applied**
+- RULE-145 list and number; RULE-146 choice; RULE-068 tasks pause; RULE-117 audit.
+
+### UC-047 — Train an agent (CR-023, Wave C)
+| Field | Value |
+|---|---|
+| Primary actor | Staff with "Manage catalogue agents"; platform owner (publish, withdraw) |
+| Preconditions | Signed in to the admin portal; the agent has a draft |
+| Trigger | Admin portal → Agents → an agent → Knowledge |
+| Postconditions (success) | The published version has the new knowledge; customers' answers use it |
+| Related | FR-162, FR-163, FR-158, BR-014, RULE-147, RULE-143, RULE-085, EC-280..EC-283, US-144 |
+| Priority / frequency | Must / weekly |
+
+**Main success flow**
+1. Staff member adds files or a text to the draft and confirms the right to use them.
+2. System reads each one and shows "Ready" or the reason why not.
+3. Staff member tests the draft and submits it.
+4. Platform owner publishes it; the next answers of every customer use it.
+
+**Exception flows**
+- E1. A file has no readable text → refused with the reason (EC-280).
+- E2. A file is still being read → submitting and publishing wait (EC-281).
+- E3. A published file is wrong → the platform owner withdraws it at once (EC-283), or publishes an older version.
+
+**Business rules applied**
+- RULE-147 training; RULE-143 test; RULE-114 owner publishes; RULE-085 confidential.

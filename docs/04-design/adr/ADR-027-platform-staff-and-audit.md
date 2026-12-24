@@ -170,3 +170,7 @@ for the same e-mail ([ADR-042](ADR-042-separate-staff-identities.md), RULE-137).
 ## Amendment (CR-022, 2026-12-24, proposed)
 
 Staff also see totals of the whole platform on the dashboard, and totals of customers' AI connections, both by permission and without content ([ADR-043](ADR-043-full-admin-portal.md) §2, §3).
+
+## Amendment (CR-023, 2026-12-24, proposed)
+
+The closed list of permissions gets `accounts.agents` ("Swap customers' agents", RULE-146). It is in no default role (P). New audit action `account.agent_swap` ([ADR-044](ADR-044-agents-per-plan-and-expertise.md) §2).

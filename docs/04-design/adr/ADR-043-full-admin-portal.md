@@ -85,3 +85,7 @@ depend on it.
   measured with real volumes before production.
 - Follow-ups: Agents needs the catalogue migration of CR-020 (slice C5, M6), which is therefore built now and not later. From that moment
   customers use the catalogue agents and cannot create or change own agents (RULE-114, owner decision Q-4).
+
+## Amendment (CR-023, 2026-12-24, proposed)
+
+§4: the test reads the expertise knowledge that belongs to the chosen version ([ADR-044](ADR-044-agents-per-plan-and-expertise.md) §3, §4). Part B of the portal also has the Plans page.
