@@ -1530,7 +1530,7 @@ flowchart LR
 | Preconditions | Agents are published; the account has a plan |
 | Trigger | Admin portal → Plans → a plan; user app → Agents |
 | Postconditions (success) | The plan has a list and a number; the chosen agents can be mentioned |
-| Related | FR-160, FR-161, BR-046, RULE-145, RULE-146, RULE-124, EC-273..EC-279, US-142, US-143 |
+| Related | FR-160, FR-161, FR-164, BR-046, RULE-145, RULE-146, RULE-124, EC-273..EC-279, EC-284, US-142, US-143, US-145 |
 | Priority / frequency | Must / weekly |
 
 **Main success flow**
@@ -1544,6 +1544,7 @@ flowchart LR
 - E2. The agent is not in the plan → refused (EC-278).
 - E3. The list of an offered plan is empty → refused (EC-277).
 - E4. The account moves to another plan → a bigger plan adds places; on a smaller one, agents outside its list or number are switched off, nothing is deleted (EC-275).
+- E5. The customer chose wrongly → the platform owner swaps the agent on the account's page, with a reason (EC-284).
 
 **Business rules applied**
 - RULE-145 list and number; RULE-146 choice; RULE-068 tasks pause; RULE-117 audit.

@@ -2222,7 +2222,7 @@ sequenceDiagram
 <a id="wave-c-agent-training"></a>
 ## Agents of a plan, the customer's choice and training an agent (CR-023)
 
-API-206, API-026, API-029, API-240..API-244, API-212, API-239 · US-142, US-143, US-144 · RULE-145, RULE-146, RULE-147 · EC-273..EC-283 · SEC-094, SEC-095
+API-206, API-026, API-029, API-240..API-246, API-212, API-239 · US-142..US-145 · RULE-145, RULE-146, RULE-147 · EC-273..EC-284 · SEC-094, SEC-095
 
 ```mermaid
 sequenceDiagram
@@ -2245,6 +2245,11 @@ sequenceDiagram
     A-->>C: 404 NOT_FOUND
   else ok
     A-->>C: 200 agent is chosen and on
+  end
+  opt the customer chose wrongly (EC-284)
+    PO->>AD: POST /admin/accounts/A/agents/swap (HR out, Marketing in, reason)
+    AD->>DB: platform owner again, lock account, move the place, audit
+    AD-->>PO: 200, the owner and admins of the account are told
   end
   SA->>AD: POST versions/5/knowledge (file, rights confirmed)
   AD-->>SA: 201 item and signed upload address

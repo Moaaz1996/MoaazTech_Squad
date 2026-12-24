@@ -24,7 +24,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-12 | Language, dates & appearance | US-050..US-052, US-063, US-064 (CR-011), US-065 (CR-012) |
 | E-13 | Regulated-domain safeguards | US-053, US-054, US-093 (CR-016) |
 | E-14 | Privacy & security | US-055..US-057, US-071 (CR-012), US-094..US-096 (CR-016; US-096 rewritten by CR-017), US-099, US-100 (CR-017), US-101, US-102 (CR-018) |
-| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-136, US-137 (CR-021; US-109 withdrawn), US-138..US-141 (CR-022), US-142..US-144 (CR-023), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c), US-135 (CR-020 rev 3d) |
+| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-136, US-137 (CR-021; US-109 withdrawn), US-138..US-141 (CR-022), US-142..US-145 (CR-023), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c), US-135 (CR-020 rev 3d) |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
 ---
@@ -3778,6 +3778,29 @@ Scenario: From the trial to a paid plan
 Scenario: Outside my plan (EC-278)
   When I ask for an agent of another plan by a direct request
   Then it is refused and I do not learn whether it exists
+```
+
+### US-145 — Swap an agent for a customer (CR-023, owner decision 2026-12-24)
+**As the** platform owner **I want** to swap a chosen agent of a customer when it is needed **so that** I can help a customer who chose wrongly.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | S | FR-164, BR-047, RULE-146, RULE-115, RULE-117, EC-284 |
+
+```gherkin
+Scenario: Swap
+  Given Beta LLC has a plan with 3 agents and chose Legal, Finance and HR
+  When I open the account, swap HR for Marketing and give a reason
+  Then Beta LLC has Legal, Finance and Marketing, HR's tasks pause and its chats stay
+  And the owner and admins of Beta LLC are told, and the audit log has the entry
+
+Scenario: Only the plan's agents
+  When I choose an agent that is not in the plan's list
+  Then it is refused
+
+Scenario: A sub-admin (EC-284)
+  When a sub-admin tries it, also by a direct request
+  Then it is refused and logged
 ```
 
 ### US-144 — Train an agent with its own knowledge base (CR-023, owner decisions 2026-12-24)
