@@ -88,7 +88,7 @@ describe('DEF-019 US-010 chat models and the default model', () => {
     ).toBe('gemini-2.5-flash');
   });
 
-  it('DEF-039 the newest Gemini Flash comes first; Gemini 2.5, closed to new keys, comes after it', () => {
+  it('DEF-039 DEF-040 the newest Gemini Flash comes first, then Flash-Lite, then the older ones', () => {
     const list = [
       'gemini-2.5-flash',
       'gemini-2.5-pro',
@@ -100,9 +100,9 @@ describe('DEF-019 US-010 chat models and the default model', () => {
     ].map((id) => m(id));
     expect(defaultModels('google', list).map((x) => x.id)).toEqual([
       'gemini-3.10-flash',
+      'gemini-3.5-flash-lite',
       'gemini-3.8-flash',
       'gemini-2.5-flash',
-      'gemini-3.5-flash-lite',
       'gemini-flash-latest',
       'gemini-2.5-pro',
       'gemma-4-31b-it',

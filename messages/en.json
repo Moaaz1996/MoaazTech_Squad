@@ -110,7 +110,9 @@
     "invitationLimit": "You can send {limit} invitations a day. Try again tomorrow (the day changes at 00:00 UTC).",
     "invitationNotSent": "The invitation e-mail could not be sent, so no invitation was created. Try again in a few minutes.",
     "invitationFor": "This invitation is for {email}. Sign in with that address.",
-    "aiModelsRefused": "The AI provider refused the models of this key. Check with the provider which models the key may use, or connect another key."
+    "aiModelsRefused": "The AI provider refused the models of this key ({tried}). Check with the provider which models the key may use, or connect another key.",
+    "aiModelsBusy": "The AI provider did not answer ({tried}). It is often overloaded when the code is 503. Try again in a few minutes.",
+    "aiNoAnswer": "The AI provider did not answer. Try again in a few minutes."
   },
   "validation": {
     "required": "This field is required.",

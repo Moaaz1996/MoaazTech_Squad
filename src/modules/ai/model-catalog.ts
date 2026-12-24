@@ -116,13 +116,18 @@ const newestFirst = (a: ModelInfo, b: ModelInfo) => b.id.localeCompare(a.id, 'en
 export function defaultModels(provider: AiProvider, models: ModelInfo[]): ModelInfo[] {
   const chat = chatModels(models);
   const usable = chat.filter((m) => toolSupport(provider, m) !== false);
-  const preferred = (PREFERRED[provider] ?? []).flatMap((pattern) => {
-    const family = usable.filter((m) => pattern.test(m.id.toLowerCase()));
-    return provider === 'google' ? family.sort(newestFirst) : family;
-  });
+  let families = (PREFERRED[provider] ?? []).map((pattern) =>
+    usable.filter((m) => pattern.test(m.id.toLowerCase())),
+  );
+  if (provider === 'google') {
+    // DEF-040: the newest Flash is often overloaded, and so are its neighbours: Flash-Lite is the second choice.
+    const [flash = [], ...others] = families.map((family) => family.toSorted(newestFirst));
+    const [lite = [], ...rest] = others;
+    families = [flash.slice(0, 1), lite, flash.slice(1), ...rest];
+  }
   const reported = usable.filter((m) => m.supportsTools === true);
   const largest = usable.toSorted((a, b) => (b.contextWindow ?? 0) - (a.contextWindow ?? 0));
-  return [...new Set([...preferred, ...reported, ...largest, ...chat])];
+  return [...new Set([...families.flat(), ...reported, ...largest, ...chat])];
 }
 
 /** The default chat model for a connection, or null when the list has no chat model. */
