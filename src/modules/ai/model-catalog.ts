@@ -72,12 +72,12 @@ const PREFERRED: Partial<Record<AiProvider, RegExp[]>> = {
     /^claude-opus-4/u,
     /^claude-/u,
   ],
+  // DEF-039: families, not versions. Google closes a version to new keys and still lists it (Gemini 2.5, 2026).
   google: [
-    /^gemini-2\.5-flash$/u,
-    /^gemini-flash-latest$/u,
-    /^gemini-2\.5-pro$/u,
-    /^gemini-2\.0-flash$/u,
     /^gemini-[\d.]+-flash$/u,
+    /^gemini-[\d.]+-flash-lite$/u,
+    /^gemini-flash-latest$/u,
+    /^gemini-[\d.]+-pro$/u,
   ],
   openrouter: [/^openai\/gpt-4o-mini$/u, /^google\/gemini-2\.5-flash$/u, /^anthropic\/claude-sonnet-4/u],
 };
@@ -109,18 +109,23 @@ export function toolSupport(
   return null;
 }
 
-/** The default chat model for a connection (rules above), or null when the list has no chat model. */
-export function pickDefaultModel(provider: AiProvider, models: ModelInfo[]): ModelInfo | null {
+/** Gemini names carry the version ("gemini-3.8-flash"), so the newest of a family comes first. */
+const newestFirst = (a: ModelInfo, b: ModelInfo) => b.id.localeCompare(a.id, 'en', { numeric: true });
+
+/** The chat models for a connection without a chosen model, best first (rules above); empty when there is none. */
+export function defaultModels(provider: AiProvider, models: ModelInfo[]): ModelInfo[] {
   const chat = chatModels(models);
-  for (const pattern of PREFERRED[provider] ?? []) {
-    const found = chat.find((m) => pattern.test(m.id.toLowerCase()) && toolSupport(provider, m) !== false);
-    if (found) return found;
-  }
-  const reported = chat.find((m) => m.supportsTools === true);
-  if (reported) return reported;
-  const unknown = chat.filter((m) => toolSupport(provider, m) !== false);
-  if (unknown.length > 0) {
-    return unknown.reduce((best, m) => ((m.contextWindow ?? 0) > (best.contextWindow ?? 0) ? m : best));
-  }
-  return chat[0] ?? null;
+  const usable = chat.filter((m) => toolSupport(provider, m) !== false);
+  const preferred = (PREFERRED[provider] ?? []).flatMap((pattern) => {
+    const family = usable.filter((m) => pattern.test(m.id.toLowerCase()));
+    return provider === 'google' ? family.sort(newestFirst) : family;
+  });
+  const reported = usable.filter((m) => m.supportsTools === true);
+  const largest = usable.toSorted((a, b) => (b.contextWindow ?? 0) - (a.contextWindow ?? 0));
+  return [...new Set([...preferred, ...reported, ...largest, ...chat])];
+}
+
+/** The default chat model for a connection, or null when the list has no chat model. */
+export function pickDefaultModel(provider: AiProvider, models: ModelInfo[]): ModelInfo | null {
+  return defaultModels(provider, models)[0] ?? null;
 }

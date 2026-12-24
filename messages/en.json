@@ -109,7 +109,8 @@
     "seatLimit": "Seat limit reached ({limit}).",
     "invitationLimit": "You can send {limit} invitations a day. Try again tomorrow (the day changes at 00:00 UTC).",
     "invitationNotSent": "The invitation e-mail could not be sent, so no invitation was created. Try again in a few minutes.",
-    "invitationFor": "This invitation is for {email}. Sign in with that address."
+    "invitationFor": "This invitation is for {email}. Sign in with that address.",
+    "aiModelsRefused": "The AI provider refused the models of this key. Check with the provider which models the key may use, or connect another key."
   },
   "validation": {
     "required": "This field is required.",
@@ -2592,6 +2593,8 @@
       "agentsKeep": "Customers keep the agents they have already chosen.",
       "inPlan": "{count, plural, one {In this plan: one agent} other {In this plan: # agents}}",
       "inPlanEmpty": "Add at least one agent.",
+      "customerChooses": "The customer chooses {limit, number} of these {count, number} agents.",
+      "customerGetsAll": "The number covers the whole list: a customer who starts this plan gets every agent in it, without choosing.",
       "notInPlan": "Not in this plan",
       "notInPlanEmpty": "All agents are in the plan.",
       "agentOff": "off",

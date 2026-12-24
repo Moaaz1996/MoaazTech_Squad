@@ -26,7 +26,7 @@ export {
   type CreateConnectionInput,
 } from './schemas';
 export { contextBudget, NFR012_INPUT_TOKENS, type ContextBudget } from './context-budget';
-export { chatModels, isChatModel, pickDefaultModel, toolSupport } from './model-catalog';
+export { chatModels, defaultModels, isChatModel, pickDefaultModel, toolSupport } from './model-catalog';
 export {
   classifyProviderError,
   type ClassifiedError,
