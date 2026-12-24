@@ -333,7 +333,7 @@ async function main() {
         // Without an account: every stored object of the customers (one owner in the e2e stack). The training files of the
         // platform's agents belong to no customer (CR-023).
         const account = url.searchParams.get('account');
-        const keys = [...objects.keys()].filter((k) => !k.startsWith('platform-agents/'));
+        const keys = [...objects.keys()].filter((k) => !k.includes('/platform-agents/'));
         return send(res, 200, {
           count: account ? keys.filter((k) => k.includes(`/${account}/`)).length : keys.length,
         });
