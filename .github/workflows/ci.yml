@@ -146,6 +146,10 @@ jobs:
           cache: npm
       - name: Install
         run: npm ci
+      # The stack's ports (supabase/config.toml) lie in the range Linux gives to outgoing connections: without this,
+      # another program on the runner can hold one and the start fails with "address already in use".
+      - name: Reserve the ports of the local stack
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - name: Start the Supabase local stack (applies the migrations)
         run: >-
           npx --yes "supabase@${SUPABASE_CLI_VERSION}" start
