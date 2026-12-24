@@ -103,3 +103,20 @@ We will use **Option A**.
   files must not be secret (R-43); search is by words, as in the customer's Knowledge Base, not by meaning.
 - Follow-ups: portal part B builds this with the catalogue (M6), including a **Plans page** with name, limits, agents and number, because
   the lists are set there. Selling more agents as an add-on is a later wish.
+
+## Amendment (CR-024, 2026-12-24, proposed): the Coordinator is an agent of the plan
+
+Owner decisions of 21:01 and 21:03 UTC (RULE-148). This replaces every exception for the Coordinator in §1 and §2.
+
+- `platform.plan_agent` may contain the Coordinator; the trigger no longer refuses it. `all_agents` includes it.
+- `app.agent_allowed` treats it like every other agent. `app.check_enabled_agent_limit` counts it, and it takes its place through `chosen_at`
+  in the same way. A new account starts with no agent, unless the number covers the whole list.
+- `app.fit_agents_to_plan`, a swap and the deletion of an agent also apply to it. A **customer** still cannot switch off a chosen Coordinator
+  (`422 COORDINATOR_CANNOT_BE_DISABLED`), because reminders depend on it. In the catalogue it still cannot be disabled or deleted.
+- New function `app.has_coordinator(account)`: the Coordinator is chosen and on. One guard in the server uses it for the agenda, note, task and
+  reminder endpoints and for the quick commands of the channel layer: `403 COORDINATOR_NOT_AVAILABLE`. The reminder job checks it when a reminder
+  is due and marks the reminder as missed instead of sending it. The page frame gets the answer with the account, to hide the menu entries.
+- Channel layer (ADR-015): without a mention and without an earlier agent, the bot sends a fixed text; no model is called.
+- Minutes of a meeting use the default chat model of the account when there is no Coordinator.
+- **Migration (P):** the Coordinator of every existing account gets `chosen_at` (the start of the account), so nobody loses it, also above the number;
+  plans with a list get it as the last entry and `enabled_agent_limit` + 1, up to the maximum of the column. The numbers of plans with `all_agents` do not change.

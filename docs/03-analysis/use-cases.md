@@ -1530,7 +1530,7 @@ flowchart LR
 | Preconditions | Agents are published; the account has a plan |
 | Trigger | Admin portal → Plans → a plan; user app → Agents |
 | Postconditions (success) | The plan has a list and a number; the chosen agents can be mentioned |
-| Related | FR-160, FR-161, FR-164, BR-046, RULE-145, RULE-146, RULE-124, EC-273..EC-279, EC-284, US-142, US-143, US-145 |
+| Related | FR-160, FR-161, FR-164, BR-046, RULE-145, RULE-146, RULE-124, EC-273..EC-279, EC-284, US-142, US-143, US-145; CR-024: FR-165, RULE-148, EC-285..EC-289, US-146 (the Coordinator is an agent of the list and counts) |
 | Priority / frequency | Must / weekly |
 
 **Main success flow**
