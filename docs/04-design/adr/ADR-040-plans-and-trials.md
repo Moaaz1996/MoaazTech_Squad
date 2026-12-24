@@ -221,3 +221,8 @@ person was rejected because changing people would give new limits.
 ## Amendment (CR-023, 2026-12-24, proposed)
 
 Plan settings also have the agents of the plan: `all_agents` or a list in `platform.plan_agent`, with `enabled_agent_limit` as the number, not counting the Coordinator (P). When an account moves to another plan, agents outside the new list or number are switched off and nothing is deleted. Changing a list or number inside a plan switches nothing off (§5 stays) ([ADR-044](ADR-044-agents-per-plan-and-expertise.md) §1, §2).
+
+## Amendment (CR-024, 2026-12-24, proposed)
+
+The Coordinator is part of the plan's list and counts in `enabled_agent_limit` ([ADR-044](ADR-044-agents-per-plan-and-expertise.md), amendment). The trial plan
+stays as it is: the default trial plan cannot be switched off or archived (owner, 2026-12-24 21:05 UTC).
