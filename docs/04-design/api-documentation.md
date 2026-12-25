@@ -2848,7 +2848,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 30/min per session |
 
 **Request:** JSON `SharingScope`: `scope`*, `memberIds`; parameters header `X-Account-Id`*, `itemId` (path).\
-**Validation & business rules:** Admins and the owner may set `account` or `members` (chosen member ids); members may only keep their own items `private` (`403 FORBIDDEN` otherwise). Individual accounts: always `account`. Items taken from a knowledge file follow the file (use API-164). ADR-030 §2. Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022).\
+**Validation & business rules:** Admins and the owner may set `account` or `members` (chosen member ids); members may only keep their own items `private` (`403 FORBIDDEN` otherwise). Individual accounts: always `account`. Items taken from a knowledge file follow the file (use API-164). ADR-030 §2. Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). **CR-026 (when built):** the person who added the item sets its scope; owner and admins may only narrow the scope of a shared item of somebody else (ADR-030, amendment).\
 **Responses:** `200` Saved. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 CSRF_CHECK_FAILED`, `403 MEMBERSHIP_ENDED`, `403 ACCOUNT_DEACTIVATED`, `403 ACCOUNT_DELETING`, `403 ACCOUNT_READ_ONLY`, `404 NOT_FOUND`, `409 DOCUMENT_NAME_EXISTS`, `409 ACCOUNT_SWITCHED`, `429 RATE_LIMITED`.\
 **Side effects:** Account activity entry in the same transaction where the change is security-relevant (ADR-022).\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-account-context](api-sequence-diagrams.md#wave-c-account-context)
