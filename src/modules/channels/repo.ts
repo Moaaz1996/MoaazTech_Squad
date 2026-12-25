@@ -75,6 +75,56 @@ export async function endExternalLinks(
   return Number(row?.n ?? 0);
 }
 
+/** FR-175 (RULE-105): a place of the person, an account the login can open now. */
+export interface Place {
+  account_id: string;
+  account_type: 'individual' | 'organization';
+  name: string | null;
+}
+
+/** The places of the person behind a Telegram account (login-level look-up); none for a stranger or after unlinking. */
+export async function channelPlaces(
+  db: GlobalDb,
+  externalUserId: string,
+): Promise<(Place & { user_id: string; is_current: boolean })[]> {
+  return db.query(`select user_id, account_id, account_type, name, is_current from app.channel_places($1)`, [
+    externalUserId,
+  ]);
+}
+
+/** The places of the person of the request. */
+export async function myPlaces(db: Db): Promise<Place[]> {
+  return db.query<Place>(`select account_id, account_type, name from app.my_places()`);
+}
+
+/** "Switch": the links of this Telegram account in the person's other places end (checked in the database). */
+export async function leaveOtherPlaces(db: Db, externalUserId: string, now: Date): Promise<void> {
+  await db.query(`select app.channel_leave_other_places($1, $2)`, [externalUserId, now]);
+}
+
+/** Coming back to a place: the earlier link and its conversation go on. Nothing when it was never linked here. */
+export async function reopenLink(
+  db: Db,
+  args: {
+    accountId: string;
+    externalUserId: string;
+    chatSecretId: string;
+    displayName: string | null;
+    now: Date;
+  },
+): Promise<LinkRow | undefined> {
+  const [row] = await db.query<LinkRow>(
+    `update public.channel_link set status = 'active', ended_with_place = false, chat_secret_id = $3,
+       display_name = $4, linked_at = $5, updated_at = $5
+     where id = (select id from public.channel_link
+                 where account_id = $1 and channel = 'telegram' and external_user_id = $2
+                 order by linked_at desc, id limit 1)
+     returning ${LINK_COLUMNS}`,
+    [args.accountId, args.externalUserId, args.chatSecretId, args.displayName, args.now],
+  );
+  return row;
+}
+
 export async function findLink(db: Db, accountId: string, id: string): Promise<LinkRow | undefined> {
   const [row] = await db.query<LinkRow>(
     `select ${LINK_COLUMNS} from public.channel_link where account_id = $1 and id = $2`,

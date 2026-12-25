@@ -1491,7 +1491,17 @@
     "kqMore": "{count} more wait on the Suggestions tab: {link}",
     "kqSaved": "Done: {choice}.",
     "kqAlreadyDecided": "This question was already decided.",
-    "agentNotAvailable": "{name} is not available to you. Ask the owner or an admin of your team."
+    "agentNotAvailable": "{name} is not available to you. Ask the owner or an admin of your team.",
+    "place": "Place: {name}",
+    "switchPlace": "Switch place",
+    "choosePlace": "Where do you want to go on?",
+    "switched": "You are now in {name}. Your messages here go only there. Reminders and reports of your other places stay in the app.",
+    "alreadyInPlace": "You are already in {name}.",
+    "onlyPlace": "{name} is your only place.",
+    "placeGone": "The place this chat was linked to is not available to you any more. Where do you want to go on?",
+    "placeUnavailable": "This place is not available to you any more.",
+    "placeClosed": "{name}: {reason} You stay where you were.",
+    "tooManySwitches": "Too many changes. Please try again in a few minutes."
   },
   "telegram": {
     "title": "Telegram",
