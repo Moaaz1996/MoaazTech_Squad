@@ -4154,23 +4154,22 @@ Linked: FR-087, BR-036. Acceptance criteria: to be written in the v2 analysis.
 ```gherkin
 Scenario: Set the prices
   Given the Team plan
-  When I enter 200 SAR a month and 2,000 SAR a year, and prices in EUR
-  Then the page shows that a year saves 400 SAR (17%)
+  When I enter 50 USD a month and 500 USD a year
+  Then the page shows that a year saves 100 USD (17%)
 
 Scenario: Give a plan to a customer
-  Given a customer in Riyadh
-  When I give the Team plan for a year
-  Then the portal proposes SAR, 2,000.00 and an end date one year later
+  When I give a customer the Team plan for a year
+  Then the portal shows 500.00 USD and proposes an end date one year later
   And these stay with the subscription
 
 Scenario: The price changes later (EC-315)
-  Given this customer has the plan for 2,000 SAR
-  When I change the yearly price to 2,400 SAR
+  Given this customer has the plan for 500 USD
+  When I change the yearly price to 600 USD
   Then the customer's running year does not change
 
 Scenario: A price is missing (EC-316)
-  Given the plan has no yearly price in EUR
-  When I choose a year and EUR for a customer
+  Given the plan has no yearly price
+  When I choose a year for a customer
   Then I see that this price is missing, and nothing is given
 ```
 
@@ -4183,15 +4182,15 @@ Scenario: A price is missing (EC-316)
 
 ```gherkin
 Scenario: A discount for a plan
-  Given the Team plan costs 200 SAR a month
+  Given the Team plan costs 50 USD a month
   When I give it 20% from today until 31 January, with a reason
-  Then it shows 160 SAR, the crossed-out 200 SAR and the last day
-  And from 1 February it costs 200 SAR again without any action
+  Then it shows 40 USD, the crossed-out 50 USD and the last day
+  And from 1 February it costs 50 USD again without any action
 
 Scenario: A discount for one customer (EC-317)
   Given the plan has 20% off and I give one customer 30%
   When this customer takes the plan
-  Then the price is 140 SAR, not less
+  Then the price is 35 USD, not less
 
 Scenario: Only the platform owner
   When a sub-admin tries to change a price or a discount, also by a direct request

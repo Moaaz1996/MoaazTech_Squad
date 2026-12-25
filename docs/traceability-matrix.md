@@ -704,7 +704,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-156 | Content of connected apps is protected (CR-025) | FR-166, FR-170, FR-171 | TC-526, TC-532 | Not run |
 | RULE-157 | The team owner divides the plan's limits (CR-026) | FR-173 | TC-535, TC-536 | Passed (C3, C8, local) |
 | RULE-158 | Everybody has an own knowledge base for each agent (CR-026) | FR-174 | TC-538, TC-539 | Pass (C3, local) |
-| RULE-159 | Prices of a plan for a month and a year, in SAR and EUR (CR-027) | FR-176 | TC-541, TC-543 | Not run |
+| RULE-159 | Prices of a plan for a month and a year, in US dollars (CR-027) | FR-176 | TC-541, TC-543 | Not run |
 | RULE-160 | Discounts for a plan and for one customer (CR-027) | FR-177 | TC-542, TC-543 | Not run |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Pass (C2a, local) |
@@ -852,7 +852,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-313 | Shared for an agent the other member cannot use (CR-026) | FR-174 | TC-538 | Pass (C3, local) |
 | EC-314 | Sharing is stopped (CR-026) | FR-174 | TC-538 | Pass (C3, local) |
 | EC-315 | The plan's price changes while a customer has it (CR-027) | FR-176 | TC-541 | Not run |
-| EC-316 | No price in the currency or for the period (CR-027) | FR-176 | TC-541 | Not run |
+| EC-316 | No price for the period (CR-027) | FR-176 | TC-541 | Not run |
 | EC-317 | Two discounts at the same time (CR-027) | FR-177 | TC-542 | Not run |
 | EC-318 | A discount ends while the price is shown (CR-027) | FR-177 | TC-542 | Not run |
 | EC-319 | A discount of 100% (CR-027) | FR-177 | TC-542 | Not run |
