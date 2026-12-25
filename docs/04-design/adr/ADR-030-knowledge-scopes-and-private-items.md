@@ -68,3 +68,20 @@ We will use **Option A**.
 - Negative / trade-offs: many tables gain `owner_user_id`; retrieval gets one more condition; the purge plan becomes per member.
 - Follow-ups: C1 adds `owner_user_id` and the private policies (with account 1 backfill: owner = the platform owner's user); C6
   builds scopes, sharing endpoints (API-163, API-164), export per account and the organization "Delete everything" rule.
+
+## Amendment (CR-026, 2026-12-25, proposed): own knowledge first, shared by hand (RULE-158)
+
+- **Default:** in an organization every new knowledge item and file is `private`, for the owner and admins too, also when it comes from a suggestion
+  or a question in a chat. The column default changes from `account` to a value set by the server: `private` in an organization, `account` in a
+  personal account. Existing rows keep their scope.
+- **Who shares:** the creator may change the scope of the own item (`private`, `members`, `account`); this replaces "a member cannot widen their private
+  item" in §2. Owner and admins may narrow or delete a shared item of somebody else, never read or widen a private one. Changing the content stays with
+  the creator, and for shared items of members who left with the owner and admins.
+- **Agents:** retrieval keeps both filters, the scope of the caller and the access of the agent; an item for an agent that is not available to the
+  caller is not used.
+- **Removed agent:** rows are kept with their agent; the pages mark them, and deleting uses the normal deletion of knowledge (Trash) for the own rows.
+- **Telegram with two places (RULE-105):** the active link keeps one account; "Switch" moves the link to another account in which the same login is an
+  active member, checked again on every message. It needs no new code, because the login has already linked this Telegram account. The security review
+  checks it before the build is merged.
+- **Create a team (RULE-111, RULE-138):** the account changes its `type` as designed in [ADR-023](ADR-023-account-model.md) §9, but in the
+  transaction of the confirmed payment and without the read-only state; its knowledge changes from `account` to `private` in the same transaction.

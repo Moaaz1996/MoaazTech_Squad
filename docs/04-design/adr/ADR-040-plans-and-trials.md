@@ -159,6 +159,8 @@ users only, that the trial is for the personal account of a new person, and that
 
 ### 8. Teams are always paid; places with an own plan (CR-021, RULE-138..RULE-140)
 
+> **CR-026:** the member plans of this section are replaced by §9 (amendment below).
+
 **Plans.** `platform.plan` gets: `account_type = 'member'` as a third value (a **member plan**), `member_plan_id` (organization plans only,
 required there: the member plan every place starts with), `monthly_token_limit` (`bigint`, `null` = no limit; individual and member plans) and
 `is_offered` (customers may choose it; paid, not archived). A trial or internal plan of an organization cannot be created any more; the day-1
@@ -226,3 +228,28 @@ Plan settings also have the agents of the plan: `all_agents` or a list in `platf
 
 The Coordinator is part of the plan's list and counts in `enabled_agent_limit` ([ADR-044](ADR-044-agents-per-plan-and-expertise.md), amendment). The trial plan
 stays as it is: the default trial plan cannot be switched off or archived (owner, 2026-12-24 21:05 UTC).
+
+## Amendment (CR-026, 2026-12-25, proposed): §9 The team owner divides the plan's limits (RULE-157)
+
+This replaces the member plans of §8. Places, their monthly use and one team per person stay.
+
+- **Plans:** in an organization plan `platform_search_monthly_limit` and `active_task_limit` are the **totals of the team**; an override of the
+  account (API-173) replaces the total. `account_type = 'member'`, `member_plan_id` and the member plan of a place are withdrawn. An organization
+  plan has no `monthly_token_limit`.
+- **Parts:** `account_place` gets `search_part` and `task_part` (`integer`, `null` = equal part, otherwise ≥ 0). One database function works out the
+  parts of all open places: the total minus the parts set by hand, divided by the places without one; what does not divide evenly goes to the oldest
+  places, one each. Every check and every page uses this function. Parts are calculated and not stored, so a new total or a new place needs no update.
+- **Setting a part:** owner only (API-231), in a definer function under the existing seat lock of the account. Parts by hand above the total are
+  refused with the number that is left (EC-307).
+- **Second wall:** `app.reserve_platform_search()` and the trigger for active tasks check the part of the place **and** the sum of the whole team
+  against the total, under a lock per account. So moved parts can never lead to more use than was paid for (EC-309).
+- **Smaller total:** when the parts by hand exceed a new total, they are cleared for this limit and the owner is told (EC-310).
+- **Tokens:** `account_place.token_limit` stays, set by the team owner only and without an upper limit from the plan.
+- **Staff:** API-232 is withdrawn. Staff see places and parts as numbers and change only the totals.
+- **Add-ons (with online payment):** a member's own add-on is used after the own part and does not count in the team's total; an add-on of the
+  organization raises the total.
+- **Agents for chosen members:** API-161 and API-162 as designed in [ADR-029](ADR-029-agent-catalogue.md); default all members.
+- **Existing data:** the migration sets the totals of existing organization plans from the member plan times the places, so nobody loses anything.
+
+**Options:** one shared pool without parts (one member could use up everything; rejected on 2026-12-24); fixed parts only (every new place would start
+with nothing until the owner acts); **equal parts that the owner can change (chosen by the owner)**.

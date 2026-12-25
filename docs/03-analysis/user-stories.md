@@ -24,7 +24,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-12 | Language, dates & appearance | US-050..US-052, US-063, US-064 (CR-011), US-065 (CR-012) |
 | E-13 | Regulated-domain safeguards | US-053, US-054, US-093 (CR-016) |
 | E-14 | Privacy & security | US-055..US-057, US-071 (CR-012), US-094..US-096 (CR-016; US-096 rewritten by CR-017), US-099, US-100 (CR-017), US-101, US-102 (CR-018) |
-| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-136, US-137 (CR-021; US-109 withdrawn), US-138..US-141 (CR-022), US-142..US-145 (CR-023), US-146 (CR-024), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c), US-135 (CR-020 rev 3d) |
+| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-136, US-137 (CR-021; US-109 withdrawn), US-138..US-141 (CR-022), US-142..US-145 (CR-023), US-146 (CR-024), US-154, US-155 (CR-026), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c), US-135 (CR-020 rev 3d) |
 | E-16 | App links: files, calendars and mail (CR-025, Release: App links) | US-147..US-153 |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
@@ -2822,6 +2822,8 @@ Scenario: Transfer not accepted (EC-194)
 ```
 
 ### US-109 — Upgrade my individual account to an organization (CR-019)
+> **CR-026 (owner decision 2026-12-25):** comes back as a part of US-136: the confirmed payment of a team turns my account into the team, and my chats and knowledge stay and stay private.
+
 **As an** individual account user **I want** to turn my account into an organization **so that** I can add colleagues without losing my data.
 
 > **CR-021 (owner decision 2026-12-24): withdrawn, not built** (RULE-111). A person creates a team next to the personal account (US-136).
@@ -3106,6 +3108,8 @@ Scenario: Private items inside an organization
 ```
 
 ### US-120 — Share knowledge in my organization (CR-019)
+> **CR-026 (owner decision 2026-12-25):** every member can share the own knowledge by hand; the first choice is "Only me" for everybody (US-155).
+
 **As an** organization admin **I want** to add knowledge for the whole organization or for chosen members, while members keep their own private knowledge **so that** everyone's agents use the right information.
 
 | Priority | Estimate | Linked |
@@ -3573,6 +3577,8 @@ Scenario: Online payment is not available yet
 ```
 
 ### US-137 — Every member has a place with an own plan (CR-021, owner decisions 2026-12-24)
+> **CR-026 (owner decision 2026-12-25):** the member plans of this story are withdrawn. Places and their monthly use stay; the limits come from US-154.
+
 **As an** organization owner **I want** every member to have their own plan and limits **so that** nobody uses up what the others need.
 
 | Priority | Estimate | Linked |
@@ -3874,6 +3880,72 @@ Scenario: Customers do not get the files (EC-282)
   When a customer asks Finance to print or list its training files
   Then it declines, and the source under an answer says only "Expertise of Finance"
 ```
+
+### US-154 — Divide the plan's limits in my team (CR-026, owner decisions 2026-12-25)
+**As a** team owner **I want** to decide how much of the plan each member gets **so that** those who need more have more, and the team stays within what I paid for.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | L | FR-173, FR-153, FR-128, BR-044, RULE-157, RULE-139, RULE-114, EC-307..EC-311 |
+
+```gherkin
+Scenario: Equal parts at the start
+  Given my team has 5 places and the plan has 1,500 web searches a month
+  Then every place shows 300 web searches
+
+Scenario: Give one member more
+  When I give Sara 600 web searches
+  Then the page shows, before I save, that the other four places get 225 each
+  And after saving all parts together are 1,500
+
+Scenario: Never more than the plan (EC-307)
+  Given all 1,500 web searches are given by hand
+  When I give Ahmed 100 more
+  Then it is refused and I see that 0 are left to give
+
+Scenario: Parts are moved during the month (EC-309)
+  Given Ahmed used 300 web searches and I then give his part to Sara
+  When the team has used 1,500 web searches together
+  Then web search stops for the whole team until the next month, and agents still answer
+
+Scenario: Only the team owner divides
+  When an admin or a member tries to change a part, also by a direct request
+  Then it is refused
+
+Scenario: An agent for chosen members
+  Given my team has chosen Legal, Finance and HR
+  When I give Finance only to Sara
+  Then only Sara can use Finance, and the others do not see it when they choose an agent
+```
+
+### US-155 — My own knowledge for each agent, shared only when I want (CR-026, owner decision 2026-12-25)
+**As a** team member **I want** my knowledge to stay mine until I share it **so that** I can work with the team's agents without showing everybody my files.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | L | FR-174, FR-140, BR-044, RULE-158, RULE-126, RULE-076, EC-312..EC-314 |
+
+```gherkin
+Scenario: Only me at first
+  Given Finance is given to the whole team
+  When Ali adds "budget.pdf" for Finance and changes nothing else
+  Then only Ali's Finance uses it, and nobody else, also not the team owner, sees it
+
+Scenario: Share by hand
+  When Ali chooses "Share with the team" for "budget.pdf"
+  Then everybody who can use Finance gets answers from it, and nobody else can change it
+
+Scenario: Stop sharing (EC-314)
+  When Ali stops sharing "budget.pdf"
+  Then the next answers of the others do not use it
+
+Scenario: An agent is removed (EC-312)
+  Given Ali has 3 files for Finance
+  When Finance is not available to Ali any more
+  Then the files are kept and Ali is asked whether to keep or delete them
+  And they work again when Finance comes back
+```
+
 ---
 
 ## Epic E-16 — App links: files, calendars and mail (CR-025, Release: App links)
