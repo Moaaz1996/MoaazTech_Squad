@@ -211,6 +211,8 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
         'reauth_grant',
         'rate_limit_bucket',
       ].flatMap((t) => ['delete', 'insert', 'select', 'update'].map((p) => `ops.${t}:${p}`)),
+      // CR-020 C3 (RULE-125): an error is written once and never read or changed by this role.
+      'ops.error_event:insert',
       'public.app_user:select',
       'public.app_user:update',
       'public.activity_log:insert',
@@ -271,18 +273,23 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
     expect(await executable('msq_global')).toEqual(['platform.staff_permissions_valid']);
     expect(await executable('msq_system')).toEqual([
       'platform.catalogue_file_deleted',
+      'platform.clean_up_error_log',
       'platform.clean_up_staff_records',
       'platform.expired_catalogue_files',
+      'platform.group_errors',
     ]);
     expect(await executable('msq_staff')).toEqual([
       'staff_view.account_agents',
       'staff_view.add_catalogue_knowledge',
+      'staff_view.agent_usage',
       'staff_view.ai_connection_totals',
       'staff_view.catalogue_agent',
       'staff_view.catalogue_agents',
       'staff_view.catalogue_knowledge',
       'staff_view.catalogue_knowledge_file',
       'staff_view.delete_catalogue_agent',
+      'staff_view.error_log',
+      'staff_view.error_log_filters',
       'staff_view.finish_agent_test',
       'staff_view.platform_ai_connections',
       'staff_view.platform_ai_secret',
