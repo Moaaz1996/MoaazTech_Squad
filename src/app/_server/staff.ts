@@ -39,11 +39,12 @@ export async function publicStaffRequest(
   request: Request,
   ctx: ApiContext,
   bucket: string,
+  rule: RateLimitRule = RATE_LIMITS.staffSignIn,
 ): Promise<StaffRequestMeta> {
   assertPortalRequest(request);
   const c = container();
   const meta = staffMeta(request, ctx);
-  await enforceRateLimit(c.globalDb, `ip:${meta.ipHash}:${bucket}`, RATE_LIMITS.staffSignIn, c.clock);
+  await enforceRateLimit(c.globalDb, `ip:${meta.ipHash}:${bucket}`, rule, c.clock);
   return meta;
 }
 

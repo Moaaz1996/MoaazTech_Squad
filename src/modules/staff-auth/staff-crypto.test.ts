@@ -93,6 +93,7 @@ describe('CR-020 C3 ADR-042 §2 staff passwords', () => {
       'staff_lockout',
       'staff_setup_code',
       'staff_new_password',
+      'staff_reset_code',
     ] as const;
     expect(new Set(purposes.map((p) => keyedHash(keyring, p, 'x'))).size).toBe(purposes.length);
     expect(keyedHashes(keyring, 'staff_backup_code', 'x')).toEqual([

@@ -55,13 +55,15 @@ export const RATE_LIMITS = {
   staffSignIn: { limit: 10, windowSeconds: 60 }, // per IP (the staff lockout counts on top, ADR-042 §4)
   staffSetupLink: { limit: 5, windowSeconds: 900 }, // API-214, per set-up link
   staffSecurity: { limit: 5, windowSeconds: 60 }, // API-201, 216, 217, 222, per staff session
-  staffRead: { limit: 60, windowSeconds: 60 }, // API-167, 169, 170, 203, 204, 226, 233, 234, 238, per staff session
-  staffChange: { limit: 30, windowSeconds: 60 }, // API-172, per staff session
+  staffRead: { limit: 60, windowSeconds: 60 }, // API-167, 169, 170, 175, 176, 178, 203, 204, 226, 233, 234, 238, per staff session
+  staffChange: { limit: 30, windowSeconds: 60 }, // API-172, 173, 177, 179, per staff session
   catalogueDraft: { limit: 20, windowSeconds: 60 }, // API-188..190, 192, per staff session
   catalogueDecision: { limit: 10, windowSeconds: 60 }, // API-191, 205, 206, 212, 213, 244, 246, per staff session
   catalogueKnowledge: { limit: 30, windowSeconds: 60 }, // API-241..243, per staff session
   agentTest: { limit: 20, windowSeconds: 60 }, // API-239, per staff session
   platformAi: { limit: 10, windowSeconds: 60 }, // API-235..237, per staff session
+  staffKnowledgeStart: { limit: 20, windowSeconds: 3600 }, // API-174, per staff session
+  staffPasswordReset: { limit: 5, windowSeconds: 60 }, // API-224, per IP (RULE-090 per address on top)
   staffInvite: { limit: 10, windowSeconds: 60 }, // API-181, 218, per staff session
   staffTeamChange: { limit: 20, windowSeconds: 60 }, // API-182, 183, per staff session
   platformSettings: { limit: 10, windowSeconds: 60 }, // API-227, per staff session

@@ -139,6 +139,11 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: LOGIN_DEACTIVATED (CR-020, RULE-123: only after the right password)'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
         '423':
           description: 'Problem details. Codes: AUTH_LOCKED'
           content:
@@ -11909,7 +11914,8 @@ paths:
         Argon2id hash, the reset row consumed, a used backup code consumed, every staff session of this staff member revoked; staff audit
         `staff.password_reset` (and `staff.backup_code_used` when a code was used); alert e-mail. No session is started (the person signs in with
         API-198, API-199). A customer login with the same e-mail is not touched (EC-249). A staff member without the app and without codes asks the
-        platform owner for API-218 (EC-251).'
+        platform owner for API-218 (EC-251). As built (DEV-251): a locked address also gets `401 MFA_CODE_INVALID`, so the answer never tells that the
+        address belongs to staff; a new password equal to the present one is refused before a code is used up.'
       requestBody:
         required: true
         content:
@@ -11935,11 +11941,6 @@ paths:
               schema: {$ref: '#/components/schemas/Problem'}
         '422':
           description: 'Problem details. Codes: PASSWORD_TOO_WEAK'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '423':
-          description: 'Problem details. Codes: AUTH_LOCKED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -16258,9 +16259,11 @@ components:
           type: array
           items:
             type: object
-            required: [accountId, region, role]
+            required: [accountId, type, name, region, role]
             properties:
               accountId: {type: string, format: uuid}
+              type: {type: string, enum: [individual, organization]}
+              name: {type: [string, 'null'], description: 'As built (DEV-251): the organization name, `null` for a personal account.'}
               region: {$ref: '#/components/schemas/Region'}
               role: {$ref: '#/components/schemas/MemberRole'}
     LoginPage:

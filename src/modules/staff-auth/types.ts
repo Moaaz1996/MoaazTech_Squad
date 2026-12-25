@@ -33,7 +33,8 @@ export type PlatformOwnerAction =
   | 'catalogue.change'
   | 'catalogue.delete'
   | 'catalogue.accounts'
-  | 'catalogue.knowledge_withdraw';
+  | 'catalogue.knowledge_withdraw'
+  | 'knowledge.open';
 
 /** The signed-in staff member of one request, read again from the database every time (ADR-038 §3). */
 export interface StaffUser {
@@ -69,17 +70,26 @@ export const STAFF_AUDIT_ACTIONS = [
   'staff.backup_code_used',
   'staff.backup_codes_created',
   'staff.password_changed',
+  'staff.password_reset',
   'staff.invite',
   'staff.change',
   'staff.remove',
   'staff.owner_link',
   'permission.refused',
+  'content.refused',
   'account.view',
   'members.view',
   'account.agents_view',
   'agent_usage.view',
   'errors.view',
   'account.state_change',
+  'limits.change',
+  'login.view',
+  'login.state_change',
+  'knowledge.access_start',
+  'knowledge.list',
+  'knowledge.item_open',
+  'knowledge.file_open',
   'account.agent_swap',
   'plan.create',
   'plan.change',
@@ -106,6 +116,7 @@ export type StaffAuditAction =
   | 'staff.backup_code_used'
   | 'staff.backup_codes_created'
   | 'staff.password_changed'
+  | 'staff.password_reset'
   | 'staff.invite'
   | 'staff.change'
   | 'staff.remove'
@@ -128,4 +139,4 @@ export interface StaffRequestMeta {
 
 /** Security alerts to the staff member's own address: no code, no link. */
 export type StaffAlert =
-  'locked' | 'backupCodeUsed' | 'backupCodesCreated' | 'appReplaced' | 'passwordChanged';
+  'locked' | 'backupCodeUsed' | 'backupCodesCreated' | 'appReplaced' | 'passwordChanged' | 'passwordReset';

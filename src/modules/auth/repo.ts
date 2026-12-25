@@ -41,6 +41,14 @@ export async function findUserById(db: Db, userId: string): Promise<UserRow | un
   return row;
 }
 
+/** CR-020 C3 (RULE-123): the staff deactivated this login. */
+export async function loginDeactivated(db: Db, userId: string): Promise<boolean> {
+  const rows = await db.query(`select 1 from identity.login where user_id = $1 and state = 'deactivated'`, [
+    userId,
+  ]);
+  return rows.length > 0;
+}
+
 /**
  * CR-017 (RULE-091; API-117, API-119, EC-118/EC-119 repair): the only writer of the setting (the Data API cannot
  * change it). Returns false when the setting already had this value (another tab or request changed it, EC-144).
@@ -856,6 +864,7 @@ export async function findLiveSession(db: Db, tokenHash: string): Promise<Sessio
     `select s.id as session_id, s.last_activity_at, s.created_at, s.password_change_required,
             u.id, s.account_id, u.email, app.open_account_role(s.user_id, s.account_id) as role
      from ops.user_session s join public.app_user u on u.id = s.user_id
+     join identity.login l on l.user_id = s.user_id and l.state <> 'deactivated'
      where s.token_hash = $1 and s.revoked_at is null`,
     [tokenHash],
   );

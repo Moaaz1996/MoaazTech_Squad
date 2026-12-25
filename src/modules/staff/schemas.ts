@@ -121,6 +121,37 @@ export const accountAgentSwapSchema = z.strictObject({
 });
 export type AccountAgentSwap = z.output<typeof accountAgentSwapSchema>;
 
+const ownLimit = (min: number, max: number) => z.number().int().min(min).max(max).nullable().optional();
+/** API-173 `LimitsChange`: null follows the plan, a missing limit stays as it is. */
+export const accountLimitsChangeSchema = z.strictObject({
+  limits: z.strictObject({
+    seats: ownLimit(1, 10_000),
+    storageBytes: ownLimit(0, Number.MAX_SAFE_INTEGER),
+    activeTasks: ownLimit(0, 1000),
+    agents: ownLimit(1, 100),
+    invitationsPerDay: ownLimit(0, 50),
+    platformSearchesPerMonth: ownLimit(0, 100_000),
+  }),
+  reason,
+});
+export type AccountLimitsChange = z.output<typeof accountLimitsChangeSchema>;
+
+/** API-178 query. */
+export const loginQuerySchema = z.object({ email: z.string().trim().min(3).max(320) });
+export const loginUserIdSchema = z.uuid();
+/** API-179 `LoginStateChange`. */
+export const loginStateChangeSchema = z.strictObject({ state: z.enum(['active', 'deactivated']), reason });
+export type LoginStateChange = z.output<typeof loginStateChangeSchema>;
+
+/** API-174 `KnowledgeAccessRequest`. */
+export const knowledgeAccessSchema = z.strictObject({ accountId: z.uuid(), reason });
+/** API-175 query. */
+export const knowledgeListQuerySchema = z.object({ grantId: z.uuid(), cursor, limit });
+export type KnowledgeListQuery = z.output<typeof knowledgeListQuerySchema>;
+/** API-176, API-177 query. */
+export const knowledgeGrantQuerySchema = z.object({ grantId: z.uuid() });
+export const knowledgeIdSchema = z.uuid();
+
 /** API-233 query. An unknown time zone means UTC (RULE-141). */
 export const dashboardQuerySchema = z.object({ timeZone: z.string().max(64).optional() });
 

@@ -496,3 +496,165 @@ export function agentUsage(
     limit,
   ]);
 }
+
+// --- Limits, logins (API-173, API-178, API-179) ---------------------------------------------------------------
+
+export type LimitName =
+  'seats' | 'storageBytes' | 'activeTasks' | 'agents' | 'invitationsPerDay' | 'platformSearchesPerMonth';
+
+export interface LimitChoices {
+  /** Null: follows the plan. */
+  own: Record<LimitName, number | null>;
+  /** Null: the account has no plan. */
+  plan: Record<LimitName, number | null>;
+}
+
+export async function accountLimits(
+  db: StaffDb,
+  staffId: string,
+  accountId: string,
+): Promise<LimitChoices | null> {
+  return one(
+    await db.query<{ limits: LimitChoices | null }>(`select staff_view.account_limits($1, $2) as limits`, [
+      staffId,
+      accountId,
+    ]),
+  ).limits;
+}
+
+export async function setAccountLimits(
+  db: StaffDb,
+  input: {
+    staffId: string;
+    accountId: string;
+    limits: Partial<Record<LimitName, number | null | undefined>>;
+    reason: string;
+    requestId: string;
+  },
+): Promise<void> {
+  await db.query(`select staff_view.set_account_limits($1, $2, $3::jsonb, $4, $5)`, [
+    input.staffId,
+    input.accountId,
+    input.limits,
+    input.reason,
+    input.requestId,
+  ]);
+}
+
+export interface LoginRow {
+  userId: string;
+  email: string;
+  state: 'active' | 'deactivated' | 'deleting';
+  authenticatorAppEnabled: boolean;
+  createdAt: string;
+  lastSignInAt: string | null;
+  accounts: {
+    accountId: string;
+    region: 'eu';
+    role: 'owner' | 'admin' | 'member';
+    type: 'individual' | 'organization';
+    name: string | null;
+  }[];
+}
+
+export async function findLogin(
+  db: StaffDb,
+  staffId: string,
+  email: string,
+  requestId: string,
+): Promise<LoginRow | null> {
+  return one(
+    await db.query<{ login: LoginRow | null }>(`select staff_view.find_login($1, $2, $3) as login`, [
+      staffId,
+      email,
+      requestId,
+    ]),
+  ).login;
+}
+
+export async function setLoginState(
+  db: StaffDb,
+  input: { staffId: string; userId: string; state: string; reason: string; requestId: string },
+): Promise<LoginRow> {
+  return one(
+    await db.query<{ login: LoginRow }>(`select staff_view.set_login_state($1, $2, $3, $4, $5) as login`, [
+      input.staffId,
+      input.userId,
+      input.state,
+      input.reason,
+      input.requestId,
+    ]),
+  ).login;
+}
+
+// --- The platform owner opens a customer's knowledge (API-174..API-177, ADR-028) -----------------------------------
+
+interface KnowledgeCaller {
+  staffId: string;
+  sessionId: string;
+  requestId: string;
+}
+
+export async function startKnowledgeAccess(
+  db: StaffDb,
+  input: KnowledgeCaller & { accountId: string; reason: string },
+): Promise<{ grant_id: string; expires_at: Date }> {
+  return one(
+    await db.query<{ grant_id: string; expires_at: Date }>(
+      `select * from staff_view.start_knowledge_access($1, $2, $3, $4, $5)`,
+      [input.staffId, input.sessionId, input.accountId, input.reason, input.requestId],
+    ),
+  );
+}
+
+/** The audit entry of one access, committed before the caller reads. Null: refused, and that is in the log. */
+export async function recordKnowledgeAccess(
+  db: StaffDb,
+  input: KnowledgeCaller & { grantId: string; kind: 'list' | 'item' | 'file'; itemId: string | null },
+): Promise<string | null> {
+  return one(
+    await db.query<{ entry: string | null }>(
+      `select staff_view.record_knowledge_access($1, $2, $3, $4, $5, $6) as entry`,
+      [input.staffId, input.sessionId, input.grantId, input.kind, input.itemId, input.requestId],
+    ),
+  ).entry;
+}
+
+type ShareScope = 'private' | 'members' | 'account';
+export interface KnowledgeListRow {
+  kind: 'kb_item' | 'knowledge_file';
+  id: string;
+  title: string;
+  scope: ShareScope;
+  updatedAt: string;
+}
+export interface KnowledgeItemRow {
+  id: string;
+  title: string;
+  body: string;
+  scope: ShareScope;
+  updatedAt: string;
+}
+export interface KnowledgeFileRow {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  storageKey: string;
+}
+
+/** What the audit entry allows: a list, one item or one file. */
+export async function readKnowledge<T>(
+  db: StaffDb,
+  { staffId, sessionId }: KnowledgeCaller,
+  entryId: string,
+  after: { at: string; id: string } | null = null,
+  limit = 1,
+): Promise<T | null> {
+  return one(
+    await db.query<{ found: T | null }>(
+      `select staff_view.knowledge_read($1, $2, $3, $4::timestamptz, $5, $6) as found`,
+      [staffId, sessionId, entryId, after?.at ?? null, after?.id ?? null, limit],
+    ),
+  ).found;
+}

@@ -21,6 +21,7 @@ import { BACKUP_CODE_COUNT, BACKUP_CODE_LOW, newBackupCodes, normaliseBackupCode
 import { keyedHash, keyedHashes } from './keys';
 import { hashPassword, needsRehash, verifyPassword, type StoredPassword } from './password-hash';
 import * as repo from './repo';
+import type { StaffPasswordReset } from './schemas';
 import { matchingStep, newTotpSecret, otpauthUri } from './totp';
 import type {
   BackupCodeSet,
@@ -45,6 +46,8 @@ const REAUTH_MS = 5 * 60 * 1000;
 /** ADR-038 §3a (P): the set-up attempt after the link, and an app that waits for its first code. */
 const SETUP_ATTEMPT_MS = 15 * 60 * 1000;
 const PENDING_APP_MS = 15 * 60 * 1000;
+/** API-224. */
+const RESET_MS = 15 * 60 * 1000;
 /** SEC-080: every answer about an e-mail and password takes at least this long. */
 export const STAFF_SIGN_IN_MIN_MS = 800;
 /** Avoid a write on every request. */
@@ -70,6 +73,8 @@ export interface StaffAuthDeps {
   passwordReasons: (password: string) => Promise<PasswordReason[]>;
   /** False when the code could not be handed to the mail provider. */
   sendSetupCode: (mail: StaffSetupMail) => Promise<boolean>;
+  /** After the answer, so its time says nothing about the address (SEC-080). */
+  sendResetCode: (mail: StaffSetupMail) => void;
   /** After the answer; a failure is logged, never shown. */
   sendAlert: (to: string, alert: StaffAlert, meta: StaffRequestMeta) => void;
 }
@@ -446,6 +451,100 @@ export class StaffAuthService {
       });
     });
     this.deps.sendAlert(user.email, 'passwordChanged', meta);
+  }
+
+  // --- Forgotten password (API-224, API-225) ----------------------------------------------------------------------------
+
+  /**
+   * The same answer after the same time for every address (SEC-080). A code goes only to an active staff member with an app
+   * and without a lock. Inside the limits of RULE-090 no second code is sent: the earlier one then belongs to the new token.
+   */
+  async startPasswordReset(email: string, meta: StaffRequestMeta) {
+    return this.constantTime(async () => {
+      const { db, clock, keyring } = this.deps;
+      const now = clock.now();
+      const token = randomToken();
+      const expiresAt = after(now, RESET_MS);
+      const staff = await repo.activeStaff(db, { email: email.trim().toLowerCase() });
+      if (staff?.app_enrolled_at && !(await repo.isLocked(db, this.lockoutKey(staff.email_norm), now))) {
+        const code = newEmailCode();
+        const id = randomUUID();
+        const created = await db.transaction(async (tx) => {
+          if (!(await repo.lockStaff(tx, staff.id))) return false;
+          const sent = await repo.resetsSent(tx, staff.id, now);
+          const tokenHash = sha256Hex(token);
+          if (sent.last_minute > 0 || sent.last_hour >= EMAIL_CODE_HOURLY_MAX) {
+            await repo.moveReset(tx, staff.id, tokenHash);
+            return false;
+          }
+          const codeHash = keyedHash(keyring, 'staff_reset_code', `${id}:${code}`);
+          await repo.createReset(tx, { id, staffId: staff.id, tokenHash, codeHash, now, expiresAt });
+          return true;
+        });
+        if (created)
+          this.deps.sendResetCode({
+            to: staff.email_norm,
+            code,
+            expiresAt,
+            locale: meta.locale,
+            idempotencyKey: id,
+          });
+      }
+      return {
+        resetChallengeToken: token,
+        resendAvailableAt: after(now, EMAIL_CODE_RESEND_MS).toISOString(),
+        expiresAt: expiresAt.toISOString(),
+      };
+    });
+  }
+
+  /**
+   * The e-mailed code AND the app code or a backup code, so a mailbox alone never resets a password (D-R2). Every failure is
+   * the same `401`, also while the address is locked. No session starts: the person signs in with the new password.
+   */
+  async completePasswordReset(input: StaffPasswordReset, meta: StaffRequestMeta): Promise<void> {
+    const reasons = await this.deps.passwordReasons(input.newPassword);
+    if (input.confirmPassword !== input.newPassword) reasons.push('confirm_mismatch');
+    if (reasons.length > 0) throw new AppError('PASSWORD_TOO_WEAK', { extensions: { reasons } });
+    const email = await this.constantTime(() => this.finishReset(input, meta));
+    this.deps.sendAlert(email, 'passwordReset', meta);
+    if (input.method === 'backup_code') this.deps.sendAlert(email, 'backupCodeUsed', meta);
+  }
+
+  private async finishReset(
+    input: Omit<StaffPasswordReset, 'confirmPassword'>,
+    meta: StaffRequestMeta,
+  ): Promise<string> {
+    const { db, clock, keyring } = this.deps;
+    const now = clock.now();
+    const reset = await repo.tryReset(db, sha256Hex(input.resetChallengeToken), now);
+    const staff = reset && (await repo.activeStaff(db, { id: reset.staff_id }));
+    if (!reset || !staff?.app_enrolled_at) throw new AppError('MFA_CODE_INVALID');
+    const attempt = await this.countAttempt(staff.email_norm).catch(() => null);
+    if (attempt === null) throw new AppError('MFA_CODE_INVALID');
+    const typed = keyedHash(keyring, 'staff_reset_code', `${reset.id}:${input.emailCode}`);
+    const current = { hash: staff.password_hash, pepperVersion: staff.pepper_version };
+    const unchanged = await verifyPassword(keyring, input.newPassword, current);
+    const password = await hashPassword(keyring, input.newPassword);
+    const done = await db.transaction(async (tx) => {
+      if (!sameCodeHash(reset.code_hash, typed) || !(await repo.lockStaff(tx, staff.id))) return false;
+      if (!(await this.useCode(tx, staff.id, input.method, input.code, now))) return false;
+      // Said only to somebody with both codes. The transaction ends here, so the app code or backup code is not used up.
+      if (unchanged)
+        throw new AppError('PASSWORD_TOO_WEAK', { extensions: { reasons: ['same_as_current'] } });
+      if (!(await repo.useReset(tx, reset.id, now))) return false;
+      await repo.savePassword(tx, staff.id, password.hash, password.pepperVersion, now);
+      await repo.revokeStaffSessions(tx, staff.id, now);
+      await repo.clearTries(tx, this.lockoutKey(staff.email_norm));
+      const entry = { actor: { id: staff.id, role: staff.role }, requestId: meta.requestId };
+      await repo.audit(tx, now, { ...entry, action: 'staff.password_reset' });
+      if (input.method === 'backup_code')
+        await repo.audit(tx, now, { ...entry, action: 'staff.backup_code_used' });
+      return true;
+    });
+    if (done) return staff.email_norm;
+    await this.attemptFailed(staff.email_norm, attempt, true, meta);
+    throw new AppError('MFA_CODE_INVALID');
   }
 
   async backupCodeStatus(user: StaffUser) {

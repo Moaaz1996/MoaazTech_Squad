@@ -268,6 +268,7 @@ describe('US-119 TC-444 two-account sweep over every customer API route (NFR-032
       'POST /admin/catalogue/agents/[catalogueAgentId]/versions/[version]/publish 401',
       'POST /admin/catalogue/agents/[catalogueAgentId]/versions/[version]/reject 401',
       'POST /admin/catalogue/agents/[catalogueAgentId]/versions/[version]/test 401',
+      'POST /admin/logins/[userId]/state 401',
       'PATCH /admin/plans/[planId] 401',
       'PATCH /admin/staff/[staffId] 401',
       'DELETE /admin/staff/[staffId] 401',
@@ -280,8 +281,11 @@ describe('US-119 TC-444 two-account sweep over every customer API route (NFR-032
       'DELETE /channels/[linkId] 403',
       'GET /staff/accounts/[accountId] 401',
       'GET /staff/accounts/[accountId]/agent-usage 401',
+      'PUT /staff/accounts/[accountId]/limits 401',
       'GET /staff/accounts/[accountId]/members 401',
       'POST /staff/accounts/[accountId]/state 401',
+      'GET /staff/knowledge/documents/[documentId] 401',
+      'GET /staff/knowledge/items/[itemId] 401',
     ]);
     expect(await snapshot()).toEqual(before);
   }, 180_000);
