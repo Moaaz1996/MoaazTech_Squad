@@ -27,6 +27,7 @@
 | 0.20 | 2026-12-24 | business-analyst (CR-025) | Owner (decisions of 2026-12-24, 21:05, 21:30 and 21:45 UTC, in chat) | App links (files, calendars, mail): feature **F-20**, **FR-166..FR-172** (§5.4) added; integrations and release plan extended |
 | 0.21 | 2026-12-25 | business-analyst (CR-026) | Owner (decisions of 2026-12-25 in chat) | The team owner divides the plan's limits: **FR-173**, **FR-174**, **FR-175** added; FR-125 comes back with FR-152; FR-123, FR-128, FR-139, FR-145, FR-149, FR-153 noted |
 | 0.22 | 2026-12-26 | business-analyst (CR-027) | Owner (decisions of 2026-12-25 in chat) | Prices and discounts of the plans: **FR-176**, **FR-177** added |
+| 0.23 | 2026-12-26 | business-analyst (CR-028) | Owner (decisions of 2026-12-24 and 2026-12-25 in chat) | First version of the platform workspace: FR-159 noted, **FR-178** added |
 
 > Related: [Idea Brief](../01-idea/idea-brief.md) · [Market Research](../02-research/market-research.md) ·
 > [BRD](BRD.md) (BR, RULE, EC) · [Use cases](use-cases.md) · [User stories](user-stories.md) ·
@@ -272,6 +273,7 @@ FR-080, FR-081, FR-086, FR-087, FR-091, FR-092 and FR-094 (§5.2). Technology-ne
 | FR-175 | (CR-026, owner decision of 2026-12-25) The system shall show the name of the place in the answers of the Telegram bot and offer "Switch", only to a person with more than one account | F-18 | Should | BR-044, RULE-105 | Person with "My account" and "Alpha Co" → Switch → next message goes to "Alpha Co" |
 | FR-176 | (CR-027, owner decision of 2026-12-25) The system shall let the platform owner set, for every paid plan, a **monthly and a yearly price in US dollars** on the Plans page; show what the yearly price saves; compute the price on the server; **keep period, normal price, discount and final price with the subscription**; and propose the end date from the period | BR-049, BR-044 | Must | RULE-159, RULE-132, EC-315, EC-316 | Wave C |
 | FR-177 | (CR-027, owner decision of 2026-12-25) The system shall let only the platform owner give a **discount in percent with a first and a last day** to a plan (month, year or both) or to one account, use the better one when both run, never add them together, end it by itself, show the crossed-out normal price next to the new one, and write every change with its reason to the audit log | BR-049, BR-044 | Must | RULE-160, RULE-117, EC-317, EC-318, EC-319 | Wave C |
+| FR-178 | (CR-028, owner decisions of 2026-12-24 and 2026-12-25) The system shall give the platform owner in the portal a private workspace with **Chat, Knowledge and Coordinator** that works like the user app, starts empty, has every published agent, uses the platform's own AI connections, sends reminders in the portal and to the staff e-mail address, and is left out of every number, list, limit and e-mail about customers | BR-047 | Should | RULE-161, RULE-144, RULE-142, EC-320..EC-323 | Wave C, last part of the portal |
 
 ### 5.4 App links (CR-025, Release: App links, after online payment and teams)
 Technology-neutral; the design is a separate change request before the build.
