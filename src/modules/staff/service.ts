@@ -5,6 +5,7 @@ import { AppError, isAppError, databaseRefusal } from '@/lib/errors';
 import type { Locale } from '@/lib/i18n/config';
 import { decodeCursor, encodeCursor } from '@/lib/pagination';
 import type { Clock } from '@/lib/time/clock';
+import { localDateRange, localDayBounds } from '@/lib/time/local';
 
 import { DashboardTotals, type DashboardAccess } from './dashboard';
 import * as repo from './repo';
@@ -12,6 +13,8 @@ import type {
   AccountAgentSwap,
   AccountListQuery,
   AccountStateChange,
+  AgentUsageQuery,
+  ErrorLogQuery,
   MemberListQuery,
   PlanCreate,
   PlanPatch,
@@ -55,6 +58,11 @@ const instant = z
   .refine((text) => !Number.isNaN(Date.parse(text.slice(0, 19).replace(' ', 'T'))));
 const accountPosition = z.object({ w: z.union([z.literal(0), z.literal(1)]), c: instant, i: z.uuid() });
 const memberPosition = z.object({ j: instant, u: z.uuid() });
+const errorPosition = z.object({ at: instant, id: z.uuid() });
+const usagePosition = z.object({ n: z.number().int().min(0), u: z.uuid(), a: z.uuid() });
+
+/** API-171 without a start: the last 30 days. */
+const USAGE_RANGE_MS = 30 * 24 * 3_600_000;
 
 function position<T extends z.ZodType>(schema: T, cursor: string | undefined): z.output<T> | null {
   if (cursor === undefined) return null;
@@ -196,6 +204,13 @@ export class StaffService {
     return new Map(rows.map((r) => [r.account_id, r.name ?? r.account_id]));
   }
 
+  /** For the usage page, whose opening is in the audit log. The caller has checked `members.view`. */
+  async memberNames(accountId: string, ids: readonly string[]): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    const rows = await repo.memberNames(this.db, accountId, ids);
+    return new Map(rows.map((r) => [r.user_id, r.email]));
+  }
+
   /** API-169 (W-C3a): the audit entry is committed first; if it cannot be written nothing is shown. */
   async account(call: StaffCall, accountId: string) {
     await this.audited(call, 'account.view', accountId);
@@ -226,6 +241,74 @@ export class StaffService {
       })),
       nextCursor:
         rows.length > page.length && last ? encodeCursor({ j: last.position, u: last.user_id }) : null,
+    };
+  }
+
+  /**
+   * API-185 (RULE-125): errors in groups, newest first; ids and codes only. Looking at the log of one account goes to the
+   * audit log first.
+   */
+  async errorLog(call: StaffCall, { cursor, limit, ...filter }: ErrorLogQuery) {
+    const after = position(errorPosition, cursor);
+    if (filter.accountId) await this.audited(call, 'errors.view', filter.accountId);
+    const rows = await repo.errorLog(this.db, call.staffId, filter, after, limit + 1);
+    const page = rows.slice(0, limit);
+    const last = page.at(-1);
+    return {
+      items: page.map((e) => ({
+        id: e.id,
+        firstAt: new Date(e.first_at).toISOString(),
+        lastAt: new Date(e.last_at).toISOString(),
+        count: e.count,
+        region: e.region,
+        accountId: e.account_id,
+        userId: e.user_id,
+        ...(e.user_email ? { userEmail: e.user_email } : {}),
+        action: e.action,
+        code: e.error_code,
+        httpStatus: e.http_status,
+        references: e.reference_ids,
+      })),
+      nextCursor:
+        rows.length > page.length && last ? encodeCursor({ at: last.cursor_at, id: last.id }) : null,
+    };
+  }
+
+  /** The actions and codes that are in the log now, for the filters of its page. */
+  errorLogFilters(staffId: string) {
+    return repo.errorLogFilters(this.db, staffId);
+  }
+
+  /** API-171 (RULE-129): who uses which agent, in whole days of `timeZone`. Counts and dates only (EC-230). */
+  async agentUsage(call: StaffCall, accountId: string, query: AgentUsageQuery, timeZone: string) {
+    const after = position(usagePosition, query.cursor);
+    const { start, end } = localDateRange(query.from, query.to, timeZone);
+    const to = end ?? localDayBounds(this.deps.clock.now(), timeZone).end;
+    const from = start ?? new Date(to.getTime() - USAGE_RANGE_MS);
+    await this.audited(call, 'agent_usage.view', accountId);
+    const rows = await repo.agentUsage(
+      this.db,
+      call.staffId,
+      accountId,
+      { from, to },
+      after,
+      query.limit + 1,
+    );
+    const page = rows.slice(0, query.limit);
+    const last = page.at(-1);
+    return {
+      items: page.map((u) => ({
+        userId: u.user_id,
+        agentId: u.agent_id,
+        agentName: call.locale === 'ar' ? u.name_ar : u.name_en,
+        messages: u.messages,
+        aiTokens: toNumber(u.ai_tokens),
+        lastUsedAt: iso(u.last_used_at),
+      })),
+      nextCursor:
+        rows.length > page.length && last
+          ? encodeCursor({ n: last.messages, u: last.user_id, a: last.agent_id })
+          : null,
     };
   }
 

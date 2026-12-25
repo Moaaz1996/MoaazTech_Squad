@@ -1,6 +1,8 @@
 import type { Logger } from 'pino';
 
-import { runInRequestScope } from './db/context';
+import { currentAccountContext, runInRequestScope, type AccountContext } from './db/context';
+import { isTrackedError, recordError } from './error-log';
+import { errorReference } from './error-reference';
 import { AppError, toProblem, problemResponse } from './errors';
 import { hostConfigFromEnv, hostDecision } from './host-guard';
 import { negotiateLocale, type Locale } from './i18n/config';
@@ -54,6 +56,7 @@ export function withApi<P = unknown>(
 
     let response: Response;
     let code: string | undefined;
+    let account: AccountContext | undefined;
     try {
       // CR-020 C1 (ADR-038 §1): a route on the wrong host answers 404 before anything else runs.
       const host = request.headers.get('host') ?? new URL(request.url).host;
@@ -61,7 +64,14 @@ export function withApi<P = unknown>(
         throw new AppError('NOT_FOUND');
       }
       // CR-020 C1: one account-context scope per request; the session guard fills it (ADR-022 §2).
-      response = await runInRequestScope(() => handler(request, context, routeContext));
+      response = await runInRequestScope(async () => {
+        try {
+          return await handler(request, context, routeContext);
+        } catch (error) {
+          account = currentAccountContext();
+          throw error;
+        }
+      });
     } catch (error) {
       const problem = toProblem(error, { locale: context.locale, requestId: context.requestId });
       code = problem.code;
@@ -73,6 +83,18 @@ export function withApi<P = unknown>(
           requestId: context.requestId,
           code,
           errorType: errorType(error),
+        });
+      }
+      if (isTrackedError(problem)) {
+        // RULE-125: the user can quote the reference, and the Logs page finds the entry by it.
+        problem.reference = errorReference(context.requestId);
+        await recordError({
+          action: route,
+          code: problem.code,
+          httpStatus: problem.status,
+          reference: problem.reference,
+          accountId: account?.accountId ?? null,
+          userId: account?.userId ?? null,
         });
       }
       response = problemResponse(problem);

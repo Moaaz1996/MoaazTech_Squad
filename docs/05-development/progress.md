@@ -34,6 +34,7 @@
 | 1.20 | 2026-12-25 | developer | DEF-040: an agent test in the portal gave "did not answer" while a Google model was overloaded (probable cause). A model that is refused, overloaded, limited or silent for 25 seconds gives way to the next one, at most three; for Google the second choice is Flash-Lite. The error names each model with its HTTP status. Customers' chats keep the rules of RULE-052 |
 | 1.21 | 2026-12-25 | developer | RULE-132: the owner of an account on a trial gets a message 3 days and 1 day before its end, and when it has ended, in the app and by e-mail (§3ax; resolves TD-082) |
 | 1.22 | 2026-12-25 | developer | US-117, US-135: the pages Sub-admins and Audit log in the portal, and a new portal password on the Security page (§3ay; DEV-249, TD-085) |
+| 1.23 | 2026-12-25 | developer | US-118, US-122: the page Error logs in the portal, a reference id in error messages, and who uses which agent (§3az; DEV-250) |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -1999,6 +2000,7 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | DEV-247 No function `app.has_coordinator` (CR-024) | ADR-044 amendment: a new database function | The server asks the agent rows of the open account, which row security already limits to that account | One function less that could be asked about another account | — |
 | DEV-248 A missed reminder has no state of its own (CR-024) | ADR-044 amendment: "marks the reminder as missed" | It becomes `delivered` without a message and is shown as overdue, as for an account whose plan had ended (EC-233) | One way for both cases, no new state | — |
 | DEV-249 Sub-admins and the audit log (CR-020) | API-181 and API-218 store the answer of an `Idempotency-Key`; an audit entry has the fields of the first `openapi.yaml` | The key is not stored: a repeated call replaces the set-up link, so the last e-mail counts. Entries also carry `actorEmail` and `targetEmail`, and the actor may be empty (entries made by the database). API-181 answers 503 when the e-mail with the link was not sent | The stored answer would add nothing; names are needed to read the log | — |
+| DEV-250 Error log and agent usage (ADR-033, API-171, API-185) | Every problem carries a `reference`; the action is an id from a closed list; the log is a page of ids | `reference` is there only when the error is in the log (every 5xx and the AI provider errors), so nobody quotes an id that leads nowhere. The action is the route, page or job kind, checked by a pattern in the database. A reply that failed takes its reference from its own id, a page from the digest of Next.js. The log shows the e-mail of the person only to staff with "See members" | Less noise in messages; one catalogue less to keep | — |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
@@ -3032,3 +3034,22 @@ Design: ADR-027, ADR-038 §3a, ADR-042. Stories: US-117, US-131, US-135. No data
 - Tests: `staff-team.test.ts`, `audit-changes.test.ts`, `33-admin.spec.ts`.
 
 Decisions and deviations: DEV-249 (§4). Technical debt: TD-085 (§5).
+
+## 3az. CR-020 C3: error logs and agent usage, 2026-12-25
+
+Design: ADR-033, ADR-027 §2. Stories: US-118, US-122. Migration `20270101000000_wave_c_error_log.sql` (additive).
+
+> **Plain language:** when something breaks, the customer sees a short reference such as 7F3K-92QD. Staff type it into the new page Error logs
+> and see when, where and for whom it happened. The log never holds what a customer wrote. A second page shows who uses which agent, in numbers.
+
+- **What is logged:** every answer with a 5xx status, errors of an AI provider, replies of an agent that failed, pages that could not be shown,
+  and background jobs that gave up. An ordinary refusal ("wrong password") is not an error.
+- **How:** `recordError()` (`src/lib/error-log.ts`) writes one row of ids and codes in an own transaction. The tick groups the same error of
+  5 minutes into one row with a count. Single rows go after 7 days, groups after 90.
+- **Pages:** `/admin/error-logs` (permission "See the error logs") and `/admin/accounts/{id}/usage` (permission "See usage numbers"). Looking at one
+  account goes to the audit log first.
+- A page that breaks now shows a message with "Try again" instead of the page of Next.js (`[locale]/error.tsx`).
+- Not built: the e-mail about many errors (FR-136, "Could").
+- Tests: `error-log.test.ts`, `error-reference.test.ts`, `error-area.test.ts`, `33-admin.spec.ts`.
+
+Decisions and deviations: DEV-250 (§4).

@@ -8,6 +8,7 @@ import { TelegramBotTransport } from '@/channels/telegram/transport';
 import { createJobHandlers } from '@/jobs/handlers';
 import { JobRunner, type JobHandlers, type RunnerOptions } from '@/jobs/runner';
 import {
+  cleanUpErrorLog,
   cleanUpSignUps,
   cleanUpStaffRecords,
   createAccountForLogin,
@@ -18,6 +19,7 @@ import {
   finishSignUp,
   forEachContext,
   getSystemDb,
+  groupErrors,
 } from '@/jobs/system';
 
 import { sha256Hex } from '@/lib/crypto/hash';
@@ -28,6 +30,7 @@ import { getGlobalDb } from '@/lib/db/global';
 import { getStaffDb } from '@/lib/db/staff';
 import type { Db, GlobalDb, StaffDb, SystemDb } from '@/lib/db/types';
 import { e2eUpstreamOrigin, serverEnv, type ServerEnv } from '@/lib/env';
+import { setErrorSink } from '@/lib/error-log';
 import { AppError } from '@/lib/errors';
 import { signedHeaders } from '@/lib/crypto/request-signature';
 import { messagesFor } from '@/lib/i18n/messages';
@@ -111,6 +114,8 @@ import {
 import { TrainingService } from '@/modules/training';
 import { UsageAlerts, UsageService } from '@/modules/usage';
 import { WebSearch, searchProvidersFromEnv, type SearchProvider } from '@/modules/web';
+
+import { errorSink } from './error-sink';
 
 /**
  * Composition root: wires modules to their adapters. Route handlers and pages get services from here;
@@ -304,6 +309,8 @@ function gatewayAlert(notifications: NotificationService, clock: Clock) {
 
 export function buildContainer(parts: ContainerParts): Container {
   const { env, db, clock, keyring, systemDb, globalDb, staffDb } = parts;
+  // CR-020 C3 (RULE-125, ADR-033 §2): the login connection writes the entry, so an error before sign-in counts too.
+  setErrorSink(errorSink(globalDb, clock));
   const upstreamOrigin = e2eUpstreamOrigin(env);
   // ADR-011: one Resend adapter for notifications (queued, retried) and, CR-017, security codes (sent at once).
   const resend =
@@ -981,6 +988,7 @@ export function buildContainer(parts: ContainerParts): Container {
         ),
     },
   );
+  recurring.push({ name: 'error_log', run: () => groupErrors(systemDb, clock.now()) });
   // CR-020 C2 (RULE-101, W-C2b): the tick comes often, the clean-up of unfinished sign-ups runs once an hour.
   recurring.push({
     name: 'sign_up_clean_up',
@@ -993,6 +1001,7 @@ export function buildContainer(parts: ContainerParts): Container {
       );
       if (!allowed) return;
       await cleanUpSignUps(systemDb, parts.authProvider, clock.now());
+      await cleanUpErrorLog(systemDb, clock.now()); // CR-020 C3 (RULE-125)
       await cleanUpStaffRecords(systemDb); // CR-020 C3 (RULE-117): ended staff sessions and links, audit after 2 years
       // CR-020 C2b: what the hourly run of an account does for its sign-ins, for logins without an account.
       await auth.resumePendingPasswordSaves(null);

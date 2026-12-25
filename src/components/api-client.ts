@@ -1,5 +1,6 @@
 'use client';
 
+import { withReference } from '@/lib/error-reference';
 import type { Locale } from '@/lib/i18n/config';
 
 import { countsAsActivity } from '@/lib/session-activity';
@@ -72,7 +73,7 @@ export async function api<T>(
   if (res.status === 204) return { ok: true, status: 204, data: undefined as T };
   const json: unknown = await res.json().catch(() => null);
   if (res.ok) return { ok: true, status: res.status, data: json as T };
-  const problem = (json ?? {}) as Partial<Problem>;
+  const problem = (json ?? {}) as Partial<Problem> & { reference?: string };
   if (problem.code === 'ACCOUNT_SWITCHED') window.dispatchEvent(new Event(ACCOUNT_SWITCHED_EVENT));
   if (problem.code === 'MEMBERSHIP_ENDED') window.dispatchEvent(new Event(MEMBERSHIP_ENDED_EVENT));
   if (problem.code === 'SESSION_IDLE_TIMEOUT') window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
@@ -81,7 +82,10 @@ export async function api<T>(
     status: res.status,
     problem: {
       code: problem.code ?? 'INTERNAL_ERROR',
-      title: problem.title ?? res.statusText,
+      title:
+        problem.title && problem.reference
+          ? withReference(problem.title, problem.reference, locale)
+          : (problem.title ?? res.statusText),
       detail: problem.detail,
       status: res.status,
       errors: problem.errors,

@@ -13693,6 +13693,7 @@ components:
         code: {type: string, description: Stable machine-readable error code (see api-documentation.md §2), example: MESSAGE_TOO_LONG}
         rule: {type: string, description: 'Business rule behind the error, if any', example: RULE-009}
         requestId: {type: string}
+        reference: {type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$', description: 'RULE-125 (ADR-033): the id to quote to support. As built (DEV-250): only when the error is in the log, that is every 5xx and the AI provider errors'}
         errors:
           type: array
           items:
@@ -16347,6 +16348,7 @@ components:
         region: {$ref: '#/components/schemas/Region'}
         accountId: {type: [string, 'null'], format: uuid}
         userId: {type: [string, 'null'], format: uuid}
+        userEmail: {type: string, description: 'As built (DEV-250): only for staff who may see members (`members.view`)'}
         action: {type: string, maxLength: 80}
         code: {type: string, maxLength: 60}
         httpStatus: {type: [integer, 'null']}

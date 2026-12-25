@@ -125,6 +125,7 @@ export const NEVER_REMOVED: Readonly<Record<string, string>> = {
   'ops.auth_challenge': 'sign-in, change-password and reset attempts (sign-in data)',
   'ops.auth_email_code': 'e-mailed codes (sign-in data)',
   'public.deletion_request': 'the deletion receipts',
+  'ops.error_event': 'error codes without any content, for the staff; gone after 7 days (RULE-125)',
   // CR-020 C5 (RULE-114, RULE-146): the category Agents resets the settings of the agents (AgentService.resetSettings).
   'public.agent':
     'agents belong to the platform and a choice is final; only model, colour and on/off are reset',

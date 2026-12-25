@@ -1,6 +1,8 @@
 import type { ModelMessage, ToolSet } from 'ai';
 
 import type { Db } from '@/lib/db/types';
+import { recordError } from '@/lib/error-log';
+import { errorReference } from '@/lib/error-reference';
 import { logger } from '@/lib/logger';
 import { answerLanguage, type Language } from '@/lib/text-direction';
 import {
@@ -563,6 +565,14 @@ export class TurnEngine {
       tokensOut: result.tokensOut,
     });
     await live.publish(turn.thread_id, 'message.completed', { messageId: id, status: result.status });
+    if (result.code)
+      // RULE-125: the reply shows the same reference, made from its own id.
+      await recordError({
+        action: 'agent.reply',
+        code: result.code,
+        httpStatus: null,
+        reference: errorReference(id),
+      });
     return { agent, text: result.text, status: result.status };
   }
 

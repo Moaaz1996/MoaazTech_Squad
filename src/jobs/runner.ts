@@ -1,5 +1,7 @@
 import { withAccountContext } from '@/lib/db/context';
 import type { Db, SystemDb } from '@/lib/db/types';
+import { recordError } from '@/lib/error-log';
+import { errorReference } from '@/lib/error-reference';
 import { AppError } from '@/lib/errors';
 import { enqueueJob, type JobKind, type JobQueue, type NewJob } from '@/lib/jobs';
 import { logger } from '@/lib/logger';
@@ -142,6 +144,10 @@ export class JobRunner implements JobQueue {
     }
     await repo.sweepChatQueues(db, now, this.options.chatStaleSeconds);
     for (const job of await repo.deadExpired(db, now)) {
+      await logJobError(
+        { id: job.id, accountId: job.account_id, kind: job.kind, code: 'LOCK_EXPIRED' },
+        job.user_id,
+      );
       await this.alertDead(
         { id: job.id, accountId: job.account_id, kind: job.kind, code: 'LOCK_EXPIRED' },
         job.user_id,
@@ -236,6 +242,7 @@ export class JobRunner implements JobQueue {
       });
       if (error instanceof PermanentJobError) {
         await repo.finish(db, jobId, lockToken, 'failed', code, clock.now());
+        await logJobError({ id: jobId, accountId: job.account_id, kind, code }, userId);
         return { jobId, status: 'failed', nextRunAt: null };
       }
       if (!ctx.lastAttempt) {
@@ -247,6 +254,7 @@ export class JobRunner implements JobQueue {
         return { jobId, status: 'retry_scheduled', nextRunAt: runAt.toISOString() };
       }
       await repo.finish(db, jobId, lockToken, 'dead', code, clock.now());
+      await logJobError({ id: jobId, accountId: job.account_id, kind, code }, userId);
       if (handler.alertWhenDead !== false) {
         await this.alertDead({ id: jobId, accountId: job.account_id, kind, code }, userId);
       }
@@ -269,6 +277,21 @@ export class JobRunner implements JobQueue {
       await this.deps.onDead?.({ ...job, accountId });
     }).catch(() => undefined);
   }
+}
+
+/** RULE-125: a job that will not run again is on the Logs page. */
+function logJobError(
+  job: { id: string; accountId: string | null; kind: string; code: string },
+  userId: string | null,
+): Promise<void> {
+  return recordError({
+    action: `job:${job.kind}`,
+    code: job.code,
+    httpStatus: null,
+    reference: errorReference(job.id),
+    accountId: job.accountId,
+    userId,
+  });
 }
 
 /** Rejects with RetryableJobError('RUN_TIMEOUT') when `work` takes longer than `ms`. */

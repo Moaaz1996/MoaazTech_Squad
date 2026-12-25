@@ -23,6 +23,8 @@ export interface Problem {
   instance?: string;
   rule?: string;
   requestId?: string;
+  /** RULE-125: only when the error is in the Logs page. */
+  reference?: string;
   errors?: FieldError[];
   retryAfterSeconds?: number;
   [extension: string]: unknown;

@@ -71,6 +71,26 @@ export default async function StaffAccountPage({
         ) : null}
         <Facts details={details} locale={locale} showUsage={staffCan(user, 'usage.view')} />
       </div>
+      <p className="mt-4 flex flex-wrap gap-2">
+        {staffCan(user, 'usage.view') ? (
+          <Link
+            href={`/admin/accounts/${account.id}/usage`}
+            prefetch={false}
+            className={buttonClasses('secondary', 'sm')}
+          >
+            {t('agentUsage')}
+          </Link>
+        ) : null}
+        {staffCan(user, 'errors.view') ? (
+          <Link
+            href={{ pathname: '/admin/error-logs', query: { accountId: account.id } }}
+            prefetch={false}
+            className={buttonClasses('secondary', 'sm')}
+          >
+            {t('errorLog')}
+          </Link>
+        ) : null}
+      </p>
       {staffCan(user, 'accounts.agents') ? (
         <AccountAgents
           accountId={account.id}

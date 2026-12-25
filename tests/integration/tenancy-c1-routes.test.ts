@@ -279,6 +279,7 @@ describe('US-119 TC-444 two-account sweep over every customer API route (NFR-032
       'DELETE /ai/connections/[connectionId] 403',
       'DELETE /channels/[linkId] 403',
       'GET /staff/accounts/[accountId] 401',
+      'GET /staff/accounts/[accountId]/agent-usage 401',
       'GET /staff/accounts/[accountId]/members 401',
       'POST /staff/accounts/[accountId]/state 401',
     ]);

@@ -3,8 +3,8 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { container } from '@/app/_server/container';
 import { platformOwnerPage } from '@/app/_server/staff-pages';
 import { auditChanges } from '@/components/admin/audit-changes';
+import { CursorPages } from '@/components/admin/cursor-pages';
 import { NoStaffPermission } from '@/components/admin/no-staff-permission';
-import { buttonClasses } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/card';
 import { Chip } from '@/components/ui/chip';
 import { LINK } from '@/components/ui/field';
@@ -182,28 +182,12 @@ export default async function AuditLogPage({
           },
         ]}
       />
-      {query.cursor || log.nextCursor ? (
-        <nav aria-label={t('pages')} className="mt-4 flex flex-wrap gap-2">
-          {query.cursor ? (
-            <Link
-              href={{ pathname: '/admin/audit-log', query: filters }}
-              prefetch={false}
-              className={buttonClasses('secondary', 'sm')}
-            >
-              {t('newest')}
-            </Link>
-          ) : null}
-          {log.nextCursor ? (
-            <Link
-              href={{ pathname: '/admin/audit-log', query: { ...filters, cursor: log.nextCursor } }}
-              prefetch={false}
-              className={buttonClasses('secondary', 'sm')}
-            >
-              {t('older')}
-            </Link>
-          ) : null}
-        </nav>
-      ) : null}
+      <CursorPages
+        pathname="/admin/audit-log"
+        query={filters}
+        cursor={query.cursor}
+        nextCursor={log.nextCursor}
+      />
     </>
   );
 }

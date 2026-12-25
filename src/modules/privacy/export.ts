@@ -118,6 +118,7 @@ export const EXPORT_EXCLUDED: Record<string, string> = {
   'ops.auth_email_code': 'E-mailed one-time codes: keyed hashes only, valid 10 minutes (CR-017 RULE-094).',
   'ops.channel_action': 'Pending Telegram button confirmations (one hour).',
   'ops.channel_inbound': 'Telegram messages waiting to be processed (they are saved in a thread).',
+  'ops.error_event': 'Error codes for the support staff, without any content (7 days).',
   'ops.idempotency_key': 'Stored API responses for retries (24 hours).',
   'ops.job': 'Background job queue.',
   'ops.model_list_cache': 'Cached model lists of the providers.',
