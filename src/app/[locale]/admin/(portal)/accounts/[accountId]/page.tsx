@@ -3,9 +3,12 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
 import { staffPage, type StaffPage } from '@/app/_server/staff-pages';
+import { memberPlanChoices } from '@/app/_server/staff-plan-page';
 import { AccountAgents } from '@/components/admin/account-agents';
 import { AccountActions, type PlanChoice } from '@/components/admin/account-actions';
 import { AccountLimits } from '@/components/admin/account-limits';
+import { AccountPlaces } from '@/components/admin/account-places';
+import { AccountPlan } from '@/components/admin/account-plan';
 import { AccountStatusChip } from '@/components/admin/account-status-chip';
 import { NoStaffPermission } from '@/components/admin/no-staff-permission';
 import { buttonClasses } from '@/components/ui/button';
@@ -102,11 +105,7 @@ export default async function StaffAccountPage({
         ) : null}
       </p>
       {staffCan(user, 'accounts.limits') ? (
-        <AccountLimits
-          accountId={account.id}
-          type={account.type}
-          {...await container().staff.limitChoices(user.staffId, account.id)}
-        />
+        <PlanAndLimits user={user} account={account} locale={locale} />
       ) : null}
       {staffCan(user, 'accounts.agents') ? (
         <AccountAgents
@@ -117,6 +116,52 @@ export default async function StaffAccountPage({
       {staffCan(user, 'members.view') ? (
         <Members page={page} accountId={account.id} cursor={(await searchParams).cursor} />
       ) : null}
+    </>
+  );
+}
+
+/** Its plan (API-207), the places of a team (API-232) and own limits (API-173). */
+async function PlanAndLimits({
+  user,
+  account,
+  locale,
+}: {
+  user: StaffUser;
+  account: StaffAccountDetails['account'];
+  locale: Locale;
+}) {
+  const { staff } = container();
+  const { items } = await staff.plans(false);
+  return (
+    <>
+      {account.state === 'active' ? (
+        <AccountPlan
+          accountId={account.id}
+          planId={account.subscription.planId}
+          // SEC-079: a sub-admin gives paid plans, with an end within 12 months.
+          plans={items
+            .filter((p) => p.accountType === account.type && (p.kind === 'paid' || user.isPlatformOwner))
+            .map((p) => ({
+              id: p.id,
+              name: locale === 'ar' ? p.nameAr : p.nameEn,
+              trialDays: p.trialDays,
+              isDefault: p.isDefaultTrial,
+            }))}
+          needsEnd={!user.isPlatformOwner}
+        />
+      ) : null}
+      {account.type === 'organization' ? (
+        <AccountPlaces
+          accountId={account.id}
+          places={(await staff.places(user.staffId, account.id, locale)).items}
+          memberPlans={memberPlanChoices(items, locale)}
+        />
+      ) : null}
+      <AccountLimits
+        accountId={account.id}
+        type={account.type}
+        {...await staff.limitChoices(user.staffId, account.id)}
+      />
     </>
   );
 }

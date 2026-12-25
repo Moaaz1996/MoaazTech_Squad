@@ -16,7 +16,7 @@ import type { AiProvider } from '@/modules/privacy';
 
 import { contextBudget, type ContextBudget } from './context-budget';
 import { createLanguageModel, REPORTED_COST_KEY, type ModelFactory, type ModelHttp } from './language-models';
-import { insertUsage } from './metering';
+import { insertUsage, monthlyTokensUsedUp } from './metering';
 import { chatModels, pickDefaultModel, toolSupport } from './model-catalog';
 import { fetchModels, type ModelInfo } from './models';
 import { classifyProviderError, type ProviderFailure } from './provider-errors';
@@ -48,7 +48,9 @@ export type GatewayCode =
   | 'AI_REQUEST_TOO_LARGE'
   | 'AI_BUSY'
   | 'AI_REPLY_INCOMPLETE'
-  | 'NO_AI_CONNECTION';
+  | 'NO_AI_CONNECTION'
+  /** RULE-139 (EC-259): the person of this request used the tokens of the month; nothing is sent to a provider. */
+  | 'TOKEN_LIMIT_REACHED';
 
 export type GatewayStatus = 'complete' | 'incomplete' | 'stopped' | 'failed';
 
@@ -376,6 +378,9 @@ export class ModelGateway {
       tokensOut: 0,
       retryAfterSeconds: null,
     };
+    // Before the call only: an answer that is already running is finished (RULE-139).
+    if (await monthlyTokensUsedUp(this.deps.db, this.deps.clock.now()))
+      return { ...result, code: 'TOKEN_LIMIT_REACHED' };
     const candidates = await this.candidates(request.accountId, request.preferred);
     // Codes per candidate, in candidate order: the first connection's problem is the one reported (TC-016).
     const codes = new Map<Candidate, { code: GatewayCode; retryAfterMs?: number }>();

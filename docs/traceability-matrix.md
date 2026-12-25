@@ -326,14 +326,14 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-047, BR-053 | FR-143 (CR-019, Wave C) | RULE-130, RULE-116, RULE-117, RULE-115, EC-226..EC-229 | UC-043 | US-123 | API-174..API-177, API-184, API-201 | ADR-028 | Built (C3): `modules/staff/knowledge.ts`, `app/api/v1/admin/knowledge-access`, `app/api/v1/staff/knowledge` | TC-459, TC-460, TC-461 | TC-459..TC-461 Pass (local) | | CR-019, CR-020 |
 | BR-053 | FR-144 (CR-019, Wave C) | RULE-130, RULE-101 | UC-043 | US-124 | API-130 | ADR-028, ADR-039 | Drafts built (slice C2a): `app/[locale]/terms`, `app/[locale]/privacy`; final texts from the lawyer (OQ-31) | TC-462 | TC-462 partly (C2a, local) | | CR-019, CR-020 |
 | BR-047 | FR-145 (CR-020 revision 3, Wave C; rev 3b note) | RULE-131, RULE-013, RULE-069, RULE-012, EC-234, EC-235 | — | US-125, US-126 | API-208, API-209, API-210, API-211 | ADR-041, ADR-009 | — (Wave C slice C8, CR-020) | TC-464..TC-468, TC-485 | Not run | | CR-020 |
-| BR-047, BR-049 | FR-146 (CR-020 revision 3, Wave C) | RULE-132, RULE-120, RULE-124, EC-232, EC-233, EC-252..EC-255 | — | US-127 | API-172, API-204, API-205, API-206, API-207, API-226, API-227 | ADR-040, ADR-032 | Built in part (C3: activation, automatic trial, switch, plan settings, reminders): `modules/staff`, `app/api/v1/admin/settings` | TC-469..TC-471, TC-498..TC-500 | TC-469..TC-471, TC-498..TC-500 Pass (local) | | CR-020, CR-021 |
+| BR-047, BR-049 | FR-146 (CR-020 revision 3, Wave C) | RULE-132, RULE-120, RULE-124, EC-232, EC-233, EC-252..EC-255 | — | US-127 | API-172, API-204, API-205, API-206, API-207, API-226, API-227 | ADR-040, ADR-032 | Built in part (C3: activation, automatic trial, switch, plan settings, reminders, a plan given by staff): `modules/staff`, `app/api/v1/admin/settings` | TC-469..TC-471, TC-498..TC-500 | TC-469..TC-471, TC-498..TC-500 Pass (local) | | CR-020, CR-021 |
 | BR-047 | FR-147 (CR-020 revision 3, Wave C; rev 3b note) | RULE-133, RULE-134, RULE-065, RULE-066, RULE-089, EC-236, EC-237 | — | US-128 | API-198..API-203 | ADR-038, ADR-027 | — (Wave C slice C3, CR-020) | TC-472..TC-474, TC-480 | Not run | | CR-020 |
 | BR-047 | FR-148 (CR-020 revision 3b, Wave C) | RULE-134, RULE-133, RULE-104, RULE-097, EC-240, EC-241, EC-242, EC-244 | — | US-130, US-131 | API-117, API-181, API-198, API-199, API-200, API-201, API-214..API-218 | ADR-038 §3a, ADR-027, ADR-004, ADR-039 | Built (C3): `modules/staff-auth`, `app/api/v1/admin/staff`, `app/api/v1/admin/audit-log` | TC-477, TC-478, TC-480..TC-484 | TC-477, TC-480..TC-484 Pass (local); TC-478 not run | | CR-020 |
 | BR-047 | FR-149 (CR-020 revision 3b, Wave C) | RULE-135, RULE-131, RULE-026, RULE-124, EC-243 | — | US-132, US-126 | API-208, API-209, API-210 | ADR-040 §5a, ADR-041 §3 | — (Wave C slices C3, C8, CR-020) | TC-479 | Not run | | CR-020 |
 | BR-047, BR-020 | FR-150 (CR-020 revision 3c, Wave C) | RULE-136, RULE-134, RULE-091, RULE-066, RULE-094, EC-244, EC-245, EC-246, EC-247 | — | US-133, US-134 | API-003, API-007, API-117, API-119, API-124, API-127, API-199, API-201, API-216, API-217, API-218, API-219..API-222 | ADR-004 (rev 3c amendment), ADR-038 §3a, ADR-027 | — (Wave C slice C3, CR-020) | TC-486..TC-492 | Not run | | CR-020 |
 | BR-047 | FR-151 (CR-020 revision 3d, Wave C) | RULE-137, RULE-133, RULE-134, RULE-136, RULE-066, RULE-097, EC-242, EC-248, EC-249, EC-250, EC-251 | — | US-135, US-128, US-130 | API-117, API-118, API-198, API-199, API-201, API-214..API-218, API-221..API-225 | ADR-042, ADR-038 §3, §3a, §4, ADR-004 (rev 3d amendment), ADR-027 | Built (C3): `modules/staff-auth` | TC-483, TC-493..TC-497 | TC-496 Pass (local) | | CR-020 |
 | BR-044, BR-049 | FR-152 (CR-021, Wave C) | RULE-138, RULE-132, RULE-140, RULE-110, EC-252, EC-256, EC-263 | — | US-136 | API-136, API-157, API-228, API-229 | ADR-040 §8 | — (Wave C slice C3) | TC-499, TC-501 | Not run | | CR-021 |
-| BR-044 | FR-153 (CR-021, Wave C) | RULE-139, RULE-124, RULE-109, EC-257..EC-260 | — | US-137 | API-153, API-173, API-207, API-230, API-231, API-232 | ADR-040 §8, ADR-041 | — (Wave C slice C3) | TC-502, TC-503, TC-504 | Not run | | CR-021 |
+| BR-044 | FR-153 (CR-021, Wave C) | RULE-139, RULE-124, RULE-109, EC-257..EC-260 | — | US-137 | API-153, API-173, API-207, API-230, API-231, API-232 | ADR-040 §8, ADR-041 | `modules/members`, `modules/staff`, `modules/ai/metering.ts`, `components/members-panel.tsx`, `components/admin/account-places.tsx` | TC-502, TC-503, TC-504 | Pass (local) | | CR-021 |
 | BR-049 | FR-154 (CR-021, Wave D) | RULE-140, RULE-135, EC-261, EC-262 | — | US-136 | — (Wave D) | ADR-040 §8 | — (Wave D) | TC-505 | Not run | | CR-021 |
 | BR-047 | FR-155 (CR-022, Wave C) | RULE-141, RULE-115, RULE-116, EC-264, EC-265, EC-266 | UC-044 | US-138 | API-233 | ADR-043 §2 | `modules/staff/dashboard.ts`, `components/admin/staff-dashboard.tsx` | TC-506, TC-507 | Pass (portal part A, local) | | CR-022 |
 | BR-047 | FR-156 (CR-022, Wave C) | RULE-141 | UC-044 | US-138 | — | ADR-043 §1 | `components/shell-frame.tsx`, `components/admin/staff-shell.tsx` | TC-508 | Pass (portal part A, local) | | CR-022 |
@@ -679,7 +679,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-136 | Backup codes for every login that uses the authenticator app: 10 shown once, used instead of the app code, single use, count, new set after re-authentication, alert e-mail, staff audit, deleted on switch-off or reset (CR-020 revision 3c) | FR-150, FR-148, FR-112 | TC-486, TC-487, TC-488, TC-489, TC-490, TC-491, TC-492 | Not run |
 | RULE-137 | Staff and customer identities are separate (same e-mail allowed in both; own password, app, backup codes, sessions, lock and reset); re-enabling the app always makes a new secret (CR-020 revision 3d) | FR-151, FR-148, FR-150, FR-112 | TC-483, TC-493, TC-494, TC-495, TC-496, TC-497 | Not run |
 | RULE-138 | Create a team: its payment creates it, one per person, no approval (CR-021) | FR-152, FR-122 | TC-501, TC-499 | Not run |
-| RULE-139 | Places: every member has an own plan and own limits; use stays with the place (CR-021) | FR-153, FR-123, FR-139 | TC-502, TC-503, TC-504 | Not run |
+| RULE-139 | Places: every member has an own plan and own limits; use stays with the place (CR-021) | FR-153, FR-123, FR-139 | TC-502, TC-503, TC-504 | Pass (local) |
 | RULE-140 | A confirmed payment starts the plan by itself, once (CR-021, Wave D) | FR-154 | TC-505 | Not run |
 | RULE-141 | The admin portal looks and works like the user app and starts with a dashboard (CR-022) | FR-155, FR-156 | TC-506, TC-507, TC-508 | Pass (portal part A, local) |
 | RULE-142 | The platform's own AI connections, never for customers (CR-022) | FR-157 | TC-509, TC-510, TC-511 | Pass (portal part A, local) |
@@ -784,13 +784,13 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-254 | The daily limit of automatic starts is reached (CR-021) | FR-130 | TC-499 | Pass (C3, local) |
 | EC-255 | No default trial plan, or the automatic start fails (CR-021) | FR-146 | TC-498 | Pass (C3, local) |
 | EC-256 | Create a team without paying, or a second team (CR-021) | FR-152 | TC-501 | Not run |
-| EC-257 | No free place (CR-021) | FR-153 | TC-502 | Not run |
-| EC-258 | A place changes hands in the same month (CR-021) | FR-153 | TC-503 | Not run |
-| EC-259 | One member reaches a limit (CR-021) | FR-153 | TC-503 | Not run |
-| EC-260 | Smaller member plan or lower limit than already used (CR-021) | FR-153 | TC-503 | Not run |
+| EC-257 | No free place (CR-021) | FR-153 | TC-502 | Pass (local) |
+| EC-258 | A place changes hands in the same month (CR-021) | FR-153 | TC-503 | Pass (local) |
+| EC-259 | One member reaches a limit (CR-021) | FR-153 | TC-503 | Pass (local) |
+| EC-260 | Smaller member plan or lower limit than already used (CR-021) | FR-153 | TC-503 | Pass (local) |
 | EC-261 | A member with an own add-on leaves (Wave D) (CR-021) | FR-154 | TC-505 | Not run |
 | EC-262 | Payment confirmed twice, late or when the person already owns a team (CR-021) | FR-154, FR-152 | TC-501, TC-505 | Not run |
-| EC-263 | Ownership offered to an admin who already owns a team (CR-021) | FR-124, FR-152 | TC-501 | Not run |
+| EC-263 | Ownership offered to an admin who already owns a team (CR-021) | FR-124, FR-152 | TC-501 | Pass (local) |
 | EC-264 | Dashboard of a sub-admin with few permissions (CR-022) | FR-155 | TC-507 | Pass (portal part A, local) |
 | EC-265 | One dashboard number cannot be read (CR-022) | FR-155 | TC-506 | Pass (portal part A, local) |
 | EC-266 | Restricted or deleted agent among the most used (CR-022) | FR-155 | TC-507 | Pass (portal part A, local) |

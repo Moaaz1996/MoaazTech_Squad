@@ -1,9 +1,10 @@
 import { randomToken, sha256Hex } from '@/lib/crypto/hash';
 import type { Db, GlobalDb } from '@/lib/db/types';
 import { AppError, databaseRefusal } from '@/lib/errors';
-import { intlLocaleOf } from '@/lib/i18n/config';
+import { intlLocaleOf, type Locale } from '@/lib/i18n/config';
 import { messagesFor } from '@/lib/i18n/messages';
 import { logger } from '@/lib/logger';
+import { placeOf, type PlaceApi } from '@/lib/places';
 import type { Clock } from '@/lib/time/clock';
 import {
   maskEmail,
@@ -17,6 +18,7 @@ import {
 } from '@/modules/auth';
 
 import * as repo from './repo';
+import type { InvitationCreate } from './schemas';
 
 /**
  * CR-020 C2b (US-107, US-108; RULE-107..RULE-110, RULE-124; ADR-023 §5..§8): members, invitations and the ownership of an
@@ -238,6 +240,35 @@ export class MemberService {
     if (!sent?.ok) logger.warn({ event: 'members.end_mail_not_sent' });
   }
 
+  // --- Places (API-230, API-231; CR-021, RULE-139) -------------------------------------------------------
+
+  /** Every place for the owner and the admins, the own one for a member; a personal account has none. */
+  async places(locale: Locale): Promise<{ items: PlaceApi[] }> {
+    if ((await repo.organizationName(this.deps.db)) === null) throw new AppError('CONFLICT');
+    const rows = await repo.places(this.deps.db, this.deps.clock.now());
+    return { items: rows.map((row) => placeOf(row, locale)) };
+  }
+
+  /** Owner only, never above the member plan; the database decides both. */
+  async setTokenLimit(
+    user: SessionUser,
+    placeId: string,
+    tokenLimit: number | null,
+    locale: Locale,
+    meta: RequestMeta,
+  ): Promise<PlaceApi> {
+    await this.deps.db.transaction(async (tx) => {
+      await repo.setPlaceTokenLimit(tx, placeId, tokenLimit);
+      await this.deps.activity(tx, user.accountId, 'place_changed', meta, {
+        placeId,
+        tokenLimit: tokenLimit ?? 'plan',
+      });
+    });
+    const place = (await this.places(locale)).items.find((p) => p.id === placeId);
+    if (!place) throw new AppError('NOT_FOUND');
+    return place;
+  }
+
   // --- Invitations (API-139, API-140, API-152..API-155) ----------------------------------------------------
 
   async invitations(user: SessionUser): Promise<{ items: InvitationApi[]; nextCursor: null }> {
@@ -261,11 +292,7 @@ export class MemberService {
     };
   }
 
-  async invite(
-    user: SessionUser,
-    input: { email: string; role: repo.InvitedRole },
-    meta: RequestMeta,
-  ): Promise<InvitationApi> {
+  async invite(user: SessionUser, input: InvitationCreate, meta: RequestMeta): Promise<InvitationApi> {
     return this.send(user, input, undefined, meta);
   }
 
@@ -276,7 +303,7 @@ export class MemberService {
 
   private async send(
     user: SessionUser,
-    input: { email: string; role: repo.InvitedRole } | undefined,
+    input: InvitationCreate | undefined,
     replaces: string | undefined,
     meta: RequestMeta,
   ): Promise<InvitationApi> {
@@ -294,6 +321,7 @@ export class MemberService {
           now,
           replaces,
         });
+        if (input?.memberPlanId) await repo.setInvitationPlan(tx, row.id, input.memberPlanId, now);
         await this.deps.activity(tx, user.accountId, 'member_invited', meta, {
           invitationId: row.id,
           role: row.role,

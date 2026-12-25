@@ -12238,7 +12238,7 @@ paths:
       x-host: app
       security:
       - cookieAuth: []
-      description: 'CR-021, when built. Customer host. Owner and admins see every place, a member the own place only; numbers only. An individual account answers 409 CONFLICT. ADR-040 §8.'
+      description: 'CR-021 (built in C3, DEV-252). Customer host. Owner and admins see every place, a member the own place only; numbers only. An individual account answers 409 CONFLICT. ADR-040 §8.'
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       responses:
@@ -12288,7 +12288,7 @@ paths:
       x-host: app
       security:
       - cookieAuth: []
-      description: 'CR-021, when built. Customer host. Not above the member plan (400). ADR-040 §8.'
+      description: 'CR-021 (built in C3, DEV-252). Customer host. Not above the member plan (400). ADR-040 §8.'
       parameters:
       - {name: placeId, in: path, required: true, schema: {type: string, format: uuid}}
       - {$ref: '#/components/parameters/AccountId'}
@@ -12354,7 +12354,7 @@ paths:
       x-host: admin
       security:
       - staffCookieAuth: []
-      description: 'CR-021, when built. Admin host. Permission accounts.limits. The use of the month stays with the place. Audit place.change. ADR-040 §8.'
+      description: 'CR-021 (built in C3, DEV-252). Admin host. Permission accounts.limits. An unknown place, a plan that is not a member plan or a place named twice answers 400 and changes nothing. The use of the month stays with the place. Audit place.change. ADR-040 §8.'
       parameters:
       - {name: accountId, in: path, required: true, schema: {type: string, format: uuid}}
       requestBody:
@@ -16001,7 +16001,7 @@ components:
       properties:
         email: {type: string, format: email, maxLength: 320}
         role: {type: string, enum: [admin, member]}
-        memberPlanId: {type: string, format: uuid, description: 'CR-021 (when built): member plan of the place; default the member plan of the organization plan (RULE-139)'}
+        memberPlanId: {type: string, format: uuid, description: 'CR-021: member plan of the place; default the member plan of the organization plan (RULE-139)'}
     Invitation:
       type: object
       required: [id, email, role, invitedBy, createdAt, expiresAt]
@@ -16605,7 +16605,7 @@ components:
         storageQuotaBytes: {type: integer, minimum: 0}
         activeTaskLimit: {type: integer, minimum: 0, maximum: 1000}
         platformSearchMonthlyLimit: {type: integer, minimum: 0, maximum: 100000, description: 'Pilot cap 300 (owner decision 10)'}
-        monthlyTokenLimit: {type: [integer, 'null'], minimum: 1, description: 'CR-021 (when built): AI tokens per calendar month; null = no limit; individual and member plans'}
+        monthlyTokenLimit: {type: [integer, 'null'], minimum: 1, description: 'CR-021: AI tokens per calendar month (UTC); null = no limit; individual and member plans'}
     Plan:
       type: object
       required: [id, code, nameEn, nameAr, kind, accountType, isDefaultTrial, limits, accountCount, createdAt]
@@ -16616,15 +16616,20 @@ components:
         nameEn: {type: string, maxLength: 60}
         nameAr: {type: string, maxLength: 60}
         kind: {type: string, enum: [trial, paid, internal]}
-        accountType: {$ref: '#/components/schemas/AccountType'}
+        accountType: {$ref: '#/components/schemas/PlanAccountType'}
         trialDays: {type: [integer, 'null'], minimum: 1, maximum: 365}
         isDefaultTrial: {type: boolean}
         limits: {$ref: '#/components/schemas/PlanLimits'}
         agents: {$ref: '#/components/schemas/PlanAgents', description: 'CR-023: missing for a member plan'}
-        accountCount: {type: integer, description: Accounts with a current subscription on this plan}
+        memberPlanId: {type: string, format: uuid, description: 'CR-021: only an organization plan; the member plan of its places (RULE-139)'}
+        accountCount: {type: integer, description: 'Accounts with a current subscription on this plan; for a member plan the places that have it'}
         archivedAt: {type: [string, 'null'], format: date-time}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
+    PlanAccountType:
+      type: string
+      enum: [individual, organization, member]
+      description: 'CR-021 (RULE-139): a `member` plan holds the limits of one place in an organization'
     PlanList:
       type: object
       required: [items]
@@ -16641,11 +16646,12 @@ components:
         nameEn: {type: string, minLength: 1, maxLength: 60}
         nameAr: {type: string, minLength: 1, maxLength: 60}
         kind: {type: string, enum: [trial, paid]}
-        accountType: {$ref: '#/components/schemas/AccountType'}
+        accountType: {$ref: '#/components/schemas/PlanAccountType'}
         trialDays: {type: integer, minimum: 1, maximum: 365, description: Required when `kind = trial`}
         isDefaultTrial: {type: boolean, default: false}
         limits: {$ref: '#/components/schemas/PlanLimits'}
         agents: {$ref: '#/components/schemas/PlanAgents', description: 'CR-023: required for a personal or organization plan, refused for a member plan'}
+        memberPlanId: {type: string, format: uuid, description: 'CR-021: required for an organization plan, refused for the others'}
         reason: {type: string, minLength: 1, maxLength: 500}
     PlanPatch:
       type: object
@@ -16658,6 +16664,7 @@ components:
         isDefaultTrial: {type: boolean}
         limits: {$ref: '#/components/schemas/PlanLimits'}
         agents: {$ref: '#/components/schemas/PlanAgents', description: 'CR-023: replaces the whole list'}
+        memberPlanId: {type: string, format: uuid, description: 'CR-021: organization plan only; places with the earlier usual member plan follow'}
         archived: {type: boolean}
         reason: {type: string, minLength: 1, maxLength: 500}
     OfferedPlan:
@@ -16719,13 +16726,17 @@ components:
         paymentUrl: {type: [string, 'null'], format: uri}
     Place:
       type: object
-      required: [id, memberPlanId, state, limits, used]
+      required: [id, memberPlanId, planName, state, userId, invitationId, tokenLimit, limits, used]
+      additionalProperties: false
       description: 'CR-021 (RULE-139). Numbers only; `used` belongs to the place, not to the person.'
       properties:
         id: {type: string, format: uuid}
         memberPlanId: {type: string, format: uuid}
+        planName: {type: string, description: Name of the member plan in the language of the request}
         state: {type: string, enum: [free, invited, member]}
         userId: {type: [string, 'null'], format: uuid}
+        invitationId: {type: [string, 'null'], format: uuid, description: The open invitation that keeps the place}
+        email: {type: [string, 'null'], format: email, description: 'Admin host only (API-232); null without the permission members.view'}
         tokenLimit: {type: [integer, 'null'], minimum: 1, description: 'Lower limit set by the owner; null = plan value'}
         limits: {$ref: '#/components/schemas/MemberLimits'}
         used:

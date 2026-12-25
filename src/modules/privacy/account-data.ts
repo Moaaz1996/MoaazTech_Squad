@@ -119,6 +119,9 @@ export const NEVER_REMOVED: Readonly<Record<string, string>> = {
   'public.membership': 'who belongs to the account and with which role (the person is never removed)',
   'public.account_limit': 'the plan limits of the account (set by the platform)',
   'public.account_subscription': 'the trial or plan of the account (set by the platform)',
+  'public.account_place': 'the places of the organization and their plans (like the membership)',
+  'public.account_place_usage':
+    'what each place used this month; deleting data gives nothing back (RULE-139)',
   'public.invitation': 'who was invited, with which role (like the membership)',
   'public.ownership_transfer': 'offers of the ownership (like the membership)',
   'ops.user_session': 'no session is signed out (Q-22)',

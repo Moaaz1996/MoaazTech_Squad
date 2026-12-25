@@ -361,7 +361,7 @@ describe('US-107 invitations (CR-020 C2b; API-139, API-140, API-152..155; RULE-1
     const third = await send('e@z.example');
     expect(await json(third)).toMatchObject({
       code: 'SEAT_LIMIT_REACHED',
-      detail: 'Seat limit reached (5).',
+      detail: 'No free place (5 in the plan). The owner can add places.',
     });
     const account = await json(await call(getAccount, apiRequest('GET', '/account', { cookie: owner })));
     expect(account).toMatchObject({

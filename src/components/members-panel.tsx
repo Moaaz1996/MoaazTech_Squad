@@ -16,7 +16,7 @@ import { rememberAccountName } from './session-events';
 import { Button, buttonClasses } from './ui/button';
 import { CARD, SectionTitle } from './ui/card';
 import { Chip } from './ui/chip';
-import { useConfirm } from './ui/dialog';
+import { Dialog, useConfirm } from './ui/dialog';
 import { HINT, INPUT, LABEL, LINK, SELECT, SELECT_INLINE } from './ui/field';
 import { Table } from './ui/table';
 import { useFormMessage } from './ui/toast';
@@ -42,6 +42,18 @@ interface OfferView {
   toUserId: string;
   expiresAt: string;
 }
+/** API `Place` (RULE-139). A member gets only the own one. */
+interface PlaceView {
+  id: string;
+  memberPlanId: string;
+  planName: string;
+  state: 'free' | 'invited' | 'member';
+  userId: string | null;
+  invitationId: string | null;
+  tokenLimit: number | null;
+  limits: { monthlyTokenLimit: number | null; activeTaskLimit: number };
+  used: { tokens: number; activeTasks: number };
+}
 type Message = { kind: 'error' | 'success'; text: string };
 
 export interface MembersPanelProps {
@@ -54,6 +66,7 @@ export interface MembersPanelProps {
     seats: { limit: number; used: number };
     transfer: OfferView | null;
   } | null;
+  places: PlaceView[];
   /** The account waits for its activation: nobody can be invited yet (RULE-132). */
   readOnly: boolean;
 }
@@ -68,7 +81,7 @@ function refusal(res: Extract<ApiResult<unknown>, { ok: false }>): string {
  * see the people, the open invitations and the offer of the ownership; everyone can leave from here. The server and the
  * database decide every step again; this screen only leaves out what would be refused anyway.
  */
-export function MembersPanel({ me, organization, team, readOnly }: MembersPanelProps) {
+export function MembersPanel({ me, organization, team, places, readOnly }: MembersPanelProps) {
   const router = useRouter();
   const refresh = () => router.refresh();
   return (
@@ -84,11 +97,19 @@ export function MembersPanel({ me, organization, team, readOnly }: MembersPanelP
       ) : null}
       {team ? (
         <>
-          <InviteForm seats={team.seats} readOnly={readOnly} onDone={refresh} />
-          <MemberTable me={me} members={team.members} canOffer={!team.transfer} onDone={refresh} />
-          <Invitations invitations={team.invitations} readOnly={readOnly} onDone={refresh} />
+          <InviteForm seats={team.seats} places={places} readOnly={readOnly} onDone={refresh} />
+          <MemberTable
+            me={me}
+            members={team.members}
+            places={places}
+            canOffer={!team.transfer}
+            onDone={refresh}
+          />
+          <Invitations invitations={team.invitations} places={places} readOnly={readOnly} onDone={refresh} />
         </>
-      ) : null}
+      ) : (
+        <MyPlace place={places.find((p) => p.userId === me.userId)} />
+      )}
       <LeaveOrganization organization={organization} role={me.role} />
     </>
   );
@@ -96,12 +117,46 @@ export function MembersPanel({ me, organization, team, readOnly }: MembersPanelP
 
 const nameOf = (member: MemberView | undefined) => member?.displayName ?? member?.email ?? '—';
 
+/** RULE-139: the plan of a place and what was used this month; the limits belong to this person alone. */
+function PlaceUse({ place }: { place: PlaceView }) {
+  const t = useTranslations('members');
+  const limit = place.tokenLimit ?? place.limits.monthlyTokenLimit;
+  const { tokens, activeTasks } = place.used;
+  return (
+    <span className="block text-sm">
+      <bdi className="font-medium">{place.planName}</bdi>
+      <span className="block text-xs text-mute">
+        {limit === null ? t('tokensUsed', { used: tokens }) : t('tokensOf', { used: tokens, limit })}
+      </span>
+      <span className="block text-xs text-mute">
+        {t('tasksOf', { used: activeTasks, limit: place.limits.activeTaskLimit })}
+      </span>
+    </span>
+  );
+}
+
+function MyPlace({ place }: { place: PlaceView | undefined }) {
+  const t = useTranslations('members');
+  if (!place) return null;
+  return (
+    <section aria-labelledby="my-place" className={`${CARD} p-4 sm:p-5`} data-testid="my-place">
+      <SectionTitle id="my-place">{t('myPlace')}</SectionTitle>
+      <div className="mt-3">
+        <PlaceUse place={place} />
+      </div>
+      <p className={`mt-3 ${HINT}`}>{t('myPlaceHelp')}</p>
+    </section>
+  );
+}
+
 function InviteForm({
   seats,
+  places,
   readOnly,
   onDone,
 }: {
   seats: { limit: number; used: number };
+  places: PlaceView[];
   readOnly: boolean;
   onDone: () => void;
 }) {
@@ -111,6 +166,12 @@ function InviteForm({
   const id = useId();
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<InvitedRole>('member');
+  // EC-257: the plans that still have a free place, the usual one first.
+  const plans = [
+    ...new Map(places.filter((p) => p.state === 'free').map((p) => [p.memberPlanId, p.planName])),
+  ];
+  const [asked, setPlan] = useState<string | null>(null);
+  const plan = plans.find(([planId]) => planId === asked)?.[0] ?? plans[0]?.[0];
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useFormMessage<Message>();
 
@@ -122,7 +183,7 @@ function InviteForm({
     const res = await api<InvitationItem>(locale, '/account/invitations', {
       method: 'POST',
       headers: { 'Idempotency-Key': crypto.randomUUID() },
-      body: { email, role },
+      body: { email, role, ...(plans.length > 1 ? { memberPlanId: plan } : {}) },
     });
     setBusy(false);
     if (!res.ok) {
@@ -188,6 +249,31 @@ function InviteForm({
               <option value="admin">{tr('admin')}</option>
             </select>
           </div>
+          {plans.length > 1 ? (
+            <div>
+              <label className={LABEL} htmlFor={`${id}-plan`}>
+                {t('plan')}
+              </label>
+              <select
+                {...nonCredentialInputProps}
+                id={`${id}-plan`}
+                name="memberPlan"
+                value={plan}
+                onChange={(e) => setPlan(e.target.value)}
+                className={`mt-1 ${SELECT}`}
+                aria-describedby={`${id}-plan-hint`}
+              >
+                {plans.map(([planId, name]) => (
+                  <option key={planId} value={planId}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              <p id={`${id}-plan-hint`} className={HINT}>
+                {t('planHint')}
+              </p>
+            </div>
+          ) : null}
         </div>
         <p id={`${id}-role-hint`} className={`mt-2 ${HINT}`} aria-live="polite">
           {role === 'admin' ? t('roleAdminHint') : t('roleMemberHint')}
@@ -204,11 +290,13 @@ function InviteForm({
 function MemberTable({
   me,
   members,
+  places,
   canOffer,
   onDone,
 }: {
   me: MembersPanelProps['me'];
   members: MemberView[];
+  places: PlaceView[];
   /** Only one offer of the ownership can be open. */
   canOffer: boolean;
   onDone: () => void;
@@ -220,6 +308,7 @@ function MemberTable({
   const id = useId();
   const [busy, setBusy] = useState<string | null>(null);
   const [offerTo, setOfferTo] = useState<MemberView | null>(null);
+  const [limiting, setLimiting] = useState<{ member: MemberView; place: PlaceView } | null>(null);
   const [message, setMessage] = useFormMessage<Message>();
   const [confirm, confirmElement] = useConfirm();
 
@@ -321,6 +410,31 @@ function MemberTable({
                 ),
             },
             {
+              key: 'plan',
+              header: t('plan'),
+              cell: (m) => {
+                const place = places.find((p) => p.userId === m.userId);
+                if (!place) return '-';
+                return (
+                  <>
+                    <PlaceUse place={place} />
+                    {me.role === 'owner' ? (
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        className="mt-1"
+                        disabled={busy !== null}
+                        onClick={() => setLimiting({ member: m, place })}
+                      >
+                        {t('tokenLimit')}
+                        <span className="sr-only"> {nameOf(m)}</span>
+                      </Button>
+                    ) : null}
+                  </>
+                );
+              },
+            },
+            {
               key: 'joined',
               header: t('joined'),
               className: 'whitespace-nowrap',
@@ -374,17 +488,110 @@ function MemberTable({
           onCancel={() => setOfferTo(null)}
         />
       ) : null}
+      {limiting ? (
+        <TokenLimitDialog
+          name={nameOf(limiting.member)}
+          place={limiting.place}
+          onClose={() => setLimiting(null)}
+          onSaved={() => {
+            setLimiting(null);
+            setMessage({ kind: 'success', text: t('tokenLimitSaved') });
+            onDone();
+          }}
+        />
+      ) : null}
       {confirmElement}
     </section>
   );
 }
 
+/** API-231 (RULE-139): the owner sets a lower limit than the plan of the place; an empty field follows the plan. */
+function TokenLimitDialog({
+  name,
+  place,
+  onClose,
+  onSaved,
+}: {
+  name: string;
+  place: PlaceView;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const t = useTranslations('members');
+  const locale = useLocale() as Locale;
+  const id = useId();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const planned = place.limits.monthlyTokenLimit;
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const text = String(new FormData(event.currentTarget).get('monthlyTokens') ?? '').trim();
+    setBusy(true);
+    setError(null);
+    const res = await api(locale, `/account/places/${place.id}`, {
+      method: 'PATCH',
+      body: { tokenLimit: text === '' ? null : Number(text) },
+    });
+    setBusy(false);
+    if (!res.ok) return setError(refusal(res));
+    onSaved();
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={t('tokenLimitTitle', { name })}
+      description={t('tokenLimitHelp')}
+      size="sm"
+      testId="token-limit"
+      footer={
+        <>
+          <Button variant="secondary" disabled={busy} onClick={onClose}>
+            {t('cancel')}
+          </Button>
+          <Button type="submit" form={`${id}-form`} loading={busy}>
+            {t('tokenLimitSave')}
+          </Button>
+        </>
+      }
+    >
+      <form {...nonCredentialFormProps} id={`${id}-form`} onSubmit={(e) => void onSubmit(e)}>
+        <label className={LABEL} htmlFor={`${id}-tokens`}>
+          {t('tokensPerMonth')}
+        </label>
+        <input
+          {...nonCredentialInputProps}
+          id={`${id}-tokens`}
+          name="monthlyTokens"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={planned ?? undefined}
+          step={1}
+          defaultValue={place.tokenLimit ?? ''}
+          aria-describedby={`${id}-tokens-hint`}
+          className={`mt-1 ${INPUT}`}
+        />
+        <p id={`${id}-tokens-hint`} className={HINT}>
+          {planned === null ? t('tokensNoPlanLimit') : t('tokensPlanLimit', { limit: planned })}
+        </p>
+        {error ? <FormMessage kind="error">{error}</FormMessage> : null}
+      </form>
+    </Dialog>
+  );
+}
+
 function Invitations({
   invitations,
+  places,
   readOnly,
   onDone,
 }: {
   invitations: InvitationItem[];
+  places: PlaceView[];
   readOnly: boolean;
   onDone: () => void;
 }) {
@@ -442,6 +649,11 @@ function Invitations({
               ),
             },
             { key: 'role', header: t('role'), cell: (i) => tr(i.role) },
+            {
+              key: 'plan',
+              header: t('plan'),
+              cell: (i) => <bdi>{places.find((p) => p.invitationId === i.id)?.planName ?? '-'}</bdi>,
+            },
             {
               key: 'until',
               header: t('until'),

@@ -39,6 +39,8 @@ export const ERROR_DEFINITIONS = {
   INDIVIDUAL_ACCOUNT_EXISTS: { status: 409, rule: 'RULE-100' },
   /** CR-020 C2b, members and invitations (EC-186, EC-192..EC-194). */
   ALREADY_MEMBER: { status: 409, rule: 'RULE-108' },
+  /** CR-021 (EC-263): one team per person. */
+  TEAM_ALREADY_OWNED: { status: 409, rule: 'RULE-138' },
   INVITATION_PENDING: { status: 409, rule: 'RULE-108' },
   OWNER_PROTECTED: { status: 409, rule: 'RULE-110' },
   OWNER_MUST_TRANSFER: { status: 409, rule: 'RULE-110' },
@@ -70,6 +72,8 @@ export const ERROR_DEFINITIONS = {
   AGENT_DISABLED: { status: 422, rule: 'RULE-068' },
   BUILTIN_AGENT_NOT_DELETABLE: { status: 422, rule: 'RULE-067' },
   COORDINATOR_NOT_AVAILABLE: { status: 403, rule: 'RULE-148' },
+  /** CR-021 (EC-259): the AI tokens of the month are used, by this person only. */
+  TOKEN_LIMIT_REACHED: { status: 403, rule: 'RULE-139' },
   COORDINATOR_CANNOT_BE_DISABLED: { status: 422, rule: 'RULE-067' },
   INSTRUCTIONS_TOO_LONG: { status: 422, rule: 'RULE-047' },
   KB_TRANSFER_TARGET_INVALID: { status: 422, rule: 'RULE-017' },

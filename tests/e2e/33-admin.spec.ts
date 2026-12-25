@@ -610,9 +610,10 @@ test('US-135 TC-496 the platform owner changes the portal password', async () =>
 
 /** A change that needs a reason. */
 async function giveReason(reason: string): Promise<void> {
-  const dialog = staff.getByTestId('reason-dialog');
+  // A page can hold more than one of these; only the open one counts.
+  const dialog = staff.locator('dialog[open][data-testid=reason-dialog]');
   await dialog.locator('textarea[name=reason]').fill(reason);
-  await staff.getByTestId('reason-confirm').click();
+  await dialog.getByTestId('reason-confirm').click();
   await expect(dialog).toBeHidden();
 }
 
@@ -636,6 +637,18 @@ test('US-116 TC-435 limits of one account: an own number, and an empty field fol
   await expect(limits).toContainText(en.admin.limits.done);
   await staff.reload();
   await expect(tasks).toHaveValue('');
+});
+
+test('US-127 RULE-120 the platform owner gives an account its plan with another last day', async () => {
+  const plan = staff.getByTestId('account-plan');
+  await plan
+    .locator('input[name=lastDay]')
+    .fill(new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10));
+  await plan.getByRole('button', { name: en.admin.plan.save }).click();
+  await giveReason('Bought by bank transfer');
+  await expect(plan).toContainText(en.admin.plan.done);
+  await expectNoSeriousA11yViolations(staff);
+  expect(await auditActions()).toContain('subscription.change');
 });
 
 test('US-116 TC-434 EC-211 a deactivated login is signed out and cannot sign in until it is active again', async () => {
@@ -765,6 +778,56 @@ test('NFR-009 the portal in Arabic, and on a 360 px phone without sideways scrol
     '/ar/admin/sign-in',
     '/ar/admin/forgot-password',
   ]) {
+    await staff.goto(path);
+    const overflow = await staff.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow, path).toBeLessThanOrEqual(0);
+  }
+});
+
+test('US-137 US-127 RULE-138 RULE-139 a team plan with a plan for each member; the staff change one place', async () => {
+  await staff.setViewportSize({ width: 1280, height: 800 });
+  const newPlan = async (type: string, name: string, code: string) => {
+    await staff.goto('/en/admin/plans');
+    await staff.getByRole('link', { name: en.admin.plans.new, exact: true }).click();
+    const form = staff.getByTestId('plan-form');
+    await form.locator('label', { hasText: en.admin.plans.accountType }).locator('select').selectOption(type);
+    await form.locator('input[name=nameEn]').fill(name);
+    await form.locator('input[name=nameAr]').fill(name);
+    await form.locator('input[name=code]').fill(code);
+    await form.locator('textarea[name=reason]').fill('First team plan');
+    return form;
+  };
+  const create = async (form: Locator) => {
+    await expectNoSeriousA11yViolations(staff);
+    await form.getByRole('button', { name: en.admin.plans.create }).click();
+    await expect(staff).toHaveURL(/\/admin\/plans$/);
+  };
+  const plus = await newPlan('member', 'Plus', 'member-plus');
+  await expect(plus.getByTestId('plan-agents')).toHaveCount(0); // the agents belong to the team's plan
+  await plus.locator('input[name=monthlyTokenLimit]').fill('50000');
+  await create(plus);
+  const team = await newPlan('organization', 'Team of two', 'team-two');
+  await team.locator('input[name=seatLimit]').fill('2');
+  await expect(team.locator('input[name=activeTaskLimit]')).toHaveCount(0); // set for each member
+  await team.locator('select[name=memberPlanId]').selectOption({ label: 'Basic' });
+  await team.getByRole('switch', { name: en.admin.plans.allAgents }).check();
+  await create(team);
+
+  await staff.goto('/en/admin/accounts');
+  await staff.getByTestId('staff-accounts').getByRole('link', { name: ORGANIZATION }).click();
+  await changeState(en.admin.actions.active, 'Paid by bank transfer', en.admin.actions.now_active);
+  const places = staff.getByTestId('account-places');
+  const own = places.getByRole('row').filter({ hasText: CUSTOMER });
+  await expect(own).toHaveCount(1);
+  await expect(places.getByRole('row').filter({ hasText: en.admin.places.state_free })).toHaveCount(1);
+  await own.getByRole('combobox').selectOption({ label: 'Plus' });
+  await giveReason('Needs more');
+  await expect(staff.getByText(en.admin.places.done)).toBeVisible();
+  await expect(own).toContainText('50,000');
+  await expectNoSeriousA11yViolations(staff);
+  expect(await auditActions()).toContain('place.change');
+  await staff.setViewportSize({ width: 360, height: 740 });
+  for (const path of [new URL(staff.url()).pathname.replace('/en/', '/ar/'), '/ar/admin/plans']) {
     await staff.goto(path);
     const overflow = await staff.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow, path).toBeLessThanOrEqual(0);

@@ -673,9 +673,11 @@ export class MeetingService {
       // DEF-002: whatever fails while the meeting is `summarising` puts it back, so the retry can claim it again;
       // the last attempt fails it with a reason instead of leaving it `summarising` for ever. An outcome already
       // stored (ready, or failed with no speech) is kept.
-      const next = lastAttempt ? 'failed' : 'transcribing';
+      // RULE-139: another attempt in the same month cannot help.
+      const last = lastAttempt || (error instanceof RetryLater && error.code === 'TOKEN_LIMIT_REACHED');
+      const next = last ? 'failed' : 'transcribing';
       if (!(await repo.transitionMeeting(db, accountId, meetingId, ['summarising'], next, now))) throw error;
-      if (!lastAttempt) throw error;
+      if (!last) throw error;
       const code = error instanceof RetryLater ? error.code : 'INTERNAL_ERROR';
       if (!(error instanceof RetryLater)) {
         logger.error({ event: 'meetings.finalize_failed', meetingId, errorType: (error as Error)?.name });

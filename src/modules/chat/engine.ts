@@ -565,7 +565,7 @@ export class TurnEngine {
       tokensOut: result.tokensOut,
     });
     await live.publish(turn.thread_id, 'message.completed', { messageId: id, status: result.status });
-    if (result.code)
+    if (result.code && result.code !== 'TOKEN_LIMIT_REACHED')
       // RULE-125: the reply shows the same reference, made from its own id.
       await recordError({
         action: 'agent.reply',

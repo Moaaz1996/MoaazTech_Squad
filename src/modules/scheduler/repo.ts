@@ -141,11 +141,9 @@ export async function deleteTask(db: Db, accountId: string, id: string): Promise
   return rows.length > 0;
 }
 
-/** RULE-026: the plan of the open account, or its own override (ADR-040 §5). */
+/** RULE-026, RULE-139: the plan of a personal account or its own override; in an organization the place of the person. */
 export async function activeLimit(db: Db): Promise<number> {
-  const [row] = await db.query<{ n: number }>(
-    `select active_task_limit as n from app.current_account_entitlements()`,
-  );
+  const [row] = await db.query<{ n: number }>(`select app.current_active_task_limit() as n`);
   return row?.n ?? 0;
 }
 

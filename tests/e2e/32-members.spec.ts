@@ -169,6 +169,25 @@ test('US-108 TC-402 RULE-107 a member sees neither the people nor the pages of t
   await expectNoSeriousA11yViolations(ali);
 });
 
+test('US-137 TC-503 TC-504 the owner gives a member a lower AI token limit; the member sees the own place', async () => {
+  await huda.goto('/en/settings/members');
+  await expect(row(huda, ALI)).toContainText('Basic');
+  await row(huda, ALI)
+    .getByRole('button', { name: new RegExp(`^${en.members.tokenLimit}`) })
+    .click();
+  const dialog = huda.getByTestId('token-limit');
+  await dialog.locator('input[name=monthlyTokens]').fill('5000');
+  await expectNoSeriousA11yViolations(huda);
+  await dialog.getByRole('button', { name: en.members.tokenLimitSave }).click();
+  await expect(huda.getByText(en.members.tokenLimitSaved)).toBeVisible();
+  await expect(row(huda, ALI)).toContainText('of 5,000 AI tokens this month');
+
+  await ali.goto('/en/settings/members');
+  await expect(ali.getByTestId('my-place')).toContainText('of 5,000 AI tokens this month');
+  await expect(ali.getByRole('button', { name: new RegExp(en.members.tokenLimit) })).toHaveCount(0);
+  await expectNoSeriousA11yViolations(ali);
+});
+
 test('US-108 TC-411 TC-412 the owner cannot just leave; the ownership moves to an admin who accepts', async () => {
   await huda.goto('/en/settings/members');
   const leave = huda.getByTestId('leave');

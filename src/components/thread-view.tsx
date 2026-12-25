@@ -615,7 +615,7 @@ export function ThreadViewScreen({
                     </span>
                     {m.systemCode && t.has(`system_${m.systemCode}`) ? (
                       <span role={failed ? 'alert' : undefined} className="text-ink">
-                        {failed || m.status === 'incomplete'
+                        {m.systemCode !== 'TOKEN_LIMIT_REACHED' && (failed || m.status === 'incomplete')
                           ? withReference(t(`system_${m.systemCode}`), errorReference(m.id), locale)
                           : t(`system_${m.systemCode}`)}
                       </span>

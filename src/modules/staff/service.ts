@@ -4,6 +4,7 @@ import { toNumber, type StaffDb } from '@/lib/db/types';
 import { AppError, isAppError, databaseRefusal } from '@/lib/errors';
 import type { Locale } from '@/lib/i18n/config';
 import { encodeCursor } from '@/lib/pagination';
+import { placeOf } from '@/lib/places';
 import type { Clock } from '@/lib/time/clock';
 import { localDateRange, localDayBounds } from '@/lib/time/local';
 
@@ -19,9 +20,11 @@ import type {
   ErrorLogQuery,
   LoginStateChange,
   MemberListQuery,
+  PlacesChange,
   PlanCreate,
   PlanPatch,
   PlatformSettingsPatch,
+  SubscriptionChange,
 } from './schemas';
 
 /** What the owner of the account is told after a change (RULE-120, EC-210). Sent after the answer. */
@@ -37,6 +40,14 @@ export interface LoginStateNotice {
   state: 'active' | 'deactivated';
 }
 
+/** API-207: the account has a plan, a new one or the same with another end. */
+export interface PlanNotice {
+  accountId: string;
+  userId: string;
+  plan: { en: string; ar: string };
+  endsAt: Date | null;
+}
+
 /** RULE-146: a chosen agent was exchanged by the staff. */
 export interface AgentSwapNotice {
   accountId: string;
@@ -50,6 +61,7 @@ export interface StaffDeps {
   db: StaffDb | undefined;
   notifyOwner: (notice: AccountStateNotice) => void;
   notifySwap: (notices: AgentSwapNotice[]) => void;
+  notifyPlan: (notice: PlanNotice) => void;
   notifyLogin: (notice: LoginStateNotice) => void;
   clock: Clock;
 }
@@ -109,8 +121,10 @@ function planOf(p: repo.PlanRow) {
       storageQuotaBytes: toNumber(p.storage_quota_bytes),
       activeTaskLimit: p.active_task_limit,
       platformSearchMonthlyLimit: p.platform_search_monthly_limit,
+      monthlyTokenLimit: p.monthly_token_limit === null ? null : toNumber(p.monthly_token_limit),
     },
-    agents: { all: p.all_agents, agentIds: p.agent_ids },
+    ...(p.account_type === 'member' ? {} : { agents: { all: p.all_agents, agentIds: p.agent_ids } }),
+    ...(p.member_plan_id ? { memberPlanId: p.member_plan_id } : {}),
     accountCount: p.account_count,
     archivedAt: iso(p.archived_at),
     createdAt: new Date(p.created_at).toISOString(),
@@ -136,6 +150,8 @@ function planValues(plan: Partial<PlanCreate> & { archived?: boolean }): Record<
     storage_quota_bytes: limits?.storageQuotaBytes,
     active_task_limit: limits?.activeTaskLimit,
     platform_search_monthly_limit: limits?.platformSearchMonthlyLimit,
+    monthly_token_limit: limits?.monthlyTokenLimit,
+    member_plan_id: plan.memberPlanId,
     all_agents: agents?.all,
     agent_ids: agents?.agentIds,
   };
@@ -353,8 +369,50 @@ export class StaffService {
 
   /** API-173 (RULE-124, ADR-040 §5): null follows the plan. The database checks the person, the type and SEC-079. */
   async changeLimits(call: StaffCall, accountId: string, { limits, reason = '' }: AccountLimitsChange) {
+    // CR-021 (RULE-139): in an organization these two belong to each place, not to the account.
+    if ((limits.activeTasks ?? limits.platformSearchesPerMonth ?? null) !== null) {
+      const found = await repo.findAccount(this.db, accountId);
+      if (found?.account.type === 'organization') throw new AppError('VALIDATION_FAILED');
+    }
     await repo.setAccountLimits(this.db, { ...call, accountId, limits, reason });
     return (await this.details(accountId, call.locale)).account.limits;
+  }
+
+  /**
+   * API-207 (RULE-120, RULE-132, SEC-079): another plan, or the same one with another end. The database checks the person, the
+   * account and the plan; the owner of the account is told.
+   */
+  async changeSubscription(call: StaffCall, accountId: string, change: SubscriptionChange) {
+    const { staffId, requestId } = call;
+    const done = await repo.setSubscription(this.db, {
+      staffId,
+      requestId,
+      accountId,
+      planId: change.planId,
+      endsAt: change.endsAt ?? null,
+      reason: change.reason,
+    });
+    if (done.owner_user_id) {
+      this.deps.notifyPlan({
+        accountId,
+        userId: done.owner_user_id,
+        plan: { en: done.plan_name_en, ar: done.plan_name_ar },
+        endsAt: done.ends_at && new Date(done.ends_at),
+      });
+    }
+    return (await this.details(accountId, call.locale)).account.subscription;
+  }
+
+  /** The places of an organization for its page in the portal. The caller has opened the account (API-169). */
+  async places(staffId: string, accountId: string, locale: Locale) {
+    const rows = await repo.places(this.db, staffId, accountId);
+    return { items: rows.map((row) => ({ ...placeOf(row, locale), email: row.email })) };
+  }
+
+  /** API-232 (EC-260): another member plan for places; what was used this month stays. */
+  async changePlaces({ staffId, requestId, locale }: StaffCall, accountId: string, change: PlacesChange) {
+    await repo.setPlaces(this.db, { staffId, requestId, accountId, ...change });
+    return this.places(staffId, accountId, locale);
   }
 
   /** API-178 (RULE-116, RULE-123): the exact address, or nobody. Finding a login is in the audit log. */
@@ -509,6 +567,7 @@ export type StaffAccountDetails = Awaited<ReturnType<StaffService['account']>>;
 export type StaffAccountPage = Awaited<ReturnType<StaffService['accounts']>>;
 export type StaffMemberPage = Awaited<ReturnType<StaffService['members']>>;
 export type PlatformSettings = Awaited<ReturnType<StaffService['settings']>>;
+export type StaffPlaceList = Awaited<ReturnType<StaffService['places']>>;
 export type StaffPlanList = Awaited<ReturnType<StaffService['plans']>>;
 export type CustomerAiConnectionTotals = Awaited<ReturnType<StaffService['customerConnections']>>;
 export type StaffAccountAgents = Awaited<ReturnType<StaffService['accountAgents']>>;

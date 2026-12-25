@@ -82,16 +82,16 @@ const limits = (accountId: string, body: Body, cookie = owner.cookie) =>
 describe('US-116 limits of one account (RULE-124)', () => {
   it('TC-435 an own limit replaces the one of the plan, and null follows the plan again', async () => {
     const reason = 'Asked for more';
-    const res = await limits(organization, { limits: { seats: 9, activeTasks: 40 }, reason });
+    const res = await limits(organization, { limits: { seats: 9, storageBytes: 40 }, reason });
     const body = await json(res);
     expect(contractErrors('AccountLimits', body)).toEqual([]);
-    expect(body).toMatchObject({ seats: 9, activeTasks: 40 });
+    expect(body).toMatchObject({ seats: 9, storageBytes: 40 });
     const [entry] = (await auditOf('limits.change')).slice(-1);
     expect(entry).toMatchObject({ target_account_id: organization, reason });
     expect(entry!.before).toMatchObject({ seats: null });
-    expect(entry!.after).toMatchObject({ seats: 9, activeTasks: 40, agents: null });
+    expect(entry!.after).toMatchObject({ seats: 9, storageBytes: 40, agents: null });
     // A limit that is not sent stays as it is.
-    expect(await json(await limits(organization, { limits: { activeTasks: null }, reason }))).toMatchObject({
+    expect(await json(await limits(organization, { limits: { storageBytes: null }, reason }))).toMatchObject({
       seats: 9,
     });
     const choices = await app.container.staff.limitChoices(
@@ -99,7 +99,7 @@ describe('US-116 limits of one account (RULE-124)', () => {
         .id,
       organization,
     );
-    expect(choices.own).toMatchObject({ seats: 9, activeTasks: null });
+    expect(choices.own).toMatchObject({ seats: 9, storageBytes: null });
   });
 
   it('TC-435 EC-217 needs a reason and a sensible number; one person keeps one seat', async () => {
@@ -114,14 +114,27 @@ describe('US-116 limits of one account (RULE-124)', () => {
 
   it('SEC-079 only the platform owner gives more web searches than the plan has', async () => {
     const more = { limits: { platformSearchesPerMonth: 100_000 }, reason: 'x' };
-    expect(await refusal(await limits(organization, more, manager.cookie))).toBe('403 FORBIDDEN');
-    expect((await limits(organization, more)).status).toBe(200);
+    // A plan like one of a customer; the internal plan of the tests has far more.
+    await app.db.query(
+      `update public.account_subscription set plan_id = (select id from platform.plan where code = 'trial-individual')
+       where account_id = $1`,
+      [app.owner.accountId],
+    );
+    expect(await refusal(await limits(app.owner.accountId, more, manager.cookie))).toBe('403 FORBIDDEN');
+    expect((await limits(app.owner.accountId, more)).status).toBe(200);
     // Somebody else may still change another limit, or take the searches down.
     const less = { limits: { platformSearchesPerMonth: 0 }, reason: 'x' };
-    expect((await limits(organization, less, manager.cookie)).status).toBe(200);
+    expect((await limits(app.owner.accountId, less, manager.cookie)).status).toBe(200);
     expect(
-      (await limits(organization, { limits: { platformSearchesPerMonth: null }, reason: 'x' })).status,
+      (await limits(app.owner.accountId, { limits: { platformSearchesPerMonth: null }, reason: 'x' })).status,
     ).toBe(200);
+  });
+
+  it('RULE-139 tasks and searches of an organization belong to its places, not to the account', async () => {
+    for (const own of [{ activeTasks: 40 }, { platformSearchesPerMonth: 10 }])
+      expect(await refusal(await limits(organization, { limits: own, reason: 'x' }))).toBe(
+        '400 VALIDATION_FAILED',
+      );
   });
 });
 
