@@ -298,6 +298,22 @@ test('US-154 TC-537 RULE-114 an agent for chosen members only, then for everyone
   await expect(finance(ali)).toBeVisible();
 });
 
+test('US-125 TC-464 RULE-131 the web search of an agent: off, and on again', async () => {
+  await huda.goto('/en/agents');
+  await huda.locator('[data-slug=finance]').getByRole('link').click();
+  const form = huda.getByTestId('agent-web-search');
+  await expect(form.getByRole('radio', { name: en.agents.webSearch.auto })).toBeChecked();
+  await expect(huda.getByTestId('agent-web-search-now')).toHaveText(en.agents.webSearch.now_platform);
+  await expect(form.getByRole('radio', { name: en.agents.webSearch.provider })).toBeDisabled();
+  await expectNoSeriousA11yViolations(huda);
+  await form.getByRole('radio', { name: en.agents.webSearch.off, exact: true }).check();
+  await form.getByRole('button', { name: en.agents.webSearch.save }).click();
+  await expect(huda.getByTestId('agent-web-search-now')).toHaveText(en.agents.webSearch.now_off);
+  await form.getByRole('radio', { name: en.agents.webSearch.auto }).check();
+  await form.getByRole('button', { name: en.agents.webSearch.save }).click();
+  await expect(huda.getByTestId('agent-web-search-now')).toHaveText(en.agents.webSearch.now_platform);
+});
+
 test('US-108 TC-411 TC-412 the owner cannot just leave; the ownership moves to an admin who accepts', async () => {
   await huda.goto('/en/settings/members');
   const leave = huda.getByTestId('leave');

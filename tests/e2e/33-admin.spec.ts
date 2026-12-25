@@ -435,6 +435,7 @@ test('US-138 TC-506 TC-508 the dashboard and the menu look like the user app; th
     en.admin.nav.agents,
     en.admin.nav.plans,
     en.admin.nav.ai,
+    en.admin.nav.searches,
     en.admin.nav.errors,
     en.admin.nav.staff,
     en.admin.nav.audit,
@@ -449,6 +450,15 @@ test('US-138 TC-506 TC-508 the dashboard and the menu look like the user app; th
   await (await personMenu()).getByRole('menuitemradio', { name: en.appearance.auto }).click();
   await staff.keyboard.press('Escape');
   await expect(staff.locator('html')).toHaveAttribute('data-theme', 'auto');
+});
+
+test('US-126 TC-466 API-209 the web searches of all accounts, by month', async () => {
+  await openItem(en.admin.nav.searches);
+  await expect(staff.getByRole('heading', { level: 1 })).toHaveText(en.admin.searchUsage.title);
+  await expect(staff.getByTestId('search-usage-totals')).toContainText(en.admin.searchUsage.totalAtLimit);
+  await expectNoSeriousA11yViolations(staff);
+  await staff.getByRole('combobox', { name: en.admin.searchUsage.month }).selectOption({ index: 1 });
+  await expect(staff.getByText(en.admin.searchUsage.pastNote)).toBeVisible();
 });
 
 test('US-139 TC-509 RULE-142 the platform connects and tests its own AI key', async () => {
@@ -787,6 +797,7 @@ test('NFR-009 the portal in Arabic, and on a 360 px phone without sideways scrol
     '/ar/admin/plans',
     '/ar/admin/plans/new',
     staff.url(),
+    '/ar/admin/search-usage',
     '/ar/admin/error-logs',
     `${new URL(staff.url()).pathname}/usage`,
     `${new URL(staff.url()).pathname}/knowledge`,

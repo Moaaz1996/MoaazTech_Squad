@@ -280,6 +280,12 @@ export interface SearchUsageRow {
   limit_reached_at: Date | string | null;
 }
 
+/** API-210: the searches the AI provider made for the account this month. */
+export async function providerSearches(db: Db, now: Date): Promise<number> {
+  const [row] = await db.query<{ used: number }>(`select app.current_provider_searches($1) as used`, [now]);
+  return row?.used ?? 0;
+}
+
 /** API-210 (RULE-131): this month's platform searches of the account; undefined for a member of a team. */
 export async function searchUsage(db: Db, now: Date): Promise<SearchUsageRow | undefined> {
   const [row] = await db.query<SearchUsageRow>(

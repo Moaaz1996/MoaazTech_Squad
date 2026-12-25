@@ -721,6 +721,8 @@ export function buildContainer(parts: ContainerParts): Container {
   const agents = new AgentService({
     db,
     activity: (tx, accountId, event, meta, metadata) => auth.activity(tx, accountId, event, meta, metadata),
+    providerSearch: async (accountId, model) =>
+      (await gateway.resolveModel(accountId, model).catch(() => null))?.providerSearch ?? false,
   });
   // ADR-007 job runner. Handlers need the services below; they are filled in once those exist.
   const schedule = parts.schedule ?? afterResponse;
@@ -1025,6 +1027,7 @@ export function buildContainer(parts: ContainerParts): Container {
       systemPrompt: (accountId, agentId, language) => agents.systemPrompt(accountId, agentId, language),
       confidentialText: (accountId, agentId) => agents.confidentialText(accountId, agentId),
       modelFor: (accountId, agentId) => agents.modelFor(accountId, agentId),
+      webSearch: (accountId, agentId) => agents.webSearch(accountId, agentId),
     },
     hardStopActive: (accountId) => usage.hardStopActive(accountId),
   });

@@ -465,6 +465,61 @@ export async function errorLogFilters(
   ).filters;
 }
 
+export interface SearchUsageRow {
+  account_id: string;
+  account_type: 'individual' | 'organization';
+  account_name: string | null;
+  plan_name_en: string | null;
+  plan_name_ar: string | null;
+  platform_used: number;
+  platform_limit: number;
+  addon_remaining: number;
+  provider_used: number;
+  limit_reached_at: Date | null;
+  share: number;
+}
+export interface SearchUsagePosition {
+  s: number;
+  n: number;
+  a: string;
+}
+
+/** API-209: highest share of the limit first. */
+export function searchUsage(
+  db: StaffDb,
+  staffId: string,
+  month: string,
+  atLeast: number | undefined,
+  after: SearchUsagePosition | null,
+  limit: number,
+): Promise<SearchUsageRow[]> {
+  return db.query<SearchUsageRow>(`select * from staff_view.search_usage($1, $2::date, $3, $4::jsonb, $5)`, [
+    staffId,
+    month,
+    atLeast ?? null,
+    after,
+    limit,
+  ]);
+}
+
+export interface SearchUsageTotals {
+  platform_used: unknown;
+  provider_used: unknown;
+  at_limit: unknown;
+}
+export async function searchUsageTotals(
+  db: StaffDb,
+  staffId: string,
+  month: string,
+): Promise<SearchUsageTotals> {
+  return one(
+    await db.query<SearchUsageTotals>(`select * from staff_view.search_usage_totals($1, $2::date)`, [
+      staffId,
+      month,
+    ]),
+  );
+}
+
 export interface AgentUsageRow {
   user_id: string;
   agent_id: string;

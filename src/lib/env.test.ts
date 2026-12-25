@@ -87,7 +87,7 @@ describe('deployment environment', () => {
       APP_KEK: Buffer.alloc(32, 1).toString('base64'),
       IP_HASH_SALT: 'a-long-enough-salt',
     };
-    expect(parseServerEnv(full).TRANSFER_NOTICE_VERSION).toBe(1);
+    expect(parseServerEnv(full).TRANSFER_NOTICE_VERSION).toBe(2);
     expect(() => parseServerEnv({ ...full, E2E_FAKES: '1' })).toThrowError(
       expect.objectContaining({ invalidNames: ['E2E_FAKES'] }),
     );

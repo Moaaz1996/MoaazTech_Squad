@@ -211,6 +211,15 @@ export const errorLogQuerySchema = z.object({
 });
 export type ErrorLogQuery = z.output<typeof errorLogQuerySchema>;
 
+/** API-209 query: a UTC month by its first day; accounts that used at least this share of their searches. */
+export const searchUsageQuerySchema = z.object({
+  month: z.iso.date().regex(/-01$/u, 'The first day of a month.').optional(),
+  atLeastPercent: z.coerce.number().int().min(0).max(100).optional(),
+  cursor,
+  limit,
+});
+export type SearchUsageQuery = z.output<typeof searchUsageQuerySchema>;
+
 /** API-171 query: whole days; without them the last 30 days. */
 export const agentUsageQuerySchema = z
   .object({ from: z.iso.date().optional(), to: z.iso.date().optional(), cursor, limit })

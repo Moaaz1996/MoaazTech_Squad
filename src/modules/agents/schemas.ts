@@ -35,6 +35,11 @@ export const agentAvailabilitySchema = z
   });
 export type AgentAvailabilityInput = z.infer<typeof agentAvailabilitySchema>;
 
+/** API-211 (RULE-131, ADR-041 §1). `auto`: the AI provider's own search when the model has one, otherwise the platform's. */
+export const WEB_SEARCH_MODES = ['auto', 'provider', 'platform', 'off'] as const;
+export type WebSearchMode = (typeof WEB_SEARCH_MODES)[number];
+export const agentWebSearchSchema = z.strictObject({ mode: z.enum(WEB_SEARCH_MODES) });
+
 /** CR-012 (FR-103, D-3): the 8 palette keys of design-system.md §2.4 (AgentColour). */
 export const AGENT_COLOURS = AGENT_COLOUR_KEYS;
 export type AgentColour = AgentColourChoice;

@@ -133,9 +133,10 @@ export class UsageService {
 
   /** API-210 (RULE-131; months are UTC): `403` for a member, whose own part is on the Members page. */
   async searches(): Promise<SearchUsage> {
-    const [row, addOns] = await Promise.all([
+    const [row, addOns, providerUsed] = await Promise.all([
       repo.searchUsage(this.deps.db, this.deps.clock.now()),
       liveAddOns(this.deps.db),
+      repo.providerSearches(this.deps.db, this.deps.clock.now()),
     ]);
     if (!row) throw new AppError('FORBIDDEN');
     const [year = 0, month = 0] = row.period_start.split('-').map(Number);
@@ -154,8 +155,7 @@ export class UsageService {
           remaining,
           expiresAt,
         })),
-      // Provider search (API-211) is not built yet (DEV-258).
-      providerUsed: 0,
+      providerUsed,
       limitReachedAt: row.limit_reached_at ? new Date(row.limit_reached_at).toISOString() : null,
     };
   }

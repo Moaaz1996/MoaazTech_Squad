@@ -86,7 +86,7 @@ beforeEach(async () => {
     [app.owner.accountId, secretId],
   );
   await app.db.query(
-    `insert into public.data_transfer_ack (account_id, provider, notice_version) values ($1, 'openai', 1)`,
+    `insert into public.data_transfer_ack (account_id, provider, notice_version) values ($1, 'openai', 2)`,
     [app.owner.accountId],
   );
 });

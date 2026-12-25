@@ -176,7 +176,7 @@ beforeAll(async () => {
   await app.db.query(`update public.app_user set display_name = 'Ali' where id = $1`, [ali.userId]);
   await connectAi(app, team);
   await app.db.query(
-    `insert into public.data_transfer_ack (account_id, provider, notice_version) values ($1, 'openai', 1)`,
+    `insert into public.data_transfer_ack (account_id, provider, notice_version) values ($1, 'openai', 2)`,
     [team],
   );
   const agents = await app.db.query<{ id: string; slug: string }>(

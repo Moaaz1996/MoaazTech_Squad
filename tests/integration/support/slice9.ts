@@ -194,7 +194,7 @@ export async function seedEveryArea(app: TestApp): Promise<void> {
     [a],
   );
   await db.query(
-    `insert into public.data_transfer_ack (account_id, provider, notice_version) values ($1, 'openai', 1)
+    `insert into public.data_transfer_ack (account_id, provider, notice_version) values ($1, 'openai', 2)
      on conflict do nothing`,
     [a],
   );

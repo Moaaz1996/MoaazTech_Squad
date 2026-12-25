@@ -28,6 +28,11 @@ export interface Script {
   costUsd?: number;
   /** Ask for these tool calls (no text) and end the step with finish reason tool-calls. */
   toolCalls?: { toolName: string; input: unknown }[];
+  /** Searches the provider makes itself before the text; the sources are cited at the end of the text (RULE-131). */
+  searches?: number;
+  /** Those searches end with an error. */
+  searchFails?: boolean;
+  sources?: { url: string; title: string; citedText?: string }[];
 }
 
 export interface RecordedCall {
@@ -39,6 +44,8 @@ export interface RecordedCall {
   images: number;
   /** Names of the tools offered to the model. */
   tools: string[];
+  /** The provider was offered its own web search (RULE-131). */
+  providerSearch: boolean;
   /** Reply length asked for (after the gateway's per-provider cap). */
   maxOutputTokens: number | undefined;
 }
@@ -111,6 +118,7 @@ export class FakeModels {
           messages: [],
           images: 0,
           tools: (options.tools ?? []).map((t) => t.name),
+          providerSearch: (options.tools ?? []).some((t) => t.type === 'provider'),
           maxOutputTokens: options.maxOutputTokens,
         };
         for (const m of options.prompt) {
@@ -172,6 +180,21 @@ export class FakeModels {
                 controller.close();
                 return;
               }
+              for (let i = 0; i < (script.searches ?? 0); i++) {
+                const search = { toolCallId: `search-${i}`, toolName: 'web_search' };
+                controller.enqueue({
+                  type: 'tool-call',
+                  ...search,
+                  input: '{"query":"q"}',
+                  providerExecuted: true,
+                });
+                controller.enqueue({
+                  type: 'tool-result',
+                  ...search,
+                  result: script.sources ?? [],
+                  isError: script.searchFails,
+                });
+              }
               controller.enqueue({ type: 'text-start', id: 't' });
               for (const [i, delta] of chunks.entries()) {
                 if (script.failAfter !== undefined && i >= script.failAfter) {
@@ -185,7 +208,18 @@ export class FakeModels {
                 if (script.delayMs) await sleep(script.delayMs, signal);
                 controller.enqueue({ type: 'text-delta', id: 't', delta });
               }
-              controller.enqueue({ type: 'text-end', id: 't' });
+              controller.enqueue({
+                type: 'text-end',
+                id: 't',
+                ...(script.sources
+                  ? {
+                      citations: script.sources.map(({ url, title, citedText }) => ({
+                        source: { type: 'source', sourceType: 'url', id: url, url, title },
+                        citedText,
+                      })),
+                    }
+                  : {}),
+              });
               const usage = script.usage ?? { input: 100, output: 20 };
               controller.enqueue({
                 type: 'finish',

@@ -44,7 +44,7 @@ async function ack(provider: string) {
     acknowledge,
     apiRequest('POST', '/privacy/data-transfer-acknowledgements', {
       cookie,
-      body: { provider, noticeVersion: 1 },
+      body: { provider, noticeVersion: 2 },
     }),
   );
   expect(res.status).toBe(201);

@@ -723,7 +723,7 @@ describe('US-057 security activity log (API-105)', () => {
       acknowledgeTransfer,
       apiRequest('POST', '/privacy/data-transfer-acknowledgements', {
         cookie,
-        body: { provider: 'openai', noticeVersion: 1 },
+        body: { provider: 'openai', noticeVersion: 2 },
       }),
     );
     const key = await call(

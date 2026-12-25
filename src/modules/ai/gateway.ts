@@ -20,6 +20,7 @@ import { insertUsage, monthlyTokensUsedUp } from './metering';
 import { chatModels, pickDefaultModel, toolSupport } from './model-catalog';
 import { fetchModels, type ModelInfo } from './models';
 import { classifyProviderError, type ProviderFailure } from './provider-errors';
+import { providerSearchTool, supportsProviderSearch, type ProviderSearch } from './provider-search';
 import * as repo from './repo';
 
 /**
@@ -75,6 +76,11 @@ export interface GatewayRequest {
   onDelta?: (text: string) => void | Promise<void>;
   /** Read-only tools the model may call (ADR-009 `web_search`); never tools that change state (RULE-069). */
   tools?: ToolSet;
+  /**
+   * RULE-131: let the AI provider search the web itself. A connection whose model has no such search gets `tools` instead,
+   * and so does a refused search unless it says `otherwise: 'none'` (EC-235). The gateway writes the sources into it.
+   */
+  providerSearch?: ProviderSearch;
   /** Model steps when tools are given (tool calls + the final answer). Default 1. */
   maxSteps?: number;
 }
@@ -87,6 +93,8 @@ export interface ResolvedModel {
   supportsTools: boolean | null;
   /** Context window from the provider's model list; null when unknown. */
   contextWindow: number | null;
+  /** RULE-131: the provider's own web search can be used with this model. */
+  providerSearch: boolean;
 }
 
 export interface GatewayResult {
@@ -293,6 +301,7 @@ export class ModelGateway {
         modelId,
         supportsTools: toolSupport(provider, { id: modelId, supportsTools: info?.supportsTools ?? null }),
         contextWindow: info?.contextWindow ?? null,
+        providerSearch: supportsProviderSearch(provider, { id: modelId, webSearch: info?.webSearch }),
       };
     }
     return null;
@@ -366,6 +375,19 @@ export class ModelGateway {
 
   /** Streams one reply with the RULE-052 policy. Never throws for provider problems. */
   async stream(request: GatewayRequest): Promise<GatewayResult> {
+    try {
+      return await this.answer(request);
+    } finally {
+      const searches = request.providerSearch?.searches ?? 0;
+      if (searches > 0)
+        // API-210: for information only, so a failed count never fails the answer.
+        await this.deps.db
+          .query(`select app.count_provider_searches($1, $2)`, [this.deps.clock.now(), searches])
+          .catch((error: Error) => logger.error({ event: 'ai.search_count_failed', errorType: error.name }));
+    }
+  }
+
+  private async answer(request: GatewayRequest): Promise<GatewayResult> {
     const result: GatewayResult = {
       status: 'failed',
       text: '',
@@ -472,6 +494,20 @@ export class ModelGateway {
   ): Promise<AttemptOutcome> {
     const started = this.deps.clock.now().getTime();
     let outcome: AttemptOutcome = { kind: 'failed', text: '', failure: 'retryable' };
+    const info = await this.cachedModel(connection, modelId);
+    let search =
+      request.providerSearch &&
+      supportsProviderSearch(connection.provider as AiProvider, { id: modelId, webSearch: info?.webSearch })
+        ? request.providerSearch
+        : null;
+    const run = async () => {
+      result.attempts += 1;
+      const done = await this.attempt(request, connection, modelId, apiKey, info, search);
+      await this.meter(request, connection, modelId, done);
+      result.tokensIn += done.tokensIn ?? 0;
+      result.tokensOut += done.tokensOut ?? 0;
+      return done;
+    };
     for (let retry = 0; retry <= maxRetries; retry++) {
       if (retry > 0) {
         const backoff = this.limits.baseDelayMs * 2 ** (retry - 1) * (0.5 + this.random() * 0.5);
@@ -481,15 +517,25 @@ export class ModelGateway {
         await this.sleep(delay);
         if (request.signal?.aborted) return { kind: 'stopped', text: '' };
       }
-      result.attempts += 1;
-      outcome = await this.attempt(request, connection, modelId, apiKey);
-      await this.meter(request, connection, modelId, outcome);
-      result.tokensIn += outcome.tokensIn ?? 0;
-      result.tokensOut += outcome.tokensOut ?? 0;
+      outcome = await run();
+      if (search && (outcome.failure === 'rejected' || outcome.failure === 'key_invalid')) {
+        // EC-235: the search tool was refused, or (OpenAI) the key may not use the API that has it. The same question goes
+        // again without it; a key that is really wrong fails again.
+        search.refused = true;
+        search = null;
+        outcome = await run();
+      }
       // DEF-020: a request too large for the model's limit is never resent unchanged.
       if (outcome.kind !== 'failed' || !retryable(outcome.failure)) return outcome;
     }
     return outcome;
+  }
+
+  private toolsFor(request: GatewayRequest, provider: AiProvider, search: ProviderSearch | null) {
+    if (search) return search.left > 0 ? providerSearchTool(provider, search.left) : {};
+    const refused = request.providerSearch?.refused && request.providerSearch.otherwise === 'none';
+    if (!request.tools || refused) return {};
+    return { tools: request.tools, stopWhen: isStepCount(request.maxSteps ?? 1) };
   }
 
   private async attempt(
@@ -497,6 +543,8 @@ export class ModelGateway {
     connection: repo.ConnectionRow,
     modelId: string,
     apiKey: string,
+    info: ModelInfo | undefined,
+    search: ProviderSearch | null,
   ): Promise<AttemptOutcome> {
     const controller = new AbortController();
     let reason: 'stop' | 'idle' | null = null;
@@ -507,27 +555,42 @@ export class ModelGateway {
     if (request.signal?.aborted) return { kind: 'stopped', text: '' };
     request.signal?.addEventListener('abort', onStop, { once: true });
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // Nothing arrives while the provider searches the web.
+    const idleMs = this.limits.idleTimeoutMs * (search ? 2 : 1);
     const arm = () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
         reason ??= 'idle';
         controller.abort();
-      }, this.limits.idleTimeoutMs);
+      }, idleMs);
     };
 
     let text = '';
     let error: unknown = null;
     let usage: { inputTokens?: number; outputTokens?: number } | null = null;
     let reported: number | null = null;
+    let paused = false;
+    /** Start of the piece of text that is being written; its citations arrive at its end. */
+    let pieceStart = 0;
+    const write = async (piece: string) => {
+      text += piece;
+      await request.onDelta?.(piece);
+    };
+    search?.restart();
     // DEF-022: the reply length asked for stays within the model's budget (free-tier per-minute limits count it).
-    const info = await this.cachedModel(connection, modelId);
     const cap = contextBudget({
       provider: connection.provider as AiProvider,
       contextWindow: info?.contextWindow ?? null,
     }).maxOutputTokens;
     try {
       const model = this.modelFactory(
-        { provider: connection.provider as AiProvider, apiKey, baseUrl: connection.base_url, modelId },
+        {
+          provider: connection.provider as AiProvider,
+          apiKey,
+          baseUrl: connection.base_url,
+          modelId,
+          ...(search ? { providerSearch: true } : {}),
+        },
         this.http(),
       );
       arm();
@@ -536,7 +599,7 @@ export class ModelGateway {
         instructions: request.system,
         messages: request.messages,
         maxOutputTokens: Math.min(request.maxOutputTokens ?? cap, cap),
-        ...(request.tools ? { tools: request.tools, stopWhen: isStepCount(request.maxSteps ?? 1) } : {}),
+        ...this.toolsFor(request, connection.provider as AiProvider, search),
         maxRetries: 0, // the RULE-052 policy above owns retries
         abortSignal: controller.signal,
         onError: () => undefined, // handled from the stream parts below
@@ -544,8 +607,18 @@ export class ModelGateway {
       for await (const part of stream.stream) {
         arm();
         if (part.type === 'text-delta') {
-          text += part.text;
-          await request.onDelta?.(part.text);
+          await write(part.text);
+        } else if (part.type === 'text-start') {
+          pieceStart = text.length;
+        } else if (part.type === 'text-end') {
+          if (search && part.citations?.length)
+            await write(search.cite(text.slice(pieceStart), part.citations));
+        } else if (part.type === 'source') {
+          search?.found(part);
+        } else if (part.type === 'tool-call') {
+          if (part.providerExecuted) search?.called();
+        } else if (part.type === 'tool-result') {
+          if (part.providerExecuted) search?.answered(part.output);
         } else if (part.type === 'error') {
           error = part.error;
           break;
@@ -554,6 +627,7 @@ export class ModelGateway {
         } else if (part.type === 'finish-step') {
           const cost = reportedCostMicros(part.providerMetadata);
           if (cost !== null) reported = (reported ?? 0) + cost;
+          paused = part.rawFinishReason === 'pause_turn'; // Anthropic stopped a long search before the answer was done
         } else if (part.type === 'finish') {
           usage = part.totalUsage;
         }
@@ -569,7 +643,7 @@ export class ModelGateway {
     const tokensOut = usage?.outputTokens ?? estimateTokens(text);
     const metered = { tokensIn, tokensOut, ...(reported === null ? {} : { reportedCostMicros: reported }) };
     if (reason === 'stop') return { kind: 'stopped', text, ...metered };
-    if (!error && reason === null && usage) return { kind: 'complete', text, ...metered };
+    if (!error && reason === null && usage && !paused) return { kind: 'complete', text, ...metered };
     if (text.length > 0) return { kind: 'partial', text, ...metered }; // EC-017
     const classified = error ? classifyError(error) : { failure: 'retryable' as const };
     return { kind: 'failed', text: '', ...classified, tokensIn: 0, tokensOut: 0 };

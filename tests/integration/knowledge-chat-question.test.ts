@@ -108,7 +108,7 @@ describe('CR-009 in-chat knowledge question (US-062)', () => {
     cookie = await signInOwner(app);
     await connectAi(app);
     await app.db.query(
-      `insert into public.data_transfer_ack (account_id, provider, notice_version) values ($1, 'openai', 1)`,
+      `insert into public.data_transfer_ack (account_id, provider, notice_version) values ($1, 'openai', 2)`,
       [app.owner.accountId],
     );
     statementsFor = () => [];

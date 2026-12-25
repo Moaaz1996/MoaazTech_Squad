@@ -101,6 +101,7 @@ export const ERROR_DEFINITIONS = {
   BOT_CHECK_FAILED: { status: 422, rule: 'RULE-101' },
   /** CR-020 C3 (RULE-117): every change a staff member makes needs a reason. */
   REASON_REQUIRED: { status: 422, rule: 'RULE-117' },
+  WEB_SEARCH_MODE_UNSUPPORTED: { status: 422, rule: 'RULE-131' },
   SEAT_LIMIT_REACHED: { status: 422, rule: 'RULE-124' },
   AUTH_LOCKED: { status: 423, rule: 'RULE-066' },
   TRANSFER_NOTICE_REQUIRED: { status: 428, rule: 'RULE-012' },

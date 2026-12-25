@@ -188,6 +188,7 @@ Codes delivered inside system messages, notifications or the notification centre
 | `EMAIL_NOT_VERIFIED` | Delivery `lastErrorCode`: the owner's e-mail address is not verified, so no e-mail was sent (CR-005, DEV-49) | RULE-046 |
 | `CHANNEL_NOT_LINKED` | Delivery `lastErrorCode`: the channel has no adapter or no active link (CR-005, DEV-49) | RULE-038, RULE-044 |
 | `WEB_UNAVAILABLE`, `WEB_NOT_CONFIGURED` | Tracking run `errorCode`: web search failed, or no search key is configured (CR-005, DEV-74) | RULE-028 |
+| `WEB_SEARCH_OFF` | Tracking run `errorCode` (skipped): the web search of the agent is off (DEV-260) | RULE-131 |
 | `MISSED`, `TASK_PAUSED`, `AGENT_DISABLED`, `BUDGET_HARD_STOP` | Tracking run `errorCode` for a `skipped` run: more than 24 h late (no catch-up), task paused, agent disabled, budget hard stop (CR-005, DEV-74) | RULE-026, RULE-054, RULE-068 |
 
 Meeting failures are stored in `meeting.failure_code` and returned as `Meeting.failureCode` (null unless `status` is `failed`; CR-005, DEV-58; returned since phase 06 per CR-005 §6.1 point 2: `FILE_TOO_LARGE`, `MEETING_LIMIT_REACHED`, `FILE_UNREADABLE`, `SPEECH_NOT_RECOGNISED`, or the AI problem code that stopped the summary) and the owner gets an in-app alert naming the cause: the 3-hour or 300 MB limit, a file that cannot be read, no speech found (`SPEECH_NOT_RECOGNISED`) or a summary that could not be written. Meeting alerts are in-app only.
@@ -2937,7 +2938,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 **Request:** No body; parameters header `X-Account-Id`*.\
 **Validation & business rules:** Owner of an individual account, owner or admin of an organization (members `403 FORBIDDEN`). This month's platform searches used and the limit, add-on searches left and their expiry (the plan period end, revision 3b), provider searches (for information: billed by the AI provider to the account's key), the reset date, and `definition` = the text "One search = one web lookup an agent makes. Answers from knowledge files or from the AI itself don't count." in the user's language. Runs inside `withAccountContext()` as `msq_app` (ADR-022). ADR-041 §4.\
-**Built (DEV-258):** until add-ons (API-208) and provider search (API-211) are built, `addOnSearchesRemaining` and `providerUsed` are 0.\
+**Built (DEV-258, DEV-259, DEV-260).**\
 **Responses:** `200` Search usage of the active account. **Errors:** `401 UNAUTHENTICATED`, `401 SESSION_IDLE_TIMEOUT`, `403 FORBIDDEN`, `409 ACCOUNT_SWITCHED`.\
 **Side effects:** None.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-web-search](api-sequence-diagrams.md#wave-c-web-search)

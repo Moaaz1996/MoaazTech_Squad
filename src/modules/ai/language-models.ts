@@ -15,6 +15,8 @@ export interface ModelTarget {
   apiKey: string;
   baseUrl: string | null;
   modelId: string;
+  /** The call uses the provider's own web search (ADR-041); OpenAI has it in the Responses API only. */
+  providerSearch?: boolean;
 }
 
 export interface ModelHttp {
@@ -87,7 +89,9 @@ export const createLanguageModel: ModelFactory = (target, http) => {
       return createAnthropic(common)(target.modelId);
     case 'openai':
       // Chat Completions: the same streaming format as every OpenAI-compatible provider.
-      return createOpenAI(common).chat(target.modelId);
+      return target.providerSearch
+        ? createOpenAI(common).responses(target.modelId)
+        : createOpenAI(common).chat(target.modelId);
     case 'google':
       return createGoogle(common)(target.modelId);
     case 'openrouter':
