@@ -62,6 +62,7 @@ const PARAM_LITERALS: Record<string, string> = {
   catalogueAgentId: randomUUID(),
   knowledgeId: randomUUID(),
   planId: randomUUID(),
+  staffId: randomUUID(),
   version: '1',
 };
 /** Members are named by their login id, which is no row of an account's table. */
@@ -268,6 +269,9 @@ describe('US-119 TC-444 two-account sweep over every customer API route (NFR-032
       'POST /admin/catalogue/agents/[catalogueAgentId]/versions/[version]/reject 401',
       'POST /admin/catalogue/agents/[catalogueAgentId]/versions/[version]/test 401',
       'PATCH /admin/plans/[planId] 401',
+      'PATCH /admin/staff/[staffId] 401',
+      'DELETE /admin/staff/[staffId] 401',
+      'POST /admin/staff/[staffId]/authenticator-reset 401',
       'DELETE /agents/[agentId] 403',
       'GET /agents/[agentId]/instruction-versions 403',
       'POST /agents/[agentId]/instruction-versions 403',
