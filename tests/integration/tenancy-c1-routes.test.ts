@@ -79,6 +79,7 @@ const BODIES: Record<string, unknown> = {
   'PATCH /account/members/[userId]': { role: 'member' },
   'PATCH /account/places/[placeId]': { tokenLimit: 1 },
   'PUT /account/agents/[agentId]/availability': { mode: 'all' },
+  'PUT /account/agents/[agentId]/web-search': { mode: 'off' },
   'PATCH /ai/connections/[connectionId]': { label: 'Hijacked' },
   'PUT /documents/[documentId]/access': { scope: 'shared' },
   'PUT /documents/[documentId]/sharing': { scope: 'private' },

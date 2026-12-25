@@ -215,6 +215,11 @@ export default async function UsagePage({
                 })}
               </p>
             ))}
+          {searches.providerUsed > 0 ? (
+            <p className="mt-1 max-w-prose text-sm" data-testid="usage-provider-searches">
+              {t('searchProvider', { used: searches.providerUsed })}
+            </p>
+          ) : null}
           <p className="mt-1 max-w-prose text-sm text-mute">{t('searchDefinition')}</p>
         </section>
       ) : null}

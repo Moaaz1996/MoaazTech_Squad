@@ -110,7 +110,7 @@ export const serverEnvSchema = z.object({
   TURNSTILE_SITE_KEY: optionalString,
   TURNSTILE_SECRET_KEY: optionalString,
   IP_HASH_SALT: z.string().min(16).optional(),
-  TRANSFER_NOTICE_VERSION: z.coerce.number().int().positive().default(1), // RULE-012
+  TRANSFER_NOTICE_VERSION: z.coerce.number().int().positive().default(2), // RULE-012; 2 = with provider search (ADR-041)
   // Deployment marker set by Vercel ('production' | 'preview' | 'development').
   VERCEL_ENV: optionalString,
   // Test-only: local fake upstream servers for the Playwright suite. Refused on any Vercel deployment.

@@ -7,6 +7,7 @@ import { currentAdmin } from '@/app/_server/session';
 import { AgentAvailability } from '@/components/agent-availability';
 import { AgentColourPicker } from '@/components/agent-colour-picker';
 import { AgentForm } from '@/components/agent-form';
+import { AgentWebSearch } from '@/components/agent-web-search';
 import { toLocale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
 import { DISCLAIMERS } from '@/modules/agents';
@@ -27,7 +28,10 @@ export default async function AgentPage({
   const c = container();
   const agent = await agentOr404(user.accountId, agentId);
   if (!agent.chosen) redirect(`/${locale}/agents`); // the choice is made on the list (RULE-146)
-  const connections = await chatConnections(user.accountId);
+  const [connections, webSearch] = await Promise.all([
+    chatConnections(user.accountId),
+    c.agents.webSearch(user.accountId, agentId),
+  ]);
   // US-154 (API-161): only a team has members to choose from.
   const { accounts } = await c.accounts.mine(user.userId, toLocale(locale));
   const team =
@@ -54,6 +58,9 @@ export default async function AgentPage({
       <div className="mt-6">
         <AgentForm agent={agent} connections={connections} />
       </div>
+
+      {/* A new model can change what is possible, so the choices start again from what is saved. */}
+      <AgentWebSearch key={`${webSearch.mode}:${webSearch.providerSupported}`} {...webSearch} />
 
       {team ? (
         <AgentAvailability

@@ -92,7 +92,7 @@ async function addConnection(purpose: 'chat' | 'speech', provider: string, key: 
     );
   }
   await app.db.query(
-    `insert into public.data_transfer_ack (account_id, provider, notice_version) values ($1, $2, 1)
+    `insert into public.data_transfer_ack (account_id, provider, notice_version) values ($1, $2, 2)
      on conflict do nothing`,
     [app.owner.accountId, provider],
   );

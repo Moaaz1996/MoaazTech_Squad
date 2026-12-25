@@ -228,7 +228,7 @@ describe('US-126 the agent goes on without web search and says so', () => {
     await connectAi(app, accountId);
     await app.db.query(
       `insert into public.data_transfer_ack (account_id, provider, notice_version)
-       select $1, provider, 1 from public.ai_connection where account_id = $1 on conflict do nothing`,
+       select $1, provider, 2 from public.ai_connection where account_id = $1 on conflict do nothing`,
       [accountId],
     );
   }

@@ -11,7 +11,7 @@ import {
 } from './baseline';
 import { confidentialTextFor, type ConfidentialText } from './confidentiality';
 import * as repo from './repo';
-import type { AgentAvailabilityInput, AgentColour, UpdateAgentInput } from './schemas';
+import type { AgentAvailabilityInput, AgentColour, UpdateAgentInput, WebSearchMode } from './schemas';
 
 /** API ModelRef. */
 export interface ModelRef {
@@ -42,6 +42,14 @@ export interface Agent {
   disclaimer: DisclaimerKind | null;
   /** CR-012 (FR-103): the owner's chosen colour, or null for automatic. */
   colour: AgentColour | null;
+}
+
+/** API-211 (RULE-131): the mode that was chosen, and the search that is used now. */
+export interface AgentWebSearch {
+  agentId: string;
+  mode: WebSearchMode;
+  effective: 'provider' | 'platform' | 'off';
+  providerSupported: boolean;
 }
 
 export function toApi(row: repo.AgentRow): Agent {
@@ -85,6 +93,8 @@ export class AgentService {
         meta: RequestMeta,
         metadata: ActivityMetadata,
       ) => Promise<void>;
+      /** ADR-041 §1: the AI provider of this model (null: the default one) searches the web itself. */
+      providerSearch: (accountId: string, model: ModelRef | null) => Promise<boolean>;
     },
   ) {}
 
@@ -174,6 +184,34 @@ export class AgentService {
       await this.deps.activity(tx, accountId, 'settings_changed', meta, { fields: 'agentAvailability' });
     });
     return this.availability(id);
+  }
+
+  /** RULE-131. A mode the current model cannot follow works like `auto`. */
+  async webSearch(accountId: string, id: string): Promise<AgentWebSearch> {
+    const row = await repo.findAgent(this.deps.db, accountId, id);
+    if (!row) throw new AppError('NOT_FOUND');
+    const mode = row.web_search_mode;
+    const providerSupported = await this.deps.providerSearch(accountId, toApi(row).model);
+    const effective =
+      mode === 'off' || mode === 'platform' ? mode : providerSupported ? 'provider' : 'platform';
+    return { agentId: id, mode, effective, providerSupported };
+  }
+
+  /** API-211 (TC-464, TC-465): from the next question on. */
+  async setWebSearch(
+    accountId: string,
+    id: string,
+    mode: WebSearchMode,
+    meta: RequestMeta,
+  ): Promise<AgentWebSearch> {
+    const current = await this.webSearch(accountId, id);
+    if (mode === current.mode) return current;
+    if (mode === 'provider' && !current.providerSupported) throw new AppError('WEB_SEARCH_MODE_UNSUPPORTED');
+    await this.deps.db.transaction(async (tx) => {
+      await repo.setWebSearchMode(tx, accountId, id, mode);
+      await this.deps.activity(tx, accountId, 'settings_changed', meta, { fields: 'agentWebSearch' });
+    });
+    return this.webSearch(accountId, id);
   }
 
   /** CR-017 RULE-093 ("Delete everything", category Agents), in the caller's transaction. */

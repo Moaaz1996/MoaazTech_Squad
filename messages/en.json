@@ -104,7 +104,8 @@
     "REASON_REQUIRED": "Write a reason for this change.",
     "KNOWLEDGE_NOT_READY": "A training file is not ready yet. Wait for it, or remove it.",
     "KNOWLEDGE_LIMIT_REACHED": "A version can have up to 100 training items and 200 MB.",
-    "TEST_LIMIT_REACHED": "The test messages for today are used up. Try again tomorrow."
+    "TEST_LIMIT_REACHED": "The test messages for today are used up. Try again tomorrow.",
+    "WEB_SEARCH_MODE_UNSUPPORTED": "This AI model has no web search of its own. Choose another web search, or another model."
   },
   "problemDetails": {
     "fileTooLarge": "The file is too large. The limit is {maxMb} MB per file.",
@@ -382,7 +383,7 @@
     "testOk": "Connection works.",
     "saved": "Connection saved. Only the last 4 characters of the key are kept visible.",
     "noticeTitle": "Before you connect: where your data goes",
-    "noticeBody": "Your messages and the context agents need are sent to {provider} to produce answers. This provider may process data outside Saudi Arabia (a cross-border transfer under the PDPL). Read the provider's data-use policy and use its no-training option where offered.",
+    "noticeBody": "Your messages and the context agents need are sent to {provider} to produce answers. This provider may process data outside Saudi Arabia (a cross-border transfer under the PDPL). Read the provider's data-use policy and use its no-training option where offered. When provider search is used, your question may be sent to your AI provider's search service.",
     "noticeAccept": "I understand, continue",
     "reauthTitle": "Confirm it's you",
     "reauthHelp": "Adding or removing a key needs your password and a fresh code.",
@@ -524,6 +525,25 @@
       "needOne": "Choose at least one member.",
       "save": "Save",
       "saved": "Saved."
+    },
+    "webSearch": {
+      "title": "Web search",
+      "help": "How this agent looks up current facts on the web.",
+      "auto": "On (recommended)",
+      "autoHelp": "The search of your AI provider when the model has one, otherwise the search of the platform.",
+      "provider": "Only the search of the AI provider",
+      "providerHelp": "Your provider bills it to your own AI key. It does not count against your plan.",
+      "providerNo": "The model of this agent has no web search of its own.",
+      "platform": "Only the search of the platform",
+      "platformHelp": "Each search counts against the web searches of your plan.",
+      "off": "Off",
+      "offHelp": "The agent answers without the web, and its tracking tasks are skipped.",
+      "now_provider": "Now used: the search of your AI provider.",
+      "now_platform": "Now used: the search of the platform.",
+      "now_off": "Now used: no web search.",
+      "fallback": "The model of this agent has no web search of its own, so the search of the platform is used.",
+      "save": "Save web search",
+      "saved": "Web search saved."
     }
   },
   "chat": {
@@ -1270,6 +1290,7 @@
     "reason_PLATFORM_SEARCH_LIMIT_REACHED": "the web searches of this month are used",
     "reason_WEB_UNAVAILABLE": "web search did not answer",
     "reason_WEB_NOT_CONFIGURED": "web search is not set up",
+    "reason_WEB_SEARCH_OFF": "web search is off for this agent",
     "reason_INTERNAL_ERROR": "an unexpected error",
     "reason_MISSED": "missed by more than 24 hours",
     "reason_ACCOUNT_PAUSED": "the account was not active at that time",
@@ -1412,6 +1433,7 @@
     "reason_PLATFORM_SEARCH_LIMIT_REACHED": "the web searches of this month are used",
     "reason_WEB_UNAVAILABLE": "web search did not answer",
     "reason_WEB_NOT_CONFIGURED": "web search is not set up",
+    "reason_WEB_SEARCH_OFF": "web search is off for this agent",
     "reason_INTERNAL_ERROR": "an unexpected error",
     "reason_MISSED": "missed by more than 24 hours",
     "reason_ACCOUNT_PAUSED": "the account was not active at that time",
@@ -1660,7 +1682,8 @@
     "chartSummaryEmptyCost": "{period}: no cost recorded.",
     "chartSummaryEmptyTokens": "{period}: no tokens used.",
     "chartTokensValue": "{value} tokens",
-    "searchAddOn": "This includes {left, number} extra {left, plural, one {search} other {searches}} from an add-on, until {date}."
+    "searchAddOn": "This includes {left, number} extra {left, plural, one {search} other {searches}} from an add-on, until {date}.",
+    "searchProvider": "{used, plural, one {Your AI provider also made one search} other {Your AI provider also made # searches}} on your own AI key. {used, plural, one {It does} other {They do}} not count here."
   },
   "privacyCentre": {
     "title": "Privacy and data",
@@ -2253,7 +2276,8 @@
       "plans": "Plans",
       "staff": "Sub-admins",
       "audit": "Audit log",
-      "errors": "Error logs"
+      "errors": "Error logs",
+      "searches": "Web searches"
     },
     "session": {
       "endsSoon": "{minutes, plural, one {You will be signed out in about one minute.} other {You will be signed out in about # minutes.}}",
@@ -3146,6 +3170,31 @@
       "until": "Until",
       "account": "The whole account",
       "formerMember": "A free place"
+    },
+    "searchUsage": {
+      "title": "Web searches of all accounts",
+      "intro": "Numbers only, for one month (UTC). The platform pays for its own searches. Searches of an AI provider are paid by the customer.",
+      "month": "Month",
+      "share": "Share of the limit used",
+      "allShares": "All accounts",
+      "atLeast": "{percent}% or more",
+      "filters": "Filters",
+      "count": "{count, plural, =0 {No accounts} one {One account} other {# accounts}} on this page",
+      "totalPlatform": "Searches paid by the platform",
+      "totalProvider": "Searches paid by customers",
+      "totalAtLimit": "Accounts at their limit",
+      "account": "Account",
+      "type": "Type",
+      "type_individual": "Individual",
+      "type_organization": "Organization",
+      "plan": "Plan",
+      "used": "Used of limit",
+      "usedOf": "{used, number} of {limit, number}",
+      "addOns": "Left in add-ons",
+      "provider": "By the AI provider",
+      "reached": "Limit reached",
+      "empty": "No searches in this month.",
+      "pastNote": "The limit shown is the limit of today."
     }
   },
   "pageError": {
