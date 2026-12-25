@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Raised by | Owner (Moaaz), decisions of 2026-12-25 (16:40, 17:13 and 17:14 UTC); written up by the business-analyst and solution-architect |
+| Raised by | Owner (Moaaz), decisions of 2026-12-25 (16:40, 17:13, 17:14 and 17:24 UTC); written up by the business-analyst and solution-architect |
 | Raised in phase | 05 (Wave C, slice C3, teams, after the first look on staging) |
 | Date | 2026-12-25 |
 | Affects approved phase(s) | 03, 04 |
@@ -18,6 +18,8 @@
 > 4. **Agents:** the team owner or an admin chooses them from your plan (works today) and gives each agent to everybody or only to chosen members (new).
 > 5. **AI tokens** are not part of your plan. The team owner can set a token limit for a member, to protect the own AI bill.
 > 6. **Buying the plan, and add-ons that members buy,** come with online payment. A member's add-on comes on top of the own part.
+> 7. **The team owner is one of the people in the team plan** and uses the own part of it until the plan ends. Members cannot buy plans. With a team, no
+>    personal plan is needed; one that is still running goes on to its end.
 
 ## 1. What is wrong or missing
 RULE-139 gives every place a member plan with fixed limits that the platform owner sets. The team owner can only lower the token limit.
@@ -39,19 +41,20 @@ Owner, 16:40 UTC: "the customer will decide each member limits [...] he has the 
 ## 4. Impact
 | Area | Impact |
 |---|---|
-| New proposed values **(P)** | Only the team owner changes parts, admins see them; free places have a part too; with a smaller plan, parts set by hand that no longer fit become equal again; a token limit for a member has no upper limit from the plan |
+| New proposed values **(P)** | Only the team owner changes parts, admins see them; free places have a part too; with a smaller plan, parts set by hand that no longer fit become equal again; a token limit for a member has no upper limit from the plan; a personal plan or trial that is running when the team starts goes on to its end, then the personal account can only be read |
 | Customers | No team has bought a plan yet. The test organization on staging keeps its places |
 | Security | Parts are checked on the server and in the database, also for simultaneous requests; only numbers are shown (as SEC-091) |
 | Database | One migration, applied to staging only with the owner's yes, before the merge of the build PR |
 | Not in this CR | Online payment, "Create a team" for customers and buying add-ons (RULE-138, RULE-140) |
 
 ## 5. Affected IDs
-BR-044 · FR-123, 128, 139, 145, 149, 153, FR-173 · RULE-108, 114, 124, 131, 135, 139, 145, RULE-157 · EC-307..EC-311 · US-112, US-137, US-154 ·
+BR-044 · FR-123, 128, 139, 145, 149, 153, FR-173 · RULE-108, 114, 124, 131, 135, 138, 139, 145, RULE-157 · EC-307..EC-311 · US-112, US-137, US-154 ·
 TC-502, TC-503, TC-535..TC-537 · API-153, 161, 162, 230, 231, 232 · ADR-029, ADR-040 · R-47
 
 ## 6. Decision (owner)
 - 16:40 UTC: the platform owner makes the plan; the team owner chooses the agents, gives them to all or to some members, and divides the limits.
 - 17:13 UTC: this is about the limits of the features, not about AI tokens; all members together never exceed the plan.
 - 17:14 UTC, on a card: go, and equal parts at first.
+- 17:24 UTC: members cannot buy plans; the team owner is included in the team plan and uses it until it ends; without a team a person uses the own plan.
 - Merging this CR PR = approval, including the proposed values of §4. Gate files `revision:` bumped:
   `gates/03-analysis.approved` to 22 and `gates/04-design.approved` to 21.
