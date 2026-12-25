@@ -1,6 +1,5 @@
 import { container } from '@/app/_server/container';
 import { requireOwner } from '@/app/_server/guards';
-import { assertAdmin } from '@/lib/account-role';
 import { jsonResponse, withApi } from '@/lib/http';
 import { RATE_LIMITS } from '@/lib/rate-limit';
 import { parseJsonBody } from '@/lib/validation';
@@ -15,7 +14,5 @@ export const POST = withApi('POST /api/v1/trash/restore', async (request, ctx) =
     rateLimit: { bucket: 'bulk-restore', rule: RATE_LIMITS.bulkRestore },
   });
   const body = await parseJsonBody(request, bulkRestoreSchema, { locale: ctx.locale });
-  // RULE-107: shared knowledge
-  if (body.items.some((i) => i.type === 'kb_item' || i.type === 'document')) assertAdmin(user);
   return jsonResponse(await container().trash.restoreMany(user.accountId, body.items));
 });

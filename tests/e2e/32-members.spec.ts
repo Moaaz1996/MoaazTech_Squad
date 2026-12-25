@@ -142,7 +142,7 @@ test('US-108 TC-402 RULE-107 a member sees neither the people nor the pages of t
   await expect(nav.getByRole('link', { name: en.nav.agents })).toBeVisible();
   await expect(nav.getByRole('link', { name: en.nav.usage })).toHaveCount(0);
   await expect(nav.getByRole('link', { name: en.nav.ai, exact: true })).toHaveCount(0);
-  for (const page of ['usage', 'settings/ai', 'settings/activity', 'knowledge/suggestions']) {
+  for (const page of ['usage', 'settings/ai', 'settings/activity']) {
     await ali.goto(`/en/${page}`);
     await expect(ali, page).toHaveURL(/\/en$/);
   }
@@ -150,8 +150,9 @@ test('US-108 TC-402 RULE-107 a member sees neither the people nor the pages of t
   await expect(ali.getByTestId('agent-list').getByRole('listitem').first()).toBeVisible();
   await expect(ali.getByTestId('agent-list').getByRole('button')).toHaveCount(0);
   await ali.goto('/en/knowledge');
-  await expect(ali.getByTestId('tab-suggestions')).toHaveCount(0);
-  await expect(ali.getByTestId('upload-knowledge')).toHaveCount(0);
+  // RULE-158: everybody has own knowledge.
+  await expect(ali.getByTestId('tab-suggestions')).toBeVisible();
+  await expect(ali.getByTestId('upload-knowledge')).toHaveCount(1);
   await ali.goto('/en/settings/privacy');
   await expect(ali.getByTestId('export-request')).toBeVisible();
   await expect(ali.getByTestId('delete-start')).toHaveCount(0);
@@ -200,6 +201,56 @@ test('US-154 TC-535 RULE-157 the owner divides the limits of the team; the membe
   await expectNoSeriousA11yViolations(ali);
 });
 
+test('US-155 TC-538 RULE-158 knowledge is for its owner alone until it is shared by hand', async () => {
+  const items = (page: Page) => page.getByTestId('kb-items').getByRole('listitem');
+  const fee = (page: Page) => items(page).filter({ hasText: 'The bank fee is 25 SAR.' });
+  await ali.goto('/en/knowledge/items');
+  const add = ali.getByTestId('item-sharing');
+  await expect(add.getByRole('radio', { name: en.sharing.private })).toBeChecked();
+  await ali.getByTestId('kb-body').fill('The bank fee is 25 SAR.');
+  await ali.getByTestId('item-access').getByRole('radio', { name: en.access.chosenAgents }).check();
+  await ali.getByTestId('item-access').getByRole('checkbox', { name: 'Finance' }).check();
+  await ali.getByRole('button', { name: en.kb.add, exact: true }).click();
+  await expect(fee(ali).getByTestId('sharing-chip')).toHaveText(en.sharing.chipPrivate);
+  // That nobody else can read it is a row rule of the database; this test stack has no row rules, so
+  // own-knowledge.test.ts proves it (TC-538).
+  await huda.goto('/en/knowledge/items');
+
+  await fee(ali).getByTestId('share').click();
+  const dialog = ali.getByTestId('sharing-dialog');
+  await dialog.getByRole('radio', { name: en.sharing.members }).check();
+  await expect(dialog.getByTestId('save-sharing')).toBeDisabled();
+  await dialog.getByRole('checkbox').first().check();
+  await expectNoSeriousA11yViolations(ali);
+  await dialog.getByTestId('save-sharing').click();
+  await expect(fee(ali).getByTestId('sharing-chip')).toHaveText('Shared with 1 member');
+  await fee(ali).getByTestId('share').click();
+  await dialog.getByRole('radio', { name: en.sharing.account }).check();
+  await dialog.getByTestId('save-sharing').click();
+  await expect(fee(ali).getByTestId('sharing-chip')).toHaveText(en.sharing.chipAccount);
+
+  // The owner of the team sees whose it is, cannot edit it, and can stop it.
+  await huda.reload();
+  await expect(fee(huda).getByTestId('sharing-chip')).toContainText('From');
+  await expect(fee(huda).getByRole('button', { name: en.kb.edit, exact: true })).toHaveCount(0);
+  await fee(huda).getByRole('button', { name: en.sharing.stop }).click();
+  await expect(huda.getByTestId('sharing-dialog')).toContainText(en.sharing.stopHelp);
+  await expectNoSeriousA11yViolations(huda);
+  await huda.getByTestId('save-sharing').click();
+  await expect(huda.getByTestId('sharing-dialog')).toHaveCount(0);
+  await ali.reload();
+  await expect(fee(ali).getByTestId('sharing-chip')).toHaveText(en.sharing.chipPrivate);
+
+  await ali.setViewportSize({ width: 360, height: 740 });
+  for (const path of ['/ar/knowledge', '/ar/knowledge/items']) {
+    await ali.goto(path);
+    await expect(ali.getByRole('radio', { name: ar.sharing.private })).toBeChecked();
+    const overflow = await ali.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow, path).toBeLessThanOrEqual(0);
+  }
+  await ali.setViewportSize({ width: 1280, height: 800 });
+});
+
 test('US-154 TC-537 RULE-114 an agent for chosen members only, then for everyone again', async () => {
   await huda.goto('/en/agents');
   const finance = (page: Page) => page.locator('[data-slug=finance]');
@@ -217,6 +268,16 @@ test('US-154 TC-537 RULE-114 an agent for chosen members only, then for everyone
   await ali.goto('/en/agents');
   await expect(ali.locator('[data-slug=legal]')).toBeVisible();
   await expect(finance(ali)).toHaveCount(0);
+
+  // TC-539 (EC-312): Ali's knowledge for Finance is kept, and Ali is asked once.
+  await ali.goto('/en/knowledge/items');
+  const lost = ali.getByTestId('lost-knowledge');
+  await expect(lost).toContainText('Finance is not available any more. Keep its knowledge or delete it?');
+  await expectNoSeriousA11yViolations(ali);
+  await lost.getByRole('button', { name: en.sharing.keep }).click();
+  await expect(lost).toHaveCount(0);
+  await expect(ali.getByTestId('kb-items')).toContainText(en.sharing.gone);
+  await ali.goto('/en/agents');
 
   await huda.setViewportSize({ width: 360, height: 740 });
   for (const path of ['/ar/settings/members', '/ar/agents']) {

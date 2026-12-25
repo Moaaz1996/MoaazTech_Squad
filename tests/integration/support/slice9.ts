@@ -272,6 +272,17 @@ export async function seedEveryArea(app: TestApp): Promise<void> {
       [a, kbId, legal],
     );
   });
+  // CR-026: with whom an item and a file are shared.
+  await db.query(`insert into public.kb_item_member (account_id, kb_item_id, user_id) values ($1, $2, $3)`, [
+    a,
+    kbId,
+    app.owner.userId,
+  ]);
+  await db.query(
+    `insert into public.document_member (account_id, document_id, user_id)
+     select $1, id, $2 from public.document where account_id = $1 and purpose = 'knowledge' limit 1`,
+    [a, app.owner.userId],
+  );
   await db.query(
     `insert into public.proposal (account_id, kind, origin, text, scope, status, decided_at, resulting_kb_item_id)
      values ($1, 'kb_item', 'correction', 'Invoices are paid in 30 days.', 'shared', 'accepted', $2, $3)`,

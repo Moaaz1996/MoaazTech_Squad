@@ -38,6 +38,7 @@
 | 1.24 | 2026-12-25 | developer | US-116, US-123, US-135: limits of one account, a customer login, the forgotten portal password, and the platform owner opens a customer's knowledge (§3ba; DEV-251; TD-085 in part) |
 | 1.25 | 2026-12-25 | developer | US-137, US-127: a plan of its own for each member of a team, the places and their use, a lower AI token limit by the owner, and staff who give an account a plan (§3bb; DEV-252). A customer cannot create a team before online payment exists |
 | 1.26 | 2026-12-25 | developer | US-154, US-112: the owner of a team divides the totals of its plan between the members, and gives an agent to all or to chosen members (CR-026, build 1 of 3; §3bc, DEV-253, DEV-254) |
+| 1.27 | 2026-12-25 | developer | US-155: everybody has an own knowledge base for each agent, shared with the team by hand; knowledge of a removed agent is kept or deleted by its person (CR-026, build 2 of 3; §3bd, DEV-255, DEV-256, DEF-041) |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -1964,7 +1965,7 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | DEV-208 A login without an account (CR-020 C2b) | openapi: `Me.role`, `SignedIn.accountId` never null | Both are null after leaving, removal, or when the invitation ended during the sign-up. Such a session opens only its own login, the account list and invitations; the pages lead to "Choose an account" | RULE-105, TC-400 | openapi updated |
 | DEV-209 The link is accepted from the e-mail only (CR-020 C2b) | API-135 lists pending invitations | They are listed with "open the link in the e-mail"; no button, because the token exists only in the e-mail (SHA-256 in the database). The invitation page keeps it in the tab's `sessionStorage` for the sign-in and sign-up pages, never in another address (`Referrer-Policy: no-referrer`) | SEC-077 b | — |
 | DEV-210 Notification preferences stay with the account (CR-020 C2b) | Not decided in the design | Language, time zone and appearance are per person (`member_settings`); notification preferences, the daily report and retention are the account's, changed by the owner or an admin. The daily report runs for the owner only | Private work items of others must not reach the report | Decide in C6 |
-| DEV-211 A member does not write knowledge yet (CR-020 C2b) | ADR-030 §2 gives members private knowledge | A member reads shared knowledge; adding, changing, restoring and deciding suggestions are for the owner and the admins, in the server and in the database. A member's chat makes no knowledge question and no suggestion | The private / shared choice is slice C6 | C6 |
+| DEV-211 A member does not write knowledge yet (CR-020 C2b) | ADR-030 §2 gives members private knowledge | A member reads shared knowledge; adding, changing, restoring and deciding suggestions are for the owner and the admins, in the server and in the database. A member's chat makes no knowledge question and no suggestion | **Closed by CR-026 build 2 (§3bd):** every member has own knowledge | Closed |
 | DEV-212 The private items of a person who left are kept until C7 (CR-020 C2b) | RULE-109: deleted after 30 days | `membership.private_purge_at` is set to 30 days and nobody can open the items; the job that deletes them comes with the deletion jobs of C7 | One deletion engine instead of two | **C7, before production** |
 | DEV-213 Delete everything and the personal settings (CR-020 C2b) | CR-017 §3.7 "preferences" | Only the owner may start it; "preferences" removes the owner's own `member_settings` row, not those of the members. Invitations and ownership offers are not customer content and stay | They describe other people | Next doc CR |
 | DEV-214 The platform owner's row is made by a function (CR-020 C3) | ADR-036: the migration inserts the row | The migration makes no staff row. `platform.owner_setup_link('<e-mail>')`, run by the owner in the SQL editor, makes or resets his row and returns the one-time path and his staff id | The repository is public: no e-mail address in a migration. The link never passes through an agent | Next doc CR |
@@ -2008,6 +2009,8 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | DEV-252 Teams (CR-021; API-153, API-207, API-230..API-232, API-204..API-206) | API-228, API-229, `plan_order`, `account.description` and the page "Create a team"; `is_offered` in the plan settings; a deferred trigger for places; web searches counted per place | Everything that needs online payment waits for it (owner, 2026-12-24: payment is the last step); `is_offered` exists in the database only. A normal trigger gives the place at once and refuses a member without one. The month of a place has a column for platform searches, but nothing counts there until the platform search is built (ADR-025). The first member plan "Basic" (5 tasks, 300 searches, no token limit) is a proposal the platform owner can change. An organization cannot have own limits for tasks and searches; they are the sum of its places. A new token limit counts from the next AI call, so one answer can go over it. Dashboard: member plans are not counted under "plans without agents" | The rules work now for teams that the staff activate; nothing is offered that cannot be paid | Payment CR (Wave D) |
 | DEV-253 Limits of a team (CR-026; API-230, API-231) | `account_place_usage.platform_searches` stays 0: web searches are not counted per person yet | RULE-157, RULE-131 | Parts of the searches can be set and are shown without "used"; only tracking tasks and AI tokens stop a person today | The search quota of ADR-041 is slice C8 of CR-020 and not built; steps of TC-536 about searches wait for it | C8 |
 | DEV-254 Agents for chosen members (CR-026; API-161, API-162; TC-423 step 2 said "Agent not found") | New notice code `AGENT_NOT_AVAILABLE` (chat and Telegram); direct requests (picker, tracking task, retry) answer `AGENT_DISABLED`; API-043 (retry) now also refuses an agent that is off | RULE-114, RULE-068 | A mention can say what to do (ask the owner); one existing code is enough for the others | - | Accepted (P) |
+| DEV-255 Own knowledge in a team (CR-026; API-163, API-164) | Checks for duplicates and conflicts, and "Replace", look only at the person's own knowledge. Replacing keeps the sharing. File names are unique per person, and among the files shared with the whole team. A file that is added again after deletion, or restored while its name is taken in the team, is private. The list of people shows their name or e-mail. Owner and admins get only "Stop sharing". No entry in the activity log. A member's export holds the own knowledge only | RULE-158, RULE-076, RULE-118 | A check against private knowledge of others would show that it exists | An own choice in every case that keeps the private side closed | - | Accepted (P) |
+| DEV-256 New endpoint API-247 `POST /kb/unavailable-agents` | The question "keep or delete?" of EC-312 needs an answer that is remembered | RULE-158, EC-312 | One call for one or more agents; "delete" moves the knowledge to the Trash | Not in the design of CR-026 | - | Accepted (P) |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
@@ -3130,3 +3133,26 @@ Tests: `places.test.ts` (TC-502, TC-503, TC-535, TC-536), `agents-for-members.te
 `team-limits-migration.test.ts`, `32-members.spec.ts`, `33-admin.spec.ts`. API-232 is withdrawn.
 Decisions and deviations: DEV-253, DEV-254 (§4). Still to build from CR-026: own knowledge shared by hand (build 2), Telegram with two
 places (build 3).
+
+## 3bd. CR-026 build 2: own knowledge for everybody, shared by hand, 2026-12-25
+
+**What a person in a team sees:** Knowledge has the own files, items and suggestions of the person. New knowledge is for "Only me". "Share"
+opens the choice: only me, chosen members, or the whole team. Each row says who can use it, or from whom it comes. The person can stop
+sharing at any time; the agents of the others do not use it from the next answer on.
+**What owner and admins see:** the same for themselves. Private knowledge of others is invisible to them. What others share they can
+delete or stop sharing, not change.
+**When an agent is taken away:** a banner asks once whether the own knowledge for it is kept or deleted. If the agent comes back, kept
+knowledge works again.
+
+| Part | What was built |
+|---|---|
+| Migration `20270105000000_wave_c_own_knowledge.sql` | `kb_item_member`, `document_member`, `agent_lost_kept`; private by trigger; `app.set_knowledge_sharing`; policies per command; guard trigger. Existing knowledge keeps its scope. Staging: see staging-status.md |
+| Search and answers | Own knowledge or shared with me, and only for agents that are available to me; checked by the query and by the row policies |
+| Suggestions and questions in a chat | For every member; what is confirmed is private |
+| Pages | `knowledge-sharing.tsx`: choice, label, dialog, banner; Arabic and English |
+| DEF-041 (High, fixed) | Found while building: "Delete everything" of the owner of an organization cleaned whole storage folders, and with them stored files of other members. In an organization only the files of the removed rows are cleaned now |
+
+Tests: `own-knowledge.test.ts` (TC-538, TC-539), `members.test.ts`, `32-members.spec.ts`. The browser test database has no row rules, so the
+privacy between people is proved by the integration tests, which run as the role `msq_app`.
+Decisions and deviations: DEV-255, DEV-256 (§4). Still to build from CR-026: Telegram with two places (build 3). The private knowledge of a
+person who left the team is still not purged after 30 days (planned slice C7, needed before production).

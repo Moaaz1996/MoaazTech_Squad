@@ -1,6 +1,7 @@
 import type { ToolSet } from 'ai';
 
 import type { Db } from '@/lib/db/types';
+import { isMine } from '@/lib/knowledge-sharing';
 import type { Clock } from '@/lib/time/clock';
 import { estimateTokens, type ContextBudget, type ModelGateway, type PreferredModel } from '@/modules/ai';
 import { KB_TOP_K, orQuery } from '@/modules/kb';
@@ -133,7 +134,10 @@ export function expertiseBlock(parts: string[]): string[] {
 export class RetrievalService {
   constructor(private readonly deps: RetrievalDeps) {}
 
-  /** RULE-017: shared items and items assigned to this agent only; live items only (RULE-064). */
+  /**
+   * RULE-017: shared items and items assigned to this agent only; live items only (RULE-064). RULE-158: the own items and
+   * what others share with this person; an admin who can stop somebody's sharing does not get answers from it.
+   */
   async searchKb(
     accountId: string,
     agentId: string,
@@ -150,6 +154,7 @@ export class RetrievalService {
                 false) as stale
        from public.kb_item k, q
        where k.account_id = $1 and k.trashed_at is null
+         and (${isMine('k')} or k.id in (select app.kb_items_shared_with_me()))
          and (k.scope = 'shared'
               or exists (select 1 from public.kb_item_agent ka where ka.kb_item_id = k.id and ka.agent_id = $2))
          and (k.tsv @@ q.tsq or extensions.word_similarity($4, coalesce(k.title, '')) >= 0.6)

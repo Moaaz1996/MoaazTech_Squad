@@ -2,7 +2,6 @@ import { z } from 'zod';
 
 import { container } from '@/app/_server/container';
 import { requireOwner } from '@/app/_server/guards';
-import { assertAdmin } from '@/lib/account-role';
 import { withApi } from '@/lib/http';
 import { parseSearchParams, parseWith } from '@/lib/validation';
 import { restoreQuerySchema } from '@/modules/documents';
@@ -24,7 +23,6 @@ export const POST = withApi<Ctx>(
   async (request, ctx, route) => {
     const user = await requireOwner(request);
     const { itemType, itemId } = parseWith(paramsSchema, await route.params, ctx.locale);
-    if (itemType === 'kb_item' || itemType === 'document') assertAdmin(user); // RULE-107: shared knowledge
     const query = parseSearchParams(new URL(request.url), restoreQuerySchema, ctx.locale);
     await container().trash.restore(user.accountId, itemType, itemId, { replace: query.replace === 'true' });
     return new Response(null, { status: 204 });

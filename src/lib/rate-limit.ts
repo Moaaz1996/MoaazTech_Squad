@@ -43,6 +43,7 @@ export const RATE_LIMITS = {
   renameAccount: { limit: 20, windowSeconds: 60 }, // API-147 (CR-020, per session)
   members: { limit: 60, windowSeconds: 60 }, // API-148, API-152 (CR-020, per session)
   changeMember: { limit: 30, windowSeconds: 60 }, // API-149, API-150, API-155 (CR-020, per session)
+  knowledgeSharing: { limit: 30, windowSeconds: 60 }, // API-163, API-164 (CR-026, per session)
   invite: { limit: 30, windowSeconds: 60 }, // API-153 (CR-020, per session; the daily limit is in the database)
   resendInvitation: { limit: 10, windowSeconds: 60 }, // API-154 (CR-020, per session)
   leaveAccount: { limit: 5, windowSeconds: 60 }, // API-151 (CR-020, per session)

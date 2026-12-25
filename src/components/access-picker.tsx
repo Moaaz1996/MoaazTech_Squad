@@ -73,27 +73,29 @@ export function AccessPicker({
       </div>
       {value.scope === 'agents' ? (
         <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={t('agentsLabel')}>
-          {agents.map((a) => (
-            <label
-              key={a.id}
-              className="flex cursor-pointer items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-sm transition-colors duration-200 hover:border-accent has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:text-accent-ink"
-            >
-              <input
-                {...nonCredentialInputProps}
-                type="checkbox"
-                value={a.id}
-                className={CHECK}
-                checked={chosen.includes(a.id)}
-                onChange={(e) =>
-                  onChange({
-                    scope: 'agents',
-                    agentIds: e.target.checked ? [...chosen, a.id] : chosen.filter((x) => x !== a.id),
-                  })
-                }
-              />{' '}
-              {locale === 'ar' ? a.nameAr : a.nameEn}
-            </label>
-          ))}
+          {agents
+            .filter((a) => a.available !== false || chosen.includes(a.id))
+            .map((a) => (
+              <label
+                key={a.id}
+                className="flex cursor-pointer items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-sm transition-colors duration-200 hover:border-accent has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:text-accent-ink"
+              >
+                <input
+                  {...nonCredentialInputProps}
+                  type="checkbox"
+                  value={a.id}
+                  className={CHECK}
+                  checked={chosen.includes(a.id)}
+                  onChange={(e) =>
+                    onChange({
+                      scope: 'agents',
+                      agentIds: e.target.checked ? [...chosen, a.id] : chosen.filter((x) => x !== a.id),
+                    })
+                  }
+                />{' '}
+                {locale === 'ar' ? a.nameAr : a.nameEn}
+              </label>
+            ))}
         </div>
       ) : null}
       {value.scope === 'agents' && chosen.length === 0 ? (

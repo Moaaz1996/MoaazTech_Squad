@@ -1,11 +1,12 @@
 import type { Db } from '@/lib/db/types';
+import { isMine, rightsColumns, type RightsRow } from '@/lib/knowledge-sharing';
 
 export type DocumentStatus = 'awaiting_upload' | 'processing' | 'ready' | 'no_text' | 'rejected' | 'failed';
 export type NoTextReason = 'scanned_unreadable' | 'model_cannot_read_images';
 export type Purpose = 'context' | 'knowledge';
 export type AccessScope = 'shared' | 'agents';
 
-export interface DocumentRow {
+export interface DocumentRow extends RightsRow {
   id: string;
   account_id: string;
   sha256: string;
@@ -35,7 +36,7 @@ const COLUMNS = `d.id, d.account_id, d.sha256, d.filename, d.mime_type, d.size_b
   d.status, d.rejection_reason, d.no_text_reason, d.purpose, d.thread_id, d.access_scope,
   array(select da.agent_id from public.document_agent da where da.document_id = d.id order by da.agent_id) as agent_ids,
   (select count(*) from public.kb_item k where k.source_document_id = d.id and k.trashed_at is null) as kb_item_count,
-  d.page_count, d.trashed_at, d.purge_at, d.created_at`;
+  d.page_count, d.trashed_at, d.purge_at, d.created_at, ${rightsColumns('document', 'd')}`;
 
 export async function find(db: Db, accountId: string, id: string): Promise<DocumentRow | undefined> {
   const [row] = await db.query<DocumentRow>(
@@ -45,7 +46,7 @@ export async function find(db: Db, accountId: string, id: string): Promise<Docum
   return row;
 }
 
-/** RULE-011 / EC-067 (CR-009): an identical knowledge file of the account. */
+/** RULE-011 / EC-067 (CR-009): an identical knowledge file of this person (RULE-158: never somebody else's). */
 export async function findKnowledgeBySha(
   db: Db,
   accountId: string,
@@ -53,7 +54,7 @@ export async function findKnowledgeBySha(
 ): Promise<DocumentRow | undefined> {
   const [row] = await db.query<DocumentRow>(
     `select ${COLUMNS} from public.document d
-     where d.account_id = $1 and d.sha256 = $2 and d.purpose = 'knowledge'`,
+     where d.account_id = $1 and ${isMine('d')} and d.sha256 = $2 and d.purpose = 'knowledge'`,
     [accountId, sha256],
   );
   return row;
@@ -338,18 +339,28 @@ export interface LiveName {
   pending_replacement: boolean;
 }
 
-/** Live (not trashed) documents of the account, oldest first; the caller compares the normalised names. */
-export async function liveNames(db: Db, accountId: string): Promise<LiveName[]> {
+/**
+ * Live (not trashed) documents of one person (default: the person of the request), oldest first; the caller compares
+ * the normalised names.
+ */
+export async function liveNames(db: Db, accountId: string, ownerId?: string): Promise<LiveName[]> {
   return db.query<LiveName>(
     `select d.id, d.filename, d.status, d.purpose,
             exists (select 1 from ops.job j
                     where j.account_id = d.account_id and j.kind = $2 and j.status in ('queued', 'running')
                       and j.payload->>'documentId' = d.id::text) as pending_replacement
      from public.document d
-     where d.account_id = $1 and d.trashed_at is null
+     where d.account_id = $1 and d.owner_user_id = coalesce($3::uuid, (select app.current_user_id()))
+       and d.trashed_at is null
      order by d.created_at, d.id`,
-    [accountId, REPLACE_JOB_KIND],
+    [accountId, REPLACE_JOB_KIND, ownerId ?? null],
   );
+}
+
+/** EC-224: somebody else shares a file with this name with the whole team. */
+export async function teamNameTaken(db: Db, id: string): Promise<boolean> {
+  const [row] = await db.query<{ taken: boolean }>(`select app.team_file_name_taken($1) as taken`, [id]);
+  return row?.taken === true;
 }
 
 /** Queued replacement jobs of a document that are no longer needed (finished, or superseded). */

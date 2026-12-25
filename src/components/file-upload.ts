@@ -3,6 +3,7 @@
 import type { Locale } from '@/lib/i18n/config';
 
 import { api, type Problem } from './api-client';
+import type { RightsView } from './knowledge-sharing';
 
 /**
  * Browser side of document uploads (US-019, ADR-006): type, size and count checks (RULE-011), SHA-256 so
@@ -26,7 +27,7 @@ const MIME_BY_EXT: Record<string, string> = {
   jpeg: 'image/jpeg',
 };
 
-export interface DocumentView {
+export interface DocumentView extends RightsView {
   id: string;
   filename: string;
   mimeType: string;

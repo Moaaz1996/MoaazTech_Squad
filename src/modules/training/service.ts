@@ -49,9 +49,8 @@ export class TrainingService {
     if (!message || message.author_type !== 'agent') throw new AppError('NOT_FOUND');
 
     let proposalId: string | null = null;
-    // CR-020 C2b (RULE-107): a member's correction is kept with the rating; only an admin's becomes a proposal to change
-    // what everybody's agents know (private knowledge for members arrives with slice C6).
-    if (input.rating === 'needs_correction' && input.correction && !(await kb.isPlainMember())) {
+    // RULE-158: what an agent learns from a correction is for this person only, until it is shared by hand.
+    if (input.rating === 'needs_correction' && input.correction) {
       const toAgent = input.scope === 'agent' && message.agent_id !== null;
       proposalId = await kb.propose(accountId, {
         kind: input.target,

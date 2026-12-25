@@ -125,7 +125,7 @@ describe('TC-362 storage sweep plan (RULE-093)', () => {
   const doc = (id: string) => `documents/${ACCOUNT}/${id}`;
 
   it('TC-172 every category ticked: every prefix of the account is swept whole', () => {
-    const plan = sweepPlan(ACCOUNT, DELETE_CATEGORIES, [doc('d1')]);
+    const plan = sweepPlan(ACCOUNT, DELETE_CATEGORIES, [doc('d1')], false);
     expect(plan.whole).toEqual([
       `documents/${ACCOUNT}/`,
       `doc-text/${ACCOUNT}/`,
@@ -136,11 +136,16 @@ describe('TC-362 storage sweep plan (RULE-093)', () => {
     expect(plan.itemPrefixes).toEqual([]); // covered by the whole prefixes
   });
 
+  it('DEF-041 in an organization every prefix is shared with the other members: only the removed items are swept', () => {
+    const plan = sweepPlan(ACCOUNT, DELETE_CATEGORIES, [doc('d1')], true);
+    expect(plan).toEqual({ whole: [], itemPrefixes: [doc('d1')] });
+  });
+
   it('TC-362 only Chats: the shared documents prefix is swept per removed item, meetings and exports untouched', () => {
-    const plan = sweepPlan(ACCOUNT, ['chats'], [doc('d1'), `doc-text/${ACCOUNT}/d1`]);
+    const plan = sweepPlan(ACCOUNT, ['chats'], [doc('d1'), `doc-text/${ACCOUNT}/d1`], false);
     expect(plan.whole).toEqual([]);
     expect(plan.itemPrefixes).toEqual([doc('d1'), `doc-text/${ACCOUNT}/d1`]);
-    expect(sweepPlan(ACCOUNT, ['meetings'], []).whole).toEqual([
+    expect(sweepPlan(ACCOUNT, ['meetings'], [], false).whole).toEqual([
       `meeting-audio/${ACCOUNT}/`,
       `meeting-text/${ACCOUNT}/`,
     ]);

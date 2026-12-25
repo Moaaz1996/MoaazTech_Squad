@@ -4,6 +4,14 @@ import type { Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
 import { effectiveMaxBytes, toMb } from '@/lib/storage/limits';
 import type { JobQueue } from '@/lib/jobs';
+import {
+  copySharing,
+  namesFor,
+  rightsOf,
+  setSharing,
+  type KnowledgeRights,
+  type SharingInput,
+} from '@/lib/knowledge-sharing';
 import { logger } from '@/lib/logger';
 import { decodeCursor, encodeCursor } from '@/lib/pagination';
 import { STORAGE_PREFIX, type ObjectStore, type SignedUpload } from '@/lib/storage/object-store';
@@ -33,7 +41,7 @@ export interface KnowledgeAccess {
 }
 
 /** API Document. */
-export interface DocumentApi {
+export interface DocumentApi extends Partial<KnowledgeRights> {
   id: string;
   filename: string;
   mimeType: string;
@@ -67,6 +75,8 @@ export interface KnowledgeSource {
   ready: boolean;
   sections: string[];
   access: { scope: repo.AccessScope; agentIds: string[] };
+  /** RULE-158: the person of the request may change what is taken from it. */
+  canEdit: boolean;
 }
 
 export interface UploadUrlResult {
@@ -145,7 +155,10 @@ function accessToApi(row: Pick<repo.DocumentRow, 'access_scope' | 'agent_ids'>):
     : { scope: 'agents', agentIds: [...(row.agent_ids ?? [])] };
 }
 
-export function documentToApi(row: repo.DocumentRow): DocumentApi {
+export function documentToApi(
+  row: repo.DocumentRow,
+  names: ReadonlyMap<string, string> = new Map(),
+): DocumentApi {
   const knowledge = row.purpose === 'knowledge';
   return {
     id: row.id,
@@ -161,7 +174,9 @@ export function documentToApi(row: repo.DocumentRow): DocumentApi {
     pageCount: row.page_count,
     purpose: row.purpose,
     threadId: row.thread_id ?? null,
-    ...(knowledge ? { access: accessToApi(row), kbItemCount: Number(row.kb_item_count ?? 0) } : {}),
+    ...(knowledge
+      ? { access: accessToApi(row), kbItemCount: Number(row.kb_item_count ?? 0), ...rightsOf(row, names) }
+      : {}),
     createdAt: new Date(row.created_at).toISOString(),
   };
 }
@@ -366,6 +381,9 @@ export class DocumentService {
         await repo.setTrashed(tx, accountId, stored.id, null);
         if (restoreName !== stored.filename) await repo.rename(tx, accountId, stored.id, restoreName);
         if (holder) await this.replaceWith(tx, accountId, [holder], stored.id, now);
+        // RULE-158: added again is new knowledge, private whatever the deleted file was.
+        else if (stored.share_scope !== null)
+          await setSharing(tx, 'document', stored.id, { scope: 'private' });
         return { row: (await repo.find(tx, accountId, stored.id)) as repo.DocumentRow, reused: true };
       }
 
@@ -399,6 +417,7 @@ export class DocumentService {
           : (access ?? { scope: 'shared' as const, agentIds: [] }),
       );
       if (holder) {
+        await copySharing(tx, 'document', holder.id, id);
         // ENH-005: the old document stays until this one is ready; the job ends the replacement if it never is.
         await this.deps.jobs.enqueue(tx, {
           accountId,
@@ -419,7 +438,7 @@ export class DocumentService {
   }
 
   /**
-   * The live knowledge file that holds `filename` (same normalised name), other than `selfId`. A replacement
+   * The live knowledge file of one person that holds `filename` (same normalised name), other than `selfId`. A replacement
    * that is still waiting for its file does not hold the name; the document it replaces does. Chat attachments
    * never hold a name (RULE-074, EC-065).
    */
@@ -428,9 +447,10 @@ export class DocumentService {
     accountId: string,
     filename: string,
     selfId: string | null,
+    ownerId?: string,
   ): Promise<repo.DocumentRow | null> {
     const key = documentNameKey(filename);
-    const rows = await repo.liveNames(db, accountId);
+    const rows = await repo.liveNames(db, accountId, ownerId);
     const holder = rows.find(
       (r) =>
         r.id !== selfId &&
@@ -444,14 +464,15 @@ export class DocumentService {
   /**
    * ENH-005 / RULE-077 (CR-009 §3.5): knowledge files replaced by `byId` go to the Trash (RULE-064, restorable for
    * 30 days), in the caller's transaction. Only the files: their knowledge items (live or in the Trash) and pending
-   * suggestions stay and are linked to `byId`, which takes the access of the file it replaces (D-4), so a Replace
-   * never changes which agents see the knowledge.
+   * suggestions stay and are linked to `byId`, which takes the access and the sharing of the file it replaces (D-4,
+   * RULE-158), so a Replace never changes which agents and people get the knowledge.
    */
   private async replaceWith(tx: Db, accountId: string, docs: { id: string }[], byId: string, now: Date) {
     for (const [i, doc] of docs.entries()) {
       const old = await repo.find(tx, accountId, doc.id);
       if (old && i === 0) {
         await repo.setAccess(tx, accountId, byId, { scope: old.access_scope, agentIds: old.agent_ids });
+        await copySharing(tx, 'document', old.id, byId);
       }
       await repo.setTrashed(tx, accountId, doc.id, now);
       await repo.cancelReplaceJobs(tx, accountId, doc.id, now);
@@ -555,6 +576,7 @@ export class DocumentService {
     const store = this.requireStore();
     const row = await repo.find(db, accountId, id);
     if (!row || row.trashed_at) throw new AppError('NOT_FOUND');
+    if (!row.can_edit) throw new AppError('FORBIDDEN', { rule: 'RULE-158' });
     if (row.status !== 'awaiting_upload' && row.status !== 'failed') {
       throw new AppError('CONFLICT', { detail: 'This upload was already completed.' });
     }
@@ -699,7 +721,7 @@ export class DocumentService {
   async get(accountId: string, id: string): Promise<DocumentApi> {
     const row = await repo.find(this.deps.db, accountId, id);
     if (!row || row.trashed_at) throw new AppError('NOT_FOUND');
-    return documentToApi(row);
+    return documentToApi(row, await namesFor(this.deps.db, [row]));
   }
 
   /**
@@ -715,7 +737,8 @@ export class DocumentService {
       after: pageCursor(query.cursor),
       limit: query.limit + 1,
     });
-    const items = rows.slice(0, query.limit).map(documentToApi);
+    const names = await namesFor(this.deps.db, rows);
+    const items = rows.slice(0, query.limit).map((row) => documentToApi(row, names));
     const last = rows.length > query.limit ? rows[query.limit - 1] : undefined;
     return {
       items,
@@ -732,6 +755,7 @@ export class DocumentService {
     const row = await repo.find(db, accountId, id);
     if (!row || row.trashed_at) throw new AppError('NOT_FOUND');
     if (row.purpose === 'context') throw attachmentWithThread();
+    if (!row.can_delete) throw new AppError('FORBIDDEN', { rule: 'RULE-158' });
     await repo.setTrashed(db, accountId, id, clock.now());
   }
 
@@ -744,7 +768,7 @@ export class DocumentService {
   async restore(accountId: string, id: string, options: { replace?: boolean } = {}): Promise<void> {
     const { db, clock } = this.deps;
     const row = await repo.find(db, accountId, id);
-    if (!row || !row.trashed_at) throw new AppError('NOT_FOUND');
+    if (!row?.can_delete || !row.trashed_at) throw new AppError('NOT_FOUND');
     if (row.purpose === 'context') throw attachmentWithThread();
     if (row.purge_at && new Date(row.purge_at) <= clock.now()) {
       await this.purgeExpired(accountId);
@@ -754,10 +778,14 @@ export class DocumentService {
       await repo.lockName(tx, this.nameLockKey(accountId, row.filename));
       const current = await repo.find(tx, accountId, id);
       if (!current?.trashed_at) throw new AppError('NOT_FOUND');
-      const holder = await this.holderOf(tx, accountId, row.filename, id);
+      const holder = await this.holderOf(tx, accountId, row.filename, id, row.owner_user_id);
       if (holder && !options.replace) throw nameExists(holder);
+      if (holder && !row.can_edit) throw new AppError('FORBIDDEN', { rule: 'RULE-158' });
       await repo.setTrashed(tx, accountId, id, null);
       if (holder) await this.replaceWith(tx, accountId, [holder], id, clock.now());
+      // EC-224: somebody else's file for the whole team has this name now, so this one comes back for its owner only.
+      else if (current.share_scope === 'account' && (await repo.teamNameTaken(tx, id)))
+        await setSharing(tx, 'document', id, { scope: 'private' });
     });
   }
 
@@ -786,7 +814,8 @@ export class DocumentService {
     input: KnowledgeAccessInput,
   ): Promise<KnowledgeAccessResult> {
     const { db } = this.deps;
-    await this.knowledgeFile(accountId, id);
+    if (!(await this.knowledgeFile(accountId, id)).can_edit)
+      throw new AppError('FORBIDDEN', { rule: 'RULE-158' });
     const access = await this.checkedAccess(db, accountId, input);
     await db.transaction((tx) => repo.setAccess(tx, accountId, id, access));
     const row = (await repo.find(db, accountId, id)) as repo.DocumentRow;
@@ -797,6 +826,22 @@ export class DocumentService {
       kbItemsUpdated: followers.items,
       proposalsUpdated: followers.proposals,
     };
+  }
+
+  /**
+   * API-164 (RULE-158, RULE-126): who else gets a knowledge file and everything taken from it. Names are unique among the
+   * files for the whole team (EC-224): 409.
+   */
+  async setSharing(accountId: string, id: string, input: SharingInput): Promise<KnowledgeRights['sharing']> {
+    const { db } = this.deps;
+    const { filename } = await this.knowledgeFile(accountId, id);
+    await db.transaction(async (tx) => {
+      await repo.lockName(tx, this.nameLockKey(accountId, filename));
+      await setSharing(tx, 'document', id, input);
+    });
+    const row = await repo.find(db, accountId, id);
+    // Somebody else's file that an admin stopped is not visible to the admin any more.
+    return row ? rightsOf(row, new Map()).sharing : { scope: input.scope, memberIds: [] };
   }
 
   /**
@@ -843,6 +888,7 @@ export class DocumentService {
       ready: row.status === 'ready',
       sections: row.status === 'ready' ? await repo.chunks(this.deps.db, accountId, id) : [],
       access: { scope: row.access_scope, agentIds: [...(row.agent_ids ?? [])] },
+      canEdit: row.can_edit,
     };
   }
 

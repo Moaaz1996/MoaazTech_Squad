@@ -2835,41 +2835,57 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 **Side effects:** Account activity entry in the same transaction where the change is security-relevant (ADR-022).\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-account-context](api-sequence-diagrams.md#wave-c-account-context)
 
-#### API-163 — Set a knowledge item's sharing scope (CR-020) — `PUT /kb/items/{itemId}/sharing`
+#### API-163 — Set a knowledge item's sharing scope (CR-020) — `PUT /kb/items/{kbItemId}/sharing`
 
 | Field | Value |
 |---|---|
-| Stories | US-120 |
-| Requirements | FR-140 |
-| Rules | RULE-126 |
+| Stories | US-120, US-155 |
+| Requirements | FR-140, FR-174 |
+| Rules | RULE-126, RULE-158 |
 | Host | Customer (`APP_HOST`) |
 | Auth | Customer session `__Host-msq_session` |
 | Idempotent | Yes |
 | Rate limit | 30/min per session |
 
-**Request:** JSON `SharingScope`: `scope`*, `memberIds`; parameters header `X-Account-Id`*, `itemId` (path).\
-**Validation & business rules:** Admins and the owner may set `account` or `members` (chosen member ids); members may only keep their own items `private` (`403 FORBIDDEN` otherwise). Individual accounts: always `account`. Items taken from a knowledge file follow the file (use API-164). ADR-030 §2. Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). **CR-026 (when built):** the person who added the item sets its scope; owner and admins may only narrow the scope of a shared item of somebody else (ADR-030, amendment).\
-**Responses:** `200` Saved. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 CSRF_CHECK_FAILED`, `403 MEMBERSHIP_ENDED`, `403 ACCOUNT_DEACTIVATED`, `403 ACCOUNT_DELETING`, `403 ACCOUNT_READ_ONLY`, `404 NOT_FOUND`, `409 DOCUMENT_NAME_EXISTS`, `409 ACCOUNT_SWITCHED`, `429 RATE_LIMITED`.\
-**Side effects:** Account activity entry in the same transaction where the change is security-relevant (ADR-022).\
+**Request:** JSON `SharingScope`: `scope`*, `memberIds`; parameters header `X-Account-Id`*, `kbItemId` (path).\
+**Validation & business rules (as built, CR-026, DEV-255):** The person who added the item sets `private`, `members` (one or more other active members) or `account`, the owner of the team and the admins like everybody else. For an item that somebody else shares, owner and admins may only send `private` ("Stop sharing"); everything else is `403 FORBIDDEN`. An item that the caller cannot see is `404`. A person who is no other active member is `400`. An individual account keeps `account`. An item from a knowledge file follows its file (`400`, use API-164). Checked again by `app.set_knowledge_sharing` in the database, as the RLS-bound role `msq_app` (ADR-022, ADR-030 amendment).\
+**Responses:** `200` Saved. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 CSRF_CHECK_FAILED`, `403 MEMBERSHIP_ENDED`, `403 ACCOUNT_DEACTIVATED`, `403 ACCOUNT_DELETING`, `403 ACCOUNT_READ_ONLY`, `404 NOT_FOUND`, `409 ACCOUNT_SWITCHED`, `429 RATE_LIMITED`.\
+**Side effects:** None besides the change; sharing is not written in the activity log (DEV-255).\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-account-context](api-sequence-diagrams.md#wave-c-account-context)
 
 #### API-164 — Set a knowledge file's sharing scope (its items follow) (CR-020) — `PUT /documents/{documentId}/sharing`
 
 | Field | Value |
 |---|---|
-| Stories | US-120 |
-| Requirements | FR-140 |
-| Rules | RULE-126, RULE-076, RULE-077 |
+| Stories | US-120, US-155 |
+| Requirements | FR-140, FR-174 |
+| Rules | RULE-126, RULE-158, RULE-076, RULE-077 |
 | Host | Customer (`APP_HOST`) |
 | Auth | Customer session `__Host-msq_session` |
 | Idempotent | Yes |
 | Rate limit | 30/min per session |
 
 **Request:** JSON `SharingScope`: `scope`*, `memberIds`; parameters header `X-Account-Id`*, `documentId` (path).\
-**Validation & business rules:** As API-163 for knowledge files (`purpose = knowledge`); chat attachments have no sharing (`404`). Names are unique per scope (EC-224): a clash in the target scope → `409 DOCUMENT_NAME_EXISTS`. Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022).\
+**Validation & business rules (as built, CR-026, DEV-255):** As API-163 for knowledge files (`purpose = knowledge`); the items of the file follow in the same transaction. Chat attachments have no sharing (`404`). A file name is unique per person, and among the files shared with the whole team: a clash there → `409 DOCUMENT_NAME_EXISTS`.\
 **Responses:** `200` Saved. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 CSRF_CHECK_FAILED`, `403 MEMBERSHIP_ENDED`, `403 ACCOUNT_DEACTIVATED`, `403 ACCOUNT_DELETING`, `403 ACCOUNT_READ_ONLY`, `404 NOT_FOUND`, `409 DOCUMENT_NAME_EXISTS`, `409 ACCOUNT_SWITCHED`, `429 RATE_LIMITED`.\
-**Side effects:** Account activity entry in the same transaction where the change is security-relevant (ADR-022).\
+**Side effects:** None besides the change; sharing is not written in the activity log (DEV-255).\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-account-context](api-sequence-diagrams.md#wave-c-account-context)
+
+#### API-247 — Keep or delete the own knowledge of agents that are not available any more (CR-026, DEV-256) — `POST /kb/unavailable-agents`
+
+| Field | Value |
+|---|---|
+| Stories | US-155 |
+| Requirements | FR-174 |
+| Rules | RULE-158, RULE-146 |
+| Host | Customer (`APP_HOST`) |
+| Auth | Customer session `__Host-msq_session` |
+| Idempotent | Yes |
+
+**Request:** JSON `answer`* (`keep` or `delete`), `agentIds`*; header `X-Account-Id`*. The full schema is in [openapi.yaml](openapi.yaml).\
+**Validation & business rules:** Only the caller's own knowledge that is **only** for agents the caller cannot use now. `keep`: it stays, is marked in the lists, and the person is not asked again for it. `delete`: it goes to the Trash (30 days). Knowledge that also belongs to an available agent is never touched (EC-312).\
+**Responses:** `204` Done. **Errors:** the common ones of `/kb/items`.\
+**Side effects:** None for other people.
 
 #### API-165 — Delete the account with 30 days to restore (owner; password, code and phrase) (CR-020) — `POST /account/delete`
 
@@ -4471,8 +4487,8 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-160 | PUT | `/account/ai-policy` | US-110 (CR-020) |
 | API-161 | GET | `/account/agents/{agentId}/availability` | US-112 (CR-020) |
 | API-162 | PUT | `/account/agents/{agentId}/availability` | US-112 (CR-020) |
-| API-163 | PUT | `/kb/items/{itemId}/sharing` | US-120 (CR-020) |
-| API-164 | PUT | `/documents/{documentId}/sharing` | US-120 (CR-020) |
+| API-163 | PUT | `/kb/items/{kbItemId}/sharing` | US-120, US-155 (CR-020, CR-026) |
+| API-164 | PUT | `/documents/{documentId}/sharing` | US-120, US-155 (CR-020, CR-026) |
 | API-165 | POST | `/account/delete` | US-115 (CR-020) |
 | API-166 | POST | `/account/restore` | US-115 (CR-020) |
 | API-167 | GET | `/admin/accounts` | US-116 (CR-020) |
@@ -4555,3 +4571,4 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-244 | POST | `/admin/catalogue/agents/{catalogueAgentId}/knowledge/{knowledgeId}/withdraw` | US-144 (CR-023) |
 | API-245 | GET | `/admin/accounts/{accountId}/agents` | US-145 (CR-023) |
 | API-246 | POST | `/admin/accounts/{accountId}/agents/swap` | US-145 (CR-023) |
+| API-247 | POST | `/kb/unavailable-agents` | US-155 (CR-026, DEV-256) |

@@ -81,6 +81,8 @@ const BODIES: Record<string, unknown> = {
   'PUT /account/agents/[agentId]/availability': { mode: 'all' },
   'PATCH /ai/connections/[connectionId]': { label: 'Hijacked' },
   'PUT /documents/[documentId]/access': { scope: 'shared' },
+  'PUT /documents/[documentId]/sharing': { scope: 'private' },
+  'PUT /kb/items/[kbItemId]/sharing': { scope: 'private' },
   'PATCH /kb/items/[kbItemId]': { title: 'Hijacked' },
   'POST /kb/proposals/[proposalId]/answer': { choice: 'keep_both' },
   'POST /kb/proposals/[proposalId]/decision': { decision: 'reject' },

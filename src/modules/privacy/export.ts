@@ -1,6 +1,7 @@
 import { strToU8, zipSync, type Zippable } from 'fflate';
 
 import type { Db } from '@/lib/db/types';
+import { isMine } from '@/lib/knowledge-sharing';
 import type { ObjectStore } from '@/lib/storage/object-store';
 
 import {
@@ -33,7 +34,13 @@ interface Part {
   omit?: string[];
   /** C1: the person's own row (`id` = the member of the context), for tables that are not account data. */
   self?: boolean;
+  /** RULE-158: condition on the rows `t`: a member exports the own knowledge, the owner and admins also what is shared. */
+  where?: string;
 }
+
+const mine = (t: string) => `((select app.current_member_role()) in ('owner', 'admin') or ${isMine(t)})`;
+const parent = (table: string, key: string) =>
+  `exists (select 1 from ${table} p where p.id = t.${key} and ${mine('p')})`;
 
 export const EXPORT_SECTIONS: Record<string, Part[]> = {
   // C1 (ADR-027): the person and the memberships of this account (in C1 the owner alone).
@@ -60,13 +67,13 @@ export const EXPORT_SECTIONS: Record<string, Part[]> = {
     { table: 'public.answer_rating' },
   ],
   'knowledge.json': [
-    { table: 'public.kb_item' },
-    { table: 'public.kb_item_agent' },
+    { table: 'public.kb_item', where: mine('t') },
+    { table: 'public.kb_item_agent', where: parent('public.kb_item', 'kb_item_id') },
     { table: 'public.proposal' },
   ],
   'documents.json': [
-    { table: 'public.document', omit: ['storage_key', 'text_key'] },
-    { table: 'public.document_agent' },
+    { table: 'public.document', omit: ['storage_key', 'text_key'], where: mine('t') },
+    { table: 'public.document_agent', where: parent('public.document', 'document_id') },
   ],
   'notes.json': [{ table: 'public.note' }],
   'tasks.json': [{ table: 'public.task' }],
@@ -107,6 +114,10 @@ export const EXPORT_EXCLUDED: Record<string, string> = {
     'Places of the organization with their limits (CR-026); the members page shows them, as numbers.',
   'public.agent_member':
     'Which members may use an agent (CR-026); its page shows them to the owner and the admins.',
+  'public.kb_item_member':
+    'With whom an item is shared (CR-026); the Knowledge page shows it to the person who shares it.',
+  'public.document_member':
+    'With whom a file is shared (CR-026); the Knowledge page shows it to the person who shares it.',
   'public.account_place_usage': 'Counts of the month for each place (CR-021); no content.',
   'public.invitation':
     'Invitations hold the addresses of other people; the members page shows the open ones (C2b).',
@@ -170,7 +181,8 @@ async function rows(db: Db, accountId: string, part: Part): Promise<unknown[]> {
     part.self
       ? `select to_jsonb(t) - $2::text[] as row from ${part.table} t
          where t.id = app.current_user_id() and $1::uuid is not null`
-      : `select to_jsonb(t) - $2::text[] as row from ${part.table} t where t.account_id = $1`,
+      : `select to_jsonb(t) - $2::text[] as row from ${part.table} t
+         where t.account_id = $1${part.where ? ` and ${part.where}` : ''}`,
     [accountId, [...ALWAYS_OMIT, ...(part.omit ?? [])]],
   );
   return result.map((r) => r.row);
@@ -238,7 +250,8 @@ export async function buildExport(
     storage_key: string;
     text_key: string | null;
   }>(
-    `select id, filename, storage_key, text_key from public.document where account_id = $1 and status <> 'awaiting_upload'`,
+    `select id, filename, storage_key, text_key from public.document t
+     where account_id = $1 and status <> 'awaiting_upload' and ${mine('t')}`,
     [accountId],
   );
   for (const d of documents) {

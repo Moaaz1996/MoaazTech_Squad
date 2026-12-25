@@ -6,10 +6,20 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { Locale } from '@/lib/i18n/config';
 
 import { AccessPicker, accessBody, accessComplete } from './access-picker';
-import { useIsAdmin } from './account-role';
 import { api } from './api-client';
 import type { KnowledgeAccessView } from './file-upload';
 import { FormMessage } from './form-message';
+import {
+  ONLY_ME,
+  SharingChip,
+  SharingDialog,
+  SharingPicker,
+  saveSharing,
+  sharingComplete,
+  type RightsView,
+  type SharingView,
+  type Team,
+} from './knowledge-sharing';
 import { Button } from './ui/button';
 import { CARD, SectionTitle } from './ui/card';
 import { Dialog, useConfirm } from './ui/dialog';
@@ -26,9 +36,11 @@ export interface KbAgentChoice {
   id: string;
   nameEn: string;
   nameAr: string;
+  /** RULE-158: false for an agent that this person cannot use any more. */
+  available?: boolean;
 }
 
-interface KbItemView {
+interface KbItemView extends RightsView {
   id: string;
   title: string | null;
   body: string;
@@ -91,12 +103,19 @@ const QUESTION_CHOICE_KEY = {
   keep_both: 'questionKeepBoth',
 } as const;
 
-export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'items' | 'suggestions' }) {
+export function KbManager({
+  agents,
+  team = null,
+  tab,
+}: {
+  agents: KbAgentChoice[];
+  team?: Team;
+  tab: 'items' | 'suggestions';
+}) {
   const t = useTranslations('kb');
   const locale = useLocale() as Locale;
   const format = useFormatter();
   const ids = useId();
-  const isAdmin = useIsAdmin(); // CR-020 C2b (RULE-107): a member reads the shared items
   const [items, setItems] = useState<KbItemView[]>([]);
   const [proposals, setProposals] = useState<ProposalView[]>([]);
   /** Text of the compared item per id (null: no longer in the knowledge base, e.g. moved to the Trash). */
@@ -110,13 +129,22 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
   const [pending, setPending] = useState<Pending | null>(null);
   const [access, setAccess] = useState<KnowledgeAccessView>({ scope: 'shared' });
   const [editing, setEditing] = useState<{ id: string; access: KnowledgeAccessView | null } | null>(null);
+  const [sharing, setSharing] = useState<SharingView>(ONLY_ME);
+  const [sharingOf, setSharingOf] = useState<KbItemView | null>(null);
   const ta = useTranslations('access');
+  const ts = useTranslations('sharing');
   const form = useRef<HTMLFormElement>(null);
 
   const agentName = (id: string | null) => {
     const a = agents.find((x) => x.id === id);
     return a ? (locale === 'ar' ? a.nameAr : a.nameEn) : '';
   };
+
+  /** EC-312: only for agents that this person cannot use any more. */
+  const isGone = (item: KbItemView) =>
+    item.scope === 'agents' &&
+    item.agentIds.length > 0 &&
+    !item.agentIds.some((id) => agents.some((a) => a.id === id && a.available !== false));
 
   const load = useCallback(() => {
     const params = new URLSearchParams({ limit: '100' });
@@ -163,7 +191,19 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
     });
     if (res.ok) {
       setPending(null);
-      setMessage({ kind: 'success', text: res.status === 204 ? t('discarded') : t('added') });
+      const shared =
+        res.status !== 204 && team && sharing.scope !== 'private'
+          ? await saveSharing(locale, 'item', res.data.id, sharing)
+          : null;
+      setMessage(
+        shared && !shared.ok
+          ? {
+              kind: 'error',
+              text: ts('notShared', { name: res.data.title ?? t('itemName'), reason: shared.problem.title }),
+            }
+          : { kind: 'success', text: res.status === 204 ? t('discarded') : t('added') },
+      );
+      setSharing(ONLY_ME);
       if (res.status !== 204) form.current?.reset();
       setAccess({ scope: 'shared' });
       await load();
@@ -269,11 +309,13 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
       <h2 id={`${ids}-tab`} className="sr-only">
         {tab === 'items' ? t('itemsTitle') : t('proposalsTitle')}
       </h2>
-      <p className="text-sm text-mute">{tab === 'items' ? t('intro') : t('proposalsIntro')}</p>
+      <p className="text-sm text-mute">
+        {tab === 'items' ? t('intro') : t('proposalsIntro')} {team ? ts('intro') : null}
+      </p>
 
       {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
 
-      {tab === 'items' && isAdmin ? (
+      {tab === 'items' ? (
         <form
           {...nonCredentialFormProps}
           ref={form}
@@ -284,6 +326,10 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
             const data = new FormData(e.currentTarget);
             if (!accessComplete(access)) {
               setMessage({ kind: 'error', text: ta('chooseAgent') });
+              return;
+            }
+            if (!sharingComplete(sharing)) {
+              setMessage({ kind: 'error', text: ts('chooseMember') });
               return;
             }
             const body: Record<string, unknown> = {
@@ -355,6 +401,9 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
             </div>
           </div>
           <AccessPicker agents={agents} value={access} onChange={setAccess} testId="item-access" />
+          {team ? (
+            <SharingPicker team={team} value={sharing} onChange={setSharing} testId="item-sharing" />
+          ) : null}
           <button type="submit" className={`mt-3 ${buttonClasses('primary')}`}>
             {t('add')}
           </button>
@@ -580,6 +629,8 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
                             ? item.agentIds.map(agentName).join(locale === 'ar' ? '، ' : ', ')
                             : ta('needsAgents')}
                       </span>
+                      <SharingChip rights={item} />
+                      {isGone(item) ? <span className={chipClasses('warn')}>{ts('gone')}</span> : null}
                       {item.sourceDocumentId ? (
                         <span data-testid="item-file">
                           {t.rich('fromFile', {
@@ -600,24 +651,38 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
                       {item.stale ? <span className={chipClasses('warn')}>{t('stale')}</span> : null}
                       {item.sourceRef && !item.sourceDocumentId ? <bdi>{item.sourceRef}</bdi> : null}
                     </p>
-                    {isAdmin ? (
-                      <div className="mt-2 flex gap-2 text-xs">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setEditing({
-                              id: item.id,
-                              access: item.sourceDocumentId
-                                ? null
-                                : item.scope === 'shared'
-                                  ? { scope: 'shared' }
-                                  : { scope: 'agents', agentIds: item.agentIds },
-                            })
-                          }
-                          className={buttonClasses('secondary', 'xs')}
-                        >
-                          {t('edit')}
-                        </button>
+                    {item.canEdit || item.canDelete ? (
+                      <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                        {item.canEdit ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditing({
+                                id: item.id,
+                                access: item.sourceDocumentId
+                                  ? null
+                                  : item.scope === 'shared'
+                                    ? { scope: 'shared' }
+                                    : { scope: 'agents', agentIds: item.agentIds },
+                              })
+                            }
+                            className={buttonClasses('secondary', 'xs')}
+                          >
+                            {t('edit')}
+                          </button>
+                        ) : null}
+                        {team && !item.sourceDocumentId ? (
+                          <button
+                            type="button"
+                            onClick={() => setSharingOf(item)}
+                            className={buttonClasses('secondary', 'xs')}
+                            data-testid="share"
+                          >
+                            {item.canEdit
+                              ? ts(item.sharing?.scope === 'private' ? 'share' : 'change')
+                              : ts('stop')}
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           onClick={() => void remove(item.id)}
@@ -635,7 +700,7 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
         </section>
       ) : null}
 
-      {tab === 'items' && isAdmin ? (
+      {tab === 'items' ? (
         <section aria-labelledby={`${ids}-trash`} className="mt-6">
           <SectionTitle id={`${ids}-trash`}>{t('trashTitle')}</SectionTitle>
           {loaded && trash.length === 0 ? <p className="mt-2 text-sm text-mute">{t('trashEmpty')}</p> : null}
@@ -697,6 +762,23 @@ export function KbManager({ agents, tab }: { agents: KbAgentChoice[]; tab: 'item
         ) : null}
       </Dialog>
       {confirmElement}
+      {sharingOf && team ? (
+        <SharingDialog
+          target={{
+            kind: 'item',
+            id: sharingOf.id,
+            name: sharingOf.title ?? sharingOf.body.slice(0, 80),
+            rights: sharingOf,
+          }}
+          team={team}
+          onClose={() => setSharingOf(null)}
+          onSaved={() => {
+            setSharingOf(null);
+            setMessage({ kind: 'success', text: ts('saved') });
+            void load();
+          }}
+        />
+      ) : null}
     </section>
   );
 }
