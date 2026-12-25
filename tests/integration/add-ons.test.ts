@@ -392,10 +392,14 @@ describe('API-208 who may give one, and what is written down', () => {
       `select time_zone from public.owner_settings where account_id = $1`,
       [lone.accountId],
     );
-    await live('Europe/Berlin');
-    expect(await currency()).toBe('EUR');
-    await live('Asia/Riyadh');
-    expect(await currency()).toBe('SAR');
+    for (const zone of ['Europe/Berlin', 'America/New_York', 'Australia/Sydney']) {
+      await live(zone);
+      expect(await currency(), zone).toBe('EUR');
+    }
+    for (const zone of ['Asia/Riyadh', 'Africa/Cairo', 'Indian/Maldives']) {
+      await live(zone);
+      expect(await currency(), zone).toBe('SAR');
+    }
     await live(before!.time_zone);
   });
 
