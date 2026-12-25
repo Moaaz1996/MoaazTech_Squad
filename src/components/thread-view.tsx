@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
+import { errorReference, withReference } from '@/lib/error-reference';
 import type { Locale } from '@/lib/i18n/config';
 import { Link, useRouter } from '@/lib/i18n/navigation';
 import { subscribeLive, type LiveStatus } from '@/lib/realtime-client';
@@ -614,7 +615,9 @@ export function ThreadViewScreen({
                     </span>
                     {m.systemCode && t.has(`system_${m.systemCode}`) ? (
                       <span role={failed ? 'alert' : undefined} className="text-ink">
-                        {t(`system_${m.systemCode}`)}
+                        {failed || m.status === 'incomplete'
+                          ? withReference(t(`system_${m.systemCode}`), errorReference(m.id), locale)
+                          : t(`system_${m.systemCode}`)}
                       </span>
                     ) : null}
                     {m.status !== 'stopped' ? (

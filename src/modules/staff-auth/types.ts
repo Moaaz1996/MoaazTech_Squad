@@ -77,6 +77,8 @@ export const STAFF_AUDIT_ACTIONS = [
   'account.view',
   'members.view',
   'account.agents_view',
+  'agent_usage.view',
+  'errors.view',
   'account.state_change',
   'account.agent_swap',
   'plan.create',

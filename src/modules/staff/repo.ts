@@ -46,6 +46,18 @@ export function accountNames(
   );
 }
 
+/** The addresses of members for a list that holds only ids. */
+export function memberNames(
+  db: StaffDb,
+  accountId: string,
+  ids: readonly string[],
+): Promise<{ user_id: string; email: string }[]> {
+  return db.query<{ user_id: string; email: string }>(
+    `select user_id, email from staff_view.member_list where account_id = $1 and user_id = any ($2::uuid[])`,
+    [accountId, ids],
+  );
+}
+
 const likePattern = (text: string) => `%${text.replace(/[\\%_]/gu, '\\$&')}%`;
 
 export async function listAccounts(
@@ -249,7 +261,8 @@ export async function swapAccountAgent(
 }
 
 /** The audit entry, committed before the caller reads anything. False: there is no such account. */
-export type ViewAction = 'account.view' | 'members.view' | 'account.agents_view';
+export type ViewAction =
+  'account.view' | 'members.view' | 'account.agents_view' | 'agent_usage.view' | 'errors.view';
 export async function recordView(
   db: StaffDb,
   staffId: string,
@@ -400,4 +413,86 @@ export async function customerConnectionTotals(
       [staffId],
     ),
   ).totals;
+}
+
+export interface ErrorLogRow {
+  id: string;
+  first_at: Date;
+  last_at: Date;
+  count: number;
+  region: 'eu';
+  account_id: string | null;
+  user_id: string | null;
+  user_email: string | null;
+  action: string;
+  error_code: string;
+  http_status: number | null;
+  reference_ids: string[];
+  cursor_at: string;
+}
+export type ErrorLogFilter = Partial<
+  Record<'reference' | 'accountId' | 'userId' | 'action' | 'code' | 'from' | 'to', string>
+>;
+
+/** API-185: newest first. A key that is missing in `filter` does not filter. */
+export function errorLog(
+  db: StaffDb,
+  staffId: string,
+  filter: ErrorLogFilter,
+  after: { at: string; id: string } | null,
+  limit: number,
+): Promise<ErrorLogRow[]> {
+  return db.query<ErrorLogRow>(`select * from staff_view.error_log($1, $2::jsonb, $3::timestamptz, $4, $5)`, [
+    staffId,
+    filter,
+    after?.at ?? null,
+    after?.id ?? null,
+    limit,
+  ]);
+}
+
+export async function errorLogFilters(
+  db: StaffDb,
+  staffId: string,
+): Promise<{ actions: string[]; codes: string[] }> {
+  return one(
+    await db.query<{ filters: { actions: string[]; codes: string[] } }>(
+      `select staff_view.error_log_filters($1) as filters`,
+      [staffId],
+    ),
+  ).filters;
+}
+
+export interface AgentUsageRow {
+  user_id: string;
+  agent_id: string;
+  name_en: string;
+  name_ar: string;
+  messages: number;
+  ai_tokens: unknown;
+  last_used_at: Date | null;
+}
+export interface AgentUsagePosition {
+  n: number;
+  u: string;
+  a: string;
+}
+
+/** API-171: the most used first. */
+export function agentUsage(
+  db: StaffDb,
+  staffId: string,
+  accountId: string,
+  range: { from: Date; to: Date },
+  after: AgentUsagePosition | null,
+  limit: number,
+): Promise<AgentUsageRow[]> {
+  return db.query<AgentUsageRow>(`select * from staff_view.agent_usage($1, $2, $3, $4, $5::jsonb, $6)`, [
+    staffId,
+    accountId,
+    range.from,
+    range.to,
+    after,
+    limit,
+  ]);
 }

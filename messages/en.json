@@ -2147,7 +2147,8 @@
       "agents": "Agents",
       "plans": "Plans",
       "staff": "Sub-admins",
-      "audit": "Audit log"
+      "audit": "Audit log",
+      "errors": "Error logs"
     },
     "session": {
       "endsSoon": "{minutes, plural, one {You will be signed out in about one minute.} other {You will be signed out in about # minutes.}}",
@@ -2296,7 +2297,9 @@
       "files": "Files",
       "messages": "Messages in 30 days",
       "tokens": "AI tokens in 30 days",
-      "cost": "AI cost in 30 days (estimate)"
+      "cost": "AI cost in 30 days (estimate)",
+      "agentUsage": "Who uses which agent",
+      "errorLog": "Errors of this account"
     },
     "members": {
       "title": "Members",
@@ -2744,9 +2747,6 @@
       "becomes": " → ",
       "empty": "Nothing yet.",
       "emptyFiltered": "No entry fits these filters.",
-      "pages": "Pages",
-      "newest": "Newest",
-      "older": "Older",
       "action_staff_sign_in": "Signed in",
       "action_staff_setup_done": "Chose a password from the set-up link",
       "action_staff_app_enrolled": "Set up the authenticator app",
@@ -2813,7 +2813,72 @@
       "value_accounts_agents": "Swap customers’ agents",
       "value_catalogue_manage": "Prepare agents (you publish them)",
       "value_staff_manage": "Manage sub-admins",
-      "value_audit_view": "Read the audit log"
+      "value_audit_view": "Read the audit log",
+      "action_agent_usage_view": "Opened who uses which agent",
+      "action_errors_view": "Opened the errors of an account"
+    },
+    "pages": {
+      "label": "Pages",
+      "first": "Newest",
+      "next": "Older"
+    },
+    "agentUsage": {
+      "title": "Who uses which agent",
+      "intro": "Numbers and dates only, for the last 30 days unless you choose other dates. No chat text is shown.",
+      "filters": "Filters",
+      "count": "{count, plural, =0 {No rows} one {One row} other {# rows}} on this page",
+      "rangeError": "“From” must be before “to”.",
+      "from": "From",
+      "to": "To",
+      "person": "Member",
+      "agent": "Agent",
+      "answers": "Answers",
+      "tokens": "AI tokens",
+      "last": "Last used",
+      "empty": "Nobody used an agent in this time."
+    },
+    "errorLogs": {
+      "title": "Error logs",
+      "intro": "What went wrong for customers and in the background. Entries hold codes only, never what somebody wrote, and are kept for 90 days.",
+      "reference": "Reference from a customer",
+      "search": "Search",
+      "badReference": "A reference has 8 letters and digits, like 7F3K-92QD.",
+      "filters": "Filters",
+      "count": "{count, plural, =0 {No entries} one {One entry} other {# entries}} on this page",
+      "rangeError": "“From” must be before “to”.",
+      "account": "Account",
+      "everyAccount": "Every account",
+      "where": "Where",
+      "everywhere": "Everywhere",
+      "code": "Error code",
+      "everyCode": "Every code",
+      "from": "From",
+      "to": "To",
+      "last": "Last time",
+      "times": "Times",
+      "references": "References",
+      "nobody": "Not signed in",
+      "empty": "No errors in the last 90 days.",
+      "emptyFiltered": "No entry fits these filters.",
+      "area_chat": "Chat",
+      "area_knowledge": "Knowledge and files",
+      "area_sign_in": "Sign-in and sign-up",
+      "area_account": "Account and settings",
+      "area_ai": "AI connections",
+      "area_agents": "Agents",
+      "area_coordinator": "Coordinator",
+      "area_meetings": "Meetings",
+      "area_reports": "Daily report",
+      "area_tracking": "Tracking",
+      "area_notices": "Notifications and Telegram",
+      "area_portal": "Admin portal",
+      "area_system": "Background work",
+      "area_other": "Other"
     }
+  },
+  "pageError": {
+    "title": "This page could not be shown",
+    "text": "Something went wrong on our side. Please try again.",
+    "retry": "Try again"
   }
 }

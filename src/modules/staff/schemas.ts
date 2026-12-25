@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { parseReference } from '@/lib/error-reference';
+
 const accountState = z.enum(['read_only', 'active', 'deactivated', 'deleting']);
 const cursor = z.string().max(400).optional();
 const limit = z.coerce.number().int().min(1).max(100).default(20);
@@ -124,3 +126,36 @@ export const dashboardQuerySchema = z.object({ timeZone: z.string().max(64).opti
 
 export const staffAccountIdSchema = z.uuid();
 export const planIdSchema = z.uuid();
+
+const isoInstant = z.iso.datetime({ offset: true });
+/** API-185 query. The reference may be typed in small letters or without its hyphen. */
+export const errorLogQuerySchema = z.object({
+  reference: z
+    .string()
+    .max(20)
+    .transform((text, ctx) => {
+      const reference = parseReference(text);
+      if (reference) return reference;
+      ctx.addIssue({ code: 'custom', message: 'Invalid reference.' });
+      return z.NEVER;
+    })
+    .optional(),
+  accountId: z.uuid().optional(),
+  userId: z.uuid().optional(),
+  action: z.string().min(1).max(80).optional(),
+  code: z.string().min(1).max(60).optional(),
+  from: isoInstant.optional(),
+  to: isoInstant.optional(),
+  cursor,
+  limit: z.coerce.number().int().min(1).max(50).default(50),
+});
+export type ErrorLogQuery = z.output<typeof errorLogQuerySchema>;
+
+/** API-171 query: whole days; without them the last 30 days. */
+export const agentUsageQuerySchema = z
+  .object({ from: z.iso.date().optional(), to: z.iso.date().optional(), cursor, limit })
+  .refine(({ from, to }) => !from || !to || from <= to, {
+    path: ['to'],
+    message: 'The end is before the start.',
+  });
+export type AgentUsageQuery = z.output<typeof agentUsageQuerySchema>;

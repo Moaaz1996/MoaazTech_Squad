@@ -38,6 +38,17 @@ export function dueTaskOwners(db: SystemDb, now: Date): Promise<DueContext[]> {
   );
 }
 
+/** RULE-125 (ADR-033 §3): puts new errors into their groups for the Logs page; at most this many in one tick. */
+const ERRORS_PER_TICK = 5000;
+export async function groupErrors(db: SystemDb, now: Date): Promise<void> {
+  await db.query(`select platform.group_errors($1, $2)`, [now, ERRORS_PER_TICK]);
+}
+
+/** RULE-125: single errors go 7 days after they were grouped, groups after 90 days. */
+export async function cleanUpErrorLog(db: SystemDb, now: Date): Promise<void> {
+  await db.query(`select platform.clean_up_error_log($1)`, [now]);
+}
+
 export type TrialStage = 'three_days' | 'one_day' | 'ended';
 
 /**

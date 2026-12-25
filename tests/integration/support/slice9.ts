@@ -93,6 +93,11 @@ export async function seedEveryArea(app: TestApp): Promise<void> {
   const store = app.store;
   const connId = await connectAi(app);
   const legal = await agentId(app, 'legal');
+  await db.query(
+    `insert into ops.error_event (occurred_at, account_id, action, error_code, reference)
+     values ($2, $1, 'agent.reply', 'AI_BUSY', 'SEED-0001')`,
+    [a, now],
+  );
   // The texts from before the catalogue, which nothing reads any more (TD-083).
   await db.query(
     `insert into public.agent_instruction_version (account_id, agent_id, version_no, text) values ($1, $2, 1, 'Old text.')
