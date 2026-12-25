@@ -266,8 +266,8 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
         ).toBe(true);
       }
     }
-    // CR-017: no password on the switch (RULE-091); B3 adds 6 password fields; CR-020 C2 the 3 of the sign-up; C3 the 5 of the portal.
-    expect(found.length).toBe(21);
+    // CR-017: no password on the switch (RULE-091); B3 adds 6 password fields; CR-020 C2 the 3 of the sign-up; C3 the 7 of the portal.
+    expect(found.length).toBe(23);
   });
 
   it('TC-210 DEF-018 every form without a credential field spreads the no-autofill form props; credential forms do not', () => {

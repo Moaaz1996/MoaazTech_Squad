@@ -213,7 +213,7 @@ function MemberDialog({
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     setDraft({
-      email: member?.email ?? String(form.get('email') ?? '').trim(),
+      email: member?.email ?? String(form.get('invitee') ?? '').trim(),
       role,
       permissions: chosen,
       reason: reasonOf(form),
