@@ -4,6 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useId, useState, type FormEvent } from 'react';
 
+import { PLATFORM_CURRENCY } from '@/lib/currency';
+
 import { nonCredentialFormProps, nonCredentialInputProps } from '../form-fields';
 import { FormMessage } from '../form-message';
 import { Button } from '../ui/button';
@@ -14,8 +16,6 @@ import type { StaffPlace } from './account-places';
 import { ReasonDialog, type StaffStep } from './reason-dialog';
 
 type Kind = 'searches' | 'tasks';
-/** Both have two decimals. */
-const CURRENCIES = ['SAR', 'EUR'] as const;
 
 /** API `AddOn`, with its end as text. */
 export interface StaffAddOnView {
@@ -36,7 +36,6 @@ export function AccountAddOns({
   accountId,
   live,
   max,
-  currency,
   places,
   addOns,
 }: {
@@ -45,8 +44,6 @@ export function AccountAddOns({
   live: boolean;
   /** The most this staff member may give in one add-on. */
   max: Record<Kind, number>;
-  /** Chosen at the start: the one of the place where the owner of the account is. */
-  currency: string;
   /** Null for a personal account. */
   places: StaffPlace[] | null;
   addOns: StaffAddOnView[];
@@ -76,7 +73,7 @@ export function AccountAddOns({
     const quantity = Number(values.get('quantity'));
     const price = {
       amountMinor: Math.round(Number(values.get('price')) * 100),
-      currency: String(values.get('currency')),
+      currency: PLATFORM_CURRENCY,
     };
     const placeId = String(values.get('placeId') ?? '') || null;
     // One key for this step: when an answer is lost and the button is pressed again, nothing is given twice.
@@ -158,21 +155,6 @@ export function AccountAddOns({
                 step={0.01}
                 className={`mt-1 ${INPUT}`}
               />
-            </label>
-            <label className={LABEL}>
-              {t('currency')}
-              <select
-                {...nonCredentialInputProps}
-                name="currency"
-                defaultValue={currency}
-                className={`mt-1 ${SELECT}`}
-              >
-                {CURRENCIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
             </label>
             {places ? (
               <div className="sm:col-span-2">

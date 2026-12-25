@@ -137,11 +137,10 @@ async function PlanAndLimits({
   locale: Locale;
 }) {
   const { staff } = container();
-  const [{ items }, places, addOns, currency] = await Promise.all([
+  const [{ items }, places, addOns] = await Promise.all([
     staff.plans(false),
     account.type === 'organization' ? staff.places(user.staffId, account.id) : null,
     staff.addOns(user.staffId, account.id),
-    staff.currency(user.staffId, account.id),
   ]);
   return (
     <>
@@ -166,7 +165,6 @@ async function PlanAndLimits({
         accountId={account.id}
         live={account.state === 'active' && ['trial', 'active'].includes(account.subscription.status)}
         max={user.isPlatformOwner ? ADD_ON_MAX : ADD_ON_SUB_ADMIN_MAX}
-        currency={currency}
         places={places}
         addOns={addOns.map((a) => ({
           ...a,

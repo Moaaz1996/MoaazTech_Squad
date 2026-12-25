@@ -2,7 +2,6 @@
 --   1. `agent.web_search_mode`: automatic (the default), the AI provider's own search, the platform's search, or off.
 --   2. Searches the AI provider makes on the customer's key are counted for information. They never count against the limit.
 --   3. API-209: the searches of every account in a month, for staff with `usage.view`. Numbers only (RULE-116).
---   4. The usual currency of an account: riyal in Asia and Africa, else euro (owner decision, 2026-12-25).
 -- Additive: nothing is dropped.
 
 -- 1. The mode is a setting of the account (ADR-029), like the model and the colour. API-211 lets only its owner and admins write it.
@@ -89,17 +88,6 @@ begin
     select coalesce(sum(u.platform_used), 0)::bigint, coalesce(sum(u.provider_used), 0)::bigint,
            count(*) filter (where u.share >= 100)
     from app.search_usage_of_month(p_month) u;
-end
-$$;
-
--- 4. The place comes from the time zone of the account's owner; an account has no address. Without one it is the riyal.
-create or replace function staff_view.account_currency(p_staff uuid, p_account uuid) returns text
-language plpgsql stable security definer set search_path = ''
-as $$
-begin
-  perform staff_view.require_staff(p_staff, 'accounts.limits');
-  return case when exists (select 1 from app.member_preferences(app.account_owner(p_account), p_account) p
-                           where p.time_zone !~ '^(Asia|Africa|Indian)/') then 'EUR' else 'SAR' end;
 end
 $$;
 
