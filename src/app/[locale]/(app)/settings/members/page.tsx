@@ -23,6 +23,7 @@ export default async function MembersPage({ params }: { params: Promise<{ locale
   if (account?.type !== 'organization') redirect(`/${locale}/settings`);
   const t = await getTranslations('members');
   const organization = account.name ?? '';
+  const places = (await c.members.places(toLocale(locale))).items;
   let team = null;
   if (user.role !== 'member') {
     const [members, invitations, seats, transfer] = await Promise.all([
@@ -43,6 +44,7 @@ export default async function MembersPage({ params }: { params: Promise<{ locale
         me={{ userId: user.userId, role: user.role }}
         organization={organization}
         team={team}
+        places={places}
         readOnly={account.state !== 'active' || !account.subscription.live}
       />
     </>

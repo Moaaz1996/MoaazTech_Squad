@@ -109,6 +109,7 @@ import {
   StaffService,
   type AccountStateNotice,
   type AgentSwapNotice,
+  type PlanNotice,
   type LoginStateNotice,
 } from '@/modules/staff';
 import {
@@ -600,6 +601,29 @@ export function buildContainer(parts: ContainerParts): Container {
         }
       }
     });
+  /** API-207: the owner of the account hears that it has a plan, and until when. */
+  const notifyPlan = ({ accountId, userId, plan, endsAt }: PlanNotice) =>
+    (parts.schedule ?? afterResponse)(async () => {
+      try {
+        const { language, timeZone } = await auth.preferences(userId);
+        await withAccountContext({ accountId, userId, actor: 'member' }, () =>
+          notifications.notify({
+            accountId,
+            type: 'system_alert',
+            template: endsAt ? 'planGivenUntil' : 'planGiven',
+            params: {
+              plan: plan[language],
+              ...(endsAt ? { date: formatDateTime(endsAt, language, timeZone) } : {}),
+            },
+            link: '/',
+            dedupeKey: `plan-given:${crypto.randomUUID()}`,
+            forceChannels: ['email'],
+          }),
+        );
+      } catch (error) {
+        logger.error({ event: 'staff.plan_notice_failed', errorType: (error as Error).name });
+      }
+    });
   /** RULE-123: the person hears it by e-mail, because nobody can sign in with a deactivated login. */
   const notifyLogin = ({ userId, email, state }: LoginStateNotice) =>
     (parts.schedule ?? afterResponse)(async () => {
@@ -625,6 +649,7 @@ export function buildContainer(parts: ContainerParts): Container {
     db: staffDb,
     notifyOwner: notifyAccountOwner,
     notifySwap,
+    notifyPlan,
     notifyLogin,
     clock,
   });

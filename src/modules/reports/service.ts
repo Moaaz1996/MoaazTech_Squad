@@ -232,7 +232,9 @@ export class ReportService {
           messages: [{ role: 'user', content: conversationText(threads) }],
           maxOutputTokens: 2_000,
         });
-        if (result.status !== 'complete' && !lastAttempt) throw new ReportRetry(result.code ?? 'AI_BUSY');
+        // RULE-139: with the month's tokens used, trying again cannot help; the lists still go out.
+        const again = !lastAttempt && result.code !== 'TOKEN_LIMIT_REACHED';
+        if (result.status !== 'complete' && again) throw new ReportRetry(result.code ?? 'AI_BUSY');
         ai = result.status === 'complete' ? parseAi(result.text) : null;
         if (!ai) input.summaryNote = 'ai';
       }

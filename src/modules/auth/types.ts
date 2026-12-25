@@ -53,6 +53,7 @@ export type ActivityEvent =
   | 'invitation_cancelled'
   | 'member_joined'
   | 'member_role_changed'
+  | 'place_changed'
   | 'member_removed'
   | 'member_left'
   | 'ownership_offered'

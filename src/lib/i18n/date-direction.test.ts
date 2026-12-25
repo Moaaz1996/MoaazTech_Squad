@@ -30,6 +30,7 @@ const ALLOWED_LTR = new Set([
   'components/profile-settings.tsx: {email}',
   'components/ui/popup-menu.tsx: {secondLine}',
   'components/admin/staff-team.tsx: {m.email}',
+  'components/admin/account-places.tsx: {place.email}',
   // CR-020 C2b: e-mail addresses of members and invitations.
   'components/invitation-view.tsx: {email}',
   'components/members-panel.tsx: {m.email}',

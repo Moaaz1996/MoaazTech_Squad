@@ -103,6 +103,9 @@ export const EXPORT_EXCLUDED: Record<string, string> = {
   'public.account_limit': 'Plan limits set by the platform (C1, ADR-040); not data the owner entered.',
   'public.account_subscription':
     'The trial or plan set by the platform (C3, ADR-040); not data the owner entered.',
+  'public.account_place':
+    'Places of the organization with their plan (CR-021); the members page shows them, as numbers.',
+  'public.account_place_usage': 'Counts of the month for each place (CR-021); no content.',
   'public.invitation':
     'Invitations hold the addresses of other people; the members page shows the open ones (C2b).',
   'public.ownership_transfer':

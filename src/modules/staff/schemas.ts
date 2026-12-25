@@ -61,6 +61,8 @@ const planLimitsSchema = z.strictObject({
   storageQuotaBytes: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
   activeTaskLimit: z.number().int().min(0).max(1000),
   platformSearchMonthlyLimit: z.number().int().min(0).max(100_000),
+  /** CR-021 (RULE-139): a personal or member plan only; null or missing is no limit. */
+  monthlyTokenLimit: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).nullable().optional(),
 });
 /** RULE-145: every agent that is open to all, or the listed ones in this order. */
 const planAgentsSchema = z
@@ -81,12 +83,22 @@ export const planCreateSchema = z
     nameEn: planName,
     nameAr: planName,
     kind: z.enum(['trial', 'paid']),
-    accountType: z.enum(['individual', 'organization']),
+    accountType: z.enum(['individual', 'organization', 'member']),
     trialDays: trialDays.optional(),
     isDefaultTrial: z.boolean().default(false),
     limits: planLimitsSchema,
-    agents: planAgentsSchema,
+    agents: planAgentsSchema.optional(),
+    memberPlanId: z.uuid().optional(),
     reason,
+  })
+  // RULE-139: a member plan is what one person of a team may use; the agents belong to the plan of the team.
+  .refine((plan) => (plan.accountType === 'member') === (plan.agents === undefined), {
+    path: ['agents'],
+    message: 'needed for a personal and a team plan, and only there',
+  })
+  .refine((plan) => (plan.accountType === 'organization') === (plan.memberPlanId !== undefined), {
+    path: ['memberPlanId'],
+    message: 'needed for a team plan, and only there',
   })
   .refine((plan) => (plan.kind === 'trial') === (plan.trialDays !== undefined), {
     path: ['trialDays'],
@@ -94,7 +106,7 @@ export const planCreateSchema = z
   })
   .refine((plan) => plan.kind === 'paid' || plan.accountType === 'individual', {
     path: ['kind'],
-    message: 'an organization has no trial (RULE-138)',
+    message: 'only a personal account has a trial (RULE-138)',
   });
 export type PlanCreate = z.output<typeof planCreateSchema>;
 
@@ -107,6 +119,7 @@ export const planPatchSchema = z
     isDefaultTrial: z.boolean().optional(),
     limits: planLimitsSchema.optional(),
     agents: planAgentsSchema.optional(),
+    memberPlanId: z.uuid().optional(),
     archived: z.boolean().optional(),
     reason,
   })
@@ -135,6 +148,24 @@ export const accountLimitsChangeSchema = z.strictObject({
   reason,
 });
 export type AccountLimitsChange = z.output<typeof accountLimitsChangeSchema>;
+
+/** API-207 `SubscriptionChange`. */
+export const subscriptionChangeSchema = z.strictObject({
+  planId: z.uuid(),
+  endsAt: z.iso.datetime({ offset: true }).nullable().optional(),
+  reason,
+});
+export type SubscriptionChange = z.output<typeof subscriptionChangeSchema>;
+
+/** API-232 `PlacesChange`. */
+export const placesChangeSchema = z.strictObject({
+  places: z
+    .array(z.strictObject({ placeId: z.uuid(), memberPlanId: z.uuid() }))
+    .min(1)
+    .max(500),
+  reason,
+});
+export type PlacesChange = z.output<typeof placesChangeSchema>;
 
 /** API-178 query. */
 export const loginQuerySchema = z.object({ email: z.string().trim().min(3).max(320) });

@@ -36,6 +36,7 @@
 | 1.22 | 2026-12-25 | developer | US-117, US-135: the pages Sub-admins and Audit log in the portal, and a new portal password on the Security page (§3ay; DEV-249, TD-085) |
 | 1.23 | 2026-12-25 | developer | US-118, US-122: the page Error logs in the portal, a reference id in error messages, and who uses which agent (§3az; DEV-250) |
 | 1.24 | 2026-12-25 | developer | US-116, US-123, US-135: limits of one account, a customer login, the forgotten portal password, and the platform owner opens a customer's knowledge (§3ba; DEV-251; TD-085 in part) |
+| 1.25 | 2026-12-25 | developer | US-137, US-127: a plan of its own for each member of a team, the places and their use, a lower AI token limit by the owner, and staff who give an account a plan (§3bb; DEV-252). A customer cannot create a team before online payment exists |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -2003,6 +2004,7 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | DEV-249 Sub-admins and the audit log (CR-020) | API-181 and API-218 store the answer of an `Idempotency-Key`; an audit entry has the fields of the first `openapi.yaml` | The key is not stored: a repeated call replaces the set-up link, so the last e-mail counts. Entries also carry `actorEmail` and `targetEmail`, and the actor may be empty (entries made by the database). API-181 answers 503 when the e-mail with the link was not sent | The stored answer would add nothing; names are needed to read the log | — |
 | DEV-250 Error log and agent usage (ADR-033, API-171, API-185) | Every problem carries a `reference`; the action is an id from a closed list; the log is a page of ids | `reference` is there only when the error is in the log (every 5xx and the AI provider errors), so nobody quotes an id that leads nowhere. The action is the route, page or job kind, checked by a pattern in the database. A reply that failed takes its reference from its own id, a page from the digest of Next.js. The log shows the e-mail of the person only to staff with "See members" | Less noise in messages; one catalogue less to keep | — |
 | DEV-251 Limits, logins, forgotten password, knowledge access (API-173..179, API-224, API-225) | `423 AUTH_LOCKED` at API-225; an account of a login has id, region and role; API-177 gives the link only | A locked address gets the same `401` as a wrong code, so the answer never tells that an address belongs to staff. The accounts of a login also show type and name. A refused look at knowledge is committed to the audit log before the `403`. A personal account cannot get a second seat or invitations. A deactivated login also stops in Telegram | Closer to SEC-080 and SEC-077; staff see which account they open | Next doc CR |
+| DEV-252 Teams (CR-021; API-153, API-207, API-230..API-232, API-204..API-206) | API-228, API-229, `plan_order`, `account.description` and the page "Create a team"; `is_offered` in the plan settings; a deferred trigger for places; web searches counted per place | Everything that needs online payment waits for it (owner, 2026-12-24: payment is the last step); `is_offered` exists in the database only. A normal trigger gives the place at once and refuses a member without one. The month of a place has a column for platform searches, but nothing counts there until the platform search is built (ADR-025). The first member plan "Basic" (5 tasks, 300 searches, no token limit) is a proposal the platform owner can change. An organization cannot have own limits for tasks and searches; they are the sum of its places. A new token limit counts from the next AI call, so one answer can go over it. Dashboard: member plans are not counted under "plans without agents" | The rules work now for teams that the staff activate; nothing is offered that cannot be paid | Payment CR (Wave D) |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
@@ -3077,3 +3079,27 @@ Design: ADR-040 §5, ADR-027, ADR-042 §5, ADR-028. Stories: US-116, US-123, US-
 - Before production: the lawyer's wording about knowledge access in the terms and the privacy text (OQ-29).
 
 Decisions and deviations: DEV-251 (§4).
+
+## 3bb. CR-021: teams, places and plans given by staff, 2026-12-25
+
+Design: ADR-040 §8, SEC-091. Stories: US-137, US-127. Migration `20270103000000_wave_c_teams.sql`: no table, column or customer data is dropped;
+it stops when somebody already owns two organizations, because one person can own one team only.
+
+> **Plain language:** in a team every person now has a place with an own plan. What one person uses never takes something from another person. The
+> owner sees the use of everybody and can set a lower AI token limit for a person; each member sees only the own place. When somebody leaves, the
+> next person on the place continues with what is left of the month. Staff can give an account a plan by hand, for example after a bank transfer.
+
+- **Plans** (`/admin/plans`): a new type, "Member of a team". A team plan has a number of members and names the plan of each member. Tasks, searches
+  and AI tokens are set in the member plan; agents, storage and invitations in the team plan.
+- **Places**: a trigger keeps as many places as the plan has members. An invitation keeps a place; without a free one it is refused with "No free
+  place". Fewer places in a new plan close free places only; nobody loses access.
+- **AI tokens a month** (optional): checked before each AI call, counted after it. At the limit the agents stop for this person only, also in
+  Telegram, meetings and reports. The month is the calendar month in UTC.
+- **Members page**: plan and use for the owner and admins; the owner sets the token limit (in the activity log); a member sees "My plan in this team".
+- **Account page in the portal**: "Plan of this account" (a trial, or a plan without an end or longer than 12 months, only by the platform
+  owner, SEC-079) and "Places of the team". Both need the permission "Change limits" and a reason and go to the audit log; the owner of the account gets an e-mail
+  about a new plan.
+- **Not built**: a customer cannot create a team or buy a plan until online payment exists.
+- Tests: `places.test.ts`, `32-members.spec.ts`, `33-admin.spec.ts`.
+
+Decisions and deviations: DEV-252 (§4).

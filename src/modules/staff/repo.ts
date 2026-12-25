@@ -1,4 +1,5 @@
 import { one, type Db, type StaffDb } from '@/lib/db/types';
+import type { PlaceRow } from '@/lib/places';
 
 /** SQL of the staff pages: only the views and functions of `staff_view` (metadata, RULE-116; ADR-027 §2). */
 export interface AccountRow {
@@ -160,7 +161,7 @@ export interface PlanRow {
   name_en: string;
   name_ar: string;
   kind: 'trial' | 'paid' | 'internal';
-  account_type: 'individual' | 'organization';
+  account_type: 'individual' | 'organization' | 'member';
   trial_days: number | null;
   is_default_trial: boolean;
   seat_limit: number;
@@ -169,6 +170,9 @@ export interface PlanRow {
   storage_quota_bytes: unknown;
   active_task_limit: number;
   platform_search_monthly_limit: number;
+  monthly_token_limit: string | number | null;
+  member_plan_id: string | null;
+  /** Of a member plan: the places that have it. */
   account_count: number;
   all_agents: boolean;
   agent_ids: string[];
@@ -180,7 +184,8 @@ export interface PlanRow {
 export async function listPlans(db: StaffDb, includeArchived: boolean): Promise<PlanRow[]> {
   return db.query<PlanRow>(
     `select id, code, name_en, name_ar, kind, account_type, trial_days, is_default_trial, seat_limit, enabled_agent_limit,
-       invitations_per_day, storage_quota_bytes, active_task_limit, platform_search_monthly_limit, account_count,
+       invitations_per_day, storage_quota_bytes, active_task_limit, platform_search_monthly_limit, monthly_token_limit,
+       member_plan_id, account_count,
        all_agents, agent_ids, archived_at, created_at, updated_at
      from staff_view.plan_list where $1 or archived_at is null
      order by is_default_trial desc, kind = 'internal', account_type, code`,
@@ -536,6 +541,62 @@ export async function setAccountLimits(
     input.staffId,
     input.accountId,
     input.limits,
+    input.reason,
+    input.requestId,
+  ]);
+}
+
+// --- The plan of an account and its places (API-207, API-232; CR-021) -------------------------------------------
+
+export interface SubscriptionChangeRow {
+  owner_user_id: string | null;
+  plan_name_en: string;
+  plan_name_ar: string;
+  ends_at: Date | null;
+}
+
+export async function setSubscription(
+  db: StaffDb,
+  input: {
+    staffId: string;
+    accountId: string;
+    planId: string;
+    endsAt: string | null;
+    reason: string;
+    requestId: string;
+  },
+): Promise<SubscriptionChangeRow> {
+  return one(
+    await db.query<SubscriptionChangeRow>(
+      `select * from staff_view.set_account_subscription($1, $2, $3, $4, $5, $6)`,
+      [input.staffId, input.accountId, input.planId, input.endsAt, input.reason, input.requestId],
+    ),
+  );
+}
+
+/** `email` is null without the permission to see members. */
+export function places(
+  db: StaffDb,
+  staffId: string,
+  accountId: string,
+): Promise<(PlaceRow & { email: string | null })[]> {
+  return db.query(`select * from staff_view.account_places($1, $2)`, [staffId, accountId]);
+}
+
+export async function setPlaces(
+  db: StaffDb,
+  input: {
+    staffId: string;
+    accountId: string;
+    places: { placeId: string; memberPlanId: string }[];
+    reason: string;
+    requestId: string;
+  },
+): Promise<void> {
+  await db.query(`select staff_view.set_account_places($1, $2, $3::jsonb, $4, $5)`, [
+    input.staffId,
+    input.accountId,
+    input.places,
     input.reason,
     input.requestId,
   ]);

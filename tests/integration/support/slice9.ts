@@ -118,6 +118,15 @@ export async function seedEveryArea(app: TestApp): Promise<void> {
      values ($1, 'invited@example.com', 'member', $2, $3, $4::timestamptz, $4::timestamptz + interval '72 hours')`,
     [a, 'a'.repeat(64), app.owner.userId, now],
   );
+  // CR-021: a place of a team; nobody works on it.
+  await db.query(
+    `with place as (
+       insert into public.account_place (account_id, member_plan_id)
+       select $1, p.id from platform.plan p where p.code = 'member-basic' returning id)
+     insert into public.account_place_usage (place_id, account_id, period_start, tokens)
+     select place.id, $1, date_trunc('month', $2::timestamptz)::date, 10 from place`,
+    [a, now],
+  );
   await db.query(
     `with other as (
        insert into public.app_user (id, email) values (gen_random_uuid(), 'admin@example.com') returning id)

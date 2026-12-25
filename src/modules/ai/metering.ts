@@ -30,24 +30,36 @@ export async function ownerTimeZone(db: Db, accountId: string): Promise<string> 
 
 export async function insertUsage(db: Db, u: UsageRow): Promise<void> {
   const month = localMonthStart(u.now, await ownerTimeZone(db, u.accountId));
-  await db.query(
-    `insert into public.ai_usage (account_id, agent_id, connection_id, job_kind, model_id, tokens_in, tokens_out,
+  await db.transaction(async (tx) => {
+    await tx.query(
+      `insert into public.ai_usage (account_id, agent_id, connection_id, job_kind, model_id, tokens_in, tokens_out,
        audio_seconds, cost_micros_usd, usage_month, created_at)
      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::date, $11)`,
-    [
-      u.accountId,
-      u.agentId,
-      u.connectionId,
-      u.jobKind,
-      u.modelId,
-      u.tokensIn,
-      u.tokensOut,
-      u.audioSeconds,
-      u.costMicros,
-      month,
-      u.now,
-    ],
+      [
+        u.accountId,
+        u.agentId,
+        u.connectionId,
+        u.jobKind,
+        u.modelId,
+        u.tokensIn,
+        u.tokensOut,
+        u.audioSeconds,
+        u.costMicros,
+        month,
+        u.now,
+      ],
+    );
+    await tx.query(`select app.count_place_tokens($1, $2)`, [u.tokensIn + u.tokensOut, u.now]);
+  });
+}
+
+/** RULE-139: the monthly tokens of the plan, or of the member's place in an organization, are used. */
+export async function monthlyTokensUsedUp(db: Db, now: Date): Promise<boolean> {
+  const [row] = await db.query<{ used_up: boolean }>(
+    `select coalesce(used >= token_limit, false) as used_up from app.current_token_use($1)`,
+    [now],
   );
+  return row?.used_up ?? false;
 }
 
 /** TD-033: price of a speech model per audio minute (connection-specific first), in USD micro-units. */

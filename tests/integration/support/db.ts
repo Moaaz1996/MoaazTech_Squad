@@ -128,16 +128,24 @@ export async function setPlanLimits(
   accountId: string,
   limits: { agents?: number; tasks?: number; seats?: number; invitationsPerDay?: number },
 ): Promise<void> {
+  // RULE-139: in an organization the tasks are those of one member, from a member plan of its own.
   await db.query(
-    `with p as (
+    `with e as (select a.type, l.* from public.account a, app.account_entitlements(a.id) l where a.id = $1),
+     m as (
+       insert into platform.plan (code, name_en, name_ar, kind, account_type, seat_limit, enabled_agent_limit,
+                                  invitations_per_day, storage_quota_bytes, active_task_limit, platform_search_monthly_limit)
+       select 'member-' || substr(gen_random_uuid()::text, 1, 18), 'Test member', 'Test member', 'paid', 'member', 1, 1, 0, 0,
+              coalesce($5, 5), 300
+       from e where e.type = 'organization' returning id),
+     p as (
        insert into platform.plan (code, name_en, name_ar, kind, account_type, seat_limit, enabled_agent_limit,
                                   invitations_per_day, storage_quota_bytes, active_task_limit, platform_search_monthly_limit,
-                                  all_agents)
-       select 'test-' || substr(gen_random_uuid()::text, 1, 18), 'Test', 'Test', 'paid', a.type, coalesce($2, e.seat_limit),
+                                  all_agents, member_plan_id)
+       select 'test-' || substr(gen_random_uuid()::text, 1, 18), 'Test', 'Test', 'paid', e.type, coalesce($2, e.seat_limit),
               coalesce($3, e.enabled_agent_limit), coalesce($4, e.invitations_per_day), e.storage_quota_bytes,
-              coalesce($5, e.active_task_limit), e.platform_search_monthly_limit, true
-       from public.account a, app.account_entitlements(a.id) e where a.id = $1
-       returning id)
+              case e.type when 'organization' then 0 else coalesce($5, e.active_task_limit) end,
+              e.platform_search_monthly_limit, true, (select id from m)
+       from e returning id)
      update public.account_subscription s set plan_id = p.id from p where s.account_id = $1`,
     [
       accountId,

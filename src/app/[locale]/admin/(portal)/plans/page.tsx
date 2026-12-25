@@ -72,16 +72,18 @@ export default async function StaffPlansPage({ params }: { params: Promise<{ loc
             key: 'agents',
             header: t('agents'),
             cell: (p) =>
-              p.agents.all
-                ? t('agentsOfAll', { limit: p.limits.enabledAgentLimit })
-                : t('agentsOfList', {
-                    limit: p.limits.enabledAgentLimit,
-                    count: p.agents.agentIds.length,
-                  }),
+              !p.agents
+                ? '-'
+                : p.agents.all
+                  ? t('agentsOfAll', { limit: p.limits.enabledAgentLimit })
+                  : t('agentsOfList', {
+                      limit: p.limits.enabledAgentLimit,
+                      count: p.agents.agentIds.length,
+                    }),
           },
           {
             key: 'accounts',
-            header: t('accounts'),
+            header: t('accountsOrPlaces'),
             numeric: true,
             cell: (p) => number.format(p.accountCount),
           },

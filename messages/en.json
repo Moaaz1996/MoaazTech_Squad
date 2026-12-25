@@ -90,12 +90,14 @@
     "TENANT_CONTEXT_MISSING": "Something went wrong on our side. Nothing was read or changed.",
     "INVITATION_EMAIL_MISMATCH": "This invitation is for another e-mail address. Sign in with that address.",
     "ALREADY_MEMBER": "This person is already a member of the organization.",
+    "TEAM_ALREADY_OWNED": "You already own a team.",
+    "TOKEN_LIMIT_REACHED": "You have used your AI tokens of this month.",
     "INVITATION_PENDING": "This address already has an open invitation. Send it again from the list.",
     "OWNER_PROTECTED": "The owner's role and membership cannot be changed. The owner can transfer the ownership.",
     "OWNER_MUST_TRANSFER": "Transfer ownership or delete the organization first.",
     "TRANSFER_PENDING": "An ownership offer is already open. Cancel it before you make a new one.",
     "INVITATION_INVALID": "This invitation is no longer valid. Ask your admin for a new one.",
-    "SEAT_LIMIT_REACHED": "Seat limit reached.",
+    "SEAT_LIMIT_REACHED": "No free place. The owner can add places.",
     "INVITATION_LIMIT_REACHED": "The invitation limit for today is reached. Try again tomorrow.",
     "SUBSCRIPTION_INACTIVE": "The trial or plan of this account has ended. You can still read and export your data.",
     "AUTHENTICATOR_APP_REQUIRED": "Your authenticator app is not set up. Ask the platform owner for a new set-up link.",
@@ -108,7 +110,7 @@
     "fileTooLarge": "The file is too large. The limit is {maxMb} MB per file.",
     "meetingFileTooLarge": "The audio file is too large. The limit is {maxMb} MB per file. Record the meeting with the in-app recorder, or upload a shorter file.",
     "documentNameExists": "“{name}” already exists.",
-    "seatLimit": "Seat limit reached ({limit}).",
+    "seatLimit": "No free place ({limit} in the plan). The owner can add places.",
     "invitationLimit": "You can send {limit} invitations a day. Try again tomorrow (the day changes at 00:00 UTC).",
     "invitationNotSent": "The invitation e-mail could not be sent, so no invitation was created. Try again in a few minutes.",
     "invitationFor": "This invitation is for {email}. Sign in with that address.",
@@ -576,6 +578,7 @@
     "pickerNone": "Choose at least one agent.",
     "system_AI_KEY_INVALID": "Your AI key was rejected or revoked. Update it in AI connections; no more calls are made with it.",
     "system_AI_OUT_OF_CREDIT": "Your AI provider reports that your credit or balance is used up. Add credit, or add a backup connection.",
+    "system_TOKEN_LIMIT_REACHED": "You have used your AI tokens of this month. They start again on the first day of next month. In a team, the owner can change your limit.",
     "system_AI_RATE_LIMITED": "Your AI provider's usage limit for your plan was reached (requests or tokens per minute or per day). Try again in a minute; if it keeps happening, the daily limit is used up, so try later or choose another model.",
     "system_AI_REQUEST_TOO_LARGE": "This request is too large for this model's limit on your plan. Try a smaller model or a shorter context (fewer attached files or a new conversation).",
     "system_AI_BUSY": "The agent could not answer right now (the AI provider did not answer or returned an error). Try again later.",
@@ -968,6 +971,14 @@
     "agentSwapped": {
       "title": "One of your agents was exchanged: {old} for {new}",
       "body": "Our team made this change. {new} is ready to use. Your earlier answers, files and tasks are kept; tracking tasks of {old} are paused."
+    },
+    "planGiven": {
+      "title": "Your account now has the plan {plan}",
+      "body": "Our team set it up. It has no end date."
+    },
+    "planGivenUntil": {
+      "title": "Your account now has the plan {plan} until {date}",
+      "body": "Our team set it up. After that day you can still read and export everything."
     }
   },
   "notifications": {
@@ -1157,6 +1168,7 @@
     "failure_AI_BUSY": "the AI service was busy every time it was tried.",
     "failure_AI_KEY_INVALID": "the AI key was rejected. Update it in AI settings.",
     "failure_AI_OUT_OF_CREDIT": "the AI provider account is out of credit.",
+    "failure_TOKEN_LIMIT_REACHED": "the AI tokens of this month are used.",
     "failure_AI_RATE_LIMITED": "the AI provider's usage limit for your plan was reached. Try again later.",
     "failure_AI_REQUEST_TOO_LARGE": "the request was too large for the model's limit on your plan.",
     "failure_AI_REJECTED": "the speech-to-text service rejected the audio.",
@@ -1220,6 +1232,7 @@
     "reason_AI_BUSY": "the AI service did not answer",
     "reason_AI_KEY_INVALID": "the AI key was rejected",
     "reason_AI_OUT_OF_CREDIT": "the AI provider is out of credit",
+    "reason_TOKEN_LIMIT_REACHED": "the AI tokens of this month are used",
     "reason_AI_RATE_LIMITED": "the AI provider's usage limit was reached",
     "reason_AI_REQUEST_TOO_LARGE": "the request was too large for the model's limit",
     "reason_AI_REPLY_INCOMPLETE": "the AI answer was cut off",
@@ -1360,6 +1373,7 @@
     "reason_AI_BUSY": "the AI service did not answer",
     "reason_AI_KEY_INVALID": "the AI key was rejected",
     "reason_AI_OUT_OF_CREDIT": "the AI provider is out of credit",
+    "reason_TOKEN_LIMIT_REACHED": "the AI tokens of this month are used",
     "reason_AI_RATE_LIMITED": "the AI provider's usage limit was reached",
     "reason_AI_REQUEST_TOO_LARGE": "the request was too large for the model's limit",
     "reason_AI_REPLY_INCOMPLETE": "the AI answer was cut off",
@@ -1754,6 +1768,7 @@
     "event_invitation_cancelled": "Invitation cancelled",
     "event_member_joined": "Member joined",
     "event_member_role_changed": "Member role changed",
+    "event_place_changed": "AI token limit of a member changed",
     "event_member_removed": "Member removed",
     "event_member_left": "Member left",
     "event_ownership_offered": "Ownership offered",
@@ -1985,7 +2000,7 @@
     "title": "Members",
     "intro": "Everyone here works in {organization}. Each person signs in with their own login.",
     "menu": "Members and invitations",
-    "seats": "{used} of {limit} seats used. Open invitations count too.",
+    "seats": "{used} of {limit} places used. Open invitations count too.",
     "listTitle": "People",
     "person": "Person",
     "role": "Role",
@@ -2041,7 +2056,22 @@
     "leave": "Leave the organization",
     "leaveConfirmTitle": "Leave {organization}?",
     "membership": "My membership",
-    "membershipIntro": "Your place in {organization}."
+    "membershipIntro": "Your place in {organization}.",
+    "plan": "Plan",
+    "planHint": "What this person may use each month. It is only for them.",
+    "tokensUsed": "{used, number} AI tokens this month",
+    "tokensOf": "{used, number} of {limit, number} AI tokens this month",
+    "tasksOf": "{used, number} of {limit, number} tracking tasks",
+    "myPlace": "My plan in this team",
+    "myPlaceHelp": "These limits are only for you. The AI tokens start again on the first day of each month. The owner can change your limit.",
+    "tokenLimit": "Token limit",
+    "tokenLimitTitle": "AI tokens of {name}",
+    "tokenLimitHelp": "Agents stop answering this person when the limit of the month is reached. The others go on.",
+    "tokensPerMonth": "AI tokens a month",
+    "tokensPlanLimit": "At most {limit, number}, the limit of the plan. Leave it empty to use the whole plan.",
+    "tokensNoPlanLimit": "The plan has no limit. Leave it empty for no limit.",
+    "tokenLimitSave": "Save limit",
+    "tokenLimitSaved": "The limit is saved."
   },
   "invitation": {
     "pageTitle": "Invitation",
@@ -2677,7 +2707,15 @@
       "archiveHelp": "Nobody can get it any more. Accounts that have it keep it.",
       "restore": "Offer it again",
       "restoreTitle": "Offer this plan again?",
-      "restoreHelp": "New accounts can get it again."
+      "restoreHelp": "New accounts can get it again.",
+      "type_member": "Member of a team",
+      "memberPlan": "Plan of each member",
+      "memberPlanHelp": "Each member gets this plan. Tracking tasks, web searches and AI tokens are set there, for each person.",
+      "memberLimitsHelp": "For one person in a team, never shared. They count from the next step.",
+      "monthlyTokenLimit": "AI tokens a month (optional)",
+      "monthlyTokenLimitHelp": "Empty: no limit. The tokens run on the customer’s own AI key.",
+      "accountsOrPlaces": "Accounts or places",
+      "usedByPlaces": "{count, plural, =0 {No place has this plan.} one {One place has this plan.} other {# places have this plan.}}"
     },
     "accountAgents": {
       "title": "Agents of this account",
@@ -2842,7 +2880,9 @@
       "action_knowledge_access_start": "Started to open a customer’s knowledge",
       "action_knowledge_list": "Listed a customer’s knowledge",
       "action_knowledge_item_open": "Read a customer’s knowledge item",
-      "action_knowledge_file_open": "Downloaded a customer’s knowledge file"
+      "action_knowledge_file_open": "Downloaded a customer’s knowledge file",
+      "action_subscription_change": "Gave an account a plan",
+      "action_place_change": "Changed the plan of a place"
     },
     "pages": {
       "label": "Pages",
@@ -2996,6 +3036,38 @@
       "more": "Show more",
       "over": "The access is over or was refused. Close it and start again with a reason.",
       "readOnly": "You can only read. Nothing changes for the customer."
+    },
+    "plan": {
+      "title": "Plan of this account",
+      "help": "Give another plan, or the same plan with another last day. It starts at once and the owner gets an e-mail.",
+      "none": "There is no plan you can give to this account.",
+      "plan": "New plan",
+      "lastDay": "Last day",
+      "lastDayNeeded": "At most 12 months from today.",
+      "lastDayTrial": "{days, plural, one {Empty: # day from now.} other {Empty: # days from now.}}",
+      "lastDayOptional": "Empty: no end date.",
+      "save": "Give this plan",
+      "confirmTitle": "Give the plan {plan}?",
+      "confirmHelp": "The earlier plan ends now. The customer keeps everything, also the chosen agents.",
+      "done": "The account has the plan."
+    },
+    "places": {
+      "title": "Places of the team",
+      "help": "Each person has a place with an own plan. What was used this month stays with the place.",
+      "person": "Person",
+      "plan": "Plan",
+      "planOf": "Plan of the place: {person}",
+      "tokens": "AI tokens this month",
+      "tasks": "Tracking tasks",
+      "of": "{used, number} of {limit, number}",
+      "state_free": "Free",
+      "state_invited": "Kept for an invitation",
+      "state_member": "A member",
+      "empty": "This team has no places yet.",
+      "save": "Change plan",
+      "confirmTitle": "Give this place the plan {plan}?",
+      "confirmHelp": "Nothing is deleted. A smaller plan only stops new use until it is under the limit.",
+      "done": "The place has the new plan."
     }
   },
   "pageError": {

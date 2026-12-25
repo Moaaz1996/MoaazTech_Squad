@@ -153,8 +153,8 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 422 | `WEB_SEARCH_MODE_UNSUPPORTED` | CR-020 revision 3: `provider` search was chosen for an agent whose AI provider or model has no built-in web search (API-211) | RULE-131 |
 | 422 | `BOT_CHECK_FAILED` | CR-020: the sign-up bot check failed (Turnstile, P) | RULE-101 |
 | 429 | `INVITATION_LIMIT_REACHED` | CR-020: the plan's invitations per organization per day are used (trial 5, at most 50; ADR-040) | RULE-108, RULE-132, EC-190 |
-| 403 | `TOKEN_LIMIT_REACHED` | CR-021 (when built): the monthly AI token limit of the plan, or of the member's place, is used; only this person is stopped | RULE-139, EC-259 |
-| 409 | `TEAM_ALREADY_OWNED` | CR-021 (when built): this person already owns a team; one team per person | RULE-138, EC-256, EC-263 |
+| 403 | `TOKEN_LIMIT_REACHED` | CR-021: the monthly AI token limit of the plan, or of the member's place, is used; only this person is stopped | RULE-139, EC-259 |
+| 409 | `TEAM_ALREADY_OWNED` | CR-021: this person already owns a team; one team per person | RULE-138, EC-256, EC-263 |
 | 429 | `TEST_LIMIT_REACHED` | CR-022 (when built): the platform's agent tests of today are used up | RULE-143, EC-269 |
 | 422 | `KNOWLEDGE_LIMIT_REACHED` | CR-023 (when built): the draft has 100 training items or 200 MB | RULE-147 |
 | 500 | `TENANT_CONTEXT_MISSING` | CR-020: a tenant query ran outside `withAccountContext()`; nothing was read (a bug guard, ADR-022) | NFR-032 |

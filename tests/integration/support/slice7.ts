@@ -16,21 +16,21 @@ export const LIGHT_MODEL = 'light-1';
 export const MAIN_MODEL = 'main-1';
 
 /** A chat connection (OpenAI fake) listing two models; the light model (RULE-053) is `light-1`. */
-export async function connectAi(app: TestApp): Promise<string> {
-  const secretId = await storeSecret(app.db, keyring, app.owner.accountId, 'sk-valid-a9F2');
+export async function connectAi(app: TestApp, accountId = app.owner.accountId): Promise<string> {
+  const secretId = await storeSecret(app.db, keyring, accountId, 'sk-valid-a9F2');
   const [conn] = await app.db.query<{ id: string }>(
     `insert into public.ai_connection (account_id, purpose, role, provider, key_last4, secret_id, status, tested_at)
      values ($1, 'chat', 'primary', 'openai', 'a9F2', $2, 'active', now()) returning id`,
-    [app.owner.accountId, secretId],
+    [accountId, secretId],
   );
   await app.db.query(
     `insert into ops.model_list_cache (connection_id, account_id, models, fetched_at)
      values ($1, $2, '{"items":[{"id":"main-1"},{"id":"light-1"}]}'::jsonb, $3)`,
-    [conn!.id, app.owner.accountId, app.clock.now()],
+    [conn!.id, accountId, app.clock.now()],
   );
   await app.db.query(
     `update public.owner_settings set light_model_connection_id = $2, light_model_id = $3 where account_id = $1`,
-    [app.owner.accountId, conn!.id, LIGHT_MODEL],
+    [accountId, conn!.id, LIGHT_MODEL],
   );
   return conn!.id;
 }

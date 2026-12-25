@@ -84,6 +84,8 @@ export const STAFF_AUDIT_ACTIONS = [
   'errors.view',
   'account.state_change',
   'limits.change',
+  'subscription.change',
+  'place.change',
   'login.view',
   'login.state_change',
   'knowledge.access_start',

@@ -2,6 +2,8 @@ export {
   StaffService,
   type AccountStateNotice,
   type AgentSwapNotice,
+  type PlanNotice,
+  type StaffPlaceList,
   type CustomerAiConnectionTotals,
   type LoginStateNotice,
   type PlatformSettings,

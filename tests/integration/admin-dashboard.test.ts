@@ -75,12 +75,14 @@ beforeAll(async () => {
   await app.db.query(`update identity.login set created_at = now() - interval '60 days' where user_id = $1`, [
     userId,
   ]);
+  let another = '';
   for (const [n, days, time] of [
     ['yesterday', 1, '23 hours 59 minutes'],
     ['today', 0, '0 hours'],
     ['older', 13, '1 hour'],
   ] as const) {
     const seeded = await seedAccount(app.pg, `${n} account`, `${n}@example.test`);
+    another = seeded.userId; // one team for each person (RULE-138)
     await app.db.query(`update identity.login set created_at = ${LOCAL} where user_id = $1`, [
       seeded.userId,
       days,
@@ -89,7 +91,7 @@ beforeAll(async () => {
   }
   // Teams: one active, one that waits. A trial that ends in 3 days and one in 10 days.
   await seedOrganization(app.pg, userId, `${MARKER} Co`, 'active');
-  await seedOrganization(app.pg, userId, 'Waiting Co');
+  await seedOrganization(app.pg, another, 'Waiting Co');
   const trials = await app.db.query<{ id: string }>(
     `select id from public.account where type = 'individual' and id <> $1 order by created_at, id limit 2`,
     [accountId],
