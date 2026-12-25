@@ -59,6 +59,10 @@ const CREDENTIAL_FIELDS: Record<string, Record<string, string>> = {
     newPassword: 'new-password',
     confirmPassword: 'new-password',
   },
+  'components/admin/staff-password-form.tsx': {
+    newPassword: 'new-password',
+    confirmPassword: 'new-password',
+  },
   // The one `<input>` behind every one-time code field (DEF-023).
   'components/one-time-code-input.tsx': { otp: 'one-time-code' },
 };
@@ -212,7 +216,7 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
   it('every password field is the shared one with the eye, never a raw input', () => {
     const raw = fields.filter((f) => literal(f.attrs.get('type')) === 'password').map((f) => f.where);
     expect(raw).toEqual([]);
-    expect(fields.filter((f) => f.tag === PASSWORD_COMPONENT)).toHaveLength(16);
+    expect(fields.filter((f) => f.tag === PASSWORD_COMPONENT)).toHaveLength(18);
   });
 
   it('TC-210 DEF-018 no non-credential field has a name or id that looks like e-mail, user, login or password', () => {

@@ -565,7 +565,7 @@ test('US-117 TC-436 TC-438 the platform owner invites a sub-admin and reads it i
   await expect(team).toContainText(E2E.platformOwnerEmail);
   await staff.getByTestId('staff-invite').click();
   const dialog = staff.getByTestId('staff-member-dialog');
-  await dialog.locator('input[name=email]').fill(email);
+  await dialog.locator('input[name=invitee]').fill(email);
   await dialog.locator('select[name=role]').selectOption('operations');
   await expect(dialog.getByRole('checkbox', { name: en.admin.staff.can_errors_view })).toBeChecked();
   await dialog.getByRole('checkbox', { name: en.admin.staff.can_errors_view }).uncheck();

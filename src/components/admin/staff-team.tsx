@@ -269,7 +269,7 @@ function MemberDialog({
               <input
                 {...nonCredentialInputProps}
                 type="email"
-                name="email"
+                name="invitee"
                 required
                 maxLength={254}
                 dir="ltr"
