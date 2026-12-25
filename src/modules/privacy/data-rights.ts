@@ -544,9 +544,11 @@ export class DataRightsService {
       requested_at: Date;
       categories: string[];
       sweep_prefixes: string[];
+      organization: boolean;
     }>(
-      `select completed_at, requested_at, categories, sweep_prefixes from public.deletion_request
-       where account_id = $1 and id = $2`,
+      `select r.completed_at, r.requested_at, r.categories, r.sweep_prefixes, a.type = 'organization' as organization
+       from public.deletion_request r join public.account a on a.id = r.account_id
+       where r.account_id = $1 and r.id = $2`,
       [accountId, deletionId],
     );
     if (!row) return null;
@@ -556,7 +558,7 @@ export class DataRightsService {
     return {
       completed: Boolean(row.completed_at),
       requestedAt: new Date(row.requested_at),
-      plan: sweepPlan(accountId, categories, row.sweep_prefixes),
+      plan: sweepPlan(accountId, categories, row.sweep_prefixes, row.organization),
     };
   }
 

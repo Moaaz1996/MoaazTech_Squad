@@ -1,10 +1,11 @@
 import type { Db } from '@/lib/db/types';
 import { one } from '@/lib/db/types';
+import { isMine, rightsColumns, type RightsRow } from '@/lib/knowledge-sharing';
 
 export type Scope = 'shared' | 'agents';
 export type SourceType = 'manual' | 'daily_report' | 'upload' | 'correction' | 'chat';
 
-export interface KbRow {
+export interface KbRow extends RightsRow {
   id: string;
   account_id: string;
   title: string | null;
@@ -32,7 +33,7 @@ const kbColumns = (now: string) => `k.id, k.account_id, k.title, k.body, k.scope
   coalesce(k.valid_until < (${now}::timestamptz at time zone coalesce(
     (select app.current_time_zone()), 'Asia/Riyadh'))::date, false)
     as stale,
-  k.trashed_at, k.purge_at, k.created_at, k.updated_at`;
+  k.trashed_at, k.purge_at, k.created_at, k.updated_at, ${rightsColumns('kb_item', 'k')}`;
 
 /**
  * RULE-016: marks the current transaction as an owner action; the database refuses kb_item inserts without it
@@ -214,7 +215,8 @@ export interface CandidateRow {
 
 /**
  * RULE-020 candidates in the same scope: live items an overlapping audience can see (shared ↔ everything;
- * agents ↔ shared items or items of one of the same agents), exact by normalised hash or similar by trigram.
+ * agents ↔ shared items or items of one of the same agents), exact by normalised hash or similar by trigram. Only the
+ * person's own items (RULE-158): what others share cannot be replaced, and is never quoted in a question.
  */
 export async function candidates(
   db: Db,
@@ -231,7 +233,7 @@ export async function candidates(
     `select k.id, k.body, k.title, (k.content_hash = $3) as exact,
             greatest(extensions.similarity(k.body, $2), extensions.word_similarity($2, k.body)) as sim
      from public.kb_item k
-     where k.account_id = $1 and k.trashed_at is null and ($6::uuid is null or k.id <> $6)
+     where k.account_id = $1 and ${isMine('k')} and k.trashed_at is null and ($6::uuid is null or k.id <> $6)
        and ($4 = 'shared' or k.scope = 'shared'
             or exists (select 1 from public.kb_item_agent ka where ka.kb_item_id = k.id and ka.agent_id = any($5::uuid[])))
        and (k.content_hash = $3 or extensions.similarity(k.body, $2) >= 0.3 or extensions.word_similarity($2, k.body) >= 0.5)
@@ -264,7 +266,7 @@ export async function storedFromFile(
      where p.account_id = $1 and p.source_document_id = $3 and p.status = 'pending' and p.text = $7
      union all
      select k.id from public.kb_item k
-     where k.account_id = $1 and k.content_hash = $2 and k.trashed_at is null
+     where k.account_id = $1 and ${isMine('k')} and k.content_hash = $2 and k.trashed_at is null
        and (k.source_document_id = $3
             or (k.source_document_id is null and k.source_type = 'upload' and k.source_ref = $5 and k.scope = $4
                 and ($4 = 'shared' or coalesce(
@@ -529,7 +531,7 @@ export async function purgeDecidedProposals(db: Db, accountId: string, before: D
   return rows.length;
 }
 
-/** Live items whose validity date has passed (RULE-019), for the daily report (RULE-022). */
+/** The person's own live items whose validity date has passed (RULE-019), for the daily report (RULE-022). */
 export async function staleItems(
   db: Db,
   accountId: string,
@@ -539,7 +541,7 @@ export async function staleItems(
   return db.query(
     `select k.id, k.title, left(k.body, 200) as body, to_char(k.valid_until, 'YYYY-MM-DD') as valid_until
      from public.kb_item k
-     where k.account_id = $1 and k.trashed_at is null and k.valid_until is not null
+     where k.account_id = $1 and ${isMine('k')} and k.trashed_at is null and k.valid_until is not null
        and k.valid_until < ($2::timestamptz at time zone coalesce(
          (select app.current_time_zone()), 'Asia/Riyadh'))::date
      order by k.valid_until, k.id limit $3`,
@@ -612,23 +614,15 @@ export async function messageChecked(db: Db, accountId: string, messageId: strin
   return rows.length > 0;
 }
 
-/** Whether any live item exists that one of these agents may use (RULE-017): no item, nothing to check. */
+/** Whether any own live item exists that one of these agents may use (RULE-017): no item, nothing to check. */
 export async function anyItemFor(db: Db, accountId: string, agentIds: string[]): Promise<boolean> {
   const rows = await db.query<{ id: string }>(
     `select k.id from public.kb_item k
-     where k.account_id = $1 and k.trashed_at is null
+     where k.account_id = $1 and ${isMine('k')} and k.trashed_at is null
        and (k.scope = 'shared'
             or exists (select 1 from public.kb_item_agent ka where ka.kb_item_id = k.id and ka.agent_id = any($2::uuid[])))
      limit 1`,
     [accountId, agentIds],
   );
   return rows.length > 0;
-}
-
-/** CR-020 C2b: the person of this context has the role `member` (RULE-107). */
-export async function isPlainMember(db: Db): Promise<boolean> {
-  const [row] = await db.query<{ member: boolean | null }>(
-    `select app.current_member_role() = 'member' as member`,
-  );
-  return row?.member === true;
 }

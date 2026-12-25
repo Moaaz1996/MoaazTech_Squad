@@ -6,7 +6,6 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { Locale } from '@/lib/i18n/config';
 
 import { AccessPicker, accessBody, accessComplete } from './access-picker';
-import { useIsAdmin } from './account-role';
 import { api } from './api-client';
 import { FileStatus } from './file-status';
 import {
@@ -20,6 +19,16 @@ import {
 import { FormMessage } from './form-message';
 import { nonCredentialInputProps } from './form-fields';
 import type { KbAgentChoice } from './kb-manager';
+import {
+  ONLY_ME,
+  SharingChip,
+  SharingDialog,
+  SharingPicker,
+  saveSharing,
+  sharingComplete,
+  type SharingView,
+  type Team,
+} from './knowledge-sharing';
 import { useNameConflict } from './name-conflict-dialog';
 import { Button, buttonClasses } from './ui/button';
 import { CARD, SectionTitle } from './ui/card';
@@ -51,9 +60,11 @@ const sameName = (a: string, b: string) =>
  */
 export function KnowledgeFiles({
   agents,
+  team = null,
   uploadNotice,
 }: {
   agents: KbAgentChoice[];
+  team?: Team;
   uploadNotice: UploadNoticeInfo | null;
 }) {
   const t = useTranslations('knowledgeFiles');
@@ -62,7 +73,6 @@ export function KnowledgeFiles({
   const ta = useTranslations('access');
   const locale = useLocale() as Locale;
   const format = useFormatter();
-  const isAdmin = useIsAdmin(); // CR-020 C2b (RULE-107): a member reads the shared files
   const ids = useId();
   const notice = useUploadNotice(uploadNotice);
   const conflict = useNameConflict();
@@ -75,6 +85,9 @@ export function KnowledgeFiles({
   const undo = useUndo();
   const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [access, setAccess] = useState<KnowledgeAccessView>({ scope: 'shared' });
+  const [sharing, setSharing] = useState<SharingView>(ONLY_ME);
+  const [sharingOf, setSharingOf] = useState<DocumentView | null>(null);
+  const ts = useTranslations('sharing');
   const [editing, setEditing] = useState<{ id: string; access: KnowledgeAccessView } | null>(null);
   // DEF-029: files whose "add to knowledge" request is in flight. The ref blocks a second click before React
   // re-renders; the state disables the button.
@@ -102,6 +115,12 @@ export function KnowledgeFiles({
     const a = agents.find((x) => x.id === id);
     return a ? (locale === 'ar' ? a.nameAr : a.nameEn) : '';
   };
+
+  /** EC-312: only for agents that this person cannot use any more. */
+  const isGone = (d: DocumentView) =>
+    d.access?.scope === 'agents' &&
+    (d.access.agentIds?.length ?? 0) > 0 &&
+    !d.access.agentIds?.some((id) => agents.some((a) => a.id === id && a.available !== false));
 
   function accessLabel(value: KnowledgeAccessView | undefined): string {
     if (!value || value.scope === 'shared') return ta('allAgents');
@@ -140,6 +159,10 @@ export function KnowledgeFiles({
     }
     if (!accessComplete(access)) {
       setMessage({ kind: 'error', text: ta('chooseAgent') });
+      return;
+    }
+    if (!sharingComplete(sharing)) {
+      setMessage({ kind: 'error', text: ts('chooseMember') });
       return;
     }
     if (!(await notice.ensure())) return;
@@ -192,9 +215,14 @@ export function KnowledgeFiles({
         );
         continue;
       }
+      if (team && sharing.scope !== 'private') {
+        const shared = await saveSharing(locale, 'file', result.document.id, sharing);
+        if (!shared.ok) problems.push(ts('notShared', { name: file.name, reason: shared.problem.title }));
+      }
       if (result.document.status === 'ready') added += 1;
     }
     setBusy(false);
+    setSharing(ONLY_ME);
     if (added > 0) notes.push(t('addStarted'));
     if (problems.length) setMessage({ kind: 'error', text: [...problems, ...notes].join(' · ') });
     else if (notes.length) {
@@ -267,48 +295,51 @@ export function KnowledgeFiles({
       <h2 id={`${ids}-files`} className="sr-only">
         {t('title')}
       </h2>
-      <p className="text-sm text-mute">{t('intro')}</p>
+      <p className="text-sm text-mute">
+        {t('intro')} {team ? ts('intro') : null}
+      </p>
       {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
 
-      {isAdmin ? (
-        <div className={`${CARD} mt-4 p-4 sm:p-5`}>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h3 className="text-[17px] font-semibold">{t('addTitle')}</h3>
-              <p className="mt-0.5 text-xs text-mute">{tf('attachHint')}</p>
-            </div>
-            <label
-              className={`${buttonClasses('primary', 'md')} cursor-pointer has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${busy ? 'pointer-events-none opacity-60' : ''}`}
-            >
-              <Icon name="plus" size={18} />
-              {t('add')}
-              <input
-                {...nonCredentialInputProps}
-                type="file"
-                multiple
-                accept={ACCEPT}
-                className="sr-only"
-                disabled={busy}
-                data-testid="upload-knowledge"
-                onChange={(e) => {
-                  void upload(e.target.files);
-                  e.target.value = '';
-                }}
-              />
-            </label>
+      <div className={`${CARD} mt-4 p-4 sm:p-5`}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="text-[17px] font-semibold">{t('addTitle')}</h3>
+            <p className="mt-0.5 text-xs text-mute">{tf('attachHint')}</p>
           </div>
-          <AccessPicker agents={agents} value={access} onChange={setAccess} testId="upload-access" />
-          {busy ? (
-            <p role="status" className="mt-3 flex items-center gap-2 text-sm text-mute">
-              <span
-                aria-hidden="true"
-                className="size-4 animate-spin rounded-full border-2 border-accent border-t-transparent"
-              />
-              {t('uploading')}
-            </p>
-          ) : null}
+          <label
+            className={`${buttonClasses('primary', 'md')} cursor-pointer has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${busy ? 'pointer-events-none opacity-60' : ''}`}
+          >
+            <Icon name="plus" size={18} />
+            {t('add')}
+            <input
+              {...nonCredentialInputProps}
+              type="file"
+              multiple
+              accept={ACCEPT}
+              className="sr-only"
+              disabled={busy}
+              data-testid="upload-knowledge"
+              onChange={(e) => {
+                void upload(e.target.files);
+                e.target.value = '';
+              }}
+            />
+          </label>
         </div>
-      ) : null}
+        <AccessPicker agents={agents} value={access} onChange={setAccess} testId="upload-access" />
+        {team ? (
+          <SharingPicker team={team} value={sharing} onChange={setSharing} testId="upload-sharing" />
+        ) : null}
+        {busy ? (
+          <p role="status" className="mt-3 flex items-center gap-2 text-sm text-mute">
+            <span
+              aria-hidden="true"
+              className="size-4 animate-spin rounded-full border-2 border-accent border-t-transparent"
+            />
+            {t('uploading')}
+          </p>
+        ) : null}
+      </div>
 
       <section aria-labelledby={`${ids}-list`} className="mt-8" aria-busy={!loaded}>
         <SectionTitle id={`${ids}-list`}>{t('listTitle')}</SectionTitle>
@@ -351,6 +382,8 @@ export function KnowledgeFiles({
                         · {t('usedBy', { agents: accessLabel(d.access) })}
                       </span>
                       <span data-testid="file-items">{t('itemCount', { count: d.kbItemCount ?? 0 })}</span>
+                      <SharingChip rights={d} />
+                      {isGone(d) ? <span className={chipClasses('warn')}>{ts('gone')}</span> : null}
                       {notYet ? <span className={chipClasses('warn')}>{t('notAddedYet')}</span> : null}
                     </p>
                   </div>
@@ -374,9 +407,9 @@ export function KnowledgeFiles({
                     </div>
                   </div>
                 ) : null}
-                {isAdmin ? (
+                {d.canEdit || d.canDelete ? (
                   <div className="mt-3 flex flex-wrap gap-2 sm:ps-[3.25rem]">
-                    {notYet && !needsAgents ? (
+                    {d.canEdit && notYet && !needsAgents ? (
                       <Button
                         size="xs"
                         variant="secondary"
@@ -389,20 +422,32 @@ export function KnowledgeFiles({
                         {t('addToKnowledge')}
                       </Button>
                     ) : null}
-                    <Button
-                      size="xs"
-                      variant="secondary"
-                      onClick={() =>
-                        setEditing({
-                          id: d.id,
-                          access: d.access ?? { scope: 'shared' },
-                        })
-                      }
-                      data-testid="change-access"
-                    >
-                      <Icon name="agents" size={14} />
-                      {needsAgents ? ta('chooseAgentsAction') : t('changeAgents')}
-                    </Button>
+                    {d.canEdit ? (
+                      <Button
+                        size="xs"
+                        variant="secondary"
+                        onClick={() =>
+                          setEditing({
+                            id: d.id,
+                            access: d.access ?? { scope: 'shared' },
+                          })
+                        }
+                        data-testid="change-access"
+                      >
+                        <Icon name="agents" size={14} />
+                        {needsAgents ? ta('chooseAgentsAction') : t('changeAgents')}
+                      </Button>
+                    ) : null}
+                    {team ? (
+                      <Button
+                        size="xs"
+                        variant="secondary"
+                        onClick={() => setSharingOf(d)}
+                        data-testid="share"
+                      >
+                        {d.canEdit ? ts(d.sharing?.scope === 'private' ? 'share' : 'change') : ts('stop')}
+                      </Button>
+                    ) : null}
                     <Button size="xs" variant="danger" onClick={() => void remove(d.id)}>
                       <Icon name="trash" size={14} />
                       {t('delete')}
@@ -415,38 +460,49 @@ export function KnowledgeFiles({
         </ul>
       </section>
 
-      {isAdmin ? (
-        <section aria-labelledby={`${ids}-trash`} className="mt-8">
-          <SectionTitle id={`${ids}-trash`}>{t('trashTitle')}</SectionTitle>
-          {loaded && trash.length === 0 ? <p className="mt-2 text-sm text-mute">{t('trashEmpty')}</p> : null}
-          <ul className="mt-3 space-y-2" data-testid="documents-trash">
-            {trash.map((x) => (
-              <li
-                key={x.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-dashed border-line bg-surface p-3 text-sm"
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <Icon name="file" size={18} className="text-mute" />
-                  <bdi className="min-w-0 break-all">{x.title}</bdi>
-                </span>
-                <span className="text-xs text-mute">
-                  {t.rich('purgeOn', {
-                    date: format.dateTime(new Date(x.purgeAt), { dateStyle: 'medium' }),
-                    bdi: (chunks) => <bdi>{chunks}</bdi>,
-                  })}
-                </span>
-                <Button size="xs" variant="secondary" onClick={() => void restore(x.id)}>
-                  <Icon name="restore" size={14} />
-                  {t('restore')}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      <section aria-labelledby={`${ids}-trash`} className="mt-8">
+        <SectionTitle id={`${ids}-trash`}>{t('trashTitle')}</SectionTitle>
+        {loaded && trash.length === 0 ? <p className="mt-2 text-sm text-mute">{t('trashEmpty')}</p> : null}
+        <ul className="mt-3 space-y-2" data-testid="documents-trash">
+          {trash.map((x) => (
+            <li
+              key={x.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-dashed border-line bg-surface p-3 text-sm"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <Icon name="file" size={18} className="text-mute" />
+                <bdi className="min-w-0 break-all">{x.title}</bdi>
+              </span>
+              <span className="text-xs text-mute">
+                {t.rich('purgeOn', {
+                  date: format.dateTime(new Date(x.purgeAt), { dateStyle: 'medium' }),
+                  bdi: (chunks) => <bdi>{chunks}</bdi>,
+                })}
+              </span>
+              <Button size="xs" variant="secondary" onClick={() => void restore(x.id)}>
+                <Icon name="restore" size={14} />
+                {t('restore')}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </section>
       {notice.dialog}
       {conflict.dialog}
       {confirmElement}
+      {sharingOf && team ? (
+        <SharingDialog
+          target={{ kind: 'file', id: sharingOf.id, name: sharingOf.filename, rights: sharingOf }}
+          team={team}
+          onClose={() => setSharingOf(null)}
+          onSaved={() => {
+            setSharingOf(null);
+            setMessage(null);
+            toast(ts('saved'));
+            void load();
+          }}
+        />
+      ) : null}
     </section>
   );
 }

@@ -59,8 +59,9 @@ export interface TrashDeps {
   restoreThread?: (accountId: string, id: string) => Promise<void>;
 }
 
-/** CR-020 C2b (RULE-107): deleted shared knowledge is listed for those who can bring it back, not for a member. */
-const KNOWLEDGE_MANAGERS = `and (select app.current_member_role()) is distinct from 'member'`;
+/** RULE-158: deleted knowledge is listed for the person who added it and, if it was shared, for the owner and admins. */
+const KNOWLEDGE_MANAGERS = `and (owner_user_id = (select app.current_user_id())
+             or (select app.current_member_role()) in ('owner', 'admin'))`;
 
 export class TrashService {
   constructor(private readonly deps: TrashDeps) {}

@@ -21,7 +21,6 @@ import { GET as listConnections } from '@/app/api/v1/ai/connections/route';
 import { POST as signUp } from '@/app/api/v1/auth/sign-up/route';
 import { POST as verifySignUp } from '@/app/api/v1/auth/sign-up/verify/route';
 import { POST as signOut } from '@/app/api/v1/auth/sign-out/route';
-import { POST as uploadUrl } from '@/app/api/v1/documents/upload-url/route';
 import { POST as acceptInvitation } from '@/app/api/v1/invitations/[token]/accept/route';
 import { GET as previewInvitation } from '@/app/api/v1/invitations/[token]/route';
 import { GET as listItems, POST as createItem } from '@/app/api/v1/kb/items/route';
@@ -452,31 +451,10 @@ describe('US-108 members, roles and ownership (CR-020 C2b; API-148..151, API-156
         call(deleteAgent, apiRequest('DELETE', `/agents/${agentId}`, { cookie: ali.cookie }), { agentId }),
       ],
       [
-        'knowledge',
-        call(createItem, apiRequest('POST', '/kb/items', { cookie: ali.cookie, body: item, headers: key() })),
-      ],
-      [
         'settings',
         call(
           patchSettings,
           apiRequest('PATCH', '/settings', { cookie: ali.cookie, body: { retentionDays: 30 } }),
-        ),
-      ],
-      [
-        'knowledge file',
-        call(
-          uploadUrl,
-          apiRequest('POST', '/documents/upload-url', {
-            cookie: ali.cookie,
-            headers: key(),
-            body: {
-              filename: 'a.txt',
-              mimeType: 'text/plain',
-              sizeBytes: 5,
-              sha256: 'a'.repeat(64),
-              purpose: 'knowledge',
-            },
-          }),
         ),
       ],
       [
@@ -524,6 +502,7 @@ describe('US-108 members, roles and ownership (CR-020 C2b; API-148..151, API-156
     ).toMatchObject({ timeZone: 'Asia/Riyadh' });
     // An admin does what a member cannot.
     expect((await members(mona.cookie)).length).toBe(3);
+    // RULE-158: everybody adds own knowledge. Deleted shared knowledge is in the Trash of those who can bring it back.
     expect(
       (
         await call(
@@ -532,7 +511,6 @@ describe('US-108 members, roles and ownership (CR-020 C2b; API-148..151, API-156
         )
       ).status,
     ).toBe(201);
-    // Deleted shared knowledge is in the Trash of those who can bring it back.
     await app.db.query(
       `update public.kb_item set trashed_at = $1, purge_at = $1::timestamptz + interval '30 days'`,
       [app.clock.now()],

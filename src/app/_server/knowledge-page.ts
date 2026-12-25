@@ -21,11 +21,18 @@ export async function uploadNoticeFor(accountId: string): Promise<UploadNotice |
   return { provider, ...PROVIDER_INFO[provider], noticeVersion: version };
 }
 
-/** Agents for scope pickers (RULE-017). */
-export async function agentChoices(accountId: string) {
-  return (await container().agents.list(accountId, { own: true })).map((a) => ({
-    id: a.id,
-    nameEn: a.nameEn,
-    nameAr: a.nameAr,
-  }));
+/** Agents for scope pickers (RULE-017), and the names of agents that are gone but have knowledge (EC-312). */
+export function agentChoices() {
+  return container().kb.agents();
 }
+
+/** What the Files and Knowledge items tabs need (US-155, RULE-158). */
+export async function knowledgePage(userId: string) {
+  const { kb } = container();
+  const [agents, people, lost] = await Promise.all([kb.agents(), kb.teamPeople(), kb.lostKnowledge()]);
+  // `null` in a personal account: nobody to share with.
+  return { agents, team: people.length > 0 ? people.filter((p) => p.id !== userId) : null, lost };
+}
+
+/** The lists are loaded again after the question about lost knowledge was answered. */
+export const lostKey = (lost: { agentIds: string[] } | null) => lost?.agentIds.join() ?? 'none';

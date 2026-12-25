@@ -8937,26 +8937,26 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
-  /kb/items/{itemId}/sharing:
+  /kb/items/{kbItemId}/sharing:
     put:
       tags: [kb]
       operationId: setKbItemSharing
       summary: Set a knowledge item's sharing scope (CR-020)
       x-id: API-163
-      x-stories: [US-120]
-      x-requirements: [FR-140]
-      x-rules: [RULE-126]
+      x-stories: [US-120, US-155]
+      x-requirements: [FR-140, FR-174]
+      x-rules: [RULE-126, RULE-158]
       x-rate-limit: 30/min per session
       x-idempotent: true
       x-host: app
-      description: 'Customer host (`APP_HOST`, ADR-038). Admins and the owner may set `account` or `members` (chosen member
-        ids); members may only keep their own items `private` (`403 FORBIDDEN` otherwise). Individual accounts: always `account`. Items taken from a knowledge
-        file follow the file (use API-164). ADR-030 §2. Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022).'
+      description: 'Customer host (`APP_HOST`, ADR-038). CR-026 (RULE-158, built, DEV-255): the person who added the item sets its
+        scope; owner and admins may only narrow what somebody else shares, or decide for a former member (`403 FORBIDDEN` otherwise). Individual accounts:
+        `403 FORBIDDEN`. Items taken from a knowledge file follow the file (use API-164, `409 CONFLICT`). ADR-030, amendment. Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022).'
       security:
       - cookieAuth: []
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
-      - name: itemId
+      - name: kbItemId
         in: path
         required: true
         schema: {type: string, format: uuid}
@@ -8982,7 +8982,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED. CR-020 (when built): MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING, ACCOUNT_READ_ONLY'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, FORBIDDEN. CR-020 (when built): MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING, ACCOUNT_READ_ONLY'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8992,7 +8992,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. Codes: DOCUMENT_NAME_EXISTS. CR-020 (when built): ACCOUNT_SWITCHED'
+          description: 'Problem details. Codes: CONFLICT. CR-020 (when built): ACCOUNT_SWITCHED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -9008,20 +9008,88 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /kb/unavailable-agents:
+    post:
+      tags: [kb]
+      operationId: answerUnavailableAgents
+      summary: Keep or delete the own knowledge of agents that are not available any more (CR-026)
+      x-id: API-247
+      x-stories: [US-155]
+      x-requirements: [FR-174]
+      x-rules: [RULE-158, RULE-064]
+      x-rate-limit: 120/min per session
+      x-idempotent: true
+      x-host: app
+      description: 'As built (DEV-256, EC-312). The own live items and files that are only for agents among `agentIds` which the person cannot use any
+        more. `keep` changes nothing and the question does not come back for them; `delete` moves them to the Trash (30 days). Never the knowledge of
+        another person. The page reads what is waiting on the server.'
+      security:
+      - cookieAuth: []
+      parameters:
+      - {$ref: '#/components/parameters/AccountId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, agentIds]
+              additionalProperties: false
+              properties:
+                action: {type: string, enum: [keep, delete]}
+                agentIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items: {type: string, format: uuid}
+      responses:
+        '204': {description: Done}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING, ACCOUNT_READ_ONLY'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: ACCOUNT_SWITCHED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR, TENANT_CONTEXT_MISSING'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
   /documents/{documentId}/sharing:
     put:
       tags: [documents]
       operationId: setDocumentSharing
       summary: Set a knowledge file's sharing scope (its items follow) (CR-020)
       x-id: API-164
-      x-stories: [US-120]
-      x-requirements: [FR-140]
-      x-rules: [RULE-126, RULE-076, RULE-077]
+      x-stories: [US-120, US-155]
+      x-requirements: [FR-140, FR-174]
+      x-rules: [RULE-126, RULE-158, RULE-076, RULE-077]
       x-rate-limit: 30/min per session
       x-idempotent: true
       x-host: app
       description: 'Customer host (`APP_HOST`, ADR-038). As API-163 for knowledge files (`purpose = knowledge`); chat attachments
-        have no sharing (`404`). Names are unique per scope (EC-224): a clash in the target scope → `409 DOCUMENT_NAME_EXISTS`. Runs inside `withAccountContext()`
+        have no sharing (`404`). Names are unique among the files for the whole team (EC-224): a clash → `409 DOCUMENT_NAME_EXISTS`. Runs inside `withAccountContext()`
         as the RLS-bound role `msq_app` (ADR-022).'
       security:
       - cookieAuth: []
@@ -9053,7 +9121,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED. CR-020 (when built): MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING, ACCOUNT_READ_ONLY'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, FORBIDDEN. CR-020 (when built): MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING, ACCOUNT_READ_ONLY'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -14768,6 +14836,13 @@ components:
           format: uuid
           description: 'CR-009: set while this upload is a pending replacement'
         createdAt: {type: string, format: date-time}
+        createdByMe: {type: boolean, description: 'CR-026 (RULE-158); knowledge files only, as the four fields below'}
+        createdBy: {type: [string, 'null'], description: 'CR-026: the name of the member who shares it; null for the own knowledge and for a former member'}
+        canEdit: {type: boolean, description: 'CR-026: the creator; for shared knowledge of a former member the owner and the admins'}
+        canDelete: {type: boolean, description: 'CR-026: also the owner and the admins for shared knowledge'}
+        sharing:
+          anyOf: [{$ref: '#/components/schemas/SharingScope'}, {type: 'null'}]
+          description: 'CR-026: null in a personal account; `memberIds` only for those who may change it'
     KnowledgeAccess:
       type: object
       description: CR-009 (RULE-076) agent access of a knowledge file
@@ -14858,6 +14933,13 @@ components:
         stale: {type: boolean}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
+        createdByMe: {type: boolean, description: 'CR-026 (RULE-158)'}
+        createdBy: {type: [string, 'null'], description: 'CR-026: the name of the member who shares it; null for the own knowledge and for a former member'}
+        canEdit: {type: boolean, description: 'CR-026: the creator; for shared knowledge of a former member the owner and the admins'}
+        canDelete: {type: boolean, description: 'CR-026: also the owner and the admins for shared knowledge'}
+        sharing:
+          anyOf: [{$ref: '#/components/schemas/SharingScope'}, {type: 'null'}]
+          description: 'CR-026: null in a personal account; `memberIds` only for those who may change it'
     KbResolution:
       type: object
       required: [action]

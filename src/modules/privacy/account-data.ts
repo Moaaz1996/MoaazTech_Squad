@@ -63,10 +63,12 @@ const PURGE_PLAN: readonly PurgeStep[] = [
   { category: 'chats', table: 'public.message_document' },
   { category: 'chats', table: 'public.answer_rating' },
   { category: 'knowledge', table: 'public.kb_item_agent' },
+  { category: 'knowledge', table: 'public.kb_item_member' },
   { category: 'knowledge', table: 'public.kb_item' },
   { category: 'chats', table: 'public.document_chunk', where: CONTEXT_DOCUMENT },
   { category: 'knowledge', table: 'public.document_chunk', where: KNOWLEDGE_DOCUMENT },
   { category: 'knowledge', table: 'public.document_agent' },
+  { category: 'knowledge', table: 'public.document_member' },
   { category: 'chats', table: 'public.document', where: `purpose = 'context'` },
   { category: 'knowledge', table: 'public.document', where: `purpose <> 'context'` },
   { category: 'chats', table: 'public.chat_turn' },
@@ -242,6 +244,7 @@ const STORAGE_OWNERS: readonly { prefix: string; categories: readonly DeleteCate
  * also files a job that was still running writes later, SEC-002). A prefix shared with a kept category (documents
  * when only Chats or only Knowledge is ticked; exports when Data exports is not ticked but a pending export was
  * cancelled) is swept per removed item: `itemPrefixes` holds `<prefix><account>/<item id>` of each removed item.
+ * DEF-041: in an organization every prefix also holds files of the other members, so only removed items are swept.
  */
 export interface SweepPlan {
   whole: string[];
@@ -252,7 +255,9 @@ export function sweepPlan(
   accountId: string,
   categories: readonly DeleteCategory[],
   itemPrefixes: string[],
+  organization: boolean,
 ): SweepPlan {
+  if (organization) return { whole: [], itemPrefixes };
   const ticked = new Set(categories);
   const whole = STORAGE_OWNERS.filter((o) => o.categories.every((c) => ticked.has(c))).map(
     (o) => `${o.prefix}${accountId}/`,
@@ -342,11 +347,26 @@ async function removedItemPrefixes(
   ticked: ReadonlySet<DeleteCategory>,
 ): Promise<string[]> {
   const out: string[] = [];
-  const docs = ticked.has('chats') !== ticked.has('knowledge');
-  if (docs) {
+  // DEF-041: in an organization every prefix is shared, with the other members (Row Level Security: only the rows that
+  // are really removed are seen here).
+  const [account] = await db.query<{ type: string }>(`select type from public.account where id = $1`, [
+    accountId,
+  ]);
+  const organization = account?.type === 'organization';
+  const add = async (table: string, prefixes: string[]) => {
+    const rows = await db.query<{ id: string }>(`select id from ${table} where account_id = $1`, [accountId]);
+    for (const { id } of rows) out.push(...prefixes.map((p) => `${p}${accountId}/${id}`));
+  };
+  if (organization && ticked.has('meetings')) {
+    await add('public.meeting', [STORAGE_PREFIX.meetingAudio, STORAGE_PREFIX.meetingText]);
+  }
+  if (organization && ticked.has('exports')) await add('public.export_job', [STORAGE_PREFIX.exports]);
+  const [chats, knowledge] = [ticked.has('chats'), ticked.has('knowledge')];
+  if (organization ? chats || knowledge : chats !== knowledge) {
     const rows = await db.query<{ id: string }>(
-      `select id from public.document where account_id = $1 and (purpose = 'context') = $2`,
-      [accountId, ticked.has('chats')],
+      `select id from public.document
+       where account_id = $1 and case when purpose = 'context' then $2::boolean else $3::boolean end`,
+      [accountId, chats, knowledge],
     );
     for (const { id } of rows) {
       out.push(

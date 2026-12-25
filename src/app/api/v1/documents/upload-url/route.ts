@@ -1,6 +1,5 @@
 import { container } from '@/app/_server/container';
 import { requireOwner } from '@/app/_server/guards';
-import { assertAdmin } from '@/lib/account-role';
 import { jsonResponse, withApi } from '@/lib/http';
 import { readIdempotencyKey, requestHash, withIdempotency } from '@/lib/idempotency';
 import { RATE_LIMITS } from '@/lib/rate-limit';
@@ -17,8 +16,6 @@ export const POST = withApi('POST /api/v1/documents/upload-url', async (request,
   const c = container();
   const key = readIdempotencyKey(request);
   const body = await parseJsonBody(request, uploadUrlSchema, { locale: ctx.locale });
-  // RULE-107: knowledge is shared, a chat attachment is the member's own.
-  if (body.purpose === 'knowledge') assertAdmin(user);
   const result = await withIdempotency(
     c.db,
     { accountId: user.accountId, key, requestHash: requestHash(body), clock: c.clock },

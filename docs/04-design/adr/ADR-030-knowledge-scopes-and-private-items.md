@@ -85,3 +85,8 @@ We will use **Option A**.
   checks it before the build is merged.
 - **Create a team (RULE-111, RULE-138):** the account changes its `type` as designed in [ADR-023](ADR-023-account-model.md) §9, but in the
   transaction of the confirmed payment and without the read-only state; its knowledge changes from `account` to `private` in the same transaction.
+
+**As built (build 2, DEV-255):** the default is set by triggers and the scope changes only through `app.set_knowledge_sharing`; an item of a file
+always has the people of its file, also when "Stop sharing" and the processing of the file run at the same time. Row policies per command decide who
+reads (creator, chosen members, everybody in the team, and only for an agent that is available to the reader) and who writes; a guard trigger lets
+owner and admins only trash and restore what others share. Who leaves the team is taken off all lists.

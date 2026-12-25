@@ -1,6 +1,23 @@
+import type { z } from 'zod';
+
 import type { Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
 import type { JobQueue } from '@/lib/jobs';
+import {
+  answerLostKnowledge,
+  copySharing,
+  knowledgeAgents,
+  lostKnowledge,
+  namesFor,
+  rightsOf,
+  setSharing,
+  teamPeople,
+  type KnowledgeAgent,
+  type KnowledgeRights,
+  type LostKnowledge,
+  type SharingInput,
+  type lostKnowledgeSchema,
+} from '@/lib/knowledge-sharing';
 import { logger } from '@/lib/logger';
 import { decodeCursor, encodeCursor } from '@/lib/pagination';
 import type { Clock } from '@/lib/time/clock';
@@ -22,7 +39,7 @@ import type {
 } from './schemas';
 
 /** API KbItem. */
-export interface KbItem {
+export interface KbItem extends KnowledgeRights {
   id: string;
   title: string | null;
   body: string;
@@ -130,6 +147,8 @@ export interface DocumentSections {
   ready: boolean;
   sections: string[];
   access: FileAccess;
+  /** RULE-158: the person of the request may change what is taken from it. */
+  canEdit: boolean;
 }
 
 export interface KbDeps {
@@ -202,7 +221,7 @@ function pageCursor(cursor: string | undefined): { at: string; id: string } | nu
   return { at, id };
 }
 
-export function kbToApi(row: repo.KbRow): KbItem {
+export function kbToApi(row: repo.KbRow, names: ReadonlyMap<string, string>): KbItem {
   return {
     id: row.id,
     title: row.title,
@@ -216,6 +235,7 @@ export function kbToApi(row: repo.KbRow): KbItem {
     stale: row.stale,
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
+    ...rightsOf(row, names),
   };
 }
 
@@ -377,7 +397,8 @@ export class KbService {
       after: pageCursor(query.cursor),
       limit: query.limit + 1,
     });
-    const items = rows.slice(0, query.limit).map(kbToApi);
+    const names = await namesFor(db, rows);
+    const items = rows.slice(0, query.limit).map((row) => kbToApi(row, names));
     const last = rows.length > query.limit ? rows[query.limit - 1] : undefined;
     return {
       items,
@@ -388,7 +409,7 @@ export class KbService {
   async get(accountId: string, id: string): Promise<KbItem> {
     const row = await repo.find(this.deps.db, accountId, id, this.deps.clock.now());
     if (!row || row.trashed_at) throw new AppError('NOT_FOUND');
-    return kbToApi(row);
+    return kbToApi(row, await namesFor(this.deps.db, [row]));
   }
 
   /**
@@ -442,7 +463,8 @@ export class KbService {
     return db.transaction(async (tx) => {
       if (args.resolution?.action === 'replace') {
         const replaced = await repo.find(tx, accountId, args.resolution.replaceItemId as string, now);
-        if (!replaced || replaced.trashed_at) {
+        // RULE-158: only an own item; what others share stays as it is.
+        if (!replaced?.created_by_me || replaced.trashed_at) {
           throw new AppError('VALIDATION_FAILED', {
             fieldErrors: [{ field: 'resolution.replaceItemId', message: 'Unknown item.' }],
           });
@@ -450,7 +472,12 @@ export class KbService {
         await repo.setTrashed(tx, accountId, replaced.id, now); // RULE-064: restorable for 30 days
       }
       await repo.markOwnerAction(tx);
-      return repo.insert(tx, { ...args, accountId, contentHash: contentHash(args.body) });
+      const id = await repo.insert(tx, { ...args, accountId, contentHash: contentHash(args.body) });
+      // The new item takes the place of the old one for the same people; an item from a file follows its file.
+      if (args.resolution?.action === 'replace' && !args.sourceDocumentId) {
+        await copySharing(tx, 'kb_item', args.resolution.replaceItemId as string, id);
+      }
+      return id;
     });
   }
 
@@ -459,6 +486,7 @@ export class KbService {
     const { db, clock } = this.deps;
     const current = await repo.find(db, accountId, id, clock.now());
     if (!current || current.trashed_at) throw new AppError('NOT_FOUND');
+    if (!current.can_edit) throw new AppError('FORBIDDEN', { rule: 'RULE-158' });
     if (current.source_document_id && (patch.scope !== undefined || patch.agentIds !== undefined)) {
       throw followsFile(); // TC-222
     }
@@ -485,7 +513,43 @@ export class KbService {
     const { db, clock } = this.deps;
     const current = await repo.find(db, accountId, id, clock.now());
     if (!current || current.trashed_at) throw new AppError('NOT_FOUND');
+    if (!current.can_delete) throw new AppError('FORBIDDEN', { rule: 'RULE-158' });
     await repo.setTrashed(db, accountId, id, clock.now());
+  }
+
+  /** API-163 (RULE-158): who else gets an item. One taken from a file follows the file (RULE-076). */
+  async setSharing(accountId: string, id: string, input: SharingInput): Promise<KnowledgeRights['sharing']> {
+    const { db, clock } = this.deps;
+    const current = await repo.find(db, accountId, id, clock.now());
+    if (current?.source_document_id && current.can_delete) {
+      throw new AppError('CONFLICT', {
+        rule: 'RULE-076',
+        detail: 'This item is shared with its knowledge file. Change the sharing of the file instead.',
+      });
+    }
+    await setSharing(db, 'kb_item', id, input);
+    const row = await repo.find(db, accountId, id, clock.now());
+    // Somebody else's item that an admin stopped is not visible to the admin any more.
+    return row ? rightsOf(row, new Map()).sharing : { scope: input.scope, memberIds: [] };
+  }
+
+  /** The people of the organization to share with (RULE-158); empty in a personal account. */
+  teamPeople(): Promise<{ id: string; name: string }[]> {
+    return teamPeople(this.deps.db);
+  }
+
+  /** The agents to choose for knowledge, and those that are gone but have knowledge (EC-312). */
+  agents(): Promise<KnowledgeAgent[]> {
+    return knowledgeAgents(this.deps.db);
+  }
+
+  /** EC-312: the own knowledge that is only for agents the person cannot use any more, until it is answered. */
+  lostKnowledge(): Promise<LostKnowledge | null> {
+    return lostKnowledge(this.deps.db);
+  }
+
+  answerLostKnowledge(input: z.infer<typeof lostKnowledgeSchema>): Promise<void> {
+    return answerLostKnowledge(this.deps.db, input, this.deps.clock.now());
   }
 
   /**
@@ -496,7 +560,7 @@ export class KbService {
   async restore(accountId: string, id: string): Promise<void> {
     const { db, clock } = this.deps;
     const current = await repo.find(db, accountId, id, clock.now());
-    if (!current || !current.trashed_at) throw new AppError('NOT_FOUND');
+    if (!current?.can_delete || !current.trashed_at) throw new AppError('NOT_FOUND');
     if (current.purge_at && new Date(current.purge_at) <= clock.now()) {
       await repo.purgeExpired(db, accountId, clock.now());
       throw new AppError('GONE');
@@ -546,6 +610,7 @@ export class KbService {
         detail: 'A chat attachment is used in its conversation only and never becomes knowledge.',
       });
     }
+    if (!doc.canEdit) throw new AppError('FORBIDDEN', { rule: 'RULE-158' });
     if (!doc.ready) throw new AppError('CONFLICT', { detail: 'The document has no extracted text yet.' });
     if (needsAgents(doc.access)) throw chooseAgents();
     const key = ['kb.from_document', accountId, input.documentId].join(':');
@@ -672,8 +737,6 @@ export class KbService {
    */
   async afterTurn(accountId: string, turnId: string): Promise<void> {
     const { db, jobs } = this.deps;
-    // CR-020 C2b (RULE-107): a member cannot decide about shared knowledge, so there is no question (until slice C6).
-    if (await repo.isPlainMember(db)) return;
     const jobId = await jobs.enqueue(db, {
       accountId,
       kind: 'kb.chat_check',
@@ -982,11 +1045,6 @@ export class KbService {
       relatedKbItemId: related,
       now: this.deps.clock.now(),
     });
-  }
-
-  /** CR-020 C2b (RULE-107): the person of this context is a member who cannot change shared knowledge. */
-  isPlainMember(): Promise<boolean> {
-    return repo.isPlainMember(this.deps.db);
   }
 
   /** API-061: the proposals of one daily report, numbered as in the report (RULE-022). */

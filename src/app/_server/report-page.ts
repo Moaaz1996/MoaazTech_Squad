@@ -8,7 +8,7 @@ export async function reportPageData(accountId: string) {
     c.reports.list(accountId, { limit: 30 }),
     c.settings.get(accountId),
     c.notifications.channelStatus(accountId),
-    agentChoices(accountId),
+    agentChoices().then((list) => list.filter((a) => a.available)),
   ]);
   const reportSettings = {
     ...settings.dailyReport,
