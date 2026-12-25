@@ -19,5 +19,11 @@ export {
 } from './service';
 export type { AttentionKind, DashboardAccess, PlatformDashboard } from './dashboard';
 export * from './schemas';
+export {
+  DAILY_SUMMARY_TOPICS,
+  dailySummaryMail,
+  type DailySummaryFacts,
+  type DailySummaryTopic,
+} from './daily-summary';
 export { KnowledgeAccessService, type StaffKnowledgeItem, type StaffKnowledgeList } from './knowledge';
 export type { LimitChoices, LimitName } from './repo';

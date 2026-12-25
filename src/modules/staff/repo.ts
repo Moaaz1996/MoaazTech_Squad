@@ -1,6 +1,8 @@
 import { one, type Db, type StaffDb } from '@/lib/db/types';
 import type { PlaceRow } from '@/lib/places';
 
+import type { DailySummaryTopic } from './daily-summary';
+
 /** SQL of the staff pages: only the views and functions of `staff_view` (metadata, RULE-116; ADR-027 §2). */
 export interface AccountRow {
   account_id: string;
@@ -316,6 +318,10 @@ export interface PlatformSettingRow {
   automatic_trial_start: boolean;
   automatic_trials_per_day: number;
   automatic_trials_today: number;
+  summary_enabled: boolean;
+  summary_time: string;
+  summary_topics: DailySummaryTopic[];
+  summary_language: 'en' | 'ar';
 }
 
 export async function platformSetting(db: StaffDb): Promise<PlatformSettingRow> {
@@ -324,7 +330,7 @@ export async function platformSetting(db: StaffDb): Promise<PlatformSettingRow> 
 
 /** A missing value stays as it is. */
 export async function setPlatformSetting(
-  db: StaffDb,
+  db: Db,
   input: {
     staffId: string;
     automaticTrialStart?: boolean;
@@ -337,6 +343,29 @@ export async function setPlatformSetting(
     input.staffId,
     input.automaticTrialStart ?? null,
     input.automaticTrialsPerDay ?? null,
+    input.reason,
+    input.requestId,
+  ]);
+}
+
+export async function setDailySummary(
+  db: Db,
+  input: {
+    staffId: string;
+    enabled: boolean;
+    time: string;
+    topics: DailySummaryTopic[];
+    language: string;
+    reason: string;
+    requestId: string;
+  },
+): Promise<void> {
+  await db.query(`select staff_view.set_daily_summary($1, $2, $3, $4::text[], $5, $6, $7)`, [
+    input.staffId,
+    input.enabled,
+    input.time,
+    input.topics,
+    input.language,
     input.reason,
     input.requestId,
   ]);

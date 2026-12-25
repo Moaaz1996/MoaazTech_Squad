@@ -166,6 +166,22 @@ test('US-127 TC-500 the platform owner turns the automatic trial off, with a rea
   expect((await auditActions()).filter((a) => a === 'setting.change')).toHaveLength(1);
 });
 
+test('US-127 SEC-079 the platform owner sets up the daily summary e-mail', async () => {
+  await openItem(en.admin.nav.settings);
+  const form = staff.getByTestId('daily-summary-settings');
+  await expect(form.getByRole('switch', { name: en.admin.settings.summaryOn })).toBeChecked();
+  await form.getByLabel(en.admin.settings.summaryTime, { exact: true }).selectOption('17:30');
+  await form.getByLabel(en.admin.settings.summaryTopic_errors).uncheck();
+  await form.getByLabel(en.admin.settings.reason).fill('I read my e-mails in the afternoon');
+  await expectNoSeriousA11yViolations(staff);
+  await form.getByRole('button', { name: en.admin.settings.save }).click();
+  await expect(form.getByText(en.admin.settings.saved)).toBeVisible();
+  await staff.reload();
+  await expect(form.getByLabel(en.admin.settings.summaryTime, { exact: true })).toHaveValue('17:30');
+  await expect(form.getByLabel(en.admin.settings.summaryTopic_errors)).not.toBeChecked();
+  await expect(form.getByLabel(en.admin.settings.summaryTopic_new_accounts)).toBeChecked();
+});
+
 test('US-113 US-128 TC-421 the platform owner makes an agent: draft, publish with password and code, switch on', async () => {
   await openItem(en.admin.nav.agents);
   await expect(staff.getByTestId('catalogue-agents').getByRole('row')).toHaveCount(9); // the header and the 8 built-in ones

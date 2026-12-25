@@ -526,12 +526,26 @@ export class StaffService {
       automaticTrialStart: row.automatic_trial_start,
       automaticTrialsPerDay: row.automatic_trials_per_day,
       automaticTrialsToday: row.automatic_trials_today,
+      dailySummary: {
+        enabled: row.summary_enabled,
+        time: row.summary_time,
+        topics: row.summary_topics,
+        language: row.summary_language,
+      },
     };
   }
 
-  /** API-227: for accounts created from now on (EC-253). The database checks the person again and writes the audit entry. */
-  async changeSettings(call: StaffCall, change: PlatformSettingsPatch) {
-    await repo.setPlatformSetting(this.db, { ...change, staffId: call.staffId, requestId: call.requestId });
+  /**
+   * API-227: the trial start, for accounts created from now on (EC-253), and the daily summary. The database checks the
+   * person again and writes an audit entry for each of the two.
+   */
+  async changeSettings(call: StaffCall, { dailySummary, reason, ...trials }: PlatformSettingsPatch) {
+    const by = { staffId: call.staffId, requestId: call.requestId, reason };
+    await this.db.transaction(async (tx) => {
+      if (Object.values(trials).some((value) => value !== undefined))
+        await repo.setPlatformSetting(tx, { ...trials, ...by });
+      if (dailySummary) await repo.setDailySummary(tx, { ...dailySummary, ...by });
+    });
     return this.settings();
   }
 

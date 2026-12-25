@@ -3811,7 +3811,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 **Side effects:** Place moved, old agent off, tasks paused, notification to the owner and admins, audit entry.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-agent-training](api-sequence-diagrams.md#wave-c-agent-training)
 
-#### API-226 — Platform settings: the automatic trial start (CR-021) — `GET /admin/settings`
+#### API-226 — Platform settings: the automatic trial start and the daily summary (CR-021) — `GET /admin/settings`
 
 | Field | Value |
 |---|---|
@@ -3824,12 +3824,12 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Rate limit | 60/min per staff session |
 
 **Request:** No body.\
-**Validation & business rules:** Any staff member (read only). `automaticTrialsToday` counts the automatic starts of the current UTC day. ADR-040 §7.\
+**Validation & business rules:** Any staff member (read only). `automaticTrialsToday` counts the automatic starts of the current UTC day. `dailySummary`: `enabled`, `time` (Riyadh), `topics`, `language` (SEC-079, DEV-261). ADR-040 §7.\
 **Responses:** `200` Settings. **Errors:** `401 UNAUTHENTICATED`.\
 **Side effects:** None.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-plans-trials](api-sequence-diagrams.md#wave-c-plans-trials)
 
-#### API-227 — Platform settings: turn the automatic trial start on or off (platform owner only) (CR-021) — `PATCH /admin/settings`
+#### API-227 — Platform settings: change the automatic trial start or the daily summary (platform owner only) (CR-021) — `PATCH /admin/settings`
 
 | Field | Value |
 |---|---|
@@ -3841,10 +3841,10 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Idempotent | Yes |
 | Rate limit | 10/min per staff session |
 
-**Request:** JSON `PlatformSettingsPatch`: `automaticTrialStart`, `automaticTrialsPerDay`, `reason`*.\
+**Request:** JSON `PlatformSettingsPatch`: `automaticTrialStart`, `automaticTrialsPerDay`, `dailySummary` (always whole: `enabled`*, `time`* at a full or half hour, `topics`* one to four, `language`*), `reason`*.\
 **Validation & business rules:** Platform owner only (anyone else `403 FORBIDDEN`, `permission.refused`). Applies to accounts created afterwards; waiting, running and staff-set accounts do not change (EC-253). ADR-040 §7.\
 **Responses:** `200` Settings changed. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`.\
-**Side effects:** Staff audit entry `setting.change` with before and after, in the same database transaction.\
+**Side effects:** Staff audit entry `setting.change` with before and after, in the same database transaction; one entry each for the trial start and the daily summary.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-plans-trials](api-sequence-diagrams.md#wave-c-plans-trials)
 
 #### API-228 — Plans a customer can choose (CR-021) — `GET /plans`

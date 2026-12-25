@@ -2257,6 +2257,19 @@
     "loginActivated": {
       "subject": "تسجيل دخولك إلى MoaazTech Squad يعمل من جديد",
       "body": "يمكنك تسجيل الدخول إلى MoaazTech Squad مرة أخرى بكلمة مرورك."
+    },
+    "dailySummary": {
+      "subject": "ملخصك اليومي لمنصة MoaazTech Squad",
+      "intro": "حدث هذا منذ آخر ملخص:",
+      "newAccounts": "الحسابات الجديدة: {count} (شخصية: {personal}، فرق: {teams})",
+      "waiting": "حسابات جديدة تنتظر أن تفعّلها: {count}",
+      "trialsEnding": "الفترات التجريبية التي تنتهي خلال الأيام الثلاثة القادمة: {count}. تنتهي أولها في {date}.",
+      "staffChanges": "التغييرات التي أجراها المشرفون الفرعيون: {count}",
+      "errors": "الأخطاء في التطبيق: {count}",
+      "item": "{name}، {count} ×",
+      "more": "و{count} غيرها",
+      "open": "افتح بوابة الإدارة",
+      "footer": "يمكنك تغيير الوقت والمواضيع أو إيقاف هذه الرسالة من الإعدادات في بوابة الإدارة."
     }
   },
   "admin": {
@@ -2486,7 +2499,21 @@
       "reasonHelp": "يراه الموظفون فقط في سجل التدقيق.",
       "ownerOnly": "يستطيع مالك المنصة وحده تغيير هذه الإعدادات.",
       "save": "حفظ",
-      "saved": "تم حفظ الإعدادات."
+      "saved": "تم حفظ الإعدادات.",
+      "summaryTitle": "رسالة الملخص اليومي",
+      "summaryOn": "أرسل لي ملخصًا كل يوم",
+      "summaryOnHelp": "تُرسل إلى البريد الإلكتروني لمالك المنصة. لا تصل رسالة في يوم لا جديد فيه.",
+      "summaryTime": "الوقت",
+      "summaryTimeHelp": "بتوقيت الرياض.",
+      "summaryLanguage": "لغة الرسالة",
+      "summaryLanguage_en": "English",
+      "summaryLanguage_ar": "العربية",
+      "summaryTopics": "ما الذي تخبرك به",
+      "summaryTopic_new_accounts": "الحسابات الجديدة",
+      "summaryTopic_trials_ending": "الفترات التجريبية التي تنتهي خلال الأيام الثلاثة القادمة",
+      "summaryTopic_staff_changes": "التغييرات التي أجراها المشرفون الفرعيون",
+      "summaryTopic_errors": "الأخطاء في التطبيق",
+      "summaryTopicsNone": "اختر موضوعًا واحدًا على الأقل، أو أوقف الملخص."
     },
     "roles": {
       "platform_owner": "مالك المنصة",
@@ -2962,7 +2989,17 @@
       "action_knowledge_file_open": "تنزيل ملف معرفة لعميل",
       "action_subscription_change": "منح حسابًا خطة",
       "action_place_change": "غيّر خطة مكان",
-      "action_addon_grant": "منح حسابًا إضافة"
+      "action_addon_grant": "منح حسابًا إضافة",
+      "field_dailySummary": "رسالة الملخص اليومي",
+      "field_summaryTime": "وقت الملخص",
+      "field_summaryTopics": "مواضيع الملخص",
+      "field_summaryLanguage": "لغة الملخص",
+      "value_new_accounts": "الحسابات الجديدة",
+      "value_trials_ending": "الفترات التجريبية التي تنتهي قريبًا",
+      "value_staff_changes": "تغييرات المشرفين الفرعيين",
+      "value_errors": "الأخطاء",
+      "value_en": "الإنجليزية",
+      "value_ar": "العربية"
     },
     "pages": {
       "label": "الصفحات",
