@@ -17144,7 +17144,7 @@ components:
       type: object
       required: [kind, quantity, price, reason]
       additionalProperties: false
-      description: CR-020 revision 3b (API-208; replaces `SearchPackGrant`). Staff set the size and the price.
+      description: CR-020 revision 3b (API-208; replaces `SearchPackGrant`). Staff set the size and the price, in USD only (CR-027).
       properties:
         kind: {$ref: '#/components/schemas/AddOnKind'}
         quantity: {type: integer, minimum: 1, maximum: 100000, description: 'searches 1..100,000; tasks 1..1,000 (more → 400 VALIDATION_FAILED)'}
