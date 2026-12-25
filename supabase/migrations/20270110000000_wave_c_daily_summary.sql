@@ -4,16 +4,17 @@
 --
 -- Staging and production: with the pull request that adds it. One transaction (`supabase db push` does this).
 --
--- What it does (additive: no table or column is dropped, no customer row changes; one view gets more columns):
+-- What it does (no table or column is dropped, no customer row changes; one view gets more columns):
 --   1. `platform.setting`: whether, when, about what and in which language the daily summary is sent, and how far the last
 --      one came.
 --   2. `platform.claim_daily_summary()` and `platform.end_daily_summary()`: one summary a day, also when two ticks run at once.
 --   3. `platform.daily_summary()`: numbers, actions and error codes only; no name or address of a customer.
 --   4. `staff_view`: the platform owner reads and changes these settings with a reason (audit `setting.change`).
+--   5. Removes `staff_view.account_currency()`: all prices are in US dollars (CR-027), nothing calls it any more.
 --
 -- The first summary comes on the day after this migration.
 -- The deployed code keeps working with it: it does not know the new columns or functions.
--- Rollback: drop the four new functions; create the view of `wave_c_automatic_trial` again; drop the new columns.
+-- Rollback: drop the four new functions; create `staff_view.account_currency` of `wave_c_addons` again; create the view of `wave_c_automatic_trial` again; drop the new columns.
 -- =====================================================================================================
 
 -- -----------------------------------------------------------------------------------------------------
@@ -155,7 +156,12 @@ end
 $$;
 
 -- -----------------------------------------------------------------------------------------------------
--- 5. Grants: PostgreSQL lets everybody execute a new function, so take that away first
+-- 5. Not used any more
+-- -----------------------------------------------------------------------------------------------------
+drop function staff_view.account_currency(uuid, uuid);
+
+-- -----------------------------------------------------------------------------------------------------
+-- 6. Grants: PostgreSQL lets everybody execute a new function, so take that away first
 -- -----------------------------------------------------------------------------------------------------
 revoke execute on function platform.claim_daily_summary(timestamptz),
   platform.end_daily_summary(date, timestamptz, boolean), platform.daily_summary(timestamptz, timestamptz, text[]),

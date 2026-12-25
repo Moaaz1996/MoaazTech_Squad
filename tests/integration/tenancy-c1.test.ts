@@ -285,7 +285,6 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
     expect(await executable('msq_staff')).toEqual([
       'staff_view.account_addons',
       'staff_view.account_agents',
-      'staff_view.account_currency',
       'staff_view.account_limits',
       'staff_view.account_places',
       'staff_view.add_catalogue_knowledge',

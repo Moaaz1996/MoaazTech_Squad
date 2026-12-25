@@ -3251,7 +3251,7 @@ reason, and the change is in the audit log.
 
 | Part | What was built |
 |---|---|
-| Migration `20270110000000_wave_c_daily_summary.sql` | Columns of `platform.setting`; `platform.claim_daily_summary`, `platform.daily_summary`, `platform.end_daily_summary`, `staff_view.set_daily_summary`. Additive. The first summary comes on the day after it. Staging: see staging-status.md |
+| Migration `20270110000000_wave_c_daily_summary.sql` | Columns of `platform.setting`; `platform.claim_daily_summary`, `platform.daily_summary`, `platform.end_daily_summary`, `staff_view.set_daily_summary`; removes `staff_view.account_currency` (all prices are in US dollars). The first summary comes on the day after it. Staging: see staging-status.md |
 | Job step `daily_summary` | Takes the day once, also when two ticks run at the same time; the next summary starts where the last one stopped |
 | API-226, API-227 | `dailySummary` with `enabled`, `time`, `topics`, `language` |
 
