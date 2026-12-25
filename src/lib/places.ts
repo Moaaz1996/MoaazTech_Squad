@@ -16,8 +16,28 @@ export interface PlaceRow {
   active_tasks: number;
 }
 
+/** RULE-135: a live add-on of the account (`placeId` null) or of one place. */
+export interface LiveAddOn {
+  id: string;
+  placeId: string | null;
+  kind: 'searches' | 'tasks';
+  quantity: number;
+  /** Searches that are left; null for tasks. */
+  remaining: number | null;
+  expiresAt: string;
+}
+
+/** What the add-ons of one place (null = the whole account) still give. */
+export function addOnRest(addOns: readonly LiveAddOn[], placeId: string | null) {
+  const sum = (kind: LiveAddOn['kind']) =>
+    addOns
+      .filter((a) => a.placeId === placeId && a.kind === kind)
+      .reduce((total, a) => total + (a.remaining ?? a.quantity), 0);
+  return { platformSearches: sum('searches'), activeTasks: sum('tasks') };
+}
+
 /** API `Place`. */
-export function placeOf(row: PlaceRow) {
+export function placeOf(row: PlaceRow, addOns: readonly LiveAddOn[]) {
   return {
     id: row.id,
     state: row.state,
@@ -25,6 +45,7 @@ export function placeOf(row: PlaceRow) {
     invitationId: row.invitation_id,
     tokenLimit: row.token_limit === null ? null : toNumber(row.token_limit),
     parts: { platformSearches: row.search_part, activeTasks: row.task_part },
+    addOns: addOnRest(addOns, row.id),
     setByHand: { platformSearches: row.search_by_hand, activeTasks: row.task_by_hand },
     used: {
       tokens: toNumber(row.tokens),

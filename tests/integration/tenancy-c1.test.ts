@@ -280,7 +280,9 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
       'platform.group_errors',
     ]);
     expect(await executable('msq_staff')).toEqual([
+      'staff_view.account_addons',
       'staff_view.account_agents',
+      'staff_view.account_currency',
       'staff_view.account_limits',
       'staff_view.account_places',
       'staff_view.add_catalogue_knowledge',
@@ -295,6 +297,7 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
       'staff_view.error_log_filters',
       'staff_view.find_login',
       'staff_view.finish_agent_test',
+      'staff_view.grant_addon',
       'staff_view.knowledge_read',
       'staff_view.platform_ai_connections',
       'staff_view.platform_ai_secret',

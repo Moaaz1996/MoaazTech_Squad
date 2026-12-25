@@ -133,6 +133,13 @@ export async function seedEveryArea(app: TestApp): Promise<void> {
     [a, now],
   );
   await db.query(
+    `insert into public.account_addon (id, account_id, subscription_id, kind, quantity, remaining, price_amount_minor,
+                                       price_currency, granted_by, expires_at, reason)
+     select gen_random_uuid(), s.account_id, s.id, 'searches', 5, 5, 0, 'SAR', gen_random_uuid(), now() + interval '1 day', 'Test'
+     from public.account_subscription s where s.account_id = $1 limit 1`,
+    [a],
+  );
+  await db.query(
     `insert into ops.search_reservation (account_id, period_start, created_at)
      values ($1, date_trunc('month', $2::timestamptz)::date, $2::timestamptz)`,
     [a, now],

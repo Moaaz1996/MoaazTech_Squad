@@ -147,6 +147,24 @@ export const subscriptionChangeSchema = z.strictObject({
 });
 export type SubscriptionChange = z.output<typeof subscriptionChangeSchema>;
 
+/** API-208 `AddOnGrant` (RULE-135). Without `placeId` it is for the whole account. */
+export const ADD_ON_MAX = { searches: 100_000, tasks: 1000 } as const;
+/** SEC-079: more than this in one add-on only by the platform owner. */
+export const ADD_ON_SUB_ADMIN_MAX = { searches: 1000, tasks: 50 } as const;
+export const addOnGrantSchema = z
+  .strictObject({
+    kind: z.enum(['searches', 'tasks']),
+    quantity: z.int().min(1).max(ADD_ON_MAX.searches),
+    price: z.strictObject({
+      amountMinor: z.int().min(0).max(1_000_000_000),
+      currency: z.string().regex(/^[A-Z]{3}$/),
+    }),
+    placeId: z.uuid().nullable().optional(),
+    reason,
+  })
+  .refine((v) => v.quantity <= ADD_ON_MAX[v.kind], { path: ['quantity'] });
+export type AddOnGrant = z.output<typeof addOnGrantSchema>;
+
 /** API-178 query. */
 export const loginQuerySchema = z.object({ email: z.string().trim().min(3).max(320) });
 export const loginUserIdSchema = z.uuid();

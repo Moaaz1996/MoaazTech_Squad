@@ -571,6 +571,68 @@ export async function setSubscription(
   );
 }
 
+// --- Add-ons (API-208; RULE-135) ----------------------------------------------------------------------------------
+
+export interface AddOnRow {
+  id: string;
+  place_id: string | null;
+  kind: 'searches' | 'tasks';
+  quantity: number;
+  remaining: number | null;
+  price_amount_minor: string | number;
+  price_currency: string;
+  granted_at: Date;
+  expires_at: Date;
+}
+
+/** The add-ons that have not ended. */
+export function addOns(db: StaffDb, staffId: string, accountId: string): Promise<AddOnRow[]> {
+  return db.query(`select * from staff_view.account_addons($1, $2)`, [staffId, accountId]);
+}
+
+/** Euro for an account in Europe, else riyal. */
+export async function accountCurrency(db: StaffDb, staffId: string, accountId: string): Promise<string> {
+  return one(
+    await db.query<{ currency: string }>(`select staff_view.account_currency($1, $2) as currency`, [
+      staffId,
+      accountId,
+    ]),
+  ).currency;
+}
+
+/** `is_new` is false when the same request came before: then nothing was given and nobody is told again. */
+export async function grantAddOn(
+  db: StaffDb,
+  input: {
+    staffId: string;
+    key: string;
+    accountId: string;
+    placeId: string | null;
+    kind: string;
+    quantity: number;
+    price: { amountMinor: number; currency: string };
+    reason: string;
+    requestId: string;
+  },
+): Promise<AddOnRow & { is_new: boolean; owner_user_id: string | null; place_user_id: string | null }> {
+  return one(
+    await db.query<
+      AddOnRow & { is_new: boolean; owner_user_id: string | null; place_user_id: string | null }
+    >(`select * from staff_view.grant_addon($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, [
+      input.staffId,
+      input.key,
+      input.accountId,
+      input.placeId,
+      input.kind,
+      input.quantity,
+      input.price.amountMinor,
+      input.price.currency,
+      input.reason,
+      input.requestId,
+    ]),
+  );
+}
+
 /** `email` is null without the permission to see members. */
 export function places(
   db: StaffDb,

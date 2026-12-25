@@ -1,8 +1,10 @@
 import { z } from 'zod';
 
+import { liveAddOns } from '@/lib/add-ons';
 import type { Db } from '@/lib/db/types';
 import { toNumber } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
+import { addOnRest, type LiveAddOn } from '@/lib/places';
 import type { Clock } from '@/lib/time/clock';
 import { addLocalDays, isoDate, localMonthBounds, localParts } from '@/lib/time/local';
 
@@ -62,6 +64,8 @@ export interface SearchUsage {
   platformUsed: number;
   platformLimit: number;
   addOnSearchesRemaining: number;
+  /** The live search add-ons of the whole account (RULE-135). */
+  addOns: Omit<LiveAddOn, 'placeId'>[];
   providerUsed: number;
   limitReachedAt: string | null;
 }
@@ -129,7 +133,10 @@ export class UsageService {
 
   /** API-210 (RULE-131; months are UTC): `403` for a member, whose own part is on the Members page. */
   async searches(): Promise<SearchUsage> {
-    const row = await repo.searchUsage(this.deps.db, this.deps.clock.now());
+    const [row, addOns] = await Promise.all([
+      repo.searchUsage(this.deps.db, this.deps.clock.now()),
+      liveAddOns(this.deps.db),
+    ]);
     if (!row) throw new AppError('FORBIDDEN');
     const [year = 0, month = 0] = row.period_start.split('-').map(Number);
     return {
@@ -137,8 +144,17 @@ export class UsageService {
       resetsAt: new Date(Date.UTC(year, month, 1)).toISOString(),
       platformUsed: row.platform_used,
       platformLimit: row.platform_limit,
-      // Add-ons (API-208) and provider search (API-211) are not built yet (DEV-258).
-      addOnSearchesRemaining: 0,
+      addOnSearchesRemaining: addOnRest(addOns, null).platformSearches,
+      addOns: addOns
+        .filter((a) => a.placeId === null && a.kind === 'searches')
+        .map(({ id, kind, quantity, remaining, expiresAt }) => ({
+          id,
+          kind,
+          quantity,
+          remaining,
+          expiresAt,
+        })),
+      // Provider search (API-211) is not built yet (DEV-258).
       providerUsed: 0,
       limitReachedAt: row.limit_reached_at ? new Date(row.limit_reached_at).toISOString() : null,
     };

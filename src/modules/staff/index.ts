@@ -1,6 +1,7 @@
 export {
   StaffService,
   type AccountStateNotice,
+  type AddOnNotice,
   type AgentSwapNotice,
   type PlanNotice,
   type StaffPlaceList,
@@ -8,6 +9,7 @@ export {
   type LoginStateNotice,
   type PlatformSettings,
   type StaffAccountAgents,
+  type StaffAddOn,
   type StaffAccountDetails,
   type StaffAccountPage,
   type StaffCall,

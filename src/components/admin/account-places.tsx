@@ -11,6 +11,7 @@ export interface StaffPlace {
   email: string | null;
   tokenLimit: number | null;
   parts: { platformSearches: number; activeTasks: number };
+  addOns: { platformSearches: number; activeTasks: number };
   used: { tokens: number; platformSearches: number; activeTasks: number };
 }
 
@@ -18,6 +19,7 @@ export interface StaffPlace {
 export function AccountPlaces({ places }: { places: StaffPlace[] }) {
   const t = useTranslations('admin.places');
   const format = useFormatter();
+  const extra = (left: number) => (left ? ` + ${format.number(left)}` : '');
   const who = (place: StaffPlace) =>
     place.email ? (
       <bdi dir="ltr" className="break-all">
@@ -45,12 +47,16 @@ export function AccountPlaces({ places }: { places: StaffPlace[] }) {
             {
               key: 'searches',
               header: t('searches'),
-              cell: (p) => t('of', { used: p.used.platformSearches, limit: p.parts.platformSearches }),
+              cell: (p) =>
+                t('of', { used: p.used.platformSearches, limit: p.parts.platformSearches }) +
+                extra(p.addOns.platformSearches),
             },
             {
               key: 'tasks',
               header: t('tasks'),
-              cell: (p) => t('of', { used: p.used.activeTasks, limit: p.parts.activeTasks }),
+              cell: (p) =>
+                t('of', { used: p.used.activeTasks, limit: p.parts.activeTasks }) +
+                extra(p.addOns.activeTasks),
             },
             {
               key: 'tokens',

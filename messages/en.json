@@ -996,7 +996,19 @@
     },
     "partsEqualAgain": {
       "title": "Your team’s limits are shared in equal parts again",
-      "body": "The totals of your plan became smaller than the parts you had given. Look at Members and invitations and divide them again if you want."
+      "body": "The totals of your team became smaller than the parts you had given. Look at Members and invitations and divide them again if you want."
+    },
+    "addOnAccount": {
+      "title": "You have {what} until {date}",
+      "body": "Our team added this to your account. It ends with your plan period, also if you do not use all of it."
+    },
+    "addOnPlace": {
+      "title": "You have {what} until {date}",
+      "body": "Our team added this for you. It comes on top of your own part of the team’s limits and ends with the plan period."
+    },
+    "addOnMember": {
+      "title": "A member of your team has {what} until {date}",
+      "body": "Our team added this for one person, on top of the own part. The totals of your team stay the same. The Members page shows who has it."
     }
   },
   "notifications": {
@@ -1647,7 +1659,8 @@
     "chartSummaryTokens": "{period}: {total} tokens in total, highest on {day} ({highest}), {average} per day used.",
     "chartSummaryEmptyCost": "{period}: no cost recorded.",
     "chartSummaryEmptyTokens": "{period}: no tokens used.",
-    "chartTokensValue": "{value} tokens"
+    "chartTokensValue": "{value} tokens",
+    "searchAddOn": "This includes {left, number} extra {left, plural, one {search} other {searches}} from an add-on, until {date}."
   },
   "privacyCentre": {
     "title": "Privacy and data",
@@ -2116,7 +2129,9 @@
     "teamTotals": "Your plan gives the whole team {searches, number} web searches a month ({searchesUsed, number} used) and {tasks, number} tracking tasks ({used, number} in use).",
     "teamTotalsOwner": "Everyone starts with an equal part. You can change it for each person.",
     "teamTotalsAdmin": "Only the owner can divide them.",
-    "nothingLeft": "All web searches or tracking tasks are already given to others. A new person starts without them until the owner changes the limits."
+    "nothingLeft": "All web searches or tracking tasks are already given to others. A new person starts without them until the owner changes the limits.",
+    "extraSearches": "+ {left, number} extra web {left, plural, one {search} other {searches}}",
+    "extraTasks": "+ {left, number} extra tracking {left, plural, one {task} other {tasks}}"
   },
   "invitation": {
     "pageTitle": "Invitation",
@@ -2922,7 +2937,8 @@
       "action_knowledge_item_open": "Read a customer’s knowledge item",
       "action_knowledge_file_open": "Downloaded a customer’s knowledge file",
       "action_subscription_change": "Gave an account a plan",
-      "action_place_change": "Changed the plan of a place"
+      "action_place_change": "Changed the plan of a place",
+      "action_addon_grant": "Gave an account an add-on"
     },
     "pages": {
       "label": "Pages",
@@ -3104,6 +3120,32 @@
       "state_member": "A member",
       "empty": "This team has no places yet.",
       "searches": "Web searches this month"
+    },
+    "addOns": {
+      "title": "Add-ons",
+      "help": "Extra web searches or tracking tasks on top of the plan. They end with the plan period. The price is only written down for your invoice; nothing is paid here.",
+      "noPlan": "An add-on needs a plan that is running. Give the account a plan first.",
+      "kind": "What",
+      "kind_searches": "Extra web searches",
+      "kind_tasks": "Extra tracking tasks",
+      "quantity": "How many",
+      "quantityHelp": "Up to {max, number}.",
+      "price": "Price",
+      "currency": "Currency",
+      "forWhom": "For whom",
+      "wholeTeam": "The whole team (raises the total)",
+      "forWhomHelp": "One person gets it on top of the own part. The other members do not share it.",
+      "member": "Member {n, number}",
+      "save": "Give this add-on",
+      "confirmTitle": "Give {what} for {price}?",
+      "confirmHelp": "The customer gets an e-mail. You cannot take an add-on back; it ends with the plan period.",
+      "done": "The add-on is given.",
+      "list": "Add-ons that are running",
+      "empty": "No add-ons are running.",
+      "left": "Left",
+      "until": "Until",
+      "account": "The whole account",
+      "formerMember": "A free place"
     }
   },
   "pageError": {
@@ -3140,5 +3182,9 @@
     "keep": "Keep",
     "deleteLost": "Delete",
     "gone": "Agent not available"
+  },
+  "addOnNames": {
+    "searches": "{amount} extra web searches",
+    "tasks": "{amount} extra tracking tasks"
   }
 }
