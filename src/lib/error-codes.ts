@@ -21,6 +21,8 @@ export const ERROR_DEFINITIONS = {
   ACCOUNT_DEACTIVATED: { status: 403, rule: 'RULE-123' },
   /** CR-020 C3 (EC-211): the person cannot sign in; said only after the right password. */
   LOGIN_DEACTIVATED: { status: 403, rule: 'RULE-123' },
+  /** CR-020 C7: a session of a login that is being deleted can only restore it. */
+  LOGIN_DELETING: { status: 403, rule: 'RULE-122' },
   ACCOUNT_DELETING: { status: 403, rule: 'RULE-121' },
   /** CR-020 C3 (RULE-132): the account is active, but its trial or plan has ended (or it never had one). */
   SUBSCRIPTION_INACTIVE: { status: 403, rule: 'RULE-132' },
@@ -44,6 +46,8 @@ export const ERROR_DEFINITIONS = {
   INVITATION_PENDING: { status: 409, rule: 'RULE-108' },
   OWNER_PROTECTED: { status: 409, rule: 'RULE-110' },
   OWNER_MUST_TRANSFER: { status: 409, rule: 'RULE-110' },
+  /** CR-020 C7 (EC-214): the login owns an organization, also one that is being deleted. */
+  OWNS_ORGANIZATION: { status: 409, rule: 'RULE-122' },
   TRANSFER_PENDING: { status: 409, rule: 'RULE-110' },
   /** CR-018 (RULE-099, EC-167): an earlier password save of this person is still being checked. */
   PASSWORD_SAVE_PENDING: { status: 409, rule: 'RULE-099' },

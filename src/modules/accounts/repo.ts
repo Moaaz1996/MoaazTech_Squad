@@ -1,4 +1,4 @@
-import type { Db } from '@/lib/db/types';
+import { one, type Db } from '@/lib/db/types';
 
 /** SQL of the open account (tenant connection: Row Level Security shows only the account of the context). */
 export interface AccountRow {
@@ -77,4 +77,45 @@ export async function renameAccount(db: Db, accountId: string, name: string): Pr
     [accountId, name],
   );
   return rows.length > 0;
+}
+
+// --- CR-020 C7: delete and restore (ADR-032 §5, §7) ---------------------------------------------------------
+
+export interface PersonRow {
+  user_id: string;
+  email: string;
+  role: 'owner' | 'admin' | 'member';
+}
+
+/** Everybody in the open account. */
+export async function activePeople(db: Db): Promise<PersonRow[]> {
+  return db.query<PersonRow>(
+    `select m.user_id, u.email, m.role from public.membership m join public.app_user u on u.id = m.user_id
+     where m.state = 'active' order by m.joined_at, m.user_id`,
+  );
+}
+
+/** The last moment to restore; null when the account is gone at once. */
+export async function deleteAccount(db: Db, sessionId: string, now: Date): Promise<Date | null> {
+  const [row] = await db.query<{ until: Date | null }>(`select app.delete_account($1, $2) as until`, [
+    sessionId,
+    now,
+  ]);
+  return row?.until ? new Date(row.until) : null;
+}
+
+export async function restoreAccount(db: Db, now: Date): Promise<void> {
+  await db.query(`select app.restore_account($1)`, [now]);
+}
+
+/** Login connection. */
+export async function deleteLogin(db: Db, userId: string, now: Date): Promise<Date> {
+  const { until } = one(
+    await db.query<{ until: Date }>(`select app.delete_login($1, $2) as until`, [userId, now]),
+  );
+  return new Date(until);
+}
+
+export async function restoreLogin(db: Db, userId: string, now: Date): Promise<void> {
+  await db.query(`select app.restore_login($1, $2)`, [userId, now]);
 }

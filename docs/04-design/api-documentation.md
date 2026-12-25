@@ -2505,8 +2505,8 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 3/hour per session |
 
 **Request:** JSON `ConfirmPhraseRequest`: `confirmationPhrase`*; parameters header `X-Reauth-Token`*.\
-**Validation & business rules:** Refused while the user owns any organization, including one in `deleting` (`409 OWNS_ORGANIZATION`, EC-214). On confirmation: login `deleting`, `delete_after = +30 days`; the individual account follows API-165, the user leaves every organization, every customer and staff session of the login ends (ADR-032 §7, ADR-038 §4).\
-**Responses:** `200` Login set to deleting; every session ends. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 CSRF_CHECK_FAILED`, `403 REAUTH_REQUIRED`, `409 OWNS_ORGANIZATION`, `422 DELETE_CONFIRMATION_MISMATCH`, `429 RATE_LIMITED`.\
+**Validation & business rules:** Refused while the user owns any organization, including one in `deleting` (`409 OWNS_ORGANIZATION`, EC-214). On confirmation: login `deleting`, `delete_after = +30 days`; the individual account follows API-165, the user leaves every organization, every customer session of the login ends (ADR-032 §7, ADR-038 §4). The phrase is "DELETE MY LOGIN" / «احذف تسجيل دخولي». Works without an account (DEV-262).\
+**Responses:** `200` Login set to deleting; every session ends. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 CSRF_CHECK_FAILED`, `403 REAUTH_REQUIRED`, `403 LOGIN_DELETING`, `409 OWNS_ORGANIZATION`, `422 DELETE_CONFIRMATION_MISMATCH`, `429 RATE_LIMITED`.\
 **Side effects:** Security-relevant steps add a `login_activity` entry (ADR-038).\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-delete-account](api-sequence-diagrams.md#wave-c-delete-account)
 
@@ -2523,8 +2523,8 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 3/hour per session |
 
 **Request:** No body.\
-**Validation & business rules:** Allowed only for a session opened on a `deleting` login (such a session can call only API-008, API-006 and this endpoint). After 30 days → `410 GONE`.\
-**Responses:** `200` Login active again; the individual account restored; organization memberships are not restored (P). **Errors:** `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 CSRF_CHECK_FAILED`, `410 GONE`, `429 RATE_LIMITED`.\
+**Validation & business rules:** Allowed only for a session opened on a `deleting` login (such a session can call only API-008, API-006 and this endpoint). After 30 days → `410 GONE`. Only the personal account that was deleted with the login comes back (DEV-262).\
+**Responses:** `200` Login active again; the individual account restored; organization memberships are not restored (P). **Errors:** `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 CSRF_CHECK_FAILED`, `409 CONFLICT`, `410 GONE`, `429 RATE_LIMITED`.\
 **Side effects:** Security-relevant steps add a `login_activity` entry (ADR-038).\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-delete-account](api-sequence-diagrams.md#wave-c-delete-account)
 
@@ -2901,8 +2901,8 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 3/hour per session |
 
 **Request:** JSON `ConfirmPhraseRequest`: `confirmationPhrase`*; parameters header `X-Account-Id`*, header `X-Reauth-Token`*.\
-**Validation & business rules:** One transaction: state `deleting`, `delete_after = +30 days`, sessions of the account revoked, Telegram links disconnected, pending export cancelled (a ready export stays for the owner), members and owner e-mailed with the final date in their time zone (EC-213, EC-216); reminder e-mails 7 and 1 days before. A never-activated account with no content is deleted at once (EC-174). ADR-032 §5. Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). Account owner only.\
-**Responses:** `200` Account in `deleting` (or deleted at once when never activated and empty). **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `403 REAUTH_REQUIRED`, `403 MEMBERSHIP_ENDED`, `403 ACCOUNT_DEACTIVATED`, `403 ACCOUNT_DELETING`, `409 ACCOUNT_SWITCHED`, `422 DELETE_CONFIRMATION_MISMATCH`, `429 RATE_LIMITED`.\
+**Validation & business rules:** One transaction: state `deleting`, `delete_after = +30 days`, sessions of the account revoked, Telegram links disconnected, pending export cancelled (a ready export stays for the owner), members and owner e-mailed with the final date in their time zone (EC-213, EC-216); reminder e-mails 7 and 1 days before. A never-activated account with no content is deleted at once (EC-174). ADR-032 §5. Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). Account owner only. The session of the owner who deletes goes on and sees only the deletion (DEV-262).\
+**Responses:** `200` Account in `deleting` (or deleted at once when never activated and empty). **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `403 REAUTH_REQUIRED`, `403 MEMBERSHIP_ENDED`, `403 ACCOUNT_DEACTIVATED`, `403 ACCOUNT_DELETING`, `403 LOGIN_DELETING`, `409 ACCOUNT_SWITCHED`, `422 DELETE_CONFIRMATION_MISMATCH`, `429 RATE_LIMITED`.\
 **Side effects:** Account activity entry in the same transaction where the change is security-relevant (ADR-022).\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-delete-account](api-sequence-diagrams.md#wave-c-delete-account)
 
@@ -2920,7 +2920,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 **Request:** No body; parameters header `X-Account-Id`*.\
 **Validation & business rules:** After 30 days → `410 GONE` (EC-212). Runs inside `withAccountContext()` as the RLS-bound role `msq_app` (ADR-022). Account owner only.\
-**Responses:** `200` Back to the state before deletion; members regain access; paused tasks stay paused (P). **Errors:** `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `403 MEMBERSHIP_ENDED`, `403 ACCOUNT_DEACTIVATED`, `403 ACCOUNT_READ_ONLY`, `409 ACCOUNT_SWITCHED`, `410 GONE`, `429 RATE_LIMITED`.\
+**Responses:** `200` Back to the state before deletion; members regain access; paused tasks stay paused (P). **Errors:** `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `403 MEMBERSHIP_ENDED`, `403 ACCOUNT_DEACTIVATED`, `403 LOGIN_DELETING`, `409 CONFLICT`, `409 ACCOUNT_SWITCHED`, `410 GONE`, `429 RATE_LIMITED`.\
 **Side effects:** Account activity entry in the same transaction where the change is security-relevant (ADR-022).\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-delete-account](api-sequence-diagrams.md#wave-c-delete-account)
 

@@ -60,6 +60,8 @@ export const loginUser = cache(async function loginUser(): Promise<LoginUser | n
 export async function currentUser(): Promise<SessionUser | null> {
   const login = await loginUser();
   if (login?.passwordChangeRequired) redirect(`/${await getLocale()}/change-password`);
+  // RULE-121, RULE-122: a login or an account that is being deleted shows only when, and "Restore".
+  if (login?.loginDeleteAfter || login?.accountDeleteAfter) redirect(`/${await getLocale()}/deletion`);
   if (login && !login.accountId) redirect(`/${await getLocale()}/choose-account`);
   return sessionUser();
 }

@@ -12,6 +12,7 @@ import { logger } from '@/lib/logger';
 export { getSystemDb };
 export * as jobRepo from './job-repo';
 export { claimDailySummary, dailySummaryFacts, endDailySummary } from './daily-summary';
+export { deletionReminders, deletionReminderSent, purgeDeleted } from './deletion';
 export { cleanUpSignUps, cleanUpStaffRecords, createAccountForLogin, finishSignUp } from './accounts';
 
 /** A due account and the member its work runs as. */

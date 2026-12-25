@@ -83,6 +83,7 @@
     "ACCOUNT_READ_ONLY": "This account is read-only. You can still read and export your data.",
     "ACCOUNT_DEACTIVATED": "This account has been deactivated.",
     "LOGIN_DEACTIVATED": "Your login was deactivated by MoaazTech. If you think this is a mistake, contact us.",
+    "LOGIN_DELETING": "Your login is being deleted. Restore it to use the app.",
     "ACCOUNT_DELETING": "This account is being deleted. Only the owner can restore it.",
     "INDIVIDUAL_ACCOUNT_EXISTS": "You already have an individual account. You can create an organization instead.",
     "BOT_CHECK_FAILED": "We could not confirm that you are a person. Try the check again.",
@@ -95,6 +96,7 @@
     "INVITATION_PENDING": "This address already has an open invitation. Send it again from the list.",
     "OWNER_PROTECTED": "The owner's role and membership cannot be changed. The owner can transfer the ownership.",
     "OWNER_MUST_TRANSFER": "Transfer ownership or delete the organization first.",
+    "OWNS_ORGANIZATION": "Transfer or delete your organization first. An organization that is being deleted still counts until it is gone.",
     "TRANSFER_PENDING": "An ownership offer is already open. Cancel it before you make a new one.",
     "INVITATION_INVALID": "This invitation is no longer valid. Ask your admin for a new one.",
     "SEAT_LIMIT_REACHED": "No free place. The owner can add places.",
@@ -1845,7 +1847,9 @@
     "event_member_left": "Member left",
     "event_ownership_offered": "Ownership offered",
     "event_ownership_offer_ended": "Ownership offer ended",
-    "event_ownership_transferred": "Ownership transferred"
+    "event_ownership_transferred": "Ownership transferred",
+    "event_account_deleted": "Account deleted",
+    "event_account_restored": "Account restored"
   },
   "knowledge": {
     "title": "Knowledge",
@@ -2066,6 +2070,103 @@
       "valid": "The link works once, until {date}.",
       "notYou": "If you do not know this organization, you can ignore this message.",
       "open": "Open the invitation"
+    }
+  },
+  "deletion": {
+    "pageTitle": "Deletion",
+    "whatHappens": "What happens",
+    "typePhrase": "To confirm, type: {phrase}",
+    "continue": "Continue",
+    "cancel": "Cancel",
+    "toSignIn": "Go to sign-in",
+    "reauthTitle": "Confirm that it is you",
+    "reauthHelp": "Enter your password and a code.",
+    "password": "Password",
+    "account": {
+      "title": "Delete my account",
+      "intro": "Everything in your personal account is deleted. You have 30 days to change your mind.",
+      "open": "Delete my account",
+      "confirm": "Delete my account",
+      "phrase": "DELETE MY ACCOUNT",
+      "effects": {
+        "access": "You cannot use the account any more. A finished data export can still be downloaded.",
+        "work": "Reminders, tracking tasks and reports stop. A data export that is not finished is cancelled.",
+        "telegram": "Telegram is disconnected. You connect it again after restoring.",
+        "undo": "For 30 days you can sign in and restore everything with one click. We remind you 7 days and 1 day before the end.",
+        "end": "After 30 days everything is deleted for good, files included. Copies in backups are gone 30 days later."
+      }
+    },
+    "organization": {
+      "title": "Delete {organization}",
+      "intro": "The whole organization is deleted, for all members. You have 30 days to change your mind. Your personal account is not touched.",
+      "open": "Delete the organization",
+      "confirm": "Delete the organization",
+      "effects": {
+        "members": "All members lose access at once and get an e-mail. Their logins and other accounts stay.",
+        "access": "Nobody can use the organization any more. You can still download a finished data export.",
+        "work": "Reminders, tracking tasks, reports and open invitations stop. A data export that is not finished is cancelled.",
+        "telegram": "Telegram is disconnected for everybody.",
+        "undo": "For 30 days you can sign in and restore everything with one click; the members then have access again. We remind you 7 days and 1 day before the end.",
+        "end": "After 30 days everything is deleted for good, files included. Copies in backups are gone 30 days later."
+      }
+    },
+    "login": {
+      "title": "Delete my login",
+      "intro": "Your login and your personal account are deleted. You have 30 days to change your mind. If you own an organization, transfer or delete it first.",
+      "open": "Delete my login",
+      "confirm": "Delete my login",
+      "phrase": "DELETE MY LOGIN",
+      "done": "Your login will be deleted on {date}. Until then you can sign in to restore it. We sent you an e-mail.",
+      "effects": {
+        "teams": "You leave every organization. You do not come back into them when you restore your login.",
+        "account": "Your personal account is deleted too, if you have one.",
+        "signIn": "You are signed out everywhere.",
+        "undo": "For 30 days you can sign in and restore your login and your personal account with one click.",
+        "end": "After 30 days your login and your data are deleted for good. Copies in backups are gone 30 days later."
+      }
+    },
+    "accountTitle": "Your account will be deleted",
+    "organizationTitle": "{organization} will be deleted",
+    "loginTitle": "Your login will be deleted",
+    "accountText": "On {date} everything in it is deleted for good. Until then you can restore it, with everything as it was.",
+    "loginText": "On {date} your login and your personal account are deleted for good. Until then you can restore both.",
+    "restoreAccount": "Restore the account",
+    "restoreLogin": "Restore my login",
+    "exportsTitle": "Your data export",
+    "download": "Download the export of {date}",
+    "othersTitle": "Your other accounts"
+  },
+  "deletionMails": {
+    "open": "Sign in to restore",
+    "accountDeleted": {
+      "subject": "Your account will be deleted on {date}",
+      "body": "You asked us to delete your personal account. On {date} everything in it is deleted for good.",
+      "more": "Until then you can sign in and restore it with one click. If you did not ask for this, sign in, restore the account and change your password."
+    },
+    "organizationDeleted": {
+      "subject": "{organization} will be deleted on {date}",
+      "body": "You asked us to delete the organization {organization}. Its members have no access any more. On {date} everything in it is deleted for good.",
+      "more": "Until then you can sign in and restore it with one click. If you did not ask for this, sign in, restore the organization and change your password."
+    },
+    "memberLost": {
+      "subject": "You no longer have access to {organization}",
+      "body": "The owner deleted the organization {organization}. Your login and your other accounts stay as they are.",
+      "more": "The owner can restore it until {date}. Then you have access again, with everything as it was. After that, everything in it is deleted for good."
+    },
+    "loginDeleted": {
+      "subject": "Your login will be deleted on {date}",
+      "body": "You asked us to delete your login. You left your organizations. On {date} your login and your personal account are deleted for good.",
+      "more": "Until then you can sign in and restore both with one click. If you did not ask for this, sign in, restore your login and change your password."
+    },
+    "reminderAccount": {
+      "subject": "Reminder: your account will be deleted on {date}",
+      "body": "On {date} your personal account and everything in it is deleted for good.",
+      "more": "If you want to keep it, sign in before then and restore it with one click."
+    },
+    "reminderOrganization": {
+      "subject": "Reminder: {organization} will be deleted on {date}",
+      "body": "On {date} the organization {organization} and everything in it is deleted for good.",
+      "more": "If you want to keep it, sign in before then and restore it with one click."
     }
   },
   "members": {

@@ -304,14 +304,14 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-043 | FR-121 (CR-019, Wave C) | RULE-105, RULE-118, EC-175, EC-184, EC-185, EC-223 | UC-030 | US-105 | API-135, API-137, API-146, API-198..API-203 | ADR-038, ADR-022, ADR-037 | Built (slices C2a, C2b): `modules/accounts`, `components/profile-menu.tsx`, `components/session-guard.tsx`, `app/_server/guards.ts`, `components/choose-account.tsx` | TC-397, TC-398, TC-399, TC-400, TC-455 | TC-397, TC-398, TC-476 Pass (C2a, local); TC-399, TC-400 Pass (C2b, local); TC-455 with the channel links | | CR-019, CR-020 |
 | BR-044 | FR-122 (CR-019, Wave C) | RULE-107, RULE-101, EC-222 | UC-028, UC-041 | US-106 | API-136, API-146..API-148 | ADR-023, ADR-022 | Built (slices C2a, C2b): `modules/accounts`, `modules/members`, `lib/account-role.ts`, migration `20261225000000` | TC-381, TC-402 | TC-381 Pass (C2a, local); TC-402 Pass (C2b, local) | | CR-019, CR-020 |
 | BR-044 | FR-123 (CR-019, Wave C) | RULE-108, RULE-100, RULE-124, EC-186..EC-191, EC-216 | UC-031 | US-107 | API-139, API-140, API-152..API-155 | ADR-023 | Built (slice C2b): `modules/members`, `modules/auth/sign-up.ts`, `components/members-panel.tsx`, `components/invitation-view.tsx`, migration `20261225000000` | TC-403, TC-404, TC-405, TC-406, TC-407, TC-408, TC-409 | TC-403..TC-409 Pass (C2b, local) | | CR-019, CR-020 |
-| BR-044 | FR-124 (CR-019, Wave C) | RULE-107, RULE-109, RULE-110, EC-192..EC-195 | UC-032 | US-108 | API-148..API-151, API-156..API-158 | ADR-023, ADR-022 | Built (slice C2b): `modules/members`, `lib/account-role.ts`, `components/members-panel.tsx`, migration `20261225000000`; deletion of a former member's items in C7 (DEV-212) | TC-402, TC-410, TC-411, TC-412, TC-413 | TC-402, TC-411..TC-413 Pass (C2b, local); TC-410 partly (step 3 in C7) | | CR-019, CR-020 |
+| BR-044 | FR-124 (CR-019, Wave C) | RULE-107, RULE-109, RULE-110, EC-192..EC-195 | UC-032 | US-108 | API-148..API-151, API-156..API-158 | ADR-023, ADR-022 | Built (slice C2b): `modules/members`, `lib/account-role.ts`, `components/members-panel.tsx`, migration `20261225000000`; deletion of a former member's items in C7 (DEV-212) | TC-402, TC-410, TC-411, TC-412, TC-413 | TC-402, TC-411..TC-413 Pass (C2b, local); TC-410 Pass (C2b, C7, local) | | CR-019, CR-020 |
 | BR-044 | FR-125 (CR-019, Wave C) | RULE-111, RULE-120, EC-196, EC-197 | UC-033 | US-109 | API-159 | ADR-023, ADR-032 | — (Wave C slices C1..C7, CR-020) | TC-414, TC-415 | Withdrawn (CR-021) | | CR-019, CR-020, CR-021 |
 | BR-045 | FR-126 (CR-019, Wave C) | RULE-112, RULE-113, RULE-012, EC-198..EC-201 | UC-034 | US-110, US-111 | API-160 | ADR-031 | — (Wave C slices C1..C7, CR-020) | TC-416, TC-417, TC-418, TC-419, TC-420 | Not run | | CR-019, CR-020 |
 | BR-046, BR-002 | FR-127 (CR-019, Wave C) | RULE-114, RULE-067, RULE-068, EC-202, EC-203 | UC-035 | US-113 | API-187..API-192, API-212, API-213 | ADR-029, ADR-027 | `modules/catalogue`, `modules/agents`, `components/admin/catalogue-agent-*.tsx` | TC-421, TC-422, TC-475 | Pass (portal part B1, local) | | CR-019, CR-020 |
 | BR-046 | FR-128 (CR-019, Wave C) | RULE-114, RULE-048 | UC-036 | US-112 | API-161, API-162, API-192 | ADR-029 | — (Wave C slices C1..C7, CR-020) | TC-423 | Not run | | CR-019, CR-020 |
 | BR-044, BR-047 | FR-129 (CR-019, Wave C; meaning replaced by owner decision Q-14: app optional for everyone) | RULE-104, RULE-091, EC-182 (superseded), EC-183 (superseded) | UC-041 (superseded), UC-039 | US-106, US-117 | API-117, API-118, API-119 (unchanged; the app is a property of the login, ADR-038) | ADR-025, ADR-004 (amended) | — (Wave C slices C1..C7, CR-020) | TC-457; TC-394, TC-395, TC-396 superseded | Not run | | CR-019, CR-020 |
 | BR-049 | FR-130 (CR-019, Wave C) | RULE-119, RULE-120, EC-209, EC-252..EC-255 | UC-038 | US-114 | API-131, API-146, API-172, API-226, API-227 | ADR-032 | Built (slice C3; reminders and login states later): `modules/staff`, `jobs/system/accounts.ts`, migrations `20261226000000`, `20261227000000` | TC-424, TC-425, TC-426, TC-498..TC-500 | TC-425, TC-498..TC-500 Pass (local); TC-424, TC-426 not run | | CR-019, CR-020, CR-021 |
-| BR-049, BR-039 | FR-131 (CR-019, Wave C) | RULE-121, RULE-122, EC-212..EC-216 | UC-037 | US-115 | API-144, API-145, API-165, API-166 | ADR-032 | — (Wave C slices C1..C7, CR-020) | TC-427, TC-428, TC-429, TC-430 | Not run | | CR-019, CR-020 |
+| BR-049, BR-039 | FR-131 (CR-019, Wave C) | RULE-121, RULE-122, EC-212..EC-216 | UC-037 | US-115 | API-144, API-145, API-165, API-166 | ADR-032 | — (Wave C slices C1..C7, CR-020) | TC-427, TC-428, TC-429, TC-430 | Pass (C7, local) | | CR-019, CR-020 |
 | BR-047 | FR-132 (CR-019, Wave C) | RULE-116, RULE-123, EC-204, EC-210, EC-211 | UC-038 | US-116 | API-167..API-170, API-172, API-178, API-179 | ADR-027, ADR-038 | Built (C3): `modules/staff`, `app/api/v1/staff/accounts`, `app/api/v1/admin/logins` | TC-431, TC-432, TC-433, TC-434 | TC-431..TC-434 Pass (local) | | CR-019, CR-020 |
 | BR-047 | FR-133 (CR-019, Wave C) | RULE-115, EC-205, EC-206 | UC-039 | US-117 | API-180..API-183 | ADR-027 | Built (C3): `modules/staff-auth`, `app/api/v1/admin/staff`, `app/api/v1/admin/audit-log` | TC-436, TC-437 | TC-436, TC-437 Pass (local) | | CR-019, CR-020 |
 | BR-047 | FR-134 (CR-019, Wave C) | RULE-117 | UC-039 | US-117 | API-184 | ADR-027 | Built (C3): `modules/staff-auth`, `app/api/v1/admin/staff`, `app/api/v1/admin/audit-log` | TC-438 | TC-438 Pass (local) | | CR-019, CR-020 |
@@ -652,7 +652,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-106 | An individual account has one user (CR-019) | FR-119 | TC-401 | Pass (C2b, local) |
 | RULE-107 | Organization roles (CR-019) | FR-122, FR-124 | TC-381, TC-402 | Pass (C2b, local) |
 | RULE-108 | Invitations (CR-019) | FR-123 | TC-403, TC-404, TC-405, TC-406, TC-407, TC-408, TC-409 | Pass (C2b, local) |
-| RULE-109 | Remove a member or leave; content (owner decision Q-16) (CR-019) | FR-124 | TC-399, TC-410, TC-455 | Partly (C2b, local): deletion after 30 days in C7 |
+| RULE-109 | Remove a member or leave; content (owner decision Q-16) (CR-019) | FR-124 | TC-399, TC-410, TC-455 | Pass (C2b, C7, local) |
 | RULE-110 | Ownership transfer and the last admin (CR-019) | FR-124 | TC-411, TC-412, TC-413 | Pass (C2b, local) |
 | RULE-111 | Upgrade individual to organization (CR-019) | FR-125 | TC-414, TC-415 | Not run |
 | RULE-112 | AI connection per account; organization key; member keys (CR-019) | FR-126 | TC-416, TC-417, TC-418, TC-420 | Not run |
@@ -664,8 +664,8 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-118 | Tenant data isolation (CR-019) | FR-137, NFR-032 | TC-444, TC-445, TC-446 | TC-444 Pass (C1, local); TC-445, TC-446 partly |
 | RULE-119 | Account states (CR-019) | FR-130 | TC-424, TC-426, TC-409 | Not run |
 | RULE-120 | Automatic trial for the personal account of a new person, with a switch; activation by hand otherwise (CR-019, CR-021) | FR-130, FR-146 | TC-425, TC-498, TC-499, TC-500 | Pass (C3, local) |
-| RULE-121 | Delete an account with 30 days to undo (CR-019) | FR-131 | TC-427, TC-428, TC-429, TC-386 | Not run |
-| RULE-122 | Delete my login (CR-019) | FR-131 | TC-430 | Not run |
+| RULE-121 | Delete an account with 30 days to undo (CR-019) | FR-131 | TC-427, TC-428, TC-429, TC-386 | Pass (C7, local) |
+| RULE-122 | Delete my login (CR-019) | FR-131 | TC-430 | Pass (C7, local) |
 | RULE-123 | Deactivate and activate accounts and logins (CR-019) | FR-132 | TC-433, TC-434 | Pass (C3, local) |
 | RULE-124 | Limits are settings; pilot defaults include 100 enabled agents (owner decision Q-20) (CR-019) | FR-139, FR-123 | TC-435, TC-407 | Pass (C3, local) |
 | RULE-125 | Logs page for errors (CR-019) | FR-135, FR-136, NFR-034 | TC-439, TC-440, TC-441, TC-442, TC-443 | TC-439..TC-442 Pass (C3, local); TC-443 not built |
@@ -727,7 +727,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-192 | Admins try to remove each other at the same moment, or someone tries to remove or demote the owner (CR-019) | FR-124 | TC-412 | Pass (C2b, local) |
 | EC-193 | The owner tries to leave the organization (CR-019) | FR-124 | TC-412 | Pass (C2b, local) |
 | EC-194 | Ownership is offered to an admin who then leaves, is removed or does not accept within 7 days (CR-019) | FR-124 | TC-413 | Pass (C2b, local) |
-| EC-195 | A member who leaves or is removed has shared and private content in the organization (CR-019) | FR-124 | TC-410 | Partly (C2b, local): deletion after 30 days in C7 |
+| EC-195 | A member who leaves or is removed has shared and private content in the organization (CR-019) | FR-124 | TC-410 | Pass (C2b, C7, local) |
 | EC-196 | An individual account with scheduled tasks, a Telegram link and a pending export is upgraded to an… (CR-019) | FR-125 | TC-414 | Not run |
 | EC-197 | After an upgrade the user wants an individual account again (CR-019) | FR-125 | TC-415 | Not run |
 | EC-198 | The organization's AI key is invalid, revoked or out of credit (CR-019) | FR-126 | TC-418 | Not run |
@@ -744,10 +744,10 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-209 | A read-only account tries an action: a direct request, a Telegram message, a scheduled task (CR-019) | FR-130 | TC-424 | Pass (C3a, local) |
 | EC-210 | An account is deactivated while members are signed in (CR-019) | FR-132 | TC-433 | Pass (C3a, local) |
 | EC-211 | A login is deactivated by staff (CR-019) | FR-132 | TC-434 | Pass (C3, local) |
-| EC-212 | The owner restores a deleted account on day 29, or tries on day 31 (CR-019) | FR-131 | TC-428 | Not run |
-| EC-213 | An account is deleted while it has members, Telegram links, scheduled tasks and a pending or ready export (CR-019) | FR-131 | TC-427 | Not run |
-| EC-214 | A user deletes an organization they own while also having an individual account, or tries to delete their… (CR-019) | FR-131 | TC-430 | Not run |
-| EC-215 | An account reaches the end of the 30 days while invoices, legal records and staff audit entries exist (CR-019) | FR-131 | TC-429 | Not run |
+| EC-212 | The owner restores a deleted account on day 29, or tries on day 31 (CR-019) | FR-131 | TC-428 | Pass (C7, local) |
+| EC-213 | An account is deleted while it has members, Telegram links, scheduled tasks and a pending or ready export (CR-019) | FR-131 | TC-427 | Pass (C7, local) |
+| EC-214 | A user deletes an organization they own while also having an individual account, or tries to delete their… (CR-019) | FR-131 | TC-430 | Pass (C7, local) |
+| EC-215 | An account reaches the end of the 30 days while invoices, legal records and staff audit entries exist (CR-019) | FR-131 | TC-429 | Pass (C7, local) |
 | EC-216 | The 3-day invitation or the 30-day delete window crosses a time-zone or daylight-saving change (CR-019) | FR-123, FR-131 | TC-405, TC-428 | Not run |
 | EC-217 | Staff lower a limit below current use (seats, storage, tasks, agents) (CR-019) | FR-139 | TC-435 | Pass (C3, local) |
 | EC-218 | An upload would pass the account's storage quota (CR-019) | FR-139 | TC-435 | Not run |

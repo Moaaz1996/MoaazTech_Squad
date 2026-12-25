@@ -24,7 +24,7 @@ const ADMIN_ONLY = [
 /** A member may read these, not change them. */
 const ADMIN_WRITES = ['/api/v1/agents', '/api/v1/settings/notification-preferences'];
 /** The owner alone (API-156 is refused by its service, which also needs a fresh password and code). */
-const OWNER_ONLY = ['/api/v1/privacy/delete-everything'];
+const OWNER_ONLY = ['/api/v1/privacy/delete-everything', '/api/v1/account/delete', '/api/v1/account/restore'];
 
 const under = (list: readonly string[], pathname: string) =>
   list.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
