@@ -16,6 +16,7 @@ import type {
   AccountListQuery,
   AccountLimitsChange,
   AccountStateChange,
+  AddOnGrant,
   AgentUsageQuery,
   ErrorLogQuery,
   LoginStateChange,
@@ -47,6 +48,19 @@ export interface PlanNotice {
   endsAt: Date | null;
 }
 
+/** API-208: extra searches or tasks for the account, or for one member of the team. */
+export interface AddOnNotice {
+  id: string;
+  accountId: string;
+  /** The owner of the account. */
+  ownerUserId: string | null;
+  /** The person whose place got it; null = the whole account. */
+  memberUserId: string | null;
+  kind: 'searches' | 'tasks';
+  quantity: number;
+  expiresAt: Date;
+}
+
 /** RULE-146: a chosen agent was exchanged by the staff. */
 export interface AgentSwapNotice {
   accountId: string;
@@ -61,6 +75,7 @@ export interface StaffDeps {
   notifyOwner: (notice: AccountStateNotice) => void;
   notifySwap: (notices: AgentSwapNotice[]) => void;
   notifyPlan: (notice: PlanNotice) => void;
+  notifyAddOn: (notice: AddOnNotice) => void;
   notifyLogin: (notice: LoginStateNotice) => void;
   clock: Clock;
 }
@@ -103,6 +118,18 @@ function subscriptionOf(row: repo.AccountRow, locale: Locale) {
 }
 
 /** API `Plan`. */
+/** API `AddOn`. */
+const addOnOf = (row: repo.AddOnRow) => ({
+  id: row.id,
+  placeId: row.place_id,
+  kind: row.kind,
+  quantity: row.quantity,
+  remaining: row.remaining,
+  price: { amountMinor: toNumber(row.price_amount_minor), currency: row.price_currency },
+  grantedAt: new Date(row.granted_at).toISOString(),
+  expiresAt: new Date(row.expires_at).toISOString(),
+});
+
 function planOf(p: repo.PlanRow) {
   return {
     id: p.id,
@@ -397,8 +424,43 @@ export class StaffService {
 
   /** The places of an organization for its page in the portal, read only (RULE-157). The caller has opened the account (API-169). */
   async places(staffId: string, accountId: string) {
-    const rows = await repo.places(this.db, staffId, accountId);
-    return rows.map((row) => ({ ...placeOf(row), email: row.email }));
+    const [rows, addOns] = await Promise.all([
+      repo.places(this.db, staffId, accountId),
+      this.addOns(staffId, accountId),
+    ]);
+    return rows.map((row) => ({ ...placeOf(row, addOns), email: row.email }));
+  }
+
+  /** The add-ons that have not ended, for the page of the account. */
+  async addOns(staffId: string, accountId: string) {
+    return (await repo.addOns(this.db, staffId, accountId)).map(addOnOf);
+  }
+
+  /** The usual currency of its prices, by where its owner is. */
+  currency(staffId: string, accountId: string): Promise<string> {
+    return repo.accountCurrency(this.db, staffId, accountId);
+  }
+
+  /**
+   * API-208 (RULE-135, SEC-079): the database checks the person, the plan and the place, and sets the end. `key` becomes the id
+   * of the add-on, so a request that is sent twice gives one.
+   */
+  async grantAddOn(call: StaffCall, accountId: string, key: string, grant: AddOnGrant) {
+    const { staffId, requestId } = call;
+    const placeId = grant.placeId ?? null;
+    const row = await repo.grantAddOn(this.db, { ...grant, staffId, requestId, accountId, key, placeId });
+    if (row.is_new) {
+      this.deps.notifyAddOn({
+        id: row.id,
+        accountId,
+        ownerUserId: row.owner_user_id,
+        memberUserId: row.place_user_id,
+        kind: row.kind,
+        quantity: row.quantity,
+        expiresAt: new Date(row.expires_at),
+      });
+    }
+    return addOnOf(row);
   }
 
   /** API-178 (RULE-116, RULE-123): the exact address, or nobody. Finding a login is in the audit log. */
@@ -554,6 +616,7 @@ export type StaffAccountPage = Awaited<ReturnType<StaffService['accounts']>>;
 export type StaffMemberPage = Awaited<ReturnType<StaffService['members']>>;
 export type PlatformSettings = Awaited<ReturnType<StaffService['settings']>>;
 export type StaffPlaceList = Awaited<ReturnType<StaffService['places']>>;
+export type StaffAddOn = ReturnType<typeof addOnOf>;
 export type StaffPlanList = Awaited<ReturnType<StaffService['plans']>>;
 export type CustomerAiConnectionTotals = Awaited<ReturnType<StaffService['customerConnections']>>;
 export type StaffAccountAgents = Awaited<ReturnType<StaffService['accountAgents']>>;

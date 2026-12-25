@@ -4,6 +4,7 @@ import { AppError, databaseRefusal } from '@/lib/errors';
 import { intlLocaleOf } from '@/lib/i18n/config';
 import { messagesFor } from '@/lib/i18n/messages';
 import { logger } from '@/lib/logger';
+import { liveAddOns } from '@/lib/add-ons';
 import { placeOf, type PlaceApi } from '@/lib/places';
 import type { Clock } from '@/lib/time/clock';
 import {
@@ -251,9 +252,13 @@ export class MemberService {
   async places(): Promise<{ items: PlaceApi[]; team: TeamTotals | null }> {
     const { db, clock } = this.deps;
     if ((await repo.organizationName(db)) === null) throw new AppError('CONFLICT');
-    const [rows, team] = await Promise.all([repo.places(db, clock.now()), repo.teamTotals(db, clock.now())]);
+    const [rows, team, addOns] = await Promise.all([
+      repo.places(db, clock.now()),
+      repo.teamTotals(db, clock.now()),
+      liveAddOns(db),
+    ]);
     return {
-      items: rows.map(placeOf),
+      items: rows.map((row) => placeOf(row, addOns)),
       team: team
         ? {
             limits: { platformSearches: team.search_limit, activeTasks: team.task_limit },

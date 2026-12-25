@@ -35,6 +35,7 @@ import { e2eUpstreamOrigin, serverEnv, type ServerEnv } from '@/lib/env';
 import { setErrorSink } from '@/lib/error-log';
 import { AppError } from '@/lib/errors';
 import { signedHeaders } from '@/lib/crypto/request-signature';
+import { intlLocaleOf } from '@/lib/i18n/config';
 import { messagesFor } from '@/lib/i18n/messages';
 import { logger } from '@/lib/logger';
 import { consumeToken, RATE_LIMITS } from '@/lib/rate-limit';
@@ -110,6 +111,7 @@ import {
   KnowledgeAccessService,
   StaffService,
   type AccountStateNotice,
+  type AddOnNotice,
   type AgentSwapNotice,
   type PlanNotice,
   type LoginStateNotice,
@@ -626,6 +628,39 @@ export function buildContainer(parts: ContainerParts): Container {
         logger.error({ event: 'staff.plan_notice_failed', errorType: (error as Error).name });
       }
     });
+  /** API-208: who has the add-on hears it; the owner of a team also hears what one member got. */
+  const notifyAddOn = (notice: AddOnNotice) =>
+    (parts.schedule ?? afterResponse)(async () => {
+      const { id, accountId, ownerUserId, memberUserId, kind, quantity, expiresAt } = notice;
+      const own = memberUserId ?? ownerUserId;
+      const told = [
+        { userId: own, template: memberUserId ? ('addOnPlace' as const) : ('addOnAccount' as const) },
+        ...(ownerUserId === own ? [] : [{ userId: ownerUserId, template: 'addOnMember' as const }]),
+      ];
+      for (const { userId, template } of told) {
+        if (!userId) continue;
+        try {
+          const { language, timeZone } = await auth.preferences(userId);
+          const amount = new Intl.NumberFormat(intlLocaleOf(language)).format(quantity);
+          await withAccountContext({ accountId, userId, actor: 'member' }, () =>
+            notifications.notify({
+              accountId,
+              type: 'system_alert',
+              template,
+              params: {
+                what: messagesFor(language).addOnNames[kind].replace('{amount}', amount),
+                date: formatDateTime(expiresAt, language, timeZone),
+              },
+              link: memberUserId ? '/settings/members' : '/usage',
+              dedupeKey: `add-on:${id}:${template}`,
+              forceChannels: ['email'],
+            }),
+          );
+        } catch (error) {
+          logger.error({ event: 'staff.add_on_notice_failed', errorType: (error as Error).name });
+        }
+      }
+    });
   /** RULE-123: the person hears it by e-mail, because nobody can sign in with a deactivated login. */
   const notifyLogin = ({ userId, email, state }: LoginStateNotice) =>
     (parts.schedule ?? afterResponse)(async () => {
@@ -652,6 +687,7 @@ export function buildContainer(parts: ContainerParts): Container {
     notifyOwner: notifyAccountOwner,
     notifySwap,
     notifyPlan,
+    notifyAddOn,
     notifyLogin,
     clock,
   });

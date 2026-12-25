@@ -82,7 +82,9 @@ export function trialReminders(
 }
 
 /** RULE-157, EC-310: teams whose parts became equal again and whose owner was not told yet. */
-export function partResets(db: SystemDb): Promise<(DueContext & { reset_at: Date })[]> {
+export async function partResets(db: SystemDb): Promise<(DueContext & { reset_at: Date })[]> {
+  // A total also gets smaller without any change by a person: an add-on ends (RULE-135).
+  await db.query(`select app.fit_parts_after_addons()`);
   return db.query<DueContext & { reset_at: Date }>(
     `select a.id as account_id, app.account_owner(a.id) as user_id, a.parts_reset_at as reset_at
      from public.account a

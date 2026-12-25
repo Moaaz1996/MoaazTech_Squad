@@ -13273,7 +13273,7 @@ paths:
       x-requirements: [FR-145, FR-149]
       x-rules: [RULE-131, RULE-135, RULE-026]
       x-rate-limit: 30/min per staff session
-      x-idempotent: false
+      x-idempotent: true
       x-host: admin
       security:
       - staffCookieAuth: []
@@ -13283,7 +13283,9 @@ paths:
         manual invoice; no payment in Wave C). Permission `accounts.limits`; a search add-on above 1,000 or a task add-on above 50 (P) is platform owner
         only (`403 FORBIDDEN`, SEC-079). The account needs a live subscription (`403 SUBSCRIPTION_INACTIVE`); the add-on **expires with the current plan
         period** (`expiresAt` = the subscription''s end, or the end of the current UTC month for a subscription without an end, P); unused add-ons are not
-        carried into a new subscription. Through `staff_view.grant_addon`. E-mail to the account owner (P). Audit `addon.grant` with kind, quantity, price
+        carried into a new subscription. Through `staff_view.grant_addon`. E-mail to the account owner (P).
+        **As built (DEV-259):** `placeId` gives it to the place of one member of a team, on top of the own part and outside the team''s total; without it the
+        whole account gets it and the total rises (RULE-157). The key of the request becomes the `id`, so the same request again returns the same add-on. Audit `addon.grant` with kind, quantity, price
         and the reason.'
       parameters:
       - name: accountId
@@ -13313,7 +13315,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED. CR-020 (when built): SUBSCRIPTION_INACTIVE'
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, SUBSCRIPTION_INACTIVE'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -13323,7 +13325,12 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. Codes: IDEMPOTENCY_KEY_REUSED'
+          description: 'Problem details. Codes: IDEMPOTENCY_KEY_REUSED, CONFLICT (the account is not active)'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '422':
+          description: 'Problem details. Codes: REASON_REQUIRED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -16745,7 +16752,7 @@ components:
         paymentUrl: {type: [string, 'null'], format: uri}
     Place:
       type: object
-      required: [id, state, userId, invitationId, tokenLimit, parts, setByHand, used]
+      required: [id, state, userId, invitationId, tokenLimit, parts, addOns, setByHand, used]
       additionalProperties: false
       description: 'CR-026 (RULE-157). Numbers only; `used` belongs to the place, not to the person.'
       properties:
@@ -16757,6 +16764,9 @@ components:
         parts:
           $ref: '#/components/schemas/TeamNumbers'
           description: What this person may use of the team totals
+        addOns:
+          $ref: '#/components/schemas/TeamNumbers'
+          description: 'RULE-135: extra searches left and extra tasks of this place, on top of `parts` (DEV-259)'
         setByHand:
           type: object
           required: [platformSearches, activeTasks]
@@ -17137,13 +17147,15 @@ components:
         kind: {$ref: '#/components/schemas/AddOnKind'}
         quantity: {type: integer, minimum: 1, maximum: 100000, description: 'searches 1..100,000; tasks 1..1,000 (more → 400 VALIDATION_FAILED)'}
         price: {$ref: '#/components/schemas/Money'}
+        placeId: {type: [string, 'null'], format: uuid, description: 'The place of one member of the organization (DEV-259); null or missing = the whole account'}
         reason: {type: string, minLength: 1, maxLength: 500}
     AddOn:
       type: object
-      required: [id, kind, quantity, remaining, price, grantedAt, expiresAt]
+      required: [id, placeId, kind, quantity, remaining, price, grantedAt, expiresAt]
       description: CR-020 revision 3b (replaces `SearchPack`). Valid until the end of the plan period it was given in; unused add-ons expire with it.
       properties:
         id: {type: string, format: uuid}
+        placeId: {type: [string, 'null'], format: uuid, description: null = the whole account}
         kind: {$ref: '#/components/schemas/AddOnKind'}
         quantity: {type: integer}
         remaining: {type: [integer, 'null'], description: Searches left; null for `tasks`}
@@ -17158,12 +17170,21 @@ components:
         periodStart: {type: string, format: date}
         resetsAt: {type: string, format: date-time}
         platformUsed: {type: integer}
-        platformLimit: {type: integer}
+        platformLimit: {type: integer, description: 'The plan and the add-ons of the whole account together: `platformUsed` of `platformLimit` (DEV-259)'}
         addOnSearchesRemaining: {type: integer, description: CR-020 revision 3b (was `packRemaining`). Searches left in live search add-ons}
         addOns:
           type: array
-          description: CR-020 revision 3b (was `packs`). Live search add-ons with their expiry (the plan period end)
-          items: {$ref: '#/components/schemas/AddOn'}
+          description: CR-020 revision 3b (was `packs`). Live search add-ons of the whole account with their expiry (the plan period end); without the price (DEV-259)
+          items:
+            type: object
+            required: [id, kind, quantity, remaining, expiresAt]
+            additionalProperties: false
+            properties:
+              id: {type: string, format: uuid}
+              kind: {$ref: '#/components/schemas/AddOnKind'}
+              quantity: {type: integer}
+              remaining: {type: [integer, 'null']}
+              expiresAt: {type: string, format: date-time}
         providerUsed: {type: integer, description: Provider searches (billed by the AI provider to the account's key); for information}
         limitReachedAt: {type: [string, 'null'], format: date-time}
         definition: {type: string, description: '"One search = one web lookup an agent makes. Answers from knowledge files or from the AI itself don''t count." in the user''s language'}

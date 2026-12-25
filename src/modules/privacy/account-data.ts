@@ -125,6 +125,7 @@ export const NEVER_REMOVED: Readonly<Record<string, string>> = {
   'public.agent_member': 'which members may use an agent (like the membership)',
   'public.account_place_usage':
     'what each place used this month; deleting data gives nothing back (RULE-139)',
+  'public.account_addon': 'the add-ons of the account, like its plan (set by the platform; RULE-135)',
   'public.account_search_usage': 'the web searches of the month; deleting data gives nothing back (RULE-131)',
   'ops.search_reservation': 'one row without content for each web search, gone after 90 days (RULE-131)',
   'public.invitation': 'who was invited, with which role (like the membership)',

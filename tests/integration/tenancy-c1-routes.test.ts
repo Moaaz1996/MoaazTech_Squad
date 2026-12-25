@@ -256,6 +256,7 @@ describe('US-119 TC-444 two-account sweep over every customer API route (NFR-032
     // catalogue (403 for everybody, RULE-114), and the staff routes, which do not know a customer session at all
     // (CR-020 C3, ADR-042).
     expect(answers.filter((a) => !a.endsWith(' 404'))).toEqual([
+      'POST /admin/accounts/[accountId]/add-ons 401',
       'GET /admin/accounts/[accountId]/agents 401',
       'POST /admin/accounts/[accountId]/agents/swap 401',
       'PUT /admin/accounts/[accountId]/subscription 401',

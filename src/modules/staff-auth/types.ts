@@ -85,6 +85,7 @@ export const STAFF_AUDIT_ACTIONS = [
   'account.state_change',
   'limits.change',
   'subscription.change',
+  'addon.grant',
   'place.change',
   'login.view',
   'login.state_change',

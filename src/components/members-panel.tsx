@@ -52,6 +52,8 @@ interface PlaceView {
   parts: Numbers;
   setByHand: { platformSearches: boolean; activeTasks: boolean };
   used: Numbers & { tokens: number };
+  /** RULE-135: what add-ons of this place still give, on top of the part. */
+  addOns: Numbers;
 }
 /** API `TeamTotals`: what the plan gives the whole team, for the owner and the admins. */
 interface TotalsView {
@@ -130,11 +132,13 @@ const nameOf = (member: MemberView | undefined) => member?.displayName ?? member
 /** RULE-157: the part of one person and what was used of it. */
 function PlaceUse({ place }: { place: PlaceView }) {
   const t = useTranslations('members');
-  const { parts, used, tokenLimit } = place;
+  const { parts, used, tokenLimit, addOns } = place;
   return (
     <ul className="space-y-0.5 text-sm">
       <li>{t('searchesOf', { used: used.platformSearches, limit: parts.platformSearches })}</li>
+      {addOns.platformSearches ? <li>{t('extraSearches', { left: addOns.platformSearches })}</li> : null}
       <li>{t('tasksOf', { used: used.activeTasks, limit: parts.activeTasks })}</li>
+      {addOns.activeTasks ? <li>{t('extraTasks', { left: addOns.activeTasks })}</li> : null}
       <li className="text-xs text-mute">
         {tokenLimit === null
           ? t('tokensUsed', { used: used.tokens })

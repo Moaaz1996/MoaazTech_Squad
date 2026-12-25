@@ -3,6 +3,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
 import { staffPage, type StaffPage } from '@/app/_server/staff-pages';
+import { AccountAddOns } from '@/components/admin/account-add-ons';
 import { AccountAgents } from '@/components/admin/account-agents';
 import { AccountActions, type PlanChoice } from '@/components/admin/account-actions';
 import { AccountLimits } from '@/components/admin/account-limits';
@@ -19,7 +20,13 @@ import { isAppError } from '@/lib/errors';
 import { intlLocaleOf, toLocale, type Locale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
 import { DEFAULT_TIME_ZONE, formatDateTime } from '@/lib/time/zones';
-import { memberListQuerySchema, staffAccountIdSchema, type StaffAccountDetails } from '@/modules/staff';
+import {
+  ADD_ON_MAX,
+  ADD_ON_SUB_ADMIN_MAX,
+  memberListQuerySchema,
+  staffAccountIdSchema,
+  type StaffAccountDetails,
+} from '@/modules/staff';
 import { staffCan, type StaffUser } from '@/modules/staff-auth';
 
 const MEGABYTE = 1024 * 1024;
@@ -119,7 +126,7 @@ export default async function StaffAccountPage({
   );
 }
 
-/** Its plan (API-207), the places of a team (API-232) and own limits (API-173). */
+/** Its plan (API-207), the places of a team, its add-ons (API-208) and own limits (API-173). */
 async function PlanAndLimits({
   user,
   account,
@@ -130,7 +137,12 @@ async function PlanAndLimits({
   locale: Locale;
 }) {
   const { staff } = container();
-  const { items } = await staff.plans(false);
+  const [{ items }, places, addOns, currency] = await Promise.all([
+    staff.plans(false),
+    account.type === 'organization' ? staff.places(user.staffId, account.id) : null,
+    staff.addOns(user.staffId, account.id),
+    staff.currency(user.staffId, account.id),
+  ]);
   return (
     <>
       {account.state === 'active' ? (
@@ -149,9 +161,18 @@ async function PlanAndLimits({
           needsEnd={!user.isPlatformOwner}
         />
       ) : null}
-      {account.type === 'organization' ? (
-        <AccountPlaces places={await staff.places(user.staffId, account.id)} />
-      ) : null}
+      {places ? <AccountPlaces places={places} /> : null}
+      <AccountAddOns
+        accountId={account.id}
+        live={account.state === 'active' && ['trial', 'active'].includes(account.subscription.status)}
+        max={user.isPlatformOwner ? ADD_ON_MAX : ADD_ON_SUB_ADMIN_MAX}
+        currency={currency}
+        places={places}
+        addOns={addOns.map((a) => ({
+          ...a,
+          until: formatDateTime(new Date(a.expiresAt), locale, DEFAULT_TIME_ZONE),
+        }))}
+      />
       <AccountLimits
         accountId={account.id}
         type={account.type}
