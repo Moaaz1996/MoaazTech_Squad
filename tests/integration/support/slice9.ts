@@ -126,6 +126,17 @@ export async function seedEveryArea(app: TestApp): Promise<void> {
      select place.id, $1, date_trunc('month', $2::timestamptz)::date, 10 from place`,
     [a, now],
   );
+  // CR-020 C8: the count of web searches and one of them.
+  await db.query(
+    `insert into public.account_search_usage (account_id, period_start, platform_used)
+     values ($1, date_trunc('month', $2::timestamptz)::date, 1) on conflict do nothing`,
+    [a, now],
+  );
+  await db.query(
+    `insert into ops.search_reservation (account_id, period_start, created_at)
+     values ($1, date_trunc('month', $2::timestamptz)::date, $2::timestamptz)`,
+    [a, now],
+  );
   // CR-026: an agent for chosen members.
   await db.query(
     `insert into public.agent_member (account_id, agent_id, user_id)

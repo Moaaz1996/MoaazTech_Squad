@@ -100,7 +100,13 @@ export class BraveSearch implements SearchProvider {
 
 export type LookupOutcome =
   | { ok: true; provider: SearchProviderName; results: SearchResult[] }
-  | { ok: false; reason: 'timeout' | 'failed' | 'not_configured' };
+  | { ok: false; reason: 'timeout' | 'failed' | 'not_configured' }
+  | { ok: false; reason: 'limit'; limit: SearchLimit };
+
+/** RULE-131, RULE-157: whose searches of the month are used up: the person's own (plan or part) or the whole team's. */
+export type SearchLimit = 'own' | 'team';
+
+type Reservation = { reservation_id: string; refused: null } | { reservation_id: null; refused: SearchLimit };
 
 /** RULE-015: each lookup stops after 20 seconds and then counts as failed. */
 export const LOOKUP_TIMEOUT_MS = 20_000;
@@ -114,7 +120,10 @@ export interface WebSearchDeps {
   afterLookup?: (accountId: string, provider: SearchProviderName) => Promise<void>;
 }
 
-/** Runs one lookup with fallback across providers, inside one time limit, and counts it per month. */
+/**
+ * Runs one lookup with fallback across providers, inside one time limit. RULE-131: it takes one search of the month before
+ * anything is sent and gives it back when no service answered; the fallback belongs to the same search (ADR-041 §3).
+ */
 export class WebSearch {
   constructor(private readonly deps: WebSearchDeps) {}
 
@@ -128,6 +137,34 @@ export class WebSearch {
 
   async lookup(accountId: string, query: string, outer?: AbortSignal): Promise<LookupOutcome> {
     if (!this.configured) return { ok: false, reason: 'not_configured' };
+    const taken = await this.reserve();
+    if (!taken) return { ok: false, reason: 'failed' };
+    if (taken.refused) return { ok: false, reason: 'limit', limit: taken.refused };
+    const outcome = await this.run(accountId, query, outer);
+    if (!outcome.ok) await this.release(taken.reservation_id);
+    return outcome;
+  }
+
+  /** Null when the count is not possible: then nothing is searched, so the limit always holds. */
+  private async reserve(): Promise<Reservation | null> {
+    try {
+      const [row] = await this.deps.db.query<Reservation>(`select * from app.reserve_platform_search($1)`, [
+        this.deps.clock.now(),
+      ]);
+      return row ?? null;
+    } catch (error) {
+      logger.error({ event: 'web.reserve_failed', errorType: (error as Error).name });
+      return null;
+    }
+  }
+
+  private async release(id: string): Promise<void> {
+    await this.deps.db
+      .query(`select app.release_platform_search($1, $2)`, [id, this.deps.clock.now()])
+      .catch((error: Error) => logger.error({ event: 'web.release_failed', errorType: error.name }));
+  }
+
+  private async run(accountId: string, query: string, outer?: AbortSignal): Promise<LookupOutcome> {
     const controller = new AbortController();
     let timedOut = false;
     const timer = setTimeout(() => {

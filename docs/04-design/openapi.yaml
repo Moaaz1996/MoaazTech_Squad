@@ -13399,7 +13399,8 @@ paths:
       description: 'Customer host (`APP_HOST`, ADR-038). Owner of an individual account, owner or admin of an organization (members `403 FORBIDDEN`).
         This month''s platform searches used and the limit, add-on searches left and their expiry (the plan period end), provider searches (for information: billed by the AI
         provider to the account''s key), the reset date, and `definition` = the text "One search = one web lookup an agent makes. Answers from knowledge
-        files or from the AI itself don''t count." in the user''s language. Runs inside `withAccountContext()` as `msq_app` (ADR-022). ADR-041 §4.'
+        files or from the AI itself don''t count." in the user''s language. Runs inside `withAccountContext()` as `msq_app` (ADR-022). ADR-041 §4.
+        Built (DEV-258); until add-ons and provider search are built, `addOnSearchesRemaining` and `providerUsed` are 0.'
       parameters:
       - $ref: '#/components/parameters/AccountId'
       responses:
@@ -14647,7 +14648,7 @@ components:
           - {type: 'null'}
         systemCode:
           type: [string, 'null']
-          description: 'Why a reply failed or is incomplete: AI_KEY_INVALID, AI_OUT_OF_CREDIT, AI_RATE_LIMITED (provider rate limit after retries, CR-008), AI_REQUEST_TOO_LARGE (request larger than the provider allows; not resent, CR-008), AI_BUSY, AI_REPLY_INCOMPLETE, NO_AI_CONNECTION. Set on the agent''s own reply (status failed or incomplete), not on a separate system message (CR-005, DEV-28)'
+          description: 'Why a reply failed or is incomplete: AI_KEY_INVALID, AI_OUT_OF_CREDIT, AI_RATE_LIMITED (provider rate limit after retries, CR-008), AI_REQUEST_TOO_LARGE (request larger than the provider allows; not resent, CR-008), AI_BUSY, AI_REPLY_INCOMPLETE, NO_AI_CONNECTION. Set on the agent''s own reply (status failed or incomplete), not on a separate system message (CR-005, DEV-28). One notice comes with status complete: PLATFORM_SEARCH_LIMIT_REACHED, no web searches left this month (RULE-131, DEV-258)'
         citations:
           type: array
           items: {$ref: '#/components/schemas/Citation'}
@@ -15216,7 +15217,7 @@ components:
         attempt: {type: integer, minimum: 1, maximum: 4}
         errorCode:
           type: [string, 'null']
-          description: 'Failures (status retrying or failed): AI_BUSY, AI_KEY_INVALID, AI_OUT_OF_CREDIT, AI_RATE_LIMITED, AI_REQUEST_TOO_LARGE (CR-008), AI_REPLY_INCOMPLETE, NO_AI_CONNECTION, WEB_UNAVAILABLE, WEB_NOT_CONFIGURED, INTERNAL_ERROR. Skips (status skipped): MISSED (more than 24 h late; no catch-up), ACCOUNT_PAUSED (the account could not act at that time, EC-233), TASK_PAUSED, AGENT_DISABLED, BUDGET_HARD_STOP (CR-005, DEV-74)'
+          description: 'Failures (status retrying or failed): AI_BUSY, AI_KEY_INVALID, AI_OUT_OF_CREDIT, AI_RATE_LIMITED, AI_REQUEST_TOO_LARGE (CR-008), AI_REPLY_INCOMPLETE, NO_AI_CONNECTION, PLATFORM_SEARCH_LIMIT_REACHED (no web searches left this month, not retried, DEV-258), WEB_UNAVAILABLE, WEB_NOT_CONFIGURED, INTERNAL_ERROR. Skips (status skipped): MISSED (more than 24 h late; no catch-up), ACCOUNT_PAUSED (the account could not act at that time, EC-233), TASK_PAUSED, AGENT_DISABLED, BUDGET_HARD_STOP (CR-005, DEV-74)'
         newItems: {type: integer}
         finishedAt:
           type: [string, 'null']

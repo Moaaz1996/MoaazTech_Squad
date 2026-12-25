@@ -521,7 +521,7 @@ export class SchedulerService {
       if (!(error instanceof TrackingError)) {
         logger.error({ event: 'scheduler.run_error', runId: run.id, errorType: (error as Error).name });
       }
-      if (!attempt.lastAttempt) {
+      if (!attempt.lastAttempt && code !== 'PLATFORM_SEARCH_LIMIT_REACHED') {
         await repo.markRetrying(db, run.id, code, clock.now());
         return { status: 'retry', code };
       }
@@ -574,15 +574,21 @@ export class SchedulerService {
 
     const found: SearchResult[] = [];
     let answered = 0;
+    let limited = false;
     for (const q of parseQueries(plan.text, task.topic)) {
       const guarded = guardQuery({ query: q, privateTexts: [], ownerText: task.topic }); // RULE-013
       if (!guarded.ok) continue;
       const outcome = await web.lookup(accountId, guarded.query); // RULE-015: 20 s each
+      if (!outcome.ok && outcome.reason === 'limit') {
+        limited = true; // RULE-131: the report is written from what was found before
+        break;
+      }
       if (!outcome.ok) continue;
       answered += 1;
       found.push(...outcome.results);
     }
-    if (answered === 0) throw new TrackingError('WEB_UNAVAILABLE');
+    if (answered === 0)
+      throw new TrackingError(limited ? 'PLATFORM_SEARCH_LIMIT_REACHED' : 'WEB_UNAVAILABLE');
 
     // RULE-029: only items whose link and title were never reported by this task (and no repeats in this run).
     const candidates = found.map((item) => ({ item, keys: itemKeys(item) })).filter((c) => c.keys.length > 0);

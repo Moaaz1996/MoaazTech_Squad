@@ -533,6 +533,31 @@ describe('tracking runs (US-029, US-030, US-031)', () => {
     });
   });
 
+  it('RULE-131 no web searches left this month: the run fails once, says why and is not retried', async () => {
+    const { date } = nextDay(app);
+    await connectAi(app);
+    scriptModels(app);
+    const task = await dailyTask('legal');
+    await app.db.query(
+      `insert into public.account_limit (account_id, platform_search_monthly_limit) values ($1, 0)
+       on conflict (account_id) do update set platform_search_monthly_limit = 0`,
+      [app.owner.accountId],
+    );
+    await tickAt(app, localAt(date, '08:00', 'Asia/Riyadh', 1));
+    await app.db.query(
+      `update public.account_limit set platform_search_monthly_limit = null where account_id = $1`,
+      [app.owner.accountId],
+    );
+    expect((await runs(task.id)).items[0]).toMatchObject({
+      status: 'failed',
+      errorCode: 'PLATFORM_SEARCH_LIMIT_REACHED',
+    });
+    const [alert] = await app.db.query<{ body: string }>(
+      `select body from public.notification where type = 'system_alert' order by created_at desc limit 1`,
+    );
+    expect(alert!.body).toContain('the web searches of this month are used');
+  });
+
   it('TC-102 US-031 platform off for 30 hours: missed runs are not caught up; the next run is normal', async () => {
     const { date } = nextDay(app);
     await connectAi(app);

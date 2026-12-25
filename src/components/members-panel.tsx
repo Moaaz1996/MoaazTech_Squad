@@ -133,7 +133,7 @@ function PlaceUse({ place }: { place: PlaceView }) {
   const { parts, used, tokenLimit } = place;
   return (
     <ul className="space-y-0.5 text-sm">
-      <li>{t('searchesPart', { limit: parts.platformSearches })}</li>
+      <li>{t('searchesOf', { used: used.platformSearches, limit: parts.platformSearches })}</li>
       <li>{t('tasksOf', { used: used.activeTasks, limit: parts.activeTasks })}</li>
       <li className="text-xs text-mute">
         {tokenLimit === null
@@ -342,6 +342,7 @@ function MemberTable({
       <p className="mt-1 max-w-prose text-sm text-mute" data-testid="team-totals">
         {t('teamTotals', {
           searches: totals.limits.platformSearches,
+          searchesUsed: totals.used.platformSearches,
           tasks: totals.limits.activeTasks,
           used: totals.used.activeTasks,
         })}{' '}

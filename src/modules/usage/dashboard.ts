@@ -55,6 +55,17 @@ export interface Budget {
   hardStop: boolean;
 }
 
+/** API-210 response (openapi.yaml AccountSearchUsage), without the definition text. */
+export interface SearchUsage {
+  periodStart: string;
+  resetsAt: string;
+  platformUsed: number;
+  platformLimit: number;
+  addOnSearchesRemaining: number;
+  providerUsed: number;
+  limitReachedAt: string | null;
+}
+
 /** API-024 response (openapi.yaml UsageSummary). */
 export interface UsageSummary {
   month: string;
@@ -115,6 +126,23 @@ function weekStartOf(date: { year: number; month: number; day: number }): string
 
 export class UsageService {
   constructor(private readonly deps: { db: Db; clock: Clock }) {}
+
+  /** API-210 (RULE-131; months are UTC): `403` for a member, whose own part is on the Members page. */
+  async searches(): Promise<SearchUsage> {
+    const row = await repo.searchUsage(this.deps.db, this.deps.clock.now());
+    if (!row) throw new AppError('FORBIDDEN');
+    const [year = 0, month = 0] = row.period_start.split('-').map(Number);
+    return {
+      periodStart: row.period_start,
+      resetsAt: new Date(Date.UTC(year, month, 1)).toISOString(),
+      platformUsed: row.platform_used,
+      platformLimit: row.platform_limit,
+      // Add-ons (API-208) and provider search (API-211) are not built yet (DEV-258).
+      addOnSearchesRemaining: 0,
+      providerUsed: 0,
+      limitReachedAt: row.limit_reached_at ? new Date(row.limit_reached_at).toISOString() : null,
+    };
+  }
 
   private async budget(accountId: string): Promise<Budget | null> {
     const row = await repo.budget(this.deps.db, accountId);

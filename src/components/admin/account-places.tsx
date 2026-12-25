@@ -11,7 +11,7 @@ export interface StaffPlace {
   email: string | null;
   tokenLimit: number | null;
   parts: { platformSearches: number; activeTasks: number };
-  used: { tokens: number; activeTasks: number };
+  used: { tokens: number; platformSearches: number; activeTasks: number };
 }
 
 /** US-137 (RULE-157): the places of a team with their parts and use. Read only: the owner of the team divides the totals. */
@@ -45,8 +45,7 @@ export function AccountPlaces({ places }: { places: StaffPlace[] }) {
             {
               key: 'searches',
               header: t('searches'),
-              numeric: true,
-              cell: (p) => format.number(p.parts.platformSearches),
+              cell: (p) => t('of', { used: p.used.platformSearches, limit: p.parts.platformSearches }),
             },
             {
               key: 'tasks',

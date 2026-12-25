@@ -84,7 +84,7 @@ export interface ReplyAugmenter {
     block: string;
     tools?: ToolSet;
     maxSteps?: number;
-    finish(language: Language): { citations: CitationInput[]; notes: string[] };
+    finish(language: Language): { citations: CitationInput[]; notes: string[]; code: string | null };
   }>;
 }
 
@@ -553,14 +553,15 @@ export class TurnEngine {
     }
 
     // RULE-019 / RULE-014 / RULE-073 notices by code, then the RULE-058 disclaimer last (Legal, Finance, HR).
-    const extra = result.text && context ? context.finish(step.language) : { citations: [], notes: [] };
+    const extra =
+      result.text && context ? context.finish(step.language) : { citations: [], notes: [], code: null };
     const body = extra.notes.length ? `${result.text.trimEnd()}\n\n${extra.notes.join('\n')}` : result.text;
     const finalText = result.text ? withDisclaimer(body, agent.disclaimer, step.language) : '';
     if (extra.citations.length) await repo.insertCitations(db, accountId, id, extra.citations);
     await repo.updateMessage(db, accountId, id, {
       content: finalText,
       status: result.status,
-      systemCode: result.code,
+      systemCode: result.code ?? extra.code,
       tokensIn: result.tokensIn,
       tokensOut: result.tokensOut,
     });

@@ -119,6 +119,8 @@ export const EXPORT_EXCLUDED: Record<string, string> = {
   'public.document_member':
     'With whom a file is shared (CR-026); the Knowledge page shows it to the person who shares it.',
   'public.account_place_usage': 'Counts of the month for each place (CR-021); no content.',
+  'public.account_search_usage': 'The number of web searches of the month (RULE-131); no content.',
+  'ops.search_reservation': 'One row for each web search, without the query (90 days).',
   'public.invitation':
     'Invitations hold the addresses of other people; the members page shows the open ones (C2b).',
   'public.ownership_transfer':

@@ -45,11 +45,14 @@ export default async function UsagePage({
   const month = query.success ? query.data.month : undefined;
   const filterQuery = usageQuerySchema.safeParse({ agentId: one('agentId'), modelId: one('modelId') });
   const c = container();
-  const [prices, connections, agents] = await Promise.all([
+  const [prices, searches, connections, agents] = await Promise.all([
     c.usageStats.prices(user.accountId),
+    c.usageStats.searches(),
     c.ai.list(user.accountId),
     c.agents.list(user.accountId, { own: true }),
   ]);
+  const { accounts } = await c.accounts.mine(user.userId, locale);
+  const team = accounts.find((a) => a.accountId === user.accountId)?.type === 'organization';
   // A filter the page cannot use (not an agent of this account, too long) is left out, not an error.
   const agentFilter =
     filterQuery.success && agents.some((a) => a.id === filterQuery.data.agentId)
@@ -182,6 +185,28 @@ export default async function UsagePage({
           ))}
         </dl>
       </section>
+
+      {d.isCurrentMonth ? (
+        <section aria-labelledby="searches-title" className={`${CARD} mt-6 p-4 sm:p-6`}>
+          <h2 id="searches-title" className={SECTION_TITLE}>
+            {t('searchTitle')}
+          </h2>
+          <p className="mt-2 font-display text-lg font-semibold tabular-nums" data-testid="usage-searches">
+            {t('searchOf', { used: searches.platformUsed, limit: searches.platformLimit })}
+          </p>
+          <p className="mt-1 max-w-prose text-sm text-mute">
+            {t('searchReset', {
+              date: new Intl.DateTimeFormat(intlLocaleOf(locale), {
+                day: 'numeric',
+                month: 'long',
+                timeZone: 'UTC',
+              }).format(new Date(searches.resetsAt)),
+            })}{' '}
+            {team ? t('searchTeam') : null}
+          </p>
+          <p className="mt-1 max-w-prose text-sm text-mute">{t('searchDefinition')}</p>
+        </section>
+      ) : null}
 
       <section aria-labelledby="quality-title" className="mt-8">
         <h2 id="quality-title" className={SECTION_TITLE}>

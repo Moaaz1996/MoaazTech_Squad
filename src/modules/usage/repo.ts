@@ -272,3 +272,20 @@ export async function replacePrices(
     );
   }
 }
+
+export interface SearchUsageRow {
+  period_start: string;
+  platform_used: number;
+  platform_limit: number;
+  limit_reached_at: Date | string | null;
+}
+
+/** API-210 (RULE-131): this month's platform searches of the account; undefined for a member of a team. */
+export async function searchUsage(db: Db, now: Date): Promise<SearchUsageRow | undefined> {
+  const [row] = await db.query<SearchUsageRow>(
+    `select u.period_start::text as period_start, u.platform_used, u.platform_limit, u.limit_reached_at
+     from app.current_search_usage($1) u`,
+    [now],
+  );
+  return row;
+}
