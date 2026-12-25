@@ -4,6 +4,7 @@ import { container } from '@/app/_server/container';
 import { currentAdmin } from '@/app/_server/session';
 import { BudgetForm, PriceTableForm } from '@/components/usage-forms';
 import { intlLocaleOf, isLocale, type Locale } from '@/lib/i18n/config';
+import { formatDateTime } from '@/lib/time/zones';
 import { usageQuerySchema } from '@/modules/usage';
 import { nonCredentialFormProps, nonCredentialInputProps } from '@/components/form-fields';
 import { buttonClasses } from '@/components/ui/button';
@@ -204,6 +205,16 @@ export default async function UsagePage({
             })}{' '}
             {team ? t('searchTeam') : null}
           </p>
+          {searches.addOns
+            .filter((a) => a.remaining)
+            .map((a) => (
+              <p key={a.id} className="mt-1 max-w-prose text-sm" data-testid="usage-add-on">
+                {t('searchAddOn', {
+                  left: a.remaining ?? 0,
+                  date: formatDateTime(new Date(a.expiresAt), locale, d.timeZone),
+                })}
+              </p>
+            ))}
           <p className="mt-1 max-w-prose text-sm text-mute">{t('searchDefinition')}</p>
         </section>
       ) : null}

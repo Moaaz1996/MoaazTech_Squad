@@ -50,7 +50,12 @@ export interface StaffStep {
   danger?: boolean;
   /** Ask for the password and the app code after the reason (RULE-117). */
   reauth?: boolean;
-  request: (reason: string) => { path: string; method: 'POST' | 'PATCH' | 'PUT' | 'DELETE'; body?: unknown };
+  request: (reason: string) => {
+    path: string;
+    method: 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+    body?: unknown;
+    headers?: Record<string, string>;
+  };
   onDone: () => void;
 }
 
@@ -73,10 +78,10 @@ export function ReasonDialog({ step, onClose }: { step: StaffStep | null; onClos
 
   async function send(why: string, token?: string): Promise<string | undefined> {
     if (!step) return undefined;
-    const { path, method, body } = step.request(why);
+    const { path, method, body, headers } = step.request(why);
     const res = await api(locale, path, {
       method,
-      ...(token ? { headers: { 'X-Reauth-Token': token } } : {}),
+      headers: { ...headers, ...(token ? { 'X-Reauth-Token': token } : {}) },
       ...(body === undefined ? {} : { body }),
     });
     if (!res.ok) return problemText(res.problem);

@@ -651,6 +651,26 @@ test('US-127 RULE-120 the platform owner gives an account its plan with another 
   expect(await auditActions()).toContain('subscription.change');
 });
 
+test('US-132 TC-479 the platform owner gives an account an add-on with a price', async () => {
+  const addOns = staff.getByTestId('account-add-ons');
+  await expect(addOns).toContainText(en.admin.addOns.empty);
+  await expect(addOns.getByLabel(en.admin.addOns.forWhom)).toHaveCount(0); // a personal account has one person
+  await addOns.locator('input[name=quantity]').fill('200');
+  await addOns.locator('input[name=price]').fill('49.50');
+  await addOns.getByRole('button', { name: en.admin.addOns.save }).click();
+  await expect(staff.getByRole('dialog')).toContainText('200 extra web searches');
+  await giveReason('Asked by phone');
+  await expect(addOns).toContainText(en.admin.addOns.done);
+  const row = addOns
+    .getByTestId('add-on-list')
+    .getByRole('row')
+    .filter({ hasText: '200 extra web searches' });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText('49.50');
+  await expectNoSeriousA11yViolations(staff);
+  expect(await auditActions()).toContain('addon.grant');
+});
+
 test('US-116 TC-434 EC-211 a deactivated login is signed out and cannot sign in until it is active again', async () => {
   await openItem(en.admin.nav.accounts);
   await staff.getByRole('link', { name: en.admin.logins.title }).click();
@@ -821,6 +841,15 @@ test('US-137 US-127 RULE-138 RULE-157 a team plan with totals; the staff see the
   await expect(own).toContainText('0 of 750');
   await expect(own).toContainText('0 of 5');
   await expect(places.getByRole('combobox')).toHaveCount(0);
+  // RULE-157: an add-on for one member comes on top of the own part.
+  const addOns = staff.getByTestId('account-add-ons');
+  await addOns.locator('select[name=kind]').selectOption('tasks');
+  await addOns.locator('input[name=quantity]').fill('3');
+  await addOns.locator('input[name=price]').fill('0');
+  await addOns.locator('select[name=placeId]').selectOption({ label: CUSTOMER });
+  await addOns.getByRole('button', { name: en.admin.addOns.save }).click();
+  await giveReason('Three more for this person');
+  await expect(own).toContainText('0 of 5 + 3');
   await expectNoSeriousA11yViolations(staff);
   await staff.setViewportSize({ width: 360, height: 740 });
   for (const path of [new URL(staff.url()).pathname.replace('/en/', '/ar/'), '/ar/admin/plans']) {
