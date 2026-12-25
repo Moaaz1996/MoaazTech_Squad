@@ -12238,7 +12238,7 @@ paths:
       x-host: app
       security:
       - cookieAuth: []
-      description: 'CR-021 (built in C3, DEV-252). Customer host. Owner and admins see every place, a member the own place only; numbers only. An individual account answers 409 CONFLICT. ADR-040 §8.'
+      description: 'CR-021 (built in C3, DEV-252). Customer host. Owner and admins see every place, a member the own place only; numbers only. An individual account answers 409 CONFLICT. ADR-040 §8. CR-026 (when built): each place with its part of the team totals instead of a member plan, ADR-040 §9.'
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       responses:
@@ -12288,7 +12288,7 @@ paths:
       x-host: app
       security:
       - cookieAuth: []
-      description: 'CR-021 (built in C3, DEV-252). Customer host. Not above the member plan (400). ADR-040 §8.'
+      description: 'CR-021 (built in C3, DEV-252). Customer host. Not above the member plan (400). ADR-040 §8. CR-026 (when built): also searchPart and taskPart, never above the team total (400), ADR-040 §9.'
       parameters:
       - {name: placeId, in: path, required: true, schema: {type: string, format: uuid}}
       - {$ref: '#/components/parameters/AccountId'}
@@ -12354,7 +12354,7 @@ paths:
       x-host: admin
       security:
       - staffCookieAuth: []
-      description: 'CR-021 (built in C3, DEV-252). Admin host. Permission accounts.limits. An unknown place, a plan that is not a member plan or a place named twice answers 400 and changes nothing. The use of the month stays with the place. Audit place.change. ADR-040 §8.'
+      description: 'CR-021 (built in C3, DEV-252). Admin host. Permission accounts.limits. An unknown place, a plan that is not a member plan or a place named twice answers 400 and changes nothing. The use of the month stays with the place. Audit place.change. ADR-040 §8. CR-026: withdrawn when RULE-157 is built, ADR-040 §9.'
       parameters:
       - {name: accountId, in: path, required: true, schema: {type: string, format: uuid}}
       requestBody:
