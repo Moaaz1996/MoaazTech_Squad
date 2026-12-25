@@ -478,11 +478,6 @@ export class StaffService {
     return (await repo.addOns(this.db, staffId, accountId)).map(addOnOf);
   }
 
-  /** The usual currency of its prices, by where its owner is. */
-  currency(staffId: string, accountId: string): Promise<string> {
-    return repo.accountCurrency(this.db, staffId, accountId);
-  }
-
   /**
    * API-208 (RULE-135, SEC-079): the database checks the person, the plan and the place, and sets the end. `key` becomes the id
    * of the add-on, so a request that is sent twice gives one.

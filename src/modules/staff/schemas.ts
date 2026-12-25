@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { PLATFORM_CURRENCY } from '@/lib/currency';
 import { parseReference } from '@/lib/error-reference';
 import { LOCALES } from '@/lib/i18n/config';
 
@@ -178,7 +179,7 @@ export const addOnGrantSchema = z
     quantity: z.int().min(1).max(ADD_ON_MAX.searches),
     price: z.strictObject({
       amountMinor: z.int().min(0).max(1_000_000_000),
-      currency: z.string().regex(/^[A-Z]{3}$/),
+      currency: z.literal(PLATFORM_CURRENCY),
     }),
     placeId: z.uuid().nullable().optional(),
     reason,

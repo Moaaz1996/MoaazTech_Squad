@@ -674,16 +674,6 @@ export function addOns(db: StaffDb, staffId: string, accountId: string): Promise
   return db.query(`select * from staff_view.account_addons($1, $2)`, [staffId, accountId]);
 }
 
-/** Euro for an account in Europe, else riyal. */
-export async function accountCurrency(db: StaffDb, staffId: string, accountId: string): Promise<string> {
-  return one(
-    await db.query<{ currency: string }>(`select staff_view.account_currency($1, $2) as currency`, [
-      staffId,
-      accountId,
-    ]),
-  ).currency;
-}
-
 /** `is_new` is false when the same request came before: then nothing was given and nobody is told again. */
 export async function grantAddOn(
   db: StaffDb,
