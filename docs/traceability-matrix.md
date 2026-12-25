@@ -348,7 +348,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-046 | FR-165 (CR-024, Wave C) | RULE-148, RULE-145, RULE-146, EC-285, EC-286, EC-287, EC-288, EC-289 | UC-046 | US-146 | API-026, API-029, API-205, API-206 | ADR-044 (amendment), ADR-015 | `modules/agents`, `guards.ts`, `modules/coordinator`, `modules/channels`, `modules/chat`, `20261231000000_wave_c_coordinator.sql` | TC-522, TC-523, TC-524 | Pass (local) | | CR-024 |
 | BR-044 | FR-173 (CR-026, Wave C) | RULE-157, RULE-139, RULE-124, RULE-131, EC-307, EC-308, EC-309, EC-310, EC-311 | — | US-154 | API-230, API-231, API-161, API-162, API-153, API-205, API-206 | ADR-040 §9, ADR-029, ADR-041 | — | TC-535, TC-536, TC-537 | Partly passed (C3, local; searches wait for C8) | | CR-026 |
 | BR-044, BR-037 | FR-174 (CR-026, Wave C) | RULE-158, RULE-126, RULE-076, EC-312, EC-313, EC-314 | UC-036 | US-155 | API-163, API-164, API-247 | ADR-030 (amendment) | — | TC-538, TC-539 | Pass (C3, local) | | CR-026 |
-| BR-044 | FR-175 (CR-026, Wave C) | RULE-105, RULE-118 | — | — | — | ADR-015, ADR-030 (amendment) | — | TC-540 | Not run | | CR-026 |
+| BR-044 | FR-175 (CR-026, Wave C) | RULE-105, RULE-118 | — | — | API-100 | ADR-015, ADR-030 (amendment) | — | TC-540 | Pass (C3, local) | | CR-026 |
 | BR-054 | FR-166 (CR-025, App links) | RULE-149, RULE-155, RULE-156, RULE-012, EC-290, EC-291, EC-292, EC-301 | UC-048 | US-147 | — (own design CR) | — (own design CR) | — | TC-525, TC-526 | Not run | | CR-025 |
 | BR-054 | FR-167 (CR-025, App links) | RULE-150, RULE-011, RULE-074, RULE-077, EC-293, EC-294, EC-295 | UC-048 | US-148 | — (own design CR) | — (own design CR) | — | TC-527 | Not run | | CR-025 |
 | BR-054 | FR-168 (CR-025, App links) | RULE-151, EC-303, EC-305 | UC-048 | US-149 | — (own design CR) | — (own design CR) | — | TC-528 | Not run | | CR-025 |
@@ -1580,6 +1580,7 @@ resolved by owner decision; SEC-061 (b) kept, (a) and (c) moot; SEC-077 (a) fixe
 | SEC-093 | High | RULE-142, RULE-143, RULE-113, EC-267..EC-272 | ADR-043 §3, §4 | API-234..API-237, API-239 | Fixed, tested for the connections (portal part A); agent test with part B | TC-509, TC-510, TC-512 |
 | SEC-094 | Medium | RULE-145, RULE-146, EC-276, EC-278 | ADR-044 §1, §2 | API-026, API-029, API-245, API-246 | Built and tested (portal part B1) | TC-515, TC-516, TC-521 |
 | SEC-095 | High | RULE-147, RULE-085, EC-280, EC-282, EC-283 | ADR-044 §3, §4 | API-240..API-244 | Fixed (portal part B2) | TC-518, TC-519, TC-520 |
+| SEC-096 | Medium | RULE-105, RULE-118, RULE-042 | ADR-030 (amendment) | API-100 | Fixed (CR-026 build 3) | TC-540 |
 
 ### 20.2 CR-020 revision 3b (owner answers of 2026-12-18, 20:54 UTC)
 

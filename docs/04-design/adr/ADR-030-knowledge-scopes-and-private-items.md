@@ -90,3 +90,8 @@ We will use **Option A**.
 always has the people of its file, also when "Stop sharing" and the processing of the file run at the same time. Row policies per command decide who
 reads (creator, chosen members, everybody in the team, and only for an agent that is available to the reader) and who writes; a guard trigger lets
 owner and admins only trash and restore what others share. Who leaves the team is taken off all lists.
+
+**As built (build 3, DEV-257):** "Switch place" moves the link in one transaction: `app.channel_leave_other_places` checks that the login of the
+request is the one that linked this Telegram account and ends its other links; then the link of the chosen account is opened again, with its earlier
+conversation. A link that ended because the person left the team is marked (`ended_with_place`), so the bot still offers the other places; after
+"Unlink" it offers nothing. Security review: SEC-096.

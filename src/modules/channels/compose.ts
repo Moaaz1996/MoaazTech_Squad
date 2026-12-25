@@ -110,19 +110,27 @@ export function channelText(args: {
     .join('\n\n');
 }
 
+/** FR-175: a place as the bot names it; a team's name is shown as plain text. */
+export function placeName(lang: Lang, place: { account_type: string; name: string | null }): string {
+  const name = (place.name ?? '').replace(/[[\]()*_`~<>\s]+/gu, ' ').trim();
+  return place.account_type === 'individual' || !name ? messagesFor(lang).accounts.individual : name;
+}
+
 /** "1, 3" in the message language. */
 export function list(lang: Lang, items: (string | number)[]): string {
   return items.map(String).join(text(lang, 'listJoin'));
 }
 
-const CALLBACK = /^(rm|pp|pr|ca|kq):([0-9a-f-]{36}):([a-z0-9]{1,4})$/u;
+const CALLBACK = /^(rm|pp|pr|ca|kq|sw):([0-9a-f-]{36}):([a-z0-9]{1,4})$/u;
 
 export type Callback =
   | { kind: 'rm'; id: string; choice: string }
   | { kind: 'pp'; id: string; choice: string }
   | { kind: 'pr'; id: string; choice: string }
   | { kind: 'ca'; id: string; choice: string }
-  | { kind: 'kq'; id: string; choice: string };
+  | { kind: 'kq'; id: string; choice: string }
+  /** FR-175: `ask` (id = the place now) or `go` (id = the place to go to). */
+  | { kind: 'sw'; id: string; choice: string };
 
 /** Button data: "<kind>:<uuid>:<choice>" (≤ 64 bytes, Telegram's limit). */
 export function callbackData(kind: Callback['kind'], id: string, choice: string): string {

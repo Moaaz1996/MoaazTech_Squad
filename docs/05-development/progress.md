@@ -39,6 +39,7 @@
 | 1.25 | 2026-12-25 | developer | US-137, US-127: a plan of its own for each member of a team, the places and their use, a lower AI token limit by the owner, and staff who give an account a plan (§3bb; DEV-252). A customer cannot create a team before online payment exists |
 | 1.26 | 2026-12-25 | developer | US-154, US-112: the owner of a team divides the totals of its plan between the members, and gives an agent to all or to chosen members (CR-026, build 1 of 3; §3bc, DEV-253, DEV-254) |
 | 1.27 | 2026-12-25 | developer | US-155: everybody has an own knowledge base for each agent, shared with the team by hand; knowledge of a removed agent is kept or deleted by its person (CR-026, build 2 of 3; §3bd, DEV-255, DEV-256, DEF-041) |
+| 1.28 | 2026-12-25 | developer | FR-175: Telegram names the place and has "Switch place" for people with more than one; every member of a team can link the own Telegram (CR-026, build 3 of 3; §3be, DEV-257, DEF-042, SEC-096) |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -2011,6 +2012,7 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | DEV-254 Agents for chosen members (CR-026; API-161, API-162; TC-423 step 2 said "Agent not found") | New notice code `AGENT_NOT_AVAILABLE` (chat and Telegram); direct requests (picker, tracking task, retry) answer `AGENT_DISABLED`; API-043 (retry) now also refuses an agent that is off | RULE-114, RULE-068 | A mention can say what to do (ask the owner); one existing code is enough for the others | - | Accepted (P) |
 | DEV-255 Own knowledge in a team (CR-026; API-163, API-164) | Checks for duplicates and conflicts, and "Replace", look only at the person's own knowledge. Replacing keeps the sharing. File names are unique per person, and among the files shared with the whole team. A file that is added again after deletion, or restored while its name is taken in the team, is private. The list of people shows their name or e-mail. Owner and admins get only "Stop sharing". No entry in the activity log. A member's export holds the own knowledge only | RULE-158, RULE-076, RULE-118 | A check against private knowledge of others would show that it exists | An own choice in every case that keeps the private side closed | - | Accepted (P) |
 | DEV-256 New endpoint API-247 `POST /kb/unavailable-agents` | The question "keep or delete?" of EC-312 needs an answer that is remembered | RULE-158, EC-312 | One call for one or more agents; "delete" moves the knowledge to the Trash | Not in the design of CR-026 | - | Accepted (P) |
+| DEV-257 Telegram with several places (CR-026; API-100) | With one other place the press moves at once, with more the bot asks which. The earlier conversation of a place goes on. The "Telegram linked" alert comes with the first move into a place only. Who left the team gets the choice of the own places once a day, and at every press. A place that cannot act (plan ended) is not entered | FR-175, RULE-105, RULE-042 | An e-mail for every change would hide the alerts that matter | A link is in one place at a time, so reminders and reports of the other places do not come on Telegram | - | Accepted (P) |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
@@ -3156,3 +3158,18 @@ Tests: `own-knowledge.test.ts` (TC-538, TC-539), `members.test.ts`, `32-members.
 privacy between people is proved by the integration tests, which run as the role `msq_app`.
 Decisions and deviations: DEV-255, DEV-256 (§4). Still to build from CR-026: Telegram with two places (build 3). The private knowledge of a
 person who left the team is still not purged after 30 days (planned slice C7, needed before production).
+
+## 3be. CR-026 build 3: Telegram with several places, 2026-12-25
+
+**What a person with an own account and a team sees:** every message of the bot starts with the place, for example "Place: Alpha Co", and ends
+with the button "Switch place". After the press the next messages go to the other place only. Reminders and reports of the place that was left
+stay in the app. **People with one place see no difference.**
+
+| Part | What was built |
+|---|---|
+| Migration `20270106000000_wave_c_telegram_places.sql` | `ended_with_place`, the list of places, the check for moving a link. Staging: see staging-status.md |
+| `modules/channels` | `withPlace` for every message to a linked chat (answers, reminders, reports, knowledge cards); `onSwitch` in the webhook, so it works when the place now is closed |
+| DEF-042 (High, fixed) | Only one person of a team could link Telegram: a unique index allowed one link per account, so the second member got an error. The index is per person now |
+
+Tests: `telegram-places.test.ts` (TC-540, SEC-096, DEF-042). `telegram.test.ts` is unchanged and proves that one place looks as before.
+Decisions and deviations: DEV-257 (§4). CR-026 is built, except the leader's own account becoming the team, which comes with online payment.

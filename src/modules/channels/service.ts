@@ -36,6 +36,7 @@ import {
   list,
   parseCallback,
   parseLineChoice,
+  placeName,
   splitDisclaimer,
   SUMMARY_MAX_CHARS,
   text,
@@ -44,7 +45,7 @@ import {
 } from './compose';
 import * as repo from './repo';
 import type { TelegramUpdate } from './schemas';
-import type { TelegramButton, TelegramTransport } from './types';
+import type { TelegramButton, TelegramOutgoing, TelegramTransport } from './types';
 
 /**
  * Telegram channel (US-041, US-043, US-045; ADR-012, ADR-015).
@@ -59,6 +60,8 @@ import type { TelegramButton, TelegramTransport } from './types';
  * - CR-009 (RULE-078, D-8): after an agent reply, the reply's knowledge questions as one message with one row of
  *   Keep old / Use new / Keep both per line (`ops.channel_action` kind `kb_question`); a press decides that line
  *   (first decision wins, RULE-025) and the message is edited to show the result.
+ * - FR-175 (RULE-105): for a person with more than one place every message names the place and has "Switch place";
+ *   the button moves the link to another place of the same login, checked by the database on every press.
  * - RULE-045: long answers become a summary of at most 1,000 characters (light model, RULE-053) with the
  *   disclaimer and links. RULE-061 / ADR-012: Telegram data is only used to answer the owner; nothing is used to
  *   train or develop AI models (no training features exist, and AI calls go to the owner's providers only).
@@ -114,6 +117,8 @@ const NEEDS_COORDINATOR: ReadonlySet<QuickCommand['kind']> = new Set(['remind', 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** Replies to wrong codes per Telegram user and hour (brute-force and spam guard). */
 const WRONG_CODE_REPLIES = { limit: 3, windowSeconds: 3600 };
+/** FR-175: changes of the place per Telegram user. */
+const SWITCHES = { limit: 20, windowSeconds: 600 };
 /** TD-067: cards edited per hourly run at most (the rest wait for the next run; Telegram ≤ 1 message/s per chat). */
 const EXPIRY_EDITS_PER_RUN = 20;
 
@@ -226,15 +231,33 @@ export class ChannelService {
       return;
     }
 
+    const pressed = callback ? parseCallback(callback.data ?? null) : null;
+    if (callback && pressed?.kind === 'sw') {
+      await this.onSwitch(pressed, callback.id, { userId, chatId, lang, from });
+      return;
+    }
+
     const link = await repo.linkByExternal(globalDb, userId);
     if (!link) {
       // RULE-042 / EC-009: one generic reply per 24 hours, no processing, no owner data.
       if (callback) return;
       if (await repo.linkedAccountDeactivated(globalDb, userId)) {
-        this.reply(chatId, messagesFor(lang).errors.ACCOUNT_DEACTIVATED, lang);
+        const places = await repo.channelPlaces(globalDb, userId);
+        this.reply(
+          chatId,
+          messagesFor(lang).errors.ACCOUNT_DEACTIVATED,
+          lang,
+          this.placeButtons(lang, places),
+        );
         return;
       }
       if (await repo.claimGenericReply(globalDb, this.userHash(userId), now)) {
+        // EC-185: who left the team this chat was linked to can go on in the own places.
+        const places = await repo.channelPlaces(globalDb, userId);
+        if (places.length > 0) {
+          this.reply(chatId, text(lang, 'placeGone'), lang, this.placeButtons(lang, places));
+          return;
+        }
         this.reply(chatId, `${text('en', 'privateAssistant')}\n${text('ar', 'privateAssistant')}`, 'en');
       }
       return;
@@ -265,20 +288,153 @@ export class ChannelService {
   }
 
   /** Sends a fixed text after the response (no account involved). */
-  private reply(chatId: string, body: string, lang: Lang): void {
+  private reply(chatId: string, body: string, lang: Lang, buttons: TelegramButton[][] = []): void {
     const transport = this.deps.transport;
     if (!transport) return;
     this.deps.schedule(async () => {
-      const result = await transport.send({ chatId, text: body, language: lang });
+      const result = await transport.send({ chatId, text: body, language: lang, buttons });
       if (result.status !== 'ok') logger.warn({ event: 'telegram.reply_failed', code: result.code });
     });
   }
 
-  private async linkWithCode(
-    code: string,
-    who: { userId: string; chatId: string; lang: Lang; from: { username?: string; first_name?: string } },
-  ): Promise<void> {
-    const { db, globalDb, clock, keyring } = this.deps;
+  // --- Places (FR-175, RULE-105) ----------------------------------------------------------------------------
+
+  private placeButtons(lang: Lang, places: repo.Place[]): TelegramButton[][] {
+    return places.map((p) => [
+      { text: clipText(placeName(lang, p), 60), data: callbackData('sw', p.account_id, 'go') },
+    ]);
+  }
+
+  /** Every message to a linked chat: a person with more than one place sees which one speaks, and can switch. */
+  private async withPlace<T extends TelegramOutgoing>(accountId: string, message: T): Promise<T> {
+    const places = await repo.myPlaces(this.deps.db);
+    const here = places.find((p) => p.account_id === accountId);
+    if (!here || places.length < 2) return message;
+    const lang = message.language;
+    return {
+      ...message,
+      text: `${text(lang, 'place', { name: placeName(lang, here) })}\n\n${message.text}`,
+      buttons: [
+        ...(message.buttons ?? []),
+        [{ text: text(lang, 'switchPlace'), data: callbackData('sw', accountId, 'ask') }],
+      ],
+    };
+  }
+
+  /**
+   * "Switch place" or a place was pressed. Handled before any account is known, so it also works when the place now is
+   * closed. The places come from the database for the login that linked this Telegram account; the id in the button is
+   * only a choice between them.
+   */
+  private async onSwitch(data: Callback, callbackId: string, who: Sender): Promise<void> {
+    const { globalDb, clock, transport } = this.deps;
+    this.deps.schedule(async () => {
+      await transport?.answerCallback(callbackId).catch(() => undefined);
+    });
+    const places = await repo.channelPlaces(globalDb, who.userId);
+    if (places.length === 0) return; // unlinked or a stranger: nothing (US-041)
+    const now = places.find((p) => p.is_current);
+    const others = places.filter((p) => !p.is_current);
+    const allowed = await consumeToken(globalDb, `tg:switch:${this.userHash(who.userId)}`, SWITCHES, clock);
+    if (!allowed.allowed) {
+      this.reply(who.chatId, text(who.lang, 'tooManySwitches'), who.lang);
+      return;
+    }
+    const { lang } = who;
+    const target =
+      data.choice === 'go'
+        ? places.find((p) => p.account_id === data.id)
+        : now && others.length === 1
+          ? others[0]
+          : undefined;
+    if (!target) {
+      if (others.length === 0 && now) {
+        this.reply(who.chatId, text(lang, 'onlyPlace', { name: placeName(lang, now) }), lang);
+        return;
+      }
+      const ask = text(lang, data.choice === 'go' ? 'placeUnavailable' : 'choosePlace');
+      this.reply(who.chatId, ask, lang, this.placeButtons(lang, others));
+      return;
+    }
+    if (target.is_current) {
+      this.reply(who.chatId, text(lang, 'alreadyInPlace', { name: placeName(lang, target) }), lang);
+      return;
+    }
+    try {
+      await withAccountContext(
+        { accountId: target.account_id, userId: target.user_id, actor: 'channel' },
+        () => this.moveTo(target, who),
+      );
+    } catch (error) {
+      logger.error({ event: 'telegram.switch_failed', errorType: (error as Error).name });
+      this.reply(who.chatId, text(lang, 'failed'), lang);
+    }
+  }
+
+  private async moveTo(target: repo.Place, who: Sender): Promise<void> {
+    const { db, clock } = this.deps;
+    const accountId = target.account_id;
+    const lang = (await repo.settings(db, accountId))?.uiLanguage ?? who.lang;
+    const name = placeName(lang, target);
+    const reason = await this.closedReason(lang);
+    if (reason) {
+      const places = (await repo.myPlaces(db)).filter((p) => p.account_id !== accountId);
+      const body = text(lang, 'placeClosed', { name, reason });
+      this.reply(who.chatId, body, lang, this.placeButtons(lang, places));
+      return;
+    }
+    await db.transaction(async (tx) => {
+      await repo.leaveOtherPlaces(tx, who.userId, clock.now());
+      await this.openLink(tx, accountId, who, true);
+    });
+    const { text: body, buttons } = await this.withPlace<TelegramOutgoing>(accountId, {
+      chatId: who.chatId,
+      text: text(lang, 'switched', { name }),
+      language: lang,
+    });
+    this.reply(who.chatId, body, lang, buttons);
+    logger.info({ event: 'telegram.switched', accountId });
+  }
+
+  /**
+   * The link of this chat in the current account; earlier ones of the person in this account end. `reopen` ("Switch"):
+   * a chat that was linked here before goes on with its conversation, and without a second security alert.
+   */
+  private async openLink(tx: Db, accountId: string, who: Sender, reopen: boolean): Promise<void> {
+    const now = this.deps.clock.now();
+    for (const id of await repo.endLinks(tx, accountId, null, now)) await this.dropSecret(tx, accountId, id);
+    const display = who.from.username ? `@${who.from.username}` : (who.from.first_name ?? null);
+    const displayName = display ? display.slice(0, 100) : null;
+    const values = {
+      accountId,
+      externalUserId: who.userId,
+      chatSecretId: await storeSecret(tx, this.deps.keyring, accountId, who.chatId),
+      displayName,
+      now,
+    };
+    const known = reopen ? await repo.reopenLink(tx, values) : undefined;
+    const row = known ?? (await repo.insertLink(tx, values));
+    await this.deps.activity(tx, accountId, 'channel_linked', { channel: 'telegram' });
+    if (known) return;
+    // RULE-042 (CR-007 D-2, TD-058, SEC-006): a security alert, in-app and always by e-mail whatever the
+    // notification choices (like the lockout alert, RULE-066). Same transaction: no link without its alert.
+    await this.deps.notify(
+      {
+        accountId,
+        type: 'system_alert',
+        template: 'telegramLinked',
+        params: { account: displayName ?? `#${who.userId.slice(-4)}` },
+        link: '/settings',
+        source: { type: 'channel_link', id: row.id },
+        dedupeKey: `telegram_linked:${row.id}`,
+        forceChannels: ['email'],
+      },
+      tx,
+    );
+  }
+
+  private async linkWithCode(code: string, who: Sender): Promise<void> {
+    const { db, globalDb, clock } = this.deps;
     const now = clock.now();
     // US-119: the code is found before any account is known (login-level look-up, ids only); the member who
     // created it is linked in that member's account context. Links of this Telegram user in other accounts end.
@@ -292,40 +448,15 @@ export class ChannelService {
     if (claimed) {
       const { accountId } = claimed;
       await withAccountContext({ accountId, userId: claimed.userId, actor: 'channel' }, async () => {
-        await db.transaction(async (tx) => {
-          // v1: one active link per account; earlier ones of this account end here.
-          const old = await repo.endLinks(tx, accountId, null, now);
-          for (const id of old) await this.dropSecret(tx, accountId, id);
-          const secretId = await storeSecret(tx, keyring, accountId, who.chatId);
-          const display = who.from.username ? `@${who.from.username}` : (who.from.first_name ?? null);
-          const displayName = display ? display.slice(0, 100) : null;
-          const row = await repo.insertLink(tx, {
-            accountId,
-            externalUserId: who.userId,
-            chatSecretId: secretId,
-            displayName,
-            now,
-          });
-          await this.deps.activity(tx, accountId, 'channel_linked', { channel: 'telegram' });
-          // RULE-042 (CR-007 D-2, TD-058, SEC-006): a security alert, in-app and always by e-mail whatever the
-          // notification choices (like the lockout alert, RULE-066). Same transaction: no link without its alert.
-          await this.deps.notify(
-            {
-              accountId,
-              type: 'system_alert',
-              template: 'telegramLinked',
-              params: { account: displayName ?? `#${who.userId.slice(-4)}` },
-              link: '/settings',
-              source: { type: 'channel_link', id: row.id },
-              dedupeKey: `telegram_linked:${row.id}`,
-              forceChannels: ['email'],
-            },
-            tx,
-          );
-        });
+        await db.transaction((tx) => this.openLink(tx, accountId, who, false));
         const settings = await repo.settings(db, accountId);
         const lang = settings?.uiLanguage ?? who.lang;
-        this.reply(who.chatId, text(lang, 'linked'), lang);
+        const { text: body, buttons } = await this.withPlace<TelegramOutgoing>(accountId, {
+          chatId: who.chatId,
+          text: text(lang, 'linked'),
+          language: lang,
+        });
+        this.reply(who.chatId, body, lang, buttons);
       });
       logger.info({ event: 'telegram.linked', accountId });
       return;
@@ -394,7 +525,9 @@ export class ChannelService {
   private async say(ctx: Ctx, body: string, buttons?: TelegramButton[][]): Promise<SendResult> {
     const transport = this.deps.transport;
     if (!transport) return { status: 'permanent', code: 'CHANNEL_NOT_LINKED' };
-    const result = await transport.send({ chatId: ctx.chatId, text: body, language: ctx.lang, buttons });
+    const result = await transport.send(
+      await this.withPlace(ctx.accountId, { chatId: ctx.chatId, text: body, language: ctx.lang, buttons }),
+    );
     if (result.status !== 'ok') logger.warn({ event: 'telegram.send_failed', code: result.code });
     return result;
   }
@@ -839,6 +972,8 @@ export class ChannelService {
       return { message: text(lang, 'noCoordinator'), clear: true };
     }
     switch (data.kind) {
+      case 'sw': // handled in the webhook, before any account is known
+        return {};
       case 'rm': {
         // Reminder Done / Snooze (sequence diagram "Reminder delivery").
         const action =
@@ -1054,7 +1189,7 @@ export class ChannelService {
           })
         : draft;
     }
-    return this.deps.transport.send({ chatId, text: body, language: lang });
+    return this.deps.transport.send(await this.withPlace(accountId, { chatId, text: body, language: lang }));
   }
 
   // --- Knowledge questions after a reply (CR-009, RULE-078; job `telegram.kb_question`) --------------------
@@ -1112,12 +1247,14 @@ export class ChannelService {
     const cardId = randomUUID();
     const card = await this.renderCard(accountId, cardId, messageId, settings.uiLanguage);
     if (!card) return { status: 'ok' };
-    const result = await transport.send({
-      chatId,
-      text: card.text,
-      language: card.lang,
-      buttons: card.buttons,
-    });
+    const result = await transport.send(
+      await this.withPlace(accountId, {
+        chatId,
+        text: card.text,
+        language: card.lang,
+        buttons: card.buttons,
+      }),
+    );
     if (result.status !== 'ok') return result;
     const now = clock.now();
     await repo.insertCard(db, {
@@ -1202,13 +1339,15 @@ export class ChannelService {
       settings.uiLanguage,
     );
     if (!card) return null;
-    const result = await transport.edit({
-      chatId,
-      messageId: action.payload.telegramMessageId,
-      text: card.text,
-      language: card.lang,
-      buttons: card.buttons,
-    });
+    const result = await transport.edit(
+      await this.withPlace(accountId, {
+        chatId,
+        messageId: action.payload.telegramMessageId,
+        text: card.text,
+        language: card.lang,
+        buttons: card.buttons,
+      }),
+    );
     if (result.status === 'ok') await repo.markCardExpiredShown(db, accountId, action.id, card.expiredIds);
     return result;
   }
@@ -1264,7 +1403,14 @@ export class ChannelService {
         const chatId = link ? await this.chatId(link) : null;
         if (!chatId) return { status: 'permanent', code: 'CHANNEL_NOT_LINKED' };
         const { body, buttons } = await this.renderNotification(message);
-        return transport.send({ chatId, text: body, language: message.language, buttons });
+        return transport.send(
+          await this.withPlace(message.accountId, {
+            chatId,
+            text: body,
+            language: message.language,
+            buttons,
+          }),
+        );
       },
     };
   }
@@ -1351,6 +1497,14 @@ export class ChannelService {
   purgeOld(accountId: string): Promise<void> {
     return repo.purgeOld(this.deps.db, accountId, this.deps.clock.now());
   }
+}
+
+/** The Telegram user of an update. */
+interface Sender {
+  userId: string;
+  chatId: string;
+  lang: Lang;
+  from: { username?: string; first_name?: string };
 }
 
 type DecideOutcome = 'done' | 'accepted' | 'rejected' | 'expired' | 'needs_web';
