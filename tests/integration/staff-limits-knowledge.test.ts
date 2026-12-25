@@ -130,11 +130,16 @@ describe('US-116 limits of one account (RULE-124)', () => {
     ).toBe(200);
   });
 
-  it('RULE-139 tasks and searches of an organization belong to its places, not to the account', async () => {
-    for (const own of [{ activeTasks: 40 }, { platformSearchesPerMonth: 10 }])
-      expect(await refusal(await limits(organization, { limits: own, reason: 'x' }))).toBe(
-        '400 VALIDATION_FAILED',
-      );
+  it('RULE-157 tasks and searches of an organization are the totals of the team, which its owner divides', async () => {
+    const own = { activeTasks: 40, platformSearchesPerMonth: 10 };
+    expect(await json(await limits(organization, { limits: own, reason: 'x' }))).toMatchObject(own);
+    const [parts] = await app.db.query<{ tasks: number; searches: number }>(
+      `select sum(task_part)::int as tasks, sum(search_part)::int as searches from app.places_of($1, now())`,
+      [organization],
+    );
+    expect(parts).toEqual({ tasks: 40, searches: 10 });
+    const plan = { activeTasks: null, platformSearchesPerMonth: null };
+    await json(await limits(organization, { limits: plan, reason: 'x' }));
   });
 });
 

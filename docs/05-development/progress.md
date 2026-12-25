@@ -37,6 +37,7 @@
 | 1.23 | 2026-12-25 | developer | US-118, US-122: the page Error logs in the portal, a reference id in error messages, and who uses which agent (§3az; DEV-250) |
 | 1.24 | 2026-12-25 | developer | US-116, US-123, US-135: limits of one account, a customer login, the forgotten portal password, and the platform owner opens a customer's knowledge (§3ba; DEV-251; TD-085 in part) |
 | 1.25 | 2026-12-25 | developer | US-137, US-127: a plan of its own for each member of a team, the places and their use, a lower AI token limit by the owner, and staff who give an account a plan (§3bb; DEV-252). A customer cannot create a team before online payment exists |
+| 1.26 | 2026-12-25 | developer | US-154, US-112: the owner of a team divides the totals of its plan between the members, and gives an agent to all or to chosen members (CR-026, build 1 of 3; §3bc, DEV-253, DEV-254) |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -1991,7 +1992,7 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | DEV-236 Customers cannot read instructions any more (RULE-114, RULE-085) | API-027, API-030 to API-033 | These requests answer `403` with RULE-114; the export of an account no longer has instructions or their versions | They are the platform's work, not the customer's data | Contract changed in the same PR |
 | DEV-237 The default trial moves, it is never removed (CR-020) | API-205, API-206 | Making a plan the default takes the mark from the old one; removing the mark or archiving the default is refused (409). Every plan that is not archived needs "all agents" or at least one agent. A trial for organizations is refused (RULE-138) | Without a default trial new accounts would have to wait (EC-255) | Contract changed in the same PR |
 | DEV-238 The message after a smaller plan is not built (CR-023) | EC-275: owner and admins are told | The database already keeps the agents chosen first and switches the others off; the message comes with the code that changes a plan | Nothing can change the plan of a running account until online payment exists | Online payment |
-| DEV-239 "Chosen members only" for an agent (API-161, API-162) is not in this part (CR-023) | FR-128 | Not built | Slice C5 of CR-020, no part of the owner's order for the portal | C5 |
+| DEV-239 "Chosen members only" for an agent (API-161, API-162) is not in this part (CR-023) | FR-128 | Built with CR-026 (§3bc) | Slice C5 of CR-020, no part of the owner's order for the portal | C5 |
 | DEV-240 Language of the e-mails about agent versions (CR-020) | Staff have no language setting | The language of the portal of the person who acts | Staff have no settings row (ADR-042) | — |
 | DEV-241 Old proposals to change instructions (FR-066) | US-054 | A waiting proposal becomes knowledge of that agent when it is accepted | Customers can no longer change instructions; what they taught is kept | Next doc CR |
 | DEV-242 Knowledge of a deleted agent and "Delete data: agents" (CR-023) | US-059, CR-017 | The customer's own knowledge for a deleted agent goes to the Trash, without the question to move it. The delete category "Agents" resets model, colour and on/off; the choice stays | Staff delete the agent, not the customer; a reset must not be a way around the final choice (RULE-146) | Next doc CR |
@@ -2005,6 +2006,8 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | DEV-250 Error log and agent usage (ADR-033, API-171, API-185) | Every problem carries a `reference`; the action is an id from a closed list; the log is a page of ids | `reference` is there only when the error is in the log (every 5xx and the AI provider errors), so nobody quotes an id that leads nowhere. The action is the route, page or job kind, checked by a pattern in the database. A reply that failed takes its reference from its own id, a page from the digest of Next.js. The log shows the e-mail of the person only to staff with "See members" | Less noise in messages; one catalogue less to keep | — |
 | DEV-251 Limits, logins, forgotten password, knowledge access (API-173..179, API-224, API-225) | `423 AUTH_LOCKED` at API-225; an account of a login has id, region and role; API-177 gives the link only | A locked address gets the same `401` as a wrong code, so the answer never tells that an address belongs to staff. The accounts of a login also show type and name. A refused look at knowledge is committed to the audit log before the `403`. A personal account cannot get a second seat or invitations. A deactivated login also stops in Telegram | Closer to SEC-080 and SEC-077; staff see which account they open | Next doc CR |
 | DEV-252 Teams (CR-021; API-153, API-207, API-230..API-232, API-204..API-206) | API-228, API-229, `plan_order`, `account.description` and the page "Create a team"; `is_offered` in the plan settings; a deferred trigger for places; web searches counted per place | Everything that needs online payment waits for it (owner, 2026-12-24: payment is the last step); `is_offered` exists in the database only. A normal trigger gives the place at once and refuses a member without one. The month of a place has a column for platform searches, but nothing counts there until the platform search is built (ADR-025). The first member plan "Basic" (5 tasks, 300 searches, no token limit) is a proposal the platform owner can change. An organization cannot have own limits for tasks and searches; they are the sum of its places. A new token limit counts from the next AI call, so one answer can go over it. Dashboard: member plans are not counted under "plans without agents" | The rules work now for teams that the staff activate; nothing is offered that cannot be paid | Payment CR (Wave D) |
+| DEV-253 Limits of a team (CR-026; API-230, API-231) | `account_place_usage.platform_searches` stays 0: web searches are not counted per person yet | RULE-157, RULE-131 | Parts of the searches can be set and are shown without "used"; only tracking tasks and AI tokens stop a person today | The search quota of ADR-041 is slice C8 of CR-020 and not built; steps of TC-536 about searches wait for it | C8 |
+| DEV-254 Agents for chosen members (CR-026; API-161, API-162; TC-423 step 2 said "Agent not found") | New notice code `AGENT_NOT_AVAILABLE` (chat and Telegram); direct requests (picker, tracking task, retry) answer `AGENT_DISABLED`; API-043 (retry) now also refuses an agent that is off | RULE-114, RULE-068 | A mention can say what to do (ask the owner); one existing code is enough for the others | - | Accepted (P) |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
@@ -3103,3 +3106,27 @@ it stops when somebody already owns two organizations, because one person can ow
 - Tests: `places.test.ts`, `32-members.spec.ts`, `33-admin.spec.ts`.
 
 Decisions and deviations: DEV-252 (§4).
+
+---
+
+## 3bc. CR-026 build 1: the team owner divides the limits; agents for chosen members, 2026-12-25
+
+**What the owner of the platform sees:** a team plan has the totals of the whole team (people, agents, tracking tasks, web searches).
+There are no member plans any more. The page of an account shows the places with their parts and use, read only.
+**What the owner of a team sees:** everybody starts with an equal part. In Members the owner gives a person a part of the searches and
+the tracking tasks and, if wanted, a limit of AI tokens. The dialog shows what the others get before it is saved. The page of an agent
+says who may use it: everyone, or chosen members.
+**What a member sees:** the own limits, and only the agents that are available to them.
+
+| Part | What was built |
+|---|---|
+| Migration `20270104000000_wave_c_team_limits.sql` | Totals = member plan times places (a team with better places keeps the sum as its own limit); member plans, their columns and functions are dropped; `account_place.search_part`, `task_part`; `account.parts_reset_at`; `agent.availability`, `agent_member`. Staging: see staging-status.md |
+| Never above the total | `app.set_place_limits` under the seat lock; tasks also under a lock for the whole team (part of the person and total of the team) |
+| Smaller plan (EC-310) | Parts by hand above the new total become equal again; the step `part_resets` tells the owner once, in the app and by e-mail |
+| Uneven division | The rest goes to people first, then to free places |
+| Agents | One function `app.agent_available` for chat, "@team", retry, Telegram, tracking and the Coordinator pages; the instructions and the training knowledge are refused by the database too. Tracking tasks of members who lose an agent pause. Who leaves the team is taken off the lists |
+
+Tests: `places.test.ts` (TC-502, TC-503, TC-535, TC-536), `agents-for-members.test.ts` and `telegram.test.ts` (TC-537),
+`team-limits-migration.test.ts`, `32-members.spec.ts`, `33-admin.spec.ts`. API-232 is withdrawn.
+Decisions and deviations: DEV-253, DEV-254 (§4). Still to build from CR-026: own knowledge shared by hand (build 2), Telegram with two
+places (build 3).

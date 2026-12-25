@@ -54,9 +54,8 @@ beforeAll(async () => {
   // RULE-138: an organization gets a paid plan; the plan settings that make one are C3 part 2.
   await app.db.query(
     `insert into platform.plan (code, name_en, name_ar, kind, account_type, seat_limit, enabled_agent_limit,
-       invitations_per_day, storage_quota_bytes, active_task_limit, platform_search_monthly_limit, member_plan_id)
-     select 'team-5', 'Team 5', 'فريق 5', 'paid', 'organization', 5, 10, 5, 1073741824, 5, 300, m.id
-     from platform.plan m where m.code = 'member-basic'`,
+       invitations_per_day, storage_quota_bytes, active_task_limit, platform_search_monthly_limit)
+     select 'team-5', 'Team 5', 'فريق 5', 'paid', 'organization', 5, 10, 5, 1073741824, 25, 1500`,
   );
 }, 120_000);
 afterAll(async () => app.close());
@@ -117,7 +116,6 @@ describe('US-114 US-116 the account list (API-167)', () => {
     expect(contractErrorsForArray('Plan', items)).toEqual([]);
     expect(items.map((p) => [p.code, p.trialDays])).toEqual([
       ['trial-individual', 14],
-      ['member-basic', null],
       ['team-5', null],
       ['internal', null],
     ]);
@@ -245,7 +243,7 @@ describe('US-114 activation and states (API-172)', () => {
     expect(body.account).toMatchObject({
       state: 'active',
       subscription: { status: 'active', live: true, planName: 'Team 5', endsAt: null },
-      limits: { seats: 5, agents: 10, invitationsPerDay: 5, activeTasks: 25 }, // 5 places with 5 tasks each
+      limits: { seats: 5, agents: 10, invitationsPerDay: 5, activeTasks: 25 }, // the total of the team
     });
     expect((await auditLog(app)).at(-1)).toMatchObject({
       action: 'account.state_change',

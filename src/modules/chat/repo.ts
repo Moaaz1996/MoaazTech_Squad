@@ -307,7 +307,9 @@ export interface AgentLite {
   slug: string;
   name_en: string;
   name_ar: string;
+  /** On, and this person may use it (RULE-068, RULE-114). */
   enabled: boolean;
+  available: boolean;
   is_builtin: boolean;
   disclaimer: 'legal' | 'finance' | 'hr' | null;
   model_connection_id: string | null;
@@ -317,12 +319,13 @@ export interface AgentLite {
 
 export async function listAgentsLite(db: Db, accountId: string): Promise<AgentLite[]> {
   return db.query<AgentLite>(
-    `select a.id, a.slug, a.name_en, a.name_ar, a.enabled, a.is_builtin, a.disclaimer, a.model_connection_id,
-       a.model_id,
+    `select a.id, a.slug, a.name_en, a.name_ar, a.enabled and v.available as enabled, v.available, a.is_builtin,
+       a.disclaimer, a.model_connection_id, a.model_id,
        -- RULE-146: an agent that is not chosen is as unknown in a mention as one that does not exist.
        (select coalesce(array_agg(al.alias_norm), '{}') from public.agent_alias al
         where al.agent_id = a.id and a.chosen_at is not null) as norms
-     from public.agent a where a.account_id = $1 order by a.created_at, a.name_en`,
+     from public.agent a cross join lateral (select app.agent_available(a.id) as available) v
+     where a.account_id = $1 order by a.created_at, a.name_en`,
     [accountId],
   );
 }

@@ -784,7 +784,7 @@ test('NFR-009 the portal in Arabic, and on a 360 px phone without sideways scrol
   }
 });
 
-test('US-137 US-127 RULE-138 RULE-139 a team plan with a plan for each member; the staff change one place', async () => {
+test('US-137 US-127 RULE-138 RULE-157 a team plan with totals; the staff see the places and change nothing there', async () => {
   await staff.setViewportSize({ width: 1280, height: 800 });
   const newPlan = async (type: string, name: string, code: string) => {
     await staff.goto('/en/admin/plans');
@@ -802,14 +802,12 @@ test('US-137 US-127 RULE-138 RULE-139 a team plan with a plan for each member; t
     await form.getByRole('button', { name: en.admin.plans.create }).click();
     await expect(staff).toHaveURL(/\/admin\/plans$/);
   };
-  const plus = await newPlan('member', 'Plus', 'member-plus');
-  await expect(plus.getByTestId('plan-agents')).toHaveCount(0); // the agents belong to the team's plan
-  await plus.locator('input[name=monthlyTokenLimit]').fill('50000');
-  await create(plus);
   const team = await newPlan('organization', 'Team of two', 'team-two');
   await team.locator('input[name=seatLimit]').fill('2');
-  await expect(team.locator('input[name=activeTaskLimit]')).toHaveCount(0); // set for each member
-  await team.locator('select[name=memberPlanId]').selectOption({ label: 'Basic' });
+  await expect(team).toContainText(en.admin.plans.teamTotalHelp);
+  await expect(team.locator('input[name=monthlyTokenLimit]')).toHaveCount(0); // the owner of the team sets it for a person
+  await team.locator('input[name=activeTaskLimit]').fill('10');
+  await team.locator('input[name=platformSearchMonthlyLimit]').fill('1500');
   await team.getByRole('switch', { name: en.admin.plans.allAgents }).check();
   await create(team);
 
@@ -820,12 +818,10 @@ test('US-137 US-127 RULE-138 RULE-139 a team plan with a plan for each member; t
   const own = places.getByRole('row').filter({ hasText: CUSTOMER });
   await expect(own).toHaveCount(1);
   await expect(places.getByRole('row').filter({ hasText: en.admin.places.state_free })).toHaveCount(1);
-  await own.getByRole('combobox').selectOption({ label: 'Plus' });
-  await giveReason('Needs more');
-  await expect(staff.getByText(en.admin.places.done)).toBeVisible();
-  await expect(own).toContainText('50,000');
+  await expect(own).toContainText('750');
+  await expect(own).toContainText('0 of 5');
+  await expect(places.getByRole('combobox')).toHaveCount(0);
   await expectNoSeriousA11yViolations(staff);
-  expect(await auditActions()).toContain('place.change');
   await staff.setViewportSize({ width: 360, height: 740 });
   for (const path of [new URL(staff.url()).pathname.replace('/en/', '/ar/'), '/ar/admin/plans']) {
     await staff.goto(path);

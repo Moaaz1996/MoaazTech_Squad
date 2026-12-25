@@ -1,8 +1,7 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 
-import { container } from '@/app/_server/container';
 import { requireStaffPage } from '@/app/_server/staff';
-import { memberPlanChoices, planAgentChoices } from '@/app/_server/staff-plan-page';
+import { planAgentChoices } from '@/app/_server/staff-plan-page';
 import { NoStaffPermission } from '@/components/admin/no-staff-permission';
 import { PlanForm } from '@/components/admin/plan-form';
 import { PageHeader } from '@/components/ui/card';
@@ -17,7 +16,6 @@ export default async function NewPlanPage({ params }: { params: Promise<{ locale
   const user = await requireStaffPage(locale);
   const t = await getTranslations('admin.plans');
   if (!user.isPlatformOwner) return <NoStaffPermission title={t('new')} />;
-  const { items } = await container().staff.plans(false);
   return (
     <>
       <p className="mb-3 text-sm">
@@ -26,10 +24,7 @@ export default async function NewPlanPage({ params }: { params: Promise<{ locale
         </Link>
       </p>
       <PageHeader title={t('new')} />
-      <PlanForm
-        agents={await planAgentChoices(user.staffId, locale)}
-        memberPlans={memberPlanChoices(items, locale)}
-      />
+      <PlanForm agents={await planAgentChoices(user.staffId, locale)} />
     </>
   );
 }

@@ -147,6 +147,12 @@ export async function activeLimit(db: Db): Promise<number> {
   return row?.n ?? 0;
 }
 
+/** RULE-157: all tasks of the team are used, also when this person's own part has room. */
+export async function teamTasksUsed(db: Db): Promise<boolean> {
+  const [row] = await db.query<{ used: boolean }>(`select app.current_team_tasks_used() as used`);
+  return row?.used ?? false;
+}
+
 export async function countActive(db: Db, accountId: string, exceptId: string | null): Promise<number> {
   const [row] = await db.query<{ n: number | string }>(
     `select count(*) as n from public.scheduled_task
@@ -171,7 +177,7 @@ export async function agentState(
   agentId: string,
 ): Promise<{ enabled: boolean } | undefined> {
   const [row] = await db.query<{ enabled: boolean }>(
-    `select enabled from public.agent where account_id = $1 and id = $2`,
+    `select enabled and app.agent_available(id) as enabled from public.agent where account_id = $1 and id = $2`,
     [accountId, agentId],
   );
   return row;

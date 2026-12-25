@@ -11,19 +11,24 @@ export default async function ScheduledTasksPage({ params }: { params: Promise<{
   const user = await currentUser();
   if (!user) return null; // the layout redirects signed-out visitors
   const c = container();
-  const [tasks, agents, settings, channels, limits] = await Promise.all([
+  const [tasks, agents, settings, channels, activeTaskLimit] = await Promise.all([
     c.scheduler.list(user.accountId),
     c.agents.list(user.accountId, { own: true }),
     c.settings.get(user.accountId),
     c.notifications.channelStatus(user.accountId),
-    c.accounts.limits(),
+    c.accounts.activeTaskLimit(),
   ]);
   return (
     <TrackingScreen
       initial={tasks}
-      agents={agents.map((a) => ({ id: a.id, nameEn: a.nameEn, nameAr: a.nameAr, enabled: a.enabled }))}
+      agents={agents.map((a) => ({
+        id: a.id,
+        nameEn: a.nameEn,
+        nameAr: a.nameAr,
+        enabled: a.enabled && a.availableToMe,
+      }))}
       timeZone={settings.timeZone}
-      maxActive={limits.activeTasks}
+      maxActive={activeTaskLimit}
       telegramLinked={channels.telegramLinked}
     />
   );

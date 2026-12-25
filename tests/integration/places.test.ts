@@ -9,7 +9,6 @@ import { DELETE as removeMember } from '@/app/api/v1/account/members/[userId]/ro
 import { POST as acceptOwnership } from '@/app/api/v1/account/ownership-transfer/accept/route';
 import { PATCH as patchPlace } from '@/app/api/v1/account/places/[placeId]/route';
 import { GET as listPlaces } from '@/app/api/v1/account/places/route';
-import { PUT as changePlaces } from '@/app/api/v1/admin/accounts/[accountId]/places/route';
 import { PUT as changeSubscription } from '@/app/api/v1/admin/accounts/[accountId]/subscription/route';
 import { PATCH as patchPlan } from '@/app/api/v1/admin/plans/[planId]/route';
 import { GET as listPlans, POST as createPlan } from '@/app/api/v1/admin/plans/route';
@@ -36,19 +35,25 @@ import {
   type StaffPerson,
 } from './support/staff';
 
-/** CR-021 (US-137, FR-153; RULE-138, RULE-139): the places of a team, their limits, and the plan the staff give. */
+/**
+ * CR-021, CR-026 (US-137, US-154; FR-153, FR-173; RULE-138, RULE-157): the places of a team, the limits its owner divides,
+ * and the plan the staff give.
+ */
 
 type Body = Record<string, unknown>;
 interface Place {
   id: string;
-  memberPlanId: string;
-  planName: string;
   state: string;
   userId: string | null;
   invitationId: string | null;
   tokenLimit: number | null;
-  limits: { monthlyTokenLimit: number | null; activeTaskLimit: number };
-  used: { tokens: number; activeTasks: number };
+  parts: Numbers;
+  setByHand: { platformSearches: boolean; activeTasks: boolean };
+  used: Numbers & { tokens: number };
+}
+interface Numbers {
+  platformSearches: number;
+  activeTasks: number;
 }
 interface Person {
   userId: string;
@@ -63,8 +68,6 @@ let sara: Person;
 /** Later the person who took over the place of Ali. */
 let ali: Person;
 let mona: Person;
-let basic: string;
-let pro: string;
 let teamPlan: string;
 
 const json = async <T = Body>(res: Response, status = 200): Promise<T> => {
@@ -90,20 +93,18 @@ const request = (who: Person, method: string, url: string, body?: unknown, accou
     body,
     headers: { 'idempotency-key': randomUUID() },
   });
-const places = async (who = sara) =>
-  (await json<{ items: Place[] }>(await call(listPlaces, request(who, 'GET', '/account/places')))).items;
-const placeOf = async (who: Person) => (await places()).find((p) => p.userId === who.userId)!;
-const setLimit = (who: Person, placeId: string, tokenLimit: number | null) =>
-  call(patchPlace, request(who, 'PATCH', `/account/places/${placeId}`, { tokenLimit }), { placeId });
-const send = (who: Person, email: string, memberPlanId?: string) =>
-  call(
-    invite,
-    request(who, 'POST', '/account/invitations', {
-      email,
-      role: 'member',
-      ...(memberPlanId ? { memberPlanId } : {}),
-    }),
+const overview = async (who = sara) =>
+  json<{ items: Place[]; team: { limits: Numbers; used: Numbers } | null }>(
+    await call(listPlaces, request(who, 'GET', '/account/places')),
   );
+const places = async (who = sara) => (await overview(who)).items;
+/** The parts of the searches, the biggest first. */
+const searches = async () => (await places()).map((p) => p.parts.platformSearches).sort((a, b) => b - a);
+const placeOf = async (who: Person) => (await places()).find((p) => p.userId === who.userId)!;
+const setLimits = (who: Person, placeId: string, body: Body, account = team) =>
+  call(patchPlace, request(who, 'PATCH', `/account/places/${placeId}`, body, account), { placeId });
+const send = (who: Person, email: string) =>
+  call(invite, request(who, 'POST', '/account/invitations', { email, role: 'member' }));
 const staffCall = (
   handler: Parameters<typeof call>[0],
   method: string,
@@ -119,18 +120,16 @@ const staffCall = (
   );
 const give = (accountId: string, body: Body, who = staffOwner) =>
   staffCall(changeSubscription, 'PUT', `/admin/accounts/${accountId}/subscription`, { accountId }, body, who);
-const move = (accountId: string, list: Body[], who = staffOwner) =>
-  staffCall(changePlaces, 'PUT', `/admin/accounts/${accountId}/places`, { accountId }, { places: list }, who);
-
 const LIMITS = {
-  seatLimit: 1,
-  enabledAgentLimit: 1,
-  invitationsPerDay: 0,
+  seatLimit: 4,
+  enabledAgentLimit: 10,
+  invitationsPerDay: 50,
   storageQuotaBytes: 0,
-  activeTaskLimit: 1,
-  platformSearchMonthlyLimit: 300,
-  monthlyTokenLimit: 1000,
+  activeTaskLimit: 8,
+  platformSearchMonthlyLimit: 1200,
+  monthlyTokenLimit: null as number | null,
 };
+const ALL_AGENTS = { all: true, agentIds: [] };
 const newPlan = (body: Body, who = staffOwner) =>
   staffCall(
     createPlan,
@@ -143,9 +142,20 @@ const newPlan = (body: Body, who = staffOwner) =>
       nameAr: 'برو',
       kind: 'paid',
       limits: LIMITS,
+      agents: ALL_AGENTS,
       ...body,
     },
     who,
+  );
+const changePlan = async (limits: Partial<typeof LIMITS>) =>
+  json(
+    await staffCall(
+      patchPlan,
+      'PATCH',
+      `/admin/plans/${teamPlan}`,
+      { planId: teamPlan },
+      { limits: { ...LIMITS, ...limits } },
+    ),
   );
 const planId = async (body: Body) => (await json<{ id: string }>(await newPlan(body), 201)).id;
 
@@ -188,24 +198,7 @@ beforeAll(async () => {
     email,
     await invitationLink(app, email, ['accounts.view', 'accounts.limits']),
   );
-  basic = await planId({ accountType: 'member', nameEn: 'Basic 1000' });
-  pro = await planId({
-    accountType: 'member',
-    limits: { ...LIMITS, monthlyTokenLimit: null, activeTaskLimit: 3 },
-  });
-  teamPlan = await planId({
-    accountType: 'organization',
-    nameEn: 'Team of four',
-    limits: {
-      ...LIMITS,
-      seatLimit: 4,
-      invitationsPerDay: 50,
-      enabledAgentLimit: 10,
-      monthlyTokenLimit: null,
-    },
-    agents: { all: true, agentIds: [] },
-    memberPlanId: basic,
-  });
+  teamPlan = await planId({ accountType: 'organization', nameEn: 'Team of four' });
   team = await seedOrganization(app.pg, app.owner.userId, 'Alpha Co', 'active');
   await json(await give(team, { planId: teamPlan }));
   sara = await sessionOf(app.owner.userId, team);
@@ -219,15 +212,10 @@ beforeEach(async () => {
 });
 
 describe('TC-502 no member without a place (EC-257)', () => {
-  it('US-137 RULE-139 every member has one place with the plan of the team, the rest is free', async () => {
+  it('US-137 RULE-139 every member has one place, the rest is free', async () => {
     const all = await places();
     for (const place of all) expect(contractErrors('Place', place)).toEqual([]);
-    expect(all.map((p) => [p.state, p.planName])).toEqual([
-      ['member', 'Basic 1000'],
-      ['member', 'Basic 1000'],
-      ['member', 'Basic 1000'],
-      ['free', 'Basic 1000'],
-    ]);
+    expect(all.map((p) => p.state)).toEqual(['member', 'member', 'member', 'free']);
     expect(new Set(all.slice(0, 3).map((p) => p.userId))).toEqual(
       new Set([sara.userId, ali.userId, mona.userId]),
     );
@@ -246,20 +234,79 @@ describe('TC-502 no member without a place (EC-257)', () => {
     });
     expect((await places()).at(-1)).toMatchObject({ state: 'free', invitationId: null });
   });
+});
 
-  it('TC-502 the invitation names a member plan: only one that has a free place', async () => {
-    expect(await refusal(await send(mona, 'c@example.test', pro))).toBe('422 SEAT_LIMIT_REACHED');
-    expect(await refusal(await send(mona, 'c@example.test', randomUUID()))).toBe('422 SEAT_LIMIT_REACHED');
-    const { items } = await json<{ items: unknown[] }>(
-      await call(listInvitations, request(sara, 'GET', '/account/invitations')),
+describe('TC-535 the team owner divides the limits (RULE-157)', () => {
+  const equal = { searchPart: null, taskPart: null };
+
+  it('US-154 EC-308 everybody starts with an equal part; an uneven rest goes to people first', async () => {
+    const res = await call(listPlaces, request(sara, 'GET', '/account/places'));
+    const body = await json(res);
+    expect(contractErrors('PlaceList', body)).toEqual([]);
+    expect(body.team).toEqual({
+      limits: { platformSearches: 1200, activeTasks: 8 },
+      used: { platformSearches: 0, activeTasks: 0 },
+    });
+    expect((await places()).map((p) => p.parts)).toEqual(
+      Array.from({ length: 4 }, () => ({ platformSearches: 300, activeTasks: 2 })),
     );
-    expect(items).toEqual([]); // nothing was written, and nobody got an e-mail
-    const free = (await places()).at(-1)!;
-    await json(await move(team, [{ placeId: free.id, memberPlanId: pro }]));
-    const { id } = await json<{ id: string }>(await send(mona, 'c@example.test', pro), 201);
-    expect((await places()).at(-1)).toMatchObject({ state: 'invited', invitationId: id, memberPlanId: pro });
-    await call(cancelInvitation, request(sara, 'DELETE', `/account/invitations/${id}`), { invitationId: id });
-    await json(await move(team, [{ placeId: free.id, memberPlanId: basic }]));
+    await changePlan({ platformSearchMonthlyLimit: 1202, activeTaskLimit: 3 });
+    expect(await searches()).toEqual([301, 301, 300, 300]);
+    expect((await places()).map((p) => p.parts.activeTasks)).toEqual([1, 1, 1, 0]);
+    await changePlan({});
+  });
+
+  it('US-154 a part by hand; the others share the rest, and what is missing in the request stays', async () => {
+    const { id } = await placeOf(sara);
+    const place = await json<Place>(await setLimits(sara, id, { searchPart: 600 }));
+    expect(contractErrors('Place', place)).toEqual([]);
+    expect(place).toMatchObject({
+      parts: { platformSearches: 600, activeTasks: 2 },
+      setByHand: { platformSearches: true, activeTasks: false },
+    });
+    expect(await searches()).toEqual([600, 200, 200, 200]);
+    await json(await setLimits(sara, id, { tokenLimit: 5000 }));
+    expect(await placeOf(sara)).toMatchObject({ tokenLimit: 5000, parts: { platformSearches: 600 } });
+    const { items } = await json<{ items: { event: string }[] }>(
+      await call(activityLog, request(sara, 'GET', '/activity-log')),
+    );
+    expect(items.map((i) => i.event)).toContain('place_changed');
+    await json(await setLimits(sara, id, { ...equal, tokenLimit: null }));
+    expect(await searches()).toEqual([300, 300, 300, 300]);
+  });
+
+  it('EC-307 never above the total, with what is left in the answer, also for two changes at once', async () => {
+    const [first, second] = await places();
+    await json(await setLimits(sara, first!.id, { searchPart: 600, taskPart: 8 }));
+    const tooMuch = await setLimits(sara, second!.id, { searchPart: 601 });
+    expect(tooMuch.status).toBe(400);
+    expect(await tooMuch.json()).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      detail: expect.stringContaining('600') as string,
+      errors: [{ field: 'searchPart' }],
+    });
+    expect((await setLimits(sara, second!.id, { taskPart: 1 })).status).toBe(400);
+    await json(await setLimits(sara, first!.id, equal));
+    const both = await Promise.all([first!, second!].map((p) => setLimits(sara, p.id, { searchPart: 700 })));
+    expect(both.map((r) => r.status).sort()).toEqual([200, 400]);
+    expect((await searches()).reduce((a, b) => a + b, 0)).toBe(1200);
+    for (const place of [first!, second!]) await json(await setLimits(sara, place.id, equal));
+    for (const wrong of [{}, { searchPart: -1 }, { taskPart: 1.5 }, { tokenLimit: 0 }, { limit: 5 }])
+      expect(await refusal(await setLimits(sara, first!.id, wrong))).toBe('400 VALIDATION_FAILED');
+  });
+
+  it('EC-311 everything given by hand: the next person has 0 until the owner changes it', async () => {
+    const all = await places();
+    for (const place of all.slice(0, 3))
+      await json(await setLimits(sara, place.id, { searchPart: 400, taskPart: 0 }));
+    expect(await searches()).toEqual([400, 400, 400, 0]);
+    await json(await send(sara, 'zero@example.test'), 201);
+    const invited = (await places()).at(-1)!;
+    expect(invited).toMatchObject({ state: 'invited', parts: { platformSearches: 0, activeTasks: 8 } });
+    await call(cancelInvitation, request(sara, 'DELETE', `/account/invitations/${invited.invitationId}`), {
+      invitationId: invited.invitationId!,
+    });
+    for (const place of all) await json(await setLimits(sara, place.id, equal));
   });
 });
 
@@ -269,6 +316,7 @@ describe('TC-503 the limits belong to each place and stay with it', () => {
     expect(await ask(ali)).toMatchObject({ status: 'complete' });
     const place = await placeOf(ali);
     expect(place.used.tokens).toBeGreaterThan(0);
+    await json(await setLimits(sara, place.id, { tokenLimit: 1000 }));
     await used(ali, 1000);
     const calls = models.calls.length;
     expect(await ask(ali)).toMatchObject({ status: 'failed', code: 'TOKEN_LIMIT_REACHED', attempts: 0 });
@@ -302,7 +350,8 @@ describe('TC-503 the limits belong to each place and stay with it', () => {
     expect((await placeOf(ali)).used.tokens).toBeLessThan(1000);
   });
 
-  it('EC-259 scheduled tasks: each person has the number of the own plan', async () => {
+  it('TC-536 tracking tasks: the own part, then the total of the team', async () => {
+    await changePlan({ activeTaskLimit: 4 });
     const legal = (
       await app.db.query<{ id: string }>(
         `select id from public.agent where account_id = $1 and slug = 'legal'`,
@@ -324,41 +373,40 @@ describe('TC-503 the limits belong to each place and stay with it', () => {
     expect(await refusal(await task(ali))).toBe('422 TASK_LIMIT_REACHED');
     expect((await task(mona)).status).toBe(201);
     expect((await placeOf(ali)).used.activeTasks).toBe(1);
+
+    // EC-309: a used part moves to Sara. The team stops at 4 in total, although her part has room.
+    await json(await setLimits(sara, (await placeOf(ali)).id, { taskPart: 0 }));
+    await json(await setLimits(sara, (await placeOf(mona)).id, { taskPart: 0 }));
+    await json(await setLimits(sara, (await placeOf(sara)).id, { taskPart: 4 }));
+    expect((await task(sara)).status).toBe(201);
+    expect((await task(sara)).status).toBe(201);
+    const full = await task(sara);
+    expect(full.status).toBe(422);
+    expect(await full.json()).toMatchObject({
+      code: 'TASK_LIMIT_REACHED',
+      detail: expect.stringContaining('team') as string,
+    });
+    expect((await overview()).team!.used.activeTasks).toBe(4);
+    await app.db.query(`delete from public.scheduled_task where account_id = $1`, [team]);
   });
 
-  it('TC-503 the owner sets a lower token limit, never above the plan; null follows the plan', async () => {
+  it('EC-259 a token limit below the use stops this person at once; without a limit it goes on', async () => {
     const { id } = await placeOf(ali);
     await used(ali, 600);
-    const place = await json<Place>(await setLimit(sara, id, 500));
-    expect(contractErrors('Place', place)).toEqual([]);
-    expect(place).toMatchObject({ tokenLimit: 500, used: { tokens: 600 } });
-    const { items } = await json<{ items: { event: string }[] }>(
-      await call(activityLog, request(sara, 'GET', '/activity-log')),
-    );
-    expect(items.map((i) => i.event)).toContain('place_changed');
+    expect(await json(await setLimits(sara, id, { tokenLimit: 500 }))).toMatchObject({
+      tokenLimit: 500,
+      used: { tokens: 600 },
+    });
     expect(await ask(ali)).toMatchObject({ code: 'TOKEN_LIMIT_REACHED' });
-    for (const wrong of [1001, 0, 1.5])
-      expect(await refusal(await setLimit(sara, id, wrong))).toBe('400 VALIDATION_FAILED');
-    await json(await setLimit(sara, id, null));
+    await json(await setLimits(sara, id, { tokenLimit: null }));
     expect(await ask(ali)).toMatchObject({ status: 'complete' });
   });
 
-  it('EC-260 a smaller plan deletes nothing and stops new use until it is under the limit', async () => {
-    const { id } = await placeOf(ali);
-    await json(await move(team, [{ placeId: id, memberPlanId: pro }]));
-    await used(ali, 5000);
-    expect(await ask(ali)).toMatchObject({ status: 'complete' });
-    await json(await move(team, [{ placeId: id, memberPlanId: basic }]));
-    expect((await placeOf(ali)).used.tokens).toBeGreaterThanOrEqual(5000);
-    expect(await ask(ali)).toMatchObject({ code: 'TOKEN_LIMIT_REACHED' });
-  });
-
-  it('RULE-139 a personal plan can have a monthly token limit too', async () => {
+  it('RULE-157 a personal plan can have a monthly token limit too', async () => {
     const lina = await seedAccount(app.pg, 'Lina', 'lina@example.test');
     const plan = await planId({
       accountType: 'individual',
-      limits: { ...LIMITS, enabledAgentLimit: 10, monthlyTokenLimit: 5 },
-      agents: { all: true, agentIds: [] },
+      limits: { ...LIMITS, seatLimit: 1, monthlyTokenLimit: 5 },
     });
     await json(await give(lina.accountId, { planId: plan }));
     await connectAi(app, lina.accountId);
@@ -372,9 +420,10 @@ describe('TC-504 nobody sees or changes the place of another person', () => {
   it('a member reads the own place only; an admin sees all and changes no limit', async () => {
     const own = await places(ali);
     expect(own.map((p) => p.userId)).toEqual([ali.userId]);
+    expect((await overview(ali)).team).toBeNull();
     const { id } = await placeOf(mona);
-    expect(await refusal(await setLimit(ali, id, 10))).toBe('403 FORBIDDEN');
-    expect(await refusal(await setLimit(mona, own[0]!.id, 10))).toBe('403 FORBIDDEN');
+    expect(await refusal(await setLimits(ali, id, { searchPart: 10 }))).toBe('403 FORBIDDEN');
+    expect(await refusal(await setLimits(mona, own[0]!.id, { searchPart: 10 }))).toBe('403 FORBIDDEN');
   });
 
   it('SEC RULE-118 the owner of another team does not find the place; a personal account has none', async () => {
@@ -382,29 +431,13 @@ describe('TC-504 nobody sees or changes the place of another person', () => {
     const beta = await seedOrganization(app.pg, other.userId, 'Beta Co', 'active');
     const stranger = await sessionOf(other.userId, beta);
     const { id } = await placeOf(ali);
-    const res = await call(
-      patchPlace,
-      request(stranger, 'PATCH', `/account/places/${id}`, { tokenLimit: 1 }, beta),
-      { placeId: id },
-    );
-    expect(await refusal(res)).toBe('404 NOT_FOUND');
+    expect(await refusal(await setLimits(stranger, id, { searchPart: 1 }, beta))).toBe('404 NOT_FOUND');
     const alone = await sessionOf(other.userId, other.accountId);
     expect(
       await refusal(
         await call(listPlaces, request(alone, 'GET', '/account/places', undefined, other.accountId)),
       ),
     ).toBe('409 CONFLICT');
-    // The staff cannot mix two teams either, and then nothing changes at all.
-    const [first] = await app.db.query<{ id: string }>(
-      `select id from public.account_place where account_id = $1 limit 1`,
-      [beta],
-    );
-    const mixed = [
-      { placeId: id, memberPlanId: pro },
-      { placeId: first!.id, memberPlanId: pro },
-    ];
-    expect(await refusal(await move(team, mixed))).toBe('400 VALIDATION_FAILED');
-    expect((await placeOf(ali)).memberPlanId).toBe(basic);
   });
 
   it('RULE-138 EC-263 one team for each person: the owner of a team cannot become the owner of another', async () => {
@@ -472,66 +505,49 @@ describe('US-127 API-207 the plan of an account', () => {
     expect(await json(await give(account, { planId: trial }))).toMatchObject({ status: 'trial', live: true });
     // Not the kind of plan for this account, a day that is over, no reason.
     expect(await refusal(await give(account, { planId: teamPlan }))).toBe('400 VALIDATION_FAILED');
-    expect(await refusal(await give(account, { planId: basic }))).toBe('400 VALIDATION_FAILED');
+    expect(await refusal(await give(team, { planId: trial }))).toBe('400 VALIDATION_FAILED');
     const past = new Date(Date.now() - 86_400_000).toISOString();
     expect(await refusal(await give(team, { planId: teamPlan, endsAt: past }))).toBe('400 VALIDATION_FAILED');
     expect(await refusal(await give(team, { planId: teamPlan, reason: ' ' }))).toBe('422 REASON_REQUIRED');
   });
 
   it('EC-217 a smaller team plan keeps everybody; a bigger one brings places back with their use', async () => {
-    const seats = (seatLimit: number) =>
-      staffCall(
-        patchPlan,
-        'PATCH',
-        `/admin/plans/${teamPlan}`,
-        { planId: teamPlan },
-        {
-          limits: {
-            ...LIMITS,
-            seatLimit,
-            invitationsPerDay: 50,
-            enabledAgentLimit: 10,
-            monthlyTokenLimit: null,
-          },
-        },
-      );
-    await json(await seats(2));
+    await changePlan({ seatLimit: 2 });
     expect((await places()).map((p) => p.state)).toEqual(['member', 'member', 'member', 'member']);
     expect(await refusal(await send(sara, 'late@example.test'))).toBe('422 SEAT_LIMIT_REACHED');
-    await json(await seats(6));
+    await changePlan({ seatLimit: 6 });
     expect((await places()).map((p) => p.state).slice(4)).toEqual(['free', 'free']);
   });
 
-  it('RULE-139 the rules of member plans and team plans', async () => {
-    const agents = { all: true, agentIds: [] };
+  it('RULE-157 a team plan has totals and no token limit; there are no member plans', async () => {
     for (const wrong of [
-      { accountType: 'member', agents },
-      { accountType: 'member', kind: 'trial', trialDays: 5 },
-      { accountType: 'organization', agents, limits: { ...LIMITS, seatLimit: 5, monthlyTokenLimit: null } },
-      {
-        accountType: 'organization',
-        agents,
-        memberPlanId: teamPlan,
-        limits: { ...LIMITS, seatLimit: 5, monthlyTokenLimit: null },
-      },
-      { accountType: 'organization', agents, memberPlanId: basic, limits: { ...LIMITS, seatLimit: 5 } },
-      { accountType: 'individual', agents, memberPlanId: basic },
+      { accountType: 'member' },
+      { accountType: 'organization', limits: { ...LIMITS, monthlyTokenLimit: 5 } },
+      { accountType: 'organization', memberPlanId: teamPlan },
+      { accountType: 'organization', agents: undefined },
     ])
       expect(await refusal(await newPlan(wrong)), JSON.stringify(wrong)).toBe('400 VALIDATION_FAILED');
-    // A member plan that a team plan uses stays.
-    const archive = (id: string) =>
-      staffCall(patchPlan, 'PATCH', `/admin/plans/${id}`, { planId: id }, { archived: true });
-    expect(await refusal(await archive(basic))).toBe('409 CONFLICT');
-    // Another usual plan: places that had the earlier usual one follow.
-    await json(
-      await staffCall(
-        patchPlan,
-        'PATCH',
-        `/admin/plans/${teamPlan}`,
-        { planId: teamPlan },
-        { memberPlanId: pro },
-      ),
-    );
-    expect(new Set((await places()).map((p) => p.memberPlanId))).toEqual(new Set([pro]));
+  });
+});
+
+// Last: a tick also removes the sessions of the staff, whose clock is the real one.
+describe('TC-536 the total becomes smaller', () => {
+  it('TC-536 EC-310 a smaller total: equal parts again and one notice; with a bigger one parts by hand stay', async () => {
+    const notices = () =>
+      app.db.query<{ title: string }>(
+        `select title from public.notification where account_id = $1 and owner_user_id = $2 and title = $3`,
+        [team, sara.userId, 'Your team’s limits are shared in equal parts again'],
+      );
+    await changePlan({ seatLimit: 4 });
+    await json(await setLimits(sara, (await placeOf(sara)).id, { searchPart: 1000, taskPart: null }));
+    await changePlan({ platformSearchMonthlyLimit: 2000 });
+    expect((await placeOf(sara)).parts.platformSearches).toBe(1000);
+    await changePlan({ platformSearchMonthlyLimit: 800 });
+    const all = await places();
+    expect(await searches()).toEqual(all.map(() => 800 / all.length));
+    await app.settle();
+    expect(await notices()).toHaveLength(0); // the scheduler tells it
+    for (let i = 0; i < 2; i++) await app.tick();
+    expect(await notices()).toHaveLength(1);
   });
 });

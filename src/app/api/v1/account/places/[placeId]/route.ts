@@ -5,7 +5,7 @@ import { RATE_LIMITS } from '@/lib/rate-limit';
 import { parseJsonBody, parseWith } from '@/lib/validation';
 import { placeIdSchema, placePatchSchema } from '@/modules/members';
 
-// API-231 (CR-021; US-137, FR-153; RULE-139): a lower monthly token limit for one place. The owner of the organization only.
+// API-231 (CR-026; US-154, FR-173; RULE-157): the parts and the token limit of one place. The owner of the organization only.
 export const dynamic = 'force-dynamic';
 
 type Ctx = { params: Promise<{ placeId: string }> };
@@ -15,8 +15,6 @@ export const PATCH = withApi<Ctx>('PATCH /api/v1/account/places/{placeId}', asyn
     rateLimit: { bucket: 'change-member', rule: RATE_LIMITS.changeMember },
   });
   const placeId = parseWith(placeIdSchema, (await route.params).placeId, ctx.locale);
-  const { tokenLimit } = await parseJsonBody(request, placePatchSchema, { locale: ctx.locale });
-  return jsonResponse(
-    await container().members.setTokenLimit(user, placeId, tokenLimit, ctx.locale, requestMeta(request)),
-  );
+  const values = await parseJsonBody(request, placePatchSchema, { locale: ctx.locale });
+  return jsonResponse(await container().members.setPlaceLimits(user, placeId, values, requestMeta(request)));
 });

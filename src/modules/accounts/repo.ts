@@ -53,6 +53,11 @@ export async function currentEntitlements(db: Db): Promise<EntitlementsRow | und
   return row;
 }
 
+export async function activeTaskLimit(db: Db): Promise<number> {
+  const [row] = await db.query<{ n: number }>(`select app.current_active_task_limit() as n`);
+  return row?.n ?? 0;
+}
+
 export interface UsageRow {
   members: number;
   storage_bytes: unknown;

@@ -676,6 +676,8 @@ export function ThreadViewScreen({
                       </Button>
                     ) : null}
                   </>
+                ) : n.code === 'AGENT_NOT_AVAILABLE' ? (
+                  <span>{t('notAvailable', { mention: n.mention })}</span>
                 ) : (
                   <span>
                     {t('notFound', { mention: n.mention })}

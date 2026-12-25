@@ -14,6 +14,8 @@ import {
   createAccountForLogin,
   dailyReportAccounts,
   dueTaskOwners,
+  partResets,
+  partResetTold,
   trialReminders,
   type TrialStage,
   finishSignUp,
@@ -680,7 +682,10 @@ export function buildContainer(parts: ContainerParts): Container {
   });
   const agentTest = new AgentTestService({ db: staffDb, platformAi });
   const notices = new TransferNoticeService({ db, clock, currentNoticeVersion: env.TRANSFER_NOTICE_VERSION });
-  const agents = new AgentService({ db });
+  const agents = new AgentService({
+    db,
+    activity: (tx, accountId, event, meta, metadata) => auth.activity(tx, accountId, event, meta, metadata),
+  });
   // ADR-007 job runner. Handlers need the services below; they are filled in once those exist.
   const schedule = parts.schedule ?? afterResponse;
   const handlers: JobHandlers = {};
@@ -1104,6 +1109,22 @@ export function buildContainer(parts: ContainerParts): Container {
         });
       });
     },
+  });
+  // EC-310: a smaller total made the parts of a team equal again; its owner hears it once.
+  recurring.push({
+    name: 'part_resets',
+    run: async () =>
+      forEachContext('part_resets', await partResets(systemDb), async ({ accountId }, { reset_at }) => {
+        await notifications.notify({
+          accountId,
+          type: 'system_alert',
+          template: 'partsEqualAgain',
+          link: '/settings/members',
+          dedupeKey: `parts-reset:${new Date(reset_at).toISOString()}`,
+          forceChannels: ['email'],
+        });
+        await partResetTold(systemDb, accountId, reset_at);
+      }),
   });
   Object.assign(
     handlers,

@@ -23,6 +23,18 @@ export const listAgentsQuerySchema = z.object({
 
 export const agentIdSchema = z.uuid();
 
+/** API-162 `AgentAvailability` (RULE-114): every member, or the listed ones. */
+export const agentAvailabilitySchema = z
+  .strictObject({
+    mode: z.enum(['all', 'chosen']),
+    memberIds: z.array(z.uuid()).max(1000).optional(),
+  })
+  .refine(({ mode, memberIds = [] }) => (mode === 'chosen') === memberIds.length > 0, {
+    path: ['memberIds'],
+    message: 'at least one member, and only for "chosen"',
+  });
+export type AgentAvailabilityInput = z.infer<typeof agentAvailabilitySchema>;
+
 /** CR-012 (FR-103, D-3): the 8 palette keys of design-system.md §2.4 (AgentColour). */
 export const AGENT_COLOURS = AGENT_COLOUR_KEYS;
 export type AgentColour = AgentColourChoice;

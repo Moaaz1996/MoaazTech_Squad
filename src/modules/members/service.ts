@@ -1,7 +1,7 @@
 import { randomToken, sha256Hex } from '@/lib/crypto/hash';
 import type { Db, GlobalDb } from '@/lib/db/types';
 import { AppError, databaseRefusal } from '@/lib/errors';
-import { intlLocaleOf, type Locale } from '@/lib/i18n/config';
+import { intlLocaleOf } from '@/lib/i18n/config';
 import { messagesFor } from '@/lib/i18n/messages';
 import { logger } from '@/lib/logger';
 import { placeOf, type PlaceApi } from '@/lib/places';
@@ -18,7 +18,7 @@ import {
 } from '@/modules/auth';
 
 import * as repo from './repo';
-import type { InvitationCreate } from './schemas';
+import type { InvitationCreate, PlacePatch } from './schemas';
 
 /**
  * CR-020 C2b (US-107, US-108; RULE-107..RULE-110, RULE-124; ADR-023 §5..§8): members, invitations and the ownership of an
@@ -53,6 +53,11 @@ export interface OwnershipTransferApi {
   fromUserId: string;
   toUserId: string;
   expiresAt: string;
+}
+/** API `TeamTotals` (RULE-157): the limits of the plan for the whole team, and what it has used together. */
+export interface TeamTotals {
+  limits: { platformSearches: number; activeTasks: number };
+  used: { platformSearches: number; activeTasks: number };
 }
 export type MemberNotice =
   | 'memberJoined'
@@ -240,31 +245,51 @@ export class MemberService {
     if (!sent?.ok) logger.warn({ event: 'members.end_mail_not_sent' });
   }
 
-  // --- Places (API-230, API-231; CR-021, RULE-139) -------------------------------------------------------
+  // --- Places (API-230, API-231; CR-026, RULE-157) -------------------------------------------------------
 
-  /** Every place for the owner and the admins, the own one for a member; a personal account has none. */
-  async places(locale: Locale): Promise<{ items: PlaceApi[] }> {
-    if ((await repo.organizationName(this.deps.db)) === null) throw new AppError('CONFLICT');
-    const rows = await repo.places(this.deps.db, this.deps.clock.now());
-    return { items: rows.map((row) => placeOf(row, locale)) };
+  /** Every place and the totals for the owner and the admins, the own place for a member; a personal account has none. */
+  async places(): Promise<{ items: PlaceApi[]; team: TeamTotals | null }> {
+    const { db, clock } = this.deps;
+    if ((await repo.organizationName(db)) === null) throw new AppError('CONFLICT');
+    const [rows, team] = await Promise.all([repo.places(db, clock.now()), repo.teamTotals(db, clock.now())]);
+    return {
+      items: rows.map(placeOf),
+      team: team
+        ? {
+            limits: { platformSearches: team.search_limit, activeTasks: team.task_limit },
+            used: { platformSearches: team.searches, activeTasks: team.active_tasks },
+          }
+        : null,
+    };
   }
 
-  /** Owner only, never above the member plan; the database decides both. */
-  async setTokenLimit(
+  /** Owner only, never more than the team has; the database decides both, also for two changes at once (EC-307). */
+  async setPlaceLimits(
     user: SessionUser,
     placeId: string,
-    tokenLimit: number | null,
-    locale: Locale,
+    values: PlacePatch,
     meta: RequestMeta,
   ): Promise<PlaceApi> {
     await this.deps.db.transaction(async (tx) => {
-      await repo.setPlaceTokenLimit(tx, placeId, tokenLimit);
+      const refused = await repo.setPlaceLimits(tx, placeId, values);
+      if (refused) {
+        throw new AppError('VALIDATION_FAILED', {
+          rule: 'RULE-157',
+          localizedDetail: { key: 'partTooBig', params: { left: refused.left } },
+          fieldErrors: [{ field: refused.field, message: `At most ${refused.left}.` }],
+        });
+      }
       await this.deps.activity(tx, user.accountId, 'place_changed', meta, {
         placeId,
-        tokenLimit: tokenLimit ?? 'plan',
+        ...Object.fromEntries(
+          Object.entries(values).map(([key, value]) => [
+            key,
+            value ?? (key === 'tokenLimit' ? 'none' : 'equal'),
+          ]),
+        ),
       });
     });
-    const place = (await this.places(locale)).items.find((p) => p.id === placeId);
+    const place = (await this.places()).items.find((p) => p.id === placeId);
     if (!place) throw new AppError('NOT_FOUND');
     return place;
   }
@@ -321,7 +346,6 @@ export class MemberService {
           now,
           replaces,
         });
-        if (input?.memberPlanId) await repo.setInvitationPlan(tx, row.id, input.memberPlanId, now);
         await this.deps.activity(tx, user.accountId, 'member_invited', meta, {
           invitationId: row.id,
           role: row.role,

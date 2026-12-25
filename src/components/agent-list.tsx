@@ -96,6 +96,11 @@ export function AgentList({
                   </bdi>
                 ))}
               </p>
+              {isAdmin && agent.availability === 'chosen' ? (
+                <p className="mt-2 flex">
+                  <span className={chipClasses('warn')}>{t('onlyChosenMembers')}</span>
+                </p>
+              ) : null}
               {agent.isCoordinator ? (
                 <p className="mt-2 text-xs text-mute">
                   {t(agent.chosen ? 'coordinator' : 'coordinatorNeeded')}

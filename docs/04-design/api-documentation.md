@@ -3878,12 +3878,12 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Rate limit | 60/min per session |
 
 **Request:** No body; header `X-Account-Id`*.\
-**Validation & business rules:** Owner and admins: every place with its member plan, the person or the open invitation, and used and allowed tokens, searches and tasks of this month (numbers only). A member: the own place only. Individual account → `409 CONFLICT`. **CR-026 (when built):** each place with its part and its use of searches and tasks, whether the part was set by hand, and the totals of the team; no member plan. ADR-040 §9.\
+**Validation & business rules:** Owner and admins: every place with the person or the open invitation, its part and its use of searches, tasks and tokens, whether the part was set by hand, and the totals of the team (numbers only). A member: the own place only, no totals. Individual account → `409 CONFLICT`. CR-026 (built, DEV-253). ADR-040 §9.\
 **Responses:** `200` Places. **Errors:** `409 CONFLICT`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 MEMBERSHIP_ENDED`, `403 ACCOUNT_DEACTIVATED`, `403 ACCOUNT_DELETING`, `409 ACCOUNT_SWITCHED`, `429 RATE_LIMITED`.\
 **Side effects:** None.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-team](api-sequence-diagrams.md#wave-c-team)
 
-#### API-231 — Set a lower token limit for a place (owner only) (CR-021) — `PATCH /account/places/{placeId}`
+#### API-231 — Set the limits of a place (owner only) (CR-021, CR-026) — `PATCH /account/places/{placeId}`
 
 | Field | Value |
 |---|---|
@@ -3895,13 +3895,13 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Idempotent | Yes |
 | Rate limit | 30/min per session |
 
-**Request:** JSON `PlacePatch`: `tokenLimit`* (number or `null` = plan value); header `X-Account-Id`*.\
-**Validation & business rules:** Owner only. Above the member plan → `400 VALIDATION_FAILED`. A place of another account → `404 NOT_FOUND`. A limit below the use so far is allowed and stops that member until the next month (EC-260). **CR-026 (when built):** `searchPart` and `taskPart` (number or `null` = equal part) and `tokenLimit`, each optional; parts by hand above the team's total → `400 VALIDATION_FAILED` with the number that is left (EC-307). `tokenLimit` has no upper limit from a plan. ADR-040 §9.\
+**Request:** JSON `PlacePatch`: `searchPart`, `taskPart` (number or `null` = equal part), `tokenLimit` (number or `null` = no limit), at least one; header `X-Account-Id`*.\
+**Validation & business rules:** Owner only. A place of another account → `404 NOT_FOUND`. A limit below the use so far is allowed and stops that member until the next month (EC-260). Parts by hand above the team's total → `400 VALIDATION_FAILED` with the number that is left (EC-307). CR-026 (built, DEV-253). ADR-040 §9.\
 **Responses:** `200` The place. **Errors:** `400 VALIDATION_FAILED`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 MEMBERSHIP_ENDED`, `403 ACCOUNT_DEACTIVATED`, `403 ACCOUNT_DELETING`, `409 ACCOUNT_SWITCHED`, `429 RATE_LIMITED`.\
 **Side effects:** Account activity entry `place_changed`.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-team](api-sequence-diagrams.md#wave-c-team)
 
-#### API-232 — Staff action: change the member plan of places (CR-021) — `PUT /admin/accounts/{accountId}/places`
+#### API-232 — Withdrawn with CR-026: staff change the member plan of places (CR-021) — `PUT /admin/accounts/{accountId}/places`
 
 | Field | Value |
 |---|---|
@@ -3914,7 +3914,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Rate limit | 30/min per staff session |
 
 **Request:** JSON `PlacesChange`: `places`* (list of `placeId`, `memberPlanId`), `reason`*.\
-**Validation & business rules:** Permission `accounts.limits`. Only member plans that are not archived. The use of the month stays with the place. The number of places changes with the plan (API-207) or the seat override (API-173). **CR-026:** withdrawn when RULE-157 is built; only the team owner divides the limits.\
+**Validation & business rules:** Permission `accounts.limits`. Only member plans that are not archived. The use of the month stays with the place. The number of places changes with the plan (API-207) or the seat override (API-173). **CR-026 (DEV-253): withdrawn and removed;** only the team owner divides the limits (RULE-157).\
 **Responses:** `200` Places (numbers and person ids, no content). **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `422 REASON_REQUIRED`.\
 **Side effects:** Staff audit entry `place.change` with before and after, in the same database transaction.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-team](api-sequence-diagrams.md#wave-c-team)
@@ -4540,7 +4540,7 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-229 | POST | `/me/plan-orders` | US-136 (CR-021) |
 | API-230 | GET | `/account/places` | US-137 (CR-021) |
 | API-231 | PATCH | `/account/places/{placeId}` | US-137 (CR-021) |
-| API-232 | PUT | `/admin/accounts/{accountId}/places` | US-137, US-127 (CR-021) |
+| API-232 | - | withdrawn (CR-026) | US-137, US-127 (CR-021) |
 | API-233 | GET | `/admin/dashboard` | US-138 (CR-022) |
 | API-234 | GET | `/admin/ai-connections` | US-139 (CR-022) |
 | API-235 | PUT | `/admin/ai-connections/{role}` | US-139 (CR-022) |

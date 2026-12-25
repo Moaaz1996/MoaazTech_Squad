@@ -3331,6 +3331,11 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+        '422':
+          description: 'Problem details. Codes: AGENT_DISABLED (the agent is off or not available to this person, RULE-114)'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
         '429':
           description: 'Problem details. Codes: RATE_LIMITED'
           content:
@@ -8803,7 +8808,7 @@ paths:
       operationId: getAgentAvailability
       summary: Who may use this agent in the organization (CR-020)
       x-id: API-161
-      x-stories: [US-112]
+      x-stories: [US-112, US-154]
       x-requirements: [FR-128]
       x-rules: [RULE-114]
       x-rate-limit: 60/min per session
@@ -8867,7 +8872,7 @@ paths:
       operationId: setAgentAvailability
       summary: Make an agent available to all members or chosen members (CR-020)
       x-id: API-162
-      x-stories: [US-112]
+      x-stories: [US-112, US-154]
       x-requirements: [FR-128]
       x-rules: [RULE-114]
       x-rate-limit: 30/min per session
@@ -12230,15 +12235,15 @@ paths:
       operationId: listPlaces
       summary: 'Places of the organization and their use (CR-021)'
       x-id: API-230
-      x-stories: [US-137]
-      x-requirements: [FR-153]
-      x-rules: [RULE-139, RULE-107]
+      x-stories: [US-137, US-154]
+      x-requirements: [FR-153, FR-173]
+      x-rules: [RULE-157, RULE-139, RULE-107]
       x-rate-limit: 60/min per session
       x-idempotent: true
       x-host: app
       security:
       - cookieAuth: []
-      description: 'CR-021 (built in C3, DEV-252). Customer host. Owner and admins see every place, a member the own place only; numbers only. An individual account answers 409 CONFLICT. ADR-040 §8. CR-026 (when built): each place with its part of the team totals instead of a member plan, ADR-040 §9.'
+      description: 'CR-021 (built in C3, DEV-252). Customer host. Owner and admins see every place and the totals of the team, a member the own place only; numbers only. An individual account answers 409 CONFLICT. CR-026 (built, DEV-253): each place with its part of the team totals instead of a member plan. ADR-040 §9.'
       parameters:
       - {$ref: '#/components/parameters/AccountId'}
       responses:
@@ -12278,17 +12283,17 @@ paths:
     patch:
       tags: [accounts]
       operationId: updatePlace
-      summary: 'Set a lower token limit for a place (owner only) (CR-021)'
+      summary: 'Set the limits of a place (owner only) (CR-021, CR-026)'
       x-id: API-231
-      x-stories: [US-137]
-      x-requirements: [FR-153]
-      x-rules: [RULE-139]
+      x-stories: [US-137, US-154]
+      x-requirements: [FR-153, FR-173]
+      x-rules: [RULE-157, RULE-139]
       x-rate-limit: 30/min per session
       x-idempotent: true
       x-host: app
       security:
       - cookieAuth: []
-      description: 'CR-021 (built in C3, DEV-252). Customer host. Not above the member plan (400). ADR-040 §8. CR-026 (when built): also searchPart and taskPart, never above the team total (400), ADR-040 §9.'
+      description: 'CR-021 (built in C3, DEV-252). Customer host. CR-026 (built, DEV-253): a part by hand of the searches and tasks, together never above the team total (400 with what is left), and a token limit. ADR-040 §9.'
       parameters:
       - {name: placeId, in: path, required: true, schema: {type: string, format: uuid}}
       - {$ref: '#/components/parameters/AccountId'}
@@ -12335,64 +12340,6 @@ paths:
               schema: {$ref: '#/components/schemas/Problem'}
           headers:
             Retry-After: {$ref: '#/components/headers/RetryAfter'}
-        '500':
-          description: 'Problem details. Codes: INTERNAL_ERROR'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-  /admin/accounts/{accountId}/places:
-    put:
-      tags: [plans]
-      operationId: changePlaces
-      summary: 'Staff action: change the member plan of places (reason required) (CR-021)'
-      x-id: API-232
-      x-stories: [US-137, US-127]
-      x-requirements: [FR-153, FR-146]
-      x-rules: [RULE-139, RULE-117]
-      x-rate-limit: 30/min per staff session
-      x-idempotent: true
-      x-host: admin
-      security:
-      - staffCookieAuth: []
-      description: 'CR-021 (built in C3, DEV-252). Admin host. Permission accounts.limits. An unknown place, a plan that is not a member plan or a place named twice answers 400 and changes nothing. The use of the month stays with the place. Audit place.change. ADR-040 §8. CR-026: withdrawn when RULE-157 is built, ADR-040 §9.'
-      parameters:
-      - {name: accountId, in: path, required: true, schema: {type: string, format: uuid}}
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/PlacesChange'}
-      responses:
-        '200':
-          description: Places
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/PlaceList'}
-        '400':
-          description: 'Problem details. Codes: VALIDATION_FAILED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '401':
-          description: 'Problem details. Codes: UNAUTHENTICATED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '403':
-          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '404':
-          description: 'Problem details. Codes: NOT_FOUND'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
-        '422':
-          description: 'Problem details. CR-021 (when built): REASON_REQUIRED'
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
         '500':
           description: 'Problem details. Codes: INTERNAL_ERROR'
           content:
@@ -14438,7 +14385,7 @@ components:
         name: {type: string}
     Agent:
       type: object
-      required: [id, slug, nameEn, nameAr, roleEn, roleAr, aliases, isBuiltin, isCoordinator, enabled, currentInstructionVersion]
+      required: [id, slug, nameEn, nameAr, roleEn, roleAr, aliases, isBuiltin, isCoordinator, enabled, availability, availableToMe, currentInstructionVersion]
       properties:
         id: {type: string, format: uuid}
         slug: {type: string}
@@ -14453,6 +14400,8 @@ components:
         isCoordinator: {type: boolean}
         enabled: {type: boolean}
         chosen: {type: boolean, description: 'CR-023: the agent takes a place of the plan, also while it is switched off (RULE-146)'}
+        availability: {type: string, enum: [all, chosen], description: 'CR-026: every member of the organization or chosen ones (RULE-114)'}
+        availableToMe: {type: boolean, description: 'CR-026: the person of the request may use the agent'}
         model:
           oneOf:
           - {$ref: '#/components/schemas/ModelRef'}
@@ -14672,7 +14621,8 @@ components:
       properties:
         code:
           type: string
-          enum: [AGENT_NOT_FOUND, AGENT_DISABLED]
+          enum: [AGENT_NOT_FOUND, AGENT_DISABLED, AGENT_NOT_AVAILABLE]
+          description: 'CR-026: AGENT_NOT_AVAILABLE = the agent was given to other members of the organization (RULE-114)'
         mention: {type: string}
         suggestions:
           type: array
@@ -16001,7 +15951,6 @@ components:
       properties:
         email: {type: string, format: email, maxLength: 320}
         role: {type: string, enum: [admin, member]}
-        memberPlanId: {type: string, format: uuid, description: 'CR-021: member plan of the place; default the member plan of the organization plan (RULE-139)'}
     Invitation:
       type: object
       required: [id, email, role, invitedBy, createdAt, expiresAt]
@@ -16603,9 +16552,9 @@ components:
         enabledAgentLimit: {type: integer, minimum: 1, maximum: 100}
         invitationsPerDay: {type: integer, minimum: 0, maximum: 50}
         storageQuotaBytes: {type: integer, minimum: 0}
-        activeTaskLimit: {type: integer, minimum: 0, maximum: 1000}
-        platformSearchMonthlyLimit: {type: integer, minimum: 0, maximum: 100000, description: 'Pilot cap 300 (owner decision 10)'}
-        monthlyTokenLimit: {type: [integer, 'null'], minimum: 1, description: 'CR-021: AI tokens per calendar month (UTC); null = no limit; individual and member plans'}
+        activeTaskLimit: {type: integer, minimum: 0, maximum: 1000, description: 'CR-026: in an organization plan the total of the team (RULE-157)'}
+        platformSearchMonthlyLimit: {type: integer, minimum: 0, maximum: 100000, description: 'Pilot cap 300 for one person (owner decision 10); CR-026: in an organization plan the total of the team (RULE-157)'}
+        monthlyTokenLimit: {type: [integer, 'null'], minimum: 1, description: 'CR-021: AI tokens per calendar month (UTC); null = no limit; individual plans only (CR-026)'}
     Plan:
       type: object
       required: [id, code, nameEn, nameAr, kind, accountType, isDefaultTrial, limits, accountCount, createdAt]
@@ -16620,16 +16569,14 @@ components:
         trialDays: {type: [integer, 'null'], minimum: 1, maximum: 365}
         isDefaultTrial: {type: boolean}
         limits: {$ref: '#/components/schemas/PlanLimits'}
-        agents: {$ref: '#/components/schemas/PlanAgents', description: 'CR-023: missing for a member plan'}
-        memberPlanId: {type: string, format: uuid, description: 'CR-021: only an organization plan; the member plan of its places (RULE-139)'}
-        accountCount: {type: integer, description: 'Accounts with a current subscription on this plan; for a member plan the places that have it'}
+        agents: {$ref: '#/components/schemas/PlanAgents', description: 'CR-023'}
+        accountCount: {type: integer, description: Accounts with a current subscription on this plan}
         archivedAt: {type: [string, 'null'], format: date-time}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
     PlanAccountType:
       type: string
-      enum: [individual, organization, member]
-      description: 'CR-021 (RULE-139): a `member` plan holds the limits of one place in an organization'
+      enum: [individual, organization]
     PlanList:
       type: object
       required: [items]
@@ -16639,7 +16586,7 @@ components:
           items: {$ref: '#/components/schemas/Plan'}
     PlanCreate:
       type: object
-      required: [code, nameEn, nameAr, kind, accountType, limits, reason]
+      required: [code, nameEn, nameAr, kind, accountType, limits, agents, reason]
       additionalProperties: false
       properties:
         code: {type: string, pattern: '^[a-z0-9-]{2,40}$'}
@@ -16650,8 +16597,7 @@ components:
         trialDays: {type: integer, minimum: 1, maximum: 365, description: Required when `kind = trial`}
         isDefaultTrial: {type: boolean, default: false}
         limits: {$ref: '#/components/schemas/PlanLimits'}
-        agents: {$ref: '#/components/schemas/PlanAgents', description: 'CR-023: required for a personal or organization plan, refused for a member plan'}
-        memberPlanId: {type: string, format: uuid, description: 'CR-021: required for an organization plan, refused for the others'}
+        agents: {$ref: '#/components/schemas/PlanAgents'}
         reason: {type: string, minLength: 1, maxLength: 500}
     PlanPatch:
       type: object
@@ -16664,13 +16610,12 @@ components:
         isDefaultTrial: {type: boolean}
         limits: {$ref: '#/components/schemas/PlanLimits'}
         agents: {$ref: '#/components/schemas/PlanAgents', description: 'CR-023: replaces the whole list'}
-        memberPlanId: {type: string, format: uuid, description: 'CR-021: organization plan only; places with the earlier usual member plan follow'}
         archived: {type: boolean}
         reason: {type: string, minLength: 1, maxLength: 500}
     OfferedPlan:
       type: object
       required: [id, nameEn, nameAr, accountType, limits]
-      description: 'CR-021 (API-228, ADR-040 §8). `memberLimits` only for an organization plan.'
+      description: 'CR-021 (API-228, ADR-040 §8). The limits of an organization plan are the totals of the team (CR-026).'
       properties:
         id: {type: string, format: uuid}
         nameEn: {type: string, maxLength: 60}
@@ -16686,20 +16631,11 @@ components:
             properties:
               nameEn: {type: string}
               nameAr: {type: string}
-        memberLimits: {$ref: '#/components/schemas/MemberLimits'}
     OfferedPlanList:
       type: object
       required: [items]
       properties:
         items: {type: array, items: {$ref: '#/components/schemas/OfferedPlan'}}
-    MemberLimits:
-      type: object
-      required: [monthlyTokenLimit, platformSearchMonthlyLimit, activeTaskLimit]
-      description: 'CR-021 (RULE-139). Limits of one place; never shared.'
-      properties:
-        monthlyTokenLimit: {type: [integer, 'null'], minimum: 1, description: 'null = no limit'}
-        platformSearchMonthlyLimit: {type: integer, minimum: 0, maximum: 100000}
-        activeTaskLimit: {type: integer, minimum: 0, maximum: 1000}
     PlanOrderInput:
       type: object
       required: [planId]
@@ -16726,19 +16662,25 @@ components:
         paymentUrl: {type: [string, 'null'], format: uri}
     Place:
       type: object
-      required: [id, memberPlanId, planName, state, userId, invitationId, tokenLimit, limits, used]
+      required: [id, state, userId, invitationId, tokenLimit, parts, setByHand, used]
       additionalProperties: false
-      description: 'CR-021 (RULE-139). Numbers only; `used` belongs to the place, not to the person.'
+      description: 'CR-026 (RULE-157). Numbers only; `used` belongs to the place, not to the person.'
       properties:
         id: {type: string, format: uuid}
-        memberPlanId: {type: string, format: uuid}
-        planName: {type: string, description: Name of the member plan in the language of the request}
         state: {type: string, enum: [free, invited, member]}
         userId: {type: [string, 'null'], format: uuid}
         invitationId: {type: [string, 'null'], format: uuid, description: The open invitation that keeps the place}
-        email: {type: [string, 'null'], format: email, description: 'Admin host only (API-232); null without the permission members.view'}
-        tokenLimit: {type: [integer, 'null'], minimum: 1, description: 'Lower limit set by the owner; null = plan value'}
-        limits: {$ref: '#/components/schemas/MemberLimits'}
+        tokenLimit: {type: [integer, 'null'], minimum: 1, description: 'AI tokens per calendar month (UTC), set by the owner; null = no limit'}
+        parts:
+          $ref: '#/components/schemas/TeamNumbers'
+          description: What this person may use of the team totals
+        setByHand:
+          type: object
+          required: [platformSearches, activeTasks]
+          description: false = an equal part of what is left
+          properties:
+            platformSearches: {type: boolean}
+            activeTasks: {type: boolean}
         used:
           type: object
           required: [tokens, platformSearches, activeTasks]
@@ -16746,34 +16688,34 @@ components:
             tokens: {type: integer, minimum: 0}
             platformSearches: {type: integer, minimum: 0}
             activeTasks: {type: integer, minimum: 0}
+    TeamNumbers:
+      type: object
+      required: [platformSearches, activeTasks]
+      additionalProperties: false
+      properties:
+        platformSearches: {type: integer, minimum: 0, description: Per calendar month (UTC)}
+        activeTasks: {type: integer, minimum: 0, description: At the same time}
     PlaceList:
       type: object
-      required: [items]
+      required: [items, team]
       properties:
         items: {type: array, items: {$ref: '#/components/schemas/Place'}}
+        team:
+          type: [object, 'null']
+          description: 'CR-026: the totals of the team; null for a member'
+          required: [limits, used]
+          properties:
+            limits: {$ref: '#/components/schemas/TeamNumbers'}
+            used: {$ref: '#/components/schemas/TeamNumbers'}
     PlacePatch:
       type: object
-      required: [tokenLimit]
+      minProperties: 1
       additionalProperties: false
+      description: 'CR-026 (RULE-157). What is missing stays as it is.'
       properties:
-        tokenLimit: {type: [integer, 'null'], minimum: 1}
-    PlacesChange:
-      type: object
-      required: [places, reason]
-      additionalProperties: false
-      properties:
-        places:
-          type: array
-          minItems: 1
-          maxItems: 500
-          items:
-            type: object
-            required: [placeId, memberPlanId]
-            additionalProperties: false
-            properties:
-              placeId: {type: string, format: uuid}
-              memberPlanId: {type: string, format: uuid}
-        reason: {type: string, minLength: 1, maxLength: 500}
+        searchPart: {type: [integer, 'null'], minimum: 0, maximum: 100000, description: null = an equal part}
+        taskPart: {type: [integer, 'null'], minimum: 0, maximum: 1000, description: null = an equal part}
+        tokenLimit: {type: [integer, 'null'], minimum: 1, description: null = no limit}
     PlatformDashboard:
       type: object
       required: [generatedAt, timeZone, attention]

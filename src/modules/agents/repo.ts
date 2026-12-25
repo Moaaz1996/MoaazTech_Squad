@@ -20,6 +20,10 @@ export interface AgentRow {
   current_version: number;
   /** RULE-146: null = not chosen. */
   chosen_at: Date | null;
+  /** RULE-114: all members of the organization, or chosen ones. */
+  availability: 'all' | 'chosen';
+  /** The person of the request may use it. */
+  available: boolean;
   aliases: string[] | null;
   /** CR-012 (FR-103): palette key, or null = automatic. */
   colour: AgentColour | null;
@@ -27,7 +31,7 @@ export interface AgentRow {
 
 const AGENT_COLUMNS = `a.id, a.account_id, a.slug, a.name_en, a.name_ar, a.role_en, a.role_ar, a.is_builtin,
   a.is_coordinator, a.enabled, a.disclaimer, a.model_connection_id, a.model_id, a.current_version, a.chosen_at,
-  a.colour,
+  a.availability, app.agent_available(a.id) as available, a.colour,
   (select coalesce(array_agg(al.alias order by al.created_at, al.alias), '{}') from public.agent_alias al
     where al.agent_id = a.id and al.kind = 'alias') as aliases`;
 
@@ -86,10 +90,11 @@ export async function setColour(
   return rows.length > 0;
 }
 
-/** RULE-148: the account chose the Coordinator; a chosen one is always on. */
+/** RULE-148: the account chose the Coordinator, and this person may use it (RULE-114); a chosen one is always on. */
 export async function hasCoordinator(db: Db, accountId: string): Promise<boolean> {
   const rows = await db.query(
-    `select 1 from public.agent where account_id = $1 and is_coordinator and chosen_at is not null`,
+    `select 1 from public.agent where account_id = $1 and is_coordinator and chosen_at is not null
+       and app.agent_available(id)`,
     [accountId],
   );
   return rows.length > 0;
@@ -104,6 +109,28 @@ export async function places(db: Db, accountId: string): Promise<{ chosen: numbe
     [accountId],
   );
   return row ?? { chosen: 0, limit: 0 };
+}
+
+/** API-161; the database lets only the owner and the admins of an organization read and change it. */
+export async function availability(
+  db: Db,
+  id: string,
+): Promise<{ mode: 'all' | 'chosen'; member_ids: string[] } | undefined> {
+  const [row] = await db.query<{ mode: 'all' | 'chosen'; member_ids: string[] }>(
+    `select * from app.agent_availability($1)`,
+    [id],
+  );
+  return row;
+}
+
+/** API-162: the tracking tasks of members who lose the agent pause in the same step. */
+export async function setAvailability(
+  db: Db,
+  id: string,
+  mode: 'all' | 'chosen',
+  memberIds: string[],
+): Promise<void> {
+  await db.query(`select app.set_agent_availability($1, $2, $3::uuid[])`, [id, mode, memberIds]);
 }
 
 /** The settings of an account (RULE-114); the database lets the customer role write these columns only. */

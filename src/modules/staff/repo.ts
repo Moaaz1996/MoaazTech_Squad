@@ -161,7 +161,7 @@ export interface PlanRow {
   name_en: string;
   name_ar: string;
   kind: 'trial' | 'paid' | 'internal';
-  account_type: 'individual' | 'organization' | 'member';
+  account_type: 'individual' | 'organization';
   trial_days: number | null;
   is_default_trial: boolean;
   seat_limit: number;
@@ -171,8 +171,6 @@ export interface PlanRow {
   active_task_limit: number;
   platform_search_monthly_limit: number;
   monthly_token_limit: string | number | null;
-  member_plan_id: string | null;
-  /** Of a member plan: the places that have it. */
   account_count: number;
   all_agents: boolean;
   agent_ids: string[];
@@ -185,8 +183,7 @@ export async function listPlans(db: StaffDb, includeArchived: boolean): Promise<
   return db.query<PlanRow>(
     `select id, code, name_en, name_ar, kind, account_type, trial_days, is_default_trial, seat_limit, enabled_agent_limit,
        invitations_per_day, storage_quota_bytes, active_task_limit, platform_search_monthly_limit, monthly_token_limit,
-       member_plan_id, account_count,
-       all_agents, agent_ids, archived_at, created_at, updated_at
+       account_count, all_agents, agent_ids, archived_at, created_at, updated_at
      from staff_view.plan_list where $1 or archived_at is null
      order by is_default_trial desc, kind = 'internal', account_type, code`,
     [includeArchived],
@@ -581,25 +578,6 @@ export function places(
   accountId: string,
 ): Promise<(PlaceRow & { email: string | null })[]> {
   return db.query(`select * from staff_view.account_places($1, $2)`, [staffId, accountId]);
-}
-
-export async function setPlaces(
-  db: StaffDb,
-  input: {
-    staffId: string;
-    accountId: string;
-    places: { placeId: string; memberPlanId: string }[];
-    reason: string;
-    requestId: string;
-  },
-): Promise<void> {
-  await db.query(`select staff_view.set_account_places($1, $2, $3::jsonb, $4, $5)`, [
-    input.staffId,
-    input.accountId,
-    input.places,
-    input.reason,
-    input.requestId,
-  ]);
 }
 
 export interface LoginRow {
