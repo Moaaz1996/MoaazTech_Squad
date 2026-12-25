@@ -28,6 +28,8 @@ export const ERROR_DEFINITIONS = {
   INVITATION_EMAIL_MISMATCH: { status: 403, rule: 'RULE-108' },
   NOT_FOUND: { status: 404 },
   CONFLICT: { status: 409 },
+  /** CR-020 C3 (EC-206): nobody changes, removes or resets the platform owner in the portal. */
+  PLATFORM_OWNER_PROTECTED: { status: 409, rule: 'RULE-115' },
   IDEMPOTENCY_KEY_REUSED: { status: 409 },
   /** CR-020 C1 (EC-184): `X-Account-Id` differs from the session's active account (a stale tab). */
   ACCOUNT_SWITCHED: { status: 409, rule: 'RULE-105' },

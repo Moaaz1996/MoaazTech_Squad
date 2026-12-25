@@ -13,16 +13,20 @@ import { CARD, SectionTitle } from '../ui/card';
 import { HINT } from '../ui/field';
 import { BackupCodesOnce, type BackupCodeSet } from './backup-codes';
 import { StaffAppSetup } from './staff-app-setup';
+import { StaffPasswordForm } from './staff-password-form';
 import { StaffReauthForm } from './staff-reauth-form';
 
-type Action = 'codes' | 'app';
+type Action = 'codes' | 'app' | 'password';
 type Step =
   | { kind: 'idle'; done?: Action }
   | { kind: 'confirm'; action: Action }
   | { kind: 'codes'; set: BackupCodeSet }
-  | { kind: 'app'; reauthToken: string };
+  | { kind: 'app'; reauthToken: string }
+  | { kind: 'password'; reauthToken: string };
 
-/** CR-020 C3 (US-133, US-134; API-201, API-216, API-217, API-222): new backup codes, or another authenticator app. */
+const CONFIRM = { codes: 'confirmCodes', app: 'confirmApp', password: 'confirmPassword' } as const;
+
+/** CR-020 C3 (US-133..US-135; API-201, API-216, API-217, API-222, API-223): new backup codes, another authenticator app, or a new password. */
 export function StaffSecurity({ remaining, total, low }: { remaining: number; total: number; low: boolean }) {
   const t = useTranslations('admin.security');
   const locale = useLocale() as Locale;
@@ -39,8 +43,8 @@ export function StaffSecurity({ remaining, total, low }: { remaining: number; to
   }
 
   async function confirmed(action: Action, reauthToken: string): Promise<string | undefined> {
-    if (action === 'app') {
-      setStep({ kind: 'app', reauthToken });
+    if (action !== 'codes') {
+      setStep({ kind: action, reauthToken });
       return undefined;
     }
     const res = await api<BackupCodeSet>(locale, '/admin/auth/backup-codes', {
@@ -65,11 +69,22 @@ export function StaffSecurity({ remaining, total, low }: { remaining: number; to
         <StaffAppSetup reauthToken={step.reauthToken} onDone={() => finish('app')} />
       </div>
     );
+  if (step.kind === 'password')
+    return (
+      <div className={`${CARD} max-w-md p-4 sm:p-5`}>
+        <SectionTitle>{t('passwordTitle')}</SectionTitle>
+        <StaffPasswordForm
+          reauthToken={step.reauthToken}
+          onDone={() => finish('password')}
+          onCancel={() => setStep({ kind: 'idle' })}
+        />
+      </div>
+    );
   if (step.kind === 'confirm')
     return (
       <div className={`${CARD} max-w-md p-4 sm:p-5`}>
         <SectionTitle>{t('confirmTitle')}</SectionTitle>
-        <p className={HINT}>{t(step.action === 'app' ? 'confirmApp' : 'confirmCodes')}</p>
+        <p className={HINT}>{t(CONFIRM[step.action])}</p>
         <StaffReauthForm
           className="mt-4"
           onConfirmed={(token) => confirmed(step.action, token)}
@@ -94,6 +109,13 @@ export function StaffSecurity({ remaining, total, low }: { remaining: number; to
         <p className={HINT}>{t('appHelp')}</p>
         <Button variant="secondary" className="mt-4" onClick={() => begin('app')}>
           {t('replaceApp')}
+        </Button>
+      </section>
+      <section className={`${CARD} p-4 sm:p-5`}>
+        <SectionTitle>{t('passwordTitle')}</SectionTitle>
+        <p className={HINT}>{t('passwordHelp')}</p>
+        <Button variant="secondary" className="mt-4" onClick={() => begin('password')}>
+          {t('changePassword')}
         </Button>
       </section>
     </div>

@@ -189,6 +189,13 @@ export class StaffService {
     return repo.countWaiting(this.db);
   }
 
+  /** For the audit log page, which knows only ids. */
+  async accountNames(ids: readonly string[]): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    const rows = await repo.accountNames(this.db, ids);
+    return new Map(rows.map((r) => [r.account_id, r.name ?? r.account_id]));
+  }
+
   /** API-169 (W-C3a): the audit entry is committed first; if it cannot be written nothing is shown. */
   async account(call: StaffCall, accountId: string) {
     await this.audited(call, 'account.view', accountId);

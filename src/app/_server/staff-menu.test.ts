@@ -17,6 +17,8 @@ describe('CR-022 FR-156 the menu of the admin portal', () => {
       'agents',
       'plans',
       'ai',
+      'staff',
+      'audit',
       'settings',
     ]);
     expect(keys(user({ permissions: ['accounts.view'] }))).toEqual([

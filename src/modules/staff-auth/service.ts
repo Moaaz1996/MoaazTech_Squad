@@ -417,6 +417,37 @@ export class StaffAuthService {
     return result;
   }
 
+  /** API-223: the other places where the person is signed in end; this one goes on. */
+  async changePassword(
+    user: StaffUser,
+    input: { newPassword: string; confirmPassword: string },
+    reauthToken: string | null,
+    meta: StaffRequestMeta,
+  ): Promise<void> {
+    await this.assertRecentReauth(user, reauthToken);
+    const { db, clock, keyring } = this.deps;
+    const reasons = await this.deps.passwordReasons(input.newPassword);
+    if (input.confirmPassword !== input.newPassword) reasons.push('confirm_mismatch');
+    const staff = await repo.activeStaff(db, { id: user.staffId });
+    if (!staff) throw new AppError('UNAUTHENTICATED');
+    const current = { hash: staff.password_hash, pepperVersion: staff.pepper_version };
+    if (await verifyPassword(keyring, input.newPassword, current)) reasons.push('same_as_current');
+    if (reasons.length > 0) throw new AppError('PASSWORD_TOO_WEAK', { extensions: { reasons } });
+    const { hash, pepperVersion } = await hashPassword(keyring, input.newPassword);
+    const now = clock.now();
+    await db.transaction(async (tx) => {
+      if (!(await repo.lockStaff(tx, user.staffId))) throw new AppError('UNAUTHENTICATED');
+      await repo.savePassword(tx, user.staffId, hash, pepperVersion, now);
+      await repo.revokeStaffSessions(tx, user.staffId, now, user.sessionId);
+      await repo.audit(tx, now, {
+        action: 'staff.password_changed',
+        actor: { id: user.staffId, role: user.role },
+        requestId: meta.requestId,
+      });
+    });
+    this.deps.sendAlert(user.email, 'passwordChanged', meta);
+  }
+
   async backupCodeStatus(user: StaffUser) {
     const { remaining, created_at } = await repo.backupCodeStatus(this.deps.db, user.staffId);
     return {

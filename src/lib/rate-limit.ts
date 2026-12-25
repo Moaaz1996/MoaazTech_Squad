@@ -62,6 +62,8 @@ export const RATE_LIMITS = {
   catalogueKnowledge: { limit: 30, windowSeconds: 60 }, // API-241..243, per staff session
   agentTest: { limit: 20, windowSeconds: 60 }, // API-239, per staff session
   platformAi: { limit: 10, windowSeconds: 60 }, // API-235..237, per staff session
+  staffInvite: { limit: 10, windowSeconds: 60 }, // API-181, 218, per staff session
+  staffTeamChange: { limit: 20, windowSeconds: 60 }, // API-182, 183, per staff session
   platformSettings: { limit: 10, windowSeconds: 60 }, // API-227, per staff session
   passwordSaveStatus: { limit: 30, windowSeconds: 60 }, // API-129 (CR-018, per IP, P; the page asks every 10 s)
   aiKeyWrite: { limit: 10, windowSeconds: 60 },

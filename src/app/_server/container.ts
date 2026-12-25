@@ -102,7 +102,12 @@ import { SettingsService } from '@/modules/settings';
 import { SpeechService } from '@/modules/speech';
 import { PlatformAiService } from '@/modules/platform-ai';
 import { StaffService, type AccountStateNotice, type AgentSwapNotice } from '@/modules/staff';
-import { StaffAuthService, type StaffAlert, type StaffRequestMeta } from '@/modules/staff-auth';
+import {
+  StaffAuthService,
+  StaffTeamService,
+  type StaffAlert,
+  type StaffRequestMeta,
+} from '@/modules/staff-auth';
 import { TrainingService } from '@/modules/training';
 import { UsageAlerts, UsageService } from '@/modules/usage';
 import { WebSearch, searchProvidersFromEnv, type SearchProvider } from '@/modules/web';
@@ -126,6 +131,7 @@ export interface Container {
   members: MemberService;
   /** CR-020 C3: the sign-in of the platform staff (API-198..203, 214..217, 221, 222) and their account pages (API-167..172, 204). */
   staffAuth: StaffAuthService;
+  staffTeam: StaffTeamService;
   staff: StaffService;
   /** CR-023 (RULE-114): the agents of the platform, for the admin portal (API-187..192, 212, 213, 240). */
   catalogue: CatalogueService;
@@ -460,6 +466,11 @@ export function buildContainer(parts: ContainerParts): Container {
       });
       if (!sent?.ok) logger.warn({ event: 'staff.alert_not_sent', alert });
     });
+  /** An address of the portal for an e-mail; none when the portal has no host of its own. */
+  const portalUrl = (path: string): string | null => {
+    const scheme = env.NEXT_PUBLIC_APP_URL?.startsWith('http://') ? 'http' : 'https';
+    return env.ADMIN_HOST ? `${scheme}://${env.ADMIN_HOST}${path}` : null;
+  };
   const staffAuth = new StaffAuthService({
     db: globalDb,
     clock,
@@ -475,6 +486,28 @@ export function buildContainer(parts: ContainerParts): Container {
       return sent?.ok ?? false;
     },
     sendAlert: staffAlert,
+  });
+  const staffTeam = new StaffTeamService({
+    db: globalDb,
+    clock,
+    staffAuth,
+    sendLink: async ({ to, kind, token, locale }) => {
+      const t = messagesFor(locale).staffMails;
+      const url = portalUrl(`/${locale}/setup/${token}`);
+      if (!url) return false;
+      const sent = await codeMailer
+        ?.sendServiceMail({
+          to,
+          language: locale,
+          subject: t[kind].subject,
+          paragraphs: [t[kind].body, t.linkLife],
+          link: { label: t.openLink, url },
+          footer: t.footer,
+          idempotencyKey: crypto.randomUUID(),
+        })
+        .catch(() => ({ ok: false as const }));
+      return sent?.ok ?? false;
+    },
   });
   /**
    * RULE-120, EC-210: the owner of the account hears about it. Activated: in the app and by e-mail, with the last day of
@@ -551,13 +584,12 @@ export function buildContainer(parts: ContainerParts): Container {
       const t = messagesFor(locale).staffMails;
       const text = t[`catalogue_${kind}`];
       const named = (line: string) => line.replace('{agent}', () => agent[locale]);
-      const scheme = env.NEXT_PUBLIC_APP_URL?.startsWith('http://') ? 'http' : 'https';
-      const link = env.ADMIN_HOST ? [`${scheme}://${env.ADMIN_HOST}/${locale}/admin/agents/${agentId}`] : [];
+      const link = portalUrl(`/${locale}/admin/agents/${agentId}`);
       const sent = await codeMailer?.sendServiceMail({
         to,
         language: locale,
         subject: named(text.subject),
-        paragraphs: [named(text.body), ...link],
+        paragraphs: [named(text.body), ...(link ? [link] : [])],
         footer: t.catalogueFooter,
         idempotencyKey: crypto.randomUUID(),
       });
@@ -1037,6 +1069,7 @@ export function buildContainer(parts: ContainerParts): Container {
     accounts,
     members,
     staffAuth,
+    staffTeam,
     staff,
     catalogue,
     catalogueTraining,
