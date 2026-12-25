@@ -1255,6 +1255,7 @@
     "reason_AI_REQUEST_TOO_LARGE": "كان الطلب أكبر من حد النموذج",
     "reason_AI_REPLY_INCOMPLETE": "انقطعت إجابة الذكاء الاصطناعي",
     "reason_NO_AI_CONNECTION": "لا يوجد اتصال بالذكاء الاصطناعي",
+    "reason_PLATFORM_SEARCH_LIMIT_REACHED": "استُخدمت عمليات البحث في الويب لهذا الشهر",
     "reason_WEB_UNAVAILABLE": "لم يستجب البحث على الويب",
     "reason_WEB_NOT_CONFIGURED": "البحث على الويب غير مُعدّ",
     "reason_INTERNAL_ERROR": "خطأ غير متوقع",
@@ -1396,6 +1397,7 @@
     "reason_AI_REQUEST_TOO_LARGE": "كان الطلب أكبر من حد النموذج",
     "reason_AI_REPLY_INCOMPLETE": "انقطعت إجابة الذكاء الاصطناعي",
     "reason_NO_AI_CONNECTION": "لا يوجد اتصال بالذكاء الاصطناعي",
+    "reason_PLATFORM_SEARCH_LIMIT_REACHED": "استُخدمت عمليات البحث في الويب لهذا الشهر",
     "reason_WEB_UNAVAILABLE": "لم يستجب البحث على الويب",
     "reason_WEB_NOT_CONFIGURED": "البحث على الويب غير مُعدّ",
     "reason_INTERNAL_ERROR": "خطأ غير متوقع",
@@ -1583,6 +1585,11 @@
     "tokens": "الوحدات النصية",
     "audioMinutes": "دقائق الصوت",
     "searchCalls": "عمليات البحث على الويب",
+    "searchTitle": "عمليات البحث في الويب هذا الشهر",
+    "searchOf": "المستخدم {used, number} من {limit, number}",
+    "searchReset": "تبدأ من جديد في {date} (بالتوقيت العالمي). وعند نفادها يستمر الوكلاء في الإجابة، لكن من دون بحث في الويب.",
+    "searchTeam": "هذا للفريق كله. وتعرض صفحة الأعضاء حصة كل شخص.",
+    "searchDefinition": "عملية البحث الواحدة = مرة واحدة يبحث فيها الوكيل في الويب. الإجابات من ملفات المعرفة أو من الذكاء الاصطناعي نفسه لا تُحسب.",
     "qualityTitle": "الاستخدام والجودة",
     "kbPromoted": "عناصر أُضيفت إلى قاعدة المعرفة",
     "weekOf": "أسبوع",
@@ -2092,7 +2099,7 @@
     "myPlace": "حدودي في هذا الفريق",
     "myPlaceHelp": "هذه الحدود لك وحدك. تبدأ عمليات البحث ورموز الذكاء الاصطناعي من جديد في أول يوم من كل شهر. إذا احتجت إلى المزيد فاطلبه من مالك الفريق.",
     "tokensPerMonth": "رموز الذكاء الاصطناعي شهريًا",
-    "searchesPart": "عمليات البحث في الويب شهريًا: {limit, number}",
+    "searchesOf": "عمليات البحث في الويب هذا الشهر: {used, number} من {limit, number}",
     "limits": "الحدود",
     "changeLimits": "تغيير الحدود",
     "limitsTitle": "حدود {name}",
@@ -2106,7 +2113,7 @@
     "staysUnused": "{left, plural, =0 {عندها يكون كل شيء موزعًا.} other {يبقى عندها دون استخدام: #.}} الحد الأقصى {most, number}.",
     "limitsSave": "حفظ الحدود",
     "limitsSaved": "تم حفظ الحدود.",
-    "teamTotals": "تمنح خطتك الفريق كله: {searches, number} عملية بحث في الويب شهريًا و{tasks, number} من مهام المتابعة (المستخدم منها {used, number}).",
+    "teamTotals": "تمنح خطتك الفريق كله: {searches, number} عملية بحث في الويب شهريًا (المستخدم منها {searchesUsed, number}) و{tasks, number} من مهام المتابعة (المستخدم منها {used, number}).",
     "teamTotalsOwner": "يبدأ الجميع بحصة متساوية، ويمكنك تغييرها لكل شخص.",
     "teamTotalsAdmin": "المالك وحده يمكنه توزيعها.",
     "nothingLeft": "وُزعت كل عمليات البحث أو مهام المتابعة على الآخرين. يبدأ الشخص الجديد من دونها إلى أن يغيّر المالك الحدود."
@@ -3096,7 +3103,7 @@
       "state_invited": "محجوز لدعوة",
       "state_member": "عضو",
       "empty": "لا أماكن لهذا الفريق بعد.",
-      "searches": "عمليات البحث في الويب شهريًا"
+      "searches": "عمليات البحث في الويب هذا الشهر"
     }
   },
   "pageError": {

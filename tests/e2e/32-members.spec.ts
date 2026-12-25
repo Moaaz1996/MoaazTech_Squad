@@ -172,8 +172,8 @@ test('US-108 TC-402 RULE-107 a member sees neither the people nor the pages of t
 
 test('US-154 TC-535 RULE-157 the owner divides the limits of the team; the member sees the own part', async () => {
   await huda.goto('/en/settings/members');
-  await expect(huda.getByTestId('team-totals')).toContainText('1,500 web searches a month');
-  await expect(row(huda, ALI)).toContainText('300 web searches a month');
+  await expect(huda.getByTestId('team-totals')).toContainText('1,500 web searches a month (0 used)');
+  await expect(row(huda, ALI)).toContainText('0 of 300 web searches this month');
   await row(huda, ALI)
     .getByRole('button', { name: new RegExp(`^${en.members.changeLimits}`) })
     .click();
@@ -190,11 +190,14 @@ test('US-154 TC-535 RULE-157 the owner divides the limits of the team; the membe
   await expectNoSeriousA11yViolations(huda);
   await dialog.getByRole('button', { name: en.members.limitsSave }).click();
   await expect(huda.getByText(en.members.limitsSaved)).toBeVisible();
-  await expect(row(huda, ALI)).toContainText('600 web searches a month');
-  await expect(row(huda, HUDA)).toContainText('225 web searches a month');
+  await expect(row(huda, ALI)).toContainText('0 of 600 web searches this month');
+  await expect(row(huda, HUDA)).toContainText('0 of 225 web searches this month');
+  await huda.goto('/en/usage');
+  await expect(huda.getByTestId('usage-searches')).toHaveText('0 of 1,500 used');
+  await expectNoSeriousA11yViolations(huda);
 
   await ali.goto('/en/settings/members');
-  await expect(ali.getByTestId('my-place')).toContainText('600 web searches a month');
+  await expect(ali.getByTestId('my-place')).toContainText('0 of 600 web searches this month');
   await expect(ali.getByTestId('my-place')).toContainText('of 5,000 AI tokens this month');
   await expect(ali.getByTestId('team-totals')).toHaveCount(0);
   await expect(ali.getByRole('button', { name: new RegExp(en.members.changeLimits) })).toHaveCount(0);

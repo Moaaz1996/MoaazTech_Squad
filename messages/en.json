@@ -1255,6 +1255,7 @@
     "reason_AI_REQUEST_TOO_LARGE": "the request was too large for the model's limit",
     "reason_AI_REPLY_INCOMPLETE": "the AI answer was cut off",
     "reason_NO_AI_CONNECTION": "no AI connection is set up",
+    "reason_PLATFORM_SEARCH_LIMIT_REACHED": "the web searches of this month are used",
     "reason_WEB_UNAVAILABLE": "web search did not answer",
     "reason_WEB_NOT_CONFIGURED": "web search is not set up",
     "reason_INTERNAL_ERROR": "an unexpected error",
@@ -1396,6 +1397,7 @@
     "reason_AI_REQUEST_TOO_LARGE": "the request was too large for the model's limit",
     "reason_AI_REPLY_INCOMPLETE": "the AI answer was cut off",
     "reason_NO_AI_CONNECTION": "no AI connection is set up",
+    "reason_PLATFORM_SEARCH_LIMIT_REACHED": "the web searches of this month are used",
     "reason_WEB_UNAVAILABLE": "web search did not answer",
     "reason_WEB_NOT_CONFIGURED": "web search is not set up",
     "reason_INTERNAL_ERROR": "an unexpected error",
@@ -1583,6 +1585,11 @@
     "tokens": "Tokens",
     "audioMinutes": "Audio minutes",
     "searchCalls": "Web lookups",
+    "searchTitle": "Web searches this month",
+    "searchOf": "{used, number} of {limit, number} used",
+    "searchReset": "They start again on {date} (UTC). When none are left, the agents still answer, but without a web search.",
+    "searchTeam": "This is the whole team. The Members page shows the part of each person.",
+    "searchDefinition": "One search = one web lookup an agent makes. Answers from knowledge files or from the AI itself don't count.",
     "qualityTitle": "Use and quality",
     "kbPromoted": "Items added to the Knowledge Base",
     "weekOf": "Week of",
@@ -2092,7 +2099,7 @@
     "myPlace": "My limits in this team",
     "myPlaceHelp": "These limits are only for you. The web searches and AI tokens start again on the first day of each month. If you need more, ask the owner of the team.",
     "tokensPerMonth": "AI tokens a month",
-    "searchesPart": "{limit, number} web searches a month",
+    "searchesOf": "{used, number} of {limit, number} web searches this month",
     "limits": "Limits",
     "changeLimits": "Change limits",
     "limitsTitle": "Limits of {name}",
@@ -2106,7 +2113,7 @@
     "staysUnused": "{left, plural, =0 {Then everything is given.} other {Then # stay unused.}} At most {most, number}.",
     "limitsSave": "Save limits",
     "limitsSaved": "The limits are saved.",
-    "teamTotals": "Your plan gives the whole team {searches, number} web searches a month and {tasks, number} tracking tasks ({used, number} in use).",
+    "teamTotals": "Your plan gives the whole team {searches, number} web searches a month ({searchesUsed, number} used) and {tasks, number} tracking tasks ({used, number} in use).",
     "teamTotalsOwner": "Everyone starts with an equal part. You can change it for each person.",
     "teamTotalsAdmin": "Only the owner can divide them.",
     "nothingLeft": "All web searches or tracking tasks are already given to others. A new person starts without them until the owner changes the limits."
@@ -3096,7 +3103,7 @@
       "state_invited": "Kept for an invitation",
       "state_member": "A member",
       "empty": "This team has no places yet.",
-      "searches": "Web searches a month"
+      "searches": "Web searches this month"
     }
   },
   "pageError": {

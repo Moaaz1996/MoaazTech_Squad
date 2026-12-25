@@ -8,8 +8,9 @@ import { MAX_LOOKUPS_PER_REPLY, webSearchTool } from './tool';
 
 const db: Db & { counts: unknown[][] } = {
   counts: [],
-  async query(_text, params = []) {
-    db.counts.push([...params]);
+  async query(text, params = []) {
+    if (text.includes('reserve_platform_search')) return [{ reservation_id: 'r1', refused: null }] as never[];
+    if (text.includes('web_search_usage')) db.counts.push([...params]);
     return [];
   },
   async transaction(fn) {

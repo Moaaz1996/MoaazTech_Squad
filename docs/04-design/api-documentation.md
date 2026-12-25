@@ -2937,6 +2937,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 **Request:** No body; parameters header `X-Account-Id`*.\
 **Validation & business rules:** Owner of an individual account, owner or admin of an organization (members `403 FORBIDDEN`). This month's platform searches used and the limit, add-on searches left and their expiry (the plan period end, revision 3b), provider searches (for information: billed by the AI provider to the account's key), the reset date, and `definition` = the text "One search = one web lookup an agent makes. Answers from knowledge files or from the AI itself don't count." in the user's language. Runs inside `withAccountContext()` as `msq_app` (ADR-022). ADR-041 §4.\
+**Built (DEV-258):** until add-ons (API-208) and provider search (API-211) are built, `addOnSearchesRemaining` and `providerUsed` are 0.\
 **Responses:** `200` Search usage of the active account. **Errors:** `401 UNAUTHENTICATED`, `401 SESSION_IDLE_TIMEOUT`, `403 FORBIDDEN`, `409 ACCOUNT_SWITCHED`.\
 **Side effects:** None.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-web-search](api-sequence-diagrams.md#wave-c-web-search)

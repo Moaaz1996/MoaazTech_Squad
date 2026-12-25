@@ -818,7 +818,7 @@ test('US-137 US-127 RULE-138 RULE-157 a team plan with totals; the staff see the
   const own = places.getByRole('row').filter({ hasText: CUSTOMER });
   await expect(own).toHaveCount(1);
   await expect(places.getByRole('row').filter({ hasText: en.admin.places.state_free })).toHaveCount(1);
-  await expect(own).toContainText('750');
+  await expect(own).toContainText('0 of 750');
   await expect(own).toContainText('0 of 5');
   await expect(places.getByRole('combobox')).toHaveCount(0);
   await expectNoSeriousA11yViolations(staff);

@@ -38,7 +38,8 @@ export interface ReplyContext {
   tools?: ToolSet;
   maxSteps?: number;
   /** After the reply: citations to store and notices appended by code (before the disclaimer). */
-  finish(language: Language): { citations: CitationInput[]; notes: string[] };
+  /** `code`: the notice of a complete reply (RULE-131); its text is one of the notes. */
+  finish(language: Language): { citations: CitationInput[]; notes: string[]; code: string | null };
 }
 
 export interface PrepareArgs {
@@ -104,6 +105,17 @@ const NOTES = {
   noSource: {
     en: 'No web source was found for this answer (the lookup failed or found nothing).',
     ar: 'لم يُعثر على مصدر من الويب لهذه الإجابة (فشل البحث أو لم يجد نتائج).',
+  },
+  /** RULE-131, RULE-157: the agent goes on without web search. */
+  searchLimit: {
+    own: {
+      en: 'You have no web searches left this month, so this answer may miss current facts from the web. They start again on the first day of next month. In a team, the owner can give you more.',
+      ar: 'لم تتبقَّ لك عمليات بحث في الويب هذا الشهر، لذلك قد تنقص هذه الإجابة معلومات حديثة من الويب. تبدأ من جديد في أول يوم من الشهر القادم. وفي الفريق يمكن للمالك أن يمنحك المزيد.',
+    },
+    team: {
+      en: 'Your team has no web searches left this month, so this answer may miss current facts from the web. They start again on the first day of next month.',
+      ar: 'لم تتبقَّ لفريقك عمليات بحث في الويب هذا الشهر، لذلك قد تنقص هذه الإجابة معلومات حديثة من الويب. تبدأ من جديد في أول يوم من الشهر القادم.',
+    },
   },
 } as const;
 
@@ -362,8 +374,9 @@ export class RetrievalService {
         for (const u of unread) {
           notes.push(NOTES.unread[language](u.filename, u.no_text_reason === 'model_cannot_read_images'));
         }
-        if (log && log.attempted > 0 && log.succeeded === 0) notes.push(NOTES.noSource[language]);
-        return { citations, notes };
+        if (log?.limit) notes.push(NOTES.searchLimit[log.limit][language]);
+        else if (log && log.attempted > 0 && log.succeeded === 0) notes.push(NOTES.noSource[language]);
+        return { citations, notes, code: log?.limit ? 'PLATFORM_SEARCH_LIMIT_REACHED' : null };
       },
     };
   }

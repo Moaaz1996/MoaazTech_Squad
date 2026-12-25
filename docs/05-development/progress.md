@@ -40,6 +40,7 @@
 | 1.26 | 2026-12-25 | developer | US-154, US-112: the owner of a team divides the totals of its plan between the members, and gives an agent to all or to chosen members (CR-026, build 1 of 3; §3bc, DEV-253, DEV-254) |
 | 1.27 | 2026-12-25 | developer | US-155: everybody has an own knowledge base for each agent, shared with the team by hand; knowledge of a removed agent is kept or deleted by its person (CR-026, build 2 of 3; §3bd, DEV-255, DEV-256, DEF-041) |
 | 1.28 | 2026-12-25 | developer | FR-175: Telegram names the place and has "Switch place" for people with more than one; every member of a team can link the own Telegram (CR-026, build 3 of 3; §3be, DEV-257, DEF-042, SEC-096) |
+| 1.29 | 2026-12-25 | developer | US-126, US-154: the platform's web searches are counted and stop at the limit of the plan, at the part of a member and at the total of the team (CR-020 slice C8, first part; §3bf, DEV-258; closes DEV-253) |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -2009,6 +2010,7 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | DEV-251 Limits, logins, forgotten password, knowledge access (API-173..179, API-224, API-225) | `423 AUTH_LOCKED` at API-225; an account of a login has id, region and role; API-177 gives the link only | A locked address gets the same `401` as a wrong code, so the answer never tells that an address belongs to staff. The accounts of a login also show type and name. A refused look at knowledge is committed to the audit log before the `403`. A personal account cannot get a second seat or invitations. A deactivated login also stops in Telegram | Closer to SEC-080 and SEC-077; staff see which account they open | Next doc CR |
 | DEV-252 Teams (CR-021; API-153, API-207, API-230..API-232, API-204..API-206) | API-228, API-229, `plan_order`, `account.description` and the page "Create a team"; `is_offered` in the plan settings; a deferred trigger for places; web searches counted per place | Everything that needs online payment waits for it (owner, 2026-12-24: payment is the last step); `is_offered` exists in the database only. A normal trigger gives the place at once and refuses a member without one. The month of a place has a column for platform searches, but nothing counts there until the platform search is built (ADR-025). The first member plan "Basic" (5 tasks, 300 searches, no token limit) is a proposal the platform owner can change. An organization cannot have own limits for tasks and searches; they are the sum of its places. A new token limit counts from the next AI call, so one answer can go over it. Dashboard: member plans are not counted under "plans without agents" | The rules work now for teams that the staff activate; nothing is offered that cannot be paid | Payment CR (Wave D) |
 | DEV-253 Limits of a team (CR-026; API-230, API-231) | `account_place_usage.platform_searches` stays 0: web searches are not counted per person yet | RULE-157, RULE-131 | Parts of the searches can be set and are shown without "used"; only tracking tasks and AI tokens stop a person today | The search quota of ADR-041 is slice C8 of CR-020 and not built; steps of TC-536 about searches wait for it | C8 |
+| DEV-258 Web searches are counted (CR-020 C8, first part; ADR-041 §3, API-210) | `account_search_usage.provider_used`, `ops.search_reservation.source` and `state` (`reserved`, `used`, `released`); the notice text "An admin can add a search pack" | RULE-131, RULE-157 | A reservation has `released_at` and the place instead: a search that was not released counts. The columns for provider search and add-ons come with those parts; until then API-210 answers 0 for both. The notice names the person or the team and the first day of next month, because add-ons do not exist yet; its text is part of the answer (also in Telegram), the code is in `systemCode`. When the count is not possible, nothing is searched. A tracking run without searches left fails once, without a retry | The limit had to hold before the other parts of C8 | API-208, API-209 and API-211 are not built | - | Accepted (P) |
 | DEV-254 Agents for chosen members (CR-026; API-161, API-162; TC-423 step 2 said "Agent not found") | New notice code `AGENT_NOT_AVAILABLE` (chat and Telegram); direct requests (picker, tracking task, retry) answer `AGENT_DISABLED`; API-043 (retry) now also refuses an agent that is off | RULE-114, RULE-068 | A mention can say what to do (ask the owner); one existing code is enough for the others | - | Accepted (P) |
 | DEV-255 Own knowledge in a team (CR-026; API-163, API-164) | Checks for duplicates and conflicts, and "Replace", look only at the person's own knowledge. Replacing keeps the sharing. File names are unique per person, and among the files shared with the whole team. A file that is added again after deletion, or restored while its name is taken in the team, is private. The list of people shows their name or e-mail. Owner and admins get only "Stop sharing". No entry in the activity log. A member's export holds the own knowledge only | RULE-158, RULE-076, RULE-118 | A check against private knowledge of others would show that it exists | An own choice in every case that keeps the private side closed | - | Accepted (P) |
 | DEV-256 New endpoint API-247 `POST /kb/unavailable-agents` | The question "keep or delete?" of EC-312 needs an answer that is remembered | RULE-158, EC-312 | One call for one or more agents; "delete" moves the knowledge to the Trash | Not in the design of CR-026 | - | Accepted (P) |
@@ -3173,3 +3175,23 @@ stay in the app. **People with one place see no difference.**
 
 Tests: `telegram-places.test.ts` (TC-540, SEC-096, DEF-042). `telegram.test.ts` is unchanged and proves that one place looks as before.
 Decisions and deviations: DEV-257 (§4). CR-026 is built, except the leader's own account becoming the team, which comes with online payment.
+
+## 3bf. Web searches are counted and stop at the limit (CR-020 slice C8, first part), 2026-12-25
+
+**What a customer sees:** the page Usage shows the web searches of this month, the limit and when they start again. When none are left, the
+agents still answer, without a web search, and a sentence under the answer says so.
+**What a team sees:** Members shows the used searches next to the part of each person. A person without searches left is stopped, the others go
+on, until the total of the team is used.
+**What the owner of the platform sees:** the page of an account shows the used searches of each place.
+
+| Part | What was built |
+|---|---|
+| Migration `20270107000000_wave_c_search_limits.sql` | `account_search_usage`, `ops.search_reservation`; `app.reserve_platform_search`, `app.release_platform_search`, `app.current_search_usage`. Additive. Staging: see staging-status.md |
+| `modules/web` | One search is taken before anything is sent and given back when no service answers in time. The second service belongs to the same search |
+| Chat, Telegram, tracking | Notice `PLATFORM_SEARCH_LIMIT_REACHED`; a tracking run says it as the reason |
+| API-210 | `GET /account/search-usage` for the owner and the admins |
+
+Tests: `search-limits.test.ts` (TC-466, TC-467, TC-536), `scheduler.test.ts`, `32-members.spec.ts`, `33-admin.spec.ts`. On PostgreSQL 16, 200 searches
+from 50 connections against a limit of 10 made exactly 10, and 40 releases of one search gave back one (SEC-083).
+Decisions and deviations: DEV-258 (§4). **Not built yet from C8:** add-ons (API-208), usage across all accounts (API-209), and the search mode
+of each agent with the search of the AI provider (API-211).

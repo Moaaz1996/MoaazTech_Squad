@@ -7,6 +7,7 @@ export {
   WebSearch,
   searchProvidersFromEnv,
   type LookupOutcome,
+  type SearchLimit,
   type SearchProvider,
   type SearchProviderName,
   type SearchResult,

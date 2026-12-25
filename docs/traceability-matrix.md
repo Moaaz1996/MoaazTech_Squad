@@ -325,7 +325,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-047 | FR-142 (CR-019, Wave C) | RULE-129, RULE-116, RULE-117, EC-230 | UC-042 | US-122 | API-171 | ADR-027, ADR-029 | Built (C3): `modules/staff`, `app/api/v1/staff/accounts/{accountId}/agent-usage` | TC-458 | TC-458 Pass (local) | | CR-019, CR-020 |
 | BR-047, BR-053 | FR-143 (CR-019, Wave C) | RULE-130, RULE-116, RULE-117, RULE-115, EC-226..EC-229 | UC-043 | US-123 | API-174..API-177, API-184, API-201 | ADR-028 | Built (C3): `modules/staff/knowledge.ts`, `app/api/v1/admin/knowledge-access`, `app/api/v1/staff/knowledge` | TC-459, TC-460, TC-461 | TC-459..TC-461 Pass (local) | | CR-019, CR-020 |
 | BR-053 | FR-144 (CR-019, Wave C) | RULE-130, RULE-101 | UC-043 | US-124 | API-130 | ADR-028, ADR-039 | Drafts built (slice C2a): `app/[locale]/terms`, `app/[locale]/privacy`; final texts from the lawyer (OQ-31) | TC-462 | TC-462 partly (C2a, local) | | CR-019, CR-020 |
-| BR-047 | FR-145 (CR-020 revision 3, Wave C; rev 3b note) | RULE-131, RULE-013, RULE-069, RULE-012, EC-234, EC-235 | — | US-125, US-126 | API-208, API-209, API-210, API-211 | ADR-041, ADR-009 | — (Wave C slice C8, CR-020) | TC-464..TC-468, TC-485 | Not run | | CR-020 |
+| BR-047 | FR-145 (CR-020 revision 3, Wave C; rev 3b note) | RULE-131, RULE-013, RULE-069, RULE-012, EC-234, EC-235 | — | US-125, US-126 | API-208, API-209, API-210, API-211 | ADR-041, ADR-009 | `modules/web`, `modules/usage` (C8, first part) | TC-464..TC-468, TC-485 | Partly passed (C8, local: TC-466 in part, TC-467) | | CR-020 |
 | BR-047, BR-049 | FR-146 (CR-020 revision 3, Wave C) | RULE-132, RULE-120, RULE-124, EC-232, EC-233, EC-252..EC-255 | — | US-127 | API-172, API-204, API-205, API-206, API-207, API-226, API-227 | ADR-040, ADR-032 | Built in part (C3: activation, automatic trial, switch, plan settings, reminders, a plan given by staff): `modules/staff`, `app/api/v1/admin/settings` | TC-469..TC-471, TC-498..TC-500 | TC-469..TC-471, TC-498..TC-500 Pass (local) | | CR-020, CR-021 |
 | BR-047 | FR-147 (CR-020 revision 3, Wave C; rev 3b note) | RULE-133, RULE-134, RULE-065, RULE-066, RULE-089, EC-236, EC-237 | — | US-128 | API-198..API-203 | ADR-038, ADR-027 | — (Wave C slice C3, CR-020) | TC-472..TC-474, TC-480 | Not run | | CR-020 |
 | BR-047 | FR-148 (CR-020 revision 3b, Wave C) | RULE-134, RULE-133, RULE-104, RULE-097, EC-240, EC-241, EC-242, EC-244 | — | US-130, US-131 | API-117, API-181, API-198, API-199, API-200, API-201, API-214..API-218 | ADR-038 §3a, ADR-027, ADR-004, ADR-039 | Built (C3): `modules/staff-auth`, `app/api/v1/admin/staff`, `app/api/v1/admin/audit-log` | TC-477, TC-478, TC-480..TC-484 | TC-477, TC-480..TC-484 Pass (local); TC-478 not run | | CR-020 |
@@ -346,7 +346,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-014 | FR-163 (CR-023, Wave C) | RULE-147, RULE-085, RULE-113, EC-282, EC-283 | UC-047 | US-144 | — | ADR-044 §4 | `modules/catalogue/training.ts`, `modules/retrieval`, `20261230000000_wave_c_training.sql` | TC-519, TC-520 | Pass (portal part B2, local) | | CR-023 |
 | BR-046, BR-047 | FR-164 (CR-023, Wave C) | RULE-146, RULE-115, RULE-117, EC-284 | UC-046 | US-145 | API-245, API-246 | ADR-044 §2 | `modules/staff`, `components/admin/account-agents.tsx` | TC-521 | Pass (portal part B1, local) | | CR-023 |
 | BR-046 | FR-165 (CR-024, Wave C) | RULE-148, RULE-145, RULE-146, EC-285, EC-286, EC-287, EC-288, EC-289 | UC-046 | US-146 | API-026, API-029, API-205, API-206 | ADR-044 (amendment), ADR-015 | `modules/agents`, `guards.ts`, `modules/coordinator`, `modules/channels`, `modules/chat`, `20261231000000_wave_c_coordinator.sql` | TC-522, TC-523, TC-524 | Pass (local) | | CR-024 |
-| BR-044 | FR-173 (CR-026, Wave C) | RULE-157, RULE-139, RULE-124, RULE-131, EC-307, EC-308, EC-309, EC-310, EC-311 | — | US-154 | API-230, API-231, API-161, API-162, API-153, API-205, API-206 | ADR-040 §9, ADR-029, ADR-041 | — | TC-535, TC-536, TC-537 | Partly passed (C3, local; searches wait for C8) | | CR-026 |
+| BR-044 | FR-173 (CR-026, Wave C) | RULE-157, RULE-139, RULE-124, RULE-131, EC-307, EC-308, EC-309, EC-310, EC-311 | — | US-154 | API-230, API-231, API-161, API-162, API-153, API-205, API-206 | ADR-040 §9, ADR-029, ADR-041 | — | TC-535, TC-536, TC-537 | Passed (C3, C8, local) | | CR-026 |
 | BR-044, BR-037 | FR-174 (CR-026, Wave C) | RULE-158, RULE-126, RULE-076, EC-312, EC-313, EC-314 | UC-036 | US-155 | API-163, API-164, API-247 | ADR-030 (amendment) | — | TC-538, TC-539 | Pass (C3, local) | | CR-026 |
 | BR-044 | FR-175 (CR-026, Wave C) | RULE-105, RULE-118 | — | — | API-100 | ADR-015, ADR-030 (amendment) | — | TC-540 | Pass (C3, local) | | CR-026 |
 | BR-054 | FR-166 (CR-025, App links) | RULE-149, RULE-155, RULE-156, RULE-012, EC-290, EC-291, EC-292, EC-301 | UC-048 | US-147 | — (own design CR) | — (own design CR) | — | TC-525, TC-526 | Not run | | CR-025 |
@@ -674,7 +674,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-128 | Today's data becomes account 1 (Q-18) (CR-019) | FR-119 | TC-456 | Rehearsed (C1: PGlite `wave-c-migration.test.ts` and a real PostgreSQL 16, progress.md §3an); staging copy pending owner approval |
 | RULE-129 | Platform owner sees which members use each agent, metadata only (owner decision Q-15) (CR-019) | FR-142 | TC-458 | Pass (C3, local) |
 | RULE-130 | Platform owner alone may open customers' knowledge items, with a reason, logged and disclosed (owner decision Q-16; the only exception to RULE-116) (CR-019) | FR-143, FR-144, NFR-039 | TC-459, TC-460, TC-461, TC-462 | Pass (C3, local); TC-462 with the legal texts |
-| RULE-131 | Web search per agent: Off / Provider / Platform, default on; monthly platform limit per plan plus add-ons (rev 3b: expire with the plan period); answer without search at the limit (CR-020 revision 3) | FR-145 | TC-464, TC-465, TC-466, TC-467, TC-468 | Not run |
+| RULE-131 | Web search per agent: Off / Provider / Platform, default on; monthly platform limit per plan plus add-ons (rev 3b: expire with the plan period); answer without search at the limit (CR-020 revision 3) | FR-145 | TC-464, TC-465, TC-466, TC-467, TC-468 | Partly passed (C8, local: TC-466 in part, TC-467) |
 | RULE-132 | No account acts without a live subscription; activation starts the trial; plan settings set trial days and limits (CR-020 revision 3) | FR-146, FR-130 | TC-469, TC-470, TC-471 | Not run |
 | RULE-133 | Separate admin host, staff sign-in and staff sessions (idle 30 minutes, 2 hours maximum, re-authentication) (CR-020 revision 3; rev 3b: app code only) | FR-147 | TC-472, TC-473, TC-474, TC-480 | Not run |
 | RULE-134 | Staff use password + authenticator app code only on the admin host; one-time set-up link, first-set-up e-mailed code, app enrolment before any admin action; sub-admin app reset by the platform owner (CR-020 revision 3b) | FR-148, FR-147 | TC-477, TC-478, TC-480, TC-481, TC-482, TC-483, TC-484 | Not run |
@@ -700,7 +700,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-154 | App links by plan (CR-025) | FR-172 | TC-533, TC-534 | Not run |
 | RULE-155 | Order, and each app opens only when approved (CR-025) | FR-166, FR-172 | TC-525, TC-533 | Not run |
 | RULE-156 | Content of connected apps is protected (CR-025) | FR-166, FR-170, FR-171 | TC-526, TC-532 | Not run |
-| RULE-157 | The team owner divides the plan's limits (CR-026) | FR-173 | TC-535, TC-536 | Partly passed (C3, local; searches wait for C8) |
+| RULE-157 | The team owner divides the plan's limits (CR-026) | FR-173 | TC-535, TC-536 | Passed (C3, C8, local) |
 | RULE-158 | Everybody has an own knowledge base for each agent (CR-026) | FR-174 | TC-538, TC-539 | Pass (C3, local) |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Pass (C2a, local) |
@@ -766,7 +766,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-231 | A person already has a channel link and asks for a link to another account, or switches account on the web (CR-019, Q-17) | FR-121 | TC-455 | Not run |
 | EC-232 | A write in an account without a live subscription (CR-020 revision 3) | FR-146 | TC-470 | Pass (C3a, local) |
 | EC-233 | The trial ends while scheduled work is waiting (CR-020 revision 3) | FR-146 | TC-471 | Pass (C3a, local) |
-| EC-234 | The platform-search limit is reached during a reply (CR-020 revision 3) | FR-145 | TC-467 | Not run |
+| EC-234 | The platform-search limit is reached during a reply (CR-020 revision 3) | FR-145 | TC-467 | Passed (C8, local) |
 | EC-235 | The provider or model has no built-in search, or search is off at the provider (CR-020 revision 3) | FR-145 | TC-465 | Not run |
 | EC-236 | One e-mail is both a staff login and a customer login (CR-020 revision 3) | FR-147 | TC-474 | Pass (C3a, local) |
 | EC-237 | A staff session reaches its 2-hour maximum during work (CR-020 revision 3) | FR-147 | TC-473 | Pass (C3a, local) |
@@ -841,8 +841,8 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-306 | Switched off for the team (CR-025) | FR-172 | TC-534 | Not run |
 | EC-307 | Parts above the team's total (CR-026) | FR-173 | TC-535 | Pass (C3, local) |
 | EC-308 | Equal parts get smaller than the use (CR-026) | FR-173 | TC-535 | Pass (C3, local) |
-| EC-309 | Used parts are moved in the same month (CR-026) | FR-173 | TC-536 | Partly passed (C3, local; searches wait for C8) |
-| EC-310 | Smaller plan than the parts set by hand (CR-026) | FR-173 | TC-536 | Partly passed (C3, local; searches wait for C8) |
+| EC-309 | Used parts are moved in the same month (CR-026) | FR-173 | TC-536 | Passed (C3, C8, local) |
+| EC-310 | Smaller plan than the parts set by hand (CR-026) | FR-173 | TC-536 | Passed (C3, C8, local) |
 | EC-311 | Everything given, and a new person joins (CR-026) | FR-173 | TC-535 | Pass (C3, local) |
 | EC-312 | Knowledge of a removed agent (CR-026) | FR-174 | TC-539 | Pass (C3, local) |
 | EC-313 | Shared for an agent the other member cannot use (CR-026) | FR-174 | TC-538 | Pass (C3, local) |
