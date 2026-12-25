@@ -25,6 +25,6 @@ describe('composition root', () => {
     const { container } = await import('./container');
     const first = container();
     expect(container()).toBe(first);
-    expect(first.notices.currentNoticeVersion).toBe(1);
+    expect(first.notices.currentNoticeVersion).toBe(2);
   });
 });
