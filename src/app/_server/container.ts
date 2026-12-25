@@ -104,7 +104,13 @@ import { SchedulerService } from '@/modules/scheduler';
 import { SettingsService } from '@/modules/settings';
 import { SpeechService } from '@/modules/speech';
 import { PlatformAiService } from '@/modules/platform-ai';
-import { StaffService, type AccountStateNotice, type AgentSwapNotice } from '@/modules/staff';
+import {
+  KnowledgeAccessService,
+  StaffService,
+  type AccountStateNotice,
+  type AgentSwapNotice,
+  type LoginStateNotice,
+} from '@/modules/staff';
 import {
   StaffAuthService,
   StaffTeamService,
@@ -138,6 +144,8 @@ export interface Container {
   staffAuth: StaffAuthService;
   staffTeam: StaffTeamService;
   staff: StaffService;
+  /** ADR-028: the platform owner opens a customer's knowledge (API-174..177). */
+  staffKnowledge: KnowledgeAccessService;
   /** CR-023 (RULE-114): the agents of the platform, for the admin portal (API-187..192, 212, 213, 240). */
   catalogue: CatalogueService;
   catalogueTraining: CatalogueTrainingService;
@@ -492,6 +500,14 @@ export function buildContainer(parts: ContainerParts): Container {
         .catch(() => ({ ok: false as const }));
       return sent?.ok ?? false;
     },
+    sendResetCode: ({ to, code, expiresAt, locale, idempotencyKey }) =>
+      (parts.schedule ?? afterResponse)(async () => {
+        const mail = { to, code, expiresAt, language: locale, idempotencyKey };
+        const sent = await codeMailer
+          ?.sendSecurityCode({ ...mail, purpose: 'staff_reset', timeZone: DEFAULT_TIME_ZONE })
+          .catch(() => ({ ok: false as const }));
+        if (!sent?.ok) logger.warn({ event: 'staff.reset_code_not_sent' });
+      }),
     sendAlert: staffAlert,
   });
   const staffTeam = new StaffTeamService({
@@ -584,7 +600,34 @@ export function buildContainer(parts: ContainerParts): Container {
         }
       }
     });
-  const staff = new StaffService({ db: staffDb, notifyOwner: notifyAccountOwner, notifySwap, clock });
+  /** RULE-123: the person hears it by e-mail, because nobody can sign in with a deactivated login. */
+  const notifyLogin = ({ userId, email, state }: LoginStateNotice) =>
+    (parts.schedule ?? afterResponse)(async () => {
+      const { language } = await auth.preferences(userId);
+      const t = messagesFor(language);
+      const text = t.staffMails[state === 'deactivated' ? 'loginDeactivated' : 'loginActivated'];
+      const sent = await codeMailer
+        ?.sendServiceMail({
+          to: email,
+          language,
+          subject: text.subject,
+          paragraphs: [
+            text.body,
+            ...(state === 'deactivated' ? [t.staffMails.accountDeactivated.contact] : []),
+          ],
+          footer: t.memberMails.footer,
+          idempotencyKey: crypto.randomUUID(),
+        })
+        .catch(() => ({ ok: false as const }));
+      if (!sent?.ok) logger.warn({ event: 'staff.login_notice_not_sent' });
+    });
+  const staff = new StaffService({
+    db: staffDb,
+    notifyOwner: notifyAccountOwner,
+    notifySwap,
+    notifyLogin,
+    clock,
+  });
   /** ADR-029 (D-W2): which agent and what happened; the instructions are read in the portal only. */
   const notifyCatalogue = ({ kind, to, locale, agent, agentId }: CatalogueNotice) =>
     (parts.schedule ?? afterResponse)(async () => {
@@ -729,6 +772,7 @@ export function buildContainer(parts: ContainerParts): Container {
       : parts.objectStore;
   // CR-008: the store's per-file limit (50 MB on Supabase Storage Free unless STORAGE_MAX_FILE_MB says otherwise).
   const storageMaxFileBytes = storageMaxFileBytesFor(env);
+  const staffKnowledge = new KnowledgeAccessService({ db: staffDb, store, clock });
   const catalogueTraining = new CatalogueTrainingService({ db: staffDb, store, storageMaxFileBytes, clock });
   const documents: DocumentService = new DocumentService({
     db,
@@ -1080,6 +1124,7 @@ export function buildContainer(parts: ContainerParts): Container {
     staffAuth,
     staffTeam,
     staff,
+    staffKnowledge,
     catalogue,
     catalogueTraining,
     agentTest,

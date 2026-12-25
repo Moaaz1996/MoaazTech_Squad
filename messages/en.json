@@ -82,6 +82,7 @@
     "MEMBERSHIP_ENDED": "You no longer have access to this account.",
     "ACCOUNT_READ_ONLY": "This account is read-only. You can still read and export your data.",
     "ACCOUNT_DEACTIVATED": "This account has been deactivated.",
+    "LOGIN_DEACTIVATED": "Your login was deactivated by MoaazTech. If you think this is a mistake, contact us.",
     "ACCOUNT_DELETING": "This account is being deleted. Only the owner can restore it.",
     "INDIVIDUAL_ACCOUNT_EXISTS": "You already have an individual account. You can create an organization instead.",
     "BOT_CHECK_FAILED": "We could not confirm that you are a person. Try the check again.",
@@ -313,7 +314,8 @@
       "change_password": "Your MoaazTech Squad confirmation code",
       "password_reset": "Your MoaazTech Squad password reset code",
       "sign_up": "Your MoaazTech Squad sign-up code",
-      "staff_setup": "Your MoaazTech Squad Admin set-up code"
+      "staff_setup": "Your MoaazTech Squad Admin set-up code",
+      "staff_reset": "Your MoaazTech Squad Admin password reset code"
     },
     "purpose": {
       "sign_in": "signing in",
@@ -321,7 +323,8 @@
       "change_password": "changing your password",
       "password_reset": "resetting your password",
       "sign_up": "finishing your sign-up",
-      "staff_setup": "setting up your admin portal sign-in"
+      "staff_setup": "setting up your admin portal sign-in",
+      "staff_reset": "resetting your admin portal password"
     },
     "body": "Your code is {code}. It is for: {purpose}. It expires at {time} (your time zone) and works once.",
     "notYou": "If this was not you, someone knows your password: do not share this code, and change your password in Settings → Security → Change password.",
@@ -2129,7 +2132,19 @@
       "subject": "Admin portal: {agent} was not published",
       "body": "The platform owner did not publish your version of the agent {agent}. You can read the reason in the portal and save a new version."
     },
-    "catalogueFooter": "MoaazTech Squad sent this message about the agents in your admin portal."
+    "catalogueFooter": "MoaazTech Squad sent this message about the agents in your admin portal.",
+    "passwordReset": {
+      "subject": "Admin portal: your password was reset",
+      "body": "The password of your admin portal sign-in was reset with a code from this mailbox and your authenticator app or a backup code. You are signed out everywhere."
+    },
+    "loginDeactivated": {
+      "subject": "Your MoaazTech Squad sign-in was deactivated",
+      "body": "You cannot sign in to MoaazTech Squad for now. Your accounts and your data were not deleted."
+    },
+    "loginActivated": {
+      "subject": "Your MoaazTech Squad sign-in works again",
+      "body": "You can sign in to MoaazTech Squad again with your password."
+    }
   },
   "admin": {
     "name": "MoaazTech Squad Admin",
@@ -2170,7 +2185,8 @@
       "password": "Password",
       "continue": "Continue",
       "submit": "Sign in",
-      "startOver": "Start again"
+      "startOver": "Start again",
+      "forgot": "Forgot password?"
     },
     "setup": {
       "title": "Set up your admin sign-in",
@@ -2267,7 +2283,8 @@
       "emptyFiltered": "No account matches.",
       "pages": "Pages",
       "first": "First page",
-      "next": "Next page"
+      "next": "Next page",
+      "findLogin": "Find a person’s login"
     },
     "account": {
       "title": "Account",
@@ -2299,7 +2316,8 @@
       "tokens": "AI tokens in 30 days",
       "cost": "AI cost in 30 days (estimate)",
       "agentUsage": "Who uses which agent",
-      "errorLog": "Errors of this account"
+      "errorLog": "Errors of this account",
+      "knowledge": "Open knowledge"
     },
     "members": {
       "title": "Members",
@@ -2815,7 +2833,16 @@
       "value_staff_manage": "Manage sub-admins",
       "value_audit_view": "Read the audit log",
       "action_agent_usage_view": "Opened who uses which agent",
-      "action_errors_view": "Opened the errors of an account"
+      "action_errors_view": "Opened the errors of an account",
+      "action_staff_password_reset": "Reset the forgotten own password",
+      "action_content_refused": "Tried to open something that is not knowledge",
+      "action_limits_change": "Changed the limits of an account",
+      "action_login_view": "Looked up a person’s login",
+      "action_login_state_change": "Changed the state of a login",
+      "action_knowledge_access_start": "Started to open a customer’s knowledge",
+      "action_knowledge_list": "Listed a customer’s knowledge",
+      "action_knowledge_item_open": "Read a customer’s knowledge item",
+      "action_knowledge_file_open": "Downloaded a customer’s knowledge file"
     },
     "pages": {
       "label": "Pages",
@@ -2874,6 +2901,101 @@
       "area_portal": "Admin portal",
       "area_system": "Background work",
       "area_other": "Other"
+    },
+    "limits": {
+      "title": "Limits of this account",
+      "help": "An empty field follows the plan. A lower limit removes nothing: the customer keeps what exists and cannot add more.",
+      "seats": "Members",
+      "invitationsPerDay": "Invitations a day",
+      "agents": "Agents",
+      "storageBytes": "Storage in MB",
+      "activeTasks": "Active tracking tasks",
+      "platformSearchesPerMonth": "Web searches a month",
+      "plan": "In the plan: {value, number}",
+      "noPlan": "The account has no plan.",
+      "save": "Save limits",
+      "confirmTitle": "Change the limits?",
+      "confirmHelp": "The new limits count from the customer’s next action.",
+      "done": "The limits are saved."
+    },
+    "logins": {
+      "title": "Find a person’s login",
+      "intro": "See the state of one customer login, stop it, or let it work again.",
+      "back": "All accounts",
+      "address": "E-mail address",
+      "find": "Find",
+      "exact": "Type the whole address. Every search is written to the audit log.",
+      "nobody": "There is no login with this address.",
+      "state": "State",
+      "state_active": "Active",
+      "state_deactivated": "Deactivated",
+      "state_deleting": "Being deleted",
+      "created": "Signed up",
+      "lastSignIn": "Last sign-in",
+      "never": "Never",
+      "app": "Authenticator app",
+      "appOn": "On",
+      "appOff": "Off",
+      "accounts": "Accounts",
+      "noAccounts": "This person belongs to no account.",
+      "personalAccount": "Personal account",
+      "role_owner": "Owner",
+      "role_admin": "Admin",
+      "role_member": "Member",
+      "deactivated": "Deactivate the login",
+      "active": "Activate the login",
+      "deactivated_title": "Deactivate {person}?",
+      "deactivated_help": "The person is signed out everywhere and cannot sign in, also not through Telegram. Accounts and data stay, and other members keep working. We send the person an e-mail.",
+      "active_title": "Activate {person}?",
+      "active_help": "The person can sign in again. We send the person an e-mail.",
+      "deactivated_done": "The login is deactivated.",
+      "active_done": "The login works again."
+    },
+    "reset": {
+      "title": "Reset your admin password",
+      "intro": "You need your mailbox and your authenticator app, or a backup code.",
+      "email": "E-mail",
+      "send": "Send me a code",
+      "sent": "If this address belongs to the admin portal, we sent a 6-digit code to it. The code works for 15 minutes.",
+      "code": "Code from the e-mail",
+      "continue": "Continue",
+      "resend": "Send a new code",
+      "resendIn": "{seconds, plural, one {Send a new code in # second} other {Send a new code in # seconds}}",
+      "appHelp": "Now the code from your authenticator app, and your new password. Without the app and without backup codes, ask the platform owner for a new set-up link.",
+      "newPassword": "New password",
+      "confirmPassword": "Repeat the password",
+      "save": "Save the new password",
+      "wrongCodes": "One of the two codes is wrong or too old. Check both codes, or ask for a new code by e-mail.",
+      "otherCode": "Change the code from the e-mail",
+      "done": "Your password is changed and you are signed out everywhere. Sign in with the new password.",
+      "back": "Back to sign in"
+    },
+    "knowledge": {
+      "title": "Knowledge of the customer",
+      "intro": "Only you can open this. You see knowledge items and knowledge files, never chats or meetings. Everything you open is written to the audit log with your reason.",
+      "reasonTitle": "Why do you need it?",
+      "confirmTitle": "Confirm that it is you",
+      "continue": "Continue",
+      "until": "Open until <time></time>.",
+      "close": "Close now",
+      "empty": "This account has no knowledge.",
+      "name": "Name",
+      "kind": "Kind",
+      "kind_kb_item": "Item",
+      "kind_knowledge_file": "File",
+      "scope": "Who sees it",
+      "scope_private": "One person",
+      "scope_members": "Some members",
+      "scope_account": "The whole account",
+      "updated": "Changed",
+      "action": "Open",
+      "read": "Read",
+      "download": "Download",
+      "readOne": "Read {name}",
+      "downloadOne": "Download {name}",
+      "more": "Show more",
+      "over": "The access is over or was refused. Close it and start again with a reason.",
+      "readOnly": "You can only read. Nothing changes for the customer."
     }
   },
   "pageError": {

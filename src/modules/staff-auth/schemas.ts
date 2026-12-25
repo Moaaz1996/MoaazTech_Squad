@@ -52,6 +52,18 @@ export const staffAppConfirmSchema = z.strictObject({ factorId: z.uuid(), code: 
 /** API-223 `StaffPasswordChangeRequest`. */
 export const staffPasswordChangeSchema = z.strictObject({ newPassword, confirmPassword: newPassword });
 
+/** API-224 `StaffPasswordResetRequest`. */
+export const staffPasswordResetSchema = z.strictObject({ email: z.email().max(320) });
+/** API-225 `StaffPasswordResetCompleteRequest`. */
+export const staffPasswordResetCompleteSchema = z.strictObject({
+  resetChallengeToken: staffSetupTokenSchema,
+  emailCode: sixDigits,
+  ...secondStep,
+  newPassword,
+  confirmPassword: newPassword,
+});
+export type StaffPasswordReset = z.output<typeof staffPasswordResetCompleteSchema>;
+
 const subAdminRole = z.enum(['account_manager', 'operations']);
 const permissions = z.array(z.enum(STAFF_PERMISSIONS)).max(STAFF_PERMISSIONS.length).optional();
 /** A missing or empty reason is answered by the service with `REASON_REQUIRED` (RULE-117). */

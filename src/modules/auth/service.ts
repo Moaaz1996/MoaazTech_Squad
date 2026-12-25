@@ -482,6 +482,10 @@ export class AuthService {
     const user = await repo.findUserByEmail(db, email.trim());
     const result = await provider.signInWithPassword(email.trim(), password);
     if (!result.ok || !user || result.userId !== user.id) {
+      if (result.ok && !user && (await repo.loginDeactivated(db, result.userId))) {
+        await provider.signOut(result.accessToken);
+        throw new AppError('LOGIN_DEACTIVATED'); // EC-211: only after the right password
+      }
       await this.recordFailure(emailHash, meta, user);
       throw new AppError('INVALID_CREDENTIALS');
     }

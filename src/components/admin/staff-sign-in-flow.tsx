@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
+import { Link } from '@/lib/i18n/navigation';
 
 import { api } from '../api-client';
 import { FormMessage } from '../form-message';
@@ -80,6 +81,11 @@ export function StaffSignInFlow() {
         <Button type="submit" className="mt-5 w-full" loading={busy}>
           {t('continue')}
         </Button>
+        <p className="mt-4 text-sm">
+          <Link href="/admin/forgot-password" className={LINK}>
+            {t('forgot')}
+          </Link>
+        </p>
       </form>
     );
   return (

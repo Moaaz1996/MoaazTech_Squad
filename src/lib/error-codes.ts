@@ -19,6 +19,8 @@ export const ERROR_DEFINITIONS = {
   /** CR-020 C1 account state guard (ADR-032): the account is not active yet; reading, export and security work. */
   ACCOUNT_READ_ONLY: { status: 403, rule: 'RULE-119' },
   ACCOUNT_DEACTIVATED: { status: 403, rule: 'RULE-123' },
+  /** CR-020 C3 (EC-211): the person cannot sign in; said only after the right password. */
+  LOGIN_DEACTIVATED: { status: 403, rule: 'RULE-123' },
   ACCOUNT_DELETING: { status: 403, rule: 'RULE-121' },
   /** CR-020 C3 (RULE-132): the account is active, but its trial or plan has ended (or it never had one). */
   SUBSCRIPTION_INACTIVE: { status: 403, rule: 'RULE-132' },

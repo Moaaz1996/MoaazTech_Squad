@@ -35,6 +35,7 @@
 | 1.21 | 2026-12-25 | developer | RULE-132: the owner of an account on a trial gets a message 3 days and 1 day before its end, and when it has ended, in the app and by e-mail (§3ax; resolves TD-082) |
 | 1.22 | 2026-12-25 | developer | US-117, US-135: the pages Sub-admins and Audit log in the portal, and a new portal password on the Security page (§3ay; DEV-249, TD-085) |
 | 1.23 | 2026-12-25 | developer | US-118, US-122: the page Error logs in the portal, a reference id in error messages, and who uses which agent (§3az; DEV-250) |
+| 1.24 | 2026-12-25 | developer | US-116, US-123, US-135: limits of one account, a customer login, the forgotten portal password, and the platform owner opens a customer's knowledge (§3ba; DEV-251; TD-085 in part) |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -2001,6 +2002,7 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | DEV-248 A missed reminder has no state of its own (CR-024) | ADR-044 amendment: "marks the reminder as missed" | It becomes `delivered` without a message and is shown as overdue, as for an account whose plan had ended (EC-233) | One way for both cases, no new state | — |
 | DEV-249 Sub-admins and the audit log (CR-020) | API-181 and API-218 store the answer of an `Idempotency-Key`; an audit entry has the fields of the first `openapi.yaml` | The key is not stored: a repeated call replaces the set-up link, so the last e-mail counts. Entries also carry `actorEmail` and `targetEmail`, and the actor may be empty (entries made by the database). API-181 answers 503 when the e-mail with the link was not sent | The stored answer would add nothing; names are needed to read the log | — |
 | DEV-250 Error log and agent usage (ADR-033, API-171, API-185) | Every problem carries a `reference`; the action is an id from a closed list; the log is a page of ids | `reference` is there only when the error is in the log (every 5xx and the AI provider errors), so nobody quotes an id that leads nowhere. The action is the route, page or job kind, checked by a pattern in the database. A reply that failed takes its reference from its own id, a page from the digest of Next.js. The log shows the e-mail of the person only to staff with "See members" | Less noise in messages; one catalogue less to keep | — |
+| DEV-251 Limits, logins, forgotten password, knowledge access (API-173..179, API-224, API-225) | `423 AUTH_LOCKED` at API-225; an account of a login has id, region and role; API-177 gives the link only | A locked address gets the same `401` as a wrong code, so the answer never tells that an address belongs to staff. The accounts of a login also show type and name. A refused look at knowledge is committed to the audit log before the `403`. A personal account cannot get a second seat or invitations. A deactivated login also stops in Telegram | Closer to SEC-080 and SEC-077; staff see which account they open | Next doc CR |
 
 > **Applied by CR-005 (2026-11-27):** every row DEV-01 … DEV-96 is mapped to the phase 03 / 04 documents it changed in
 > [CR-005](../change-requests/CR-005-phase05-design-alignment.md) §3.2 (DEV-01 and DEV-05 were already covered by CR-004;
@@ -2100,7 +2102,7 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | TD-082 | CR-020 C3: no e-mail 3 days and 1 day before a trial ends or when it has ended (RULE-132); nothing marks a passed trial as `expired` (it reads as expired from that second) | Medium before the first customer trial ends  **Reminders resolved 2026-12-25 (§3ax).** Rows of a passed trial still read as expired from that second without being marked; no change needed |
 | TD-083 | CR-023: the old table `agent_instruction_version` is no longer read or written, but kept so that the migration drops no data | Low | A later migration drops it, after the owner has used the new pages on staging |
 | TD-084 | CR-023: reading a training file runs in the request. The 60 seconds stop waiting, but not a reader that is busy without a pause; the host then ends the request after 90 seconds and the file stays "Being read" until staff check it again or remove it | Low | Move the reading to a worker with a hard stop when the meeting worker is built |
-| TD-085 | CR-020: an open invitation of a sub-admin can be replaced or removed with the person, but not withdrawn alone. A forgotten staff password has no page of its own yet (API-224, API-225); until then the platform owner resets the app, which sends a new set-up link | Low | With the staff password reset, which needs a table |
+| TD-085 | CR-020: an open invitation of a sub-admin can be replaced or removed with the person, but not withdrawn alone. ~~A forgotten staff password has no page of its own yet~~ (built 2026-12-25, §3ba) | Low | On demand |
 
 ### Technical debt at the end of phase 05 (every item closed or with a target)
 
@@ -3053,3 +3055,25 @@ Design: ADR-033, ADR-027 §2. Stories: US-118, US-122. Migration `20270101000000
 - Tests: `error-log.test.ts`, `error-reference.test.ts`, `error-area.test.ts`, `33-admin.spec.ts`.
 
 Decisions and deviations: DEV-250 (§4).
+
+## 3ba. CR-020 C3: limits, logins, forgotten password and knowledge access, 2026-12-25
+
+Design: ADR-040 §5, ADR-027, ADR-042 §5, ADR-028. Stories: US-116, US-123, US-135. Migration
+`20270102000000_wave_c_limits_logins_knowledge.sql` (additive; no table or column is dropped).
+
+> **Plain language:** staff can give one customer more or less than the plan. They can find the login of a person by the exact address and stop it or
+> start it again. Somebody who forgot the portal password makes a new one with the mailbox and the app. The platform owner, and only the
+> platform owner, can open the knowledge of a customer: with a reason, the password and a code, for 15 minutes, and everything goes to the audit log.
+
+- **Limits** (account page, permission "Change limits"): an empty field follows the plan. A lower limit removes nothing. Only the platform owner may
+  give more web searches than the plan has, because the platform pays for them (SEC-079).
+- **Logins** (`/admin/logins`, "See accounts" and "Change account state"): no list and no part of an address, only the exact one. Deactivating ends
+  every session, stops running answers and Telegram, and tells the person by e-mail. Accounts and data stay.
+- **Forgotten password** (`/admin/forgot-password`): the answer is the same for every address. Both the e-mailed code and an app or backup code
+  are needed. Every session ends. The customer login with the same address is not touched.
+- **Knowledge access** (`/admin/accounts/{id}/knowledge`): three locks, in the app setting, in the table of staff and in a row that no role of the app
+  can write. The audit entry is written first; the reading function asks for that entry. Chats, attachments and meetings cannot be opened.
+- Tests: `staff-limits-knowledge.test.ts`, `33-admin.spec.ts`.
+- Before production: the lawyer's wording about knowledge access in the terms and the privacy text (OQ-29).
+
+Decisions and deviations: DEV-251 (§4).

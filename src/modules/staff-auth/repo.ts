@@ -560,3 +560,79 @@ export async function audit(db: Db, now: Date, e: AuditEntry): Promise<void> {
     ],
   );
 }
+
+// --- Forgotten password (API-224, API-225) --------------------------------------------------------------------------
+
+/** Is this address locked now? Reading it counts nothing. */
+export async function isLocked(db: Db, key: string, now: Date): Promise<boolean> {
+  const rows = await db.query(
+    `select 1 from platform.staff_lockout where email_key = $1 and locked_until > $2`,
+    [key, now],
+  );
+  return rows.length > 0;
+}
+
+/** RULE-090: how many reset codes this person got. */
+export async function resetsSent(
+  db: Db,
+  staffId: string,
+  now: Date,
+): Promise<{ last_minute: number; last_hour: number }> {
+  return one(
+    await db.query<{ last_minute: number; last_hour: number }>(
+      `select (count(*) filter (where created_at > $2::timestamptz - interval '60 seconds'))::int as last_minute,
+              count(*)::int as last_hour
+       from platform.staff_password_reset where staff_id = $1 and created_at > $2::timestamptz - interval '60 minutes'`,
+      [staffId, now],
+    ),
+  );
+}
+
+/** One open reset for each person: a new one ends the earlier one. */
+export async function createReset(
+  db: Db,
+  r: { id: string; staffId: string; tokenHash: string; codeHash: string; now: Date; expiresAt: Date },
+): Promise<void> {
+  await db.query(
+    `update platform.staff_password_reset set superseded_at = $2
+     where staff_id = $1 and used_at is null and superseded_at is null`,
+    [r.staffId, r.now],
+  );
+  await db.query(
+    `insert into platform.staff_password_reset (id, staff_id, token_hash, code_hash, created_at, expires_at)
+     values ($1, $2, $3, $4, $5, $6)`,
+    [r.id, r.staffId, r.tokenHash, r.codeHash, r.now, r.expiresAt],
+  );
+}
+
+/** The code that was sent already goes on with the token of the newest request. */
+export async function moveReset(db: Db, staffId: string, tokenHash: string): Promise<void> {
+  await db.query(
+    `update platform.staff_password_reset set token_hash = $2
+     where staff_id = $1 and used_at is null and superseded_at is null`,
+    [staffId, tokenHash],
+  );
+}
+
+/** Counts the attempt before the codes are compared: five for each reset, also for requests at the same time. */
+export async function tryReset(
+  db: Db,
+  tokenHash: string,
+  now: Date,
+): Promise<{ id: string; staff_id: string; code_hash: string } | undefined> {
+  const [row] = await db.query<{ id: string; staff_id: string; code_hash: string }>(
+    `update platform.staff_password_reset set attempts = attempts + 1
+     where token_hash = $1 and used_at is null and superseded_at is null and expires_at > $2 and attempts < 5
+     returning id, staff_id, code_hash`,
+    [tokenHash, now],
+  );
+  return row;
+}
+
+export async function useReset(db: Db, id: string, now: Date): Promise<boolean> {
+  const rows = await db.query(
+    `update platform.staff_password_reset set used_at = $2 where id = $1 and used_at is null returning id`,
+    [id, now],
+  );
+  return rows.length > 0;
+}

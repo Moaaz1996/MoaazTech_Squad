@@ -550,9 +550,9 @@ test('US-139 TC-509 the platform removes its own AI key', async () => {
 });
 
 /** Password and a backup code of the new set, as every sensitive step asks. */
-async function prove(code: string): Promise<void> {
+async function prove(code: string, value = PASSWORD): Promise<void> {
   const proof = staff.getByTestId('staff-reauth');
-  await proof.locator('input[name=password]').fill(PASSWORD);
+  await proof.locator('input[name=password]').fill(value);
   await proof.getByRole('button', { name: en.admin.code.use_backup_code }).click();
   await proof.locator('input[name=backupCode]').fill(code);
   await proof.getByRole('button', { name: en.admin.security.continue }).click();
@@ -608,6 +608,119 @@ test('US-135 TC-496 the platform owner changes the portal password', async () =>
   await expect(staff.getByText(en.admin.security.done_password)).toBeVisible();
 });
 
+/** A change that needs a reason. */
+async function giveReason(reason: string): Promise<void> {
+  const dialog = staff.getByTestId('reason-dialog');
+  await dialog.locator('textarea[name=reason]').fill(reason);
+  await staff.getByTestId('reason-confirm').click();
+  await expect(dialog).toBeHidden();
+}
+
+test('US-116 TC-435 limits of one account: an own number, and an empty field follows the plan again', async () => {
+  await openItem(en.admin.nav.accounts);
+  await staff.getByTestId('staff-accounts').getByRole('link', { name: CUSTOMER }).click();
+  const limits = staff.getByTestId('account-limits');
+  await expect(limits.locator('input[name=seats]')).toHaveCount(0); // one person
+  const tasks = limits.locator('input[name=activeTasks]');
+  await expect(tasks).toHaveValue('');
+  await tasks.fill('77');
+  await limits.getByRole('button', { name: en.admin.limits.save }).click();
+  await giveReason('Asked for more');
+  await expect(limits).toContainText(en.admin.limits.done);
+  await staff.reload();
+  await expect(tasks).toHaveValue('77');
+  await expectNoSeriousA11yViolations(staff);
+  await tasks.fill('');
+  await limits.getByRole('button', { name: en.admin.limits.save }).click();
+  await giveReason('Back to the plan');
+  await expect(limits).toContainText(en.admin.limits.done);
+  await staff.reload();
+  await expect(tasks).toHaveValue('');
+});
+
+test('US-116 TC-434 EC-211 a deactivated login is signed out and cannot sign in until it is active again', async () => {
+  await openItem(en.admin.nav.accounts);
+  await staff.getByRole('link', { name: en.admin.logins.title }).click();
+  const person = staff.locator('input[name=person]');
+  await person.fill('nobody.e2e@example.test');
+  await staff.getByRole('button', { name: en.admin.logins.find, exact: true }).click();
+  await expect(staff.getByText(en.admin.logins.nobody)).toBeVisible();
+  await person.fill(CUSTOMER);
+  await staff.getByRole('button', { name: en.admin.logins.find, exact: true }).click();
+  const found = staff.getByTestId('login-found');
+  await expect(found).toContainText(CUSTOMER);
+  await expectNoSeriousA11yViolations(staff);
+  await found.getByRole('button', { name: en.admin.logins.deactivated }).click();
+  await giveReason('Lost laptop');
+  await expect(staff.getByTestId('login-state')).toHaveText(en.admin.logins.state_deactivated);
+
+  await customer.goto('/en');
+  await expect(customer).toHaveURL(/\/sign-in/);
+  await customer.locator('input[name=email]').fill(CUSTOMER);
+  await customer.locator('input[name=password]').fill(CUSTOMER_PASSWORD);
+  await customer.locator('form button[type=submit]').click();
+  await expect(customer.getByText(en.errors.LOGIN_DEACTIVATED)).toBeVisible();
+
+  await found.getByRole('button', { name: en.admin.logins.active }).click();
+  await giveReason('Found it');
+  await expect(staff.getByTestId('login-state')).toHaveText(en.admin.logins.state_active);
+});
+
+test('US-123 TC-459 the platform owner opens a customer’s knowledge: a reason, the password and a code', async () => {
+  await openItem(en.admin.nav.accounts);
+  await staff.getByTestId('staff-accounts').getByRole('link', { name: CUSTOMER }).click();
+  await staff.getByRole('link', { name: en.admin.account.knowledge }).click();
+  const start = staff.getByTestId('knowledge-start');
+  await start.locator('textarea[name=reason]').fill('Support ticket 12');
+  await start.getByRole('button', { name: en.admin.knowledge.continue }).click();
+  await prove(freshCodes[3]!, `${PASSWORD}9`);
+  await expect(staff.getByTestId('knowledge-open')).toContainText(en.admin.knowledge.empty);
+  await expectNoSeriousA11yViolations(staff);
+  await staff.getByRole('button', { name: en.admin.knowledge.close }).click();
+  await expect(start).toBeVisible();
+  const actions = await auditActions();
+  expect(actions).toContain('knowledge.access_start');
+  expect(actions).toContain('knowledge.list');
+});
+
+test('US-135 TC-496 EC-251 a forgotten portal password: the e-mailed code and a backup code', async ({
+  browser,
+}) => {
+  await resetEmailCodes(staff);
+  const page = await portal(browser);
+  await page.goto('/en/admin/sign-in');
+  await page.getByRole('link', { name: en.admin.signIn.forgot }).click();
+  const address = page.getByTestId('staff-reset-address');
+  await address.locator('input[name=email]').fill(E2E.platformOwnerEmail);
+  await expectNoSeriousA11yViolations(page);
+  await address.locator('button[type=submit]').click();
+  await page
+    .getByTestId('staff-reset-code')
+    .locator('input[name=otp]')
+    .fill(await emailedCode(page));
+  const last = page.getByTestId('staff-reset-password');
+  if (!(await last.isVisible()))
+    await page.getByTestId('staff-reset-code').locator('button[type=submit]').click();
+  await last.getByRole('button', { name: en.admin.code.use_backup_code }).click();
+  await last.locator('input[name=backupCode]').fill(freshCodes[4]!);
+  const next = `${PASSWORD}10`;
+  await last.locator('input[name=newPassword]').fill(next);
+  await last.locator('input[name=confirmPassword]').fill(next);
+  await expectNoSeriousA11yViolations(page);
+  await last.getByRole('button', { name: en.admin.reset.save }).click();
+  await expect(page.getByTestId('staff-reset-done')).toContainText(en.admin.reset.done);
+  await page.context().close();
+  // Every session ended, also this one.
+  await staff.goto('/en/admin/accounts');
+  await expect(staff).toHaveURL(/\/admin\/sign-in/);
+  await password(staff, next);
+  const step = staff.getByTestId('staff-code-step');
+  await step.getByRole('button', { name: en.admin.code.use_backup_code }).click();
+  await step.locator('input[name=backupCode]').fill(freshCodes[5]!);
+  await step.locator('button[type=submit]').click();
+  await expect(staff).toHaveURL(/\/admin(\/accounts)?$/);
+});
+
 test('NFR-009 the portal in Arabic, and on a 360 px phone without sideways scrolling', async () => {
   await staff.request.post(`${upstreamOrigin}/__test/organization`, {
     data: { email: CUSTOMER, name: ORGANIZATION },
@@ -643,11 +756,14 @@ test('NFR-009 the portal in Arabic, and on a 360 px phone without sideways scrol
     staff.url(),
     '/ar/admin/error-logs',
     `${new URL(staff.url()).pathname}/usage`,
+    `${new URL(staff.url()).pathname}/knowledge`,
+    '/ar/admin/logins',
     '/ar/admin/staff',
     '/ar/admin/audit-log',
     '/ar/admin/settings',
     '/ar/admin/security',
     '/ar/admin/sign-in',
+    '/ar/admin/forgot-password',
   ]) {
     await staff.goto(path);
     const overflow = await staff.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

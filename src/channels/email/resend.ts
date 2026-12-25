@@ -73,7 +73,7 @@ export function renderSecurityCodeEmail(mail: SecurityCodeMail): {
   const fill = (text: string) =>
     text.replace('{purpose}', t.purpose[mail.purpose]).replace('{time}', time).replace('{code}', mail.code);
   const notYou =
-    mail.purpose === 'password_reset'
+    mail.purpose === 'password_reset' || mail.purpose === 'staff_reset'
       ? t.notYouReset
       : mail.purpose === 'sign_up'
         ? t.notYouSignUp

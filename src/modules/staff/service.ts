@@ -3,18 +3,21 @@ import { z } from 'zod';
 import { toNumber, type StaffDb } from '@/lib/db/types';
 import { AppError, isAppError, databaseRefusal } from '@/lib/errors';
 import type { Locale } from '@/lib/i18n/config';
-import { decodeCursor, encodeCursor } from '@/lib/pagination';
+import { encodeCursor } from '@/lib/pagination';
 import type { Clock } from '@/lib/time/clock';
 import { localDateRange, localDayBounds } from '@/lib/time/local';
 
+import { instant, readCursor } from './cursor';
 import { DashboardTotals, type DashboardAccess } from './dashboard';
 import * as repo from './repo';
 import type {
   AccountAgentSwap,
   AccountListQuery,
+  AccountLimitsChange,
   AccountStateChange,
   AgentUsageQuery,
   ErrorLogQuery,
+  LoginStateChange,
   MemberListQuery,
   PlanCreate,
   PlanPatch,
@@ -26,6 +29,13 @@ export type AccountStateNotice = { accountId: string; ownerUserId: string } & (
   | { state: 'active'; trialEndsAt: Date | null }
   | { state: 'deactivated'; ownerEmail: string; accountName: string | null }
 );
+
+/** RULE-123: a login was deactivated or works again. Sent after the answer. */
+export interface LoginStateNotice {
+  userId: string;
+  email: string;
+  state: 'active' | 'deactivated';
+}
 
 /** RULE-146: a chosen agent was exchanged by the staff. */
 export interface AgentSwapNotice {
@@ -40,6 +50,7 @@ export interface StaffDeps {
   db: StaffDb | undefined;
   notifyOwner: (notice: AccountStateNotice) => void;
   notifySwap: (notices: AgentSwapNotice[]) => void;
+  notifyLogin: (notice: LoginStateNotice) => void;
   clock: Clock;
 }
 
@@ -50,12 +61,6 @@ export interface StaffCall {
   locale: Locale;
 }
 
-/** A database timestamp as text, with its microseconds. */
-const instant = z
-  .string()
-  .max(40)
-  .regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?[+-]\d{2}(:\d{2})?$/)
-  .refine((text) => !Number.isNaN(Date.parse(text.slice(0, 19).replace(' ', 'T'))));
 const accountPosition = z.object({ w: z.union([z.literal(0), z.literal(1)]), c: instant, i: z.uuid() });
 const memberPosition = z.object({ j: instant, u: z.uuid() });
 const errorPosition = z.object({ at: instant, id: z.uuid() });
@@ -64,14 +69,16 @@ const usagePosition = z.object({ n: z.number().int().min(0), u: z.uuid(), a: z.u
 /** API-171 without a start: the last 30 days. */
 const USAGE_RANGE_MS = 30 * 24 * 3_600_000;
 
-function position<T extends z.ZodType>(schema: T, cursor: string | undefined): z.output<T> | null {
-  if (cursor === undefined) return null;
-  const parsed = schema.safeParse(decodeCursor(cursor));
-  if (parsed.success) return parsed.data;
-  throw new AppError('VALIDATION_FAILED', { fieldErrors: [{ field: 'cursor', message: 'Invalid cursor.' }] });
-}
-
 const iso = (date: Date | null) => (date ? new Date(date).toISOString() : null);
+
+/** API `LoginSummary`. */
+function loginOf(login: repo.LoginRow) {
+  return {
+    ...login,
+    createdAt: new Date(login.createdAt).toISOString(),
+    lastSignInAt: login.lastSignInAt && new Date(login.lastSignInAt).toISOString(),
+  };
+}
 
 function subscriptionOf(row: repo.AccountRow, locale: Locale) {
   return {
@@ -155,7 +162,7 @@ export class StaffService {
 
   /** API-167: accounts that wait for activation first, then the newest. Opening the list is not audited. */
   async accounts(query: AccountListQuery, locale: Locale) {
-    const at = position(accountPosition, query.cursor);
+    const at = readCursor(accountPosition, query.cursor);
     const rows = await repo.listAccounts(this.db, {
       q: query.q || null,
       state: query.state ?? null,
@@ -219,7 +226,7 @@ export class StaffService {
 
   /** API-170. */
   async members(call: StaffCall, accountId: string, query: MemberListQuery) {
-    const at = position(memberPosition, query.cursor);
+    const at = readCursor(memberPosition, query.cursor);
     await this.audited(call, 'members.view', accountId);
     const rows = await repo.listMembers(
       this.db,
@@ -249,7 +256,7 @@ export class StaffService {
    * audit log first.
    */
   async errorLog(call: StaffCall, { cursor, limit, ...filter }: ErrorLogQuery) {
-    const after = position(errorPosition, cursor);
+    const after = readCursor(errorPosition, cursor);
     if (filter.accountId) await this.audited(call, 'errors.view', filter.accountId);
     const rows = await repo.errorLog(this.db, call.staffId, filter, after, limit + 1);
     const page = rows.slice(0, limit);
@@ -281,7 +288,7 @@ export class StaffService {
 
   /** API-171 (RULE-129): who uses which agent, in whole days of `timeZone`. Counts and dates only (EC-230). */
   async agentUsage(call: StaffCall, accountId: string, query: AgentUsageQuery, timeZone: string) {
-    const after = position(usagePosition, query.cursor);
+    const after = readCursor(usagePosition, query.cursor);
     const { start, end } = localDateRange(query.from, query.to, timeZone);
     const to = end ?? localDayBounds(this.deps.clock.now(), timeZone).end;
     const from = start ?? new Date(to.getTime() - USAGE_RANGE_MS);
@@ -335,6 +342,33 @@ export class StaffService {
       );
     }
     return details;
+  }
+
+  /** The limits an account has of its own and those of its plan, for the form. The caller has opened the account (API-169). */
+  async limitChoices(staffId: string, accountId: string): Promise<repo.LimitChoices> {
+    const limits = await repo.accountLimits(this.db, staffId, accountId);
+    if (!limits) throw new AppError('NOT_FOUND');
+    return limits;
+  }
+
+  /** API-173 (RULE-124, ADR-040 §5): null follows the plan. The database checks the person, the type and SEC-079. */
+  async changeLimits(call: StaffCall, accountId: string, { limits, reason = '' }: AccountLimitsChange) {
+    await repo.setAccountLimits(this.db, { ...call, accountId, limits, reason });
+    return (await this.details(accountId, call.locale)).account.limits;
+  }
+
+  /** API-178 (RULE-116, RULE-123): the exact address, or nobody. Finding a login is in the audit log. */
+  async findLogin(call: StaffCall, email: string) {
+    const login = await repo.findLogin(this.db, call.staffId, email, call.requestId);
+    return { items: login ? [loginOf(login)] : [] };
+  }
+
+  /** API-179 (EC-211). */
+  async changeLoginState(call: StaffCall, userId: string, { state, reason = '' }: LoginStateChange) {
+    const { staffId, requestId } = call;
+    const login = await repo.setLoginState(this.db, { staffId, userId, state, reason, requestId });
+    this.deps.notifyLogin({ userId, email: login.email, state });
+    return loginOf(login);
   }
 
   /** API-226 `PlatformSettings` (CR-021, RULE-120). */
@@ -478,3 +512,4 @@ export type PlatformSettings = Awaited<ReturnType<StaffService['settings']>>;
 export type StaffPlanList = Awaited<ReturnType<StaffService['plans']>>;
 export type CustomerAiConnectionTotals = Awaited<ReturnType<StaffService['customerConnections']>>;
 export type StaffAccountAgents = Awaited<ReturnType<StaffService['accountAgents']>>;
+export type StaffLogin = ReturnType<typeof loginOf>;

@@ -28,10 +28,12 @@ const POOL_MAX = REAL_PG ? 3 : 1;
 const SCHEMA = `
   create schema if not exists ops;
   create schema if not exists app;
+  create schema if not exists identity;
   -- CR-020 C1: the session lookup asks for the login's role in the session's account (stub: always owner).
   create or replace function app.open_account_role(p_user uuid, p_account uuid) returns text
     language sql stable as $fn$ select 'owner'::text $fn$;
   drop table if exists ops.user_session;
+  drop table if exists identity.login;
   drop table if exists public.app_user;
   create table public.app_user (
     id uuid primary key default gen_random_uuid(),
@@ -41,6 +43,8 @@ const SCHEMA = `
     -- CR-016: the session lookup (findLiveSession) reads the second-factor setting too.
     second_factor_enabled boolean not null default true
   );
+  -- CR-020 C3: a deactivated login has no live session (RULE-123).
+  create table identity.login (user_id uuid primary key, state text not null default 'active');
   create table ops.user_session (
     id uuid primary key default gen_random_uuid(),
     account_id uuid not null,
@@ -94,6 +98,7 @@ beforeAll(async () => {
   });
   const [user] = await sql<{ id: string; account_id: string }[]>`
     insert into public.app_user (email) values ('owner@example.test') returning id, account_id`;
+  await sql`insert into identity.login (user_id) values (${user!.id})`;
   for (let i = 0; i < 4; i += 1) {
     const token = `session-token-${i}`;
     tokens.push(token);

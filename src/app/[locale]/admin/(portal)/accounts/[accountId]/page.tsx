@@ -5,6 +5,7 @@ import { container } from '@/app/_server/container';
 import { staffPage, type StaffPage } from '@/app/_server/staff-pages';
 import { AccountAgents } from '@/components/admin/account-agents';
 import { AccountActions, type PlanChoice } from '@/components/admin/account-actions';
+import { AccountLimits } from '@/components/admin/account-limits';
 import { AccountStatusChip } from '@/components/admin/account-status-chip';
 import { NoStaffPermission } from '@/components/admin/no-staff-permission';
 import { buttonClasses } from '@/components/ui/button';
@@ -90,7 +91,23 @@ export default async function StaffAccountPage({
             {t('errorLog')}
           </Link>
         ) : null}
+        {user.isPlatformOwner ? (
+          <Link
+            href={`/admin/accounts/${account.id}/knowledge`}
+            prefetch={false}
+            className={buttonClasses('secondary', 'sm')}
+          >
+            {t('knowledge')}
+          </Link>
+        ) : null}
       </p>
+      {staffCan(user, 'accounts.limits') ? (
+        <AccountLimits
+          accountId={account.id}
+          type={account.type}
+          {...await container().staff.limitChoices(user.staffId, account.id)}
+        />
+      ) : null}
       {staffCan(user, 'accounts.agents') ? (
         <AccountAgents
           accountId={account.id}

@@ -15,6 +15,7 @@ import { intlLocaleOf, toLocale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
 import { DEFAULT_TIME_ZONE } from '@/lib/time/zones';
 import { accountListQuerySchema } from '@/modules/staff';
+import { staffCan } from '@/modules/staff-auth';
 
 const STATES = ['read_only', 'active', 'deactivated', 'deleting'] as const;
 const TYPES = ['individual', 'organization'] as const;
@@ -58,7 +59,17 @@ export default async function StaffAccountsPage({
 
   return (
     <>
-      <PageHeader title={t('title')} subtitle={t('waiting', { count: waiting })} />
+      <PageHeader
+        title={t('title')}
+        subtitle={t('waiting', { count: waiting })}
+        action={
+          staffCan(page.user, 'accounts.state') ? (
+            <Link href="/admin/logins" prefetch={false} className={buttonClasses('secondary', 'sm')}>
+              {t('findLogin')}
+            </Link>
+          ) : undefined
+        }
+      />
       <form
         {...nonCredentialFormProps}
         method="get"

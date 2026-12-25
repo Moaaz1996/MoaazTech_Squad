@@ -7,7 +7,12 @@ import type { Keyring } from '@/lib/crypto/envelope';
  * and a value made for one purpose never matches another one (a customer backup code is not a staff backup code).
  */
 export type StaffKeyPurpose =
-  'staff_password' | 'staff_backup_code' | 'staff_lockout' | 'staff_setup_code' | 'staff_new_password';
+  | 'staff_password'
+  | 'staff_backup_code'
+  | 'staff_lockout'
+  | 'staff_setup_code'
+  | 'staff_new_password'
+  | 'staff_reset_code';
 
 export function purposeKey(keyring: Keyring, purpose: StaffKeyPurpose, version: number): Buffer | undefined {
   const kek = keyring.keyFor(version);
