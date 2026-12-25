@@ -37,6 +37,7 @@ export const RATE_LIMITS = {
   signUpNotice: { limit: 1, windowSeconds: 3600 }, // EC-170: "someone tried to sign up", per address hash (P)
   signUpVerify: { limit: 10, windowSeconds: 60 }, // API-131 (CR-020, per IP)
   signUpCleanUp: { limit: 1, windowSeconds: 3600 }, // CR-020 C2: the hourly clean-up step of the job tick
+  trialReminders: { limit: 1, windowSeconds: 3600 }, // RULE-132: the hourly look for trials that end
   createAccount: { limit: 10, windowSeconds: 3600 }, // API-136 (CR-020, per session)
   switchAccount: { limit: 60, windowSeconds: 60 }, // API-137 (CR-020, per session)
   renameAccount: { limit: 20, windowSeconds: 60 }, // API-147 (CR-020, per session)
@@ -61,6 +62,8 @@ export const RATE_LIMITS = {
   catalogueKnowledge: { limit: 30, windowSeconds: 60 }, // API-241..243, per staff session
   agentTest: { limit: 20, windowSeconds: 60 }, // API-239, per staff session
   platformAi: { limit: 10, windowSeconds: 60 }, // API-235..237, per staff session
+  staffInvite: { limit: 10, windowSeconds: 60 }, // API-181, 218, per staff session
+  staffTeamChange: { limit: 20, windowSeconds: 60 }, // API-182, 183, per staff session
   platformSettings: { limit: 10, windowSeconds: 60 }, // API-227, per staff session
   passwordSaveStatus: { limit: 30, windowSeconds: 60 }, // API-129 (CR-018, per IP, P; the page asks every 10 s)
   aiKeyWrite: { limit: 10, windowSeconds: 60 },

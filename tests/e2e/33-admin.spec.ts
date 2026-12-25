@@ -435,6 +435,8 @@ test('US-138 TC-506 TC-508 the dashboard and the menu look like the user app; th
     en.admin.nav.agents,
     en.admin.nav.plans,
     en.admin.nav.ai,
+    en.admin.nav.staff,
+    en.admin.nav.audit,
     en.admin.nav.settings,
   ]);
   await expect(nav.getByTestId('active-marker')).toHaveCount(1);
@@ -546,6 +548,65 @@ test('US-139 TC-509 the platform removes its own AI key', async () => {
   await expect(staff.getByRole('heading', { name: en.admin.ai.customersTitle })).toBeVisible();
 });
 
+/** Password and a backup code of the new set, as every sensitive step asks. */
+async function prove(code: string): Promise<void> {
+  const proof = staff.getByTestId('staff-reauth');
+  await proof.locator('input[name=password]').fill(PASSWORD);
+  await proof.getByRole('button', { name: en.admin.code.use_backup_code }).click();
+  await proof.locator('input[name=backupCode]').fill(code);
+  await proof.getByRole('button', { name: en.admin.security.continue }).click();
+}
+
+test('US-117 TC-436 TC-438 the platform owner invites a sub-admin and reads it in the audit log', async () => {
+  const email = 'mona.e2e@example.test';
+  await openItem(en.admin.nav.staff);
+  await expect(staff.getByRole('heading', { level: 1 })).toHaveText(en.admin.staff.title);
+  const team = staff.getByTestId('staff-team');
+  await expect(team).toContainText(E2E.platformOwnerEmail);
+  await staff.getByTestId('staff-invite').click();
+  const dialog = staff.getByTestId('staff-member-dialog');
+  await dialog.locator('input[name=invitee]').fill(email);
+  await dialog.locator('select[name=role]').selectOption('operations');
+  await expect(dialog.getByRole('checkbox', { name: en.admin.staff.can_errors_view })).toBeChecked();
+  await dialog.getByRole('checkbox', { name: en.admin.staff.can_errors_view }).uncheck();
+  await dialog.locator('textarea[name=reason]').fill('Helps with the agents');
+  await expectNoSeriousA11yViolations(staff);
+  await staff.getByTestId('staff-member-next').click();
+  await prove(freshCodes[8]!);
+  await expect(dialog).toBeHidden();
+  const row = team.getByRole('row').filter({ hasText: email });
+  await expect(row).toContainText(en.admin.staff.status_invited);
+  await expect(row).not.toContainText(en.admin.staff.can_errors_view);
+  await expectNoSeriousA11yViolations(staff);
+
+  await openItem(en.admin.nav.audit);
+  const log = staff.getByTestId('audit-log');
+  await expect(log.getByRole('row').nth(1)).toContainText(en.admin.audit.action_staff_invite);
+  await expect(log.getByRole('row').nth(1)).toContainText('Helps with the agents');
+  await expect(log).not.toContainText(email);
+  await expectNoSeriousA11yViolations(staff);
+  await staff
+    .getByTestId('audit-filters')
+    .getByLabel(en.admin.audit.action, { exact: true })
+    .selectOption('account.state_change');
+  await expect(staff).toHaveURL(/action=account\.state_change/);
+  await expect(log).not.toContainText(en.admin.audit.action_staff_invite);
+  await expect(log.getByRole('row').nth(1)).toContainText(en.admin.audit.action_account_state_change);
+});
+
+test('US-135 TC-496 the platform owner changes the portal password', async () => {
+  await (await personMenu()).getByRole('menuitem', { name: en.admin.nav.security }).click();
+  await staff.getByRole('button', { name: en.admin.security.changePassword }).click();
+  await prove(freshCodes[9]!);
+  const form = staff.getByTestId('staff-new-password');
+  const next = `${PASSWORD}9`;
+  await form.locator('input[name=newPassword]').fill(next);
+  await form.locator('input[name=confirmPassword]').fill(next);
+  await expectNoSeriousA11yViolations(staff);
+  await form.getByRole('button', { name: en.admin.security.savePassword }).click();
+  await expect(staff.getByText(en.admin.security.done_password)).toBeVisible();
+});
+
 test('NFR-009 the portal in Arabic, and on a 360 px phone without sideways scrolling', async () => {
   await staff.request.post(`${upstreamOrigin}/__test/organization`, {
     data: { email: CUSTOMER, name: ORGANIZATION },
@@ -579,6 +640,8 @@ test('NFR-009 the portal in Arabic, and on a 360 px phone without sideways scrol
     '/ar/admin/plans',
     '/ar/admin/plans/new',
     staff.url(),
+    '/ar/admin/staff',
+    '/ar/admin/audit-log',
     '/ar/admin/settings',
     '/ar/admin/security',
     '/ar/admin/sign-in',

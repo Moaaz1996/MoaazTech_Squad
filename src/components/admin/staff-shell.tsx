@@ -19,7 +19,7 @@ import { activeStaffItem } from '@/lib/staff-menu';
 import { useSingleRun } from './use-single-run';
 
 export interface StaffMenuItem {
-  key: 'dashboard' | 'accounts' | 'agents' | 'plans' | 'ai' | 'settings';
+  key: 'dashboard' | 'accounts' | 'agents' | 'plans' | 'ai' | 'staff' | 'audit' | 'settings';
   href: string;
   icon: IconName;
 }

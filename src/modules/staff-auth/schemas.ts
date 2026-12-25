@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { STAFF_PERMISSIONS } from './types';
+
 const sixDigits = z.string().regex(/^[0-9]{6}$/);
 export const staffSetupTokenSchema = z
   .string()
@@ -46,3 +48,40 @@ export const staffSetupVerifySchema = z.strictObject({
 });
 /** API-217 `StaffAppEnrolConfirmRequest`. */
 export const staffAppConfirmSchema = z.strictObject({ factorId: z.uuid(), code: sixDigits });
+
+/** API-223 `StaffPasswordChangeRequest`. */
+export const staffPasswordChangeSchema = z.strictObject({ newPassword, confirmPassword: newPassword });
+
+const subAdminRole = z.enum(['account_manager', 'operations']);
+const permissions = z.array(z.enum(STAFF_PERMISSIONS)).max(STAFF_PERMISSIONS.length).optional();
+/** A missing or empty reason is answered by the service with `REASON_REQUIRED` (RULE-117). */
+const reason = z.string().max(500).optional();
+export const staffMemberIdSchema = z.uuid();
+/** API-181 `StaffCreate`. */
+export const staffCreateSchema = z.strictObject({
+  email: z.string().trim().pipe(z.email().max(320)),
+  role: subAdminRole,
+  permissions,
+  reason,
+});
+export type StaffCreate = z.output<typeof staffCreateSchema>;
+/** API-182 `StaffPatch`. */
+export const staffPatchSchema = z.strictObject({ role: subAdminRole.optional(), permissions, reason });
+export type StaffPatch = z.output<typeof staffPatchSchema>;
+/** API-218 `StaffAppResetRequest`. */
+export const staffAppResetSchema = z.strictObject({ reason });
+/** API-183 query. */
+export const staffRemoveQuerySchema = z.object({ reason });
+
+/** API-184 query. */
+export const auditListQuerySchema = z.object({
+  actor: z.uuid().optional(),
+  accountId: z.uuid().optional(),
+  action: z.string().trim().max(60).optional(),
+  outcome: z.enum(['done', 'refused']).optional(),
+  from: z.iso.datetime({ offset: true }).optional(),
+  to: z.iso.datetime({ offset: true }).optional(),
+  cursor: z.string().max(400).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+export type AuditListQuery = z.output<typeof auditListQuerySchema>;

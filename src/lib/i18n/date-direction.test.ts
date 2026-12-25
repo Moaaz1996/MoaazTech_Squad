@@ -29,6 +29,7 @@ const ALLOWED_LTR = new Set([
   // CR-012 Settings → Profile: the e-mail address, always left to right (not a date).
   'components/profile-settings.tsx: {email}',
   'components/ui/popup-menu.tsx: {secondLine}',
+  'components/admin/staff-team.tsx: {m.email}',
   // CR-020 C2b: e-mail addresses of members and invitations.
   'components/invitation-view.tsx: {email}',
   'components/members-panel.tsx: {m.email}',

@@ -10145,7 +10145,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '422':
-          description: 'Problem details. CR-020 (when built): REASON_REQUIRED'
+          description: 'Problem details. Codes: REASON_REQUIRED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -10158,6 +10158,11 @@ paths:
             Retry-After: {$ref: '#/components/headers/RetryAfter'}
         '500':
           description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -10218,12 +10223,12 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. CR-020 (when built): PLATFORM_OWNER_PROTECTED'
+          description: 'Problem details. Codes: PLATFORM_OWNER_PROTECTED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '422':
-          description: 'Problem details. CR-020 (when built): REASON_REQUIRED'
+          description: 'Problem details. Codes: REASON_REQUIRED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -10289,12 +10294,12 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. CR-020 (when built): PLATFORM_OWNER_PROTECTED'
+          description: 'Problem details. Codes: PLATFORM_OWNER_PROTECTED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '422':
-          description: 'Problem details. CR-020 (when built): REASON_REQUIRED'
+          description: 'Problem details. Codes: REASON_REQUIRED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -11647,12 +11652,12 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. Codes: IDEMPOTENCY_KEY_REUSED. CR-020 (when built): PLATFORM_OWNER_PROTECTED'
+          description: 'Problem details. Codes: IDEMPOTENCY_KEY_REUSED, PLATFORM_OWNER_PROTECTED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '422':
-          description: 'Problem details. CR-020 (when built): REASON_REQUIRED'
+          description: 'Problem details. Codes: REASON_REQUIRED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -11811,7 +11816,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED, REAUTH_REQUIRED. CR-020 (when built): AUTHENTICATOR_APP_REQUIRED'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, REAUTH_REQUIRED, AUTHENTICATOR_APP_REQUIRED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -16310,13 +16315,15 @@ components:
       properties:
         id: {type: string, format: uuid}
         at: {type: string, format: date-time}
-        actorUserId: {type: string, format: uuid}
+        actorUserId: {type: [string, 'null'], format: uuid, description: 'The staff id (ADR-042); null for a step in the database itself (the owner''s set-up link)'}
+        actorEmail: {type: [string, 'null'], description: 'As built (DEV-249): the staff address, for the page'}
         actorRole: {type: string, enum: [platform_owner, account_manager, operations]}
         action: {type: string, maxLength: 60, examples: [account.view, account.state_change, knowledge.access_start, knowledge.item_open, permission.refused, staff.sign_in, plan.change, subscription.change, addon.grant, catalogue.submit, catalogue.publish, catalogue.reject]}
         outcome: {type: string, enum: [done, refused]}
         accountId: {type: [string, 'null'], format: uuid}
         region: {type: [string, 'null'], enum: [eu, null]}
         targetId: {type: [string, 'null'], format: uuid}
+        targetEmail: {type: [string, 'null'], description: 'As built (DEV-249): only when the target is a staff member'}
         reason: {type: [string, 'null'], maxLength: 500}
         before: {type: [object, 'null']}
         after: {type: [object, 'null']}

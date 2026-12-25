@@ -533,24 +533,29 @@ export interface AuditEntry {
   action: StaffAuditAction;
   outcome?: 'done' | 'refused';
   actor?: { id: string; role: StaffRole };
-  targetAccountId?: string;
-  after?: Record<string, string | number | boolean>;
+  targetStaffId?: string;
+  /** Ids and metadata only (RULE-117). */
+  before?: Record<string, string | number | boolean | readonly string[]>;
+  after?: Record<string, string | number | boolean | readonly string[]>;
+  reason?: string;
   requestId?: string;
 }
 
 export async function audit(db: Db, now: Date, e: AuditEntry): Promise<void> {
   await db.query(
-    `insert into platform.staff_audit (at, actor_staff_id, actor_role, action, outcome, region, target_account_id, after,
-       request_id)
-     values ($1, $2, $3, $4, $5, 'eu', $6, $7::jsonb, $8)`,
+    `insert into platform.staff_audit (at, actor_staff_id, actor_role, action, outcome, region, target_staff_id, before,
+       after, reason, request_id)
+     values ($1, $2, $3, $4, $5, 'eu', $6, $7::jsonb, $8::jsonb, $9, $10)`,
     [
       now,
       e.actor?.id ?? null,
       e.actor?.role ?? null,
       e.action,
       e.outcome ?? 'done',
-      e.targetAccountId ?? null,
+      e.targetStaffId ?? null,
+      e.before ? jsonParam(e.before) : null,
       e.after ? jsonParam(e.after) : null,
+      e.reason ?? null,
       e.requestId ?? null,
     ],
   );

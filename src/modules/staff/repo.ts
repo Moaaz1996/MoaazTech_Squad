@@ -34,6 +34,18 @@ export interface AccountFilter {
   limit: number;
 }
 
+/** Names for a list that holds only ids: the organization's name, else the owner's address. */
+export function accountNames(
+  db: StaffDb,
+  ids: readonly string[],
+): Promise<{ account_id: string; name: string | null }[]> {
+  return db.query<{ account_id: string; name: string | null }>(
+    `select account_id, coalesce(name, owner_email) as name from staff_view.account_summary
+     where account_id = any ($1::uuid[])`,
+    [ids],
+  );
+}
+
 const likePattern = (text: string) => `%${text.replace(/[\\%_]/gu, '\\$&')}%`;
 
 export async function listAccounts(

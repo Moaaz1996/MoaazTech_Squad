@@ -59,6 +59,10 @@ const CREDENTIAL_FIELDS: Record<string, Record<string, string>> = {
     newPassword: 'new-password',
     confirmPassword: 'new-password',
   },
+  'components/admin/staff-password-form.tsx': {
+    newPassword: 'new-password',
+    confirmPassword: 'new-password',
+  },
   // The one `<input>` behind every one-time code field (DEF-023).
   'components/one-time-code-input.tsx': { otp: 'one-time-code' },
 };
@@ -212,7 +216,7 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
   it('every password field is the shared one with the eye, never a raw input', () => {
     const raw = fields.filter((f) => literal(f.attrs.get('type')) === 'password').map((f) => f.where);
     expect(raw).toEqual([]);
-    expect(fields.filter((f) => f.tag === PASSWORD_COMPONENT)).toHaveLength(16);
+    expect(fields.filter((f) => f.tag === PASSWORD_COMPONENT)).toHaveLength(18);
   });
 
   it('TC-210 DEF-018 no non-credential field has a name or id that looks like e-mail, user, login or password', () => {
@@ -262,8 +266,8 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
         ).toBe(true);
       }
     }
-    // CR-017: no password on the switch (RULE-091); B3 adds 6 password fields; CR-020 C2 the 3 of the sign-up; C3 the 5 of the portal.
-    expect(found.length).toBe(21);
+    // CR-017: no password on the switch (RULE-091); B3 adds 6 password fields; CR-020 C2 the 3 of the sign-up; C3 the 7 of the portal.
+    expect(found.length).toBe(23);
   });
 
   it('TC-210 DEF-018 every form without a credential field spreads the no-autofill form props; credential forms do not', () => {

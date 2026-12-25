@@ -15,8 +15,15 @@ export const STAFF_PERMISSIONS = [
   'catalogue.manage',
 ] as const;
 export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
+/** RULE-115 (P): what a new sub-admin of the role may do unless the platform owner chooses otherwise. */
+export const ROLE_PERMISSIONS: Record<Exclude<StaffRole, 'platform_owner'>, readonly StaffPermission[]> = {
+  account_manager: ['accounts.view', 'members.view', 'usage.view', 'accounts.state', 'accounts.limits'],
+  operations: ['accounts.view', 'usage.view', 'errors.view', 'catalogue.manage'],
+};
 /** What only the platform owner may do; no permission gives it to anybody else (RULE-115). */
 export type PlatformOwnerAction =
+  | 'staff.manage'
+  | 'audit.view'
   | 'settings.change'
   | 'platform_ai.view'
   | 'platform_ai.change'
@@ -52,6 +59,43 @@ export function staffCan(user: StaffUser, permission: StaffPermission): boolean 
 
 export type StaffCodeMethod = 'totp' | 'backup_code';
 
+/** RULE-117: every action that is written down, here and in the functions of `staff_view`; for the filter of the log. */
+export const STAFF_AUDIT_ACTIONS = [
+  'staff.sign_in',
+  'staff.setup_done',
+  'staff.app_enrolled',
+  'staff.app_replaced',
+  'staff.app_reset',
+  'staff.backup_code_used',
+  'staff.backup_codes_created',
+  'staff.password_changed',
+  'staff.invite',
+  'staff.change',
+  'staff.remove',
+  'staff.owner_link',
+  'permission.refused',
+  'account.view',
+  'members.view',
+  'account.agents_view',
+  'account.state_change',
+  'account.agent_swap',
+  'plan.create',
+  'plan.change',
+  'setting.change',
+  'platform_ai.change',
+  'catalogue.create',
+  'catalogue.draft',
+  'catalogue.submit',
+  'catalogue.publish',
+  'catalogue.reject',
+  'catalogue.change',
+  'catalogue.delete',
+  'catalogue.accounts',
+  'catalogue.knowledge_add',
+  'catalogue.knowledge_remove',
+  'catalogue.knowledge_withdraw',
+] as const;
+
 export type StaffAuditAction =
   | 'staff.sign_in'
   | 'staff.setup_done'
@@ -59,6 +103,11 @@ export type StaffAuditAction =
   | 'staff.app_replaced'
   | 'staff.backup_code_used'
   | 'staff.backup_codes_created'
+  | 'staff.password_changed'
+  | 'staff.invite'
+  | 'staff.change'
+  | 'staff.remove'
+  | 'staff.app_reset'
   | 'permission.refused';
 
 export interface BackupCodeSet {
@@ -76,4 +125,5 @@ export interface StaffRequestMeta {
 }
 
 /** Security alerts to the staff member's own address: no code, no link. */
-export type StaffAlert = 'locked' | 'backupCodeUsed' | 'backupCodesCreated' | 'appReplaced';
+export type StaffAlert =
+  'locked' | 'backupCodeUsed' | 'backupCodesCreated' | 'appReplaced' | 'passwordChanged';
