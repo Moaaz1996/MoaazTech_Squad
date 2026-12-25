@@ -90,6 +90,7 @@ export function DailySummaryForm({
               {t('summaryTime')}
             </label>
             <select
+              {...nonCredentialInputProps}
               id={`${id}-time`}
               name="time"
               dir="ltr"
@@ -112,6 +113,7 @@ export function DailySummaryForm({
               {t('summaryLanguage')}
             </label>
             <select
+              {...nonCredentialInputProps}
               id={`${id}-language`}
               name="language"
               value={language}
