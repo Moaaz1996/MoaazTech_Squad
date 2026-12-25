@@ -1,6 +1,8 @@
 import { one, type Db } from '@/lib/db/types';
 import type { PlaceRow } from '@/lib/places';
 
+import type { PlacePatch } from './schemas';
+
 /**
  * SQL of members, invitations and ownership (CR-020 C2b). Reads run under Row Level Security of the open account; every
  * change is one definer function that checks the caller's role again and refuses with the API's error code (SEC-058).
@@ -93,18 +95,36 @@ export async function cancelInvitation(db: Db, id: string, now: Date): Promise<v
   await db.query(`select app.cancel_invitation($1, $2)`, [id, now]);
 }
 
-/** CR-021 (EC-257): the invitation takes a free place of this member plan. */
-export async function setInvitationPlan(db: Db, id: string, memberPlanId: string, now: Date): Promise<void> {
-  await db.query(`select app.set_invitation_member_plan($1, $2, $3)`, [id, memberPlanId, now]);
-}
-
 /** API-230: the owner and the admins get every place, a member the own one. */
 export async function places(db: Db, now: Date): Promise<PlaceRow[]> {
   return db.query<PlaceRow>(`select * from app.current_account_places($1)`, [now]);
 }
 
-export async function setPlaceTokenLimit(db: Db, placeId: string, limit: number | null): Promise<void> {
-  await db.query(`select app.set_place_token_limit($1, $2)`, [placeId, limit]);
+export interface TeamTotalsRow {
+  search_limit: number;
+  task_limit: number;
+  searches: number;
+  active_tasks: number;
+}
+
+/** What the team has and has used together; undefined for a member. */
+export async function teamTotals(db: Db, now: Date): Promise<TeamTotalsRow | undefined> {
+  const [row] = await db.query<TeamTotalsRow>(`select * from app.current_team_totals($1)`, [now]);
+  return row;
+}
+
+/** API-231: null when it is saved, or which part is too big and how much is left for this place (EC-307). */
+export async function setPlaceLimits(
+  db: Db,
+  placeId: string,
+  values: PlacePatch,
+): Promise<{ field: 'searchPart' | 'taskPart'; left: number } | null> {
+  return one(
+    await db.query<{ refused: { field: 'searchPart' | 'taskPart'; left: number } | null }>(
+      `select app.set_place_limits($1, $2::jsonb) as refused`,
+      [placeId, values],
+    ),
+  ).refused;
 }
 
 export interface SeatsRow {

@@ -489,6 +489,20 @@ describe('Telegram channel (slice 8)', () => {
     expect(texts()[1]!.startsWith('**Finance**')).toBe(true);
   });
 
+  it('US-154 TC-537 RULE-114 an agent that was given to others: a clear answer and no AI call', async () => {
+    await linkOwner();
+    await connectAi(app);
+    await ackOpenAi();
+    await app.db.query(`update public.owner_settings set telegram_expert_access = true`);
+    const id = await agentId(app, 'finance');
+    await app.db.query(`update public.agent set availability = 'chosen' where id = $1`, [id]);
+    app.models.reset();
+    await say('@Finance what is a cash flow?');
+    await app.db.query(`update public.agent set availability = 'all' where id = $1`, [id]);
+    expect(texts()[0]).toContain('Finance is not available to you');
+    expect(app.models.calls).toHaveLength(0);
+  });
+
   it('US-045 TC-146 RULE-045 a 6,000-character Legal answer → summary ≤ 1,000 + disclaimer + link', async () => {
     await linkOwner();
     await connectAi(app);

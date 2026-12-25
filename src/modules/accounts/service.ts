@@ -210,11 +210,9 @@ export class AccountService {
     };
   }
 
-  /** For the pages that show "x of y": enabled agents and active tracking tasks of the open account. */
-  async limits(): Promise<{ agents: number; activeTasks: number }> {
-    const row = await repo.currentEntitlements(this.deps.db);
-    if (!row) throw new AppError('MEMBERSHIP_ENDED');
-    return { agents: row.enabled_agent_limit, activeTasks: row.active_task_limit };
+  /** For "x of y" on the tracking page: how many active tasks this person may have (in a team the own part, RULE-157). */
+  activeTaskLimit(): Promise<number> {
+    return repo.activeTaskLimit(this.deps.db);
   }
 
   /** API-147: owner and admins of an organization (RULE-107); an individual account has no name. */

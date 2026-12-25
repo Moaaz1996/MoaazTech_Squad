@@ -81,6 +81,24 @@ export function trialReminders(
   );
 }
 
+/** RULE-157, EC-310: teams whose parts became equal again and whose owner was not told yet. */
+export function partResets(db: SystemDb): Promise<(DueContext & { reset_at: Date })[]> {
+  return db.query<DueContext & { reset_at: Date }>(
+    `select a.id as account_id, app.account_owner(a.id) as user_id, a.parts_reset_at as reset_at
+     from public.account a
+     where a.parts_reset_at is not null and a.status = 'active' and app.account_owner(a.id) is not null`,
+  );
+}
+
+/** Not when it happened again in the meantime: then there is one more word to say. */
+export async function partResetTold(db: SystemDb, accountId: string, resetAt: Date): Promise<void> {
+  await db.query(
+    `update public.account set parts_reset_at = null
+     where id = $1 and date_trunc('milliseconds', parts_reset_at) = date_trunc('milliseconds', $2::timestamptz)`,
+    [accountId, resetAt],
+  );
+}
+
 /** Runs `work` once per due context, each in its own account context; one failure does not stop the others. */
 export async function forEachContext<Due extends DueContext>(
   step: string,

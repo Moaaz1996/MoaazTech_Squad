@@ -93,7 +93,7 @@ export interface ChatTurn {
 }
 
 export interface RoutingNoticeApi {
-  code: 'AGENT_NOT_FOUND' | 'AGENT_DISABLED';
+  code: 'AGENT_NOT_FOUND' | 'AGENT_DISABLED' | 'AGENT_NOT_AVAILABLE';
   mention: string;
   suggestions: AgentRef[];
 }
@@ -630,6 +630,9 @@ export class ChatService {
       ) {
         throw new AppError('CONFLICT', { detail: 'Only incomplete or failed agent replies can be retried.' });
       }
+      // RULE-114, RULE-068: a new answer only from an agent that is on and that this person may use.
+      const agent = (await repo.listAgentsLite(tx, accountId)).find((a) => a.id === message.agent_id);
+      if (!agent?.enabled) throw new AppError('AGENT_DISABLED');
       const original = message.turn_id ? await repo.findTurn(tx, accountId, message.turn_id) : undefined;
       const created = await repo.insertTurn(tx, {
         accountId,

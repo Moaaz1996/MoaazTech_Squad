@@ -16,14 +16,14 @@ type LimitName =
 type Limits = Record<LimitName, number | null>;
 
 const MEGABYTE = 1024 * 1024;
-/** `organization`: only for a team, or never for one (RULE-139: these belong to each place). */
-const FIELDS: readonly { key: LimitName; min: number; max: number; organization?: boolean }[] = [
+/** `organization`: only for a team. Tasks and searches of a team are its totals, which its owner divides (RULE-157). */
+const FIELDS: readonly { key: LimitName; min: number; max: number; organization?: true }[] = [
   { key: 'seats', min: 1, max: 10_000, organization: true },
   { key: 'invitationsPerDay', min: 0, max: 50, organization: true },
   { key: 'agents', min: 1, max: 100 },
   { key: 'storageBytes', min: 0, max: 10_000_000 },
-  { key: 'activeTasks', min: 0, max: 1000, organization: false },
-  { key: 'platformSearchesPerMonth', min: 0, max: 100_000, organization: false },
+  { key: 'activeTasks', min: 0, max: 1000 },
+  { key: 'platformSearchesPerMonth', min: 0, max: 100_000 },
 ];
 /** Storage is typed in megabytes. */
 const shown = (key: LimitName, value: number | null) =>
@@ -53,9 +53,8 @@ export function AccountLimits({
   const ids = useId();
   const [step, setStep] = useState<StaffStep | null>(null);
   const [done, setDone] = useState(false);
-  const fields = FIELDS.filter(
-    (f) => f.organization === undefined || f.organization === (type === 'organization'),
-  );
+  const team = type === 'organization';
+  const fields = FIELDS.filter((f) => !f.organization || team);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -87,7 +86,9 @@ export function AccountLimits({
   return (
     <section className={`mt-6 ${CARD} p-4 sm:p-5`} data-testid="account-limits">
       <SectionTitle>{t('title')}</SectionTitle>
-      <p className={HINT}>{t('help')}</p>
+      <p className={HINT}>
+        {t('help')} {team ? t('teamHelp') : null}
+      </p>
       <form {...nonCredentialFormProps} key={JSON.stringify(own)} onSubmit={onSubmit}>
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {fields.map(({ key, min, max }) => {

@@ -15,6 +15,7 @@ const READING = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /** Closed to a member, reading included. */
 const ADMIN_ONLY = [
+  '/api/v1/account/agents',
   '/api/v1/account/members',
   '/api/v1/account/invitations',
   '/api/v1/activity-log',

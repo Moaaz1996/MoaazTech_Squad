@@ -15,6 +15,10 @@ export interface AgentView {
   enabled: boolean;
   /** RULE-146: it takes a place of the plan, also while it is off. */
   chosen: boolean;
+  /** RULE-114: every member of the organization, or chosen ones. */
+  availability: 'all' | 'chosen';
+  /** The signed-in person may use it. */
+  availableToMe: boolean;
   model: { connectionId: string; modelId: string } | null;
   currentInstructionVersion: number;
   disclaimer: 'legal' | 'finance' | 'hr' | null;

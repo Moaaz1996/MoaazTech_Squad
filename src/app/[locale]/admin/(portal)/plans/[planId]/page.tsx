@@ -3,7 +3,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
 import { requireStaffPage } from '@/app/_server/staff';
-import { memberPlanChoices, planAgentChoices } from '@/app/_server/staff-plan-page';
+import { planAgentChoices } from '@/app/_server/staff-plan-page';
 import { NoStaffPermission } from '@/components/admin/no-staff-permission';
 import { PlanForm } from '@/components/admin/plan-form';
 import { PageHeader } from '@/components/ui/card';
@@ -32,14 +32,10 @@ export default async function PlanPage({ params }: { params: Promise<{ locale: s
       </p>
       <PageHeader
         title={<bdi>{locale === 'ar' ? plan.nameAr : plan.nameEn}</bdi>}
-        subtitle={t(plan.accountType === 'member' ? 'usedByPlaces' : 'usedBy', { count: plan.accountCount })}
+        subtitle={t('usedBy', { count: plan.accountCount })}
         action={plan.archivedAt ? <Chip tone="warn">{t('archived')}</Chip> : null}
       />
-      <PlanForm
-        plan={plan}
-        agents={await planAgentChoices(user.staffId, locale)}
-        memberPlans={memberPlanChoices(items, locale, plan.memberPlanId)}
-      />
+      <PlanForm plan={plan} agents={await planAgentChoices(user.staffId, locale)} />
     </>
   );
 }

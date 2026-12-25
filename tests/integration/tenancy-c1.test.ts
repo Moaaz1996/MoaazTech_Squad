@@ -311,7 +311,6 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
       'staff_view.save_platform_ai_connection',
       'staff_view.search_test_expertise',
       'staff_view.set_account_limits',
-      'staff_view.set_account_places',
       'staff_view.set_account_state',
       'staff_view.set_account_subscription',
       'staff_view.set_catalogue_agent',

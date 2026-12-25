@@ -46,7 +46,7 @@
     "ROUTING_PICKER_REQUIRED": "Choose which agents should answer.",
     "NO_VALID_ADDRESSEE": "None of the mentioned agents can answer.",
     "AGENT_LIMIT_REACHED": "Your plan does not allow more enabled agents. Turn one off first.",
-    "AGENT_DISABLED": "This agent is disabled.",
+    "AGENT_DISABLED": "This agent is switched off, or you may not use it.",
     "BUILTIN_AGENT_NOT_DELETABLE": "Built-in agents can be disabled but not deleted.",
     "COORDINATOR_CANNOT_BE_DISABLED": "The Coordinator stays on once you have chosen it.",
     "COORDINATOR_NOT_AVAILABLE": "This account has no Coordinator. Notes, tasks and reminders need it.",
@@ -116,7 +116,9 @@
     "invitationFor": "This invitation is for {email}. Sign in with that address.",
     "aiModelsRefused": "The AI provider refused the models of this key ({tried}). Check with the provider which models the key may use, or connect another key.",
     "aiModelsBusy": "The AI provider did not answer ({tried}). It is often overloaded when the code is 503. Try again in a few minutes.",
-    "aiNoAnswer": "The AI provider did not answer. Try again in a few minutes."
+    "aiNoAnswer": "The AI provider did not answer. Try again in a few minutes.",
+    "partTooBig": "That is more than the team has left: at most {left}.",
+    "teamTasksUsed": "All tracking tasks of the team are in use. Ask the team owner, or pause one first."
   },
   "validation": {
     "required": "This field is required.",
@@ -512,7 +514,17 @@
     "chooseConfirm": "Choose for good",
     "chosenDone": "{name} is chosen and can be mentioned now.",
     "cancel": "Cancel",
-    "settings": "Settings"
+    "settings": "Settings",
+    "onlyChosenMembers": "Chosen members only",
+    "availability": {
+      "title": "Who can use this agent",
+      "help": "Members without this agent cannot ask it any more. They can still read its earlier answers, and their tracking tasks with it are paused.",
+      "all": "Everyone in the team",
+      "chosen": "Only chosen members",
+      "needOne": "Choose at least one member.",
+      "save": "Save",
+      "saved": "Saved."
+    }
   },
   "chat": {
     "title": "Conversations",
@@ -630,7 +642,8 @@
     "unpinnedToast": "Unpinned.",
     "pinnedTitle": "Pinned ({count} of {max})",
     "pinnedHint": "Pinned conversations stay at the top (up to {max}) and are never deleted automatically after the retention period.",
-    "otherTitle": "Other conversations"
+    "otherTitle": "Other conversations",
+    "notAvailable": "“@{mention}”: this agent is not available to you. Ask the owner or an admin of your team."
   },
   "files": {
     "attach": "Attach files",
@@ -979,6 +992,10 @@
     "planGivenUntil": {
       "title": "Your account now has the plan {plan} until {date}",
       "body": "Our team set it up. After that day you can still read and export everything."
+    },
+    "partsEqualAgain": {
+      "title": "Your team’s limits are shared in equal parts again",
+      "body": "The totals of your plan became smaller than the parts you had given. Look at Members and invitations and divide them again if you want."
     }
   },
   "notifications": {
@@ -1243,7 +1260,7 @@
     "reason_MISSED": "missed by more than 24 hours",
     "reason_ACCOUNT_PAUSED": "the account was not active at that time",
     "reason_TASK_PAUSED": "the task is paused",
-    "reason_AGENT_DISABLED": "the agent is disabled",
+    "reason_AGENT_DISABLED": "the agent is switched off or not available to you",
     "reason_BUDGET_HARD_STOP": "the monthly AI budget is reached (hard stop)"
   },
   "reports": {
@@ -1384,7 +1401,7 @@
     "reason_MISSED": "missed by more than 24 hours",
     "reason_ACCOUNT_PAUSED": "the account was not active at that time",
     "reason_TASK_PAUSED": "the task is paused",
-    "reason_AGENT_DISABLED": "the agent is disabled",
+    "reason_AGENT_DISABLED": "the agent is switched off or not available to you",
     "reason_BUDGET_HARD_STOP": "the monthly AI budget is reached (hard stop)"
   },
   "telegramBot": {
@@ -1472,7 +1489,8 @@
     "kqExpired": "Expired: nothing was stored.",
     "kqMore": "{count} more wait on the Suggestions tab: {link}",
     "kqSaved": "Done: {choice}.",
-    "kqAlreadyDecided": "This question was already decided."
+    "kqAlreadyDecided": "This question was already decided.",
+    "agentNotAvailable": "{name} is not available to you. Ask the owner or an admin of your team."
   },
   "telegram": {
     "title": "Telegram",
@@ -2057,21 +2075,30 @@
     "leaveConfirmTitle": "Leave {organization}?",
     "membership": "My membership",
     "membershipIntro": "Your place in {organization}.",
-    "plan": "Plan",
-    "planHint": "What this person may use each month. It is only for them.",
     "tokensUsed": "{used, number} AI tokens this month",
     "tokensOf": "{used, number} of {limit, number} AI tokens this month",
     "tasksOf": "{used, number} of {limit, number} tracking tasks",
-    "myPlace": "My plan in this team",
-    "myPlaceHelp": "These limits are only for you. The AI tokens start again on the first day of each month. The owner can change your limit.",
-    "tokenLimit": "Token limit",
-    "tokenLimitTitle": "AI tokens of {name}",
-    "tokenLimitHelp": "Agents stop answering this person when the limit of the month is reached. The others go on.",
+    "myPlace": "My limits in this team",
+    "myPlaceHelp": "These limits are only for you. The web searches and AI tokens start again on the first day of each month. If you need more, ask the owner of the team.",
     "tokensPerMonth": "AI tokens a month",
-    "tokensPlanLimit": "At most {limit, number}, the limit of the plan. Leave it empty to use the whole plan.",
-    "tokensNoPlanLimit": "The plan has no limit. Leave it empty for no limit.",
-    "tokenLimitSave": "Save limit",
-    "tokenLimitSaved": "The limit is saved."
+    "searchesPart": "{limit, number} web searches a month",
+    "limits": "Limits",
+    "changeLimits": "Change limits",
+    "limitsTitle": "Limits of {name}",
+    "limitsHelp": "You divide the totals of the team plan. An empty field means an equal part.",
+    "searchesPerMonth": "Web searches a month",
+    "tasksAtOnce": "Tracking tasks at the same time",
+    "tokensHint": "Empty: no limit. They run on the AI key of the team.",
+    "equalPart": "Empty: an equal part, about {part, number} now. You can give at most {most, number}.",
+    "tooMuch": "Too much. You can give at most {most, number}.",
+    "othersGet": "{count, plural, one {The other place then gets {part, number}.} other {Each of the # other equal places then gets about {part, number}.}} At most {most, number}.",
+    "staysUnused": "{left, plural, =0 {Then everything is given.} other {Then # stay unused.}} At most {most, number}.",
+    "limitsSave": "Save limits",
+    "limitsSaved": "The limits are saved.",
+    "teamTotals": "Your plan gives the whole team {searches, number} web searches a month and {tasks, number} tracking tasks ({used, number} in use).",
+    "teamTotalsOwner": "Everyone starts with an equal part. You can change it for each person.",
+    "teamTotalsAdmin": "Only the owner can divide them.",
+    "nothingLeft": "All web searches or tracking tasks are already given to others. A new person starts without them until the owner changes the limits."
   },
   "invitation": {
     "pageTitle": "Invitation",
@@ -2708,14 +2735,9 @@
       "restore": "Offer it again",
       "restoreTitle": "Offer this plan again?",
       "restoreHelp": "New accounts can get it again.",
-      "type_member": "Member of a team",
-      "memberPlan": "Plan of each member",
-      "memberPlanHelp": "Each member gets this plan. Tracking tasks, web searches and AI tokens are set there, for each person.",
-      "memberLimitsHelp": "For one person in a team, never shared. They count from the next step.",
       "monthlyTokenLimit": "AI tokens a month (optional)",
       "monthlyTokenLimitHelp": "Empty: no limit. The tokens run on the customer’s own AI key.",
-      "accountsOrPlaces": "Accounts or places",
-      "usedByPlaces": "{count, plural, =0 {No place has this plan.} one {One place has this plan.} other {# places have this plan.}}"
+      "teamTotalHelp": "For the whole team together. The owner of the team divides it between the members."
     },
     "accountAgents": {
       "title": "Agents of this account",
@@ -2956,7 +2978,8 @@
       "save": "Save limits",
       "confirmTitle": "Change the limits?",
       "confirmHelp": "The new limits count from the customer’s next action.",
-      "done": "The limits are saved."
+      "done": "The limits are saved.",
+      "teamHelp": "Tasks and web searches are the totals of the team; its owner divides them."
     },
     "logins": {
       "title": "Find a person’s login",
@@ -3053,10 +3076,8 @@
     },
     "places": {
       "title": "Places of the team",
-      "help": "Each person has a place with an own plan. What was used this month stays with the place.",
+      "help": "The owner of the team divides the totals of the plan between the places. What was used this month stays with the place.",
       "person": "Person",
-      "plan": "Plan",
-      "planOf": "Plan of the place: {person}",
       "tokens": "AI tokens this month",
       "tasks": "Tracking tasks",
       "of": "{used, number} of {limit, number}",
@@ -3064,10 +3085,7 @@
       "state_invited": "Kept for an invitation",
       "state_member": "A member",
       "empty": "This team has no places yet.",
-      "save": "Change plan",
-      "confirmTitle": "Give this place the plan {plan}?",
-      "confirmHelp": "Nothing is deleted. A smaller plan only stops new use until it is under the limit.",
-      "done": "The place has the new plan."
+      "searches": "Web searches a month"
     }
   },
   "pageError": {

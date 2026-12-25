@@ -1,5 +1,6 @@
 import type { Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
+import type { ActivityEvent, ActivityMetadata, RequestMeta } from '@/modules/auth';
 
 import {
   baselineKeysFor,
@@ -10,7 +11,7 @@ import {
 } from './baseline';
 import { confidentialTextFor, type ConfidentialText } from './confidentiality';
 import * as repo from './repo';
-import type { AgentColour, UpdateAgentInput } from './schemas';
+import type { AgentAvailabilityInput, AgentColour, UpdateAgentInput } from './schemas';
 
 /** API ModelRef. */
 export interface ModelRef {
@@ -32,6 +33,10 @@ export interface Agent {
   enabled: boolean;
   /** RULE-146: it takes a place of the plan, also while it is off. */
   chosen: boolean;
+  /** RULE-114: in an organization, every member or chosen ones. */
+  availability: 'all' | 'chosen';
+  /** The person who asks may use it. */
+  availableToMe: boolean;
   model: ModelRef | null;
   currentInstructionVersion: number;
   disclaimer: DisclaimerKind | null;
@@ -52,6 +57,8 @@ export function toApi(row: repo.AgentRow): Agent {
     isCoordinator: row.is_coordinator,
     enabled: row.enabled,
     chosen: row.chosen_at !== null,
+    availability: row.availability,
+    availableToMe: row.available,
     model:
       row.model_connection_id && row.model_id
         ? { connectionId: row.model_connection_id, modelId: row.model_id }
@@ -68,7 +75,18 @@ export function toApi(row: repo.AgentRow): Agent {
  * keeps the settings that do not change the agent: model, colour, on and off.
  */
 export class AgentService {
-  constructor(private readonly deps: { db: Db }) {}
+  constructor(
+    private readonly deps: {
+      db: Db;
+      activity: (
+        tx: Db,
+        accountId: string,
+        event: ActivityEvent,
+        meta: RequestMeta,
+        metadata: ActivityMetadata,
+      ) => Promise<void>;
+    },
+  ) {}
 
   /** API-026: the agents of the plan and the chosen ones. `own`: only the chosen ones. */
   async list(accountId: string, filter: { enabled?: boolean; own?: boolean } = {}): Promise<Agent[]> {
@@ -135,6 +153,27 @@ export class AgentService {
       if (!row) throw new AppError('NOT_FOUND');
       return toApi(row);
     });
+  }
+
+  /** API-161 (RULE-114): who may use the agent in the organization. */
+  async availability(id: string): Promise<{ mode: 'all' | 'chosen'; memberIds: string[] }> {
+    const row = await repo.availability(this.deps.db, id);
+    if (!row) throw new AppError('NOT_FOUND');
+    return { mode: row.mode, memberIds: row.member_ids };
+  }
+
+  /** API-162: the others cannot ask it from their next message on; what they already have stays readable (TC-537). */
+  async setAvailability(
+    accountId: string,
+    id: string,
+    { mode, memberIds = [] }: AgentAvailabilityInput,
+    meta: RequestMeta,
+  ) {
+    await this.deps.db.transaction(async (tx) => {
+      await repo.setAvailability(tx, id, mode, memberIds);
+      await this.deps.activity(tx, accountId, 'settings_changed', meta, { fields: 'agentAvailability' });
+    });
+    return this.availability(id);
   }
 
   /** CR-017 RULE-093 ("Delete everything", category Agents), in the caller's transaction. */

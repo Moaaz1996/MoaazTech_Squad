@@ -775,7 +775,7 @@ export class ChannelService {
   private noticeText(
     lang: Lang,
     notices: {
-      code: 'AGENT_NOT_FOUND' | 'AGENT_DISABLED';
+      code: 'AGENT_NOT_FOUND' | 'AGENT_DISABLED' | 'AGENT_NOT_AVAILABLE';
       mention: string;
       suggestions: { name: string }[];
     }[],
@@ -783,8 +783,10 @@ export class ChannelService {
     if (notices.length === 0) return text(lang, 'emptyMessage');
     return notices
       .map((n) =>
-        n.code === 'AGENT_DISABLED'
-          ? text(lang, 'agentDisabled', { name: n.suggestions[0]?.name ?? n.mention })
+        n.code !== 'AGENT_NOT_FOUND'
+          ? text(lang, n.code === 'AGENT_DISABLED' ? 'agentDisabled' : 'agentNotAvailable', {
+              name: n.suggestions[0]?.name ?? n.mention,
+            })
           : [
               text(lang, 'agentUnknown', {
                 mention: n.mention.startsWith('@') ? n.mention : `@${n.mention}`,

@@ -20,7 +20,6 @@ import type {
   ErrorLogQuery,
   LoginStateChange,
   MemberListQuery,
-  PlacesChange,
   PlanCreate,
   PlanPatch,
   PlatformSettingsPatch,
@@ -123,8 +122,7 @@ function planOf(p: repo.PlanRow) {
       platformSearchMonthlyLimit: p.platform_search_monthly_limit,
       monthlyTokenLimit: p.monthly_token_limit === null ? null : toNumber(p.monthly_token_limit),
     },
-    ...(p.account_type === 'member' ? {} : { agents: { all: p.all_agents, agentIds: p.agent_ids } }),
-    ...(p.member_plan_id ? { memberPlanId: p.member_plan_id } : {}),
+    agents: { all: p.all_agents, agentIds: p.agent_ids },
     accountCount: p.account_count,
     archivedAt: iso(p.archived_at),
     createdAt: new Date(p.created_at).toISOString(),
@@ -151,7 +149,6 @@ function planValues(plan: Partial<PlanCreate> & { archived?: boolean }): Record<
     active_task_limit: limits?.activeTaskLimit,
     platform_search_monthly_limit: limits?.platformSearchMonthlyLimit,
     monthly_token_limit: limits?.monthlyTokenLimit,
-    member_plan_id: plan.memberPlanId,
     all_agents: agents?.all,
     agent_ids: agents?.agentIds,
   };
@@ -369,11 +366,6 @@ export class StaffService {
 
   /** API-173 (RULE-124, ADR-040 §5): null follows the plan. The database checks the person, the type and SEC-079. */
   async changeLimits(call: StaffCall, accountId: string, { limits, reason = '' }: AccountLimitsChange) {
-    // CR-021 (RULE-139): in an organization these two belong to each place, not to the account.
-    if ((limits.activeTasks ?? limits.platformSearchesPerMonth ?? null) !== null) {
-      const found = await repo.findAccount(this.db, accountId);
-      if (found?.account.type === 'organization') throw new AppError('VALIDATION_FAILED');
-    }
     await repo.setAccountLimits(this.db, { ...call, accountId, limits, reason });
     return (await this.details(accountId, call.locale)).account.limits;
   }
@@ -403,16 +395,10 @@ export class StaffService {
     return (await this.details(accountId, call.locale)).account.subscription;
   }
 
-  /** The places of an organization for its page in the portal. The caller has opened the account (API-169). */
-  async places(staffId: string, accountId: string, locale: Locale) {
+  /** The places of an organization for its page in the portal, read only (RULE-157). The caller has opened the account (API-169). */
+  async places(staffId: string, accountId: string) {
     const rows = await repo.places(this.db, staffId, accountId);
-    return { items: rows.map((row) => ({ ...placeOf(row, locale), email: row.email })) };
-  }
-
-  /** API-232 (EC-260): another member plan for places; what was used this month stays. */
-  async changePlaces({ staffId, requestId, locale }: StaffCall, accountId: string, change: PlacesChange) {
-    await repo.setPlaces(this.db, { staffId, requestId, accountId, ...change });
-    return this.places(staffId, accountId, locale);
+    return rows.map((row) => ({ ...placeOf(row), email: row.email }));
   }
 
   /** API-178 (RULE-116, RULE-123): the exact address, or nobody. Finding a login is in the audit log. */

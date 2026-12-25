@@ -346,7 +346,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-014 | FR-163 (CR-023, Wave C) | RULE-147, RULE-085, RULE-113, EC-282, EC-283 | UC-047 | US-144 | — | ADR-044 §4 | `modules/catalogue/training.ts`, `modules/retrieval`, `20261230000000_wave_c_training.sql` | TC-519, TC-520 | Pass (portal part B2, local) | | CR-023 |
 | BR-046, BR-047 | FR-164 (CR-023, Wave C) | RULE-146, RULE-115, RULE-117, EC-284 | UC-046 | US-145 | API-245, API-246 | ADR-044 §2 | `modules/staff`, `components/admin/account-agents.tsx` | TC-521 | Pass (portal part B1, local) | | CR-023 |
 | BR-046 | FR-165 (CR-024, Wave C) | RULE-148, RULE-145, RULE-146, EC-285, EC-286, EC-287, EC-288, EC-289 | UC-046 | US-146 | API-026, API-029, API-205, API-206 | ADR-044 (amendment), ADR-015 | `modules/agents`, `guards.ts`, `modules/coordinator`, `modules/channels`, `modules/chat`, `20261231000000_wave_c_coordinator.sql` | TC-522, TC-523, TC-524 | Pass (local) | | CR-024 |
-| BR-044 | FR-173 (CR-026, Wave C) | RULE-157, RULE-139, RULE-124, RULE-131, EC-307, EC-308, EC-309, EC-310, EC-311 | — | US-154 | API-230, API-231, API-161, API-162, API-153, API-205, API-206 | ADR-040 §9, ADR-029, ADR-041 | — | TC-535, TC-536, TC-537 | Not run | | CR-026 |
+| BR-044 | FR-173 (CR-026, Wave C) | RULE-157, RULE-139, RULE-124, RULE-131, EC-307, EC-308, EC-309, EC-310, EC-311 | — | US-154 | API-230, API-231, API-161, API-162, API-153, API-205, API-206 | ADR-040 §9, ADR-029, ADR-041 | — | TC-535, TC-536, TC-537 | Partly passed (C3, local; searches wait for C8) | | CR-026 |
 | BR-044, BR-037 | FR-174 (CR-026, Wave C) | RULE-158, RULE-126, RULE-076, EC-312, EC-313, EC-314 | UC-036 | US-155 | API-163, API-164 | ADR-030 (amendment) | — | TC-538, TC-539 | Not run | | CR-026 |
 | BR-044 | FR-175 (CR-026, Wave C) | RULE-105, RULE-118 | — | — | — | ADR-015, ADR-030 (amendment) | — | TC-540 | Not run | | CR-026 |
 | BR-054 | FR-166 (CR-025, App links) | RULE-149, RULE-155, RULE-156, RULE-012, EC-290, EC-291, EC-292, EC-301 | UC-048 | US-147 | — (own design CR) | — (own design CR) | — | TC-525, TC-526 | Not run | | CR-025 |
@@ -700,7 +700,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-154 | App links by plan (CR-025) | FR-172 | TC-533, TC-534 | Not run |
 | RULE-155 | Order, and each app opens only when approved (CR-025) | FR-166, FR-172 | TC-525, TC-533 | Not run |
 | RULE-156 | Content of connected apps is protected (CR-025) | FR-166, FR-170, FR-171 | TC-526, TC-532 | Not run |
-| RULE-157 | The team owner divides the plan's limits (CR-026) | FR-173 | TC-535, TC-536 | Not run |
+| RULE-157 | The team owner divides the plan's limits (CR-026) | FR-173 | TC-535, TC-536 | Partly passed (C3, local; searches wait for C8) |
 | RULE-158 | Everybody has an own knowledge base for each agent (CR-026) | FR-174 | TC-538, TC-539 | Not run |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Pass (C2a, local) |
@@ -839,11 +839,11 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-304 | New recipient (CR-025) | FR-171 | TC-531, TC-532 | Not run |
 | EC-305 | Provider not reachable (CR-025) | FR-168, FR-170 | TC-528, TC-530 | Not run |
 | EC-306 | Switched off for the team (CR-025) | FR-172 | TC-534 | Not run |
-| EC-307 | Parts above the team's total (CR-026) | FR-173 | TC-535 | Not run |
-| EC-308 | Equal parts get smaller than the use (CR-026) | FR-173 | TC-535 | Not run |
-| EC-309 | Used parts are moved in the same month (CR-026) | FR-173 | TC-536 | Not run |
-| EC-310 | Smaller plan than the parts set by hand (CR-026) | FR-173 | TC-536 | Not run |
-| EC-311 | Everything given, and a new person joins (CR-026) | FR-173 | TC-535 | Not run |
+| EC-307 | Parts above the team's total (CR-026) | FR-173 | TC-535 | Pass (C3, local) |
+| EC-308 | Equal parts get smaller than the use (CR-026) | FR-173 | TC-535 | Pass (C3, local) |
+| EC-309 | Used parts are moved in the same month (CR-026) | FR-173 | TC-536 | Partly passed (C3, local; searches wait for C8) |
+| EC-310 | Smaller plan than the parts set by hand (CR-026) | FR-173 | TC-536 | Partly passed (C3, local; searches wait for C8) |
+| EC-311 | Everything given, and a new person joins (CR-026) | FR-173 | TC-535 | Pass (C3, local) |
 | EC-312 | Knowledge of a removed agent (CR-026) | FR-174 | TC-539 | Not run |
 | EC-313 | Shared for an agent the other member cannot use (CR-026) | FR-174 | TC-538 | Not run |
 | EC-314 | Sharing is stopped (CR-026) | FR-174 | TC-538 | Not run |

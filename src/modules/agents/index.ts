@@ -21,10 +21,12 @@ export {
 } from './confidentiality';
 export {
   AGENT_COLOURS,
+  agentAvailabilitySchema,
   agentColourSchema,
   agentIdSchema,
   listAgentsQuerySchema,
   updateAgentSchema,
+  type AgentAvailabilityInput,
   type AgentColour,
   type AgentColourInput,
   type UpdateAgentInput,

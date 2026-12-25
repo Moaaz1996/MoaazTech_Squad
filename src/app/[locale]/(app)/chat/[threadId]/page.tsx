@@ -45,7 +45,7 @@ export default async function ThreadPage({
         roleEn: a.roleEn,
         roleAr: a.roleAr,
         aliases: a.aliases,
-        enabled: a.enabled,
+        enabled: a.enabled && a.availableToMe,
         slug: a.isBuiltin ? a.slug : null,
         colour: a.colour,
       }))}

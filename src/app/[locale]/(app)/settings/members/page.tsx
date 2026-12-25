@@ -23,16 +23,16 @@ export default async function MembersPage({ params }: { params: Promise<{ locale
   if (account?.type !== 'organization') redirect(`/${locale}/settings`);
   const t = await getTranslations('members');
   const organization = account.name ?? '';
-  const places = (await c.members.places(toLocale(locale))).items;
+  const { items: places, team: totals } = await c.members.places();
   let team = null;
-  if (user.role !== 'member') {
+  if (user.role !== 'member' && totals) {
     const [members, invitations, seats, transfer] = await Promise.all([
       c.members.list(user),
       c.members.invitations(user),
       c.members.seats(),
       c.members.transfer(user),
     ]);
-    team = { members: members.items, invitations: invitations.items, seats, transfer };
+    team = { members: members.items, invitations: invitations.items, seats, transfer, totals };
   }
   return (
     <>

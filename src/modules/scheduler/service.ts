@@ -66,6 +66,8 @@ export interface ScheduledTaskApi {
 export interface SchedulerAgent {
   id: string;
   enabled: boolean;
+  /** RULE-114: the person of the task may use it. */
+  availableToMe: boolean;
   disclaimer: DisclaimerKind | null;
 }
 
@@ -243,6 +245,8 @@ export class SchedulerService {
     const limit = await repo.activeLimit(db);
     if ((await repo.countActive(db, accountId, exceptId)) >= limit)
       throw new AppError('TASK_LIMIT_REACHED', { detail: `Max ${limit} active tasks.` });
+    if (await repo.teamTasksUsed(db))
+      throw new AppError('TASK_LIMIT_REACHED', { localizedDetail: { key: 'teamTasksUsed' } });
   }
 
   private async nextRun(accountId: string, s: Schedule): Promise<Date> {
@@ -476,7 +480,7 @@ export class SchedulerService {
     };
     if (task.status !== 'active') return skip('TASK_PAUSED');
     const agent = await this.deps.agents.get(accountId, task.agent_id);
-    if (!agent.enabled) return skip('AGENT_DISABLED'); // RULE-068
+    if (!agent.enabled || !agent.availableToMe) return skip('AGENT_DISABLED'); // RULE-068, RULE-114
     const missed = await this.missedReason(scheduledFor, now);
     if (missed) return skip(missed);
     if (await this.deps.hardStopActive(accountId)) return skip('BUDGET_HARD_STOP'); // RULE-054, EC-049

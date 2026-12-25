@@ -11,6 +11,9 @@ export default async function AgentsPage({ params }: { params: Promise<{ locale:
   const user = await currentUser();
   if (!user) return null; // the layout redirects signed-out visitors
   const c = container();
-  const agents = await c.agents.list(user.accountId);
+  // RULE-114: a member does not see an agent that was given to others; the owner and the admins see all of them.
+  const agents = (await c.agents.list(user.accountId)).filter(
+    (a) => user.role !== 'member' || a.availableToMe,
+  );
   return <AgentList agents={agents} places={await c.agents.places(user.accountId)} />;
 }

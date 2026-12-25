@@ -78,6 +78,7 @@ const BODIES: Record<string, unknown> = {
   'POST /agents/[agentId]/instruction-versions': { text: 'Hijacked instructions' },
   'PATCH /account/members/[userId]': { role: 'member' },
   'PATCH /account/places/[placeId]': { tokenLimit: 1 },
+  'PUT /account/agents/[agentId]/availability': { mode: 'all' },
   'PATCH /ai/connections/[connectionId]': { label: 'Hijacked' },
   'PUT /documents/[documentId]/access': { scope: 'shared' },
   'PATCH /kb/items/[kbItemId]': { title: 'Hijacked' },
@@ -255,7 +256,6 @@ describe('US-119 TC-444 two-account sweep over every customer API route (NFR-032
     expect(answers.filter((a) => !a.endsWith(' 404'))).toEqual([
       'GET /admin/accounts/[accountId]/agents 401',
       'POST /admin/accounts/[accountId]/agents/swap 401',
-      'PUT /admin/accounts/[accountId]/places 401',
       'PUT /admin/accounts/[accountId]/subscription 401',
       'PUT /admin/ai-connections/[role] 401',
       'DELETE /admin/ai-connections/[role] 401',

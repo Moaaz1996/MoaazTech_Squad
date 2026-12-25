@@ -4,8 +4,10 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { agentOr404, chatConnections } from '@/app/_server/agents-page';
 import { container } from '@/app/_server/container';
 import { currentAdmin } from '@/app/_server/session';
+import { AgentAvailability } from '@/components/agent-availability';
 import { AgentColourPicker } from '@/components/agent-colour-picker';
 import { AgentForm } from '@/components/agent-form';
+import { toLocale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
 import { DISCLAIMERS } from '@/modules/agents';
 import { PAGE_TITLE } from '@/components/ui/card';
@@ -26,6 +28,12 @@ export default async function AgentPage({
   const agent = await agentOr404(user.accountId, agentId);
   if (!agent.chosen) redirect(`/${locale}/agents`); // the choice is made on the list (RULE-146)
   const connections = await chatConnections(user.accountId);
+  // US-154 (API-161): only a team has members to choose from.
+  const { accounts } = await c.accounts.mine(user.userId, toLocale(locale));
+  const team =
+    accounts.find((a) => a.accountId === user.accountId)?.type === 'organization'
+      ? { members: (await c.members.list(user)).items, ...(await c.agents.availability(agentId)) }
+      : null;
   const name = locale === 'ar' ? agent.nameAr : agent.nameEn;
 
   return (
@@ -46,6 +54,15 @@ export default async function AgentPage({
       <div className="mt-6">
         <AgentForm agent={agent} connections={connections} />
       </div>
+
+      {team ? (
+        <AgentAvailability
+          agentId={agent.id}
+          mode={team.mode}
+          memberIds={team.memberIds}
+          members={team.members.map((m) => ({ userId: m.userId, name: m.displayName ?? m.email }))}
+        />
+      ) : null}
 
       <section
         className="mt-10 rounded-card border border-line bg-surface shadow-card p-4"

@@ -169,23 +169,69 @@ test('US-108 TC-402 RULE-107 a member sees neither the people nor the pages of t
   await expectNoSeriousA11yViolations(ali);
 });
 
-test('US-137 TC-503 TC-504 the owner gives a member a lower AI token limit; the member sees the own place', async () => {
+test('US-154 TC-535 RULE-157 the owner divides the limits of the team; the member sees the own part', async () => {
   await huda.goto('/en/settings/members');
-  await expect(row(huda, ALI)).toContainText('Basic');
+  await expect(huda.getByTestId('team-totals')).toContainText('1,500 web searches a month');
+  await expect(row(huda, ALI)).toContainText('300 web searches a month');
   await row(huda, ALI)
-    .getByRole('button', { name: new RegExp(`^${en.members.tokenLimit}`) })
+    .getByRole('button', { name: new RegExp(`^${en.members.changeLimits}`) })
     .click();
-  const dialog = huda.getByTestId('token-limit');
-  await dialog.locator('input[name=monthlyTokens]').fill('5000');
+  const dialog = huda.getByTestId('member-limits');
+  const searches = dialog.locator('input[name=searchPart]');
+  await searches.fill('600');
+  await expect(dialog).toContainText('Each of the 4 other equal places then gets about 225.');
+  await searches.fill('1600');
+  await expect(dialog).toContainText('Too much. You can give at most 1,500.');
+  await dialog.getByRole('button', { name: en.members.limitsSave }).click();
+  await expect(dialog.getByRole('alert')).toContainText('at most 1500');
+  await searches.fill('600');
+  await dialog.locator('input[name=tokenLimit]').fill('5000');
   await expectNoSeriousA11yViolations(huda);
-  await dialog.getByRole('button', { name: en.members.tokenLimitSave }).click();
-  await expect(huda.getByText(en.members.tokenLimitSaved)).toBeVisible();
-  await expect(row(huda, ALI)).toContainText('of 5,000 AI tokens this month');
+  await dialog.getByRole('button', { name: en.members.limitsSave }).click();
+  await expect(huda.getByText(en.members.limitsSaved)).toBeVisible();
+  await expect(row(huda, ALI)).toContainText('600 web searches a month');
+  await expect(row(huda, HUDA)).toContainText('225 web searches a month');
 
   await ali.goto('/en/settings/members');
+  await expect(ali.getByTestId('my-place')).toContainText('600 web searches a month');
   await expect(ali.getByTestId('my-place')).toContainText('of 5,000 AI tokens this month');
-  await expect(ali.getByRole('button', { name: new RegExp(en.members.tokenLimit) })).toHaveCount(0);
+  await expect(ali.getByTestId('team-totals')).toHaveCount(0);
+  await expect(ali.getByRole('button', { name: new RegExp(en.members.changeLimits) })).toHaveCount(0);
   await expectNoSeriousA11yViolations(ali);
+});
+
+test('US-154 TC-537 RULE-114 an agent for chosen members only, then for everyone again', async () => {
+  await huda.goto('/en/agents');
+  const finance = (page: Page) => page.locator('[data-slug=finance]');
+  await finance(huda).getByRole('link').click();
+  const form = huda.getByTestId('agent-availability');
+  await form.getByRole('radio', { name: en.agents.availability.chosen }).check();
+  await form.getByRole('button', { name: en.agents.availability.save }).click();
+  await expect(form.getByRole('alert')).toHaveText(en.agents.availability.needOne);
+  await form.getByRole('checkbox').first().check();
+  await expectNoSeriousA11yViolations(huda);
+  await form.getByRole('button', { name: en.agents.availability.save }).click();
+  await expect(huda.getByText(en.agents.availability.saved, { exact: true })).toBeVisible();
+  await huda.goto('/en/agents');
+  await expect(finance(huda)).toContainText(en.agents.onlyChosenMembers);
+  await ali.goto('/en/agents');
+  await expect(ali.locator('[data-slug=legal]')).toBeVisible();
+  await expect(finance(ali)).toHaveCount(0);
+
+  await huda.setViewportSize({ width: 360, height: 740 });
+  for (const path of ['/ar/settings/members', '/ar/agents']) {
+    await huda.goto(path);
+    const overflow = await huda.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow, path).toBeLessThanOrEqual(0);
+  }
+  await huda.setViewportSize({ width: 1280, height: 800 });
+  await huda.goto('/en/agents');
+  await finance(huda).getByRole('link').click();
+  await form.getByRole('radio', { name: en.agents.availability.all }).check();
+  await form.getByRole('button', { name: en.agents.availability.save }).click();
+  await expect(huda.getByText(en.agents.availability.saved, { exact: true })).toBeVisible();
+  await ali.reload();
+  await expect(finance(ali)).toBeVisible();
 });
 
 test('US-108 TC-411 TC-412 the owner cannot just leave; the ownership moves to an admin who accepts', async () => {

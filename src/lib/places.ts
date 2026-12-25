@@ -1,41 +1,31 @@
 import { toNumber } from './db/types';
-import type { Locale } from './i18n/config';
 
-/** CR-021 (RULE-139): one place of an organization, as `app.places_of()` answers it. Numbers only. */
+/** CR-026 (RULE-157): one place of an organization, as `app.places_of()` answers it. Numbers only. */
 export interface PlaceRow {
   id: string;
-  member_plan_id: string;
-  plan_name_en: string;
-  plan_name_ar: string;
   state: 'free' | 'invited' | 'member';
   user_id: string | null;
   invitation_id: string | null;
   token_limit: string | number | null;
-  plan_token_limit: string | number | null;
-  platform_search_monthly_limit: number;
-  active_task_limit: number;
+  search_part: number;
+  task_part: number;
+  search_by_hand: boolean;
+  task_by_hand: boolean;
   tokens: string | number;
   platform_searches: number;
   active_tasks: number;
 }
 
-const count = (value: string | number | null) => (value === null ? null : toNumber(value));
-
 /** API `Place`. */
-export function placeOf(row: PlaceRow, locale: Locale) {
+export function placeOf(row: PlaceRow) {
   return {
     id: row.id,
-    memberPlanId: row.member_plan_id,
-    planName: locale === 'ar' ? row.plan_name_ar : row.plan_name_en,
     state: row.state,
     userId: row.user_id,
     invitationId: row.invitation_id,
-    tokenLimit: count(row.token_limit),
-    limits: {
-      monthlyTokenLimit: count(row.plan_token_limit),
-      platformSearchMonthlyLimit: row.platform_search_monthly_limit,
-      activeTaskLimit: row.active_task_limit,
-    },
+    tokenLimit: row.token_limit === null ? null : toNumber(row.token_limit),
+    parts: { platformSearches: row.search_part, activeTasks: row.task_part },
+    setByHand: { platformSearches: row.search_by_hand, activeTasks: row.task_by_hand },
     used: {
       tokens: toNumber(row.tokens),
       platformSearches: row.platform_searches,

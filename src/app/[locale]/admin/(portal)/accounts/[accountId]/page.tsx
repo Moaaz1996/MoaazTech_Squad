@@ -3,7 +3,6 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
 import { staffPage, type StaffPage } from '@/app/_server/staff-pages';
-import { memberPlanChoices } from '@/app/_server/staff-plan-page';
 import { AccountAgents } from '@/components/admin/account-agents';
 import { AccountActions, type PlanChoice } from '@/components/admin/account-actions';
 import { AccountLimits } from '@/components/admin/account-limits';
@@ -151,11 +150,7 @@ async function PlanAndLimits({
         />
       ) : null}
       {account.type === 'organization' ? (
-        <AccountPlaces
-          accountId={account.id}
-          places={(await staff.places(user.staffId, account.id, locale)).items}
-          memberPlans={memberPlanChoices(items, locale)}
-        />
+        <AccountPlaces places={await staff.places(user.staffId, account.id)} />
       ) : null}
       <AccountLimits
         accountId={account.id}

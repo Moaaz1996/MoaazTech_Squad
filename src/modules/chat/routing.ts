@@ -15,9 +15,9 @@ import * as repo from './repo';
 export const MAX_AGENTS_WITHOUT_CONFIRMATION = 4;
 
 export interface RoutingNotice {
-  code: 'AGENT_NOT_FOUND' | 'AGENT_DISABLED';
+  code: 'AGENT_NOT_FOUND' | 'AGENT_DISABLED' | 'AGENT_NOT_AVAILABLE';
   mention: string;
-  /** Up to 3 closest agents (AGENT_NOT_FOUND) or the disabled agent itself, to offer "Enable" (AGENT_DISABLED). */
+  /** Up to 3 closest agents (AGENT_NOT_FOUND) or the disabled agent itself, to offer "Enable" (AGENT_DISABLED); RULE-114: one for other members only. */
   suggestionIds: string[];
 }
 
@@ -62,8 +62,9 @@ export async function route(
       const agent = agents.find((a) => a.id === m.agentId);
       if (!agent) continue;
       if (!agent.enabled) {
-        if (!notices.some((n) => n.code === 'AGENT_DISABLED' && n.suggestionIds[0] === agent.id)) {
-          notices.push({ code: 'AGENT_DISABLED', mention: m.mention, suggestionIds: [agent.id] });
+        const code = agent.available ? 'AGENT_DISABLED' : 'AGENT_NOT_AVAILABLE';
+        if (!notices.some((n) => n.code === code && n.suggestionIds[0] === agent.id)) {
+          notices.push({ code, mention: m.mention, suggestionIds: [agent.id] });
         }
       } else if (!addresseeIds.includes(agent.id)) {
         addresseeIds.push(agent.id);
