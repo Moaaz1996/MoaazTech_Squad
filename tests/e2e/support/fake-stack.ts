@@ -45,6 +45,7 @@ import {
   transcriptionResponse,
   upstreamResponse,
 } from '../../support/fake-upstream';
+import { keepExchangesTogether } from '../../support/pglite-exchange';
 import { newTotpSecret, totp, verifyTotp } from '../../support/totp';
 import { E2E } from './config';
 
@@ -78,7 +79,7 @@ const usedBotTokens = new Set<string>();
 let lastHandedCodeMail = -1;
 
 async function startDatabase(): Promise<PGlite> {
-  const db = await PGlite.create({ extensions: { pg_trgm, pgcrypto, unaccent } });
+  const db = keepExchangesTogether(await PGlite.create({ extensions: { pg_trgm, pgcrypto, unaccent } }));
   await db.exec(readFileSync(path.join(root, 'tests/integration/support/supabase-shim.sql'), 'utf8'));
   const dir = path.join(root, 'supabase/migrations');
   const { readdirSync } = await import('node:fs');
@@ -99,7 +100,7 @@ async function startDatabase(): Promise<PGlite> {
  * CR-020 C1: test seeds run on the shared PGlite session, which the app also uses through the socket server. Since
  * C1 the app wraps its statements in short tenant transactions; a seed that started inside one of them would vanish
  * with its rollback. So a seed first waits until no transaction is open on the session (the app's statements
- * themselves are queued by pglite-socket).
+ * themselves are queued by pglite-socket; `keepExchangesTogether` keeps the messages of one query together).
  */
 const seed = {
   async query<T extends object = Record<string, unknown>>(
