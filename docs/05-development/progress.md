@@ -32,6 +32,7 @@
 | 1.18 | 2026-12-24 | developer | CR-024: the Coordinator is an agent of the plan and takes a place; an account without it has no agenda, notes, tasks and reminders (§3aw). Migration `20261231000000_wave_c_coordinator.sql` |
 | 1.19 | 2026-12-24 | developer | Owner feedback on staging: the plan page says under the list how many of its agents a customer chooses, or that the customer gets all of them. The list may stay longer than the number (owner's decision, RULE-145). DEF-039: an agent test with a new Google key failed, because the default model was Gemini 2.5 Flash, which Google lists but refuses for new keys. Now the newest Gemini Flash is the default (also for customers without a chosen model), an agent test tries up to three models, and a refusal has its own text |
 | 1.20 | 2026-12-25 | developer | DEF-040: an agent test in the portal gave "did not answer" while a Google model was overloaded (probable cause). A model that is refused, overloaded, limited or silent for 25 seconds gives way to the next one, at most three; for Google the second choice is Flash-Lite. The error names each model with its HTTP status. Customers' chats keep the rules of RULE-052 |
+| 1.21 | 2026-12-25 | developer | RULE-132: the owner of an account on a trial gets a message 3 days and 1 day before its end, and when it has ended, in the app and by e-mail (§3ax; resolves TD-082) |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -2092,7 +2093,7 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | TD-079 | CR-020 C2: the terms and the privacy policy are drafts written by the developer (`TERMS_VERSION` `2026-12-draft`) | High before production | The lawyer's texts (OQ-31) replace them, with a new `TERMS_VERSION`, before the first real customer |
 | TD-080 | CR-020 C2b: nothing deletes the private items of a person who left (DEV-212); `membership.private_purge_at` waits for the C7 job | High before production | Built with the C7 deletion jobs; until then nobody can open the items |
 | TD-081 | CR-020 C3: the storage quota of the plan is shown in the portal but not enforced on uploads | Medium before production | Built with the limits page (API-173) in C3 part 2 |
-| TD-082 | CR-020 C3: no e-mail 3 days and 1 day before a trial ends or when it has ended (RULE-132); nothing marks a passed trial as `expired` (it reads as expired from that second) | Medium before the first customer trial ends | Built with the reminders of C7, or earlier. Not in the automatic trial (§3ar): must be done before the first automatic trial of a real customer ends (14 days) |
+| TD-082 | CR-020 C3: no e-mail 3 days and 1 day before a trial ends or when it has ended (RULE-132); nothing marks a passed trial as `expired` (it reads as expired from that second) | Medium before the first customer trial ends  **Reminders resolved 2026-12-25 (§3ax).** Rows of a passed trial still read as expired from that second without being marked; no change needed |
 | TD-083 | CR-023: the old table `agent_instruction_version` is no longer read or written, but kept so that the migration drops no data | Low | A later migration drops it, after the owner has used the new pages on staging |
 | TD-084 | CR-023: reading a training file runs in the request. The 60 seconds stop waiting, but not a reader that is busy without a pause; the host then ends the request after 90 seconds and the file stays "Being read" until staff check it again or remove it | Low | Move the reading to a worker with a hard stop when the meeting worker is built |
 
@@ -2998,3 +2999,16 @@ Decisions and deviations: DEV-247, DEV-248 (§4).
 
 **Security self-check:** the guard runs on the server for every method, not only in the menu; the database refuses a Coordinator that is on but not
 chosen; the data that an account keeps stays in its export and under the same row security.
+
+## 3ax. RULE-132: e-mails about the end of a trial, 2026-12-25
+
+Design: ADR-040 §4. Story: US-127. No database change. Resolves the reminders of TD-082.
+
+> **Plain language:** the owner of an account on a trial hears about its end three times: 3 days before, 1 day before, and when it has ended.
+> Each message is in the app and sent by e-mail, in the person's language and with the date in the person's time zone.
+
+- `trialReminders` (`src/jobs/system`) finds the accounts once an hour; the notice runs in the account's own context.
+- Each message goes out once for each end date. When staff give more time, the new end date gets its own messages.
+- Nothing is sent for a paid plan, for an account that staff made read-only or deactivated, for a mark that lies before the start of a short
+  trial, or for an end that is more than 3 days ago.
+- Tests: `trial-reminders.test.ts`.

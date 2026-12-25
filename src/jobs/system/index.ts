@@ -38,16 +38,48 @@ export function dueTaskOwners(db: SystemDb, now: Date): Promise<DueContext[]> {
   );
 }
 
+export type TrialStage = 'three_days' | 'one_day' | 'ended';
+
+/**
+ * RULE-132: the account owners who are due a word about their trial: 3 days before it ends, 1 day before, and when it has
+ * ended. A mark that lies before the start of a short trial is left out, and so is everything that is more than 3 days late.
+ * An account that staff made read-only or deactivated hears nothing. Only the latest stage is returned.
+ */
+export function trialReminders(
+  db: SystemDb,
+  now: Date,
+): Promise<(DueContext & { stage: TrialStage; ends_at: Date })[]> {
+  return db.query<DueContext & { stage: TrialStage; ends_at: Date }>(
+    `select t.account_id, t.user_id, t.stage, t.ends_at
+     from (
+       select s.account_id, app.account_owner(s.account_id) as user_id, s.starts_at, s.ends_at,
+              case when s.ends_at <= $1::timestamptz then 'ended'
+                   when s.ends_at <= $1::timestamptz + interval '1 day' then 'one_day'
+                   else 'three_days' end as stage
+       from public.account_subscription s
+       join public.account a on a.id = s.account_id and a.status = 'active' and a.state = 'active'
+       where s.status = 'trial'
+         and s.ends_at > $1::timestamptz - interval '3 days' and s.ends_at <= $1::timestamptz + interval '3 days'
+     ) t
+     where t.user_id is not null
+       and t.starts_at < t.ends_at - case t.stage when 'three_days' then interval '3 days'
+                                                  when 'one_day' then interval '1 day'
+                                                  else interval '0' end
+     order by t.ends_at`,
+    [now],
+  );
+}
+
 /** Runs `work` once per due context, each in its own account context; one failure does not stop the others. */
-export async function forEachContext(
+export async function forEachContext<Due extends DueContext>(
   step: string,
-  contexts: readonly DueContext[],
-  work: (ctx: AccountContext) => Promise<unknown>,
+  contexts: readonly Due[],
+  work: (ctx: AccountContext, due: Due) => Promise<unknown>,
 ): Promise<void> {
   for (const row of contexts) {
     const ctx: AccountContext = { accountId: row.account_id, userId: row.user_id, actor: 'job' };
     try {
-      await withAccountContext(ctx, () => work(ctx));
+      await withAccountContext(ctx, () => work(ctx, row));
     } catch (error) {
       logger.error({ event: 'jobs.system_step_failed', step, errorType: (error as Error).name });
     }

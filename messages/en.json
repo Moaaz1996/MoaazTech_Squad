@@ -949,6 +949,18 @@
       "title": "Your account is active. Your trial runs until {date}",
       "body": "You can start now: ask an agent, upload files and add tasks."
     },
+    "trialEndsInThreeDays": {
+      "title": "Your trial ends on {date}",
+      "body": "Until then everything works as usual. After that you can still read and export everything, but agents no longer answer and nothing can be added or changed. Contact us if you want to go on."
+    },
+    "trialEndsInOneDay": {
+      "title": "Less than one day left: your trial ends on {date}",
+      "body": "After that you can still read and export everything, but agents no longer answer and nothing can be added or changed. Contact us if you want to go on."
+    },
+    "trialEnded": {
+      "title": "Your trial has ended",
+      "body": "Nothing was deleted. You can still read and export everything, but agents do not answer and nothing can be added or changed. Contact us to go on."
+    },
     "agentSwapped": {
       "title": "One of your agents was exchanged: {old} for {new}",
       "body": "Our team made this change. {new} is ready to use. Your earlier answers, files and tasks are kept; tracking tasks of {old} are paused."

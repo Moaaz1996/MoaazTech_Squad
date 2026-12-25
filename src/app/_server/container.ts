@@ -13,6 +13,8 @@ import {
   createAccountForLogin,
   dailyReportAccounts,
   dueTaskOwners,
+  trialReminders,
+  type TrialStage,
   finishSignUp,
   forEachContext,
   getSystemDb,
@@ -256,6 +258,13 @@ function confirmKey(env: ServerEnv): Buffer {
     .update('msq-confirm-token-v1')
     .digest();
 }
+
+/** RULE-132: what the owner of a trial account reads. */
+const TRIAL_TEMPLATES: Record<TrialStage, TemplateKey> = {
+  three_days: 'trialEndsInThreeDays',
+  one_day: 'trialEndsInOneDay',
+  ended: 'trialEnded',
+};
 
 const DEV_HASH_SALT = 'msq-local-development-salt';
 
@@ -957,6 +966,33 @@ export function buildContainer(parts: ContainerParts): Container {
       await auth.resumePendingPasswordSaves(null);
       await auth.purgeExpiredEmailCodes(null);
       await cleanUpTrainingFiles(systemDb, store); // CR-023 (RULE-147): files that no version may use any more
+    },
+  });
+  // RULE-132: once an hour; the key of the notice makes each word about one end date go out once.
+  recurring.push({
+    name: 'trial_reminders',
+    run: async () => {
+      const { allowed } = await consumeToken(
+        globalDb,
+        'system:trial-reminders',
+        RATE_LIMITS.trialReminders,
+        clock,
+      );
+      if (!allowed) return;
+      const due = await trialReminders(systemDb, clock.now());
+      await forEachContext('trial_reminders', due, async ({ accountId, userId }, { stage, ends_at }) => {
+        const endsAt = new Date(ends_at);
+        const { language, timeZone } = await auth.preferences(userId);
+        await notifications.notify({
+          accountId,
+          type: 'system_alert',
+          template: TRIAL_TEMPLATES[stage],
+          params: { date: formatDateTime(endsAt, language, timeZone) },
+          link: '/',
+          dedupeKey: `trial:${stage}:${endsAt.toISOString()}`,
+          forceChannels: ['email'],
+        });
+      });
     },
   });
   Object.assign(
