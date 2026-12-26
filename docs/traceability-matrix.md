@@ -1597,6 +1597,7 @@ resolved by owner decision; SEC-061 (b) kept, (a) and (c) moot; SEC-077 (a) fixe
 | SEC-094 | Medium | RULE-145, RULE-146, EC-276, EC-278 | ADR-044 §1, §2 | API-026, API-029, API-245, API-246 | Built and tested (portal part B1) | TC-515, TC-516, TC-521 |
 | SEC-095 | High | RULE-147, RULE-085, EC-280, EC-282, EC-283 | ADR-044 §3, §4 | API-240..API-244 | Fixed (portal part B2) | TC-518, TC-519, TC-520 |
 | SEC-096 | Medium | RULE-105, RULE-118, RULE-042 | ADR-030 (amendment) | API-100 | Fixed (CR-026 build 3) | TC-540 |
+| SEC-097 | Low | RULE-118, NFR-032 | ADR-022 | — | Fixed (review of 2026-12-26): `20270114000000_wave_c_function_rights.sql`, `tenancy-c1.test.ts` | — |
 
 ### 20.2 CR-020 revision 3b (owner answers of 2026-12-18, 20:54 UTC)
 

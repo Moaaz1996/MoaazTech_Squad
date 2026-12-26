@@ -126,7 +126,6 @@ function subscriptionOf(row: repo.AccountRow, locale: Locale) {
   };
 }
 
-/** API `Plan`. */
 /** API `AddOn`. */
 const addOnOf = (row: repo.AddOnRow) => ({
   id: row.id,
@@ -139,6 +138,7 @@ const addOnOf = (row: repo.AddOnRow) => ({
   expiresAt: new Date(row.expires_at).toISOString(),
 });
 
+/** API `Plan`. */
 function planOf(p: repo.PlanRow) {
   return {
     id: p.id,

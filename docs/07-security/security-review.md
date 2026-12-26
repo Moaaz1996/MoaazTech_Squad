@@ -10,6 +10,7 @@
 | CR-017 slice B4 (delete by category): `git diff c5a5e27...95f4566` on `feat/CR-017-delete-by-category` (PR #95) plus the SEC-045..SEC-047, SEC-050, SEC-051 fix commits; see §12 | 2026-12-16 | security-reviewer | L2 (NFR-004; RULE-062 / RULE-093 data deletion) |
 | CR-020 Wave C design (no code): `cr/020-wave-c-design` at `ade2a4c` plus the design fixes of this review; see §13 | 2026-12-18 | security-reviewer | L2 (NFR-004) + multi-tenant controls (RULE-118, NFR-032, NFR-035, NFR-039) |
 | CR-020 revision 3 re-review (no code): `git diff 2fa69a7..bc67099` on `cr/020-wave-c-design` (PR #100) plus the design fixes of this re-review; see §14 | 2026-12-18 | security-reviewer | L2 (NFR-004) + multi-tenant controls |
+| CR-020 to CR-028 Wave C **build** (accounts, teams, admin portal, workspace): the code up to `f0b27cf` plus the SEC-097 fix; see §15 | 2026-12-26 | security-reviewer | L2 (NFR-004) + multi-tenant controls |
 
 > **Plain language for the owner.** I reviewed the whole product as an outside security engineer would: how you sign
 > in, who can reach which data, how the app talks to Supabase, Cloudflare R2, the AI providers, Telegram and Resend,
@@ -1942,3 +1943,85 @@ Checked and found correct (no finding):
 | `scripts/gate-check.sh 7` | OK (gates 01..06 on `origin/main`) |
 | `gh api repos/Moaaz1996/MoaazTech_Squad --jq .private` | `false` (public, CI rules unchanged) |
 | Context7 `/websites/developers_openai_api` (web search actions, `max_tool_calls`) | Read-only look-ups, cited in §14.1 |
+
+## 15. Wave C build review: accounts, teams, admin portal and workspace (2026-12-26)
+
+> **Plain language for the owner.** I checked the finished build of the accounts, the teams, the admin portal and your workspace.
+> The main question was: can one customer ever see something of another customer? I found **no way**. The app checks it, and the
+> database checks it again by itself.
+>
+> I found **one small gap (Low)** and fixed it: a few helper functions of the database could be run by every database user. No page
+> and no request of the app could use this. It was only a second lock that was not closed.
+>
+> Two things you approved are **not built yet** (they are no security hole): backup codes for customers who use the authenticator
+> app, and the switch that lets team members use their own AI key (code review report §7, DEF-043 and DEF-044).
+
+**Verdict: PASS.** No Critical, High or Medium finding is open for the built parts. This section does not change gate 07.
+Before production the conditions of §15.4 apply.
+
+### 15.1 Scope and method
+
+- **Database:** every migration from `20261219000000` to `20270114000000`, applied in order on PostgreSQL 16. Checked by query: row
+  security on all tables, rights of `msq_app`, `msq_system`, `msq_global`, `msq_staff`, `anon` and `authenticated`, `search_path` and
+  execute rights of every function. The definer functions for subscriptions, places, limits, searches, add-ons, prices, discounts,
+  agents, knowledge sharing, invitations, ownership, deletion and the workspace were read.
+- **Server code:** the guards (`src/app/_server`), the host guard, the staff sign-in store, and the modules staff, members, accounts,
+  catalogue, platform AI, agents, channels and jobs. Every route under `/api/v1` was listed with its guard: each one has a session
+  guard, a permission or a signature check. All pages of the portal ask for a staff session.
+- **Tests as evidence:** `tenancy-c1.test.ts` reads every table as another account, and `tenancy-c1-routes.test.ts` calls every
+  route with the ids of another account.
+- **Not in scope:** online payment (not built), and a test by an outside company (recommended before many customers use the product).
+- Staging and production were not touched.
+
+### 15.2 Conditions of §14.6
+
+| Condition | Result | Evidence |
+|---|---|---|
+| W-C2d invitation links | Met | `Referrer-Policy: no-referrer` in `next.config.ts` and the API; `members.test.ts` (token in no log line) |
+| W-C2e idle time by the server | Met | `accounts.test.ts` (TC-476), `session-activity.test.ts` |
+| W-C3a password and code again, staff sessions, grants | Met | `staff-accounts.test.ts`, `staff-team.test.ts`, `staff-limits-knowledge.test.ts` (TC-459, TC-460, RULE-130), `staff-auth.test.ts` (TC-438, SEC-055) |
+| W-C3b text of customers in the portal | Met | Same nonce policy as the app (`src/proxy.ts`), no `dangerouslySetInnerHTML`, `33-admin.spec.ts` (SEC-066) |
+| W-C3c limits of sub-admins, equal answers | Met | SEC-079 and SEC-080 tests in `staff-limits-knowledge.test.ts`, `staff-auth.test.ts`, `add-ons.test.ts`; daily summary in `daily-summary.test.ts` |
+| W-C5 difference before publishing | Met | `version-changes.tsx`, `catalogue.test.ts`, `33-admin.spec.ts` (SEC-065) |
+| W-C7 no plan, no writing | Met | `staff-accounts.test.ts` (TC-470), `background-jobs.test.ts` (EC-232), `automatic-trial.test.ts` |
+| W-C8 web searches | Met | `search-limits.test.ts` (SEC-083, 50 at once), `agent-web-search.test.ts` (RULE-015, TC-485); the model only gets tools that read. Not yet tried with a real Claude or OpenAI key |
+
+**Staff sign-in store (notes of 2026-12-18 in §14.6):**
+
+| Asked | Result |
+|---|---|
+| Password hash | Argon2id, 64 MiB, 3 passes, 16-byte salt, secret derived from the keyring; RFC 9106 test vector; a stored hash cannot ask for unlimited work; an old hash or key version is replaced after a good sign-in |
+| Codes of the app | RFC 6238 test vectors, one step either side, a used step never works again, one of two parallel requests wins (`staff-auth.test.ts`, SEC-086) |
+| Backup codes of staff | 50 random bits, keyed hash, single use, counted by the lock, an alert to the owner of the code (TC-487 to TC-489) |
+| Unknown address | One answer in the same time, a dummy hash, the lock counts unknown addresses too (SEC-080, RULE-066) |
+| Reset | Needs the e-mailed code **and** the app or a backup code (EC-251) |
+| Separate from customers | Own cookie, own tables, no Supabase Auth call; the sessions do not open each other (TC-474) |
+
+### 15.3 Findings
+
+| ID | Severity | OWASP / ASVS / CWE | Where | Finding | Status |
+|---|---|---|---|---|---|
+| SEC-097 | Low | A01, A05 / ASVS 4.1.3, 14.1.x / CWE-732 | Schema `app`, functions made after `20261219000000` | PostgreSQL gives every new function to every role. The default set for the schema could only add rights, so 14 functions stayed open to all database roles. For three of them (`can_open_account`, `default_account_for`, `open_account_role`) the migration had taken the right from `msq_app` on purpose, without effect: somebody who could already run SQL as `msq_app` could ask for the role of a person in an account by its id. No request of the app reaches this | **Fixed:** `20270114000000_wave_c_function_rights.sql` takes the right from everybody; the roles that need a function have an own grant. `tenancy-c1.test.ts` fails when a new function is open to all |
+
+**Seen and accepted, no change:** somebody who knows a staff address can lock its sign-in for 15 minutes and can end a password
+reset that is running; they get in nowhere, and this is the price of the lock (RULE-066). After a reset of the app the sign-in says
+that an app is needed, but only after the right password.
+
+### 15.4 Before production
+
+| No. | What | Who |
+|---|---|---|
+| P-1 | Lawyer: text about opening customers' knowledge (OQ-29), OQ-31, OQ-37, OQ-38, and the list of processors (SEC-088) | Owner |
+| P-2 | Repeat the isolation check of W-C1b on the production database, with the three restricted database users | DevOps, with the owner |
+| P-3 | Verify the certificate of the database (`verify-full` with the CA of Supabase) | DevOps |
+| P-4 | One question with web search on a real Claude key and a real OpenAI key | QA, with the owner's keys |
+| P-5 | `docs/07-security/production-settings-checklist.md` | Owner, with help |
+| P-6 | Optional: SEC-087 (a daily chain of the knowledge-access log) | Owner decides |
+
+### 15.5 Commands run (2026-12-26)
+
+| Command | Result |
+|---|---|
+| `npm audit`, `npm audit --omit=dev` | 0 vulnerabilities |
+| All migrations on PostgreSQL 16, then a query for functions open to every role in the six schemas | None after `20270114000000` |
+| Tests, types and lint | See the code review report §7.4 |

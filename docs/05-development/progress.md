@@ -47,6 +47,7 @@
 | 1.33 | 2026-12-26 | developer | US-115: delete an account or a login with 30 days to undo, and the clean-up 30 days after a member leaves (CR-020 C7; §3bj, DEV-262). Closes DEV-212 and TD-080. Migration `20270111000000_wave_c_delete_account.sql` (staging: see staging-status.md); in review |
 | 1.34 | 2026-12-26 | developer | US-156, US-157: monthly and yearly prices of the paid plans and discounts for a plan or one customer (CR-027; §3bk, DEV-263). Migration `20270112000000_wave_c_plan_prices.sql` (staging: see staging-status.md); in review |
 | 1.35 | 2026-12-26 | developer | US-158: "My workspace" of the platform owner in the portal: Chat, Knowledge and Coordinator (CR-028, ADR-045; §3bl, DEV-264). Migration `20270113000000_wave_c_workspace.sql` (staging: see staging-status.md); in review |
+| 1.36 | 2026-12-26 | developer | Review of Wave C (code review report §7, security review §15): SEC-097 fixed, DEF-043 and DEF-044 open (§3bm). Migration `20270114000000_wave_c_function_rights.sql` (staging: see staging-status.md); in review |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -3317,3 +3318,10 @@ group, and the server refuses them. **For customers nothing changes:** the works
 
 **Not built (as decided):** Daily report, Tracking, Meetings, Telegram, export, trash settings and own AI settings in the workspace.
 Tests: `workspace.test.ts` (TC-544..TC-546), `host-guard.test.ts`, `staff-menu.test.ts`, `33-admin.spec.ts`. Decisions: DEV-264 (§4).
+
+## 3bm. Review of accounts, teams, portal and workspace (phases 06 and 07 for Wave C), 2026-12-26
+
+No serious problem was found. One database gap is closed: `20270114000000_wave_c_function_rights.sql` takes the right to run the functions of schema
+`app` from everybody; the roles that need them have own grants (SEC-097, test in `tenancy-c1.test.ts`). Two approved features are not built yet
+and wait for the owner: backup codes for customers (DEF-043) and own AI keys of team members (DEF-044).
+Reports: `docs/06-code-review/code-review-report.md` §7, `docs/07-security/security-review.md` §15.
