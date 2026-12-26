@@ -578,7 +578,7 @@ test('US-158 TC-544 my workspace: empty at first, chat with the key of the platf
   await expect(notice).toContainText('Anthropic');
   await expectNoSeriousA11yViolations(staff);
   await notice.getByRole('button', { name: en.uploadNotice.accept }).click();
-  await staff.getByRole('button', { name: en.chat.newThread, exact: true }).click();
+  await staff.getByRole('button', { name: en.chat.newThread, exact: true }).first().click(); // an empty list has one too
   await expect(staff).toHaveURL(/\/en\/admin\/workspace\/chat\/[0-9a-f-]{36}$/);
   await expect(menu.getByRole('link', { name: en.admin.nav.chat, exact: true })).toHaveAttribute(
     'aria-current',
