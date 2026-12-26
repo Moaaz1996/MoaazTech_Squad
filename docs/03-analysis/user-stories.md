@@ -24,7 +24,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-12 | Language, dates & appearance | US-050..US-052, US-063, US-064 (CR-011), US-065 (CR-012) |
 | E-13 | Regulated-domain safeguards | US-053, US-054, US-093 (CR-016) |
 | E-14 | Privacy & security | US-055..US-057, US-071 (CR-012), US-094..US-096 (CR-016; US-096 rewritten by CR-017), US-099, US-100 (CR-017), US-101, US-102 (CR-018) |
-| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-136, US-137 (CR-021; US-109 withdrawn), US-138..US-141 (CR-022), US-142..US-145 (CR-023), US-146 (CR-024), US-154, US-155 (CR-026), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c), US-135 (CR-020 rev 3d) |
+| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-136, US-137 (CR-021; US-109 withdrawn), US-138..US-141 (CR-022), US-142..US-145 (CR-023), US-146 (CR-024), US-154, US-155 (CR-026), US-156, US-157 (CR-027), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c), US-135 (CR-020 rev 3d) |
 | E-16 | App links: files, calendars and mail (CR-025, Release: App links) | US-147..US-153 |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
@@ -4143,3 +4143,56 @@ Linked: FR-081, FR-091, FR-092, BR-031, BR-037, BR-038. Acceptance criteria: to 
 
 **As a** customer **I want** a step-by-step guide in Arabic or English to connect an API key or OpenRouter **so that** I can start without technical help.
 Linked: FR-087, BR-036. Acceptance criteria: to be written in the v2 analysis.
+
+### US-156 — Prices for a month and a year (CR-027, owner decision 2026-12-25)
+**As the** platform owner **I want** to set a monthly and a yearly price for each plan **so that** customers can choose, and pay less when they take a year.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-176, BR-049, BR-044, RULE-159, RULE-132, EC-315, EC-316 |
+
+```gherkin
+Scenario: Set the prices
+  Given the Team plan
+  When I enter 50 USD a month and 500 USD a year
+  Then the page shows that a year saves 100 USD (17%)
+
+Scenario: Give a plan to a customer
+  When I give a customer the Team plan for a year
+  Then the portal shows 500.00 USD and proposes an end date one year later
+  And these stay with the subscription
+
+Scenario: The price changes later (EC-315)
+  Given this customer has the plan for 500 USD
+  When I change the yearly price to 600 USD
+  Then the customer's running year does not change
+
+Scenario: A price is missing (EC-316)
+  Given the plan has no yearly price
+  When I choose a year for a customer
+  Then I see that this price is missing, and nothing is given
+```
+
+### US-157 — Discounts for a plan or one customer (CR-027, owner decision 2026-12-25)
+**As the** platform owner **I want** to give a discount for some days **so that** I can run an offer or thank a good customer.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-177, BR-049, BR-044, RULE-160, RULE-117, EC-317..EC-319 |
+
+```gherkin
+Scenario: A discount for a plan
+  Given the Team plan costs 50 USD a month
+  When I give it 20% from today until 31 January, with a reason
+  Then it shows 40 USD, the crossed-out 50 USD and the last day
+  And from 1 February it costs 50 USD again without any action
+
+Scenario: A discount for one customer (EC-317)
+  Given the plan has 20% off and I give one customer 30%
+  When this customer takes the plan
+  Then the price is 35 USD, not less
+
+Scenario: Only the platform owner
+  When a sub-admin tries to change a price or a discount, also by a direct request
+  Then it is refused and written to the audit log
+```
