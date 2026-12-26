@@ -351,7 +351,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-044 | FR-175 (CR-026, Wave C) | RULE-105, RULE-118 | — | — | API-100 | ADR-015, ADR-030 (amendment) | — | TC-540 | Pass (C3, local) | | CR-026 |
 | BR-049, BR-044 | FR-176 (CR-027, Wave C) | RULE-159, RULE-132, EC-315, EC-316 | — | US-156 | API-204, API-205, API-206, API-172, API-207 | ADR-040 §10 | — | TC-541, TC-543 | Pass (C3, local) | | CR-027 |
 | BR-049, BR-044 | FR-177 (CR-027, Wave C) | RULE-160, RULE-117, EC-317, EC-318, EC-319 | — | US-157 | API-205, API-206, API-248 | ADR-040 §10 | — | TC-542, TC-543 | Pass (C3, local) | | CR-027 |
-| BR-047 | FR-178 (CR-028, last part of the portal) | RULE-161, RULE-144, RULE-142, EC-320, EC-321, EC-322, EC-323 | — | US-158 | API-249 and the listed customer endpoints | ADR-045 | — | TC-544, TC-545, TC-546 | Not run | | CR-028 |
+| BR-047 | FR-178 (CR-028, last part of the portal) | RULE-161, RULE-144, RULE-142, EC-320, EC-321, EC-322, EC-323 | — | US-158 | API-249 and the listed customer endpoints | ADR-045 | — | TC-544, TC-545, TC-546 | Pass (C3, local) | | CR-028 |
 | BR-054 | FR-166 (CR-025, App links) | RULE-149, RULE-155, RULE-156, RULE-012, EC-290, EC-291, EC-292, EC-301 | UC-048 | US-147 | — (own design CR) | — (own design CR) | — | TC-525, TC-526 | Not run | | CR-025 |
 | BR-054 | FR-167 (CR-025, App links) | RULE-150, RULE-011, RULE-074, RULE-077, EC-293, EC-294, EC-295 | UC-048 | US-148 | — (own design CR) | — (own design CR) | — | TC-527 | Not run | | CR-025 |
 | BR-054 | FR-168 (CR-025, App links) | RULE-151, EC-303, EC-305 | UC-048 | US-149 | — (own design CR) | — (own design CR) | — | TC-528 | Not run | | CR-025 |
@@ -707,7 +707,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-158 | Everybody has an own knowledge base for each agent (CR-026) | FR-174 | TC-538, TC-539 | Pass (C3, local) |
 | RULE-159 | Prices of a plan for a month and a year, in US dollars (CR-027) | FR-176 | TC-541, TC-543 | Pass (C3, local) |
 | RULE-160 | Discounts for a plan and for one customer (CR-027) | FR-177 | TC-542, TC-543 | Pass (C3, local) |
-| RULE-161 | First version of the platform workspace (CR-028) | FR-178 | TC-544, TC-545, TC-546 | Not run |
+| RULE-161 | First version of the platform workspace (CR-028) | FR-178 | TC-544, TC-545, TC-546 | Pass (C3, local) |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Pass (C2a, local) |
 | EC-172 | The sign-up code is wrong, expired, used twice or never arrives (CR-019) | FR-119 | TC-384 | Pass (C2a, local) |
@@ -858,10 +858,10 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-317 | Two discounts at the same time (CR-027) | FR-177 | TC-542 | Pass (C3, local) |
 | EC-318 | A discount ends while the price is shown (CR-027) | FR-177 | TC-542 | Pass (C3, local) |
 | EC-319 | A discount of 100% (CR-027) | FR-177 | TC-542 | Pass (C3, local) |
-| EC-320 | No working AI connection in the workspace (CR-028) | FR-178 | TC-544 | Not run |
-| EC-321 | Platform owner with a customer login of the same address (CR-028) | FR-178 | TC-545 | Not run |
-| EC-322 | Another platform owner (CR-028) | FR-178 | TC-545 | Not run |
-| EC-323 | The staff session ends during an answer (CR-028) | FR-178 | TC-544 | Not run |
+| EC-320 | No working AI connection in the workspace (CR-028) | FR-178 | TC-544 | Pass (C3, local) |
+| EC-321 | Platform owner with a customer login of the same address (CR-028) | FR-178 | TC-545 | Pass (C3, local) |
+| EC-322 | Another platform owner (CR-028) | FR-178 | TC-545 | Pass (C3, local) |
+| EC-323 | The staff session ends during an answer (CR-028) | FR-178 | TC-544 | Pass (C3, local) |
 
 ## 3. Phase 03 coverage check
 

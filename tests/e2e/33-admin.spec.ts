@@ -460,6 +460,10 @@ test('US-138 TC-506 TC-508 the dashboard and the menu look like the user app; th
     en.admin.nav.staff,
     en.admin.nav.audit,
     en.admin.nav.settings,
+    en.admin.nav.chat,
+    en.admin.nav.knowledge,
+    en.admin.nav.coordinator,
+    en.admin.nav.notifications,
   ]);
   await expect(nav.getByTestId('active-marker')).toHaveCount(1);
   await expectNoSeriousA11yViolations(staff);
@@ -565,6 +569,68 @@ test('US-144 US-140 TC-518 TC-512 the platform owner trains a draft with a file 
   await expect(chat.getByRole('listitem')).toHaveCount(0); // RULE-143: nothing is kept
 });
 
+test('US-158 TC-544 my workspace: empty at first, chat with the key of the platform, knowledge and Coordinator', async () => {
+  const menu = staff.getByRole('navigation', { name: en.admin.nav.label });
+  await expect(menu).toContainText(en.admin.nav.workspace);
+  await openItem(en.admin.nav.chat);
+  // RULE-012: first the notice about the provider.
+  const notice = staff.getByTestId('workspace-notice');
+  await expect(notice).toContainText('Anthropic');
+  await expectNoSeriousA11yViolations(staff);
+  await notice.getByRole('button', { name: en.uploadNotice.accept }).click();
+  await staff.getByRole('button', { name: en.chat.newThread, exact: true }).click();
+  await expect(staff).toHaveURL(/\/en\/admin\/workspace\/chat\/[0-9a-f-]{36}$/);
+  await expect(menu.getByRole('link', { name: en.admin.nav.chat, exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await staff.getByTestId('composer').fill('@Finance explain sukuk');
+  await staff.getByRole('button', { name: en.chat.send, exact: true }).click();
+  const reply = staff.getByTestId('agent-message').last();
+  await expect(reply).toHaveAttribute('data-status', 'complete');
+  await expect(reply).toContainText('Answer from');
+  await expectNoSeriousA11yViolations(staff);
+
+  await openItem(en.admin.nav.knowledge);
+  await expect(staff.getByRole('heading', { name: en.knowledge.title, level: 1 })).toBeVisible();
+  const tabs = staff.getByRole('navigation', { name: en.knowledge.tabsLabel });
+  await tabs.getByRole('link', { name: en.knowledge.tabItems, exact: true }).click();
+  await expect(staff).toHaveURL(/\/en\/admin\/workspace\/knowledge\/items$/);
+  await staff.getByTestId('kb-body').fill('The platform fee is 20 dollars');
+  await staff.getByRole('button', { name: en.kb.add, exact: true }).click();
+  await expect(staff.locator('main').getByText('The platform fee is 20 dollars').last()).toBeVisible();
+
+  await openItem(en.admin.nav.coordinator);
+  await expect(staff).toHaveURL(/\/en\/admin\/workspace\/coordinator$/);
+  const parts = staff.getByRole('navigation', { name: en.coordinator.navLabel });
+  await expect(parts.getByRole('link', { name: en.coordinator.navMeetings, exact: true })).toHaveCount(0);
+  for (const path of ['reminders', 'tasks', 'notes']) {
+    await staff.goto(`/en/admin/workspace/coordinator/${path}`);
+    await expect(staff.locator('main h1')).toBeVisible();
+    await expectNoSeriousA11yViolations(staff);
+  }
+  await openItem(en.admin.nav.notifications);
+  await expect(staff).toHaveURL(/\/en\/admin\/workspace\/notifications$/);
+  await expect(staff.locator('main h1')).toBeVisible();
+
+  // Arabic on a phone, without sideways scrolling.
+  await staff.setViewportSize({ width: 360, height: 740 });
+  for (const path of ['chat', 'knowledge', 'coordinator']) {
+    await staff.goto(`/ar/admin/workspace/${path}`);
+    await expect(staff.locator('main h1')).toBeVisible();
+    const overflow = await staff.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow, path).toBeLessThanOrEqual(0);
+  }
+  await staff.setViewportSize({ width: 1280, height: 720 });
+  await staff.goto('/en/admin');
+
+  // TC-545, TC-546: closed on the customer host, and no account in the list of customers.
+  expect((await customer.request.get('/en/admin/workspace/chat')).status()).toBe(404);
+  expect((await staff.request.get(`${adminOrigin}/api/v1/usage/summary`)).status()).toBe(404);
+  await openItem(en.admin.nav.accounts);
+  await expect(staff.getByTestId('staff-accounts')).not.toContainText('workspace.invalid');
+});
+
 test('US-139 TC-509 the platform removes its own AI key', async () => {
   await openItem(en.admin.nav.ai);
   const main = staff.getByTestId('platform-ai-primary');
@@ -577,6 +643,18 @@ test('US-139 TC-509 the platform removes its own AI key', async () => {
   await proof.getByRole('button', { name: en.admin.security.continue }).click();
   await expect(main).toContainText(en.admin.ai.notConnected);
   await expect(staff.getByRole('heading', { name: en.admin.ai.customersTitle })).toBeVisible();
+
+  // US-158 EC-320: the chat of my workspace stays readable and says what is missing, with the way there.
+  await openItem(en.admin.nav.chat);
+  await staff
+    .locator('main')
+    .getByRole('link', { name: /explain sukuk/ })
+    .first()
+    .click();
+  await expect(staff.getByTestId('agent-message')).toHaveCount(1);
+  await staff.getByTestId('composer').fill('@Finance and bonds?');
+  await staff.getByRole('button', { name: en.chat.send, exact: true }).click();
+  await expect(staff.locator('main a[href$="/admin/ai-connections"]')).toBeVisible();
 });
 
 /** Password and a backup code of the new set, as every sensitive step asks. */

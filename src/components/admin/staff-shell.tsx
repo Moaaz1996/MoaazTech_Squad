@@ -29,9 +29,14 @@ export interface StaffMenuItem {
     | 'errors'
     | 'staff'
     | 'audit'
-    | 'settings';
+    | 'settings'
+    | 'chat'
+    | 'knowledge'
+    | 'coordinator'
+    | 'notifications';
   href: string;
   icon: IconName;
+  group?: 'workspace';
 }
 export interface StaffIdentity {
   email: string;
@@ -59,6 +64,8 @@ export function StaffShell({
 }) {
   const t = useTranslations('admin');
   const pathname = usePathname();
+  const links = (group: StaffMenuItem[]) =>
+    group.map(({ key, href, icon }) => ({ href, icon, label: t(`nav.${key}`) }));
   return (
     <ShellFrame
       initialSidebar={initialSidebar}
@@ -66,11 +73,9 @@ export function StaffShell({
       brandNote={t('badge')}
       navLabel={t('nav.label')}
       groups={[
-        {
-          title: t('nav.platform'),
-          items: items.map(({ key, href, icon }) => ({ href, icon, label: t(`nav.${key}`) })),
-        },
-      ]}
+        { title: t('nav.platform'), items: links(items.filter((i) => !i.group)) },
+        { title: t('nav.workspace'), items: links(items.filter((i) => i.group)) },
+      ].filter((group) => group.items.length > 0)}
       active={activeStaffItem(items, pathname)}
       prefetch={false}
       profile={<StaffMenu person={person} initialTheme={theme} />}

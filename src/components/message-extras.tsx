@@ -14,6 +14,7 @@ import { chipClasses } from './ui/chip';
 import { Dialog } from './ui/dialog';
 import { CHECK, INPUT, LABEL, LINK } from './ui/field';
 import { Icon } from './ui/icons';
+import { useAppPath } from './use-app-path';
 
 /** "Sources used" under an answer (FR-021, RULE-014): KB items, documents and web pages with access dates. */
 export function SourcesList({ citations }: { citations: CitationView[] }) {
@@ -86,6 +87,7 @@ export function RatingControls({
   rating: 'good' | 'needs_correction' | null;
 }) {
   const t = useTranslations('chat');
+  const path = useAppPath();
   const locale = useLocale() as Locale;
   const ids = useId();
   const [rating, setRating] = useState(initial);
@@ -134,7 +136,7 @@ export function RatingControls({
         <span role="status" className={note.kind === 'error' ? 'text-err' : 'text-ok'}>
           {note.text}{' '}
           {note.proposal ? (
-            <Link href="/knowledge/suggestions" className={LINK}>
+            <Link href={path('/knowledge/suggestions')} className={LINK}>
               {t('openProposals')}
             </Link>
           ) : null}
@@ -224,6 +226,7 @@ export function KnowledgeQuestions({
   onAnswered: () => Promise<void> | void;
 }) {
   const t = useTranslations('chat');
+  const path = useAppPath();
   const locale = useLocale() as Locale;
   const format = useFormatter();
   const id = useId();
@@ -309,7 +312,7 @@ export function KnowledgeQuestions({
       {more > 0 ? (
         <p className="mt-3 text-xs text-ink" data-testid="knowledge-more">
           {t('knowledgeMore', { count: more })}{' '}
-          <Link href="/knowledge/suggestions" className={LINK}>
+          <Link href={path('/knowledge/suggestions')} className={LINK}>
             {t('knowledgeMoreLink')}
           </Link>
         </p>

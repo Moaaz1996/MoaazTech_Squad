@@ -19,7 +19,10 @@ export interface DueReminder {
   days: 7 | 1;
 }
 
-/** RULE-121: owners who are told 7 days and 1 day before the end; a late run sends only the last one that is due. */
+/**
+ * RULE-121: owners who are told 7 days and 1 day before the end; a late run sends only the last one that is due.
+ * Not for the workspace of the platform owner (`app.customer_account`, RULE-161): it is closed by the portal, not on request.
+ */
 export async function deletionReminders(db: SystemDb, now: Date): Promise<DueReminder[]> {
   return db.query<DueReminder>(
     `select d.account_id, d.user_id, u.email, d.organization, d.delete_after, d.days
@@ -27,7 +30,7 @@ export async function deletionReminders(db: SystemDb, now: Date): Promise<DueRem
        select a.id as account_id, app.account_owner(a.id) as user_id, a.delete_after, a.delete_reminded,
               case when a.type = 'organization' then a.name end as organization,
               case when a.delete_after <= $1::timestamptz + interval '1 day' then 1 else 7 end as days
-       from public.account a
+       from app.customer_account a
        where a.state = 'deleting' and a.delete_after > $1::timestamptz
          and a.delete_after <= $1::timestamptz + interval '7 days'
      ) d join public.app_user u on u.id = d.user_id

@@ -10,6 +10,7 @@ declare
   v_plan uuid := (select p.id from platform.plan p
                   where p.code = case new.type when 'organization' then 'trial-organization' else 'internal' end);
 begin
+  if new.type = 'platform' then return null; end if;   -- CR-028: the workspace works without any subscription (RULE-161)
   if new.state = 'active' and not exists (select 1 from public.account_subscription s where s.account_id = new.id) then
     insert into public.account_subscription (account_id, plan_id, status, live_since, reason)
     values (new.id, v_plan, 'active', timestamptz '2000-01-01', 'test');   -- the test clock may be in the past

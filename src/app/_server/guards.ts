@@ -10,12 +10,14 @@ import { SESSION_COOKIE } from '@/lib/cookies';
 import { assertCsrf } from '@/lib/csrf';
 import { setRequestAccountContext } from '@/lib/db/context';
 import { AppError } from '@/lib/errors';
+import { hostConfigFromEnv, isAdminHost } from '@/lib/host-guard';
 import { enforceRateLimit, RATE_LIMITS, type RateLimitRule } from '@/lib/rate-limit';
 import { appOrigin, clientIp, readCookie, userAgent } from '@/lib/request';
 import { countsAsActivity } from '@/lib/session-activity';
 import type { LoginUser, RequestMeta, SessionUser } from '@/modules/auth';
 
 import { container } from './container';
+import { workspaceRequest } from './workspace';
 
 /** Hashed IP and truncated user agent for counters and the activity log. */
 export function requestMeta(request: Request): RequestMeta {
@@ -77,6 +79,8 @@ export function assertAccountHeader(request: Request, accountId: string): void {
  * such a route fails closed.
  */
 export async function requireLogin(request: Request, options: OwnerOptions = {}): Promise<LoginUser> {
+  // CR-028 (ADR-045 §2): the customer cookie counts on the customer host only.
+  if (isPortal(request)) throw new AppError('NOT_FOUND');
   const c = container();
   assertCsrf(request, appOrigin(request, c.env.NEXT_PUBLIC_APP_URL));
   const user = await c.auth.authenticateLogin(readCookie(request, SESSION_COOKIE), {
@@ -90,6 +94,21 @@ export async function requireLogin(request: Request, options: OwnerOptions = {})
   return user;
 }
 
+const isPortal = (request: Request) =>
+  isAdminHost(hostConfigFromEnv(), request.headers.get('host') ?? new URL(request.url).host);
+
+/**
+ * CR-028 (ADR-045 §2): the same endpoints in the portal. The staff session, the platform owner and the workspace are read
+ * again on every request; the rest is as for a customer.
+ */
+async function requireWorkspace(request: Request, options: OwnerOptions): Promise<SessionUser> {
+  const user = await workspaceRequest(request, options.rateLimit);
+  assertAccountHeader(request, user.accountId);
+  if (needsWritableAccount(request.method, new URL(request.url).pathname))
+    assertAccountWritable(await currentAccountAccess(container().db));
+  return user;
+}
+
 /**
  * Every customer endpoint: CSRF check on state-changing methods, session from the HttpOnly cookie with the
  * idle timeout (RULE-065; requests a tab sends by itself do not extend it, SEC-082), the forced password change (CR-017
@@ -97,6 +116,7 @@ export async function requireLogin(request: Request, options: OwnerOptions = {})
  * (EC-184), what the member's role allows (RULE-107) and the guard of the account state and subscription for writes (ADR-032, ADR-040).
  */
 export async function requireOwner(request: Request, options: OwnerOptions = {}): Promise<SessionUser> {
+  if (isPortal(request)) return requireWorkspace(request, options);
   const c = container();
   const url = new URL(request.url);
   const login = await requireLogin(request, options);

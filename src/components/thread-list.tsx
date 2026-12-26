@@ -20,6 +20,7 @@ import { SkeletonList } from './ui/skeleton';
 import { TabTrack, tabItemClasses } from './ui/tabs';
 import { useToast } from './ui/toast';
 import { useTrashChange } from './trash-events';
+import { useAppPath } from './use-app-path';
 
 type Tab = 'active' | 'archived' | 'trashed';
 
@@ -70,6 +71,7 @@ export function ThreadList({ agentColours = {} }: { agentColours?: AgentColourMa
   const locale = useLocale() as Locale;
   const format = useFormatter();
   const router = useRouter();
+  const path = useAppPath();
   const [tab, setTab] = useState<Tab>('active');
   const [query, setQuery] = useState('');
   const [submitted, setSubmitted] = useState('');
@@ -118,7 +120,7 @@ export function ThreadList({ agentColours = {} }: { agentColours?: AgentColourMa
       body: {},
       headers: { 'Idempotency-Key': crypto.randomUUID() },
     });
-    if (res.ok) router.push(`/chat/${res.data.id}`);
+    if (res.ok) router.push(path(`/chat/${res.data.id}`));
     else setMessage({ kind: 'error', text: res.problem.title });
   }
 
@@ -149,7 +151,7 @@ export function ThreadList({ agentColours = {} }: { agentColours?: AgentColourMa
     return (
       <li key={thread.id} className="flex items-center" data-pinned={thread.pinned || undefined}>
         <Link
-          href={`/chat/${thread.id}`}
+          href={path(`/chat/${thread.id}`)}
           className="group flex min-w-0 flex-1 items-center gap-3 px-4 py-3.5 transition-colors duration-150 hover:bg-surface-2 focus-visible:-outline-offset-2"
         >
           {agents.length > 0 ? (

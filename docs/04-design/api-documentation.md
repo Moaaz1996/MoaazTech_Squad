@@ -3993,6 +3993,24 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-web-search](api-sequence-diagrams.md#wave-c-web-search)
 
+#### API-249 — Open my workspace; the first time it is made, empty (CR-028) — `POST /admin/workspace`
+
+| Field | Value |
+|---|---|
+| Stories | US-158 |
+| Requirements | FR-178 |
+| Rules | RULE-161 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | Staff session `__Host-msq_staff` (admin host); platform owner |
+| Idempotent | Yes |
+| Rate limit | 30/min per staff session |
+
+**Request:** no body.\
+**Validation & business rules:** Platform owner only, checked by the app and by the database (`403 FORBIDDEN`, `permission.refused`). Repeated or parallel requests give the same workspace (EC-321). Within 30 days after the role ended and came back, it is opened again. The admin host then serves a closed list of 54 customer requests for this account (ADR-045 §3, `src/lib/host-guard.ts`): chat, knowledge with files, Coordinator, notifications, the Trash entries of these with "Restore", transcription, the live token and the transfer notice. There the staff session decides on every request; a customer cookie is never read, and `X-Account-Id` is the `accountId` of this answer. Everything else of the customer API stays `404` on the admin host.\
+**Responses:** `200` `Workspace`. **Errors:** `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `409 CONFLICT` (its deletion is already running), `429 RATE_LIMITED`.\
+**Side effects:** The first time: an account of the type `platform` with all published agents. It is in no list and no number of customers.\
+**Sequence diagram:** none (one call).
+
 #### API-209 — Web search usage across accounts for a month (counts only) (CR-020 revision 3) — `GET /admin/search-usage`
 
 | Field | Value |
@@ -4555,6 +4573,7 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-206 | PATCH | `/admin/plans/{planId}` | US-127 (CR-020 rev. 3) |
 | API-207 | PUT | `/admin/accounts/{accountId}/subscription` | US-127 (CR-020 rev. 3) |
 | API-248 | PUT, DELETE | `/admin/accounts/{accountId}/discount` | US-157 (CR-027) |
+| API-249 | POST | `/admin/workspace` | US-158 (CR-028) |
 | API-208 | POST | `/admin/accounts/{accountId}/add-ons` | US-126, US-132 (CR-020 rev. 3; path and body changed in rev. 3b) |
 | API-209 | GET | `/admin/search-usage` | US-126 (CR-020 rev. 3) |
 | API-210 | GET | `/account/search-usage` | US-126 (CR-020 rev. 3) |

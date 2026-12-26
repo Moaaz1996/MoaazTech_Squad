@@ -819,6 +819,7 @@ export function buildContainer(parts: ContainerParts): Container {
     jobs,
     adapters,
     appUrl: env.NEXT_PUBLIC_APP_URL,
+    portalUrl: portalUrl('') ?? undefined,
     live,
   });
   const usage = new UsageAlerts({ db, clock, notify: notifications.notify });

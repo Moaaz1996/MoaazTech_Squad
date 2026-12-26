@@ -6,6 +6,7 @@ import type { JobQueue } from '@/lib/jobs';
 import { logger } from '@/lib/logger';
 import { decodeCursor, encodeCursor } from '@/lib/pagination';
 import type { Clock } from '@/lib/time/clock';
+import { workspacePath } from '@/lib/workspace-path';
 
 import * as repo from './repo';
 import type { Channel, EmailEvent, ExternalChannel, NotificationType } from './schemas';
@@ -102,6 +103,8 @@ export interface NotificationDeps {
   adapters: Partial<Record<ExternalChannel, ChannelAdapter>>;
   /** Public base URL (links in e-mails). */
   appUrl?: string;
+  /** CR-028: the same of the admin portal, for the workspace of the platform owner. */
+  portalUrl?: string;
   /** CR-016 (FR-113): tells open pages a notification was created (Realtime Broadcast, best effort). */
   live?: {
     publishNotification?(
@@ -251,7 +254,7 @@ export class NotificationService {
       result = { status: 'permanent', code: 'CHANNEL_NOT_LINKED' };
     } else {
       result = await adapter
-        .send(this.render(delivery, who.language), { email: who.email })
+        .send(this.render(delivery, who), { email: who.email })
         .catch((): SendResult => ({ status: 'retryable', code: 'DELIVERY_FAILED' }));
     }
     const now = clock.now();
@@ -318,11 +321,12 @@ export class NotificationService {
 
   private render(
     delivery: repo.DeliveryRow & { notification: repo.NotificationRow },
-    language: 'ar' | 'en',
+    { language, workspace }: Pick<repo.Recipient, 'language' | 'workspace'>,
   ): RenderedNotification {
     const t = messagesFor(language).notificationTemplates;
-    const base = (this.deps.appUrl ?? '').replace(/\/+$/, '');
+    const base = ((workspace ? this.deps.portalUrl : this.deps.appUrl) ?? '').replace(/\/+$/, '');
     const n = delivery.notification;
+    const path = n.link ?? '/notifications';
     return {
       accountId: delivery.account_id,
       notificationId: n.id,
@@ -331,7 +335,7 @@ export class NotificationService {
       title: n.title,
       body: n.body,
       source: n.source_type && n.source_id ? { type: n.source_type, id: n.source_id } : null,
-      link: base ? `${base}/${language}${n.link ?? '/notifications'}` : null,
+      link: base ? `${base}/${language}${workspace ? workspacePath(path) : path}` : null,
       language,
       footer: t.emailFooter.body,
       openLabel: t.emailFooter.title,
