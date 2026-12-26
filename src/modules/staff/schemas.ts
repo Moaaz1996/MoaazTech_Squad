@@ -2,6 +2,9 @@ import { z } from 'zod';
 
 import { PLATFORM_CURRENCY } from '@/lib/currency';
 import { parseReference } from '@/lib/error-reference';
+import { LOCALES } from '@/lib/i18n/config';
+
+import { DAILY_SUMMARY_TOPICS } from './daily-summary';
 
 const accountState = z.enum(['read_only', 'active', 'deactivated', 'deleting']);
 const cursor = z.string().max(400).optional();
@@ -45,11 +48,29 @@ export const platformSettingsPatchSchema = z
   .strictObject({
     automaticTrialStart: z.boolean().optional(),
     automaticTrialsPerDay: z.number().int().min(0).max(10_000).optional(),
+    /** DEV-261: the daily summary, always all of it. */
+    dailySummary: z
+      .strictObject({
+        enabled: z.boolean(),
+        /** On the clock in Riyadh, at a full or a half hour. */
+        time: z.string().regex(/^([01]\d|2[0-3]):(00|30)$/),
+        topics: z
+          .array(z.enum(DAILY_SUMMARY_TOPICS))
+          .min(1)
+          .max(DAILY_SUMMARY_TOPICS.length)
+          .refine((topics) => new Set(topics).size === topics.length, {
+            message: 'a topic is in the list twice',
+          }),
+        language: z.enum(LOCALES),
+      })
+      .optional(),
     reason: z.string().trim().min(1).max(500),
   })
-  .refine((body) => body.automaticTrialStart !== undefined || body.automaticTrialsPerDay !== undefined, {
-    message: 'nothing to change',
-  });
+  .refine(
+    ({ automaticTrialStart, automaticTrialsPerDay, dailySummary }) =>
+      [automaticTrialStart, automaticTrialsPerDay, dailySummary].some((value) => value !== undefined),
+    { message: 'nothing to change' },
+  );
 export type PlatformSettingsPatch = z.output<typeof platformSettingsPatchSchema>;
 
 const reason = z.string().max(500).default('');

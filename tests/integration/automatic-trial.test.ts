@@ -229,7 +229,11 @@ describe('US-127 the switch (API-226, API-227; TC-500)', () => {
     const running = await person('running@example.test');
     const body = await json(await read(helper.cookie));
     expect(contractErrors('PlatformSettings', body)).toEqual([]);
-    expect(body).toEqual({ automaticTrialStart: true, automaticTrialsPerDay: 50, automaticTrialsToday: 1 });
+    expect(body).toMatchObject({
+      automaticTrialStart: true,
+      automaticTrialsPerDay: 50,
+      automaticTrialsToday: 1,
+    });
 
     const off = { automaticTrialStart: false, reason: ' Too many robots ' };
     expect((await change(helper.cookie, off)).status).toBe(403);

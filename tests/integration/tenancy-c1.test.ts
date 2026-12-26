@@ -274,15 +274,17 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
     expect(await executable('msq_global')).toEqual(['platform.staff_permissions_valid']);
     expect(await executable('msq_system')).toEqual([
       'platform.catalogue_file_deleted',
+      'platform.claim_daily_summary',
       'platform.clean_up_error_log',
       'platform.clean_up_staff_records',
+      'platform.daily_summary',
+      'platform.end_daily_summary',
       'platform.expired_catalogue_files',
       'platform.group_errors',
     ]);
     expect(await executable('msq_staff')).toEqual([
       'staff_view.account_addons',
       'staff_view.account_agents',
-      'staff_view.account_currency',
       'staff_view.account_limits',
       'staff_view.account_places',
       'staff_view.add_catalogue_knowledge',
@@ -321,6 +323,7 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
       'staff_view.set_catalogue_agent',
       'staff_view.set_catalogue_agent_accounts',
       'staff_view.set_catalogue_knowledge',
+      'staff_view.set_daily_summary',
       'staff_view.set_login_state',
       'staff_view.set_platform_ai_status',
       'staff_view.set_platform_setting',

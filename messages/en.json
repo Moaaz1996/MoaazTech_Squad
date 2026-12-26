@@ -2257,6 +2257,19 @@
     "loginActivated": {
       "subject": "Your MoaazTech Squad sign-in works again",
       "body": "You can sign in to MoaazTech Squad again with your password."
+    },
+    "dailySummary": {
+      "subject": "Your daily summary of MoaazTech Squad",
+      "intro": "This happened since your last summary:",
+      "newAccounts": "New accounts: {count} (personal: {personal}, teams: {teams})",
+      "waiting": "New accounts that wait until you activate them: {count}",
+      "trialsEnding": "Trials that end in the next 3 days: {count}. The first one ends on {date}.",
+      "staffChanges": "Changes made by sub-admins: {count}",
+      "errors": "Errors in the app: {count}",
+      "item": "{name}, {count} ×",
+      "more": "and {count} more",
+      "open": "Open the admin portal",
+      "footer": "You can change the time and the topics, or switch this e-mail off, in the admin portal under Settings."
     }
   },
   "admin": {
@@ -2486,7 +2499,21 @@
       "reasonHelp": "Only staff see it, in the audit log.",
       "ownerOnly": "Only the platform owner can change these settings.",
       "save": "Save",
-      "saved": "Settings saved."
+      "saved": "Settings saved.",
+      "summaryTitle": "Daily summary e-mail",
+      "summaryOn": "Send me a summary every day",
+      "summaryOnHelp": "It goes to the platform owner’s e-mail address. On a day without news, no e-mail comes.",
+      "summaryTime": "Time",
+      "summaryTimeHelp": "Riyadh time.",
+      "summaryLanguage": "Language of the e-mail",
+      "summaryLanguage_en": "English",
+      "summaryLanguage_ar": "العربية",
+      "summaryTopics": "What it tells you",
+      "summaryTopic_new_accounts": "New accounts",
+      "summaryTopic_trials_ending": "Trials that end in the next 3 days",
+      "summaryTopic_staff_changes": "Changes made by sub-admins",
+      "summaryTopic_errors": "Errors in the app",
+      "summaryTopicsNone": "Choose at least one topic, or switch the summary off."
     },
     "roles": {
       "platform_owner": "Platform owner",
@@ -2962,7 +2989,17 @@
       "action_knowledge_file_open": "Downloaded a customer’s knowledge file",
       "action_subscription_change": "Gave an account a plan",
       "action_place_change": "Changed the plan of a place",
-      "action_addon_grant": "Gave an account an add-on"
+      "action_addon_grant": "Gave an account an add-on",
+      "field_dailySummary": "Daily summary e-mail",
+      "field_summaryTime": "Time of the summary",
+      "field_summaryTopics": "Topics of the summary",
+      "field_summaryLanguage": "Language of the summary",
+      "value_new_accounts": "new accounts",
+      "value_trials_ending": "trials that end soon",
+      "value_staff_changes": "changes by sub-admins",
+      "value_errors": "errors",
+      "value_en": "English",
+      "value_ar": "Arabic"
     },
     "pages": {
       "label": "Pages",

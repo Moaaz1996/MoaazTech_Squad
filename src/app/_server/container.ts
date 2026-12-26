@@ -8,12 +8,15 @@ import { TelegramBotTransport } from '@/channels/telegram/transport';
 import { createJobHandlers } from '@/jobs/handlers';
 import { JobRunner, type JobHandlers, type RunnerOptions } from '@/jobs/runner';
 import {
+  claimDailySummary,
   cleanUpErrorLog,
   cleanUpSignUps,
   cleanUpStaffRecords,
   createAccountForLogin,
   dailyReportAccounts,
+  dailySummaryFacts,
   dueTaskOwners,
+  endDailySummary,
   partResets,
   partResetTold,
   trialReminders,
@@ -110,6 +113,7 @@ import { PlatformAiService } from '@/modules/platform-ai';
 import {
   KnowledgeAccessService,
   StaffService,
+  dailySummaryMail,
   type AccountStateNotice,
   type AddOnNotice,
   type AgentSwapNotice,
@@ -1147,6 +1151,34 @@ export function buildContainer(parts: ContainerParts): Container {
           forceChannels: ['email'],
         });
       });
+    },
+  });
+  // SEC-079 (DEV-261): one e-mail a day to the platform owner, none on a day without news.
+  recurring.push({
+    name: 'daily_summary',
+    run: async () => {
+      const due = await claimDailySummary(systemDb, clock.now());
+      if (!due) return;
+      let done = false;
+      try {
+        const mail = dailySummaryMail(await dailySummaryFacts(systemDb, due), due.language);
+        const link = portalUrl(`/${due.language}/admin`);
+        const t = messagesFor(due.language).staffMails.dailySummary;
+        const sent =
+          mail &&
+          (await codeMailer?.sendServiceMail({
+            ...mail,
+            to: due.recipient,
+            language: due.language,
+            ...(link ? { link: { label: t.open, url: link } } : {}),
+            footer: t.footer,
+            idempotencyKey: crypto.randomUUID(),
+          }));
+        done = !mail || (sent?.ok ?? false);
+        if (!done) logger.warn({ event: 'staff.daily_summary_not_sent' });
+      } finally {
+        await endDailySummary(systemDb, due, done);
+      }
     },
   });
   // EC-310: a smaller total made the parts of a team equal again; its owner hears it once.
