@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import ar from '../../messages/ar.json' with { type: 'json' };
 import en from '../../messages/en.json' with { type: 'json' };
-import { expectNoSeriousA11yViolations, fakeTurnstile } from './support/helpers';
+import { expectNoSeriousA11yViolations, fakeTurnstile, signedInContext } from './support/helpers';
 
 /** CR-029 (US-159, FR-179, RULE-162): the landing page for visitors who are not signed in. */
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -204,11 +204,26 @@ test('US-159 TC-552 EC-325 the logo of the signed-out pages opens the landing pa
     await expect(page.getByTestId('landing-cta')).toBeVisible();
     await expect(page).toHaveURL(/\/en$/);
   }
-  // With the cookie of an ended session the bare address leads to the sign-in; the logo there still opens the page.
+  // The links inside the page leave the address clean.
+  await page.getByRole('navigation', { name: en.landing.nav.label }).getByText(en.landing.nav.day).click();
+  await expect(page.locator('#day')).toBeInViewport({ ratio: 0.5 });
+  await page.getByRole('banner').getByRole('link', { name: en.app.home }).click();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(page).toHaveURL(/\/en$/);
+  // With the cookie of an ended session the bare address leads to the sign-in; the logo there takes the cookie away.
   const cookie = { cookie: '__Host-msq_session=ended' };
   const signIn = await page.request.get('/en/sign-in', { headers: cookie });
-  expect(await signIn.text()).toContain('href="/en?home=1"');
-  const home = await page.request.get('/en?home=1', { maxRedirects: 0, headers: cookie });
-  expect(home.status()).toBe(200);
-  expect(await home.text()).toContain('data-testid="landing-cta"');
+  expect(await signIn.text()).toContain('href="/en/home"');
+  const home = await page.request.get('/en/home', { maxRedirects: 0, headers: cookie });
+  expect(home.status()).toBe(307);
+  expect(home.headers().location).toMatch(/\/en$/);
+  expect(home.headers()['set-cookie']).toContain('__Host-msq_session=; Path=/;');
+});
+
+test('EC-325 the way of the logo does not end a session that is alive', async ({ browser }) => {
+  const context = await signedInContext(browser);
+  const home = await context.request.get('/en/home', { maxRedirects: 0 });
+  expect(home.status()).toBe(307);
+  expect(home.headers()['set-cookie'] ?? '').not.toContain('__Host-msq_session=;');
+  await context.close();
 });

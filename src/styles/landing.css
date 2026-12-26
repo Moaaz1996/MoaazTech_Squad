@@ -36,6 +36,11 @@
   scroll-margin-top: 72px;
 }
 
+/* A part that a link moved to: the reader goes on there, no frame around the whole part. */
+.landing [tabindex='-1']:is(main, section):focus {
+  outline: none;
+}
+
 /* ---- Shared pieces ------------------------------------------------------------------------------------- */
 .ld-skip {
   position: absolute;

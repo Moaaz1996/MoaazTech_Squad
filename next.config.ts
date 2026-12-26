@@ -46,12 +46,6 @@ const nextConfig: NextConfig = {
           missing: [{ type: 'cookie' as const, key: SESSION_COOKIE }],
           destination: '/:locale/welcome',
         },
-        // CR-031: the logo of the signed-out pages, when the cookie of an ended session is still there.
-        {
-          source: '/:locale(ar|en)',
-          has: [{ type: 'query' as const, key: 'home' }],
-          destination: '/:locale/welcome',
-        },
       ],
       afterFiles: [],
       fallback: [],

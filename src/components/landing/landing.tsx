@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Link } from '@/lib/i18n/navigation';
 
@@ -17,6 +17,20 @@ import { OtherLanguage } from './other-language';
 import { MainButton, Reveal, RisingTitle } from './parts';
 import { PassingQuestions, Squad } from './squad';
 
+/** A link inside the page moves the page; the address stays clean (owner, 2026-12-26). Without scripts it works as a normal link. */
+function moveToPart(event: MouseEvent): void {
+  if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="#"]');
+  const part = link && document.getElementById(link.hash.slice(1));
+  if (!part) return;
+  event.preventDefault();
+  if (part.id === 'main') window.scrollTo({ top: 0 });
+  else part.scrollIntoView();
+  // The keyboard goes on from there.
+  part.tabIndex = -1;
+  part.focus({ preventScroll: true });
+}
+
 const TRUST = [1, 2, 3, 4, 5] as const;
 
 export function Landing({ signUpOpen, contactEmail }: { signUpOpen: boolean; contactEmail: string | null }) {
@@ -27,9 +41,21 @@ export function Landing({ signUpOpen, contactEmail }: { signUpOpen: boolean; con
   const [paused, setPaused] = useState(false);
   const state = useMemo(() => ({ motion: allowed, running: allowed && !paused }), [allowed, paused]);
 
+  const page = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = page.current;
+    element?.addEventListener('click', moveToPart);
+    return () => element?.removeEventListener('click', moveToPart);
+  }, []);
+
   return (
     <MotionContext value={state}>
-      <div className="landing" data-motion={allowed ? 'on' : 'off'} data-paused={paused || undefined}>
+      <div
+        ref={page}
+        className="landing"
+        data-motion={allowed ? 'on' : 'off'}
+        data-paused={paused || undefined}
+      >
         <a href="#main" className="ld-skip">
           {shell('skipToContent')}
         </a>
