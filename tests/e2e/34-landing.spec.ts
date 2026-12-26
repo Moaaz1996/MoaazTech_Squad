@@ -157,3 +157,53 @@ test('US-159 TC-549 nothing leaves the page, on a computer and on a phone', asyn
   expect(problems).toEqual([]);
   expect(await context.cookies()).toEqual([]);
 });
+
+test('US-159 TC-552 CR-031 the scenes play by themselves; a press chooses a part; pause stops them', async ({
+  page,
+}) => {
+  const { how, day } = en.landing;
+  await page.goto('/en');
+  const steps = page.locator('.ld-steps li');
+  await page.locator('#how').scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.querySelector('#how')!.scrollIntoView({ behavior: 'instant' }));
+  await expect(steps.nth(0)).toHaveAttribute('data-now', 'true');
+  await expect(steps.nth(1)).toHaveAttribute('data-now', 'true', { timeout: 8000 }); // nobody scrolled
+  await page.getByRole('button', { name: how.s4t }).click();
+  await expect(steps.nth(3)).toHaveAttribute('data-now', 'true');
+  await expect(page.locator('.ld-final')).toHaveCSS('opacity', '1', { timeout: 8000 }); // it goes on from there
+
+  await page.evaluate(() => document.querySelector('#day')!.scrollIntoView({ behavior: 'instant' }));
+  const moments = page.getByRole('group', { name: day.label });
+  const clock = page.locator('.ld-clock');
+  await moments.getByRole('button', { name: day.d3t }).click();
+  await expect(clock).toHaveText('13:00');
+  await expect(clock).not.toHaveText('13:00', { timeout: 8000 });
+  await page.getByTestId('landing-pause').click();
+  await moments.getByRole('button', { name: day.d5t }).click();
+  await expect(clock).toHaveText('21:00');
+  await page.waitForTimeout(6000); // longer than the last picture stands
+  await expect(clock).toHaveText('21:00');
+});
+
+test('US-159 TC-552 EC-325 the logo of the signed-out pages opens the landing page', async ({ page }) => {
+  await fakeTurnstile(page);
+  const logo = page.getByRole('link', { name: en.app.home });
+  for (const path of [
+    '/en/sign-in',
+    '/en/sign-up',
+    '/en/forgot-password',
+    `/en/invitations/${'x'.repeat(43)}`,
+  ]) {
+    await page.goto(path);
+    await logo.click();
+    await expect(page.getByTestId('landing-cta')).toBeVisible();
+    await expect(page).toHaveURL(/\/en$/);
+  }
+  // With the cookie of an ended session the bare address leads to the sign-in; the logo there still opens the page.
+  const cookie = { cookie: '__Host-msq_session=ended' };
+  const signIn = await page.request.get('/en/sign-in', { headers: cookie });
+  expect(await signIn.text()).toContain('href="/en?home=1"');
+  const home = await page.request.get('/en?home=1', { maxRedirects: 0, headers: cookie });
+  expect(home.status()).toBe(200);
+  expect(await home.text()).toContain('data-testid="landing-cta"');
+});

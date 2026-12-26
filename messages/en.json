@@ -1,7 +1,8 @@
 {
   "app": {
     "name": "MoaazTech Squad",
-    "tagline": "Your private team of AI experts"
+    "tagline": "Your private team of AI experts",
+    "home": "MoaazTech Squad: home page"
   },
   "shell": {
     "skipToContent": "Skip to main content",
@@ -3509,7 +3510,8 @@
       "finalTitle": "Start small, in two weeks",
       "finalBody": "One product, a one-page returns policy, and 8% of sales kept aside for returns. Decide on the second product after 60 days.",
       "source1": "Your price list",
-      "source2": "Web page"
+      "source2": "Web page",
+      "steps": "Steps of the discussion"
     },
     "squad": {
       "title": "Meet the squad",

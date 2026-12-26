@@ -504,6 +504,55 @@
   margin-top: 6px;
   color: #c9c7e6;
 }
+/* The parts to choose from (CR-031). */
+.ld-step-button {
+  text-align: start;
+}
+.ld-step-button:hover {
+  color: var(--accent-ink);
+}
+.ld-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+.ld-picks button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: rgb(11 11 26 / 0.72);
+  box-shadow: inset 0 0 0 1px #4a4880;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition:
+    background 300ms ease,
+    color 300ms ease;
+}
+.ld-picks button:hover {
+  box-shadow: inset 0 0 0 2px var(--accent-ink);
+}
+.ld-picks [aria-current] {
+  background: var(--ink);
+  color: var(--ink-dark);
+}
+@media (width >= 1000px) {
+  .ld-picks-small {
+    display: none;
+  }
+}
+@media (width < 420px) {
+  .ld-picks {
+    gap: 5px;
+  }
+  .ld-picks button {
+    padding: 0 9px;
+    font-size: 14px;
+  }
+}
 .ld-scene {
   --ask: 1;
   --say: 1;
@@ -625,14 +674,9 @@
   font-size: 14px;
 }
 
-[data-motion='on'] .ld-how {
-  height: 440vh;
-}
 [data-motion='on'] .ld-how-pin {
-  position: sticky;
-  top: 0;
-  height: 100svh;
-  padding-block: 88px 32px;
+  min-height: calc(100svh - 72px);
+  padding-block: 40px;
   overflow: hidden;
 }
 [data-motion='on'] :is(.ld-steps, .ld-moments) li {
@@ -709,6 +753,10 @@
     grid-area: 1 / 1;
     margin: 0;
     opacity: 0;
+    visibility: hidden;
+  }
+  [data-motion='on'] :is(.ld-steps, .ld-moments) li[data-now] {
+    visibility: visible;
   }
   [data-motion='on'] .ld-steps li {
     transform: translateY(14px);
@@ -815,7 +863,7 @@
 @media (height < 740px) and (width < 640px) {
   [data-motion='on'] .ld-how-pin {
     gap: 8px;
-    padding-top: 76px;
+    padding-top: 24px;
   }
   [data-motion='on'] :is(.ld-how, .ld-day) .ld-heading {
     font-size: 22px;
@@ -1236,17 +1284,13 @@
   align-items: center;
   gap: 4px;
 }
-[data-motion='on'] .ld-day {
-  height: 520vh;
-}
 [data-motion='on'] .ld-day-pin {
-  position: sticky;
-  top: 0;
-  height: 100svh;
+  height: calc(100svh - 72px);
+  min-height: 540px;
 }
 [data-motion='on'] .ld-day-inside {
   height: 100%;
-  padding-block: 80px 24px;
+  padding-block: 32px 24px;
 }
 [data-motion='on'] .ld-moments {
   display: grid;

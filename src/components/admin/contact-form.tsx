@@ -48,23 +48,23 @@ export function ContactForm({ email, canChange }: { email: string | null; canCha
     >
       <SectionTitle id={`${id}-title`}>{t('contactTitle')}</SectionTitle>
       <form {...nonCredentialFormProps} onSubmit={onSubmit} className="mt-4">
-        <label className={LABEL} htmlFor={`${id}-email`}>
+        <label className={LABEL} htmlFor={`${id}-address`}>
           {t('contactEmail')}
         </label>
         <input
           {...nonCredentialInputProps}
-          id={`${id}-email`}
-          name="contactEmail"
+          id={`${id}-address`}
+          name="contactAddress"
           type="email"
           dir="ltr"
           maxLength={254}
           disabled={!canChange}
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          aria-describedby={`${id}-email-hint`}
+          aria-describedby={`${id}-address-hint`}
           className={`mt-1 ${INPUT}`}
         />
-        <p id={`${id}-email-hint`} className={HINT}>
+        <p id={`${id}-address-hint`} className={HINT}>
           {t('contactEmailHelp')}
         </p>
         {canChange ? null : <p className={`mt-5 ${HINT}`}>{t('ownerOnly')}</p>}

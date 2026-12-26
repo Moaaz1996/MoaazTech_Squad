@@ -40,6 +40,7 @@ const TRUST = [1, 2, 3, 4, 5] as const;
 export function Landing({ signUpOpen, contactEmail }: { signUpOpen: boolean; contactEmail: string | null }) {
   const t = useTranslations('landing');
   const shell = useTranslations('shell');
+  const app = useTranslations('app');
   const allowed = useMotionAllowed();
   const [paused, setPaused] = useState(false);
   const state = useMemo(() => ({ motion: allowed, running: allowed && !paused }), [allowed, paused]);
@@ -51,7 +52,9 @@ export function Landing({ signUpOpen, contactEmail }: { signUpOpen: boolean; con
           {shell('skipToContent')}
         </a>
         <header className="ld-header">
-          <Logo size={40} />
+          <a href="#main" aria-label={app('home')}>
+            <Logo size={40} />
+          </a>
           <nav aria-label={t('nav.label')} className="ld-nav">
             {(['how', 'squad', 'day', 'privacy'] as const).map((id) => (
               <a key={id} href={`#${id}`} className="ld-nav-link">

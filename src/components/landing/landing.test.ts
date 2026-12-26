@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import en from '../../../messages/en.json' with { type: 'json' };
 import { Landing } from './landing';
+import { sceneAt } from './motion';
 
 // The links of the app need the router of Next.js; here only the address counts.
 vi.mock('@/lib/i18n/navigation', () => ({
@@ -38,5 +39,16 @@ describe('US-159 TC-547 landing page', () => {
     expect(page).toContain(en.landing.ctaClosed);
     expect(page).toContain('href="/sign-in"');
     expect(page).not.toContain('mailto:');
+  });
+});
+
+describe('US-159 TC-552 a scene that plays by itself', () => {
+  it('stands still, plays, stands still, goes back and starts again', () => {
+    const scene = { lead: 1000, play: 4000, hold: 2000 };
+    const at = (ms: number) => sceneAt(scene, ms);
+    expect([0, 1000, 3000, 5000, 7000].map(at)).toEqual([0, 0, 0.5, 1, 1]);
+    expect(at(7600)).toBeCloseTo(0.5);
+    expect(at(8200)).toBe(0);
+    expect(at(8200 + 3000)).toBe(0.5);
   });
 });

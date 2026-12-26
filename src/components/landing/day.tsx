@@ -5,8 +5,8 @@ import { useRef, useState } from 'react';
 
 import { LogoMark } from '../ui/logo';
 import { Icon, type IconName } from '../ui/icons';
-import { between, clamp, smooth, useMotion, useScrollProgress } from './motion';
-import { RisingTitle } from './parts';
+import { between, clamp, smooth, useMotion, useScene } from './motion';
+import { RisingTitle, SceneSteps } from './parts';
 
 const MOMENTS = [
   { key: 'd1', at: 8 * 60, icon: 'clock' },
@@ -34,6 +34,8 @@ const SKY = {
   ],
 } as const;
 
+const SCENE = { lead: 2500, play: 22_000, hold: 4500 };
+
 /** Western digits in both languages (RULE-057). */
 const clock = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(Math.floor(minutes % 60)).padStart(2, '0')}`;
@@ -48,7 +50,7 @@ function timeAt(progress: number): { minutes: number; place: number } {
   return { minutes: from + (to - from) * part, place: i + part };
 }
 
-/** CR-029: a day passes while the visitor scrolls; the light changes and the messages arrive. */
+/** CR-029: a day passes by itself; the light changes and the messages arrive. */
 export function Day() {
   const t = useTranslations('landing.day');
   const { motion } = useMotion();
@@ -57,7 +59,7 @@ export function Day() {
   const sun = useRef<HTMLDivElement>(null);
   const digits = useRef<HTMLParagraphElement>(null);
   const [now, setNow] = useState(0);
-  useScrollProgress(section, motion, (p) => {
+  const go = useScene(section, SCENE, (p) => {
     const { minutes, place } = timeAt(p);
     if (digits.current) digits.current.textContent = clock(Math.round(minutes / 5) * 5);
     const day = place / (MOMENTS.length - 1);
@@ -95,6 +97,16 @@ export function Day() {
             <p ref={digits} className="ld-clock" dir="ltr" aria-hidden="true">
               {clock(MOMENTS[0].at)}
             </p>
+            <SceneSteps
+              label={t('label')}
+              steps={MOMENTS.map((m) => ({
+                key: m.key,
+                text: clock(m.at),
+                name: `${clock(m.at)}: ${t(`${m.key}t`)}`,
+              }))}
+              now={now}
+              onPick={(i) => go(i / (MOMENTS.length - 1))}
+            />
             <ol className="ld-moments" aria-label={t('label')}>
               {MOMENTS.map((m, i) => (
                 <li key={m.key} data-now={!motion || i === now || undefined}>

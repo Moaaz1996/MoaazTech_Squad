@@ -5,6 +5,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { container } from '@/app/_server/container';
 import { loginUser } from '@/app/_server/session';
 import { InvitationView } from '@/components/invitation-view';
+import { HomeLogo } from '@/components/home-logo';
 import { SignedOutFrame } from '@/components/signed-out-frame';
 import { ThemeSync } from '@/components/theme-sync';
 import { buttonClasses } from '@/components/ui/button';
@@ -47,6 +48,7 @@ export default async function InvitationPage({ params }: Props) {
       <ThemeSync theme={DEFAULT_UI_THEME} />
       {invitation ? (
         <SignedOutFrame
+          logo={<HomeLogo signedIn={Boolean(user)} />}
           title={t('title', { organization: invitation.organizationName })}
           testId="invitation-page"
         >
@@ -61,7 +63,12 @@ export default async function InvitationPage({ params }: Props) {
           />
         </SignedOutFrame>
       ) : (
-        <SignedOutFrame title={t('invalidTitle')} intro={t('invalidText')} testId="invitation-invalid">
+        <SignedOutFrame
+          logo={<HomeLogo signedIn={Boolean(user)} />}
+          title={t('invalidTitle')}
+          intro={t('invalidText')}
+          testId="invitation-invalid"
+        >
           <Link href="/" className={`mt-5 w-full ${buttonClasses('secondary')}`}>
             {t('toApp')}
           </Link>

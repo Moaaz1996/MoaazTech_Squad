@@ -4,12 +4,12 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
 import { currentUser } from '@/app/_server/session';
+import { HomeLogo } from '@/components/home-logo';
 import { LanguageSwitch } from '@/components/language-switch';
 import { SignUpFlow } from '@/components/sign-up-flow';
 import { ThemeSync } from '@/components/theme-sync';
 import { CARD } from '@/components/ui/card';
 import { LINK } from '@/components/ui/field';
-import { Logo } from '@/components/ui/logo';
 import { Link } from '@/lib/i18n/navigation';
 import { DEFAULT_UI_THEME } from '@/lib/theme';
 import { SIGN_UP_ACTION } from '@/modules/auth';
@@ -41,7 +41,7 @@ export default async function SignUpPage({ params }: { params: Promise<{ locale:
       <div className="min-h-dvh bg-[radial-gradient(60rem_30rem_at_50%_-10%,var(--accent-soft),transparent_70%)]">
         <header className="mx-auto flex max-w-md items-center justify-between px-4 pt-6">
           <p>
-            <Logo size={44} />
+            <HomeLogo />
           </p>
           <LanguageSwitch />
         </header>
