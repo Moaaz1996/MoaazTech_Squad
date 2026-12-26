@@ -1,39 +1,21 @@
 'use client';
 
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
-import { LOCALES } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
 
 import { Logo } from '../ui/logo';
 import { Day } from './day';
 import { Discussion } from './discussion';
 import { ExpertOrb, EXPERTS } from './experts';
+import { Footer } from './footer';
 import { Hero } from './hero';
 import { Memory } from './memory';
 import { MotionContext, useMotionAllowed } from './motion';
+import { OtherLanguage } from './other-language';
 import { MainButton, Reveal, RisingTitle } from './parts';
 import { PassingQuestions, Squad } from './squad';
-
-/** The other language. A plain link: the address of this page is not the one the router knows (next.config.ts). */
-function OtherLanguage() {
-  const t = useTranslations('languageSwitch');
-  const current = useLocale();
-  const other = LOCALES.find((l) => l !== current) ?? 'en';
-  return (
-    // A full page load on purpose, so the language and the direction of the document change with it.
-    <a
-      href={`/${other}`}
-      lang={other}
-      hrefLang={other}
-      className="ld-nav-link"
-      data-testid={`language-${other}`}
-    >
-      {t(other)}
-    </a>
-  );
-}
 
 const TRUST = [1, 2, 3, 4, 5] as const;
 
@@ -63,7 +45,7 @@ export function Landing({ signUpOpen, contactEmail }: { signUpOpen: boolean; con
             ))}
           </nav>
           <div className="ld-header-end">
-            <OtherLanguage />
+            <OtherLanguage className="ld-nav-link" testId />
             <Link href="/sign-in" className="ld-nav-link" data-testid="landing-sign-in">
               {t('signIn')}
             </Link>
@@ -106,18 +88,7 @@ export function Landing({ signUpOpen, contactEmail }: { signUpOpen: boolean; con
           </section>
         </main>
 
-        <footer className="ld-footer">
-          <p>{t('footer.rights')}</p>
-          <nav aria-label={t('footer.label')}>
-            <Link href="/terms">{t('footer.terms')}</Link>
-            <Link href="/privacy">{t('footer.privacy')}</Link>
-            {contactEmail ? (
-              <a href={`mailto:${contactEmail}`} data-testid="landing-contact">
-                {t('footer.contact')}: <span dir="ltr">{contactEmail}</span>
-              </a>
-            ) : null}
-          </nav>
-        </footer>
+        <Footer signUpOpen={signUpOpen} contactEmail={contactEmail} />
 
         {allowed ? (
           <button

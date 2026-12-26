@@ -34,7 +34,9 @@ const SKY = {
   ],
 } as const;
 
-const SCENE = { lead: 2500, play: 22_000, hold: 4500 };
+const SCENE = { lead: 1000, play: 10_000, hold: 2000 };
+/** A time that somebody pressed stays longer, so there is time to read. */
+const PRESSED_MS = 2500;
 
 /** Western digits in both languages (RULE-057). */
 const clock = (minutes: number) =>
@@ -105,7 +107,7 @@ export function Day() {
                 name: `${clock(m.at)}: ${t(`${m.key}t`)}`,
               }))}
               now={now}
-              onPick={(i) => go(i / (MOMENTS.length - 1))}
+              onPick={(i) => go(i / (MOMENTS.length - 1), PRESSED_MS)}
             />
             <ol className="ld-moments" aria-label={t('label')}>
               {MOMENTS.map((m, i) => (

@@ -55,7 +55,7 @@ export interface Scene {
   hold: number;
 }
 /** The way back to the first picture. */
-const BACK_MS = 1200;
+const BACK_MS = 700;
 
 /** How far a scene is, 0 to 1, after it has played for `ms`. It starts again after its end. */
 export function sceneAt({ lead, play, hold }: Scene, ms: number): number {
@@ -65,22 +65,22 @@ export function sceneAt({ lead, play, hold }: Scene, ms: number): number {
 }
 
 /** The way to a part that the visitor chose. */
-const GLIDE_MS = 700;
+const GLIDE_MS = 450;
 
 /**
  * CR-031 (owner decision): a scene plays by itself while it stands in the middle of the screen; scrolling only moves the page.
  * It stops where it is when it leaves the middle or the visitor presses pause, and goes on from there.
- * The answer moves the scene to a place of its way, 0 to 1; from there it goes on.
+ * The answer moves the scene to a place of its way, 0 to 1; there it rests for `restMs` and then goes on.
  */
 export function useScene(
   section: RefObject<HTMLElement | null>,
   scene: Scene,
   draw: (progress: number) => void,
-): (place: number) => void {
+): (place: number, restMs?: number) => void {
   const { motion, running } = useMotion();
   const played = useRef(0);
   const latest = useRef(draw);
-  const glide = useRef<((to: number) => void) | null>(null);
+  const glide = useRef<((to: number, restMs: number) => void) | null>(null);
   useEffect(() => {
     latest.current = draw;
   });
@@ -92,6 +92,7 @@ export function useScene(
     let before = 0;
     let onScreen = false;
     let way: { from: number; to: number; done: number } | null = null;
+    let rest = 0;
     const show = () => latest.current(sceneAt({ lead, play, hold }, played.current));
     const next = (time: number) => {
       // A tab that was in the background does not jump ahead.
@@ -104,6 +105,8 @@ export function useScene(
           played.current = lead + way.to * play;
           way = null;
         }
+      } else if (rest > 0) {
+        rest -= passed;
       } else {
         played.current += passed;
         show();
@@ -115,7 +118,8 @@ export function useScene(
       before = 0;
       frame = requestAnimationFrame(next);
     };
-    glide.current = (to) => {
+    glide.current = (to, restMs) => {
+      rest = restMs;
       way = { from: sceneAt({ lead, play, hold }, played.current), to, done: 0 };
       start();
     };
@@ -136,7 +140,7 @@ export function useScene(
       glide.current = null;
     };
   }, [motion, running, section, lead, play, hold]);
-  return useCallback((place) => glide.current?.(place), []);
+  return useCallback((place, restMs = 0) => glide.current?.(place, restMs), []);
 }
 
 /** Whether an element is on the screen, told to `changed`; for work that should rest when nobody sees it. */

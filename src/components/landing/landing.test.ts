@@ -47,8 +47,8 @@ describe('US-159 TC-552 a scene that plays by itself', () => {
     const scene = { lead: 1000, play: 4000, hold: 2000 };
     const at = (ms: number) => sceneAt(scene, ms);
     expect([0, 1000, 3000, 5000, 7000].map(at)).toEqual([0, 0, 0.5, 1, 1]);
-    expect(at(7600)).toBeCloseTo(0.5);
-    expect(at(8200)).toBe(0);
-    expect(at(8200 + 3000)).toBe(0.5);
+    expect(at(7350)).toBeCloseTo(0.5);
+    expect(at(7700)).toBe(0);
+    expect(at(7700 + 3000)).toBe(0.5);
   });
 });

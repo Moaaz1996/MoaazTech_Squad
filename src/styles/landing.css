@@ -1469,23 +1469,93 @@
 }
 
 /* ---- Footer and the pause button --------------------------------------------------------------------------- */
-.ld-footer,
-.ld-footer nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 28px;
-}
 .ld-footer {
-  justify-content: space-between;
-  padding: 36px var(--side);
-  padding-inline-end: calc(var(--side) + 64px);
-  border-top: 1px solid var(--line);
+  position: relative;
+  padding: clamp(56px, 7vw, 96px) var(--side) 28px;
+  background: linear-gradient(var(--surface), var(--bg));
   color: var(--mute);
   font-size: 15px;
 }
-.ld-footer a:hover {
+/* The gradient of the logo, as a thin line on top. */
+.ld-footer::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent), #d9506e, transparent);
+  content: '';
+}
+.ld-footer-parts {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.8fr);
+  grid-auto-columns: minmax(max-content, 1fr);
+  grid-auto-flow: column;
+  gap: 40px clamp(28px, 4vw, 72px);
+}
+.ld-footer-brand p {
+  max-width: 24em;
+  margin-top: 18px;
+}
+.ld-footer h2 {
+  margin-bottom: 10px;
   color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+.ld-footer li > a,
+.ld-footer-end > a,
+.ld-footer-mail {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  transition: color 200ms ease;
+}
+.ld-footer :is(li, .ld-footer-end) > a:hover {
+  color: var(--ink);
+}
+.ld-footer-mail {
+  color: var(--accent-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ld-footer-mail:hover {
   text-decoration: underline;
+}
+.ld-footer-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 28px;
+  margin-top: clamp(40px, 5vw, 72px);
+  /* Room for the pause button. */
+  padding-inline-end: 64px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.ld-footer-end p {
+  margin-inline-end: auto;
+}
+@media (width < 1000px) {
+  .ld-footer-parts {
+    grid-template-columns: 1fr 1fr;
+    grid-auto-flow: row;
+  }
+  .ld-footer-brand {
+    grid-column: 1 / -1;
+  }
+}
+@media (width < 640px) {
+  /* A long address stays on one line. */
+  .ld-footer section:has(.ld-footer-mail) {
+    grid-column: 1 / -1;
+  }
+  .ld-footer li > a,
+  .ld-footer-end > a,
+  .ld-footer-mail {
+    min-height: 44px;
+  }
+  .ld-footer-end p {
+    width: 100%;
+  }
 }
 .ld-pause {
   position: fixed;

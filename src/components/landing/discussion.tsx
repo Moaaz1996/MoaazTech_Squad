@@ -15,7 +15,7 @@ const TABLE = [
 ] as const satisfies readonly { key: ExpertKey; says: string; then: string }[];
 
 const STEPS = ['s1', 's2', 's3', 's4'] as const;
-const SCENE = { lead: 0, play: 18_000, hold: 6000 };
+const SCENE = { lead: 0, play: 9000, hold: 3000 };
 /** Where on the way through the scene each part of it moves. */
 const PARTS = [
   ['--ask', 0, 0.1],

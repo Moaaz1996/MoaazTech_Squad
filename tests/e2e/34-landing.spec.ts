@@ -36,6 +36,11 @@ test('US-159 TC-547 a visitor sees the page, changes the language and starts the
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(title(ar));
   await expect(page.locator('footer a[href="/ar/terms"], footer a[href="/ar/privacy"]')).toHaveCount(2);
   await expect(page.getByTestId('landing-contact')).toHaveCount(0); // EC-326: no address is set here
+  await expect(page.locator('footer').getByRole('heading')).toHaveText([
+    ar.landing.footer.product,
+    ar.landing.footer.account,
+    ar.landing.footer.legal,
+  ]);
   await page.getByTestId('landing-cta').click();
   await expect(page).toHaveURL(/\/ar\/sign-up$/);
   await page.goto('/en');
