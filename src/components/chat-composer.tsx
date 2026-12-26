@@ -20,6 +20,7 @@ import { Button, buttonClasses } from './ui/button';
 import { CHECK, INPUT } from './ui/field';
 import { Icon } from './ui/icons';
 import { useToast } from './ui/toast';
+import { useInWorkspace } from './use-app-path';
 
 interface Attachment {
   key: string;
@@ -116,6 +117,7 @@ export function ChatComposer({
   const [tracking, setTracking] = useState<TrackingRequest | null>(null);
   const tt = useTranslations('tracking');
   const toast = useToast();
+  const inWorkspace = useInWorkspace();
   const [fromVoice, setFromVoice] = useState(false);
   const [seenSent, setSeenSent] = useState(sentCount);
   // DEF-035: a message accepted through the "send to N agents" dialog or the agent picker never returns through
@@ -228,7 +230,7 @@ export function ChatComposer({
     }
     // FR-028 / PQ-3: "@Legal track … every Monday" becomes a confirmation card; nothing is created until confirmed.
     if (!skipReminder && files.length === 0) {
-      const request = parseTrackingRequest(text);
+      const request = inWorkspace ? null : parseTrackingRequest(text); // CR-028: no tracking in the workspace
       if (request) {
         setReminder(null);
         setTracking(request);

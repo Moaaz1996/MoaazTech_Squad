@@ -10,7 +10,8 @@ import { localMonthStart } from '@/lib/time/local';
 export interface UsageRow {
   accountId: string;
   agentId: string | null;
-  connectionId: string;
+  /** Null for a connection of the platform (ADR-045 §4). */
+  connectionId: string | null;
   jobKind: string;
   modelId: string;
   tokensIn: number;
@@ -66,7 +67,7 @@ export async function monthlyTokensUsedUp(db: Db, now: Date): Promise<boolean> {
 export async function audioMinutePrice(
   db: Db,
   accountId: string,
-  connectionId: string,
+  connectionId: string | null,
   modelId: string,
 ): Promise<number> {
   const [row] = await db.query<{ p: string | number | null }>(

@@ -4,6 +4,7 @@ import { useTranslations } from 'next-intl';
 
 import { Link, usePathname } from '@/lib/i18n/navigation';
 
+import { useAppPath } from './use-app-path';
 import { TabTrack, tabItemClasses } from './ui/tabs';
 
 const TABS = [
@@ -19,16 +20,17 @@ const TABS = [
 export function KnowledgeTabs() {
   const t = useTranslations('knowledge');
   const pathname = usePathname();
-  const index = TABS.findIndex(([href]) => href === pathname);
+  const path = useAppPath();
+  const index = TABS.findIndex(([href]) => path(href) === pathname);
   return (
     <nav aria-label={t('tabsLabel')}>
       <TabTrack count={TABS.length} index={index} label={t('tabsLabel')}>
         {TABS.map(([href, key, testId]) => {
-          const current = pathname === href;
+          const current = pathname === path(href);
           return (
             <Link
               key={href}
-              href={href}
+              href={path(href)}
               aria-current={current ? 'page' : undefined}
               data-testid={testId}
               className={tabItemClasses(current)}

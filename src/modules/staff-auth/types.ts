@@ -35,7 +35,8 @@ export type PlatformOwnerAction =
   | 'catalogue.delete'
   | 'catalogue.accounts'
   | 'catalogue.knowledge_withdraw'
-  | 'knowledge.open';
+  | 'knowledge.open'
+  | 'workspace.open';
 
 /** The signed-in staff member of one request, read again from the database every time (ADR-038 §3). */
 export interface StaffUser {

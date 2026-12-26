@@ -45,6 +45,7 @@ import { CHECK, INPUT_INLINE, LINK } from './ui/field';
 import { Icon } from './ui/icons';
 import { useToast, useUndo } from './ui/toast';
 import { announceTrashChange } from './trash-events';
+import { useAppPath } from './use-app-path';
 
 /** ~85 reads a minute while replies run, within API-040's 120/min (fallback when live updates fail). */
 const POLL_MS = 700;
@@ -101,6 +102,7 @@ export function ThreadViewScreen({
   const locale = useLocale() as Locale;
   const format = useFormatter();
   const router = useRouter();
+  const path = useAppPath();
   const [thread, setThread] = useState(initialThread);
   const [messages, setMessages] = useState<MessageView[]>(() => [...initialMessages.items].reverse());
   const [olderCursor, setOlderCursor] = useState(initialMessages.nextCursor);
@@ -345,7 +347,7 @@ export function ThreadViewScreen({
     const id = thread.id;
     const res = await api(locale, `/threads/${id}`, { method: 'DELETE' });
     if (!res.ok) return setMessage({ kind: 'error', text: res.problem.title });
-    router.push('/chat');
+    router.push(path('/chat'));
     // CR-012 (RULE-079, ADR-021): Undo restores the conversation with API-039 (attachments come back with it).
     undo({
       text: tu('movedToTrash'),
@@ -426,7 +428,7 @@ export function ThreadViewScreen({
           )
         : null}
       <Link
-        href="/chat"
+        href={path('/chat')}
         className="inline-flex items-center gap-1 self-start rounded-chip text-sm font-medium text-accent hover:underline"
       >
         <Icon name="arrowBack" size={16} className="rtl:-scale-x-100" />
@@ -630,7 +632,7 @@ export function ThreadViewScreen({
                     (m.systemCode === 'AI_KEY_INVALID' ||
                       m.systemCode === 'AI_OUT_OF_CREDIT' ||
                       m.systemCode === 'AI_REQUEST_TOO_LARGE') ? (
-                      <Link href="/settings/ai" className={LINK}>
+                      <Link href={path('/settings/ai')} className={LINK}>
                         {t('aiSettingsLink')}
                       </Link>
                     ) : null}
@@ -704,7 +706,7 @@ export function ThreadViewScreen({
         <FormMessage kind={message.kind}>
           {message.text}{' '}
           {message.aiLink && isAdmin ? (
-            <Link href="/settings/ai" className="underline">
+            <Link href={path('/settings/ai')} className="underline">
               {t('aiSettingsLink')}
             </Link>
           ) : null}

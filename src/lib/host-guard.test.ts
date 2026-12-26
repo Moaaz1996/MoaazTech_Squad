@@ -1,7 +1,17 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { clearedSessionCookie, SESSION_COOKIE, sessionCookie } from './cookies';
-import { adminHomePath, hostConfigFromEnv, hostDecision, isStaffRoute, normaliseHost } from './host-guard';
+import {
+  adminHomePath,
+  hostConfigFromEnv,
+  hostDecision,
+  isAdminHost,
+  isStaffRoute,
+  normaliseHost,
+} from './host-guard';
 import { jsonResponse, withApi } from './http';
 
 const hosts = { appHost: 'app.example.test', adminHost: 'admin.example.test' };
@@ -15,7 +25,7 @@ describe('CR-020 C1 ADR-038 host guard (hostDecision)', () => {
   it('US-119 W-C1c customer routes are served on APP_HOST and answer 404 on ADMIN_HOST', () => {
     for (const path of [
       '/api/v1/me',
-      '/api/v1/threads',
+      '/api/v1/usage/summary',
       '/en/chat',
       '/ar',
       '/api/v1/channels/telegram/webhook',
@@ -86,6 +96,113 @@ describe('CR-020 C1 ADR-038 host guard (hostDecision)', () => {
     ]);
     expect(at('/', 'app.example.test')).toBeNull();
     expect(adminHomePath({}, 'admin.example.test', '/')).toBeNull();
+  });
+});
+
+/** Every method and address of the API, read from the source, with an id for each parameter. */
+function customerEndpoints(): string[] {
+  const dir = path.resolve(import.meta.dirname, '../app/api/v1');
+  return readdirSync(dir, { recursive: true, encoding: 'utf8' })
+    .filter((file) => path.basename(file) === 'route.ts')
+    .flatMap((file) => {
+      const source = readFileSync(path.join(dir, file), 'utf8');
+      const address = `/api/v1/${path.dirname(file)}`;
+      return [...source.matchAll(/export const (GET|POST|PUT|PATCH|DELETE)\b/gu)].map(
+        (m) => `${m[1]} ${address}`,
+      );
+    })
+    .filter((endpoint) => !isStaffRoute(endpoint.split(' ')[1]!))
+    .sort();
+}
+
+describe('CR-028 ADR-045 §3 the closed list of the workspace', () => {
+  it('TC-545 R-49 on the portal only these customer addresses are served, each with these methods', () => {
+    const served = customerEndpoints().filter((endpoint) => {
+      const [method, address] = endpoint.split(' ');
+      const concrete = address!.replaceAll(/\[[^\]]+\]/gu, 'x1');
+      expect(hostDecision(hosts, 'app.example.test', concrete, method), endpoint).toBe('serve');
+      return hostDecision(hosts, 'admin.example.test', concrete, method) === 'serve';
+    });
+    // A new address or method is a decision: it is added here and in ADR-045 together.
+    expect(served.map((e) => e.replace('/api/v1/', ''))).toMatchInlineSnapshot(`
+      [
+        "DELETE documents/[documentId]",
+        "DELETE kb/items/[kbItemId]",
+        "DELETE notes/[noteId]",
+        "DELETE reminders/[reminderId]",
+        "DELETE tasks/[taskId]",
+        "DELETE threads/[threadId]",
+        "GET agenda/today",
+        "GET agents",
+        "GET agents/[agentId]",
+        "GET documents",
+        "GET documents/[documentId]",
+        "GET documents/[documentId]/access",
+        "GET kb/items",
+        "GET kb/items/[kbItemId]",
+        "GET kb/proposals",
+        "GET notes",
+        "GET notifications",
+        "GET reminders",
+        "GET tasks",
+        "GET threads",
+        "GET threads/[threadId]",
+        "GET threads/[threadId]/messages",
+        "GET trash",
+        "PATCH kb/items/[kbItemId]",
+        "PATCH notes/[noteId]",
+        "PATCH reminders/[reminderId]",
+        "PATCH tasks/[taskId]",
+        "PATCH threads/[threadId]",
+        "POST documents/[documentId]/complete",
+        "POST documents/upload-url",
+        "POST kb/items",
+        "POST kb/items/from-document",
+        "POST kb/proposals/[proposalId]/answer",
+        "POST kb/proposals/[proposalId]/decision",
+        "POST kb/proposals/bulk-decision",
+        "POST kb/unavailable-agents",
+        "POST messages/[messageId]/retry",
+        "POST notes",
+        "POST notifications/[notificationId]/read",
+        "POST notifications/read-all",
+        "POST privacy/data-transfer-acknowledgements",
+        "POST realtime/token",
+        "POST reminders",
+        "POST reminders/[reminderId]/actions",
+        "POST reminders/parse",
+        "POST speech/transcriptions",
+        "POST tasks",
+        "POST threads",
+        "POST threads/[threadId]/messages",
+        "POST threads/[threadId]/restore",
+        "POST threads/[threadId]/turns/[turnId]/stop",
+        "POST trash/[itemType]/[itemId]/restore",
+        "PUT documents/[documentId]/access",
+        "PUT messages/[messageId]/rating",
+      ]
+    `);
+  });
+
+  it('TC-545 the pages of the user app stay closed on the portal; a longer or shorter address is not in the list', () => {
+    for (const p of [
+      '/en/chat',
+      '/knowledge',
+      '/ar/settings/ai',
+      '/api/v1/threadsx',
+      '/api/v1/threads/a/b',
+      '/api/v1/kb',
+    ])
+      expect(hostDecision(hosts, 'admin.example.test', p), p).toBe('not_found');
+    expect(hostDecision(hosts, 'admin.example.test', '/en/admin/workspace/chat')).toBe('serve');
+    expect(hostDecision(hosts, 'app.example.test', '/en/admin/workspace/chat')).toBe('not_found');
+  });
+
+  it('ADR-045 §2 the staff session decides on the admin host only', () => {
+    expect(isAdminHost(hosts, 'Admin.example.test:443')).toBe(true);
+    expect(isAdminHost(hosts, 'app.example.test')).toBe(false);
+    expect(isAdminHost({ adminHost: hosts.adminHost }, 'admin.example.test')).toBe(false);
+    expect(isAdminHost({}, null)).toBe(false);
   });
 });
 
