@@ -1,38 +1,35 @@
 'use client';
 
-import { useLocale, useTranslations } from 'next-intl';
-import { useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { LOCALES } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
 
 import { Logo } from '../ui/logo';
 import { Day } from './day';
 import { Discussion } from './discussion';
 import { ExpertOrb, EXPERTS } from './experts';
+import { BackToTop } from './back-to-top';
+import { Footer } from './footer';
 import { Hero } from './hero';
 import { Memory } from './memory';
 import { MotionContext, useMotionAllowed } from './motion';
+import { OtherLanguage } from './other-language';
 import { MainButton, Reveal, RisingTitle } from './parts';
 import { PassingQuestions, Squad } from './squad';
 
-/** The other language. A plain link: the address of this page is not the one the router knows (next.config.ts). */
-function OtherLanguage() {
-  const t = useTranslations('languageSwitch');
-  const current = useLocale();
-  const other = LOCALES.find((l) => l !== current) ?? 'en';
-  return (
-    // A full page load on purpose, so the language and the direction of the document change with it.
-    <a
-      href={`/${other}`}
-      lang={other}
-      hrefLang={other}
-      className="ld-nav-link"
-      data-testid={`language-${other}`}
-    >
-      {t(other)}
-    </a>
-  );
+/** A link inside the page moves the page; the address stays clean (owner, 2026-12-26). Without scripts it works as a normal link. */
+function moveToPart(event: MouseEvent): void {
+  if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="#"]');
+  const part = link && document.getElementById(link.hash.slice(1));
+  if (!part) return;
+  event.preventDefault();
+  if (part.id === 'main') window.scrollTo({ top: 0 });
+  else part.scrollIntoView();
+  // The keyboard goes on from there.
+  part.tabIndex = -1;
+  part.focus({ preventScroll: true });
 }
 
 const TRUST = [1, 2, 3, 4, 5] as const;
@@ -45,9 +42,21 @@ export function Landing({ signUpOpen, contactEmail }: { signUpOpen: boolean; con
   const [paused, setPaused] = useState(false);
   const state = useMemo(() => ({ motion: allowed, running: allowed && !paused }), [allowed, paused]);
 
+  const page = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = page.current;
+    element?.addEventListener('click', moveToPart);
+    return () => element?.removeEventListener('click', moveToPart);
+  }, []);
+
   return (
     <MotionContext value={state}>
-      <div className="landing" data-motion={allowed ? 'on' : 'off'} data-paused={paused || undefined}>
+      <div
+        ref={page}
+        className="landing"
+        data-motion={allowed ? 'on' : 'off'}
+        data-paused={paused || undefined}
+      >
         <a href="#main" className="ld-skip">
           {shell('skipToContent')}
         </a>
@@ -106,19 +115,9 @@ export function Landing({ signUpOpen, contactEmail }: { signUpOpen: boolean; con
           </section>
         </main>
 
-        <footer className="ld-footer">
-          <p>{t('footer.rights')}</p>
-          <nav aria-label={t('footer.label')}>
-            <Link href="/terms">{t('footer.terms')}</Link>
-            <Link href="/privacy">{t('footer.privacy')}</Link>
-            {contactEmail ? (
-              <a href={`mailto:${contactEmail}`} data-testid="landing-contact">
-                {t('footer.contact')}: <span dir="ltr">{contactEmail}</span>
-              </a>
-            ) : null}
-          </nav>
-        </footer>
+        <Footer contactEmail={contactEmail} />
 
+        <BackToTop />
         {allowed ? (
           <button
             type="button"
