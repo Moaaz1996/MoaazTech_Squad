@@ -6,6 +6,7 @@
 | 0.2 | 2026-12-06 | solution-architect (CR-012) | Agent colour keys and the owner's choice (§2.4, letter colour as built, DEV-127); display name in the profile menu (§7.3, DEV-125); toast with Undo, sortable and filterable tables, row selection, colour picker and the daily bar chart (§8.1–§8.5). Effective when CR-012 is merged |
 | 0.3 | 2026-12-11 | business-analyst (CR-015) | Dictation language choice next to every mic button (§8.6, RULE-083). Effective when CR-015 is merged |
 | 0.4 | 2026-12-14 | business-analyst (CR-016) | §8.6 aligned with the built component (ENH-012): selected option text is `--accent-ink`, not `--accent`. Effective when CR-016 is merged |
+| 0.5 | 2026-12-26 | solution-architect (CR-029) | §11 Landing page. Effective when CR-029 is merged |
 
 > **Plain language:** this is the look of the app: colours, fonts, spacing, motion, light and dark themes, the side menu,
 > the profile menu and the logo. It changes how the app **looks**, not what it **does**. The interactive reference page the
@@ -297,3 +298,15 @@ Do not stretch, rotate or recolour the mark outside the gradient; do not place i
 - E-mails keep their layout; only the accent colour changes to violet and the header shows the text wordmark (no images, so
   e-mail clients do not block anything).
 - Telegram messages are unchanged (Telegram controls their look).
+
+## 11. Landing page (CR-029, FR-179)
+
+- **Idea:** the orbit of the logo. The agents travel on it; when somebody asks, they leave the orbit, talk, and come back with one answer.
+- **Always dark** (the dark tokens of §2, whatever the theme of the device), fonts of §3, agent colours of §2.4. One colour gradient, kept for
+  the orbit and the main button.
+- **Movement:** transform and opacity only, or one canvas behind the text. It follows the scroll and the pointer, stops outside the screen, and is off
+  with "less movement". Text is in the page from the server and never waits for a script.
+- **No new library, no request to another company**, no video. The security policy of the pages stays as it is.
+- **Address:** `/ar` and `/en` show the page to a visitor without a session cookie; the address does not change. With a session cookie the app
+  answers as before. Search engines may list this page only; every other page stays unlisted.
+- **Setting:** `CONTACT_EMAIL` (optional).
