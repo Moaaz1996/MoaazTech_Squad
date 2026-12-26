@@ -285,3 +285,10 @@ with nothing until the owner acts); **equal parts that the owner can change (cho
 - **Reason:** `PlanCreate` and `PlanPatch` have no `reason` any more; the audit entries of `plan.create` and `plan.change` have none. API-172, API-207 and API-248
   (a customer's plan and discount) keep it.
 - **Discount:** API-205 accepts `discount` since CR-027; the form now sends it.
+
+## 12. Amendment CR-031 (2026-12-26): the public contact address (RULE-162)
+- **Setting:** `platform.setting.contact_email` (text, empty by default). API-226 returns `contactEmail`; API-227 changes it (null takes it away), platform owner only,
+  audit `setting.change` with before and after. `reason` is needed only when the trial start or the daily summary is changed.
+- **Landing page:** reads it through one database function that returns this address and nothing else. When the database does not answer, the page is shown without it.
+- **Page:** `/admin/settings/contact`, next to the general settings.
+- **Not chosen:** a setting of the host (as in CR-029): the owner wants to change it himself without a new deployment.
