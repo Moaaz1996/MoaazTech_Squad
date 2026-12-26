@@ -272,7 +272,7 @@ describe('TD-016 chat turns as jobs', () => {
     );
     await app.db.query(`update public.agent set model_connection_id = $1, model_id = 'm'`, [conn!.id]);
     await app.db.query(
-      `insert into public.data_transfer_ack (account_id, provider, notice_version) values ($1, 'openai', 1)
+      `insert into public.data_transfer_ack (account_id, provider, notice_version) values ($1, 'openai', 2)
        on conflict do nothing`,
       [app.owner.accountId],
     );

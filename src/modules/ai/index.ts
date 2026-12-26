@@ -56,6 +56,7 @@ export {
   type ModelHttp,
   type ModelTarget,
 } from './language-models';
+export { ProviderSearch, supportsProviderSearch, type ProviderSource } from './provider-search';
 export {
   SPEECH_MODELS,
   SpeechGateway,

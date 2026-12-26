@@ -17,6 +17,7 @@ describe('CR-022 FR-156 the menu of the admin portal', () => {
       'agents',
       'plans',
       'ai',
+      'searches',
       'errors',
       'staff',
       'audit',

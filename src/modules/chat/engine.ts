@@ -12,7 +12,13 @@ import {
   type AgentService,
   type CopyKind,
 } from '@/modules/agents';
-import { estimateTokens, type ContextBudget, type GatewayResult, type ModelGateway } from '@/modules/ai';
+import {
+  estimateTokens,
+  type ContextBudget,
+  type GatewayResult,
+  type ModelGateway,
+  type ProviderSearch,
+} from '@/modules/ai';
 
 import type { LivePublisher } from './live';
 import { withoutMentionsText } from './routing';
@@ -83,6 +89,7 @@ export interface ReplyAugmenter {
   }): Promise<{
     block: string;
     tools?: ToolSet;
+    providerSearch?: ProviderSearch;
     maxSteps?: number;
     finish(language: Language): { citations: CitationInput[]; notes: string[]; code: string | null };
   }>;
@@ -520,6 +527,7 @@ export class TurnEngine {
         messages: this.fit(system, step.history, step.prompt + (context?.block ?? ''), inputCap),
         maxOutputTokens: outputCap,
         tools: context?.tools,
+        providerSearch: context?.providerSearch,
         maxSteps: context?.maxSteps,
         signal: controller.signal,
         onDelta: async (delta) => {

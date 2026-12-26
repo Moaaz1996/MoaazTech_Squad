@@ -24,6 +24,7 @@ import type {
   PlanCreate,
   PlanPatch,
   PlatformSettingsPatch,
+  SearchUsageQuery,
   SubscriptionChange,
 } from './schemas';
 
@@ -91,6 +92,12 @@ const accountPosition = z.object({ w: z.union([z.literal(0), z.literal(1)]), c: 
 const memberPosition = z.object({ j: instant, u: z.uuid() });
 const errorPosition = z.object({ at: instant, id: z.uuid() });
 const usagePosition = z.object({ n: z.number().int().min(0), u: z.uuid(), a: z.uuid() });
+
+const searchPosition = z.object({
+  s: z.number().int().min(0).max(100),
+  n: z.number().int().min(0),
+  a: z.uuid(),
+});
 
 /** API-171 without a start: the last 30 days. */
 const USAGE_RANGE_MS = 30 * 24 * 3_600_000;
@@ -326,6 +333,41 @@ export class StaffService {
     return repo.errorLogFilters(this.db, staffId);
   }
 
+  /** API-209 (RULE-131, RULE-116): the web searches of all accounts in a UTC month. Numbers only. */
+  async searchUsage({ staffId, locale }: StaffCall, query: SearchUsageQuery) {
+    const after = readCursor(searchPosition, query.cursor);
+    const periodStart = query.month ?? `${this.deps.clock.now().toISOString().slice(0, 7)}-01`;
+    const [rows, totals] = await Promise.all([
+      repo.searchUsage(this.db, staffId, periodStart, query.atLeastPercent, after, query.limit + 1),
+      repo.searchUsageTotals(this.db, staffId, periodStart),
+    ]);
+    const page = rows.slice(0, query.limit);
+    const last = page.at(-1);
+    return {
+      periodStart,
+      totals: {
+        platformUsed: toNumber(totals.platform_used),
+        providerUsed: toNumber(totals.provider_used),
+        accountsAtLimit: toNumber(totals.at_limit),
+      },
+      items: page.map((u) => ({
+        accountId: u.account_id,
+        type: u.account_type,
+        name: u.account_name,
+        planName: locale === 'ar' ? u.plan_name_ar : u.plan_name_en,
+        platformUsed: u.platform_used,
+        platformLimit: u.platform_limit,
+        addOnSearchesRemaining: u.addon_remaining,
+        providerUsed: u.provider_used,
+        limitReachedAt: iso(u.limit_reached_at),
+      })),
+      nextCursor:
+        rows.length > page.length && last
+          ? encodeCursor({ s: last.share, n: last.platform_used, a: last.account_id })
+          : null,
+    };
+  }
+
   /** API-171 (RULE-129): who uses which agent, in whole days of `timeZone`. Counts and dates only (EC-230). */
   async agentUsage(call: StaffCall, accountId: string, query: AgentUsageQuery, timeZone: string) {
     const after = readCursor(usagePosition, query.cursor);
@@ -434,11 +476,6 @@ export class StaffService {
   /** The add-ons that have not ended, for the page of the account. */
   async addOns(staffId: string, accountId: string) {
     return (await repo.addOns(this.db, staffId, accountId)).map(addOnOf);
-  }
-
-  /** The usual currency of its prices, by where its owner is. */
-  currency(staffId: string, accountId: string): Promise<string> {
-    return repo.accountCurrency(this.db, staffId, accountId);
   }
 
   /**

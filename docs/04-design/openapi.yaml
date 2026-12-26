@@ -13355,7 +13355,8 @@ paths:
       - staffCookieAuth: []
       description: 'Admin host (`ADMIN_HOST`, ADR-038). Permission `usage.view` (the platform owner always). Per account: platform searches used and
         the limit, add-on searches left (until the plan period end), provider searches (counted, billed to the customer), and the share of the limit used; totals for the month (for the
-        Tavily cost). Counts only: no queries, no results (RULE-116). Sorted by share used, highest first. ADR-041 §4.'
+        Tavily cost). Counts only: no queries, no results (RULE-116). Sorted by share used, highest first. ADR-041 §4. Built (DEV-260): only accounts
+        that searched in the month; for an earlier month `platformLimit` is the limit of today with the add-on searches used in that month.'
       parameters:
       - name: month
         in: query
@@ -13407,7 +13408,7 @@ paths:
         This month''s platform searches used and the limit, add-on searches left and their expiry (the plan period end), provider searches (for information: billed by the AI
         provider to the account''s key), the reset date, and `definition` = the text "One search = one web lookup an agent makes. Answers from knowledge
         files or from the AI itself don''t count." in the user''s language. Runs inside `withAccountContext()` as `msq_app` (ADR-022). ADR-041 §4.
-        Built (DEV-258); until add-ons and provider search are built, `addOnSearchesRemaining` and `providerUsed` are 0.'
+        Built (DEV-258); `providerUsed` counts the searches the AI provider made (DEV-260).'
       parameters:
       - $ref: '#/components/parameters/AccountId'
       responses:
@@ -13453,7 +13454,7 @@ paths:
       description: 'Customer host (`APP_HOST`, ADR-038). Owner of an individual account, owner or admin of an organization (members `403 FORBIDDEN`).
         `mode`: `auto` ("On", the default for a new agent: provider search when the agent''s connection and model support it, otherwise platform search),
         `provider`, `platform` or `off`. `provider` when the current connection or model has no provider search → `422 WEB_SEARCH_MODE_UNSUPPORTED`. The
-        answer says which search applies now (`effective`). Needs a live subscription (`403
+        answer says which search applies now (`effective`). Built (DEV-260). Needs a live subscription (`403
         SUBSCRIPTION_INACTIVE`, RULE-132). Activity log entry. Runs inside `withAccountContext()` as `msq_app` (ADR-022). ADR-041 §1.'
       parameters:
       - name: agentId
@@ -13498,7 +13499,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '422':
-          description: 'Problem details. CR-020 (when built): WEB_SEARCH_MODE_UNSUPPORTED'
+          description: 'Problem details. Codes: WEB_SEARCH_MODE_UNSUPPORTED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -14363,6 +14364,7 @@ components:
           type: [integer, 'null']
         supportsTools:
           type: [boolean, 'null']
+        webSearch: {type: boolean, description: 'The provider says if the model can use its own web search (Anthropic); missing when it does not say (DEV-260)'}
     TransferAckRequest:
       type: object
       required: [provider, noticeVersion]
@@ -15224,7 +15226,7 @@ components:
         attempt: {type: integer, minimum: 1, maximum: 4}
         errorCode:
           type: [string, 'null']
-          description: 'Failures (status retrying or failed): AI_BUSY, AI_KEY_INVALID, AI_OUT_OF_CREDIT, AI_RATE_LIMITED, AI_REQUEST_TOO_LARGE (CR-008), AI_REPLY_INCOMPLETE, NO_AI_CONNECTION, PLATFORM_SEARCH_LIMIT_REACHED (no web searches left this month, not retried, DEV-258), WEB_UNAVAILABLE, WEB_NOT_CONFIGURED, INTERNAL_ERROR. Skips (status skipped): MISSED (more than 24 h late; no catch-up), ACCOUNT_PAUSED (the account could not act at that time, EC-233), TASK_PAUSED, AGENT_DISABLED, BUDGET_HARD_STOP (CR-005, DEV-74)'
+          description: 'Failures (status retrying or failed): AI_BUSY, AI_KEY_INVALID, AI_OUT_OF_CREDIT, AI_RATE_LIMITED, AI_REQUEST_TOO_LARGE (CR-008), AI_REPLY_INCOMPLETE, NO_AI_CONNECTION, PLATFORM_SEARCH_LIMIT_REACHED (no web searches left this month, not retried, DEV-258), WEB_UNAVAILABLE, WEB_NOT_CONFIGURED, INTERNAL_ERROR. Skips (status skipped): MISSED (more than 24 h late; no catch-up), ACCOUNT_PAUSED (the account could not act at that time, EC-233), TASK_PAUSED, AGENT_DISABLED, BUDGET_HARD_STOP, WEB_SEARCH_OFF (DEV-260) (CR-005, DEV-74)'
         newItems: {type: integer}
         finishedAt:
           type: [string, 'null']
@@ -17142,7 +17144,7 @@ components:
       type: object
       required: [kind, quantity, price, reason]
       additionalProperties: false
-      description: CR-020 revision 3b (API-208; replaces `SearchPackGrant`). Staff set the size and the price.
+      description: CR-020 revision 3b (API-208; replaces `SearchPackGrant`). Staff set the size and the price, in USD only (CR-027).
       properties:
         kind: {$ref: '#/components/schemas/AddOnKind'}
         quantity: {type: integer, minimum: 1, maximum: 100000, description: 'searches 1..100,000; tasks 1..1,000 (more → 400 VALIDATION_FAILED)'}

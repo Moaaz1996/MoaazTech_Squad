@@ -89,7 +89,7 @@ async function addConnection(
     ],
   );
   await app.db.query(
-    `insert into public.data_transfer_ack (account_id, provider, notice_version) values ($1, $2, 1)
+    `insert into public.data_transfer_ack (account_id, provider, notice_version) values ($1, $2, 2)
      on conflict do nothing`,
     [app.owner.accountId, provider],
   );

@@ -37,6 +37,7 @@
 | 0.31 | 2026-12-25 | developer (CR-026) | Build 3 as built: migration `20270106000000_wave_c_telegram_places.sql` (staging: see staging-status.md): one active Telegram link per **person** and account (`channel_link_account_active_uk`, DEF-042), `channel_link.ended_with_place`, `app.channel_places`, `app.my_places`, `app.channel_leave_other_places` |
 | 0.32 | 2026-12-25 | developer (CR-020 C8) | Web searches as built: migration `20270107000000_wave_c_search_limits.sql` (staging: see staging-status.md): `account_search_usage (account_id, period_start, platform_used, limit_reached_at)`, `ops.search_reservation (id, account_id, place_id, period_start, released_at, created_at)` kept 90 days; `app.reserve_platform_search`, `app.release_platform_search`, `app.current_search_usage`. `account_place_usage.platform_searches` is now counted. Differences from the design: DEV-258 |
 | 0.33 | 2026-12-25 | developer (CR-020 C3, C8) | Add-ons as built: migration `20270108000000_wave_c_addons.sql` (staging: see staging-status.md): `account_addon` with `place_id` (null = the whole account), `account_search_usage.addon_used`, `ops.search_reservation.addon_id` (null = the plan); `app.account_entitlements()` includes the add-ons of the whole account; `staff_view.grant_addon`, `staff_view.account_addons`, `app.current_addons`, trigger `account_subscription_addons`. No `bought_by_user_id` until online payment. Differences from the design: DEV-259 |
+| 0.34 | 2026-12-25 | developer (CR-020 C8) | The search mode as built: migration `20270109000000_wave_c_search_mode.sql` (staging: see staging-status.md): `agent.web_search_mode` (default `auto`), `account_search_usage.provider_used` with `app.count_provider_searches`, `staff_view.search_usage` and `staff_view.search_usage_totals` (API-209) |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **object storage**: **Cloudflare R2**, or **Supabase
@@ -180,6 +181,7 @@ erDiagram
     bool enabled
     text disclaimer "legal finance hr or null"
     text colour "palette key or null = automatic (CR-012)"
+    text web_search_mode "auto provider platform or off (RULE-131)"
     uuid model_connection_id FK
     text model_id
     int current_version

@@ -6,9 +6,19 @@ import {
 } from '@/modules/staff-auth';
 
 export interface StaffMenuItem {
-  key: 'dashboard' | 'accounts' | 'agents' | 'plans' | 'ai' | 'errors' | 'staff' | 'audit' | 'settings';
+  key:
+    | 'dashboard'
+    | 'accounts'
+    | 'agents'
+    | 'plans'
+    | 'ai'
+    | 'searches'
+    | 'errors'
+    | 'staff'
+    | 'audit'
+    | 'settings';
   href: string;
-  icon: 'home' | 'people' | 'agents' | 'file' | 'ai' | 'alert' | 'security' | 'clock' | 'settings';
+  icon: 'home' | 'people' | 'agents' | 'file' | 'ai' | 'search' | 'alert' | 'security' | 'clock' | 'settings';
 }
 
 /**
@@ -24,6 +34,7 @@ const MENU: readonly (StaffMenuItem & {
   { key: 'agents', href: '/admin/agents', icon: 'agents', permission: 'catalogue.manage' },
   { key: 'plans', href: '/admin/plans', icon: 'file' },
   { key: 'ai', href: '/admin/ai-connections', icon: 'ai', permission: 'accounts.view' },
+  { key: 'searches', href: '/admin/search-usage', icon: 'search', permission: 'usage.view' },
   { key: 'errors', href: '/admin/error-logs', icon: 'alert', permission: 'errors.view' },
   { key: 'staff', href: '/admin/staff', icon: 'security', platformOwnerAction: 'staff.manage' },
   { key: 'audit', href: '/admin/audit-log', icon: 'clock', platformOwnerAction: 'audit.view' },

@@ -90,7 +90,7 @@ async function addConnection(supportsTools: boolean | null = null): Promise<void
     ],
   );
   await app.db.query(
-    `insert into public.data_transfer_ack (account_id, provider, notice_version) values ($1, 'openai', 1)`,
+    `insert into public.data_transfer_ack (account_id, provider, notice_version) values ($1, 'openai', 2)`,
     [app.owner.accountId],
   );
 }
@@ -427,7 +427,7 @@ describe('US-020 web lookups with sources (RULE-013, RULE-014, RULE-015)', () =>
   it('TC-209 DEF-022 NFR-012 on Groq the whole web answer stays within the free-tier budget (2 lookups, short extracts)', async () => {
     await app.db.query(`update public.ai_connection set provider = 'groq'`);
     await app.db.query(
-      `insert into public.data_transfer_ack (account_id, provider, notice_version) values ($1, 'groq', 1)
+      `insert into public.data_transfer_ack (account_id, provider, notice_version) values ($1, 'groq', 2)
        on conflict do nothing`,
       [app.owner.accountId],
     );

@@ -1,4 +1,4 @@
-export { AgentService, type Agent, type ModelRef } from './service';
+export { AgentService, type AgentWebSearch, type Agent, type ModelRef } from './service';
 export {
   BASELINE_TEXT,
   CONFIDENTIALITY_DECLINE,
@@ -22,6 +22,9 @@ export {
 export {
   AGENT_COLOURS,
   agentAvailabilitySchema,
+  agentWebSearchSchema,
+  WEB_SEARCH_MODES,
+  type WebSearchMode,
   agentColourSchema,
   agentIdSchema,
   listAgentsQuerySchema,

@@ -48,6 +48,8 @@ export interface WebToolOptions {
   budgetTokens?: number;
   /** DEF-022: lookups allowed for this reply (≤ RULE-015's 5). */
   maxLookups?: number;
+  /** Searches the AI provider made for the same reply (RULE-015 counts both together). */
+  otherLookups?: () => number;
 }
 
 /**
@@ -66,7 +68,7 @@ export function webSearchTool(options: WebToolOptions): { tools: ToolSet; log: L
     inputSchema: z.object({ query: z.string().describe('Short search query, at most 200 characters') }),
     execute: async ({ query }, { abortSignal }) => {
       if (log.limit) return NO_SEARCH_LEFT;
-      if (log.attempted >= maxLookups) {
+      if (log.attempted + (options.otherLookups?.() ?? 0) >= maxLookups) {
         return `LOOKUP_LIMIT: the limit of ${maxLookups} lookups for this answer is reached. Answer with the sources you have.`;
       }
       if (roomChars < MIN_RESULT_CHARS) {

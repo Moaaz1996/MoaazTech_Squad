@@ -3,14 +3,26 @@ import type { ToolSet } from 'ai';
 import type { Db } from '@/lib/db/types';
 import { isMine } from '@/lib/knowledge-sharing';
 import type { Clock } from '@/lib/time/clock';
-import { estimateTokens, type ContextBudget, type ModelGateway, type PreferredModel } from '@/modules/ai';
+import {
+  estimateTokens,
+  ProviderSearch,
+  type ContextBudget,
+  type ModelGateway,
+  type PreferredModel,
+} from '@/modules/ai';
 import { KB_TOP_K, orQuery } from '@/modules/kb';
-import { webSearchTool, wrapUntrusted, type LookupLog, type WebSearch } from '@/modules/web';
+import {
+  MAX_LOOKUPS_PER_REPLY,
+  webSearchTool,
+  wrapUntrusted,
+  type LookupLog,
+  type WebSearch,
+} from '@/modules/web';
 
 /**
  * Retrieval for one agent reply (FR-015, FR-021; RULE-017, RULE-019, RULE-064, RULE-070, RULE-073; ADR-003,
  * ADR-010 context budget): the relevant Knowledge Base items the agent may see, excerpts of documents
- * attached to the thread, and the `web_search` tool. Everything is added after the owner's message in data
+ * attached to the thread, and the web search of the agent (RULE-131). Everything is added after the owner's message in data
  * blocks; document and web text is wrapped as untrusted (RULE-069).
  */
 export const KB_TOKEN_BUDGET = 2_000;
@@ -36,6 +48,7 @@ export interface CitationInput {
 export interface ReplyContext {
   block: string;
   tools?: ToolSet;
+  providerSearch?: ProviderSearch;
   maxSteps?: number;
   /** After the reply: citations to store and notices appended by code (before the disclaimer). */
   /** `code`: the notice of a complete reply (RULE-131); its text is one of the notes. */
@@ -105,6 +118,11 @@ const NOTES = {
   noSource: {
     en: 'No web source was found for this answer (the lookup failed or found nothing).',
     ar: 'لم يُعثر على مصدر من الويب لهذه الإجابة (فشل البحث أو لم يجد نتائج).',
+  },
+  /** EC-235: the agent uses only the search of the AI provider, and the provider refused it. */
+  providerRefused: {
+    en: 'Your AI provider refused its web search, so this answer was written without one. Check the web search setting of your AI provider, or choose another web search for this agent.',
+    ar: 'رفض مزوّد الذكاء الاصطناعي لديك البحث في الويب، لذلك كُتبت هذه الإجابة بدون بحث. راجع إعداد البحث في الويب لدى المزوّد، أو اختر بحثًا آخر لهذا الوكيل.',
   },
   /** RULE-131, RULE-157: the agent goes on without web search. */
   searchLimit: {
@@ -245,6 +263,14 @@ export class RetrievalService {
     );
   }
 
+  private async searchMode(accountId: string, agentId: string): Promise<string> {
+    const [row] = await this.deps.db.query<{ mode: string }>(
+      `select web_search_mode as mode from public.agent where account_id = $1 and id = $2`,
+      [accountId, agentId],
+    );
+    return row?.mode ?? 'off';
+  }
+
   async prepare(args: PrepareArgs): Promise<ReplyContext> {
     const { accountId, agentId, threadId, question, budget } = args;
     // DEF-022: KB first, then documents, each within its share and within the room left in the request.
@@ -266,9 +292,15 @@ export class RetrievalService {
 
     let tools: ToolSet | undefined;
     let log: LookupLog | null = null;
-    if (this.deps.web.configured) {
+    let search: ProviderSearch | undefined;
+    const maxLookups = Math.min(MAX_LOOKUPS_PER_REPLY, budget?.maxLookups ?? MAX_LOOKUPS_PER_REPLY);
+    const mode = await this.searchMode(accountId, agentId);
+    if (mode !== 'off') {
       const model = await this.deps.gateway.resolveModel(accountId, args.preferred).catch(() => null);
-      if (model && model.supportsTools !== false) {
+      if (model?.providerSearch && mode !== 'platform')
+        search = new ProviderSearch(maxLookups, mode === 'provider' ? 'none' : 'platform');
+      // The platform's search is also what a backup connection without provider search uses.
+      if (this.deps.web.configured && model && model.supportsTools !== false) {
         const made = webSearchTool({
           search: this.deps.web,
           clock: this.deps.clock,
@@ -280,7 +312,8 @@ export class RetrievalService {
           ],
           ownerText: question,
           budgetTokens: budget?.webTokens,
-          maxLookups: budget?.maxLookups,
+          maxLookups,
+          otherLookups: () => search?.calls ?? 0,
         });
         tools = made.tools;
         log = made.log;
@@ -315,16 +348,22 @@ export class RetrievalService {
       );
     }
     lines.push(
-      tools
-        ? `You may call web_search (at most ${Math.min(5, budget?.maxLookups ?? 5)} times) for current or regulatory information; cite results as [W n].`
+      tools || search
+        ? `You may use web_search (at most ${maxLookups} times) for current or regulatory information. Write short queries without document, knowledge or personal text. Cite results that carry a number as [W n].`
         : 'Web lookups are not available for this answer: mark statements about current facts or regulations as unverified.',
     );
 
     return {
       block: lines.join('\n'),
       tools,
-      maxSteps: tools ? Math.min(MAX_STEPS_WITH_WEB, (budget?.maxLookups ?? 5) + 1) : undefined,
+      providerSearch: search,
+      maxSteps: tools ? Math.min(MAX_STEPS_WITH_WEB, maxLookups + 1) : undefined,
       finish: (language) => {
+        const accessedAt = this.deps.clock.now();
+        // One of the two answered: the platform's search only runs where the provider's did not.
+        const webSources = log?.sources.length
+          ? log.sources
+          : (search?.sources ?? []).map((s) => ({ ...s, accessedAt }));
         const citations: CitationInput[] = [
           ...kb.map((k) => ({
             kind: 'kb' as const,
@@ -357,7 +396,7 @@ export class RetrievalService {
                 },
               ]
             : []),
-          ...(log?.sources ?? []).map((s) => ({
+          ...webSources.map((s) => ({
             kind: 'web' as const,
             title: s.title,
             url: s.url,
@@ -375,7 +414,12 @@ export class RetrievalService {
           notes.push(NOTES.unread[language](u.filename, u.no_text_reason === 'model_cannot_read_images'));
         }
         if (log?.limit) notes.push(NOTES.searchLimit[log.limit][language]);
-        else if (log && log.attempted > 0 && log.succeeded === 0) notes.push(NOTES.noSource[language]);
+        else if (search?.refused && search.otherwise === 'none') notes.push(NOTES.providerRefused[language]);
+        else if (
+          (log?.attempted ?? 0) + (search?.calls ?? 0) > 0 &&
+          (log?.succeeded ?? 0) + (search?.searches ?? 0) === 0
+        )
+          notes.push(NOTES.noSource[language]);
         return { citations, notes, code: log?.limit ? 'PLATFORM_SEARCH_LIMIT_REACHED' : null };
       },
     };

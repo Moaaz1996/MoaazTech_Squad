@@ -19,7 +19,6 @@ import { seedMember, seedOrganization } from './support/db';
 import {
   auditLog,
   invitationLink,
-  PLATFORM_OWNER_ID,
   setUpOwner,
   setUpStaff,
   STAFF_ENV,
@@ -86,7 +85,7 @@ const give = (accountId: string, body: Body, who = staffOwner, key: string = ran
     staffRequest('POST', `/admin/accounts/${accountId}/add-ons`, {
       cookie: who.cookie,
       headers: { 'idempotency-key': key },
-      body: { price: { amountMinor: 5000, currency: 'SAR' }, reason: 'Asked by phone', ...body },
+      body: { price: { amountMinor: 5000, currency: 'USD' }, reason: 'Asked by phone', ...body },
     }),
     { accountId },
   );
@@ -363,7 +362,11 @@ describe('API-208 who may give one, and what is written down', () => {
     await json(await give(team, { kind: 'tasks', quantity: 50 }, manager), 201);
     expect(await refused({ kind: 'tasks', quantity: 1001 })).toBe('400 VALIDATION_FAILED');
     expect(await refused({ kind: 'searches', quantity: 0 })).toBe('400 VALIDATION_FAILED');
-    expect(await refused({ kind: 'tasks', quantity: 1, price: { amountMinor: -1, currency: 'SAR' } })).toBe(
+    // Every price of the platform is in US dollars.
+    expect(await refused({ kind: 'tasks', quantity: 1, price: { amountMinor: 100, currency: 'SAR' } })).toBe(
+      '400 VALIDATION_FAILED',
+    );
+    expect(await refused({ kind: 'tasks', quantity: 1, price: { amountMinor: -1, currency: 'USD' } })).toBe(
       '400 VALIDATION_FAILED',
     );
     expect(await refused({ kind: 'tasks', quantity: 1, reason: ' ' })).toBe('422 REASON_REQUIRED');
@@ -373,30 +376,6 @@ describe('API-208 who may give one, and what is written down', () => {
       '400 VALIDATION_FAILED',
     );
     expect(await refused({ kind: 'tasks', quantity: 1 }, staffOwner, randomUUID())).toBe('404 NOT_FOUND');
-  });
-
-  it('US-132 the usual currency is the one of the place where the owner is', async () => {
-    const currency = async () => {
-      const [row] = await app.db.query<{ currency: string }>(
-        `select staff_view.account_currency($1, $2) as currency`,
-        [PLATFORM_OWNER_ID, lone.accountId],
-      );
-      return row!.currency;
-    };
-    const live = (zone: string) =>
-      app.db.query(`update public.owner_settings set time_zone = $2 where account_id = $1`, [
-        lone.accountId,
-        zone,
-      ]);
-    const [before] = await app.db.query<{ time_zone: string }>(
-      `select time_zone from public.owner_settings where account_id = $1`,
-      [lone.accountId],
-    );
-    await live('Europe/Berlin');
-    expect(await currency()).toBe('EUR');
-    await live('Asia/Riyadh');
-    expect(await currency()).toBe('SAR');
-    await live(before!.time_zone);
   });
 
   it('RULE-132 not without a running plan', async () => {

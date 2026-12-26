@@ -15,6 +15,8 @@ export interface ModelInfo {
   name: string;
   contextWindow: number | null;
   supportsTools: boolean | null;
+  /** The provider says if the model can use its own web search (Anthropic); missing when it does not say. */
+  webSearch?: boolean;
 }
 
 export type ModelListResult =
@@ -53,6 +55,15 @@ function records(value: unknown): Record<string, unknown>[] {
   return Array.isArray(value)
     ? value.filter((v): v is Record<string, unknown> => typeof v === 'object' && v !== null)
     : [];
+}
+
+/** Anthropic: `capabilities.server_tools.web_search.supported`. */
+function reportedWebSearch(model: Record<string, unknown>): boolean | undefined {
+  const { server_tools: tools } = (model.capabilities ?? {}) as {
+    server_tools?: { web_search?: { supported?: unknown } } | null;
+  };
+  const supported = tools?.web_search?.supported;
+  return typeof supported === 'boolean' ? supported : undefined;
 }
 
 /** Maps each provider's response to ModelInfo. Unknown fields are ignored; entries without an id are dropped. */
@@ -95,12 +106,14 @@ export function parseModels(provider: AiProvider, body: unknown): ModelInfo[] {
       models = records(root.data).flatMap((m) => {
         const id = str(m.id);
         if (!id) return [];
+        const webSearch = provider === 'anthropic' ? reportedWebSearch(m) : undefined;
         return [
           {
             id,
             name: str(m.display_name) ?? str(m.name) ?? id,
             contextWindow: int(m.context_window) ?? int(m.context_length) ?? int(m.max_input_tokens),
             supportsTools: null,
+            ...(webSearch === undefined ? {} : { webSearch }),
           },
         ];
       });

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { PLATFORM_CURRENCY } from '@/lib/currency';
 import { parseReference } from '@/lib/error-reference';
 
 const accountState = z.enum(['read_only', 'active', 'deactivated', 'deleting']);
@@ -157,7 +158,7 @@ export const addOnGrantSchema = z
     quantity: z.int().min(1).max(ADD_ON_MAX.searches),
     price: z.strictObject({
       amountMinor: z.int().min(0).max(1_000_000_000),
-      currency: z.string().regex(/^[A-Z]{3}$/),
+      currency: z.literal(PLATFORM_CURRENCY),
     }),
     placeId: z.uuid().nullable().optional(),
     reason,
@@ -210,6 +211,15 @@ export const errorLogQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(50),
 });
 export type ErrorLogQuery = z.output<typeof errorLogQuerySchema>;
+
+/** API-209 query: a UTC month by its first day; accounts that used at least this share of their searches. */
+export const searchUsageQuerySchema = z.object({
+  month: z.iso.date().regex(/-01$/u, 'The first day of a month.').optional(),
+  atLeastPercent: z.coerce.number().int().min(0).max(100).optional(),
+  cursor,
+  limit,
+});
+export type SearchUsageQuery = z.output<typeof searchUsageQuerySchema>;
 
 /** API-171 query: whole days; without them the last 30 days. */
 export const agentUsageQuerySchema = z

@@ -1,7 +1,7 @@
 import type { Db } from '@/lib/db/types';
 
 import type { DisclaimerKind } from './baseline';
-import type { AgentColour } from './schemas';
+import type { AgentColour, WebSearchMode } from './schemas';
 
 export interface AgentRow {
   id: string;
@@ -27,11 +27,13 @@ export interface AgentRow {
   aliases: string[] | null;
   /** CR-012 (FR-103): palette key, or null = automatic. */
   colour: AgentColour | null;
+  /** RULE-131 */
+  web_search_mode: WebSearchMode;
 }
 
 const AGENT_COLUMNS = `a.id, a.account_id, a.slug, a.name_en, a.name_ar, a.role_en, a.role_ar, a.is_builtin,
   a.is_coordinator, a.enabled, a.disclaimer, a.model_connection_id, a.model_id, a.current_version, a.chosen_at,
-  a.availability, app.agent_available(a.id) as available, a.colour,
+  a.availability, app.agent_available(a.id) as available, a.colour, a.web_search_mode,
   (select coalesce(array_agg(al.alias order by al.created_at, al.alias), '{}') from public.agent_alias al
     where al.agent_id = a.id and al.kind = 'alias') as aliases`;
 
@@ -88,6 +90,20 @@ export async function setColour(
     [accountId, id, colour],
   );
   return rows.length > 0;
+}
+
+/** API-211 (RULE-131) */
+export async function setWebSearchMode(
+  db: Db,
+  accountId: string,
+  id: string,
+  mode: WebSearchMode,
+): Promise<void> {
+  await db.query(`update public.agent set web_search_mode = $3 where account_id = $1 and id = $2`, [
+    accountId,
+    id,
+    mode,
+  ]);
 }
 
 /** RULE-148: the account chose the Coordinator, and this person may use it (RULE-114); a chosen one is always on. */
@@ -158,7 +174,8 @@ export async function updateAgent(
 /** CR-017 RULE-093: the settings of every agent as on the first day. A choice stays a choice (RULE-146). */
 export async function resetSettings(db: Db, accountId: string): Promise<void> {
   await db.query(
-    `update public.agent set model_connection_id = null, model_id = null, colour = null where account_id = $1`,
+    `update public.agent set model_connection_id = null, model_id = null, colour = null, web_search_mode = 'auto'
+     where account_id = $1`,
     [accountId],
   );
   await db.query(
