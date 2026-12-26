@@ -329,7 +329,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-047, BR-049 | FR-146 (CR-020 revision 3, Wave C) | RULE-132, RULE-120, RULE-124, EC-232, EC-233, EC-252..EC-255 | — | US-127 | API-172, API-204, API-205, API-206, API-207, API-226, API-227 | ADR-040, ADR-032 | Built in part (C3: activation, automatic trial, switch, plan settings, reminders, a plan given by staff): `modules/staff`, `app/api/v1/admin/settings` | TC-469..TC-471, TC-498..TC-500 | TC-469..TC-471, TC-498..TC-500 Pass (local) | | CR-020, CR-021 |
 | BR-047 | FR-147 (CR-020 revision 3, Wave C; rev 3b note) | RULE-133, RULE-134, RULE-065, RULE-066, RULE-089, EC-236, EC-237 | — | US-128 | API-198..API-203 | ADR-038, ADR-027 | — (Wave C slice C3, CR-020) | TC-472..TC-474, TC-480 | Not run | | CR-020 |
 | BR-047 | FR-148 (CR-020 revision 3b, Wave C) | RULE-134, RULE-133, RULE-104, RULE-097, EC-240, EC-241, EC-242, EC-244 | — | US-130, US-131 | API-117, API-181, API-198, API-199, API-200, API-201, API-214..API-218 | ADR-038 §3a, ADR-027, ADR-004, ADR-039 | Built (C3): `modules/staff-auth`, `app/api/v1/admin/staff`, `app/api/v1/admin/audit-log` | TC-477, TC-478, TC-480..TC-484 | TC-477, TC-480..TC-484 Pass (local); TC-478 not run | | CR-020 |
-| BR-047 | FR-149 (CR-020 revision 3b, Wave C) | RULE-135, RULE-131, RULE-026, RULE-124, EC-243 | — | US-132, US-126 | API-208, API-209, API-210 | ADR-040 §5a, ADR-041 §3 | `modules/staff`, `modules/web`, `modules/usage` (§3bg) | TC-479 | Passed (local) | | CR-020 |
+| BR-047 | FR-149 (CR-020 revision 3b, Wave C) | RULE-135, RULE-131, RULE-026, RULE-124, EC-243 | — | US-132, US-126 | API-208, API-209, API-210 | ADR-040 §5a, ADR-041 §3 | — (Wave C slices C3, C8, CR-020) | TC-479 | Not run | | CR-020 |
 | BR-047, BR-020 | FR-150 (CR-020 revision 3c, Wave C) | RULE-136, RULE-134, RULE-091, RULE-066, RULE-094, EC-244, EC-245, EC-246, EC-247 | — | US-133, US-134 | API-003, API-007, API-117, API-119, API-124, API-127, API-199, API-201, API-216, API-217, API-218, API-219..API-222 | ADR-004 (rev 3c amendment), ADR-038 §3a, ADR-027 | — (Wave C slice C3, CR-020) | TC-486..TC-492 | Not run | | CR-020 |
 | BR-047 | FR-151 (CR-020 revision 3d, Wave C) | RULE-137, RULE-133, RULE-134, RULE-136, RULE-066, RULE-097, EC-242, EC-248, EC-249, EC-250, EC-251 | — | US-135, US-128, US-130 | API-117, API-118, API-198, API-199, API-201, API-214..API-218, API-221..API-225 | ADR-042, ADR-038 §3, §3a, §4, ADR-004 (rev 3d amendment), ADR-027 | Built (C3): `modules/staff-auth` | TC-483, TC-493..TC-497 | TC-496 Pass (local) | | CR-020 |
 | BR-044, BR-049 | FR-152 (CR-021, Wave C) | RULE-138, RULE-132, RULE-140, RULE-110, EC-252, EC-256, EC-263 | — | US-136 | API-136, API-157, API-228, API-229 | ADR-040 §8 | — (Wave C slice C3) | TC-499, TC-501 | Not run | | CR-021 |
@@ -351,6 +351,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-044 | FR-175 (CR-026, Wave C) | RULE-105, RULE-118 | — | — | API-100 | ADR-015, ADR-030 (amendment) | — | TC-540 | Pass (C3, local) | | CR-026 |
 | BR-049, BR-044 | FR-176 (CR-027, Wave C) | RULE-159, RULE-132, EC-315, EC-316 | — | US-156 | API-204, API-205, API-206, API-172, API-207 | ADR-040 §10 | — | TC-541, TC-543 | Not run | | CR-027 |
 | BR-049, BR-044 | FR-177 (CR-027, Wave C) | RULE-160, RULE-117, EC-317, EC-318, EC-319 | — | US-157 | API-205, API-206, API-248 | ADR-040 §10 | — | TC-542, TC-543 | Not run | | CR-027 |
+| BR-047 | FR-178 (CR-028, last part of the portal) | RULE-161, RULE-144, RULE-142, EC-320, EC-321, EC-322, EC-323 | — | US-158 | API-249 and the listed customer endpoints | ADR-045 | — | TC-544, TC-545, TC-546 | Not run | | CR-028 |
 | BR-054 | FR-166 (CR-025, App links) | RULE-149, RULE-155, RULE-156, RULE-012, EC-290, EC-291, EC-292, EC-301 | UC-048 | US-147 | — (own design CR) | — (own design CR) | — | TC-525, TC-526 | Not run | | CR-025 |
 | BR-054 | FR-167 (CR-025, App links) | RULE-150, RULE-011, RULE-074, RULE-077, EC-293, EC-294, EC-295 | UC-048 | US-148 | — (own design CR) | — (own design CR) | — | TC-527 | Not run | | CR-025 |
 | BR-054 | FR-168 (CR-025, App links) | RULE-151, EC-303, EC-305 | UC-048 | US-149 | — (own design CR) | — (own design CR) | — | TC-528 | Not run | | CR-025 |
@@ -680,7 +681,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-132 | No account acts without a live subscription; activation starts the trial; plan settings set trial days and limits (CR-020 revision 3) | FR-146, FR-130 | TC-469, TC-470, TC-471 | Not run |
 | RULE-133 | Separate admin host, staff sign-in and staff sessions (idle 30 minutes, 2 hours maximum, re-authentication) (CR-020 revision 3; rev 3b: app code only) | FR-147 | TC-472, TC-473, TC-474, TC-480 | Not run |
 | RULE-134 | Staff use password + authenticator app code only on the admin host; one-time set-up link, first-set-up e-mailed code, app enrolment before any admin action; sub-admin app reset by the platform owner (CR-020 revision 3b) | FR-148, FR-147 | TC-477, TC-478, TC-480, TC-481, TC-482, TC-483, TC-484 | Not run |
-| RULE-135 | Add-ons of type searches or tasks, size and price set by staff, expire with the current plan period (CR-020 revision 3b) | FR-149, FR-145 | TC-479 | Passed (local) |
+| RULE-135 | Add-ons of type searches or tasks, size and price set by staff, expire with the current plan period (CR-020 revision 3b) | FR-149, FR-145 | TC-479 | Not run |
 | RULE-136 | Backup codes for every login that uses the authenticator app: 10 shown once, used instead of the app code, single use, count, new set after re-authentication, alert e-mail, staff audit, deleted on switch-off or reset (CR-020 revision 3c) | FR-150, FR-148, FR-112 | TC-486, TC-487, TC-488, TC-489, TC-490, TC-491, TC-492 | Not run |
 | RULE-137 | Staff and customer identities are separate (same e-mail allowed in both; own password, app, backup codes, sessions, lock and reset); re-enabling the app always makes a new secret (CR-020 revision 3d) | FR-151, FR-148, FR-150, FR-112 | TC-483, TC-493, TC-494, TC-495, TC-496, TC-497 | Not run |
 | RULE-138 | Create a team: its payment creates it, one per person, no approval (CR-021) | FR-152, FR-122 | TC-501, TC-499 | Not run |
@@ -706,6 +707,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-158 | Everybody has an own knowledge base for each agent (CR-026) | FR-174 | TC-538, TC-539 | Pass (C3, local) |
 | RULE-159 | Prices of a plan for a month and a year, in US dollars (CR-027) | FR-176 | TC-541, TC-543 | Not run |
 | RULE-160 | Discounts for a plan and for one customer (CR-027) | FR-177 | TC-542, TC-543 | Not run |
+| RULE-161 | First version of the platform workspace (CR-028) | FR-178 | TC-544, TC-545, TC-546 | Not run |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Pass (C2a, local) |
 | EC-172 | The sign-up code is wrong, expired, used twice or never arrives (CR-019) | FR-119 | TC-384 | Pass (C2a, local) |
@@ -779,7 +781,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-240 | Staff set-up link expired, used twice or superseded (CR-020 revision 3b) | FR-148 | TC-481 | Pass (C3a, local) |
 | EC-241 | New staff member leaves before enrolling the authenticator app (CR-020 revision 3b) | FR-148 | TC-482 | Pass (C3a, local) |
 | EC-242 | A person who is staff switches the app off on the customer host (CR-020 revision 3b; changed in 3d: allowed, only the customer app changes) | FR-148, FR-151 | TC-483 | Not run |
-| EC-243 | Plan period ends with unused add-ons; task add-on expires with more active tasks than allowed (CR-020 revision 3b) | FR-149 | TC-479 | Passed (local) |
+| EC-243 | Plan period ends with unused add-ons; task add-on expires with more active tasks than allowed (CR-020 revision 3b) | FR-149 | TC-479 | Not run |
 | EC-244 | The platform owner loses his own authenticator app (CR-020 revision 3b; answered in revision 3c: backup code and self-service app replacement) | FR-148, FR-150 | TC-484, TC-492 | Not run |
 | EC-245 | A used, old-set or wrong backup code; two parallel uses of one code (CR-020 revision 3c) | FR-150 | TC-488 | Pass (C3a, local) |
 | EC-246 | Every backup code used, or no set made yet (CR-020 revision 3c) | FR-150 | TC-486, TC-487 | Pass (C3a, local) |
@@ -856,6 +858,10 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-317 | Two discounts at the same time (CR-027) | FR-177 | TC-542 | Not run |
 | EC-318 | A discount ends while the price is shown (CR-027) | FR-177 | TC-542 | Not run |
 | EC-319 | A discount of 100% (CR-027) | FR-177 | TC-542 | Not run |
+| EC-320 | No working AI connection in the workspace (CR-028) | FR-178 | TC-544 | Not run |
+| EC-321 | Platform owner with a customer login of the same address (CR-028) | FR-178 | TC-545 | Not run |
+| EC-322 | Another platform owner (CR-028) | FR-178 | TC-545 | Not run |
+| EC-323 | The staff session ends during an answer (CR-028) | FR-178 | TC-544 | Not run |
 
 ## 3. Phase 03 coverage check
 
@@ -1172,6 +1178,7 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | ADR-042 | Staff identities separate from customer logins; staff credential store in the `platform` schema (Argon2id with keyring pepper, TOTP sealed with the keyring and replay guard, own backup codes, lockout, change and reset); amends ADR-004, ADR-027, ADR-028, ADR-036, ADR-038, ADR-039 | Proposed (CR-020 rev 3d, 2026-12-18); accepted when CR-020 is merged | [ADR-042-separate-staff-identities.md](04-design/adr/ADR-042-separate-staff-identities.md) |
 | ADR-043 | Full admin portal: platform totals, the platform's own AI connections, agent test; amends ADR-027, ADR-029, ADR-031 | Proposed (CR-022, 2026-12-24); accepted when CR-022 is merged | [ADR-043-full-admin-portal.md](04-design/adr/ADR-043-full-admin-portal.md) |
 | ADR-044 | Agents per plan, customer's choice, expertise knowledge of catalogue agents; amends ADR-029, ADR-040, ADR-043 | Proposed (CR-023, 2026-12-24); accepted when CR-023 is merged | [ADR-044-agents-per-plan-and-expertise.md](04-design/adr/ADR-044-agents-per-plan-and-expertise.md) |
+| ADR-045 | Platform workspace: an account of its own type behind the staff session; amends ADR-043 §5 | Proposed (CR-028, 2026-12-26); accepted when CR-028 is merged | [ADR-045-platform-workspace.md](04-design/adr/ADR-045-platform-workspace.md) |
 
 ## 6. Phase 04 coverage check
 
