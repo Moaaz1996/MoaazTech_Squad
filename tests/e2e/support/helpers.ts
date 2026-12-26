@@ -82,14 +82,17 @@ export async function signIn(page: Page, locale: 'en' | 'ar' = 'en'): Promise<{ 
  * NFR-009: no serious or critical axe violation. CR-011 TC-245: the page is checked in the light AND the dark
  * theme. The theme is set to Auto on the open page only (nothing is saved) and the device scheme is emulated, so a
  * re-render that re-applies the owner's saved Auto (ThemeSync) cannot switch it half-way. Reduced motion is emulated
- * meanwhile so no colour transition or entry animation is caught half-way.
+ * meanwhile so no colour transition or entry animation is caught half-way. A page with one look only (the landing page is always dark) names its theme.
  */
-export async function expectNoSeriousA11yViolations(page: Page) {
+export async function expectNoSeriousA11yViolations(
+  page: Page,
+  themes: readonly ('light' | 'dark')[] = ['light', 'dark'],
+) {
   // After a client-side navigation Next.js applies the page metadata (title) asynchronously.
   await expect(page).toHaveTitle(/MoaazTech Squad/);
   const original = await page.evaluate(() => document.documentElement.dataset.theme ?? null);
   try {
-    for (const theme of ['light', 'dark'] as const) {
+    for (const theme of themes) {
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
       await page.evaluate(() => {
         document.documentElement.dataset.theme = 'auto';

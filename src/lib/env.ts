@@ -96,6 +96,8 @@ export const serverEnvSchema = z.object({
   /** CR-017 (C-15, API-123): Standard Webhooks secret of the Supabase Send Email Hook (`v1,whsec_<base64>`). */
   SUPABASE_AUTH_HOOK_SECRET: optionalString,
   EMAIL_FROM: optionalString,
+  /** CR-029 (RULE-162): the contact address on the landing page. Without it no contact is shown. */
+  CONTACT_EMAIL: optionalString,
   TELEGRAM_BOT_TOKEN: optionalString,
   TELEGRAM_WEBHOOK_SECRET: optionalString,
   TELEGRAM_BOT_USERNAME: optionalString,

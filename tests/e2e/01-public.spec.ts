@@ -7,7 +7,7 @@ import { expectNoSeriousA11yViolations, fakeTurnstile } from './support/helpers'
 /** Signed-out pages: language and direction (US-050), no sign-up (TC-002), a11y (NFR-009), headers. */
 
 test('US-001 signed-out visitors are sent to sign-in', async ({ page }) => {
-  await page.goto('/en');
+  await page.goto('/en/chat');
   await expect(page).toHaveURL(/\/en\/sign-in$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(en.signIn.title);
 });
@@ -31,7 +31,7 @@ test('US-050 an Arabic browser is sent to the Arabic version', async ({ browser 
   });
   const page = await context.newPage();
   await page.goto('/');
-  await expect(page).toHaveURL(/\/ar\/sign-in$/);
+  await expect(page).toHaveURL(/\/ar$/); // the landing page (CR-029)
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await context.close();
 });
