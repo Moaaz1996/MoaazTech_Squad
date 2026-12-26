@@ -17,8 +17,8 @@ import {
   sameCodeHash,
 } from '@/modules/auth';
 
-import { BACKUP_CODE_COUNT, BACKUP_CODE_LOW, newBackupCodes, normaliseBackupCode } from './backup-codes';
-import { keyedHash, keyedHashes } from './keys';
+import { BACKUP_CODE_COUNT, BACKUP_CODE_LOW, newBackupCodes, normaliseBackupCode } from '@/lib/backup-codes';
+import { keyedHash, keyedHashes } from '@/lib/crypto/keyed-hash';
 import { hashPassword, needsRehash, verifyPassword, type StoredPassword } from './password-hash';
 import * as repo from './repo';
 import type { StaffPasswordReset } from './schemas';

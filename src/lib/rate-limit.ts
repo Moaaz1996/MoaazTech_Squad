@@ -25,7 +25,8 @@ export const RATE_LIMITS = {
   signIn: { limit: 10, windowSeconds: 60 },
   mfaVerify: { limit: 10, windowSeconds: 60 },
   reauth: { limit: 5, windowSeconds: 60 },
-  authenticatorSwitch: { limit: 5, windowSeconds: 60 }, // API-117, API-118, API-119 (CR-017, per session)
+  authenticatorSwitch: { limit: 5, windowSeconds: 60 }, // API-117, API-118, API-119, API-220 (per session)
+  backupCodeStatus: { limit: 30, windowSeconds: 60 }, // API-219 (per session)
   signInEmailCode: { limit: 10, windowSeconds: 60 }, // API-120 (CR-017, per IP; RULE-090 limits on top)
   emailCode: { limit: 5, windowSeconds: 60 }, // API-121 (CR-017, per session; RULE-090 limits on top)
   passwordChange: { limit: 5, windowSeconds: 60 }, // API-122, API-124 (CR-017 B3, per session)

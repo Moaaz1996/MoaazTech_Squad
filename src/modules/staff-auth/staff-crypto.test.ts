@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 import { createKeyring } from '@/lib/crypto/envelope';
 
-import { BACKUP_CODE_COUNT, newBackupCodes, normaliseBackupCode } from './backup-codes';
-import { keyedHash, keyedHashes } from './keys';
+import { BACKUP_CODE_COUNT, newBackupCodes, normaliseBackupCode } from '@/lib/backup-codes';
+import { keyedHash, keyedHashes } from '@/lib/crypto/keyed-hash';
 import { hashPassword, needsRehash, verifyPassword } from './password-hash';
 import { base32, matchingStep, newTotpSecret, otpauthUri, stepOf, totpAtStep } from './totp';
 

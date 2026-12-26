@@ -1955,6 +1955,10 @@ Checked and found correct (no finding):
 >
 > Two things you approved are **not built yet** (they are no security hole): backup codes for customers who use the authenticator
 > app, and the switch that lets team members use their own AI key (code review report §7, DEF-043 and DEF-044).
+>
+> **Update of 2026-12-26:** the backup codes for customers are built (DEF-043, progress.md §3bq). Checked with tests: only keyed hashes are
+> stored, a code works once also when two requests come at the same time, wrong codes count towards the lockout, no code is in a log, an
+> e-mail or the activity, and a customer code never opens the portal.
 
 **Verdict: PASS.** No Critical, High or Medium finding is open for the built parts. This section does not change gate 07.
 Before production the conditions of §15.4 apply.

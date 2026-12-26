@@ -172,7 +172,7 @@ paths:
       x-rules: [RULE-065, RULE-066, RULE-089, RULE-090, RULE-136]
       x-rate-limit: 10/min per IP
       x-idempotent: false
-      description: The challenge token is valid 5 minutes (CR-017 - 10 minutes after the last e-mailed code, at most 30 minutes after the password). Wrong codes count towards the RULE-066 lockout. Sets HttpOnly, Secure, SameSite=Lax cookies. CR-017 - `method` `email` checks the newest unused `sign_in` code of this challenge (5 wrong entries end it); `totp` is accepted only while the authenticator app is on; recovery codes are no longer accepted (built in B1; `totp` while the app is off answers `401 MFA_CODE_INVALID` and is not counted). The activity entry records the method. CR-020 revision 3c (RULE-136, when built) - `method` `backup_code` accepts one unused backup code of the login while the app is on (single use; a wrong, used or old-set code is `401 MFA_CODE_INVALID` and counts towards RULE-066; alert e-mail and `mfa_backup_code_used`). A challenge marked "password change required" (RULE-096) gives a session with the same mark, and every request except API-008, API-006, API-121 (`change_password`), API-122 and API-124 then answers `403` with the code PASSWORD_CHANGE_REQUIRED (CR-017, built in B3).
+      description: The challenge token is valid 5 minutes (CR-017 - 10 minutes after the last e-mailed code, at most 30 minutes after the password). Wrong codes count towards the RULE-066 lockout. Sets HttpOnly, Secure, SameSite=Lax cookies. CR-017 - `method` `email` checks the newest unused `sign_in` code of this challenge (5 wrong entries end it); `totp` is accepted only while the authenticator app is on; recovery codes are no longer accepted (built in B1; `totp` while the app is off answers `401 MFA_CODE_INVALID` and is not counted). The activity entry records the method. CR-020 revision 3c (RULE-136) - `method` `backup_code` accepts one unused backup code of the login while the app is on (single use; a wrong, used or old-set code is `401 MFA_CODE_INVALID` and counts towards RULE-066; alert e-mail and `mfa_backup_code_used`). A challenge marked "password change required" (RULE-096) gives a session with the same mark, and every request except API-008, API-006, API-121 (`change_password`), API-122 and API-124 then answers `403` with the code PASSWORD_CHANGE_REQUIRED (CR-017, built in B3).
       security: []
       requestBody:
         required: true
@@ -447,7 +447,7 @@ paths:
         session of API-118 (signed out afterwards), then `totp_enabled = true`, and `activity_log` (`mfa_enrolled`). A wrong code answers `401` and is **not**
         counted towards the RULE-066 lockout (the person is signed in and no password is involved); the 5th wrong code cancels the attempt (`409 CONFLICT`, the
         unconfirmed factor is removed and the app stays off, EC-143). **No recovery codes, no alert e-mail, no in-app alert, no session is signed out**
-        (owner decision Q-12 of 2026-12-15). CR-020 revision 3c (owner answer to Q-10, RULE-136, when built; supersedes "no recovery codes"): on
+        (owner decision Q-12 of 2026-12-15). CR-020 revision 3c (owner answer to Q-10, RULE-136; supersedes "no recovery codes"): on
         success the answer also carries `backupCodes`, 10 one-time backup codes shown once (an earlier set of the login is replaced); only keyed hashes
         are stored (`identity.mfa_backup_code`); `mfa_backup_codes_created`.
       requestBody:
@@ -1005,7 +1005,7 @@ paths:
         code is checked at the identity provider with a short provider session the server mints (`POST /admin/generate_link` type `magiclink`, no e-mail;
         exchanged server-side and signed out at once; never returned, ADR-004 amendment CR-017 §5). A wrong code answers `401` and counts towards RULE-066;
         an expired or used `resetToken` answers the same `401`. Without this step API-128 refuses: the mailbox alone never resets an account whose app is on
-        (EC-136). A lost phone cannot be recovered here (manual recovery, runbook C-14). CR-020 revision 3c (RULE-136, when built): `method`
+        (EC-136). A lost phone cannot be recovered here (manual recovery, runbook C-14). CR-020 revision 3c (RULE-136): `method`
         `backup_code` accepts one unused backup code instead of the app code (single use, counts towards RULE-066 when wrong, alert e-mail), so a lost
         phone is recovered here when the person kept the codes.
       security: []
@@ -1220,7 +1220,7 @@ paths:
       x-rate-limit: 5/min per session
       x-idempotent: false
       description: Needed by delete-everything (API-104), adding/removing AI keys (API-015, API-019), OpenRouter connect (API-016) and unlinking channels (API-099); CR-007 (owner decision D-2, 2026-11-28) adds creating a Telegram linking code (API-098) and requesting an export (API-102) (TD-058). Failures count towards RULE-066. CR-017 (RULE-089) - always the password and a code
-        (`method` `email` with a code e-mailed for `reauthenticate` by API-121, or `totp` while the authenticator app is on); the CR-016 password-only re-authentication is superseded. CR-020 revision 3c (RULE-136, when built) - `backup_code` while the app is on (single use, alert e-mail). The token also allows a new backup-code set (API-220).
+        (`method` `email` with a code e-mailed for `reauthenticate` by API-121, or `totp` while the authenticator app is on); the CR-016 password-only re-authentication is superseded. CR-020 revision 3c (RULE-136) - `backup_code` while the app is on (single use, alert e-mail). The token also allows a new backup-code set (API-220).
       requestBody:
         required: true
         content:
@@ -13981,11 +13981,11 @@ components:
       required: [challengeToken, method, code]
       properties:
         challengeToken: {type: string}
-        code: {type: string, pattern: '^([0-9]{6}|[0-9A-Za-z]{5}-?[0-9A-Za-z]{5})$', description: '6-digit code. CR-017 (built in B1): recovery codes are removed (RULE-091). 6-digit e-mailed or app code; CR-020 revision 3c (when built, RULE-136): with `method: backup_code` a backup code of 10 characters (`XXXXX-XXXXX`, Crockford base 32; case, spaces and the hyphen are ignored; never submitted automatically)'}
+        code: {type: string, pattern: '^([0-9]{6}|[0-9A-Za-z]{5}-?[0-9A-Za-z]{5})$', description: '6-digit code. CR-017 (built in B1): recovery codes are removed (RULE-091). 6-digit e-mailed or app code; CR-020 revision 3c (RULE-136): with `method: backup_code` a backup code of 10 characters (`XXXXX-XXXXX`, Crockford base 32; case, spaces and the hyphen are ignored; never submitted automatically)'}
         method:
           type: string
           enum: [email, totp, backup_code]
-          description: 'CR-017 (built in B1): which code this is; required (the only client always sends it). `totp` is accepted only while the authenticator app is on. CR-020 revision 3c (when built): `backup_code` likewise only while the app is on (RULE-136)'
+          description: 'CR-017 (built in B1): which code this is; required (the only client always sends it). `totp` is accepted only while the authenticator app is on. CR-020 revision 3c: `backup_code` likewise only while the app is on (RULE-136)'
     MfaEnrollRequest:
       type: object
       required: [challengeToken]
@@ -14030,11 +14030,11 @@ components:
         with API-121 (`purpose: reauthenticate`, `method: email`), or, when the authenticator app is on, the app code (`method: totp`).
       properties:
         password: {type: string, writeOnly: true, maxLength: 256}
-        code: {type: string, pattern: '^([0-9]{6}|[0-9A-Za-z]{5}-?[0-9A-Za-z]{5})$', description: '6-digit e-mailed or app code; CR-020 revision 3c (when built, RULE-136): with `method: backup_code` a backup code of 10 characters (`XXXXX-XXXXX`, Crockford base 32; case, spaces and the hyphen are ignored; never submitted automatically)'}
+        code: {type: string, pattern: '^([0-9]{6}|[0-9A-Za-z]{5}-?[0-9A-Za-z]{5})$', description: '6-digit e-mailed or app code; CR-020 revision 3c (RULE-136): with `method: backup_code` a backup code of 10 characters (`XXXXX-XXXXX`, Crockford base 32; case, spaces and the hyphen are ignored; never submitted automatically)'}
         method:
           type: string
           enum: [email, totp, backup_code]
-          description: 'CR-017 (built in B1): which code this is; required. `totp` is accepted only while the authenticator app is on. CR-020 revision 3c (when built): `backup_code` likewise only while the app is on (RULE-136)'
+          description: 'CR-017 (built in B1): which code this is; required. `totp` is accepted only while the authenticator app is on. CR-020 revision 3c: `backup_code` likewise only while the app is on (RULE-136)'
     AuthenticatorState:
       type: object
       required: [authenticatorAppEnabled]
@@ -14043,7 +14043,7 @@ components:
         authenticatorAppEnabled: {type: boolean}
         backupCodes:
           $ref: '#/components/schemas/BackupCodeSet'
-          description: 'CR-020 revision 3c (when built, RULE-136): only in the answer of API-119 (the app was just turned on); shown once, never returned again'
+          description: 'CR-020 revision 3c (RULE-136): only in the answer of API-119 (the app was just turned on); shown once, never returned again'
     BackupCodeSet:
       type: object
       required: [codes, createdAt]
@@ -14156,8 +14156,8 @@ components:
         method:
           type: string
           enum: [email, totp, backup_code]
-          description: 'CR-020 revision 3c (when built): `backup_code` only while the authenticator app is on (RULE-136)'
-        code: {type: string, pattern: '^([0-9]{6}|[0-9A-Za-z]{5}-?[0-9A-Za-z]{5})$', description: '6-digit e-mailed or app code; CR-020 revision 3c (when built, RULE-136): with `method: backup_code` a backup code of 10 characters (`XXXXX-XXXXX`, Crockford base 32; case, spaces and the hyphen are ignored; never submitted automatically)'}
+          description: 'CR-020 revision 3c: `backup_code` only while the authenticator app is on (RULE-136)'
+        code: {type: string, pattern: '^([0-9]{6}|[0-9A-Za-z]{5}-?[0-9A-Za-z]{5})$', description: '6-digit e-mailed or app code; CR-020 revision 3c (RULE-136): with `method: backup_code` a backup code of 10 characters (`XXXXX-XXXXX`, Crockford base 32; case, spaces and the hyphen are ignored; never submitted automatically)'}
         newPassword: {$ref: '#/components/schemas/NewPassword'}
     PasswordChanged:
       type: object
@@ -14206,8 +14206,8 @@ components:
           type: string
           enum: [totp, backup_code]
           default: totp
-          description: 'CR-020 revision 3c (when built, RULE-136): `backup_code` sends one of the login''s backup codes instead of the app code (the lost-phone path); absent means `totp`'
-        code: {type: string, pattern: '^([0-9]{6}|[0-9A-Za-z]{5}-?[0-9A-Za-z]{5})$', description: '6-digit e-mailed or app code; CR-020 revision 3c (when built, RULE-136): with `method: backup_code` a backup code of 10 characters (`XXXXX-XXXXX`, Crockford base 32; case, spaces and the hyphen are ignored; never submitted automatically)'}
+          description: 'CR-020 revision 3c (RULE-136): `backup_code` sends one of the login''s backup codes instead of the app code (the lost-phone path); absent means `totp`'
+        code: {type: string, pattern: '^([0-9]{6}|[0-9A-Za-z]{5}-?[0-9A-Za-z]{5})$', description: '6-digit e-mailed or app code; CR-020 revision 3c (RULE-136): with `method: backup_code` a backup code of 10 characters (`XXXXX-XXXXX`, Crockford base 32; case, spaces and the hyphen are ignored; never submitted automatically)'}
     PasswordResetCompleteRequest:
       type: object
       required: [resetToken, newPassword, confirmPassword]
@@ -15924,8 +15924,9 @@ components:
         event:
           type: string
           enum: [sign_in, sign_in_failed, lockout, mfa_enrolled, mfa_disabled, sign_out, key_added, key_removed, channel_linked, channel_unlinked, export_requested, export_downloaded,
-            export_cancelled, delete_everything, settings_changed, agent_deleted, password_changed, password_reset]
-          description: '`agent_deleted` added by CR-005 (DEV-23, DEV-95); `export_cancelled` added by CR-016 (API-116, RULE-086); `mfa_disabled` added by CR-017 slice B2 (RULE-091: the switch off and the EC-118/EC-119 repair); `password_changed` and `password_reset` added by CR-017 slice B3 (RULE-092, RULE-095)'
+            export_cancelled, delete_everything, settings_changed, agent_deleted, password_changed, password_reset, mfa_backup_code_used,
+            mfa_backup_codes_created]
+          description: '`agent_deleted` added by CR-005 (DEV-23, DEV-95); `export_cancelled` added by CR-016 (API-116, RULE-086); `mfa_disabled` added by CR-017 slice B2 (RULE-091: the switch off and the EC-118/EC-119 repair); `password_changed` and `password_reset` added by CR-017 slice B3 (RULE-092, RULE-095); `mfa_backup_code_used` and `mfa_backup_codes_created` added by CR-020 revision 3c (RULE-136)'
         createdAt: {type: string, format: date-time}
         ipHash:
           type: [string, 'null']
@@ -15941,7 +15942,8 @@ components:
       type: string
       description: CR-012. The event kinds of `ActivityLogEntry.event`, for the API-105 filter
       enum: [sign_in, sign_in_failed, lockout, mfa_enrolled, mfa_disabled, sign_out, key_added, key_removed, channel_linked, channel_unlinked, export_requested, export_downloaded,
-        export_cancelled, delete_everything, settings_changed, agent_deleted, password_changed, password_reset]
+        export_cancelled, delete_everything, settings_changed, agent_deleted, password_changed, password_reset, mfa_backup_code_used,
+        mfa_backup_codes_created]
     BulkRestoreRequest:
       type: object
       required: [items]

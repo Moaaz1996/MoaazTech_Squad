@@ -50,11 +50,19 @@ export function toSubmittedCode(raw: string): string {
   return normaliseCodeInput(raw);
 }
 
-/** Where the code came from (CR-017 RULE-089): an e-mailed code or the authenticator app. */
-export type CodeMethod = 'email' | 'totp';
+/** Where the code came from (CR-017 RULE-089): an e-mailed code, the authenticator app or a backup code (RULE-136). */
+export type CodeMethod = 'email' | 'totp' | 'backup_code';
 
 export function isCodeMethod(value: unknown): value is CodeMethod {
-  return value === 'email' || value === 'totp';
+  return value === 'email' || value === 'totp' || value === 'backup_code';
+}
+
+/** The code of a form that holds a `OneTimeCodeInput`, or for a backup code a `BackupCodeInput`. */
+export function codeOf(form: FormData, method: CodeMethod): string {
+  if (method !== 'backup_code') return toSubmittedCode(String(form.get('otp') ?? ''));
+  return String(form.get('backupCode') ?? '')
+    .trim()
+    .replace(/\s+/gu, '-');
 }
 
 /**
@@ -67,7 +75,7 @@ export function reauthBody(form: FormData): { password: string; method: CodeMeth
   return {
     password: String(form.get('password') ?? ''),
     method,
-    code: toSubmittedCode(String(form.get('otp') ?? '')),
+    code: codeOf(form, method),
   };
 }
 

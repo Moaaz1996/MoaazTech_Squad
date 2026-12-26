@@ -31,7 +31,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
   const tp = await getTranslations('changePassword');
   const tm = await getTranslations('members');
   const c = container();
-  const [me, settings, prefs, channels, links, mine, plan] = await Promise.all([
+  const [me, settings, prefs, channels, links, mine, plan, backupCodes] = await Promise.all([
     profile(user),
     c.settings.get(user.accountId),
     c.settings.getPreferences(user.accountId),
@@ -39,6 +39,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
     c.channels.list(user.accountId),
     c.accounts.mine(user.userId, toLocale(locale)),
     user.role === 'owner' ? c.accounts.plan(toLocale(locale)) : null,
+    c.auth.backupCodeStatus(user.userId),
   ]);
   const account = mine.accounts.find((a) => a.accountId === user.accountId);
   const isAdmin = user.role !== 'member'; // CR-020 C2b (RULE-107)
@@ -65,7 +66,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
       />
       <AppearanceSetting initial={settings.uiTheme} />
       {/* CR-017 (US-096, UC-025, RULE-091): Settings → Sign-in security, the authenticator-app switch. */}
-      <AuthenticatorSettings initialEnabled={me.authenticatorAppEnabled} />
+      <AuthenticatorSettings initialEnabled={me.authenticatorAppEnabled} codesLeft={backupCodes} />
       {/* CR-017 B3 (US-099, FR-115, RULE-092; SEC-022): Settings → Security → Change password. */}
       <section
         id="change-password"

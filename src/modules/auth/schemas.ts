@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { CODE_OR_BACKUP_CODE } from '@/lib/backup-codes';
 import { isValidTimeZone } from '@/lib/time/zones';
 
 /** Request bodies (openapi.yaml components/schemas). */
@@ -9,13 +10,19 @@ export const signInRequestSchema = z.strictObject({
 });
 
 const sixDigits = z.string().regex(/^[0-9]{6}$/);
-const signInMethod = z.enum(['email', 'totp']);
+/**
+ * RULE-136: where the authenticator app code is accepted, one backup code is too. The code goes with its method: six digits,
+ * or the 10 characters of a backup code (never to confirm a new app, API-119).
+ */
+const secondStep = {
+  method: z.enum(['email', 'totp', 'backup_code']),
+  code: z.string().regex(CODE_OR_BACKUP_CODE),
+};
 
-/** API-003 `MfaVerifyRequest` (CR-017 B1): the method is always sent; recovery codes no longer exist (Q-7). */
+/** API-003 `MfaVerifyRequest` (CR-017 B1): the method is always sent. */
 export const mfaVerifyRequestSchema = z.strictObject({
   challengeToken: z.string().min(1).max(200),
-  method: signInMethod,
-  code: sixDigits,
+  ...secondStep,
 });
 
 /** API-120 `SignInEmailCodeRequest` (CR-017). */
@@ -32,8 +39,7 @@ export const emailCodeRequestSchema = z.strictObject({
 /** API-007 `ReauthRequest` (CR-017 B1, RULE-089): password and a code, always. */
 export const reauthRequestSchema = z.strictObject({
   password: z.string().min(1).max(256),
-  method: signInMethod,
-  code: sixDigits,
+  ...secondStep,
 });
 
 /** API-119 `MfaEnableConfirmRequest`. API-117 and API-118 take no body (CR-017 Q-10, Q-11). */
@@ -67,8 +73,7 @@ export const changePasswordRequestSchema = z.strictObject({
 /** API-124 `ConfirmPasswordChangeRequest` (the new password is bound to API-122 by a keyed hash; no confirm). */
 export const confirmPasswordChangeRequestSchema = z.strictObject({
   changeToken: z.string().min(1).max(200),
-  method: signInMethod,
-  code: sixDigits,
+  ...secondStep,
   newPassword,
 });
 
@@ -81,7 +86,8 @@ export const passwordResetVerifyRequestSchema = z.strictObject({ email: resetEma
 /** API-127 `PasswordResetAppCodeRequest`. */
 export const passwordResetAppCodeRequestSchema = z.strictObject({
   resetToken: z.string().min(1).max(200),
-  code: sixDigits,
+  method: z.enum(['totp', 'backup_code']).default('totp'),
+  code: secondStep.code,
 });
 
 /** API-128 `PasswordResetCompleteRequest` (CR-018: `confirmPassword` required since B3b). */

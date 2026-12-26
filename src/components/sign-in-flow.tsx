@@ -7,9 +7,10 @@ import { useRef, useState, type FormEvent } from 'react';
 import { intlLocaleOf, type Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
+import { BackupCodeInput } from './backup-code-input';
 import { FormMessage } from './form-message';
 import { useRememberedInvitation } from './invitation-memory';
-import { toSubmittedCode, type CodeMethod } from './one-time-code';
+import { codeOf, type CodeMethod } from './one-time-code';
 import { OneTimeCodeInput } from './one-time-code-input';
 import { useSecondsUntil } from './reauth-code-field';
 import { buttonClasses } from './ui/button';
@@ -59,6 +60,7 @@ const secondary = `mt-3 w-full ${buttonClasses('secondary')} disabled:opacity-60
  * - Authenticator app off: the code is e-mailed at once (RULE-090); the step says where it went and until when.
  * - Authenticator app on: the owner chooses "E-mail me a code" (API-120) or "Use my app"; nothing is e-mailed
  *   until chosen, and the other way stays one click away.
+ *   One of the backup codes works instead of the app code (RULE-136, US-133).
  * "Send a new code" is offered after 60 s (API-120). If the e-mail cannot be sent the step says so (never a
  * password-only fallback). The code is never shown, returned or put in the URL (RULE-094).
  *
@@ -154,16 +156,16 @@ export function SignInFlow() {
     });
   }
 
-  function chooseApp(challenge: SignInChallenge) {
+  function choose(challenge: SignInChallenge, method: 'totp' | 'backup_code') {
     setError(null);
     setAttempt((n) => n + 1);
-    setStep({ kind: 'code', challenge, method: 'totp', email: { sent: false } });
+    setStep({ kind: 'code', challenge, method, email: { sent: false } });
   }
 
   async function onCode(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (step.kind !== 'code') return;
-    const code = toSubmittedCode(String(new FormData(e.currentTarget).get('otp') ?? ''));
+    const code = codeOf(new FormData(e.currentTarget), step.method);
     await run(async () => {
       const res = await api<Session>(locale, '/auth/mfa/verify', {
         method: 'POST',
@@ -173,11 +175,10 @@ export function SignInFlow() {
         setError(res.problem.title);
         return setAttempt((n) => n + 1);
       }
-      router.replace(
-        invitation
-          ? `/${res.data.user.uiLanguage}/invitations/${invitation.token}`
-          : `/${res.data.user.uiLanguage}`,
-      );
+      const home = `/${res.data.user.uiLanguage}`;
+      if (invitation) return router.replace(`${home}/invitations/${invitation.token}`);
+      // US-133: after a backup code the page that says how many are left, and where a new phone is set up.
+      router.replace(step.method === 'backup_code' ? `${home}/settings#security` : home);
     });
   }
 
@@ -227,11 +228,19 @@ export function SignInFlow() {
           {t('chooseTitle')}
         </h2>
         <p className="mt-1 text-sm text-mute">{t('chooseHelp')}</p>
-        <button type="button" className={button} onClick={() => chooseApp(challenge)} disabled={busy}>
+        <button type="button" className={button} onClick={() => choose(challenge, 'totp')} disabled={busy}>
           {t('useApp')}
         </button>
         <button type="button" className={secondary} onClick={() => void emailMe(challenge)} disabled={busy}>
           {busy ? t('working') : t('emailMe')}
+        </button>
+        <button
+          type="button"
+          className={`mt-4 block text-sm ${LINK}`}
+          onClick={() => choose(challenge, 'backup_code')}
+          disabled={busy}
+        >
+          {t('useBackup')}
         </button>
         {message}
         <button type="button" className={`mt-4 text-sm ${LINK}`} onClick={startOver} disabled={busy}>
@@ -246,11 +255,13 @@ export function SignInFlow() {
   const help =
     method === 'totp'
       ? t('appCodeHelp')
-      : email.sent && email.expiresAt
-        ? t('emailCodeHelp', { hint: challenge.emailHint, time: time.format(new Date(email.expiresAt)) })
-        : appOn
-          ? t('emailNotSentApp')
-          : t('emailNotSent');
+      : method === 'backup_code'
+        ? t('backupCodeHelp')
+        : email.sent && email.expiresAt
+          ? t('emailCodeHelp', { hint: challenge.emailHint, time: time.format(new Date(email.expiresAt)) })
+          : appOn
+            ? t('emailNotSentApp')
+            : t('emailNotSent');
   return (
     <form
       key="code"
@@ -266,16 +277,27 @@ export function SignInFlow() {
         {help}
       </p>
       <label className="mt-4 block text-sm font-medium" htmlFor="mfa-code">
-        {t('code')}
+        {t(method === 'backup_code' ? 'backupCode' : 'code')}
       </label>
-      <OneTimeCodeInput
-        key={`${method}-${attempt}`}
-        id="mfa-code"
-        busy={busy}
-        focusOnMount
-        describedBy="code-help"
-        className={input}
-      />
+      {method === 'backup_code' ? (
+        <BackupCodeInput
+          key={`backup-${attempt}`}
+          id="mfa-code"
+          busy={busy}
+          focusOnMount
+          describedBy="code-help"
+          className={input}
+        />
+      ) : (
+        <OneTimeCodeInput
+          key={`${method}-${attempt}`}
+          id="mfa-code"
+          busy={busy}
+          focusOnMount
+          describedBy="code-help"
+          className={input}
+        />
+      )}
       {message}
       <button type="submit" className={button} disabled={busy}>
         {busy ? t('working') : t('verify')}
@@ -292,14 +314,24 @@ export function SignInFlow() {
             {wait > 0 ? t('resendIn', { seconds: wait }) : t('resend')}
           </button>
         ) : null}
-        {appOn && method === 'email' ? (
-          <button type="button" className={LINK} onClick={() => chooseApp(challenge)} disabled={busy}>
+        {appOn && method !== 'totp' ? (
+          <button type="button" className={LINK} onClick={() => choose(challenge, 'totp')} disabled={busy}>
             {t('switchToApp')}
           </button>
         ) : null}
-        {method === 'totp' ? (
+        {method !== 'email' ? (
           <button type="button" className={LINK} onClick={() => void emailMe(challenge)} disabled={busy}>
             {t('switchToEmail')}
+          </button>
+        ) : null}
+        {appOn && method !== 'backup_code' ? (
+          <button
+            type="button"
+            className={LINK}
+            onClick={() => choose(challenge, 'backup_code')}
+            disabled={busy}
+          >
+            {t('useBackup')}
           </button>
         ) : null}
         <button type="button" className={LINK} onClick={startOver} disabled={busy}>

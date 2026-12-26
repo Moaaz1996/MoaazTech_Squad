@@ -120,10 +120,10 @@ bump from 3 to 4 is done in the separate change request **CR-006**. The workflow
 | Severity | Found | Fixed | Open |
 |---|---|---|---|
 | Critical, High | 0 | 0 | 0 |
-| Medium | 1 | 0 | 1 (DEF-043, owner decides when) |
+| Medium | 1 | 1 (DEF-043, built on the owner's yes of 2026-12-26) | 0 |
 | Low | 2 | 1 (SEC-097, security review §15) | 1 (DEF-044, owner decides when) |
 
-Verdict: **Ready**, with the two missing features as open points. This section does not change gate 06.
+Verdict: **Ready**, with the missing feature DEF-044 as an open point. This section does not change gate 06.
 
 **How:** by reading the server code of the parts named in the security review §15.1, the migrations and the pages of the portal, and by
 comparing every operation of `openapi.yaml` with the routes in the code.
@@ -132,7 +132,7 @@ comparing every operation of `openapi.yaml` with the routes in the code.
 
 | Check | Result | Notes |
 |---|---|---|
-| API matches `openapi.yaml` | Pass with notes | Every route in the code is in the contract. Seven operations of the contract have no route: API-219, API-220 (DEF-043), API-160 (DEF-044), API-228 and API-229 (online payment, decided to be last), API-159 (an individual account becomes an organization; replaced by CR-021 and CR-026) and API-186 (alert on error peaks, "later, Could"). The two `mfa/enroll` paths are the first set-up of the app, replaced by `mfa/enable` (CR-017) |
+| API matches `openapi.yaml` | Pass with notes | Every route in the code is in the contract. Seven operations of the contract have no route: API-219, API-220 (DEF-043, built since), API-160 (DEF-044), API-228 and API-229 (online payment, decided to be last), API-159 (an individual account becomes an organization; replaced by CR-021 and CR-026) and API-186 (alert on error peaks, "later, Could"). The two `mfa/enroll` paths are the first set-up of the app, replaced by `mfa/enable` (CR-017) |
 | Rules in one place | Pass | Limits, places, prices, plan rights and the list of agents are decided by database functions that all channels use |
 | Isolation of accounts | Pass | `tenancy-c1.test.ts`, `tenancy-c1-routes.test.ts`; see the security review §15 |
 | Tests skipped | None | |
@@ -141,7 +141,7 @@ comparing every operation of `openapi.yaml` with the routes in the code.
 
 | ID | Severity | Category | Location | Description | Proposed fix | Status |
 |---|---|---|---|---|---|---|
-| DEF-043 | Medium | Conformance | API-219, API-220; `modules/auth` | RULE-136, FR-150 and US-133 give backup codes to **every** user of the authenticator app. They are built for staff only. A customer who loses the phone can still sign in with the e-mailed code and switch the app off, but cannot reset a forgotten password without the app | Build the codes for customers as for staff (one table, two routes, one page part) | Open, owner decides when |
+| DEF-043 | Medium | Conformance | API-219, API-220; `modules/auth` | RULE-136, FR-150 and US-133 give backup codes to **every** user of the authenticator app. They are built for staff only. A customer who loses the phone can still sign in with the e-mailed code and switch the app off, but cannot reset a forgotten password without the app | Build the codes for customers as for staff (one table, two routes, one page part) | **Fixed** 2026-12-26 (progress.md §3bq, DEV-268) |
 | DEF-044 | Low | Conformance | API-160 | US-110 (FR-126, RULE-112): a switch that lets the members of a team use their own AI key. Today a team uses the AI connection of the team only | Build it, or drop it by a change request if teams do not need it | Open, owner decides |
 
 Also corrected: a comment at the wrong function in `src/modules/staff/service.ts`.

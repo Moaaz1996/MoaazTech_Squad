@@ -903,7 +903,7 @@ describe('TC-338 turn the app on: switch, no password, no code (API-118, API-119
     expect(ok.status).toBe(200);
     const body = (await ok.json()) as Json;
     expect(contractErrors('AuthenticatorState', body)).toEqual([]);
-    expect(body).toEqual({ authenticatorAppEnabled: true });
+    expect(Object.keys(body)).toEqual(['authenticatorAppEnabled', 'backupCodes']); // RULE-136, TC-486
     expect(app.provider.liveTokens()).toBe(tokensBefore);
     expect(await setting()).toBe(true);
     expect(verifiedFactors()).toBe(1);

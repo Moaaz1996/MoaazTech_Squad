@@ -124,7 +124,7 @@ export type AttemptOutcome =
   | { status: 'retry'; code: string; retryAfterMs?: number }
   | { status: 'gave_up'; code: string };
 
-function fill(text: string, params: Record<string, string | number> = {}): string {
+export function fillTemplate(text: string, params: Record<string, string | number> = {}): string {
   return text.replace(/\{(\w+)\}/g, (match, name: string) =>
     params[name] === undefined ? match : String(params[name]),
   );
@@ -157,8 +157,8 @@ export class NotificationService {
     const id = await repo.insertNotification(db, {
       accountId: input.accountId,
       type: input.type,
-      title: clip(fill(template.title, input.params), 200),
-      body: input.body === undefined ? fill(template.body, input.params) : input.body,
+      title: clip(fillTemplate(template.title, input.params), 200),
+      body: input.body === undefined ? fillTemplate(template.body, input.params) : input.body,
       link: input.link ?? null,
       sourceType: input.source?.type ?? null,
       sourceId: input.source?.id ?? null,

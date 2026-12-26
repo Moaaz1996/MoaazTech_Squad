@@ -3,8 +3,8 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import ar from '../../messages/ar.json' with { type: 'json' };
 import en from '../../messages/en.json' with { type: 'json' };
 import { totp } from '../support/totp';
-import { upstreamOrigin } from './support/config';
-import { expectNoSeriousA11yViolations, signedInContext, signIn } from './support/helpers';
+import { E2E, upstreamOrigin } from './support/config';
+import { expectNoSeriousA11yViolations, resetEmailCodes, signedInContext, signIn } from './support/helpers';
 
 /**
  * CR-017 slice B2 (US-096, RULE-091): the authenticator app switch in Settings → Sign-in security.
@@ -18,6 +18,10 @@ test.describe.configure({ mode: 'serial' });
 
 let context: BrowserContext;
 let page: Page;
+let backupCodes: string[] = [];
+
+const codesLeft = (n: number) =>
+  en.backupCodes.left.replace('{remaining}', String(n)).replace('{total}', '10');
 
 const section = (p: Page) => p.getByTestId('authenticator');
 const switchOf = (p: Page) => p.getByTestId('authenticator-switch');
@@ -42,6 +46,7 @@ async function turnOn(p: Page): Promise<string> {
   await enroll.locator('input[name=otp]').fill(totp(secret, new Date())); // ENH-002: submits itself
   await expect(section(p).getByText(en.authenticator.doneOn)).toBeVisible();
   await expect(switchOf(p)).toBeChecked();
+  await p.getByTestId('backup-codes-saved').click();
   return secret;
 }
 
@@ -108,6 +113,56 @@ test('US-096 TC-338 turning the app on shows a new QR code; a wrong first code i
   await expect(section(page).getByText(en.authenticator.doneOn)).toBeVisible();
   await expect(switchOf(page)).toBeChecked();
   expect((await emailSubjects(page)).length).toBe(subjects); // no alert e-mail (Q-12)
+
+  // US-133 TC-486: ten backup codes, once; after "I saved the codes" and a reload only how many are left.
+  await expect(page.getByTestId('backup-code')).toHaveCount(10);
+  backupCodes = await page.getByTestId('backup-code').allInnerTexts();
+  await expectNoSeriousA11yViolations(page);
+  await page.getByTestId('backup-codes-saved').click();
+  await expect(page.getByTestId('backup-codes-left')).toContainText(codesLeft(10));
+  await page.reload();
+  await expect(page.getByTestId('backup-codes-left')).toContainText(codesLeft(10));
+  await expect(page.getByTestId('backup-code')).toHaveCount(0);
+});
+
+test('US-133 TC-487 TC-488 the phone is lost: a wrong backup code is refused, a right one signs in and the page says how many are left', async ({
+  browser,
+}) => {
+  const phoneLost = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const p = await phoneLost.newPage();
+  await resetEmailCodes(p);
+  await p.goto('/en/sign-in');
+  await p.locator('#email').fill(E2E.ownerEmail);
+  await p.locator('#password').fill(E2E.ownerPassword);
+  await p.locator('form button[type=submit]').click();
+  await p.getByTestId('sign-in-choose').getByRole('button', { name: en.signIn.useBackup }).click();
+  const field = p.locator('input[name=backupCode]');
+  await field.fill('00000-00000');
+  await expectNoSeriousA11yViolations(p);
+  await field.press('Enter');
+  await expect(p.getByRole('alert').filter({ hasText: en.errors.MFA_CODE_INVALID })).toBeVisible();
+  await expect(field).toHaveValue('');
+  await expect(field).toBeFocused();
+  await field.fill(backupCodes[0]!.toLowerCase());
+  await field.press('Enter');
+  await expect(p).toHaveURL(/\/en\/settings#security$/);
+  await expect(p.getByTestId('backup-codes-left')).toContainText(codesLeft(9));
+  await phoneLost.close();
+});
+
+test('US-133 TC-489 a new set after password and a backup code', async () => {
+  await openSettings(page);
+  await page.getByTestId('backup-codes-left').getByRole('button', { name: en.backupCodes.create }).click();
+  const form = page.getByTestId('backup-codes-reauth');
+  await form.locator('input[name=password]').fill(E2E.ownerPassword);
+  await form.getByTestId('reauth-use-app').click();
+  await form.getByRole('button', { name: en.reauthCode.useBackup }).click();
+  await form.locator('input[name=backupCode]').fill(backupCodes[1]!);
+  await form.locator('button[type=submit]').click();
+  await expect(page.getByTestId('backup-code')).toHaveCount(10);
+  expect(await page.getByTestId('backup-code').allInnerTexts()).not.toContain(backupCodes[2]);
+  await page.getByTestId('backup-codes-saved').click();
+  await expect(page.getByTestId('backup-codes-left')).toContainText(codesLeft(10));
 });
 
 test('US-096 NFR-009 the Arabic Sign-in security section is right to left and accessible', async () => {

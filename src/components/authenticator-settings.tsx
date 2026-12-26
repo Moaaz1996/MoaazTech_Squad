@@ -8,6 +8,8 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
+import { BackupCodeSettings, type BackupCodesLeft } from './backup-code-settings';
+import { BackupCodesOnce, type BackupCodeSet } from './backup-codes';
 import { FormMessage } from './form-message';
 import { toSubmittedCode } from './one-time-code';
 import { OneTimeCodeInput } from './one-time-code-input';
@@ -18,6 +20,7 @@ import { Toggle } from './ui/toggle';
 
 type Step =
   | { kind: 'idle' }
+  | { kind: 'codes'; set: BackupCodeSet }
   | { kind: 'on-enroll'; challengeToken: string; factorId: string; otpauthUri: string; secret: string };
 
 const field = `mt-1 max-w-xs ${INPUT}`;
@@ -29,10 +32,18 @@ const field = `mt-1 max-w-xs ${INPUT}`;
  *   the server, SEC-020); the first app code confirms it. Until then the app stays off (EC-106). Five wrong codes
  *   cancel the set-up (409) and the switch must be used again for a new QR code.
  * - **Off** (API-117): no password, no code, no warning; the server writes an activity entry only (Q-12).
+ * - **Backup codes** (RULE-136, US-133): 10 shown once when the app is on, or after "Create new codes"; then only how
+ *   many are left.
  * After a change the signed-in shell is rendered again (`router.refresh()`), so every re-authentication form knows
  * whether to offer "Use my app".
  */
-export function AuthenticatorSettings({ initialEnabled }: { initialEnabled: boolean }) {
+export function AuthenticatorSettings({
+  initialEnabled,
+  codesLeft,
+}: {
+  initialEnabled: boolean;
+  codesLeft: BackupCodesLeft;
+}) {
   const t = useTranslations('authenticator');
   const locale = useLocale() as Locale;
   const router = useRouter();
@@ -114,7 +125,7 @@ export function AuthenticatorSettings({ initialEnabled }: { initialEnabled: bool
     if (step.kind !== 'on-enroll') return;
     const code = toSubmittedCode(String(new FormData(e.currentTarget).get('otp') ?? ''));
     await run(async () => {
-      const res = await api<{ authenticatorAppEnabled: boolean }>(locale, '/auth/mfa/enable/confirm', {
+      const res = await api<{ backupCodes: BackupCodeSet }>(locale, '/auth/mfa/enable/confirm', {
         method: 'POST',
         body: { challengeToken: step.challengeToken, factorId: step.factorId, code },
       });
@@ -127,7 +138,8 @@ export function AuthenticatorSettings({ initialEnabled }: { initialEnabled: bool
         setError(res.problem.title);
         return setAttempt((n) => n + 1); // the code field is cleared and focused again (DEF-023)
       }
-      resync(res.data.authenticatorAppEnabled);
+      resync(true);
+      setStep({ kind: 'codes', set: res.data.backupCodes });
       setDone(t('doneOn'));
     });
   }
@@ -147,7 +159,7 @@ export function AuthenticatorSettings({ initialEnabled }: { initialEnabled: bool
         label={t('switchLabel')}
         hint={enabled ? t('stateOn') : t('stateOff')}
         checked={enabled}
-        disabled={busy || step.kind === 'on-enroll'}
+        disabled={busy || step.kind !== 'idle'}
         // The setting changes when the server says so (turning on needs the first app code).
         onChange={() => void (enabled ? turnOff() : turnOn())}
         data-testid="authenticator-switch"
@@ -155,6 +167,26 @@ export function AuthenticatorSettings({ initialEnabled }: { initialEnabled: bool
       <p className={HINT}>{enabled ? t('honestNote') : t('suggestion')}</p>
       {done ? <FormMessage kind="success">{done}</FormMessage> : null}
       {error && step.kind === 'idle' ? <FormMessage kind="error">{error}</FormMessage> : null}
+
+      {step.kind === 'codes' ? (
+        <BackupCodesOnce
+          set={step.set}
+          onSaved={() => {
+            setStep({ kind: 'idle' });
+            setDone(null);
+            router.refresh(); // how many are left comes from the server
+          }}
+        />
+      ) : null}
+      {step.kind === 'idle' && enabled ? (
+        <BackupCodeSettings
+          left={codesLeft}
+          onNewSet={(set) => {
+            setDone(null);
+            setStep({ kind: 'codes', set });
+          }}
+        />
+      ) : null}
 
       {step.kind === 'on-enroll' ? (
         <form

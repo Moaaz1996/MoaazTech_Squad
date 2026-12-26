@@ -44,6 +44,8 @@ export const ACTIVITY_EVENTS = [
   'agent_deleted',
   'password_changed',
   'password_reset',
+  'mfa_backup_code_used',
+  'mfa_backup_codes_created',
 ] as const;
 export type ActivityEvent = (typeof ACTIVITY_EVENTS)[number];
 
