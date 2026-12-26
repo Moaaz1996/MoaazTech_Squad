@@ -8,8 +8,8 @@ import { Landing } from './landing';
 
 // The links of the app need the router of Next.js; here only the address counts.
 vi.mock('@/lib/i18n/navigation', () => ({
-  Link: ({ children, locale: _locale, ...rest }: { children?: ReactNode; locale?: string }) =>
-    createElement('a', rest, children),
+  Link: ({ children, href, className }: { children?: ReactNode; href: string; className?: string }) =>
+    createElement('a', { href, className }, children),
   usePathname: () => '/',
 }));
 
