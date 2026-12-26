@@ -3598,17 +3598,14 @@
       "body": "Create an account, connect your AI key and ask the first question."
     },
     "footer": {
-      "label": "Footer",
       "about": "A private team of AI experts. Ask one question, get one clear answer.",
-      "product": "Product",
-      "account": "Account",
       "legal": "Legal",
       "contact": "Contact",
       "contactText": "Questions? Write to us.",
       "terms": "Terms of use",
       "privacy": "Privacy policy",
-      "rights": "© {year} MoaazTech. All rights reserved.",
-      "top": "Back to top"
-    }
+      "rights": "© {year} MoaazTech. All rights reserved."
+    },
+    "top": "Back to top"
   }
 }

@@ -9,6 +9,7 @@ import { Logo } from '../ui/logo';
 import { Day } from './day';
 import { Discussion } from './discussion';
 import { ExpertOrb, EXPERTS } from './experts';
+import { BackToTop } from './back-to-top';
 import { Footer } from './footer';
 import { Hero } from './hero';
 import { Memory } from './memory';
@@ -71,7 +72,7 @@ export function Landing({ signUpOpen, contactEmail }: { signUpOpen: boolean; con
             ))}
           </nav>
           <div className="ld-header-end">
-            <OtherLanguage className="ld-nav-link" testId />
+            <OtherLanguage />
             <Link href="/sign-in" className="ld-nav-link" data-testid="landing-sign-in">
               {t('signIn')}
             </Link>
@@ -114,8 +115,9 @@ export function Landing({ signUpOpen, contactEmail }: { signUpOpen: boolean; con
           </section>
         </main>
 
-        <Footer signUpOpen={signUpOpen} contactEmail={contactEmail} />
+        <Footer contactEmail={contactEmail} />
 
+        <BackToTop />
         {allowed ? (
           <button
             type="button"

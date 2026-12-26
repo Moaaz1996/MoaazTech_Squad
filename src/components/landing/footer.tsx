@@ -6,7 +6,6 @@ import { useId, type ReactNode } from 'react';
 import { Link } from '@/lib/i18n/navigation';
 
 import { Logo } from '../ui/logo';
-import { OtherLanguage } from './other-language';
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
@@ -18,7 +17,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export function Footer({ signUpOpen, contactEmail }: { signUpOpen: boolean; contactEmail: string | null }) {
+export function Footer({ contactEmail }: { contactEmail: string | null }) {
   const t = useTranslations('landing');
   const app = useTranslations('app');
   return (
@@ -30,27 +29,6 @@ export function Footer({ signUpOpen, contactEmail }: { signUpOpen: boolean; cont
           </a>
           <p>{t('footer.about')}</p>
         </div>
-        <Group title={t('footer.product')}>
-          <ul>
-            {(['how', 'squad', 'day', 'privacy'] as const).map((id) => (
-              <li key={id}>
-                <a href={`#${id}`}>{t(`nav.${id}`)}</a>
-              </li>
-            ))}
-          </ul>
-        </Group>
-        <Group title={t('footer.account')}>
-          <ul>
-            {signUpOpen ? (
-              <li>
-                <Link href="/sign-up">{t('cta')}</Link>
-              </li>
-            ) : null}
-            <li>
-              <Link href="/sign-in">{t('signIn')}</Link>
-            </li>
-          </ul>
-        </Group>
         <Group title={t('footer.legal')}>
           <ul>
             <li>
@@ -70,11 +48,7 @@ export function Footer({ signUpOpen, contactEmail }: { signUpOpen: boolean; cont
           </Group>
         ) : null}
       </div>
-      <div className="ld-footer-end">
-        <p>{t('footer.rights', { year: String(new Date().getUTCFullYear()) })}</p>
-        <OtherLanguage />
-        <a href="#main">{t('footer.top')}</a>
-      </div>
+      <p className="ld-footer-end">{t('footer.rights', { year: String(new Date().getUTCFullYear()) })}</p>
     </footer>
   );
 }

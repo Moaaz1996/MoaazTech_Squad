@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { LOCALES } from '@/lib/i18n/config';
 
 /** The other language. A plain link: the address of this page is not the one the router knows (next.config.ts). */
-export function OtherLanguage({ className, testId }: { className?: string; testId?: boolean }) {
+export function OtherLanguage() {
   const t = useTranslations('languageSwitch');
   const current = useLocale();
   const other = LOCALES.find((l) => l !== current) ?? 'en';
@@ -15,8 +15,8 @@ export function OtherLanguage({ className, testId }: { className?: string; testI
       href={`/${other}`}
       lang={other}
       hrefLang={other}
-      className={className}
-      data-testid={testId ? `language-${other}` : undefined}
+      className="ld-nav-link"
+      data-testid={`language-${other}`}
     >
       {t(other)}
     </a>
