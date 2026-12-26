@@ -304,9 +304,11 @@ Do not stretch, rotate or recolour the mark outside the gradient; do not place i
 - **Idea:** the orbit of the logo. The agents travel on it; when somebody asks, they leave the orbit, talk, and come back with one answer.
 - **Always dark** (the dark tokens of §2, whatever the theme of the device), fonts of §3, agent colours of §2.4. One colour gradient, kept for
   the orbit and the main button.
-- **Movement:** transform and opacity only, or one canvas behind the text. It follows the scroll and the pointer, stops outside the screen, and is off
-  with "less movement". Text is in the page from the server and never waits for a script.
+- **Movement:** transform and opacity only, or one canvas behind the text. The scenes (discussion, squad, day) play by themselves while they are on
+  the screen, start again after their end, and stop with the pause button; scrolling only moves the page (CR-031). Buttons and planets follow the
+  pointer. All of it is off with "less movement". Text is in the page from the server and never waits for a script.
 - **No new library, no request to another company**, no video. The security policy of the pages stays as it is.
 - **Address:** `/ar` and `/en` show the page to a visitor without a session cookie; the address does not change. With a session cookie the app
   answers as before. Search engines may list this page only; every other page stays unlisted.
-- **Setting:** `CONTACT_EMAIL` (optional).
+- **Logo:** on the signed-out pages it opens the landing page, also when a session has ended (CR-031).
+- **Contact address:** from the settings of the admin portal (CR-031, ADR-040 §12); without it none is shown.
