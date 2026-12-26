@@ -50,6 +50,8 @@ CR-027 (2026-12-26, owner decisions, Release: Wave C): TC-541..TC-543 added afte
 
 CR-028 (2026-12-26, owner decisions, Release: Wave C, last part of the portal): TC-544..TC-546 added after TC-543 for the first version of the platform workspace (RULE-161, EC-320..EC-323). TC-513 stays.
 
+CR-030 (2026-12-26, owner decision, Release: Wave C): TC-550 added for the form of a plan (RULE-163, EC-327).
+
 CR-029 (2026-12-26, owner decision, Release: Wave D, first part): TC-547..TC-549 added after TC-546 for the landing page (RULE-162, EC-324..EC-326).
 
 ## 1. Account & AI setup
@@ -654,6 +656,7 @@ member. The owner decided Q-13..Q-20 on 2026-12-16 (CR-019 §7.2); values marked
 | TC-547 | The landing page in both languages (CR-029) | US-159, FR-179, RULE-162, EC-325, EC-326 | F | High | Nobody signed in; later a signed-in customer | Arabic and English browser, phone and computer | 1. Open the bare address 2. Change the language 3. Press the main button and the links 4. Close sign-up, take the contact address away 5. Sign in and open the address again | 1: the page in the language of the browser; 2: the same page in the other language and direction; 3: sign-up, sign-in, terms, privacy; 4: the button opens the sign-in, no contact; 5: the app opens | E2E | Not run |
 | TC-548 | Movement never hides content (CR-029) | US-159, FR-179, RULE-162, EC-324 | F | High | Nobody signed in | Device with "less movement"; browser without scripts | 1. Open the page with less movement 2. Open it without scripts 3. Accessibility check in both languages | 1 and 2: every text and button can be read and used; 3: no serious problem | E2E | Not run |
 | TC-549 | Nothing leaves the page (CR-029) | US-159, FR-179, RULE-162 | S | Medium | Nobody signed in | Network and cookie list of the browser | 1. Scroll through the whole page and watch every request and cookie | Requests only to our own address; no cookie for measuring visitors; no script error of the security policy | E2E | Not run |
+| TC-550 | The form of a plan (CR-030) | US-160, FR-180, RULE-163, RULE-160, RULE-117, EC-327 | F | High | Platform owner; plans that existed before | A paid and a trial plan, for one person and for a team; 20% off for some days | 1. Create plans of each kind, two at the same time 2. Create one with a discount 3. Change, archive and bring back a plan 4. Look at the audit log and at the older plans 5. Send an own code in a direct request | 1: PI, FI and PO codes with the next number, each only once; 2: the lower price at once; 3: no reason is asked; 4: who, when, before and after; older plans have a code of the new kind; 5: refused | Integration, E2E | Not run |
 
 ## 15. Non-functional checks (planned; executed in phases 07/08)
 | TC ID | Title | Story / Rule / EC | Type | Priority | Preconditions | Test data | Steps | Expected result | Automation | Status | Actual / notes |
