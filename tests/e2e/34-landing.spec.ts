@@ -1,0 +1,159 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+
+import ar from '../../messages/ar.json' with { type: 'json' };
+import en from '../../messages/en.json' with { type: 'json' };
+import { expectNoSeriousA11yViolations, fakeTurnstile } from './support/helpers';
+
+/** CR-029 (US-159, FR-179, RULE-162): the landing page for visitors who are not signed in. */
+test.use({ storageState: { cookies: [], origins: [] } });
+
+const title = (texts: typeof en) => `${texts.landing.hero.title1} ${texts.landing.hero.title2}`;
+
+/** Every text of the page that is no example of an animation, no label and no text for another state. */
+async function expectWholePage(page: Page, texts: typeof en) {
+  const { how, squad, memory, day, trust, end } = texts.landing;
+  for (const text of [
+    ...[how.title, how.s1t, how.s2t, how.s3t, how.s4t, how.finalBody],
+    ...[squad.title, squad.legalB, squad.techB, memory.title, day.title, day.d1b, day.d5b],
+    ...[trust.title, trust.b1, trust.b5, end.title],
+  ]) {
+    await expect(page.locator('main')).toContainText(text);
+  }
+}
+
+test('US-159 TC-547 a visitor sees the page, changes the language and starts the sign-up', async ({
+  page,
+}) => {
+  await fakeTurnstile(page);
+  await page.goto('/en');
+  await expect(page).toHaveURL(/\/en$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(title(en));
+  await expect(page).toHaveTitle(en.landing.metaTitle);
+  await page.getByTestId('language-ar').click();
+  await expect(page).toHaveURL(/\/ar$/);
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(title(ar));
+  await expect(page.locator('footer a[href="/ar/terms"], footer a[href="/ar/privacy"]')).toHaveCount(2);
+  await expect(page.getByTestId('landing-contact')).toHaveCount(0); // EC-326: no address is set here
+  await page.getByTestId('landing-cta').click();
+  await expect(page).toHaveURL(/\/ar\/sign-up$/);
+  await page.goto('/en');
+  await page.getByTestId('landing-sign-in').click();
+  await expect(page).toHaveURL(/\/en\/sign-in$/);
+  await page.goto('/en/welcome');
+  await expect(page).toHaveURL(/\/en$/);
+});
+
+test('US-159 EC-325 with a session that has ended the bare address opens the sign-in', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await context.addCookies([
+    { name: '__Host-msq_session', value: 'ended', url: baseURL!.replace('http:', 'https:'), secure: true },
+  ]);
+  const answer = await page.request.get('/en', {
+    maxRedirects: 0,
+    headers: { cookie: '__Host-msq_session=ended' },
+  });
+  expect(answer.status()).toBe(307);
+  expect(answer.headers().location).toContain('/en/sign-in');
+});
+
+test('US-159 the parts of the page answer to the visitor', async ({ page }) => {
+  await page.goto('/en');
+  const squad = page.locator('#squad');
+  await squad.scrollIntoViewIfNeeded();
+  await squad.getByRole('tab', { name: en.landing.squad.legal }).click();
+  await expect(squad.getByRole('tabpanel')).toContainText(en.landing.squad.legalB);
+  await page.keyboard.press('ArrowRight');
+  await expect(squad.getByRole('tab', { name: en.landing.squad.ux, exact: true })).toBeFocused();
+  await expect(squad.getByRole('tabpanel')).toContainText(en.landing.squad.uxB);
+
+  const { memory } = en.landing;
+  await page.getByRole('button', { name: `Keep: ${memory.m1}` }).click();
+  await page.getByRole('button', { name: `Forget: ${memory.m2}` }).click();
+  const shelf = page.locator('.ld-shelf');
+  await expect(shelf.getByRole('listitem')).toHaveText([memory.m1]);
+  await page.getByRole('button', { name: `Keep: ${memory.m3}` }).click();
+  await expect(shelf.getByRole('listitem')).toHaveText([memory.m1, memory.m3]);
+  await page.getByRole('button', { name: memory.again }).click();
+  await expect(shelf).toContainText(memory.shelfEmpty);
+
+  // WCAG 2.2.2: what moves by itself can be stopped.
+  const orb = page.locator('.ld-planet').first();
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await page.getByTestId('landing-pause').click();
+  await page.waitForTimeout(1500); // an expert may still be on the way back
+  const before = await orb.getAttribute('style');
+  await page.waitForTimeout(300);
+  expect(await orb.getAttribute('style')).toBe(before);
+  await page.getByTestId('landing-pause').click();
+  await expect.poll(() => orb.getAttribute('style')).not.toBe(before);
+});
+
+for (const [lang, texts] of [
+  ['en', en],
+  ['ar', ar as typeof en],
+] as const) {
+  test(`US-159 TC-548 EC-324 less movement: everything can be read (${lang})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(`/${lang}`);
+    await expectWholePage(page, texts);
+    await expect(page.getByTestId('landing-pause')).toHaveCount(0);
+    await expectNoSeriousA11yViolations(page, ['dark']);
+  });
+
+  test(`US-159 TC-548 NFR-009 with movement the page has no serious accessibility problem (${lang})`, async ({
+    page,
+  }) => {
+    await page.goto(`/${lang}`);
+    await expect(page.locator('.landing')).toHaveAttribute('data-motion', 'on');
+    await page.waitForTimeout(1800); // the opening has come in
+    // Not the shared helper: it asks for less movement, and this is the check of the moving page.
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze();
+    expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual(
+      [],
+    );
+  });
+}
+
+test('US-159 TC-548 EC-324 without scripts everything can be read', async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, locale: 'en-GB' });
+  const page = await context.newPage();
+  await page.goto('/en');
+  await expectWholePage(page, en);
+  await expect(page.getByTestId('landing-cta')).toBeVisible();
+  await context.close();
+});
+
+test('US-159 TC-549 nothing leaves the page, on a computer and on a phone', async ({ page, context }) => {
+  const foreign: string[] = [];
+  const problems: string[] = [];
+  const own = new URL(test.info().project.use.baseURL!).host;
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.protocol.startsWith('http') && url.host !== own) foreign.push(url.href);
+  });
+  page.on('console', (message) => {
+    if (message.type() === 'error') problems.push(message.text());
+  });
+  page.on('pageerror', (error) => problems.push(error.message));
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/en');
+    const height = await page.evaluate(() => document.documentElement.scrollHeight);
+    for (let y = 0; y < height; y += 700) {
+      await page.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), y);
+      await page.waitForTimeout(40);
+    }
+    // No sideways scrolling.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  expect(foreign).toEqual([]);
+  expect(problems).toEqual([]);
+  expect(await context.cookies()).toEqual([]);
+});
