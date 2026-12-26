@@ -309,4 +309,4 @@ Do not stretch, rotate or recolour the mark outside the gradient; do not place i
 - **No new library, no request to another company**, no video. The security policy of the pages stays as it is.
 - **Address:** `/ar` and `/en` show the page to a visitor without a session cookie; the address does not change. With a session cookie the app
   answers as before. Search engines may list this page only; every other page stays unlisted.
-- **Setting:** `CONTACT_EMAIL` (optional).
+- **Contact address:** from the settings of the admin portal (CR-031, ADR-040 §12); without it none is shown.
