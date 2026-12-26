@@ -32,6 +32,10 @@ const SCHEMA = `
   -- CR-020 C1: the session lookup asks for the login's role in the session's account (stub: always owner).
   create or replace function app.open_account_role(p_user uuid, p_account uuid) returns text
     language sql stable as $fn$ select 'owner'::text $fn$;
+  -- CR-020 C7: and for the last day of an account or a login that is being deleted (stub: never).
+  create or replace function app.open_account_state(p_user uuid, p_account uuid)
+    returns table (state text, delete_after timestamptz)
+    language sql stable as $fn$ select 'active'::text, null::timestamptz $fn$;
   drop table if exists ops.user_session;
   drop table if exists identity.login;
   drop table if exists public.app_user;
@@ -44,7 +48,7 @@ const SCHEMA = `
     second_factor_enabled boolean not null default true
   );
   -- CR-020 C3: a deactivated login has no live session (RULE-123).
-  create table identity.login (user_id uuid primary key, state text not null default 'active');
+  create table identity.login (user_id uuid primary key, state text not null default 'active', delete_after timestamptz);
   create table ops.user_session (
     id uuid primary key default gen_random_uuid(),
     account_id uuid not null,

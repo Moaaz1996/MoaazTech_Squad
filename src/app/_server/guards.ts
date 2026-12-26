@@ -1,5 +1,11 @@
 import { assertRole, neededRole } from '@/lib/account-role';
-import { assertAccountWritable, currentAccountAccess, needsWritableAccount } from '@/lib/account-state';
+import {
+  allowedWhileAccountDeleting,
+  allowedWhileLoginDeleting,
+  assertAccountWritable,
+  currentAccountAccess,
+  needsWritableAccount,
+} from '@/lib/account-state';
 import { SESSION_COOKIE } from '@/lib/cookies';
 import { assertCsrf } from '@/lib/csrf';
 import { setRequestAccountContext } from '@/lib/db/context';
@@ -76,6 +82,8 @@ export async function requireLogin(request: Request, options: OwnerOptions = {})
   const user = await c.auth.authenticateLogin(readCookie(request, SESSION_COOKIE), {
     background: !countsAsActivity(request.method, new URL(request.url)),
   });
+  if (user.loginDeleteAfter && !allowedWhileLoginDeleting(request.method, new URL(request.url).pathname))
+    throw new AppError('LOGIN_DELETING');
   if (!options.allowWhilePasswordChangeRequired) c.auth.assertPasswordChangeNotRequired(user);
   const { bucket, rule } = options.rateLimit ?? { bucket: 'default', rule: RATE_LIMITS.default };
   await enforceRateLimit(c.globalDb, `session:${user.sessionId}:${bucket}`, rule, c.clock);
@@ -96,6 +104,8 @@ export async function requireOwner(request: Request, options: OwnerOptions = {})
   const user = c.auth.withAccount(login);
   if (!options.openedByBrowser) assertAccountHeader(request, user.accountId);
   setRequestAccountContext({ userId: user.userId, accountId: user.accountId, actor: 'member' });
+  if (user.accountDeleteAfter && !allowedWhileAccountDeleting(request.method, url.pathname))
+    throw new AppError('ACCOUNT_DELETING');
   assertRole(user.role, neededRole(request.method, url.pathname));
   if (needsWritableAccount(request.method, url.pathname)) {
     assertAccountWritable(await currentAccountAccess(c.db));

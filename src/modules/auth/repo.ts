@@ -27,7 +27,7 @@ const USER_SELECT = `
   select x.id, x.account_id, x.email, app.open_account_role(x.id, x.account_id) as role, x.totp_enabled
   from (select u.id, u.email, l.totp_enabled, app.default_account_for(u.id) as account_id
         from public.app_user u join identity.login l on l.user_id = u.id
-        where l.state = 'active' and %WHERE%) x`;
+        where l.state <> 'deactivated' and %WHERE%) x`;
 
 export async function findUserByEmail(db: Db, email: string): Promise<UserRow | undefined> {
   const [row] = await db.query<UserRow>(USER_SELECT.replace('%WHERE%', 'lower(u.email) = lower($1)'), [
@@ -857,12 +857,17 @@ export interface SessionRow extends Omit<UserRow, 'totp_enabled' | 'role'> {
   created_at: Date;
   /** CR-017 RULE-096. */
   password_change_required: boolean;
+  account_delete_after: Date | null;
+  login_delete_after: Date | null;
 }
 
 export async function findLiveSession(db: Db, tokenHash: string): Promise<SessionRow | undefined> {
   const [row] = await db.query<SessionRow>(
     `select s.id as session_id, s.last_activity_at, s.created_at, s.password_change_required,
-            u.id, s.account_id, u.email, app.open_account_role(s.user_id, s.account_id) as role
+            u.id, s.account_id, u.email, app.open_account_role(s.user_id, s.account_id) as role,
+            (select o.delete_after from app.open_account_state(s.user_id, s.account_id) o
+             where o.state = 'deleting') as account_delete_after,
+            case when l.state = 'deleting' then l.delete_after end as login_delete_after
      from ops.user_session s join public.app_user u on u.id = s.user_id
      join identity.login l on l.user_id = s.user_id and l.state <> 'deactivated'
      where s.token_hash = $1 and s.revoked_at is null`,
@@ -944,6 +949,8 @@ export type LoginEvent =
   | 'signed_up'
   | 'account_created'
   | 'account_opened'
+  | 'login_deleted'
+  | 'login_restored'
   | Extract<
       ActivityEvent,
       | 'sign_in'

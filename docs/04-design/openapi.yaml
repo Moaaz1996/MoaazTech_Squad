@@ -7807,12 +7807,12 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: CSRF_CHECK_FAILED, REAUTH_REQUIRED'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, LOGIN_DELETING, REAUTH_REQUIRED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. CR-020 (when built): OWNS_ORGANIZATION'
+          description: 'Problem details. Codes: OWNS_ORGANIZATION'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -7862,6 +7862,11 @@ paths:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
           description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -9190,12 +9195,12 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, REAUTH_REQUIRED. CR-020 (when built): MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, REAUTH_REQUIRED, MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING, LOGIN_DELETING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. CR-020 (when built): ACCOUNT_SWITCHED'
+          description: 'Problem details. Codes: ACCOUNT_SWITCHED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -9246,12 +9251,12 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED. CR-020 (when built): MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_READ_ONLY'
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, LOGIN_DELETING'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. CR-020 (when built): ACCOUNT_SWITCHED'
+          description: 'Problem details. Codes: ACCOUNT_SWITCHED, CONFLICT'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -15959,7 +15964,7 @@ components:
       type: object
       required: [confirmationPhrase]
       additionalProperties: false
-      description: 'CR-020 (API-144, API-165). The phrase shown in the dialog in the user''s language (for API-165 the account name for an organization, or "DELETE MY ACCOUNT" / «احذف حسابي»); any other text → 422 DELETE_CONFIRMATION_MISMATCH.'
+      description: 'CR-020 (API-144, API-165). The phrase shown in the dialog in the user''s language (for API-165 the account name for an organization, or "DELETE MY ACCOUNT" / «احذف حسابي»; for API-144 "DELETE MY LOGIN" / «احذف تسجيل دخولي»); any other text → 422 DELETE_CONFIRMATION_MISMATCH.'
       properties:
         confirmationPhrase: {type: string, maxLength: 200}
     LoginDeletion:

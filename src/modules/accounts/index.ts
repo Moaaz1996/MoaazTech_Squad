@@ -9,4 +9,5 @@ export {
   type PendingInvitation,
   type SubscriptionSummary,
 } from './service';
+export { DELETE_ACCOUNT_PHRASES, DELETE_LOGIN_PHRASES, DeletionService, sendDeletionMail } from './deletion';
 export * from './schemas';

@@ -19,6 +19,9 @@ import {
   endDailySummary,
   partResets,
   partResetTold,
+  deletionReminders,
+  deletionReminderSent,
+  purgeDeleted,
   trialReminders,
   type TrialStage,
   finishSignUp,
@@ -47,7 +50,7 @@ import { storageMaxFileBytes as storageMaxFileBytesFor } from '@/lib/storage/lim
 import type { ObjectStore } from '@/lib/storage/object-store';
 import { systemClock, type Clock } from '@/lib/time/clock';
 import { DEFAULT_TIME_ZONE, formatDateTime } from '@/lib/time/zones';
-import { AccountService } from '@/modules/accounts';
+import { AccountService, DeletionService, sendDeletionMail } from '@/modules/accounts';
 import { AgentService } from '@/modules/agents';
 import {
   AgentTestService,
@@ -147,6 +150,8 @@ export interface Container {
   /** CR-020 C2: free sign-up (API-130, API-131) and the account menu, switch and settings (API-135..137, 146, 147). */
   signUp: SignUpService;
   accounts: AccountService;
+  /** CR-020 C7: delete and restore an account or a login. */
+  deletion: DeletionService;
   /** CR-020 C2b: members, invitations and ownership (API-139, 140, 148..158). */
   members: MemberService;
   /** CR-020 C3: the sign-in of the platform staff (API-198..203, 214..217, 221, 222) and their account pages (API-167..172, 204). */
@@ -441,6 +446,19 @@ export function buildContainer(parts: ContainerParts): Container {
     invitationsOf: (userId) => members.invitationsOf(userId),
     seats: () => members.seatNumbers(),
     activity: (tx, accountId, event, meta, metadata) => auth.activity(tx, accountId, event, meta, metadata),
+  });
+  const deletionMail = {
+    auth,
+    mailer: codeMailer,
+    appUrl: env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000',
+  };
+  const deletion = new DeletionService({
+    ...deletionMail,
+    db,
+    globalDb,
+    clock,
+    activity: (tx, accountId, event, meta, metadata) => auth.activity(tx, accountId, event, meta, metadata),
+    after: (work) => (parts.schedule ?? afterResponse)(work),
   });
   // CR-020 C2b (US-107, US-108): members, invitations and ownership. A notice for another member is written in that
   // member's own context, after the change; it never fails the change.
@@ -1153,6 +1171,27 @@ export function buildContainer(parts: ContainerParts): Container {
       });
     },
   });
+  // CR-020 C7 (RULE-109, RULE-121, RULE-122): reminders before the end, then the deletion for good.
+  recurring.push({
+    name: 'deletions',
+    run: async () => {
+      const { allowed } = await consumeToken(globalDb, 'system:deletions', RATE_LIMITS.deletions, clock);
+      if (!allowed) return;
+      for (const due of await deletionReminders(systemDb, clock.now())) {
+        const until = new Date(due.delete_after);
+        const sent = await sendDeletionMail(deletionMail, {
+          kind: 'reminder',
+          to: due.email,
+          userId: due.user_id,
+          organization: due.organization,
+          until,
+          key: `deletion-reminder-${due.account_id}-${due.days}-${until.getTime()}`,
+        });
+        if (sent) await deletionReminderSent(systemDb, due);
+      }
+      await purgeDeleted(systemDb, store, parts.authProvider, clock.now());
+    },
+  });
   // SEC-079 (DEV-261): one e-mail a day to the platform owner, none on a day without news.
   recurring.push({
     name: 'daily_summary',
@@ -1237,6 +1276,7 @@ export function buildContainer(parts: ContainerParts): Container {
     auth,
     signUp,
     accounts,
+    deletion,
     members,
     staffAuth,
     staffTeam,

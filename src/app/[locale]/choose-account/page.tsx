@@ -5,6 +5,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { container } from '@/app/_server/container';
 import { loginUser } from '@/app/_server/session';
 import { AccountChoices, ChooseAccountSignOut, EndedAccount } from '@/components/choose-account';
+import { DeletePanel } from '@/components/delete-panel';
 import { NewAccountForm } from '@/components/new-account-form';
 import { SignedOutFrame } from '@/components/signed-out-frame';
 import { ThemeSync } from '@/components/theme-sync';
@@ -31,6 +32,7 @@ export default async function ChooseAccountPage({ params }: Props) {
   const user = await loginUser();
   if (!user) redirect(`/${locale}/sign-in`);
   if (user.passwordChangeRequired) redirect(`/${locale}/change-password`);
+  if (user.loginDeleteAfter) redirect(`/${locale}/deletion`);
   if (user.accountId) redirect(`/${locale}`);
   const t = await getTranslations('chooseAccount');
   const c = container();
@@ -87,6 +89,7 @@ export default async function ChooseAccountPage({ params }: Props) {
             <NewAccountForm frame={false} />
           </section>
         )}
+        <DeletePanel what="login" timeZone={preferences.timeZone} />
         <p className="mt-6 text-center text-sm">
           <ChooseAccountSignOut />
         </p>

@@ -712,6 +712,8 @@ export class AuthService {
       email: row.email,
       role: row.role,
       passwordChangeRequired: row.password_change_required === true,
+      accountDeleteAfter: row.role && row.account_delete_after ? new Date(row.account_delete_after) : null,
+      loginDeleteAfter: row.login_delete_after ? new Date(row.login_delete_after) : null,
       endsAt: new Date(
         Math.min(
           (touch ? now : new Date(row.last_activity_at)).getTime() + idleMinutes * 60 * 1000,
@@ -783,6 +785,16 @@ export class AuthService {
       });
     });
     return target;
+  }
+
+  /** RULE-122: deleting or restoring the login is written in the activity of the login itself. */
+  async loginActivity(
+    tx: Db,
+    userId: string,
+    event: 'login_deleted' | 'login_restored',
+    meta: RequestMeta,
+  ): Promise<void> {
+    await repo.insertLoginActivity(tx, { userId, event, accountId: null, meta, now: this.deps.clock.now() });
   }
 
   /**

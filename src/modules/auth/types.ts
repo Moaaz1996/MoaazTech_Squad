@@ -12,6 +12,10 @@ export interface SessionUser {
   passwordChangeRequired?: boolean;
   /** CR-020 C2 (W-C2e): when this session ends if nothing else happens (the idle or the 12-hour limit). */
   endsAt?: Date;
+  /** RULE-121: the open account is being deleted; its owner can only restore it, until this moment. */
+  accountDeleteAfter?: Date | null;
+  /** RULE-122: the login itself is being deleted; the session can only restore it, until this moment. */
+  loginDeleteAfter?: Date | null;
 }
 
 /**
@@ -58,7 +62,9 @@ export type ActivityEvent =
   | 'member_left'
   | 'ownership_offered'
   | 'ownership_offer_ended'
-  | 'ownership_transferred';
+  | 'ownership_transferred'
+  | 'account_deleted'
+  | 'account_restored';
 
 /** Activity-log metadata: identifiers and codes only, never content (NFR-008). */
 export type ActivityMetadata = Record<string, string | number | boolean>;

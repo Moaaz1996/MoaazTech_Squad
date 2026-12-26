@@ -37,6 +37,7 @@ export const RATE_LIMITS = {
   signUpNotice: { limit: 1, windowSeconds: 3600 }, // EC-170: "someone tried to sign up", per address hash (P)
   signUpVerify: { limit: 10, windowSeconds: 60 }, // API-131 (CR-020, per IP)
   signUpCleanUp: { limit: 1, windowSeconds: 3600 }, // CR-020 C2: the hourly clean-up step of the job tick
+  deletions: { limit: 1, windowSeconds: 3600 }, // RULE-121, RULE-122: the hourly look for deletions that are due
   trialReminders: { limit: 1, windowSeconds: 3600 }, // RULE-132: the hourly look for trials that end
   createAccount: { limit: 10, windowSeconds: 3600 }, // API-136 (CR-020, per session)
   switchAccount: { limit: 60, windowSeconds: 60 }, // API-137 (CR-020, per session)
@@ -46,6 +47,8 @@ export const RATE_LIMITS = {
   knowledgeSharing: { limit: 30, windowSeconds: 60 }, // API-163, API-164 (CR-026, per session)
   invite: { limit: 30, windowSeconds: 60 }, // API-153 (CR-020, per session; the daily limit is in the database)
   resendInvitation: { limit: 10, windowSeconds: 60 }, // API-154 (CR-020, per session)
+  deleteAccount: { limit: 3, windowSeconds: 3600 }, // API-144, API-165 (per session)
+  restoreAccount: { limit: 3, windowSeconds: 3600 }, // API-145, API-166 (per session)
   leaveAccount: { limit: 5, windowSeconds: 60 }, // API-151 (CR-020, per session)
   invitationPreview: { limit: 30, windowSeconds: 60 }, // API-139 (CR-020, per IP)
   acceptInvitation: { limit: 10, windowSeconds: 60 }, // API-140 (CR-020, per session)

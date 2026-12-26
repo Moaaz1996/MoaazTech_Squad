@@ -415,3 +415,51 @@ test('US-108 TC-399 EC-185 a person removed while working is told so and offered
   await huda.goto('/en/settings/members');
   await expect(huda).toHaveURL(/\/en\/settings$/);
 });
+
+/** The phrase, the password and an e-mailed code in the panel "Delete …" (API-007, API-144, API-165). */
+async function confirmDeletion(page: Page, panel: 'delete-account' | 'delete-login', phrase: string) {
+  const box = page.getByTestId(panel);
+  await box.getByRole('button').click();
+  await expectNoSeriousA11yViolations(page);
+  await box.locator('input[name=phrase]').fill(phrase);
+  await box.getByRole('button', { name: en.deletion.continue }).click();
+  await resetEmailCodes(page);
+  const proof = page.getByTestId('delete-reauth');
+  await proof.locator('input[name=password]').fill(PASSWORD);
+  await proof.getByTestId('reauth-email-me').click();
+  await proof.locator('input[name=otp]').fill(await emailedCode(page));
+}
+
+test('US-115 TC-427 TC-428 the owner deletes the organization and restores it', async () => {
+  await ali.goto('/en/settings/privacy');
+  await confirmDeletion(ali, 'delete-account', ORGANIZATION);
+  await expect(ali).toHaveURL(/\/en\/deletion$/);
+  await expect(ali.getByRole('heading', { level: 1 })).toHaveText(
+    fill(en.deletion.organizationTitle, { organization: ORGANIZATION }),
+  );
+  await expectNoSeriousA11yViolations(ali);
+  await ali.goto('/ar/chat'); // every page leads here until it is restored
+  await expect(ali).toHaveURL(/\/ar\/deletion$/);
+  await expectNoSeriousA11yViolations(ali);
+  await ali.getByTestId('restore').click();
+  await expect(ali).toHaveURL(/\/ar$/);
+  await expect(account(ali)).toHaveText(ORGANIZATION);
+});
+
+test('US-115 TC-430 a person deletes the login, signs in again and restores it', async () => {
+  await huda.goto('/en/settings/privacy');
+  await confirmDeletion(huda, 'delete-login', en.deletion.login.phrase);
+  await expect(huda.getByTestId('login-deleted')).toBeVisible();
+  await huda.getByRole('button', { name: en.deletion.toSignIn }).click();
+  await expect(huda).toHaveURL(/\/en\/sign-in$/);
+  await resetEmailCodes(huda);
+  await huda.locator('#email').fill(HUDA);
+  await huda.locator('#password').fill(PASSWORD);
+  await huda.locator('form button[type=submit]').click();
+  await huda.locator('#mfa-code').fill(await emailedCode(huda));
+  await expect(huda).toHaveURL(/\/en\/deletion$/);
+  await expect(huda.getByRole('heading', { level: 1 })).toHaveText(en.deletion.loginTitle);
+  await expectNoSeriousA11yViolations(huda);
+  await huda.getByTestId('restore').click();
+  await expect(account(huda)).toHaveText(en.accounts.individual);
+});
