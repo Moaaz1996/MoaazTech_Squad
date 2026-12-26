@@ -339,6 +339,25 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
     ]);
   });
 
+  it('US-119 SEC-097 no function of the platform can be run by every role', async () => {
+    const open = await one<{ f: string }>(
+      `select distinct p.oid::regprocedure::text as f
+       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       cross join lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+       where n.nspname in ('app', 'platform', 'staff_view', 'identity', 'ops', 'secure') and a.grantee = 0
+       order by 1`,
+    );
+    expect(open.map((r) => r.f)).toEqual([]);
+    // Look-ups by the id of any person or account are for the login and the system connection only.
+    const lookUps = await one<{ role: string; f: string }>(
+      `select r.role, f.f from unnest(array['msq_app', 'msq_staff', 'anon', 'authenticated']) as r(role)
+       cross join unnest(array['app.can_open_account(uuid,uuid)', 'app.default_account_for(uuid)',
+                               'app.open_account_role(uuid,uuid)']) as f(f)
+       where has_function_privilege(r.role, f.f, 'execute')`,
+    );
+    expect(lookUps).toEqual([]);
+  });
+
   it('US-119 SEC-071 no session-level account setting or advisory lock anywhere in the code or the migrations', () => {
     const files = [
       ...walk(path.join(root, 'src')).filter((f) => /\.(ts|tsx)$/u.test(f) && !f.endsWith('.test.ts')),

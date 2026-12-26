@@ -15,7 +15,8 @@ import { Button } from '../ui/button';
 import { CARD, SectionTitle } from '../ui/card';
 import { HINT, INPUT, LABEL, SELECT } from '../ui/field';
 import { Toggle } from '../ui/toggle';
-import { ReasonDialog, ReasonField, reasonOf, type StaffStep } from './reason-dialog';
+import { DiscountFields, discountOf } from './discount-panel';
+import { ReasonDialog, type StaffStep } from './reason-dialog';
 import { useSingleRun } from './use-single-run';
 
 export interface PlanView {
@@ -53,8 +54,17 @@ const problemText = ({ title, detail }: Problem) => (detail ? `${title} ${detail
  * US-127, US-137, US-142 (API-205, API-206; RULE-132, RULE-145, RULE-157): the numbers of a plan and its list of agents. The
  * tasks and searches of a team plan are totals; the owner of the team divides them between the members. Platform owner only.
  */
-export function PlanForm({ plan, agents }: { plan?: PlanView; agents: AgentChoice[] }) {
+export function PlanForm({
+  agents,
+  plan,
+  today,
+}: { agents: AgentChoice[] } & (
+  | { plan: PlanView; today?: undefined }
+  /** A new plan; the day in Riyadh for its discount. */
+  | { plan?: undefined; today: string }
+)) {
   const t = useTranslations('admin.plans');
+  const discountText = useTranslations('admin.discount');
   const locale = useLocale() as Locale;
   const router = useRouter();
   const id = useId();
@@ -73,16 +83,16 @@ export function PlanForm({ plan, agents }: { plan?: PlanView; agents: AgentChoic
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const element = event.currentTarget;
-    const form = new FormData(element);
+    const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? '').trim();
     if (!all && ids.length === 0) return setMessage({ kind: 'error', text: t('needAgents') });
+    const discount = plan || kind !== 'paid' ? null : discountOf(form);
     void run(async () => {
       setMessage(null);
       const res = await api(locale, plan ? `/admin/plans/${plan.id}` : '/admin/plans', {
         method: plan ? 'PATCH' : 'POST',
         body: {
-          ...(plan ? {} : { code: text('code'), kind, accountType: type }),
+          ...(plan ? {} : { kind, accountType: type }),
           nameEn: text('nameEn'),
           nameAr: text('nameAr'),
           ...(kind === 'trial' ? { trialDays: Number(text('trialDays')), isDefaultTrial: isDefault } : {}),
@@ -101,13 +111,11 @@ export function PlanForm({ plan, agents }: { plan?: PlanView; agents: AgentChoic
           ...(kind === 'paid'
             ? { prices: { month: centsOf(text('priceMonth')), year: centsOf(text('priceYear')) } }
             : {}),
-          reason: reasonOf(form),
+          ...(discount ? { discount } : {}),
         },
       });
       if (!res.ok) return setMessage({ kind: 'error', text: problemText(res.problem) });
       if (!plan) return router.push(`/${locale}/admin/plans`);
-      const reason = element.elements.namedItem('reason');
-      if (reason instanceof HTMLTextAreaElement) reason.value = '';
       setMessage({ kind: 'success', text: t('saved') });
       router.refresh();
     });
@@ -147,7 +155,6 @@ export function PlanForm({ plan, agents }: { plan?: PlanView; agents: AgentChoic
         {input('nameAr', { maxLength: 60, dir: 'auto', defaultValue: plan?.nameAr })}
         {plan ? null : (
           <>
-            {input('code', { pattern: '[a-z0-9\\-]{2,40}', maxLength: 40 }, t('codeHelp'))}
             <label className={LABEL}>
               {t('accountType')}
               <select
@@ -192,6 +199,13 @@ export function PlanForm({ plan, agents }: { plan?: PlanView; agents: AgentChoic
       </section>
 
       {kind === 'paid' ? <Prices initial={plan?.prices} /> : null}
+      {kind === 'paid' && !plan ? (
+        <section className={`${CARD} p-4 sm:p-5`} data-testid="plan-discount">
+          <SectionTitle>{discountText('title')}</SectionTitle>
+          <p className={HINT}>{discountText('newHelp')}</p>
+          <DiscountFields forPlan optional discount={null} today={today} />
+        </section>
+      ) : null}
 
       <section className={`${CARD} p-4 sm:p-5`} data-testid="plan-agents">
         <SectionTitle>{t('agents')}</SectionTitle>
@@ -271,9 +285,8 @@ export function PlanForm({ plan, agents }: { plan?: PlanView; agents: AgentChoic
       </section>
 
       <section className={`${CARD} p-4 sm:p-5`}>
-        <ReasonField />
         {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button type="submit" loading={busy}>
             {t(plan ? 'save' : 'create')}
           </Button>
@@ -287,10 +300,11 @@ export function PlanForm({ plan, agents }: { plan?: PlanView; agents: AgentChoic
                   help: t(`${key}Help`),
                   confirm: t(key),
                   danger: key === 'archive',
-                  request: (reason) => ({
+                  noReason: true,
+                  request: () => ({
                     path: `/admin/plans/${plan.id}`,
                     method: 'PATCH',
-                    body: { archived: key === 'archive', reason },
+                    body: { archived: key === 'archive' },
                   }),
                   onDone: () => {
                     setMessage({ kind: 'success', text: t('saved') });

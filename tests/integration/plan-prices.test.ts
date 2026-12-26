@@ -75,14 +75,12 @@ const newPlan = (body: Body = {}, who = owner) =>
     staffRequest('POST', '/admin/plans', {
       cookie: who.cookie,
       body: {
-        code: `p-${randomUUID().slice(0, 12)}`,
         nameEn: 'Pro',
         nameAr: 'برو',
         kind: 'paid',
         accountType: 'individual',
         limits: LIMITS,
         agents: { all: true, agentIds: [] },
-        reason: 'New offer',
         ...body,
       },
     }),
@@ -92,7 +90,7 @@ const change = (body: Body, who = owner, id = planId) =>
     patchPlan,
     staffRequest('PATCH', `/admin/plans/${id}`, {
       cookie: who.cookie,
-      body: { reason: 'New prices', ...body },
+      body,
     }),
     { planId: id },
   );
@@ -373,14 +371,52 @@ describe('TC-543 who may change prices and discounts (RULE-115, RULE-117)', () =
     );
   });
 
-  it('every change has the old value, the new value and the reason', async () => {
+  it('TC-550 US-160 RULE-163 the system makes the code, the discount comes with the plan, and there is no reason', async () => {
+    const codeOf = async (body: Body = {}) => (await json<{ code: string }>(await newPlan(body), 201)).code;
+    const trial = { kind: 'trial', trialDays: 7 };
+    const number = (code: string) => Number(code.slice(3));
+    const first = await codeOf();
+    expect(first).toMatch(/^PI-[0-9]{3}$/);
+    expect(await codeOf({ accountType: 'organization', limits: { ...LIMITS, seatLimit: 3 } })).toMatch(
+      /^PO-[0-9]{3}$/,
+    );
+    expect(await codeOf(trial)).toBe('FI-002'); // the trial that was there is FI-001
+    expect(await app.db.query(`select kind from platform.plan where code = 'internal'`)).toEqual([
+      { kind: 'internal' },
+    ]);
+
+    // EC-327: two at the same moment, an archived plan, and more than 999.
+    const both = await Promise.all([codeOf(), codeOf()]);
+    expect(both.map(number).sort((a, b) => a - b)).toEqual([number(first) + 1, number(first) + 2]);
+    const last = both.sort().at(-1)!;
+    await app.db.query(`update platform.plan set code = 'PI-999', archived_at = now() where code = $1`, [
+      last,
+    ]);
+    expect(await codeOf()).toBe('PI-1000');
+    expect(await codeOf()).toBe('PI-1001');
+
+    await app.db.query('delete from ops.rate_limit_bucket');
+    const offer = { percent: 20, appliesTo: 'month', startsOn: day(0), endsOn: day(5) };
+    const made = await json(await newPlan({ prices: { month: 5000, year: 50_000 }, discount: offer }), 201);
+    expect(made).toMatchObject({ discount: offer });
+    expect((await auditLog(app)).at(-1)).toMatchObject({
+      action: 'plan.create',
+      reason: null,
+      after: { code: made.code },
+    });
+    expect(await refusal(await newPlan({ ...trial, discount: offer }))).toBe('400 VALIDATION_FAILED');
+    expect(await refusal(await change({ reason: 'Mine' }))).toBe('400 VALIDATION_FAILED');
+    expect(await refusal(await change({}))).toBe('400 VALIDATION_FAILED');
+  });
+
+  it('every change has the old value, the new value and, for a customer, the reason', async () => {
     const last = async () => (await auditLog(app)).at(-1);
-    await json(await change({ prices: { month: 4500 }, reason: 'Autumn offer' }));
+    await json(await change({ prices: { month: 4500 } }));
     expect(await last()).toMatchObject({
       action: 'plan.change',
       before: { price_month: '50.00 USD' },
       after: { price_month: '45.00 USD', price_year: '500.00 USD' },
-      reason: 'Autumn offer',
+      reason: null, // RULE-163
     });
     await json(await discount({ percent: 30 }));
     await json(await discount({ percent: 40 }));

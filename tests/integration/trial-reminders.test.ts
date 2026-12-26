@@ -25,7 +25,7 @@ async function trial(left: number, days = 14): Promise<Date> {
   await app.db.query(
     `insert into public.account_subscription (account_id, plan_id, status, starts_at, ends_at, reason)
      select $1, id, 'trial', $2::timestamptz - make_interval(days => $3::int), $2, 'test'
-     from platform.plan where code = 'trial-individual'`,
+     from platform.plan where code = 'FI-001'`,
     [accountId, ends, days],
   );
   return ends;

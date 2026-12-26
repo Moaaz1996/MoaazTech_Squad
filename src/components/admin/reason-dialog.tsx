@@ -48,6 +48,8 @@ export interface StaffStep {
   help?: ReactNode;
   confirm: string;
   danger?: boolean;
+  /** Only ask "are you sure": plans and their discounts (RULE-163). `request` gets an empty reason. */
+  noReason?: boolean;
   /** Ask for the password and the app code after the reason (RULE-117). */
   reauth?: boolean;
   request: (reason: string) => {
@@ -137,7 +139,7 @@ export function ReasonDialog({ step, onClose }: { step: StaffStep | null; onClos
         <StaffReauthForm onConfirmed={(token) => send(reason, token)} onCancel={onClose} />
       ) : (
         <form {...nonCredentialFormProps} id={`${id}-form`} onSubmit={onSubmit}>
-          <ReasonField />
+          {step?.noReason ? null : <ReasonField />}
           {error ? <FormMessage kind="error">{error}</FormMessage> : null}
         </form>
       )}

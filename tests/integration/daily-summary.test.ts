@@ -56,7 +56,7 @@ async function trialEnds(accountId: string, inMs: number): Promise<void> {
   await app.db.query(
     `insert into public.account_subscription (account_id, plan_id, status, starts_at, ends_at, reason)
      select $1, id, 'trial', $2::timestamptz - interval '14 days', $2, 'test'
-     from platform.plan where code = 'trial-individual'`,
+     from platform.plan where code = 'FI-001'`,
     [accountId, new Date(now().getTime() + inMs)],
   );
 }

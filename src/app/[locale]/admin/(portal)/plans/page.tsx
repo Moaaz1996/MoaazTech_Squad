@@ -55,6 +55,7 @@ export default async function StaffPlansPage({ params }: { params: Promise<{ loc
               );
             },
           },
+          { key: 'code', header: t('code'), cell: (p) => <bdi>{p.code}</bdi> },
           { key: 'type', header: t('accountType'), cell: (p) => t(`type_${p.accountType}`) },
           {
             key: 'kind',

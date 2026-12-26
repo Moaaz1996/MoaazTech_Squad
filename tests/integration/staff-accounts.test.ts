@@ -120,7 +120,7 @@ describe('US-114 US-116 the account list (API-167)', () => {
     const items = await plans();
     expect(contractErrorsForArray('Plan', items)).toEqual([]);
     expect(items.map((p) => [p.code, p.trialDays])).toEqual([
-      ['trial-individual', 14],
+      ['FI-001', 14],
       ['team-5', null],
       ['internal', null],
     ]);

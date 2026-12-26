@@ -118,9 +118,9 @@ describe('US-103 US-127 the trial starts by itself (RULE-120)', () => {
 
   it('TC-498 EC-255 no default trial plan, or a failure: the sign-up works, the account waits, nothing is half done', async () => {
     app.email.sent.length = 0;
-    await app.db.query(`update platform.plan set archived_at = now() where code = 'trial-individual'`);
+    await app.db.query(`update platform.plan set archived_at = now() where code = 'FI-001'`);
     expect((await person('no-plan@example.test')).accounts[0]).toMatchObject(WAITS);
-    await app.db.query(`update platform.plan set archived_at = null where code = 'trial-individual'`);
+    await app.db.query(`update platform.plan set archived_at = null where code = 'FI-001'`);
     await app.db.query(
       `alter table public.account_subscription add constraint test_fails check (status <> 'trial') not valid`,
     );
