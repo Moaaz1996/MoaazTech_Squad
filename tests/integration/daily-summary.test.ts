@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { GET as getSettings, PATCH as patchSettings } from '@/app/api/v1/admin/settings/route';
 import { claimDailySummary, dailySummaryFacts, endDailySummary, type getSystemDb } from '@/jobs/system';
+import { publicContactEmail } from '@/app/_server/public-contact';
 import { dailySummaryMail, type DailySummaryFacts } from '@/modules/staff';
 
 import { contractErrors } from '../support/openapi';
@@ -295,5 +296,53 @@ describe('API-226 API-227 the settings of the daily summary', () => {
     ).rejects.toThrow(/FORBIDDEN/u);
     const [row] = await app.db.query<{ t: string }>(`select summary_time::text as t from platform.setting`);
     expect(row!.t).toBe('08:00:00');
+  });
+});
+
+describe('US-159 TC-551 the contact address of the landing page (API-226, API-227; CR-031)', () => {
+  const landing = () => publicContactEmail(app.container.globalDb);
+  const changes = async () => (await auditLog(app)).filter((e) => e.action === 'setting.change');
+
+  it('RULE-162 the platform owner sets, changes and removes it without a reason; the page follows at once', async () => {
+    const first = await call(getSettings, staffRequest('GET', '/admin/settings', { cookie: owner }));
+    expect(await first.json()).toMatchObject({ contactEmail: null });
+    expect(await landing()).toBeNull();
+    const res = await change(owner, { contactEmail: ' hello@example.test ' });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(contractErrors('PlatformSettings', body)).toEqual([]);
+    expect(body).toMatchObject({ contactEmail: 'hello@example.test', dailySummary: { time: '08:00' } });
+    expect(await landing()).toBe('hello@example.test');
+    expect((await change(owner, { contactEmail: 'hello@example.test' })).status).toBe(200); // nothing new, no entry
+    expect((await change(owner, { contactEmail: null })).status).toBe(200);
+    expect(await landing()).toBeNull();
+    expect(await changes()).toMatchObject([
+      {
+        actor_staff_id: PLATFORM_OWNER_ID,
+        reason: null,
+        before: { contactEmail: null },
+        after: { contactEmail: 'hello@example.test' },
+      },
+      { before: { contactEmail: 'hello@example.test' }, after: { contactEmail: null } },
+    ]);
+  });
+
+  it('refuses a wrong address and everybody but the platform owner; other settings still need a reason', async () => {
+    for (const contactEmail of ['', 'hello', 'hello@', 'a b@example.test', `${'a'.repeat(250)}@example.test`])
+      expect((await change(owner, { contactEmail })).status, contactEmail).toBe(400);
+    const both = { contactEmail: 'hello@example.test', automaticTrialStart: false };
+    expect((await change(owner, both)).status).toBe(400);
+    const { cookie, staffId } = await subAdmin('huda.staff@example.test');
+    expect((await change(cookie, { contactEmail: 'hello@example.test' })).status).toBe(403);
+    await expect(
+      app.db.query(`select staff_view.set_contact_email($1, 'hello@example.test', null)`, [staffId]),
+    ).rejects.toThrow(/FORBIDDEN/u);
+    expect(await landing()).toBeNull();
+    expect(await changes()).toEqual([]);
+  });
+
+  it('EC-326 when the database does not answer, the page is shown without a contact', async () => {
+    const down = { ...app.container.globalDb, query: () => Promise.reject(new Error('down')) };
+    expect(await publicContactEmail(down)).toBeNull();
   });
 });

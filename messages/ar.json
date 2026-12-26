@@ -2622,7 +2622,16 @@
       "summaryTopic_trials_ending": "الفترات التجريبية التي تنتهي خلال الأيام الثلاثة القادمة",
       "summaryTopic_staff_changes": "التغييرات التي أجراها المشرفون الفرعيون",
       "summaryTopic_errors": "الأخطاء في التطبيق",
-      "summaryTopicsNone": "اختر موضوعًا واحدًا على الأقل، أو أوقف الملخص."
+      "summaryTopicsNone": "اختر موضوعًا واحدًا على الأقل، أو أوقف الملخص.",
+      "tabs": "أقسام الإعدادات",
+      "tabGeneral": "عام",
+      "tabContact": "التواصل",
+      "contactTitle": "التواصل في الصفحة التعريفية",
+      "contactEmail": "البريد الإلكتروني",
+      "contactEmailHelp": "يستطيع كل من يفتح الصفحة التعريفية قراءته. اتركه فارغًا لعدم عرض وسيلة تواصل.",
+      "contactWrong": "هذا ليس بريدًا إلكترونيًا كاملًا، مثال: name@example.com.",
+      "contactSaved": "تم الحفظ. تعرض الصفحة التعريفية هذا البريد الآن.",
+      "contactRemoved": "تم الحفظ. لا تعرض الصفحة التعريفية وسيلة تواصل الآن."
     },
     "roles": {
       "platform_owner": "مالك المنصة",
@@ -3124,7 +3133,8 @@
       "field_normalPrice": "السعر العادي",
       "field_discountPercent": "نسبة الخصم",
       "value_month": "شهر",
-      "value_year": "سنة"
+      "value_year": "سنة",
+      "field_contactEmail": "عنوان التواصل"
     },
     "pages": {
       "label": "الصفحات",

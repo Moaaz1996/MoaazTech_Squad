@@ -48,8 +48,9 @@
 | 1.34 | 2026-12-26 | developer | US-156, US-157: monthly and yearly prices of the paid plans and discounts for a plan or one customer (CR-027; §3bk, DEV-263). Migration `20270112000000_wave_c_plan_prices.sql` (staging: see staging-status.md); in review |
 | 1.35 | 2026-12-26 | developer | US-158: "My workspace" of the platform owner in the portal: Chat, Knowledge and Coordinator (CR-028, ADR-045; §3bl, DEV-264). Migration `20270113000000_wave_c_workspace.sql` (staging: see staging-status.md); in review |
 | 1.36 | 2026-12-26 | developer | Review of Wave C (code review report §7, security review §15): SEC-097 fixed, DEF-043 and DEF-044 open (§3bm). Migration `20270114000000_wave_c_function_rights.sql` (staging: see staging-status.md); in review |
-| 1.37 | 2026-12-26 | developer | US-159: landing page for visitors, Arabic and English, with movement (CR-029; §3bn, DEV-265). New optional setting `CONTACT_EMAIL`; no migration; in review |
+| 1.37 | 2026-12-26 | developer | US-159: landing page for visitors, Arabic and English, with movement (CR-029; §3bn, DEV-265). No migration; in review |
 | 1.38 | 2026-12-26 | developer | US-160: the form of a plan: a discount from the first day on, a code made by the system, no reason (CR-030; §3bo, DEV-266). Migration `20270115000000_wave_c_plan_form.sql` (staging: see staging-status.md); in review |
+| 1.39 | 2026-12-26 | developer | US-159: the contact address of the landing page is set in the portal, on the page Settings → Contact (CR-031; §3bp). Migration `20270116000000_wave_c_contact_address.sql` (staging: see staging-status.md); in review |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -3335,7 +3336,7 @@ Reports: `docs/06-code-review/code-review-report.md` §7, `docs/07-security/secu
 Visitors without a session see the landing page at `/ar` and `/en`; everybody else gets the app as before. Parts: opening with the eight experts on
 the orbit of the logo and questions that type themselves; a discussion that goes on while the visitor scrolls; the squad, one colour per expert; the
 memory to try (keep or forget); a day from 08:00 to 21:00; privacy; the end. The main button opens the sign-up, or the sign-in while the sign-up is
-closed (EC-326). The contact address comes from `CONTACT_EMAIL`; without it none is shown.
+closed (EC-326). The contact address comes from the settings of the portal (§3bp); without it none is shown.
 Code: `src/components/landing/`, `src/styles/landing.css`, texts in `messages/*.json` under `landing`.
 Tests: `34-landing.spec.ts` (TC-547..TC-549), `landing.test.ts` (EC-326), `01-public.spec.ts`. Decisions: DEV-265 (§4).
 
@@ -3350,3 +3351,15 @@ Migration `20270115000000_wave_c_plan_form.sql`: `platform.next_plan_code`, `sta
 large letters) and the codes of the plans there are. The internal plan and the archived team trial keep theirs (DEV-266).
 
 Tests: `plan-prices.test.ts` (TC-550), `plan-agents.test.ts`, `places.test.ts`, `33-admin.spec.ts`.
+
+## 3bp. The contact address in the portal (CR-031, US-159), 2026-12-26
+
+The settings of the portal have two pages: General and Contact. On Contact the platform owner writes the e-mail address that the landing page
+shows. It counts at once, needs no reason, and the audit log keeps who, when, before and after. An empty field takes the contact away. Other
+staff can only read it. The setting `CONTACT_EMAIL` of the host is gone.
+
+Migration `20270116000000_wave_c_contact_address.sql` (only adds): `platform.setting.contact_email`, `staff_view.set_contact_email`,
+`app.public_contact_email` (the landing page reads this one address, role `msq_global`) and one more column in `staff_view.platform_setting`.
+If the database does not answer, the landing page is shown without a contact (`src/app/_server/public-contact.ts`).
+
+Tests: `daily-summary.test.ts` and `33-admin.spec.ts` (TC-551), `landing.test.ts` (EC-326).

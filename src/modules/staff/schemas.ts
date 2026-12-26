@@ -54,6 +54,14 @@ export const accountStateChangeSchema = z.strictObject({
 });
 export type AccountStateChange = z.output<typeof accountStateChangeSchema>;
 
+/** RULE-117: the trial start and the daily summary need a reason, the contact address does not (CR-031). */
+const needsReason = (patch: {
+  automaticTrialStart?: unknown;
+  automaticTrialsPerDay?: unknown;
+  dailySummary?: unknown;
+}) =>
+  [patch.automaticTrialStart, patch.automaticTrialsPerDay, patch.dailySummary].some((v) => v !== undefined);
+
 /** API-227 `PlatformSettingsPatch`. */
 export const platformSettingsPatchSchema = z
   .strictObject({
@@ -75,13 +83,15 @@ export const platformSettingsPatchSchema = z
         language: z.enum(LOCALES),
       })
       .optional(),
-    reason: z.string().trim().min(1).max(500),
+    /** CR-031: the address on the landing page; null takes it away. */
+    contactEmail: z.string().trim().max(254).pipe(z.email()).nullable().optional(),
+    reason: z.string().trim().min(1).max(500).optional(),
   })
-  .refine(
-    ({ automaticTrialStart, automaticTrialsPerDay, dailySummary }) =>
-      [automaticTrialStart, automaticTrialsPerDay, dailySummary].some((value) => value !== undefined),
-    { message: 'nothing to change' },
-  );
+  .refine((patch) => patch.contactEmail !== undefined || needsReason(patch), { message: 'nothing to change' })
+  .refine((patch) => patch.reason !== undefined || !needsReason(patch), {
+    path: ['reason'],
+    message: 'needed for everything but the contact address (RULE-117)',
+  });
 export type PlatformSettingsPatch = z.output<typeof platformSettingsPatchSchema>;
 
 const reason = z.string().max(500).default('');

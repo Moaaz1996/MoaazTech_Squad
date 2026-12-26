@@ -356,6 +356,7 @@ export interface PlatformSettingRow {
   summary_time: string;
   summary_topics: DailySummaryTopic[];
   summary_language: 'en' | 'ar';
+  contact_email: string | null;
 }
 
 export async function platformSetting(db: StaffDb): Promise<PlatformSettingRow> {
@@ -401,6 +402,18 @@ export async function setDailySummary(
     input.topics,
     input.language,
     input.reason,
+    input.requestId,
+  ]);
+}
+
+/** CR-031 (RULE-162): null takes the address away. */
+export async function setContactEmail(
+  db: Db,
+  input: { staffId: string; email: string | null; requestId: string },
+): Promise<void> {
+  await db.query(`select staff_view.set_contact_email($1, $2, $3)`, [
+    input.staffId,
+    input.email,
     input.requestId,
   ]);
 }

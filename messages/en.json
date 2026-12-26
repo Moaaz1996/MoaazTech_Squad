@@ -2622,7 +2622,16 @@
       "summaryTopic_trials_ending": "Trials that end in the next 3 days",
       "summaryTopic_staff_changes": "Changes made by sub-admins",
       "summaryTopic_errors": "Errors in the app",
-      "summaryTopicsNone": "Choose at least one topic, or switch the summary off."
+      "summaryTopicsNone": "Choose at least one topic, or switch the summary off.",
+      "tabs": "Parts of the settings",
+      "tabGeneral": "General",
+      "tabContact": "Contact",
+      "contactTitle": "Contact on the landing page",
+      "contactEmail": "E-mail address",
+      "contactEmailHelp": "Everybody who opens the landing page can read it. Leave it empty to show no contact.",
+      "contactWrong": "This is not a complete e-mail address, for example name@example.com.",
+      "contactSaved": "Saved. The landing page shows this address now.",
+      "contactRemoved": "Saved. The landing page shows no contact now."
     },
     "roles": {
       "platform_owner": "Platform owner",
@@ -3124,7 +3133,8 @@
       "field_normalPrice": "Normal price",
       "field_discountPercent": "Discount in percent",
       "value_month": "a month",
-      "value_year": "a year"
+      "value_year": "a year",
+      "field_contactEmail": "Contact address"
     },
     "pages": {
       "label": "Pages",
