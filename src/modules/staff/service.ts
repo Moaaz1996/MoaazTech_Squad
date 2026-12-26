@@ -175,12 +175,9 @@ const priceOf = (change: { period?: BillingPeriod; expectedPriceMinor?: number }
 });
 
 /** Columns of a plan; a value that is not given is left out and stays as it is. */
-function planValues(
-  plan: Omit<PlanPatch, 'reason'> & Partial<Omit<PlanCreate, 'discount'>>,
-): Record<string, unknown> {
+function planValues(plan: PlanPatch & Partial<Omit<PlanCreate, 'discount'>>): Record<string, unknown> {
   const { limits, agents, discount } = plan;
   const values = {
-    code: plan.code,
     kind: plan.kind,
     account_type: plan.accountType,
     name_en: plan.nameEn,
@@ -618,22 +615,21 @@ export class StaffService {
   }
 
   /** API-205 (platform owner; the database checks it again and writes the audit entry). */
-  createPlan(call: StaffCall, { reason, ...plan }: PlanCreate) {
-    return this.savePlan(call, null, planValues(plan), reason);
+  createPlan(call: StaffCall, plan: PlanCreate) {
+    return this.savePlan(call, null, planValues(plan));
   }
 
   /** API-206: limits count from the next request of every account on the plan (EC-217); chosen agents stay (EC-274). */
-  changePlan(call: StaffCall, planId: string, { reason, ...change }: PlanPatch) {
-    return this.savePlan(call, planId, planValues(change), reason);
+  changePlan(call: StaffCall, planId: string, change: PlanPatch) {
+    return this.savePlan(call, planId, planValues(change));
   }
 
   private async savePlan(
     { staffId, requestId }: StaffCall,
     planId: string | null,
     values: Record<string, unknown>,
-    reason: string,
   ) {
-    const id = await repo.savePlan(this.db, { staffId, planId, values, reason, requestId });
+    const id = await repo.savePlan(this.db, { staffId, planId, values, requestId });
     const saved = (await repo.listPlans(this.db, true)).find((p) => p.id === id);
     if (!saved) throw new AppError('NOT_FOUND');
     return planOf(saved);

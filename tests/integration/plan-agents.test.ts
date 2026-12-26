@@ -99,14 +99,12 @@ const newPlan = (body: Record<string, unknown> = {}, who = owner) =>
     staffRequest('POST', '/admin/plans', {
       cookie: who.cookie,
       body: {
-        code: `p-${randomUUID().slice(0, 12)}`,
         nameEn: 'Starter',
         nameAr: 'البداية',
         kind: 'paid',
         accountType: 'individual',
         limits: LIMITS,
         agents: listOf(...LIST),
-        reason: 'New offer',
         ...body,
       },
     }),
@@ -117,11 +115,7 @@ const plan = async (slugs = LIST, enabledAgentLimit = 3, body: Record<string, un
     201,
   );
 const changePlan = (id: string, body: Record<string, unknown>, who = owner) =>
-  call(
-    patchPlan,
-    staffRequest('PATCH', `/admin/plans/${id}`, { cookie: who.cookie, body: { reason: 'Change', ...body } }),
-    { planId: id },
-  );
+  call(patchPlan, staffRequest('PATCH', `/admin/plans/${id}`, { cookie: who.cookie, body }), { planId: id });
 
 /** A customer with their own session. */
 interface Customer {
@@ -208,7 +202,7 @@ describe('US-142 API-204 API-205 API-206 the agents of a plan', () => {
     expect(changed.agents).toEqual(listOf('ux', 'hr')); // EC-273: a number above the list is fine
     expect(changed.limits.enabledAgentLimit).toBe(9);
     const last = (await auditLog(app)).findLast((a) => a.action === 'plan.change')!;
-    expect(last).toMatchObject({ action: 'plan.change', reason: 'Change' });
+    expect(last).toMatchObject({ action: 'plan.change', reason: null }); // RULE-163
     expect(last.before).toMatchObject({ enabled_agent_limit: 3, agents: LIST });
     expect(last.after).toMatchObject({ enabled_agent_limit: 9, agents: ['ux', 'hr'] });
     const { items } = await json<{ items: Plan[] }>(
@@ -217,7 +211,7 @@ describe('US-142 API-204 API-205 API-206 the agents of a plan', () => {
     expect(contractErrorsForArray('Plan', items)).toEqual([]);
   });
 
-  it('TC-514 EC-277 refused: an empty list, unknown or restricted agents, a used code, no reason', async () => {
+  it("TC-514 EC-277 refused: an empty list, unknown or restricted agents, a code or a reason of one's own", async () => {
     const secret = await addRestrictedAgent(app.db, app.owner.accountId, { slug: 'vip-only' });
     for (const agents of [
       { all: false, agentIds: [] },
@@ -234,8 +228,8 @@ describe('US-142 API-204 API-205 API-206 the agents of a plan', () => {
       'VALIDATION_FAILED',
     );
     await refused(await newPlan({ kind: 'trial' }), 400, 'VALIDATION_FAILED');
-    await refused(await newPlan({ reason: '' }), 422, 'REASON_REQUIRED');
-    await refused(await newPlan({ code: 'internal' }), 409, 'CONFLICT');
+    await refused(await newPlan({ reason: 'x' }), 400, 'VALIDATION_FAILED');
+    await refused(await newPlan({ code: 'PI-900' }), 400, 'VALIDATION_FAILED');
   });
 
   it('TC-514 RULE-115 only the platform owner: a sub-admin with every other permission is refused and logged', async () => {

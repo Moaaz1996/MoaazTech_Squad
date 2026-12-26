@@ -174,7 +174,7 @@ describe('US-138 the dashboard (API-233)', () => {
       `insert into platform.ai_connection (id, role, provider, key_last4, status, ciphertext, iv, wrapped_dek, kek_version)
        values (gen_random_uuid(), 'primary', 'openai', 'abcd', 'invalid', '\\x00', '\\x000000000000000000000000', '\\x00', 1)`,
     );
-    await app.db.query(`update platform.plan set archived_at = now() where code = 'trial-individual'`);
+    await app.db.query(`update platform.plan set archived_at = now() where code = 'FI-001'`);
     try {
       expect((await dashboard(owner)).attention).toEqual([
         waiting,
@@ -189,7 +189,7 @@ describe('US-138 the dashboard (API-233)', () => {
       ]);
     } finally {
       await app.db.query(`delete from platform.ai_connection`);
-      await app.db.query(`update platform.plan set archived_at = null where code = 'trial-individual'`);
+      await app.db.query(`update platform.plan set archived_at = null where code = 'FI-001'`);
     }
   });
 

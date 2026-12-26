@@ -116,7 +116,7 @@ describe('US-116 limits of one account (RULE-124)', () => {
     const more = { limits: { platformSearchesPerMonth: 100_000 }, reason: 'x' };
     // A plan like one of a customer; the internal plan of the tests has far more.
     await app.db.query(
-      `update public.account_subscription set plan_id = (select id from platform.plan where code = 'trial-individual')
+      `update public.account_subscription set plan_id = (select id from platform.plan where code = 'FI-001')
        where account_id = $1`,
       [app.owner.accountId],
     );

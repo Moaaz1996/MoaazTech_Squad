@@ -125,10 +125,9 @@ const planDiscountSchema = z
 const noPrices = (plan: { kind: string; prices?: unknown; discount?: unknown }) =>
   plan.kind === 'paid' || (!plan.prices && !plan.discount);
 
-/** API-205 `PlanCreate`. */
+/** API-205 `PlanCreate`. The database makes the code (RULE-163). */
 export const planCreateSchema = z
   .strictObject({
-    code: z.string().regex(/^[a-z0-9-]{2,40}$/),
     nameEn: planName,
     nameAr: planName,
     kind: z.enum(['trial', 'paid']),
@@ -139,7 +138,6 @@ export const planCreateSchema = z
     agents: planAgentsSchema,
     prices: planPricesSchema.optional(),
     discount: planDiscountSchema.optional(),
-    reason,
   })
   .refine(noPrices, { path: ['prices'], message: 'only a paid plan has prices (RULE-159)' })
   .refine((plan) => (plan.kind === 'trial') === (plan.trialDays !== undefined), {
@@ -165,9 +163,8 @@ export const planPatchSchema = z
     /** Null ends the discount. */
     discount: planDiscountSchema.nullable().optional(),
     archived: z.boolean().optional(),
-    reason,
   })
-  .refine((body) => Object.keys(body).length > 1, { message: 'nothing to change' });
+  .refine((body) => Object.keys(body).length > 0, { message: 'nothing to change' });
 export type PlanPatch = z.output<typeof planPatchSchema>;
 
 /** API-246 `AccountAgentSwap`. */
