@@ -253,3 +253,27 @@ This replaces the member plans of §8. Places, their monthly use and one team pe
 
 **Options:** one shared pool without parts (one member could use up everything; rejected on 2026-12-24); fixed parts only (every new place would start
 with nothing until the owner acts); **equal parts that the owner can change (chosen by the owner)**.
+
+## Amendment (CR-027, 2026-12-26, proposed): §10 Prices and discounts (RULE-159, RULE-160)
+
+- **Prices:** new table `platform.plan_price` (`plan_id`, `period` `month` | `year`, `amount_minor bigint >= 0`; key: plan and period).
+  Only paid plans have rows. Amounts are whole US cents, never decimals in the database or the API.
+- **One currency:** US dollars for plans and add-ons, one constant of the app (`PLATFORM_CURRENCY`). `account_addon.price_currency` stays and is always `USD` for new rows.
+- **Discounts:** new table `platform.discount` with exactly one of `plan_id` and `account_id`, `percent` 1 to 100, `applies_to` `month` | `year` | `both` (an account:
+  always `both`), `starts_on`, `ends_on`, `created_by`, `reason`. At most one for a plan and one for an account that has not ended; a change replaces it and
+  the old one stays in the audit log. Days are counted on the clock in Riyadh, the last day included.
+- **One place for the price:** `platform.price_now(plan, account, period, moment)` returns the normal price, the percentage that counts, its source
+  and last day, and the final price: `round(normal * (100 - percent) / 100)` in minor units. The portal, the customer's page and later the payment page
+  read it; no price is computed in the browser and none is accepted from a request.
+- **The subscription keeps what was agreed:** `account_subscription` gets `billing_period`, `list_price_minor`, `discount_percent` and
+  `price_minor` (all null for trials, the internal plan and rows from before). Given by hand (API-172, API-207): the staff member chooses the period
+  and sends the shown price as `expectedPriceMinor`; when it is no longer right the answer is `409 PRICE_CHANGED` with the new one (EC-318). A
+  missing price answers `409 PRICE_MISSING` (EC-316). The end date is proposed as one month or one year after the start; SEC-079 stays as it is.
+- **API:** API-204..API-206 get `prices` and `discount` (platform owner, reason, audit `plan.change`). New **API-248** `PUT` and `DELETE
+  /admin/accounts/{accountId}/discount` (platform owner, reason, audit `discount.change`). API-204 is read by staff only; customers see the offers with
+  API-228, together with online payment.
+- **Customers see** the period, the price paid and the end date of their own plan in Settings (account owner only, P).
+- **Not chosen:** prices in riyals and euros next to dollars (more to type and to keep equal; the owner wants one currency). A payment
+  provider may still show the amount in the customer's currency; discount codes now (nobody can enter one before online
+  payment; `platform.discount` can get a code later); adding discounts together.
+- **Later, with online payment:** the prices at the payment provider are made from this table; renewals, invoices, VAT and refunds are in that change request.
