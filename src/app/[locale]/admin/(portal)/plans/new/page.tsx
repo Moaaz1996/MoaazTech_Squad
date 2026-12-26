@@ -8,8 +8,10 @@ import { PageHeader } from '@/components/ui/card';
 import { LINK } from '@/components/ui/field';
 import { toLocale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
+import { localDayBounds } from '@/lib/time/local';
+import { DEFAULT_TIME_ZONE } from '@/lib/time/zones';
 
-/** US-142 (API-205): platform owner only. */
+/** US-142, US-160 (API-205): platform owner only. */
 export default async function NewPlanPage({ params }: { params: Promise<{ locale: string }> }) {
   const locale = toLocale((await params).locale);
   setRequestLocale(locale);
@@ -24,7 +26,10 @@ export default async function NewPlanPage({ params }: { params: Promise<{ locale
         </Link>
       </p>
       <PageHeader title={t('new')} />
-      <PlanForm agents={await planAgentChoices(user.staffId, locale)} />
+      <PlanForm
+        agents={await planAgentChoices(user.staffId, locale)}
+        today={localDayBounds(new Date(), DEFAULT_TIME_ZONE).date}
+      />
     </>
   );
 }

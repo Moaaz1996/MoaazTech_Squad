@@ -29,6 +29,7 @@
 | 0.22 | 2026-12-26 | business-analyst (CR-027) | Owner (decisions of 2026-12-25 in chat) | Prices and discounts of the plans: **FR-176**, **FR-177** added |
 | 0.23 | 2026-12-26 | business-analyst (CR-028) | Owner (decisions of 2026-12-24 and 2026-12-25 in chat) | First version of the platform workspace: FR-159 noted, **FR-178** added |
 | 0.24 | 2026-12-26 | business-analyst (CR-029) | Owner (2026-12-26 in chat) | Landing page: **FR-179** added |
+| 0.25 | 2026-12-26 | business-analyst (CR-030) | Owner (2026-12-26 in chat) | The form of a plan: **FR-180** added |
 
 > Related: [Idea Brief](../01-idea/idea-brief.md) · [Market Research](../02-research/market-research.md) ·
 > [BRD](BRD.md) (BR, RULE, EC) · [Use cases](use-cases.md) · [User stories](user-stories.md) ·
@@ -276,6 +277,7 @@ FR-080, FR-081, FR-086, FR-087, FR-091, FR-092 and FR-094 (§5.2). Technology-ne
 | FR-177 | (CR-027, owner decision of 2026-12-25) The system shall let only the platform owner give a **discount in percent with a first and a last day** to a plan (month, year or both) or to one account, use the better one when both run, never add them together, end it by itself, show the crossed-out normal price next to the new one, and write every change with its reason to the audit log | BR-049, BR-044 | Must | RULE-160, RULE-117, EC-317, EC-318, EC-319 | Wave C |
 | FR-178 | (CR-028, owner decisions of 2026-12-24 and 2026-12-25) The system shall give the platform owner in the portal a private workspace with **Chat, Knowledge and Coordinator** that works like the user app, starts empty, has every published agent, uses the platform's own AI connections, sends reminders in the portal and to the staff e-mail address, and is left out of every number, list, limit and e-mail about customers | BR-047 | Should | RULE-161, RULE-144, RULE-142, EC-320..EC-323 | Wave C, last part of the portal |
 | FR-179 | (CR-029, owner decision of 2026-12-26) The system shall show visitors who are not signed in a **public landing page** at the bare address, in Arabic and English, with movement that follows the scroll and the pointer, the main button to the free sign-up, links to sign-in, terms and privacy, and the contact address from a setting | BR-030 | Should | RULE-162, EC-324..EC-326, NFR-001, NFR-009, NFR-010, NFR-022 | Wave D, first part |
+| FR-180 | (CR-030, owner decision of 2026-12-26) The system shall **make the code of every new plan** from its kind, its customer type and a number, let the platform owner give the **discount while creating** the plan, and ask for **no reason** when a plan or its discount is created, changed or archived, with the audit entry kept | BR-049, BR-044 | Should | RULE-163, RULE-117, RULE-160, EC-327 | Wave C |
 
 ### 5.4 App links (CR-025, Release: App links, after online payment and teams)
 Technology-neutral; the design is a separate change request before the build.

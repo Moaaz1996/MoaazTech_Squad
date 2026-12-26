@@ -24,7 +24,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-12 | Language, dates & appearance | US-050..US-052, US-063, US-064 (CR-011), US-065 (CR-012) |
 | E-13 | Regulated-domain safeguards | US-053, US-054, US-093 (CR-016) |
 | E-14 | Privacy & security | US-055..US-057, US-071 (CR-012), US-094..US-096 (CR-016; US-096 rewritten by CR-017), US-099, US-100 (CR-017), US-101, US-102 (CR-018) |
-| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-136, US-137 (CR-021; US-109 withdrawn), US-138..US-141 (CR-022), US-142..US-145 (CR-023), US-146 (CR-024), US-154, US-155 (CR-026), US-156, US-157 (CR-027), US-158 (CR-028), US-159 (CR-029, Wave D), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c), US-135 (CR-020 rev 3d) |
+| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-136, US-137 (CR-021; US-109 withdrawn), US-138..US-141 (CR-022), US-142..US-145 (CR-023), US-146 (CR-024), US-154, US-155 (CR-026), US-156, US-157 (CR-027), US-158 (CR-028), US-159 (CR-029, Wave D), US-160 (CR-030), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c), US-135 (CR-020 rev 3d) |
 | E-16 | App links: files, calendars and mail (CR-025, Release: App links) | US-147..US-153 |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
@@ -4257,4 +4257,27 @@ Scenario: Less movement (EC-324)
 Scenario: Honest content (RULE-162)
   When I read the page
   Then examples are marked as examples, and there are no invented customers, reviews or numbers
+```
+
+### US-160 — Create a plan quickly (CR-030, owner decision 2026-12-26)
+**As the** platform owner **I want** to fill in a plan with its discount in one form, without a code and without a reason **so that** I am done in one step.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | S | FR-180, BR-049, BR-044, RULE-163, RULE-160, RULE-117, EC-327 |
+
+```gherkin
+Scenario: The system makes the code
+  Given there are the plans PI-001 and PI-002
+  When I create a paid plan for one person
+  Then it gets the code PI-003, and I was not asked for it
+
+Scenario: Discount from the start
+  When I create a paid plan with 20% off until the end of the month
+  Then the list of plans shows the normal price and the lower price at once
+
+Scenario: No reason
+  When I create, change or archive a plan
+  Then I am not asked for a reason
+  And the audit log shows who changed what and when
 ```

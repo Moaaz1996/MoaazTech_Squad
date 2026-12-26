@@ -254,7 +254,6 @@ test('US-142 TC-514 the trial gets a list of three agents, of which a customer c
   const form = staff.getByTestId('plan-form');
   await form.getByRole('switch', { name: en.admin.plans.allAgents }).uncheck();
   await form.locator('input[name=enabledAgentLimit]').fill('2');
-  await form.locator('textarea[name=reason]').fill('Smaller trial');
   await form.getByRole('button', { name: en.admin.plans.save }).click();
   await expect(form.getByRole('alert')).toContainText(en.admin.plans.needAgents); // EC-277
   for (const name of ['HR', 'Procurement', 'Finance'])
@@ -578,7 +577,7 @@ test('US-158 TC-544 my workspace: empty at first, chat with the key of the platf
   await expect(notice).toContainText('Anthropic');
   await expectNoSeriousA11yViolations(staff);
   await notice.getByRole('button', { name: en.uploadNotice.accept }).click();
-  await staff.getByRole('button', { name: en.chat.newThread, exact: true }).click();
+  await staff.getByRole('button', { name: en.chat.newThread, exact: true }).first().click(); // an empty list has one too
   await expect(staff).toHaveURL(/\/en\/admin\/workspace\/chat\/[0-9a-f-]{36}$/);
   await expect(menu.getByRole('link', { name: en.admin.nav.chat, exact: true })).toHaveAttribute(
     'aria-current',
@@ -721,6 +720,15 @@ async function giveReason(reason: string): Promise<void> {
   // A page can hold more than one of these; only the open one counts.
   const dialog = staff.locator('dialog[open][data-testid=reason-dialog]');
   await dialog.locator('textarea[name=reason]').fill(reason);
+  await dialog.getByTestId('reason-confirm').click();
+  await expect(dialog).toBeHidden();
+}
+
+/** RULE-163: plans and their discounts only ask "are you sure". */
+async function confirmWithoutReason(): Promise<void> {
+  const dialog = staff.locator('dialog[open][data-testid=reason-dialog]');
+  await expect(dialog.getByTestId('reason-confirm')).toBeVisible();
+  await expect(dialog.locator('textarea')).toHaveCount(0);
   await dialog.getByTestId('reason-confirm').click();
   await expect(dialog).toBeHidden();
 }
@@ -915,15 +923,17 @@ test('NFR-009 the portal in Arabic, and on a 360 px phone without sideways scrol
 
 test('US-137 US-127 RULE-138 RULE-157 a team plan with totals; the staff see the places and change nothing there', async () => {
   await staff.setViewportSize({ width: 1280, height: 800 });
-  const newPlan = async (type: string, name: string, code: string) => {
+  const newPlan = async (type: string, name: string) => {
     await staff.goto('/en/admin/plans');
     await staff.getByRole('link', { name: en.admin.plans.new, exact: true }).click();
     const form = staff.getByTestId('plan-form');
-    await form.locator('label', { hasText: en.admin.plans.accountType }).locator('select').selectOption(type);
+    await form
+      .locator('label', { hasText: en.admin.plans.accountType })
+      .locator('select')
+      .first()
+      .selectOption(type);
     await form.locator('input[name=nameEn]').fill(name);
     await form.locator('input[name=nameAr]').fill(name);
-    await form.locator('input[name=code]').fill(code);
-    await form.locator('textarea[name=reason]').fill('First team plan');
     return form;
   };
   const create = async (form: Locator) => {
@@ -931,7 +941,7 @@ test('US-137 US-127 RULE-138 RULE-157 a team plan with totals; the staff see the
     await form.getByRole('button', { name: en.admin.plans.create }).click();
     await expect(staff).toHaveURL(/\/admin\/plans$/);
   };
-  const team = await newPlan('organization', 'Team of two', 'team-two');
+  const team = await newPlan('organization', 'Team of two');
   await team.locator('input[name=seatLimit]').fill('2');
   await expect(team).toContainText(en.admin.plans.teamTotalHelp);
   await expect(team.locator('input[name=monthlyTokenLimit]')).toHaveCount(0); // the owner of the team sets it for a person
@@ -944,22 +954,32 @@ test('US-137 US-127 RULE-138 RULE-157 a team plan with totals; the staff see the
   await expect(team.getByTestId('plan-prices')).toContainText(en.admin.plans.yearSavesNothing);
   await team.locator('input[name=priceYear]').fill('500');
   await expect(team.getByTestId('plan-prices')).toContainText('$100.00 (17%)');
+  // US-160 TC-550: a discount from the first day on, a code by the system, and no question for a reason.
+  const lastDay = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+  const offer = team.getByTestId('plan-discount');
+  await offer.locator('input[name=percent]').fill('10');
+  await offer.locator('input[name=endsOn]').fill(lastDay);
+  await offer.locator('select[name=appliesTo]').selectOption('month');
+  await expect(team.locator('textarea[name=reason]')).toHaveCount(0);
   await create(team);
+  const row = staff.getByRole('row').filter({ hasText: 'Team of two' });
+  await expect(row).toContainText('PO-001');
+  await expect(row).toContainText('$45.00');
 
   // US-157 TC-542: 20% off the monthly price for everybody, 30% for this customer; the bigger one counts.
-  const lastDay = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
-  const giveDiscount = async (percent: string, why: string) => {
+  const giveDiscount = async (percent: string, why?: string) => {
     const panel = staff.getByTestId('discount');
     await panel.locator('input[name=percent]').fill(percent);
     await panel.locator('input[name=endsOn]').fill(lastDay);
-    if (why === 'Offer') await panel.locator('select[name=appliesTo]').selectOption('month');
+    if (!why) await panel.locator('select[name=appliesTo]').selectOption('month');
     await expectNoSeriousA11yViolations(staff);
     await panel.getByRole('button', { name: en.admin.discount.save }).click();
-    await giveReason(why);
+    if (why) await giveReason(why);
+    else await confirmWithoutReason();
     await expect(panel).toContainText(en.admin.discount.saved);
   };
   await staff.getByRole('link', { name: 'Team of two' }).click();
-  await giveDiscount('20', 'Offer');
+  await giveDiscount('20');
   await staff.goto('/en/admin/plans');
   await expect(staff.getByRole('row').filter({ hasText: 'Team of two' })).toContainText('$40.00');
 

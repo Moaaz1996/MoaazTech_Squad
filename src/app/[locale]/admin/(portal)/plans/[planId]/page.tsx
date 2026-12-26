@@ -35,7 +35,11 @@ export default async function PlanPage({ params }: { params: Promise<{ locale: s
       </p>
       <PageHeader
         title={<bdi>{locale === 'ar' ? plan.nameAr : plan.nameEn}</bdi>}
-        subtitle={t('usedBy', { count: plan.accountCount })}
+        subtitle={
+          <>
+            <bdi>{plan.code}</bdi> · {t('usedBy', { count: plan.accountCount })}
+          </>
+        }
         action={plan.archivedAt ? <Chip tone="warn">{t('archived')}</Chip> : null}
       />
       <PlanForm plan={plan} agents={await planAgentChoices(user.staffId, locale)} />

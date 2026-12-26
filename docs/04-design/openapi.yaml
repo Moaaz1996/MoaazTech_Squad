@@ -16838,7 +16838,7 @@ components:
       description: 'CR-020 revision 3 (API-204..API-206, ADR-040); prices and discount: CR-027 (ADR-040 §10).'
       properties:
         id: {type: string, format: uuid}
-        code: {type: string, pattern: '^[a-z0-9-]{2,40}$'}
+        code: {type: string, pattern: '^[A-Za-z0-9-]{2,40}$', description: 'CR-030 (RULE-163): made by the system, for example `PI-001`; the internal plan is `internal`'}
         nameEn: {type: string, maxLength: 60}
         nameAr: {type: string, maxLength: 60}
         kind: {type: string, enum: [trial, paid, internal]}
@@ -16872,10 +16872,10 @@ components:
           items: {$ref: '#/components/schemas/Plan'}
     PlanCreate:
       type: object
-      required: [code, nameEn, nameAr, kind, accountType, limits, agents, reason]
+      description: 'CR-030: the system makes the code (RULE-163); no reason'
+      required: [nameEn, nameAr, kind, accountType, limits, agents]
       additionalProperties: false
       properties:
-        code: {type: string, pattern: '^[a-z0-9-]{2,40}$'}
         nameEn: {type: string, minLength: 1, maxLength: 60}
         nameAr: {type: string, minLength: 1, maxLength: 60}
         kind: {type: string, enum: [trial, paid]}
@@ -16886,10 +16886,9 @@ components:
         agents: {$ref: '#/components/schemas/PlanAgents'}
         prices: {$ref: '#/components/schemas/PlanPrices', description: 'CR-027: only for `kind = paid`'}
         discount: {$ref: '#/components/schemas/PlanDiscount', description: 'CR-027: only for `kind = paid`'}
-        reason: {type: string, minLength: 1, maxLength: 500}
     PlanPatch:
       type: object
-      required: [reason]
+      minProperties: 1
       additionalProperties: false
       properties:
         nameEn: {type: string, minLength: 1, maxLength: 60}
@@ -16905,7 +16904,6 @@ components:
           - {$ref: '#/components/schemas/PlanDiscount'}
           - {type: 'null'}
         archived: {type: boolean}
-        reason: {type: string, minLength: 1, maxLength: 500}
     PlanPrices:
       type: object
       additionalProperties: false

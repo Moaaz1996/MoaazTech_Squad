@@ -221,22 +221,21 @@ export async function listPlans(db: StaffDb, includeArchived: boolean): Promise<
 }
 
 /** API-205, API-206: a new plan (no id) or a change; keys that are missing in `values` keep their value. */
+/** Without a reason (RULE-163); the audit entry has who, what and when. */
 export async function savePlan(
   db: StaffDb,
   input: {
     staffId: string;
     planId: string | null;
     values: Record<string, unknown>;
-    reason: string;
     requestId: string;
   },
 ): Promise<string> {
   return one(
-    await db.query<{ id: string }>(`select staff_view.save_plan($1, $2, $3::jsonb, $4, $5) as id`, [
+    await db.query<{ id: string }>(`select staff_view.save_plan($1, $2, $3::jsonb, null, $4) as id`, [
       input.staffId,
       input.planId,
       input.values,
-      input.reason,
       input.requestId,
     ]),
   ).id;

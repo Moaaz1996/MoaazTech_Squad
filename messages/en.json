@@ -2891,7 +2891,6 @@
       "nameEn": "English name",
       "nameAr": "Arabic name",
       "code": "Code",
-      "codeHelp": "Small letters, numbers and -. It cannot be changed later.",
       "trialDays": "Days",
       "trialDaysHelp": "For trials that start from now on.",
       "isDefaultTrial": "Trial for new accounts",
@@ -3368,6 +3367,7 @@
     "discount": {
       "title": "Discount",
       "planHelp": "Everybody who gets this plan in these days pays less. Afterwards the normal price is back by itself.",
+      "newHelp": "Everybody who gets this plan in these days pays less. Leave the percentage empty for no discount. You can also give one later.",
       "accountHelp": "Only for this customer, for every paid plan given in these days. When the plan has a discount too, the bigger one counts.",
       "percent": "Percent",
       "appliesTo": "For",

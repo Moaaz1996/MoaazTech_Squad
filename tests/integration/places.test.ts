@@ -115,7 +115,10 @@ const staffCall = (
 ) =>
   call(
     handler,
-    staffRequest(method, url, { cookie: who.cookie, body: { reason: 'Agreed', ...body } }),
+    staffRequest(method, url, {
+      cookie: who.cookie,
+      body: { ...(url.startsWith('/admin/plans') ? {} : { reason: 'Agreed' }), ...body }, // RULE-163: no reason for a plan
+    }),
     params,
   );
 const give = (accountId: string, body: Body, who = staffOwner) =>
@@ -140,7 +143,6 @@ const newPlan = (body: Body, who = staffOwner) =>
     '/admin/plans',
     {},
     {
-      code: `p-${randomUUID().slice(0, 12)}`,
       nameEn: 'Pro',
       nameAr: 'برو',
       kind: 'paid',
@@ -498,7 +500,7 @@ describe('US-127 API-207 the plan of an account', () => {
     const { items } = await json<{ items: { id: string; code: string }[] }>(
       await call(listPlans, staffRequest('GET', '/admin/plans', { cookie: staffOwner.cookie })),
     );
-    const trial = items.find((p) => p.code === 'trial-individual')!.id;
+    const trial = items.find((p) => p.code === 'FI-001')!.id;
     const soon = new Date(Date.now() + 86_400_000).toISOString();
     const far = new Date(Date.now() + 400 * 86_400_000).toISOString();
     expect(await refusal(await give(account, { planId: trial, endsAt: soon }, manager))).toBe(
