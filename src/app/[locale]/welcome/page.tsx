@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
+import { publicContactEmail } from '@/app/_server/public-contact';
 import { Landing } from '@/components/landing/landing';
 import { LOCALES } from '@/lib/i18n/config';
 
@@ -33,5 +34,5 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 export default async function WelcomePage({ params }: Params) {
   setRequestLocale((await params).locale);
   const c = container();
-  return <Landing signUpOpen={c.signUp.open} contactEmail={c.env.CONTACT_EMAIL ?? null} />;
+  return <Landing signUpOpen={c.signUp.open} contactEmail={await publicContactEmail(c.globalDb)} />;
 }

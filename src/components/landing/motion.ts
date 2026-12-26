@@ -31,7 +31,7 @@ export function useMotionAllowed(): boolean {
 }
 
 export interface MotionState {
-  /** Movement that follows the scroll, the pointer and presses. */
+  /** Movement that follows the pointer and presses, and texts that come in. */
   motion: boolean;
   /** Movement that runs by itself; the visitor can stop it (WCAG 2.2.2). */
   running: boolean;
@@ -46,37 +46,97 @@ export const smooth = (x: number) => x * x * (3 - 2 * x);
 /** How far `value` has come from `from` to `to`, 0 to 1. */
 export const between = (value: number, from: number, to: number) => clamp((value - from) / (to - from));
 
-/** Calls `draw` with the way through a tall section, 0 (its top meets the screen) to 1 (its end does). */
-export function useScrollProgress(
+/** The parts of a scene that plays by itself, in milliseconds. */
+export interface Scene {
+  /** The first picture stands still. */
+  lead: number;
+  play: number;
+  /** The last picture stands still. */
+  hold: number;
+}
+/** The way back to the first picture. */
+const BACK_MS = 1200;
+
+/** How far a scene is, 0 to 1, after it has played for `ms`. It starts again after its end. */
+export function sceneAt({ lead, play, hold }: Scene, ms: number): number {
+  const now = ms % (lead + play + hold + BACK_MS);
+  const end = lead + play + hold;
+  return now < end ? between(now, lead, lead + play) : 1 - between(now, end, end + BACK_MS);
+}
+
+/** The way to a part that the visitor chose. */
+const GLIDE_MS = 700;
+
+/**
+ * CR-031 (owner decision): a scene plays by itself while it stands in the middle of the screen; scrolling only moves the page.
+ * It stops where it is when it leaves the middle or the visitor presses pause, and goes on from there.
+ * The answer moves the scene to a place of its way, 0 to 1; from there it goes on.
+ */
+export function useScene(
   section: RefObject<HTMLElement | null>,
-  enabled: boolean,
+  scene: Scene,
   draw: (progress: number) => void,
-): void {
+): (place: number) => void {
+  const { motion, running } = useMotion();
+  const played = useRef(0);
   const latest = useRef(draw);
+  const glide = useRef<((to: number) => void) | null>(null);
   useEffect(() => {
     latest.current = draw;
   });
+  const { lead, play, hold } = scene;
   useEffect(() => {
-    if (!enabled) return;
+    const target = section.current;
+    if (!motion || !target) return;
     let frame = 0;
-    const update = () => {
-      frame = 0;
-      const box = section.current?.getBoundingClientRect();
-      if (!box) return;
-      latest.current(clamp(-box.top / Math.max(1, box.height - window.innerHeight)));
+    let before = 0;
+    let onScreen = false;
+    let way: { from: number; to: number; done: number } | null = null;
+    const show = () => latest.current(sceneAt({ lead, play, hold }, played.current));
+    const next = (time: number) => {
+      // A tab that was in the background does not jump ahead.
+      const passed = Math.min(100, before ? time - before : 0);
+      before = time;
+      if (way) {
+        way.done = Math.min(1, way.done + passed / GLIDE_MS);
+        latest.current(way.from + (way.to - way.from) * smooth(way.done));
+        if (way.done === 1) {
+          played.current = lead + way.to * play;
+          way = null;
+        }
+      } else {
+        played.current += passed;
+        show();
+      }
+      frame = way || (onScreen && running) ? requestAnimationFrame(next) : 0;
     };
-    const ask = () => {
-      frame ||= requestAnimationFrame(update);
+    const start = () => {
+      if (frame) return;
+      before = 0;
+      frame = requestAnimationFrame(next);
     };
-    ask();
-    window.addEventListener('scroll', ask, { passive: true });
-    window.addEventListener('resize', ask);
+    glide.current = (to) => {
+      way = { from: sceneAt({ lead, play, hold }, played.current), to, done: 0 };
+      start();
+    };
+    show();
+    window.addEventListener('resize', show);
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        onScreen = entry?.isIntersecting ?? false;
+        if (onScreen && running) start();
+      },
+      { rootMargin: '-35% 0px -35% 0px' },
+    );
+    observer.observe(target);
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener('scroll', ask);
-      window.removeEventListener('resize', ask);
+      window.removeEventListener('resize', show);
+      observer.disconnect();
+      glide.current = null;
     };
-  }, [enabled, section]);
+  }, [motion, running, section, lead, play, hold]);
+  return useCallback((place) => glide.current?.(place), []);
 }
 
 /** Whether an element is on the screen, told to `changed`; for work that should rest when nobody sees it. */

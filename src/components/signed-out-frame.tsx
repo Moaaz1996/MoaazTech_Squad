@@ -9,19 +9,20 @@ export function SignedOutFrame({
   title,
   intro,
   testId,
+  logo = <Logo size={44} />,
   children,
 }: {
   title: ReactNode;
   intro?: ReactNode;
   testId?: string;
+  /** The invitation, which everybody can open, puts the link to the home page here. */
+  logo?: ReactNode;
   children?: ReactNode;
 }) {
   return (
     <div className="min-h-dvh bg-[radial-gradient(60rem_30rem_at_50%_-10%,var(--accent-soft),transparent_70%)]">
       <header className="mx-auto flex max-w-md items-center justify-between px-4 pt-6">
-        <p>
-          <Logo size={44} />
-        </p>
+        <p>{logo}</p>
         <LanguageSwitch />
       </header>
       <main id="main" className="mx-auto max-w-md px-4 py-8 sm:py-12">

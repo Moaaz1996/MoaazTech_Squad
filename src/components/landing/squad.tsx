@@ -8,6 +8,8 @@ import { useMotion, useOnScreen } from './motion';
 import { RisingTitle } from './parts';
 
 const NEXT_MS = 5000;
+/** Longer after a press, so there is time to read (CR-031: it goes on by itself). */
+const AFTER_PRESS_MS = 12_000;
 
 /** Example questions that pass by in two rows. The same texts stand with each expert, so this is decoration. */
 export function PassingQuestions() {
@@ -65,12 +67,18 @@ export function Squad() {
     );
   };
 
-  const moving = running && visible && !touched;
+  const moving = running && visible;
   useEffect(() => {
     if (!moving) return;
-    const timer = setTimeout(() => show((open.index + 1) % EXPERTS.length), NEXT_MS);
+    const timer = setTimeout(
+      () => {
+        setTouched(false);
+        show((open.index + 1) % EXPERTS.length);
+      },
+      touched ? AFTER_PRESS_MS : NEXT_MS,
+    );
     return () => clearTimeout(timer);
-  }, [moving, open.index]);
+  }, [moving, open.index, touched]);
 
   if (!motion) {
     return (

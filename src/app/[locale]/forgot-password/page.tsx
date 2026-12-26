@@ -3,11 +3,11 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { sessionUser } from '@/app/_server/session';
 import { ForgotPasswordFlow } from '@/components/forgot-password-flow';
+import { HomeLogo } from '@/components/home-logo';
 import { LanguageSwitch } from '@/components/language-switch';
 import { ThemeSync } from '@/components/theme-sync';
 import { CARD } from '@/components/ui/card';
 import { LINK } from '@/components/ui/field';
-import { Logo } from '@/components/ui/logo';
 import { Link } from '@/lib/i18n/navigation';
 import { DEFAULT_UI_THEME } from '@/lib/theme';
 
@@ -26,7 +26,7 @@ export default async function ForgotPasswordPage({ params }: { params: Promise<{
       <div className="min-h-dvh bg-[radial-gradient(60rem_30rem_at_50%_-10%,var(--accent-soft),transparent_70%)]">
         <header className="mx-auto flex max-w-md items-center justify-between px-4 pt-6">
           <p>
-            <Logo size={44} />
+            <HomeLogo />
           </p>
           <LanguageSwitch />
         </header>

@@ -4,6 +4,7 @@ import { container } from '@/app/_server/container';
 import { requireStaffPage } from '@/app/_server/staff';
 import { DailySummaryForm } from '@/components/admin/daily-summary-form';
 import { PlatformSettingsForm } from '@/components/admin/platform-settings-form';
+import { SettingsTabs } from '@/components/admin/settings-tabs';
 import { PageHeader } from '@/components/ui/card';
 import { DAILY_SUMMARY_TOPICS } from '@/modules/staff';
 
@@ -17,6 +18,7 @@ export default async function PlatformSettingsPage({ params }: { params: Promise
   return (
     <>
       <PageHeader title={t('title')} />
+      <SettingsTabs />
       <PlatformSettingsForm settings={settings} canChange={user.isPlatformOwner} />
       <DailySummaryForm
         summary={settings.dailySummary}

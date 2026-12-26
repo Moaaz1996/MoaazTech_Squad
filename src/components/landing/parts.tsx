@@ -81,3 +81,36 @@ export function Reveal({
     </div>
   );
 }
+
+/** Opens a part of a scene that plays by itself (CR-031). Only with movement; without it every part is there. */
+export function SceneSteps({
+  label,
+  steps,
+  now,
+  onPick,
+  className = '',
+}: {
+  label: string;
+  steps: readonly { key: string; text: string; name: string }[];
+  now: number;
+  onPick: (index: number) => void;
+  className?: string;
+}) {
+  const { motion } = useMotion();
+  if (!motion) return null;
+  return (
+    <div role="group" aria-label={label} className={`ld-picks ${className}`.trim()}>
+      {steps.map((step, i) => (
+        <button
+          key={step.key}
+          type="button"
+          aria-label={step.name}
+          aria-current={i === now ? 'step' : undefined}
+          onClick={() => onPick(i)}
+        >
+          <span dir="ltr">{step.text}</span>
+        </button>
+      ))}
+    </div>
+  );
+}

@@ -48,8 +48,9 @@
 | 1.34 | 2026-12-26 | developer | US-156, US-157: monthly and yearly prices of the paid plans and discounts for a plan or one customer (CR-027; §3bk, DEV-263). Migration `20270112000000_wave_c_plan_prices.sql` (staging: see staging-status.md); in review |
 | 1.35 | 2026-12-26 | developer | US-158: "My workspace" of the platform owner in the portal: Chat, Knowledge and Coordinator (CR-028, ADR-045; §3bl, DEV-264). Migration `20270113000000_wave_c_workspace.sql` (staging: see staging-status.md); in review |
 | 1.36 | 2026-12-26 | developer | Review of Wave C (code review report §7, security review §15): SEC-097 fixed, DEF-043 and DEF-044 open (§3bm). Migration `20270114000000_wave_c_function_rights.sql` (staging: see staging-status.md); in review |
-| 1.37 | 2026-12-26 | developer | US-159: landing page for visitors, Arabic and English, with movement (CR-029; §3bn, DEV-265). New optional setting `CONTACT_EMAIL`; no migration; in review |
+| 1.37 | 2026-12-26 | developer | US-159: landing page for visitors, Arabic and English, with movement (CR-029; §3bn, DEV-265). No migration; in review |
 | 1.38 | 2026-12-26 | developer | US-160: the form of a plan: a discount from the first day on, a code made by the system, no reason (CR-030; §3bo, DEV-266). Migration `20270115000000_wave_c_plan_form.sql` (staging: see staging-status.md); in review |
+| 1.39 | 2026-12-26 | developer | US-159: the contact address of the landing page is set in the portal, on the page Settings → Contact; the scenes of the page play by themselves; the logo of the signed-out pages opens it (CR-031; §3bp, DEV-267). Migration `20270116000000_wave_c_contact_address.sql` (staging: see staging-status.md); in review |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -2028,6 +2029,7 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | DEV-264 The workspace in the portal (CR-028; API-249) | Closed list of ADR-045 §3 plus five requests; notifications as a page of its own | FR-178, RULE-161, EC-320..EC-323, ADR-045 | (1) The closed list also has: the list of the Trash and "Restore" (the "Undo" after a delete and the deleted entries in the Knowledge tabs need them) and the notice about the AI provider (RULE-012), without which no text may go out. It is 54 requests; a test reads the source and compares them one by one. (2) The notice is shown before the first page of the workspace, once for each provider of the platform's connections. (3) The number of unread notifications is not in the side menu of the portal; the page "Notifications" of the workspace shows them. (4) The list of models of the platform's connections is kept in the memory of the server, not in the database: the table for it belongs to customer accounts. (5) The agents are chosen by themselves, all published ones, and a new one is there at the next opening. (6) A tracking task proposed in a chat has no card here, because Tracking is not in the first version. (7) Reminders go to the portal and to the e-mail address of the platform owner; the person of the workspace has an address that can never receive mail and no login. (8) Every function and view about customers reads `app.customer_account`; a test fails when a new one reads `public.account` |
 | DEV-265 The landing page (CR-029) | None in the API | FR-179, RULE-162, EC-324..EC-326, design-system.md §11 | (1) The page stays at `/ar` and `/en`: `next.config.ts` shows the page `/welcome` there when the session cookie is missing, so the proxy and the app did not change; `/welcome` itself leads back. (2) A person whose session ended still has the cookie and gets the sign-in (EC-325). (3) Search engines may list the page only on the real address, never on a `vercel.app` address. (4) No animation library: CSS, one canvas and small hooks in `src/components/landing/`. (5) A button stops everything that moves by itself (WCAG 2.2.2). Movement starts only in the browser, so the page of the server is complete without scripts. (6) The page is always dark, whatever the device asks for. (7) Every example on the page has the label "Example" |
 | DEV-266 The form of a plan (CR-030; API-205, API-206) | "The plans there are get new codes"; no reason | RULE-163, EC-327, ADR-040 §11 | (1) The archived team trial keeps its old code `trial-organization`: a rule made after it allows no trial for a team, so the database refuses every change of that row. Nobody can get it. (2) A code or a reason in a request is refused (`400`), not ignored. The database function still takes a reason, so that the code deployed before the migration keeps working. (3) Archive, bring back and the discount of a plan still ask "are you sure", only without the reason. (4) The code is shown in the list of plans and on the page of a plan | Developer; owner reads it in the PR |
+| DEV-267 Scenes of the landing page (CR-031) | "Play by themselves"; no length and no way to choose a part | FR-179, NFR-009, TC-552 | (1) The discussion takes 24 s, the day 29 s; then each goes back and starts again. A scene plays only while it stands in the middle of the screen. (2) Owner, 2026-12-26 16:43 UTC: a press on a step or a time opens that part, and the scene goes on from there. While everything is paused, a press shows the part and it stays. (3) The squad goes on by itself 12 s after a press (before: it stopped for good). (4) With the cookie of an ended session the logo uses `/?home=1`, because the bare address opens the sign-in (EC-325). | Developer; owner reads it in the PR |
 | DEV-254 Agents for chosen members (CR-026; API-161, API-162; TC-423 step 2 said "Agent not found") | New notice code `AGENT_NOT_AVAILABLE` (chat and Telegram); direct requests (picker, tracking task, retry) answer `AGENT_DISABLED`; API-043 (retry) now also refuses an agent that is off | RULE-114, RULE-068 | A mention can say what to do (ask the owner); one existing code is enough for the others | - | Accepted (P) |
 | DEV-255 Own knowledge in a team (CR-026; API-163, API-164) | Checks for duplicates and conflicts, and "Replace", look only at the person's own knowledge. Replacing keeps the sharing. File names are unique per person, and among the files shared with the whole team. A file that is added again after deletion, or restored while its name is taken in the team, is private. The list of people shows their name or e-mail. Owner and admins get only "Stop sharing". No entry in the activity log. A member's export holds the own knowledge only | RULE-158, RULE-076, RULE-118 | A check against private knowledge of others would show that it exists | An own choice in every case that keeps the private side closed | - | Accepted (P) |
 | DEV-256 New endpoint API-247 `POST /kb/unavailable-agents` | The question "keep or delete?" of EC-312 needs an answer that is remembered | RULE-158, EC-312 | One call for one or more agents; "delete" moves the knowledge to the Trash | Not in the design of CR-026 | - | Accepted (P) |
@@ -3333,9 +3335,9 @@ Reports: `docs/06-code-review/code-review-report.md` §7, `docs/07-security/secu
 ## 3bn. Landing page (CR-029, US-159), 2026-12-26
 
 Visitors without a session see the landing page at `/ar` and `/en`; everybody else gets the app as before. Parts: opening with the eight experts on
-the orbit of the logo and questions that type themselves; a discussion that goes on while the visitor scrolls; the squad, one colour per expert; the
+the orbit of the logo and questions that type themselves; a discussion that plays by itself; the squad, one colour per expert; the
 memory to try (keep or forget); a day from 08:00 to 21:00; privacy; the end. The main button opens the sign-up, or the sign-in while the sign-up is
-closed (EC-326). The contact address comes from `CONTACT_EMAIL`; without it none is shown.
+closed (EC-326). The contact address comes from the settings of the portal (§3bp); without it none is shown.
 Code: `src/components/landing/`, `src/styles/landing.css`, texts in `messages/*.json` under `landing`.
 Tests: `34-landing.spec.ts` (TC-547..TC-549), `landing.test.ts` (EC-326), `01-public.spec.ts`. Decisions: DEV-265 (§4).
 
@@ -3350,3 +3352,18 @@ Migration `20270115000000_wave_c_plan_form.sql`: `platform.next_plan_code`, `sta
 large letters) and the codes of the plans there are. The internal plan and the archived team trial keep theirs (DEV-266).
 
 Tests: `plan-prices.test.ts` (TC-550), `plan-agents.test.ts`, `places.test.ts`, `33-admin.spec.ts`.
+
+## 3bp. Landing page: contact address, scenes, logo (CR-031, US-159), 2026-12-26
+
+The settings of the portal have two pages: General and Contact. On Contact the platform owner writes the e-mail address that the landing page
+shows. It counts at once, needs no reason, and the audit log keeps who, when, before and after. An empty field takes the contact away. Other
+staff can only read it. The setting `CONTACT_EMAIL` of the host is gone.
+
+Migration `20270116000000_wave_c_contact_address.sql` (only adds): `platform.setting.contact_email`, `staff_view.set_contact_email`,
+`app.public_contact_email` (the landing page reads this one address, role `msq_global`) and one more column in `staff_view.platform_setting`.
+If the database does not answer, the landing page is shown without a contact (`src/app/_server/public-contact.ts`).
+
+The discussion and the day play by themselves (`useScene` in `src/components/landing/motion.ts`); scrolling only moves the page. A press on a step or
+a time opens that part. The logo of the sign-in, sign-up, forgotten password and invitation pages opens the landing page (`home-logo.tsx`).
+
+Tests: `daily-summary.test.ts` and `33-admin.spec.ts` (TC-551), `landing.test.ts` (EC-326), `34-landing.spec.ts` (TC-552).

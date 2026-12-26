@@ -182,6 +182,36 @@ test('US-127 SEC-079 the platform owner sets up the daily summary e-mail', async
   await expect(form.getByLabel(en.admin.settings.summaryTopic_new_accounts)).toBeChecked();
 });
 
+test('US-159 TC-551 the platform owner sets the contact address; the landing page shows it', async ({
+  browser,
+}) => {
+  await openItem(en.admin.nav.settings);
+  await staff.getByRole('link', { name: en.admin.settings.tabContact, exact: true }).click();
+  await expect(staff).toHaveURL(/\/en\/admin\/settings\/contact$/);
+  await expect(staff.getByRole('link', { name: en.admin.nav.settings, exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  const form = staff.getByTestId('contact-settings');
+  const email = form.getByLabel(en.admin.settings.contactEmail, { exact: true });
+  await expect(email).toHaveValue('');
+  await expectNoSeriousA11yViolations(staff);
+  await email.fill('hello@example.test');
+  await form.getByRole('button', { name: en.admin.settings.save }).click();
+  await expect(form.getByText(en.admin.settings.contactSaved)).toBeVisible();
+
+  const visitor = await browser.newContext();
+  const page = await visitor.newPage();
+  await page.goto('/ar');
+  await expect(page.getByTestId('landing-contact')).toHaveAttribute('href', 'mailto:hello@example.test');
+  await email.fill('');
+  await form.getByRole('button', { name: en.admin.settings.save }).click();
+  await expect(form.getByText(en.admin.settings.contactRemoved)).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('landing-contact')).toHaveCount(0);
+  await visitor.close();
+});
+
 test('US-113 US-128 TC-421 the platform owner makes an agent: draft, publish with password and code, switch on', async () => {
   await openItem(en.admin.nav.agents);
   await expect(staff.getByTestId('catalogue-agents').getByRole('row')).toHaveCount(9); // the header and the 8 built-in ones
@@ -911,6 +941,7 @@ test('NFR-009 the portal in Arabic, and on a 360 px phone without sideways scrol
     '/ar/admin/staff',
     '/ar/admin/audit-log',
     '/ar/admin/settings',
+    '/ar/admin/settings/contact',
     '/ar/admin/security',
     '/ar/admin/sign-in',
     '/ar/admin/forgot-password',
