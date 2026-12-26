@@ -277,3 +277,11 @@ with nothing until the owner acts); **equal parts that the owner can change (cho
   provider may still show the amount in the customer's currency; discount codes now (nobody can enter one before online
   payment; `platform.discount` can get a code later); adding discounts together.
 - **Later, with online payment:** the prices at the payment provider are made from this table; renewals, invoices, VAT and refunds are in that change request.
+
+## 11. Amendment CR-030 (2026-12-26): the form of a plan (RULE-163)
+- **Code:** `staff_view.save_plan` makes it under the lock it already takes, from `kind`, `account_type` and the highest number there is. `PlanCreate` has no `code`
+  any more; a request with one is refused (`400 VALIDATION_FAILED`). The migration gives the existing plans new codes in the order of their creation, except
+  `internal`, which the software looks for by its code. Old audit entries keep the old codes.
+- **Reason:** `PlanCreate` and `PlanPatch` have no `reason` any more; the audit entries of `plan.create` and `plan.change` have none. API-172, API-207 and API-248
+  (a customer's plan and discount) keep it.
+- **Discount:** API-205 accepts `discount` since CR-027; the form now sends it.
