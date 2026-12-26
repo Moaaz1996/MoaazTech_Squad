@@ -1,4 +1,5 @@
 import { one, type Db } from '@/lib/db/types';
+import type { AgreedPriceRow } from '@/lib/price';
 
 /** SQL of the open account (tenant connection: Row Level Security shows only the account of the context). */
 export interface AccountRow {
@@ -35,6 +36,12 @@ export async function currentSubscription(db: Db): Promise<SubscriptionRow | und
   const [row] = await db.query<SubscriptionRow>(
     `select plan_id, plan_name_en, plan_name_ar, status, live, starts_at, ends_at from app.current_subscription()`,
   );
+  return row;
+}
+
+/** RULE-159: what the open account pays; only its owner gets a row. */
+export async function currentPrice(db: Db): Promise<AgreedPriceRow | undefined> {
+  const [row] = await db.query<AgreedPriceRow>(`select * from app.current_subscription_price()`);
   return row;
 }
 

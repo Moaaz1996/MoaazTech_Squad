@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { PLATFORM_CURRENCY } from '@/lib/currency';
+import type { BillingPeriod } from '@/lib/price';
 import { parseReference } from '@/lib/error-reference';
 import { LOCALES } from '@/lib/i18n/config';
 
@@ -32,6 +33,15 @@ export const planListQuerySchema = z.object({
     .transform((value) => value === 'true'),
 });
 
+/** RULE-159 (EC-316, EC-318): a paid plan is given for a period, at the price that was shown. The database checks both. */
+export const BILLING_PERIODS = ['month', 'year'] as const satisfies readonly BillingPeriod[];
+/** US cents. */
+const amountMinor = z.int().min(0).max(1_000_000_000);
+const agreedPrice = {
+  period: z.enum(BILLING_PERIODS).optional(),
+  expectedPriceMinor: amountMinor.optional(),
+};
+
 /**
  * API-172 `AccountStateChange`. A missing or empty reason is answered by the service with `REASON_REQUIRED` (RULE-117),
  * not as a malformed request.
@@ -39,6 +49,7 @@ export const planListQuerySchema = z.object({
 export const accountStateChangeSchema = z.strictObject({
   state: z.enum(['active', 'read_only', 'deactivated']),
   planId: z.uuid().optional(),
+  ...agreedPrice,
   reason: z.string().max(500).optional(),
 });
 export type AccountStateChange = z.output<typeof accountStateChangeSchema>;
@@ -99,6 +110,21 @@ const planAgentsSchema = z
     message: 'a plan has all agents or a list with at least one (EC-277)',
   });
 
+/** RULE-159: a period without a price cannot be given; a period that is left out keeps its price. */
+const planPricesSchema = z.strictObject({
+  month: amountMinor.nullable().optional(),
+  year: amountMinor.nullable().optional(),
+});
+/** RULE-160: whole days on the clock in Riyadh, the last one included. */
+const discountFields = { percent: z.int().min(1).max(100), startsOn: z.iso.date(), endsOn: z.iso.date() };
+const inOrder = ({ startsOn, endsOn }: { startsOn: string; endsOn: string }) => startsOn <= endsOn;
+const DAYS_IN_ORDER = { path: ['endsOn'], message: 'the last day is before the first' };
+const planDiscountSchema = z
+  .strictObject({ ...discountFields, appliesTo: z.enum([...BILLING_PERIODS, 'both']) })
+  .refine(inOrder, DAYS_IN_ORDER);
+const noPrices = (plan: { kind: string; prices?: unknown; discount?: unknown }) =>
+  plan.kind === 'paid' || (!plan.prices && !plan.discount);
+
 /** API-205 `PlanCreate`. */
 export const planCreateSchema = z
   .strictObject({
@@ -111,8 +137,11 @@ export const planCreateSchema = z
     isDefaultTrial: z.boolean().default(false),
     limits: planLimitsSchema,
     agents: planAgentsSchema,
+    prices: planPricesSchema.optional(),
+    discount: planDiscountSchema.optional(),
     reason,
   })
+  .refine(noPrices, { path: ['prices'], message: 'only a paid plan has prices (RULE-159)' })
   .refine((plan) => (plan.kind === 'trial') === (plan.trialDays !== undefined), {
     path: ['trialDays'],
     message: 'needed for a trial plan, and only there',
@@ -132,6 +161,9 @@ export const planPatchSchema = z
     isDefaultTrial: z.boolean().optional(),
     limits: planLimitsSchema.optional(),
     agents: planAgentsSchema.optional(),
+    prices: planPricesSchema.optional(),
+    /** Null ends the discount. */
+    discount: planDiscountSchema.nullable().optional(),
     archived: z.boolean().optional(),
     reason,
   })
@@ -165,9 +197,17 @@ export type AccountLimitsChange = z.output<typeof accountLimitsChangeSchema>;
 export const subscriptionChangeSchema = z.strictObject({
   planId: z.uuid(),
   endsAt: z.iso.datetime({ offset: true }).nullable().optional(),
+  ...agreedPrice,
   reason,
 });
 export type SubscriptionChange = z.output<typeof subscriptionChangeSchema>;
+
+/** API-248 `AccountDiscountChange` and the body of its DELETE. */
+export const accountDiscountSchema = z
+  .strictObject({ ...discountFields, reason })
+  .refine(inOrder, DAYS_IN_ORDER);
+export type AccountDiscountChange = z.output<typeof accountDiscountSchema>;
+export const reasonOnlySchema = z.strictObject({ reason });
 
 /** API-208 `AddOnGrant` (RULE-135). Without `placeId` it is for the whole account. */
 export const ADD_ON_MAX = { searches: 100_000, tasks: 1000 } as const;

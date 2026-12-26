@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useId, useState, type FormEvent } from 'react';
 
+import { lastDayOf, type BillingPeriod } from '@/lib/price';
 import { localDateRange } from '@/lib/time/local';
 import { DEFAULT_TIME_ZONE } from '@/lib/time/zones';
 
@@ -13,6 +14,7 @@ import { Button } from '../ui/button';
 import { CARD, SectionTitle } from '../ui/card';
 import { HINT, INPUT, LABEL, SELECT } from '../ui/field';
 import type { PlanChoice } from './account-actions';
+import { PlanPeriod } from './plan-period';
 import { ReasonDialog, type StaffStep } from './reason-dialog';
 
 /**
@@ -23,14 +25,14 @@ export function AccountPlan({
   accountId,
   planId,
   plans,
-  needsEnd,
+  today,
 }: {
   accountId: string;
   /** The plan the account has now. */
   planId: string | null;
   plans: PlanChoice[];
-  /** Only the platform owner gives a plan without an end. */
-  needsEnd: boolean;
+  /** `YYYY-MM-DD` in Riyadh. */
+  today: string;
 }) {
   const t = useTranslations('admin.plan');
   const router = useRouter();
@@ -39,6 +41,9 @@ export function AccountPlan({
   const [step, setStep] = useState<StaffStep | null>(null);
   const [done, setDone] = useState(false);
   const plan = plans.find((p) => p.id === chosen);
+  const [period, setPeriod] = useState<BillingPeriod>('month');
+  const paid = plan?.kind === 'paid';
+  const price = plan?.prices.find((p) => p.period === period);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -46,6 +51,7 @@ export function AccountPlan({
     const day = String(new FormData(form).get('lastDay') ?? '');
     const endsAt = localDateRange(undefined, day || undefined, DEFAULT_TIME_ZONE).end;
     setDone(false);
+    if (paid && !price) return; // the reason is already shown
     setStep({
       title: t('confirmTitle', { plan: plan?.name ?? '' }),
       help: t('confirmHelp'),
@@ -53,8 +59,16 @@ export function AccountPlan({
       request: (reason) => ({
         path: `/admin/accounts/${accountId}/subscription`,
         method: 'PUT',
-        body: { planId: chosen, ...(endsAt ? { endsAt: endsAt.toISOString() } : {}), reason },
+        body: {
+          planId: chosen,
+          ...(endsAt ? { endsAt: endsAt.toISOString() } : {}),
+          ...(paid && price ? { period, expectedPriceMinor: price.priceMinor } : {}),
+          reason,
+        },
       }),
+      onProblem: (code) => {
+        if (code === 'PRICE_CHANGED') router.refresh(); // EC-318: the page has the new price
+      },
       onDone: () => {
         form.reset();
         setDone(true);
@@ -86,22 +100,25 @@ export function AccountPlan({
                 ))}
               </select>
             </label>
+            {paid ? <PlanPeriod period={period} price={price} onChange={setPeriod} /> : null}
             <div>
               <label className={LABEL} htmlFor={`${id}-day`}>
                 {t('lastDay')}
               </label>
               <input
                 {...nonCredentialInputProps}
+                key={`${chosen}-${period}`}
+                defaultValue={paid ? lastDayOf(period, today) : undefined}
                 id={`${id}-day`}
                 name="lastDay"
                 type="date"
-                required={needsEnd}
+                required={paid}
                 aria-describedby={`${id}-day-hint`}
                 className={`mt-1 ${INPUT}`}
               />
               <p id={`${id}-day-hint`} className={HINT}>
-                {needsEnd
-                  ? t('lastDayNeeded')
+                {paid
+                  ? t('lastDayPaid')
                   : plan && plan.trialDays !== null
                     ? t('lastDayTrial', { days: plan.trialDays })
                     : t('lastDayOptional')}
@@ -109,7 +126,7 @@ export function AccountPlan({
             </div>
           </div>
           {done ? <FormMessage kind="success">{t('done')}</FormMessage> : null}
-          <Button type="submit" className="mt-4">
+          <Button type="submit" className="mt-4" disabled={paid && !price}>
             {t('save')}
           </Button>
         </form>

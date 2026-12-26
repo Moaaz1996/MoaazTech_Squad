@@ -73,6 +73,8 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 403 | `CSRF_CHECK_FAILED` | Missing `X-Requested-With` header or foreign `Origin` | — |
 | 404 | `NOT_FOUND` | Resource missing or not in the caller's account | — |
 | 409 | `CONFLICT` | State does not allow this action (e.g. upload already completed) | — |
+| 409 | `PRICE_MISSING` | The plan has no price for this period (CR-027, EC-316) | RULE-159 |
+| 409 | `PRICE_CHANGED` | The plan costs something else than what was shown; the answer has the new price as `price` (CR-027, EC-318) | RULE-160 |
 | 409 | `IDEMPOTENCY_KEY_REUSED` | Same `Idempotency-Key` used with a different request body | — |
 | 409 | `CONFIRMATION_REQUIRED` | More than 4 agents or @team: confirm first (`confirmToken`) | RULE-003 |
 | 409 | `TURN_NOT_RUNNING` | Nothing to stop | RULE-004 |
@@ -3247,9 +3249,9 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Idempotent | No |
 | Rate limit | 30/min per session |
 
-**Request:** JSON `AccountStateChange`: `state`*, `planId`, `reason`*; parameters `accountId` (path).\
-**Validation & business rules:** Allowed transitions in ADR-032 §1 (`409 CONFLICT` otherwise; a `deleting` account cannot be changed by staff). **Activation starts the subscription** in the same definer call: the default trial plan of the account type, or `planId` when given (ADR-040 §4); the owner gets an e-mail with the trial end date and an in-app notice (RULE-120, RULE-132). A subscription is started only when the account never had one for its current type (none since `upgraded_at`); activating again after `read_only` restores the state and leaves the subscription as it is, so it never restarts a trial. A sub-admin may give only a `trial` plan here; other plans are platform owner only (SEC-079). Deactivation ends every session in the account and silences its Telegram links (EC-210). Audit entry with before/after and reason. **CR-021 (owner decision 2026-12-24):** staff never create or approve a team; it is created active by its payment (API-229). Activating an existing organization that never had a plan needs a `paid` organization plan (`planId`) with `endsAt` under the SEC-079 rules and the permission `accounts.limits` too; it creates the places. No trial for organizations. ADR-040 §8.\
-**Responses:** `200` State changed. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 CONFLICT`, `422 REASON_REQUIRED`, `429 RATE_LIMITED`.\
+**Request:** JSON `AccountStateChange`: `state`*, `planId`, `period`, `expectedPriceMinor`, `reason`*; parameters `accountId` (path).\
+**Validation & business rules:** Allowed transitions in ADR-032 §1 (`409 CONFLICT` otherwise; a `deleting` account cannot be changed by staff). **Activation starts the subscription** in the same definer call: the default trial plan of the account type, or `planId` when given (ADR-040 §4); the owner gets an e-mail with the trial end date and an in-app notice (RULE-120, RULE-132). A subscription is started only when the account never had one for its current type (none since `upgraded_at`); activating again after `read_only` restores the state and leaves the subscription as it is, so it never restarts a trial. A sub-admin may give only a `trial` plan here; other plans are platform owner only (SEC-079). Deactivation ends every session in the account and silences its Telegram links (EC-210). Audit entry with before/after and reason. **CR-021 (owner decision 2026-12-24):** staff never create or approve a team; it is created active by its payment (API-229). Activating an existing organization that never had a plan needs a `paid` organization plan (`planId`) with `endsAt` under the SEC-079 rules and the permission `accounts.limits` too; it creates the places. No trial for organizations. ADR-040 §8. **CR-027 (built, DEV-263):** a paid plan needs `period` (`month`, `year`) and `expectedPriceMinor`, the shown price in US cents; the server computes its own with the better discount (RULE-160) and keeps period, normal price, percentage and price with the subscription. No price for the period: `409 PRICE_MISSING`; another price than the shown one: `409 PRICE_CHANGED` with the new one as `price`, nothing is saved. Without `endsAt` a paid plan ends after one period.\
+**Responses:** `200` State changed. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 CONFLICT`, `409 PRICE_MISSING`, `409 PRICE_CHANGED`, `422 REASON_REQUIRED`, `429 RATE_LIMITED`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-pages](api-sequence-diagrams.md#wave-c-staff-pages)
 
@@ -3518,7 +3520,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Rate limit | 60/min per staff session |
 
 **Request:** No body; parameters `includeArchived`.\
-**Validation & business rules:** Any staff member (read only; needed to activate accounts and give plans); archived plans only with `includeArchived=true`. Each plan carries the number of accounts on it. ADR-040 §1.\
+**Validation & business rules:** Any staff member (read only; needed to activate accounts and give plans); archived plans only with `includeArchived=true`. Each plan carries the number of accounts on it. ADR-040 §1. CR-027 (built): `prices` (US cents for `month` and `year`, null = none), `discount`, and `pricesNow`, what everybody pays now.\
 **Responses:** `200` Plans. **Errors:** `401 UNAUTHENTICATED`, `403 FORBIDDEN`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-plans-trials](api-sequence-diagrams.md#wave-c-plans-trials)
@@ -3535,8 +3537,8 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Idempotent | No |
 | Rate limit | 10/min per staff session |
 
-**Request:** JSON `PlanCreate`: `code`*, `nameEn`*, `nameAr`*, `kind`*, `accountType`*, `trialDays`, `isDefaultTrial`, `limits`*, `reason`*; parameters header `Idempotency-Key`*.\
-**Validation & business rules:** Platform owner only (`PLATFORM_OWNER_STAFF_ID` and role; anyone else `403 FORBIDDEN`, `permission.refused`). Ranges of ADR-040 §1 (`400 VALIDATION_FAILED`); `trialDays` required for `kind = trial` and refused otherwise; individual plans have `seatLimit = 1`; making a plan the default trial takes the mark from the old one (DEV-237). Audit `plan.create` with the values and the reason. Prices are not stored (Wave D). CR-023: `agents` sets the list; an offered or default trial plan without agents is refused (`400 VALIDATION_FAILED`, EC-277). ADR-044 §1.\
+**Request:** JSON `PlanCreate`: `code`*, `nameEn`*, `nameAr`*, `kind`*, `accountType`*, `trialDays`, `isDefaultTrial`, `limits`*, `prices`, `discount`, `reason`*; parameters header `Idempotency-Key`*.\
+**Validation & business rules:** Platform owner only (`PLATFORM_OWNER_STAFF_ID` and role; anyone else `403 FORBIDDEN`, `permission.refused`). Ranges of ADR-040 §1 (`400 VALIDATION_FAILED`); `trialDays` required for `kind = trial` and refused otherwise; individual plans have `seatLimit = 1`; making a plan the default trial takes the mark from the old one (DEV-237). Audit `plan.create` with the values and the reason. CR-027 (built): `prices` and `discount` of a paid plan in US dollars (cents); refused for a trial (RULE-159). CR-023: `agents` sets the list; an offered or default trial plan without agents is refused (`400 VALIDATION_FAILED`, EC-277). ADR-044 §1.\
 **Responses:** `201` Plan created. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `409 CONFLICT`, `409 IDEMPOTENCY_KEY_REUSED`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-plans-trials](api-sequence-diagrams.md#wave-c-plans-trials)
@@ -3553,8 +3555,8 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Idempotent | Yes |
 | Rate limit | 10/min per staff session |
 
-**Request:** JSON `PlanPatch`: `nameEn`, `nameAr`, `trialDays`, `isDefaultTrial`, `limits`, `archived`, `reason`*; parameters `planId` (path).\
-**Validation & business rules:** Platform owner only. New limits apply to every account on the plan from its next request; lowering never deletes or disables anything, new items are refused until the account is under the limit (EC-217, ADR-040 §5). A new `trialDays` applies to trials started afterwards. Archiving keeps the plan for accounts already on it; the last default trial plan of an account type cannot be archived (`409 CONFLICT`). Audit `plan.change` with before/after and the reason. CR-023: `agents` replaces the list; accounts keep the agents they have chosen (EC-274). ADR-044 §1.\
+**Request:** JSON `PlanPatch`: `nameEn`, `nameAr`, `trialDays`, `isDefaultTrial`, `limits`, `prices`, `discount`, `archived`, `reason`*; parameters `planId` (path).\
+**Validation & business rules:** Platform owner only. New limits apply to every account on the plan from its next request; lowering never deletes or disables anything, new items are refused until the account is under the limit (EC-217, ADR-040 §5). A new `trialDays` applies to trials started afterwards. Archiving keeps the plan for accounts already on it; the last default trial plan of an account type cannot be archived (`409 CONFLICT`). Audit `plan.change` with before/after and the reason. CR-023: `agents` replaces the list; accounts keep the agents they have chosen (EC-274). ADR-044 §1. CR-027 (built): `prices` changes only the periods it names; `discount` takes the place of the one there is, null ends it. Plans that customers have keep their price (EC-315).\
 **Responses:** `200` Plan changed. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 CONFLICT`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-plans-trials](api-sequence-diagrams.md#wave-c-plans-trials)
@@ -3949,10 +3951,28 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 | Idempotent | Yes |
 | Rate limit | 30/min per staff session |
 
-**Request:** JSON `SubscriptionChange`: `planId`*, `endsAt`, `reason`*; parameters `accountId` (path).\
-**Validation & business rules:** Permission `accounts.limits`; extending or restarting a **trial**, giving an `internal` plan, and a paid plan without `endsAt` or ending more than 12 months ahead (P) are platform owner only (`403 FORBIDDEN`, `permission.refused`; SEC-079); a change by a sub-admin is listed in the daily summary e-mail to the platform owner (P). Only for an `active` account (activation itself is API-172). In one definer call (`staff_view.set_account_subscription`): the current subscription is closed (`cancelled`, or `expired` if past its end) and a new one starts on `planId` (not archived, same account type, else `400 VALIDATION_FAILED`) with `endsAt` (required for a trial: now + the plan's trial days unless given; optional for a paid plan). E-mail and in-app notice to the account owner. Audit `subscription.change` with before/after and the reason. **CR-021 (owner decision 2026-12-24):** an organization plan change keeps the places and their use; more places are added, fewer places close free ones first. No trial plan for an organization.\
-**Responses:** `200` Subscription changed. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 CONFLICT`, `422 REASON_REQUIRED`.\
+**Request:** JSON `SubscriptionChange`: `planId`*, `endsAt`, `period`, `expectedPriceMinor`, `reason`*; parameters `accountId` (path).\
+**Validation & business rules:** Permission `accounts.limits`; extending or restarting a **trial**, giving an `internal` plan, and a paid plan without `endsAt` or ending more than 12 months ahead (P) are platform owner only (`403 FORBIDDEN`, `permission.refused`; SEC-079); a change by a sub-admin is listed in the daily summary e-mail to the platform owner (P). Only for an `active` account (activation itself is API-172). In one definer call (`staff_view.set_account_subscription`): the current subscription is closed (`cancelled`, or `expired` if past its end) and a new one starts on `planId` (not archived, same account type, else `400 VALIDATION_FAILED`) with `endsAt` (required for a trial: now + the plan's trial days unless given; optional for a paid plan). E-mail and in-app notice to the account owner. Audit `subscription.change` with before/after and the reason. **CR-021 (owner decision 2026-12-24):** an organization plan change keeps the places and their use; more places are added, fewer places close free ones first. No trial plan for an organization. **CR-027 (built, DEV-263):** a paid plan needs `period` (`month`, `year`) and `expectedPriceMinor`, the shown price in US cents; the server computes its own with the better discount (RULE-160) and keeps period, normal price, percentage and price with the subscription. No price for the period: `409 PRICE_MISSING`; another price than the shown one: `409 PRICE_CHANGED` with the new one as `price`, nothing is saved. Without `endsAt` a paid plan ends after one period.\
+**Responses:** `200` Subscription changed. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND`, `409 CONFLICT`, `409 PRICE_MISSING`, `409 PRICE_CHANGED`, `422 REASON_REQUIRED`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
+**Sequence diagram:** [api-sequence-diagrams.md#wave-c-plans-trials](api-sequence-diagrams.md#wave-c-plans-trials)
+
+#### API-248 — Give one account a discount, or end it (platform owner only) (CR-027) — `PUT`, `DELETE /admin/accounts/{accountId}/discount`
+
+| Field | Value |
+|---|---|
+| Stories | US-157 |
+| Requirements | FR-177 |
+| Rules | RULE-160, RULE-117 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | Staff session `__Host-msq_staff` (admin host); platform owner |
+| Idempotent | Yes |
+| Rate limit | 10/min per staff session |
+
+**Request:** `PUT`: JSON `AccountDiscountChange`: `percent`* (1..100), `startsOn`*, `endsOn`* (days in Riyadh, the last one included), `reason`*. `DELETE`: parameter `reason`*; parameters `accountId` (path).\
+**Validation & business rules:** Platform owner only, checked by the app and by the database (`403 FORBIDDEN`, `permission.refused`). One discount per account; a new one takes the place of the old one, which stays in the audit log. It counts for both periods of every paid plan; the better of this and the plan's discount is used, never both (EC-317). The last day may not be over. Running subscriptions keep their price. Audit `discount.change` with the old and the new discount and the reason. ADR-040 §10.\
+**Responses:** `200` `AccountDiscount`; `204` Ended. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `403 CSRF_CHECK_FAILED`, `404 NOT_FOUND` (also: there is no discount to end), `409 CONFLICT` (the account is being deleted), `422 REASON_REQUIRED`.\
+**Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-plans-trials](api-sequence-diagrams.md#wave-c-plans-trials)
 
 #### API-208 — Add an add-on (extra platform searches or extra active tasks) to an account, valid until the end of the plan period (manual until Wave D) (CR-020 revision 3; generalized in revision 3b) — `POST /admin/accounts/{accountId}/add-ons`
@@ -4534,6 +4554,7 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-205 | POST | `/admin/plans` | US-127 (CR-020 rev. 3) |
 | API-206 | PATCH | `/admin/plans/{planId}` | US-127 (CR-020 rev. 3) |
 | API-207 | PUT | `/admin/accounts/{accountId}/subscription` | US-127 (CR-020 rev. 3) |
+| API-248 | PUT, DELETE | `/admin/accounts/{accountId}/discount` | US-157 (CR-027) |
 | API-208 | POST | `/admin/accounts/{accountId}/add-ons` | US-126, US-132 (CR-020 rev. 3; path and body changed in rev. 3b) |
 | API-209 | GET | `/admin/search-usage` | US-126 (CR-020 rev. 3) |
 | API-210 | GET | `/account/search-usage` | US-126 (CR-020 rev. 3) |

@@ -57,6 +57,8 @@ export interface StaffStep {
     headers?: Record<string, string>;
   };
   onDone: () => void;
+  /** After a refusal, with its code. The dialog shows the text itself. */
+  onProblem?: (code: string) => void;
 }
 
 const problemText = ({ title, detail }: Problem) => (detail ? `${title} ${detail}` : title);
@@ -84,7 +86,10 @@ export function ReasonDialog({ step, onClose }: { step: StaffStep | null; onClos
       headers: { ...headers, ...(token ? { 'X-Reauth-Token': token } : {}) },
       ...(body === undefined ? {} : { body }),
     });
-    if (!res.ok) return problemText(res.problem);
+    if (!res.ok) {
+      step.onProblem?.(res.problem.code);
+      return problemText(res.problem);
+    }
     onClose();
     step.onDone();
     return undefined;

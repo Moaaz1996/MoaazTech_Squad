@@ -5,6 +5,7 @@ import { AppError, isAppError, databaseRefusal } from '@/lib/errors';
 import type { Locale } from '@/lib/i18n/config';
 import { encodeCursor } from '@/lib/pagination';
 import { placeOf } from '@/lib/places';
+import { agreedPriceOf, type BillingPeriod } from '@/lib/price';
 import type { Clock } from '@/lib/time/clock';
 import { localDateRange, localDayBounds } from '@/lib/time/local';
 
@@ -121,6 +122,7 @@ function subscriptionOf(row: repo.AccountRow, locale: Locale) {
     planName: locale === 'ar' ? row.plan_name_ar : row.plan_name_en,
     startsAt: iso(row.subscription_starts_at),
     endsAt: iso(row.subscription_ends_at),
+    price: agreedPriceOf(row),
   };
 }
 
@@ -157,6 +159,9 @@ function planOf(p: repo.PlanRow) {
       monthlyTokenLimit: p.monthly_token_limit === null ? null : toNumber(p.monthly_token_limit),
     },
     agents: { all: p.all_agents, agentIds: p.agent_ids },
+    prices: p.prices,
+    discount: p.discount,
+    pricesNow: p.prices_now,
     accountCount: p.account_count,
     archivedAt: iso(p.archived_at),
     createdAt: new Date(p.created_at).toISOString(),
@@ -164,9 +169,16 @@ function planOf(p: repo.PlanRow) {
   };
 }
 
+const priceOf = (change: { period?: BillingPeriod; expectedPriceMinor?: number }) => ({
+  period: change.period ?? null,
+  expectedPriceMinor: change.expectedPriceMinor ?? null,
+});
+
 /** Columns of a plan; a value that is not given is left out and stays as it is. */
-function planValues(plan: Partial<PlanCreate> & { archived?: boolean }): Record<string, unknown> {
-  const { limits, agents } = plan;
+function planValues(
+  plan: Omit<PlanPatch, 'reason'> & Partial<Omit<PlanCreate, 'discount'>>,
+): Record<string, unknown> {
+  const { limits, agents, discount } = plan;
   const values = {
     code: plan.code,
     kind: plan.kind,
@@ -185,6 +197,13 @@ function planValues(plan: Partial<PlanCreate> & { archived?: boolean }): Record<
     monthly_token_limit: limits?.monthlyTokenLimit,
     all_agents: agents?.all,
     agent_ids: agents?.agentIds,
+    prices: plan.prices,
+    discount: discount && {
+      percent: discount.percent,
+      applies_to: discount.appliesTo,
+      starts_on: discount.startsOn,
+      ends_on: discount.endsOn,
+    },
   };
   return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
 }
@@ -405,14 +424,17 @@ export class StaffService {
   async changeState(call: StaffCall, accountId: string, change: AccountStateChange) {
     const reason = change.reason?.trim() ?? '';
     if (!reason) throw new AppError('REASON_REQUIRED');
-    const done = await repo.setAccountState(this.db, {
-      staffId: call.staffId,
-      accountId,
-      state: change.state,
-      planId: change.planId ?? null,
-      reason,
-      requestId: call.requestId,
-    });
+    const done = await this.withPrice(call, accountId, change, () =>
+      repo.setAccountState(this.db, {
+        staffId: call.staffId,
+        accountId,
+        state: change.state,
+        planId: change.planId ?? null,
+        ...priceOf(change),
+        reason,
+        requestId: call.requestId,
+      }),
+    );
     const details = await this.details(accountId, call.locale);
     const { ownerEmail } = details;
     if (done.owner_user_id && ownerEmail && change.state !== 'read_only') {
@@ -445,14 +467,17 @@ export class StaffService {
    */
   async changeSubscription(call: StaffCall, accountId: string, change: SubscriptionChange) {
     const { staffId, requestId } = call;
-    const done = await repo.setSubscription(this.db, {
-      staffId,
-      requestId,
-      accountId,
-      planId: change.planId,
-      endsAt: change.endsAt ?? null,
-      reason: change.reason,
-    });
+    const done = await this.withPrice(call, accountId, change, () =>
+      repo.setSubscription(this.db, {
+        staffId,
+        requestId,
+        accountId,
+        planId: change.planId,
+        endsAt: change.endsAt ?? null,
+        ...priceOf(change),
+        reason: change.reason,
+      }),
+    );
     if (done.owner_user_id) {
       this.deps.notifyPlan({
         accountId,
@@ -462,6 +487,36 @@ export class StaffService {
       });
     }
     return (await this.details(accountId, call.locale)).account.subscription;
+  }
+
+  /** EC-318: when the price is no longer the shown one, the answer has the new one. */
+  private async withPrice<T>(
+    call: StaffCall,
+    accountId: string,
+    { planId, period }: { planId?: string; period?: BillingPeriod },
+    give: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await give();
+    } catch (error) {
+      if (databaseRefusal(error) !== 'PRICE_CHANGED') throw error;
+      const { prices } = await this.prices(call.staffId, accountId);
+      const price = prices.find((p) => p.planId === planId && p.period === period);
+      throw new AppError('PRICE_CHANGED', { cause: error, extensions: { price: price ?? null } });
+    }
+  }
+
+  /** What every paid plan costs this account now, and its own discount (RULE-160). The caller has opened the account. */
+  async prices(staffId: string, accountId: string) {
+    const found = await repo.accountPrices(this.db, staffId, accountId);
+    if (!found) throw new AppError('NOT_FOUND');
+    return found;
+  }
+
+  /** API-248 (platform owner; the database checks it again and writes the audit entry). */
+  async changeDiscount(call: StaffCall, accountId: string, discount: repo.Discount | null, reason: string) {
+    await repo.setAccountDiscount(this.db, { ...call, accountId, discount, reason });
+    return (await this.prices(call.staffId, accountId)).discount;
   }
 
   /** The places of an organization for its page in the portal, read only (RULE-157). The caller has opened the account (API-169). */

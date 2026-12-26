@@ -260,6 +260,8 @@ describe('US-119 TC-444 two-account sweep over every customer API route (NFR-032
       'POST /admin/accounts/[accountId]/add-ons 401',
       'GET /admin/accounts/[accountId]/agents 401',
       'POST /admin/accounts/[accountId]/agents/swap 401',
+      'PUT /admin/accounts/[accountId]/discount 401',
+      'DELETE /admin/accounts/[accountId]/discount 401',
       'PUT /admin/accounts/[accountId]/subscription 401',
       'PUT /admin/ai-connections/[role] 401',
       'DELETE /admin/ai-connections/[role] 401',

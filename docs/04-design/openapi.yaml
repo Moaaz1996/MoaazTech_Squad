@@ -9577,7 +9577,11 @@ paths:
         when given (ADR-040 §4); the owner gets an e-mail with the trial end date and an in-app notice (RULE-120, RULE-132). A subscription is started
         only when the account never had one for its current type (none since `upgraded_at`); activating again after `read_only` restores the state and leaves the subscription as it is, so it never
         restarts a trial. A sub-admin may give only a `trial` plan here; other plans are platform owner only (SEC-079). Deactivation ends every
-        session in the account and silences its Telegram links (EC-210). Audit entry with before/after and reason.'
+        session in the account and silences its Telegram links (EC-210). Audit entry with before/after and reason.
+
+        **As built (CR-027, DEV-263):** a paid plan needs `period` and `expectedPriceMinor`. The price is computed at this moment, with the better discount
+        (RULE-160), and kept with the subscription. `409 PRICE_MISSING`: the plan has no price for the period. `409 PRICE_CHANGED`: it costs something else now;
+        the answer has it as `price` (`PriceNow`) and nothing is saved. Without `endsAt` a paid plan ends after one period.'
       security:
       - staffCookieAuth: []
       parameters:
@@ -9617,7 +9621,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. Codes: CONFLICT'
+          description: 'Problem details. Codes: CONFLICT, PRICE_MISSING, PRICE_CHANGED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -13216,7 +13220,11 @@ paths:
         SEC-079); a change by a sub-admin is listed in the daily summary e-mail to the platform owner (P). Only for an `active` account (activation itself is API-172). In one definer call (`staff_view.set_account_subscription`): the current subscription
         is closed (`cancelled`, or `expired` if past its end) and a new one starts on `planId` (not archived, same account type, else `400
         VALIDATION_FAILED`) with `endsAt` (required for a trial: now + the plan''s trial days unless given; optional for a paid plan). E-mail and in-app
-        notice to the account owner. Audit `subscription.change` with before/after and the reason.'
+        notice to the account owner. Audit `subscription.change` with before/after and the reason.
+
+        **As built (CR-027, DEV-263):** a paid plan needs `period` and `expectedPriceMinor`. The price is computed at this moment, with the better discount
+        (RULE-160), and kept with the subscription. `409 PRICE_MISSING`: the plan has no price for the period. `409 PRICE_CHANGED`: it costs something else now;
+        the answer has it as `price` (`PriceNow`) and nothing is saved. Without `endsAt` a paid plan ends after one period.'
       parameters:
       - name: accountId
         in: path
@@ -13254,7 +13262,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. Codes: CONFLICT'
+          description: 'Problem details. Codes: CONFLICT, PRICE_MISSING, PRICE_CHANGED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -13265,6 +13273,132 @@ paths:
               schema: {$ref: '#/components/schemas/Problem'}
         '500':
           description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /admin/accounts/{accountId}/discount:
+    put:
+      tags: [plans]
+      operationId: setAccountDiscount
+      summary: 'Give one account a discount (CR-027)'
+      x-id: API-248
+      x-stories: [US-157]
+      x-requirements: [FR-177]
+      x-rules: [RULE-160, RULE-117]
+      x-rate-limit: 10/min per staff session
+      x-idempotent: true
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Platform owner only (`permission.refused` for others). A percentage with a first and a
+        last day, for both periods of every paid plan of this account; it takes the place of the one there is. The better of this and the discount of the plan
+        counts (RULE-160). Running subscriptions keep their price. `409 CONFLICT`: the account is being deleted. Audit `discount.change` with the old and the
+        new discount and the reason.'
+      parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountDiscountChange'}
+      responses:
+        '200':
+          description: The discount
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AccountDiscount'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '422':
+          description: 'Problem details. Codes: REASON_REQUIRED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+    delete:
+      tags: [plans]
+      operationId: endAccountDiscount
+      summary: 'End the discount of one account (CR-027)'
+      x-id: API-248
+      x-stories: [US-157]
+      x-requirements: [FR-177]
+      x-rules: [RULE-160, RULE-117]
+      x-rate-limit: 10/min per staff session
+      x-idempotent: true
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'Admin host (`ADMIN_HOST`, ADR-038). Platform owner only. Running subscriptions keep their price. `404 NOT_FOUND`: there is no
+        discount. Audit `discount.change`.'
+      parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: reason
+        in: query
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 500}
+      responses:
+        '204':
+          description: Ended
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '422':
+          description: 'Problem details. Codes: REASON_REQUIRED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -16230,6 +16364,8 @@ components:
       properties:
         state: {type: string, enum: [active, read_only, deactivated]}
         planId: {type: string, format: uuid, description: 'CR-020 revision 3 (ADR-040 §4). Only with `state = active` on an account that never had a subscription for its current type (none since `upgraded_at`); default = the default trial plan of the account type; a sub-admin may give only a `trial` plan (SEC-079)'}
+        period: {$ref: '#/components/schemas/BillingPeriod', description: 'CR-027: needed for a paid plan, refused for others'}
+        expectedPriceMinor: {type: integer, minimum: 0, maximum: 1000000000, description: 'CR-027 (EC-318): the price that was shown. The server computes its own; a difference is `409 PRICE_CHANGED` and nothing is saved'}
         reason: {type: string, minLength: 1, maxLength: 500}
     LimitsChange:
       type: object
@@ -16655,7 +16791,7 @@ components:
     Plan:
       type: object
       required: [id, code, nameEn, nameAr, kind, accountType, isDefaultTrial, limits, accountCount, createdAt]
-      description: CR-020 revision 3 (API-204..API-206, ADR-040). No prices in Wave C.
+      description: 'CR-020 revision 3 (API-204..API-206, ADR-040); prices and discount: CR-027 (ADR-040 §10).'
       properties:
         id: {type: string, format: uuid}
         code: {type: string, pattern: '^[a-z0-9-]{2,40}$'}
@@ -16667,6 +16803,15 @@ components:
         isDefaultTrial: {type: boolean}
         limits: {$ref: '#/components/schemas/PlanLimits'}
         agents: {$ref: '#/components/schemas/PlanAgents', description: 'CR-023'}
+        prices: {$ref: '#/components/schemas/PlanPrices'}
+        discount:
+          oneOf:
+          - {$ref: '#/components/schemas/PlanDiscount'}
+          - {type: 'null'}
+        pricesNow:
+          type: array
+          description: What the plan costs everybody now, with its running discount
+          items: {$ref: '#/components/schemas/PriceNow'}
         accountCount: {type: integer, description: Accounts with a current subscription on this plan}
         archivedAt: {type: [string, 'null'], format: date-time}
         createdAt: {type: string, format: date-time}
@@ -16695,6 +16840,8 @@ components:
         isDefaultTrial: {type: boolean, default: false}
         limits: {$ref: '#/components/schemas/PlanLimits'}
         agents: {$ref: '#/components/schemas/PlanAgents'}
+        prices: {$ref: '#/components/schemas/PlanPrices', description: 'CR-027: only for `kind = paid`'}
+        discount: {$ref: '#/components/schemas/PlanDiscount', description: 'CR-027: only for `kind = paid`'}
         reason: {type: string, minLength: 1, maxLength: 500}
     PlanPatch:
       type: object
@@ -16707,8 +16854,73 @@ components:
         isDefaultTrial: {type: boolean}
         limits: {$ref: '#/components/schemas/PlanLimits'}
         agents: {$ref: '#/components/schemas/PlanAgents', description: 'CR-023: replaces the whole list'}
+        prices: {$ref: '#/components/schemas/PlanPrices', description: 'CR-027: a period that is left out keeps its price'}
+        discount:
+          description: 'CR-027: takes the place of the one there is; null ends it'
+          oneOf:
+          - {$ref: '#/components/schemas/PlanDiscount'}
+          - {type: 'null'}
         archived: {type: boolean}
         reason: {type: string, minLength: 1, maxLength: 500}
+    PlanPrices:
+      type: object
+      additionalProperties: false
+      description: 'CR-027 (RULE-159). US cents. Null: no price, the period cannot be given.'
+      properties:
+        month: {type: [integer, 'null'], minimum: 0, maximum: 1000000000}
+        year: {type: [integer, 'null'], minimum: 0, maximum: 1000000000}
+    BillingPeriod:
+      type: string
+      enum: [month, year]
+    PlanDiscount:
+      type: object
+      required: [percent, appliesTo, startsOn, endsOn]
+      additionalProperties: false
+      description: 'CR-027 (RULE-160). The days are days in Riyadh; the last one is included and not over yet.'
+      properties:
+        percent: {type: integer, minimum: 1, maximum: 100}
+        appliesTo: {type: string, enum: [month, year, both]}
+        startsOn: {type: string, format: date}
+        endsOn: {type: string, format: date}
+    AccountDiscount:
+      type: object
+      required: [percent, startsOn, endsOn]
+      additionalProperties: false
+      description: 'CR-027 (RULE-160). For both periods of every paid plan this account takes.'
+      properties:
+        percent: {type: integer, minimum: 1, maximum: 100}
+        startsOn: {type: string, format: date}
+        endsOn: {type: string, format: date}
+    AccountDiscountChange:
+      type: object
+      required: [percent, startsOn, endsOn, reason]
+      additionalProperties: false
+      properties:
+        percent: {type: integer, minimum: 1, maximum: 100}
+        startsOn: {type: string, format: date}
+        endsOn: {type: string, format: date}
+        reason: {type: string, minLength: 1, maxLength: 500}
+    PriceNow:
+      type: object
+      required: [planId, period, listPriceMinor, discountPercent, discountSource, discountEndsOn, priceMinor]
+      description: 'CR-027. Computed by the database (`platform.price_now`), in US cents.'
+      properties:
+        planId: {type: string, format: uuid}
+        period: {$ref: '#/components/schemas/BillingPeriod'}
+        listPriceMinor: {type: integer, minimum: 0, description: The normal price}
+        discountPercent: {type: integer, minimum: 0, maximum: 100}
+        discountSource: {type: [string, 'null'], enum: [plan, account, null]}
+        discountEndsOn: {type: [string, 'null'], format: date}
+        priceMinor: {type: integer, minimum: 0}
+    AgreedPrice:
+      type: object
+      required: [period, listPriceMinor, discountPercent, priceMinor]
+      description: 'CR-027 (RULE-159, EC-315). What the subscription costs for its whole period, in US cents, kept from the day it was given.'
+      properties:
+        period: {$ref: '#/components/schemas/BillingPeriod'}
+        listPriceMinor: {type: integer, minimum: 0}
+        discountPercent: {type: integer, minimum: 0, maximum: 100}
+        priceMinor: {type: integer, minimum: 0}
     OfferedPlan:
       type: object
       required: [id, nameEn, nameAr, accountType, limits]
@@ -17131,13 +17343,20 @@ components:
         planName: {type: [string, 'null']}
         startsAt: {type: [string, 'null'], format: date-time}
         endsAt: {type: [string, 'null'], format: date-time}
+        price:
+          description: 'CR-027: only in the portal and for the owner of the account (API-146); null without an agreed price'
+          oneOf:
+          - {$ref: '#/components/schemas/AgreedPrice'}
+          - {type: 'null'}
     SubscriptionChange:
       type: object
       required: [planId, reason]
       additionalProperties: false
       properties:
         planId: {type: string, format: uuid}
-        endsAt: {type: [string, 'null'], format: date-time, description: 'Trial: default now + trial days; paid: optional'}
+        endsAt: {type: [string, 'null'], format: date-time, description: 'Trial: default now + trial days; paid: default one period (CR-027)'}
+        period: {$ref: '#/components/schemas/BillingPeriod', description: 'CR-027: needed for a paid plan, refused for others'}
+        expectedPriceMinor: {type: integer, minimum: 0, maximum: 1000000000, description: 'CR-027 (EC-318): the price that was shown. The server computes its own; a difference is `409 PRICE_CHANGED` and nothing is saved'}
         reason: {type: string, minLength: 1, maxLength: 500}
     LimitOverrides:
       type: object

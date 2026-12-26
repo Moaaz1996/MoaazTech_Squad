@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { toNumber, type Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
 import type { Locale } from '@/lib/i18n/config';
+import { agreedPriceOf, type AgreedPrice } from '@/lib/price';
 import type { Clock } from '@/lib/time/clock';
 import type {
   ActivityEvent,
@@ -29,6 +30,8 @@ export interface SubscriptionSummary {
   planName: string | null;
   startsAt: string | null;
   endsAt: string | null;
+  /** RULE-159: only for the owner of the open account (API-146). */
+  price?: AgreedPrice | null;
 }
 export type AccountState = repo.AccountRow['state'];
 export type AccountType = repo.AccountRow['type'];
@@ -171,6 +174,15 @@ export class AccountService {
     return this.open(user, accountId, meta, locale);
   }
 
+  /** The plan of the open account, for the settings of its owner (US-156). */
+  async plan(locale: Locale): Promise<SubscriptionSummary> {
+    const [subscription, price] = await Promise.all([
+      repo.currentSubscription(this.deps.db),
+      repo.currentPrice(this.deps.db),
+    ]);
+    return { ...subscriptionOf(subscription, locale), price: agreedPriceOf(price) };
+  }
+
   /** API-146. */
   async get(user: SessionUser, locale: Locale) {
     const [account, usage, seats, limits, subscription] = await Promise.all([
@@ -178,7 +190,9 @@ export class AccountService {
       repo.currentUsage(this.deps.db),
       this.deps.seats(),
       repo.currentEntitlements(this.deps.db),
-      repo.currentSubscription(this.deps.db),
+      user.role === 'owner'
+        ? this.plan(locale)
+        : repo.currentSubscription(this.deps.db).then((row) => subscriptionOf(row, locale)),
     ]);
     if (!account || !usage || !seats || !limits) throw new AppError('MEMBERSHIP_ENDED');
     return {
@@ -203,7 +217,7 @@ export class AccountService {
         activeTasks: usage.active_tasks,
         agents: usage.agents,
       },
-      subscription: subscriptionOf(subscription, locale),
+      subscription,
       deleteAfter: account.delete_after ? new Date(account.delete_after).toISOString() : null,
       createdAt: new Date(account.created_at).toISOString(),
       activatedAt: account.activated_at ? new Date(account.activated_at).toISOString() : null,

@@ -6,6 +6,7 @@ import { useId, useState, type FormEvent } from 'react';
 
 import type { AccountStatus } from '@/lib/account-menu';
 import type { Locale } from '@/lib/i18n/config';
+import type { BillingPeriod } from '@/lib/price';
 
 import { api } from '../api-client';
 import { nonCredentialFormProps, nonCredentialInputProps } from '../form-fields';
@@ -14,6 +15,7 @@ import { Button } from '../ui/button';
 import { CARD, SectionTitle } from '../ui/card';
 import { Dialog } from '../ui/dialog';
 import { HINT, INPUT, LABEL, SELECT } from '../ui/field';
+import { PlanPeriod, type PriceChoice } from './plan-period';
 import { useSingleRun } from './use-single-run';
 
 type Target = 'active' | 'read_only' | 'deactivated';
@@ -24,6 +26,9 @@ export interface PlanChoice {
   /** Null: a plan without an end. */
   trialDays: number | null;
   isDefault: boolean;
+  kind: 'trial' | 'paid' | 'internal';
+  /** What a paid plan costs this account now; a period without a price is missing. */
+  prices: PriceChoice[];
 }
 
 /**
@@ -52,6 +57,10 @@ export function AccountActions({
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Target | null>(null);
   const [busy, run] = useSingleRun();
+  const [planId, setPlanId] = useState((plans.find((p) => p.isDefault) ?? plans[0])?.id ?? '');
+  const [period, setPeriod] = useState<BillingPeriod>('month');
+  const plan = plans.find((p) => p.id === planId);
+  const price = plan?.prices.find((p) => p.period === period);
 
   if (state === 'deleting') return <p className={HINT}>{t('deleting')}</p>;
 
@@ -65,15 +74,24 @@ export function AccountActions({
     e.preventDefault();
     if (!target) return;
     const form = new FormData(e.currentTarget);
-    const planId = String(form.get('planId') ?? '');
     const reason = String(form.get('reason') ?? '').trim();
     void run(async () => {
       setError(null);
       const res = await api(locale, `/staff/accounts/${accountId}/state`, {
         method: 'POST',
-        body: { state: target, reason, ...(target === 'active' && planId ? { planId } : {}) },
+        body: {
+          state: target,
+          reason,
+          ...(target === 'active' && plan ? { planId } : {}),
+          ...(target === 'active' && plan?.kind === 'paid' && price
+            ? { period, expectedPriceMinor: price.priceMinor }
+            : {}),
+        },
       });
-      if (!res.ok) return setError(res.problem.title);
+      if (!res.ok) {
+        if (res.problem.code === 'PRICE_CHANGED') router.refresh(); // EC-318: the page has the new price
+        return setError(res.problem.title);
+      }
       setDone(target);
       setTarget(null);
       router.refresh();
@@ -118,6 +136,7 @@ export function AccountActions({
               form={`${id}-form`}
               variant={target === 'deactivated' ? 'danger-solid' : 'primary'}
               loading={busy}
+              disabled={choosesPlan && plan?.kind === 'paid' && !price}
               data-testid="account-state-confirm"
             >
               {target ? t(target) : ''}
@@ -132,18 +151,26 @@ export function AccountActions({
               <select
                 {...nonCredentialInputProps}
                 name="planId"
-                defaultValue={plans.find((p) => p.isDefault)?.id}
+                value={planId}
+                onChange={(e) => setPlanId(e.target.value)}
                 className={`mt-1 ${SELECT}`}
               >
                 {plans.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.trialDays === null
-                      ? t('planNoEnd', { name: p.name })
-                      : t('planDays', { name: p.name, days: p.trialDays })}
+                    {p.trialDays !== null
+                      ? t('planDays', { name: p.name, days: p.trialDays })
+                      : p.kind === 'paid'
+                        ? p.name
+                        : t('planNoEnd', { name: p.name })}
                   </option>
                 ))}
               </select>
             </label>
+          ) : null}
+          {choosesPlan && plan?.kind === 'paid' ? (
+            <div className="mt-4">
+              <PlanPeriod period={period} price={price} onChange={setPeriod} />
+            </div>
           ) : null}
           <label className={`mt-4 ${LABEL}`}>
             {t('reason')}

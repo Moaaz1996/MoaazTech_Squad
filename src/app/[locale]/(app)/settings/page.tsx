@@ -6,6 +6,7 @@ import { currentUser } from '@/app/_server/session';
 import { AppearanceSetting } from '@/components/appearance-setting';
 import { NotificationPreferencesForm } from '@/components/notification-preferences';
 import { OrganizationSettings } from '@/components/organization-settings';
+import { PlanSettings } from '@/components/plan-settings';
 import { ProfileSettings } from '@/components/profile-settings';
 import { AuthenticatorSettings } from '@/components/authenticator-settings';
 import { ChangePasswordForm } from '@/components/change-password-form';
@@ -30,13 +31,14 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
   const tp = await getTranslations('changePassword');
   const tm = await getTranslations('members');
   const c = container();
-  const [me, settings, prefs, channels, links, mine] = await Promise.all([
+  const [me, settings, prefs, channels, links, mine, plan] = await Promise.all([
     profile(user),
     c.settings.get(user.accountId),
     c.settings.getPreferences(user.accountId),
     c.notifications.channelStatus(user.accountId),
     c.channels.list(user.accountId),
     c.accounts.mine(user.userId, toLocale(locale)),
+    user.role === 'owner' ? c.accounts.plan(toLocale(locale)) : null,
   ]);
   const account = mine.accounts.find((a) => a.accountId === user.accountId);
   const isAdmin = user.role !== 'member'; // CR-020 C2b (RULE-107)
@@ -47,6 +49,14 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
       <ProfileSettings email={me.email} initialName={me.displayName} />
       {account?.type === 'organization' && isAdmin ? (
         <OrganizationSettings initialName={account.name ?? ''} />
+      ) : null}
+      {plan?.planName ? (
+        <PlanSettings
+          name={plan.planName}
+          live={plan.live}
+          price={plan.price ?? null}
+          ends={plan.endsAt && formatDateTime(new Date(plan.endsAt), locale, settings.timeZone)}
+        />
       ) : null}
       <SettingsForm
         initial={settings}

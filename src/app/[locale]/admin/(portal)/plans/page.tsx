@@ -2,6 +2,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
 import { requireStaffPage } from '@/app/_server/staff';
+import { PriceTag } from '@/components/price-tag';
 import { buttonClasses } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/card';
 import { Chip } from '@/components/ui/chip';
@@ -67,6 +68,24 @@ export default async function StaffPlansPage({ params }: { params: Promise<{ loc
                 {p.archivedAt ? <Chip tone="warn">{t('archived')}</Chip> : null}
               </span>
             ),
+          },
+          {
+            key: 'price',
+            header: t('prices'),
+            cell: (p) =>
+              p.pricesNow.length === 0 ? (
+                p.kind === 'paid' ? (
+                  t('noPrices')
+                ) : (
+                  '-'
+                )
+              ) : (
+                <span className="grid gap-1">
+                  {p.pricesNow.map((price) => (
+                    <PriceTag key={price.period} price={price} endsOn={price.discountEndsOn} />
+                  ))}
+                </span>
+              ),
           },
           {
             key: 'agents',
