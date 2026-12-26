@@ -1,6 +1,7 @@
 import type { NextConfig } from 'next';
 import createNextIntlPlugin from 'next-intl/plugin';
 
+import { SESSION_COOKIE } from './src/lib/cookies';
 import { API_CSP } from './src/lib/csp';
 
 const withNextIntl = createNextIntlPlugin('./src/app/_server/i18n-request.ts');
@@ -32,6 +33,28 @@ const nextConfig: NextConfig = {
       ],
     ),
   ),
+  /**
+   * CR-029 (FR-179, EC-325): `/ar` and `/en` show the landing page to a visitor without a session cookie; the address stays.
+   * With a cookie the app answers as before, also when the session has ended (then the sign-in). On the admin host
+   * src/proxy.ts has already sent the bare address to the portal.
+   */
+  async rewrites() {
+    return {
+      beforeFiles: [
+        {
+          source: '/:locale(ar|en)',
+          missing: [{ type: 'cookie' as const, key: SESSION_COOKIE }],
+          destination: '/:locale/welcome',
+        },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
+  // The page behind it has no address of its own.
+  async redirects() {
+    return [{ source: '/:locale(ar|en)/welcome', destination: '/:locale', permanent: false }];
+  },
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },
