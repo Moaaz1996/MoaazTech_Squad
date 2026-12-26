@@ -506,6 +506,8 @@ async function main() {
       // app's limits are untouched. The e2e app runs on the real clock, so there is no clock to move.
       if (url.pathname === '/__test/email-codes' && req.method === 'DELETE') {
         await seed.query(`delete from ops.auth_email_code`);
+        // All specs come from one address: the sign-ins and codes of earlier specs do not count for the next one either.
+        await seed.query(`delete from ops.rate_limit_bucket where key like 'ip:%'`);
         lastHandedCodeMail = emails.length - 1; // codes e-mailed before this point are stale
         return send(res, 200, {});
       }

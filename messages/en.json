@@ -189,7 +189,10 @@
     "signUpPrompt": "New here? <link>Create a free account</link>",
     "signUpClosed": "New sign-ups are not open yet.",
     "signedOutIdle": "You were signed out after {minutes} minutes without activity. Sign in to continue.",
-    "termsLink": "Terms of use"
+    "termsLink": "Terms of use",
+    "useBackup": "Use a backup code",
+    "backupCode": "Backup code",
+    "backupCodeHelp": "Enter one of your saved codes, for example 7K3QF-9XZ2M. Each code works once."
   },
   "settings": {
     "title": "Settings",
@@ -213,7 +216,7 @@
     "stateOn": "On: after your password you choose a code from the app or an e-mailed code.",
     "stateOff": "Off: your codes come by e-mail.",
     "suggestion": "Tip: with an authenticator app you can still sign in when your mailbox is not available.",
-    "honestNote": "With the app on you choose an app code or an e-mailed code at each sign-in. E-mailed codes stay available, so your account is still only as safe as your mailbox. A password reset will also need the app.",
+    "honestNote": "With the app on you choose an app code or an e-mailed code at each sign-in. E-mailed codes stay available, so your account is still only as safe as your mailbox. A password reset will also need the app or a backup code.",
     "enrollTitle": "Set up your authenticator app",
     "enrollHelp": "Scan this QR code with an authenticator app, or enter the key manually, then type the 6-digit code. Until you do, the app stays off.",
     "qrAlt": "QR code for your authenticator app",
@@ -235,7 +238,9 @@
     "emailCode": "Code from your e-mail",
     "appCode": "Code from your authenticator app",
     "chooseFirst": "Choose where your code comes from first.",
-    "resendIn": "You can ask for a new code in {seconds} s"
+    "resendIn": "You can ask for a new code in {seconds} s",
+    "useBackup": "Use a backup code",
+    "backupCode": "Backup code"
   },
   "changePassword": {
     "title": "Change password",
@@ -263,7 +268,10 @@
     "expired": "This change has expired or was started again elsewhere. Start again.",
     "forcedTitle": "Choose a new password",
     "forcedBody": "Your password does not meet the new password rules. Choose a new one to continue.",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "useBackup": "Use a backup code",
+    "backupCode": "Backup code",
+    "backupCodeHelp": "Enter one of your saved codes, for example 7K3QF-9XZ2M. Each code works once."
   },
   "passwordRules": {
     "title": "Password rules",
@@ -304,9 +312,9 @@
     "resend": "Send a new code",
     "resendIn": "You can ask for a new code in {seconds} s",
     "appTitle": "Your authenticator app is on",
-    "appHelp": "Because your authenticator app is on, a reset also needs the 6-digit code from the app.",
+    "appHelp": "Because your authenticator app is on, a reset also needs the 6-digit code from the app, or a backup code.",
     "appCode": "Code from your authenticator app",
-    "phoneLost": "Lost your phone? You cannot reset your password without the app. Sign in with your password and \"E-mail me a code\", switch the authenticator app off in Settings, then try again; or contact the operator.",
+    "phoneLost": "Lost your phone and your backup codes? Sign in with your password and \"E-mail me a code\", switch the authenticator app off in Settings, then try again; or contact the operator.",
     "newTitle": "Choose a new password",
     "new": "New password",
     "confirm": "New password again",
@@ -315,7 +323,11 @@
     "startOver": "Start again",
     "expired": "This reset has expired. Start again.",
     "backToSignIn": "Back to sign in",
-    "allSignedOut": "After the reset every session ends; you then sign in with the new password and a code."
+    "allSignedOut": "After the reset every session ends; you then sign in with the new password and a code.",
+    "useBackup": "Use a backup code",
+    "backupCode": "Backup code",
+    "backupHelp": "Enter one of your saved codes, for example 7K3QF-9XZ2M. Each code works once.",
+    "useApp": "Use the authenticator app instead"
   },
   "securityCodeEmail": {
     "subject": {
@@ -1034,6 +1046,14 @@
     "addOnMember": {
       "title": "A member of your team has {what} until {date}",
       "body": "Our team added this for one person, on top of the own part. The totals of your team stay the same. The Members page shows who has it."
+    },
+    "backupCodeUsed": {
+      "title": "One of your backup codes was used",
+      "body": "One of the backup codes of your account was used instead of the authenticator app. Codes left: {left}. If this was not you, someone knows your codes: change your password and create new backup codes in Settings."
+    },
+    "backupCodeUsedLow": {
+      "title": "One of your backup codes was used",
+      "body": "One of the backup codes of your account was used instead of the authenticator app. Codes left: {left}. If this was not you, someone knows your codes: change your password and create new backup codes in Settings. Only a few codes are left: create new ones in Settings."
     }
   },
   "notifications": {
@@ -1852,7 +1872,9 @@
     "event_ownership_offer_ended": "Ownership offer ended",
     "event_ownership_transferred": "Ownership transferred",
     "event_account_deleted": "Account deleted",
-    "event_account_restored": "Account restored"
+    "event_account_restored": "Account restored",
+    "event_mfa_backup_code_used": "Backup code used",
+    "event_mfa_backup_codes_created": "New backup codes created"
   },
   "knowledge": {
     "title": "Knowledge",
@@ -2448,15 +2470,6 @@
       "code": "Code from the app",
       "confirm": "Confirm",
       "startAgain": "This QR code does not work any more. Start again with a new one, and remove the old entry from your app."
-    },
-    "backupCodes": {
-      "title": "Save your backup codes",
-      "once": "If you lose your phone, each of these codes signs you in once. They are shown only now. Keep them in a safe place, not on the same phone.",
-      "copy": "Copy",
-      "copied": "Copied",
-      "download": "Download",
-      "saved": "I saved the codes",
-      "fileTitle": "MoaazTech Squad Admin backup codes. Each code works once."
     },
     "security": {
       "title": "Security",
@@ -3607,5 +3620,25 @@
       "rights": "© {year} MoaazTech. All rights reserved."
     },
     "top": "Back to top"
+  },
+  "backupCodes": {
+    "title": "Save your backup codes",
+    "once": "If you lose your phone, each of these codes signs you in once. They are shown only now. Keep them in a safe place, not on the same phone.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "download": "Download",
+    "saved": "I saved the codes",
+    "fileTitlePortal": "MoaazTech Squad Admin backup codes. Each code works once.",
+    "fileTitle": "MoaazTech Squad backup codes. Each code works once.",
+    "settingsTitle": "Backup codes",
+    "settingsHelp": "If you lose your phone, one of these codes works instead of the code from the app.",
+    "left": "{remaining} of {total} backup codes left",
+    "low": "Only a few codes are left. Create new ones.",
+    "none": "You have no backup codes. Create them now, so that you can get in without your phone.",
+    "create": "Create new codes",
+    "confirmTitle": "Create new backup codes",
+    "confirmHelp": "Enter your password and a code. Your old backup codes stop working when the new ones are created.",
+    "password": "Password",
+    "cancel": "Cancel"
   }
 }

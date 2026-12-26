@@ -7,8 +7,9 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import type { Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
+import { BackupCodeInput } from './backup-code-input';
 import { FormMessage } from './form-message';
-import { toSubmittedCode } from './one-time-code';
+import { codeOf, toSubmittedCode } from './one-time-code';
 import { OneTimeCodeInput } from './one-time-code-input';
 import { ConfirmPasswordHint, PasswordReasons, PasswordRulesList, useNewPassword } from './password-rules';
 import {
@@ -24,7 +25,7 @@ import { PasswordField } from './ui/password-field';
 type Step =
   | { kind: 'email' }
   | { kind: 'code'; email: string; resendAt: string }
-  | { kind: 'app'; resetToken: string }
+  | { kind: 'app'; resetToken: string; method: 'totp' | 'backup_code' }
   | { kind: 'new'; resetToken: string }
   | { kind: 'pending'; resetToken: string; save: PasswordSavePending };
 
@@ -34,7 +35,7 @@ const button = `mt-5 w-full ${buttonClasses('primary')} disabled:opacity-60`;
 /**
  * CR-017 forgot password (US-100, UC-027, FR-116, RULE-095; owner decision Q-18), from the sign-in page:
  * e-mail (API-125: the same answer whether or not the address has an account) → the e-mailed reset code (API-126)
- * → the authenticator app code as well when the app is on (API-127; the mailbox alone never resets such an
+ * → the authenticator app code, or a backup code, as well when the app is on (API-127; the mailbox alone never resets such an
  * account) → the new password twice (API-128, RULE-092 policy) → every session ends → the sign-in page.
  * The codes are never shown or returned (RULE-094).
  * CR-018: the rules list under the new password (RULE-098, live; the button stays disabled until every rule is met
@@ -110,7 +111,7 @@ export function ForgotPasswordFlow() {
       setAttempt(0);
       setStep(
         res.data.appCodeRequired
-          ? { kind: 'app', resetToken: res.data.resetToken }
+          ? { kind: 'app', resetToken: res.data.resetToken, method: 'totp' }
           : { kind: 'new', resetToken: res.data.resetToken },
       );
     });
@@ -119,11 +120,11 @@ export function ForgotPasswordFlow() {
   async function onAppCode(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (step.kind !== 'app') return;
-    const code = toSubmittedCode(String(new FormData(e.currentTarget).get('otp') ?? ''));
+    const code = codeOf(new FormData(e.currentTarget), step.method);
     await run(async () => {
       const res = await api(locale, '/auth/password-reset/app-code', {
         method: 'POST',
-        body: { resetToken: step.resetToken, code },
+        body: { resetToken: step.resetToken, method: step.method, code },
       });
       if (!res.ok) {
         if (res.status === 409) return setStep({ kind: 'new', resetToken: step.resetToken });
@@ -245,22 +246,44 @@ export function ForgotPasswordFlow() {
         <form key="app" onSubmit={(e) => void onAppCode(e)} data-testid="forgot-app">
           <h2 className="font-semibold">{t('appTitle')}</h2>
           <p id={`${ids}-app-help`} className={HINT}>
-            {t('appHelp')}
+            {t(step.method === 'totp' ? 'appHelp' : 'backupHelp')}
           </p>
           <label className={`mt-4 ${LABEL}`} htmlFor={`${ids}-app`}>
-            {t('appCode')}
+            {t(step.method === 'totp' ? 'appCode' : 'backupCode')}
           </label>
-          <OneTimeCodeInput
-            key={`app-${attempt}`}
-            id={`${ids}-app`}
-            busy={busy}
-            focusOnMount
-            describedBy={`${ids}-app-help`}
-            className={input}
-          />
+          {step.method === 'totp' ? (
+            <OneTimeCodeInput
+              key={`app-${attempt}`}
+              id={`${ids}-app`}
+              busy={busy}
+              focusOnMount
+              describedBy={`${ids}-app-help`}
+              className={input}
+            />
+          ) : (
+            <BackupCodeInput
+              key={`backup-${attempt}`}
+              id={`${ids}-app`}
+              busy={busy}
+              focusOnMount
+              describedBy={`${ids}-app-help`}
+              className={input}
+            />
+          )}
           {error ? <FormMessage kind="error">{error}</FormMessage> : null}
           <button type="submit" className={button} disabled={busy}>
             {busy ? t('working') : t('verify')}
+          </button>
+          <button
+            type="button"
+            className={`mt-4 block text-sm ${LINK}`}
+            onClick={() => {
+              setError(null);
+              setStep({ ...step, method: step.method === 'totp' ? 'backup_code' : 'totp' });
+            }}
+            disabled={busy}
+          >
+            {t(step.method === 'totp' ? 'useBackup' : 'useApp')}
           </button>
           <p className={`mt-4 ${HINT}`}>{t('phoneLost')}</p>
           <button

@@ -11,7 +11,7 @@ import { FormMessage } from '../form-message';
 import { Button } from '../ui/button';
 import { CARD, SectionTitle } from '../ui/card';
 import { HINT } from '../ui/field';
-import { BackupCodesOnce, type BackupCodeSet } from './backup-codes';
+import { BackupCodesOnce, type BackupCodeSet } from '../backup-codes';
 import { StaffAppSetup } from './staff-app-setup';
 import { StaffPasswordForm } from './staff-password-form';
 import { StaffReauthForm } from './staff-reauth-form';
@@ -59,7 +59,7 @@ export function StaffSecurity({ remaining, total, low }: { remaining: number; to
   if (step.kind === 'codes')
     return (
       <div className={`${CARD} max-w-md p-4 sm:p-5`}>
-        <BackupCodesOnce set={step.set} onSaved={() => finish('codes')} />
+        <BackupCodesOnce portal set={step.set} onSaved={() => finish('codes')} />
       </div>
     );
   if (step.kind === 'app')

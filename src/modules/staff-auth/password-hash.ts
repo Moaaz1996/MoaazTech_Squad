@@ -3,7 +3,7 @@ import { promisify } from 'node:util';
 
 import type { Keyring } from '@/lib/crypto/envelope';
 
-import { purposeKey } from './keys';
+import { purposeKey } from '@/lib/crypto/keyed-hash';
 
 /**
  * CR-020 C3 (ADR-042 §2): staff passwords. Argon2id of Node's own crypto (64 MiB, 3 passes, 1 lane, 16-byte salt,

@@ -1,6 +1,14 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 
+import {
+  BACKUP_CODE_COUNT,
+  BACKUP_CODE_LOW,
+  newBackupCodes,
+  normaliseBackupCode,
+  type BackupCodeSet,
+} from '@/lib/backup-codes';
 import { openBlob, sealToBlob, type Keyring } from '@/lib/crypto/envelope';
+import { keyedHash, keyedHashes } from '@/lib/crypto/keyed-hash';
 import { randomToken, saltedHash, sha256Hex } from '@/lib/crypto/hash';
 import type { Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
@@ -60,6 +68,8 @@ const AUTH_ACTIVITY_METADATA: Partial<Record<ActivityEvent, readonly string[]>> 
   lockout: ['durationMinutes'],
   mfa_enrolled: [],
   mfa_disabled: ['reason'],
+  mfa_backup_code_used: ['codesLeft'],
+  mfa_backup_codes_created: ['reason'],
   sign_out: [],
   password_changed: [],
   password_reset: [],
@@ -92,7 +102,9 @@ const SEALED_PASSWORD_BLOCK = 64;
 export type PasswordSaveResult =
   { result: 'saved' } | { result: 'pending'; saveToken: string; checkAgainAfterSeconds: number };
 
+/** Where a code can come from; a challenge offers `email` and `totp`, a backup code always stands in for `totp`. */
 export type SignInMethod = 'email' | 'totp';
+export type CodeMethod = SignInMethod | 'backup_code';
 
 export type SecurityAlertTemplate =
   | 'authenticatorRemovedOutside'
@@ -104,7 +116,9 @@ export type SecurityAlertTemplate =
   | 'passwordChanged'
   | 'passwordReset'
   | 'passwordNotSaved'
-  | 'passwordSaveUnconfirmed';
+  | 'passwordSaveUnconfirmed'
+  | 'backupCodeUsed'
+  | 'backupCodeUsedLow';
 
 /** API-123: the hook's answer. `refused` = Supabase sends nothing and returns an error to whoever called it. */
 export type ProviderEmailOutcome = 'accepted' | 'refused';
@@ -161,6 +175,7 @@ export interface AuthDeps {
       accountId: string | null;
       userId: string;
       template: SecurityAlertTemplate;
+      params?: Record<string, number>;
       dedupeKey: string;
       email: boolean;
     },
@@ -407,6 +422,90 @@ export class AuthService {
     return undefined;
   }
 
+  // --- Backup codes (RULE-136; ADR-004 rev 3c, API-219, API-220) ------------------------------------------
+
+  private backupCodeValue(userId: string, code: string): string {
+    return `${userId}:${code.replace('-', '')}`;
+  }
+
+  /** The unused code of this login that was typed, or undefined. It is used up in the success transaction. */
+  private async matchBackupCode(userId: string, typed: string): Promise<string | undefined> {
+    const code = normaliseBackupCode(typed);
+    if (!code) return undefined;
+    const hashes = keyedHashes(this.deps.keyring, 'mfa_backup_code', this.backupCodeValue(userId, code));
+    return repo.findUnusedBackupCode(this.deps.db, userId, hashes);
+  }
+
+  /** Uses the code up (once, also for two requests at the same moment), writes it down and alerts the person. */
+  private async spendBackupCode(
+    tx: Db,
+    login: { accountId: string | null; userId: string },
+    codeId: string,
+    meta: RequestMeta,
+  ): Promise<void> {
+    if (!(await repo.spendBackupCode(tx, codeId, this.deps.clock.now())))
+      throw new AppError('MFA_CODE_INVALID');
+    const { remaining } = await repo.backupCodeStatus(tx, login.userId);
+    await this.securityEvent(tx, login.accountId, login.userId, 'mfa_backup_code_used', meta, {
+      codesLeft: remaining,
+    });
+    await this.deps.notifySecurityAlert?.(
+      {
+        ...login,
+        template: remaining <= BACKUP_CODE_LOW ? 'backupCodeUsedLow' : 'backupCodeUsed',
+        params: { left: remaining },
+        dedupeKey: `backup_code_used:${codeId}`,
+        email: true,
+      },
+      tx,
+    );
+  }
+
+  /** A new set replaces the old one. The codes exist in plain text only here and in the one answer that shows them. */
+  private async makeBackupCodes(
+    tx: Db,
+    user: LoginUser,
+    reason: 'enrolled' | 'regenerated',
+    meta: RequestMeta,
+  ): Promise<BackupCodeSet> {
+    const now = this.deps.clock.now();
+    const codes = newBackupCodes();
+    const hashes = codes.map((code) =>
+      keyedHash(this.deps.keyring, 'mfa_backup_code', this.backupCodeValue(user.userId, code)),
+    );
+    await repo.replaceBackupCodes(tx, user.userId, randomUUID(), hashes, now);
+    await this.securityEvent(tx, user.accountId, user.userId, 'mfa_backup_codes_created', meta, { reason });
+    return { codes, createdAt: now.toISOString() };
+  }
+
+  /** API-219: how many are left, never the codes. */
+  async backupCodeStatus(userId: string) {
+    const [authenticatorAppEnabled, { remaining, created_at }] = await Promise.all([
+      this.authenticatorAppEnabled(userId),
+      repo.backupCodeStatus(this.deps.db, userId),
+    ]);
+    return {
+      authenticatorAppEnabled,
+      remaining,
+      total: BACKUP_CODE_COUNT,
+      createdAt: created_at ? new Date(created_at).toISOString() : null,
+      lowWarning: authenticatorAppEnabled && remaining <= BACKUP_CODE_LOW,
+    };
+  }
+
+  /** API-220: password and code first (API-007), and only while the app is on. */
+  async newBackupCodes(
+    user: LoginUser,
+    reauthToken: string | null,
+    meta: RequestMeta,
+  ): Promise<BackupCodeSet> {
+    await this.assertRecentReauth(user, reauthToken);
+    return this.deps.db.transaction(async (tx) => {
+      if (!(await repo.lockAppState(tx, user.userId))) throw new AppError('CONFLICT');
+      return this.makeBackupCodes(tx, user, 'regenerated', meta);
+    });
+  }
+
   // --- EC-118 / EC-119: provider factors kept in step with the setting (SEC-020 idea, CR-017) -------------
 
   /**
@@ -581,7 +680,7 @@ export class AuthService {
    */
   async verifySignIn(
     challengeToken: string,
-    method: SignInMethod,
+    method: CodeMethod,
     code: string,
     meta: RequestMeta,
   ): Promise<NewSession> {
@@ -594,14 +693,20 @@ export class AuthService {
     await this.assertNotLocked(emailHash);
 
     let emailCode: repo.ActiveEmailCode | undefined;
+    let backupCode: string | undefined;
     let ok = false;
-    if (method === 'totp') {
+    if (method !== 'email') {
       if (!user.totp_enabled || accessToken === NO_PROVIDER_SESSION) throw new AppError('MFA_CODE_INVALID');
-      // SEC-033 (closes SEC-030 here): at most 5 app codes per sign-in attempt, claimed before the comparison.
+      // SEC-033 (closes SEC-030 here): at most 5 app or backup codes per sign-in attempt, claimed before the comparison.
       if (!(await repo.claimAppCodeEntry(db, challenge.id, clock.now())))
         throw new AppError('MFA_CODE_INVALID');
-      const factor = verifiedTotp(await provider.listFactors(accessToken));
-      ok = factor !== undefined && (await provider.verifyTotp(accessToken, factor.id, code));
+      if (method === 'backup_code') {
+        backupCode = await this.matchBackupCode(user.id, code);
+        ok = backupCode !== undefined;
+      } else {
+        const factor = verifiedTotp(await provider.listFactors(accessToken));
+        ok = factor !== undefined && (await provider.verifyTotp(accessToken, factor.id, code));
+      }
     } else {
       emailCode = await this.matchEmailCode(user.id, 'sign_in', { challengeId: challenge.id }, code);
       ok = emailCode !== undefined;
@@ -616,12 +721,14 @@ export class AuthService {
       if (!(await repo.useChallenge(tx, challenge.id, now))) throw new AppError('MFA_CODE_INVALID');
       if (emailCode && !(await repo.useEmailCode(tx, emailCode.id, now)))
         throw new AppError('MFA_CODE_INVALID');
+      if (backupCode)
+        await this.spendBackupCode(tx, { accountId: user.account_id, userId: user.id }, backupCode, meta);
       await repo.supersedeOpenEmailCodes(tx, 'sign_in', { challengeId: challenge.id }, now);
       return this.createSession(
         tx,
         user,
         meta,
-        { method: method === 'totp' ? 'totp' : 'email_code' },
+        { method: method === 'email' ? 'email_code' : method },
         challenge.password_change_required === true,
       );
     });
@@ -881,7 +988,7 @@ export class AuthService {
   async reauthenticate(
     user: LoginUser,
     password: string,
-    method: SignInMethod,
+    method: CodeMethod,
     code: string,
     meta: RequestMeta,
   ): Promise<{ reauthToken: string; expiresAt: string }> {
@@ -897,9 +1004,14 @@ export class AuthService {
       throw new AppError('INVALID_CREDENTIALS');
     }
     let emailCode: repo.ActiveEmailCode | undefined;
+    let backupCode: string | undefined;
     try {
       let ok = false;
-      if (method === 'totp') {
+      if (method === 'backup_code') {
+        if (!row.totp_enabled) throw new AppError('MFA_CODE_INVALID');
+        backupCode = await this.matchBackupCode(user.userId, code);
+        ok = backupCode !== undefined;
+      } else if (method === 'totp') {
         if (!row.totp_enabled) throw new AppError('MFA_CODE_INVALID');
         const factor = verifiedTotp(result.factors);
         ok = factor !== undefined && (await provider.verifyTotp(result.accessToken, factor.id, code));
@@ -925,6 +1037,8 @@ export class AuthService {
       const now = clock.now();
       if (emailCode && !(await repo.useEmailCode(tx, emailCode.id, now)))
         throw new AppError('MFA_CODE_INVALID');
+      if (backupCode)
+        await this.spendBackupCode(tx, { accountId: user.accountId, userId: user.userId }, backupCode, meta);
       const until = new Date(now.getTime() + REAUTH_TTL_MS);
       await repo.insertReauthGrant(tx, {
         tokenHash: sha256Hex(token),
@@ -992,8 +1106,8 @@ export class AuthService {
    * minted provider session (signed out at once). A wrong code answers `401 MFA_CODE_INVALID` and is NOT counted
    * towards RULE-066 (no password is involved, EC-143); the 5th wrong code closes the set-up, removes the
    * unconfirmed factor and answers `409 CONFLICT` (the app stays off). No open set-up, or the app already on
-   * (another tab, EC-144): `409`. On success, in one transaction: setting on and `mfa_enrolled`. No recovery codes,
-   * no alert, no session signed out (Q-12).
+   * (another tab, EC-144): `409`. On success, in one transaction: setting on, `mfa_enrolled` and 10 new
+   * backup codes, shown once (RULE-136). No alert, no session signed out (Q-12).
    */
   async confirmAuthenticator(
     user: LoginUser,
@@ -1001,7 +1115,7 @@ export class AuthService {
     factorId: string,
     code: string,
     meta: RequestMeta,
-  ): Promise<{ authenticatorAppEnabled: true }> {
+  ): Promise<{ authenticatorAppEnabled: true; backupCodes: BackupCodeSet }> {
     const { db, provider, clock } = this.deps;
     const challenge = await repo.findOpenChallenge(db, sha256Hex(challengeToken), clock.now(), {
       purpose: 'authenticator_on',
@@ -1032,14 +1146,15 @@ export class AuthService {
       throw new AppError('CONFLICT');
     }
 
-    await db.transaction(async (tx) => {
+    const backupCodes = await db.transaction(async (tx) => {
       const now = clock.now();
       if (!(await repo.useChallenge(tx, challenge.id, now))) throw new AppError('CONFLICT');
       await repo.closeOpenChallenges(tx, user.userId, now, ['authenticator_on']);
       if (!(await repo.setTotpEnabled(tx, user.userId, true))) throw new AppError('CONFLICT');
       await this.securityEvent(tx, user.accountId, user.userId, 'mfa_enrolled', meta, {});
+      return this.makeBackupCodes(tx, user, 'enrolled', meta);
     });
-    return { authenticatorAppEnabled: true };
+    return { authenticatorAppEnabled: true, backupCodes };
   }
 
   /**
@@ -1230,7 +1345,7 @@ export class AuthService {
   async confirmPasswordChange(
     user: LoginUser,
     changeToken: string,
-    method: SignInMethod,
+    method: CodeMethod,
     code: string,
     newPassword: string,
     meta: RequestMeta,
@@ -1258,15 +1373,21 @@ export class AuthService {
     }
 
     let emailCode: repo.ActiveEmailCode | undefined;
+    let backupCode: string | undefined;
     let ok = false;
-    if (method === 'totp') {
+    if (method !== 'email') {
       // B1 convention: `totp` while the app is off (or was off at API-122) is refused and not counted.
       if (!row.totp_enabled || accessToken === NO_PROVIDER_SESSION) throw new AppError('MFA_CODE_INVALID');
-      // SEC-033: at most 5 app codes per change attempt, claimed before the comparison.
+      // SEC-033: at most 5 app or backup codes per change attempt, claimed before the comparison.
       if (!(await repo.claimAppCodeEntry(db, attempt.id, clock.now())))
         throw new AppError('MFA_CODE_INVALID');
-      const factor = verifiedTotp(await provider.listFactors(accessToken));
-      ok = factor !== undefined && (await provider.verifyTotp(accessToken, factor.id, code));
+      if (method === 'backup_code') {
+        backupCode = await this.matchBackupCode(user.userId, code);
+        ok = backupCode !== undefined;
+      } else {
+        const factor = verifiedTotp(await provider.listFactors(accessToken));
+        ok = factor !== undefined && (await provider.verifyTotp(accessToken, factor.id, code));
+      }
     } else {
       emailCode = await this.matchEmailCode(
         user.userId,
@@ -1290,7 +1411,7 @@ export class AuthService {
       // every provider session. "Not the current one" was checked at API-122 with the verified current password.
       result = await this.saveNewPassword(
         { accountId: user.accountId, userId: user.userId, challengeId: attempt.id, kind: 'password_changed' },
-        emailCode,
+        { emailCode, backupCode },
         newPassword,
         meta,
       );
@@ -1352,7 +1473,7 @@ export class AuthService {
       challengeId: string;
       kind: 'password_changed' | 'password_reset';
     },
-    emailCode: repo.ActiveEmailCode | undefined,
+    { emailCode, backupCode }: { emailCode?: repo.ActiveEmailCode; backupCode?: string },
     newPassword: string,
     meta: RequestMeta,
   ): Promise<PasswordSaveResult> {
@@ -1373,6 +1494,8 @@ export class AuthService {
       if (!claimed) throw new AppError(args.kind === 'password_changed' ? 'CONFLICT' : 'MFA_CODE_INVALID');
       if (emailCode && !(await repo.useEmailCode(tx, emailCode.id, now)))
         throw new AppError('MFA_CODE_INVALID');
+      if (backupCode)
+        await this.spendBackupCode(tx, { accountId: args.accountId, userId: args.userId }, backupCode, meta);
       const firstCheckMs = this.deps.passwordSave?.firstCheckMs ?? PASSWORD_SAVE_FIRST_CHECK_MS;
       await repo.enqueuePasswordSaveCheck(tx, args, new Date(now.getTime() + firstCheckMs), now);
     });
@@ -1745,7 +1868,12 @@ export class AuthService {
    * short server-side provider session (admin magic link, no e-mail; signed out at once; never returned). A wrong
    * code counts towards RULE-066; an unknown, used or expired `resetToken` and a locked account are `401`.
    */
-  async verifyPasswordResetAppCode(resetToken: string, code: string, meta: RequestMeta): Promise<void> {
+  async verifyPasswordResetAppCode(
+    resetToken: string,
+    method: 'totp' | 'backup_code',
+    code: string,
+    meta: RequestMeta,
+  ): Promise<void> {
     const { db, provider, clock } = this.deps;
     const reset = await repo.findResetByToken(db, sha256Hex(resetToken), clock.now());
     if (!reset) throw new AppError('MFA_CODE_INVALID');
@@ -1758,19 +1886,29 @@ export class AuthService {
     // SEC-033: at most 5 app codes per reset, claimed before the comparison, so parallel requests cannot pass the
     // RULE-066 check above together (the app code is what keeps a mailbox alone from resetting, EC-136).
     if (!(await repo.claimAppCodeEntry(db, reset.id, clock.now()))) throw new AppError('MFA_CODE_INVALID');
-    const minted = await provider.mintSession(user.email);
+    let backupCode: string | undefined;
     let ok = false;
-    try {
-      const factor = verifiedTotp(await provider.listFactors(minted));
-      ok = factor !== undefined && (await provider.verifyTotp(minted, factor.id, code));
-    } finally {
-      await provider.signOut(minted);
+    if (method === 'backup_code') {
+      backupCode = await this.matchBackupCode(user.id, code);
+      ok = backupCode !== undefined;
+    } else {
+      const minted = await provider.mintSession(user.email);
+      try {
+        const factor = verifiedTotp(await provider.listFactors(minted));
+        ok = factor !== undefined && (await provider.verifyTotp(minted, factor.id, code));
+      } finally {
+        await provider.signOut(minted);
+      }
     }
     if (!ok) {
       await this.recordFailure(emailHash, meta, user);
       throw new AppError('MFA_CODE_INVALID');
     }
-    if (!(await repo.acceptResetAppCode(db, reset.id, clock.now()))) throw new AppError('MFA_CODE_INVALID');
+    await db.transaction(async (tx) => {
+      if (!(await repo.acceptResetAppCode(tx, reset.id, clock.now()))) throw new AppError('MFA_CODE_INVALID');
+      if (backupCode)
+        await this.spendBackupCode(tx, { accountId: user.account_id, userId: user.id }, backupCode, meta);
+    });
   }
 
   /**
@@ -1814,7 +1952,7 @@ export class AuthService {
 
     const saved = await this.saveNewPassword(
       { accountId: user.account_id, userId: user.id, challengeId: reset.id, kind: 'password_reset' },
-      undefined,
+      {},
       newPassword,
       meta,
     );

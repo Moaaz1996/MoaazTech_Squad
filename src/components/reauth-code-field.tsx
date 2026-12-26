@@ -7,6 +7,7 @@ import { intlLocaleOf, type Locale } from '@/lib/i18n/config';
 
 import { api } from './api-client';
 import { useAuthenticatorEnabled } from './authenticator-state';
+import { BackupCodeInput } from './backup-code-input';
 import { nonCredentialInputProps } from './form-fields';
 import { FormMessage } from './form-message';
 import type { CodeMethod } from './one-time-code';
@@ -19,6 +20,8 @@ interface EmailCodeSent {
   expiresAt: string;
   resendAvailableAt: string;
 }
+
+const LABELS = { email: 'emailCode', totp: 'appCode', backup_code: 'backupCode' } as const;
 
 /** Seconds until `at` (never negative), refreshed every second while it counts down. */
 export function useSecondsUntil(at: string | null): number {
@@ -126,16 +129,26 @@ export function ReauthCodeField({
             </p>
           ) : null}
           <label className="mt-2 block text-sm font-medium" htmlFor={`${ids}-code`}>
-            {method === 'email' ? t('emailCode') : t('appCode')}
+            {t(LABELS[method])}
           </label>
-          <OneTimeCodeInput
-            key={`${method}-${attempt}-${sent?.expiresAt ?? ''}`}
-            id={`${ids}-code`}
-            busy={busy}
-            focusOnMount
-            describedBy={method === 'email' && sent ? `${ids}-sent` : undefined}
-            className={className}
-          />
+          {method === 'backup_code' ? (
+            <BackupCodeInput
+              key={`backup-${attempt}`}
+              id={`${ids}-code`}
+              busy={busy}
+              focusOnMount
+              className={className ?? ''}
+            />
+          ) : (
+            <OneTimeCodeInput
+              key={`${method}-${attempt}-${sent?.expiresAt ?? ''}`}
+              id={`${ids}-code`}
+              busy={busy}
+              focusOnMount
+              describedBy={method === 'email' && sent ? `${ids}-sent` : undefined}
+              className={className}
+            />
+          )}
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
             {method === 'email' ? (
               <button
@@ -157,9 +170,14 @@ export function ReauthCodeField({
                 {t('emailMe')}
               </button>
             )}
-            {method === 'email' && appOn ? (
+            {method !== 'totp' && appOn ? (
               <button type="button" className={LINK} onClick={() => setMethod('totp')} disabled={busy}>
                 {t('useApp')}
+              </button>
+            ) : null}
+            {method !== 'backup_code' && appOn ? (
+              <button type="button" className={LINK} onClick={() => setMethod('backup_code')} disabled={busy}>
+                {t('useBackup')}
               </button>
             ) : null}
           </div>

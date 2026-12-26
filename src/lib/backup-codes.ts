@@ -2,8 +2,16 @@ import { randomBytes } from 'node:crypto';
 
 /** CR-020 C3 (RULE-136): 10 one-time codes `XXXXX-XXXXX` in Crockford base-32 (no I, L, O, U): 50 random bits each. */
 export const BACKUP_CODE_COUNT = 10;
+/** An app or e-mailed code of 6 digits, or a backup code as typed (openapi `MfaVerifyRequest.code`). */
+export const CODE_OR_BACKUP_CODE = /^([0-9]{6}|[0-9A-Za-z]{5}-?[0-9A-Za-z]{5})$/;
 /** "Only a few left": the portal suggests a new set. */
 export const BACKUP_CODE_LOW = 2;
+/** A new set, returned once; only keyed hashes are stored. */
+export interface BackupCodeSet {
+  codes: string[];
+  createdAt: string;
+}
+
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const LENGTH = 10;
 

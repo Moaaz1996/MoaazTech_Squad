@@ -96,6 +96,7 @@ import { MeetingService } from '@/modules/meetings';
 import { MemberService } from '@/modules/members';
 import {
   NotificationService,
+  fillTemplate,
   type ChannelAdapter,
   type ExternalChannel,
   type TemplateKey,
@@ -346,7 +347,12 @@ export function buildContainer(parts: ContainerParts): Container {
       : null;
   const codeMailer = (parts.codeMailer === undefined ? resend : parts.codeMailer) ?? undefined;
   /** CR-020 C2b: a security alert of a login that has no account, by e-mail (`identity.login_activity` keeps the event). */
-  const loginAlert = async (userId: string, template: TemplateKey, key: string): Promise<void> => {
+  const loginAlert = async (
+    userId: string,
+    template: TemplateKey,
+    key: string,
+    params?: Record<string, number>,
+  ): Promise<void> => {
     const [login] = await globalDb.query<{ email_norm: string }>(
       `select email_norm from identity.login where user_id = $1`,
       [userId],
@@ -358,7 +364,7 @@ export function buildContainer(parts: ContainerParts): Container {
       to: login.email_norm,
       language,
       subject: t.notificationTemplates[template].title,
-      paragraphs: [t.notificationTemplates[template].body],
+      paragraphs: [fillTemplate(t.notificationTemplates[template].body, params)],
       footer: t.memberMails.footer,
       idempotencyKey: sha256Hex(key).slice(0, 40),
     });
@@ -393,11 +399,11 @@ export function buildContainer(parts: ContainerParts): Container {
     // CR-020 C1: the alert is written on the tenant connection in the login's account context, after the sign-in
     // transaction (the global connection) has finished; a failure is logged, never shown to the person.
     // Inside a sign-in transaction the alert follows it (scheduled); without one it is written at once.
-    notifySecurityAlert: async ({ accountId, userId, template, dedupeKey, email }, tx) => {
+    notifySecurityAlert: async ({ accountId, userId, template, params, dedupeKey, email }, tx) => {
       const write = async () => {
         // CR-020 C2b: a login without an account has no alerts list; what would be e-mailed is e-mailed.
         if (!accountId) {
-          if (email) await loginAlert(userId, template, dedupeKey);
+          if (email) await loginAlert(userId, template, dedupeKey, params);
           return;
         }
         await withAccountContext({ accountId, userId, actor: 'member' }, async () => {
@@ -405,6 +411,7 @@ export function buildContainer(parts: ContainerParts): Container {
             accountId,
             type: 'system_alert',
             template,
+            params,
             link: '/settings',
             dedupeKey,
             ...(email ? { forceChannels: ['email' as const] } : { channels: [] }),

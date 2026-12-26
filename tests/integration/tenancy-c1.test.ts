@@ -190,6 +190,8 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
       // CR-020 C2: the sign-up that waits for its code, and the insert-only login history.
       ...['delete', 'insert', 'select', 'update'].map((p) => `identity.signup_pending:${p}`),
       'identity.login_activity:insert',
+      // RULE-136: the backup codes of the customer logins (keyed hashes).
+      ...['delete', 'insert', 'select', 'update'].map((p) => `identity.mfa_backup_code:${p}`),
       // CR-020 C3 (ADR-042): the staff sign-in. Nobody can be deleted, and the audit log can only grow.
       ...['insert', 'select', 'update'].map((p) => `platform.staff:${p}`),
       ...['insert', 'select'].map((p) => `platform.staff_audit:${p}`),

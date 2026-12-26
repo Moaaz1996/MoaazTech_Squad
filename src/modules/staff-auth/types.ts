@@ -128,10 +128,7 @@ export type StaffAuditAction =
   | 'staff.app_reset'
   | 'permission.refused';
 
-export interface BackupCodeSet {
-  codes: string[];
-  createdAt: string;
-}
+export type { BackupCodeSet } from '@/lib/backup-codes';
 
 /** What a request brings along for the session row, the mails and the audit log. */
 export interface StaffRequestMeta {

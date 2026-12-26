@@ -1,6 +1,7 @@
 export {
   NOTIFICATION_RETENTION_DAYS,
   NotificationService,
+  fillTemplate,
   type AttemptOutcome,
   type ChannelAdapter,
   type NotificationApi,

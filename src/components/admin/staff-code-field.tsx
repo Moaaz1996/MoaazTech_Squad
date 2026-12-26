@@ -3,8 +3,9 @@
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
 
+import { BackupCodeInput } from '../backup-code-input';
 import { nonCredentialInputProps } from '../form-fields';
-import { toSubmittedCode } from '../one-time-code';
+import { codeOf } from '../one-time-code';
 import { OneTimeCodeInput } from '../one-time-code-input';
 import { HINT, INPUT, LABEL, LINK } from '../ui/field';
 
@@ -45,21 +46,13 @@ export function StaffCodeField({
           className={field}
         />
       ) : (
-        <input
-          {...nonCredentialInputProps}
+        <BackupCodeInput
           key={`backup-${attempt}`}
           id={id}
-          name="backupCode"
-          type="text"
-          dir="ltr"
-          autoCapitalize="characters"
-          spellCheck={false}
-          required
-          pattern="\s*[0-9A-Za-z]{5}[\s\-]?[0-9A-Za-z]{5}\s*"
-          maxLength={14}
-          readOnly={busy}
-          aria-describedby={`${id}-help`}
-          className={`${field} font-mono tracking-wider`}
+          busy={busy}
+          focusOnMount={attempt > 0}
+          describedBy={`${id}-help`}
+          className={field}
         />
       )}
       <p id={`${id}-help`} className={HINT}>
@@ -79,11 +72,6 @@ export function StaffCodeField({
 
 /** `method` and `code` of the form, as API-199 and API-201 take them. */
 export function staffCodeOf(form: FormData): { method: StaffCodeMethod; code: string } {
-  if (form.get('method') === 'backup_code') {
-    const code = String(form.get('backupCode') ?? '')
-      .trim()
-      .replace(/\s+/gu, '-');
-    return { method: 'backup_code', code };
-  }
-  return { method: 'totp', code: toSubmittedCode(String(form.get('otp') ?? '')) };
+  const method = form.get('method') === 'backup_code' ? 'backup_code' : 'totp';
+  return { method, code: codeOf(form, method) };
 }

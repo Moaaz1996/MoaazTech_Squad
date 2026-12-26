@@ -58,7 +58,69 @@ export async function setTotpEnabled(db: Db, userId: string, enabled: boolean): 
     `update identity.login set totp_enabled = $2 where user_id = $1 and totp_enabled <> $2 returning user_id`,
     [userId, enabled],
   );
+  // EC-247 (RULE-136): without the app there are no backup codes, whichever way it was switched off.
+  if (!enabled) await db.query(`delete from identity.mfa_backup_code where user_id = $1`, [userId]);
   return rows.length === 1;
+}
+
+// --- Backup codes of a login that uses the authenticator app (RULE-136; ADR-004 rev 3c) ---------------------
+
+/** Holds the login row until the transaction ends; whether its app is on. */
+export async function lockAppState(db: Db, userId: string): Promise<boolean> {
+  const [row] = await db.query<{ totp_enabled: boolean }>(
+    `select totp_enabled from identity.login where user_id = $1 for update`,
+    [userId],
+  );
+  return row?.totp_enabled === true;
+}
+
+export async function replaceBackupCodes(
+  db: Db,
+  userId: string,
+  setId: string,
+  hashes: readonly string[],
+  now: Date,
+): Promise<void> {
+  await db.query(`delete from identity.mfa_backup_code where user_id = $1`, [userId]);
+  await db.query(
+    `insert into identity.mfa_backup_code (user_id, set_id, code_hash, created_at)
+     select $1, $2, h, $4 from unnest($3::text[]) as h`,
+    [userId, setId, hashes, now],
+  );
+}
+
+export async function findUnusedBackupCode(
+  db: Db,
+  userId: string,
+  hashes: readonly string[],
+): Promise<string | undefined> {
+  const [row] = await db.query<{ id: string }>(
+    `select id from identity.mfa_backup_code
+     where user_id = $1 and code_hash = any ($2::text[]) and used_at is null`,
+    [userId, hashes],
+  );
+  return row?.id;
+}
+
+/** Single use, also for two requests at the same moment. */
+export async function spendBackupCode(db: Db, id: string, now: Date): Promise<boolean> {
+  const rows = await db.query(
+    `update identity.mfa_backup_code set used_at = $2 where id = $1 and used_at is null returning id`,
+    [id, now],
+  );
+  return rows.length === 1;
+}
+
+export async function backupCodeStatus(
+  db: Db,
+  userId: string,
+): Promise<{ remaining: number; created_at: Date | null }> {
+  const [row] = await db.query<{ remaining: number; created_at: Date | null }>(
+    `select (count(*) filter (where used_at is null))::int as remaining, max(created_at) as created_at
+     from identity.mfa_backup_code where user_id = $1`,
+    [userId],
+  );
+  return row ?? { remaining: 0, created_at: null };
 }
 
 /**
@@ -959,6 +1021,8 @@ export type LoginEvent =
       | 'sign_out'
       | 'mfa_enrolled'
       | 'mfa_disabled'
+      | 'mfa_backup_code_used'
+      | 'mfa_backup_codes_created'
       | 'settings_changed'
       | 'password_changed'
       | 'password_reset'

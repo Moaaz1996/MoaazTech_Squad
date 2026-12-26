@@ -8,7 +8,6 @@ export {
   type StaffSetupMail,
 } from './service';
 export { StaffTeamService, type StaffLinkMail, type StaffMember } from './team';
-export { BACKUP_CODE_COUNT } from './backup-codes';
 export * from './schemas';
 export {
   ROLE_PERMISSIONS,

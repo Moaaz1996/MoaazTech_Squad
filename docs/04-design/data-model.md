@@ -44,6 +44,7 @@
 | 0.38 | 2026-12-26 | developer (CR-028) | The platform owner's workspace as built: migration `20270113000000_wave_c_workspace.sql` (staging: see staging-status.md): account type `platform`, `platform.workspace`, view `app.customer_account` (US-158, ADR-045, DEV-264) |
 | 0.39 | 2026-12-26 | developer (CR-030) | Codes of plans: made by `platform.next_plan_code` (P or F, I or O, a number of three digits or more), check `^[A-Za-z0-9-]{2,40}$`; `staff_view.save_plan` needs no reason. Migration `20270115000000_wave_c_plan_form.sql` (US-160, ADR-040 §11, DEV-266) |
 | 0.40 | 2026-12-26 | developer (CR-031) | `platform.setting.contact_email`: the contact address of the landing page. Migration `20270116000000_wave_c_contact_address.sql` (US-159, ADR-040 §12) |
+| 0.41 | 2026-12-26 | developer (CR-020 C3, DEF-043) | `identity.mfa_backup_code` (§2.12.2) **built**: table, trigger that keeps one set per login, rights only for `msq_global`; the events `mfa_backup_code_used` and `mfa_backup_codes_created` in `public.activity_log` and `identity.login_activity`. Migration `20270117000000_wave_c_customer_backup_codes.sql` (US-133, RULE-136) |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **object storage**: **Cloudflare R2**, or **Supabase

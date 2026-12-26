@@ -7,8 +7,9 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { intlLocaleOf, type Locale } from '@/lib/i18n/config';
 
 import { api, type Problem } from './api-client';
+import { BackupCodeInput } from './backup-code-input';
 import { FormMessage } from './form-message';
-import { toSubmittedCode, type CodeMethod } from './one-time-code';
+import { codeOf, type CodeMethod } from './one-time-code';
 import { OneTimeCodeInput } from './one-time-code-input';
 import { ConfirmPasswordHint, PasswordReasons, PasswordRulesList, useNewPassword } from './password-rules';
 import {
@@ -181,7 +182,7 @@ export function ChangePasswordForm({
   async function onConfirm(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (step.kind !== 'code') return;
-    const code = toSubmittedCode(String(new FormData(e.currentTarget).get('otp') ?? ''));
+    const code = codeOf(new FormData(e.currentTarget), step.method);
     await run(async () => {
       const res = await api<{ signedOut: true } | PasswordSavePending>(locale, '/auth/password/confirm', {
         method: 'POST',
@@ -334,24 +335,37 @@ export function ChangePasswordForm({
           <p id={`${ids}-code-help`} className={HINT} role="status">
             {step.method === 'totp'
               ? t('appCodeHelp')
-              : step.email
-                ? t('emailCodeHelp', {
-                    hint: step.email.sentTo,
-                    time: time.format(new Date(step.email.expiresAt)),
-                  })
-                : t('emailNotSent')}
+              : step.method === 'backup_code'
+                ? t('backupCodeHelp')
+                : step.email
+                  ? t('emailCodeHelp', {
+                      hint: step.email.sentTo,
+                      time: time.format(new Date(step.email.expiresAt)),
+                    })
+                  : t('emailNotSent')}
           </p>
           <label className={`mt-3 ${LABEL}`} htmlFor={`${ids}-code`}>
-            {t('code')}
+            {t(step.method === 'backup_code' ? 'backupCode' : 'code')}
           </label>
-          <OneTimeCodeInput
-            key={`${step.method}-${attempt}-${step.email?.expiresAt ?? ''}`}
-            id={`${ids}-code`}
-            busy={busy}
-            focusOnMount
-            describedBy={`${ids}-code-help`}
-            className={field}
-          />
+          {step.method === 'backup_code' ? (
+            <BackupCodeInput
+              key={`backup-${attempt}`}
+              id={`${ids}-code`}
+              busy={busy}
+              focusOnMount
+              describedBy={`${ids}-code-help`}
+              className={field}
+            />
+          ) : (
+            <OneTimeCodeInput
+              key={`${step.method}-${attempt}-${step.email?.expiresAt ?? ''}`}
+              id={`${ids}-code`}
+              busy={busy}
+              focusOnMount
+              describedBy={`${ids}-code-help`}
+              className={field}
+            />
+          )}
           {error ? <FormMessage kind="error">{error}</FormMessage> : null}
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
             {step.method === 'email' ? (
@@ -374,7 +388,7 @@ export function ChangePasswordForm({
                 {t('switchToEmail')}
               </button>
             )}
-            {step.method === 'email' && step.challenge.methods.includes('totp') ? (
+            {step.method !== 'totp' && step.challenge.methods.includes('totp') ? (
               <button
                 type="button"
                 className={LINK}
@@ -382,6 +396,16 @@ export function ChangePasswordForm({
                 disabled={busy}
               >
                 {t('switchToApp')}
+              </button>
+            ) : null}
+            {step.method !== 'backup_code' && step.challenge.methods.includes('totp') ? (
+              <button
+                type="button"
+                className={LINK}
+                onClick={() => setStep({ ...step, method: 'backup_code' })}
+                disabled={busy}
+              >
+                {t('useBackup')}
               </button>
             ) : null}
             <button type="button" className={LINK} onClick={() => startAgain()} disabled={busy}>

@@ -40,6 +40,8 @@ export type ActivityEvent =
   | 'lockout'
   | 'mfa_enrolled'
   | 'mfa_disabled'
+  | 'mfa_backup_code_used'
+  | 'mfa_backup_codes_created'
   | 'sign_out'
   | 'key_added'
   | 'key_removed'

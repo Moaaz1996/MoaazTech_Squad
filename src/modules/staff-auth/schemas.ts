@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { CODE_OR_BACKUP_CODE } from '@/lib/backup-codes';
+
 import { STAFF_PERMISSIONS } from './types';
 
 const sixDigits = z.string().regex(/^[0-9]{6}$/);
@@ -14,7 +16,7 @@ const newPassword = z.string().max(1024);
 /** A 6-digit app code, or a backup code of 10 characters; the e-mailed code does not exist for staff (RULE-134). */
 const secondStep = {
   method: z.enum(['totp', 'backup_code']),
-  code: z.string().regex(/^([0-9]{6}|[0-9A-Za-z]{5}-?[0-9A-Za-z]{5})$/),
+  code: z.string().regex(CODE_OR_BACKUP_CODE),
 };
 
 /** API-198 (the body of API-002). */

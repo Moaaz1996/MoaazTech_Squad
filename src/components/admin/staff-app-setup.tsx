@@ -12,7 +12,7 @@ import { toSubmittedCode } from '../one-time-code';
 import { OneTimeCodeInput } from '../one-time-code-input';
 import { Button } from '../ui/button';
 import { HINT, INPUT, LABEL } from '../ui/field';
-import { BackupCodesOnce, type BackupCodeSet } from './backup-codes';
+import { BackupCodesOnce, type BackupCodeSet } from '../backup-codes';
 import { useSingleRun } from './use-single-run';
 
 /**
@@ -73,7 +73,7 @@ export function StaffAppSetup({ reauthToken, onDone }: { reauthToken?: string; o
     });
   }
 
-  if (codes) return <BackupCodesOnce set={codes} onSaved={onDone} />;
+  if (codes) return <BackupCodesOnce portal set={codes} onSaved={onDone} />;
   const message = error ? <FormMessage kind="error">{error}</FormMessage> : null;
   if (!factor)
     return (

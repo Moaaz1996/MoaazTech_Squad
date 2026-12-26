@@ -3,8 +3,8 @@
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
-import { Button } from '../ui/button';
-import { HINT } from '../ui/field';
+import { Button } from './ui/button';
+import { HINT } from './ui/field';
 
 export interface BackupCodeSet {
   codes: string[];
@@ -12,11 +12,20 @@ export interface BackupCodeSet {
 }
 
 /** RULE-136: the 10 codes, shown once. The person says that they are saved before the page goes on. */
-export function BackupCodesOnce({ set, onSaved }: { set: BackupCodeSet; onSaved: () => void }) {
-  const t = useTranslations('admin.backupCodes');
+export function BackupCodesOnce({
+  set,
+  onSaved,
+  portal = false,
+}: {
+  set: BackupCodeSet;
+  onSaved: () => void;
+  /** The codes of a portal sign-in: the saved file says so, a customer login has its own (RULE-137). */
+  portal?: boolean;
+}) {
+  const t = useTranslations('backupCodes');
   const [copied, setCopied] = useState(false);
   const text = set.codes.join('\n');
-  const file = `data:text/plain;charset=utf-8,${encodeURIComponent(`${t('fileTitle')}\n\n${text}\n`)}`;
+  const file = `data:text/plain;charset=utf-8,${encodeURIComponent(`${t(portal ? 'fileTitlePortal' : 'fileTitle')}\n\n${text}\n`)}`;
   return (
     <section className="mt-6" aria-labelledby="backup-codes-title" data-testid="backup-codes">
       <h2 id="backup-codes-title" className="font-semibold">
@@ -48,7 +57,7 @@ export function BackupCodesOnce({ set, onSaved }: { set: BackupCodeSet; onSaved:
         </Button>
         <a
           href={file}
-          download="moaaztech-squad-admin-backup-codes.txt"
+          download={`moaaztech-squad${portal ? '-admin' : ''}-backup-codes.txt`}
           className="press inline-flex min-h-9 items-center rounded-control border border-line bg-surface px-3 py-1.5 text-sm font-semibold hover:border-accent"
         >
           {t('download')}
