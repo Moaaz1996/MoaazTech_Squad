@@ -24,7 +24,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-12 | Language, dates & appearance | US-050..US-052, US-063, US-064 (CR-011), US-065 (CR-012) |
 | E-13 | Regulated-domain safeguards | US-053, US-054, US-093 (CR-016) |
 | E-14 | Privacy & security | US-055..US-057, US-071 (CR-012), US-094..US-096 (CR-016; US-096 rewritten by CR-017), US-099, US-100 (CR-017), US-101, US-102 (CR-018) |
-| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-136, US-137 (CR-021; US-109 withdrawn), US-138..US-141 (CR-022), US-142..US-145 (CR-023), US-146 (CR-024), US-154, US-155 (CR-026), US-156, US-157 (CR-027), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c), US-135 (CR-020 rev 3d) |
+| E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-136, US-137 (CR-021; US-109 withdrawn), US-138..US-141 (CR-022), US-142..US-145 (CR-023), US-146 (CR-024), US-154, US-155 (CR-026), US-156, US-157 (CR-027), US-158 (CR-028), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c), US-135 (CR-020 rev 3d) |
 | E-16 | App links: files, calendars and mail (CR-025, Release: App links) | US-147..US-153 |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
@@ -3704,6 +3704,8 @@ Scenario: Daily limit (EC-269)
 **As the** platform owner **I want** the features a user has inside the portal **so that** I can do my own work in one place.
 
 > **Release: last part of the portal.** The technical design follows in an own change request (OQ-32: start empty, proposed, or open the data of the own customer account).
+>
+> **CR-028 (owner decisions 2026-12-24 and 2026-12-25):** it starts empty. The first version has Chat, Knowledge and Coordinator (US-158).
 
 | Priority | Estimate | Linked |
 |---|---|---|
@@ -4195,4 +4197,35 @@ Scenario: A discount for one customer (EC-317)
 Scenario: Only the platform owner
   When a sub-admin tries to change a price or a discount, also by a direct request
   Then it is refused and written to the audit log
+```
+
+### US-158 — Chat, Knowledge and Coordinator in my workspace (CR-028, owner decisions 2026-12-24 and 2026-12-25)
+**As the** platform owner **I want** to chat with my agents, keep knowledge and plan my work inside the portal **so that** I do not need a second login.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | L | FR-178, FR-159, BR-047, RULE-161, RULE-144, RULE-142, EC-320..EC-323 |
+
+```gherkin
+Scenario: Start empty
+  Given I am signed in to the portal and have a customer login too
+  When I open "My workspace" for the first time
+  Then there are no chats, files or tasks, and nothing of my customer account
+
+Scenario: Work with my agents
+  When I ask @Legal a question in the workspace
+  Then it answers with the platform's own AI connection
+  And I can add a file to Knowledge that Legal uses in the workspace only
+
+Scenario: The Coordinator reminds me
+  When I write "@Coordinator remind me at 5 pm to call the lawyer"
+  Then the reminder comes in the portal and to my staff e-mail address
+
+Scenario: Not a customer
+  When I open the dashboard, Accounts or Web searches
+  Then the workspace is in no list and no number
+
+Scenario: Closed to others (EC-271)
+  When a sub-admin or a customer asks for the workspace, also by a direct request
+  Then it is refused, and the sub-admin's try is in the audit log
 ```

@@ -89,3 +89,7 @@ depend on it.
 ## Amendment (CR-023, 2026-12-24, proposed)
 
 §4: the test reads the expertise knowledge that belongs to the chosen version ([ADR-044](ADR-044-agents-per-plan-and-expertise.md) §3, §4). Part B of the portal also has the Plans page.
+
+## Amendment (CR-028, 2026-12-26, proposed)
+
+§5: the design of the workspace is in [ADR-045](ADR-045-platform-workspace.md).
