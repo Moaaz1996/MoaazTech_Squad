@@ -352,7 +352,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-049, BR-044 | FR-176 (CR-027, Wave C) | RULE-159, RULE-132, EC-315, EC-316 | — | US-156 | API-204, API-205, API-206, API-172, API-207 | ADR-040 §10 | — | TC-541, TC-543 | Pass (C3, local) | | CR-027 |
 | BR-049, BR-044 | FR-177 (CR-027, Wave C) | RULE-160, RULE-117, EC-317, EC-318, EC-319 | — | US-157 | API-205, API-206, API-248 | ADR-040 §10 | — | TC-542, TC-543 | Pass (C3, local) | | CR-027 |
 | BR-047 | FR-178 (CR-028, last part of the portal) | RULE-161, RULE-144, RULE-142, EC-320, EC-321, EC-322, EC-323 | — | US-158 | API-249 and the listed customer endpoints | ADR-045 | — | TC-544, TC-545, TC-546 | Pass (C3, local) | | CR-028 |
-| BR-030 | FR-179 (CR-029, Wave D, first part) | RULE-162, EC-324, EC-325, EC-326 | — | US-159 | API-226, API-227 (CR-031) | design-system.md §11, ADR-040 §12 | — | TC-547, TC-548, TC-549, TC-551 | Pass (TC-547..TC-549, local); TC-551 not run | | CR-029 |
+| BR-030 | FR-179 (CR-029, Wave D, first part) | RULE-162, EC-324, EC-325, EC-326 | — | US-159 | API-226, API-227 (CR-031) | design-system.md §11, ADR-040 §12 | — | TC-547, TC-548, TC-549, TC-551, TC-552 | Pass (TC-547..TC-549, local); TC-551, TC-552 not run | | CR-029 |
 | BR-049, BR-044 | FR-180 (CR-030, Wave C) | RULE-163, RULE-160, RULE-117, EC-327 | — | US-160 | API-205, API-206 | ADR-040 §11 | — | TC-550 | Pass (C3, local) | | CR-030 |
 | BR-054 | FR-166 (CR-025, App links) | RULE-149, RULE-155, RULE-156, RULE-012, EC-290, EC-291, EC-292, EC-301 | UC-048 | US-147 | — (own design CR) | — (own design CR) | — | TC-525, TC-526 | Not run | | CR-025 |
 | BR-054 | FR-167 (CR-025, App links) | RULE-150, RULE-011, RULE-074, RULE-077, EC-293, EC-294, EC-295 | UC-048 | US-148 | — (own design CR) | — (own design CR) | — | TC-527 | Not run | | CR-025 |
@@ -867,7 +867,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-322 | Another platform owner (CR-028) | FR-178 | TC-545 | Pass (C3, local) |
 | EC-323 | The staff session ends during an answer (CR-028) | FR-178 | TC-544 | Pass (C3, local) |
 | EC-324 | Less movement, or no scripts, on the landing page (CR-029) | FR-179 | TC-548 | Pass (local) |
-| EC-325 | Signed-in person or ended session at the bare address (CR-029) | FR-179 | TC-547 | Pass (local) |
+| EC-325 | Signed-in person or ended session at the bare address (CR-029) | FR-179 | TC-547, TC-552 | Pass (local) |
 | EC-326 | Sign-up closed or no contact address (CR-029) | FR-179 | TC-547 | Pass (local) |
 | EC-327 | Plans created at the same moment, more than 999 plans (CR-030) | FR-180 | TC-550 | Pass (C3, local) |
 

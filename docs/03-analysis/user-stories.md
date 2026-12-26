@@ -4249,6 +4249,17 @@ Scenario: Already a customer (EC-325)
   When I open the address of the app
   Then the app opens as before
 
+Scenario: The scenes play by themselves (CR-031)
+  Given I scrolled to the discussion or to the day
+  When I do nothing
+  Then the scene plays to its end and starts again, and the pause button stops it
+  And scrolling moves the page only, never the scene
+
+Scenario: Back to the landing page (EC-325, CR-031)
+  Given I am not signed in and I am on the sign-in page
+  When I press the logo
+  Then I see the landing page
+
 Scenario: Less movement (EC-324)
   Given my device asks for less movement
   When I open the page
