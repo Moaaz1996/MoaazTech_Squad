@@ -10,7 +10,9 @@ import { AccountLimits } from '@/components/admin/account-limits';
 import { AccountPlaces } from '@/components/admin/account-places';
 import { AccountPlan } from '@/components/admin/account-plan';
 import { AccountStatusChip } from '@/components/admin/account-status-chip';
+import { DiscountPanel } from '@/components/admin/discount-panel';
 import { NoStaffPermission } from '@/components/admin/no-staff-permission';
+import { PriceTag } from '@/components/price-tag';
 import { buttonClasses } from '@/components/ui/button';
 import { CARD, PageHeader, SectionTitle } from '@/components/ui/card';
 import { LINK } from '@/components/ui/field';
@@ -19,13 +21,16 @@ import { accountStatus } from '@/lib/account-menu';
 import { isAppError } from '@/lib/errors';
 import { intlLocaleOf, toLocale, type Locale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
+import { localDayBounds } from '@/lib/time/local';
 import { DEFAULT_TIME_ZONE, formatDateTime } from '@/lib/time/zones';
 import {
   ADD_ON_MAX,
   ADD_ON_SUB_ADMIN_MAX,
   memberListQuerySchema,
   staffAccountIdSchema,
+  type PriceNow,
   type StaffAccountDetails,
+  type StaffPlanList,
 } from '@/modules/staff';
 import { staffCan, type StaffUser } from '@/modules/staff-auth';
 
@@ -74,9 +79,7 @@ export default async function StaffAccountPage({
             name={name}
             status={accountStatus(account)}
             state={account.state}
-            plans={
-              account.subscription.status === 'none' ? await planChoices(user, account.type, locale) : []
-            }
+            plans={account.subscription.status === 'none' ? await activationPlans(user, account, locale) : []}
           />
         ) : null}
         <Facts details={details} locale={locale} showUsage={staffCan(user, 'usage.view')} />
@@ -137,11 +140,13 @@ async function PlanAndLimits({
   locale: Locale;
 }) {
   const { staff } = container();
-  const [{ items }, places, addOns] = await Promise.all([
+  const [{ items }, { discount, prices }, places, addOns] = await Promise.all([
     staff.plans(false),
+    staff.prices(user.staffId, account.id),
     account.type === 'organization' ? staff.places(user.staffId, account.id) : null,
     staff.addOns(user.staffId, account.id),
   ]);
+  const today = localDayBounds(new Date(), DEFAULT_TIME_ZONE).date;
   return (
     <>
       {account.state === 'active' ? (
@@ -151,14 +156,12 @@ async function PlanAndLimits({
           // SEC-079: a sub-admin gives paid plans, with an end within 12 months.
           plans={items
             .filter((p) => p.accountType === account.type && (p.kind === 'paid' || user.isPlatformOwner))
-            .map((p) => ({
-              id: p.id,
-              name: locale === 'ar' ? p.nameAr : p.nameEn,
-              trialDays: p.trialDays,
-              isDefault: p.isDefaultTrial,
-            }))}
-          needsEnd={!user.isPlatformOwner}
+            .map((p) => planChoice(p, prices, locale))}
+          today={today}
         />
+      ) : null}
+      {user.isPlatformOwner && account.state !== 'deleting' ? (
+        <DiscountPanel of={{ accountId: account.id }} discount={discount} today={today} />
       ) : null}
       {places ? <AccountPlaces places={places} /> : null}
       <AccountAddOns
@@ -180,17 +183,29 @@ async function PlanAndLimits({
   );
 }
 
-/** Only the platform owner may give a plan without an end (RULE-132). */
-async function planChoices(user: StaffUser, type: string, locale: Locale): Promise<PlanChoice[]> {
-  const { items } = await container().staff.plans(false);
+const planChoice = (p: StaffPlanList['items'][number], prices: PriceNow[], locale: Locale): PlanChoice => ({
+  id: p.id,
+  name: locale === 'ar' ? p.nameAr : p.nameEn,
+  trialDays: p.trialDays,
+  isDefault: p.isDefaultTrial,
+  kind: p.kind,
+  prices: prices.filter((price) => price.planId === p.id),
+});
+
+/** What a new account can start with. Only the platform owner starts it with a paid plan (RULE-132). */
+async function activationPlans(
+  user: StaffUser,
+  { id, type }: StaffAccountDetails['account'],
+  locale: Locale,
+): Promise<PlanChoice[]> {
+  const { staff } = container();
+  const [{ items }, own] = await Promise.all([
+    staff.plans(false),
+    user.isPlatformOwner ? staff.prices(user.staffId, id) : null,
+  ]);
   return items
     .filter((p) => p.accountType === type && (p.kind === 'trial' || user.isPlatformOwner))
-    .map((p) => ({
-      id: p.id,
-      name: locale === 'ar' ? p.nameAr : p.nameEn,
-      trialDays: p.trialDays,
-      isDefault: p.isDefaultTrial,
-    }));
+    .map((p) => planChoice(p, own?.prices ?? [], locale));
 }
 
 async function Facts({
@@ -230,6 +245,9 @@ async function Facts({
           string,
           React.ReactNode,
         ][])),
+    ...(subscription.price
+      ? ([[t('price'), <PriceTag key="price" price={subscription.price} />]] as [string, React.ReactNode][])
+      : []),
     [t('ai'), t(`ai_${aiConnection.status}`)],
   ];
   const numbers: [string, React.ReactNode][] = [

@@ -83,7 +83,7 @@ test('US-010 TC-031 a model from the connection’s list is assigned to Legal', 
   await connection.selectOption({ label: 'Main (primary)' });
   await expect(page.locator('#agent-model-model')).toBeEnabled();
   await page.locator('#agent-model-model').selectOption({ label: 'Smart Model 2' });
-  await page.getByRole('button', { name: en.agents.saveDetails }).click();
+  await page.getByRole('button', { name: en.agents.saveDetails, exact: true }).click();
   await expect(page.getByRole('status')).toHaveText(en.agents.saved);
   await page.reload();
   await page.waitForLoadState('networkidle');
@@ -113,7 +113,7 @@ test('TC-422 EC-202 a customer has no way to add, edit or delete an agent; the p
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByTestId('chosen-count')).toContainText('8');
   await card('hr').getByRole('link').click();
-  await expect(page.getByRole('button', { name: ar.agents.saveDetails })).toBeVisible();
+  await expect(page.getByRole('button', { name: ar.agents.saveDetails, exact: true })).toBeVisible();
   await expect(page.locator('textarea')).toHaveCount(0);
   await expectNoSeriousA11yViolations(page);
 });

@@ -26,4 +26,4 @@ export {
   type DailySummaryTopic,
 } from './daily-summary';
 export { KnowledgeAccessService, type StaffKnowledgeItem, type StaffKnowledgeList } from './knowledge';
-export type { LimitChoices, LimitName } from './repo';
+export type { Discount, LimitChoices, LimitName, PlanDiscount, PriceNow } from './repo';

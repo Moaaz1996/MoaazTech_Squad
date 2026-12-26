@@ -22,10 +22,15 @@ export interface AccountRow {
   subscription_live: boolean;
   subscription_starts_at: Date | null;
   subscription_ends_at: Date | null;
+  billing_period: 'month' | 'year' | null;
+  list_price_minor: unknown;
+  discount_percent: number | null;
+  price_minor: unknown;
 }
 
 const ACCOUNT = `account_id, type, name, region, state, created_at, activated_at, delete_after, owner_user_id, owner_email,
-  plan_id, plan_name_en, plan_name_ar, subscription_status, subscription_live, subscription_starts_at, subscription_ends_at`;
+  plan_id, plan_name_en, plan_name_ar, subscription_status, subscription_live, subscription_starts_at, subscription_ends_at,
+  billing_period, list_price_minor, discount_percent, price_minor`;
 /** Accounts that wait for their first activation come first (RULE-120). */
 const WAITING = `(state = 'read_only' and activated_at is null)`;
 
@@ -157,6 +162,26 @@ export async function listMembers(
   );
 }
 
+/** RULE-160: the days are `YYYY-MM-DD` in Riyadh. */
+export interface Discount {
+  percent: number;
+  startsOn: string;
+  endsOn: string;
+}
+export interface PlanDiscount extends Discount {
+  appliesTo: 'month' | 'year' | 'both';
+}
+/** `platform.price_now`: what a plan costs now, in US cents. `discountPercent` is 0 without a discount. */
+export interface PriceNow {
+  planId: string;
+  period: 'month' | 'year';
+  listPriceMinor: number;
+  discountPercent: number;
+  discountSource: 'plan' | 'account' | null;
+  discountEndsOn: string | null;
+  priceMinor: number;
+}
+
 export interface PlanRow {
   id: string;
   code: string;
@@ -176,6 +201,9 @@ export interface PlanRow {
   account_count: number;
   all_agents: boolean;
   agent_ids: string[];
+  prices: { month: number | null; year: number | null };
+  discount: PlanDiscount | null;
+  prices_now: PriceNow[];
   archived_at: Date | null;
   created_at: Date;
   updated_at: Date;
@@ -185,7 +213,7 @@ export async function listPlans(db: StaffDb, includeArchived: boolean): Promise<
   return db.query<PlanRow>(
     `select id, code, name_en, name_ar, kind, account_type, trial_days, is_default_trial, seat_limit, enabled_agent_limit,
        invitations_per_day, storage_quota_bytes, active_task_limit, platform_search_monthly_limit, monthly_token_limit,
-       account_count, all_agents, agent_ids, archived_at, created_at, updated_at
+       account_count, all_agents, agent_ids, prices, discount, prices_now, archived_at, created_at, updated_at
      from staff_view.plan_list where $1 or archived_at is null
      order by is_default_trial desc, kind = 'internal', account_type, code`,
     [includeArchived],
@@ -298,19 +326,26 @@ export async function setAccountState(
     accountId: string;
     state: string;
     planId: string | null;
+    period: string | null;
+    expectedPriceMinor: number | null;
     reason: string;
     requestId: string;
   },
 ): Promise<StateChangeRow> {
   return one(
-    await db.query<StateChangeRow>(`select * from staff_view.set_account_state($1, $2, $3, $4, $5, $6)`, [
-      input.staffId,
-      input.accountId,
-      input.state,
-      input.planId,
-      input.reason,
-      input.requestId,
-    ]),
+    await db.query<StateChangeRow>(
+      `select * from staff_view.set_account_state($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        input.staffId,
+        input.accountId,
+        input.state,
+        input.planId,
+        input.reason,
+        input.requestId,
+        input.period,
+        input.expectedPriceMinor,
+      ],
+    ),
   );
 }
 
@@ -643,16 +678,56 @@ export async function setSubscription(
     accountId: string;
     planId: string;
     endsAt: string | null;
+    period: string | null;
+    expectedPriceMinor: number | null;
     reason: string;
     requestId: string;
   },
 ): Promise<SubscriptionChangeRow> {
   return one(
     await db.query<SubscriptionChangeRow>(
-      `select * from staff_view.set_account_subscription($1, $2, $3, $4, $5, $6)`,
-      [input.staffId, input.accountId, input.planId, input.endsAt, input.reason, input.requestId],
+      `select * from staff_view.set_account_subscription($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        input.staffId,
+        input.accountId,
+        input.planId,
+        input.endsAt,
+        input.reason,
+        input.requestId,
+        input.period,
+        input.expectedPriceMinor,
+      ],
     ),
   );
+}
+
+/** The discount of an account and what every paid plan of its type costs this account now; null: no such account. */
+export async function accountPrices(
+  db: StaffDb,
+  staffId: string,
+  accountId: string,
+): Promise<{ discount: Discount | null; prices: PriceNow[] } | null> {
+  return one(
+    await db.query<{ value: { discount: Discount | null; prices: PriceNow[] } | null }>(
+      `select staff_view.account_prices($1, $2) as value`,
+      [staffId, accountId],
+    ),
+  ).value;
+}
+
+/** API-248: null ends the discount. */
+export async function setAccountDiscount(
+  db: StaffDb,
+  input: { staffId: string; accountId: string; discount: Discount | null; reason: string; requestId: string },
+): Promise<void> {
+  const { discount } = input;
+  await db.query(`select staff_view.set_account_discount($1, $2, $3::jsonb, $4, $5)`, [
+    input.staffId,
+    input.accountId,
+    discount && { percent: discount.percent, starts_on: discount.startsOn, ends_on: discount.endsOn },
+    input.reason,
+    input.requestId,
+  ]);
 }
 
 // --- Add-ons (API-208; RULE-135) ----------------------------------------------------------------------------------

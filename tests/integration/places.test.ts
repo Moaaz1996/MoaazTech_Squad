@@ -129,6 +129,9 @@ const LIMITS = {
   platformSearchMonthlyLimit: 1200,
   monthlyTokenLimit: null as number | null,
 };
+/** RULE-159: a paid plan has a price, and is given for a period at the price that was shown. */
+const PRICES = { month: 5000, year: 50_000 };
+const MONTH = { period: 'month', expectedPriceMinor: 5000 };
 const ALL_AGENTS = { all: true, agentIds: [] };
 const newPlan = (body: Body, who = staffOwner) =>
   staffCall(
@@ -143,6 +146,7 @@ const newPlan = (body: Body, who = staffOwner) =>
       kind: 'paid',
       limits: LIMITS,
       agents: ALL_AGENTS,
+      prices: PRICES,
       ...body,
     },
     who,
@@ -200,7 +204,7 @@ beforeAll(async () => {
   );
   teamPlan = await planId({ accountType: 'organization', nameEn: 'Team of four' });
   team = await seedOrganization(app.pg, app.owner.userId, 'Alpha Co', 'active');
-  await json(await give(team, { planId: teamPlan }));
+  await json(await give(team, { planId: teamPlan, ...MONTH }));
   sara = await sessionOf(app.owner.userId, team);
   ali = await sessionOf(await seedMember(app.pg, team, 'ali@example.test'), team);
   mona = await sessionOf(await seedMember(app.pg, team, 'mona@example.test', 'admin'), team);
@@ -408,7 +412,7 @@ describe('TC-503 the limits belong to each place and stay with it', () => {
       accountType: 'individual',
       limits: { ...LIMITS, seatLimit: 1, monthlyTokenLimit: 5 },
     });
-    await json(await give(lina.accountId, { planId: plan }));
+    await json(await give(lina.accountId, { planId: plan, ...MONTH }));
     await connectAi(app, lina.accountId);
     const person = { userId: lina.userId, cookie: '' };
     expect(await ask(person, lina.accountId)).toMatchObject({ status: 'complete' });
@@ -468,7 +472,7 @@ describe('US-127 API-207 the plan of an account', () => {
   it('RULE-132 gives a plan with an end; the owner is told and it is in the audit log', async () => {
     app.email.sent.length = 0;
     const endsAt = new Date(Date.now() + 60 * 86_400_000).toISOString();
-    const body = await json(await give(team, { planId: teamPlan, endsAt }, manager));
+    const body = await json(await give(team, { planId: teamPlan, ...MONTH, endsAt }, manager));
     expect(contractErrors('SubscriptionSummary', body)).toEqual([]);
     expect(body).toMatchObject({ status: 'active', live: true, planName: 'Team of four', endsAt });
     expect((await auditLog(app)).findLast((e) => e.action === 'subscription.change')).toMatchObject({
@@ -500,15 +504,20 @@ describe('US-127 API-207 the plan of an account', () => {
     expect(await refusal(await give(account, { planId: trial, endsAt: soon }, manager))).toBe(
       '403 FORBIDDEN',
     );
-    expect(await refusal(await give(team, { planId: teamPlan }, manager))).toBe('403 FORBIDDEN');
-    expect(await refusal(await give(team, { planId: teamPlan, endsAt: far }, manager))).toBe('403 FORBIDDEN');
+    expect(await refusal(await give(team, { planId: teamPlan, ...MONTH, endsAt: far }, manager))).toBe(
+      '403 FORBIDDEN',
+    );
     expect(await json(await give(account, { planId: trial }))).toMatchObject({ status: 'trial', live: true });
     // Not the kind of plan for this account, a day that is over, no reason.
-    expect(await refusal(await give(account, { planId: teamPlan }))).toBe('400 VALIDATION_FAILED');
+    expect(await refusal(await give(account, { planId: teamPlan, ...MONTH }))).toBe('400 VALIDATION_FAILED');
     expect(await refusal(await give(team, { planId: trial }))).toBe('400 VALIDATION_FAILED');
     const past = new Date(Date.now() - 86_400_000).toISOString();
-    expect(await refusal(await give(team, { planId: teamPlan, endsAt: past }))).toBe('400 VALIDATION_FAILED');
-    expect(await refusal(await give(team, { planId: teamPlan, reason: ' ' }))).toBe('422 REASON_REQUIRED');
+    expect(await refusal(await give(team, { planId: teamPlan, ...MONTH, endsAt: past }))).toBe(
+      '400 VALIDATION_FAILED',
+    );
+    expect(await refusal(await give(team, { planId: teamPlan, ...MONTH, reason: ' ' }))).toBe(
+      '422 REASON_REQUIRED',
+    );
   });
 
   it('EC-217 a smaller team plan keeps everybody; a bigger one brings places back with their use', async () => {

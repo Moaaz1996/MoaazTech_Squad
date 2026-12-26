@@ -42,6 +42,8 @@ const refusal = async (res: Response) => `${res.status} ${(await json(res)).code
 let app: TestApp;
 let owner: StaffPerson;
 /** A new organization of the customer, waiting for activation. */
+/** RULE-159: the period and the price that was shown. */
+const MONTH = { period: 'month', expectedPriceMinor: 5000 };
 let waiting: string;
 let customer: string;
 
@@ -56,6 +58,9 @@ beforeAll(async () => {
     `insert into platform.plan (code, name_en, name_ar, kind, account_type, seat_limit, enabled_agent_limit,
        invitations_per_day, storage_quota_bytes, active_task_limit, platform_search_monthly_limit)
      select 'team-5', 'Team 5', 'فريق 5', 'paid', 'organization', 5, 10, 5, 1073741824, 25, 1500`,
+  );
+  await app.db.query(
+    `insert into platform.plan_price (plan_id, period, amount_minor) select id, 'month', 5000 from platform.plan where code = 'team-5'`,
   );
 }, 120_000);
 afterAll(async () => app.close());
@@ -236,13 +241,18 @@ describe('US-114 activation and states (API-172)', () => {
     app.codeMailer.service.length = 0;
     app.email.sent.length = 0;
     const planId = (await plans()).find((p) => p.code === 'team-5')!.id;
-    const res = await change(waiting, { state: 'active', planId, reason: ' Checked by phone ' });
+    const res = await change(waiting, { state: 'active', planId, ...MONTH, reason: ' Checked by phone ' });
     expect(res.status).toBe(200);
     const body = await json(res);
     expect(contractErrors('StaffAccountDetails', body)).toEqual([]);
     expect(body.account).toMatchObject({
       state: 'active',
-      subscription: { status: 'active', live: true, planName: 'Team 5', endsAt: null },
+      subscription: {
+        status: 'active',
+        live: true,
+        planName: 'Team 5',
+        price: { period: 'month', priceMinor: 5000 },
+      },
       limits: { seats: 5, agents: 10, invitationsPerDay: 5, activeTasks: 25 }, // the total of the team
     });
     expect((await auditLog(app)).at(-1)).toMatchObject({
@@ -250,7 +260,7 @@ describe('US-114 activation and states (API-172)', () => {
       actor_staff_id: PLATFORM_OWNER_ID,
       target_account_id: waiting,
       before: { state: 'read_only' },
-      after: { state: 'active', plan: 'team-5' },
+      after: { state: 'active', plan: 'team-5', period: 'month', price: '50.00 USD' },
       reason: 'Checked by phone',
     });
 
@@ -269,7 +279,9 @@ describe('US-114 activation and states (API-172)', () => {
     expect((await change(waiting, { state: 'read_only', reason: 'Asked by the customer' })).status).toBe(200);
     const team = (await plans()).find((p) => p.code === 'team-5');
     expect(
-      await refusal(await change(waiting, { state: 'active', planId: team!.id, reason: 'free days' })),
+      await refusal(
+        await change(waiting, { state: 'active', planId: team!.id, ...MONTH, reason: 'free days' }),
+      ),
     ).toBe('409 CONFLICT');
     expect((await change(waiting, { state: 'active', reason: 'Ready' })).status).toBe(200);
     const [count] = await app.db.query<{ n: number }>(
@@ -349,7 +361,7 @@ describe('US-114 activation and states (API-172)', () => {
       app.pg.transaction(async (tx) => {
         await tx.exec('set local role msq_staff');
         await tx.query(
-          `select * from staff_view.set_account_state($1, $2, 'read_only', null, 'x', gen_random_uuid())`,
+          `select * from staff_view.set_account_state($1, $2, 'read_only', null, 'x', gen_random_uuid(), null, null)`,
           [staffId, waiting],
         );
       });

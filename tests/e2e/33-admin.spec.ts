@@ -335,6 +335,10 @@ test('US-114 TC-425 TC-469 a new customer waits; the platform owner activates th
   await customer.reload();
   await expect(customer.getByTestId('profile-button-account')).toHaveText(en.accounts.individual);
   await expect(customer.getByTestId('account-waiting')).toHaveCount(0);
+  // US-156: the owner of the account finds the plan and its last day in the settings.
+  await customer.goto('/en/settings');
+  await expect(customer.getByTestId('your-plan')).toContainText('Until');
+  await expectNoSeriousA11yViolations(customer);
   await expect
     .poll(async () => {
       const mail = await staff.request.get(
@@ -856,11 +860,42 @@ test('US-137 US-127 RULE-138 RULE-157 a team plan with totals; the staff see the
   await team.locator('input[name=activeTaskLimit]').fill('10');
   await team.locator('input[name=platformSearchMonthlyLimit]').fill('1500');
   await team.getByRole('switch', { name: en.admin.plans.allAgents }).check();
+  // US-156 TC-541: a price for a month and a year, and what the year saves.
+  await team.locator('input[name=priceMonth]').fill('50');
+  await team.locator('input[name=priceYear]').fill('600');
+  await expect(team.getByTestId('plan-prices')).toContainText(en.admin.plans.yearSavesNothing);
+  await team.locator('input[name=priceYear]').fill('500');
+  await expect(team.getByTestId('plan-prices')).toContainText('$100.00 (17%)');
   await create(team);
+
+  // US-157 TC-542: 20% off the monthly price for everybody, 30% for this customer; the bigger one counts.
+  const lastDay = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+  const giveDiscount = async (percent: string, why: string) => {
+    const panel = staff.getByTestId('discount');
+    await panel.locator('input[name=percent]').fill(percent);
+    await panel.locator('input[name=endsOn]').fill(lastDay);
+    if (why === 'Offer') await panel.locator('select[name=appliesTo]').selectOption('month');
+    await expectNoSeriousA11yViolations(staff);
+    await panel.getByRole('button', { name: en.admin.discount.save }).click();
+    await giveReason(why);
+    await expect(panel).toContainText(en.admin.discount.saved);
+  };
+  await staff.getByRole('link', { name: 'Team of two' }).click();
+  await giveDiscount('20', 'Offer');
+  await staff.goto('/en/admin/plans');
+  await expect(staff.getByRole('row').filter({ hasText: 'Team of two' })).toContainText('$40.00');
 
   await staff.goto('/en/admin/accounts');
   await staff.getByTestId('staff-accounts').getByRole('link', { name: ORGANIZATION }).click();
+  await giveDiscount('30', 'A good customer');
+  await staff.getByRole('button', { name: en.admin.actions.active, exact: true }).click();
+  const price = staff.locator('dialog[open]').getByTestId('plan-price');
+  await expect(price).toContainText('$35.00');
+  await staff.locator('dialog[open] select[name=period]').selectOption('year');
+  await expect(price).toContainText('$350.00');
+  await staff.keyboard.press('Escape');
   await changeState(en.admin.actions.active, 'Paid by bank transfer', en.admin.actions.now_active);
+  await expect(staff.locator('main')).toContainText('$350.00 a year'); // what was agreed
   const places = staff.getByTestId('account-places');
   const own = places.getByRole('row').filter({ hasText: CUSTOMER });
   await expect(own).toHaveCount(1);

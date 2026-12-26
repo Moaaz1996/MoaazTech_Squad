@@ -107,7 +107,9 @@
     "KNOWLEDGE_NOT_READY": "A training file is not ready yet. Wait for it, or remove it.",
     "KNOWLEDGE_LIMIT_REACHED": "A version can have up to 100 training items and 200 MB.",
     "TEST_LIMIT_REACHED": "The test messages for today are used up. Try again tomorrow.",
-    "WEB_SEARCH_MODE_UNSUPPORTED": "This AI model has no web search of its own. Choose another web search, or another model."
+    "WEB_SEARCH_MODE_UNSUPPORTED": "This AI model has no web search of its own. Choose another web search, or another model.",
+    "PRICE_MISSING": "This plan has no price for this period yet.",
+    "PRICE_CHANGED": "The price has changed, so nothing was saved. Close this and look at the new price."
   },
   "problemDetails": {
     "fileTooLarge": "The file is too large. The limit is {maxMb} MB per file.",
@@ -2545,7 +2547,8 @@
       "cost": "AI cost in 30 days (estimate)",
       "agentUsage": "Who uses which agent",
       "errorLog": "Errors of this account",
-      "knowledge": "Open knowledge"
+      "knowledge": "Open knowledge",
+      "price": "Price"
     },
     "members": {
       "title": "Members",
@@ -2922,7 +2925,14 @@
       "restoreHelp": "New accounts can get it again.",
       "monthlyTokenLimit": "AI tokens a month (optional)",
       "monthlyTokenLimitHelp": "Empty: no limit. The tokens run on the customer’s own AI key.",
-      "teamTotalHelp": "For the whole team together. The owner of the team divides it between the members."
+      "teamTotalHelp": "For the whole team together. The owner of the team divides it between the members.",
+      "prices": "Prices",
+      "pricesHelp": "In US dollars, the whole amount a customer pays. Leave a price empty and the plan cannot be given for that period. A change counts for the next period of a customer, not the running one.",
+      "priceMonth": "For a month (USD)",
+      "priceYear": "For a year (USD)",
+      "yearSaves": "A year saves the customer {amount} ({percent}%).",
+      "yearSavesNothing": "A year saves the customer nothing: it costs as much as twelve months, or more.",
+      "noPrices": "No price yet"
     },
     "accountAgents": {
       "title": "Agents of this account",
@@ -3100,7 +3110,17 @@
       "value_staff_changes": "changes by sub-admins",
       "value_errors": "errors",
       "value_en": "English",
-      "value_ar": "Arabic"
+      "value_ar": "Arabic",
+      "action_discount_change": "Changed the discount of a customer",
+      "field_discount": "Discount",
+      "field_price_month": "Price for a month",
+      "field_price_year": "Price for a year",
+      "field_period": "Period",
+      "field_price": "Price",
+      "field_normalPrice": "Normal price",
+      "field_discountPercent": "Discount in percent",
+      "value_month": "a month",
+      "value_year": "a year"
     },
     "pages": {
       "label": "Pages",
@@ -3262,13 +3282,13 @@
       "none": "There is no plan you can give to this account.",
       "plan": "New plan",
       "lastDay": "Last day",
-      "lastDayNeeded": "At most 12 months from today.",
       "lastDayTrial": "{days, plural, one {Empty: # day from now.} other {Empty: # days from now.}}",
       "lastDayOptional": "Empty: no end date.",
       "save": "Give this plan",
       "confirmTitle": "Give the plan {plan}?",
       "confirmHelp": "The earlier plan ends now. The customer keeps everything, also the chosen agents.",
-      "done": "The account has the plan."
+      "done": "The account has the plan.",
+      "lastDayPaid": "One month or one year from today, unless you choose another day. A sub-admin can give at most 12 months."
     },
     "places": {
       "title": "Places of the team",
@@ -3332,6 +3352,34 @@
       "reached": "Limit reached",
       "empty": "No searches in this month.",
       "pastNote": "The limit shown is the limit of today."
+    },
+    "price": {
+      "period": "For how long",
+      "period_month": "A month",
+      "period_year": "A year",
+      "missing_month": "This plan has no price for a month yet. The platform owner sets it in Plans.",
+      "missing_year": "This plan has no price for a year yet. The platform owner sets it in Plans."
+    },
+    "discount": {
+      "title": "Discount",
+      "planHelp": "Everybody who gets this plan in these days pays less. Afterwards the normal price is back by itself.",
+      "accountHelp": "Only for this customer, for every paid plan given in these days. When the plan has a discount too, the bigger one counts.",
+      "percent": "Percent",
+      "appliesTo": "For",
+      "applies_both": "Month and year",
+      "applies_month": "Only the monthly price",
+      "applies_year": "Only the yearly price",
+      "startsOn": "First day",
+      "endsOn": "Last day",
+      "save": "Save discount",
+      "end": "End the discount",
+      "planTitle": "Give {percent}% off this plan?",
+      "accountTitle": "Give this customer {percent}% off?",
+      "confirmHelp": "It replaces the discount there is now. Plans that customers already have do not change.",
+      "endTitle": "End this discount?",
+      "endHelp": "The normal price is back at once. Plans that customers already have do not change.",
+      "saved": "The discount is saved.",
+      "ended": "The discount is over."
     }
   },
   "pageError": {
@@ -3372,5 +3420,16 @@
   "addOnNames": {
     "searches": "{amount} extra web searches",
     "tasks": "{amount} extra tracking tasks"
+  },
+  "price": {
+    "normal": "Normal price",
+    "month": "{price} a month",
+    "year": "{price} a year",
+    "until": "{percent}% off until {date}"
+  },
+  "yourPlan": {
+    "title": "Your plan",
+    "ends": "Until {date}",
+    "ended": "Ended on {date}"
   }
 }

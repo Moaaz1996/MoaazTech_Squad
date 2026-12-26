@@ -35,6 +35,9 @@ export const ERROR_DEFINITIONS = {
   /** CR-020 C3 (EC-206): nobody changes, removes or resets the platform owner in the portal. */
   PLATFORM_OWNER_PROTECTED: { status: 409, rule: 'RULE-115' },
   IDEMPOTENCY_KEY_REUSED: { status: 409 },
+  /** CR-027 (EC-316, EC-318): the plan has no price for the period, or costs something else than what was shown. */
+  PRICE_MISSING: { status: 409, rule: 'RULE-159' },
+  PRICE_CHANGED: { status: 409, rule: 'RULE-160' },
   /** CR-020 C1 (EC-184): `X-Account-Id` differs from the session's active account (a stale tab). */
   ACCOUNT_SWITCHED: { status: 409, rule: 'RULE-105' },
   /** CR-020 C2 (EC-171): the login already has its one individual account. */

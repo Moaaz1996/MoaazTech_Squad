@@ -55,6 +55,8 @@ let sara: Person;
 let ali: Person;
 let team: string;
 let proPlan: string;
+/** RULE-159: the period and the price that was shown. */
+const MONTH = { period: 'month', expectedPriceMinor: 5000 };
 const PERIOD_END = new Date(Date.now() + 200 * 86_400_000).toISOString();
 
 const json = async <T = Body>(res: Response, status = 200): Promise<T> => {
@@ -178,6 +180,10 @@ beforeAll(async () => {
      select $1, 'pro-add-ons', 'Pro', 'برو', 'individual', 'paid', 1, 10, 0, 1000000, 5, 300, true`,
     [proPlan],
   );
+  await app.db.query(
+    `insert into platform.plan_price (plan_id, period, amount_minor) values ($1, 'month', 5000)`,
+    [proPlan],
+  );
 }, 120_000);
 afterAll(async () => app.close());
 beforeEach(async () => {
@@ -196,7 +202,7 @@ beforeEach(async () => {
 
 describe('TC-479 add-ons of a personal account (RULE-135)', () => {
   it('US-132 extra searches after the plan, the oldest first, and the rest ends with the period', async () => {
-    await json(await plan(lone.accountId, { planId: proPlan, endsAt: PERIOD_END }));
+    await json(await plan(lone.accountId, { planId: proPlan, ...MONTH, endsAt: PERIOD_END }));
     await setLimits(lone.accountId, 2, 1);
     const first = await given(lone.accountId, { kind: 'searches', quantity: 1 });
     expect(contractErrors('AddOn', first)).toEqual([]);
@@ -261,7 +267,7 @@ describe('TC-479 add-ons of a personal account (RULE-135)', () => {
   });
 
   it('RULE-135 the same plan keeps an add-on until its first end, another plan ends it', async () => {
-    await json(await plan(lone.accountId, { planId: proPlan, endsAt: PERIOD_END }));
+    await json(await plan(lone.accountId, { planId: proPlan, ...MONTH, endsAt: PERIOD_END }));
     const { id } = await given(lone.accountId, { kind: 'searches', quantity: 5 });
     const expiry = async () =>
       (
@@ -270,7 +276,7 @@ describe('TC-479 add-ons of a personal account (RULE-135)', () => {
         ])
       )[0]!.at.getTime();
     const later = new Date(new Date(PERIOD_END).getTime() + 30 * 86_400_000).toISOString();
-    await json(await plan(lone.accountId, { planId: proPlan, endsAt: later }));
+    await json(await plan(lone.accountId, { planId: proPlan, ...MONTH, endsAt: later }));
     expect(await expiry()).toBe(new Date(PERIOD_END).getTime());
 
     const [trial] = await app.db.query<{ id: string }>(

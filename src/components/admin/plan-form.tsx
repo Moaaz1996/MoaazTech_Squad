@@ -5,10 +5,12 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Fragment, useId, useState, type FormEvent } from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
+import { centsOf, yearSaving, type BillingPeriod } from '@/lib/price';
 
 import { api, type Problem } from '../api-client';
 import { nonCredentialFormProps, nonCredentialInputProps } from '../form-fields';
 import { FormMessage } from '../form-message';
+import { useDollars } from '../price-tag';
 import { Button } from '../ui/button';
 import { CARD, SectionTitle } from '../ui/card';
 import { HINT, INPUT, LABEL, SELECT } from '../ui/field';
@@ -35,6 +37,7 @@ export interface PlanView {
     monthlyTokenLimit: number | null;
   };
   agents: { all: boolean; agentIds: string[] };
+  prices: { month: number | null; year: number | null };
   archivedAt: string | null;
 }
 export interface AgentChoice {
@@ -95,6 +98,9 @@ export function PlanForm({ plan, agents }: { plan?: PlanView; agents: AgentChoic
             ...(team ? {} : { monthlyTokenLimit: Number(text('monthlyTokenLimit')) || null }),
           },
           agents: { all, agentIds: all ? [] : ids },
+          ...(kind === 'paid'
+            ? { prices: { month: centsOf(text('priceMonth')), year: centsOf(text('priceYear')) } }
+            : {}),
           reason: reasonOf(form),
         },
       });
@@ -184,6 +190,8 @@ export function PlanForm({ plan, agents }: { plan?: PlanView; agents: AgentChoic
           </>
         ) : null}
       </section>
+
+      {kind === 'paid' ? <Prices initial={plan?.prices} /> : null}
 
       <section className={`${CARD} p-4 sm:p-5`} data-testid="plan-agents">
         <SectionTitle>{t('agents')}</SectionTitle>
@@ -298,6 +306,57 @@ export function PlanForm({ plan, agents }: { plan?: PlanView; agents: AgentChoic
       </section>
       <ReasonDialog step={step} onClose={() => setStep(null)} />
     </form>
+  );
+}
+
+/** RULE-159: the price for a month and for a year. An empty one means that the plan cannot be given for that period. */
+function Prices({ initial }: { initial: PlanView['prices'] | undefined }) {
+  const t = useTranslations('admin.plans');
+  const dollars = useDollars();
+  const id = useId();
+  const typed = (minor: number | null | undefined) =>
+    typeof minor === 'number' ? (minor / 100).toFixed(2) : '';
+  const [month, setMonth] = useState(typed(initial?.month));
+  const [year, setYear] = useState(typed(initial?.year));
+  const cents = { month: centsOf(month), year: centsOf(year) };
+  const saving = cents.month !== null && cents.year !== null ? yearSaving(cents.month, cents.year) : null;
+  const field = (period: BillingPeriod, value: string, onChange: (value: string) => void) => {
+    const name = period === 'month' ? 'priceMonth' : 'priceYear';
+    return (
+      <label className={LABEL} htmlFor={`${id}-${name}`}>
+        {t(name)}
+        <input
+          {...nonCredentialInputProps}
+          id={`${id}-${name}`}
+          name={name}
+          type="number"
+          inputMode="decimal"
+          min={0}
+          max={10_000_000}
+          step={0.01}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className={`mt-1 ${INPUT}`}
+        />
+      </label>
+    );
+  };
+  return (
+    <section className={`${CARD} grid gap-4 p-4 sm:grid-cols-2 sm:p-5`} data-testid="plan-prices">
+      <div className="sm:col-span-2">
+        <SectionTitle>{t('prices')}</SectionTitle>
+        <p className={HINT}>{t('pricesHelp')}</p>
+      </div>
+      {field('month', month, setMonth)}
+      {field('year', year, setYear)}
+      <p className="text-sm sm:col-span-2" role="status">
+        {cents.month === null || cents.year === null
+          ? null
+          : saving
+            ? t('yearSaves', { amount: dollars(saving.minor), percent: saving.percent })
+            : t('yearSavesNothing')}
+      </p>
+    </section>
   );
 }
 

@@ -28,6 +28,7 @@ export type PlatformOwnerAction =
   | 'platform_ai.view'
   | 'platform_ai.change'
   | 'plan.change'
+  | 'discount.change'
   | 'catalogue.publish'
   | 'catalogue.reject'
   | 'catalogue.change'
