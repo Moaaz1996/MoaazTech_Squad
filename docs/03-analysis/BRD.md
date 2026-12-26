@@ -29,7 +29,7 @@
 | 0.22 | 2026-12-26 | business-analyst (CR-028) | Owner (cards of 2026-12-24 23:58 UTC; answer 4 of 2026-12-25 22:38 UTC in chat) | First version of the platform workspace: Chat, Knowledge and Coordinator, starting empty: **RULE-161**, **EC-320..EC-323** added; RULE-144 noted; OQ-32 answered |
 | 0.23 | 2026-12-26 | business-analyst (CR-029) | Owner (2026-12-26 01:25 and 01:27 UTC in chat) | Landing page: **RULE-162**, **EC-324..EC-326** added |
 | 0.24 | 2026-12-26 | business-analyst (CR-030) | Owner (2026-12-26 12:30 UTC in chat) | The form of a plan: **RULE-163**, **EC-327** added; RULE-117 and RULE-160 noted (no reason for plans) |
-| 0.25 | 2026-12-26 | business-analyst (CR-031) | Owner (2026-12-26 16:29 UTC in chat) | The contact address of the landing page is set in the admin portal: RULE-162, RULE-117 and EC-326 changed |
+| 0.25 | 2026-12-26 | business-analyst (CR-031) | Owner (2026-12-26 16:29 UTC in chat) | The contact address of the landing page is set in the admin portal: RULE-162, RULE-117 and EC-326 changed. EC-325: the logo of the signed-out pages opens the landing page (16:38 UTC) |
 
 > **Sources:** Idea Brief v0.4 (`docs/01-idea/idea-brief.md`, the source of truth for scope), Market Research
 > (`docs/02-research/market-research.md`, incl. §16 owner decisions D1–D5) and CR-001.
@@ -775,7 +775,7 @@ abuse/fraud, offline/slow network, large data volumes.
 | EC-322 | Another person becomes platform owner (CR-028) | The new owner starts with an own empty workspace. The old one cannot be opened by anybody and is deleted after 30 days **(P)** | RULE-161, RULE-115 |
 | EC-323 | The staff session ends during a long answer (CR-028) | The answer is finished and saved; after signing in again it is there | RULE-161, RULE-137 |
 | EC-324 | The visitor asked the device for less movement, or scripts do not run (CR-029) | Every text and button is there and readable without movement | RULE-162, NFR-022 |
-| EC-325 | A signed-in person, or one whose session ended, opens the bare address (CR-029) | Signed in: the app opens as before. Session ended: the sign-in, not the landing page | RULE-162, RULE-065 |
+| EC-325 | A signed-in person, or one whose session ended, opens the bare address (CR-029) | Signed in: the app opens as before. Session ended: the sign-in, not the landing page. The logo of the signed-out pages always opens the landing page (CR-031) | RULE-162, RULE-065 |
 | EC-326 | Sign-up is closed, or the platform owner has set no contact address (CR-029, CR-031) | The main button opens the sign-in; no contact is shown | RULE-162 |
 | EC-327 | Two plans of the same kind are created at the same moment, or a kind has more than 999 plans (CR-030) | Each gets its own number; after 999 the number has four digits | RULE-163 |
 
