@@ -3335,4 +3335,4 @@ the orbit of the logo and questions that type themselves; a discussion that goes
 memory to try (keep or forget); a day from 08:00 to 21:00; privacy; the end. The main button opens the sign-up, or the sign-in while the sign-up is
 closed (EC-326). The contact address comes from `CONTACT_EMAIL`; without it none is shown.
 Code: `src/components/landing/`, `src/styles/landing.css`, texts in `messages/*.json` under `landing`.
-Tests: `34-landing.spec.ts` (TC-547..TC-549), `01-public.spec.ts`. Decisions: DEV-265 (§4).
+Tests: `34-landing.spec.ts` (TC-547..TC-549), `landing.test.ts` (EC-326), `01-public.spec.ts`. Decisions: DEV-265 (§4).
