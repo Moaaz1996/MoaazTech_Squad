@@ -194,7 +194,7 @@ export function Hero({ signUpOpen }: { signUpOpen: boolean }) {
         const size = (0.56 + 0.56 * p.near) * (1 - w) + 0.72 * w;
         orb.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%) scale(${size})`;
         orb.style.opacity = String(Math.min(1, (0.42 + p.near * 0.75) * (o.narrow ? 0.55 : 1) + w));
-        orb.style.zIndex = w > 0.02 || (p.near > 0.55 && !o.narrow) ? '3' : '1';
+        orb.style.zIndex = w > 0.02 ? '3' : '1'; // who only passes by never covers a text
         orb.style.setProperty('--name', String(clamp((p.near - 0.6) * 4) * (1 - w)));
       });
       ctx.clearRect(0, 0, width, height);
